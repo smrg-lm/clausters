@@ -40,7 +40,8 @@ peaks, or takes it away.
 
 The spectrogram's settings, the processes and the gain curve are
 [panels](applications.md#panels), in one column to the right of the take,
-whichever are shown, one under the other; the file list stands on the left.
+whichever are shown, one under the other, the processes or the gain curve one
+at a time; the file list stands on the left.
 
 Each view keeps its own vertical: the wheel over the value ruler zooms the
 amplitude or the frequency, and a drag there moves it. The time axis is shared:
@@ -101,24 +102,42 @@ is the one shown the next time.
 | Drag a point | moves it |
 | Vertical drag on a segment | bends the segment |
 
-The curve changes nothing until it is applied, by the panel's **Apply** or
-**Process → Apply gain envelope**, which writes it into the samples and puts
-the curve back at unity, hidden, its panel with it. One undo brings the curve
-back.
+The curve is a process in your hand ([below](#a-process-in-hand)): you hear it
+as the take plays, and it changes nothing until it is applied, over the whole
+take. Applied, it is written into the samples and the curve goes back to
+unity, hidden, its panel with it. One undo brings the curve back.
+
+## Processes
 
 **Process → Reverse** reverses the selection. A process acts on what is
 selected and on nothing else: for the whole take, select it first, with a double
 click on it or **Edit → Select all**.
 
-## Processes
-
 **Process → Processes** shows a panel right of the take: the same
 browser and chain the multitrack's effects panel shows, over a list of effects
-in your hand. Insert, reorder, bypass and set them there; the list changes
-nothing in the take until **Process → Apply processes**, which renders the
-selection through it into a new file the take then reads, as one undo step. The list stays, so the same processes
-can be applied to another selection. A region of the multitrack is processed
-by the same render.
+in your hand. Insert, reorder, bypass and set them there; applied, the
+selection is rendered through the list into a new file the take then reads. The
+list stays, so the same processes can be applied to another selection. A region
+of the multitrack is processed by the same render. **Plugin editor** opens a
+plugin's own window over the effect as it is heard.
+
+### A process in hand
+
+The gain curve and the list of effects are worked the same way. One is in your
+hand at a time: showing one's panel puts the other's away. The head of the
+panel, and the Process menu, have the same four:
+
+| Button | What it does |
+|---|---|
+| **Hear** | plays the take through the process, with nothing written, from the moment the panel is shown; off, you hear the take as it is |
+| **Apply** | renders the process into the take, as one undo step |
+| **Reset** | a flat curve, or an empty list; the panel stays |
+| **Cancel** | the same, and the panel is put away |
+
+What you hear is what Apply writes. You can move the curve's points and the
+effects' controls while the take plays; stop it to apply. Once a list is
+applied Hear goes off, since the take has it now. Hiding the panel by its
+entry or its close mark keeps what you set for the next time.
 
 ## New files and saving
 

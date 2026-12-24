@@ -931,6 +931,8 @@ The existing editing JSON door also carries audio gain curves: `envelope`
 reads seconds-based quads, `show_envelope` selects the curve body and
 shows its panel, and
 `setautomation` / `apply_envelope` run through `Editing::act` to record the
-same undo order as host gestures. The window request accepts the caller-owned
+same undo order as host gestures. `in_hand` reads the process whose panel is
+shown, its list of effects and whether it is heard; `set_processes`,
+`hear_process`, `apply`, `reset_process` and `cancel_process` act on it. The window request accepts the caller-owned
 `envelope` widget id beside `widget` and `pane`. These are JSON payloads over
 the existing door; no C or wasm symbol or ABI counter changes.

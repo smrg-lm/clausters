@@ -275,6 +275,10 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 /// - `envelope` -- seconds-based gain quads. `show_envelope` shows the
 ///   curve over the take and its panel beside it.
 /// - `setautomation` -- `points`, gain quads; `apply_envelope` renders them.
+/// - `apply`, `reset_process`, `cancel_process` and `hear_process` (`on`, the
+///   other way with none) -- the process in hand, whose panel stands
+///   (`in_hand` reads which, whether it is heard, and the list of effects,
+///   which `set_processes` sets).
 /// - `markers` -- `{"markers": [[seconds, name]]}`, the take's markers in the
 ///   order of their times; `setmarkers` with `markers` in that shape sets
 ///   them, one edit.
@@ -418,7 +422,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             let mut names = dialogs::names();
             names.extend(crate::audio::settings::names());
             names.extend(crate::effects::names());
-            names.extend(super::envelope::names());
+            names.extend(super::in_hand::names());
             names.extend(crate::inspector::names());
             names.extend(crate::panels::names(super::PANELS));
             names.push(crate::overview::NAME.into());
@@ -471,6 +475,8 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             json!({"corrections": editor.playing(request.get("file").and_then(Value::as_i64), meters)})
         }
         "envelope" => json!({"points": editor.envelope_quads(false)}),
+        "in_hand" => json!({"process": editor.in_hand().map(InHand::name),
+            "hearing": editor.hearing(), "processes": editor.processes()}),
         "markers" => json!({"markers": editor.markers_said()}),
         "props" if editor.window_state.envelope_widget == Some(widget) => editor
             .envelope_corrections()
@@ -590,6 +596,11 @@ const TURN_VERBS: &[&str] = &[
     "setautomation",
     "setmarkers",
     "apply_envelope",
+    "set_processes",
+    "hear_process",
+    "apply",
+    "reset_process",
+    "cancel_process",
     "fold_channel",
     "solo_channel",
     "show_all_channels",
@@ -679,6 +690,7 @@ impl AudioEditor {
                 ..route(false)
             }),
             "show_envelope" | "setautomation" | "setmarkers" | "apply_envelope"
+            | "set_processes" | "hear_process" | "apply" | "reset_process" | "cancel_process"
             | "fold_channel" | "solo_channel" | "show_all_channels" | "set_spectrogram" => {
                 Ok(self.act(request, version))
             }

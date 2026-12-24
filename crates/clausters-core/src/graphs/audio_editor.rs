@@ -17,8 +17,9 @@
 //! ```text
 //! editor group                       follows the editor's transport: never frozen
 //! |- transport group                 governed by it: frozen and thawed
-//! |  `- ae.play.N                    the take; playback-owned `dry` (N)
+//! |  `- ae.play.N                    the take; private bus `dry` (N)
 //! |     |- [source] slot, per channel  ae.reader: one channel of the take -> dry
+//! |     |- [fx] slot, per effect     dry copy, the effect in place on dry, blend
 //! |     `- ae.pass.N                 dry -> the editor's bus (a mono take on both sides)
 //! `- ae.output.W                     reads the editor's bus
 //!    |- ae.meter.W                   -> W control buses: the level
@@ -50,13 +51,15 @@
 //! parent's, since it has none, and the two graphs live in different groups --
 //! so the bus is a number, the way a meter's control bus is.
 //!
-//! The play graph has an insert slot on the playback-owned dry bus
-//! ([`FX_SLOT`]), where an effect heard live would go; nothing fills it
-//! now.
+//! The play graph has the multitrack's effect slot over `dry`
+//! ([`FX_SLOT`], `mixer::fx_members`), empty until the effects in the
+//! editor's hand are heard as the take plays: the same dry copy, open member
+//! and blend a track's chain has. A take wider than a track may be has none,
+//! as no track that wide has a chain either.
 
 use serde_json::{Value, json};
 
-use crate::graphs::mixer::{control, lagged, meter_spec};
+use crate::graphs::mixer::{self, MAX_TRACK_CHANNELS, control, lagged, meter_spec};
 
 /// The prefix every def here is named with -- the audio editor's, so nothing
 /// here is taken for the multitrack's (`mt`).
@@ -73,9 +76,9 @@ pub const SPAN: &str = "span";
 pub const LEVEL: &str = "level";
 /// The slot a take's readers fill: one per channel.
 pub const SOURCE_SLOT: &str = "source";
-/// The chain slot, whose caller-owned insert can pause and resume itself.
-pub const FX_SLOT: &str = "fx";
-/// The bus the readers write, owned per file by the playback.
+/// The slot an effect heard as the take plays fills: the multitrack's.
+pub const FX_SLOT: &str = mixer::FX_SLOT;
+/// The bus the readers write and the effects process, the play graph's own.
 pub const DRY_BUS: &str = "dry";
 
 /// The most channels a take is played with: a bound rather than a judgement
@@ -231,14 +234,27 @@ pub fn declick_def(width: usize) -> Result<Value, String> {
     }))
 }
 
-/// **The take, as a graph**: its readers onto a playback-owned `dry`, and the pass
+/// **Whether a take of `channels` plays through effects**: one as wide as a
+/// track may be.
+pub fn has_effects(channels: usize) -> bool {
+    (1..=MAX_TRACK_CHANNELS).contains(&channels)
+}
+
+/// **The take, as a graph**: its readers onto a private `dry`, the effects
+/// inserted on it ([`FX_SLOT`]), and the pass
 /// onto the editor's bus, whose channels are the ports `out0..` ([`bus_port`]).
 /// The rest of its surface is the readers' own -- `buf`, `chan`, `span` --
 /// which a `/graph_addSlot` on [`SOURCE_SLOT`] sets per channel.
 pub fn play_graph(channels: usize) -> Result<Value, String> {
     check(channels)?;
     let outs = width(channels);
-    let pass = serde_json::Map::<String, Value>::new();
+    let mut pass = serde_json::Map::new();
+    for channel in 0..channels {
+        pass.insert(
+            bus_port("in", channel),
+            json!(format!("{DRY_BUS}:{channel}")),
+        );
+    }
     let mut surface = serde_json::Map::new();
     surface.insert(BUF.into(), json!([{"member": 1, "control": BUF}]));
     surface.insert(CHAN.into(), json!([{"member": 1, "control": CHAN}]));
@@ -247,21 +263,20 @@ pub fn play_graph(channels: usize) -> Result<Value, String> {
         let port = bus_port("out", channel);
         surface.insert(port.clone(), json!([{"member": 0, "control": port}]));
     }
-    for channel in 0..channels {
-        let port = bus_port("dry", channel);
-        surface.insert(port, json!([{"member":0,"control":bus_port("in",channel)}]));
-    }
-    surface.insert("reader_out".into(), json!([{"member":1,"control":"out"}]));
-    Ok(json!({
+    let mut graph = json!({
         "name": play_name(channels),
-        "buses": [],
+        "buses": [{"name": DRY_BUS, "rate": "audio", "channels": channels}],
         "members": [
             {"def": pass_name(channels), "controls": pass},
-            {"def": reader_name(), "slot": SOURCE_SLOT, "controls": {}},
-            {"def": "ae.insert", "kind":"graph", "slot":FX_SLOT},
+            {"def": reader_name(), "slot": SOURCE_SLOT,
+             "controls": {"out": format!("{DRY_BUS}:0")}},
         ],
         "surface": surface,
-    }))
+    });
+    if has_effects(channels) {
+        mixer::with_effects(&mut graph, DRY_BUS, channels);
+    }
+    Ok(graph)
 }
 
 /// **The output**: the editor's bus, read on the ports `in0..`, measured and
@@ -308,18 +323,19 @@ pub fn output_graph(width: usize) -> Result<Value, String> {
 pub fn defs_for(channels: usize) -> Result<crate::graphs::mixer::Defs, String> {
     check(channels)?;
     let w = width(channels);
-    Ok(crate::graphs::mixer::Defs {
-        synth: vec![
-            reader_def(),
-            pass_def(channels)?,
-            meter_def(w)?,
-            declick_def(w)?,
-        ],
-        graph: vec![
-            json!({"name":"ae.insert","members":[]}),
-            play_graph(channels)?,
-            output_graph(w)?,
-        ],
+    let mut synth = vec![
+        reader_def(),
+        pass_def(channels)?,
+        meter_def(w)?,
+        declick_def(w)?,
+    ];
+    if has_effects(channels) {
+        synth.push(mixer::dry_def(channels)?);
+        synth.push(mixer::blend_def(channels)?);
+    }
+    Ok(mixer::Defs {
+        synth,
+        graph: vec![play_graph(channels)?, output_graph(w)?],
     })
 }
 

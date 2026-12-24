@@ -211,3 +211,44 @@ pub fn render(
         label: out.label.clone(),
     }))
 }
+/// **`job` with its plugins in the state their effects keep**, and the defs
+/// and the `/def_send`s it renders with. An offline render makes a plugin's
+/// def in the state its reference states, never in a live node's, so each
+/// effect over a plugin whose own state is kept (`Effect::state`, read
+/// before the render) plays a def of its own, made from its reference in
+/// that state: one def per state, however many effects share it.
+pub fn with_plugin_states(
+    job: &Job,
+    defs: &HashMap<String, EffectDef>,
+    sends: &[OscMessage],
+) -> (Job, HashMap<String, EffectDef>, Vec<OscMessage>) {
+    let (mut job, mut defs, mut sends) = (job.clone(), defs.clone(), sends.to_vec());
+    let mut made: Vec<(String, Vec<u8>, String)> = Vec::new();
+    for effect in job.multitrack.effects_mut() {
+        let (Some(reference), Some(state)) = (&effect.plugin, &effect.state) else {
+            continue;
+        };
+        let Ok(state) = serde_json::from_value::<Vec<u8>>(state.clone()) else {
+            continue;
+        };
+        let name = match made
+            .iter()
+            .find(|(def, s, _)| *def == effect.def && *s == state)
+        {
+            Some((_, _, name)) => name.clone(),
+            None => {
+                let name = format!("{}.state{}", effect.def, made.len() + 1);
+                let mut stated = reference.clone();
+                stated.state.clone_from(&state);
+                sends.push(stated.def_send(&name));
+                if let Some(def) = defs.get(&effect.def).cloned() {
+                    defs.insert(name.clone(), def);
+                }
+                made.push((effect.def.clone(), state, name.clone()));
+                name
+            }
+        };
+        effect.def = name;
+    }
+    (job, defs, sends)
+}

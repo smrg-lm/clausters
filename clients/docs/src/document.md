@@ -254,12 +254,16 @@ segment takes its shape and curvature from its first point, using the same
 shapes as an envelope. Values before the first point and after the last hold.
 The curve stays on the take's time axis when sample spans are cut or pasted.
 
-`{{api editor.apply_envelope}}()` (Process → Apply gain envelope, or the panel's Apply) renders that gain into
+`{{api editor.apply_envelope}}()` renders that gain into
 a new take, resets the curve to unity and puts it away. Undo restores both the original
 take and the unapplied curve; redo restores the rendered take without applying
 gain a second time. Curve edits alone leave the samples unchanged.
 
-The curve is heard once it is applied. Save writes only the current samples;
+The curve is heard as the take plays while its panel is shown, with nothing
+written; `{{api editor.hear_process}}(False)` plays the take as it is. The panel's
+Apply, Reset and Cancel are `{{api editor.apply}}()`, `{{api editor.reset_process}}()` and
+`{{api editor.cancel_process}}()`, which act on whichever process is in hand, this
+curve or a list of effects. Save writes only the current samples;
 apply before saving to keep the gain in the file.
 
 ```python

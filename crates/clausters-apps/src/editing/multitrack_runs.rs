@@ -1125,18 +1125,8 @@ impl Editing {
         // **the plugin's own editor of an effect**, over the node it sounds
         // as; whether it opened is told later, and a refusal said then
         if let Some((owner, id)) = outcome.plugin_editor {
-            let opened = match (tracks.playback.effect_node(owner, id), self.engine.as_mut()) {
-                (Some(node), Some(engine)) => {
-                    let opened = engine.open_plugin_editor(node);
-                    if opened.is_ok() {
-                        self.plugin_editors_asked = Some(member);
-                    }
-                    opened
-                }
-                (None, _) => Err("the effect does not sound, so it has no editor to open".into()),
-                (_, None) => Err("the multitrack has no engine".into()),
-            };
-            if let Err(why) = opened {
+            let node = tracks.playback.effect_node(owner, id);
+            if let Err(why) = self.open_plugin_editor(member, node) {
                 ran.effects.push(effect("say", json!({"reason": why})));
             }
         }
@@ -1391,6 +1381,7 @@ impl Editing {
                     }),
                     channels: channels as u32,
                     rate: tracks.rate,
+                    gain: None,
                 };
                 // a take the engine cannot read is the engine's to say; the track
                 // plays what it played before

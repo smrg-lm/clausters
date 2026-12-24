@@ -18,8 +18,8 @@ usual ones have a name of their own:
   is rendered twice over itself.
 
 The audio editor renders a take the same way: Process > Processes shows the
-same browser and chain right of the take, and Process > Apply processes
-renders that list over the selection, or over the whole take.
+same browser and chain right of the take, heard on it as it plays, and Apply
+renders that list over the selection.
 
 The script sends a low-pass filter (``darken``), renders a take of a chord,
 places it on a track and then, as a script: the mixdown, written in
@@ -37,8 +37,9 @@ What to do in the windows:
 - Unfrozen, move the filter's *freq* in the box's *processes* chain, which
   the **Effects panel** shows: each move renders the box again from its
   source.
-- In the **audio editor**, select a part of the mixdown, change the filter in
-  the Processes panel and press Process > Apply processes.
+- In the **audio editor**, select a part of the mixdown, switch **Hear** on,
+  play it and move the filter in the Processes panel, then stop and press
+  Apply.
 
 Run it as a script (``python multitrack_render.py``) or cell by cell
 (``# %%``). Needs a display and a GPU adapter.

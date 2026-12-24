@@ -650,19 +650,21 @@ fn selection_verbs(app: App) -> Vec<Value> {
 }
 
 /// **The audio editor's Process menu**: what renders into new samples --
-/// the selection reversed, the processes' list and the gain curve, each a
-/// panel beside the take and the render of what it holds.
+/// the selection reversed; the gain curve and the processes' list, each a
+/// panel beside the take; and what is done with the one in hand.
 fn process_verbs(app: App) -> Vec<Value> {
     vec![
         entry(app, "reverse"),
         sep(),
+        entry(app, "envelope"),
         entry(app, "toggle_panel:processes"),
-        entry(app, "process"),
+        sep(),
+        entry(app, "hear_process"),
+        entry(app, "apply"),
+        entry(app, "reset_process"),
+        entry(app, "cancel_process"),
         sep(),
         entry(app, "analyze"),
-        sep(),
-        entry(app, "envelope"),
-        entry(app, "apply_envelope"),
     ]
 }
 
@@ -1415,11 +1417,13 @@ pub(crate) mod tests {
             processes,
             [
                 "reverse",
-                "toggle_panel:processes",
-                "process",
-                "analyze",
                 "envelope",
-                "apply_envelope"
+                "toggle_panel:processes",
+                "hear_process",
+                "apply",
+                "reset_process",
+                "cancel_process",
+                "analyze",
             ]
         );
         let edit = bar

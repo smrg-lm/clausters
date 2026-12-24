@@ -121,11 +121,12 @@ The verdict is one of three:
 | `audio` | `view_both` | `AudioEditor.view_both` | `AudioEditor.viewBoth` | **api** |
 | `audio` | `view_rms` | `AudioEditor.view_rms` | `AudioEditor.viewRms` | **api** — `view_rms(on)`, the other way with no argument |
 | `audio` | `envelope` | `AudioEditor.show_envelope` | `AudioEditor.showEnvelope` | **api** — the gain curve over the take and its panel beside it; `verb("envelope")` puts them away |
-| `audio` | `apply` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** — the one effect today is the gain envelope |
-| `audio` | `apply_envelope` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** |
+| `audio` | `hear_process` | `AudioEditor.hear_process` | `AudioEditor.hearProcess` | **api** — `hear_process(on)`, the other way with no argument; `hearing` reads it |
+| `audio` | `apply` | `AudioEditor.apply` | `AudioEditor.apply` | **api** — the process in hand (`in_hand`) rendered: the gain curve over the take, or the list of effects over the selection; `apply_envelope` and `process` render each with no panel shown |
+| `audio` | `reset_process` | `AudioEditor.reset_process` | `AudioEditor.resetProcess` | **api** |
+| `audio` | `cancel_process` | `AudioEditor.cancel_process` | `AudioEditor.cancelProcess` | **api** |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
-| `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over the list in hand |
-| `audio` | `process` | `AudioEditor.process` | `AudioEditor.process` | **api** — the list in hand rendered over the selection, refused with none; a script passes the list, which the panel then shows |
+| `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over a list of effects, which `AudioEditor.processes` reads and sets (`processes()`, `setProcesses`) |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `delete_time` | `MultitrackEditor.delete_time` | `MultitrackEditor.deleteTime` | **api**: over the time range and the rows a sweep left; on the structure, `Multitrack.delete(area, ripple=)` |

@@ -67,9 +67,6 @@ impl AudioEditor {
         if tag == "points" && self.window_state.envelope_widget.map(i64::from) == Some(widget) {
             return self.set_envelope_event(values, out);
         }
-        if matches!(tag, "apply_envelope" | "apply") {
-            return self.apply_envelope_event(out);
-        }
         if tag == "layer" {
             return match values
                 .first()

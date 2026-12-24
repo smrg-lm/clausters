@@ -477,28 +477,8 @@ impl Plan {
         let mut left = Vec::new();
         let mut unmade = Vec::new();
         let mut fit = |holder: String, chain: &mut Vec<PlannedEffect>| {
-            chain.retain_mut(|effect| {
-                let Some(def) = defs.get(&effect.def) else {
-                    left.push((holder.clone(), effect.id));
-                    return false;
-                };
-                if def.inputs == effect.channels {
-                    return true;
-                }
-                if def.inputs == 1
-                    && effect.channels > 1
-                    && let Ok(graph) =
-                        mixer::mono_graph(&effect.def, &def.controls, effect.channels)
-                {
-                    effect.def = mixer::mono_name(&effect.def, effect.channels);
-                    if !graphs.iter().any(|g| g["name"] == graph["name"]) {
-                        graphs.push(graph);
-                    }
-                    return true;
-                }
-                left.push((holder.clone(), effect.id));
-                false
-            });
+            let out = fit_chain(chain, defs, &mut graphs);
+            left.extend(out.into_iter().map(|id| (holder.clone(), id)));
         };
         for track in &mut self.tracks {
             let holder = format!("track/{}", track.track.0);
@@ -524,6 +504,39 @@ impl Plan {
         left.extend(unmade);
         left
     }
+}
+
+/// **One chain fitted to the bus it is on**, by the rule of
+/// [`Plan::fit_effects`], the graphs a mono effect plays through added to
+/// `graphs` once each. Answers the ids of the effects left out.
+pub fn fit_chain(
+    chain: &mut Vec<PlannedEffect>,
+    defs: &HashMap<String, EffectDef>,
+    graphs: &mut Vec<serde_json::Value>,
+) -> Vec<u64> {
+    let mut left = Vec::new();
+    chain.retain_mut(|effect| {
+        let Some(def) = defs.get(&effect.def) else {
+            left.push(effect.id);
+            return false;
+        };
+        if def.inputs == effect.channels {
+            return true;
+        }
+        if def.inputs == 1
+            && effect.channels > 1
+            && let Ok(graph) = mixer::mono_graph(&effect.def, &def.controls, effect.channels)
+        {
+            effect.def = mixer::mono_name(&effect.def, effect.channels);
+            if !graphs.iter().any(|g| g["name"] == graph["name"]) {
+                graphs.push(graph);
+            }
+            return true;
+        }
+        left.push(effect.id);
+        false
+    });
+    left
 }
 
 /// **The port of its holder's strip an automation drives**, or `None` for one
@@ -566,30 +579,81 @@ pub fn value_at<T: Axis>(points: &[crate::Point<T>], at: T) -> f64 {
         return first.value;
     }
     for pair in points.windows(2) {
-        let (a, b) = (&pair[0], &pair[1]);
-        if at < b.at.number() {
-            let span = b.at.number() - a.at.number();
-            if span <= 0.0 {
-                return b.value;
-            }
-            let data = a.data.0.as_object();
-            let number = |key: &str| {
-                data.and_then(|d| d.get(key))
-                    .and_then(serde_json::Value::as_f64)
-            };
-            let shape =
-                number("shape").map_or(clausters_core::math::envshape::SHAPE_LINEAR, |s| s as i32);
-            let curve = number("curve").unwrap_or(0.0) as f32;
-            return f64::from(clausters_core::math::envshape::shape_value(
-                shape,
-                curve,
-                a.value as f32,
-                b.value as f32,
-                ((at - a.at.number()) / span) as f32,
-            ));
+        if at < pair[1].at.number() {
+            return shaped(&pair[0], &pair[1])(at);
         }
     }
     points[points.len() - 1].value
+}
+
+/// **The segment from `a` to `b`**, as `a` shapes it: its value at a number
+/// inside it, its shape read once.
+fn shaped<'a, T: Axis>(
+    a: &'a crate::Point<T>,
+    b: &'a crate::Point<T>,
+) -> impl Fn(f64) -> f64 + use<'a, T> {
+    let from = a.at.number();
+    let span = b.at.number() - from;
+    let data = a.data.0.as_object();
+    let number = |key: &str| {
+        data.and_then(|d| d.get(key))
+            .and_then(serde_json::Value::as_f64)
+    };
+    let shape = number("shape").map_or(clausters_core::math::envshape::SHAPE_LINEAR, |s| s as i32);
+    let curve = number("curve").unwrap_or(0.0) as f32;
+    let (first, last) = (a.value, b.value);
+    move |at| {
+        if span <= 0.0 {
+            return last;
+        }
+        f64::from(clausters_core::math::envshape::shape_value(
+            shape,
+            curve,
+            first as f32,
+            last as f32,
+            ((at - from) / span) as f32,
+        ))
+    }
+}
+
+/// **A curve read straight on**: [`value_at`] at `from` and at every `step`
+/// after it, handed to `each` with its place in the run. The segment is
+/// found once and walked, so a run costs its values and not the curve's
+/// points for each of them.
+pub fn values_over<T: Axis>(
+    points: &[crate::Point<T>],
+    from: f64,
+    step: f64,
+    n: usize,
+    mut each: impl FnMut(usize, f64),
+) {
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return;
+    };
+    let mut next = points.partition_point(|p| p.at.number() <= from);
+    let mut k = 0;
+    while k < n {
+        // the run up to the next point: before the first and after the last
+        // a curve holds its ends
+        let ends = points.get(next).map(|p| p.at.number());
+        let segment = next
+            .checked_sub(1)
+            .and_then(|a| Some(shaped(points.get(a)?, points.get(next)?)));
+        while k < n {
+            let at = from + k as f64 * step;
+            if ends.is_some_and(|end| at >= end) {
+                break;
+            }
+            let value = match &segment {
+                Some(shaped) => shaped(at),
+                None if next == 0 => first.value,
+                None => last.value,
+            };
+            each(k, value);
+            k += 1;
+        }
+        next += 1;
+    }
 }
 
 /// **A curve's points cut at `at`**, a number on the curve's own axis: the

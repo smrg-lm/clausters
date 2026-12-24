@@ -23,7 +23,7 @@
 
 import type { Walk } from "../../document/history.ts";
 import { Effect } from "../../document.ts";
-import { writeChain } from "../../document/multitrack.ts";
+import { readChain, writeChain } from "../../document/multitrack.ts";
 import { SoundFile } from "../../soundfile.ts";
 import { Segment } from "../../segments.ts";
 import type { GuiHost, Stage } from "../host.ts";
@@ -716,7 +716,8 @@ export class AudioEditor extends HostedEditor {
     /**
      * Gain envelope as time/value/shape/curve quads, with time in seconds. One
      * is unity. Editing the curve is non-destructive; `applyEnvelope` renders
-     * it into a new take.
+     * it into a new take, and while its panel is shown it is heard as the
+     * take plays (`hearProcess`).
      */
     async envelope(): Promise<number[]> {
         return [...((await this.coreCall("envelope")).points as number[])];
@@ -729,7 +730,8 @@ export class AudioEditor extends HostedEditor {
 
     /**
      * Show and select the gain curve over the take, and its panel beside
-     * it; `verb("envelope")` puts both away.
+     * it, as the process in hand (`inHand`); `verb("envelope")` puts both
+     * away.
      */
     async showEnvelope(): Promise<void> {
         await this.view("show_envelope");
@@ -752,6 +754,68 @@ export class AudioEditor extends HostedEditor {
         if (processes === undefined) return this.editAct("process");
         const listed = [...processes].map((p) => (p instanceof Effect ? p : new Effect(String(p))));
         return this.editAct("process", { processes: writeChain(listed) });
+    }
+
+    // ---- the process in hand ----
+
+    /**
+     * **The process in hand**, by its panel's name: `"gain_envelope"` or
+     * `"processes"`, whichever is shown, or `null`. One is in hand at a time:
+     * showing one's panel puts the other's away.
+     */
+    async inHand(): Promise<string | null> {
+        return (await this.coreCall("in_hand")).process as string | null;
+    }
+
+    /** **The list of effects of the processes' panel.** */
+    async processes(): Promise<Effect[]> {
+        return readChain((await this.coreCall("in_hand")).processes);
+    }
+
+    /**
+     * Put another list of effects in the processes' panel, which changes
+     * nothing in the take: it is heard as the take plays while the panel is
+     * shown (`hearProcess`), and `apply` renders it.
+     */
+    async setProcesses(effects: Iterable<Effect | string>): Promise<void> {
+        const listed = [...effects].map((p) => (p instanceof Effect ? p : new Effect(String(p))));
+        await this.editAct("set_processes", { processes: writeChain(listed) });
+    }
+
+    /** Whether the process in hand is heard as the take plays. */
+    async hearing(): Promise<boolean> {
+        return Boolean((await this.coreCall("in_hand")).hearing);
+    }
+
+    /**
+     * Hear the process in hand on the take as it plays, or the take as it
+     * is; the other way with no argument. A process is heard from the moment
+     * its panel is shown, and nothing is written. Rejects with none in hand.
+     */
+    async hearProcess(on?: boolean): Promise<void> {
+        await this.editAct("hear_process", { on: on ?? null });
+    }
+
+    /**
+     * **Render the process in hand into the take**, in one undo step: the
+     * gain curve over the whole take, or the list of effects over the
+     * selection. Rejects with none in hand, or nothing to apply.
+     */
+    apply(): Promise<boolean> {
+        return this.editAct("apply");
+    }
+
+    /**
+     * The process in hand as it starts: a flat gain curve, or an empty list
+     * of effects. Its panel stays.
+     */
+    resetProcess(): Promise<boolean> {
+        return this.editAct("reset_process");
+    }
+
+    /** The process in hand reset (`resetProcess`) and put away. */
+    cancelProcess(): Promise<boolean> {
+        return this.editAct("cancel_process");
     }
 
     // ---- what a hand does to the take ----

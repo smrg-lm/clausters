@@ -413,16 +413,16 @@ pub const AUDIO: &[Verb] = &[
     verb("new_file", &["Ctrl+N"], "New..."),
     verb("show_all_channels", &[], "Show all channels"),
     choice("views", "view_wave", &["W"], "Waveform"),
-    verb("apply", &[], "Apply effect"),
-    // the gain curve: its panel, which shows the curve over the take and
-    // holds its Apply and Reset, and the curve rendered into the take
-    toggle("envelope", &[], "Gain envelope"),
-    verb("apply_envelope", &[], "Apply gain envelope"),
     verb("reverse", &[], "Reverse"),
-    // the take's processes: their panel, and the list in it rendered over
-    // the selection, or the whole take with none
+    // the processes set in a panel of their own, one in hand at a time: the
+    // gain curve over the take, and a list of effects
+    toggle("envelope", &[], "Gain envelope"),
     toggle("toggle_panel:processes", &[], "Processes"),
-    verb("process", &[], "Apply processes"),
+    // what is done with the one in hand, whichever it is
+    toggle("hear_process", &[], "Hear process"),
+    verb("apply", &[], "Apply process"),
+    verb("reset_process", &[], "Reset process"),
+    verb("cancel_process", &[], "Cancel process"),
     // the statistics of the take as it is, in the inspector under the list
     verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),

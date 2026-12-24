@@ -1,0 +1,84 @@
+//! **The process in hand, heard on the take as it plays**: the list of
+//! effects inserted on what plays, brought up to date wherever a run stops,
+//! as the takes the engine reads are. The gain curve needs nothing here: the
+//! application reads the take through it ([`crate::takes::HeldTake::gain`]).
+
+use std::collections::HashMap;
+
+use clausters_document::multitrack::nodes::{EffectDef, fit_chain, planned_chain};
+
+use super::*;
+
+/// **What a chain is fitted by**: the defs its effects name, as the engine
+/// held them at a stamp, so a value dragged asks the engine nothing.
+#[derive(Debug, Default)]
+pub(super) struct Heard {
+    names: Vec<String>,
+    stamp: Option<u64>,
+    defs: HashMap<String, EffectDef>,
+}
+
+impl Session {
+    /// **What sounds, brought up to date** with what the editor holds: the
+    /// takes the engine reads, and the effects heard over the one that plays.
+    pub(super) fn sounded(&mut self, editing: &mut Editing, member: MemberId, ids: &mut IdSpaces) {
+        retake(editing, member, &mut self.playback, self.rate, ids);
+        self.hear(editing, member, ids);
+    }
+
+    /// The list in hand on the file that plays, or on the one in focus while
+    /// none does; nothing on it when there is none to hear.
+    fn hear(&mut self, editing: &mut Editing, member: MemberId, ids: &mut IdSpaces) {
+        let Some(Member::Audio(editor)) = editing.member(member) else {
+            return;
+        };
+        let focused = || editor.playback_file().map(|file| file.id as u64);
+        let Some(file) = self.playback.playing().or_else(focused) else {
+            return;
+        };
+        let effects = editor.heard_effects(file);
+        if effects.is_empty() && self.playback.heard().is_none() {
+            return;
+        }
+        let channels = editor.file_channels(file).unwrap_or(1) as usize;
+        let mut chain = planned_chain(effects, channels);
+        let mut names: Vec<String> = effects.iter().map(|e| e.def.clone()).collect();
+        names.sort();
+        names.dedup();
+        if let Some(engine) = editing.engine.as_mut().filter(|_| !names.is_empty()) {
+            let stamp = Some(engine.def_stamp());
+            if self.heard.names != names || self.heard.stamp != stamp {
+                engine.read_defs(Some(&names));
+                self.heard = Heard {
+                    defs: super::super::multitrack_runs::effect_defs(&engine.defs()),
+                    names,
+                    stamp,
+                };
+            }
+        }
+        let mut graphs = Vec::new();
+        fit_chain(&mut chain, &self.heard.defs, &mut graphs);
+        // an id space run out leaves what was made before it
+        let _ = self.playback.set_chain(file, &chain, &graphs, ids);
+        let nodes = self.playback.effect_nodes();
+        // **a plugin's state given back to the node that plays it**, once
+        // for each node: what a paste or a render left in the list
+        let Some(editor) = editing.audio_mut(member) else {
+            return;
+        };
+        let mut states = Vec::new();
+        for new in nodes.iter().filter(|n| !editor.heard_nodes().contains(n)) {
+            let kept = editor.processes().iter().find(|e| e.id == new.0);
+            let state = kept
+                .and_then(|effect| effect.state.clone())
+                .and_then(|state| serde_json::from_value::<Vec<u8>>(state).ok());
+            states.extend(state.map(|state| (new.1, state)));
+        }
+        editor.set_heard_nodes(nodes);
+        if let Some(engine) = editing.engine.as_mut() {
+            for (node, state) in states {
+                engine.load_plugin_state(node, &state);
+            }
+        }
+    }
+}

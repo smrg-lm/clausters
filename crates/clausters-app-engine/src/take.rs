@@ -41,9 +41,11 @@ use clausters_core::takes::regions::RegionSpan;
 use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
 use clausters_document::clipboard::SegmentPart;
 use clausters_document::file::Part;
+use clausters_document::multitrack::nodes::values_over;
 use clausters_document::parts::tree::Node;
 use clausters_document::parts::{FileList, TakeFile, Tree, contributed};
-use clausters_document::{Lifetime, Range, SourceId, SourceRef};
+use clausters_document::timebase::Second;
+use clausters_document::{Lifetime, Point, Range, SourceId, SourceRef};
 
 /// The frames rendered in one turn for a channel.
 const CHUNK: usize = 4096;
@@ -82,6 +84,8 @@ pub struct ReadList {
     list_rate: f64,
     channels: usize,
     counts: Arc<Counts>,
+    /// **A gain over the whole take, heard as it is read** ([`Self::heard_through`]).
+    gain: Option<Arc<[Point<Second>]>>,
 }
 
 /// **What each node of a take fills at a rate other than its list's**, by
@@ -167,7 +171,17 @@ impl ReadList {
             list_rate: list.rate,
             channels: list.channels.max(1) as usize,
             counts: Arc::clone(counts),
+            gain: None,
         })
+    }
+
+    /// **The take read through the gain curve `gain`**, whose points are in
+    /// seconds of the take: each sample times what the curve says there, as
+    /// a render of the curve writes it, with nothing written.
+    #[must_use]
+    pub fn heard_through(mut self, gain: Option<Arc<[Point<Second>]>>) -> ReadList {
+        self.gain = gain.filter(|points| !points.is_empty());
+        self
     }
 
     /// How many frames the take comes to, at the rate it is read.
@@ -302,6 +316,10 @@ impl ReadList {
                         .unwrap_or(0.0)
                 });
             }
+        }
+        if let Some(gain) = &self.gain {
+            let (from, step) = (at as f64 / self.rate, 1.0 / self.rate);
+            values_over(gain, from, step, n, |k, gain| out[k] *= gain as f32);
         }
     }
 }

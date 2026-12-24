@@ -232,7 +232,7 @@ third column is empty is a concept with one implementation.
 | A random stream | `clausters_core::math::rng` | |
 | What a def is to a hand inserting one (its kind, its tags, its width), and the browse over a catalog of them | `clausters_core::graphs::plugin_catalog` (`DefEntry`, read by the server from a def's declared `in` and `out` and its author's `metadata` (a FaustDef's global `declare`s, through `Declared::declare`), `effects_catalog` and `browse`); the engine an application holds lists its store through `HeldEngine::defs` | |
 | The widget a def's control is set with, and its value as text | `clausters_core::graphs::node_editor` (`widget`, `text`), which the generic node editor binds to a node and an application's effects panel reports to its owner | |
-| A chain of effects in an application: the browser, the chain and the effect's panel | `clausters_apps::effects`, composed by the multitrack over its tracks', regions' and master's chains | |
+| A chain of effects in an application: the browser, the chain and the effect's panel | `clausters_apps::effects`, composed by the multitrack over its tracks', regions' and master's chains, and by the audio editor over its processes' list | |
 | An effect inserted on a strip (its dry copy, the effect in place, the blend a bypass fades) | `clausters_core::graphs::mixer` (`fx_members`, `with_effects`, over the server's open slot, `"open": true`); a mono effect on a wider bus is `mono_graph` | |
 | A multitrack's routing: buses, a track's feed and output, its sends at their taps, folders, and what a solo silences | `clausters_document::multitrack::routing` (`solo_muted`, `silenced`, `output_of`; a folder's containment and the rows' order, `put_in_folder`, `contain_by_place`, `tree_order`; which tracks play regions and take boxes, `plays_regions`, checked where every edit applies by `check_boxes`); planned by `nodes::plan` into each track's `input`, `output` and `sends`, made by `clausters_editing::instance` in the track graph's open `input`, `output` and `send.<tap>` slots | |
 | A downmix between widths (the standard table, ITU-R BS.775, for 5.1 and quad to stereo and mono) | `clausters_core::dsp::channel_matrix::ChannelMatrix::downmix` | |
@@ -1434,8 +1434,17 @@ its edits use `SetAutomation` and snapshots include both parts and curves.
 `Editing::act` records a scripted edit through the same history as a gesture.
 Apply renders the list through the curve (`renders::gain`, an `EnvGen` over the
 shared envelope shapes) into a new file and resets the curve to unity in one
-entry. No samples enter the history. The curve is heard once it is applied:
-nothing plays or draws it before.
+entry. No samples enter the history.
+
+**The process in hand** (`audio::editor::in_hand`) is the curve or the
+processes' list, whichever has its panel shown, with one head and one Apply.
+It is heard before it is applied, and neither way writes anything: the curve
+by the application's own reading of the take (`HeldTake::gain`, multiplied in
+`ReadList` as `nodes::values_over` reads it), the list by the chain a track
+has (`mixer::with_effects` over the play graph's `dry`), which
+`AudioEditorPlayback::set_chain` reconciles with the multitrack's
+`Instance::chain` and `fit_chain`. The coordinator brings both up to date
+wherever a run stops (`coordinator::hearing`).
 
 **The editor's turns are here too** (`clausters_apps::multitrack::editor`). One
 `MultitrackEditor` holds one view's end of the conversation with the host and
@@ -1854,6 +1863,7 @@ corrections address only lanes that composition actually includes.
 |---|---|---|
 | Waveform, spectrogram and take pane | Focused file's display, rate, length, channel rows and visualization/edit layers | Same window role ids, new source props and explicit cursor/selection corrections; time shared through the pane/navigation group, vertical state remains each view's |
 | Gain envelope | Focused file's automation on the take's time axis | Points and extent projected from that file; no separate history or sample ownership |
+| Processes' list, and whether the process in hand is heard | The audio editor's window | No history; what a render of it leaves has |
 | File list | Ordered open-object ids, focus and playing mark | Window identity stays fixed; choosing a row resolves its object id and does not apply content-edit staleness rules |
 | Playhead | Playback's playing object and the viewed object's time axis | Shared Rust corrections address every picture and pane; a playing object's line is hidden over any other file |
 | Output meter | Playing file's playback-output channels, or the viewed file's layout when stopped | Existing meter id receives `bus`/`channels` corrections in both directions; stopped buses are negative and read as zero. Allocated routing capacity remains private to playback |

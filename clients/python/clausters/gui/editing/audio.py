@@ -580,7 +580,8 @@ class AudioEditor(HostedEditor):
     def envelope(self) -> list:
         """Gain envelope as time/value/shape/curve quads, with time in
         seconds. One is unity. Editing the curve is non-destructive;
-        `apply_envelope` renders it into a new take."""
+        `apply_envelope` renders it into a new take, and while its panel is
+        shown it is heard as the take plays (`hear_process`)."""
         return list(self._call("envelope")["points"])
 
     def set_envelope(self, points) -> bool:
@@ -590,7 +591,8 @@ class AudioEditor(HostedEditor):
 
     def show_envelope(self) -> None:
         """Show and select the gain curve over the take, and its panel
-        beside it; `verb("envelope")` puts both away."""
+        beside it, as the process in hand (`in_hand`); `verb("envelope")`
+        puts both away."""
         self._view("show_envelope")
 
     def apply_envelope(self) -> bool:
@@ -613,6 +615,61 @@ class AudioEditor(HostedEditor):
 
         listed = [p if isinstance(p, Effect) else Effect(def_name=str(p)) for p in processes]
         return self._edit("process", processes=_chain(listed))
+
+    # ---- the process in hand ----
+
+    @property
+    def in_hand(self) -> "str | None":
+        """**The process in hand**, by its panel's name: ``"gain_envelope"``
+        or ``"processes"``, whichever is shown, or ``None``. One is in hand at
+        a time: showing one's panel puts the other's away."""
+        return self._call("in_hand")["process"]
+
+    @property
+    def processes(self) -> list:
+        """**The list of effects of the processes' panel**
+        (`clausters.document.Effect`). Set it to put another there, which
+        changes nothing in the take: it is heard as the take plays while the
+        panel is shown (`hear_process`), and `apply` renders it."""
+        from ...document._multitrack import _effects_of
+
+        return _effects_of(self._call("in_hand")["processes"])
+
+    @processes.setter
+    def processes(self, effects) -> None:
+        from ...document import Effect
+        from ...document._multitrack import _chain
+
+        listed = [p if isinstance(p, Effect) else Effect(def_name=str(p)) for p in effects]
+        self._edit("set_processes", processes=_chain(listed))
+
+    @property
+    def hearing(self) -> bool:
+        """Whether the process in hand is heard as the take plays."""
+        return bool(self._call("in_hand")["hearing"])
+
+    def hear_process(self, on: "bool | None" = None) -> None:
+        """Hear the process in hand on the take as it plays, or the take as
+        it is; the other way with no argument. A process is heard from the
+        moment its panel is shown, and nothing is written. Raises
+        `ValueError` with none in hand."""
+        self._edit("hear_process", on=on)
+
+    def apply(self) -> bool:
+        """**Render the process in hand into the take**, in one undo step:
+        the gain curve over the whole take, or the list of effects over the
+        selection. Raises `ValueError` with none in hand, or nothing to
+        apply."""
+        return self._edit("apply")
+
+    def reset_process(self) -> bool:
+        """The process in hand as it starts: a flat gain curve, or an empty
+        list of effects. Its panel stays."""
+        return self._edit("reset_process")
+
+    def cancel_process(self) -> bool:
+        """The process in hand reset (`reset_process`) and put away."""
+        return self._edit("cancel_process")
 
     # ---- what a hand does to the take ----
 

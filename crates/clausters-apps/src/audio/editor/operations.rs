@@ -46,6 +46,8 @@ pub enum Command {
     Markers(Value),
     /// Render the current gain envelope into new samples.
     ApplyGain,
+    /// The gain curve back to unity, and put away when it is a cancel.
+    ResetGain { cancel: bool },
     /// **Render a list of effects over the selection**, or the whole take
     /// with none ([`super::process`]).
     Process(Box<super::process::Process>),
@@ -91,6 +93,8 @@ struct Contents {
     // The change applied the gain curve: what is left of it is unity, so it
     // is put away and the hand edits the samples again.
     put_away: bool,
+    /// The list of effects the change rendered.
+    processed: Option<Vec<clausters_document::multitrack::Effect>>,
 }
 
 #[derive(Debug)]
@@ -139,12 +143,15 @@ pub struct Commit {
 impl Command {
     /// **Whether it edits the samples the take plays**, which a file that
     /// plays refuses: its markers are no part of what plays, and a hand puts
-    /// one down while it listens.
+    /// one down while it listens. Neither is its gain curve until it is
+    /// applied, which is set while it is heard.
     pub fn edits_samples(&self) -> bool {
         match self {
-            Command::Edit(event) => event.args.get(3).and_then(Value::as_str) != Some("markers"),
+            Command::Edit(event) => !matches!(
+                event.args.get(3).and_then(Value::as_str),
+                Some("markers" | "points")
+            ),
             Command::Paste(_)
-            | Command::GainEnvelope(_)
             | Command::ApplyGain
             | Command::Process(_)
             | Command::FinishCut { .. } => true,
@@ -196,22 +203,19 @@ impl AudioEditor {
         if (analyze && tag == "click") || (is_window && tag == "analyze") {
             return Some(Command::Analyze);
         }
-        // the envelope panel's Apply renders as the menu's does
-        if tag == "click" && self.dialog_name(widget).as_deref() == Some(super::envelope::APPLY) {
-            return Some(Command::Edit(event.clone()));
+        // the process in hand, applied or reset by its panel or the menu
+        if tag == "click"
+            && let Some(verb) = self
+                .dialog_name(widget)
+                .and_then(|name| super::in_hand::verb_of(&name))
+        {
+            return self.in_hand_command(verb);
         }
         match tag {
-            // the list in hand, rendered: the defs it names are the
-            // context's to read ([`crate::editing::Editing`])
-            "process" if is_window => Some(Command::Process(Box::new(super::process::Process {
-                processes: self.window_state.processes.clone(),
-                ..Default::default()
-            }))),
+            _ if is_window && super::in_hand::VERBS.contains(&tag) => self.in_hand_command(tag),
             "paste" | "mix" => Some(Command::Paste(event.clone())),
-            "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse"
-            | "apply_envelope" | "apply" | "points" | "markers" => {
-                Some(Command::Edit(event.clone()))
-            }
+            "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse" | "points"
+            | "markers" => Some(Command::Edit(event.clone())),
             _ => None,
         }
     }
@@ -467,6 +471,16 @@ impl Application for AudioEditor {
                         ));
                         outcome.planned_steps.clone()
                     }
+                    Command::ResetGain { cancel } => {
+                        let (reason, corrections) = draft.reset_envelope(cancel, &mut outcome);
+                        outcome.answer = Some(conversation::answer(
+                            0,
+                            outcome.version,
+                            reason,
+                            corrections,
+                        ));
+                        outcome.planned_steps.clone()
+                    }
                     Command::FinishCut {
                         file,
                         revision,
@@ -538,6 +552,7 @@ impl Application for AudioEditor {
                     landing: outcome.cue,
                     viewport: draft.file.presentation.viewport,
                     put_away: outcome.put_away,
+                    processed: outcome.processed.take(),
                 })
             }
         };
@@ -591,6 +606,7 @@ impl Application for AudioEditor {
                     landing: None,
                     viewport: None,
                     put_away: false,
+                    processed: None,
                 }),
             ) else {
                 unreachable!()
@@ -669,6 +685,9 @@ impl Application for AudioEditor {
                         }
                         if contents.put_away {
                             editor.put_away_envelope();
+                        }
+                        if let Some(processes) = contents.processed {
+                            editor.processed(processes);
                         }
                         editor.keep_on_take();
                         if let Some(record) = &delta.outcome.record {
@@ -1034,8 +1053,15 @@ mod tests {
         };
         assert!(matches!(editor.command_for(&event), Some(Command::Edit(_))));
         event.args[3] = json!(crate::turn::MENU);
-        event.args[4] = json!("apply_envelope");
-        assert!(matches!(editor.command_for(&event), Some(Command::Edit(_))));
+        // the process in hand is applied, and with none there is no operation
+        event.args[4] = json!("apply");
+        assert!(editor.command_for(&event).is_none());
+        editor.window_state.processes_visible = true;
+        editor.window_state.processes = vec![clausters_document::multitrack::Effect::new(1, "x")];
+        assert!(matches!(
+            editor.command_for(&event),
+            Some(Command::Process(_))
+        ));
         event.args[4] = json!("save");
         assert!(matches!(
             editor.command_for(&event),
@@ -1055,12 +1081,8 @@ mod tests {
     /// taken when it commits, not lost with the draft.
     #[test]
     fn an_applied_envelope_is_put_away_when_it_commits() {
-        // the client's verb, and the window's menu entry
-        let window = Command::Edit(Event {
-            addr: "/gui_event".into(),
-            args: vec![json!(17), json!(1), json!(0), json!("apply_envelope")],
-        });
-        for apply in [Command::ApplyGain, window] {
+        // applied, or cancelled: either leaves the take with no curve over it
+        for apply in [Command::ApplyGain, Command::ResetGain { cancel: true }] {
             let (mut editor, mut services) = opened();
             editor.ensure_envelope();
             editor.file.contents.automation[0].visible = true;
@@ -1076,6 +1098,7 @@ mod tests {
             assert!(finish(&mut editor, &mut services, ticket, OperationResult::Success).committed);
             assert_eq!(editor.file.presentation.edit_layer, "take");
             assert!(!editor.file.contents.automation[0].visible);
+            assert!(super::super::envelope::flat(&editor.file));
         }
     }
 

@@ -60,6 +60,7 @@ impl AudioEditor {
                     "view_rms" => Some(view.rms),
                     crate::overview::VERB => Some(self.window_state.overview),
                     "envelope" => Some(self.envelope_panel()),
+                    "hear_process" => Some(self.hearing()),
                     _ if crate::follow::Follow::of_verb(name).is_some() => {
                         self.window_state.follow.chosen_by(name)
                     }
@@ -84,8 +85,15 @@ impl AudioEditor {
                     "view_rms" if !view.layers.shows("peak") => {
                         state.refuse("no waveform is shown");
                     }
-                    "process" if self.window_state.processes.is_empty() => {
-                        state.refuse("the processes' list is empty");
+                    "apply" => {
+                        if let Err(why) = self.apply_command() {
+                            state.refuse(&why);
+                        }
+                    }
+                    "hear_process" | "reset_process" | "cancel_process"
+                        if self.in_hand().is_none() =>
+                    {
+                        state.refuse(super::in_hand::NONE);
                     }
                     _ => {}
                 }
@@ -104,9 +112,9 @@ impl AudioEditor {
                         | "save_as"
                         | "close_file"
                         | "apply"
-                        | "apply_envelope"
+                        | "reset_process"
+                        | "cancel_process"
                         | "reverse"
-                        | "process"
                 ) {
                     state.pending = pending;
                     if pending {
@@ -119,7 +127,9 @@ impl AudioEditor {
                 }
                 // Last: an empty selection is the one objection a host reads
                 // for itself, so it must not hide another.
-                if matches!(name, "cut" | "copy" | "delete" | "reverse" | "process") && !selected {
+                let over_a_selection = matches!(name, "cut" | "copy" | "delete" | "reverse")
+                    || (name == "apply" && self.in_hand() == Some(InHand::Effects));
+                if over_a_selection && !selected {
                     state.refuse_unselected();
                 }
                 if matches!(name, "paste" | "mix") {

@@ -160,7 +160,7 @@ impl HeldEngine for Readers {
         let list: TakeRead = match &take.list {
             HeldList::Parts(list) => {
                 ReadList::over(list, take.rate, &mut self.headers, &self.counts)
-                    .map(Arc::new)?
+                    .map(|list| Arc::new(list.heard_through(take.gain.clone())))?
                     .into()
             }
             HeldList::Placed(list) => {

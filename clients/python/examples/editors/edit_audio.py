@@ -182,8 +182,12 @@ def both():
 # Process -> Gain envelope selects the curve body and opens its panel, and
 # the vertical ruler reads gain while it is in hand. Drag its points or bend a
 # segment; double-click adds a point. These edits keep the samples intact.
-# `envelope()` shows a shaped fade; `apply_envelope()` renders it into a new
-# file and resets the curve to unity. Undo restores the take and the curve.
+# `envelope()` shows a shaped fade, which is heard as the take plays and changes
+# no sample; `hear_curve()` switches between the take through it and as it
+# is, and the panel's Hear is the same switch. `apply()` renders it into a new
+# file and resets the curve to unity, and `cancel()` resets it and puts it away.
+# Undo restores the take and the curve. Process -> Processes puts a list of
+# effects in hand instead, with the same four buttons.
 
 # %%
 def envelope():
@@ -192,9 +196,19 @@ def envelope():
     editor.set_envelope([0, 0, 3, 0, 0.5, 1, 1, 0, SECONDS, 0.25, 1, 0])
 
 
-def apply_envelope():
+def hear_curve():
+    """Hear the take through the curve, or as it is."""
+    editor.hear_process()
+
+
+def apply():
     """Render the gain, keeping both take and curve available to undo."""
-    editor.apply_envelope()
+    editor.apply()
+
+
+def cancel():
+    """Put the curve back at unity and away, the take as it was."""
+    editor.cancel_process()
 
 
 # %% [markdown]

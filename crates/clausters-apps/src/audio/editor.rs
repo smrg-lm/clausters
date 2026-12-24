@@ -141,11 +141,8 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
             | "mix"
             | "delete"
             | "draw"
-            | "points"
             | "apply"
-            | "apply_envelope"
             | "reverse"
-            | "process"
     )
 }
 
@@ -265,6 +262,13 @@ pub struct Outcome {
     /// away once the change commits.
     #[serde(skip)]
     pub(crate) put_away: bool,
+    /// The effect in hand whose plugin's own editor is asked for.
+    #[serde(skip)]
+    pub(crate) plugin_editor: Option<u64>,
+    /// Internal marker: the list of effects the turn rendered, which is the
+    /// one in hand once the change commits.
+    #[serde(skip)]
+    pub(crate) processed: Option<Vec<clausters_document::multitrack::Effect>>,
     /// What to send the host, `silent` for nothing.
     pub answer: Option<Answer>,
     /// The stamp a [`Kind::Step`] is answered with.
@@ -599,7 +603,7 @@ impl Converse for AudioEditor {
             if let Some(said) = self.processes_event(&name, tag, values, out) {
                 return said;
             }
-            if let Some(said) = self.envelope_panel_event(&name, tag, out) {
+            if let Some(said) = self.in_hand_event(&name, tag, values, out) {
                 return said;
             }
             return self.form_event(&name, tag, values, out);
@@ -673,6 +677,27 @@ impl Converse for AudioEditor {
             return true;
         }
         if let Some(asked) = crate::panels::turn(self, &message.tag, out) {
+            out.turn = Kind::Route;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                asked.0,
+                asked.1,
+            ));
+            return true;
+        }
+        if message.tag == crate::effects::PLUGIN_MOVED {
+            out.turn = Kind::Route;
+            let corrections = self.plugin_moved(args.get(4).unwrap_or(&Value::Null));
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                None,
+                corrections,
+            ));
+            return true;
+        }
+        if let Some(asked) = self.in_hand_act(&message.tag, None, out) {
             out.turn = Kind::Route;
             out.answer = Some(conversation::answer(
                 message.seq,
@@ -766,8 +791,6 @@ impl Converse for AudioEditor {
                 | "view_spectrogram"
                 | "view_both"
                 | "view_rms"
-                | "apply_envelope"
-                | "apply"
                 | "reverse"
                 | "show_all_channels"
         ) {
@@ -938,7 +961,7 @@ impl crate::panels::Panels for AudioEditor {
         vec![
             (FILES_PANEL, self.window_state.files_visible),
             (SETTINGS_PANEL, self.window_state.settings_visible),
-            (PROCESSES_PANEL, self.window_state.processes_visible),
+            (PROCESSES_PANEL, self.processes_panel()),
             (ENVELOPE_PANEL, self.envelope_panel()),
             (crate::ruler::list::PANEL, self.window_state.markers_visible),
             (
@@ -957,7 +980,11 @@ impl crate::panels::Panels for AudioEditor {
         match name {
             FILES_PANEL => self.window_state.files_visible = shown,
             SETTINGS_PANEL => self.window_state.settings_visible = shown,
-            PROCESSES_PANEL => self.set_processes_shown(shown),
+            PROCESSES_PANEL => {
+                self.set_processes_shown(shown);
+                out.restructure = true;
+                return (None, self.pane_correction().into_iter().collect());
+            }
             ENVELOPE_PANEL => return self.show_envelope(shown, out),
             crate::ruler::list::PANEL => self.window_state.markers_visible = shown,
             crate::history_list::PANEL => self.window_state.history_visible = shown,
@@ -1153,13 +1180,18 @@ struct AudioWindowState {
     /// which go with them ([`sources::FileSource::files`]).
     analyses: Vec<clausters_core::analysis::spectra::Analysis>,
     settings_visible: bool,
-    /// **The take's processes in hand**: the list of effects the
-    /// processes' panel edits and *Apply processes* renders, the panel's
+    /// **The list of effects** the processes' panel edits and *Apply*
+    /// renders while it is in hand, the panel's
     /// browser and chain, whether it stands beside the take, and whether
     /// the catalog it browses is still to be read.
     processes: Vec<clausters_document::multitrack::Effect>,
     fx: crate::effects::Effects,
     processes_visible: bool,
+    /// Whether the process in hand is heard as the take plays
+    /// ([`Self::in_hand`](AudioEditor::in_hand)).
+    hearing: bool,
+    /// The nodes the effects in hand are heard as ([`AudioEditor::set_heard_nodes`]).
+    heard_nodes: Vec<(u64, i32)>,
     /// Whether the list of the ruler's markers is shown
     /// ([`crate::ruler::list`]).
     markers_visible: bool,
@@ -1281,6 +1313,8 @@ impl AudioEditor {
                 processes: Vec::new(),
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
+                hearing: true,
+                heard_nodes: Vec::new(),
                 markers_visible: false,
                 history_visible: false,
                 wants_catalog: false,
@@ -2296,6 +2330,8 @@ mod actions;
 mod channels;
 mod door;
 mod envelope;
+mod in_hand;
+pub use in_hand::InHand;
 mod gestures;
 mod markers;
 pub mod preferences;

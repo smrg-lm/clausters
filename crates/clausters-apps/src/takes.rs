@@ -14,7 +14,8 @@ use std::sync::Arc;
 use clausters_document::file::Part;
 use clausters_document::multitrack::read::PlacedList;
 use clausters_document::parts::{FileList, TakeFile, Tree};
-use clausters_document::{Lifetime, Range, SourceId, SourceRef};
+use clausters_document::timebase::Second;
+use clausters_document::{Lifetime, Point, Range, SourceId, SourceRef};
 
 /// **What a reader's take is made of**: an audio editor's parts back to
 /// back, or a multitrack's track, its regions placed on it.
@@ -43,6 +44,10 @@ pub struct HeldTake {
     pub channels: u32,
     /// The rate it is read at: the engine's.
     pub rate: f64,
+    /// **The gain curve it is heard through**, in seconds of the take, when
+    /// one not applied yet is heard as the take plays; of a take made of
+    /// parts alone.
+    pub gain: Option<Arc<[Point<Second>]>>,
 }
 
 impl HeldTake {
@@ -85,6 +90,7 @@ impl HeldTake {
             }),
             channels: header.channels,
             rate,
+            gain: None,
         }
     }
 }

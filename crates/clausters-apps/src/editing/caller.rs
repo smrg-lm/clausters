@@ -10,6 +10,7 @@
 //! on a thread of its own and land. An audio member is driven by its
 //! coordinator; a member with no actions of this kind says so.
 
+use crate::turn::Converse as _;
 use clausters_editing::apply::Step;
 use serde_json::{Value, json};
 
@@ -243,10 +244,39 @@ impl Editing {
             .collect()
     }
 
+    /// **A plugin's own editor asked for by `member`**, over the node its
+    /// effect sounds as. Whether it opened is told later
+    /// ([`Self::plugin_edits`]).
+    pub(super) fn open_plugin_editor(
+        &mut self,
+        member: MemberId,
+        node: Option<i32>,
+    ) -> Result<(), String> {
+        let node = node.ok_or("the effect does not sound, so it has no editor to open")?;
+        let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+        engine.open_plugin_editor(node)?;
+        self.plugin_editors_asked = Some(member);
+        Ok(())
+    }
+
+    /// The audio member that hears an effect as one of the nodes `within`,
+    /// the window it is in and the effect.
+    fn heard_effect(&self, within: &[i32]) -> Option<(MemberId, i32, u64)> {
+        (0..self.seats.len() as MemberId).find_map(|member| {
+            let Some(Member::Audio(editor)) = self.member(member) else {
+                return None;
+            };
+            let mut nodes = editor.heard_nodes().iter();
+            let (effect, _) = nodes.find(|(_, node)| within.contains(node))?;
+            Some((member, editor.window_id()?, *effect))
+        })
+    }
+
     /// **What plugins' own editors moved**, each as the event that tells
-    /// the multitrack sounding the effect ([`crate::multitrack::editor::PLUGIN_MOVED`]),
+    /// the window sounding the effect ([`crate::multitrack::editor::PLUGIN_MOVED`]):
+    /// a multitrack, or an audio editor hearing it over a take;
     /// and why an editor asked for did not open, for the member that asked.
-    /// A node no multitrack sounds as an effect is nobody's.
+    /// A node none of them sounds as an effect is nobody's.
     pub fn plugin_edits(&mut self) -> Vec<(MemberId, PluginTold)> {
         let Some(engine) = self.engine.as_mut() else {
             return Vec::new();
@@ -254,6 +284,15 @@ impl Editing {
         let (edits, refusals) = engine.plugin_edits();
         let mut out = Vec::new();
         for edit in edits {
+            if let Some((member, window, effect)) = self.heard_effect(&edit.within) {
+                let moved = json!({"effect": effect, "control": format!("param:{}", edit.param),
+                    "action": edit.action, "value": edit.value});
+                let tag = crate::multitrack::editor::PLUGIN_MOVED;
+                let event = json!({"verb": "event", "addr": "/gui_event",
+                    "args": [window, 0, self.version, tag, moved]});
+                out.push((member, PluginTold::Moved(event)));
+                continue;
+            }
             let found = self.tracks.iter().find_map(|(member, tracks)| {
                 let effect = edit
                     .within

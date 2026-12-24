@@ -218,11 +218,7 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-4. **Effects and processes.** The first two are one design: what an applied
-   process is in the audio editor, and the panel it is edited in.
-   - ⬜ "A process edited in a panel of its own: the gain envelope first".
-   - ⬜ "The audio editor's Edit menu names one entry per kind of edit".
-   - ⬜ "An effect heard live before it is applied".
+4. **Effects and processes.**
    - ⬜ "An effect's presets kept by name".
    - ⬜ "An effect fed by another track: the sidechain".
    - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
@@ -306,6 +302,11 @@ what landed. A line goes when its exploration is done.
   - a track's comment, written in the inspector (the commit "Multitrack: a
     track's comment, written in the inspector");
   - the group whole.
+- ⬜ Group 4, **effects and processes**:
+  - the audio editor's process in hand, the gain curve or a list of effects,
+    with its Hear, Apply, Reset and Cancel, and heard on the take as it plays
+    (the commit "Audio editor: one process in hand, heard before it is
+    applied").
 
 ### The near work
 

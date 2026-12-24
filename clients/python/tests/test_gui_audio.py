@@ -256,6 +256,27 @@ def test_the_envelope_is_one_action():
         "verb": "setautomation", "points": [0.0, 1.0, 1.0, 0.0]}}}
 
 
+def test_the_process_in_hand_is_worked_by_its_verbs():
+    from clausters.document import Effect
+
+    editor, host = opened(act={"changed": True}, in_hand={
+        "process": "processes", "hearing": True,
+        "processes": [{"id": 3, "def": "darken", "values": {"freq": 600.0}}]})
+    assert editor.in_hand == "processes"
+    assert editor.hearing is True
+    [effect] = editor.processes
+    assert (effect.id, effect.def_name, effect.values) == (3, "darken", {"freq": 600.0})
+    editor.processes = ["darken", Effect(def_name="echo")]
+    written = host.calls[-1][2]["do"]["call"]
+    assert written["verb"] == "set_processes"
+    assert [(e["id"], e["def"]) for e in written["processes"]] == [(1, "darken"), (2, "echo")]
+    editor.hear_process(False)
+    assert host.calls[-1][2]["do"]["call"] == {"verb": "hear_process", "on": False}
+    for act in (editor.apply, editor.reset_process, editor.cancel_process):
+        assert act() is True
+        assert host.calls[-1][2]["do"]["call"] == {"verb": act.__name__}
+
+
 def test_the_markers_are_one_action():
     editor, host = opened(act={"changed": True})
     assert editor.set_markers([(0.5, "verse", "#ff0000"), (0.1, None)]) is True

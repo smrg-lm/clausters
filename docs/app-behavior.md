@@ -66,9 +66,11 @@ code that keeps it lives.
 - **A file is not edited while it plays.** While a file of an editor plays,
   every verb that changes what it holds is refused with the reason ("the file
   is playing: stop it to edit") and reads refused in the menus and keys: cut,
-  paste, mix, delete, a stroke, the gain envelope and its Apply, reverse, and
+  paste, mix, delete, a stroke, an Apply, reverse, and
   an undo or a redo that would change that file. A copy, a selection, the
-  loop, the views and a save are not edits and go on. Another file of the
+  loop, the views and a save are not edits and go on. Neither is a process
+  being set: the points of the gain curve and the list of effects change no
+  sample until they are applied, and are moved while they are heard. Another file of the
   same editor, which is not the one playing, is edited as usual.
 - **The meter belongs to the viewed file.** Its channel count always matches
   that file. It shows live levels only while that file plays; stopped or while
@@ -1528,12 +1530,26 @@ code that keeps it lives.
   multitrack's clips) and the owner refuses it when nothing is selected on
   arrival.
 - **A process acts on what is selected, and on nothing else.** Reverse and
-  Apply processes are not offered with no selection, and asked for by a script
+  the Apply of a list of effects are not offered with no selection, and asked for by a script
   they are refused with why; the whole take is processed by selecting it,
   which a double click on it does as Select all does. The gain curve is no
   process of a span: it is drawn over the whole take and changes nothing
   where it is at unity. *(Decided 2026-12-23: Apply processes took the whole
   take where nothing was selected.)*
+- **One process is in hand at a time, and every process is worked the same
+  way.** A process the audio editor sets before rendering (the gain curve, a
+  list of effects) has a panel, and showing one's puts the other's away. The
+  panel's head is the same for all, and is the menu's: Hear, Apply, Reset and
+  Cancel, one verb each whatever the process. Apply renders it and Reset
+  takes it back to what it starts as; Cancel resets it and puts the panel
+  away; the panel hidden by its switch or its close mark keeps what was set.
+- **What is heard before an Apply is what the Apply renders.** The process in
+  hand is heard on the take as it plays, from the moment its panel is shown:
+  the curve by the reading of the take, with the shapes the render uses, and
+  the effects by the chain a track has, fitted by the same rule. Nothing is
+  written. It is heard once: a list applied stays in the panel and its Hear
+  goes off, since the take has it now, and a file cannot be edited while it
+  plays, so a render never takes over from what is sounding.
 - **An editor always has a position cursor.** The audio and multitrack
   editors hold it as a place, never as "none": a file opens with it at the
   start, a click, a selection let go, a locate or an edit landing moves it,

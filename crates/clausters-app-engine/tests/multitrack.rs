@@ -294,6 +294,7 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
         }),
         channels: 1,
         rate: SR,
+        gain: None,
     };
     let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
     let feeds = HashMap::from([(
@@ -1088,6 +1089,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
         }),
         channels: 1,
         rate: SR,
+        gain: None,
     };
     let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
     let feeds = HashMap::from([(
@@ -1265,6 +1267,7 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
         }),
         channels: track.channels as u32,
         rate: SR,
+        gain: None,
     };
     let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
     let feeds = HashMap::from([(

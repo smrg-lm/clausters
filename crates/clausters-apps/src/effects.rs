@@ -152,6 +152,11 @@ pub enum Said {
     },
 }
 
+/// **The tag a plugin's own editor's move reaches the window by**, with the
+/// effect, the control, what the hand did and the value: the holder's, never
+/// a hand's or a script's.
+pub const PLUGIN_MOVED: &str = "plugin_moved";
+
 /// **How a control of the chain is shown**, as whoever holds the chain says,
 /// by the effect's id and the control's name.
 #[derive(Debug, Clone, Default, PartialEq)]

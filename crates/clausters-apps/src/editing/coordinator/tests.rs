@@ -71,6 +71,11 @@ impl HeldEngine for Engine {
         0
     }
     fn settle_freed(&mut self) {}
+    /// One mono effect, whatever is asked.
+    fn defs(&self) -> Vec<Value> {
+        vec![json!({"name": "halve", "inputs": 1, "outputs": 1,
+            "controls": [{"name": "in"}, {"name": "out"}, {"name": "by"}]})]
+    }
     fn control(&self, _bus: usize) -> f32 {
         0.0
     }
@@ -1644,4 +1649,48 @@ fn a_script_draws_moves_a_sample_and_inserts_a_part_as_a_hand_does() {
         1,
         "back to the file whole"
     );
+}
+
+/// **The list in hand is on the file that sounds**, from the moment its
+/// panel stands, one node of the engine per effect: a value set moves none
+/// of them, and switched off, or its panel put away, none is left.
+#[test]
+fn the_effects_in_hand_are_inserted_on_what_plays() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let mut act = |editing: &mut Editing, call: Value| {
+        let panel = call["verb"].as_str().is_some_and(|v| v.contains("_panel"));
+        let door = if panel { "verb" } else { "act" };
+        client.run(editing, member, json!({"verb": door, "call": call}));
+    };
+    let nodes = |editing: &Editing| editing.sessions[&member].playback.effect_nodes();
+    act(&mut editing, json!({"verb": "show_panel:processes"}));
+    assert!(nodes(&editing).is_empty(), "an empty list is nothing");
+    let list = |by: f64, bypass: bool| {
+        let mut effect = clausters_document::multitrack::Effect::new(1, "halve");
+        effect.values.insert("by".into(), by);
+        effect.bypass = bypass;
+        vec![
+            effect,
+            clausters_document::multitrack::Effect::new(2, "nobody"),
+        ]
+    };
+    let mut set = |editing: &mut Editing, effects: Vec<clausters_document::multitrack::Effect>| {
+        act(
+            editing,
+            json!({"verb": "set_processes", "processes": effects}),
+        );
+    };
+    set(&mut editing, list(0.5, false));
+    let made = nodes(&editing);
+    assert_eq!(made.len(), 1, "a def nobody knows is left out");
+    set(&mut editing, list(0.25, true));
+    assert_eq!(nodes(&editing), made, "the same node, told");
+    act(&mut editing, json!({"verb": "hear_process", "on": false}));
+    assert!(nodes(&editing).is_empty());
+    act(&mut editing, json!({"verb": "hear_process"}));
+    assert_eq!(nodes(&editing).len(), 1);
+    act(&mut editing, json!({"verb": "hide_panel:processes"}));
+    assert!(nodes(&editing).is_empty());
 }

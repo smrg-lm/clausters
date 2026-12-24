@@ -206,7 +206,8 @@ export function writeChain(effects: Iterable<Effect>): Extra[] {
     });
 }
 
-function readChain(written: unknown): Effect[] {
+/** A chain read back from what {@link writeChain} wrote. */
+export function readChain(written: unknown): Effect[] {
     return ((written as Extra[] | undefined) ?? []).map((e) => Effect.read(e));
 }
 

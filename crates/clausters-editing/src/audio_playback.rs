@@ -50,7 +50,9 @@ use clausters_core::graphs::audio_editor as ae;
 use clausters_core::wire::ids::{IdError, IdSpaces};
 
 use crate::apply::{Applier, Endpoint, Medium, Step};
-use crate::instance::{Op, Port, Ports};
+use clausters_document::multitrack::nodes::PlannedEffect;
+
+use crate::instance::{Instance, Op, Port, Ports};
 use crate::pass::{self, Held, Pass, Passes};
 
 /// How long a stop and a play ramp, in seconds: short enough that nobody hears
@@ -111,6 +113,12 @@ pub struct AudioEditorPlayback<M: Medium = Applier> {
     /// editor plays by ([`crate::pass`]), which this carries out on the file
     /// in focus.
     passes: Passes,
+    /// **The effects heard as a take plays** ([`Self::set_chain`]): the chain
+    /// of an instance that plays no multitrack, whose holder is a file's play
+    /// graph, so a chain is made, told and freed by the multitrack's rule.
+    chains: Instance,
+    /// The file whose play graph holds the chain, while one does.
+    heard: Option<u64>,
 }
 
 impl File {
@@ -124,9 +132,6 @@ impl File {
     }
 }
 
-fn dry_handle(file: u64) -> String {
-    format!("dry:{file}")
-}
 impl AudioEditorPlayback {
     /// A playback that has made nothing yet and holds no transport, carrying
     /// out its steps for `endpoint`: it allocates a transport of its own the
@@ -158,6 +163,8 @@ impl<M: Medium> AudioEditorPlayback<M> {
             with: BTreeSet::new(),
             viewed: None,
             passes: Passes::default(),
+            chains: Instance::new(),
+            heard: None,
         }
     }
 
@@ -260,12 +267,9 @@ impl<M: Medium> AudioEditorPlayback<M> {
             .is_some_and(|f| f.channels != channels);
         let mut steps = Vec::new();
         if rebuild {
-            steps.extend(self.applier.apply(
-                vec![Op::FreeBus {
-                    handle: dry_handle(file),
-                }],
-                ids,
-            )?);
+            // the effects go before the graph that holds them; whoever hears
+            // them states them again over the new one
+            steps.extend(self.clear_chain(file, ids)?);
         }
         steps.extend(self.defs(channels));
         steps.extend(self.structure(ae::width(channels), ids)?);
@@ -313,9 +317,9 @@ impl<M: Medium> AudioEditorPlayback<M> {
         if self.files.len() == 1 {
             return self.close(ids);
         }
+        let mut steps = self.clear_chain(file, ids)?;
         self.files.remove(&file);
         self.with.remove(&file);
-        let mut steps = Vec::new();
         if self.focus == Some(file) {
             self.focus = None;
             if self.passes.rolling() {
@@ -333,16 +337,84 @@ impl<M: Medium> AudioEditorPlayback<M> {
             steps.extend(self.apply_plain(beside));
         }
         let op = self.free_file(file, channels);
-        steps.extend(self.applier.apply(
-            vec![
-                op,
-                Op::FreeBus {
-                    handle: dry_handle(file),
-                },
-            ],
-            ids,
-        )?);
+        steps.extend(self.applier.apply(vec![op], ids)?);
         Ok(steps)
+    }
+
+    /// **The effects file `file` is heard through as it plays**: `chain`,
+    /// inserted on what its readers read and before the editor's bus, so the
+    /// take on disk is as it was and what sounds is what a render of the list
+    /// would write. `graphs` are the ones a mono effect on a wider take plays
+    /// through ([`clausters_document::multitrack::nodes::Plan::fit_effects`]).
+    ///
+    /// One file is heard so at a time: the chain leaves the one that held it.
+    /// Stated again with only a value or a bypass moved, only that is told,
+    /// and nothing restarts. A file not open, or wider than a track may be,
+    /// holds none.
+    pub fn set_chain(
+        &mut self,
+        file: u64,
+        chain: &[PlannedEffect],
+        graphs: &[serde_json::Value],
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let mut steps = Vec::new();
+        if let Some(held) = self.heard.filter(|held| *held != file) {
+            steps.extend(self.clear_chain(held, ids)?);
+        }
+        let holds = self
+            .files
+            .get(&file)
+            .is_some_and(|f| ae::has_effects(f.channels));
+        if !holds || (chain.is_empty() && self.heard.is_none()) {
+            return Ok(steps);
+        }
+        let mut ops = Vec::new();
+        for graph in graphs {
+            let name = graph["name"].as_str().unwrap_or_default().to_string();
+            if self.sent.insert(name) {
+                ops.push(Op::Def {
+                    family: "graph".into(),
+                    spec: graph.clone(),
+                });
+            }
+        }
+        if !ops.is_empty() {
+            ops.push(Op::Barrier);
+        }
+        self.chains.chain(&play_handle(file), chain, &[], &mut ops);
+        self.heard = (!chain.is_empty()).then_some(file);
+        steps.extend(self.applier.apply(ops, ids)?);
+        Ok(steps)
+    }
+
+    /// **Every effect heard**, by its id in the list, and the node it is:
+    /// what a plugin's own editor opens over.
+    pub fn effect_nodes(&self) -> Vec<(u64, i32)> {
+        let Some(file) = self.heard else {
+            return Vec::new();
+        };
+        self.chains
+            .chain_handles(&play_handle(file))
+            .into_iter()
+            .filter_map(|(id, handle)| Some((id, self.applier.node(&handle)?)))
+            .collect()
+    }
+
+    /// The file heard through effects now, if one is.
+    pub fn heard(&self) -> Option<u64> {
+        self.heard
+    }
+
+    /// Frees the chain `file` holds, if it does.
+    fn clear_chain(&mut self, file: u64, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        if self.heard != Some(file) {
+            return Ok(Vec::new());
+        }
+        self.heard = None;
+        let mut ops = Vec::new();
+        self.chains.free_chain(&play_handle(file), true, &mut ops);
+        self.applier.apply(ops, ids)
     }
 
     /// **Plays file `file` from frame `start`**, the pass ending as `pass`
@@ -556,6 +628,9 @@ impl<M: Medium> AudioEditorPlayback<M> {
             return Ok(Vec::new());
         }
         let mut steps = Vec::new();
+        if let Some(file) = self.heard {
+            steps.extend(self.clear_chain(file, ids)?);
+        }
         if self.passes.rolling() {
             steps.extend(self.pause());
         }
@@ -585,14 +660,6 @@ impl<M: Medium> AudioEditorPlayback<M> {
             ],
             ids,
         )?);
-        for file in self.files.keys().copied().collect::<Vec<_>>() {
-            steps.extend(self.applier.apply(
-                vec![Op::FreeBus {
-                    handle: dry_handle(file),
-                }],
-                ids,
-            )?);
-        }
         self.files.clear();
         self.focus = None;
         self.with.clear();
@@ -793,22 +860,12 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// one reader per channel, and paused unless it is the focus.
     fn make_file(&self, file: u64, f: &File) -> Vec<Op> {
         let handle = play_handle(file);
-        let mut graph_ports = out_ports(ae::width(f.channels));
-        for c in 0..f.channels {
-            graph_ports.insert(ae::bus_port("dry", c), bus(&dry_handle(file), c));
-        }
-        let mut ops = vec![
-            Op::AudioBus {
-                handle: dry_handle(file),
-                channels: f.channels,
-            },
-            Op::Graph {
-                handle: handle.clone(),
-                parent: GOVERNED.into(),
-                graph: ae::play_name(f.channels),
-                ports: graph_ports,
-            },
-        ];
+        let mut ops = vec![Op::Graph {
+            handle: handle.clone(),
+            parent: GOVERNED.into(),
+            graph: ae::play_name(f.channels),
+            ports: out_ports(ae::width(f.channels)),
+        }];
         let span = self.frames_to_samples(f, f.frames) as f64;
         for channel in 0..f.channels {
             ops.push(Op::Slot {
@@ -816,7 +873,6 @@ impl<M: Medium> AudioEditorPlayback<M> {
                 target: handle.clone(),
                 slot: ae::SOURCE_SLOT.into(),
                 ports: ports(&[
-                    ("reader_out", bus(&dry_handle(file), 0)),
                     (ae::BUF, Port::from(f64::from(f.buffer(channel)))),
                     (ae::CHAN, Port::from(channel as f64)),
                     (ae::SPAN, Port::from(span)),

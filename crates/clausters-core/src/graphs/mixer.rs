@@ -1547,7 +1547,7 @@ pub fn clip_graph(inputs: usize, outputs: usize) -> Result<Value, String> {
 /// **A graph's effect slots**, on `bus` of it, `channels` wide: the region's
 /// chain on its source, a track's on its mix, the master's on its own
 /// ([`fx_members`]).
-fn with_effects(graph: &mut Value, bus: &str, channels: usize) {
+pub(super) fn with_effects(graph: &mut Value, bus: &str, channels: usize) {
     let first = graph["members"].as_array().map_or(0, Vec::len);
     let (members, ports) = fx_members(bus, channels, first);
     if let Some(list) = graph["members"].as_array_mut() {

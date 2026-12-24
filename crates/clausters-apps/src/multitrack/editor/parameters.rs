@@ -817,9 +817,7 @@ pub struct Held {
     pub latch: bool,
 }
 
-/// **The tag a plugin's own editor's move reaches the window by**, with a
-/// [`PluginMoved`]: the holder's, never a hand's or a script's.
-pub const PLUGIN_MOVED: &str = "plugin_moved";
+pub use crate::effects::PLUGIN_MOVED;
 
 /// **What a plugin's own editor moved**, as the holder found it: the
 /// effect, by its chain and its id there, the control (`param:<id>`), what

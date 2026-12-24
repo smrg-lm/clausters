@@ -382,7 +382,7 @@ impl Session {
         let mut effects = Vec::new();
         loop {
             let Some(task) = self.runs.get_mut(&id).and_then(|run| run.tasks.pop_front()) else {
-                retake(editing, member, &mut self.playback, self.rate, ids);
+                self.sounded(editing, member, ids);
                 let run = self.runs.remove(&id).unwrap_or_default();
                 return Answer {
                     run: id,
@@ -393,7 +393,7 @@ impl Session {
             match self.step(editing, member, id, task, &mut effects, ids) {
                 Flow::Next => {}
                 Flow::Await(wait, resume) => {
-                    retake(editing, member, &mut self.playback, self.rate, ids);
+                    self.sounded(editing, member, ids);
                     if let Some(run) = self.runs.get_mut(&id) {
                         run.waiting = Some(resume);
                     }

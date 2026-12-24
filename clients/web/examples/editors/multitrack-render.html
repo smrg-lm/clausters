@@ -38,8 +38,8 @@ process, so a list changed later renders again from that source and nothing
 is rendered twice over itself.
 
 The audio editor renders a take the same way: Process &gt; Processes shows the
-same browser and chain right of the take, and Process &gt; Apply processes
-renders that list over the selection, or over the whole take.
+same browser and chain right of the take, heard on it as it plays, and Apply
+renders that list over the selection.
 
 The page sends a low-pass filter (<code>darken</code>), renders a take of a
 chord, places it on a track and then, as a script: the mixdown, written in
@@ -54,8 +54,8 @@ the track (<code>F</code> in its header) and freeze it again, Ctrl+Z taking
 back each; unfrozen, move the filter's <i>freq</i> in the box's
 <i>processes</i> chain, which the <b>Effects panel</b> shows, and each move
 renders the box again from its source; in the <b>audio editor</b>,
-select a part of the mixdown, change the filter in the Processes panel and
-press Process &gt; Apply processes.</div>
+select a part of the mixdown, switch <b>Hear</b> on, play it and move the filter
+in the Processes panel, then stop and press Apply.</div>
 
       <button id="run">open the multitrack</button>
       <div id="stage"></div>

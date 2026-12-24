@@ -227,7 +227,8 @@ impl Editing {
     ) -> Option<Turned> {
         let mut command = self.decode_audio_event(member, event)?;
         if let Command::Process(process) = command {
-            command = Command::Process(Box::new(self.audio_process(process.processes)));
+            let processes = self.as_heard(member, process.processes);
+            command = Command::Process(Box::new(self.audio_process(processes)));
         }
         let saves = matches!(command, Command::WindowSave(_));
         let mut turned = self.prepare_audio_turn(member, command, event.args.get(1).map_or(0, int));
@@ -272,6 +273,17 @@ impl Editing {
                     .collect(),
             ),
             "apply_envelope" => Command::ApplyGain,
+            // **the process in hand**, applied or reset; with nothing to do
+            // it is the editor's to refuse
+            verb @ ("apply" | "reset_process" | "cancel_process") => {
+                match editor.in_hand_command(verb)? {
+                    Command::Process(process) => {
+                        let processes = self.as_heard(member, process.processes);
+                        Command::Process(Box::new(self.audio_process(processes)))
+                    }
+                    command => command,
+                }
+            }
             "setmarkers" => Command::Markers(request.clone()),
             // **a list of effects rendered over the take**, the defs they
             // name as the engine holds them and its store keeps them
@@ -291,6 +303,29 @@ impl Editing {
             _ => return None,
         };
         Some(self.prepare_audio_turn(member, command, request["seq"].as_i64().unwrap_or(0)))
+    }
+
+    /// **The list in hand as it is heard**: each plugin in the state the
+    /// node that plays it is in now, which its own editor moved.
+    fn as_heard(
+        &mut self,
+        member: MemberId,
+        mut processes: Vec<clausters_document::multitrack::Effect>,
+    ) -> Vec<clausters_document::multitrack::Effect> {
+        let nodes = match self.audio(member) {
+            Some(editor) => editor.heard_nodes().to_vec(),
+            None => Vec::new(),
+        };
+        let Some(engine) = self.engine.as_mut() else {
+            return processes;
+        };
+        for effect in processes.iter_mut().filter(|e| e.plugin.is_some()) {
+            let node = nodes.iter().find(|(id, _)| *id == effect.id);
+            if let Some(state) = node.and_then(|(_, node)| engine.plugin_state(*node).ok()) {
+                effect.state = Some(Value::from(state));
+            }
+        }
+        processes
     }
 
     /// **A list of effects as the take's process renders it**: the defs

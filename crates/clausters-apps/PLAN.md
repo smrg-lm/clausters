@@ -3513,63 +3513,12 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
-  removing the gain envelope's preview)*. An effect that runs in real time
-  can be heard on the take as it plays and then rendered into it, with
-  nothing drawn or with a graph animated as it plays (the spectrum an
-  equalizer leaves). The play graph keeps its insert slot (`fx`) for it.
-  "Preview" names this badly, since it also reads as a picture; the name is
-  part of the design. What it has to settle: which effects, how one is
-  chosen and set, and how its render takes over from what is heard (the
-  server plan's "An effect applied from its preview is heard twice for a
-  moment" holds one way, should it apply). *(2026-12-07, `X62`)*: the
-  browser, the chain and the effect's panel are built
-  (`clausters_apps::effects`) and the strip's chain is
-  `mixer::with_effects` over the server's open slot, so what is left is the
-  play graph's chain and the render; `X62`'s clause "the same browser and
-  panel open from the audio editor" is this entry's acceptance now.
 - ⬜ **An effect's presets kept by name** *(2026-12-07, landing `X62`)*. A
   preset is an effect's settings (`Effect`'s values and state); the panel
   copies and pastes them between effects of one def. A library of them by
   name, kept with the def store as the field keeps them per plugin, is
   what is left: where it lives, how a plugin's own presets are listed
   beside it.
-
-- ⬜ **A process edited in a panel of its own: the gain envelope first**
-  *(the user, 2026-10-25, after trying the gain envelope from the Process
-  menu)*. The gain curve is not a second body the hand chooses beside the
-  take, as *Edit audio* and *Edit gain envelope* now make it: it is a
-  separate view for one edit, with its own actions and its own overlays,
-  entered to edit the curve and left by applying or cancelling it. As a
-  mode beside *Edit audio*, going back with *Edit audio* leaves the curve
-  shown, and only an apply puts it away. The shape the user proposed:
-  Process holds one entry, *Edit gain envelope*, which shows the curve over
-  the waveform and opens a **side panel**, as image editors dock the
-  options of the tool in hand, beside the file list the window already
-  has. The panel holds *Apply*, *Reset* and *Cancel* and a check that
-  previews the curve on what is heard (the effect heard live before it is
-  applied, the entry above). The same panel is meant to hold any other
-  process's options, so it **needs more planning before it is built**: what
-  a panel is to the host (a widget of the window, docked, shown and hidden
-  by the application), what a process states to fill one, how a panel's
-  actions read as the application's verbs both clients call, and what
-  leaving the view without applying keeps. It also settles the Process
-  menu's open question of one Apply per kind of edit (*The audio editor's
-  Edit menu names one entry per kind of edit*, below). Part of the answer
-  exists since 2026-10-25: a panel is a column of titled sections beside
-  the work (`crate::panels`, shared by the score editor's palettes and the
-  audio editor's spectrogram settings), its widgets named by the
-  application, numbered by the caller with the dialogs' and read as the
-  application's verbs; the spectrogram settings are the first one the
-  View menu shows and hides. *Since 2026-12-09 (`X65`)* a process's
-  options have a panel: Process > Processes docks the effects' browser and
-  chain beside the take, its list applied by *Apply processes*. *Since
-  2026-12-13* the gain envelope has a section in the same column beside
-  the take, where the spectrogram's settings and the processes stand too,
-  as the multitrack's column right of its tracks: Process > Gain envelope
-  shows the curve and the section, which holds its Apply. Its preview,
-  its Reset and its Cancel are this entry's still, and the shape is
-  provisional: the user means to revisit it.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
@@ -3591,36 +3540,6 @@ holds what is open.
     is not measured again: a cache of peaks, which needs no session, beside
     the file or in a tree of its own, and is what the multitrack's peaks
     ask too (`X29`, `X34`).
-
-- ⬜ **The audio editor's Edit menu names one entry per kind of edit**
-  *(the user, 2026-10-17, reading the menu after the gain envelope and its
-  preview)*. Edit holds *Apply gain envelope* and *Remove effect* beside
-  *Preview on* and *Preview off*. Neither scales: a menu cannot grow an Apply
-  for every kind of processing a take admits, and *Remove effect* (free the
-  preview's insert, its node and its buffers, keeping the unapplied curve)
-  names a resource the reader never placed and reads as undoing an edit.
-  Unresolved, and a design before it is a fix: what an applied process is in
-  the editor (a curve, an insert, a chain), the one verb that renders whichever
-  is pending into the take, and whether the preview's insert is a resource a
-  menu shows at all or the preview switch's own business.
-  *Settled 2026-10-21:* the preview is one switch, *Preview edits*, ticked
-  while on; freeing its insert left the menu and is the script call
-  `free_preview` (it was `remove_effect`, which named a general effect while
-  a file holds exactly one, the preview's, and took no argument saying which).
-  Several effects per file need identity -- an effect in the file's chain,
-  with its own insert, bypass and free verbs -- and are part of this design.
-  Still open: the one Apply. *Since 2026-10-23* the menu has no preview
-  entries: the gain envelope's preview was removed (the turn to disk's
-  eighth decision), and Edit holds only *Apply gain envelope*. *Since
-  2026-10-25* the gain curve's entries (*Edit audio*, *Edit gain envelope*,
-  *Apply gain envelope*) are in Process beside *Reverse*, so Edit holds no
-  process; the one Apply is still the open question. *Since 2026-12-09
-  (`X65`)* Process also holds *Processes* and *Apply processes*, an Apply
-  for a list of effects in a panel; whether the gain envelope becomes a
-  process of that list, so one Apply renders both, is what is left.
-  *Since 2026-12-13* *Edit audio* and *Edit gain envelope* are one switch,
-  *Gain envelope*, which shows the curve and its section of the panel,
-  and the section's Apply is the menu's *Apply gain envelope*.
 
 - ⬜ **A roll may need its tempo and its barlines as parameters** *(the
   user, 2026-10-06, hearing the page of a sequence against the rolls over

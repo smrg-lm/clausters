@@ -11,14 +11,13 @@ use clausters_editing::points;
 /// reads `0..1` and a fresh curve stands at its top.
 const GAIN_MAX: f64 = 1.0;
 
-/// **The gain envelope's panel**: what it is called, and its one widget,
-/// the Apply the Process menu also names.
+/// What the gain envelope's panel is called.
 pub(super) const PANEL: &str = "Gain envelope";
-pub(super) const APPLY: &str = "envelope:apply";
 
-/// The widgets of the envelope's panel, by name.
-pub(super) fn names() -> Vec<String> {
-    vec![APPLY.into()]
+/// **Whether `file`'s curve changes nothing**: unity all along, or no curve.
+pub(super) fn flat(file: &AudioFileState) -> bool {
+    let curve = file.contents.automation.first();
+    curve.is_none_or(|curve| !curve.enabled || curve.points.iter().all(|p| p.value == 1.0))
 }
 
 impl AudioEditor {
@@ -114,18 +113,12 @@ impl AudioEditor {
     /// the curve of the file in focus is shown over it.
     #[must_use]
     pub fn envelope_panel(&self) -> bool {
-        self.window_state.envelope_widget.is_some()
-            && self
-                .file
-                .contents
-                .automation
-                .first()
-                .is_some_and(|a| a.visible)
+        self.curve_shown(&self.file)
     }
 
     /// **The gain envelope shown or put away**: shown, the curve stands
-    /// over the take for the hand to edit and its panel beside it; put
-    /// away, the hand edits the samples again and the curve, unapplied,
+    /// over the take for the hand to edit and its panel beside it, as the
+    /// process in hand, so the processes' panel goes; put away, the hand edits the samples again and the curve, unapplied,
     /// waits for the next time it is shown.
     pub(super) fn show_envelope(
         &mut self,
@@ -140,6 +133,9 @@ impl AudioEditor {
             self.put_away_envelope();
             return (None, self.pane_correction().into_iter().collect());
         }
+        // a process taken in hand is heard, unless the switch says otherwise
+        self.window_state.hearing |= !self.envelope_panel();
+        self.window_state.processes_visible = false;
         self.ensure_envelope();
         self.file.contents.automation[0].visible = true;
         let mut corrections = self.envelope_corrections();
@@ -152,31 +148,36 @@ impl AudioEditor {
     }
 
     /// **What the gain envelope's panel shows**, while the curve is shown
-    /// and the window numbered its widget.
+    /// and the window numbered its widgets: the head every process has, the
+    /// curve itself being over the take.
     pub(super) fn envelope_contents(&self) -> Option<Vec<Value>> {
-        let &id = self.window_state.dialogs.ids.get(APPLY)?;
-        if !self.envelope_panel() || !self.open_files.open {
-            return None;
-        }
-        let apply = json!({"type": "button", "id": id, "label": "Apply"});
-        crate::panels::parted(vec![("", vec![apply])])
+        let numbered = self
+            .window_state
+            .dialogs
+            .ids
+            .contains_key(super::in_hand::APPLY);
+        (numbered && self.in_hand() == Some(InHand::Gain))
+            .then(|| crate::panels::parted(vec![("", self.in_hand_head())]))
+            .flatten()
     }
 
-    /// **A widget of the envelope's panel spoke**: its Apply renders the
-    /// curve as the menu's does; `None` for a widget not its own.
-    pub(super) fn envelope_panel_event(
+    /// **The curve back to unity**, one entry of the history; `cancel` puts
+    /// it away too.
+    pub(super) fn reset_envelope(
         &mut self,
-        name: &str,
-        tag: &str,
+        cancel: bool,
         out: &mut Outcome,
-    ) -> Option<(Option<String>, Vec<Correction>)> {
-        (name == APPLY).then(|| {
-            if crate::panels::clicked(tag) {
-                self.apply_envelope_event(out)
-            } else {
-                (None, Vec::new())
-            }
-        })
+    ) -> (Option<String>, Vec<Correction>) {
+        let end = self.length() as f64 / self.file.rate;
+        let (reason, mut corrections) =
+            self.set_envelope(&[0.0, 1.0, 1.0, 0.0, end, 1.0, 1.0, 0.0], out);
+        if cancel {
+            out.put_away = true;
+            out.restructure = true;
+            self.put_away_envelope();
+            corrections.extend(self.pane_correction());
+        }
+        (reason, corrections)
     }
 
     /// Application verbs use the same turn and record as host gestures.
@@ -228,13 +229,16 @@ impl AudioEditor {
                     ),
                 }
             }
-            "apply_envelope" | "apply" => self.apply_envelope_event(&mut out),
+            "apply_envelope" => self.apply_envelope_event(&mut out),
             "setmarkers" => self.markers_set(request, &mut out),
             "fold_channel" => self.fold_channel(request.get("channel").and_then(Value::as_u64)),
             "solo_channel" => self.solo_channel(request.get("channel").and_then(Value::as_u64)),
             "show_all_channels" => self.show_all_channels(),
             "set_spectrogram" => self.set_spectrogram(request),
-            _ => (Some("unknown audio editor action".into()), Vec::new()),
+            "set_processes" => (self.set_processes(request, &mut out), Vec::new()),
+            verb => self
+                .in_hand_act(verb, request.get("on").and_then(Value::as_bool), &mut out)
+                .unwrap_or_else(|| (Some("unknown audio editor action".into()), Vec::new())),
         };
         out.answer = Some(if reason.is_some() && corrections.is_empty() {
             Answer::Ack {
@@ -320,10 +324,10 @@ impl AudioEditor {
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         self.ensure_envelope();
-        let curve = &self.file.contents.automation[0];
-        if !curve.enabled || curve.points.iter().all(|p| p.value == 1.0) || self.length() == 0 {
+        if flat(&self.file) || self.length() == 0 {
             return (None, Vec::new());
         }
+        let curve = &self.file.contents.automation[0];
         let curve: Vec<renders::GainPoint> = curve
             .points
             .iter()
@@ -590,7 +594,8 @@ mod tests {
 
     /// **The Process menu's Gain envelope shows the curve and its panel**,
     /// whose Apply renders it as the menu's does; the curve put away, the
-    /// panel goes with it, and the menu's check says which.
+    /// panel goes with it, and the menu's check says which. One process is in
+    /// hand at a time: the processes' panel shown puts the curve away.
     #[test]
     fn the_envelope_panel_stands_while_the_curve_is_shown() {
         let mut e = editor();
@@ -603,7 +608,7 @@ mod tests {
             .enumerate()
             .map(|(i, n)| (n.as_str().unwrap().to_string(), json!(100 + i)))
             .collect();
-        let apply = ids[APPLY].as_i64().unwrap();
+        let apply = ids[super::super::in_hand::APPLY].as_i64().unwrap();
         let window = json!({"verb": "window", "widget": 10, "pane": 11, "envelope": 12,
             "dialogs": ids})
         .to_string();
@@ -622,37 +627,41 @@ mod tests {
         assert!(e.envelope_panel());
         assert_eq!(e.file.presentation.edit_layer, "points");
         assert!(panel(&mut e));
-        // **both beside the take**, the processes' panel and the envelope's,
-        // one under the other on its right
+        // the processes' panel takes the curve's place, under the same head
         e.turn_verb(&json!({"verb": "show_panel:processes"}), 1)
             .unwrap()
             .unwrap();
+        assert_eq!(e.in_hand(), Some(InHand::Effects));
+        assert_eq!(e.file.presentation.edit_layer, "take");
         let tree: Value = serde_json::from_str(&call_json(&mut e, &window)).unwrap();
-        for name in ["processes", "gain_envelope"] {
-            let panel = crate::panels::panel_in(&tree, name).unwrap();
-            assert_eq!(
-                (&panel["shown"], &panel["side"]),
-                (&json!(true), &json!("right"))
-            );
-        }
-        e.turn_verb(&json!({"verb": "hide_panel:processes"}), 1)
-            .unwrap()
-            .unwrap();
-        e.act(
-            &json!({"verb":"setautomation","points":[0,0,1,0,1,1,1,0]}),
-            1,
+        let shown = |name: &str| crate::panels::panel_in(&tree, name).unwrap()["shown"].clone();
+        assert_eq!(
+            (shown("processes"), shown("gain_envelope")),
+            (json!(true), json!(false))
         );
+        assert!(panel(&mut e));
+        e.event(&menu("envelope"), 1);
+        assert_eq!(e.in_hand(), Some(InHand::Gain));
+        assert!(!e.processes_panel());
+        // a flat curve has nothing to apply
         let click = Event {
             addr: "/gui_event".into(),
             args: vec![json!(apply), json!(1), json!(2), json!("click")],
         };
+        assert!(e.command_for(&click).is_none());
+        let said = serde_json::to_value(e.event(&click, 1).answer).unwrap();
+        assert_eq!(said["reason"], "the gain envelope is flat");
+        e.act(
+            &json!({"verb":"setautomation","points":[0,0,1,0,1,1,1,0]}),
+            1,
+        );
         // **a render, as the menu's Apply is**: an operation whose render
         // runs before the take names it, never an edit answered at once
         assert!(matches!(
             e.command_for(&click),
-            Some(super::super::operations::Command::Edit(_))
+            Some(super::super::operations::Command::ApplyGain)
         ));
-        let out = e.event(&click, 2);
+        let out = e.act(&json!({"verb": "apply_envelope"}), 2);
         assert!(out.changed, "the panel's Apply rendered the curve");
         assert!(out.restructure);
         assert!(!e.envelope_panel());

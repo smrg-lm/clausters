@@ -16,6 +16,9 @@ use clausters_document::{Lifetime, NodeId, SourceRef};
 use super::gestures::Edited;
 use super::*;
 
+/// Why a plugin's editor does not open over an effect that is not heard.
+const UNHEARD: &str = "a plugin's editor opens over the effect as it sounds: turn Hear on";
+
 /// The region a take's process renders, and the track it is alone on.
 const REGION: NodeId = NodeId(2);
 const TRACK: NodeId = NodeId(1);
@@ -78,6 +81,9 @@ impl AudioEditor {
             name: "process".into(),
             replaces: Replaces::Nothing,
         };
+        // each plugin in the state its effect keeps, as it was heard
+        let (job, defs, sends) =
+            clausters_editing::render::with_plugin_states(&job, &process.defs, &process.sends);
         let out = self.render_output("processed", "process")?;
         let step = clausters_editing::render::render(
             &job,
@@ -87,8 +93,8 @@ impl AudioEditor {
                 list: clausters_editing::render::TakeList::Parts(list.parts.clone()),
                 channels,
             }],
-            process.defs.clone(),
-            process.sends.clone(),
+            defs,
+            sends,
             &clausters_editing::render::Output {
                 path: out.path.clone(),
                 peaks: out.peaks.clone(),
@@ -107,23 +113,45 @@ impl AudioEditor {
     }
 
     /// **The processes' panel shown or put away**: when shown, the
-    /// catalog it browses is read for it ([`Self::wants_catalog`]).
+    /// catalog it browses is read for it ([`Self::wants_catalog`]), and the
+    /// gain curve of the file in focus is put away, one process being in
+    /// hand at a time.
     pub(super) fn set_processes_shown(&mut self, shown: bool) {
+        if shown {
+            self.window_state.hearing |= !self.processes_panel();
+            if self.envelope_panel() {
+                self.put_away_envelope();
+            }
+        }
         self.window_state.processes_visible = shown;
         self.window_state.wants_catalog = shown;
     }
 
-    /// Whether the processes' panel stands beside the take.
+    /// Whether the processes' panel stands beside the take: shown, and not
+    /// over a file that has its gain curve in hand.
     #[must_use]
     pub fn processes_panel(&self) -> bool {
-        self.window_state.processes_visible
+        self.window_state.processes_visible && !self.envelope_panel()
     }
 
-    /// **The take's processes in hand**: the list *Apply processes*
-    /// renders, which the panel edits.
+    /// **The list of effects** the processes' panel edits, which *Apply*
+    /// renders while it is the process in hand.
     #[must_use]
     pub fn processes(&self) -> &[Effect] {
         &self.window_state.processes
+    }
+
+    /// **The list a script sets** (`{"processes": [...]}`), as the panel's
+    /// browser would leave it: rendered by nothing until it is applied.
+    pub(super) fn set_processes(&mut self, request: &Value, out: &mut Outcome) -> Option<String> {
+        match serde_json::from_value(request["processes"].clone()) {
+            Ok(processes) => {
+                self.window_state.processes = processes;
+                out.restructure |= self.processes_panel();
+                None
+            }
+            Err(why) => Some(format!("processes are a list of effects: {why}")),
+        }
     }
 
     /// **Whether the panel waits for the catalog it browses**, which only
@@ -143,8 +171,7 @@ impl AudioEditor {
     /// panel shows ([`crate::effects`]), over the list in hand.
     pub(super) fn processes_contents(&self) -> Option<Vec<serde_json::Value>> {
         let ids = &self.window_state.dialogs.ids;
-        if !self.window_state.processes_visible
-            || !self.open_files.open
+        if self.in_hand() != Some(InHand::Effects)
             || !ids.contains_key(crate::effects::names()[0].as_str())
         {
             return None;
@@ -155,11 +182,11 @@ impl AudioEditor {
             &self.window_state.processes,
             &|_, _| crate::effects::View::default(),
         );
-        let parts: Vec<(&str, Vec<serde_json::Value>)> = parts
+        let head = ("", self.in_hand_head());
+        let parts = parts
             .iter()
-            .map(|(title, widgets)| (title.as_str(), widgets.clone()))
-            .collect();
-        crate::panels::parted(parts)
+            .map(|(title, widgets)| (title.as_str(), widgets.clone()));
+        crate::panels::parted(std::iter::once(head).chain(parts).collect())
     }
 
     /// **A widget of the processes' panel spoke**: the list in hand edited,
@@ -185,16 +212,53 @@ impl AudioEditor {
                 out.restructure |= crate::effects::reshapes(&self.window_state.processes, &effects);
                 self.window_state.processes = effects;
             }
-            // a list in hand sounds through no node to open an editor over
-            crate::effects::Said::Editor { .. } => {}
+            // over the node the effect is heard as
+            crate::effects::Said::Editor { effect } => {
+                if !self.hearing() {
+                    return Some((Some(UNHEARD.into()), Vec::new()));
+                }
+                out.plugin_editor = Some(effect);
+            }
         }
         Some((None, self.processes_corrections()))
+    }
+
+    /// **A plugin's own editor moved a parameter** of an effect heard, as
+    /// the engine told it: the list in hand holds the value, and the panel
+    /// shows it. What it modulates on its own is the plugin's.
+    pub(super) fn plugin_moved(&mut self, moved: &Value) -> Vec<Correction> {
+        let at = self
+            .window_state
+            .processes
+            .iter()
+            .position(|effect| moved["effect"] == effect.id);
+        let (Some(at), "parameter", Some(control), Some(value)) = (
+            at,
+            moved["action"].as_str().unwrap_or_default(),
+            moved["control"].as_str(),
+            moved["value"].as_f64(),
+        ) else {
+            return Vec::new();
+        };
+        self.window_state.processes =
+            crate::effects::set(&self.window_state.processes, at, control, value);
+        self.processes_corrections()
+    }
+
+    /// The nodes the effects in hand are heard as, by effect.
+    pub(crate) fn set_heard_nodes(&mut self, nodes: Vec<(u64, i32)>) {
+        self.window_state.heard_nodes = nodes;
+    }
+
+    /// The nodes the effects in hand are heard as, by effect.
+    pub(crate) fn heard_nodes(&self) -> &[(u64, i32)] {
+        &self.window_state.heard_nodes
     }
 
     /// **What the processes' panel is corrected with**, when what it shows
     /// moved.
     fn processes_corrections(&self) -> Vec<Correction> {
-        if !self.window_state.processes_visible {
+        if !self.processes_panel() {
             return Vec::new();
         }
         self.window_state
@@ -212,19 +276,25 @@ impl AudioEditor {
             .collect()
     }
 
+    /// **The list rendered is the one in hand**, so the panel shows it and
+    /// a second Apply renders it again elsewhere; and it is heard no more,
+    /// being in the take now.
+    pub(super) fn processed(&mut self, processes: Vec<Effect>) {
+        self.window_state.processes = processes;
+        self.window_state.hearing = false;
+    }
+
     /// **A process asked, landed** as an edit of the take is.
     pub(crate) fn process_event(
         &mut self,
         process: &Process,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
-        // **what was rendered is the list in hand**, so the panel shows it
-        // and a second Apply renders it again elsewhere
-        if self.window_state.processes != process.processes {
-            self.window_state.processes = process.processes.clone();
-            out.restructure |= self.window_state.processes_visible;
-        }
         let edited = self.process(process);
+        if matches!(edited, Ok(Some(_))) {
+            out.processed = Some(process.processes.clone());
+            out.restructure |= self.processes_panel();
+        }
         self.land_edited("process", &[], edited, out)
     }
 }
@@ -278,7 +348,7 @@ mod tests {
     }
 
     /// **No process acts on what is not selected**: with no selection Reverse
-    /// and Apply processes are offered as neither, and asked for all the same
+    /// and Apply are offered as neither, and asked for all the same
     /// they say why.
     #[test]
     fn a_process_with_nothing_selected_is_refused() {
@@ -286,7 +356,8 @@ mod tests {
         e.window_state.processes = halving().processes;
         let states =
             |e: &AudioEditor| e.actions(0, ServerInstance::default(), false, false, false, false);
-        for verb in ["reverse", "process"] {
+        e.window_state.processes_visible = true;
+        for verb in ["reverse", "apply"] {
             let state = &states(&e)[verb];
             assert!(!state.enabled && state.unselected, "{verb}: {state:?}");
         }
@@ -296,7 +367,7 @@ mod tests {
         );
         assert_eq!(e.reverse(&[]).unwrap_err(), "select the span to reverse");
         e.file.presentation.selection = Some((0, 48_000));
-        for verb in ["reverse", "process"] {
+        for verb in ["reverse", "apply"] {
             assert!(states(&e)[verb].enabled, "{verb}");
         }
     }

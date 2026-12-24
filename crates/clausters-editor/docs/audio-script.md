@@ -151,8 +151,8 @@ await editor.insert(new Segment(other, 0, 1.5), 48000);        // its first 1.5 
 
 The gain curve is a flat list of points, four numbers each: the time in
 seconds, the gain (one is unity), the shape of the segment that leaves the
-point (`1` is linear) and its curvature. It changes nothing until it is
-applied, which renders it into the samples and puts the curve back at unity:
+point (`1` is linear) and its curvature. It is heard as the take plays while
+it is shown, and changes nothing until it is applied, which renders it into the samples and puts the curve back at unity:
 
 ```python
 editor.show_envelope()
@@ -209,6 +209,34 @@ import { Effect } from "clausters/document";
 
 await editor.showPanel("processes");
 await editor.process([new Effect("my_filter")]);
+```
+
+### The process in hand
+
+The process whose panel is shown, the gain curve's or the list of effects', is
+the one in hand: heard as the take plays, and rendered by `apply()` whichever
+it is. `processes` puts a list in the panel with nothing rendered:
+
+```python
+editor.show_panel("processes")          # in_hand is "processes"
+editor.processes = [Effect(def_name="my_filter", values={"freq": 800})]
+editor.transport.play()                 # heard through the filter
+editor.hear_process(False)              # and as it is
+editor.transport.stop()
+editor.select_all()
+editor.apply()                          # one step of the history
+editor.cancel_process()                 # the list emptied, its panel away
+```
+
+```javascript
+await editor.showPanel("processes");    // inHand() is "processes"
+await editor.setProcesses([new Effect("my_filter", { values: { freq: 800 } })]);
+await editor.transport.play();          // heard through the filter
+await editor.hearProcess(false);        // and as it is
+await editor.transport.stop();
+await editor.selectAll();
+await editor.apply();                   // one step of the history
+await editor.cancelProcess();           // the list emptied, its panel away
 ```
 
 ## Playing
@@ -305,7 +333,9 @@ Beside the members every application shares
 | `draw(points, channel)`, `move_sample(frame, value, channel)`, `insert(segment, at)` | `draw`, `moveSample`, `insert` | what a hand draws, and a span of a file put in |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
 | `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
-| `process(processes)` | `process(processes)` | Apply processes |
+| `process(processes)` | `process(processes)` | a list of effects rendered over the selection |
+| `in_hand`, `processes`, `hearing` | `inHand()`, `processes()`, `setProcesses(effects)`, `hearing()` | the process whose panel is shown, its list of effects, and whether it is heard |
+| `hear_process(on)`, `apply()`, `reset_process()`, `cancel_process()` | `hearProcess(on)`, `apply()`, ... | Hear, Apply, Reset and Cancel |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope`, `markers` |

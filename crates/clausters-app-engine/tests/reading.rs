@@ -15,9 +15,13 @@ use clausters::server::engine::{BLOCK_SIZE, Engine, engine_pair};
 use clausters_app_engine::take::{Headers, ReadList, TakeFeed, TakeRead};
 use clausters_app_engine::{AppEngine, EngineMedium};
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_document::Point;
 use clausters_document::clipboard::SegmentPart;
+use clausters_document::multitrack::nodes::value_at;
+use clausters_document::timebase::Second;
 use clausters_editing::audio_playback::AudioEditorPlayback;
 use clausters_editing::pass::Pass;
+use clausters_editing::points;
 
 const SR: f64 = 48_000.0;
 const FILE: usize = 12_000;
@@ -94,12 +98,12 @@ struct Rig {
 
 impl Rig {
     fn new(name: &str) -> Rig {
-        Rig::reading(name, false)
+        Rig::reading(name, false, None)
     }
 
     /// The rig over the take read forwards, or from its last frame to its
-    /// first (`backwards`).
-    fn reading(name: &str, backwards: bool) -> Rig {
+    /// first (`backwards`), through the gain curve `gain`.
+    fn reading(name: &str, backwards: bool, gain: Option<Arc<[Point<Second>]>>) -> Rig {
         let paths = files(name);
         let parts: Vec<SegmentPart> = PARTS
             .iter()
@@ -120,7 +124,9 @@ impl Rig {
         let (engine, handle) = engine_pair(SR as f32, 2);
         let app = Arc::new(Mutex::new(AppEngine::over(handle)));
         let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
-        let list = ReadList::of(&parts, 1, SR, &mut Headers::default()).expect("the files read");
+        let list = ReadList::of(&parts, 1, SR, &mut Headers::default())
+            .expect("the files read")
+            .heard_through(gain);
         assert_eq!(list.frames(), TAKE as u64);
         let feed = TakeFeed::start(1);
         if backwards {
@@ -221,6 +227,32 @@ fn a_cued_play_is_heard_from_its_first_frame() {
     );
 }
 
+/// **A take heard through a gain curve is each frame at what the curve says
+/// there**, across the seams of its files: a bend, a jump and the flat past
+/// the last point, with nothing written.
+#[test]
+fn a_take_is_heard_through_a_gain_curve_not_applied_yet() {
+    let point = |at, value, shape, curve| points::point(Second(at), value, shape, curve);
+    let curve: Arc<[Point<Second>]> = Arc::new([
+        point(0.0, 0.25, 5.0, -3.0),
+        point(0.1875, 1.0, 1.0, 0.0),
+        point(0.25, 0.5, 1.0, 0.0),
+        point(0.25, 0.75, 1.0, 0.0),
+        point(0.375, 0.125, 1.0, 0.0),
+    ]);
+    let mut rig = Rig::reading("gain", false, Some(Arc::clone(&curve)));
+    let end = Some(TAKE as u64);
+    rig.playback.play(1, 0, Pass::Until { end, back: 0 });
+    let heard = rig.blocks(300);
+    let start = rolled(&heard);
+    assert!(heard.len() - start > 18_100, "past the last point");
+    for (i, &s) in heard.iter().enumerate().skip(start + RAMP) {
+        let x = i - start;
+        let want = heard_at(x) * value_at(&curve, Second(x as f64 / SR)) as f32;
+        assert!((s - want).abs() < 1e-6, "frame {x}: {s} against {want}");
+    }
+}
+
 /// **A loop across the seams of three files has no silent frame**: from the
 /// first file to the last and back, over and over, every frame past the
 /// ramp is the loop's, and none is silence.
@@ -319,7 +351,7 @@ fn a_locate_never_plays_a_stale_frame() {
 /// down through both seams, and a loop over it has no silent frame.
 #[test]
 fn a_take_read_backwards_plays_down_through_its_seams() {
-    let mut rig = Rig::reading("backwards", true);
+    let mut rig = Rig::reading("backwards", true, None);
     // frame `x` of the backwards reading is frame `TAKE - 1 - x` of the take
     let back = |x: usize| heard_at(TAKE - 1 - x);
     let from = 1_000;
@@ -345,7 +377,7 @@ fn a_take_read_backwards_plays_down_through_its_seams() {
         "both seams were heard, from the third file down into the first"
     );
 
-    let mut rig = Rig::reading("backwards-loop", true);
+    let mut rig = Rig::reading("backwards-loop", true, None);
     let (from, to) = (6_000usize, 20_000usize);
     rig.playback.play(
         1,

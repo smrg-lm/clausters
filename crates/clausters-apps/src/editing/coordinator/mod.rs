@@ -84,6 +84,7 @@ use crate::audio::editor::{
 mod action;
 mod actions;
 mod driver;
+mod hearing;
 mod outcome;
 mod run;
 mod step;
@@ -105,6 +106,8 @@ pub(super) struct Session {
     playback: AudioEditorPlayback<Box<dyn Medium + Send>>,
     /// The engine's rate.
     rate: f64,
+    /// What the effects heard as the take plays are fitted by.
+    heard: hearing::Heard,
     runs: BTreeMap<u64, Run>,
     next: u64,
 }
@@ -117,6 +120,7 @@ impl Session {
         Some(Session {
             rate: engine.rate(),
             playback: AudioEditorPlayback::in_medium(engine.medium()),
+            heard: hearing::Heard::default(),
             runs: BTreeMap::new(),
             next: 1,
         })

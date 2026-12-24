@@ -54,8 +54,11 @@ them at the A4 below it), the colours and Normalize bands;
 
 Process -&gt; Gain envelope selects the curve body and opens its panel, and the vertical ruler reads gain while it is in hand. Drag points, bend a segment,
 or double-click to add a point. Curve edits keep samples intact. The gain envelope
-button shows a shaped fade; Apply envelope renders it into a new file and resets
-the curve to unity. Undo restores both.<br>
+button shows a shaped fade, which is heard as the take plays and changes no sample;
+hear switches between the take through it and as it is, and the panel's Hear is the
+same switch. Apply renders it into a new file and resets the curve to unity, and cancel
+resets it and puts it away. Undo restores the take and the curve. Process -&gt;
+Processes puts a list of effects in hand instead, with the same four buttons.<br>
 
 <b>Drag sound files from the desktop's file manager</b> onto the take or onto
 the list of open files: each opens as one more open file, the last one shown.
@@ -123,7 +126,9 @@ behind the dialog; in its name field it undoes the typing.
         <button id="spectrogram" disabled>spectrogram</button>
         <button id="both" disabled>both</button>
         <button id="envelope" disabled>gain envelope</button>
-        <button id="apply-envelope" disabled>apply envelope</button>
+        <button id="hear" disabled>hear</button>
+        <button id="apply" disabled>apply</button>
+        <button id="cancel" disabled>cancel</button>
         <button id="play" disabled>play the take</button>
         <button id="parts" disabled>what it is made of</button>
         <button id="draw" disabled>draw</button>
@@ -215,8 +220,12 @@ behind the dialog; in its name field it undoes the typing.
           await editor.showEnvelope();
           await editor.setEnvelope([0, 0, 3, 0, 0.5, 1, 1, 0, SECONDS, 0.25, 1, 0]);
         };
-        $("apply-envelope").disabled = false;
-        $("apply-envelope").onclick = () => editor.applyEnvelope();
+        $("hear").disabled = false;
+        $("hear").onclick = () => editor.hearProcess();
+        $("apply").disabled = false;
+        $("apply").onclick = () => editor.apply();
+        $("cancel").disabled = false;
+        $("cancel").onclick = () => editor.cancelProcess();
 
         $("play").disabled = false;
         // The editor plays on its own engine: its transport is the one the

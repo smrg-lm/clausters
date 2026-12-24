@@ -158,6 +158,14 @@ impl Session {
         if let Some(open) = &outcome.open_file {
             tasks.push(Task::Read(paths(&open.paths)));
         }
+        // **a plugin's own editor**, over the node its effect is heard as
+        if let Some(id) = outcome.plugin_editor {
+            let mut nodes = self.playback.effect_nodes().into_iter();
+            let node = nodes.find(|(effect, _)| *effect == id).map(|(_, n)| n);
+            if let Err(why) = editing.open_plugin_editor(member, node) {
+                tasks.push(effect("say", json!({"reason": why})));
+            }
+        }
         if let Some(update) = outcome.playback_update {
             tasks.push(Task::SyncSound(update.file));
             if update.publish {

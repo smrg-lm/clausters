@@ -4,6 +4,8 @@
 use super::*;
 use crate::audio::dialogs::{self, Form};
 use crate::forms::{self, Said};
+use clausters_document::Point;
+use clausters_document::timebase::Second;
 
 /// **The list of its open files**, derived from the one list of sound
 /// files ([`crate::file_list`]): the mark and the name, one at a time.
@@ -154,13 +156,14 @@ impl AudioEditor {
         }
         std::iter::once(&self.file)
             .chain(self.open_files.parked.values())
-            .filter(|file| wanted(file.id.0 as u64, file.revision))
-            .map(|file| file.held_take(rate))
+            .map(|file| (file, self.heard_gain(file)))
+            .filter(|(file, gain)| wanted(file.id.0 as u64, file.heard_revision(gain.is_some())))
+            .map(|(file, gain)| file.held_take(rate, gain))
             .collect()
     }
 
     /// The open file `file`, focused or parked.
-    fn open_file_state(&self, file: u64) -> Option<&AudioFileState> {
+    pub(super) fn open_file_state(&self, file: u64) -> Option<&AudioFileState> {
         if !self.open_files.open {
             return None;
         }
@@ -174,6 +177,11 @@ impl AudioEditor {
     /// How many frames the open file `file` comes to, at its own rate.
     pub(crate) fn file_length(&self, file: u64) -> Option<u64> {
         self.open_file_state(file).map(AudioFileState::length)
+    }
+
+    /// How many channels the open file `file` is.
+    pub(crate) fn file_channels(&self, file: u64) -> Option<u32> {
+        self.open_file_state(file).map(|f| f.channels)
     }
 
     /// The rate of the open file `file`.
@@ -1147,7 +1155,13 @@ impl AudioFileState {
             .clone()
             .unwrap_or_else(|| dialogs::saved_format(self.sample_format.as_deref()).into())
     }
-    fn held_take(&self, rate: f64) -> crate::takes::HeldTake {
+    /// **The revision an engine reads the take at**: its contents', and
+    /// whether it is heard through its gain curve, which moves with the
+    /// window's switch and changes nothing the file holds.
+    fn heard_revision(&self, through_gain: bool) -> u64 {
+        self.revision * 2 + u64::from(through_gain)
+    }
+    fn held_take(&self, rate: f64, gain: Option<&[Point<Second>]>) -> crate::takes::HeldTake {
         let rate = if rate > 0.0 { rate } else { self.rate };
         let list = sources::file_list(
             &self.contents.parts,
@@ -1157,10 +1171,11 @@ impl AudioFileState {
         );
         crate::takes::HeldTake {
             reader: self.id.0 as u64,
-            revision: self.revision,
+            revision: self.heard_revision(gain.is_some()),
             list: crate::takes::HeldList::Parts(list),
             channels: self.channels,
             rate,
+            gain: gain.map(Into::into),
         }
     }
     fn length(&self) -> u64 {

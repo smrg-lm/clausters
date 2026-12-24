@@ -12,6 +12,8 @@
 use clausters::rosc::OscType;
 use clausters::server::nrtsession::{NrtSession, SessionConfig};
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_document::multitrack::Effect;
+use clausters_document::multitrack::nodes::{EffectDef, fit_chain, planned_chain};
 use clausters_editing::apply::{Endpoint, Step};
 use clausters_editing::audio_playback::AudioEditorPlayback;
 use clausters_editing::pass::Pass;
@@ -296,6 +298,107 @@ fn a_stop_is_declicked_and_the_meter_falls() {
         "the meter falls on a pause: {fallen}"
     );
 
+    let steps = playback.close(&mut ids).unwrap();
+    run(&mut s, steps);
+    assert_eq!(fails(&mut s), Vec::<String>::new());
+    assert_eq!(playback.node_count(), 0);
+}
+
+/// **An effect in hand is heard on the take as it plays**, inserted before
+/// the editor's bus: a mono effect on a stereo take is on each channel, its
+/// value moves with nothing made again, a bypass is the take as it is, and
+/// with the list gone the take plays on alone; closing frees what was made.
+#[test]
+fn effects_are_heard_on_the_take_as_it_plays() {
+    let halve = r#"{"name": "halve",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                     {"name": "by", "default": 0.5}],
+        "ugens": [{"kind": "In", "inputs": [{"control": 0}]},
+                  {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+                  {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}]}"#;
+    let defs = std::collections::HashMap::from([(
+        "halve".to_string(),
+        EffectDef {
+            inputs: 1,
+            outputs: 1,
+            controls: vec!["in".into(), "out".into(), "by".into()],
+        },
+    )]);
+    let mut s = session();
+    send(
+        &mut s,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::String(halve.into()),
+        ],
+    );
+    let frames = 4_000 * BLOCK as i32;
+    send(
+        &mut s,
+        "/buffer_alloc",
+        vec![OscType::Int(0), OscType::Int(frames), OscType::Int(2)],
+    );
+    s.settle_for(4);
+    send(
+        &mut s,
+        "/buffer_fill",
+        vec![
+            OscType::Int(0),
+            OscType::Int(0),
+            OscType::Int(2 * frames),
+            OscType::Float(0.8),
+        ],
+    );
+    s.settle_for(4);
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = AudioEditorPlayback::new(Endpoint::default());
+    run(
+        &mut s,
+        playback
+            .sync(1, 0, 2, frames as u64, SR, SR, &mut ids)
+            .unwrap(),
+    );
+    let bare = playback.node_count();
+    run(
+        &mut s,
+        playback.play(
+            1,
+            0,
+            Pass::Loop {
+                from: 0,
+                to: frames as u64,
+            },
+        ),
+    );
+    let mut hear = |s: &mut NrtSession, playback: &mut AudioEditorPlayback, list: &[Effect]| {
+        let mut chain = planned_chain(list, 2);
+        let mut graphs = Vec::new();
+        assert!(fit_chain(&mut chain, &defs, &mut graphs).is_empty());
+        let steps = playback.set_chain(1, &chain, &graphs, &mut ids).unwrap();
+        run(s, steps);
+        assert_eq!(fails(s), Vec::<String>::new());
+        let (left, right) = render(s, 200);
+        let (l, r) = (*left.last().unwrap(), *right.last().unwrap());
+        assert!((l - r).abs() < 1e-6, "{l} {r}");
+        l
+    };
+    let mut list = vec![Effect::new(1, "halve")];
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} against {b}");
+    near(hear(&mut s, &mut playback, &[]), 0.8);
+    assert_eq!(playback.node_count(), bare, "an empty list makes nothing");
+    near(hear(&mut s, &mut playback, &list), 0.4);
+    let made = playback.effect_nodes();
+    list[0].values.insert("by".into(), 0.25);
+    near(hear(&mut s, &mut playback, &list), 0.2);
+    assert_eq!(playback.effect_nodes(), made, "a value makes nothing again");
+    list[0].bypass = true;
+    near(hear(&mut s, &mut playback, &list), 0.8);
+    list[0].bypass = false;
+    near(hear(&mut s, &mut playback, &list), 0.2);
+    near(hear(&mut s, &mut playback, &[]), 0.8);
+    assert_eq!(playback.node_count(), bare, "and nothing is left");
+    near(hear(&mut s, &mut playback, &list), 0.2);
     let steps = playback.close(&mut ids).unwrap();
     run(&mut s, steps);
     assert_eq!(fails(&mut s), Vec::<String>::new());

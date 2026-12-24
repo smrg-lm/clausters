@@ -848,15 +848,22 @@ impl Instance {
         self.chains
             .iter()
             .filter_map(|(holder, chain)| Some((chain_owner(holder)?, holder, chain)))
-            .flat_map(|(owner, holder, chain)| {
-                chain
-                    .iter()
-                    .map(move |(id, _)| (owner, *id, effect_handle(holder, *id)))
+            .flat_map(|(owner, holder, _)| {
+                let handles = self.chain_handles(holder).into_iter();
+                handles.map(move |(id, handle)| (owner, id, handle))
             })
             .chain(self.instruments.keys().map(|id| {
                 let owner = ChainOwner::Track(NodeId(*id));
                 (owner, INSTRUMENT, instrument_handle(*id))
             }))
+            .collect()
+    }
+
+    /// The handle of each effect `holder`'s chain has made, by its id there.
+    pub(crate) fn chain_handles(&self, holder: &str) -> Vec<(u64, Handle)> {
+        let chain = self.chains.get(holder).into_iter().flatten();
+        chain
+            .map(|(id, _)| (*id, effect_handle(holder, *id)))
             .collect()
     }
 
@@ -1363,7 +1370,7 @@ impl Instance {
     /// told: a control's value, a bypass (a fade to what it was given, after
     /// which the effect pauses itself) or its end (the slot run again and
     /// faded in).
-    fn chain(
+    pub(crate) fn chain(
         &mut self,
         holder: &str,
         planned: &[PlannedEffect],
@@ -1479,7 +1486,12 @@ impl Instance {
     /// **A holder's chain, gone**: its effects freed when `freeing` (not when
     /// the holder is going, which takes them), the buses they kept what they
     /// were given on given back either way. Answers the effects' handles.
-    fn free_chain(&mut self, holder: &str, freeing: bool, ops: &mut Vec<Op>) -> Vec<Handle> {
+    pub(crate) fn free_chain(
+        &mut self,
+        holder: &str,
+        freeing: bool,
+        ops: &mut Vec<Op>,
+    ) -> Vec<Handle> {
         let Some(held) = self.chains.remove(holder) else {
             return Vec::new();
         };
