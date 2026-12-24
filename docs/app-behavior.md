@@ -1180,8 +1180,8 @@ code that keeps it lives.
   a crossfade whose overlap is gone goes with it: the policy says only whether
   new ones are made. One owner, `area::stated` and `area::settle`.
 - **A cut inside a fade makes new ones.** The half the fade is on keeps it, as
-  long as the half and its own from there on; the two edges of the cut take the
-  multitrack's default; and the box that crossfaded with the one cut keeps its
+  long as the half beside the edge of the cut and its own from there on; the two
+  edges of the cut take the multitrack's default, whole; and the box that crossfaded with the one cut keeps its
   fade, since a cut moves nothing. Anywhere else the halves meet in butt edges
   and the cut is not heard. One rule for every way of cutting
   (`clausters_document::multitrack::edit::cut_fades`). *(Decided 2026-12-23.)*

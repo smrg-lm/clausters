@@ -4065,20 +4065,6 @@ reproduced by another from a fresh session; the scenes are those of the
   picture stacks by `layer`, and a cut keeps it. Missing test: the lower of two
   boxes that overlap is split, and the boxes over one instant keep their order.
 
-- ⬜ **The edge of a cut inside a fade is not the automatic fade** *(2026-12-24,
-  exploring the fades)*. Misleads, a little. Steps (scene `multitrack`): the
-  fade in of "saw" dragged to a beat and a half, the cursor at 2:2, `key e`:
-  with both pieces held the inspector's Fade out reads `+0:0.000`, and each
-  alone reads 0:0.015. A design error: the piece that keeps the fade has it as
-  long as itself (`cut_fades`,
-  `crates/clausters-document/src/multitrack/edit.rs:1148`), so with the edge's
-  own fade the two are longer than the piece and `Region::edges` shortens both
-  in proportion: 14.8 ms and 15. Missing test: the effective edges of each
-  half, in `a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default`. The
-  field compares finer than it shows (`fields::reading`, `src/fields.rs:56`),
-  which is right by its own rule and reads as a fault: worth a test of values
-  equal at the figures shown.
-
 - ⬜ **A bent fade is ticked in no entry of the secondary button's lists**
   *(2026-12-24, exploring the fades)*. The manual says, after naming the menus,
   that "the lists of shapes then say Bent", and only the inspector's and the

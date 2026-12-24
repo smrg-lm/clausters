@@ -321,7 +321,13 @@ fn a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default() {
     };
     let length = |fade: &Option<Fade>| fade.as_ref().map(|f| f.length.get());
     let (left, right) = cut(0.5);
-    assert_eq!(length(&left.fade_in), Some(0.5), "as long as its half");
+    // as long as its half beside the edge of the cut, and so both are heard
+    // as they state
+    let edge = Defaults::default().fade.expect("one").length.get();
+    assert_eq!(length(&left.fade_in), Some(0.5 - edge));
+    let heard = left.fades(&Defaults::default());
+    assert!((heard.0 - (0.5 - edge)).abs() < 1e-9 && (heard.1 - edge).abs() < 1e-9);
+    assert!((right.fades(&Defaults::default()).0 - edge).abs() < 1e-9);
     let shape = left.fade_in.unwrap().shape;
     assert_eq!(shape, clausters_core::math::envshape::SHAPE_SINE);
     assert_eq!((left.fade_out, right.fade_in), (None, None), "the default");
@@ -329,7 +335,7 @@ fn a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default() {
     let (left, right) = cut(3.75);
     assert_eq!(length(&left.fade_in), Some(2.0));
     assert_eq!((left.fade_out, right.fade_in), (None, None));
-    assert_eq!(length(&right.fade_out), Some(0.25));
+    assert_eq!(length(&right.fade_out), Some(0.25 - edge));
     // two fades that fill the region are heard shorter than they state, and
     // the one the cut is not in stays as it was heard
     let mut full = multitrack().tracks[0].take_lanes[0].regions[0].clone();
@@ -337,7 +343,10 @@ fn a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default() {
     full.fade_in = Some(Fade::of(Second(3.0)));
     full.fade_out = Some(Fade::of(Second(3.0)));
     let [(rise, _), (_, fall)] = cut_fades(&full, 1.0, &Defaults::default());
-    assert_eq!((length(&rise), length(&fall)), (Some(1.0), Some(2.0)));
+    assert_eq!(
+        (length(&rise), length(&fall)),
+        (Some(1.0 - edge), Some(2.0))
+    );
     // away from the fades, a cut is not heard
     let (left, right) = cut(2.5);
     assert_eq!(length(&left.fade_out), Some(0.0));

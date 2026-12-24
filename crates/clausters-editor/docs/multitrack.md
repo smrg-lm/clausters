@@ -170,8 +170,8 @@ The Edit menu acts on the selected boxes:
 
 - **Split** (`E`) cuts the boxes under the position cursor in two. The cut is
   not heard, unless it falls inside a fade: then the piece the fade is on keeps
-  it, shortened to the piece, and the two edges of the cut take the automatic
-  fade.
+  it, shortened to what the piece has beside the cut, and the two edges of the
+  cut take the automatic fade.
 - **Join** (`J`) makes touching boxes one box again. A box read
   backwards, at another speed or around a loop is rendered first, as it
   plays, into the multitrack's folder, and the join lands once the render

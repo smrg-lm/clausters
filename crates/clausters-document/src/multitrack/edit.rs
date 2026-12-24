@@ -1161,8 +1161,9 @@ pub(super) fn halves(
 ///
 /// Away from its fades the halves keep one each and meet in butt edges. **A
 /// cut inside a fade makes new ones**: the half the fade is on keeps it, its
-/// shape as it was and its length the half's, and the two edges of the cut
-/// take the multitrack's default, so neither starts or ends in a step. The
+/// shape as it was and its length what the half has beside the edge of the
+/// cut, and the two edges of the cut take the multitrack's default, so neither
+/// starts or ends in a step and both are heard as long as they state. The
 /// fade kept is the half's own from there on, though a crossfade wrote it:
 /// what it faded against may be no longer beside it.
 pub(super) fn cut_fades(
@@ -1176,10 +1177,12 @@ pub(super) fn cut_fades(
     let in_fall = left < fall - 1e-9;
     // `reach` is how long the fade was heard, shorter than it states where the
     // two filled the region: what is left of it is not a reason to grow
+    let edge = defaults.fade.as_ref().map_or(0.0, |f| f.length.get());
     let kept = |fade: &Option<Fade>, inside: bool, reach: f64, half: f64| {
         fade.clone().map(|mut fade| {
             if inside {
-                fade.length = Second(half);
+                // a half with no room for both is shared between them
+                fade.length = Second((half - edge).max(half / 2.0));
                 fade.crossfade = false;
             } else if reach < fade.length.get() - 1e-9 {
                 fade.length = Second(reach);

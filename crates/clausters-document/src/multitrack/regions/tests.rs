@@ -642,7 +642,8 @@ fn a_cut_inside_a_crossfade_leaves_the_other_box_as_it_was() {
                 let (first, second) = (half(0.0), half(3.0));
                 (second.fade_out, (first.fade_out, second.fade_in))
             };
-            assert_eq!(length(&kept), Some(1.0), "as long as its half");
+            let edge = crate::multitrack::DEFAULT_FADE;
+            assert_eq!(length(&kept), Some(1.0 - edge), "beside the cut's edge");
             assert_eq!(seams, (None, None), "the default at the cut");
         }
     }
