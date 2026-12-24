@@ -25,7 +25,7 @@ The explorers and verifiers are subagents, which spend the reader's plan: start 
 .agents/skills/app-exploration/do.sh try "drag 500 354 500 270" "key z ctrl" stop
 ```
 
-`setup.sh` builds the host and the client's library into build folders of its own, a small multitrack to work on, and a stand-in for the sound card (`pace.c`: a null card on a real clock). Everything is under the git-ignored `target/explore/`. A session has its own home, its own copy of the material and its own ports, runs `--headless` and **opens no window on the reader's screen**: keep it so.
+`setup.sh` builds the host and the client's library into build folders of its own, a small multitrack to work on, and a stand-in for the sound card (`pace.c`: a null card on a real clock, with an input). Everything is under the git-ignored `target/explore/`. A session has its own home, its own copy of the material and its own ports, runs `--headless` and **opens no window on the reader's screen**: keep it so.
 
 **Sessions left open take the machine down.** Each holds about half a gigabyte, most of it graphics memory that no process list shows, so agents that open a session per check and stop none exhaust the memory and the reader's desktop goes with it. `up.sh` refuses a fifth session, or any with less than 8 GB free; tell every agent to stop one before starting the next, and run two agents at a time. The walks start their hosts without `up.sh`: count them in.
 
@@ -83,7 +83,7 @@ Before trusting a run that found little, **calibrate it**: build a commit from b
 - **What repaints.** A capture draws the whole window, so stale pixels left by a partial redraw never show in one.
 - **The wheel**, which the scripted pointer has not.
 - **Long work.** A step waits for the work it started, so its progress panel is in no picture and an `Escape` arrives when it is over. A capture asked of the host outside `do.sh` shows the panel.
-- **Sound, tempo and feel.** The card is a stand-in, and its clock is close to real time and no more. Judge no tempo and no smoothness by it.
+- **Sound, tempo and feel.** The card is a stand-in, and its clock is close to real time and no more. Judge no tempo and no smoothness by it. Its input gives a pluck a second on input 1 and the first output, as it is heard, on input 2, so a recording has something to show and what was recorded from the output can be measured against where it was played.
 - **The real window**: focus, scaling, the desktop's own dialogs, another platform, a page in a browser.
 
 Say these in the report, with the tasks nobody was given, so that what was not looked at is not read as found clean.

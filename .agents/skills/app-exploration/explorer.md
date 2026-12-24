@@ -27,6 +27,11 @@ X and Y are pixels of the picture. MODS is `shift`, `ctrl`, `alt`, joined by `+`
 Open a picture with the Read tool. A detail too small to judge: crop and enlarge
 it with `target/explore/venv/bin/python` and Pillow into your session's folder.
 
+What the sound card hears: on input 1 somebody plucks a string once a second,
+without following your tempo; into input 2 a cable brings back the left side of
+what the program itself plays. The picture taken after each step takes a moment,
+so a recording runs a little longer than your `wait`.
+
 A very faint line at the foot that names a widget by its number ("... widget 12
 did not take it") is a note of the build you use, not the program's: ignore it.
 

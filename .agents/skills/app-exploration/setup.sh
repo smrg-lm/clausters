@@ -21,8 +21,8 @@ echo "the library the client binds"
 CARGO_INCREMENTAL=0 nice -n 10 cargo build -q -j "$JOBS" \
   -p clausters-ffi --features verovio --target-dir "$WORK/build-ffi"
 
-echo "a sound card that is not there, on a clock"
-cc -shared -fPIC -O2 -o "$WORK/pace.so" "$HERE/pace.c" -ldl
+echo "a sound card that is not there, on a clock, with an input"
+cc -shared -fPIC -O2 -o "$WORK/pace.so" "$HERE/pace.c" -lasound -ldl -lm
 
 [ -x "$WORK/venv/bin/python" ] || python3 -m venv "$WORK/venv"
 "$WORK/venv/bin/python" -c "import numpy, PIL" 2>/dev/null ||
