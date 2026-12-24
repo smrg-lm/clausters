@@ -74,6 +74,13 @@ impl Host {
         self.outbox.borrow_mut().stamp(owner, def, widget)
     }
 
+    /// Stamps a report of widget `widget` that is no edit
+    /// ([`crate::host::ack::Pending::edits`]).
+    pub(crate) fn stamp_report(&self, def: i32, widget: i32) -> i32 {
+        let owner = self.owner_of(def);
+        self.outbox.borrow_mut().stamp_report(owner, def, widget)
+    }
+
     /// The version of the document widget `widget` draws: its owner's.
     pub(crate) fn version_of(&self, widget: i32) -> i64 {
         let root = self.registry.root_of(widget).unwrap_or(widget);

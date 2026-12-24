@@ -1601,19 +1601,6 @@ finished work, where a pending item reads as done.
   grid.
 
 
-- ⬜ **A note the roll refuses stays drawn** *(2026-12-24, exploring the tuplets
-  of a conversion without a screen)*. A wrong picture; the sequence is not
-  touched. Steps (scene `notes`): File > Convert to Notation..., OK, and in the
-  copy a double click over a quarter, at 1:2.2: the status line refuses it ("two
-  notes of voice 1 of staff 1 overlap"), and the note stays in the roll, in the
-  overview and in the velocity lane, with the other notes drawn at another
-  length and the dynamics gone. `R` and a click elsewhere leave it; `G` clears
-  it. The editor answers the refusal with the correction `G` sends
-  (`resync_widget`), so it is lost in the host; cause not confirmed, and the
-  place to start is `Hold::adopt` (`src/host/held.rs:270`), which puts back a
-  note the hand made. Missing test: a note made by a double click and refused is
-  gone from the roll once the answer is in.
-
 - ⬜ **A file a script opened by its path is not in Open Recent** *(2026-12-24,
   exploring the fades without a screen)*. Steps (scene `multitrack`): `Ctrl+S`,
   File > Close File, File > Open Recent: "No Recent Files". A file opened from

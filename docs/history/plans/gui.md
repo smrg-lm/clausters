@@ -14835,3 +14835,24 @@ module of its own.
   (`routing::reaching`, the `reaching` prop), and the row adds that, whichever
   folder holds the track. Tests: `a_group_is_reached_by_what_goes_to_its_bus`,
   and the end of `a_group_sums_what_sounds_and_a_folder_greys_what_does_not`.
+
+- ✅ **A note the roll refuses stays drawn** *(2026-12-24, exploring the tuplets
+  of a conversion without a screen)*. A wrong picture; the sequence is not
+  touched. Steps (scene `notes`): File > Convert to Notation..., OK, and in the
+  copy a double click over a quarter, at 1:2.2: the status line refuses it ("two
+  notes of voice 1 of staff 1 overlap"), and the note stays in the roll, in the
+  overview and in the velocity lane, with the other notes drawn at another
+  length and the dynamics gone. `R` and a click elsewhere leave it; `G` clears
+  it. The editor answers the refusal with the correction `G` sends
+  (`resync_widget`), so it is lost in the host; cause not confirmed, and the
+  place to start is `Hold::adopt` (`src/host/held.rs:270`), which puts back a
+  note the hand made. Missing test: a note made by a double click and refused is
+  gone from the roll once the answer is in.
+  **Fixed 2026-12-24:** the cause was in the host's outbox and not in
+  `Hold::adopt`. The roll tells its owner what is selected right after the note,
+  and that report counted as an edit still in flight, so the refusal did not
+  let go of what the hand had left and the notes stated with it had the note
+  put back. A report of a selection or of a view is stamped as no edit
+  (`Outbox::stamp_report`), and an answer waits for none of them. A box of the
+  multitrack that is refused was kept the same way. Test:
+  `a_note_refused_is_gone_while_the_selection_waits_for_its_answer`.

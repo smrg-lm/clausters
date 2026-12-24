@@ -258,11 +258,7 @@ and the test it lacks, and they are taken by what they do to a user:
      "The loudness range goes on after a stop", each on its question.
    - ⬜ "A loop of buses carries nothing, and once broken it leaves a route
      silent" (`crates/clausters-server/PLAN.md`), on its question.
-2. **What blocks a task or does what nobody asked**
-   (`crates/clausters-gui/PLAN.md`).
-3. **What is drawn wrong** (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "A note the roll refuses stays drawn".
-4. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
+2. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
    cosmetic, and the questions among it, which the user settles.
 
 **Landed and not explored yet** with the `app-exploration` skill, put off on

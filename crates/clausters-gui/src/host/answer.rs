@@ -50,7 +50,8 @@ impl Host {
         }
         diag::debug!("retired {} pending edit(s)", settled.len());
         for p in &settled {
-            // a newer edit of it is in flight yet: what it left stands
+            // a newer edit of it is in flight yet: what it left stands. A
+            // report that is no edit left nothing
             if !self.outbox.borrow().is_pending(p.def_id, p.widget_id) {
                 self.hand_answered(p.def_id, p.widget_id);
             }
@@ -164,11 +165,12 @@ impl Host {
         if let Some(line) = Line::of_event(id, "", &serde_json::Map::new(), &args, None) {
             self.say(def_id, line);
         }
-        self.tell_owner(def_id, id, args, effects);
+        let seq = self.stamp(def_id, id);
+        self.send_to_owner(def_id, id, seq, args, effects);
     }
 
-    /// [`Host::report`] with no line on the status bar: what a set left of a
-    /// widget that its owner follows, where no gesture says it.
+    /// [`Host::report`] with no line on the status bar and of no edit: what a
+    /// set left of a widget that its owner follows, where no gesture says it.
     pub(super) fn tell_owner(
         &mut self,
         def_id: i32,
@@ -176,7 +178,19 @@ impl Host {
         args: Vec<OscType>,
         effects: &mut Vec<HostEffect>,
     ) {
-        let seq = self.stamp(def_id, id);
+        let seq = self.stamp_report(def_id, id);
+        self.send_to_owner(def_id, id, seq, args, effects);
+    }
+
+    /// An event stamped `seq`, to whoever owns the window.
+    fn send_to_owner(
+        &mut self,
+        def_id: i32,
+        id: i32,
+        seq: i32,
+        args: Vec<OscType>,
+        effects: &mut Vec<HostEffect>,
+    ) {
         let message = self.event_message(id, seq, args);
         if !self.deliver_to_owner(def_id, &message) {
             effects.push(HostEffect::Emit { def_id, message });

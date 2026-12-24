@@ -1550,7 +1550,7 @@ impl Host {
             } else {
                 args.extend(names.iter().cloned().map(OscType::String));
             }
-            let seq = self.stamp(def_id, widget);
+            let seq = self.stamp_report(def_id, widget);
             let message = self.event_message(widget, seq, args);
             self.answer_audio(def_id, &message);
             effects.push(HostEffect::Redraw(def_id));
