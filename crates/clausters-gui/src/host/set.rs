@@ -401,7 +401,7 @@ impl Host {
         // and a time told another ruler reads that one's
         if fresh
             .iter()
-            .any(|k| widget::TimeCount::KEYS.contains(&k.as_str()))
+            .any(|k| widget::TimeCount::KEYS.contains(&k.as_str()) || *k == "shows")
         {
             self.sync_times(effects);
         }
@@ -454,12 +454,20 @@ impl Host {
     /// defined, and when the unit, the tempo or the bars of an axis move.
     pub(super) fn sync_times(&mut self, effects: &mut Vec<HostEffect>) {
         let mut asked: Vec<(i32, i32, i32)> = Vec::new();
+        self.shown_times.clear();
         for (def, tree) in &self.window_defs {
             for widget in tree.descendants() {
                 if let (Some(id), Some(el)) = (widget.id, widget.kind.as_element())
                     && let Some(ruler) = el.counts_by()
                 {
                     asked.push((*def, id, ruler));
+                    if el.shows().is_some() {
+                        self.shown_times.push(concerns::ShownTime {
+                            def: *def,
+                            id,
+                            ruler,
+                        });
+                    }
                 }
             }
         }

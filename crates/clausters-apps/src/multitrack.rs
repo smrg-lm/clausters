@@ -20,7 +20,7 @@
 //! ids it is handed. The ruler and the multitrack are always numbered, because what a
 //! hand does on them has to come back to the editor that drew them. The
 //! transport row's widgets are addressed by **name** ([`REWIND`], [`PLAY`],
-//! [`STOP`], [`CLOCK`]), so a caller that numbers id-less widgets on the way out
+//! [`STOP`]), so a caller that numbers id-less widgets on the way out
 //! -- both clients do -- leaves them unnumbered ([`Transport::Unnumbered`]), and
 //! a host composing a window for itself numbers them here
 //! ([`Transport::Numbered`]).
@@ -61,13 +61,11 @@ pub const REWIND: &str = "transport_rewind";
 pub const PLAY: &str = "transport_play";
 /// The name of the transport row's stop button.
 pub const STOP: &str = "transport_stop";
-/// The name of the label that reads where the multitrack is.
-pub const CLOCK: &str = "transport_clock";
 
 /// The ids of the transport row, for a caller that numbers them itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct TransportIds {
-    /// The row that holds the other four. A client that learns the other four
+    /// The row that holds the others. A client that learns the others
     /// by name after opening the window has no name for this one, and nothing
     /// is addressed to it.
     #[serde(default)]
@@ -78,8 +76,6 @@ pub struct TransportIds {
     pub play: i32,
     /// [`STOP`].
     pub stop: i32,
-    /// [`CLOCK`].
-    pub clock: i32,
 }
 
 /// Whether the window carries the transport row, and who numbers it.
@@ -200,6 +196,10 @@ impl Window<'_> {
     fn count_into(&self, props: &mut Map<String, Value>) {
         props.insert("tempo_map".into(), json!(self.tempo_map()));
         props.insert("bars".into(), json!(projection::bars(self.multitrack)));
+        props.insert(
+            "meter_map".into(),
+            json!(projection::meter_map(self.multitrack)),
+        );
     }
 }
 
@@ -239,7 +239,7 @@ pub fn window(w: &Window<'_>) -> Value {
     if w.bare
         && let Some(ids) = ids
     {
-        children.push(transport(ids));
+        children.push(transport(ids, w.ruler));
     }
     // **The close form, held**, where the holder numbered it -- and the
     // window asks before it closes only where it is the work's one holder
@@ -265,8 +265,11 @@ pub fn window(w: &Window<'_>) -> Value {
     // **The chrome**: the menu bar, and the toolbar on top -- the transport
     // first, where the multitrack can be heard, then the edit tools
     if !w.bare {
-        let lead = ids.map(transport_tools).unwrap_or_default();
-        let mut bar = chrome::toolbar(App::Multitrack, Some(lead));
+        let times = crate::times::Times {
+            ruler: w.ruler,
+            tempo: true,
+        };
+        let mut bar = chrome::toolbar(App::Multitrack, ids.is_some(), Some(times));
         if let (Some(Some(ids)), Some(map)) = (ids, bar.as_object_mut()) {
             map.insert("id".into(), json!(ids.row));
         }
@@ -403,23 +406,6 @@ fn ruler(w: &Window<'_>) -> Value {
     time_ruler(w).widget()
 }
 
-/// **The transport, as tools**: every application's ([`crate::transport`]),
-/// then where a pass ends and the clock -- what a window with chrome holds
-/// at the head of its toolbar.
-fn transport_tools(ids: Option<TransportIds>) -> Vec<Value> {
-    let mut tools = crate::transport::tools(clausters_editing::verbs::MULTITRACK);
-    // A reading, written on every tick of the transport: drawn on the
-    // window's live layer, so a write costs the label and not the window
-    // -- and as wide as its longest reading, so a tick moves no tool.
-    let mut clock = json!({"type": "label", "text": "", "text_size": 2.0, "w": 260.0, "live": true,
-            "name": CLOCK});
-    if let Some(id) = ids.map(|i| i.clock) {
-        clock["id"] = json!(id);
-    }
-    tools.push(clock);
-    tools
-}
-
 /// **The transport row**: rewind, play/pause, stop, and where the multitrack is.
 ///
 /// **Rewind is not stop.** Stop goes back to the *mark* -- which is what tells
@@ -427,7 +413,7 @@ fn transport_tools(ids: Option<TransportIds>) -> Vec<Value> {
 /// else the way back to the top is finding beat zero on screen and clicking it.
 /// Rewind puts the mark there, which is a statement about the cursor and not
 /// about the transport.
-fn transport(ids: Option<TransportIds>) -> Value {
+fn transport(ids: Option<TransportIds>, ruler: i32) -> Value {
     let numbered = |mut node: Value, id: Option<i32>| {
         if let (Some(id), Some(map)) = (id, node.as_object_mut()) {
             map.insert("id".into(), json!(id));
@@ -441,17 +427,18 @@ fn transport(ids: Option<TransportIds>) -> Value {
             id,
         )
     };
+    // where the play cursor is, as on the toolbar of a window with chrome
+    let clock = crate::times::Times {
+        ruler,
+        tempo: false,
+    }
+    .clock()
+    .remove(0);
     let children = vec![
         button("|<", REWIND, 44.0, ids.map(|i| i.rewind)),
         button("play/pause", PLAY, 110.0, ids.map(|i| i.play)),
         button("stop", STOP, 110.0, ids.map(|i| i.stop)),
-        // A reading, written on every tick of the transport: drawn on the
-        // window's live layer, so a write costs the label and not the window.
-        numbered(
-            json!({"type": "label", "text": "", "name": CLOCK, "text_size": 2.0,
-                   "weight": 1.0, "live": true}),
-            ids.map(|i| i.clock),
-        ),
+        clock,
     ];
     numbered(
         json!({"type": "layout", "flow": "row", "h": 40.0, "gap": 6.0, "children": children}),
@@ -548,10 +535,20 @@ mod tests {
             "the first member seeds the group's anchor, so the ruler states it too"
         );
         // **The transport heads the toolbar**, every application's by its
-        // verbs, then where a pass ends, the clock by name and the edit tools
+        // verbs, then where a pass ends, the clock and the edit tools
         let tools = bar["children"].as_array().unwrap();
-        let names: Vec<&str> = tools.iter().filter_map(|c| c["name"].as_str()).collect();
-        assert_eq!(names, [CLOCK]);
+        let shown: Vec<&str> = tools.iter().filter_map(|c| c["shows"].as_str()).collect();
+        assert_eq!(
+            shown,
+            [
+                "playhead",
+                "tempo",
+                "meter",
+                "sel_start",
+                "sel_end",
+                "sel_len"
+            ]
+        );
         let verbs: Vec<&str> = tools.iter().filter_map(|c| c["verb"].as_str()).collect();
         assert_eq!(
             verbs,
@@ -571,7 +568,7 @@ mod tests {
         );
         assert!(
             bar.get("id").is_none() && tools[0].get("id").is_none(),
-            "named, and numbered by whoever sends it"
+            "numbered by whoever sends it"
         );
         assert_eq!(def["main"], 7, "the menu's verbs address the multitrack");
         assert!(def["menu"].is_array());
@@ -587,9 +584,9 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|c| c["name"].as_str().unwrap())
+            .filter_map(|c| c["name"].as_str())
             .collect();
-        assert_eq!(names, [REWIND, PLAY, STOP, CLOCK]);
+        assert_eq!(names, [REWIND, PLAY, STOP]);
     }
 
     /// A multitrack nobody can play has no transport row.
@@ -615,7 +612,6 @@ mod tests {
             rewind: 10,
             play: 11,
             stop: 12,
-            clock: 13,
         };
         let def = compose(Transport::Numbered(ids), 0.0, window);
         fn unnumbered(node: &Value) -> usize {
@@ -668,7 +664,7 @@ mod tests {
         assert_eq!(
             Value::Object(ruler),
             json!({"cursor": 0.0, "ruler": "beats", "follow": "off", "markers": [], "spans": [],
-                   "tempo_map": props["tempo_map"], "bars": []}),
+                   "tempo_map": props["tempo_map"], "bars": [], "meter_map": []}),
             "the ruler's state is its cursor, the top as a multitrack opens, its unit, \
              how the views follow the cursor, how its time is counted, and the markers \
              and sections it names"

@@ -2181,6 +2181,17 @@ export function label(
         /** The text in the dimmed role, as a status line's is. */
         muted?: boolean;
         variant?: "text" | "caption" | "help" | "badge" | "path" | "code";
+        /**
+         * With `shows`, the id of the {@link timeruler}, or of any view with a
+         * time axis, that is read in place of the text.
+         */
+        ruler?: number;
+        /**
+         * What is read of the `ruler`'s axis at its play cursor: `"tempo"`
+         * (`120 BPM`) or `"meter"` (`4/4`, from the axis' `meter_map`). The host
+         * keeps it current; it is a live label, so it takes a `w`.
+         */
+        shows?: "tempo" | "meter";
     } = {},
 ): View {
     const { textSize, wrap, align, live, dot, muted, variant, ...rest } = options;
@@ -2484,6 +2495,15 @@ export interface NumberOptions extends RangeOptions {
     start?: number;
     /** Where a time that is a length ends, in seconds, in place of `start`. */
     end?: number;
+    /**
+     * Makes it **a mark of the `ruler`'s axis** and not a value of its own:
+     * `"playhead"` the clock (the play cursor while it runs, else the position
+     * cursor), `"sel_start"`, `"sel_end"` and `"sel_len"` the selection's edges
+     * and length. The host keeps it where the mark stands, and a time typed
+     * into it moves the mark, told by the **ruler** as a hand on it is: its
+     * `"locate"` or its `"selection"`, never a value of the field's.
+     */
+    shows?: "playhead" | "sel_start" | "sel_end" | "sel_len";
     /**
      * Makes the value **how far several things are moved**, for a field over
      * things that do not share one: it is shown with its sign, `+0` for none,

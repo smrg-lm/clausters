@@ -230,6 +230,26 @@ impl Host {
         })
     }
 
+    /// **How far along group `key`'s axis there is a place**, in its samples:
+    /// where a selection may end and a cursor be put.
+    ///
+    /// **A far edge belongs to data, and a lane holds none.** A view of a
+    /// signal stops at its last sample because there is nothing after it to
+    /// select -- neither played nor cut. A lane's extent is only where its
+    /// clips happen to end: the empty bars after them are ordinary,
+    /// addressable time (a span to paste into, a region to loop over while
+    /// writing), so a rectangle drawn across them is a rectangle, and
+    /// stopping it at the last clip is the axis answering a question about
+    /// its contents. The axis is the group's, so a sweep on its ruler and
+    /// one on the lane reach alike.
+    pub(crate) fn timeline_far(&self, key: GroupKey) -> f64 {
+        if self.group_has_lane(key) && !self.group_bounded(key) {
+            f64::INFINITY
+        } else {
+            self.timeline_total(key) as f64
+        }
+    }
+
     /// The navigation window and timeline length of widget `id`'s group.
     pub fn timeline_nav(&self, id: i32) -> Option<(View, usize)> {
         let key = self.timeline_key(id)?;
@@ -617,20 +637,7 @@ impl Host {
     /// Returns `(start, len, roots to repaint)` -- the gesture path.
     pub fn select_timeline(&mut self, id: i32, a: f64, b: f64) -> Option<(f64, f64, Vec<i32>)> {
         let key = self.timeline_key(id)?;
-        let total = self.timeline_total(key) as f64;
-        // **A far edge belongs to data, and a lane holds none.** A view of a
-        // signal stops at its last sample because there is nothing after it to
-        // select -- neither played nor cut. A lane's extent is only where its
-        // clips happen to end: the empty bars after them are ordinary,
-        // addressable time (a span to paste into, a region to loop over while
-        // writing), so a rectangle drawn across them is a rectangle, and
-        // stopping it at the last clip is the axis answering a question about
-        // its contents.
-        let far = if self.is_lane(id) {
-            f64::INFINITY
-        } else {
-            total
-        };
+        let far = self.timeline_far(key);
         let (a, b) = (a.clamp(0.0, far), b.clamp(0.0, far));
         // The samples the sweep passed over, never the space between two of
         // them (see `snap_selection`), and never past the last one there is --
@@ -639,14 +646,6 @@ impl Host {
         let len = len.min((far - start).max(0.0));
         let roots = self.set_timeline_selection(id, Some(start), Some(len));
         Some((start, len, roots))
-    }
-
-    /// Whether widget `id`'s axis is **not bounded by anything it holds** --
-    /// the multitrack, which is composed into the space after its last clip.
-    fn is_lane(&self, id: i32) -> bool {
-        self.window_defs
-            .values()
-            .any(|tree| tree.find(id).is_some_and(|w| w.kind.unbounded_axis()))
     }
 
     /// Sets widget `id`'s group selection from the `/gui_set` `sel_start`/

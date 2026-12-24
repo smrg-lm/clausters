@@ -1315,7 +1315,9 @@ fn a_locate_places_the_cursor_and_edits_nothing() {
     assert_eq!(ed.cursor(), 4.0);
     assert!(!out.changed);
     let mut ruler = ed.props(41);
-    assert!(ruler.remove("tempo_map").is_some() && ruler.remove("bars").is_some());
+    for counted in ["tempo_map", "bars", "meter_map"] {
+        assert!(ruler.remove(counted).is_some(), "{counted}");
+    }
     assert_eq!(
         Value::Object(ruler),
         json!({ "cursor": 4.0 * SR, "ruler": "beats", "follow": "off", "markers": [], "spans": [] }),
@@ -1501,7 +1503,6 @@ fn with_controls() -> MultitrackEditor {
         rewind: 50,
         play: 51,
         stop: 52,
-        clock: 53,
     }));
     ed
 }
@@ -2002,13 +2003,6 @@ fn the_space_bar_plays_the_time_range_a_sweep_left() {
             ..
         })
     ));
-}
-
-/// The clock reads the position and the multitrack's end, in the multitrack's beats.
-#[test]
-fn the_clock_reads_where_the_multitrack_is() {
-    let ed = editor();
-    assert_eq!(ed.clock(1.5), "   1.500 s   of 6.000 s");
 }
 
 /// **A multitrack of Open Recent is opened as the Open form's is**: the

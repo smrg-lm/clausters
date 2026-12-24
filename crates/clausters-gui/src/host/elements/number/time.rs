@@ -21,6 +21,11 @@
 //! that is `mixed`** shows no time, since the things it is of have several,
 //! and is typed whole.
 //!
+//! **One that `shows` a mark of its ruler's axis** is no value of its own: it
+//! stands where the play cursor does, or an edge of the selection, or is as
+//! long as the selection ([`Time::stand`]), and what a hand puts in it moves
+//! that mark. While a hand is on it, it is the hand's and the mark waits.
+//!
 //! The value is an `f64` and is reported as one: a time in an `f32` is off by
 //! a sample before a minute of audio.
 
@@ -32,7 +37,7 @@ use clausters_core::timing::counting::{Counting, Place};
 use clausters_core::wire::osc::OscType;
 
 use crate::host::widget::TimeCount;
-use crate::host::widget::element::{Events, Key, Mods};
+use crate::host::widget::element::{Events, Key, Marks, Mods, Shows};
 use crate::host::widget::parse::{number_f64, set_f64};
 
 /// How many logical pixels a drag travels to turn a whole part -- a bar, a
@@ -68,6 +73,8 @@ pub(super) struct Time {
     change: bool,
     /// Whether what it is of has several times: it shows none.
     mixed: bool,
+    /// The mark of its ruler's axis it stands at, for one that is no value.
+    shows: Option<Shows>,
     /// What its ruler counts in.
     count: TimeCount,
     /// The time as it is written, kept with what it is written from.
@@ -103,6 +110,11 @@ fn named(v: &Value) -> Option<i32> {
     i32::try_from(id as i64).ok()
 }
 
+/// The time of an axis `v` names; the tempo and the meter are none.
+fn marked(v: &Value) -> Option<Shows> {
+    Shows::of_name(v.as_str()?).filter(|what| !matches!(what, Shows::Tempo | Shows::Meter))
+}
+
 /// The seconds prop `v` states, or that it states none.
 fn stated(slot: &mut Option<f64>, v: &Value) -> bool {
     *slot = v.as_f64();
@@ -125,6 +137,7 @@ impl Time {
             end: props.get("end").and_then(Value::as_f64),
             change: flag(props, "change"),
             mixed: flag(props, "mixed"),
+            shows: props.get("shows").and_then(marked),
             count: TimeCount::default(),
             text: String::new(),
             drafted: false,
@@ -151,6 +164,10 @@ impl Time {
             "end" => stated(&mut self.end, v),
             "change" => self.turned_into(v, |time| &mut time.change),
             "mixed" => self.turned_into(v, |time| &mut time.mixed),
+            "shows" => {
+                self.shows = marked(v);
+                v.is_null() || self.shows.is_some()
+            }
             _ => return false,
         };
         self.rewrite();
@@ -197,6 +214,39 @@ impl Time {
         self.held = None;
         self.rewrite();
         true
+    }
+
+    /// The mark it stands at, if it is one of its ruler's axis.
+    pub(super) fn shows(&self) -> Option<Shows> {
+        self.shows
+    }
+
+    /// Whether a drag of it is under way.
+    pub(super) fn dragged(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// **Put where its mark stands**, unless a hand is writing it (`typed`,
+    /// parts drafted, a drag). Answers whether it reads as another time.
+    pub(super) fn stand(&mut self, marks: &Marks, typed: bool) -> bool {
+        if typed || self.drafted || self.held.is_some() {
+            return false;
+        }
+        let (secs, start) = match self.shows {
+            Some(Shows::Playhead) => (marks.head, None),
+            Some(Shows::SelStart) => (marks.start, None),
+            Some(Shows::SelEnd) => (marks.end, None),
+            Some(Shows::SelLen) => (marks.end - marks.start, Some(marks.start)),
+            _ => return false,
+        };
+        if secs == self.secs && start == self.start {
+            return false;
+        }
+        self.secs = secs;
+        self.start = start;
+        let was = std::mem::take(&mut self.text);
+        self.rewrite();
+        self.text != was
     }
 
     /// The hand a window defined again finds on it: the part and the drag.
@@ -352,8 +402,9 @@ impl Time {
         self.take(to)
     }
 
-    pub(super) fn release(&mut self) {
-        self.held = None;
+    /// The drag's end; whether it moved the time.
+    pub(super) fn release(&mut self) -> bool {
+        self.held.take().is_some_and(|held| held.secs != self.secs)
     }
 
     /// **A step up or down**: of the part in hand; with none, of the control's

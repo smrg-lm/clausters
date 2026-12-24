@@ -71,6 +71,12 @@ moving either. Click a part of one and type it, drag it or turn the wheel over
 it; the log prints the seconds it lands on, and the length starts where the place
 is.
 
+<b>The clock beside them is the ruler's own mark</b>
+(<code>shows: "playhead"</code>), and the label after it the tempo there
+(<code>shows: "tempo"</code>). Click the top ruler and both go to that beat; type
+a beat into the clock and the cursor goes there, and the ruler reports it either
+way. Neither has a value this page writes.
+
 Two corners cannot be dragged onto one instant (an envelope needs every extent
 positive), and the first corner stays at zero: the map is written from there.
 Both are refused quietly -- the ruler simply does not move.</div>
@@ -208,6 +214,8 @@ Both are refused quietly -- the ruler simply does not move.</div>
                          max: SECONDS, value: 30.0, w: 160.0 }),
             gui.number({ name: "length", label: "Length", ruler: RULER, stepper: true,
                          max: SECONDS, value: 10.0, start: 30.0, w: 160.0 }),
+            gui.number({ label: "Cursor", ruler: RULER, shows: "playhead", w: 160.0 }),
+            gui.label("", { ruler: RULER, shows: "tempo", w: 100.0 }),
           ),
         ).open($("stage"));
         log(`opened window ${win.id} -- drag a corner and watch the top ruler`);
@@ -251,6 +259,14 @@ Both are refused quietly -- the ruler simply does not move.</div>
         win.widget("place").onEvent(onPlace);
         win.widget("length").onEvent((secs) =>
           log(`the length is ${Number(secs).toFixed(3)} s`));
+
+        // The cursor was placed, by a click on the ruler or typed into the
+        // clock.
+        const onRuler = (tag, ...payload) => {
+          if (tag === "locate") log(`the cursor is at ${(Number(payload[0]) / SR).toFixed(3)} s`);
+        };
+
+        win.widget("beats").onEvent(onRuler);
       }
 
       $("run").onclick = () => run().catch((e) => log(`error: ${e}`));

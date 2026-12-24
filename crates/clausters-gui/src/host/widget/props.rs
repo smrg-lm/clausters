@@ -425,6 +425,8 @@ pub struct TimeCount {
     pub beat_at: f64,
     pub quant: f64,
     pub bars: Arc<Vec<[f64; 3]>>,
+    /// The time signatures it states, `[beat, beats, unit]` each.
+    pub meter_map: Arc<Vec<[f64; 3]>>,
 }
 
 /// A map is another by its entries: its count of edits is a cache's to read.
@@ -437,13 +439,14 @@ impl PartialEq for TimeCount {
             && self.beat_at == other.beat_at
             && self.quant == other.quant
             && self.bars == other.bars
+            && self.meter_map == other.meter_map
             && map(self) == map(other)
     }
 }
 
 impl TimeCount {
     /// The props of an axis it is made of.
-    pub const KEYS: [&str; 7] = [
+    pub const KEYS: [&str; 8] = [
         "ruler",
         "sample_rate",
         "tempo",
@@ -451,6 +454,7 @@ impl TimeCount {
         "beat_at",
         "quant",
         "bars",
+        "meter_map",
     ];
 
     /// The unit as a time is written in it: clock time for an axis with no
@@ -464,6 +468,38 @@ impl TimeCount {
             bars: &self.bars,
         };
         self.ruler.unit(beats)
+    }
+
+    /// The beat second `secs` falls on.
+    fn beat(&self, secs: f64) -> f64 {
+        match &self.tempo_map {
+            Some(map) => map.beats_at(secs),
+            None => self.beat_at + secs * self.tempo,
+        }
+    }
+
+    /// **The tempo at second `secs`**, in beats a minute; `None` for an axis
+    /// that states none.
+    pub fn tempo_at(&self, secs: f64) -> Option<f64> {
+        let tempo = match &self.tempo_map {
+            Some(map) => map.tempo_at(map.beats_at(secs)),
+            None => self.tempo,
+        };
+        (tempo > 0.0).then_some(tempo * 60.0)
+    }
+
+    /// **The time signature at second `secs`**, as it is written: the last
+    /// one stated at or before it, and until the first the bars of `quant`
+    /// quarters the axis is ruled in. `None` for an axis with no bars.
+    pub fn meter_at(&self, secs: f64) -> Option<String> {
+        // a place a hair before a change, for the arithmetic, is on it
+        let beat = self.beat(secs) + 1e-9;
+        let stated = self.meter_map.iter().rev().find(|[at, ..]| *at <= beat);
+        let [beats, unit] = match stated {
+            Some([_, beats, unit]) => [*beats, *unit],
+            None => [self.quant, 4.0],
+        };
+        (beats > 0.0 && unit > 0.0).then(|| format!("{beats}/{unit}"))
     }
 }
 
@@ -575,6 +611,10 @@ pub struct EditorProps {
     /// length, `[beat, length, number]` each ([`clausters_core::timing::counting::bars_in`]).
     /// Empty, every bar is `quant` beats.
     pub bars: Arc<Vec<[f64; 3]>>,
+    /// **The time signatures stated on this axis**, `[beat, beats, unit]`
+    /// each, in order: what a reading of the meter says
+    /// ([`TimeCount::meter_at`]). They place nothing, which is the bars'.
+    pub meter_map: Arc<Vec<[f64; 3]>>,
     /// **The grid a placement lands on, in beats** -- a quarter for a
     /// sixteenth -- read through `tempo_map` (else `tempo` and `beat_at`), so
     /// a line is a beat wherever the tempo puts it. `0` for none, where a
@@ -764,6 +804,7 @@ impl EditorProps {
             beat_at: number_f64(props, "beat_at", 0.0),
             quant: number_f64(props, "quant", 4.0),
             bars: Arc::new(props.get("bars").map(parse_bars).unwrap_or_default()),
+            meter_map: Arc::new(props.get("meter_map").map(parse_bars).unwrap_or_default()),
             grid: number_f64(props, "grid", 0.0).max(0.0),
             grid_snap: props.get("grid_snap").and_then(truthy).unwrap_or(true),
             grid_relative: props.get("grid_relative").and_then(truthy).unwrap_or(false),
@@ -981,6 +1022,7 @@ impl EditorProps {
             beat_at: self.beat_at,
             quant: self.quant,
             bars: self.bars.clone(),
+            meter_map: self.meter_map.clone(),
         }
     }
 
@@ -1012,6 +1054,10 @@ impl EditorProps {
             "quant" => set_f64(&mut self.quant, v),
             "bars" => {
                 self.bars = Arc::new(parse_bars(v));
+                true
+            }
+            "meter_map" => {
+                self.meter_map = Arc::new(parse_bars(v));
                 true
             }
             "grid" => v.as_f64().map(|g| self.grid = g.max(0.0)).is_some(),

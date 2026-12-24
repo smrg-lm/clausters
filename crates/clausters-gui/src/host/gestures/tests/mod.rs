@@ -33,6 +33,7 @@ mod roll;
 mod samples;
 #[cfg(feature = "notation")]
 mod score;
+mod shown_times;
 mod spectrum;
 mod status_bar;
 mod table;

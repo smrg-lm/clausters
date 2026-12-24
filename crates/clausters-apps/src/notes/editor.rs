@@ -1132,7 +1132,17 @@ impl NotesEditor {
                 &mut window,
                 App::Notes,
                 chrome::menu(App::Notes, !self.view, self.asks),
-                chrome::toolbar(App::Notes, None),
+                chrome::toolbar(
+                    App::Notes,
+                    true,
+                    self.dialogs
+                        .ids
+                        .get(RULER)
+                        .map(|ruler| crate::times::Times {
+                            ruler: *ruler,
+                            tempo: false,
+                        }),
+                ),
             );
             self.compose_panels(&mut window);
             self.display_lanes = self.display_panel.then(|| self.display_lane_names());

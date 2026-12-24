@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::{Meter, TransportIds, editor::MultitrackEditor};
 use crate::{
     closing,
-    turn::{Event, int, number},
+    turn::{Event, int},
 };
 
 /// One decoded editor call. Its history version is supplied by the owner.
@@ -23,7 +23,6 @@ pub enum Call {
     Rewind,
     Toggle,
     Stop,
-    Clock(f64),
     Window(i32, i32),
     SetWindow(Option<i32>),
     Props(i32),
@@ -114,7 +113,6 @@ impl Call {
             "rewind" => Self::Rewind,
             "toggle" => Self::Toggle,
             "stop" => Self::Stop,
-            "clock" => Self::Clock(number(&get("position"))),
             "window" => Self::Window(int(&get("widget")) as i32, int(&get("ruler")) as i32),
             "setWindow" => Self::SetWindow(get("window").as_i64().map(|w| w as i32)),
             "props" => Self::Props(int(&get("widget")) as i32),
@@ -152,7 +150,6 @@ impl Call {
             | Self::Panels
             | Self::Policies
             | Self::Dialogs
-            | Self::Clock(_)
             | Self::Window(_, _)
             | Self::SetWindow(_)
             | Self::Props(_)
@@ -238,7 +235,6 @@ impl Call {
             Self::Rewind => serde_json::to_value(editor.rewind(version)).unwrap_or(Value::Null),
             Self::Toggle => serde_json::to_value(editor.toggle(version)).unwrap_or(Value::Null),
             Self::Stop => serde_json::to_value(editor.stop(version)).unwrap_or(Value::Null),
-            Self::Clock(at) => json!({"text": editor.clock(*at)}),
             Self::Window(widget, ruler) => editor.window(*widget, *ruler),
             Self::SetWindow(window) => {
                 editor.set_window(*window);

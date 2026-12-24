@@ -410,7 +410,14 @@ fn dressed(w: &Window<'_>, body: Vec<Value>) -> Value {
             &mut window,
             crate::chrome::App::Audio,
             menu,
-            crate::chrome::toolbar(crate::chrome::App::Audio, None),
+            crate::chrome::toolbar(
+                crate::chrome::App::Audio,
+                true,
+                w.ruler.map(|ruler| crate::times::Times {
+                    ruler,
+                    tempo: false,
+                }),
+            ),
         );
     }
     if let (Some(held), Some(children)) = (

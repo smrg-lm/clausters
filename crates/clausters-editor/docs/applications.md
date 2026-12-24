@@ -162,7 +162,8 @@ since a sound file has no tempo. A script writes and reads a timecode with
 `timecodeSecs` on the web), the same rule the ruler counts by.
 
 A click on the ruler places the position cursor, and `Shift` with a drag on it
-selects a time range. A click anywhere else lets go of the range.
+selects a time range; both are also typed, on the toolbar ([The clock and the
+selection's figures](#the-clock-and-the-selections-figures)). A click anywhere else lets go of the range.
 
 **Following the cursor.** **View → Follow** chooses what the views do while
 the transport plays: **No following** leaves them where they were, and the
@@ -217,6 +218,30 @@ in from the start of its box, a fade out up to its end.
   A bar turned keeps its beat.
 
 `Ctrl+C` copies the time as it is shown and `Ctrl+V` reads one.
+
+### The clock and the selection's figures
+
+The toolbar of the multitrack, the roll and the audio editor shows the
+window's times, in the unit its ruler counts:
+
+- **The clock**, large, after the transport's buttons: where the play cursor
+  is, running while it plays. In the multitrack the **tempo** and the **meter**
+  at the play cursor are beside it.
+- **Start**, **End** and **Length**, at the right end: the time selected. With
+  nothing selected, the first two are at the position cursor and the length is
+  zero. In a narrow window these are the first the toolbar leaves out.
+
+Each is a [time](#times), so it is typed over, turned with the wheel or
+dragged, and moves what it reads:
+
+| A time set in | Moves |
+|---|---|
+| the clock | the position cursor, and what plays goes on from there |
+| the start or the end | that edge. Past the other one, both go: to select from 7 to 8 seconds, type the start and then the end, wherever the selection was |
+| the length | the end. With nothing selected, it selects from the position cursor; zero lets the selection go |
+
+A sound file's selection stops at the end of the file. A place out of sight is
+brought into view.
 
 ### Several things at once
 

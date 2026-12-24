@@ -507,6 +507,61 @@ impl Live<'_> {
     }
 }
 
+/// **What of a time axis an element shows** ([`Element::shows`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shows {
+    /// Where the play cursor stands: a hand that writes it puts the position
+    /// cursor there.
+    Playhead,
+    /// Where the selection starts.
+    SelStart,
+    /// Where it ends.
+    SelEnd,
+    /// How long it is.
+    SelLen,
+    /// The tempo at the play cursor. A reading: no hand writes it.
+    Tempo,
+    /// The time signature at the play cursor. A reading.
+    Meter,
+}
+
+impl Shows {
+    /// The one the `shows` prop names: the axis' own words for its marks.
+    pub fn of_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "playhead" => Self::Playhead,
+            "sel_start" => Self::SelStart,
+            "sel_end" => Self::SelEnd,
+            "sel_len" => Self::SelLen,
+            "tempo" => Self::Tempo,
+            "meter" => Self::Meter,
+            _ => return None,
+        })
+    }
+}
+
+/// **What an element shows of its ruler's axis, as it stands**
+/// ([`Element::shows`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shown {
+    pub what: Shows,
+    /// Whether a drag of it is under way: what it writes then is a step of
+    /// one gesture, whose end is the release.
+    pub held: bool,
+}
+
+/// **Where the marks of an axis stand**, in seconds: what the host reads off
+/// a navigation group for the elements that show them.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Marks {
+    /// The play cursor; the position cursor on an axis nothing has played.
+    pub head: f64,
+    /// The selection's edges, both at the position cursor with nothing
+    /// selected: an empty selection is the cursor.
+    pub start: f64,
+    pub end: f64,
+}
+
 /// What an element declares it reads from outside itself. Empty by default: an
 /// element that draws only from its own props needs nothing.
 ///
@@ -1656,6 +1711,19 @@ impl Events {
         std::mem::take(&mut self.interface)
     }
 
+    /// **The value reported, taken out of the messages**, for one that is a
+    /// time and goes to its axis ([`Element::shows`]).
+    pub(crate) fn take_secs(&mut self) -> Option<f64> {
+        let at = self
+            .msgs
+            .iter()
+            .position(|args| matches!(args[..], [OscType::Double(_)]))?;
+        match self.msgs.remove(at)[..] {
+            [OscType::Double(secs)] => Some(secs),
+            _ => None,
+        }
+    }
+
     /// The voices asked for, for the machine that performs them.
     pub(crate) fn voices(&self) -> &[Voice] {
         &self.voices
@@ -2083,6 +2151,23 @@ pub trait Element: fmt::Debug {
     /// **Told what the axis it names counts in** ([`Self::counts_by`]); whether
     /// it writes its times another way from here on.
     fn count_in(&mut self, _count: &super::TimeCount) -> bool {
+        false
+    }
+
+    /// **What of its ruler's axis this element shows**, for one that shows a
+    /// time the axis holds rather than one of its own (the `shows` prop):
+    /// the play cursor, an edge of the selection, or what is in force there.
+    /// The host tells it where they stand ([`stand`](Self::stand)), and a
+    /// time a hand puts in it goes to the axis, as the ruler's own gesture
+    /// does, and never to the element's owner as a value.
+    fn shows(&self) -> Option<Shown> {
+        None
+    }
+
+    /// **Told where the marks of its ruler's axis stand** ([`Marks`]), before
+    /// each frame. Answers whether the picture of it moved: what it draws on
+    /// the live layer is drawn with every frame and answers `false`.
+    fn stand(&mut self, _marks: &Marks) -> bool {
         false
     }
 

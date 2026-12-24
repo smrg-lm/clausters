@@ -73,6 +73,7 @@ const X_AXIS: &[(&str, &str)] = &[
     ("beat_at", "beat_at"),
     ("quant", "quant"),
     ("bars", "bars"),
+    ("meter_map", "meter_map"),
     ("grid", "grid"),
     ("grid_snap", "grid_snap"),
     ("grid_relative", "grid_relative"),

@@ -1015,18 +1015,27 @@ fn edits(app: App) -> Vec<Value> {
     }
 }
 
-/// **The toolbar**, as a row: `lead` first (a transport of the
-/// application's own, numbered by the caller), else the host's transport;
-/// then the edit tools.
+/// **The toolbar**, as a row: the transport, where the window has something
+/// to play (`plays`), and the clock beside it; the edit tools and the zoom;
+/// and last, so a narrow window cuts them before any tool, the selection's
+/// figures. `times` are the window's, over its time ruler
+/// ([`crate::times`]); one with no ruler has none.
 #[must_use]
-pub fn toolbar(app: App, lead: Option<Vec<Value>>) -> Value {
-    let mut children = lead.unwrap_or_else(|| transport(app));
+pub fn toolbar(app: App, plays: bool, times: Option<crate::times::Times>) -> Value {
+    let mut children = if plays { transport(app) } else { Vec::new() };
+    if let Some(times) = &times {
+        children.extend(times.clock());
+    }
     if !children.is_empty() {
         children.push(json!({"type": "separator"}));
     }
     children.extend(edits(app));
     children.push(json!({"type": "separator"}));
     children.extend(ZOOM.map(|(verb, icon)| icon_tool(app, verb, icon)));
+    if let Some(times) = &times {
+        children.push(json!({"type": "separator"}));
+        children.extend(times.selection());
+    }
     json!({
         "type": "layout",
         "flow": "row",
@@ -1531,7 +1540,11 @@ pub(crate) mod tests {
     fn every_tool_names_a_verb_the_menu_has() {
         for app in [App::Audio, App::Multitrack, App::Notes] {
             let said = verbs(&menu(app, true, true));
-            let bar = toolbar(app, None);
+            let times = crate::times::Times {
+                ruler: 9,
+                tempo: true,
+            };
+            let bar = toolbar(app, true, Some(times));
             for tool in bar["children"].as_array().into_iter().flatten() {
                 if tool["type"] == "button" {
                     let named = match tool["verb"].as_str() {
@@ -1566,7 +1579,7 @@ pub(crate) mod tests {
             &mut window,
             App::Notes,
             menu(App::Notes, true, false),
-            toolbar(App::Notes, None),
+            toolbar(App::Notes, true, None),
         );
         address(&mut window, 4);
         assert_eq!(window["main"], 4);

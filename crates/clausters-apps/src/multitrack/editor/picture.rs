@@ -437,7 +437,7 @@ impl MultitrackEditor {
             return Map::new();
         };
         let picture = self.picture(ruler);
-        ["markers", "spans", "tempo_map", "bars"]
+        ["markers", "spans", "tempo_map", "bars", "meter_map"]
             .into_iter()
             .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
             .collect()

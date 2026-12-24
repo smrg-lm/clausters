@@ -16,6 +16,10 @@
 //! **One that names a ruler is a time** ([`time`]): its value is seconds, and
 //! it is shown and edited in the unit that ruler counts in, part by part.
 //!
+//! **And one that names what it `shows` of that ruler's axis is a clock**, or
+//! the start, the end or the length of the selection there: the host tells it
+//! where the mark stands, and what is typed into it moves the mark.
+//!
 //! **What several things held at once show in one field** is two props of any
 //! number. `change` is how far they are moved: the figure has its sign, `+0`
 //! for none. `mixed` is a value they do not share: the field shows no figure,
@@ -32,7 +36,8 @@ use crate::host::graphics::controls;
 use crate::host::graphics::controls::{Figure, field_h};
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
+    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Marks, Needs,
+    Shown, Shows, Verb,
 };
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Held, Range, TimeCount, Warp};
@@ -193,6 +198,13 @@ impl Number {
         self.typed.is_none() && self.time.as_ref().is_some_and(|t| t.in_hand().is_some())
     }
 
+    /// Whether what it shows moves on its own, a bus' value or the play
+    /// cursor: it is then drawn on the window's live layer.
+    fn moves(&self) -> bool {
+        let time = self.time.as_ref().and_then(Time::shows);
+        self.range.reads.is_some() || time == Some(Shows::Playhead)
+    }
+
     /// The box it is drawn as.
     fn body(&self, input: &Input) -> Rect {
         let size = self.range.text_size * input.scale;
@@ -302,6 +314,20 @@ impl Element for Number {
         news
     }
 
+    fn shows(&self) -> Option<Shown> {
+        let time = self.time.as_ref()?;
+        Some(Shown {
+            what: time.shows()?,
+            held: time.dragged(),
+        })
+    }
+
+    fn stand(&mut self, marks: &Marks) -> bool {
+        let typed = self.typed.is_some();
+        let moved = self.time.as_mut().is_some_and(|t| t.stand(marks, typed));
+        moved && !self.moves()
+    }
+
     fn drive(&mut self, _part: Option<&ControlPart>, bus: Option<i32>) {
         self.range.reads = bus;
     }
@@ -354,16 +380,17 @@ impl Element for Number {
         }
     }
 
-    /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
+    /// In the picture, unless it moves on its own
+    /// ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        if control::on_live_layer(self.range.reads.is_some(), false) {
+        if control::on_live_layer(self.moves(), false) {
             self.paint(d, ctx);
         }
     }
 
-    /// On the live layer, while it reads a bus.
+    /// On the live layer, while it reads a bus or the play cursor.
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
-        if control::on_live_layer(self.range.reads.is_some(), true) {
+        if control::on_live_layer(self.moves(), true) {
             self.paint(d, ctx);
         }
     }
@@ -466,14 +493,21 @@ impl Element for Number {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.drag.release();
-        if let Some(time) = &mut self.time {
-            time.release();
+        if let Some(time) = &mut self.time
+            && time.release()
+            && time.shows().is_some()
+        {
+            // the mark is where the hand let go of it
+            return Events::value(OscType::Double(time.secs()));
         }
         Events::none()
     }
 
     fn needs(&self) -> Needs {
-        control::needs(&self.range)
+        Needs {
+            live: self.moves(),
+            ..control::needs(&self.range)
+        }
     }
 
     fn accepts_focus(&self) -> bool {

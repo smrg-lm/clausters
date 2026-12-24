@@ -46,6 +46,11 @@ beats, so a drag of the curve renumbers them without moving either. Click a part
 of one and type it, drag it or turn the wheel over it; the console prints the
 seconds it lands on, and the length starts where the place is.
 
+**The clock beside them is the ruler's own mark** (``shows="playhead"``), and
+the label after it the tempo there (``shows="tempo"``). Click the top ruler and
+both go to that beat; type a beat into the clock and the cursor goes there, and
+the ruler reports it either way. Neither has a value this script writes.
+
 Two corners cannot be dragged onto one instant (an envelope needs every extent
 positive), and the first corner stays at zero: the map is written from there.
 Both are refused quietly -- the ruler simply does not move.
@@ -136,6 +141,8 @@ panel(number(name="place", label="Place", ruler=RULER, stepper=True,
              max=SECONDS, value=30.0, w=160.0),
       number(name="length", label="Length", ruler=RULER, stepper=True,
              max=SECONDS, value=10.0, start=30.0, w=160.0),
+      number(label="Cursor", ruler=RULER, shows="playhead", w=160.0),
+      label(ruler=RULER, shows="tempo", w=100.0),
       layout="row", hug=True),
 title="A tempo envelope, and the beat ruler it makes", w=1000, h=460,
 ).open()
@@ -194,6 +201,15 @@ def on_place(secs):
 
 win["place"].on_event(on_place)
 win["length"].on_event(lambda secs: print(f"the length is {secs:.3f} s"))
+
+
+def on_ruler(tag, *payload):
+    """The cursor was placed, by a click on the ruler or typed into the clock."""
+    if tag == "locate":
+        print(f"the cursor is at {payload[0] / SR:.3f} s")
+
+
+win["beats"].on_event(on_ruler)
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):

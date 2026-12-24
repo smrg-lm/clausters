@@ -1109,6 +1109,26 @@
   }
  },
  {
+  "builder": "label",
+  "option": "ruler",
+  "value": "beats",
+  "tree": {
+   "type": "label",
+   "text": "",
+   "ruler": "beats"
+  }
+ },
+ {
+  "builder": "label",
+  "option": "shows",
+  "value": "q",
+  "tree": {
+   "type": "label",
+   "text": "",
+   "shows": "q"
+  }
+ },
+ {
   "builder": "layout",
   "option": "flow",
   "value": "row",
@@ -1657,6 +1677,15 @@
   "tree": {
    "type": "number",
    "end": 3.5
+  }
+ },
+ {
+  "builder": "number",
+  "option": "shows",
+  "value": "q",
+  "tree": {
+   "type": "number",
+   "shows": "q"
   }
  },
  {
@@ -4547,6 +4576,15 @@
  },
  {
   "builder": "table",
+  "option": "type_ahead",
+  "value": true,
+  "tree": {
+   "type": "table",
+   "type_ahead": 1
+  }
+ },
+ {
+  "builder": "table",
   "option": "color",
   "value": "q",
   "tree": {
@@ -5163,6 +5201,15 @@
    "kept": {
     "a": "b"
    }
+  }
+ },
+ {
+  "builder": "view",
+  "option": "document",
+  "value": 7,
+  "tree": {
+   "type": "window",
+   "document": 7
   }
  },
  {
@@ -6044,6 +6091,15 @@
    "kept": {
     "a": "b"
    }
+  }
+ },
+ {
+  "builder": "window",
+  "option": "document",
+  "value": 7,
+  "tree": {
+   "type": "window",
+   "document": 7
   }
  },
  {

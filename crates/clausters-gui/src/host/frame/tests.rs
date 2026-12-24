@@ -262,6 +262,7 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         beat_at: 0.0,
         quant: 4.0,
         bars: Default::default(),
+        meter_map: Default::default(),
         grid: 0.0,
         grid_snap: true,
         grid_relative: false,

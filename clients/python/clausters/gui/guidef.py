@@ -1694,6 +1694,7 @@ BUTTON_SIZES = ("default", "sm", "xs", "lg")
 def label(text: str = "", *, text_size: float | None = None, wrap: bool | None = None,
           align: str | None = None, live: bool | None = None, color: str | None = None,
           dot: str | None = None, muted: bool | None = None, variant: str | None = None,
+          ruler: int | None = None, shows: str | None = None,
           id: int | None = None, **props) -> View:
     """Static ``label`` text, passed positionally: ``label("hello")``.
 
@@ -1722,10 +1723,17 @@ def label(text: str = "", *, text_size: float | None = None, wrap: bool | None =
     ``"path"`` (a value read and not typed, such as a folder: a field's box
     on the muted fill, in the code face) or ``"code"`` (a path or a command
     in a line of a list: the code face, small and quiet).
+
+    ``shows`` with ``ruler``, the id of a `timeruler` or of any view with a
+    time axis, reads that axis at its play cursor in place of ``text``:
+    ``"tempo"`` (``120 BPM``) or ``"meter"`` (``4/4``, from the axis'
+    ``meter_map``). The host keeps it current; it is a live label, so it takes a
+    ``w``.
     """
     if variant is not None and variant not in LABEL_VARIANTS:
         raise ValueError(f"unknown label variant {variant!r}; use one of {LABEL_VARIANTS}")
-    extra = _drop_none(text_size=text_size, align=align, color=color, dot=dot, variant=variant)
+    extra = _drop_none(text_size=text_size, align=align, color=color, dot=dot,
+                       variant=variant, ruler=ruler, shows=shows)
     if muted is not None:
         extra["muted"] = 1 if muted else 0
     if wrap is not None:
@@ -1830,7 +1838,7 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
            default: float | None = None,
            stepper: bool | None = None,
            ruler: int | None = None, start: float | None = None,
-           end: float | None = None,
+           end: float | None = None, shows: str | None = None,
            change: bool | None = None, mixed: bool | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
@@ -1862,6 +1870,13 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
              number(name="at", ruler=1, value=4.75),              # 3:2.500
              number(name="length", ruler=1, value=2.0, start=4.75))  # 1:0.000
 
+    ``shows`` makes it **a mark of that axis** and not a value of its own:
+    ``"playhead"`` the clock (the play cursor while it runs, else the position
+    cursor), ``"sel_start"``, ``"sel_end"`` and ``"sel_len"`` the selection's
+    edges and length. The host keeps it where the mark stands, and a time typed
+    into it moves the mark, told by the **ruler** as a hand on it is: its
+    ``"locate"`` or its ``"selection"``, never a value of the field's.
+
     **A field over several things** that do not share a value says so with one
     of two switches, live as every prop. ``change`` makes the value **how far
     they are moved**: it is shown with its sign, ``+0`` for none, over a range
@@ -1872,7 +1887,8 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     """
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default, ruler=ruler,
-                       start=start, end=end, text_size=text_size, color=color)
+                       start=start, end=end, shows=shows, text_size=text_size,
+                       color=color)
     for name, on in (("stepper", stepper), ("change", change), ("mixed", mixed)):
         if on is not None:
             extra[name] = 1 if on else 0

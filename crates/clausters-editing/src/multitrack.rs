@@ -1461,6 +1461,18 @@ pub fn bars(multitrack: &Multitrack) -> Vec<f64> {
     runs.concat()
 }
 
+/// **The time signatures a multitrack states**, for its ruler's axis: flat
+/// `beat beats unit` triples in order. Empty where it states none, and what is
+/// read is then the 4/4 the ruler counts in.
+#[must_use]
+pub fn meter_map(multitrack: &Multitrack) -> Vec<f64> {
+    multitrack
+        .meter
+        .iter()
+        .flat_map(|m| [m.at.0.max(0.0), f64::from(m.beats), f64::from(m.unit)])
+        .collect()
+}
+
 /// What the `tracks` prop takes and reports: flat `name label height mute solo
 /// gain curves pan width` nonuples.
 pub const TRACK_FIELDS: usize = 4;
@@ -1929,6 +1941,7 @@ mod tests {
         assert_eq!(bars(&m), [0.0, 4.0, 1.0, 8.0, 3.0, 3.0]);
         m.set_meter(Meter::at(Beat(0.0), 4, 4));
         assert_eq!(bars(&m), [0.0, 4.0, 1.0, 8.0, 3.0, 3.0]);
+        assert_eq!(meter_map(&m), [0.0, 4.0, 4.0, 8.0, 3.0, 4.0]);
         // inside a bar, which it cuts short
         m.set_meter(Meter::at(Beat(12.0), 7, 8));
         assert_eq!(bars(&m)[6..], [12.0, 3.5, 5.0]);

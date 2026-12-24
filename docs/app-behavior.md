@@ -745,6 +745,14 @@ code that keeps it lives.
   the unit chosen under View > Ruler, and change with it; an application
   states no unit of its own and rounds no time. A place counts from one, and
   a length from zero over the bars it covers where it lies.
+- **The clock and the selection's figures are the axis' own marks.** The
+  toolbar of a window with a time ruler has the play cursor beside the
+  transport and the selection's start, end and length at its far end
+  (`clausters_apps::times`), in the ruler's unit. The host keeps them, so an
+  application writes none; a time typed is the ruler's own locate or range
+  and is answered as that gesture is, while it plays too. With nothing
+  selected the edges stand at the position cursor and the length is zero, and
+  a length typed selects from there. An edge that passes the other carries it.
 - **A view that follows the cursor is moved by the host, and a hand takes
   it back.** View > Follow states on a window's time ruler how the group's
   view follows the play cursor (`follow`: off, a page at a time, or

@@ -136,7 +136,6 @@ pub(super) const MULTITRACK_ROLES: &[&str] = &[
     "rewind",
     "play",
     "stop",
-    "clock",
     "close_dialog",
     "close_save",
     "close_discard",
@@ -1653,7 +1652,7 @@ impl App {
         save_to: Option<Option<String>>,
     ) {
         let controls = json!({"row": ids["row"], "rewind": ids["rewind"], "play": ids["play"],
-            "stop": ids["stop"], "clock": ids["clock"]});
+            "stop": ids["stop"]});
         let form = json!({"dialog": ids["close_dialog"], "save": ids["close_save"],
             "discard": ids["close_discard"], "cancel": ids["close_cancel"]});
         // **A window that saves its multitrack asks before a close loses

@@ -363,11 +363,11 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         // **A view that follows the cursor is moved by the frame**, with the
         // clocks it draws the cursor by, so the cursor stands where the
         // follow puts it ([`Host::follow_frame`])
+        let clocks = {
+            let parts = self.frame_parts(def)?;
+            parts.host.head_clocks(def, parts.clock)
+        };
         if !capture {
-            let clocks = {
-                let parts = self.frame_parts(def)?;
-                parts.host.head_clocks(def, parts.clock)
-            };
             let moved = self.host_mut().follow_frame(def, &clocks);
             if let Some(render) = self.window_render(def) {
                 for effect in &moved {
@@ -378,6 +378,13 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
                     }
                 }
             }
+        }
+        // **the times that are an axis' own stand where its marks do**, by
+        // the clocks this frame draws the cursor by
+        if self.host_mut().stand_times(def, &clocks)
+            && let Some(render) = self.window_render(def)
+        {
+            render.batches.want_parts();
         }
         // What this frame was asked for: the window's picture, or only what
         // moves over the one it kept. A window with nothing to draw with has

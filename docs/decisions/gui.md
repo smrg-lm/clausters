@@ -4136,3 +4136,37 @@ rule of the host's scroll bars, whose thumb is held the same way.
 *The alternative, a slider measured from its press everywhere, as a knob is*:
 a groove is a place to point at, and a press on it that moved nothing would
 lose the one step a slider has over a knob.
+
+## A clock is a field over a mark of the ruler's axis (2026-12-23)
+
+**Context.** The multitrack's clock was a label its editor wrote in seconds,
+whatever the ruler counted, and in the end nothing wrote it; the audio editor
+and the roll had none, and no window said where its selection was. Three
+applications needed the play cursor and the selection's start, end and length,
+each typed over to move what it reads.
+
+**Decision.** A time field that names its ruler also says which mark of the
+ruler's axis it `shows`: the play cursor, or an edge or the length of the
+selection. The host has the axis, its selection and the clock it sweeps the
+playhead from, so it puts the field there before each frame, and a time typed
+is performed on the axis and reported **by the ruler**, as the locate or the
+sweep it stands for. The tempo and the meter at the cursor are a label's, by
+the same prop. An application composes the fields and has nothing else to do.
+
+*The alternative, the owner writes each field and answers its value*: the
+clock would cross the wire many times a second to say what the host draws
+already, and every application, in each client, would answer four more widgets
+with the verbs its ruler already reaches.
+
+**They stand in the toolbar**, the clock after the transport it reads and the
+selection's figures at the far end, which is the first a narrow window cuts.
+The status bar is the reading at the pointer and the window's messages, one
+line that no field is typed into.
+
+**There is no second clock in another unit.** A window's unit is one choice,
+on its ruler, and every time it shows is written in it; a clock in a unit of
+its own would be the one place the window disagrees with itself. A client that
+wants one composes a field over a ruler of its own.
+
+**The time signature is a prop of the axis** (`meter_map`), beside the bars:
+`bars` holds how long each run of bars is, and 6/8 and 3/4 are as long.

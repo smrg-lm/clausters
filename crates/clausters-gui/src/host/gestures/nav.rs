@@ -12,7 +12,7 @@ use super::super::Host;
 use super::super::held::{Hold, Thing};
 use super::super::interact::{self, Hit};
 use super::super::protocol::frames_arg;
-use super::super::widget::element::{FreqAxis, ValueAxis};
+use super::super::widget::element::{FreqAxis, Shown, Shows, ValueAxis};
 use super::super::widget::{ScrollView, Widget, WidgetKind};
 use super::effects::{emit, emit_view, parts_all, redraw_all, report};
 use super::{GestureCtx, GestureEffect};
@@ -752,6 +752,84 @@ pub(super) fn locate_at(
     }
     parts_all(out, &roots);
     out.push(GestureEffect::Parts(ctx.def_id));
+}
+
+/// **A time written where a mark of ruler `id`'s axis is shown**
+/// ([`Element::shows`]), in seconds: the position cursor put there, or the
+/// selection given that edge or that length -- told by the ruler as the same
+/// gesture on it is, a step of a drag (`shown.held`) as a sweep under way and
+/// anything else as one let go.
+///
+/// **An edge pushes the other one it passes**, so an end typed after a start
+/// past the old end is an end like any other; and an empty selection is the
+/// position cursor, which its edges then are, so a length typed with nothing
+/// selected selects from there. What lands out of sight is brought into view.
+///
+/// [`Element::shows`]: crate::host::widget::Element::shows
+pub(super) fn put_mark(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    ctx: &GestureCtx,
+    id: i32,
+    shown: Shown,
+    secs: f64,
+) {
+    let Some((key, (state, rate))) = host.timeline_key(id).and_then(|key| {
+        let groups = host.timelines();
+        Some((key, groups.state(key).zip(groups.rate(key))?))
+    }) else {
+        return;
+    };
+    let far = host.timeline_far(key);
+    let at = (secs * rate).round().clamp(0.0, far);
+    let (from, len) = state
+        .selection()
+        .unwrap_or((state.cursor().unwrap_or(0.0), 0.0));
+    let to = from + len;
+    let (start, end) = match shown.what {
+        Shows::SelStart if len > 0.0 => (at, to.max(at)),
+        Shows::SelEnd => (from.min(at), at),
+        Shows::SelLen => (
+            from,
+            (from + (secs * rate).round()).clamp(from, far.max(from)),
+        ),
+        Shows::Playhead | Shows::SelStart => (at, at),
+        Shows::Tempo | Shows::Meter => return,
+    };
+    if shown.what == Shows::Playhead {
+        locate_at(host, out, ctx, id, at);
+    } else if end > start {
+        // a sweep is told by the samples it passed over, the last one in
+        set_selection(host, out, ctx.def_id, id, start, end - 0.5, None);
+        if !shown.held {
+            let_go_selection(host, out, ctx.def_id, id);
+        }
+    } else {
+        let_go_range(host, out, ctx.def_id, id);
+        locate_at(host, out, ctx, id, start);
+    }
+    if shown.held {
+        return;
+    }
+    let seen = if shown.what == Shows::SelStart || shown.what == Shows::Playhead {
+        start
+    } else {
+        end
+    };
+    let Some((view, span, _)) = group_view(host, id) else {
+        return;
+    };
+    if !(view..=view + span).contains(&seen) {
+        // with some of what is before it, as a page turned to it
+        set_timeline(
+            host,
+            out,
+            ctx.def_id,
+            id,
+            (seen - span / 4.0).max(0.0),
+            span,
+        );
+    }
 }
 
 /// Places the **position cursor**: the timeline position under the pointer

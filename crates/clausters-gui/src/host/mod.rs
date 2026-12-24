@@ -621,6 +621,9 @@ pub struct Host {
     /// horizontal view + selection + playhead per group, referenced by member
     /// widgets (see [`timeline`]).
     timelines: timeline::TimelineGroups,
+    /// **The elements that show a mark of an axis** (`concerns::times`),
+    /// listed as windows are defined, so a frame walks no tree for them.
+    shown_times: Vec<concerns::ShownTime>,
     /// The live host-managed piano voices, per widget id: one `(pitch, node)`
     /// entry per held key of a `piano` in voice mode. The press sends the
     /// `/synth_new`, the release the `gate 0`; the def frees the node itself,
@@ -1009,6 +1012,7 @@ impl Host {
             def_json: HashMap::new(),
             store: None,
             timelines: timeline::TimelineGroups::default(),
+            shown_times: Vec::new(),
             voices: HashMap::new(),
             ids: clausters_core::wire::ids::IdSpaces::new(
                 clausters_core::wire::ids::ServerShape::DEFAULT,

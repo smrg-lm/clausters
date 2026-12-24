@@ -9,9 +9,9 @@ use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::controls;
-use crate::host::widget::element::{Ctx, Element, Needs};
+use crate::host::widget::element::{Ctx, Element, Marks, Needs, Shown, Shows};
 use crate::host::widget::size::{Natural, ellipsis_w, line_box, text_box};
-use crate::host::widget::{Align, parse};
+use crate::host::widget::{Align, TimeCount, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
@@ -39,9 +39,46 @@ pub struct Label {
     /// The `variant` prop: what the label is -- text, a field's caption,
     /// the help under a field, a badge ([`controls::LabelVariant`]).
     pub variant: controls::LabelVariant,
+    /// **What it reads of a ruler's axis** (`shows`, with `ruler`): its text
+    /// is then the axis' to say and it is a reading whatever `live` says.
+    axis: Option<Axis>,
     /// Whether its `text_size` was named: a variant's text is otherwise at
     /// its size of the type scale.
     sized: bool,
+}
+
+/// The tempo or the time signature at the play cursor of a ruler's axis.
+#[derive(Debug, Clone)]
+struct Axis {
+    ruler: i32,
+    what: Shows,
+    count: TimeCount,
+    /// Where the play cursor stood when the text was written.
+    head: Option<f64>,
+}
+
+impl Axis {
+    fn from_props(props: &Map<String, Value>) -> Option<Self> {
+        let what = Shows::of_name(props.get("shows")?.as_str()?)?;
+        Some(Axis {
+            ruler: i32::try_from(props.get("ruler")?.as_i64()?).ok()?,
+            what: matches!(what, Shows::Tempo | Shows::Meter).then_some(what)?,
+            count: TimeCount::default(),
+            head: None,
+        })
+    }
+
+    /// The text at second `head`: nothing where the axis states none.
+    fn read(&self, head: f64) -> String {
+        match self.what {
+            Shows::Tempo => self.count.tempo_at(head).map(|bpm| {
+                let bpm = (bpm * 100.0).round() / 100.0;
+                format!("{bpm} BPM")
+            }),
+            _ => self.count.meter_at(head),
+        }
+        .unwrap_or_default()
+    }
 }
 
 pub(super) fn build(
@@ -54,6 +91,7 @@ pub(super) fn build(
 /// The props a `label` node carries, read once -- shared by the constructor
 /// and by the tests beside it.
 fn from_props(props: &Map<String, Value>) -> Label {
+    let axis = Axis::from_props(props);
     Label {
         text: props
             .get("text")
@@ -63,7 +101,8 @@ fn from_props(props: &Map<String, Value>) -> Label {
         text_size: parse::text_size(props),
         wrap: props.get("wrap").and_then(parse::truthy).unwrap_or(false),
         align: Align::parse(props),
-        live: props.get("live").and_then(parse::truthy).unwrap_or(false),
+        live: axis.is_some() || props.get("live").and_then(parse::truthy).unwrap_or(false),
+        axis,
         dot: props
             .get("dot")
             .and_then(Value::as_str)
@@ -148,6 +187,32 @@ impl Element for Label {
                 .is_some(),
             _ => false,
         }
+    }
+
+    fn counts_by(&self) -> Option<i32> {
+        self.axis.as_ref().map(|axis| axis.ruler)
+    }
+
+    fn count_in(&mut self, count: &TimeCount) -> bool {
+        let Some(axis) = self.axis.as_mut().filter(|axis| axis.count != *count) else {
+            return false;
+        };
+        axis.count = count.clone();
+        axis.head = None;
+        true
+    }
+
+    fn shows(&self) -> Option<Shown> {
+        let what = self.axis.as_ref()?.what;
+        Some(Shown { what, held: false })
+    }
+
+    fn stand(&mut self, marks: &Marks) -> bool {
+        if let Some(axis) = self.axis.as_mut().filter(|a| a.head != Some(marks.head)) {
+            axis.head = Some(marks.head);
+            self.text = axis.read(marks.head);
+        }
+        false
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {

@@ -23,5 +23,7 @@ pub(super) mod parameters;
 mod popup;
 mod status;
 mod timeline;
+mod times;
 
 pub(super) use timeline::is_timeline_key;
+pub(super) use times::ShownTime;

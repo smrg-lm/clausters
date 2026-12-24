@@ -121,11 +121,6 @@ impl MultitrackEditor {
         }
     }
 
-    /// **What the clock reads** with the multitrack at `position` seconds.
-    pub fn clock(&self, position: f64) -> String {
-        format!("{position:8.3} s   of {:.3} s", self.multitrack().end().0)
-    }
-
     /// The cursor put back at the top and the transport cued there; answers the
     /// correction that tells the host where the cursor now is.
     pub(super) fn rewound(&mut self, out: &mut Outcome) -> Vec<Correction> {

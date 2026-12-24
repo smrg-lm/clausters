@@ -379,6 +379,18 @@ fn reported(
     // binding does not forward it, does not scale it and does not swallow it,
     // and a bound command button still reaches the script that owns the command
     // (`Events::and_interface`).
+    // **A time that is an axis' own goes to the axis**: the mark moves as by
+    // a hand on the ruler, and the ruler tells the owner.
+    let shown = host.window_def(ctx.def_id).and_then(|tree| {
+        let el = tree.find(id)?.kind.as_element()?;
+        Some((el.counts_by()?, el.shows()?))
+    });
+    if let Some((ruler, shown)) = shown
+        && let Some(secs) = events.take_secs()
+    {
+        super::nav::put_mark(host, out, ctx, ruler, shown, secs);
+        out.push(GestureEffect::Parts(ctx.def_id));
+    }
     let interface = events.take_interface();
     let reported = !interface.is_empty();
     for args in interface {
