@@ -258,8 +258,21 @@ and the test it lacks, and they are taken by what they do to a user:
      "The loudness range goes on after a stop", each on its question.
    - ⬜ "A loop of buses carries nothing, and once broken it leaves a route
      silent" (`crates/clausters-server/PLAN.md`), on its question.
-2. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
-   cosmetic, and the questions among it, which the user settles.
+2. **What misleads**, each on its question, which the user settles.
+   - ⬜ Of the multitrack: "A box cut under another comes over it, and `layer`
+     says what neither the picture nor the sound does", "A return deleted leaves
+     its bus and the sends to it: the question", "What the grid's Master cell
+     takes away is said nowhere", "An instrument is inserted as an effect, and
+     what says it is not heard has the wrong words" and "`Alt+R` closes the
+     routing grid when it is behind the mixer".
+   - ⬜ Of the roll and the page: "The roll and the page disagree on how loud a
+     note with only an amplitude is", "A page over a sequence writes its triplets
+     as chords of eighths", "A note alone on its beat may be written as part of a
+     tuplet by its end", "A page converted from a roll sounds lengths it does not
+     show: the question" and "A cut inside a note ends it, and two texts say a
+     cut is not heard".
+   - ⬜ "Whether a panel's list keeps the letters: the question"
+     (`crates/clausters-gui/PLAN.md`).
 
 **Landed and not explored yet** with the `app-exploration` skill, put off on
 2026-12-24. Each was tried from a script and by no explorer; the commit says
