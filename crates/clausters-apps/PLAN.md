@@ -4015,19 +4015,6 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **Open... on a page over a sequence closes its dialog and says nothing**
-  *(2026-12-24, exploring the tuplets of a conversion)*. Misleads. Steps (scene
-  `notes`, the page's window): `Ctrl+O`, the path of a `.mei`, Enter: the page
-  stays as it was, with no word, where New is refused with "a page over a
-  sequence has no file of its own". A programming error: over a sequence the
-  page refuses only `close_file` before it is asked
-  (`crates/clausters-apps/src/score/editor.rs:469`), so New, Open... and Open
-  Recent read as enabled, and the reason `file::change_file` gives for an open
-  is lost on its way to the status line (where, not traced). Missing test: over
-  a sequence, the score editor's `new_file`, `open_file` and recent files read
-  refused, as the roll's test
-  `a_client_s_roll_has_new_open_and_close_file_and_a_view_none` has it.
-
 - ⬜ **A page over a sequence writes its triplets as chords of eighths, and no
   hand can ask for them** *(2026-12-24, exploring the tuplets of a
   conversion)*. A wrong page. Steps (scene `notes`): in the roll, three notes

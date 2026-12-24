@@ -8077,3 +8077,21 @@ spectrogram's settings or a roll's display were remade in each window.
   with the tracks as saved nothing reads them. Tests:
   `a_note_drawn_and_undone_is_nothing_to_save`,
   `a_freeze_undone_leaves_nothing_to_save`.
+
+- ✅ **Open... on a page over a sequence closes its dialog and says nothing**
+  *(2026-12-24, exploring the tuplets of a conversion)*. Misleads. Steps (scene
+  `notes`, the page's window): `Ctrl+O`, the path of a `.mei`, Enter: the page
+  stays as it was, with no word, where New is refused with "a page over a
+  sequence has no file of its own". A programming error: over a sequence the
+  page refuses only `close_file` before it is asked
+  (`crates/clausters-apps/src/score/editor.rs:469`), so New, Open... and Open
+  Recent read as enabled, and the reason `file::change_file` gives for an open
+  is lost on its way to the status line (where, not traced). Missing test: over
+  a sequence, the score editor's `new_file`, `open_file` and recent files read
+  refused, as the roll's test
+  `a_client_s_roll_has_new_open_and_close_file_and_a_view_none` has it.
+  **Fixed 2026-12-24:** a page over a sequence has no New, Open..., Open Recent
+  or Close File in its menu, as a roll over another window's sequence has none,
+  and the keys of the three read refused with the reason, so no dialog asks for
+  a path that will not be opened. Test: in
+  `an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence`.

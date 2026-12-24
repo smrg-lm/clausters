@@ -40,6 +40,9 @@ pub struct State<'a> {
     /// Whether the window has a document: with none its bar is the same,
     /// and only what makes or opens one, and the close, are taken.
     pub document: bool,
+    /// Whether the page is of a sequence another window holds: it opens no
+    /// file in its place, so its menu has no New, Open or Close File.
+    pub over: bool,
     /// The palettes, each its title, its entry's verb and whether it is
     /// shown: none in a window composed without them.
     pub palettes: &'a [(&'static str, String, bool)],
@@ -514,7 +517,7 @@ fn file_menu(state: &State<'_>) -> Value {
         ],
     );
     let mut file = crate::chrome::file_menu(&crate::chrome::File {
-        files: true,
+        files: !state.over,
         saves: true,
         recent: Some(super::dialogs::SCORES),
         own: vec![
@@ -644,6 +647,7 @@ mod tests {
             value: Ratio::new(1, 4),
             paper: Some("A4"),
             landscape: false,
+            over: false,
             dialogs: true,
             document: true,
             looping: false,
