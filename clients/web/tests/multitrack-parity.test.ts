@@ -945,7 +945,7 @@ test("the routing the other client wrote is read here", async () => {
     assert.equal(track(multitrack, 10).output, verb.id);
     assert.equal(track(multitrack, 30).output, "none");
     assert.equal(track(multitrack, 36).output, "master");
-    assert.equal(track(multitrack, 35).output, undefined);
+    assert.equal(track(multitrack, 40).output, undefined);
     assert.equal(multitrack.master.level, 0.8);
     // a send written here takes the next id, and a bus added one past all
     track(multitrack, 10).sends = [new Send(verb.id)];

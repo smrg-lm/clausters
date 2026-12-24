@@ -4027,18 +4027,14 @@
     },
     {
       "name": "Lufs",
-      "arity": 3,
+      "arity": -1,
       "inputs": [
         {
-          "name": "left",
+          "name": "reading",
           "default": 0.0
         },
         {
-          "name": "right",
-          "default": 0.0
-        },
-        {
-          "name": "window",
+          "name": "reset",
           "default": 0.0
         }
       ]

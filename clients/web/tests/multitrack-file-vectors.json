@@ -240,7 +240,15 @@
      }
     ],
     "id": 30,
+    "instrument": {
+     "def": "lead",
+     "id": 0,
+     "values": {
+      "cutoff": 800.0
+     }
+    },
     "name": "guitars",
+    "output": "none",
     "sends": [
      {
       "id": 1,
@@ -371,6 +379,7 @@
     "id": 36,
     "meter_tap": "pre_fader",
     "name": "verb",
+    "output": "master",
     "solo_safe": true,
     "take_lanes": [
      {
@@ -388,7 +397,7 @@
     ]
    }
   ],
-  "version": 20
+  "version": 23
  },
  "provenance": {
   "script": "make.py"
