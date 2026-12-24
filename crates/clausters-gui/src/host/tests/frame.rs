@@ -2223,6 +2223,54 @@ fn a_value_ruler_beside_a_pane_draws_the_ticks_of_the_body_in_hand() {
     );
 }
 
+/// **The time under the pointer is written in the axis' unit**, over a pane's
+/// body too, whose axis is the pane's: a take in a pane ruled in samples says
+/// a sample, as the ruler over it does.
+#[test]
+fn the_time_under_the_pointer_is_in_the_panes_unit() {
+    let read = |unit: &str| {
+        let host = host_holding(&format!(
+            r#"{{"type":"window","margin":0,"children":[
+                {{"type":"pane","id":10,"weight":1,
+                  "axes":{{"x":{{"unit":"{unit}","strip":false,"sample_rate":1000}}}},
+                  "children":[
+                    {{"type":"signal","view":"trace","id":11,"sample_rate":1000,
+                      "data":[0,0.5,0,0.5],"base_bucket":2}}]}}]}}"#
+        ));
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                cursor: Some((600.0, 300.0)),
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        // the take's picture, which a front fills from what the tree holds
+        let mut slots = HashMap::new();
+        let mut tree = host.window_def(1).expect("the window is defined").clone();
+        let take = tree.find_mut(11).expect("a take");
+        for (key, fill) in take.kind.fills() {
+            if let crate::host::widget::element::SlotFill::Geometry(data) = fill {
+                slots.insert((11, key), waveform_slot(data));
+            }
+        }
+        assert_eq!(slots.len(), 1);
+        picture(
+            host.window_def(1).expect("the window is defined"),
+            &inputs,
+            &host.theme,
+            &slots,
+            &HashMap::new(),
+            (800, 600),
+        )
+        .reading
+        .expect("a reading")
+    };
+    assert!(read("time").starts_with("0.000"), "{}", read("time"));
+    assert!(read("samples").starts_with("1 "), "{}", read("samples"));
+}
+
 /// **A dialog comes in and then stands as it is drawn**: on its first frame
 /// it and its scrim are not seen, half way it is smaller than it stands and
 /// partly seen, and once it has come in its frame is the frame drawn with

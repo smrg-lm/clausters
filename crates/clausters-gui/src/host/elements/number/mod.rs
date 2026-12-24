@@ -198,6 +198,19 @@ impl Number {
         self.typed.is_none() && self.time.as_ref().is_some_and(|t| t.in_hand().is_some())
     }
 
+    /// **Whether a copy and a paste are the window's while it has the keys**:
+    /// a time that is its axis' (`shows`) and that no hand is writing. It is
+    /// where the window's cursor or its selection is, so what is copied is
+    /// what is selected there, and a paste lands at it.
+    fn gives_the_clipboard(&self) -> bool {
+        self.of_axis() && !self.writing() && !self.marked()
+    }
+
+    /// Whether it is a mark of its ruler's axis, and no value of its own.
+    fn of_axis(&self) -> bool {
+        self.time.as_ref().is_some_and(|t| t.shows().is_some())
+    }
+
     /// Whether what it shows moves on its own, a bus' value or the play
     /// cursor: it is then drawn on the window's live layer.
     fn moves(&self) -> bool {
@@ -278,7 +291,7 @@ impl Element for Number {
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
         let value = f64::from(self.range.value);
         let held = match &self.time {
-            Some(time) => Held::Written(time.text()),
+            Some(time) => Held::Written(time.set_text()),
             None if self.mixed => Held::Written(time::MIXED),
             None if self.change => Held::Change(value),
             None => control::held(&self.range),
@@ -286,12 +299,15 @@ impl Element for Number {
         Some((self.range.label.as_deref(), held))
     }
 
+    /// A mark of its ruler's axis is the axis' to keep.
     fn kept(&self) -> &'static [&'static str] {
-        &["value"]
+        if self.of_axis() { &[] } else { &["value"] }
     }
 
+    /// None for a mark of its ruler's axis: it is no parameter's view, and
+    /// what it shows is told it by the host ([`Element::stand`]).
     fn value_prop(&self) -> Option<&'static str> {
-        Some("value")
+        (!self.of_axis()).then_some("value")
     }
 
     fn control(&self) -> Option<Control> {
@@ -619,11 +635,12 @@ impl Element for Number {
         target: ActionTarget,
         clipboard: &Clip,
     ) -> Option<ActionState> {
-        let mut clip = control::clip_state(verb, target.clone(), clipboard);
+        let given = self.gives_the_clipboard();
+        let mut clip = control::clip_state(verb, target.clone(), clipboard).filter(|_| !given);
         if let (true, "copy", Some(state)) = (self.shows_none(), verb.name, &mut clip) {
             state.refuse("it shows no value: what it is of has several");
         }
-        if let (Some(time), "paste") = (&self.time, verb.name) {
+        if let (Some(time), "paste", false) = (&self.time, verb.name, given) {
             let mut state = ActionState::new(verb, target.clone());
             if let Err(why) = pasted_time(time, clipboard) {
                 state.refuse(&why);
@@ -645,6 +662,9 @@ impl Element for Number {
     }
 
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
+        if self.gives_the_clipboard() && matches!(verb, Verb::Copy | Verb::Paste) {
+            return None;
+        }
         let done = match (&mut self.time, verb) {
             (Some(time), Verb::Copy) => {
                 input.clipboard.set_text(time.text());

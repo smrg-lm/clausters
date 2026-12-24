@@ -964,6 +964,8 @@ code that keeps it lives.
   written into (a multitrack's lanes, a roll, a pane of curves alone)
   navigates past its content (`Host::NAV_HEADROOM`) and, empty, over a grid
   (`EMPTY_BEATS` of its tempo), so there is somewhere to draw or drop into.
+  It reaches the position cursor and the selection however far they are put,
+  so a time typed past all of it is shown.
   The two never mix: a take's presence removes the headroom.
 - **A live view slides.** A view of a bus (a retained scope, a recording)
   bounds nothing and refits only while nobody has navigated it.
@@ -1311,6 +1313,8 @@ code that keeps it lives.
   there as a click on a time axis does, so a pass in progress moves to it.
 - **A click lets go of a time range.** Anywhere on the view, on a box or a note
   too: a range is swept on purpose, and any place clicked after it ends it. A
+  place given by its time or its name (the clock typed, a marker chosen, the
+  ruler's own menu) is the same click. A
   drag of something else keeps it, and so does a press on a header's control.
 - **The multitrack and the roll play by the audio editor's rules.** What
   the space bar plays, how a pass ends, what the loop switch does to a pass
@@ -1562,6 +1566,10 @@ code that keeps it lives.
   up, and a letter, a select all, a cut and a delete reach nothing behind the
   field. The same holds of a time while one of its parts is in hand, where a
   cut and a delete empty that part. With neither, they are the document's.
+  **A time of the axis' own marks** (the clock, a selection's start, end and
+  length) is given with Enter, which lets go of the part too: from there a
+  copy, a paste, a cut, a delete and the ends are the window's, over the very
+  selection just typed.
   What was typed is a gesture of its own, one step of the history however
   soon the next follows.
 - **What a dialog refuses stays in it.** A dialog accepted with values that

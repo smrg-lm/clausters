@@ -756,6 +756,11 @@ impl NotesEditor {
             {
                 state.refuse(why);
             }
+            // **These act on the notes held**, never on a time range swept
+            // over them
+            if matches!(verb, "copy" | "cut" | "delete" | "join") && self.marked.is_empty() {
+                state.refuse_unheld("no note is selected");
+            }
             if FILE_VERBS.contains(&verb)
                 && let Some(why) = crate::file::FileWindow::no_file(self)
             {
@@ -1836,6 +1841,13 @@ impl NotesEditor {
             let (start, len) = (at(0), at(1));
             self.range = (len > 0.0).then(|| (axis.beat(start), axis.beat(start + len)));
             out.span = Some(self.range.map_or(Value::Null, |(a, b)| json!([a, b])));
+            // **A selection let go puts the cursor at its start**, and the
+            // music with it, as in every application
+            if values.last().and_then(Value::as_bool) == Some(true)
+                && let Some((from, _)) = self.range
+            {
+                out.locate = Some(from);
+            }
             return (None, Vec::new());
         }
         if tag == "markers" && self.dialogs.ids.get(RULER).map(|id| i64::from(*id)) == Some(widget)

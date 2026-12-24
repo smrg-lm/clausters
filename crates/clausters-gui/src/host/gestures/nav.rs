@@ -797,6 +797,8 @@ pub(super) fn put_mark(
         Shows::Tempo | Shows::Meter => return,
     };
     if shown.what == Shows::Playhead {
+        // as a click on the ruler: a place in the view, so a range is over
+        let_go_range(host, out, ctx.def_id, id);
         locate_at(host, out, ctx, id, at);
     } else if end > start {
         // a sweep is told by the samples it passed over, the last one in
@@ -816,19 +818,34 @@ pub(super) fn put_mark(
     } else {
         end
     };
+    show_place(host, out, ctx.def_id, id, seen);
+}
+
+/// **The position cursor put at `pos` and brought into view**: what choosing
+/// a place by its name does, which may be far from what is seen. A click in
+/// every other way, so it lets go of a time range.
+pub(super) fn go_to(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    ctx: &GestureCtx,
+    id: i32,
+    pos: f64,
+) {
+    let_go_range(host, out, ctx.def_id, id);
+    locate_at(host, out, ctx, id, pos);
+    show_place(host, out, ctx.def_id, id, pos);
+}
+
+/// The view of `id`'s axis moved to where `pos` is seen, at the zoom it has;
+/// nothing where it is in sight.
+fn show_place(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i32, pos: f64) {
     let Some((view, span, _)) = group_view(host, id) else {
         return;
     };
-    if !(view..=view + span).contains(&seen) {
+    if !(view..=view + span).contains(&pos) {
         // with some of what is before it, as a page turned to it
-        set_timeline(
-            host,
-            out,
-            ctx.def_id,
-            id,
-            (seen - span / 4.0).max(0.0),
-            span,
-        );
+        let start = (pos - span / 4.0).max(0.0);
+        set_timeline(host, out, def_id, id, start, span);
     }
 }
 

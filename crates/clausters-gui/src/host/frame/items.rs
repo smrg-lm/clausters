@@ -471,6 +471,12 @@ pub(super) fn collect_widgets(
                          sum: Option<Arc<SumDef>>| {
                             el.note_width(body.w);
                             if let Some(editor) = p.widget.kind.editor() {
+                                let mut editor = editor.clone();
+                                if let Some(pane) =
+                                    p.pane(placed).and_then(|(owner, _)| owner.kind.editor())
+                                {
+                                    editor.counts_as(pane);
+                                }
                                 timeline_items.push(TimelineItem {
                                     id,
                                     key: slot_key,
@@ -488,7 +494,7 @@ pub(super) fn collect_widgets(
                                     ink,
                                     theme: p.widget.theme.clone(),
                                     look,
-                                    editor: editor.clone(),
+                                    editor,
                                     pending: el.pending_edit().cloned(),
                                     axis_owned: p.pane(placed).is_none() && window.is_none(),
                                     written: match window {

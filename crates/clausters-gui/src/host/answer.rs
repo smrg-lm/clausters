@@ -4,6 +4,7 @@
 //! settled. The same order a client's editor answers one in.
 
 use super::gestures::GestureEffect;
+use super::status::Line;
 use super::*;
 
 impl Host {
@@ -151,8 +152,8 @@ impl Host {
 
     /// **Reports `args` as an event of widget `id` of window `def_id`** from
     /// the host itself rather than from a gesture -- what one of its own
-    /// dialogs answered for the widget it was opened over: delivered to what
-    /// this host owns, or sent to the client whose window it is.
+    /// dialogs answered for the widget it was opened over: said on the window's
+    /// status bar as a gesture's is, delivered to what this host owns, or sent to the client whose window it is.
     pub(super) fn report(
         &mut self,
         def_id: i32,
@@ -160,6 +161,9 @@ impl Host {
         args: Vec<OscType>,
         effects: &mut Vec<HostEffect>,
     ) {
+        if let Some(line) = Line::of_event(id, "", &serde_json::Map::new(), &args, None) {
+            self.say(def_id, line);
+        }
         let seq = self.stamp(def_id, id);
         let message = self.event_message(id, seq, args);
         if !self.deliver_to_owner(def_id, &message) {

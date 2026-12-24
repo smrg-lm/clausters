@@ -240,8 +240,11 @@ dragged, and moves what it reads:
 | the start or the end | that edge. Past the other one, both go: to select from 7 to 8 seconds, type the start and then the end, wherever the selection was |
 | the length | the end. With nothing selected, it selects from the position cursor; zero lets the selection go |
 
-A sound file's selection stops at the end of the file. A place out of sight is
-brought into view.
+A time in the clock is a click on the ruler: it lets go of the time selected. A
+sound file's selection stops at the end of the file, a place before the start is
+no time and sets nothing, and a place out of sight is brought into view. Once a
+time is set with `Enter`, `Delete`, copy, cut and paste act on what is selected
+in the window again.
 
 ### Several things at once
 

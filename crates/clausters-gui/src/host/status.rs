@@ -364,6 +364,8 @@ const EDITS: &[(&str, &str)] = &[
     ("cut", "Cut"),
     ("paste", "Paste"),
     ("join", "Join"),
+    ("markers", "Markers edited"),
+    ("spans", "Sections edited"),
 ];
 
 /// The label of the entry of `menu` that names `verb`, in it or in a menu

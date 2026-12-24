@@ -146,3 +146,79 @@ fn a_clock_waits_while_it_is_typed_into() {
     let _ = key(&g, &mut host, &ctx(), Key::Escape);
     assert_eq!(read(&mut host, 61, 96_000.0), "0:02.000", "and runs on");
 }
+
+/// **A time typed far past everything is brought into view** on an axis no
+/// take bounds, and the view stays there when the cursor goes back.
+#[test]
+fn a_time_typed_far_past_the_end_is_shown() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":60,"type":"field","link":9,"sample_rate":48000,"ruler":"time"},
+            {"id":70,"type":"multitrack","link":9,"sample_rate":48000,
+             "tracks":[1,"a"],"clips":[1,1,0,48000,"x"]},
+            {"id":61,"type":"number","ruler":60,"shows":"playhead"}]}"#,
+    );
+    let nav = |host: &Host| host.timeline_nav(60).expect("an axis").0;
+    let len = nav(&host).len;
+    type_in(&mut host, 61, "600");
+    let at = 600.0 * 48_000.0;
+    let seen = nav(&host);
+    assert_eq!(seen.len, len, "at the zoom it had");
+    assert!(
+        (seen.start..seen.start + seen.len).contains(&at),
+        "{seen:?}"
+    );
+    type_in(&mut host, 61, "599");
+    assert_eq!(nav(&host).start, seen.start);
+}
+
+/// **A time given leaves the clipboard and the ends of the axis to the
+/// window**, and takes them while a part of it is in hand; and what is said of
+/// it while another is typed is the time it still has.
+#[test]
+fn a_time_given_leaves_the_keys_to_the_window() {
+    let mut host = window();
+    let (g, ctx) = (Gestures::default(), ctx());
+    let takes = |host: &Host| {
+        let clip = crate::host::clipboard::Clip::default();
+        ["copy", "paste", "delete"].map(|name| host.action_state(1, name, &clip).is_some())
+    };
+    type_in(&mut host, 61, "8");
+    assert_eq!(takes(&host), [false; 3]);
+    let left = key(&g, &mut host, &ctx, Key::Left);
+    assert!(left.is_some(), "a part in hand");
+    assert_eq!(takes(&host), [true; 3]);
+    for c in ['5', ':', '1'] {
+        key(&g, &mut host, &ctx, Key::Char(c));
+    }
+    assert_eq!(read(&mut host, 61, 0.0), "0:08.000");
+}
+
+/// **A time typed in the clock is a click on the ruler**: the time range is
+/// let go of, so a play starts where the cursor was put and a pass over the
+/// range goes on from there.
+#[test]
+fn a_clock_typed_lets_go_of_the_time_range() {
+    let mut host = window();
+    host.set_timeline_selection(60, Some(96_000.0), Some(24_000.0));
+    let out = type_in(&mut host, 61, "0:05");
+    let told = emitted(&out, 60);
+    let tags: Vec<_> = told.iter().filter_map(|a| a.first()).collect();
+    let tag = |t: &str| OscType::String(t.into());
+    assert_eq!(tags, [&tag("selection"), &tag("locate")], "{out:?}");
+    assert_eq!(read(&mut host, 64, 0.0), "0:00.000", "nothing is selected");
+    assert_eq!(read(&mut host, 61, 0.0), "0:05.000");
+}
+
+/// **A place before the axis' start is not one of its times**, so it sets
+/// nothing: an end typed there would carry the start with it and leave no
+/// selection.
+#[test]
+fn a_time_before_the_start_sets_nothing() {
+    let mut host = window();
+    host.set_timeline_selection(60, Some(96_000.0), Some(24_000.0));
+    let before = marks(&mut host);
+    let out = type_in(&mut host, 63, "-5");
+    assert!(emitted(&out, 60).is_empty(), "{out:?}");
+    assert_eq!(marks(&mut host), before);
+}

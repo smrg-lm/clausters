@@ -251,6 +251,42 @@ fn a_span_set_by_the_client_is_drawn_and_played_as_a_sweep_is() {
     assert_eq!(props["sel_len"], json!(0.0), "no span, no band");
 }
 
+/// **A time range swept and let go puts the cursor at its start**, as in every
+/// application; one still being swept moves nothing.
+#[test]
+fn a_time_range_let_go_puts_the_cursor_at_its_start() {
+    let mut e = editor(shared());
+    let mut sweep = |released: bool| {
+        let values = vec![json!(50.0), json!(100.0), json!(released)];
+        e.event(&gesture("selection", values), 1).locate
+    };
+    assert_eq!(sweep(false), None);
+    assert_eq!(sweep(true), Some(0.5));
+}
+
+/// **What acts on notes reads as refused with none selected**, whatever time
+/// range is swept over them.
+#[test]
+fn a_verb_over_notes_is_refused_with_none_selected() {
+    let mut e = editor(shared());
+    e.event(&gesture("selection", vec![json!(50.0), json!(100.0)]), 1);
+    for verb in ["delete", "cut", "copy", "join"] {
+        let state = &e.actions(false, false)[verb];
+        assert_eq!(
+            state.reason.as_deref(),
+            Some("no note is selected"),
+            "{verb}"
+        );
+    }
+    e.event(&gesture("marked", vec![json!(0)]), 1);
+    assert!(e.actions(false, false)["delete"].enabled);
+    e.event(&gesture("marked", vec![]), 1);
+    assert!(
+        e.actions(false, false)["quantize"].enabled,
+        "every note with none selected"
+    );
+}
+
 /// **`L` over the window changes the pass in progress**: the loop switch's
 /// new state and the time range a sweep left, apart from a play.
 #[test]

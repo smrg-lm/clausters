@@ -201,7 +201,7 @@ pub(super) fn picked(
             };
             super::nav::set_markers(host, out, def_id, id, added(markers, time));
         }
-        (LOCATE, _, Some(time)) => super::nav::locate_at(host, out, ctx, id, time),
+        (LOCATE, _, Some(time)) => super::nav::go_to(host, out, ctx, id, time),
         (SPAN_SELECT, Some(i), _) => {
             let Some(s) = host
                 .widget_kind(def_id, id)

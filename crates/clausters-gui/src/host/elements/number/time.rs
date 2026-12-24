@@ -81,6 +81,8 @@ pub(super) struct Time {
     text: String,
     /// Whether `text` holds parts typed and not set yet ([`Self::draft`]).
     drafted: bool,
+    /// What `text` was before them.
+    before: Option<String>,
     /// The part in hand, counted back from the last: a time that passes the
     /// hour gains one before the rest.
     hand: Option<usize>,
@@ -141,6 +143,7 @@ impl Time {
             count: TimeCount::default(),
             text: String::new(),
             drafted: false,
+            before: None,
             hand: None,
             held: None,
             turned: 0.0,
@@ -202,6 +205,12 @@ impl Time {
 
     pub(super) fn text(&self) -> &str {
         &self.text
+    }
+
+    /// **The time it is set to, written**: what is said of it while another
+    /// is typed over it.
+    pub(super) fn set_text(&self) -> &str {
+        self.before.as_deref().unwrap_or(&self.text)
     }
 
     /// **Told what its ruler counts in**; whether that is news.
@@ -275,6 +284,7 @@ impl Time {
     /// The time written as it is, whatever was being typed over it.
     pub(super) fn rewrite(&mut self) {
         self.drafted = false;
+        self.before = None;
         self.text = if self.mixed {
             MIXED.to_string()
         } else {
@@ -296,7 +306,9 @@ impl Time {
         if self.change {
             self.counting().read_change(text)
         } else {
-            self.counting().read(text)
+            // a place of an axis is never before its start
+            let secs = self.counting().read(text)?;
+            (self.shows.is_none() || secs >= 0.0).then_some(secs)
         }
     }
 
@@ -494,7 +506,9 @@ impl Time {
     /// empty is as it was.
     fn draft(&mut self, typed: Option<String>) {
         if let Some(typed) = typed.filter(|typed| !typed.is_empty()) {
-            self.text = self.with(&typed).0;
+            let text = self.with(&typed).0;
+            let was = std::mem::replace(&mut self.text, text);
+            self.before.get_or_insert(was);
             self.drafted = true;
         }
     }
@@ -573,7 +587,15 @@ impl Time {
                 typed.get_or_insert_with(|| self.figure()).pop();
                 Events::none()
             }
-            Key::Enter => self.commit(typed.take()),
+            // **a mark of the axis, given, is no longer in the hand**: what a
+            // key or a verb does next is the window's, at that mark
+            Key::Enter => {
+                let set = self.commit(typed.take());
+                if self.shows.is_some() {
+                    self.let_go();
+                }
+                set
+            }
             // a letter is no part of a time, and no key of the window's while
             // one is being written
             Key::Char(c)
@@ -597,6 +619,15 @@ impl Time {
                 Events::none()
             }
             Key::Home | Key::End if self.mixed => Events::none(),
+            // the ends of the axis it is a mark of, with none of it in hand
+            Key::Home | Key::End
+                if self.shows.is_some()
+                    && self.hand.is_none()
+                    && typed.is_none()
+                    && !self.drafted =>
+            {
+                return None;
+            }
             Key::Home | Key::End => {
                 self.draft(typed.take());
                 self.hand = Some(if *key == Key::End { 0 } else { first(self) });

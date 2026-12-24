@@ -782,4 +782,42 @@ fn every_edit_leaves_its_line() {
     let effects = g.context_command(&mut host, &ctx, 70, "add_track:1");
     assert!(!emitted(&effects, 70).is_empty(), "{effects:?}");
     assert_eq!(last(&host), (Kind::Did, "Add track".into()));
+    refuse(&host);
+    let marked = vec![
+        OscType::String("markers".into()),
+        OscType::Double(0.0),
+        OscType::String("a".into()),
+        OscType::String(String::new()),
+    ];
+    host.report(1, 70, marked, &mut Vec::new());
+    assert_eq!(last(&host), (Kind::Did, "Markers edited".into()));
+}
+
+/// **A verb with nothing held to act on is refused with why**, and never
+/// said as done: the window's reading of it is what says it, once nothing it
+/// was offered to took it.
+#[test]
+fn a_verb_with_nothing_held_is_refused() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[{"id":70,"type":"multitrack","h":200,
+             "tracks":["one", "", 120, 1],"clips":["a","one",0,1000,0,"",-1]}]}"#,
+    );
+    let split = clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, "split");
+    let target = clausters_editing::verbs::ActionTarget::Window;
+    let mut state = clausters_editing::verbs::ActionState::new(&split.expect("a verb"), target);
+    state.refuse_unheld("no box is held");
+    let reading = serde_json::json!({ "split": state }).to_string();
+    set_prop(&mut host, 1, "actions", &reading);
+    assert!(!host.window_def(1).expect("a window").actions.is_empty());
+    let ctx = GestureCtx::new(1, 800, 400);
+    let effects = Gestures::default().command(&mut host, &ctx, "split");
+    assert!(emitted(&effects, 1).is_empty(), "{effects:?}");
+    let statuses = host.statuses();
+    let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
+    assert_eq!(line.kind, Kind::Refused);
+    assert!(
+        line.text.ends_with("split: no box is held"),
+        "{}",
+        line.text
+    );
 }

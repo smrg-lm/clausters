@@ -1026,6 +1026,21 @@ impl EditorProps {
         }
     }
 
+    /// **Counting as the axis `of` does**: what a body placed in a pane says
+    /// its times by, since the axis, its unit and its tempo are the pane's.
+    pub(crate) fn counts_as(&mut self, of: &EditorProps) {
+        self.ruler = of.ruler;
+        // a pane that states no rate is on its body's
+        if of.sample_rate > 0.0 {
+            self.sample_rate = of.sample_rate;
+        }
+        self.tempo = of.tempo;
+        self.tempo_map.clone_from(&of.tempo_map);
+        self.beat_at = of.beat_at;
+        self.quant = of.quant;
+        self.bars.clone_from(&of.bars);
+    }
+
     pub(crate) fn apply(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "ruler" => self.ruler.set(v),

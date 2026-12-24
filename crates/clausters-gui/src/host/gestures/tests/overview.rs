@@ -142,3 +142,23 @@ fn an_edge_carried_onto_the_other_leaves_a_window_that_is_seen() {
     assert_eq!(start, 400.0);
     assert!((2.0..50.0).contains(&len), "{len}");
 }
+
+/// **An overview draws no more than its strip**, a take longer than its axis
+/// included: a view that holds the take before the one its axis was made for
+/// is as many columns as the strip shows, and not as many as it has frames.
+#[test]
+fn a_take_longer_than_its_axis_stays_in_the_strip() {
+    let (mut host, strip) = opened();
+    host.set_timeline_view(61, Some(0.0), Some(1.0));
+    host.set_timeline_total(61, 1);
+    let tree = host.window_def(1).expect("a window");
+    let el = tree.find(61).expect("a take").kind.as_element();
+    let m = host.metrics_for(1);
+    let mut mesh = clausters_gui_draw::paint::Mesh::new();
+    let mut d = clausters_gui_draw::draw::Draw::new(&mut mesh, m, &host.theme);
+    el.expect("an element").draw_whole(&mut d, strip, 0.001);
+    assert!(mesh.positions().count() > 0, "it is drawn");
+    for (x, _) in mesh.positions() {
+        assert!(x >= strip.x - 4.0 && x <= strip.x + strip.w + 4.0, "{x}");
+    }
+}

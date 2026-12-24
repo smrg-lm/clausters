@@ -129,6 +129,9 @@ impl Host {
     /// The length the navigation window is clamped against -- the group's content
     /// plus the authoring headroom, and never less than a roll's empty grid (so
     /// the window a roll opened on survives its first note arriving).
+    ///
+    /// **And it reaches what stands on the axis** ([`Self::timeline_stands`]):
+    /// a cursor put past all of that is a place to look at like any other.
     pub(crate) fn timeline_span(&self, key: GroupKey) -> usize {
         let total = self.timeline_total(key);
         if self.group_bounded(key) {
@@ -138,9 +141,24 @@ impl Host {
             total
                 .saturating_mul(Self::NAV_HEADROOM)
                 .max(self.timeline_empty_span(key))
+                .max(self.timeline_stands(key, total))
         } else {
             total
         }
+    }
+
+    /// **As far as the marks of group `key` and its window reach**, on an axis
+    /// nothing bounds: the position cursor and the selection's end, with as
+    /// much empty time after them as `room`, and the end of the window as it
+    /// is, so a mark taken back leaves the view where the hand has it.
+    fn timeline_stands(&self, key: GroupKey, room: usize) -> usize {
+        let Some(state) = self.timelines.state(key) else {
+            return 0;
+        };
+        let cursor = state.cursor().unwrap_or(0.0);
+        let end = state.selection().map_or(0.0, |(start, len)| start + len);
+        let seen = state.nav.start + state.nav.len;
+        ((cursor.max(end).max(0.0).ceil() as usize).saturating_add(room)).max(seen.ceil() as usize)
     }
 
     /// **Whether group `key` follows its content.** A group is one window, so

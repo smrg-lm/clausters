@@ -256,12 +256,18 @@ impl Element for SignalElement {
         };
         let trace = data.trace();
         let per_unit = f64::from(strip.w) / total;
+        // **no wider than the strip**: a take longer than its axis -- the one
+        // before, on the axis of the file that replaced it -- is as many
+        // columns as it has frames
+        let from = (self.editor.offset * per_unit).max(0.0);
+        let to = (self.editor.offset + trace.frames() as f64) * per_unit;
         let rect = Rect::new(
-            strip.x + (self.editor.offset * per_unit) as f32,
+            strip.x + from as f32,
             strip.y,
-            (trace.frames() as f64 * per_unit) as f32,
+            (to.min(f64::from(strip.w)) - from) as f32,
             strip.h,
         );
+        let left = f64::from(strip.x) + self.editor.offset * per_unit;
         let (lo, hi) = self.domain();
         let (mesh, m, theme) = d.parts();
         for ch in 0..trace.channels() {
@@ -270,8 +276,8 @@ impl Element for SignalElement {
                 rect,
                 &trace,
                 ch,
-                |x| f64::from(x - rect.x) / per_unit,
-                |s| rect.x + (s * per_unit) as f32,
+                |x| (f64::from(x) - left) / per_unit,
+                |s| (left + s * per_unit) as f32,
                 |v| strip.y + strip.h * (1.0 - (v - lo) / (hi - lo).max(f32::EPSILON)),
                 TraceStyle::new(theme.text_dim, m.divider_w),
             );

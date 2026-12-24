@@ -412,6 +412,13 @@ impl Gestures {
             if let Some(out) = self.verb_main(host, ctx, verb, clipboard) {
                 return out;
             }
+            // where the host reads the window's selection itself; where it
+            // cannot tell which view that is, the owner is left to
+            if host.window_selected(ctx.def_id).is_some()
+                && let Some(out) = nothing_held(host, ctx, name, clipboard)
+            {
+                return out;
+            }
             if let Some(out) = self.window_verb(host, ctx, verb, pointer, clipboard) {
                 return out;
             }
@@ -424,6 +431,9 @@ impl Gestures {
             && let Some(writes) = host.panel_walk(ctx.def_id, name == "undo")
         {
             return walk_writes(host, ctx.def_id, writes);
+        }
+        if let Some(out) = nothing_held(host, ctx, name, clipboard) {
+            return out;
         }
         let mut out = Vec::new();
         if super::popups::pick_verb(host, ctx, &mut out, name).is_none() {
@@ -1444,4 +1454,23 @@ fn press_button(host: &mut Host, ctx: &GestureCtx, button: i32, out: &mut Vec<Ge
     if let Some(events) = element::with(host, ctx, at, |el, placed| el.activate(placed)).flatten() {
         element::report(host, out, ctx, button, events);
     }
+}
+
+/// **A verb with nothing held for it to act on, once every element it was
+/// offered to left it**: said with the reason its reading gives, as any other
+/// that cannot be taken is. Passed on, the bar said it as done and nobody did
+/// it.
+fn nothing_held(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    name: &str,
+    clipboard: &Clip,
+) -> Option<Vec<GestureEffect>> {
+    let state = host.action_state(ctx.def_id, name, clipboard)?;
+    if state.enabled || !state.unselected {
+        return None;
+    }
+    let why = state.reason.unwrap_or_default();
+    host.say(ctx.def_id, Line::of_reason(None, &format!("{name}: {why}")));
+    Some(vec![GestureEffect::Redraw(ctx.def_id)])
 }
