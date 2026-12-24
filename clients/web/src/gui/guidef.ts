@@ -2848,8 +2848,8 @@ export type ColumnSpec = string | { title: string; w?: number };
  * drawn at once; and `"sort" column "up"|"down"` when a header is pressed. **Ordering the rows is yours** -- the host moves the
  * mark and asks; send the rows back in the new order. With the focus, the
  * arrows walk the rows, Left and Right fold and unfold, Enter activates, and
- * a name typed selects the first row whose first cell starts with it; with
- * `typeAhead` off a letter is left to the window's shortcuts.
+ * a name typed selects the first row whose cell in the first titled column
+ * starts with it; with `typeAhead` off a letter is left to the window's shortcuts.
  *
  * A table is as tall as the room it is given; with `fit` it is as tall as its
  * rows, for a few fields listed in a column. With `carry` --

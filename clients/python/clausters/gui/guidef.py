@@ -2127,8 +2127,8 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     ``selected`` and ``sort`` (``[column, "up"|"down"]``) set what is selected
     and which column carries the mark. With the focus, the arrows walk the
     rows, Left and Right fold and unfold, Enter activates, and a name typed
-    selects the first row whose first cell starts with it; with ``type_ahead``
-    off a letter is left to the window's shortcuts.
+    selects the first row whose cell in the first titled column starts with
+    it; with ``type_ahead`` off a letter is left to the window's shortcuts.
 
     A table is as tall as the room it is given; with ``fit`` it is as tall as
     its rows, for a few fields listed in a column. With ``carry`` --

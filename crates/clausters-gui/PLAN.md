@@ -1636,17 +1636,12 @@ finished work, where a pending item reads as done.
   slope at its ends in place of one cut. The figure is white over the bright half
   of the bar, too, where its decimals are hard to read.
 
-- ⬜ **The letters typed over an effects' chain go nowhere** *(2026-12-24,
-  exploring the mixer's strip whole, without a screen)*. Steps (scene
-  `multitrack_sounds`): a row of the chain clicked in the effects' panel, then
-  `L` or `R`: nothing happens and nothing says why. A table finds a row by the
-  letters typed and keeps them, and it reads the first cell
-  (`src/host/elements/table.rs:496`), which in the chain is the mark of the
-  bypass, so no letter ever finds an effect. A programming error: the table is
-  made at `crates/clausters-apps/src/effects.rs:419`. Missing test: the chain's
-  table leaves the letters, or one finds the effect. **The question** beside it:
-  the browser keeps them too, as decided on 2026-12-23 for every list but those
-  of files; whether that holds for a panel beside a transport.
+- ⬜ **Whether a panel's list keeps the letters: the question** *(2026-12-24)*.
+  Every list but those of files keeps a letter typed over it, to find a row by
+  its name, as decided on 2026-12-23. The effects' panel stands beside a
+  transport, and with its browser or its chain in hand `L` and `R` find a row
+  and do not reach the window. **The question:** whether the lists of a panel
+  leave the letters to the window, as those of files do, or keep them.
 
 - ⬜ **A panel hidden and shown goes after its neighbour's tab** *(2026-12-24,
   exploring the mixer's strip whole, without a screen)*. Cosmetic. Steps: `Alt+M`,

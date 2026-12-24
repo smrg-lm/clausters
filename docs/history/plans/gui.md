@@ -14895,3 +14895,19 @@ module of its own.
   is not written (`lamp_figure`): the lamp is red, and the meter's tip says how
   far over each channel went, with its two decimals, whatever the lamp has room
   for. Test: `a_lamp_s_figure_is_read_or_not_written`.
+
+- ✅ **The letters typed over an effects' chain go nowhere** *(2026-12-24,
+  exploring the mixer's strip whole, without a screen)*. Steps (scene
+  `multitrack_sounds`): a row of the chain clicked in the effects' panel, then
+  `L` or `R`: nothing happens and nothing says why. A table finds a row by the
+  letters typed and keeps them, and it reads the first cell
+  (`src/host/elements/table.rs:496`), which in the chain is the mark of the
+  bypass, so no letter ever finds an effect. A programming error: the table is
+  made at `crates/clausters-apps/src/effects.rs:419`. Missing test: the chain's
+  table leaves the letters, or one finds the effect. **The question** beside it:
+  the browser keeps them too, as decided on 2026-12-23 for every list but those
+  of files; whether that holds for a panel beside a transport.
+  **Fixed 2026-12-24:** a name typed is looked for in the first column with a
+  title, so a letter finds an effect of the chain past its mark. Test:
+  `a_name_typed_is_looked_for_past_a_column_of_marks`. The question beside it
+  stays in the plan, "Whether a panel's list keeps the letters: the question".
