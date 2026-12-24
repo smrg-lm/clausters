@@ -875,7 +875,7 @@ pub(crate) trait Front {
         }
     }
 
-    /// Whether window `def` holds a clip drag pinned against a lane's edge,
+    /// Whether window `def` holds a drag pinned against an edge of its view,
     /// so the frame tick must keep running: the view scrolls under a standing
     /// cursor, which sends no events of its own.
     fn edge_scrolling(&self, def: i32) -> bool {
@@ -883,7 +883,7 @@ pub(crate) trait Front {
             // No cursor is not a cursor at the far left: a window the
             // pointer is not over edge-scrolls nothing.
             hand.cursor
-                .is_some_and(|(cx, _)| hand.gestures.edge_scrolling(cx))
+                .is_some_and(|cursor| hand.gestures.edge_scrolling(cursor))
         })
     }
 

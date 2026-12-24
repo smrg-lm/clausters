@@ -226,6 +226,11 @@ impl<T: Thing> Hold<T> {
             .any(|item| item.hand.as_ref() != Some(&item.stated))
     }
 
+    /// Whether the hand made something it holds, which no list has had yet.
+    pub fn made(&self) -> bool {
+        self.items.iter().any(|item| item.made)
+    }
+
     /// **Where the things held are in `list` now**, each with how the gesture
     /// found it, in the order it took them. `None` where it holds nothing, or
     /// something it held is no longer there.

@@ -1063,7 +1063,7 @@ impl Element for Multitrack {
     }
 
     fn names_marks(&self, key: &str) -> bool {
-        key == "clips"
+        matches!(key, "clips" | "tracks")
     }
 
     /// What `/gui_query` overlays: the two structures, each as the string its

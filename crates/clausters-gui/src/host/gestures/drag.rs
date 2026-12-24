@@ -8,7 +8,7 @@
 //! visible here rather than three hundred lines away.
 //!
 //! [`Gestures::tick`] belongs to the same phase: it is the frame step of a drag
-//! held against a lane's edge, which pans the view and carries the drag with
+//! held against an edge of its view, which scrolls it and carries the drag with
 //! it, and it exists for no other reason.
 
 use super::super::Host;
@@ -20,14 +20,78 @@ use super::nav::*;
 use super::{Drag, GestureCtx, GestureEffect, Gestures, element};
 use clausters_core::wire::osc::OscType;
 
+/// The axis of view `id` panned by a drag held at its edge for `held` seconds,
+/// towards its start for a negative one. Whether it moved.
+fn pan_held(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    out: &mut Vec<GestureEffect>,
+    id: i32,
+    held: f64,
+) -> bool {
+    let Some((start, len, _)) = group_view(host, id) else {
+        return false;
+    };
+    // **by whole pixels of the axis**, as the follow moves it, so the picture
+    // moves with the view and only what it uncovered and what the hand holds
+    // are drawn again
+    let step = len * EDGE_SCROLL_PER_SEC * held;
+    let step = match host
+        .timeline_key(id)
+        .and_then(|key| host.timelines().drawn_px(key))
+    {
+        Some(px) if px > 0.0 => {
+            let per = len / f64::from(px);
+            (step / per).round() * per
+        }
+        _ => step,
+    };
+    if step == 0.0 {
+        return false;
+    }
+    for root in host.pan_timeline(id, start + step) {
+        out.push(GestureEffect::Scroll(root));
+    }
+    emit_view(host, out, ctx.def_id, id);
+    true
+}
+
+/// [`pan_held`] over the stack of rows the element at `at` shows, up for a
+/// negative `held`: at its first row or its last there is nowhere to go.
+fn roll_held(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    out: &mut Vec<GestureEffect>,
+    at: element::At,
+    held: f64,
+) -> bool {
+    let m = *host.metrics_for(ctx.def_id);
+    let Some(seen) = host
+        .widget_kind(ctx.def_id, at.id)
+        .and_then(WidgetKind::as_element)
+        .and_then(|el| el.stack_seen(at.rect, at.indent, &m))
+    else {
+        return false;
+    };
+    let step = f64::from(seen.span.seen) * EDGE_SCROLL_PER_SEC * held;
+    // a pixel at least, however short the frame
+    let step = step.signum() * step.abs().round().max(1.0);
+    let to = seen.span.clamp(seen.at + step as f32);
+    if to == seen.at {
+        return false;
+    }
+    super::nav::set_lanes(host, out, ctx.def_id, at.id, to);
+    true
+}
+
 impl Gestures {
-    /// Advances an edge-held drag by `dt` seconds: pans the group's window in
-    /// the held direction and re-applies the drag at the standing cursor, so
-    /// what is being dragged travels with the view.
+    /// Advances an edge-held drag by `dt` seconds: scrolls the view in the
+    /// held direction, across and down, and re-applies the drag at the standing
+    /// cursor, so what is being dragged travels with the view.
     ///
     /// This is what lets a clip -- or a note -- be moved further than one
     /// window's worth. The drag itself maps the cursor through the *current*
-    /// window, so panning is the whole mechanism: nothing here touches the
+    /// window, so scrolling is the whole mechanism: nothing here touches the
     /// placement math, and an element that asked for this reads its axis from
     /// [`Input::time`](crate::host::widget::element::Input::time) each step for
     /// exactly the same reason.
@@ -40,44 +104,23 @@ impl Gestures {
         dt: f64,
     ) -> Vec<GestureEffect> {
         let mut out = Vec::new();
-        let dir = self.edge_direction(cx);
-        if dir == 0.0 || dt <= 0.0 {
+        let (across, down) = self.edge_direction((cx, cy));
+        let Some(Drag::Element { at, .. }) = self.drag else {
+            return out;
+        };
+        if dt <= 0.0 {
             return out;
         }
-        // An element's edge scroll is the pan plus an ordinary drag step: the
-        // element mutates itself against the window it is left with, which is
-        // the same mechanism the clip's arm below spells out by hand because a
-        // clip is a container and keeps its own drag.
-        if let Some(Drag::Element { at, edge: Some(_) }) = self.drag {
-            let Some((start, len, _)) = group_view(host, at.id) else {
-                return out;
-            };
-            // **by whole pixels of the axis**, as the follow moves it, so
-            // the picture moves with the view and only what it uncovered and
-            // what the hand holds are drawn again
-            let step = dir * len * EDGE_SCROLL_PER_SEC * dt;
-            let step = match host
-                .timeline_key(at.id)
-                .and_then(|key| host.timelines().drawn_px(key))
-            {
-                Some(px) if px > 0.0 => {
-                    let per = len / f64::from(px);
-                    (step / per).round() * per
-                }
-                _ => step,
-            };
-            if step == 0.0 {
-                return out;
-            }
-            for root in host.pan_timeline(at.id, start + step) {
-                out.push(GestureEffect::Scroll(root));
-            }
-            emit_view(host, &mut out, ctx.def_id, at.id);
-            let events = element::step(host, ctx, at, |el, input| el.drag((cx, cy), input));
-            if let Some(events) = events {
-                element::report(host, &mut out, ctx, at.id, events);
-            }
+        let panned = across != 0.0 && pan_held(host, ctx, &mut out, at.id, across * dt);
+        let rolled = down != 0.0 && roll_held(host, ctx, &mut out, at, down * dt);
+        if !panned && !rolled {
             return out;
+        }
+        // the scroll plus an ordinary drag step: the element mutates itself
+        // against the view it is left with
+        let events = element::step(host, ctx, at, |el, input| el.drag((cx, cy), input));
+        if let Some(events) = events {
+            element::report(host, &mut out, ctx, at.id, events);
         }
         out
     }

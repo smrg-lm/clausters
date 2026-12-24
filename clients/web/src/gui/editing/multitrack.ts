@@ -261,7 +261,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.verb("reset_heights");
     }
 
-    /** Fit every track into the window: the window's `compact_tracks`. */
+    /** Draw every track as low as its header can be used: the window's `compact_tracks`. */
     compactTracks(): Promise<boolean> {
         return this.verb("compact_tracks");
     }

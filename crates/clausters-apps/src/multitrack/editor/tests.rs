@@ -2316,7 +2316,15 @@ fn a_track_made_is_brought_into_view() {
     );
     let made = ed.multitrack().tracks[1].id;
     assert_eq!(ed.held, [NodeId(12)]);
+    let seen = json!({"reveal": [made.0.to_string()]});
     let answer = serde_json::to_string(&told.answer).unwrap();
-    let seen = json!({"reveal": [made.0.to_string()]}).to_string();
-    assert!(answer.contains(&seen), "{answer}");
+    assert!(
+        !answer.contains("reveal"),
+        "the window has no such track yet"
+    );
+    let Answer::Push { corrections, .. } = ed.settle(told.version) else {
+        panic!("the track goes to the window");
+    };
+    assert_eq!(corrections.last().expect("two").props, seen);
+    assert!(corrections[0].props.get("tracks").is_some());
 }

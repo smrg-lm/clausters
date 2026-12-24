@@ -705,6 +705,9 @@ impl Multitrack {
             // pans the group under the hand -- a clip dragged off the right of
             // the window has to keep moving, and a held cursor sends nothing.
             edge_scroll: true,
+            // ...and a box carried from track to track, past the ones in
+            // sight; one shown on a folder's row stays on its own
+            edge_rows: part == Part::Body && !summary,
             ..Take::default()
         })
     }

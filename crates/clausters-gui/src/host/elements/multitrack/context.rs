@@ -745,8 +745,9 @@ impl Multitrack {
         true
     }
 
-    /// **Every row at its floor**, so the whole stack is in view at once --
-    /// kept as a reader's zoom, which the next payload does not take away.
+    /// **Every row at its floor**, as low as its header can be used, so the most
+    /// tracks are in view at once: where they are more than that, the rest
+    /// are scrolled to -- kept as a reader's zoom, which the next payload does not take away.
     pub(super) fn compact_heights(&mut self) {
         for track in &mut self.tracks {
             track.height = MIN_LANE_H;

@@ -296,7 +296,8 @@ a box. A verb that finds nothing to change says so in the status bar.
   Track → Add track adds one after the held track, or at the end with none
   held.
 - View → Reset track heights and View → Compact tracks set every track to its
-  default height, or all small enough to fit the window.
+  default height, or as low as its header can be used, so that the most tracks
+  are in view; where there are more, the rest are scrolled to.
 - The secondary button opens the menu of what it is over, and only that,
   holding it as a click would (a box or a track already held keeps the rest
   of the selection, so the menu acts on all of it). Over a box it has what

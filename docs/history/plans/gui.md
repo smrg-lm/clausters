@@ -14570,3 +14570,61 @@ module of its own.
   **Fixed 2026-12-24:** a slope drawn narrower than an edge's grip is no handle
   (`grab_segment`, `src/host/elements/curve.rs`), so the edge trims at every
   height under the corner's own. The default had become fifteen milliseconds.
+
+- ✅ **Compact Tracks does not fit every track in the window** *(2026-12-23, exploring the overview without a screen)*. The manual
+  (`crates/clausters-editor/docs/multitrack.md`) says the tracks end "all small
+  enough to fit the window"; with nine tracks and three curves in a window 560
+  pixels tall, two are out of sight. Cause: every row stops at its floor
+  (`compact_heights`, `src/host/elements/multitrack/context.rs`, about 697),
+  which keeps a header usable. Read as the sentence's fault and not the
+  floor's: the manual and the comment there say as small as they can be used.
+  That there is more below is shown by the bar of "Scroll bars and zoom
+  controls on the time views".
+  **Fixed 2026-12-24:** the manual, the clients' docstrings and the comment say
+  as low as a header can be used, the most tracks in view and the rest
+  scrolled to.
+
+- ✅ **A box carried past the top or the bottom of the tracks does not scroll
+  them** *(2026-12-23, exploring the bars without a screen)*. Held against the
+  left or the right edge, a drag scrolls the time; against the other two
+  nothing moves, so a box reaches a track out of sight only by several drags
+  or by zooming out. Steps (scene `multitrack_long`): a box of the first track
+  dragged to the foot of the view and held there. Cause: `edge_direction`
+  (`src/host/gestures/mod.rs`) reads the pointer's place across and never down.
+  A design error, one mechanism written for one axis: the same edge, on the
+  rows of a view that stacks them (`Element::stack_seen`). Missing test:
+  `src/host/gestures/tests`, a drag held at the foot of a multitrack with
+  tracks below it scrolls them.
+  **Fixed 2026-12-24:** one rule for the two axes (`pulled`,
+  `src/host/gestures/mod.rs`): a drag that goes from row to row says so
+  (`Take::edge_rows`) and the rows scroll under it as the time does. A trim, a
+  fade or a curve's point stays in its row and scrolls none.
+
+- ✅ **A track added at the foot is shown only in part** *(2026-12-23, exploring
+  the bars without a screen)*. The view goes to it and its last rows stay
+  below. Steps (scene `multitrack_long`): `key r`, Track > Add Track. A track
+  added after Zoom to Fit is taller than the others, and the view stops where
+  it would end if it were as short, which is read from the picture and not from
+  the code (`reveal_tracks` and `carry_view`,
+  `src/host/elements/multitrack`). Missing test:
+  `src/host/elements/multitrack/tests.rs`, a track added after a fit is seen
+  whole once its owner has answered.
+  **Fixed 2026-12-24:** the owner's answer gave the track a name and a height of
+  its own, so what the hand had given it (held, as tall as the rest, in view)
+  was of a track that was gone. A track a hand made is the one that stands in
+  its place under a name no list had (`rename_made`,
+  `src/host/elements/multitrack/rows.rs`). One the application makes is
+  brought into view with the picture that has it, as a copy is held.
+
+- ✅ **A click on one of several selected notes leaves them all selected**
+  *(2026-12-23, exploring the grid without a screen)*. A click selects a note
+  alone (`docs/app-behavior.md`), and here the next Delete takes all of them.
+  The same release reports an edit that was not made, so any click on a note
+  writes "Notes edited" on the status bar, over the line that was there. Steps
+  (scene `notes`): `click 300 281`, `click 500 252 ctrl`, `click 300 281`.
+  Cause: `release` (`src/host/elements/notes.rs`, about 1783) answers a press
+  that did not move as one that did. A programming error. Missing test:
+  `src/host/elements/notes/tests.rs`, a press and a release on one of two
+  selected notes leaves that one alone and reports no notes.
+  **Fixed 2026-12-24:** a release that moved nothing and made nothing selects the
+  note it is on and reports no notes.

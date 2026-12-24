@@ -392,7 +392,7 @@ editor.ruler = "time"           # or "beats", "samples"
 editor.follow = "page"          # or "continuous", "off": the views and the cursor
 editor.overview = False         # the strip with the whole multitrack, hidden
 editor.view_spectrogram()       # boxes of samples as spectrograms
-editor.compact_tracks()         # every track in the window
+editor.compact_tracks()         # every track as low as it goes
 ```
 
 ```javascript
@@ -402,7 +402,7 @@ await editor.setRuler("time");  // or "beats", "samples"
 await editor.setFollow("page"); // or "continuous", "off": the views and the cursor
 await editor.setOverview(false); // the strip with the whole multitrack, hidden
 await editor.viewSpectrogram(); // boxes of samples as spectrograms
-await editor.compactTracks();   // every track in the window
+await editor.compactTracks();   // every track as low as it goes
 ```
 
 ## Effects

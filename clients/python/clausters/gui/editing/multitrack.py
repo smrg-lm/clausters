@@ -280,8 +280,8 @@ class MultitrackEditor(Marking, HostedEditor):
         return self.verb("reset_heights")
 
     def compact_tracks(self) -> bool:
-        """Fit every track into the window: the window's ``compact_tracks``
-        (`verb`)."""
+        """Draw every track as low as its header can be used: the window's
+        ``compact_tracks`` (`verb`)."""
         return self.verb("compact_tracks")
 
     def view_wave(self) -> bool:

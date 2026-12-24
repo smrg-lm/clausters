@@ -1912,6 +1912,11 @@ pub struct Take {
     /// moved -- which is why the drag must read its axis from
     /// [`Input::time`] each step rather than snapshotting it.
     pub edge_scroll: bool,
+    /// With [`edge_scroll`](Self::edge_scroll), the same over the **stack of
+    /// rows** the element shows ([`Element::stack_seen`]): held past the top or
+    /// the foot, the rows scroll under the drag. For a drag that goes from row
+    /// to row; one that stays in its own leaves them where they are.
+    pub edge_rows: bool,
     /// Ask the machine to run a **marquee** from this press: the rectangle is
     /// drawn by the frame and what it caught is asked of this element
     /// ([`Element::select_in`]), step by step, until the button comes up.

@@ -115,15 +115,7 @@ result, what blocks a task, what misleads, what is only seen.
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
   picture before** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **Compact Tracks does not fit every track in the window**
-  *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A box carried past the top or the bottom of the tracks does not scroll
-  them** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A track added at the foot is shown only in part**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Nothing says which channel a row of a take is**
-  *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A click on one of several selected notes leaves them all selected**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Split and Paste land on the grid and not at the cursor**
   *(`crates/clausters-gui/PLAN.md`)*: a question first.

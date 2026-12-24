@@ -52,6 +52,15 @@ impl Multitrack {
         // one is the `A` beside it.
         made.curves = false;
         let name = made.name.clone();
+        // as tall as the others stand, which the owner's answer states
+        // otherwise where a reader zoomed them
+        if self
+            .tracks
+            .first()
+            .is_some_and(|t| self.zoom.contains_key(&t.name))
+        {
+            self.zoom.insert(name.clone(), height);
+        }
         self.tracks.insert(at, made);
         // The hand keeps hold of what it asked for, and the boxes it was
         // holding are on rows that may have moved under them.

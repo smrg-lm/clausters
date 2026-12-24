@@ -867,6 +867,32 @@ fn the_roll_answers_what_the_rectangle_caught() {
     assert_eq!(swept.band, None, "a click restricts nothing vertically");
 }
 
+/// **A press that moved nothing is a click**: one of several selected notes is
+/// left selected alone, and nothing is said to have been edited.
+#[test]
+fn a_click_on_one_of_several_selected_notes_leaves_it_alone() {
+    let m = Metrics::default();
+    let mut r =
+        roll(r#"{"notes":[0.0,100.0,60.0,100,0,200.0,100.0,64.0,100,0],"min":48,"max":72}"#);
+    let inp = input(&m, rect(), axis(1000.0));
+    // its body and its end, each held with the other note
+    for time in [250.0, 299.0] {
+        r.selected = vec![0, 1];
+        let at = (x_of(&r, &m, time, 1000.0), y_of(&r, &m, 64.0));
+        r.press(at, &inp);
+        assert_eq!(r.selected.len(), 2, "a press may move them all");
+        let said = r.release(at, true, &inp).into_messages();
+        assert!(said.is_empty(), "a click edits nothing: {said:?}");
+        assert_eq!(r.selected, [1]);
+    }
+    // a note a click makes is an edit
+    let empty = Input { clicks: 2, ..inp };
+    let at = (x_of(&r, &m, 600.0, 1000.0), y_of(&r, &m, 55.0));
+    r.press(at, &empty);
+    let said = r.release(at, true, &empty).into_messages();
+    assert_eq!((said.len(), r.notes.len()), (1, 3));
+}
+
 /// Grabbing a **selected** note moves the whole selection rigidly; grabbing
 /// an unselected one selects it alone and moves it.
 #[test]

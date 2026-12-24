@@ -749,9 +749,12 @@ impl Multitrack {
                     &mut self.tracks,
                     parse_tracks(&parse::as_array_props("tracks", v)),
                 );
+                self.rename_made(&was);
                 // the track selected is the same one, wherever it is now
                 let selected = self.track.and_then(|i| was.get(i)).map(|t| t.name.clone());
-                self.track = selected.and_then(|name| self.track_named(&name));
+                self.track = selected
+                    .and_then(|name| self.track_named(&name))
+                    .or_else(|| self.track.filter(|&i| self.is_made(&was, i)));
                 // a row still in the hand stays where the hand has it; one let
                 // go stands where the owner now says, which is its answer
                 match &self.carrying {

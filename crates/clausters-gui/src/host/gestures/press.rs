@@ -21,7 +21,7 @@ use super::super::widget::{Claim, GestureStep, WidgetKind};
 use super::effects::*;
 use super::nav::*;
 use super::under::{self, Density, Strip, Under};
-use super::{Drag, GestureCtx, GestureEffect, Gestures, element, focus};
+use super::{Drag, Edge, GestureCtx, GestureEffect, Gestures, element, focus};
 use clausters_core::wire::osc::OscType;
 
 /// The reasons the two sample-editing arms give, written once because both give
@@ -773,7 +773,11 @@ impl Gestures {
                 at,
                 edge: take.edge_scroll.then(|| {
                     let slop = f64::from(host.metrics_for(ctx.def_id).hit_slop);
-                    [cx - slop, cx + slop]
+                    let around = |c: f64| [c - slop, c + slop];
+                    Edge {
+                        time: around(cx),
+                        rows: take.edge_rows.then(|| around(cy)),
+                    }
                 }),
             }
         });

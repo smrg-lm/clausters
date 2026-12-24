@@ -184,13 +184,8 @@ enum Drag {
     /// under it to keep scrolling while the cursor is held past an edge, which
     /// is the group's to pan and not the element's
     /// ([`Take::edge_scroll`](super::widget::element::Take::edge_scroll)):
-    /// `edge` is then the stretch of window pixels around the press that is
-    /// still a click, `[from, to]`, since only a hand that carried the press
-    /// outward holds it against an edge.
-    Element {
-        at: element::At,
-        edge: Option<[f64; 2]>,
-    },
+    /// `edge` is then where the press is still a click ([`Edge`]).
+    Element { at: element::At, edge: Option<Edge> },
     /// **A press on a name typed in place** ([`in_place`]): a drag selects
     /// in it.
     InPlace,
@@ -519,47 +514,62 @@ impl Gestures {
         }
     }
 
-    /// Whether a drag is currently held against the edge of the axis it is on,
+    /// Whether a drag is currently held against an edge of the view it is on,
     /// so the front must keep ticking ([`Self::tick`]) even though the pointer
     /// is standing still -- a held cursor produces no events, and the view has
     /// to keep moving under it.
-    pub fn edge_scrolling(&self, cx: f64) -> bool {
-        self.edge_direction(cx) != 0.0
+    pub fn edge_scrolling(&self, cursor: (f64, f64)) -> bool {
+        self.edge_direction(cursor) != (0.0, 0.0)
     }
 
-    /// Which way the drag at `cx` pulls the view: `-1` past the left edge, `+1`
-    /// past the right, `0` when the cursor is clear of both margins (or no
-    /// scrolling drag is in flight). The margin reaches *outside* the body too,
-    /// so a cursor pinned at the window's own edge keeps scrolling. **The hand
-    /// has to have carried the press that way**: what is pressed inside a
-    /// margin is clicked, held or drawn inward with the view standing still.
-    ///
-    /// The two drags that ask for it name their body differently -- a clip's is
-    /// the lane's, an element's is its own rect past the group's gutter -- and
-    /// the arithmetic after that is one.
-    fn edge_direction(&self, cx: f64) -> f64 {
-        let (body_x, body_w, [from, to]) = match self.drag {
-            Some(Drag::Element {
-                at,
-                edge: Some(pressed),
-            }) => (
-                (at.rect.x + at.indent) as f64,
-                (at.rect.w - at.indent).max(0.0) as f64,
-                pressed,
-            ),
-            _ => return 0.0,
+    /// Which way the drag at `(cx, cy)` pulls the view, across and down: `-1`
+    /// past the left edge or the top, `+1` past the right or the foot, `0`
+    /// clear of both margins (or with no scrolling drag in flight; down, with
+    /// one that stays in its row).
+    fn edge_direction(&self, (cx, cy): (f64, f64)) -> (f64, f64) {
+        let Some(Drag::Element {
+            at,
+            edge: Some(edge),
+        }) = self.drag
+        else {
+            return (0.0, 0.0);
         };
-        if body_w <= 2.0 * EDGE_MARGIN {
-            return 0.0;
-        }
-        if cx < from && cx < body_x + EDGE_MARGIN {
-            -1.0
-        } else if cx > to && cx > body_x + body_w - EDGE_MARGIN {
-            1.0
-        } else {
-            0.0
-        }
+        let left = f64::from(at.rect.x + at.indent);
+        let width = f64::from((at.rect.w - at.indent).max(0.0));
+        let (top, height) = (f64::from(at.rect.y), f64::from(at.rect.h));
+        let down = edge.rows.map(|still| pulled(cy, (top, height), still));
+        (pulled(cx, (left, width), edge.time), down.unwrap_or(0.0))
     }
+}
+
+/// **Which way a cursor at `at` pulls a view that starts at `start` and is
+/// `len` long.** The margin reaches *outside* the view too, so a cursor pinned
+/// at the window's own edge keeps scrolling. **The hand has to have carried
+/// the press that way**, out of `still`: what is pressed inside a margin is
+/// clicked, held or drawn inward with the view standing still.
+fn pulled(at: f64, (start, len): (f64, f64), still: [f64; 2]) -> f64 {
+    let [from, to] = still;
+    if len <= 2.0 * EDGE_MARGIN {
+        0.0
+    } else if at < from && at < start + EDGE_MARGIN {
+        -1.0
+    } else if at > to && at > start + len - EDGE_MARGIN {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// **The stretch of window pixels around a press that is still a click**,
+/// `[from, to]`: only a hand that carried the press outward holds it against
+/// an edge.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Edge {
+    /// Across, for the axis the drag scrolls.
+    time: [f64; 2],
+    /// Down, for a drag that scrolls the rows too
+    /// ([`Take::edge_rows`](super::widget::element::Take::edge_rows)).
+    rows: Option<[f64; 2]>,
 }
 
 mod card;

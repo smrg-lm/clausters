@@ -435,6 +435,35 @@ impl Multitrack {
         crate::host::status::control_said(Some(name), held)
     }
 
+    /// **Whether the track at `i` is the one `was` had there under another name**:
+    /// neither list has the other's, so it is one a hand made, now called as its
+    /// owner calls it.
+    pub(super) fn is_made(&self, was: &[TrackRow], i: usize) -> bool {
+        let (Some(before), Some(now)) = (was.get(i), self.tracks.get(i)) else {
+            return false;
+        };
+        self.track_named(&before.name).is_none() && !was.iter().any(|t| t.name == now.name)
+    }
+
+    /// **A track a hand made keeps what the hand gave it** under the name its
+    /// owner calls it by: it is held, and as tall as it was made.
+    pub(super) fn rename_made(&mut self, was: &[TrackRow]) {
+        for (i, before) in was.iter().enumerate() {
+            if !self.is_made(was, i) {
+                continue;
+            }
+            let name = self.tracks[i].name.clone();
+            for held in &mut self.held_tracks {
+                if *held == before.name {
+                    held.clone_from(&name);
+                }
+            }
+            if let Some(height) = self.zoom.remove(&before.name) {
+                self.zoom.insert(name, height);
+            }
+        }
+    }
+
     /// **Lays the hand's own row heights back over what a payload says.**
     ///
     /// How tall a track is drawn is this window's and the wire carries none of

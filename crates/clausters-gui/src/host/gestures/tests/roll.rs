@@ -291,7 +291,10 @@ fn a_note_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
             g.drag_to(&mut host, &ctx, to, y);
         }
         let held = g.tick(&mut host, &ctx, to, y, 0.5);
-        assert!(!g.edge_scrolling(to) && held.is_empty(), "{to}: {held:?}");
+        assert!(
+            !g.edge_scrolling((to, y)) && held.is_empty(),
+            "{to}: {held:?}"
+        );
         assert_eq!(view(&host), 0.0, "{to}");
         let let_go = g.release(&mut host, &ctx, to, y);
         if to == right - 20.0
@@ -303,7 +306,7 @@ fn a_note_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
     let mut g = Gestures::default();
     g.press(&mut host, &ctx, right - 20.0, y);
     g.drag_to(&mut host, &ctx, right - 2.0, y);
-    assert!(g.edge_scrolling(right - 2.0));
+    assert!(g.edge_scrolling((right - 2.0, y)));
     g.tick(&mut host, &ctx, right - 2.0, y, 0.5);
     assert!(view(&host) > 0.0, "carried out, the view goes with it");
 }

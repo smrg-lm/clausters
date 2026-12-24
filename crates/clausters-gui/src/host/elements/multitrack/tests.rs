@@ -4036,6 +4036,45 @@ fn the_boxes_held_are_told_to_an_owner_that_follows_them() {
     assert!(again.take_marks().is_empty(), "nothing told back");
 }
 
+/// **A track added after a fit is seen whole once its owner has answered**:
+/// under the name and the height the answer gives it, it is the one the hand
+/// made, held and as tall as the rest.
+#[test]
+fn a_track_added_after_a_fit_is_seen_whole_once_answered() {
+    let m = Metrics::default();
+    let rows = |names: &[&str]| -> Value {
+        let row = |n: &&str| [Value::from(*n), "".into(), 96.into(), 1.into()];
+        names.iter().flat_map(row).collect()
+    };
+    let mut mt = from_props(&props(r#"{"tracks": [], "clips": [], "tell_marks": 1}"#));
+    let names = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+    mt.set("tracks", &rows(&names));
+    mt.seen.set((300.0, 1.0));
+    mt.drawn_h.set(300.0);
+    assert!(mt.fit_heights());
+    mt.take_marks();
+    mt.add_track(names.len());
+    mt.take_marks();
+    let answered = [&names[..], &["42"]].concat();
+    assert!(mt.set("tracks", &rows(&answered)));
+    assert_eq!(mt.tracks[9].height, mt.tracks[0].height);
+    let foot = mt.stack(&m).content_height();
+    assert!(
+        (mt.scroll + 300.0 - foot).abs() < 0.5,
+        "{} of {foot}",
+        mt.scroll
+    );
+    assert_eq!(
+        (mt.track, mt.held_track_names()),
+        (Some(9), vec!["42".to_string()])
+    );
+    let told = ["tracks_marked", "42"].map(|s| OscType::String(s.into()));
+    assert_eq!(mt.take_marks(), [told.to_vec()]);
+    // a track of its owner's own is nobody's
+    mt.set("tracks", &rows(&[&answered[..], &["50"]].concat()));
+    assert_eq!(mt.held_track_names(), ["42"]);
+}
+
 /// **A box of a color of its own** is read from the `colors` pairs; one
 /// that does not parse is drawn in the theme's.
 #[test]

@@ -1454,11 +1454,12 @@ impl MultitrackEditor {
         made: NodeId,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
-        let (why, mut corrections) = self.mixed(payloads, label, out);
+        let answered = self.mixed(payloads, label, out);
         if self.multitrack().track(made).is_some() {
-            corrections.extend(self.reveal(vec![made]));
+            let seen = self.reveal(vec![made]);
+            self.of_made.extend(seen);
         }
-        (why, corrections)
+        answered
     }
 
     /// **`members` put in `folder`**, or taken out of the folder that holds

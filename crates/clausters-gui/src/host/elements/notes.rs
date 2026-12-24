@@ -1805,6 +1805,19 @@ impl Element for Notes {
                 .iter()
                 .all(|(i, from)| self.notes[*i].velocity == from.velocity)
                 .then(|| held[0].0),
+            // **A press that moved nothing is a click**, no edit: the note it
+            // landed on is selected alone, one of several among them, which
+            // the press left for here since it could have been moving them all
+            (
+                Drag::Note { .. } | Drag::Block { .. } | Drag::Resize { .. } | Drag::Stretch { .. },
+                Some(held),
+            ) if !self.hold.moved() && !self.hold.made() => {
+                if !matches!(drag, Drag::Stretch { .. }) {
+                    self.selected = vec![held[0].0];
+                }
+                self.hold.let_go(false);
+                return Events::none();
+            }
             _ => None,
         };
         self.hold.let_go(level.is_none());

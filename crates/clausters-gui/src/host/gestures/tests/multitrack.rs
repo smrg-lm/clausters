@@ -448,7 +448,10 @@ fn a_box_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
             g.drag_to(&mut host, &ctx, to, y);
         }
         let held = g.tick(&mut host, &ctx, to, y, 0.5);
-        assert!(!g.edge_scrolling(to) && held.is_empty(), "{to}: {held:?}");
+        assert!(
+            !g.edge_scrolling((to, y)) && held.is_empty(),
+            "{to}: {held:?}"
+        );
         assert_eq!(view(&host), 0.0, "{to}");
         let let_go = g.release(&mut host, &ctx, to, y);
         assert_eq!(has_emit_tag(&let_go, 70, "clips"), to != at, "{let_go:?}");
@@ -458,9 +461,76 @@ fn a_box_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
     }
     g.press(&mut host, &ctx, at, y);
     g.drag_to(&mut host, &ctx, right - 2.0, y);
-    assert!(g.edge_scrolling(right - 2.0));
+    assert!(g.edge_scrolling((right - 2.0, y)));
     g.tick(&mut host, &ctx, right - 2.0, y, 0.5);
     assert!(view(&host) > 0.0, "carried out, the view goes with it");
+}
+
+/// **A box carried past the foot of the tracks scrolls them**, and past the
+/// top back, down to the last and no further; a trim stays in its row.
+#[test]
+fn a_box_held_at_the_foot_scrolls_the_tracks() {
+    let mut host = host_from(
+        r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
+            {"id":70,"type":"multitrack","link":"a","sample_rate":48000,
+             "tracks":["one","",150,1,"two","",150,1,"three","",150,1,"four","",150,1],
+             "clips":["a","one",2000,4000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    host.set_timeline_view(70, Some(0.0), Some(10_000.0));
+    let ctx = GestureCtx::new(1, 800, 400);
+    let rect = placed_rect(&host, &ctx, 70);
+    let body = {
+        let h = interact::hit(&host, 1, 800, 400, 400.0, 80.0, &|_, _| 1).unwrap();
+        interact::time_of(&h.chain).unwrap().1.body
+    };
+    let x = |t: f64| f64::from(body.x) + t / 10_000.0 * f64::from(body.w);
+    let seen = |host: &Host| {
+        let el = host.widget_kind(1, 70).and_then(WidgetKind::as_element);
+        let m = *host.metrics_for(1);
+        el.unwrap().stack_seen(rect, 0.0, &m).unwrap()
+    };
+    let y = f64::from(rect.y) + 80.0;
+    let (top, foot) = (f64::from(rect.y) + 2.0, f64::from(rect.y + rect.h) - 2.0);
+    let mut g = Gestures::default();
+    g.press(&mut host, &ctx, x(4000.0), y);
+    g.tick(&mut host, &ctx, x(4000.0), y, 0.1);
+    assert_eq!(seen(&host).at, 0.0, "a press scrolls nothing");
+    g.drag_to(&mut host, &ctx, x(4000.0), foot);
+    assert!(g.edge_scrolling((x(4000.0), foot)));
+    g.tick(&mut host, &ctx, x(4000.0), foot, 0.1);
+    let once = seen(&host);
+    assert!(once.at > 0.0 && once.at < once.span.most());
+    for _ in 0..40 {
+        g.tick(&mut host, &ctx, x(4000.0), foot, 0.1);
+    }
+    assert_eq!(seen(&host).at, seen(&host).span.most(), "the last track");
+    let still = g.tick(&mut host, &ctx, x(4000.0), foot, 0.1);
+    assert!(still.is_empty(), "nowhere to go: {still:?}");
+    let told = format!("{:?}", g.release(&mut host, &ctx, x(4000.0), foot));
+    assert!(told.contains("four"), "the box is on it: {told}");
+    // back to the top, then an edge pulled down the same way
+    host.window_def_mut(1)
+        .and_then(|t| t.find_mut(70))
+        .and_then(|w| w.kind.as_element_mut())
+        .unwrap()
+        .set(
+            "clips",
+            &serde_json::json!(["a", "four", 2000, 4000, 0, "", -1]),
+        );
+    g.press(&mut host, &ctx, x(4000.0), foot - 60.0);
+    g.drag_to(&mut host, &ctx, x(4000.0), top);
+    g.tick(&mut host, &ctx, x(4000.0), top, 0.1);
+    assert!(seen(&host).at < seen(&host).span.most(), "and back up");
+    for _ in 0..40 {
+        g.tick(&mut host, &ctx, x(4000.0), top, 0.1);
+    }
+    g.release(&mut host, &ctx, x(4000.0), top);
+    assert_eq!(seen(&host).at, 0.0);
+    g.press(&mut host, &ctx, x(6000.0) - 2.0, y);
+    g.drag_to(&mut host, &ctx, x(7000.0), foot);
+    g.tick(&mut host, &ctx, x(7000.0), foot, 0.1);
+    assert_eq!(seen(&host).at, 0.0, "a trim is of its own row");
 }
 
 /// **The range swept on the ruler is what Delete, Copy and Cut act on**,
