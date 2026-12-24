@@ -2758,3 +2758,31 @@ fn a_button_over_a_choice_shows_the_one_in_force() {
     assert_eq!(shown("beat").as_deref(), Some("Beat"));
     assert_eq!(shown("cut"), None);
 }
+
+/// **A window over an engine of its own has its buses recorded there**, and
+/// the server the host is attached to is asked for the others' alone; a view
+/// of no bus asks nobody.
+#[test]
+fn an_application_window_s_buses_are_its_engine_s() {
+    struct Own;
+    impl super::BusSource for Own {
+        fn control(&self, _index: usize) -> f32 {
+            0.0
+        }
+    }
+    let spectrum = |bus: i32| {
+        format!(
+            r#"{{"type":"window","children":[
+                {{"id":{},"type":"signal","view":"spectrum","bus":{bus}}}]}}"#,
+            100 + bus
+        )
+    };
+    let mut host = Host::new();
+    host.window_sources.insert(1, std::sync::Arc::new(Own));
+    for (window, bus) in [(1, 8), (2, 4), (3, -1)] {
+        host.handle_packet(def_msg(window, &spectrum(bus)), from());
+    }
+    assert_eq!(host.watched_buses, [4]);
+    assert_eq!(host.app_watched_buses, [8]);
+    assert_eq!(super::turned(&[1, 2], &[2, 3]), [(3, true), (1, false)]);
+}

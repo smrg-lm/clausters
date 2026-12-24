@@ -29,11 +29,12 @@ use super::{Presentation, SignalElement, Source};
 use crate::host::graphics::meters;
 use crate::host::graphics::selection;
 use crate::host::graphics::signal::{phasescope, plot, spectrum};
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::BodyRole;
 use crate::host::widget::element::{
-    Ctx, Element, FreqAxis, Input, Live, Loaded, Measured, Needs, OnAxis, Read, SampleBlock,
-    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, Slotted, StackSeen, TextureLook, TimeSpace,
-    ValueAxis,
+    Claim, ControlPart, Ctx, Element, Events, FreqAxis, Input, Live, Loaded, Measured, Needs,
+    OnAxis, PointTip, Read, SampleBlock, Samples, Scrolls, SlotFill, SlotFrame, SlotKey, Slotted,
+    StackSeen, TextureLook, TimeSpace, ValueAxis,
 };
 use crate::host::widget::{EditorProps, GestureMap};
 use clausters_gui_draw::draw::Draw;
@@ -58,7 +59,10 @@ impl SignalElement {
     /// navigable view and a stored one are the window's picture, and so is a
     /// view whose picture is a texture -- that is uploaded with a whole frame.
     fn on_live_layer(&self) -> bool {
-        matches!(self.source, Source::Bus(_)) && !self.caps.navigable && self.slot_kind().is_none()
+        // no bus sounds nothing, and what reads nothing is the picture's
+        let reads = self.source.bus().is_some_and(|bus| bus.bus >= 0);
+        (reads && !self.caps.navigable && self.slot_kind().is_none())
+            || self.bands.as_ref().is_some_and(|bands| bands.driven())
     }
 
     /// The four presentations the shared mesh can carry. The two navigable
@@ -115,11 +119,8 @@ impl SignalElement {
                 self.live.correlation,
                 self.display.label.as_deref(),
             ),
-            (Presentation::Spectrum, Source::Bus(_)) => spectrum::draw_spectrum(
-                d,
-                rect,
-                &self.live.spectra,
-                &spectrum::SpectrumParams {
+            (Presentation::Spectrum, Source::Bus(_)) => {
+                let params = spectrum::SpectrumParams {
                     sample_rate: ctx.world.sample_rate,
                     fft_size: self.spectral.fft_size,
                     db_floor: self.spectral.db_floor,
@@ -134,8 +135,11 @@ impl SignalElement {
                     x_view: self.freq_window(ctx.world.sample_rate),
                     y_view: self.editor.y_view(),
                     label: self.display.label.as_deref(),
-                },
-            ),
+                    gains: self.bands.as_ref().map(|_| self.band_range),
+                };
+                spectrum::draw_spectrum(d, rect, &self.live.spectra, &params);
+                self.draw_bands(d, rect, ctx.world.sample_rate);
+            }
             // A stored signal nobody navigates: the mesh plot, whichever of the
             // two presentations it shows.
             (_, Source::Data(_)) => plot::draw(d, rect, &self.plot_params(ctx.world.sample_rate)),
@@ -229,8 +233,15 @@ impl Element for SignalElement {
     }
 
     /// The channels a hand scrolled to stay in view over a window defined
-    /// again, a panel shown beside them or a view of the take put in.
+    /// again, a panel shown beside them or a view of the take put in; and the
+    /// band a hand has stays in it.
     fn carry_view(&mut self, from: &dyn Element) {
+        let was = from
+            .as_any()
+            .and_then(|a| a.downcast_ref::<SignalElement>());
+        if let Some(mut was) = was.and_then(|was| was.bands.clone()) {
+            self.bands = was.restated(self.bands.take());
+        }
         if let Some(scroll) = from.channel_scroll() {
             self.lane_scroll = scroll;
         }
@@ -316,7 +327,69 @@ impl Element for SignalElement {
     /// array where any of them is not. A script reads back what it set, and a
     /// script that set nothing reads what the presentation drew.
     fn info(&self) -> Vec<(String, Value)> {
-        vec![("layers".into(), Value::String(self.layers.to_wire()))]
+        let mut info = vec![("layers".into(), Value::String(self.layers.to_wire()))];
+        if let Some(bands) = &self.bands {
+            info.push(("bands".into(), bands.props()));
+        }
+        info
+    }
+
+    /// The bands state what they are the views of, where they are of any.
+    fn states(&self, key: &str) -> bool {
+        key == "bands" && self.bands.as_ref().is_some_and(|b| b.shows_params())
+    }
+
+    /// Each part of a band that shows a parameter ([`super::bands`]).
+    fn parts(&self) -> Vec<(ControlPart, i32)> {
+        self.bands.as_ref().map_or(Vec::new(), |b| b.parts())
+    }
+
+    fn drive(&mut self, part: Option<&ControlPart>, bus: Option<i32>) {
+        if let (Some(bands), Some(part)) = (&mut self.bands, part) {
+            bands.drive(part, bus);
+        }
+    }
+
+    fn show(&mut self, part: Option<&ControlPart>, value: &Value) {
+        if let (Some(bands), Some(part)) = (&mut self.bands, part) {
+            bands.show(part, value);
+        }
+    }
+
+    fn bus_value(&self, part: Option<&ControlPart>, read: f32) -> Value {
+        match (&self.bands, part) {
+            (Some(bands), Some(part)) => bands.bus_value(part, read),
+            _ => Value::from(read),
+        }
+    }
+
+    fn part_said(&self, part: &ControlPart) -> Option<String> {
+        self.bands.as_ref()?.part_said(part)
+    }
+
+    fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        self.on_band(at, input).then_some(Pointer::Move)
+    }
+
+    fn tip_at(&self, at: (f64, f64), input: &Input) -> Option<PointTip> {
+        self.band_tip(at, input)
+    }
+
+    fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
+        self.band_press(at, input)
+    }
+
+    fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
+        self.band_drag(at, input)
+    }
+
+    fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
+        self.band_release();
+        Events::none()
+    }
+
+    fn wheel(&mut self, at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
+        self.band_wheel(at, delta.1, input)
     }
 
     fn needs(&self) -> Needs {
@@ -340,7 +413,10 @@ impl Element for SignalElement {
                 .max(clausters_core::analysis::loudness::SHORT_TERM_SECONDS as f32);
         }
         needs.live = self.on_live_layer();
-        if let Source::Bus(bus) = &self.source {
+        if let Some(bands) = &self.bands {
+            needs.buses.extend(bands.buses());
+        }
+        if let Some(bus) = self.source.bus().filter(|bus| bus.bus >= 0) {
             match self.presentation {
                 // The phase view is a stereo pair by construction: a bus and
                 // the one beside it, whatever `channels` says.

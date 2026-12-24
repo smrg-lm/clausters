@@ -33,6 +33,8 @@
 
 typedef struct Analysis Analysis;
 
+typedef struct Biquad Biquad;
+
 typedef struct FadeShape FadeShape;
 
 typedef struct FfiDocument FfiDocument;
@@ -105,6 +107,8 @@ typedef struct Shape {
   uint64_t transports;
   uint64_t transport_stride;
 } Shape;
+
+
 
 
 

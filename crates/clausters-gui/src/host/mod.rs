@@ -552,6 +552,8 @@ pub struct Host {
     /// bus 4" into the server's `/bus_tap`, which is why no client -- and no
     /// widget -- ever names a recording ring.
     watched_buses: Vec<i32>,
+    /// The same of the applications' engine, whose buses are its own.
+    app_watched_buses: Vec<i32>,
     /// The `/buffer_stream` subscription this host currently holds, as
     /// `(buffers, bucket)` -- empty for none.
     ///
@@ -1000,6 +1002,7 @@ impl Host {
             damage: HashMap::new(),
             menu_chosen: None,
             watched_buses: Vec::new(),
+            app_watched_buses: Vec::new(),
             buffer_stream: (Vec::new(), 0),
             server: None,
             player: None,
@@ -1994,21 +1997,22 @@ impl Host {
     /// Called after anything that can change what is drawn: a def, a free, a
     /// `/gui_set` of a view's bus, rate or channel count.
     fn sync_bus_watches(&mut self) {
-        let mut wanted: Vec<i32> = Vec::new();
-        for tree in self.window_defs.values() {
-            collect_audio_buses(tree, &mut wanted);
+        let (mut wanted, mut of_apps): (Vec<i32>, Vec<i32>) = Default::default();
+        for (def, tree) in &self.window_defs {
+            let own = self.window_sources.contains_key(def);
+            collect_audio_buses(tree, if own { &mut of_apps } else { &mut wanted });
         }
-        for bus in &wanted {
-            if !self.watched_buses.contains(bus) {
-                self.send_to_player(watch_msg(*bus, true));
-            }
-        }
-        for bus in &self.watched_buses {
-            if !wanted.contains(bus) {
-                self.send_to_player(watch_msg(*bus, false));
-            }
+        for (bus, on) in turned(&self.watched_buses, &wanted) {
+            self.send_to_player(watch_msg(bus, on));
         }
         self.watched_buses = wanted;
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if let Some(audio) = &mut self.audio {
+            for (bus, on) in turned(&self.app_watched_buses, &of_apps) {
+                let _ = audio.ask(audio_app::ToApp::Watch { bus, on });
+            }
+        }
+        self.app_watched_buses = of_apps;
     }
 
     /// Sends one message to the server that **makes sound**: the player.
@@ -2025,6 +2029,16 @@ impl Host {
             diag::warn!("cannot send to the audio server: {e}");
         }
     }
+}
+
+/// What has to be asked to go from the buses recorded `was` to `now`: each to
+/// start, then each to stop.
+fn turned(was: &[i32], now: &[i32]) -> Vec<(i32, bool)> {
+    let new = now.iter().filter(|bus| !was.contains(bus));
+    let gone = was.iter().filter(|bus| !now.contains(bus));
+    new.map(|bus| (*bus, true))
+        .chain(gone.map(|bus| (*bus, false)))
+        .collect()
 }
 
 /// `/bus_tap bus watch`: what the host sends the audio server to start or stop

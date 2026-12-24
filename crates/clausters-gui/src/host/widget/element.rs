@@ -1384,8 +1384,8 @@ pub struct Events {
     /// See [`Events::and_carry`]. Boxed: rare, and an `Events` rides in
     /// every press's claim, which clippy holds to a size.
     carry: Option<Box<Carry>>,
-    /// See [`Events::part`]. Boxed, as the carry is.
-    wrote: Option<Box<Wrote>>,
+    /// See [`Events::part`]: a point of two parameters writes both.
+    wrote: Vec<Wrote>,
     /// See [`Events::and_on_ruler`]. Boxed, as the carry is.
     on_ruler: Option<Box<OnRuler>>,
 }
@@ -1707,11 +1707,11 @@ impl Events {
     /// the parameter the part shows ([`Element::parts`]).
     pub fn part(part: ControlPart, value: impl Into<Value>, continuous: bool) -> Self {
         Self {
-            wrote: Some(Box::new(Wrote {
+            wrote: vec![Wrote {
                 part,
                 value: value.into(),
                 continuous,
-            })),
+            }],
             ..Self::default()
         }
     }
@@ -1760,7 +1760,7 @@ impl Events {
         self.popup = other.popup.or(self.popup);
         self.command = other.command.or(self.command);
         self.carry = other.carry.or(self.carry);
-        self.wrote = other.wrote.or(self.wrote);
+        self.wrote.extend(other.wrote);
         self.on_ruler = other.on_ruler.or(self.on_ruler);
         self
     }
@@ -1778,7 +1778,7 @@ impl Events {
 
     pub fn is_empty(&self) -> bool {
         self.msgs.is_empty()
-            && self.wrote.is_none()
+            && self.wrote.is_empty()
             && self.interface.is_empty()
             && self.voices.is_empty()
             && self.select.is_none()
@@ -1832,9 +1832,10 @@ impl Events {
         self.carry.take().map(|carry| *carry)
     }
 
-    /// What a hand wrote on a part, for the machine that reports it.
+    /// The next of what a hand wrote on its parts, in the order it did, for
+    /// the machine that reports it.
     pub(crate) fn take_wrote(&mut self) -> Option<Wrote> {
-        self.wrote.take().map(|wrote| *wrote)
+        (!self.wrote.is_empty()).then(|| self.wrote.remove(0))
     }
 
     /// The list asked for, for the machine that opens it.

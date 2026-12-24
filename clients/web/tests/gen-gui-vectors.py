@@ -223,6 +223,10 @@ def cases():
                     sample_rate=48000.0, selected="n1", editable=True),
             g.spectrogram(id=3, data=[0.0, 0.5, -0.5, 1.0], log_freq=True),
             g.spectrum(0, id=4, log_freq=False, label="legacy"),
+            g.spectrum(-1, id=5, band_range=18.0, bands=[
+                {"name": "low", "freq": 120.0, "gain": 3.0, "shape": "low_shelf"},
+                {"name": "body", "freq": 900.0, "gain": -6.0, "width": 0.7,
+                 "unit": "rq"}]),
             title="ruler and score", layout="col",
         ),
     ))

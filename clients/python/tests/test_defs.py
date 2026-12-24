@@ -1023,7 +1023,7 @@ def test_defs_query_collects_until_done():
     srv = Server(interface=iface)
     # Two /def_query.reply replies then the /done terminator that closes the batch.
     iface.queue_reply("/def_query.reply", "one", "synth", 1,
-                      "freq", 440.0, "kr", 0.0, 0.0, 0.0, "", "", "", "", 0, 0)
+                      "freq", 440.0, "kr", 0.0, 0.0, 0.0, "", "", "", "", 0, 0, "")
     iface.queue_reply("/def_query.reply", "two", "graph", 0)
     iface.queue_reply("/done", "/def_query")
 
@@ -1054,25 +1054,28 @@ def test_parse_def_info_reads_one_record_in_every_family():
 
     # Every control is one record: name, default, rate, the range, the step,
     # the warp and the unit, the label, the group, the flags and a list's
-    # labels -- an empty text and an equal min/max being "not declared".
+    # labels, and what it is of an equalizer's band -- an empty text and an
+    # equal min/max being "not declared".
     synth = _parse_def_info(["s", "synth", 2,
                              "freq", 440.0, "kr", 20.0, 2000.0, 0.0, "exp", "Hz", "", "", 0, 0,
-                             "amp", 0.1, "kr", 0.0, 0.0, 0.0, "", "", "", "", 0, 0])
+                             "low freq",
+                             "amp", 0.1, "kr", 0.0, 0.0, 0.0, "", "", "", "", 0, 0, ""])
     freq, amp = synth.controls
     assert (freq.min, freq.max, freq.warp, freq.unit) == (20.0, 2000.0, "exp", "Hz")
     assert freq.step is None and freq.label is None and freq.group == ""
     assert amp.range is None and amp.warp is None
+    assert (freq.band, amp.band) == ("low freq", None)
 
     plugin = _parse_def_info(["p", "plugin", 1,
                               "param:7", 0.0, "kr", 0.0, 2.0, 1.0, "", "", "Mode", "Main",
-                              65537, 3, "Room", "Hall", "Plate"])
+                              65537, 3, "Room", "Hall", "Plate", ""])
     mode = plugin.controls[0]
     assert (mode.label, mode.group, mode.flags) == ("Mode", "Main", 65537)
     assert mode.labels == ("Room", "Hall", "Plate") and mode.step == 1.0
 
     # ...and a graph port appends its target count and the tuples it drives.
     graph = _parse_def_info(
-        ["g", "graph", 1, "gain", 0.5, "kr", 0.0, 0.0, 0.0, "", "", "", "", 0, 0, 2,
+        ["g", "graph", 1, "gain", 0.5, "kr", 0.0, 0.0, 0.0, "", "", "", "", 0, 0, "", 2,
          0, "level", 1.0, 0.0,
          1, "amp", 0.5, 0.25]
     )
@@ -1251,7 +1254,7 @@ def test_plugin_reference_control_info_and_restart_wire(plugin_format):
     recipe.send(srv, wait=False)
     assert iface.sent[-1] == ("/def_send", ["plugin", "test", json.dumps(reference)])
     info = parse_def_info(["test", "plugin", 1, "param:17", 0.5, "kr", 0.0, 1.0, 0.0,
-                           "", "", "Gain", "", 0, 0])
+                           "", "", "Gain", "", 0, 0, ""])
     assert info.controls[0].range == (0.0, 1.0)
     iface._replies = [osc.message("/done", "/plugin_restart", 42)]
     node = Synth.from_id(42, "test", server=srv)

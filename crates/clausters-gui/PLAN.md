@@ -1470,16 +1470,6 @@ holds what is open.
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
 
-- ⬜ **An equalizer's curve, edited by its points** *(found 2026-12-14)*. The
-  response of an equalizer over the frequency axis, a point per band
-  (frequency across, gain up, the wheel for the width), with the live
-  spectrum behind it. The effects panel shows an equalizer as any effect, a
-  control per row. It is a composition of what exists: the `spectrum`'s
-  frequency axis and the `bpf`'s points. To settle: how a def says which of
-  its controls are a band's frequency, gain and width, for both def families
-  and a plugin alike, and where the response is computed (`clausters-core`,
-  from the bands).
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

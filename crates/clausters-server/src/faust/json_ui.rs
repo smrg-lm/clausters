@@ -249,21 +249,24 @@ mod tests {
     }
 
     /// A widget's metadata, as the compiler's JSON writes it (`"meta"`, one
-    /// key per entry): `unit` and `scale:log` read, the rest ignored.
+    /// key per entry): `unit`, `scale:log` and `band` read, the rest ignored.
     #[test]
     fn a_slider_reads_its_unit_and_log_scale() {
         let json = r#"{
             "name": "m", "size": 64, "inputs": 0, "outputs": 1,
             "ui": [{"type": "vgroup", "label": "m", "items": [
                 {"type": "hslider", "label": "freq", "index": 4,
-                 "meta": [{"unit": "Hz"}, {"scale": "log"}, {"tooltip": "pitch"}],
+                 "meta": [{"unit": "Hz"}, {"scale": "log"}, {"tooltip": "pitch"},
+                          {"band": "low freq low_shelf"}],
                  "init": 440, "min": 20, "max": 20000, "step": 0.01},
                 {"type": "hslider", "label": "amp", "index": 8,
-                 "init": 0.2, "min": 0, "max": 1, "step": 0.001}]}]
+                 "meta": [{"band": "of rubber"}], "init": 0.2, "min": 0, "max": 1, "step": 0.001}]}]
         }"#;
         let (specs, _) = FaustJson::parse(json).unwrap().params();
         assert_eq!((specs[0].unit.as_deref(), specs[0].log), (Some("Hz"), true));
         assert_eq!((specs[1].unit.as_deref(), specs[1].log), (None, false));
+        assert_eq!(specs[0].band.as_deref(), Some("low freq low_shelf"));
+        assert_eq!(specs[1].band, None, "what reads as no band is no band");
     }
 
     /// A def that declares two soundfiles, as the wasm backend emits them: the

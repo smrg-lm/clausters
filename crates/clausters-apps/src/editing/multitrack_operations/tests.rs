@@ -3844,6 +3844,67 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     assert!(json!(refused.effects).to_string().contains("no effect 9"));
 }
 
+/// **A point of an equalizer dragged is one entry**, though it moves two
+/// controls: the view names each one's parameter, the frequency's on the page
+/// the panel does not show as well, and one undo puts both back.
+#[test]
+fn a_band_dragged_is_one_entry() {
+    let mut f = Fixture::new();
+    let measured = f.open("bands", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mut controls: Vec<Value> = (0..20)
+        .map(|n| json!({"name": format!("c{n}"), "default": 0.0, "min": 0.0, "max": 1.0}))
+        .collect();
+    controls.extend([
+        json!({"name": "f1", "default": 1000.0, "min": 20.0, "max": 20_000.0,
+               "band": "body freq"}),
+        json!({"name": "g1", "default": 0.0, "min": -18.0, "max": 18.0, "band": "body gain"}),
+    ]);
+    let eq = json!({"name": "eq", "family": "synth", "kind": "effect", "inputs": 1,
+                    "outputs": 1, "controls": controls});
+    DEFS_SENT.set(vec![eq]);
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": track.0});
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": owner, "def": "eq"}]),
+    );
+    f.gesture(39, 4, "show_effects", json!([{"owner": owner}]));
+
+    let window = f.editor().clone().window(40, 41);
+    let view = find(&window, &|n| n["id"] == ids["fx:bands"]).expect("the bands");
+    let param = |part: &str| view["bands"][0]["params"][part].as_i64().unwrap() as i32;
+    let (freq, gain) = (param("freq"), param("gain"));
+    let declared = window["params"].as_array().unwrap();
+    for id in [freq, gain] {
+        assert!(declared.iter().any(|p| p["id"] == id), "{id} is declared");
+    }
+    let values = |f: &Fixture| f.editor().multitrack().tracks[0].effects[0].values.clone();
+    let before = values(&f);
+    for (id, tag, value) in [
+        (freq, "begin", 7.0),
+        (gain, "begin", 7.0),
+        (freq, "500", 500.0),
+        (gain, "3", 3.0),
+        (freq, "400", 400.0),
+        (gain, "6", 6.0),
+        (freq, "end", 7.0),
+        (gain, "end", 7.0),
+    ] {
+        f.gesture(id, 5, tag, json!([value]));
+    }
+    assert_eq!((values(&f)["f1"], values(&f)["g1"]), (400.0, 6.0));
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(values(&f), before, "one step back");
+    DEFS_SENT.set(Vec::new());
+}
+
 /// **A track's instrument is chosen by hand and by a script**: the verb sets
 /// it and the default comes back with none named, each one entry; the strip's
 /// button shows the panel over the track with the instrument chosen; the

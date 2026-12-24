@@ -45,12 +45,18 @@ pub struct ControlDisplay {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// What it is of a band of an equalizer: the band's name, the part and, on
+    /// one of them, the band's shape (`"low freq low_shelf"`, `"low gain"`).
+    /// See [`crate::graphs::bands`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<String>,
 }
 
 impl ControlDisplay {
     /// Refuses a description no view can draw: a bound that is not finite, a
     /// range that is empty or reversed, a negative step, a warp other than the
-    /// two there are, or an exponential range that reaches zero.
+    /// two there are, an exponential range that reaches zero, or a band that is
+    /// not said as one.
     pub fn validate(&self) -> Result<(), String> {
         let finite = [self.min, self.max, self.step]
             .into_iter()
@@ -71,6 +77,9 @@ impl ControlDisplay {
         }
         if self.step.is_some_and(|s| s < 0.0) {
             return Err("a control's step must not be negative".into());
+        }
+        if let Some(band) = &self.band {
+            crate::graphs::bands::declared(band)?;
         }
         match self.warp.as_deref() {
             None | Some("linear") => {}
@@ -634,6 +643,7 @@ mod tests {
                 max: Some(20000.0),
                 warp: Some("exp".into()),
                 unit: Some("Hz".into()),
+                band: None,
                 step: None,
             }
             .validate()

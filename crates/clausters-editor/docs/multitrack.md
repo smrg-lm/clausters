@@ -401,6 +401,19 @@ at its top among the master, the tracks and the box held.
   the multitrack plays. In the audio editor's panel of processes it moves
   while the process in hand is heard. What a def writes to have one is in
   the server's book, with `/def_query`.
+- **An equalizer's curve**, for an effect whose def says which of its controls
+  are a band's, is drawn over the controls: what the bands do together from the
+  lowest frequency to the highest, in decibels, with a point for each. Drag a
+  point across to change its frequency and up or down to change its gain; one
+  that has no gain, as a high pass, moves across alone. The wheel over a point
+  narrows or widens its band. The sliders under the curve are the same
+  controls and move with it, and a drag is one step of the history. While the
+  multitrack plays, the spectrum of what the equalizer is given is drawn behind,
+  before the equalizer changes it; in the audio editor's panel of processes,
+  while the process in hand is heard. A band switched off is drawn dim and does
+  nothing to the curve. A plugin has its curve where its parameters are named
+  as an equalizer's and are in hertz and decibels, which a VST3 plugin's are
+  not. How a def says its bands is in the server's book, with `/def_query`.
 - **The presets** of the effect chosen are listed under the chain, by name:
   the ones kept for its def, then the programs a VST3 plugin brings of its
   own. Choosing one sets the effect to it, one step of the history; the list

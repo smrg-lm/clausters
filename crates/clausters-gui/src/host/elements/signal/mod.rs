@@ -49,6 +49,7 @@ use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
 mod apply;
+mod bands;
 mod body;
 mod bulk;
 mod chrome;
@@ -453,6 +454,13 @@ pub struct SignalElement {
     /// `None` while there are no samples.
     pub extent: Option<(f32, f32)>,
     pub spectral: Spectral,
+    /// **An equalizer's bands**, over the spectrum of what it is given (the
+    /// `bands` prop); `None` for a spectrum of nothing but its signal.
+    pub bands: Option<bands::Bands>,
+    /// The gain at the top of the bands' axis, in dB (the `band_range` prop).
+    pub band_range: f32,
+    /// The rate the bands' axis was last drawn at, which a hand on it reads.
+    pub band_rate: std::cell::Cell<f64>,
     pub display: Display,
     /// How far down its channel stack the view is scrolled, in pixels -- the
     /// reader's, kept by the element, and clamped wherever it is read.
@@ -552,6 +560,9 @@ impl SignalElement {
             value: p.value,
             extent: None,
             spectral: p.spectral,
+            bands: None,
+            band_range: bands::RANGE,
+            band_rate: std::cell::Cell::new(0.0),
             display: Display::default(),
             lane_scroll: 0.0,
             editor,

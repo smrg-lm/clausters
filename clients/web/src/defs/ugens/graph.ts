@@ -313,6 +313,8 @@ export interface ControlDisplay {
     step?: number;
     warp?: "linear" | "exp";
     unit?: string;
+    /** What it is of an equalizer's band: `"low freq low_shelf"`. */
+    band?: string;
 }
 
 /** A control's options: its type, its lag and how it is drawn. */
@@ -341,6 +343,15 @@ export interface ControlOptions extends ControlDisplay {
  * starts from; they never limit the control itself, which a `/node_set`
  * outside the range still sets.
  *
+ * A control of an equalizer says what it is of a **band** with `band`: the
+ * band's name, the part, and on one of them the band's shape
+ * (`band: "low freq low_shelf"`, `band: "low gain"`). The parts are `freq` (Hz),
+ * `gain` (dB), a width in one of `q`, `rq`, `octaves` and `rs` (a shelf's slope,
+ * as `bLowShelf` takes it), `shape` (which one it is, by number) and `on`; the
+ * shapes `peak` (the one meant by none), `low_shelf`, `high_shelf`, `low_pass`,
+ * `high_pass`, `band_pass`, `notch` and `mid` (`midEq`'s). A view of the def
+ * then draws the curve of its bands, a point for each.
+ *
  * Used as a UGen input it serializes to a `{"control": index}` reference;
  * the `SynthDef` gathers the controls a graph references, in first-seen
  * order.
@@ -359,8 +370,8 @@ export class Control extends SynthLeaf {
         options: ControlOptions = {},
     ) {
         super();
-        const { min, max, step, warp, unit } = options;
-        const given = { min, max, step, warp, unit };
+        const { min, max, step, warp, unit, band } = options;
+        const given = { min, max, step, warp, unit, band };
         this.display = Object.fromEntries(
             Object.entries(given).filter(([, value]) => value !== undefined),
         ) as ControlDisplay;
@@ -396,7 +407,8 @@ export class Control extends SynthLeaf {
  * `min`, `max`, `step`, `warp` and `unit` say how it is drawn
  * (`control("freq", 440, { min: 20, max: 20000, warp: "exp", unit: "Hz" })`):
  * a node's generic editor draws it so, and so does a widget built from it.
- * They never limit the control.
+ * They never limit the control. `band` says which part of an equalizer's band
+ * it is (`band: "low freq low_shelf"`).
  */
 export function control(
     name: string,

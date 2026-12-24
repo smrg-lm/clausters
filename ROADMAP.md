@@ -218,9 +218,6 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-4. **Effects and processes.**
-   - ⬜ "An equalizer's curve, edited by its points" (GUI), on what a def says
-     of its controls.
 5. **Tempo, and recording.** Each comes with its function, and the
    transport's buttons with it.
    - ⬜ "The tempo and meter maps edited by hand", with "A roll may need its
@@ -310,7 +307,11 @@ what landed. A line goes when its exploration is done.
   - what an effect listens to, a bus or another track, chosen in its panel (the
     commit "Effects: a sidechain, fed by a bus or by another track");
   - what an effect takes away, as a meter in its panel (the commit "Effects: a
-    meter of gain reduction, on what a def says it takes").
+    meter of gain reduction, on what a def says it takes");
+  - an equalizer's curve in its panel, its bands dragged by their points over
+    what it is given (the commit "Effects: an equalizer's curve, edited by its
+    points");
+  - the group whole.
 
 ### The near work
 

@@ -111,6 +111,7 @@ quoted title lands here, on the link to the entry.
 - [A builder that mirrors the registry is generated, and one that does more is written beside it](decisions/defs.md#a-builder-that-mirrors-the-registry-is-generated-and-one-that-does-more-is-written-beside-it)
 - [A UGen is held against scsynth's own code, not against its help file](decisions/defs.md#a-ugen-is-held-against-scsynths-own-code-not-against-its-help-file)
 - [An effect says its gain reduction on control buses, by a control of that name (2026-12-24)](decisions/defs.md#an-effect-says-its-gain-reduction-on-control-buses-by-a-control-of-that-name-2026-12-24)
+- [A def says which of its controls are a band's, and the curve is computed from them (2026-12-24)](decisions/defs.md#a-def-says-which-of-its-controls-are-a-bands-and-the-curve-is-computed-from-them-2026-12-24)
 
 ## [Faust](decisions/faust.md)
 

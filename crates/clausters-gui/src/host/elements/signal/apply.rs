@@ -30,7 +30,16 @@ impl SignalElement {
         let handled = match key {
             // The source.
             "bus" => match self.source.bus_mut() {
-                Some(b) => v.as_i64().map(|n| b.bus = n as i32).is_some(),
+                Some(b) => v
+                    .as_i64()
+                    .map(|n| {
+                        b.bus = n as i32;
+                        // what another bus sounded is no longer shown
+                        if n < 0 {
+                            self.live = super::LiveState::default();
+                        }
+                    })
+                    .is_some(),
                 None => false,
             },
             "rate" => match self.source.bus_mut() {
@@ -119,6 +128,24 @@ impl SignalElement {
             "averaging" => v
                 .as_f64()
                 .map(|x| self.spectral.averaging = (x as f32).clamp(0.0, 0.99))
+                .is_some(),
+            "bands" => {
+                let empty = matches!(v, Value::Array(list) if list.is_empty());
+                match super::bands::parse(v) {
+                    None if !empty => false,
+                    new => {
+                        self.bands = match &mut self.bands {
+                            Some(was) => was.restated(new),
+                            None => new,
+                        };
+                        true
+                    }
+                }
+            }
+            "band_range" => v
+                .as_f64()
+                .filter(|x| *x > 0.0)
+                .map(|x| self.band_range = x as f32)
                 .is_some(),
             "peak_hold" => truthy(v).map(|b| self.spectral.peak_hold = b).is_some(),
             "colormap" => v

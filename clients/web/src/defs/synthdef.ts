@@ -49,6 +49,7 @@ export interface ControlSpec {
     step?: number;
     warp?: "linear" | "exp";
     unit?: string;
+    band?: string;
 }
 
 export interface UgenSpec {

@@ -200,7 +200,9 @@ struct Open<W> {
 /// each one is.
 ///
 /// A gesture is one parameter's and one writer's. Its values after the first
-/// one recorded continue that entry. A value that comes with no gesture around
+/// one recorded continue that entry, and so do the ones of another parameter the
+/// same writer has open with it: a point that is two parameters, dragged, is one
+/// entry. A value that comes with no gesture around
 /// it (a notch of the wheel, an arrow key) continues the entry before it when
 /// that is the same parameter's, left the same way and with nothing between.
 #[derive(Clone, Debug)]
@@ -300,18 +302,18 @@ impl<W> Gestures<W> {
     /// **An edit of `parameter` left an entry.** Answers whether it continues
     /// the one before it.
     pub fn recorded(&mut self, parameter: i32) -> bool {
-        let gesture = self
-            .open
-            .iter_mut()
-            .find(|((on, _), _)| *on == parameter)
-            .map(|(_, gesture)| gesture);
-        match gesture {
-            Some(gesture) => {
-                self.alone = None;
-                std::mem::replace(&mut gesture.recorded, true)
-            }
-            None => self.alone.replace(parameter) == Some(parameter),
+        let writer = self.open.keys().find(|(on, _)| *on == parameter);
+        let Some(&(_, writer)) = writer else {
+            return self.alone.replace(parameter) == Some(parameter);
+        };
+        self.alone = None;
+        let hand = self.open.iter_mut().filter(|((_, by), _)| *by == writer);
+        let mut continues = false;
+        for ((on, _), gesture) in hand {
+            continues |= gesture.recorded;
+            gesture.recorded |= *on == parameter;
         }
+        continues
     }
 
     /// **Something else was recorded, or the history walked**: what comes next
@@ -376,6 +378,25 @@ mod tests {
         assert!(!gestures.recorded(1));
         gestures.interrupted();
         assert!(!gestures.recorded(1), "something came between");
+    }
+
+    /// **A hand that moves two parameters at once leaves one entry**, and
+    /// another writer's gesture beside it its own.
+    #[test]
+    fn one_writer_s_gestures_are_one_entry() {
+        let mut gestures = Gestures::default();
+        for (parameter, writer) in [(1, 7), (2, 7), (3, 8)] {
+            gestures.begin(parameter, writer, None::<()>);
+        }
+        assert!(!gestures.recorded(1), "the first opens it");
+        assert!(gestures.recorded(2), "the other axis of the same drag");
+        assert!(!gestures.recorded(3), "another hand");
+        gestures.interrupted();
+        assert!(!gestures.recorded(2) && gestures.recorded(1));
+        gestures.end(1, 7);
+        gestures.end(2, 7);
+        gestures.begin(2, 7, None);
+        assert!(!gestures.recorded(2), "the next drag");
     }
 
     /// **A change is counted until something else moves what it is of**: its

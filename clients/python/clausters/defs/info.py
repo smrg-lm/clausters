@@ -49,7 +49,8 @@ class ControlInfo:
     parameter bring their range; a SynthDef's control says it where it was
     declared (`clausters.defs.control`). A plugin parameter also has its own
     ``label``, the ``group`` (its module) it belongs to, its ``flags`` and, for a
-    list, the ``labels`` of its steps. On a GraphDef this describes a surface
+    list, the ``labels`` of its steps. A control of an equalizer says what it is
+    of a ``band`` (``"low freq low_shelf"``). On a GraphDef this describes a surface
     **port**, and ``targets`` lists the ``(member, control, mul, add)`` it
     drives inside -- the scaling included, so a patch can draw the port's real
     connections."""
@@ -66,6 +67,7 @@ class ControlInfo:
     group: str = ""
     flags: int = 0
     labels: tuple = ()
+    band: "str | None" = None
     targets: tuple = ()
 
     @property
@@ -341,6 +343,7 @@ def _control(record: dict) -> ControlInfo:
         min=_maybe(record["min"]), max=_maybe(record["max"]), step=_maybe(record["step"]),
         warp=record["warp"], unit=record["unit"], label=record["label"],
         group=record["group"], flags=record["flags"], labels=tuple(record["labels"]),
+        band=record["band"],
         targets=tuple((t["member"], t["control"], float(t["mul"]), float(t["add"]))
                       for t in record["targets"]))
 
@@ -348,7 +351,7 @@ def _control(record: dict) -> ControlInfo:
 def parse_def_info(args) -> DefInfo:
     """One ``/def_query.reply`` reply: ``name, family, numControls`` then per control
     ``name, default, rate, min, max, step, warp, unit, label, group, flags,
-    numLabels, label...`` -- ``min`` equal to ``max`` where no range is declared,
+    numLabels, label..., band`` -- ``min`` equal to ``max`` where no range is declared,
     an empty string where a text is not -- and for a graph port ``numTargets``
     and the target tuples after it; after the controls, the def as the
     catalog reads it: ``inputs, outputs, kind, numTags, tag...,

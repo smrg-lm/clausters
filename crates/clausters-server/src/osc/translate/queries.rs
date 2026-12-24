@@ -739,6 +739,7 @@ fn faust_controls(def: &FaustDef) -> Vec<Control> {
                 step: Some(f64::from(p.step)),
                 warp: (p.log && p.min > 0.0).then(|| "exp".to_string()),
                 unit: p.unit.clone(),
+                band: p.band.clone(),
             },
             ..Control::new(p.name.clone(), f64::from(p.init))
         })
@@ -747,11 +748,12 @@ fn faust_controls(def: &FaustDef) -> Vec<Control> {
 
 /// **One control's record in `/def_query.reply`**, the same in every family:
 /// `name, default, rate, min, max, step, warp, unit, label, group, flags,
-/// numLabels, label...`. A def that declares no range reports `min` and `max`
+/// numLabels, label..., band`. A def that declares no range reports `min` and `max`
 /// equal (both zero); `step` zero is continuous; an empty `warp` is linear, an
 /// empty `unit` none, an empty `label` the name and an empty `group` none.
 /// `flags` are a plugin parameter's ([`clausters_core::graphs::plugin_catalog::Parameter`]'s
-/// bits) and zero elsewhere, and the labels name a list's steps.
+/// bits) and zero elsewhere, the labels name a list's steps, and `band` says
+/// what it is of an equalizer's ([`clausters_core::graphs::bands`]).
 fn push_control(args: &mut Vec<OscType>, c: &Control) {
     let (min, max) = c.display.min.zip(c.display.max).unwrap_or((0.0, 0.0));
     let text = |s: &Option<String>| OscType::String(s.clone().unwrap_or_default());
@@ -770,4 +772,5 @@ fn push_control(args: &mut Vec<OscType>, c: &Control) {
         OscType::Int(c.labels.len() as i32),
     ]);
     args.extend(c.labels.iter().cloned().map(OscType::String));
+    args.push(text(&c.display.band));
 }

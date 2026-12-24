@@ -461,8 +461,7 @@ fn reported(
     if !events.voices().is_empty() {
         host.damage_widget(ctx.def_id, id);
     }
-    let wrote = events.take_wrote();
-    if let Some(wrote) = wrote {
+    while let Some(wrote) = events.take_wrote() {
         deliver_part(host, out, ctx.def_id, id, wrote);
         out.push(GestureEffect::Parts(ctx.def_id));
     }

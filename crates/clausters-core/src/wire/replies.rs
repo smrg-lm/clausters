@@ -116,7 +116,7 @@ pub struct PortTarget {
 /// control type it was declared with, and how it is drawn -- a range (none
 /// where `min` equals `max` on the wire), a step (none when continuous), a
 /// warp, a unit -- with a plugin parameter's label, group, flags and step
-/// labels, and a graph port's targets.
+/// labels, what it is of an equalizer's band, and a graph port's targets.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ControlInfo {
     pub name: String,
@@ -135,6 +135,7 @@ pub struct ControlInfo {
     pub group: String,
     pub flags: i32,
     pub labels: Vec<String>,
+    pub band: Option<String>,
     pub targets: Vec<PortTarget>,
 }
 
@@ -413,8 +414,8 @@ fn entries(r: &mut Reader, count: i32, detail: i32, parent: i32) -> Result<Vec<T
 
 /// **`/def_query.reply`**: a def's name, its family and its controls, each
 /// `name, default, rate, min, max, step, warp, unit, label, group, flags`,
-/// its step labels after their count, and for a graph's port its targets
-/// after theirs. `min` equal to `max` is no range, a step of zero continuous
+/// its step labels after their count, its `band`, and for a graph's port its
+/// targets after their count. `min` equal to `max` is no range, a step of zero continuous
 /// and an empty text none. After the controls, the def as the catalog reads
 /// it: `inputs, outputs, kind, numTags, tag..., sidechainControl,
 /// sidechainChannels, reductionChannels`: an empty text and zero for a def with
@@ -444,6 +445,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
             group: String::new(),
             flags: 0,
             labels: Vec::new(),
+            band: None,
             targets: Vec::new(),
         };
         // A control may end after its step, where a server that knew fewer of
@@ -468,6 +470,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
             }
             control.labels.push(r.text()?);
         }
+        control.band = text(&mut r)?;
         if family == "graph" && !r.at_end() {
             for _ in 0..r.int()?.max(0) {
                 control.targets.push(PortTarget {

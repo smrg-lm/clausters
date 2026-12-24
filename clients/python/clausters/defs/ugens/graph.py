@@ -193,15 +193,26 @@ class Control(_Node):
     what a widget built from the control starts from; they never limit the
     control itself, which a ``/node_set`` outside the range still sets.
 
+    A control of an equalizer says what it is of a **band** with ``band``: the
+    band's name, the part, and on one of them the band's shape
+    (``band="low freq low_shelf"``, ``band="low gain"``). The parts are ``freq``
+    (Hz), ``gain`` (dB), a width in one of ``q``, ``rq``, ``octaves`` and ``rs``
+    (a shelf's slope, as `b_low_shelf` takes it), ``shape`` (which one it is, by
+    number) and ``on``; the shapes ``peak`` (the one meant by none),
+    ``low_shelf``, ``high_shelf``, ``low_pass``, ``high_pass``, ``band_pass``,
+    ``notch`` and ``mid`` (`mid_eq`'s). A view of the def then draws the curve of
+    its bands, a point for each.
+
     Used as a UGen input it serializes to a ``{"control": index}`` reference;
     the `SynthDef` gathers the controls a graph references, in first-seen
     order."""
 
     def __init__(self, name, default=0.0, rate=None, lag=None, lag_down=None, *,
-                 min=None, max=None, step=None, warp=None, unit=None):
-        given = {"min": min, "max": max, "step": step, "warp": warp, "unit": unit}
-        #: How it is drawn: the keys of ``min``, ``max``, ``step``, ``warp``
-        #: and ``unit`` that were given, as the def's JSON spells them.
+                 min=None, max=None, step=None, warp=None, unit=None, band=None):
+        given = {"min": min, "max": max, "step": step, "warp": warp, "unit": unit,
+                 "band": band}
+        #: How it is drawn: the keys of ``min``, ``max``, ``step``, ``warp``,
+        #: ``unit`` and ``band`` that were given, as the def's JSON spells them.
         self.display = {key: value for key, value in given.items() if value is not None}
         self.name = str(name)
         self.default = float(default)
@@ -226,7 +237,7 @@ class Control(_Node):
 
 
 def control(name, default=0.0, rate=None, lag=None, lag_down=None, *,
-            min=None, max=None, step=None, warp=None, unit=None) -> Control:
+            min=None, max=None, step=None, warp=None, unit=None, band=None) -> Control:
     """A named control (``/synth_new``/``/node_set`` parameter). ``rate`` is its type
     (``"tr"`` trigger, ``"ir"`` scalar, or the default ``kr``); ``lag`` (with an
     optional ``lag_down``) smooths a ``kr`` control.
@@ -234,11 +245,12 @@ def control(name, default=0.0, rate=None, lag=None, lag_down=None, *,
     ``min``, ``max``, ``step``, ``warp`` and ``unit`` say how it is drawn
     (``control("freq", 440, min=20, max=20000, warp="exp", unit="Hz")``): a
     node's generic editor draws it so, and so does a widget built from it. They
-    never limit the control.
+    never limit the control. ``band`` says which part of an equalizer's band it
+    is (``band="low freq low_shelf"``).
     See `Control`.
     """
     return Control(name, default, rate=rate, lag=lag, lag_down=lag_down,
-                   min=min, max=max, step=step, warp=warp, unit=unit)
+                   min=min, max=max, step=step, warp=warp, unit=unit, band=band)
 
 
 def _channel(m):

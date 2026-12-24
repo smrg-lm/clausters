@@ -88,6 +88,9 @@ pub struct ParamSpec {
     pub step: f32,
     /// What its `[unit:...]` declares it is measured in.
     pub unit: Option<String>,
+    /// What its `[band:...]` declares it is of an equalizer's band
+    /// ([`clausters_core::graphs::bands`]).
+    pub band: Option<String>,
     /// Whether its `[scale:log]` asks for equal ratios over equal travel.
     pub log: bool,
 }
@@ -102,18 +105,23 @@ impl ParamSpec {
             max,
             step,
             unit: None,
+            band: None,
             log: false,
         }
     }
 
     /// **Reads one metadata declaration of the widget** into how it is
-    /// drawn: `[unit:Hz]` is its unit and `[scale:log]` its exponential
-    /// range. Any other key says nothing a control's display holds, and both
+    /// drawn: `[unit:Hz]` is its unit, `[scale:log]` its exponential range and
+    /// `[band:low freq]` its part of a band, where it reads as one. Any other
+    /// key says nothing a control's display holds, and both
     /// walks (`faust::synth`'s and `json_ui`'s) read through this one so
     /// they agree.
     pub fn declare(&mut self, key: &str, value: &str) {
         match key {
             "unit" if !value.trim().is_empty() => self.unit = Some(value.trim().to_string()),
+            "band" if clausters_core::graphs::bands::declared(value).is_ok() => {
+                self.band = Some(value.trim().to_string());
+            }
             "scale" => self.log = value.trim() == "log",
             _ => {}
         }

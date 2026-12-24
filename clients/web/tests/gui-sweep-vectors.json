@@ -1432,6 +1432,17 @@
  },
  {
   "builder": "meter",
+  "option": "origin",
+  "value": "q",
+  "tree": {
+   "type": "meter",
+   "bus": 0,
+   "rate": "audio",
+   "origin": "q"
+  }
+ },
+ {
+  "builder": "meter",
   "option": "zones",
   "value": [
    [
@@ -4276,6 +4287,32 @@
    "bus": 0,
    "view": "spectrum",
    "navigable": 1
+  }
+ },
+ {
+  "builder": "spectrum",
+  "option": "bands",
+  "value": {
+   "a": "b"
+  },
+  "tree": {
+   "type": "signal",
+   "bus": 0,
+   "view": "spectrum",
+   "bands": {
+    "a": "b"
+   }
+  }
+ },
+ {
+  "builder": "spectrum",
+  "option": "band_range",
+  "value": 3.5,
+  "tree": {
+   "type": "signal",
+   "bus": 0,
+   "view": "spectrum",
+   "band_range": 3.5
   }
  },
  {

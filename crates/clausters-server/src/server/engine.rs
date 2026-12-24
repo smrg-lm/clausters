@@ -1987,9 +1987,29 @@ pub struct EngineReading {
     sample_clock: Arc<AtomicU64>,
     transport_clocks: Arc<[TransportClocks]>,
     sample_rate: f32,
+    segment: Option<Arc<Segment>>,
 }
 
 impl EngineReading {
+    /// **The newest samples of audio bus `bus`**, `out.len()` of them, and
+    /// where they end in its stream; `None` for a bus nobody asked the engine
+    /// to record (`/bus_tap`), or an engine with no segment.
+    pub fn audio(&self, bus: usize, out: &mut [f32]) -> Option<u64> {
+        let segment = self.segment.as_ref()?;
+        segment.tap_read_latest(segment.tap_of_bus(bus)?, out)
+    }
+
+    /// The most samples one [`Self::audio`] answers: half a ring, past which
+    /// a read races the engine round it.
+    pub fn audio_window(&self) -> usize {
+        self.segment.as_ref().map_or(0, |s| s.tap_frames() / 2)
+    }
+
+    /// Audio bus `bus`'s level, its last block's peak.
+    pub fn level(&self, bus: usize) -> f32 {
+        self.segment.as_ref().map_or(0.0, |s| s.level(bus))
+    }
+
     /// Control bus `index`'s value, `0.0` past the table.
     pub fn control(&self, index: usize) -> f32 {
         self.control_buses.get(index)
@@ -2090,8 +2110,8 @@ impl EngineHandle {
     }
 
     /// **What the engine publishes, readable from any thread** without this
-    /// handle: its control buses, its sample clock and each transport's
-    /// position. What a window drawing the engine's meters and playheads
+    /// handle: its control buses, its sample clock, each transport's position
+    /// and the audio buses it records. What a window drawing the engine's meters and playheads
     /// holds, where the handle itself is its owner's.
     pub fn reading(&self) -> EngineReading {
         EngineReading {
@@ -2099,6 +2119,7 @@ impl EngineHandle {
             sample_clock: Arc::clone(&self.sample_clock),
             transport_clocks: Arc::clone(&self.transport_clocks),
             sample_rate: self.sample_rate,
+            segment: self.segment.clone(),
         }
     }
 

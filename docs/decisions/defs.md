@@ -1923,3 +1923,31 @@ flag for it that every plugin answers, and what plugins do publish is a
 parameter only they write. It is taken where its range is of plain units; a
 range of 0 to 1 gives a number with no decibels, and a meter that is wrong by
 an unknown law is worse than none.
+
+## A def says which of its controls are a band's, and the curve is computed from them (2026-12-24)
+
+A view of an equalizer needs to know which control is the frequency, the gain
+and the width of which band, and nothing in a def said it. It is now one more
+word of how a control is drawn, `band`, beside its range and its unit: the
+band's name, the part, and on one of them the shape. It travels where the range
+does, so a SynthDef writes it at its control and a FaustDef in a slider's
+metadata, and `/def_query` tells it.
+
+**Names are read only for what declares nothing**, and only in a def tagged
+`eq`. A plugin cannot declare it, and its parameters are named by a convention
+steady enough to join a frequency and a gain. A def that declares one band is
+taken at its word: the rest of its controls are no band by accident of a name.
+A frequency that is not in Hz or a gain that does not go both ways makes no
+band, since a curve in units nobody knows is worse than none; that leaves out a
+VST3 plugin, whose parameters go from 0 to 1.
+
+**The response is computed, and by the server's own sections.** Measuring it
+would need a signal through the effect, says nothing while it stands and is
+wrong with any other effect after it. The coefficients moved to `clausters-core`,
+where the server's filters read them too, so the curve of a def made of those
+filters is exact, and that of any other is the nearest the bands can say.
+
+**A band keeps its values in its controls' units.** A width may be a quality, its
+reciprocal, octaves or a slope; the view converts for the curve and writes back
+in the unit it was given, so what a hand leaves is a value of the control and
+the list of controls beside the curve shows the same number.

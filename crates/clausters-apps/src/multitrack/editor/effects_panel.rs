@@ -435,11 +435,11 @@ impl MultitrackEditor {
         if matches!(owner, ChainOwner::Processes(_)) {
             return View::default();
         }
-        if control == plugin_catalog::REDUCTION {
+        if [plugin_catalog::REDUCTION, crate::effects::GIVEN].contains(&control) {
             let mut readings = self.effect_readings.iter();
             let said = readings.find(|(o, said)| *o == owner && said.id == effect);
             return View {
-                reads: said.and_then(|(_, said)| Some(said.reduction?.0)),
+                reads: said.and_then(|(_, said)| crate::effects::read_of(said, control)),
                 ..View::default()
             };
         }

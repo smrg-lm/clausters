@@ -59,6 +59,8 @@ export interface ControlInfo {
     flags?: number;
     /** What each step of a list is called, lowest first. */
     labels?: string[];
+    /** What it is of an equalizer's band (`"low freq low_shelf"`). */
+    band?: string;
     /** A graph def's port: the member controls it drives. */
     targets?: PortTargetInfo[];
 }
@@ -428,7 +430,7 @@ export function parseQueryTree(args: ReplyArgs): Tree {
 /**
  * One `/def_query.reply` reply: `name, family, numControls` then per control
  * `name, default, rate, min, max, step, warp, unit, label, group, flags,
- * numLabels, label...` -- `min` equal to `max` where no range is declared, an
+ * numLabels, label..., band` -- `min` equal to `max` where no range is declared, an
  * empty string where a text is not -- and for a graph port `numTargets` and the
  * target tuples after it; after the controls, the def as the catalog reads it.
  */
@@ -449,6 +451,7 @@ export function parseDefInfo(args: ReplyArgs): DefInfo {
             group: c.group as string,
             flags: c.flags as number,
             labels: c.labels as string[],
+            ...(has("band") ? { band: c.band as string } : {}),
         };
         if (family === "graph") {
             info.targets = (c.targets as Fields[]).map((t) => ({

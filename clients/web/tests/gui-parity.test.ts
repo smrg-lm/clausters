@@ -263,6 +263,12 @@ const trees: Record<string, () => GuiNode> = {
             }),
             spectrogram({ id: 3, data: [0.0, 0.5, -0.5, 1.0], logFreq: true }),
             spectrum(0, { id: 4, logFreq: false, label: "legacy" }),
+            spectrum(-1, {
+                id: 5, bandRange: 18.0, bands: [
+                    { name: "low", freq: 120.0, gain: 3.0, shape: "low_shelf" },
+                    { name: "body", freq: 900.0, gain: -6.0, width: 0.7, unit: "rq" },
+                ],
+            }),
         ),
 
     patch_canvas: () =>

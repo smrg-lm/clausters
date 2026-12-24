@@ -197,7 +197,7 @@ impl SignalElement {
     /// a window re-triggers whether or not the signal changed, and telling a
     /// still one from a moving one would cost the comparison a frame saves.
     pub fn tick(&mut self, live: &Live) -> bool {
-        let Some(bus) = self.source.bus().cloned() else {
+        let Some(bus) = self.source.bus().filter(|bus| bus.bus >= 0).cloned() else {
             return false;
         };
         // **What a tick accumulates is what the stack draws**, not what the

@@ -3843,11 +3843,12 @@ fn d_query_lists_loaded_defs_with_their_controls() {
     assert_eq!(one.args[1], OscType::String("synth".into()));
     assert_eq!(one.args[2], OscType::Int(3), "three controls");
     // Then per control, in declaration order: name, default, rate, min, max,
-    // step, warp, unit, label, group, flags and the labels of a list.
+    // step, warp, unit, label, group, flags, the labels of a list and its
+    // part of an equalizer's band.
     let s = |text: &str| OscType::String(text.into());
     let f = OscType::Float;
     assert_eq!(
-        one.args[3..15],
+        one.args[3..16],
         [
             s("freq"),
             f(440.0),
@@ -3861,14 +3862,15 @@ fn d_query_lists_loaded_defs_with_their_controls() {
             s(""),
             OscType::Int(0),
             OscType::Int(0),
+            s(""),
         ]
     );
     // A control that declares no range reports min and max equal.
     assert_eq!(
-        one.args[15..21],
+        one.args[16..22],
         [s("gate"), f(1.0), s("tr"), f(0.0), f(0.0), f(0.0)]
     );
-    assert_eq!(one.args[27..30], [s("seed"), f(7.0), s("ir")]);
+    assert_eq!(one.args[29..32], [s("seed"), f(7.0), s("ir")]);
     server.quit();
 }
 

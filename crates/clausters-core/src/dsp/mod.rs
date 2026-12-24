@@ -1,5 +1,7 @@
 //! **Signal processing** the audio thread and the analyses share.
 //!
+//! - [`biquad`] -- the two-pole sections every two-pole filter realizes, and
+//!   what each does to a frequency.
 //! - [`fft`] -- the real FFT, both directions, zero-allocation over `microfft`.
 //! - [`window`] -- the smoothing windows (Hann, Welch, ...) the FFT chain
 //!   applies.
@@ -11,6 +13,7 @@
 //! - [`channel_matrix`] -- how channels of one width become channels of
 //!   another: a gain per input in each output.
 
+pub mod biquad;
 pub mod channel_matrix;
 pub mod denormals;
 pub mod fft;

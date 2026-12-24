@@ -341,14 +341,12 @@ impl AudioEditor {
     }
 
     /// What `control` of effect `effect` in hand shows: its own value, and
-    /// for what the effect says, the bus it says it on while it is heard.
+    /// for what the effect says or is given, the bus of it while it is heard.
     fn view_of(&self, effect: u64, control: &str) -> crate::effects::View {
         let mut readings = self.window_state.heard_readings.iter();
-        let said = (control == clausters_core::graphs::plugin_catalog::REDUCTION)
-            .then(|| readings.find(|said| said.id == effect))
-            .flatten();
+        let said = readings.find(|said| said.id == effect);
         crate::effects::View {
-            reads: said.and_then(|said| Some(said.reduction?.0)),
+            reads: said.and_then(|said| crate::effects::read_of(said, control)),
             ..Default::default()
         }
     }

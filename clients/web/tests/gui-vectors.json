@@ -678,6 +678,28 @@
           "view": "spectrum",
           "label": "legacy",
           "log_freq": 0
+        },
+        {
+          "type": "signal",
+          "id": 5,
+          "bus": -1,
+          "view": "spectrum",
+          "bands": [
+            {
+              "name": "low",
+              "freq": 120.0,
+              "gain": 3.0,
+              "shape": "low_shelf"
+            },
+            {
+              "name": "body",
+              "freq": 900.0,
+              "gain": -6.0,
+              "width": 0.7,
+              "unit": "rq"
+            }
+          ],
+          "band_range": 18.0
         }
       ]
     }

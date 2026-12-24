@@ -471,8 +471,8 @@ mod osc {
         assert_eq!(info.args[5], OscType::String("kr".into()));
         assert_eq!(info.args[6], OscType::Float(0.0), "min");
         assert_eq!(info.args[7], OscType::Float(1.0), "max");
-        assert_eq!(info.args[15], OscType::String("freq".into()));
-        assert_eq!(info.args[16], OscType::Float(440.0));
+        assert_eq!(info.args[16], OscType::String("freq".into()));
+        assert_eq!(info.args[17], OscType::Float(440.0));
         recv_until("/done");
 
         // Instantiate with a named control, tick the engine, listen.

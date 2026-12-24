@@ -233,6 +233,9 @@ pub(super) enum ToApp {
     /// What the reader chose for each application: what the next window
     /// starts as.
     Prefer(Arc<clausters_apps::preferences::Preferences>),
+    /// **Audio bus `bus` recorded for a window to draw**, or no longer: the
+    /// engine's own `/bus_tap`.
+    Watch { bus: i32, on: bool },
     /// **The settings window `def_id`'s panel shows become the reader's**
     /// (the `settings_default` verb): answered with [`FromApp::Preferred`].
     Settings { def_id: i32 },
@@ -848,6 +851,16 @@ impl App {
             ToApp::Prefer(chosen) => {
                 let changed = self.editing.prefer(chosen);
                 self.apply_preferences(&changed);
+            }
+            ToApp::Watch { bus, on } => {
+                let engine = self.app.engine();
+                engine.lock().unwrap_or_else(|e| e.into_inner()).serve_own(
+                    "/bus_tap",
+                    vec![
+                        clausters_core::wire::osc::OscType::Int(bus),
+                        clausters_core::wire::osc::OscType::Int(on.into()),
+                    ],
+                );
             }
             ToApp::Settings { def_id } => {
                 let settings = self

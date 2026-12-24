@@ -4228,6 +4228,29 @@ export function phasescope(
     });
 }
 
+/** One band of an equalizer, as a `spectrum` draws it (its `bands`). */
+export interface SpectrumBand {
+    name: string;
+    /** Its frequency, in Hz. */
+    freq: number;
+    /** Its gain, in dB. */
+    gain?: number;
+    /** Its width, in `unit`. */
+    width?: number;
+    /** What `width` is said in: `"q"` by default. */
+    unit?: "q" | "rq" | "octaves" | "rs";
+    /** `"peak"` by default. */
+    shape?:
+        | "peak" | "low_shelf" | "high_shelf" | "low_pass" | "high_pass"
+        | "band_pass" | "notch" | "mid";
+    /** Whether it does anything (it does by default). */
+    on?: boolean;
+    /** The ends its frequency is held to. */
+    freq_range?: [number, number];
+    gain_range?: [number, number];
+    width_range?: [number, number];
+}
+
 /**
  * A live `spectrum` (spectroscope): one forward FFT per frame over the newest
  * window of each of `channels` **adjacent** audio buses starting at `bus`, one
@@ -4242,6 +4265,14 @@ export function phasescope(
  * units over `[0, Nyquist]`: `viewStart`/`viewLen` (`0, 1` = the whole axis),
  * live via `GuiHost.set` and reported as a `"view_x"` event. It is off by
  * default; without it this is the watching spectroscope it has always been.
+ *
+ * `bands` draws an **equalizer's curve** over the spectrum, with a point per
+ * band that a hand drags: across is its frequency, up and down its gain, and
+ * the wheel over it its width. What a hand moved is reported as `"band"`, the
+ * band's name and each part that moved with its value: `"band", "low", "freq",
+ * 180.0, "gain", -3.0`. The strip on the left then rules the gain, `bandRange`
+ * dB each way from zero (24 by default), and a `bus` of `-1` draws the curve
+ * with nothing behind it.
  */
 export function spectrum(
     bus = 0,
@@ -4257,6 +4288,10 @@ export function spectrum(
         peakHold?: boolean;
         /** Whether the frequency axis zooms and pans (off by default). */
         navigable?: boolean;
+        /** An equalizer's bands, drawn and moved over the spectrum. */
+        bands?: SpectrumBand[];
+        /** How far the bands' gains are ruled each way from zero, in dB. */
+        bandRange?: number;
         /** The visible slice of the frequency axis, normalized (`0, 1` = all). */
         viewStart?: number | Param;
         viewLen?: number | Param;
@@ -4272,7 +4307,7 @@ export function spectrum(
 ): View {
     const {
         channels, fftSize, dbFloor, dbCeil, freqScale, logFreq, averaging,
-        peakHold, navigable, viewStart, viewLen, ruler, rulerY,
+        peakHold, navigable, bands, bandRange, viewStart, viewLen, ruler, rulerY,
         label: text, axes: pair, ...rest
     } = options;
     return node("signal", {
@@ -4298,6 +4333,8 @@ export function spectrum(
             ["averaging", averaging],
             ["peak_hold", flag(peakHold)],
             ["navigable", flag(navigable)],
+            ["bands", bands],
+            ["band_range", bandRange],
             ["label", text],
         ]),
     });

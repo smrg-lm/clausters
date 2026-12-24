@@ -164,13 +164,29 @@ struct AudioWindow {
 }
 
 /// **What an engine publishes, as the bus source a window reads**: the
-/// control buses its meters read and the transport positions its play
-/// cursors are drawn from.
+/// control buses its meters read, the audio buses its spectra do and the
+/// transport positions its play cursors are drawn from.
 struct EngineSource(clausters_app_engine::EngineReading);
 
 impl BusSource for EngineSource {
     fn control(&self, index: usize) -> f32 {
         self.0.control(index)
+    }
+
+    fn read_bus(&self, bus: i32, out: &mut [f32]) -> bool {
+        self.read_bus_at(bus, out).is_some()
+    }
+
+    fn read_bus_at(&self, bus: i32, out: &mut [f32]) -> Option<u64> {
+        self.0.audio(usize::try_from(bus).ok()?, out)
+    }
+
+    fn window_limit(&self) -> usize {
+        self.0.audio_window()
+    }
+
+    fn level(&self, bus: i32) -> f32 {
+        usize::try_from(bus).map_or(0.0, |bus| self.0.level(bus))
     }
 
     fn sample_rate(&self) -> f64 {
@@ -1239,6 +1255,7 @@ impl Host {
         });
         if let Some(source) = source {
             self.window_sources.insert(def_id, source);
+            self.sync_subscriptions();
         }
         diag::info!("audio: opened window {def_id}");
         // **the opener is answered once the window is there and its file

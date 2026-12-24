@@ -286,7 +286,10 @@ impl Host {
                         if self.parameters.state(id, &mut **el, k, v) {
                             states = Some(k);
                             // rows hold more than the values they state
-                            changed |= el.value_prop().is_none() && fresh.contains(k);
+                            if el.value_prop().is_none() && fresh.contains(k) {
+                                changed = true;
+                                live &= el.live_prop(k);
+                            }
                         }
                     } else if !(is_timeline && concerns::is_timeline_key(k)) {
                         let fresh = fresh.contains(k);

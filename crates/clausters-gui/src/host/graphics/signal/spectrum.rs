@@ -152,6 +152,10 @@ pub(crate) struct SpectrumParams<'a> {
     /// ([`EditorProps::y_view`](crate::host::widget::EditorProps::y_view)).
     pub y_view: (f64, f64),
     pub label: Option<&'a str>,
+    /// **The gain the value strip rules up to**, both ways from zero, for a
+    /// spectrum under an equalizer's bands: the axis a hand sets, with the
+    /// curve quieter behind it.
+    pub gains: Option<f32>,
 }
 
 /// **The decibels a spectrum shows**: the vertical window `y_view`, normalized
@@ -329,8 +333,12 @@ pub(crate) fn draw_spectrum(
     // The FFT size and active scale, named over the view (the scope's
     // lock/free corner): log/mel/bark are not tellable apart from the tick
     // spacing at a glance. The size pads to 4 digits so the text never moves.
-    let tag = format!("{:>4} {}", p.fft_size, ruler::scale_tag(p.freq_scale));
-    crate::host::graphics::corner_text(&mut Draw::new(mesh, m, theme), &tag, body);
+    // Under an equalizer's bands the corner is the curve's, as the dots are its
+    // points'.
+    if p.gains.is_none() {
+        let tag = format!("{:>4} {}", p.fft_size, ruler::scale_tag(p.freq_scale));
+        crate::host::graphics::corner_text(&mut Draw::new(mesh, m, theme), &tag, body);
+    }
 
     let (nyquist, f_lo_norm) = axis_geometry(p.sample_rate, p.freq_scale, p.tuning);
     let (nyquist, sr) = (nyquist as f32, nyquist as f32 * 2.0);
@@ -350,11 +358,18 @@ pub(crate) fn draw_spectrum(
         );
     }
     if let Some(strip_x) = strip_x {
-        db_ruler(p.db_floor, p.db_ceil.max(p.db_floor + 1.0)).draw(
+        let (ruler, window) = match p.gains {
+            Some(range) => (db_ruler(-range, range), (0.0, 1.0)),
+            None => (
+                db_ruler(p.db_floor, p.db_ceil.max(p.db_floor + 1.0)),
+                p.y_view,
+            ),
+        };
+        ruler.draw(
             &mut Draw::new(mesh, m, theme),
             Rect::new(strip_x, body.y, body.x - strip_x, body.h),
             body,
-            p.y_view,
+            window,
             ruler::Shared::default(),
         );
     }
@@ -385,6 +400,10 @@ pub(crate) fn draw_spectrum(
         } else {
             theme.trace
         };
+        let color = match p.gains {
+            Some(_) => [color[0], color[1], color[2], 0.4],
+            None => color,
+        };
         if p.peak_hold {
             let faint = [color[0], color[1], color[2], 0.55];
             polyline(
@@ -408,7 +427,7 @@ pub(crate) fn draw_spectrum(
             &state.avg_db,
             color,
             m.trace_w,
-            m.point_radius,
+            p.gains.map_or(m.point_radius, |_| 0.0),
         );
     }
 }

@@ -30,10 +30,13 @@ and <code>out</code> controls name the bus it reads and the one it writes in
 place; its other controls are what its panel sets. Every change of a chain is
 one entry of the history, and the chains are saved with the multitrack.
 
-The page sends two effects, a low-pass filter (<code>darken</code>) and an echo
-(<code>echo</code>), renders a take of a chord and places it on a track. Then,
-as a script: the filter on the track, its cutoff set; the echo on the box; a
-copy of the track's chain on the master. View &gt; Effects (<code>Alt+E</code>)
+The page sends four effects, a low-pass filter (<code>darken</code>), an echo
+(<code>echo</code>), a ducker (<code>duck</code>) and an equalizer
+(<code>tone</code>), renders a take of a chord and one of pulses and places each
+on a track. Then, as a script: the filter on the chord's track, its cutoff set;
+the echo on the box; a copy of the track's chain on the master; the ducker after
+the filter, listening to the pulses' track; the equalizer on the pulses' track.
+View &gt; Effects (<code>Alt+E</code>)
 shows the panel right of the tracks.
 
 What to do in the window: <b>choose a chain</b> at the top of the Effects
@@ -45,6 +48,11 @@ echo's <i>mix</i>, heard as it moves and taken back by Ctrl+Z;
 at <i>Its own input</i> leaving the chord steady and at <i>Track: ...</i> the
 pulses lowering it, their track muted or not, with <i>Gain reduction</i>
 showing how much, in dB, down from the top;
+<b>drag a point of the equalizer's curve</b>, with the pulses' track chosen at
+the top of the panel: across is the band's frequency, up and down its gain, and
+the wheel over a point its width, the sliders under it moving with it, what the
+equalizer is given drawn behind while it plays, and Ctrl+Z taking a drag back
+whole;
 <b>insert</b> from the browser (choose a row, the kind first, then a tag or a
 family, and press <i>Insert</i>, or double click it); <b>Up</b>, <b>Down</b>
 and <b>Remove</b> reorder and take out the effect chosen, and <b>Copy
@@ -80,7 +88,7 @@ filter follows what is drawn on it as the multitrack plays.</div>
       import { opfs } from "../../dist/page.js";
       import { gui } from "../../dist/index.js";
       import { Synth, SynthDef } from "../../dist/defs/index.js";
-      import { amplitude, combC, control, decay2, impulse, in_, lpf, out, outCtl, replaceOut, sine } from "../../dist/defs/ugens/index.js";
+      import { amplitude, bHiShelf, bLowShelf, bPeakEq, combC, control, decay2, impulse, in_, lpf, out, outCtl, replaceOut, sine } from "../../dist/defs/ugens/index.js";
       import { MultitrackFile } from "../../dist/gui/editing/index.js";
 
       const $ = (id) => document.getElementById(id);
@@ -89,7 +97,7 @@ filter follows what is drawn on it as the multitrack plays.</div>
       const SR = 48_000.0;
       const TAKE_DUR = 4.0;
 
-      // ---- three effects ----
+      // ---- four effects ----
       // Each reads the bus its `in` names and writes the one its `out` names
       // in place: that is what makes a def an effect to the catalog. Its other
       // controls say how they are drawn, which is how its panel draws them;
@@ -116,6 +124,23 @@ filter follows what is drawn on it as the multitrack plays.</div>
           outCtl(control("reduction"), over.ampdb().mul(-1.0)));
         duck.metadata = { tags: ["dynamics"] };
         await duck.send(server);
+        // an equalizer says which band each control is of, and which part of
+        // it: the panel draws the bands' curve, with a point for each
+        const freq = (name, at, band) =>
+          control(name, at, { min: 30.0, max: 16000.0, warp: "exp", unit: "Hz", band });
+        const gain = (name, band) =>
+          control(name, 0.0, { min: -18.0, max: 18.0, unit: "dB", band });
+        const low = bLowShelf(in_(control("in")), freq("low_freq", 200.0, "low freq low_shelf"),
+          1.0, gain("low_db", "low gain"));
+        const mid = bPeakEq(low, freq("mid_freq", 1300.0, "mid freq peak"),
+          control("mid_rq", 0.7, { min: 0.1, max: 2.0, band: "mid rq" }),
+          gain("mid_db", "mid gain"));
+        const tone = new SynthDef("tone", replaceOut(
+          control("out"),
+          bHiShelf(mid, freq("high_freq", 5000.0, "high freq high_shelf"),
+                   1.0, gain("high_db", "high gain"))));
+        tone.metadata = { tags: ["eq"] };
+        await tone.send(server);
       }
 
       /**
@@ -187,6 +212,12 @@ filter follows what is drawn on it as the multitrack plays.</div>
         await editor.insertEffect("duck", { owner: track });
         await editor.setSidechain(track.effects.at(-1).id, { track: pulses, owner: track });
         log(`${JSON.stringify(pulses.sends)} ${track.effects.at(-1).sidechain}`);
+
+        // ---- an equalizer ----
+        // On the pulses' track, its middle band up: the panel draws the curve
+        // its controls make, and a point dragged there sets them as this does.
+        await editor.insertEffect("tone", { owner: pulses });
+        await editor.setEffect(pulses.effects[0].id, "mid_db", 9.0, { owner: pulses });
 
         await editor.showPanel("effects");
         await editor.showEffects(track);

@@ -582,11 +582,11 @@ fn def_info_reports_graph_ports_with_their_targets() {
     assert_eq!(a[3], OscType::String("gain".into()));
     assert_eq!(a[4], OscType::Float(0.5), "the def's declared default");
     assert_eq!(a[5], OscType::String("kr".into()));
-    assert_eq!(a[15], OscType::Int(1), "one target");
-    assert_eq!(a[16], OscType::Int(0), "member 0 (gsrc)");
-    assert_eq!(a[17], OscType::String("level".into()));
-    assert_eq!(a[18], OscType::Float(1.0), "identity mul");
-    assert_eq!(a[19], OscType::Float(0.0), "identity add");
+    assert_eq!(a[16], OscType::Int(1), "one target");
+    assert_eq!(a[17], OscType::Int(0), "member 0 (gsrc)");
+    assert_eq!(a[18], OscType::String("level".into()));
+    assert_eq!(a[19], OscType::Float(1.0), "identity mul");
+    assert_eq!(a[20], OscType::Float(0.0), "identity add");
 }
 
 /// The listing form spans all three families at once: the member UGen defs and
@@ -1531,4 +1531,32 @@ fn a_graph_declared_parallel_runs_its_children_in_stages() {
         !t.mirror.is_parallel_group(2100),
         "a graph that does not say"
     );
+}
+
+/// **A control says what it is of an equalizer's band**, and the query tells
+/// it; one that does not read as a band is refused with the def.
+#[test]
+fn a_control_s_band_is_told_with_its_def() {
+    let mut t = CmdTranslator::new(SR);
+    let eq = |band: &str| {
+        let def = r#"{
+        "name": "eq1",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                     {"name": "f", "default": 500.0, "band": "BAND"}],
+        "ugens": [
+            {"kind": "In", "inputs": [{"control": 0}]},
+            {"kind": "LPF", "inputs": [{"ugen": 0}, {"control": 2}]},
+            {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+        ]
+    }"#;
+        vec![OscType::String(def.replace("BAND", band))]
+    };
+    let why = t.d_recv(&eq("top pitch")).unwrap_err();
+    assert!(why.contains("pitch"), "{why}");
+    t.d_recv(&eq("top freq low_pass")).unwrap();
+    let info = t.def_info(Some(&["eq1".into()]));
+    let read = clausters_core::wire::replies::def_info(&info[0]).unwrap();
+    let bands: Vec<Option<&str>> = read.controls.iter().map(|c| c.band.as_deref()).collect();
+    assert_eq!(bands, [None, None, Some("top freq low_pass")]);
+    assert_eq!((read.inputs, read.outputs), (1, 1), "and the tail after it");
 }

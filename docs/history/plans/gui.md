@@ -8535,6 +8535,30 @@ of `Y11` is worth doing. `Y12` depends on neither.
   its scale in decibels and its reading under it. A plain range shows its own
   values beside the column where `ruler` asks for them, which only a level did.
 
+- ✅ **An equalizer's curve, edited by its points** *(found 2026-12-14)*. The
+  response of an equalizer over the frequency axis, a point per band
+  (frequency across, gain up, the wheel for the width), with the live
+  spectrum behind it. The effects panel shows an equalizer as any effect, a
+  control per row. It is a composition of what exists: the `spectrum`'s
+  frequency axis and the `bpf`'s points. To settle: how a def says which of
+  its controls are a band's frequency, gain and width, for both def families
+  and a plugin alike, and where the response is computed (`clausters-core`,
+  from the bands).
+
+  **Done 2026-12-24.** A def says it with its control's `band`, in both def
+  families, and a plugin's are read by their names (`docs/decisions.md`,
+  "A def says which of its controls are a band's, and the curve is computed from them (2026-12-24)").
+  The core computes the response, with the sections the server's filters run.
+  The view is the `spectrum` with `bands`: the curve over its frequency axis, a
+  gain axis at its left, and a point per band that a hand drags and the wheel
+  widens. It is no composition with the `bpf`, whose points are times in order
+  joined by segments, where a band's point stands on a curve that all of them
+  make. A part that names a parameter is a view of it, so the point follows its
+  slider, a curve and an undo, and a drag that moves a frequency and a gain is
+  one entry of the history: the gestures one hand has open are one. Behind it is
+  what the effect is given, read off the applications' engine, whose audio buses
+  a window could not read before.
+
 
 ## Found by use: the entries that were fixed
 

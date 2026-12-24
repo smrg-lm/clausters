@@ -9,11 +9,12 @@ and a FaustDef, a GraphDef or a hosted plugin's def alike -- whose ``in`` and
 other controls are what its panel sets. Every change of a chain is one entry
 of the history, and the chains are saved with the multitrack.
 
-The script sends three effects, a low-pass filter (``darken``), an echo
-(``echo``) and a ducker (``duck``), renders a take of a chord and one of
-pulses and places each on a track. Then, as a script: the filter on the
+The script sends four effects, a low-pass filter (``darken``), an echo
+(``echo``), a ducker (``duck``) and an equalizer (``tone``), renders a take of
+a chord and one of pulses and places each on a track. Then, as a script: the filter on the
 chord's track, its cutoff set; the echo on the box; a copy of the track's chain
-on the master; the ducker after the filter, listening to the pulses' track. View > Effects (``Alt+E``) shows the
+on the master; the ducker after the filter, listening to the pulses' track; the equalizer on
+the pulses' track. View > Effects (``Alt+E``) shows the
 panel right of the tracks.
 
 What to do in the window:
@@ -27,6 +28,11 @@ What to do in the window:
   *Its own input* leaves the chord steady, and at *Track: ...* the pulses
   lower it again. Mute the pulses' track: the chord goes on being lowered.
   **Gain reduction** shows how much, in dB, down from the top.
+- **Drag a point of the equalizer's curve**: choose the pulses' track at the
+  top of the panel. Across is the band's frequency, up and down its gain, and
+  the wheel over a point its width; the sliders under it move with it, what the
+  equalizer is given is drawn behind while it plays, and Ctrl+Z takes a drag
+  back whole.
 - **Insert** from the browser: choose a row (the kind first, then a tag or a
   family) and press *Insert*, or double click it.
 - **Up**, **Down** and **Remove** reorder and take out the effect chosen;
@@ -47,8 +53,8 @@ import sys
 from clausters import Session, SoundFile, Synth, open_app
 from clausters.defs import SynthDef, out
 from clausters.defs.ugens import (
-    amplitude, comb_c, control, decay2, impulse, in_, lpf, out_ctl, replace_out,
-    sine,
+    amplitude, b_hi_shelf, b_low_shelf, b_peak_eq, comb_c, control, decay2,
+    impulse, in_, lpf, out_ctl, replace_out, sine,
 )
 from clausters.gui.editing import MultitrackFile
 
@@ -58,7 +64,7 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 os.makedirs(OUT, exist_ok=True)
 
 # %% [markdown]
-# ## Three effects
+# ## Four effects
 # Each reads the bus its ``in`` names and writes the one its ``out`` names in
 # place: that is what makes a def an effect to the catalog. Its other
 # controls say how they are drawn, which is how its panel draws them; its
@@ -87,6 +93,25 @@ def effects(server) -> None:
                     out_ctl(control("reduction"), over.ampdb() * -1.0))
     duck.metadata = {"tags": ["dynamics"]}
     duck.send(server)
+    # an equalizer says which band each control is of, and which part of it:
+    # the panel draws the bands' curve, with a point for each
+    def freq(name, at, band):
+        return control(name, at, min=30.0, max=16000.0, warp="exp", unit="Hz", band=band)
+
+    def gain(name, band):
+        return control(name, 0.0, min=-18.0, max=18.0, unit="dB", band=band)
+
+    low = b_low_shelf(in_(control("in")), freq("low_freq", 200.0, "low freq low_shelf"),
+                      1.0, gain("low_db", "low gain"))
+    mid = b_peak_eq(low, freq("mid_freq", 1300.0, "mid freq peak"),
+                    control("mid_rq", 0.7, min=0.1, max=2.0, band="mid rq"),
+                    gain("mid_db", "mid gain"))
+    tone = SynthDef("tone", replace_out(
+        control("out"),
+        b_hi_shelf(mid, freq("high_freq", 5000.0, "high freq high_shelf"),
+                   1.0, gain("high_db", "high gain"))))
+    tone.metadata = {"tags": ["eq"]}
+    tone.send(server)
 
 
 # %% [markdown]
@@ -162,6 +187,15 @@ print([e.def_name for e in track.effects], [e.def_name for e in box.effects],
 editor.insert_effect("duck", owner=track)
 editor.set_sidechain(track.effects[-1].id, track=pulses, owner=track)
 print(pulses.sends, track.effects[-1].sidechain)
+
+# %% [markdown]
+# ## An equalizer
+# On the pulses' track, its middle band up: the panel draws the curve its
+# controls make, and a point dragged there sets them as this does.
+
+# %%
+editor.insert_effect("tone", owner=pulses)
+editor.set_effect(pulses.effects[0].id, "mid_db", 9.0, owner=pulses)
 
 editor.show_panel("effects")
 editor.show_effects(track)

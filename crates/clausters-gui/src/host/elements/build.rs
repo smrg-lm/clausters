@@ -328,6 +328,11 @@ pub(crate) fn signal_element(
     };
 
     el.spectral = spectral_props(props, p.spectral, p.size_prop);
+    for key in ["bands", "band_range"] {
+        if let Some(v) = props.get(key) {
+            el.apply(key, v);
+        }
+    }
     el.item_menu = props
         .get("item_menu")
         .map(crate::host::menu::parse)

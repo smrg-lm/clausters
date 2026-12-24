@@ -1983,6 +1983,27 @@ mod tests {
         assert_ne!(APPS_SHARE, CLIENT_SHARE);
     }
 
+    /// **A window reads the engine's audio buses from another thread**: the
+    /// newest samples of one it asked to be recorded, and nothing of another.
+    #[test]
+    fn a_bus_a_window_watches_is_read_off_the_engine() {
+        use clausters_core::wire::osc::OscType;
+        let (mut app, mut engine) = AppEngine::detached(48_000.0, 2);
+        let reading = app.reading();
+        let mut newest = [1.0f32; 16];
+        assert!(reading.audio(5, &mut newest).is_none(), "nobody asked");
+        let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+        for on in [1, 0] {
+            app.serve_own("/bus_tap", vec![OscType::Int(5), OscType::Int(on)]);
+            engine.process_block(&mut out);
+            app.pump();
+            assert_eq!(reading.audio(5, &mut newest).is_some(), on == 1);
+        }
+        assert_eq!(newest, [0.0; 16], "the bus's own samples");
+        assert!(reading.audio_window() >= 2048);
+        assert_eq!(reading.level(5), 0.0);
+    }
+
     /// **A client reaches the application's engine over its segment's
     /// ring**: what it sends is served by the engine's server, its answer
     /// comes back on the ring, and a turn with nothing on the ring says so,

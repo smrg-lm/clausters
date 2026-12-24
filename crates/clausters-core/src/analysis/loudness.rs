@@ -216,11 +216,12 @@ impl Biquad {
 
     /// The magnitude response at `freq` Hz, as a linear gain.
     pub fn magnitude(self, freq: f64, rate: f64) -> f64 {
-        let w = 2.0 * PI * freq / rate;
-        let (c1, s1, c2, s2) = (w.cos(), w.sin(), (2.0 * w).cos(), (2.0 * w).sin());
-        let num = (self.b0 + self.b1 * c1 + self.b2 * c2).hypot(-self.b1 * s1 - self.b2 * s2);
-        let den = (1.0 + self.a1 * c1 + self.a2 * c2).hypot(-self.a1 * s1 - self.a2 * s2);
-        num / den
+        let section = crate::dsp::biquad::Biquad {
+            n: [self.b0, self.b1, self.b2],
+            b1: -self.a1,
+            b2: -self.a2,
+        };
+        section.magnitude(freq, rate)
     }
 
     /// One step of the transposed direct form II: `state` is the section's two

@@ -32,6 +32,10 @@
 //! **An effect whose def has a sidechain says what feeds it**, out of what its
 //! holder offers ([`Sources`]): a bus, or a track the holder sends to one.
 //!
+//! **An equalizer has its bands** ([`clausters_core::graphs::bands`]) over what
+//! it is given while it sounds: a point of the curve is its controls' values,
+//! as their sliders are.
+//!
 //! **An effect's presets are its def's**, kept by name in the data folder
 //! ([`clausters_document::multitrack::presets`]): the one it is set to is
 //! read off its values, never remembered, and a plugin's own programs are
@@ -45,6 +49,7 @@
 //! the dialogs' are; this module holds what the panel shows and reads what
 //! a widget says, and knows nothing of what holds the chain.
 
+use clausters_core::graphs::bands;
 use clausters_core::graphs::node_editor::{self, Control, PAGE};
 use clausters_core::graphs::plugin_catalog;
 use clausters_document::NodeId;
@@ -101,6 +106,15 @@ const KEEP: &str = "fx:preset:keep";
 const EDITOR: &str = "fx:editor";
 const PAGE_CHOICE: &str = "fx:page";
 const REDUCTION: &str = "fx:reduction";
+const BANDS: &str = "fx:bands";
+
+/// **What a [`View`] is asked for by this name is what the effect is given**:
+/// the audio buses it reads, which an equalizer's bands are drawn over. No
+/// control has it.
+pub const GIVEN: &str = "fx:given";
+
+/// The least an equalizer's gains are ruled to each way, in decibels.
+const GAINS: f64 = 12.0;
 
 /// The most a gain reduction's meter shows taken away, in decibels.
 const DEEPEST: f64 = -24.0;
@@ -146,6 +160,7 @@ pub fn names() -> Vec<String> {
         EDITOR,
         PAGE_CHOICE,
         REDUCTION,
+        BANDS,
     ]
     .map(str::to_string)
     .to_vec();
@@ -252,9 +267,23 @@ pub struct View {
     pub shows: Option<Value>,
     /// Whether a curve drives it.
     pub driven: bool,
-    /// The first bus it is read from, for what the effect says rather than
-    /// takes ([`plugin_catalog::REDUCTION`]), while it sounds.
-    pub reads: Option<i32>,
+    /// The first bus it is read from and how many channels, for what the
+    /// effect says or is given rather than takes
+    /// ([`plugin_catalog::REDUCTION`], [`GIVEN`]), while it sounds.
+    pub reads: Option<(i32, usize)>,
+}
+
+/// What `reading` says `control` is read from: the effect's gain reduction, what
+/// it is given, and nothing for a control of its own.
+pub(crate) fn read_of(
+    reading: &clausters_editing::playback::EffectReading,
+    control: &str,
+) -> Option<(i32, usize)> {
+    match control {
+        plugin_catalog::REDUCTION => reading.reduction,
+        GIVEN => Some(reading.given),
+        _ => None,
+    }
 }
 
 /// **Whether a hand holds a control's widget** and says when it lets go of
@@ -603,7 +632,74 @@ impl Effects {
     #[must_use]
     pub fn controls_shown(&self, chain: &[Effect]) -> Option<(u64, Vec<Control>)> {
         let effect = self.chosen_effect(chain)?;
-        Some((effect.id, self.page_of(effect).0))
+        let mut shown = self.page_of(effect).0;
+        let (controls, bands) = self.bands_of(&effect.def);
+        for (_, at) in bands.iter().flat_map(bands::Controls::parts) {
+            if shown.iter().all(|c| c.name != controls[at].name) {
+                shown.push(controls[at].clone());
+            }
+        }
+        Some((effect.id, shown))
+    }
+
+    /// **The bands of the def `def`**, for one that is an equalizer, and the
+    /// controls they are made of.
+    fn bands_of(&self, def: &str) -> (Vec<Control>, Vec<bands::Controls>) {
+        let row = self.catalog.iter().find(|row| row["name"] == def);
+        let tags = row.and_then(|row| row["tags"].as_array());
+        let eq = tags.is_some_and(|tags| tags.iter().any(|tag| tag == "eq"));
+        let controls = self.controls_of(def);
+        let bands = bands::of_controls(&controls, eq);
+        (controls, bands)
+    }
+
+    /// **What the bands' view shows of `effect`**, as `view` says: each band as
+    /// it stands with the parameters its parts show, what the effect is given
+    /// behind them and how far their gains go. `None` for a def with none.
+    fn bands_shown(
+        &self,
+        effect: &Effect,
+        view: &dyn Fn(u64, &str) -> View,
+    ) -> Option<Map<String, Value>> {
+        let (controls, bands) = self.bands_of(&effect.def);
+        if bands.is_empty() {
+            return None;
+        }
+        let mut range = GAINS;
+        let shown: Vec<Value> = bands
+            .iter()
+            .map(|of| {
+                let band = of.band(&controls, &|c| value_of(effect, c));
+                if band.gain.is_some() {
+                    range = band.gain_range.iter().fold(range, |r, g| r.max(g.abs()));
+                }
+                let params: Map<String, Value> = of
+                    .parts()
+                    .filter_map(|(part, at)| {
+                        let shows = view(effect.id, &controls[at].name).shows?;
+                        Some((part.to_string(), shows.get("param")?.clone()))
+                    })
+                    .collect();
+                let mut band = serde_json::to_value(band).unwrap_or_default();
+                if !params.is_empty() {
+                    band["params"] = Value::Object(params);
+                }
+                band
+            })
+            .collect();
+        let (bus, channels) = view(effect.id, GIVEN).reads.unwrap_or((-1, 1));
+        let props = [
+            ("bands", json!(shown)),
+            ("band_range", json!(range)),
+            ("bus", json!(bus)),
+            ("channels", json!(channels)),
+        ];
+        Some(
+            props
+                .map(|(key, v)| (key.to_string(), v))
+                .into_iter()
+                .collect(),
+        )
     }
 
     /// The chosen effect of `chain`, if it has one.
@@ -722,12 +818,19 @@ impl Effects {
                 controls.push(
                     json!({"type": "layout", "flow": "row", "hug": true, "children": [
                         {"type": "label", "text": "Gain reduction", "weight": 1},
-                        {"type": "meter", "id": id(REDUCTION), "bus": bus.unwrap_or(-1),
+                        {"type": "meter", "id": id(REDUCTION), "bus": bus.map_or(-1, |b| b.0),
                          "channels": channels, "rate": "control", "min": DEEPEST, "max": 0.0,
                          "origin": "top", "ruler": "right", "reading": true, "h": 120.0,
                          "tip": "What the effect takes away, in dB"},
                     ]}),
                 );
+            }
+            if let Some(mut props) = self.bands_shown(effect, view) {
+                let looks = json!({"type": "signal", "view": "spectrum", "id": id(BANDS),
+                    "name": "equalizer", "rate": "audio", "freq_scale": "log", "ruler": true,
+                    "ruler_y": "value", "h": 170.0});
+                props.extend(looks.as_object().cloned().unwrap_or_default());
+                controls.push(Value::Object(props));
             }
             let (page, pages) = self.page_of(effect);
             if pages > 1 {
@@ -798,7 +901,10 @@ impl Effects {
         {
             let bus = view(effect.id, plugin_catalog::REDUCTION).reads;
             let mut props = Map::new();
-            props.insert("bus".into(), json!(bus.unwrap_or(-1)));
+            props.insert("bus".into(), json!(bus.map_or(-1, |b| b.0)));
+            out.push((*id, props));
+        }
+        if let (Some(id), Some(props)) = (ids.get(BANDS), self.bands_shown(effect, view)) {
             out.push((*id, props));
         }
         let (page, _) = self.page_of(effect);
@@ -968,6 +1074,18 @@ impl Effects {
                     n => Some(sources.get(n - 1)?.1),
                 },
             },
+            BANDS => {
+                // the band's name, and each part that moved with its value
+                let (band, moved) = values.split_first().filter(|_| tag == "band")?;
+                let (controls, bands) = self.bands_of(&chain.get(at)?.def);
+                let band = bands.iter().find(|b| *band == b.name)?;
+                let mut effects = chain.to_vec();
+                for [part, value] in moved.as_chunks().0 {
+                    let control = &controls[band.control(part.as_str()?)?];
+                    effects = set(&effects, at, &control.name, value.as_f64()?);
+                }
+                Said::Chain(effects, "move a band")
+            }
             PAGE_CHOICE => {
                 self.page = index()?;
                 Said::Shown { restructure: true }
@@ -1342,7 +1460,7 @@ mod tests {
         fx.catalog[0]["reduction"] = json!(2);
         let ids: crate::forms::Ids = names().into_iter().zip(100..).collect();
         let sounding = |_: u64, control: &str| View {
-            reads: (control == "reduction").then_some(40),
+            reads: (control == "reduction").then_some((40, 2)),
             ..View::default()
         };
         let chain = [Effect::new(1, "verb")];
@@ -1363,5 +1481,69 @@ mod tests {
         let plain = [Effect::new(1, "eq")];
         let told = fx.corrections(&ids, &plain, &[], &sounding);
         assert!(told.iter().all(|(id, _)| *id != ids[REDUCTION]));
+    }
+
+    /// **An equalizer has its bands over what it is given**, each part under
+    /// the parameter its control shows, whatever page that is on; where none
+    /// does, a hand's move of a point is one edit of the chain.
+    #[test]
+    fn an_equalizer_has_its_bands() {
+        let mut fx = effects();
+        let control = |name: &str, (lo, hi, at): (f64, f64, f64), band: &str| json!({"name": name, "min": lo, "max": hi, "default": at, "band": band});
+        fx.catalog[1]["controls"] = json!([
+            control("f1", (20.0, 20_000.0, 1000.0), "body freq"),
+            control("g1", (-18.0, 18.0, 0.0), "body gain"),
+        ]);
+        let ids: crate::forms::Ids = names().into_iter().zip(100..).collect();
+        let mut effect = Effect::new(1, "eq");
+        effect.values.insert("g1".into(), 6.0);
+        let chain = [effect];
+        let shown = |view: &dyn Fn(u64, &str) -> View| {
+            let sections = fx.sections(&ids, "Track 1", &chain, &[], view);
+            let bands = sections[2].1[0].clone();
+            assert_eq!(bands["view"], "spectrum");
+            let told = fx.corrections(&ids, &chain, &[], view);
+            let (_, props) = told.iter().find(|(id, _)| *id == ids[BANDS]).unwrap();
+            for (key, v) in props {
+                assert_eq!(&bands[key], v);
+            }
+            bands
+        };
+        let alone = shown(&|_, _| View::default());
+        assert_eq!(
+            (&alone["bus"], &alone["band_range"]),
+            (&json!(-1), &json!(18.0))
+        );
+        assert_eq!(alone["bands"][0]["gain"], 6.0);
+        assert_eq!(alone["bands"][0].get("params"), None);
+        let sounding = shown(&|_, control| View {
+            shows: (control != GIVEN).then(|| json!({"param": control.len()})),
+            reads: (control == GIVEN).then_some((8, 2)),
+            ..View::default()
+        });
+        assert_eq!(
+            (&sounding["bus"], &sounding["channels"]),
+            (&json!(8), &json!(2))
+        );
+        assert_eq!(
+            sounding["bands"][0]["params"],
+            json!({"freq": 2, "gain": 2})
+        );
+
+        let moved = [
+            json!("body"),
+            json!("freq"),
+            json!(500.0),
+            json!("gain"),
+            json!(-3.0),
+        ];
+        let Some(Said::Chain(left, _)) = fx.said(BANDS, "band", &moved, &chain, &[]) else {
+            panic!("an edit of the chain");
+        };
+        assert_eq!((left[0].values["f1"], left[0].values["g1"]), (500.0, -3.0));
+        let plain = fx.corrections(&ids, &[Effect::new(1, "verb")], &[], &|_, _| {
+            View::default()
+        });
+        assert!(plain.iter().all(|(id, _)| *id != ids[BANDS]));
     }
 }

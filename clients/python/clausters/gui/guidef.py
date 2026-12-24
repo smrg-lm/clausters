@@ -3226,6 +3226,7 @@ def spectrum(bus: int = 0, *, channels: int | None = None, fft_size: int | None 
              freq_scale: str | None = None, log_freq: bool | None = None,
              averaging: float | None = None, peak_hold: bool | None = None,
              navigable: bool | None = None,
+             bands: "list[dict] | None" = None, band_range: float | None = None,
              view_start: float | None = None, view_len: float | None = None,
              ruler: "bool | str | None" = None, ruler_y: "bool | str | None" = None,
              label: str | None = None, color: str | None = None, axes: dict | None = None, id: int | None = None, **props
@@ -3253,10 +3254,24 @@ def spectrum(bus: int = 0, *, channels: int | None = None, fft_size: int | None 
     (``0, 1`` = the whole axis), live via `GuiHost.set` and reported as a
     ``"view_x"`` event. It is off by default; without it this is the watching
     spectroscope it has always been.
+
+    ``bands`` draws an **equalizer's curve** over the spectrum, with a point per
+    band that a hand drags: across is its frequency, up and down its gain, and
+    the wheel over it its width. Each band is a dict of ``name``, ``freq`` (Hz),
+    ``gain`` (dB), ``width`` in the ``unit`` it is said in (``"q"``, the default,
+    ``"rq"``, ``"octaves"`` or ``"rs"``), ``shape`` (``"peak"``, the default,
+    ``"low_shelf"``, ``"high_shelf"``, ``"low_pass"``, ``"high_pass"``,
+    ``"band_pass"``, ``"notch"`` or ``"mid"``), ``on``, and the ends its values
+    are held to (``freq_range``, ``gain_range``, ``width_range``). What a hand
+    moved is reported as ``"band"``, the band's name and each part that moved
+    with its value: ``"band", "low", "freq", 180.0, "gain", -3.0``. The strip on
+    the left then rules the gain, ``band_range`` dB each way from zero (24 by
+    default), and a ``bus`` of ``-1`` draws the curve with nothing behind it.
     """
     extra = _drop_none(channels=channels, fft_size=fft_size,
                        db_floor=db_floor, db_ceil=db_ceil,
-                       freq_scale=freq_scale, averaging=averaging, label=label, color=color)
+                       freq_scale=freq_scale, averaging=averaging, label=label, color=color,
+                       bands=bands, band_range=band_range)
     if log_freq is not None:
         extra["log_freq"] = 1 if log_freq else 0
     if peak_hold is not None:
