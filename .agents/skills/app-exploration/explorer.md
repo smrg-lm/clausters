@@ -30,7 +30,9 @@ it with `target/explore/venv/bin/python` and Pillow into your session's folder.
 A very faint line at the foot that names a widget by its number ("... widget 12
 did not take it") is a note of the build you use, not the program's: ignore it.
 
-Hands you do not have: the mouse wheel, and the ear (the sound goes nowhere).
+Hands you do not have: the mouse wheel, and the ear (the sound goes nowhere). A
+step that starts long work comes back when the work is done, so its progress
+panel is not seen and you cannot cancel it: that is the hands', not the program's.
 
 ## The rules
 

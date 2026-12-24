@@ -127,14 +127,16 @@ result, what blocks a task, what misleads, what is only seen.
 
 ## Tests and reviews pending
 
-- ⬜ **What the explorations of the applications have not reached**: the
-  processes of the audio editor (the effects' list was empty in the sessions
-  explored), its spectrogram's settings and its other files; the multitrack's
-  groups, folders, links, take lanes, routing, effects and stems; the roll's
-  curves, channels and notation mode; a score opened from its own file; the
-  server, the clients' own surface, the pages in a browser, what is heard, the
-  wheel, which `/gui_pointer` does not send, and what a partial redraw leaves
-  behind, which a capture cannot show since it draws the window whole.
+- ⬜ **What the explorations of the applications have not reached**: the audio
+  editor's spectrogram settings; the multitrack's links, take lanes, routing and
+  stems, and a time range over several tracks; an effect that is a plugin, with
+  its programs, its editor and its meter; a curve over a switch or a list of an
+  effect; files of another rate or format, and files dropped from the desktop; the
+  history past its 256 entries; the roll's curves, channels and notation mode; a
+  score opened from its own file; long work cancelled by a hand; the server, the
+  clients' own surface, the pages in a browser, what is heard, the wheel, which
+  `/gui_pointer` does not send, and what a partial redraw leaves behind, which a
+  capture cannot show since it draws the window whole.
 
 ## Milestones left hanging
 
@@ -244,38 +246,67 @@ and the test it lacks, and they are taken by what they do to a user:
    - ⬜ "Whether a panel's list keeps the letters: the question"
      (`crates/clausters-gui/PLAN.md`).
 
+**What exploring groups 3 and 4 turned up**, in "Found by use" of the plan named,
+by what it does to a user; no question stands before the first three lists but
+where one is said.
+
+1. **What loses work or writes a wrong result** (`crates/clausters-apps/PLAN.md`,
+   but for the last two).
+   - ⬜ "A roll keeps the history of the tune it let go of, and an undo writes it
+     into the next file"; its second half, a page beside the roll, on a question.
+   - ⬜ "A sound file that changed is drawn, and measured, as it was".
+   - ⬜ "A track's comment is lost as soon as its field is left".
+   - ⬜ "A preset's name stays for another effect, and one press writes over the
+     preset".
+   - ⬜ "A box's roll outlives its box, and an edit in it drops the redo that
+     brings the box back" and "An effect removed leaves its curve, which the next
+     one may take", each on its question.
+   - ⬜ "After a track is deleted the next one is drawn held, and Delete takes it",
+     on its question, and "A sweep over a minimap holds boxes it did not cross"
+     (`crates/clausters-gui/PLAN.md`).
+2. **What blocks a task.**
+   - ⬜ "The effects' browser turns a name typed into "null" and stays empty"
+     (`crates/clausters-apps/PLAN.md`).
+   - ⬜ "Panels hidden and shown beside others lose or take room"
+     (`crates/clausters-gui/PLAN.md`).
+3. **What misleads.**
+   - ⬜ `crates/clausters-apps/PLAN.md`: "The history's "saved" never leaves
+     Start", "A new roll's own file is said to hold more than the roll writes",
+     "With the effects' panel open, the menu of a box or a track does not open, and
+     a track let go stays held", "What an effect takes away stays on its meter
+     after a stop", "An undone move in a chain leaves the other effect chosen", "An
+     undo or a redo of a process drops the selection", "A track frozen says nothing
+     in the effects' panel until it is drawn again", ""Used" in Sources is not
+     counted again after an undo", "A page over a sequence offers a Save that is
+     always refused", "The history's entries do not say what was done" and "The
+     panel of a process: a button lit that refuses, and values cut".
+   - ⬜ `crates/clausters-gui/PLAN.md`: "Tracks folded or hidden leave the stack
+     scrolled past its end", "The sum added from the peaks leaves the pan out", "A
+     sound dialog describes, and plays, another file than the one chosen last", "A
+     field drawn again loses its caret, and a name comes out in another order", "A
+     list drawn again does not bring its current row into view", "A press on a
+     list's header marks an order nobody makes", "The status line keeps an older
+     text over what was just done", "The track chosen in the list comes to rest
+     under an open band", "A field of several lines cuts a long one" and "Small
+     things the panels and lists show wrong".
+4. **On a question the user settles.**
+   - ⬜ `crates/clausters-apps/PLAN.md`: "A sidechain leaves its bus and its send
+     behind" (with the one on a return's bus), "What of a process in hand is in the
+     history: the question", "A file imported twice is two sources: the question",
+     "A group's comment cannot be written by holding its header: the question",
+     "Freeze over several tracks held freezes one: the question" and "Import says
+     nothing of how a file is brought in while the multitrack has no file".
+   - ⬜ `crates/clausters-gui/PLAN.md`: "Whether the level a file is heard at is
+     one for every dialog: the question", and "Whether a panel's list keeps the
+     letters: the question", which now asks it of `Home` and `End` too.
+   - ⬜ Two that are missing and not wrong, in "Future directions" of
+     `crates/clausters-apps/PLAN.md`: "A box of notes made from nothing" and "A
+     gain that raises, among the audio editor's processes".
+
 **Landed and not explored yet** with the `app-exploration` skill, put off on
 2026-12-24. Each was tried from a script and by no explorer; the commit says
 what landed. A line goes when its exploration is done.
 
-- ⬜ Group 3, **panels and lists**:
-  - the history as a list, in the four applications (the commit "Apps: the
-    history as a list, gone to any state in one step", `b8e46be75`);
-  - the list of the tracks, with its check, its drag and tracks hidden (the
-    commit "Multitrack: its tracks as a list, and tracks out of sight");
-  - a group's row showing its sum or its minimap, and the sum measured (the
-    commit "Multitrack: a group's row, its sum or its minimap");
-  - a sound file heard in the dialog that opens it (the commit "File dialog:
-    a sound file is heard before it is opened");
-  - a track's comment, written in the inspector (the commit "Multitrack: a
-    track's comment, written in the inspector");
-  - the group whole.
-- ⬜ Group 4, **effects and processes**:
-  - the audio editor's process in hand, the gain curve or a list of effects,
-    with its Hear, Apply, Reset and Cancel, and heard on the take as it plays
-    (the commit "Audio editor: one process in hand, heard before it is
-    applied");
-  - an effect's presets, kept by name and chosen in its panel, a VST3 plugin's
-    own programs after them (the commit "Effects: presets kept by name for
-    each def");
-  - what an effect listens to, a bus or another track, chosen in its panel (the
-    commit "Effects: a sidechain, fed by a bus or by another track");
-  - what an effect takes away, as a meter in its panel (the commit "Effects: a
-    meter of gain reduction, on what a def says it takes");
-  - an equalizer's curve in its panel, its bands dragged by their points over
-    what it is given (the commit "Effects: an equalizer's curve, edited by its
-    points");
-  - the group whole.
 - ⬜ Group 5, **tempo, and recording**:
   - the tempo and the meter changed in their panel, in the multitrack and in
     the roll (the commit "Apps: the tempo and the meter, changed in a panel");

@@ -90,6 +90,56 @@ def multitrack_sounds(host, files):
     return host.open_app("multitrack", {"path": str(files / "multitrack/edit_multitrack.clmt")})
 
 
+def _studio(host):
+    """Effects a script sent the engine that say more than their controls: a
+    compressor with a sidechain and a meter of what it takes, an equalizer
+    whose bands draw a curve, and a filter and an echo beside them."""
+    from clausters import Session
+    from clausters.defs import SynthDef, out
+    from clausters.defs.ugens import (amplitude, b_hi_shelf, b_low_shelf, b_peak_eq, comb_c, control,
+                                      in_, lpf, out_ctl, replace_out)
+    session = Session.live(engine=host)
+
+    def send(name, tags, *graph):
+        made = SynthDef(name, *graph)
+        made.metadata = {"tags": tags}
+        made.send(session.server)
+
+    def band(name, at, low, high, unit, word, warp="linear"):
+        return control(name, at, min=low, max=high, unit=unit, band=word, warp=warp)
+
+    given = in_(control("in"))
+    over = 1.0 + amplitude(in_(control("sidechain")), 0.005, 0.15) * control("amount", 20.0, min=0.0, max=60.0)
+    send("compressor", ["dynamics"], replace_out(control("out"), given / over),
+         out_ctl(control("reduction"), over.ampdb() * -1.0))
+    low = b_low_shelf(given, band("low_freq", 200.0, 30.0, 16000.0, "Hz", "low freq low_shelf", "exp"), 1.0,
+                      band("low_db", 0.0, -18.0, 18.0, "dB", "low gain"))
+    mid = b_peak_eq(low, band("mid_freq", 1300.0, 30.0, 16000.0, "Hz", "mid freq peak", "exp"),
+                    band("mid_rq", 0.7, 0.1, 2.0, "", "mid rq"),
+                    band("mid_db", 0.0, -18.0, 18.0, "dB", "mid gain"))
+    high = b_hi_shelf(mid, band("high_freq", 5000.0, 30.0, 16000.0, "Hz", "high freq high_shelf", "exp"), 1.0,
+                      band("high_db", 0.0, -18.0, 18.0, "dB", "high gain"))
+    send("equalizer", ["eq"], replace_out(control("out"), high))
+    send("low pass", ["filter"], replace_out(control("out"), lpf(
+        given, control("freq", 1200.0, min=200.0, max=8000.0, warp="exp", unit="Hz"))))
+    send("echo", ["delay"], replace_out(control("out"), given + comb_c(given, 0.25, 2.0, max_delay=0.5)
+                                        * control("mix", 0.4, min=0.0, max=1.0)))
+    session.server.sync()
+    KEEP.append(session)
+
+
+def multitrack_studio(host, files):
+    """The short multitrack in an engine that holds `_studio`'s effects."""
+    _studio(host)
+    return host.open_app("multitrack", {"path": str(files / "multitrack/edit_multitrack.clmt")})
+
+
+def audio_studio(host, files):
+    """The take of `audio` in an engine that holds `_studio`'s effects."""
+    _studio(host)
+    return audio(host, files)
+
+
 def multitrack_new(host, files):
     """The multitrack editor with nothing in it."""
     return host.open_app("multitrack", {})

@@ -3815,6 +3815,21 @@ holds what is open.
   position cursor as any other does, and whether a process over a region is the
   isolated sound processed and mixed back.
 
+- ⬜ **A box of notes made from nothing** *(2026-12-24, exploring the history as
+  a list)*. A hand has no way to begin a part in the multitrack: a box of notes
+  comes only from File > Import > MIDI File..., and a script places a sequence of
+  its own. To settle: the verb and where it is (a track's menu, a time range), and
+  how long the box is. `X9.1`, the clone, makes one from another and not from
+  nothing.
+
+- ⬜ **A gain that raises, among the audio editor's processes** *(2026-12-24,
+  exploring the audio editor's processes)*. The gain curve goes from 0 to 1, by
+  decision ("it attenuates and never boosts", `src/audio/editor/envelope.rs`), so a
+  phrase recorded too quiet can only be met by lowering the others, and the Process
+  menu has no gain and no normalize; the multitrack's Normalize is of a box. To
+  settle: a gain and a normalize over the selection, or the curve's range up to the
+  +6 dB of the mixer's levels. The manual says nothing of the range today.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -4067,3 +4082,297 @@ effect, templates, links and VCAs over a mix, the real window and a page.*
   manual now says those three; its tap, a track's output and a meter's point are
   not. **The question:** whether they are values of the mix, which a recall
   would put back, or the routing, which it leaves as it is now.
+
+*What exploring the next two groups of widgets turned up, the panels and lists
+and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
+screen). Reported and reproduced as the ones above; the lines cited are that
+build's. The gravest first.*
+
+- ⬜ **A roll keeps the history of the tune it let go of, and an undo writes it
+  into the next file** *(2026-12-24, exploring the history as a list)*. **Loses
+  work.** Steps (scene `notes`): File > Convert to MIDI 1.0, in its window a note
+  moved, `key n ctrl`, Don't save, `key z ctrl`: the note of the old tune is in
+  the new roll. With another file opened instead, its History lists the old
+  tune's edits, and an undo and a save wrote a note of the old tune into that
+  file. Close File is the same. A programming error: `object_id`
+  (`src/editing.rs:486`) names the object of the audio, multitrack and score
+  editors and answers 0 for the notes, whose `binding` starts at 1
+  (`src/notes/editor.rs:508`), so `file::close_order` closes an order that was
+  never made. It breaks "nothing walks back across the change"
+  (`docs/app-behavior.md`). Missing test: a roll edited, then a new, an open and
+  a close: nothing to undo, and the list holds only Start; the multitrack has
+  this test. **Beside it, a design error** that fixing that leaves, met only
+  where a script opens a roll and a page over one sequence: New, Open... and
+  Close File in the roll empty the sequence both hold, and the page goes on
+  drawing the tune. **The question there:** whether the roll takes a sequence of
+  its own and leaves the page's alone, or the page goes with it.
+
+- ⬜ **A sound file that changed is drawn, and measured, as it was**
+  *(2026-12-24, exploring the effects between two applications)*. **A wrong
+  result, written in the document.** Steps (scene `multitrack_studio`): a source
+  opened in the audio editor from Sources, a gain curve applied, saved, closed:
+  the multitrack, the multitrack opened again and a new audio window all draw
+  the old samples, and all play the new ones. With a file rewritten at a tenth
+  of its level, Normalize wrote a level of 2.0 where 20 was right; a file made
+  louder would clip. The statistics in Sources stay the old ones too, and Strip
+  Silence and Split at the Transients read the same peaks, from the source. A
+  file another program writes meets it as well. Causes, each enough by itself:
+  - the editors ask only whether a peaks file exists
+    (`src/multitrack/sources.rs:195` and `take`, `src/audio/editor/sources.rs:69`),
+    and `envelope` (`src/multitrack/editor/region_verbs.rs:606`) and the
+    statistics (`src/multitrack/editor/sources_panel.rs:183`) check no age;
+  - the host's reader allows two seconds (`PEAKS_AGE_SLACK`,
+    `crates/clausters-gui/src/host/disk/answer.rs:86`), reads a file's date once,
+    and keeps the first peaks named for a file;
+  - it keeps files open by their path
+    (`crates/clausters-gui/src/host/disk/native.rs`), and a save puts another file
+    there, so what it reads is the one deleted.
+
+  The last is a programming error and the others a design error: nothing says
+  which version of a file a summary is of, and nothing tells its readers that a
+  path was written. Missing tests: `take` over a file newer than its peaks, or
+  of another length, answers a measure; a file replaced between two asks is
+  answered by the new one's summary (`host/disk/tests.rs`); a Normalize after the
+  take is rewritten gives the new peak's gain.
+
+- ⬜ **A track's comment is lost as soon as its field is left** *(2026-12-24,
+  exploring the list of the tracks)*. **Loses work**, every time: no comment
+  typed by a hand is kept. Steps (scene `multitrack_long`): the inspector shown,
+  a track held, a text typed in Comment, another track held and the first again:
+  the field is empty, with no star and no entry of the history; `Ctrl+S` with the
+  caret in it empties it, and a close asks nothing. A programming error: a text
+  field reports what it holds as the event's tag, with no values
+  (`docs/gui-protocol.md`), and `comment_event`
+  (`src/multitrack/editor/comment.rs:81`) reads `values.first()`. Its test
+  (`a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script`) sends a
+  `value` tag no field sends. The same report takes a comment that says exactly
+  `focus` for the field's focus. Missing test: the text sent as a field sends it,
+  and one in the host that types into the field and reads the track's comment.
+
+- ⬜ **The effects' browser turns a name typed into "null" and stays empty**
+  *(2026-12-24, exploring the mix)*. **Blocks a task**: nothing can be inserted
+  from that window any more. Steps (scene `multitrack_studio`): `key e alt`,
+  `click 848 389`, `key c`: the field says `null` and the list is empty, and no
+  letter, delete, kind, tag or reopening of the panel brings it back. The audio
+  editor's list of processes is the same. A programming error, and the one of the
+  comment: `SEARCH` (`src/effects.rs:1017`) reads `values.first()`, else `Null`,
+  whose text is "null", so the reading of the tag under it never runs. Missing
+  test: `said("fx:search", "comp", &[], ...)` leaves "comp" and lists the
+  compressor, and an empty tag brings every row back. Worth one reading of a
+  field's text for every panel, since each has its own today.
+
+- ⬜ **A box's roll outlives its box, and an edit in it drops the redo that
+  brings the box back** *(2026-12-24, exploring the history as a list)*. **Loses
+  work.** Steps (scene `multitrack`): a MIDI file imported, its box opened, in the
+  roll `key z ctrl` (the box goes, the roll stays), a note moved,
+  `key z ctrl+shift`: there is nothing to redo. With the box deleted instead, an
+  edit in the roll enters the multitrack's history and shows nowhere. A design
+  error: nothing relates a roll to its box being there; the one rule closes the
+  rolls when the whole multitrack goes. **The question:** whether the roll closes
+  with its box, or stays and refuses edits, with the reason, until a box reads the
+  sequence again. Missing test: import, open the roll, undo, edit in the roll: the
+  edit is refused or the roll closed, and the redo is still there.
+
+- ⬜ **A preset's name stays for another effect, and one press writes over the
+  preset** *(2026-12-24, exploring the mix)*. **Loses work**: a preset is a file
+  and no undo brings it back. Steps (scene `multitrack_studio`): a compressor's
+  settings saved by a name, another track's chain chosen, a compressor inserted
+  there: the name is still in the field and "Replace preset" lit, with nothing
+  typed. A design error: `preset_name` is the panel's, and neither `chain_chosen`
+  (`src/multitrack/editor/effects_panel.rs`) nor a choice in the chain clears it.
+  Missing test: after another effect or chain is chosen the name is empty and the
+  button disabled.
+
+- ⬜ **An effect removed leaves its curve, which the next one may take**
+  *(2026-12-24, exploring the mix)*. **A wrong result.** Steps (scene
+  `multitrack_studio`): a compressor on a track, a curve over its amount, the
+  compressor removed: the lane stays, active, drives nothing and is saved. With
+  the chain emptied, the next effect inserted takes the same id, and the old curve
+  drives it. A design error: `set_effects`
+  (`crates/clausters-document/src/multitrack/edit.rs:1482`) looks at no curve, and
+  `mint` (`crates/clausters-document/src/multitrack/effects.rs:158`) gives a freed
+  id again. **The question:** whether the curve goes with its effect, in the same
+  entry, or stays and says that it drives nothing. An id given twice is a fault
+  either way. Missing tests, in the document: no curve is left owned by an effect
+  that is not there, or it is marked, with the undo bringing both back; an insert
+  after a removal takes no id a curve names.
+
+- ⬜ **The history's "saved" never leaves Start** *(2026-12-24, by most of the
+  explorers)*. Misleads, in the four applications: after a save the title loses
+  its star and the list goes on saying that the state saved is the first; after a
+  Save As a row that says "saved" has the star. `history_state` tells a script the
+  same. Steps (scene `audio`): a Reverse, `key s ctrl`, View > History. A
+  programming error: no application calls `History::mark_saved`
+  (`crates/clausters-document/src/history.rs:959`), and a history is made saved at
+  0; the test of `src/history_list.rs` calls it by itself. To settle in the fix:
+  an order over several documents has one mark and cannot say which was saved.
+  Missing test: in each application, an edit and a save, and the row that says it.
+
+- ⬜ **A new roll's own file is said to hold more than the roll writes**
+  *(2026-12-24, exploring the history as a list)*. Misleads, on every save. Steps:
+  in a roll of its own `key n ctrl`, a note, Save As, another note, `key s ctrl`:
+  the alert says that the save loses the file's tracks and all that is not a note.
+  A programming error: `notes::blank` (`src/notes.rs:54`) has no tempo, so its file
+  states none; `EventSequence::from_midi` reads that as 120, and `merged_smf`
+  (`src/notes/file.rs:260`) compares the two and gives up the merge. Missing test
+  (`src/notes/file/over_tests.rs`): a blank sequence written and written over loses
+  nothing.
+
+- ⬜ **With the effects' panel open, the menu of a box or a track does not open,
+  and a track let go stays held** *(2026-12-24, exploring the mix)*. Misleads.
+  Steps (scene `multitrack_studio`): `key e alt`, `click 320 440`,
+  `context 130 240`: no menu, and the second press opens it. `context 130 240`,
+  `key Escape`, `click 320 440`: the track's header and the box are both drawn
+  held, and Delete takes the box. With the panel closed both are right. One design
+  error: the box held is a row of the panel's list of chains (`chain_owners`,
+  `src/multitrack/editor/effects_panel.rs:224`), so holding another publishes the
+  window again, which closes the menu just opened
+  (`crates/clausters-gui/src/host/define.rs:170`), and does it between the two
+  halves of one report (`marked`, then `tracks_marked`), so the tracks are stated
+  as they were before the press. It breaks "What the hand holds outlives a window
+  composed again" (`docs/app-behavior.md`). Missing tests: the panel shown, tracks
+  held and then a box: no window is published, or one that holds no track; and a
+  menu opened by the press that changes the box held stays open.
+
+- ⬜ **What an effect takes away stays on its meter after a stop** *(2026-12-24,
+  exploring the mix and the audio editor's processes)*. Misleads: it reads -20.3 dB
+  over silence, on a track of the multitrack and in the audio editor. Steps (scene
+  `multitrack_studio`): a compressor on "tone", play over "comp", stop. A
+  programming error in two places: `MultitrackPlayback::zeroed`
+  (`crates/clausters-editing/src/playback.rs:624`) fills the meters' buses and not
+  the reductions', and the audio editor's playback
+  (`crates/clausters-editing/src/audio_playback.rs:514`) fills none. Missing test,
+  in both: a stop and a pause fill the bus an effect says its reduction on.
+
+- ⬜ **An undone move in a chain leaves the other effect chosen** *(2026-12-24,
+  exploring the mix)*. Misleads: the next Remove or slider acts on the wrong
+  effect. Steps: two effects on a track, the first chosen, Down, `key z ctrl`. A
+  design error: `Effects::selected` (`src/effects.rs`) is a place in the chain,
+  where the document names an effect by its id. Missing test, beside
+  `an_undone_insert_takes_its_row_from_the_effects_panel`: the effect chosen after
+  the undo has the id it had.
+
+- ⬜ **A sidechain leaves its bus and its send behind** *(2026-12-24, exploring
+  the mix)*. Misleads. Steps (scene `multitrack_studio`): a compressor's Sidechain
+  put on a track, on another, on Its own input: both "Sidechain ..." buses stay,
+  each with its send, in the grid and in the file. With the track it listens to
+  deleted, the compressor goes on naming a bus nothing feeds, and nothing says so.
+  A design error: `sidechain_fed` (`src/multitrack/editor/effects_panel.rs`) makes
+  them and takes none away, as `routing::sum_off` does for a group. To settle with
+  "A return deleted leaves its bus and the sends to it: the question". Missing
+  test: a sidechain set, changed and taken off leaves the buses and sends it began
+  with.
+
+- ⬜ **An undo or a redo of a process drops the selection** *(2026-12-24,
+  exploring the audio editor's processes)*. An extra step each time, in the round
+  a process is tried by: apply, undo, adjust, apply. Steps (scene `audio`): a
+  range, Reverse, `key z ctrl`: the length goes to 0. A design error: an entry
+  keeps the cursor and no selection (`placed`, `src/audio/editor/gestures.rs:31`),
+  and the step clears it. The rule (`docs/app-behavior.md`, "An undo puts the
+  cursor back") is written of a paste, which moves the frames; a process moves
+  none, and an applied gain curve keeps the selection. Missing test: select,
+  reverse, undo, redo, and the selection is the same; a cut still leaves none.
+
+- ⬜ **A track frozen says nothing in the effects' panel until it is drawn again**
+  *(2026-12-24, exploring the effects between two applications)*. Misleads; the
+  manual says its chain says *Frozen*. Steps (scene `multitrack_studio`): the
+  panel on "tone" with an echo, Freeze from its menu. A programming error: the
+  notice is added when the panel is composed, and a render that lands
+  (`src/editing/multitrack_renders.rs`, about 195) composes nothing. Missing test:
+  `a_frozen_track_unfreezes_at_once` composes the window itself, and should ask it
+  of what the landing answers.
+
+- ⬜ **"Used" in Sources is not counted again after an undo** *(2026-12-24, found
+  by a verifier)*. A wrong figure. Steps (scene `multitrack_new`): two files
+  imported, Sources shown, `key z ctrl`: no box is left and the row says 1. A
+  programming error: `sources_said` is called after an import, a placement, a
+  measure and a render, and after no other edit; a box deleted or duplicated
+  should be the same, from the source. Missing test: the effects of the undo set
+  the list with 0.
+
+- ⬜ **A page over a sequence offers a Save that is always refused** *(2026-12-24,
+  exploring the history as a list)*. Misleads: Save As refuses after a name was
+  chosen. Steps (scene `notes`): `window 1049809`, `key s ctrl+shift`, a path,
+  `key Return`. A programming error: the menu leaves out New, Open... and Close
+  File for such a page and keeps the saves (`src/score/menu.rs`, about 520), and
+  the editor asks `no_file` for the first ones only (`src/score/editor.rs:475`).
+  Missing test: the menu has neither save, and `save_as` opens no form. With it, a
+  sentence of the manual (`notes.md`): a roll "opened beside another window over
+  the same sequence" has no file verbs is said of the window opened second.
+
+- ⬜ **The history's entries do not say what was done** *(2026-12-24, by most of
+  the explorers)*. Misleads where a state is looked for by its row. The rule is
+  that an entry is named by what was done and never by the structure it wrote
+  (`docs/app-behavior.md`), and these are not:
+  - the audio editor's "Set gain envelope", for a point added, moved, taken off
+    and for a Reset, and "Process", whatever its effects
+    (`src/audio/editor/envelope.rs:319`, `process.rs:114`);
+  - "Articulation stacc" and "Dynamic" on the page, the same words when one is
+    taken off (`src/score/verbs.rs:262`), where the menu says Staccato and names
+    the dynamic; "Transpose" for the roll's Step Up;
+  - "Import audio files", which names no file (`src/multitrack/import.rs:279`), and
+    "Set an effect", which names neither effect nor control (`parameter_label`,
+    `crates/clausters-editing/src/multitrack.rs:1664`);
+  - "Move tracks" from the list and "Move the tracks" from a header, one action
+    (`src/multitrack/editor/tracks_panel.rs:318`);
+  - the column *In*, which says "events" for the notes of every box
+    (`window_history`, `src/editing.rs:960`), so two boxes cannot be told apart.
+
+  Programming errors but for one word, **a question:** the history says "clip",
+  the rule's own example, and the manual says "box" everywhere. Missing tests: the
+  labels of each application's menu against its entries, on and off apart; two
+  boxes' rolls edited have two names in *In*.
+
+- ⬜ **The panel of a process: a button lit that refuses, and values cut**
+  *(2026-12-24, exploring the audio editor's processes and the mix)*. Cosmetic.
+  Apply is drawn as available with an empty list or a flat curve, which the menu
+  greys (`src/audio/editor/in_hand.rs:186` gives its buttons no `enabled`). An
+  effect's values lose their end and with it the unit ("-6.71...", "Cur..."), at
+  any width of the panel: `text_width` (`src/effects.rs:140`) measures the text at
+  four points of the range, whole numbers in a range of -18 to 18 dB. The chain's
+  list cuts its second row. Missing tests: Apply is enabled where the menu's entry
+  is; `a_value_has_room_for_the_longest_of_its_range` over a range in decibels,
+  and "Curve".
+
+- ⬜ **A file imported twice is two sources: the question** *(2026-12-24,
+  exploring the files heard before they are opened)*. Steps (scene
+  `multitrack_new`): one file imported twice: two rows of the same name, each Used
+  1, and two sources over one path in the file saved. `fresh`
+  (`src/multitrack/import.rs:189`) looks for none. The sources of an import undone
+  stay for the redo, as decided, and a save writes them too, which nothing states.
+  **The question:** whether an import finds the source its path already has, and
+  whether a save leaves out what no box and no redo of a reopened file can use.
+
+- ⬜ **A group's comment cannot be written by holding its header: the question**
+  *(2026-12-24, exploring the list of the tracks)*. Two rules that meet: a press on
+  a group's header holds it with every track it holds, and the inspector's comment
+  takes one track. The group's row in the list holds it alone, and there the field
+  works. **The question:** whether a group held with only its own is read as that
+  group (`commented`, `src/multitrack/editor/comment.rs:28`).
+
+- ⬜ **What of a process in hand is in the history: the question** *(2026-12-24,
+  exploring the audio editor's processes)*. The points of the gain curve are
+  entries and the list of effects is in none, as decided ("The list is window
+  state", `docs/history/plans/apps.md`), while the manual says that both are worked
+  the same way. So `Ctrl+Z` after an effect is inserted takes back the last edit of
+  the sound, in silence, and a Reset of the list cannot be undone. And an applied
+  curve undone comes back hidden (`docs/app-behavior.md`), so the undos after it
+  take off points nobody sees; that was decided before a process was in hand.
+  **The question:** whether the list's changes are entries as the curve's are, and
+  whether the undo of an Apply puts the process in hand again. If neither, the
+  manual says both things.
+
+- ⬜ **Freeze over several tracks held freezes one: the question** *(2026-12-24,
+  exploring the effects between two applications)*. Its entry in a track's menu
+  names the track under the pointer (`crates/clausters-gui/src/host/elements/multitrack/context.rs:394`),
+  while Delete in the same menu takes every track held. `docs/app-behavior.md` has
+  a rule for each. **The question:** which entries of that menu act on all that is
+  held.
+
+- ⬜ **Import says nothing of how a file is brought in while the multitrack has no
+  file** *(2026-12-24, exploring the files heard before they are opened)*. As
+  decided, an untitled multitrack skips the form and reads the files where they
+  are; the manual ("Bringing files in", `multitrack.md`) says that it always asks.
+  With it, *In the sources only* needs no folder and cannot be chosen there
+  (`import_answered`, `src/multitrack/editor/files.rs:250`). The manual is to say
+  it, or the form to open with what it can offer.

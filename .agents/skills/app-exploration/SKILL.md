@@ -82,6 +82,7 @@ Before trusting a run that found little, **calibrate it**: build a commit from b
 
 - **What repaints.** A capture draws the whole window, so stale pixels left by a partial redraw never show in one.
 - **The wheel**, which the scripted pointer has not.
+- **Long work.** A step waits for the work it started, so its progress panel is in no picture and an `Escape` arrives when it is over. A capture asked of the host outside `do.sh` shows the panel.
 - **Sound, tempo and feel.** The card is a stand-in, and its clock is close to real time and no more. Judge no tempo and no smoothness by it.
 - **The real window**: focus, scaling, the desktop's own dialogs, another platform, a page in a browser.
 

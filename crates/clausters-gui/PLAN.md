@@ -1489,4 +1489,170 @@ finished work, where a pending item reads as done.
   its name, as decided on 2026-12-23. The effects' panel stands beside a
   transport, and with its browser or its chain in hand `L` and `R` find a row
   and do not reach the window. **The question:** whether the lists of a panel
-  leave the letters to the window, as those of files do, or keep them.
+  leave the letters to the window, as those of files do, or keep them. The same
+  is asked of `Home` and `End`: with the history's list in hand `Home` goes to
+  Start, so every box leaves the window where the cursor was to go to the
+  beginning, and nothing on the screen says that the list has the keys; the
+  manual gives a list only the up and down arrows.
+
+*What exploring the panels and lists and the effects and processes turned up in
+the host (2026-12-24, a build of `3b25ca2ca`, without a screen). Each was reported
+by one agent and reproduced by another from a fresh session; the scenes are those
+of the `app-exploration` skill, and the lines cited are that build's. The
+applications' own are in `crates/clausters-apps/PLAN.md`.*
+
+- ⬜ **After a track is deleted the next one is drawn held, and Delete takes it**
+  *(2026-12-24, exploring the list of the tracks)*. Misleads, and may lose work;
+  an undo brings it back. Steps (scene `multitrack_long`): View > Tracks, "bass"
+  held, `key Delete`: the header of "keys" is lit, the list shows nothing held, the
+  menu's Hide is greyed, and each further Delete takes one more track. A track let
+  go with `Ctrl` stays drawn held in the same way. A design error, two states for
+  one fact: with no track held the header under `self.track` is drawn as held
+  (`src/host/elements/multitrack/draw.rs:282`) and `remove_track` (`verbs.rs:106`)
+  falls back on it, while the owner is told only the names held. **The question:**
+  whether the next track is really held after a delete, and told, or none is, and
+  Delete then does nothing. Missing test: after a removal and after a let-go, the
+  tracks drawn held are those `tracks_marked` names.
+
+- ⬜ **Tracks folded or hidden leave the stack scrolled past its end**
+  *(2026-12-24, exploring the list of the tracks)*. Misleads: the tracks seem
+  lost. Steps (scene `multitrack_long`): the last track chosen in the list, then
+  all but the first ones hidden by their checks: the area is empty, with no scroll
+  bar. A row pressed in the list brings the stack back. A programming error: the
+  drawing and the hits read `scrolled()` (`src/host/elements/multitrack/rows.rs:264`)
+  raw and the bar reads `clamped_scroll` (`mod.rs:797`); the bounded value belongs
+  in the first, for every reader. Missing test: scrolled to the end, then folded or
+  with fewer tracks: the last row's foot is the view's, or the scroll is 0.
+
+- ⬜ **A sweep over a minimap holds boxes it did not cross** *(2026-12-24,
+  exploring the list of the tracks)*. **A wrong result**, since what comes next
+  moves or deletes them. Steps (scene `multitrack_long`): a group of three tracks
+  on its minimap, a sweep over the top band: the strips of the three are held, and
+  so by a sweep between two bands. The manual: "a sweep across the row holds the
+  boxes it crosses". A programming error: `summaries_swept`
+  (`src/host/elements/multitrack/summary.rs:121`) is given the time and not the
+  height, which a press reads. Missing test: one band swept holds one track's box,
+  and the gap none.
+
+- ⬜ **The sum added from the peaks leaves the pan out** *(2026-12-24, exploring
+  the list of the tracks)*. A wrong picture. Steps (scene `multitrack_long`): a
+  group of mono tracks, one panned hard left: the grey sum has one row, as before;
+  Measure the Sum draws two, with that track in the upper one alone. The manual and
+  `docs/app-behavior.md` say a row for each channel of the group, with what is sent
+  to it. A design error: a `SumPart` has one level for all its channels
+  (`sum_parts`, `src/host/elements/multitrack/views.rs`, about 510), and the rows
+  are the widest part's and not the bus's (`src/host/graphics/signal/sum.rs:98`).
+  Missing test: a mono track hard left into a stereo group gives two channels, the
+  second silent.
+
+- ⬜ **A sound dialog describes, and plays, another file than the one chosen
+  last** *(2026-12-24, exploring the files heard before they are opened)*.
+  Misleads, and is heard. Steps (scene `multitrack_new`, File > Import):
+  `click 300 225`, `click 300 203 ctrl`: the row says the lower file of the two. A
+  programming error: `sound_follows` (`src/host/file_dialog/mod.rs:555`) takes the
+  last of a selection told in the list's order; the `entry` report beside it says
+  which was chosen last. **And the row is stale when the dialog opens again** after
+  it closed while a file was heard: nothing is selected, and the row describes the
+  old file with its stop lit. The sound does stop, from the source. `Drawn::close`
+  (`mod.rs:1320`) resets the state and pushes no prop, and `open` neither. Missing
+  tests: a selection of two with the upper one last asks about the upper; a close
+  or an open answers the row's props at rest.
+
+- ⬜ **A field drawn again loses its caret, and a name comes out in another
+  order** *(2026-12-24, exploring the mix)*. A wrong name is saved. Steps (scene
+  `multitrack_studio`): in the effects' panel, a preset's name typed letter by
+  letter: `p`, `u`, `m`, `p` gives "umpp", the caret going back to the start after
+  the first one; a word typed fast shows its first letter and saves the whole. The
+  first letter lights Save preset, so the window is composed again, and the new
+  field starts with its caret at 0 (`src/host/elements/text.rs:158`): it has no
+  `carry_view`, which the slider, the number, the table and the knob have. A
+  programming error. Missing test (`src/host/tests/reconcile.rs`): a focused field
+  defined again keeps its caret, and the next letter lands after it.
+
+- ⬜ **Panels hidden and shown beside others lose or take room** *(2026-12-24,
+  exploring the audio editor's processes and the effects between two
+  applications)*. The first **blocks a task**: in the audio editor, with History
+  beside them and folded once, Gain envelope and Processes shown in turn from the
+  menu shrink the first until Apply, Reset and Cancel are out of view, and no
+  further switch brings them back; History also unfolds by itself. A swap is
+  applied one panel at a time, so for a moment three share the column and the shares
+  kept are of that moment (`Dock::sync`, `stood_of` and `show_leaf`,
+  `src/host/dock/within.rs`; read and not traced). The second, in the multitrack: a
+  press on the bar of Effects and then Sources shown widens Effects from 300 to
+  about 445 pixels and leaves the tracks 75; it stays so. `fit_lengths`
+  (`within.rs:815`) gives back what is over to the work and to the panel in
+  proportion. Two programming errors of one family, against `docs/app-behavior.md`
+  on a panel's length. Missing tests, beside
+  `a_panel_keeps_its_length_as_another_is_hidden_and_shown`: two panels swapped ten
+  times beside a third, folded and not, leave the order and the shares; a left
+  panel shown leaves the right one's width.
+
+- ⬜ **A list drawn again does not bring its current row into view** *(2026-12-24,
+  exploring the history as a list)*. Misleads. The history opened over more
+  entries than fit shows Start, with the state the document is in out of view; so
+  it is after an Apply Process and after an undo that composes the window again,
+  while an edit that only sets the list brings its row in. A programming error:
+  `Rows::from_props` (`src/host/elements/table.rs:228`) sets what is selected and
+  asks for no reveal, and `carry` (`:247`) keeps the old scroll. Missing test: a
+  table of 50 rows built with the last selected draws it, and so after a carry from
+  one whose selection was another.
+
+- ⬜ **A press on a list's header marks an order nobody makes** *(2026-12-24,
+  exploring the history as a list)*. Misleads. Steps (scene `multitrack`): the
+  history or Sources shown, a header pressed twice: the arrow turns and no row
+  moves. The table moves the mark and reports `sort` for its owner to act on
+  (`src/host/elements/table.rs:974`), and no application handles it; only the file
+  dialog sorts. A design error: a table does not say whether it is ordered by a
+  header. A history's order is its meaning and should offer none; Sources, by name
+  or by use, might. Missing test: a table not said to sort keeps no mark and
+  reports nothing.
+
+- ⬜ **The status line keeps an older text over what was just done** *(2026-12-24,
+  by most of the explorers)*. Misleads, and most where the old text is a refusal in
+  red. "The status line says the last thing done", and these say nothing: a track
+  moved or hidden from the list, a row of the history, an effect inserted by a
+  double click, a point of an equalizer's curve, View > Compact Tracks, and an
+  import accepted in its dialog. Two causes in `src/host/status.rs`: `EDITS` lacks
+  the equalizer's `band`, a programming error, as `COMPACT` is in returning no
+  event (`src/host/elements/multitrack/context.rs:684`); and the reports of a table
+  and of a dialog are no edit by themselves, so only their owner knows what they
+  did, and it has no way to say it. The history has the words. Missing tests: each
+  of those acts leaves a line of its own, and a refusal goes with the next one.
+
+- ⬜ **The track chosen in the list comes to rest under an open band**
+  *(2026-12-24, exploring the list of the tracks)*. Misleads. Beside "The last
+  tracks stay under an open band", whose question this does not wait on: a track of
+  the middle, which has room to be shown, is left behind the band too. Steps (scene
+  `multitrack_long`): View > Tracks, View > Crossfade, the row of "low". `reveal_tracks`
+  (`src/host/elements/multitrack/rows.rs:528`) takes the element's whole height as
+  what is seen. Missing test: with a band open, a track revealed is above it.
+
+- ⬜ **A field of several lines cuts a long one** *(2026-12-24, exploring the list
+  of the tracks)*. Misleads: past 27 letters a track's comment loses its first
+  ones from view, with room to the right, and seems to have lost them. The branch
+  of several lines (`src/host/graphics/controls.rs`, about 1375) counts letters of
+  one width, where the face has many, a programming error; it never breaks a line,
+  a design one, for a text the manual says is "of as many lines as it takes"; and
+  its hint ("Hold one track") is not drawn. Missing test: a line of forty letters
+  fills the field's width, or goes on in the next line.
+
+- ⬜ **Small things the panels and lists show wrong** *(2026-12-24, by the
+  explorers)*. Cosmetic, each a programming error but for the first two:
+  - the file dialog's Name shows the whole path, cut before the file's name, for a
+    file selected in a deep folder (`src/host/file_dialog/mod.rs`, `said_by`);
+  - a name cut in a list is shown whole nowhere, as in the history and in Sources
+    at the panel's own width; the table has no tip;
+  - where two boxes cross, their names are drawn one over the other
+    (`draw_clip_label`, `src/host/graphics/track.rs:978`);
+  - a track's menu ticks its curves as "gain" and "pan" where their rows say
+    "Volume" and "Pan" (`curve_checks`,
+    `src/host/elements/multitrack/context.rs:487`);
+  - a row dimmed is not when it is selected (`src/host/graphics/table.rs`, about
+    414), so the tracks of a hidden group look as if they were in sight.
+
+- ⬜ **Whether the level a file is heard at is one for every dialog: the question**
+  *(2026-12-24, exploring the files heard before they are opened)*. Each dialog
+  keeps its own and a new one starts at full, so the first file heard in the audio
+  editor is loud after a hand had turned the multitrack's down
+  (`src/host/file_dialog/sound.rs`). The folders last chosen from are already
+  shared by the dialogs.
