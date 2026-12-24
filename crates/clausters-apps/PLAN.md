@@ -4037,19 +4037,15 @@ reproduced by another from a fresh session; the scenes are those of the
   become a tuplet by its ends, which are played far less exactly than its
   onsets.
 
-- ⬜ **What the manual says of a conversion is not what comes back**
-  *(2026-12-24, exploring the tuplets of a conversion)*. Two sentences of
-  `crates/clausters-editor/docs/notes.md`. "Notes all at one velocity ... come
-  back at an `mf`": the first of each bar comes back at 88, by the stress of
-  the downbeat ("The defaults stress the downbeat and nothing else",
-  `docs/decisions/notation.md`), and the test
-  (`a_velocity_converted_is_its_dynamic_there_and_back`) allows 8 either way.
-  "What it sounds follows from what is written": a copy keeps the lengths that
-  were played (0.75 of a beat for a quarter, scene `notes`) with nothing on the
-  page that says so, and its file, opened again, sounds them whole ("A sounding
-  length is not written onto the page"). The first is the manual's to correct.
-  **The question** for the second: whether the copy says that its lengths are
-  not the page's, or the save does, or the conversion leaves them out.
+- ⬜ **A page converted from a roll sounds lengths it does not show: the
+  question** *(2026-12-24, exploring the tuplets of a conversion)*. "What it
+  sounds follows from what is written", says `crates/clausters-editor/docs/notes.md`,
+  and a copy keeps the lengths that were played (0.75 of a beat for a quarter,
+  scene `notes`) with nothing on the page that says so, while its file, opened
+  again, sounds them whole ("A sounding length is not written onto the page",
+  `docs/decisions/notation.md`). **The question:** whether the copy says that its
+  lengths are not the page's, or the save does, or the conversion leaves them
+  out.
 
 - ⬜ **A box cut under another comes over it, and `layer` says what neither the
   picture nor the sound does** *(2026-12-24, exploring the fades)*. Misleads;
@@ -4064,15 +4060,6 @@ reproduced by another from a fresh session; the scenes are those of the
   it, and then the manual and the field's doc are what is wrong. In both the
   picture stacks by `layer`, and a cut keeps it. Missing test: the lower of two
   boxes that overlap is split, and the boxes over one instant keep their order.
-
-- ⬜ **A bent fade is ticked in no entry of the secondary button's lists**
-  *(2026-12-24, exploring the fades)*. The manual says, after naming the menus,
-  that "the lists of shapes then say Bent", and only the inspector's and the
-  panel's do (`src/multitrack/editor/picture.rs:37`). To settle: a ticked entry
-  that cannot be chosen, or the sentence. With it, the panel's sentence for no
-  crossing, "Hold a box that crosses another", where two boxes were cut at one
-  place and end together: it is right by the rule (such boxes cross nowhere),
-  and the box held is seen over another.
 
 - ⬜ **A return deleted leaves its bus and the sends to it: the question**
   *(2026-12-24, exploring a track's output)*. Misleads. The track of a return
@@ -4201,16 +4188,10 @@ reproduced by another from a fresh session; the scenes are those of the
   question:** whether the first press brings it to the front, and only one in
   front is hidden, for which the application has to know what the dock knows.
 
-- ⬜ **The manual does not say that Play starts at the time range**
-  *(2026-12-24, exploring the mixer's strip whole)*. With a range selected, Play
-  goes from its start and stops at its end, wherever the position cursor is: the
-  rule is in the code (`space`, `crates/clausters-editing/src/pass.rs:122`), and
-  `crates/clausters-editor/docs/applications.md` says "from the position cursor".
-  It is written in "The transport" and in `docs/app-behavior.md`.
-
 *What this exploration did not look at: the sound by ear (what is said to be
 heard was read from the meters), the wheel, a plugin as an instrument or an
 effect, templates, links and VCAs over a mix, the real window and a page.*
+
 - ⬜ **A curve over an exponential control is drawn on a straight scale**
   *(2026-12-24, giving a curve its control's range)*. The panel's slider of a
   frequency turns exponentially, and the lane of a curve over it runs straight

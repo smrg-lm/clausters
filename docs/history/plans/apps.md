@@ -8225,3 +8225,43 @@ spectrogram's settings or a roll's display were remade in each window.
   Nothing is refused: the chain is the document's, and Freeze says that it stays
   as it was. Tests: `a_frozen_track_is_marked_in_its_header`,
   `a_frozen_track_unfreezes_at_once`.
+
+- ✅ **The manual does not say that Play starts at the time range**
+  *(2026-12-24, exploring the mixer's strip whole)*. With a range selected, Play
+  goes from its start and stops at its end, wherever the position cursor is: the
+  rule is in the code (`space`, `crates/clausters-editing/src/pass.rs:122`), and
+  `crates/clausters-editor/docs/applications.md` says "from the position cursor".
+  It is written in "The transport" and in `docs/app-behavior.md`.
+  **Fixed 2026-12-24:** the table of "The transport" says that what is selected
+  plays, from its start to its end, and `docs/app-behavior.md` has the rule
+  (`pass::space`).
+
+- ✅ **What the manual says of a conversion is not what comes back**
+  *(2026-12-24, exploring the tuplets of a conversion)*. Two sentences of
+  `crates/clausters-editor/docs/notes.md`. "Notes all at one velocity ... come
+  back at an `mf`": the first of each bar comes back at 88, by the stress of
+  the downbeat ("The defaults stress the downbeat and nothing else",
+  `docs/decisions/notation.md`), and the test
+  (`a_velocity_converted_is_its_dynamic_there_and_back`) allows 8 either way.
+  "What it sounds follows from what is written": a copy keeps the lengths that
+  were played (0.75 of a beat for a quarter, scene `notes`) with nothing on the
+  page that says so, and its file, opened again, sounds them whole ("A sounding
+  length is not written onto the page"). The first is the manual's to correct.
+  **The question** for the second: whether the copy says that its lengths are
+  not the page's, or the save does, or the conversion leaves them out.
+  **Fixed 2026-12-24** but for the question, which is an entry of its own now
+  ("A page converted from a roll sounds lengths it does not show"): the manual
+  says that the first note of each bar comes back a little louder, and why.
+
+- ✅ **A bent fade is ticked in no entry of the secondary button's lists**
+  *(2026-12-24, exploring the fades)*. The manual says, after naming the menus,
+  that "the lists of shapes then say Bent", and only the inspector's and the
+  panel's do (`src/multitrack/editor/picture.rs:37`). To settle: a ticked entry
+  that cannot be chosen, or the sentence. With it, the panel's sentence for no
+  crossing, "Hold a box that crosses another", where two boxes were cut at one
+  place and end together: it is right by the rule (such boxes cross nowhere),
+  and the box held is seen over another.
+  **Fixed 2026-12-24:** the manual says which lists say Bent, the inspector's
+  and the panel's, and that the menus tick none, since they list only what can
+  be chosen; and the panel with no crossing asks for one of two boxes where the
+  first ends over the start of the second, which is what a crossing is.

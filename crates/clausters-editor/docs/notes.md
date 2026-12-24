@@ -60,8 +60,9 @@ where the music has them.
 A conversion reads a velocity as the dynamic it stands for, 16 a `ppp`, 49 a
 `p`, 80 an `mf`, 96 an `f` and 127 an `fff`, and writes a page's dynamics back
 to MIDI at the same velocities. Notes all at one velocity, whatever it is, are
-written with no dynamic, and come back at an `mf`. It keeps every length the new
-format holds. A page read from MIDI takes the written lengths from what sounds.
+written with no dynamic, and come back at an `mf`, the first of each bar a
+little louder (88 for its 80), since a page played stresses its downbeats. It
+keeps every length the new format holds. A page read from MIDI takes the written lengths from what sounds.
 
 ## Tools and gestures
 

@@ -121,7 +121,7 @@ Transport menu the same entries:
 | Button or key | What it does |
 |---|---|
 | Go to start (`Home`) | puts the position cursor at the start |
-| Play or pause; `Space` plays or stops | plays from the position cursor; a pause stays where it is, and play goes on from there |
+| Play or pause; `Space` plays or stops | plays what is selected, from its start to its end, and with nothing selected from the position cursor; a pause stays where it is, and play goes on from there |
 | Stop | stops, and goes back to the position cursor |
 | Go to end (`End`) | puts the position cursor at the end |
 | Loop (`L`) | repeats the selection, or everything when nothing is selected |

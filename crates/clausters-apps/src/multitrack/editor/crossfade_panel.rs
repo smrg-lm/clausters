@@ -57,7 +57,7 @@ const AROUND: f64 = 1.0;
 const SHOWN: f64 = 0.5;
 
 /// What the panel says with no crossing to show.
-const NONE: &str = "Hold a box that crosses another on its track.";
+const NONE: &str = "Hold one of two boxes where the first ends over the start of the second.";
 
 /// **Every widget of the panel, by name**, for the holder to number with its
 /// dialogs.

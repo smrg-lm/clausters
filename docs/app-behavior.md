@@ -1366,7 +1366,10 @@ code that keeps it lives.
   the space bar plays, how a pass ends, what the loop switch does to a pass
   in progress, what a placed cursor and a selection let go do to the music,
   and what a play after a pause resumes are one policy
-  (`clausters_editing::pass`), which every playback carries out. Each keeps
+  (`clausters_editing::pass`), which every playback carries out. A selection,
+  the multitrack's time range among them, plays from its start to its end
+  wherever the position cursor is, and with none the pass starts at the cursor
+  (`pass::space`). Each keeps
   only its unit (the multitrack the transport's samples, the roll its
   beats, crossed by the tempo) and its end: a pass with no selection stops
   where the end switch says, or runs on, and a loop with no selection
