@@ -68,7 +68,7 @@ impl Multitrack {
     /// pixels, between their floor and their ceiling, what is not a track
     /// keeping its height; `None` before the view was drawn, or with no track.
     pub(super) fn shared_height(&self, seen: f32, m: &Metrics) -> Option<f32> {
-        let shown = || self.tracks.iter().filter(|t| !self.folded_away(&t.name));
+        let shown = || self.tracks.iter().filter(|t| !self.takes_no_row(&t.name));
         let count = shown().count();
         if seen <= 0.0 || count == 0 {
             return None;
@@ -87,7 +87,7 @@ impl Multitrack {
             &self.curves,
             self.gap,
             m.ui_scale,
-            |t| !self.folded_away(&t.name),
+            |t| !self.takes_no_row(&t.name),
             |t| self.shows_lanes(&t.name),
             |c| !self.is_hidden(&c.name),
         )
@@ -188,10 +188,13 @@ impl Multitrack {
         }
     }
 
-    /// **Whether a folded folder holds this track**, at any depth: such a
-    /// track takes no row. A folder that holds itself, however far round,
-    /// folds nothing it is not already inside.
-    pub(super) fn folded_away(&self, track: &str) -> bool {
+    /// **Whether this track takes no row**: it is out of sight, or a folded
+    /// folder holds it, at any depth. A folder that holds itself, however
+    /// far round, folds nothing it is not already inside.
+    pub(super) fn takes_no_row(&self, track: &str) -> bool {
+        if self.tracks_hidden.iter().any(|t| t == track) {
+            return true;
+        }
         let Some(folded) = &self.folded else {
             return false;
         };
@@ -254,7 +257,7 @@ impl Multitrack {
 
     /// **How far down the stack the middle of the row in hand is**, logical:
     /// the first track held, else the first held box's. `None` with nothing
-    /// held, or held inside a folded folder.
+    /// held, or held where it takes no row.
     pub(super) fn held_row(&self, m: &Metrics) -> Option<f32> {
         let of_box = || {
             let clip = self.selected.first().and_then(|&i| self.clips.get(i))?;

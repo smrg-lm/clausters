@@ -513,7 +513,7 @@ impl MultitrackEditor {
     }
 
     /// **The window with its panels around the ruler and the tracks**: the
-    /// sources on the left, the inspector, the effects, the arrangement,
+    /// tracks' list and the sources on the left, the inspector, the effects, the arrangement,
     /// the markers and the history on the right, the mixer, the routing and the links in a band along
     /// their foot, each shown as the window says. The overview, the ruler and
     /// the multitrack, wherever the window put them, are the dock's work.
@@ -523,6 +523,7 @@ impl MultitrackEditor {
         let width = WIDTH.max(crate::effects::WIDTH);
         let [mixer, routing, links] = self.mixer_contents();
         let panels = [
+            self.tracks_panel_of(),
             Panel::beside(
                 SOURCES_PANEL,
                 "Sources",

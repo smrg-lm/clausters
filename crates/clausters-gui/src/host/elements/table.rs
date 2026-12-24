@@ -4,7 +4,8 @@
 //! and which column the owner says they are ordered by. What a hand does to it
 //! is reported in the owner's terms: `"select"` with the indices now selected,
 //! `"activate"` on a double click or Enter, `"open"` when a branch folds or
-//! unfolds, `"sort"` when a column's header is pressed. Ordering the rows is the
+//! unfolds, `"check"` when a row's check is pressed, `"sort"` when a column's
+//! header is pressed. Ordering the rows is the
 //! owner's -- the host holds no document -- so a header press moves the mark
 //! and asks; folding a branch is drawn at once and reported, like a check in a
 //! menu, because which branches are open is a prop. A name typed over the
@@ -16,7 +17,11 @@
 //! (the one pressed alone when it is not selected), which the machine takes
 //! to whatever element reads that kind. A press on a row of a selection of
 //! several keeps the selection until the hand lets go without dragging, so
-//! they can be carried together.
+//! they can be carried together. **Rows an owner lets be put in order**
+//! (`drops`, the kind of carry they take) show the gap a carry over them
+//! would land in, and report `"dropped" kind items {"row"}`, the row it
+//! lands before (the number of rows for after the last): the order is the
+//! owner's to change.
 //!
 //! The rows and their gestures are [`Rows`], which the file chooser
 //! ([`super::files`]) is built over too, and a ruler's markers listed
@@ -26,7 +31,7 @@ use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
 use std::cell::Cell;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use clausters_core::wire::osc::OscType;
 
@@ -41,6 +46,7 @@ use crate::host::widget::size::{Natural, label_strip};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::parse_hex;
 
 /// What a press landed on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,6 +55,8 @@ pub(crate) enum Hit {
     Header(usize),
     /// A branch's disclosure mark (the row, by index into the rows).
     Disclosure(usize),
+    /// A row's check (the row, by index into the rows).
+    Check(usize),
     /// A row.
     Row(usize),
 }
@@ -61,6 +69,8 @@ pub(crate) struct Changed {
     pub activate: Option<usize>,
     /// A branch folded (`false`) or unfolded.
     pub open: Option<(usize, bool)>,
+    /// A row's check turned on or off.
+    pub check: Option<(usize, bool)>,
 }
 
 /// The rows and the hand's state over them.
@@ -126,7 +136,8 @@ fn cell_of(v: &Value) -> String {
     }
 }
 
-/// A row off the wire: its cells, or `{"cells", "depth", "open", "dim"}`.
+/// A row off the wire: its cells, or `{"cells", "depth", "open", "dim",
+/// "check", "color"}`.
 fn row_of(v: &Value) -> Option<Row> {
     match v {
         Value::Array(cells) => Some(Row {
@@ -146,6 +157,8 @@ fn row_of(v: &Value) -> Option<Row> {
             depth: o.get("depth").and_then(Value::as_u64).unwrap_or(0) as u32,
             open: o.get("open").and_then(parse::truthy),
             dim: o.get("dim").and_then(parse::truthy).unwrap_or(false),
+            check: o.get("check").and_then(parse::truthy),
+            color: o.get("color").and_then(Value::as_str).and_then(parse_hex),
         }),
         _ => None,
     }
@@ -183,6 +196,9 @@ fn row_to_json(r: &Row) -> Value {
     }
     if r.dim {
         o.insert("dim".into(), Value::from(true));
+    }
+    if let Some(check) = r.check {
+        o.insert("check".into(), Value::from(check));
     }
     Value::Object(o)
 }
@@ -331,9 +347,9 @@ impl Rows {
         let k = self.shown.iter().position(|&s| s == i)?;
         let row = g.row(k, self.scroll.get().clamp(0.0, g.max_scroll()));
         let (x, w) = *g.columns.get(c)?;
-        let tree = table::is_tree(&self.rows);
+        let lead = table::Lead::of(&self.rows);
         let indent = match self.rows.get(i) {
-            Some(row) if c == 0 => Geometry::indent(row, tree, self.text_size * scale, m),
+            Some(row) if c == 0 => Geometry::indent(row, lead, self.text_size * scale, m),
             _ => 0.0,
         };
         Some((Rect::new(x + indent, row.y, w - indent, row.h), g.list))
@@ -380,7 +396,33 @@ impl Rows {
                 return Some(Hit::Disclosure(i));
             }
         }
+        if row.check.is_some() {
+            let (size, lead) = (self.text_size * input.scale, table::Lead::of(&self.rows));
+            let check = g.check(g.row(k, scroll), row, lead, size, input.metrics);
+            if check.contains(at.0, at.1) {
+                return Some(Hit::Check(i));
+            }
+        }
         Some(Hit::Row(i))
+    }
+
+    /// **The gap a carry at `at` would land in**, in the order shown: before
+    /// the row whose upper half it is over, after the last under them all.
+    /// `None` off the list.
+    pub(crate) fn gap(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        let g = self.geometry(input.rect, input.scale, input.metrics);
+        if !g.list.contains(at.0, at.1) || g.row_h <= 0.0 {
+            return None;
+        }
+        let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
+        let y = at.1 as f32 - g.list.y + scroll;
+        Some(((y / g.row_h).round().max(0.0) as usize).min(self.shown.len()))
+    }
+
+    /// **The row gap `gap` is before**, by index into the rows: their number
+    /// for the one after the last.
+    pub(crate) fn row_after(&self, gap: usize) -> usize {
+        self.shown.get(gap).copied().unwrap_or(self.rows.len())
     }
 
     /// **The row lit under the pointer at `at`**, in the rows placed in
@@ -417,7 +459,7 @@ impl Rows {
         Changed {
             selection: self.selected != before,
             activate: (clicks >= 2).then_some(i),
-            open: None,
+            ..Changed::default()
         }
     }
 
@@ -488,8 +530,20 @@ impl Rows {
         self.selected.retain(|s| shown.contains(s));
         Changed {
             selection: self.selected.len() != before,
-            activate: None,
             open: Some((i, !open)),
+            ..Changed::default()
+        }
+    }
+
+    /// Turns row `i`'s check the other way.
+    pub(crate) fn check(&mut self, i: usize) -> Changed {
+        let Some(check) = self.rows.get_mut(i).and_then(|r| r.check.as_mut()) else {
+            return Changed::default();
+        };
+        *check = !*check;
+        Changed {
+            check: Some((i, *check)),
+            ..Changed::default()
         }
     }
 
@@ -639,6 +693,13 @@ impl Rows {
                 OscType::Int(i32::from(open)),
             ]);
         }
+        if let Some((i, on)) = changed.check {
+            msgs.push(vec![
+                OscType::String("check".into()),
+                OscType::Int(i as i32),
+                OscType::Int(i32::from(on)),
+            ]);
+        }
         if changed.selection {
             let mut args = vec![OscType::String("select".into())];
             args.extend(self.selected.iter().map(|&i| OscType::Int(i as i32)));
@@ -663,6 +724,7 @@ impl Rows {
         ctx: &Ctx,
         empty: Option<&str>,
         under: Option<(usize, usize)>,
+        gap: Option<usize>,
     ) {
         let g = self.geometry(ctx.rect, ctx.scale, ctx.metrics);
         let shown = &self.shown;
@@ -692,6 +754,7 @@ impl Rows {
                 size: self.text_size * ctx.scale,
                 empty,
                 under,
+                gap,
             },
         );
         if let Some(bar) = self.bar(&g, ctx.metrics) {
@@ -742,6 +805,10 @@ pub struct Table {
     fit: bool,
     carry: Option<Carrying>,
     pressed: Option<Pressed>,
+    /// **The kind of carry its rows take between them** (`drops`).
+    drops: Option<String>,
+    /// The gap the carry over it would land in.
+    gap: Option<usize>,
 }
 
 pub(super) fn build(
@@ -758,6 +825,11 @@ pub(super) fn build(
         fit: props.get("fit").and_then(parse::truthy).unwrap_or(false),
         carry: props.get("carry").and_then(carrying_of),
         pressed: None,
+        drops: props
+            .get("drops")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        gap: None,
     }))
 }
 
@@ -833,6 +905,10 @@ impl Element for Table {
                 true
             }
             "fit" => parse::truthy(v).map(|b| self.fit = b).is_some(),
+            "drops" => {
+                self.drops = v.as_str().map(str::to_string);
+                true
+            }
             _ => self.rows.set(key, v),
         }
     }
@@ -842,7 +918,7 @@ impl Element for Table {
         controls::label_strip(d, self.label.as_deref(), ctx.rect, size);
         let rect = self.under_label(ctx.rect, ctx.scale, ctx.metrics);
         let inner = Ctx { rect, ..*ctx };
-        self.rows.draw(d, &inner, None, None);
+        self.rows.draw(d, &inner, None, None, self.gap);
     }
 
     /// A surface: the rows are data, and data never sizes a widget -- but
@@ -903,6 +979,7 @@ impl Element for Table {
                 ]));
             }
             Some(Hit::Disclosure(i)) => self.rows.toggle(i),
+            Some(Hit::Check(i)) => self.rows.check(i),
             Some(Hit::Row(i)) => {
                 let carries = self.carry.is_some() && input.clicks == 1;
                 // a press on a row of a selection of several keeps it until
@@ -951,6 +1028,26 @@ impl Element for Table {
             }
             _ => Events::none(),
         }
+    }
+
+    /// **A carry of the kind its rows take**, over a gap of them.
+    fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
+        let taken = self.drops.as_deref() == Some(carry.kind.as_str());
+        self.gap = taken
+            .then(|| self.rows.gap(at, &self.placed(input)))
+            .flatten();
+        self.gap.is_some()
+    }
+
+    fn carry_gone(&mut self) {
+        self.gap = None;
+    }
+
+    fn carry_dropped(&mut self, carry: &Carry, _at: (f64, f64), _input: &Input) -> Events {
+        let Some(gap) = self.gap.take() else {
+            return Events::none();
+        };
+        Events::dropped(carry, json!({"row": self.rows.row_after(gap)}))
     }
 
     fn accepts_focus(&self) -> bool {
@@ -1029,6 +1126,11 @@ mod tests {
             fit: false,
             carry: props.get("carry").and_then(carrying_of),
             pressed: None,
+            drops: props
+                .get("drops")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            gap: None,
         }
     }
 
@@ -1273,5 +1375,75 @@ mod tests {
         };
         assert!(many.wheel((10.0, 10.0), (0.0, -1.0), &ctrl).is_none());
         assert_eq!(many.rows.scroll.get(), 0.0, "it did not move");
+    }
+
+    /// **A row's check is pressed where it is drawn**, before the first cell
+    /// and past the row's place in the tree, and picks no row.
+    #[test]
+    fn a_check_is_turned_where_it_stands_and_picks_nothing() {
+        let m = Metrics::default();
+        let mut t = table(
+            r##"{"rows":[{"cells":["drums"],"open":true,"check":true},
+                {"cells":["kick"],"depth":1,"check":false,"color":"#ff0000"}]}"##,
+        );
+        let g = t.rows.geometry(input(&m).rect, 1.0, &m);
+        let check = g.check(
+            g.row(1, 0.0),
+            &t.rows.rows()[1],
+            table::Lead::of(t.rows.rows()),
+            t.rows.text_size,
+            &m,
+        );
+        let at = (f64::from(check.x + 2.0), f64::from(check.y + check.h * 0.5));
+        let Claim::Take(take) = t.press(at, &input(&m)) else {
+            panic!("the table takes it")
+        };
+        let said = |word: &str, args: [i32; 2]| {
+            let mut out = vec![OscType::String(word.into())];
+            out.extend(args.map(OscType::Int));
+            out
+        };
+        assert_eq!(take.events.into_messages(), [said("check", [1, 1])]);
+        assert_eq!(t.rows.rows()[1].check, Some(true));
+        assert!(t.rows.selected.is_empty());
+        // the name past it is the row
+        assert_eq!(t.rows.hit(on_row(&t, &m, 1), &input(&m)), Some(Hit::Row(1)));
+    }
+
+    /// **A carry of the kind its rows take lands in a gap of them**: before
+    /// the row it is nearest the top of, by its place among all the rows, or
+    /// after the last; another kind is not taken.
+    #[test]
+    fn a_row_dropped_between_two_says_which_it_is_before() {
+        let m = Metrics::default();
+        let mut t = table(
+            r#"{"rows":[{"cells":["a"],"open":false},{"cells":["b"],"depth":1},["c"]],
+                "drops":"tracks"}"#,
+        );
+        let g = t.rows.geometry(input(&m).rect, 1.0, &m);
+        let carry = |kind: &str| {
+            let proxy = Proxy {
+                icon: None,
+                label: "c".into(),
+                count: 1,
+            };
+            Carry::new(kind, json!([7]), proxy)
+        };
+        let mut let_go = |y: f32| {
+            let at = (20.0, f64::from(g.list.y + y));
+            assert!(t.carry_over(&carry("tracks"), at, &input(&m)));
+            let mut said = t.carry_dropped(&carry("tracks"), at, &input(&m));
+            assert_eq!(t.gap, None, "the mark goes with it");
+            let said = said.take_interface();
+            match &said[0][3] {
+                OscType::String(place) => place.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(let_go(g.row_h * 0.2), r#"{"row":0}"#);
+        // the row folded away is passed over
+        assert_eq!(let_go(g.row_h * 1.2), r#"{"row":2}"#);
+        assert_eq!(let_go(g.row_h * 4.0), r#"{"row":3}"#);
+        assert!(!t.carry_over(&carry("files"), (20.0, 20.0), &input(&m)));
     }
 }

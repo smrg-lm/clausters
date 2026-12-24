@@ -285,6 +285,11 @@ pub struct Multitrack {
     /// with the rest, as it is. A press reports `"fold" <folder>`, for the
     /// owner to answer with `folded`.
     pub(super) folded: Option<Vec<String>>,
+    /// **The tracks out of sight**, by name -- the `tracks_hidden` prop, a
+    /// name set as `folded` is, each named by the owner: they take no row
+    /// and draw nowhere, as those a folded folder holds, and are reported
+    /// with the rest.
+    pub(super) tracks_hidden: Vec<String>,
     /// **Which tracks share their height**, by name, with the group they
     /// share it in -- the `heights` prop, flat `track link` pairs: a row
     /// resized, by its edge or a wheel, resizes every track of its link.
@@ -523,6 +528,7 @@ impl Default for Multitrack {
             folders: HashMap::new(),
             folder_sums: HashMap::new(),
             folded: None,
+            tracks_hidden: Vec::new(),
             heights: HashMap::new(),
             lanes: Vec::new(),
             lane_clips: Vec::new(),

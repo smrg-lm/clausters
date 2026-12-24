@@ -15,7 +15,7 @@ import pytest
 from clausters import _native
 from clausters.gui import edit, open_app
 from clausters.gui.editing import MultitrackEditor
-from clausters.document import Multitrack, Region
+from clausters.document import Multitrack, Region, Track
 from clausters.gui.editing import MultitrackFile
 
 
@@ -304,6 +304,18 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("timebase_stretched", {})
     editor.lock("position")
     assert sent() == ("lock_position", {})
+    # the tracks held, moved and out of sight, by their ids
+    drums, bass = (editor.multitrack._view(Track, i) for i in (3, 5))
+    editor.hold_tracks([drums, bass])
+    assert sent() == ("hold_tracks", {"tracks": [3, 5]})
+    editor.move_tracks([bass], before=drums)
+    assert sent() == ("move_tracks", {"tracks": [5], "before": 3})
+    editor.hide_tracks([drums], hidden=False)
+    assert sent() == ("hide_tracks", {"tracks": [3], "hidden": False})
+    editor.hide_tracks()
+    assert sent() == ("hide_tracks", {})
+    editor.show_every_track()
+    assert sent() == ("show_every_track", {})
     # a chain is named by its owner, and a box's processes as the hand
     # chooses them in the effects' panel
     editor.show_effects("master")

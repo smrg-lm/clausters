@@ -4574,6 +4574,104 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert!(f.editor().folded().is_empty());
 }
 
+/// **The tracks, listed**: a row chosen holds its track and brings it into
+/// view, its check hides it as one edit, which takes its row and its strip
+/// away and those of what it holds, and a row dragged goes where it is let
+/// go. A script does the same by name.
+#[test]
+fn the_list_of_the_tracks_holds_hides_and_moves_them() {
+    let mut f = Fixture::new();
+    let measured = f.open("listed", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    for seq in 1..=3 {
+        let place = json!({"at": 0.0, "track": null});
+        f.drop(seq, "sources", items.clone(), place);
+    }
+    let order = |f: &Fixture| {
+        let editor = f.editor();
+        let multitrack = editor.multitrack();
+        multitrack.tracks.iter().map(|t| t.id.0).collect::<Vec<_>>()
+    };
+    let [a, b, c] = order(&f)[..] else { panic!() };
+    f.gesture(
+        39,
+        4,
+        "make_folder",
+        json!([{"tracks": [a, b], "name": "Drums"}]),
+    );
+    let folder = order(&f)[0];
+    assert_eq!(order(&f), [folder, a, b, c]);
+    f.gesture(39, 5, "toggle_panel:tracks", json!([]));
+    f.gesture(39, 6, "toggle_panel:mixer", json!([]));
+    fn find(node: &Value, id: i32) -> Option<Value> {
+        if node["id"] == json!(id) {
+            return Some(node.clone());
+        }
+        let mut children = node["children"].as_array()?.iter();
+        children.find_map(|child| find(child, id))
+    }
+    let shown = |f: &Fixture, name: &str| find(&f.editor().clone().window(40, 41), ids[name]);
+    let list = shown(&f, "track_list").expect("the list");
+    let named: Vec<&Value> = list["rows"].as_array().unwrap().iter().collect();
+    assert_eq!(named[0]["cells"], json!(["Drums", "Folder"]));
+    assert_eq!(
+        (&named[0]["open"], &named[1]["depth"]),
+        (&json!(true), &json!(1))
+    );
+    assert_eq!(list["carry"]["items"], json!([folder, a, b, c]));
+
+    // a row chosen in a folder the stack folds: unfolded, held, in view
+    f.gesture(40, 7, "fold", json!([folder.to_string()]));
+    let list = ids["track_list"];
+    let told = json!(f.gesture(list, 8, "select", json!([2])).effects).to_string();
+    assert!(told.contains(&format!(r#""reveal":["{b}"]"#)), "{told}");
+    assert!(told.contains(r#""folded":"""#), "{told}");
+    assert_eq!(f.editor().held_tracks()[0].0, b);
+
+    // the folder's check: one edit, and what it holds goes with it
+    let strips = |f: &Fixture| {
+        (0..4)
+            .filter(|n| shown(f, &format!("mx:{n}:level")).is_some())
+            .count()
+    };
+    assert_eq!(strips(&f), 3);
+    f.gesture(list, 9, "check", json!([0, 0]));
+    let away = |f: &Fixture| f.editor().picture(40)["tracks_hidden"].clone();
+    let words = |mut ids: Vec<u64>| {
+        ids.sort_unstable();
+        let words: Vec<String> = ids.iter().map(u64::to_string).collect();
+        json!(words.join(" "))
+    };
+    assert_eq!(away(&f), words(vec![folder, a, b]));
+    assert_eq!(strips(&f), 1);
+    f.gesture(39, 10, "undo", json!([]));
+    assert_eq!((away(&f), strips(&f)), (json!(""), 3));
+
+    // the last row dragged between the folder's two
+    let args = json!(["tracks", format!("[{c}]"), r#"{"row":2}"#]);
+    f.gesture(list, 11, "dropped", args);
+    assert_eq!(order(&f), [folder, a, c, b]);
+
+    // and a script's
+    let script = |f: &mut Fixture, seq: i64, verb: &str, args: Value| {
+        f.gesture(39, seq, verb, json!([args]));
+    };
+    script(
+        &mut f,
+        12,
+        "move_tracks",
+        json!({"tracks": [c], "before": null}),
+    );
+    assert_eq!(order(&f), [folder, a, b, c]);
+    script(&mut f, 13, "hold_tracks", json!({"tracks": [a, c]}));
+    script(&mut f, 14, "hide_tracks", json!({}));
+    assert_eq!(away(&f), words(vec![a, c]));
+    script(&mut f, 15, "show_every_track", json!({}));
+    assert_eq!(away(&f), json!(""));
+}
+
 /// **A folder is a container, and its sum a switch**: made empty, filled
 /// by a script, by the header's menu and by a drag, emptied, each one edit
 /// undone whole; it has no strip until it sums, and its sum turned off

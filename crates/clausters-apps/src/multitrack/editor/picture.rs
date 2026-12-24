@@ -106,6 +106,17 @@ impl MultitrackEditor {
         {
             state.refuse("the multitrack has no folder");
         }
+        // **Hiding needs a track held**, and showing every one a hidden one
+        if let Some(state) = actions.get_mut(tracks_panel::HIDE_TRACKS_VERB)
+            && self.held_tracks().is_empty()
+        {
+            state.refuse("no track is held");
+        }
+        if let Some(state) = actions.get_mut(tracks_panel::SHOW_EVERY_TRACK_VERB)
+            && !self.any_track_hidden()
+        {
+            state.refuse("no track is hidden");
+        }
         // **Taking out of a folder needs a held track a folder holds**, and
         // a folder's sum a folder held
         if let Some(state) = actions.get_mut(mixer_panel::SET_FOLDER_VERB) {

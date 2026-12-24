@@ -313,6 +313,17 @@ pub fn descendants(multitrack: &Multitrack, folder: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
+/// **The tracks out of sight**: each hidden ([`Track::hidden`]), and what
+/// it holds, at any depth.
+pub fn out_of_sight(multitrack: &Multitrack) -> BTreeSet<NodeId> {
+    let mut out = BTreeSet::new();
+    for track in multitrack.tracks.iter().filter(|t| t.hidden) {
+        out.insert(track.id);
+        out.extend(descendants(multitrack, track.id));
+    }
+    out
+}
+
 /// **`track` put beside `beside`, at its level**: right above it, or right
 /// below it and everything it holds, in the folder that holds it (none at
 /// the top of the stack). Where a new row made from a track's own menu
@@ -452,6 +463,35 @@ pub fn put_in_folder(
             .map_or(tracks.len(), |at| at + 1);
         tracks.splice(after..after, rows);
     }
+    tree_order(tracks);
+    Ok(())
+}
+
+/// **`members` moved among the rows**: in the order they are in, right
+/// before `before` and in the folder that holds it, or after every other
+/// row and in no folder when it is `None`. Each goes with what it holds.
+/// Refused, with why, where one of them would hold itself; `before` one of
+/// the members moves nothing.
+pub fn move_before(
+    tracks: &mut Vec<Track>,
+    members: &[NodeId],
+    before: Option<NodeId>,
+) -> Result<(), String> {
+    let whole = view_of(tracks);
+    let folder = match before {
+        Some(id) if members.contains(&id) => return Ok(()),
+        Some(id) if whole.track(id).is_none() => return Err("no such track".into()),
+        Some(id) => folder_of(&whole, id).map(|f| f.id),
+        None => None,
+    };
+    put_in_folder(tracks, members, folder)?;
+    let (moving, mut rows): (Vec<Track>, Vec<Track>) =
+        tracks.drain(..).partition(|t| members.contains(&t.id));
+    let at = before
+        .and_then(|id| rows.iter().position(|t| t.id == id))
+        .unwrap_or(rows.len());
+    rows.splice(at..at, moving);
+    *tracks = rows;
     tree_order(tracks);
     Ok(())
 }
@@ -1051,6 +1091,43 @@ mod tests {
         // and a track is not a folder to put things in
         assert!(put_in_folder(&mut tracks, &[NodeId(2)], Some(NodeId(1))).is_err());
         assert!(put_in_folder(&mut tracks, &[NodeId(9)], Some(NodeId(9))).is_err());
+    }
+
+    /// **Tracks put before another go in its folder**, in the order they
+    /// were in, each with what it holds; before none, after every other and
+    /// out of any folder.
+    #[test]
+    fn tracks_moved_go_where_the_one_they_are_put_before_is() {
+        let mut tracks = foldered().tracks;
+        move_before(&mut tracks, &[NodeId(3)], Some(NodeId(2))).unwrap();
+        assert_eq!(ids(&tracks), vec![9, 1, 3, 2]);
+        assert_eq!(tracks[0].children, vec![NodeId(1), NodeId(3), NodeId(2)]);
+        move_before(&mut tracks, &[NodeId(2), NodeId(1)], None).unwrap();
+        assert_eq!(ids(&tracks), vec![9, 3, 1, 2]);
+        assert_eq!(tracks[0].children, vec![NodeId(3)]);
+        // a folder goes with what it holds, and not into itself
+        move_before(&mut tracks, &[NodeId(9)], Some(NodeId(2))).unwrap();
+        assert_eq!(ids(&tracks), vec![1, 9, 3, 2]);
+        let was = tracks.clone();
+        assert!(move_before(&mut tracks, &[NodeId(9)], Some(NodeId(3))).is_err());
+        assert!(move_before(&mut tracks, &[NodeId(1)], Some(NodeId(50))).is_err());
+        move_before(&mut tracks, &[NodeId(1)], Some(NodeId(1))).unwrap();
+        assert_eq!(tracks, was);
+    }
+
+    /// **A track hidden takes what it holds out of sight**, and plays as it
+    /// did.
+    #[test]
+    fn a_folder_hidden_hides_what_it_holds_and_silences_nothing() {
+        let mut multitrack = foldered();
+        let rates = std::collections::HashMap::new();
+        let plan = |m: &Multitrack| crate::multitrack::nodes::plan(m, 48_000.0, &rates);
+        let played = plan(&multitrack);
+        assert!(out_of_sight(&multitrack).is_empty());
+        multitrack.tracks[0].hidden = true;
+        let away: Vec<u64> = out_of_sight(&multitrack).iter().map(|t| t.0).collect();
+        assert_eq!(away, vec![1, 2, 9]);
+        assert_eq!(plan(&multitrack), played);
     }
 
     /// **A row moved takes the folder of where it lands**: right under a

@@ -135,6 +135,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         lanes_shown: props.get("lanes_shown").map(names_of),
         curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
+        tracks_hidden: props.get("tracks_hidden").map(names_of).unwrap_or_default(),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
         item_menus: super::context::ITEM_MENUS
             .iter()
@@ -966,6 +967,10 @@ impl Multitrack {
             }
             "folded" => {
                 self.folded = (!v.is_null()).then(|| names_of(v));
+                true
+            }
+            "tracks_hidden" => {
+                self.tracks_hidden = names_of(v);
                 true
             }
             // **The take lanes, the boxes on those shown, and whose are

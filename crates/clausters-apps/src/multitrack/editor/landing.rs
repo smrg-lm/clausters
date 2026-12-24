@@ -448,10 +448,11 @@ impl MultitrackEditor {
         corrections
     }
 
-    /// What the panels beside the multitrack show: the inspector, the
-    /// effects and the mixer.
+    /// What the panels beside the multitrack show: the tracks, the
+    /// inspector, the effects and the mixer.
     pub(super) fn panels_corrections(&self) -> Vec<Correction> {
         let mut corrections = self.inspector_corrections();
+        corrections.extend(self.tracks_corrections());
         corrections.extend(self.effects_corrections());
         corrections.extend(self.mixer_corrections());
         corrections.extend(self.crossfade_corrections());
@@ -514,13 +515,14 @@ pub(super) fn minted(payload: &Value) -> Option<Value> {
 /// **The props a hand does not draw of what it moves**. `tracks`: the rows,
 /// with whether each one's curves are shown; `params`: the parameter each
 /// header's control shows; `silent`: what a solo or a mute elsewhere leaves
-/// unheard; `folders`, `folder_sums` and `boxless`: what holds which track and
-/// which plays no regions, which a header dragged into a group or out of one
+/// unheard; `folders`, `folder_sums`, `tracks_hidden` and `boxless`: what holds
+/// which track, which are out of sight and which plays no regions, which a header dragged into a group or out of one
 /// changes by where it lands (`routing::contain_by_place`).
-const DERIVED: [&str; 11] = [
+const DERIVED: [&str; 12] = [
     "tracks",
     "folders",
     "folder_sums",
+    "tracks_hidden",
     "boxless",
     "params",
     "silent",

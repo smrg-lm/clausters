@@ -272,6 +272,7 @@ impl Call {
                 "solo_exclusive": editor.solo_exclusive(),
                 "folded": editor.folded().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "quick_link": editor.quick_link().is_some(),
+                "held_tracks": editor.held_tracks().iter().map(|id| id.0).collect::<Vec<_>>(),
             }),
             Self::FileInfo(source) => match editor.source_info(*source) {
                 Some(info) => {

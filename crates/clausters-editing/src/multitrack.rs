@@ -881,6 +881,16 @@ pub fn folder_sums(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **The tracks out of sight**, by name: each hidden, and what it holds
+/// ([`routing::out_of_sight`]). They take no row, and sound as they did.
+///
+/// [`routing::out_of_sight`]: clausters_document::multitrack::routing::out_of_sight
+pub fn tracks_hidden(multitrack: &Multitrack) -> String {
+    let hidden = clausters_document::multitrack::routing::out_of_sight(multitrack);
+    let names: Vec<String> = hidden.iter().map(|id| id.0.to_string()).collect();
+    names.join(" ")
+}
+
 /// **The multitrack's markers as the ruler draws them**
 /// ([`crate::markers::ruler`]).
 pub fn markers(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
@@ -1030,6 +1040,7 @@ const PROPS: &[&str] = &[
     "tracks",
     "folders",
     "folder_sums",
+    "tracks_hidden",
     "heights",
     "clips",
     "curves",
@@ -1126,6 +1137,7 @@ impl<'a> Drawing<'a> {
             "tracks" => tracks(multitrack).into(),
             "folders" => folders(multitrack).into(),
             "folder_sums" => folder_sums(multitrack).into(),
+            "tracks_hidden" => tracks_hidden(multitrack).into(),
             "heights" => heights(multitrack).into(),
             "clips" => clips_of(played(), look).into(),
             "curves" => curves(multitrack).into(),

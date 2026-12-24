@@ -219,7 +219,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 3. **Panels and lists.**
-   - ⬜ "A list of the tracks, and tracks hidden".
    - ⬜ "A group's sum and its minimap, views of one track".
    - ⬜ "A file heard before it is added".
    - ⬜ "Notes written on a track".
@@ -272,7 +271,9 @@ what landed. A line goes when its exploration is done.
   - the group whole.
 - ⬜ Group 3, **panels and lists**:
   - the history as a list, in the four applications (the commit "Apps: the
-    history as a list, gone to any state in one step");
+    history as a list, gone to any state in one step", `b8e46be75`);
+  - the list of the tracks, with its check, its drag and tracks hidden (the
+    commit "Multitrack: its tracks as a list, and tracks out of sight");
   - the group whole.
 
 ### The near work

@@ -2796,17 +2796,20 @@ export function text(
 /**
  * One row of a {@link table}: its cells, and -- in a tree -- how deep it is
  * and, for a **branch**, whether the rows under it are shown. `dim` draws it
- * in the dim ink: a row that is there and not in force. A plain list of its
- * cells says the same thing for a row with none of them.
+ * in the dim ink: a row that is there and not in force. `check` puts a check
+ * before its first cell, on or off, and `color` (`"#rrggbb"`) a swatch. A
+ * plain list of its cells says the same thing for a row with none of them.
  */
 export function row(
     cells: readonly (string | number)[],
-    options: { depth?: number; open?: boolean; dim?: boolean } = {},
+    options: { depth?: number; open?: boolean; dim?: boolean; check?: boolean; color?: string } = {},
 ): Record<string, unknown> {
     const out: Record<string, unknown> = { cells: cells.map(String) };
     if (options.depth !== undefined) out.depth = options.depth;
     if (options.open !== undefined) out.open = options.open;
     if (options.dim !== undefined) out.dim = options.dim;
+    if (options.check !== undefined) out.check = options.check;
+    if (options.color !== undefined) out.color = options.color;
     return out;
 }
 
@@ -2841,8 +2844,8 @@ export type ColumnSpec = string | { title: string; w?: number };
  * It reports what a hand did, in the owner's terms: `"select" i ...` with the
  * indices now selected (Ctrl adds, Shift ranges, when `multiple`);
  * `"activate" i` on a double click or Enter; `"open" i 1|0` when a branch
- * folds or unfolds, which it draws at once; and `"sort" column "up"|"down"`
- * when a header is pressed. **Ordering the rows is yours** -- the host moves the
+ * folds or unfolds and `"check" i 1|0` when a row's check is pressed, each
+ * drawn at once; and `"sort" column "up"|"down"` when a header is pressed. **Ordering the rows is yours** -- the host moves the
  * mark and asks; send the rows back in the new order. With the focus, the
  * arrows walk the rows, Left and Right fold and unfold, Enter activates, and
  * a name typed selects the first row whose first cell starts with it; with
@@ -2852,7 +2855,10 @@ export type ColumnSpec = string | { title: string; w?: number };
  * rows, for a few fields listed in a column. With `carry` --
  * `{ kind, items, icon, name }` -- its rows are dragged out of it as a carry
  * of that kind, holding the selected rows' items, to whatever element takes
- * it (a `multitrack` takes `"sources"`).
+ * it (a `multitrack` takes `"sources"`). With `drops`, a kind of carry, its
+ * rows take one between them, their own to be put in order: the gap is marked,
+ * and let go it reports `"dropped" kind items { row }`, the row it lands
+ * before (as many as there are for after the last).
  *
  * `shows: "markers"` with `ruler`, the id of a {@link timeruler} or of any
  * view with a ruler, makes it **the list of that ruler's markers**: the
@@ -2873,6 +2879,7 @@ export function table(
         textSize?: number;
         fit?: boolean;
         carry?: CarrySpec;
+        drops?: string;
         typeAhead?: boolean;
         ruler?: number;
         shows?: "markers";

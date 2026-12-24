@@ -13,6 +13,9 @@
 //! solo's mode are the window's and enter no history.
 
 use super::parameters::{SAFE, SOLO};
+use super::tracks_panel::{
+    HIDE_TRACKS_VERB, HOLD_TRACKS_VERB, MOVE_TRACKS_VERB, SHOW_EVERY_TRACK_VERB,
+};
 use super::*;
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
@@ -73,7 +76,7 @@ pub const FOLDER_SUM_VERB: &str = "folder_sum";
 /// **The mixer's verbs**, by name: the solo's mode chosen, the folders folded, and each edit of the routing, of
 /// where a strip is metered and of the master's width, which a script names
 /// with its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
-/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`).
+/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`, `before`, `hidden`).
 pub const MIXER_VERBS: &[&str] = &[
     SOLO_EXCLUSIVE_VERB,
     "add_bus",
@@ -90,6 +93,10 @@ pub const MIXER_VERBS: &[&str] = &[
     SET_FOLDER_VERB,
     FOLDER_SUM_VERB,
     FOLD_VERB,
+    HOLD_TRACKS_VERB,
+    MOVE_TRACKS_VERB,
+    HIDE_TRACKS_VERB,
+    SHOW_EVERY_TRACK_VERB,
     "solo_safe",
     "set_meter_tap",
     "set_master_width",
@@ -288,6 +295,12 @@ struct Args {
     /// A folder folded; the other state when none is given.
     #[serde(default)]
     folded: Option<bool>,
+    /// The track others are put before; `null` puts them after every one.
+    #[serde(default)]
+    before: Option<u64>,
+    /// Tracks hidden; the other state when none is given.
+    #[serde(default)]
+    hidden: Option<bool>,
     /// The track a new track, group or folder is made beside, at its level
     /// ([`routing::place_beside`]); with none, where the verb puts it
     /// otherwise.
@@ -296,6 +309,12 @@ struct Args {
     /// Below `beside` (and what it holds) rather than above it.
     #[serde(default)]
     below: Option<bool>,
+}
+
+/// The tracks a verb names, when it names any.
+fn named(args: &Args) -> Option<Vec<NodeId>> {
+    let ids = args.tracks.as_ref()?;
+    Some(ids.iter().copied().map(NodeId).collect())
 }
 
 /// One widget of the mixer: its name, its type and its props.
@@ -396,6 +415,14 @@ fn fader(value: Value) -> Map<String, Value> {
     fader.insert("readout".into(), json!(0));
     fader.insert("ruler".into(), json!("left"));
     fader
+}
+
+/// **The tracks a mixer shows a strip of**, with their place in the
+/// multitrack: those that have one, the ones out of sight left out.
+fn strips(multitrack: &Multitrack) -> impl Iterator<Item = (usize, &Track)> {
+    let away = routing::out_of_sight(multitrack);
+    let tracks = multitrack.tracks.iter().enumerate();
+    tracks.filter(move |(_, t)| t.has_strip() && !away.contains(&t.id))
 }
 
 impl MultitrackEditor {
@@ -501,20 +528,17 @@ impl MultitrackEditor {
 
     /// The tracks of the page the mixer shows, with their place in the
     /// multitrack.
-    /// A folder that does not sum has no strip, and takes no place.
+    /// A folder that does not sum has no strip, and takes no place, and
+    /// neither does a track out of sight.
     fn mixer_page(&self) -> Vec<(usize, Track)> {
         let multitrack = self.multitrack();
-        let strips = multitrack.tracks.iter().filter(|t| t.has_strip()).count();
+        let strips = strips(&multitrack).count();
         let pages = strips.div_ceil(STRIPS).max(1);
         let page = self.mixer_page.min(pages - 1);
-        multitrack
-            .tracks
-            .iter()
-            .cloned()
-            .enumerate()
-            .filter(|(_, t)| t.has_strip())
+        self::strips(&multitrack)
             .skip(page * STRIPS)
             .take(STRIPS)
+            .map(|(at, track)| (at, track.clone()))
             .collect()
     }
 
@@ -864,7 +888,7 @@ impl MultitrackEditor {
     }
 
     /// The tracks that are a VCA's.
-    fn vca_tracks(&self) -> Vec<NodeId> {
+    pub(super) fn vca_tracks(&self) -> Vec<NodeId> {
         let multitrack = self.multitrack();
         multitrack
             .tracks
@@ -1082,11 +1106,8 @@ impl MultitrackEditor {
     fn mixer_layout(&self) -> Layout {
         let multitrack = self.multitrack();
         (
-            multitrack
-                .tracks
-                .iter()
-                .filter(|t| t.has_strip())
-                .map(|t| {
+            strips(&multitrack)
+                .map(|(_, t)| {
                     let sends = t.sends.iter().take(SENDS).map(|s| s.id).collect();
                     (
                         t.id.0,
@@ -1644,6 +1665,13 @@ impl MultitrackEditor {
         }
     }
 
+    /// The first of `tracks` the multitrack has not.
+    fn unknown_track(&self, tracks: &[NodeId]) -> Option<NodeId> {
+        let multitrack = self.multitrack();
+        let mut named = tracks.iter().copied();
+        named.find(|id| multitrack.track(*id).is_none())
+    }
+
     /// **A mixer's verb**, from the window or a script.
     pub(super) fn mixer_verb(
         &mut self,
@@ -1687,10 +1715,7 @@ impl MultitrackEditor {
                 return self.master_width(channels, out);
             }
             MAKE_GROUP_VERB | MAKE_FOLDER_VERB => {
-                let members: Vec<NodeId> = match &args.tracks {
-                    Some(ids) => ids.iter().copied().map(NodeId).collect(),
-                    None => self.held_tracks(),
-                };
+                let members: Vec<NodeId> = named(&args).unwrap_or_else(|| self.held_tracks());
                 let sum = tag == MAKE_GROUP_VERB;
                 let beside = args
                     .beside
@@ -1710,10 +1735,7 @@ impl MultitrackEditor {
                 return self.add_track(NodeId(beside), args.below.unwrap_or(false), out);
             }
             SET_FOLDER_VERB => {
-                let members: Vec<NodeId> = match &args.tracks {
-                    Some(ids) => ids.iter().copied().map(NodeId).collect(),
-                    None => self.held_tracks(),
-                };
+                let members: Vec<NodeId> = named(&args).unwrap_or_else(|| self.held_tracks());
                 return self.set_folder(&members, args.folder.map(NodeId), out);
             }
             FOLDER_SUM_VERB => {
@@ -1723,6 +1745,22 @@ impl MultitrackEditor {
                 };
             }
             FOLD_VERB => return self.fold(args.track.map(NodeId), args.folded),
+            HOLD_TRACKS_VERB => {
+                let tracks = named(&args).unwrap_or_default();
+                if let Some(id) = self.unknown_track(&tracks) {
+                    return (Some(format!("no track {}", id.0)), Vec::new());
+                }
+                return (None, self.hold_tracks(tracks, out));
+            }
+            MOVE_TRACKS_VERB => {
+                let tracks = named(&args).unwrap_or_else(|| self.held_tracks());
+                return self.move_tracks(&tracks, args.before.map(NodeId), out);
+            }
+            HIDE_TRACKS_VERB => {
+                let tracks = named(&args).unwrap_or_else(|| self.held_tracks());
+                return self.hide_tracks(&tracks, args.hidden, out);
+            }
+            SHOW_EVERY_TRACK_VERB => return self.show_every_track(out),
             _ => {}
         }
         let Some(id) = args.track.map(NodeId) else {
@@ -1865,7 +1903,7 @@ impl MultitrackEditor {
     /// **The tracks the hand holds**, in the multitrack's order: those it
     /// holds by their headers, or, with none, the tracks of the boxes it
     /// holds.
-    pub(super) fn held_tracks(&self) -> Vec<NodeId> {
+    pub fn held_tracks(&self) -> Vec<NodeId> {
         let multitrack = self.multitrack();
         let by_header: Vec<NodeId> = multitrack
             .tracks

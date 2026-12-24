@@ -3122,6 +3122,29 @@ over a cut and an editor that opens one of them.
 that knows one of its places is not an insert: it cannot be bypassed, moved
 or copied with the others, and it reads nothing.
 
+## A track hidden is the document's, and is out of sight in every view (2026-12-24)
+
+**Decision.** `Track::hidden` is a field of the document, an entry of the
+history when it changes. A track hidden, and what it holds at any depth, takes
+no row in the stack and no strip in the mixer, in every window over the
+multitrack (`routing::out_of_sight`). It sounds as it did. The list of the
+tracks (View > Tracks) keeps every row, dimmed where the track is out of sight.
+
+**Why the document's.** A fold is the window's, since a folder folded still
+shows its row and is opened where it was shut. A track hidden leaves nothing in
+the stack to press, and what a person put out of sight in a long multitrack is
+part of reopening it as they left it, which is why `Automation::visible` is
+recorded too. A hide kept by the window would also be lost with the window, and
+not undone.
+
+**Why one state and not one for each view.** A row hidden with its strip shown,
+or the reverse, needs two checks, a rule to keep them in step and a word for
+when they are not, for a use nobody has asked for. The mixer already leaves out
+what has no strip.
+
+**What was left out.** Sets of shown tracks kept by name: a folder already names
+a set and is hidden whole by one check.
+
 ## A state of the history is reached in one step, by how many entries are done there (2026-12-24)
 
 A list of the history is only worth having if a click on it is one act: ten

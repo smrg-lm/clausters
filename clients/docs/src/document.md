@@ -1798,7 +1798,9 @@ a track whose `folder` is set or that has `children`: it holds them, to
 show, hide, mute, solo and select them together, and carries no signal of
 its own. With `{{api route_children}}` and a bus as its `feed` it **sums**
 them: the output of each child that names none goes to its bus. A folder
-that does not sum has no strip and plays nothing.
+that does not sum has no strip and plays nothing. A track whose `hidden` is
+set takes no row and has no strip in the editor, nor does what it holds; it
+sounds as it did.
 
 ```python
 from clausters.document import Send

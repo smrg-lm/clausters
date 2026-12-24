@@ -455,7 +455,7 @@ impl MultitrackEditor {
             if before.is_some_and(|t| t != self.lanes_track()) {
                 out.restructure = true;
             }
-            return (None, Vec::new());
+            return (None, self.tracks_choice().into_iter().collect());
         }
         // what the hand holds: the inspector follows
         if tag == "marked" && self.widget.map(i64::from) == Some(widget) {

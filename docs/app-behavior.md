@@ -1476,6 +1476,12 @@ code that keeps it lives.
   and the zoom are not, nor the
   spectrogram's settings, which are the window's whichever file is in
   focus.
+- **A track hidden is hidden everywhere, and is heard.** Hiding is the
+  document's, an entry of the history and saved: the track, and what it holds,
+  takes no row in the stack and no strip in the mixer, in every window over the
+  multitrack. What it plays, and what a solo or a mute does to it, does not
+  change. The list of the tracks keeps its row, dimmed with its check off, so
+  what is out of sight is said there and is brought back there.
 - **What is played is not an edit; what the hand does is, once per
   gesture.** A value moved by live input (a controller, an automation
   playing, a bus, another client) makes no history entry, in any

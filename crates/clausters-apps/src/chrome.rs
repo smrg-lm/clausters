@@ -373,6 +373,9 @@ fn track_menu(app: App) -> Vec<Value> {
         entry(app, "folder_sum"),
         entry(app, "fold"),
         sep(),
+        entry(app, "hide_tracks"),
+        entry(app, "show_every_track"),
+        sep(),
         entry(app, "make_link"),
         entry(app, "make_vca"),
         entry(app, "quick_link"),
@@ -869,6 +872,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app == App::Multitrack {
         view.extend([
             sep(),
+            entry(app, "toggle_panel:tracks"),
             entry(app, "toggle_panel:sources"),
             entry(app, "toggle_panel:inspector"),
             entry(app, "toggle_panel:effects"),

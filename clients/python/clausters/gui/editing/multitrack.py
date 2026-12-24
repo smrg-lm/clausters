@@ -1048,6 +1048,46 @@ class MultitrackEditor(Marking, HostedEditor):
             return []
         return [t for t in self.multitrack.tracks if int(t._id) in ids]
 
+    @property
+    def held_tracks(self) -> list:
+        """**The tracks the hand holds**, as the `clausters.document.Track`
+        of each, in the multitrack's order: those held by their headers, or
+        with none those of the boxes held."""
+        ids = set(self._mixer().get("held_tracks", []))
+        if self.multitrack is None:
+            return []
+        return [t for t in self.multitrack.tracks if int(t._id) in ids]
+
+    def hold_tracks(self, tracks) -> bool:
+        """**Hold** ``tracks`` **by their headers and bring them into view**,
+        as a row chosen in the list of the tracks does: the boxes held are let
+        go, and a folder folded over one of them is unfolded. No edit."""
+        return self._mixer_verb("hold_tracks", tracks=[int(t._id) for t in tracks])
+
+    def move_tracks(self, tracks=None, before=None) -> bool:
+        """**Put** ``tracks`` (those held when none are given) **before the
+        track** ``before``, in the order they are in and in the folder that
+        holds it, or after every other and in no folder with none, as a row
+        dragged in the list of the tracks goes. Each goes with what it holds.
+        One edit."""
+        ids = None if tracks is None else [int(t._id) for t in tracks]
+        return self._mixer_verb(
+            "move_tracks", tracks=ids, before=None if before is None else int(before._id))
+
+    def hide_tracks(self, tracks=None, hidden: "bool | None" = None) -> bool:
+        """**Hide** ``tracks`` (those held when none are given), or show them
+        with ``hidden`` false; hidden where any of them is shown when it is
+        not given. A track hidden takes no row and has no strip, nor does what
+        it holds, and it sounds as it did (`clausters.document.Track.hidden`).
+        One edit."""
+        ids = None if tracks is None else [int(t._id) for t in tracks]
+        return self._mixer_verb("hide_tracks", tracks=ids, hidden=hidden)
+
+    def show_every_track(self) -> bool:
+        """**Show every track hidden**, as Track > Show every track does. One
+        edit."""
+        return self._mixer_verb("show_every_track")
+
     def solo_safe(self, track, safe: "bool | None" = None) -> bool:
         """**Make** ``track`` **solo safe**, or not; the other state when
         ``safe`` is not given. A solo elsewhere never silences it."""

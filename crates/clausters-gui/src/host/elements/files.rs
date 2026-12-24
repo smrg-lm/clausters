@@ -435,7 +435,7 @@ impl Files {
                 },
                 depth: shown.depth,
                 open: shown.open,
-                dim: false,
+                ..Row::default()
             }
         }));
         if let Some(i) = self.made_row() {
@@ -446,8 +446,7 @@ impl Files {
                 Row {
                     cells: vec![String::new(); if tree { 1 } else { 3 }],
                     depth: if tree { depth } else { 0 },
-                    open: None,
-                    dim: false,
+                    ..Row::default()
                 },
             );
         }
@@ -677,7 +676,7 @@ impl Files {
     /// `None` over a column's header and off the list.
     fn folder_under(&self, at: (f64, f64), input: &Input) -> Option<String> {
         match self.rows.hit(at, input) {
-            Some(Hit::Row(i) | Hit::Disclosure(i)) => {
+            Some(Hit::Row(i) | Hit::Disclosure(i) | Hit::Check(i)) => {
                 let e = self.entry(i)?;
                 Some(if e.dir { e.path() } else { e.folder })
             }
@@ -1057,8 +1056,13 @@ impl Element for Files {
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
         let rect = self.rows_rect(ctx.rect, ctx.scale, ctx.metrics);
-        self.rows
-            .draw(d, &Ctx { rect, ..*ctx }, self.chooser.placeholder(), None);
+        self.rows.draw(
+            d,
+            &Ctx { rect, ..*ctx },
+            self.chooser.placeholder(),
+            None,
+            None,
+        );
         self.draw_drop(d, rect, ctx);
         if let (Some(naming), Some((at, list))) =
             (&self.naming, self.naming_rect(rect, ctx.scale, ctx.metrics))
@@ -1164,7 +1168,7 @@ impl Element for Files {
                 })
             }
             Some(Hit::Header(c)) => Claim::events(self.sort_by(c)),
-            Some(Hit::Disclosure(i)) => Claim::events(self.open(i)),
+            Some(Hit::Disclosure(i) | Hit::Check(i)) => Claim::events(self.open(i)),
             // **a press on no entry starts a marquee** where several are
             // selected, Ctrl adding to what is selected, and else lets the
             // selection go, as in a file explorer
@@ -1493,7 +1497,7 @@ impl Element for Files {
         }
         let before = self.rows.selected.clone();
         match self.rows.hit(at, input) {
-            Some(Hit::Row(i) | Hit::Disclosure(i)) => {
+            Some(Hit::Row(i) | Hit::Disclosure(i) | Hit::Check(i)) => {
                 if !self.rows.selected.contains(&i) {
                     self.rows.selected = vec![i];
                 }

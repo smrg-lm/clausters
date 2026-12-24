@@ -1229,6 +1229,11 @@ pub struct Track {
     /// **Never silenced by a solo** elsewhere.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub solo_safe: bool,
+    /// **Out of sight**: it takes no row and has no strip in a mixer, and
+    /// neither does what it holds ([`routing::out_of_sight`]). It sounds as
+    /// it did. Kept with the multitrack, as which of its curves are shown is.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub hidden: bool,
     /// **Where its meter reads it**: after its fader, the default, before
     /// it, or before its effects -- the taps a send reads at. What it
     /// sounds like is not changed.
@@ -1300,6 +1305,7 @@ impl Track {
             folder: false,
             route_children: false,
             solo_safe: false,
+            hidden: false,
             meter_tap: routing::Tap::PostFader,
             instrument: None,
             frozen: None,

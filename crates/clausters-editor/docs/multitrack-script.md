@@ -559,6 +559,31 @@ a group's sum is its `route_children` with a bus as its `feed`.
 `folded` is not given; every folder when none is named), and `folded` lists
 the folders the window folds. A fold is the window's state and no edit.
 
+`hold_tracks(tracks)` (`holdTracks`) holds tracks by their headers and brings
+them into view, and `held_tracks` (`heldTracks()`) lists the ones held.
+`move_tracks(tracks, before=)` (`moveTracks`) puts tracks before another, in
+the folder it is in, or at the end with none. `hide_tracks(tracks, hidden)`
+(`hideTracks`) takes tracks out of sight, with what they hold, or shows them
+with `hidden` false, and `show_every_track()` (`showEveryTrack`) shows them
+all; on the structure it is a track's `hidden`. A hidden track sounds as it
+did. With no tracks named, each acts on those held:
+
+```python
+drums = editor.multitrack.tracks[0]
+editor.hold_tracks([drums])      # held, and in view
+editor.hide_tracks()             # the ones held: out of sight, and heard
+editor.show_every_track()
+editor.move_tracks([drums])      # after every other track
+```
+
+```javascript
+const drums = editor.multitrack.tracks.at(0);
+await editor.holdTracks([drums]);      // held, and in view
+await editor.hideTracks();             // the ones held: out of sight, and heard
+await editor.showEveryTrack();
+await editor.moveTracks([drums]);      // after every other track
+```
+
 ## Links and the VCA
 
 A multitrack's `links` are its link sets, each a `LinkSet` of member
@@ -753,7 +778,7 @@ Beside the members every application shares
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
-| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `enable_curve`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |

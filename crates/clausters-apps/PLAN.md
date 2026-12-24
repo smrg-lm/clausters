@@ -3877,15 +3877,6 @@ holds what is open.
   clients at once, with the plotting tour's notes step and the verbs
   chapter.
 
-- ⬜ **A list of the tracks, and tracks hidden** *(found 2026-12-14)*. A
-  group or a folder folds; no track can be hidden by itself, and a long
-  multitrack has no index. A panel with the tracks as a tree (the `table`
-  draws one): name, kind, color and whether it is shown, where a track is
-  held, reordered and gone to. To settle first: whether hiding is the
-  window's or the document's, whether it hides the row, the mixer's strip or
-  each by itself, that a hidden track still sounds and how the window says
-  so, and whether what is shown is kept by name.
-
 - ⬜ **A file heard before it is added** *(found 2026-12-14)*. The file
   dialog lists files as any program's does, with nothing about their sound,
   and one is heard only once it is in the multitrack. Wanted: the length, the sample

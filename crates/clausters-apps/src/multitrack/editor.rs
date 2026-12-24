@@ -234,6 +234,7 @@ mod links_panel;
 pub use links_panel::LINK_VERBS;
 mod renders;
 mod sources_panel;
+mod tracks_panel;
 pub use renders::RENDER_VERBS;
 mod arrange_panel;
 mod automation_writing;
@@ -245,6 +246,7 @@ pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL, names as sources_panel_names,
 };
 pub use timeline_verbs::TIMELINE_VERBS;
+pub use tracks_panel::{TRACKS_PANEL, tracks_panel_names};
 
 turn::turned!(Outcome);
 
@@ -383,6 +385,7 @@ impl Converse for MultitrackEditor {
             let answered = match parameter
                 .map(|(id, named)| self.parameter_event(id, &named, &message.tag, values, out))
                 .or_else(|| self.mixer_event(message.widget, &message.tag, values, out))
+                .or_else(|| self.tracks_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.effects_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.arrange_event(message.widget, &message.tag, values, out))
             {
@@ -509,6 +512,7 @@ impl Converse for MultitrackEditor {
 
 /// Every panel of the multitrack's window, by name.
 pub const PANELS: &[&str] = &[
+    TRACKS_PANEL,
     SOURCES_PANEL,
     INSPECTOR_PANEL,
     EFFECTS_PANEL,
@@ -632,6 +636,10 @@ pub struct MultitrackEditor {
     /// **Whether the list of the sources is shown**, left of the tracks
     /// ([`sources_panel`]).
     sources_panel: bool,
+    /// Whether the list of its tracks is ([`tracks_panel`]), and the folders
+    /// shut in it.
+    tracks_panel: bool,
+    tracks_shut: std::collections::BTreeSet<clausters_document::NodeId>,
     /// **Whether the inspector of the boxes held is shown**, right of the
     /// tracks ([`regions_panel`]).
     inspector_panel: bool,
@@ -741,7 +749,7 @@ pub struct MultitrackEditor {
     seed: u64,
 }
 
-/// **The multitrack editor's panels**: the sources, the inspector, the
+/// **The multitrack editor's panels**: the tracks, the sources, the inspector, the
 /// effects, the arrangement and the markers beside the tracks; the crossfade, the mixer,
 /// the routing grid and the links in a band along their foot. A multitrack
 /// with no file open shows none of them, and asks for none.
@@ -750,6 +758,7 @@ impl crate::panels::Panels for MultitrackEditor {
 
     fn panels(&self) -> Vec<(&'static str, bool)> {
         vec![
+            (TRACKS_PANEL, self.tracks_panel),
             (SOURCES_PANEL, self.sources_panel),
             (INSPECTOR_PANEL, self.inspector_panel),
             (EFFECTS_PANEL, self.effects_panel),
@@ -773,6 +782,7 @@ impl crate::panels::Panels for MultitrackEditor {
             return (Some("no file is open".into()), Vec::new());
         }
         match name {
+            TRACKS_PANEL => self.tracks_panel = shown,
             SOURCES_PANEL => self.sources_panel = shown,
             INSPECTOR_PANEL => self.inspector_panel = shown,
             EFFECTS_PANEL => {
@@ -853,6 +863,8 @@ impl MultitrackEditor {
             follow: crate::follow::Follow::Off,
             overview: true,
             sources_panel: false,
+            tracks_panel: false,
+            tracks_shut: std::collections::BTreeSet::new(),
             inspector_panel: false,
             effects_panel: false,
             fx_owner: clausters_document::multitrack::ChainOwner::Master,

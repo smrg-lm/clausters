@@ -42,6 +42,13 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   A drag on the bottom edge of a header makes its row taller or shorter, a
   track's or an automation row's, and a drag on the right edge makes every
   header wider or narrower; the pointer changes over both.
+- **The tracks** (View → Tracks), a list on the left of every track under
+  the group or folder that holds it, with its colour, its name and what it is
+  (a track, a bus, a group, a folder or a VCA): the index of a long
+  multitrack. A click on a row holds that track and brings it into view,
+  unfolding what is folded over it, and `Ctrl` and `Shift` hold several. A row
+  dragged goes where the line shows, into the group of the row it is put
+  before. The check of a row [hides its track or shows it](#hiding-tracks).
 - **The sources** (View → Sources), a list on the left of every file the
   multitrack holds, whether a box uses it or not, with how many boxes use it.
   A `!` marks a file that is missing and a `*` one outside the multitrack's
@@ -615,6 +622,19 @@ press brings them back.
 **Track → Fold or unfold the folders** folds every folder where any is
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
+
+### Hiding tracks
+
+**Track → Hide the Tracks Held**, or the check of a row in the list of the
+tracks (View → Tracks), takes a track out of sight: its row leaves the stack
+and its strip leaves the mixer, and so do those of what it holds. **A hidden
+track sounds as it did.** Its row in the list stays, dimmed, with its check
+off: the check brings it back, and **Track → Show Every Track**, or the button
+under the list, brings back all of them. With several rows chosen, the check
+of one is the check of all. Hiding is an edit, undone as any other and saved
+with the multitrack.
+
+### What a group's row shows
 
 **A group's row is its sum**: what reaches the group, drawn in grey, a
 row for each of its channels, each the sum of what the tracks and the

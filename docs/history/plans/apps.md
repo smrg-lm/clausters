@@ -3689,6 +3689,26 @@ spectrogram's settings or a roll's display were remade in each window.
   said nothing; an entry that states a list whole is now named by what was
   done to it (`clausters_editing::multitrack::named`, `notes::named`).
 
+- ✅ **A list of the tracks, and tracks hidden** *(found 2026-12-14)*. A
+  group or a folder folds; no track can be hidden by itself, and a long
+  multitrack has no index. A panel with the tracks as a tree (the `table`
+  draws one): name, kind, color and whether it is shown, where a track is
+  held, reordered and gone to. To settle first: whether hiding is the
+  window's or the document's, whether it hides the row, the mixer's strip or
+  each by itself, that a hidden track still sounds and how the window says
+  so, and whether what is shown is kept by name.
+  **Done 2026-12-24.** View > Tracks: a `table` whose rows are the tracks under
+  what holds them, each with its color, its kind and a check. A row chosen holds
+  its track by its header and brings it into view (`hold_tracks`), a row dragged
+  is put before another, in its folder (`move_tracks`, over
+  `routing::move_before`), the check hides or shows (`hide_tracks`,
+  `show_every_track`), each a verb and a member of both clients. The table
+  gained a row's `check` and `color` and the `drops` prop. Settled: hiding is
+  the document's (`Track::hidden`), undone and saved; it takes the row and the
+  strip together, with what the track holds; the track sounds as it did and its
+  row in the list says so, dimmed; nothing is kept by name, since a folder names
+  a set.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

@@ -1119,7 +1119,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
-    "output", "sends", "children", "folder", "route_children", "solo_safe", "instrument",
+    "output", "sends", "children", "folder", "route_children", "solo_safe", "hidden", "instrument",
     "frozen", "timebase", "record_inputs", "automation_mode"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
@@ -1837,6 +1837,18 @@ export class Track extends Held {
 
     set soloSafe(value: boolean) {
         this.#set("solo_safe", value ? true : undefined, "make a track solo safe");
+    }
+
+    /**
+     * **Out of sight**: no row and no strip in a mixer, nor for what it
+     * holds. It sounds as it did.
+     */
+    get hidden(): boolean {
+        return this.found(true).hidden === true;
+    }
+
+    set hidden(value: boolean) {
+        this.#set("hidden", value ? true : undefined, value ? "hide tracks" : "show tracks");
     }
 
     /**

@@ -17,6 +17,9 @@ use clausters_gui_draw::font::{self, symbol};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::metrics::line_box;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Color;
+
+use super::controls::{self, ToggleView};
 
 /// One column: its title, and its width in logical pixels when it names one --
 /// the columns that do not share what is left.
@@ -36,6 +39,11 @@ pub struct Row {
     pub open: Option<bool>,
     /// Drawn in the dim ink: a row that is there and not in force.
     pub dim: bool,
+    /// `Some` for a row with a **check** before its first cell: whether it
+    /// is on.
+    pub check: Option<bool>,
+    /// The color of what the row is, as a swatch before its first cell.
+    pub color: Option<Color>,
 }
 
 /// **How many rows a table carries as a prop**: fifty thousand.
@@ -87,9 +95,24 @@ pub fn visible(rows: &[Row]) -> Vec<usize> {
     out
 }
 
-/// Whether the rows are a tree: one of them is a branch.
-pub fn is_tree(rows: &[Row]) -> bool {
-    rows.iter().any(|r| r.open.is_some())
+/// **What stands before the first cells of the rows**, whichever row has it:
+/// each has its room in every row, so the cells line up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lead {
+    /// A branch's mark: the rows are a tree.
+    tree: bool,
+    check: bool,
+    color: bool,
+}
+
+impl Lead {
+    pub fn of(rows: &[Row]) -> Self {
+        Self {
+            tree: rows.iter().any(|r| r.open.is_some()),
+            check: rows.iter().any(|r| r.check.is_some()),
+            color: rows.iter().any(|r| r.color.is_some()),
+        }
+    }
 }
 
 /// The row a `Left` on row `i` goes to: the branch it is under, if any.
@@ -107,6 +130,11 @@ pub fn row_h(size: f32, m: &Metrics) -> f32 {
 /// disclosure mark takes.
 fn level_w(size: f32, m: &Metrics) -> f32 {
     font::height(size) + m.pad
+}
+
+/// The side of a row's swatch.
+fn swatch_w(size: f32) -> f32 {
+    font::height(size) * 0.75
 }
 
 /// Where the parts of a placed list are.
@@ -233,11 +261,26 @@ impl Geometry {
             .position(|(at, w)| x >= *at as f64 && x < (*at + *w) as f64)
     }
 
-    /// **How far in row `row`'s first cell starts**: its depth, and in a tree
+    /// **How far in row `row`'s first cell starts**: its depth, in a tree
     /// the room a branch's mark takes, so the leaves line up under their
-    /// branches.
-    pub fn indent(row: &Row, tree: bool, size: f32, m: &Metrics) -> f32 {
-        (row.depth + u32::from(tree)) as f32 * level_w(size, m)
+    /// branches, and the room of a check and a swatch where the rows have
+    /// them.
+    pub fn indent(row: &Row, lead: Lead, size: f32, m: &Metrics) -> f32 {
+        let room = |has: bool, w: f32| if has { w + m.check_gap } else { 0.0 };
+        Self::nested(row, lead, size, m)
+            + room(lead.check, m.check_w)
+            + room(lead.color, swatch_w(size))
+    }
+
+    /// How far in what stands before a row's first cell starts.
+    fn nested(row: &Row, lead: Lead, size: f32, m: &Metrics) -> f32 {
+        (row.depth + u32::from(lead.tree)) as f32 * level_w(size, m)
+    }
+
+    /// **The check of `row`**, drawn in `at`, and the room a press on it has.
+    pub fn check(&self, at: Rect, row: &Row, lead: Lead, size: f32, m: &Metrics) -> Rect {
+        let x = at.x + m.pad + Self::nested(row, lead, size, m);
+        Rect::new(x, at.y, m.check_w + m.check_gap, at.h)
     }
 
     /// The disclosure mark of a branch row at `depth`, inside `row`.
@@ -271,6 +314,9 @@ pub struct Look<'a> {
     /// The cell, by its row and its column, drawn with nothing in it: the
     /// one a field stands over.
     pub under: Option<(usize, usize)>,
+    /// **The gap a carry over the rows would land in**: before this row, in
+    /// the order shown, or after the last.
+    pub gap: Option<usize>,
 }
 
 /// Draws a list: its ground, its header, the rows on screen and a scroll mark.
@@ -350,7 +396,7 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
         );
     }
     let level = level_w(size, m);
-    let tree = is_tree(look.rows);
+    let lead = Lead::of(look.rows);
     for k in g.on_screen(look.shown.len(), look.scroll) {
         let i = look.shown[k];
         let row = &look.rows[i];
@@ -390,7 +436,17 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
                         theme.accent,
                     );
                 }
-                left += Geometry::indent(row, tree, size, m);
+                left += Geometry::indent(row, lead, size, m);
+                if let Some(color) = row.color {
+                    let side = swatch_w(size);
+                    let at = Rect::new(
+                        left - m.check_gap - side,
+                        r.y + (r.h - side) * 0.5,
+                        side,
+                        side,
+                    );
+                    mesh.round_rect(at, m.check_radius.min(side * 0.5), color);
+                }
             }
             if look.under == Some((i, c)) {
                 continue;
@@ -406,6 +462,21 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
                 ink,
             );
         }
+    }
+    // The checks, each the design system's own.
+    for k in g.on_screen(look.shown.len(), look.scroll) {
+        let row = &look.rows[look.shown[k]];
+        if let Some(on) = row.check {
+            let at = g.check(g.row(k, look.scroll), row, lead, size, d.m);
+            controls::toggle(d, on, None, None, at, ToggleView::Check, false, size);
+        }
+    }
+    let (mesh, m, theme) = d.parts();
+    if let Some(gap) = look.gap {
+        let thick = 2.0 * m.divider_w;
+        let y = g.row(gap, look.scroll).y - thick * 0.5;
+        let y = y.clamp(g.list.y, (g.list.y + g.list.h - thick).max(g.list.y));
+        mesh.rect(Rect::new(g.list.x, y, g.list.w, thick), theme.accent);
     }
     mesh.set_clip(outer);
     // Where the view stands in the rows, when they do not all fit.
@@ -430,7 +501,7 @@ mod tests {
             cells: vec![format!("{depth}")],
             depth,
             open,
-            dim: false,
+            ..Row::default()
         }
     }
 
@@ -475,6 +546,7 @@ mod tests {
                 size: 2.0,
                 empty: None,
                 under,
+                gap: None,
             };
             let mut mesh = Mesh::new();
             draw(&mut Draw::new(&mut mesh, &m, &Theme::default()), &g, &look);

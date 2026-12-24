@@ -378,7 +378,7 @@ impl Element for MarkerList {
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
         // the cell typed in is its field's to draw, over one with nothing
         let under = self.typing.as_ref().map(|t| (t.row, t.column));
-        self.rows.draw(d, ctx, Some(EMPTY), under);
+        self.rows.draw(d, ctx, Some(EMPTY), under, None);
         let size = self.rows.text_size * ctx.scale;
         let outer = d.mesh.clip();
         for row in self.rows.on_screen(ctx.rect, ctx.scale, ctx.metrics) {

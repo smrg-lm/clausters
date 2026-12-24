@@ -1298,6 +1298,53 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **The tracks the hand holds**, as the {@link Track} of each, in the
+     * multitrack's order: those held by their headers, or with none those of
+     * the boxes held.
+     */
+    async heldTracks(): Promise<Track[]> {
+        const ids = new Set(((await this.mixer()).held_tracks as number[] | undefined) ?? []);
+        if (this.multitrack === null) return [];
+        return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
+    }
+
+    /**
+     * **Hold** `tracks` **by their headers and bring them into view**, as a
+     * row chosen in the list of the tracks does: the boxes held are let go,
+     * and a folder folded over one of them is unfolded. No edit.
+     */
+    holdTracks(tracks: Iterable<Track>): Promise<boolean> {
+        return this.mixerVerb("hold_tracks", undefined, { tracks: [...tracks].map((t) => t.ident) });
+    }
+
+    /**
+     * **Put** `tracks` (those held when none are given) **before the track**
+     * `before`, in the order they are in and in the folder that holds it, or
+     * after every other and in no folder with none, as a row dragged in the
+     * list of the tracks goes. Each goes with what it holds. One edit.
+     */
+    moveTracks(tracks?: Iterable<Track>, before?: Track): Promise<boolean> {
+        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
+        return this.mixerVerb("move_tracks", undefined, { tracks: ids, before: before?.ident });
+    }
+
+    /**
+     * **Hide** `tracks` (those held when none are given), or show them with
+     * `hidden` false; hidden where any of them is shown when it is not given.
+     * A track hidden takes no row and has no strip, nor does what it holds,
+     * and it sounds as it did ({@link Track.hidden}). One edit.
+     */
+    hideTracks(tracks?: Iterable<Track>, hidden?: boolean): Promise<boolean> {
+        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
+        return this.mixerVerb("hide_tracks", undefined, { tracks: ids, hidden });
+    }
+
+    /** **Show every track hidden**, as Track > Show every track does. One edit. */
+    showEveryTrack(): Promise<boolean> {
+        return this.mixerVerb("show_every_track", undefined);
+    }
+
+    /**
      * **Make** `track` **solo safe**, or not; the other state when `safe` is
      * not given. A solo elsewhere never silences it.
      */

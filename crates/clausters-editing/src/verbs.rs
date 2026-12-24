@@ -580,6 +580,8 @@ pub const MULTITRACK: &[Verb] = &[
     SHOW_PANEL,
     HIDE_PANEL,
     TOGGLE_PANEL,
+    // the tracks as a list, the index of a long multitrack
+    toggle("toggle_panel:tracks", &[], "Tracks"),
     // the list of its sources, left of the tracks, with the inspector of
     // the one chosen under it; and that one's statistics
     toggle("toggle_panel:sources", &[], "Sources"),
@@ -617,6 +619,11 @@ pub const MULTITRACK: &[Verb] = &[
     verb("set_folder", &[], "Take out of the group"),
     verb("folder_sum", &[], "Convert between group and folder"),
     verb("fold", &[], "Fold or unfold the folders"),
+    // the tracks held by their headers, put in order, and out of sight
+    verb("hold_tracks", &[], "Hold tracks"),
+    verb("move_tracks", &[], "Move tracks"),
+    verb("hide_tracks", &[], "Hide the tracks held"),
+    verb("show_every_track", &[], "Show every track"),
     verb("solo_safe", &[], "Solo safe"),
     verb("set_meter_tap", &[], "Where the meter reads"),
     verb("set_master_width", &[], "The master's width"),

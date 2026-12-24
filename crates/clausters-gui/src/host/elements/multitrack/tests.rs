@@ -4285,6 +4285,14 @@ fn a_folded_folder_hides_its_tracks_and_reports_them() {
         mt.track_rects(rect, &m).iter().all(|r| r.h > 0.0),
         "unfolded"
     );
+    // **a track out of sight is left out as one folded away is**, and is
+    // still reported
+    assert!(mt.set("tracks_hidden", &Value::from("11 12")));
+    let hidden = mt.track_rects(rect, &m);
+    assert_eq!((hidden[1].h, hidden[2].h), (0.0, 0.0));
+    assert!(hidden[0].h > 0.0 && hidden[3].y == rows[1].y);
+    assert!(mt.boxes_on_screen(rect, 0.0, &m, None).is_empty());
+    assert_eq!(model::tracks_json(&mt.tracks).as_array().unwrap().len(), 16);
 }
 
 /// **A row resized resizes the rows that share its height**: the tracks a

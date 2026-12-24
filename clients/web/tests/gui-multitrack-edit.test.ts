@@ -13,7 +13,7 @@ import test from "node:test";
 
 import { MultitrackEditor, edit, openApp } from "../src/gui/editing/index.ts";
 import type { GuiHost } from "../src/gui/host.ts";
-import { Content, Multitrack, Region, Source } from "../src/document.ts";
+import { Content, Multitrack, Region, Source, type Track } from "../src/document.ts";
 import { MultitrackFile } from "../src/gui/editing/multitrack-file.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
@@ -388,6 +388,18 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["timebase_stretched", {}]);
     await editor.lock("position");
     assert.deepEqual(sent(), ["lock_position", {}]);
+    // the tracks held, moved and out of sight, by their ids
+    const [drums, bass] = [{ ident: 3 } as Track, { ident: 5 } as Track];
+    await editor.holdTracks([drums, bass]);
+    assert.deepEqual(sent(), ["hold_tracks", { tracks: [3, 5] }]);
+    await editor.moveTracks([bass], drums);
+    assert.deepEqual(sent(), ["move_tracks", { tracks: [5], before: 3 }]);
+    await editor.hideTracks([drums], false);
+    assert.deepEqual(sent(), ["hide_tracks", { tracks: [3], hidden: false }]);
+    await editor.hideTracks();
+    assert.deepEqual(sent(), ["hide_tracks", {}]);
+    await editor.showEveryTrack();
+    assert.deepEqual(sent(), ["show_every_track", {}]);
     // a chain is named by its owner, and a box's processes as the hand
     // chooses them in the effects' panel
     await editor.showEffects("master");

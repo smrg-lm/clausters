@@ -724,7 +724,7 @@ impl Multitrack {
     pub(super) fn fit_heights(&mut self) -> bool {
         let (seen, scale) = self.seen.get();
         let shown: Vec<usize> = (0..self.tracks.len())
-            .filter(|&i| !self.folded_away(&self.tracks[i].name))
+            .filter(|&i| !self.takes_no_row(&self.tracks[i].name))
             .collect();
         if seen <= 0.0 || shown.is_empty() {
             return false;

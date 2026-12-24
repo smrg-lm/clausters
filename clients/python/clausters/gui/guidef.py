@@ -2076,10 +2076,12 @@ def text(*, value: str | None = None, label: str | None = None, text_size: float
 
 
 def row(*cells, depth: int | None = None, open: bool | None = None,
-        dim: bool | None = None) -> dict:
+        dim: bool | None = None, check: bool | None = None,
+        color: str | None = None) -> dict:
     """One row of a `table`: its cells, and -- in a tree -- how deep it is and,
     for a **branch**, whether the rows under it are shown. ``dim`` draws it in
-    the dim ink: a row that is there and not in force.
+    the dim ink: a row that is there and not in force. ``check`` puts a check
+    before its first cell, on or off, and ``color`` (``"#rrggbb"``) a swatch.
 
     A row with none of them is a plain row, and a plain list of its cells says
     the same thing."""
@@ -2090,13 +2092,17 @@ def row(*cells, depth: int | None = None, open: bool | None = None,
         out["open"] = bool(open)
     if dim is not None:
         out["dim"] = bool(dim)
+    if check is not None:
+        out["check"] = bool(check)
+    if color is not None:
+        out["color"] = str(color)
     return out
 
 
 def table(*, rows=None, columns=None, selected=None, multiple: bool | None = None,
           sort=None, label: str | None = None, text_size: float | None = None,
           fit: bool | None = None, carry: dict | None = None,
-          type_ahead: bool | None = None,
+          drops: str | None = None, type_ahead: bool | None = None,
           ruler: int | None = None, shows: str | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
     """Rows of data: a ``table``, which is also a list and a tree.
@@ -2114,8 +2120,9 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     It reports what a hand did, in the owner's terms: ``("select", i, ...)``
     with the indices now selected (Ctrl adds, Shift ranges, when ``multiple``);
     ``("activate", i)`` on a double click or Enter; ``("open", i, 1|0)`` when a
-    branch folds or unfolds, which it draws at once; and ``("sort", column,
-    "up"|"down")`` when a header is pressed. **Ordering the rows is yours** --
+    branch folds or unfolds and ``("check", i, 1|0)`` when a row's check is
+    pressed, each drawn at once; and ``("sort", column, "up"|"down")`` when a
+    header is pressed. **Ordering the rows is yours** --
     the host moves the mark and asks; send the rows back in the new order.
     ``selected`` and ``sort`` (``[column, "up"|"down"]``) set what is selected
     and which column carries the mark. With the focus, the arrows walk the
@@ -2128,6 +2135,10 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     ``{"kind": ..., "items": [...], "icon": ..., "name": column}`` -- its rows
     are dragged out of it as a carry of that kind, holding the selected rows'
     items, to whatever element takes it (a ``multitrack`` takes ``"sources"``).
+    With ``drops``, a kind of carry, its rows take one between them, their own
+    to be put in order: the gap is marked, and let go it reports ``("dropped",
+    kind, items, {"row": i})``, the row it lands before (as many as there are
+    for after the last).
 
     ``shows="markers"`` with ``ruler``, the id of a `timeruler` or of any view
     with a ruler, makes it **the list of that ruler's markers**: the number,
@@ -2141,7 +2152,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
                        selected=None if selected is None else list(selected),
                        sort=None if sort is None else list(sort),
                        label=label, text_size=text_size, color=color, carry=carry,
-                       ruler=ruler, shows=shows)
+                       drops=drops, ruler=ruler, shows=shows)
     if multiple is not None:
         extra["multiple"] = 1 if multiple else 0
     if fit is not None:

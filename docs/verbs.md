@@ -240,6 +240,10 @@ The verdict is one of three:
 | `multitrack` | `set_folder` | `MultitrackEditor.set_folder` | `MultitrackEditor.setFolder` | **api** — `set_folder(tracks, folder)`; with no folder, each track taken out of the one that holds it; on the structure, `Track.children` |
 | `multitrack` | `folder_sum` | `MultitrackEditor.folder_sum` | `MultitrackEditor.folderSum` | **api** — `folder_sum(folder, sum=)`; a folder made a group (on: a bus feeds it and its tracks go to it) or a group made a folder (off: no strip); on the structure, `Track.route_children` and `Track.feed` |
 | `multitrack` | `fold` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | **api** — `fold(folder, folded=)`; the window's state, no edit; with no folder, every folder |
+| `multitrack` | `hold_tracks` | `MultitrackEditor.hold_tracks`, `MultitrackEditor.held_tracks` | `MultitrackEditor.holdTracks`, `MultitrackEditor.heldTracks` | **api** — `hold_tracks(tracks)`; held by their headers and brought into view, no edit |
+| `multitrack` | `move_tracks` | `MultitrackEditor.move_tracks` | `MultitrackEditor.moveTracks` | **api** — `move_tracks(tracks, before=)`; before a track and in its folder, or after every other with none |
+| `multitrack` | `hide_tracks` | `MultitrackEditor.hide_tracks` | `MultitrackEditor.hideTracks` | **api** — `hide_tracks(tracks, hidden=)`; on the structure, `Track.hidden` |
+| `multitrack` | `show_every_track` | `MultitrackEditor.show_every_track` | `MultitrackEditor.showEveryTrack` | **api** — on the structure, `Track.hidden` |
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
 | `multitrack` | `set_meter_tap` | `MultitrackEditor.set_meter_tap` | `MultitrackEditor.setMeterTap` | **api** — `set_meter_tap(track, tap)`; on the structure, `Track.meter_tap` |
 | `multitrack` | `set_master_width` | `MultitrackEditor.set_master_width` | `MultitrackEditor.setMasterWidth` | **api** — `set_master_width(channels)`; on the structure, `Multitrack.channels` |
@@ -248,6 +252,7 @@ The verdict is one of three:
 | `multitrack` | `remove_link` | `MultitrackEditor.remove_link` | `MultitrackEditor.removeLink` | **api** — on the structure, `Multitrack.links` |
 | `multitrack` | `make_vca` | `MultitrackEditor.make_vca` | `MultitrackEditor.makeVca` | **api** — on the structure, a track and `Multitrack.add_link(tracks, vca=)` |
 | `multitrack` | `quick_link` | `MultitrackEditor.quick_link` | `MultitrackEditor.quickLink` | **api** — a switch: `quick_link = True`; on the web `setQuickLink(true)`; the window's, never stored |
+| `multitrack` | `toggle_panel:tracks` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("tracks")`, the list of the tracks; a row chosen is `hold_tracks`, one dragged `move_tracks`, its check `hide_tracks` and the button `show_every_track` |
 | `multitrack` | `toggle_panel:sources` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("sources")`, the list of the sources; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
 | `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
 | `multitrack` | `render` | `MultitrackEditor.render` | `MultitrackEditor.render` | **api** — `render(scope=, tap=, destination=, originals=, tail=, tracks=, regions=, span=, path=, format=)`; in the window, a form over the four axes, then the file or the folder for one that writes files |

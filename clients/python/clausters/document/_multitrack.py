@@ -1540,6 +1540,17 @@ class Track(_Held):
         self._set("solo_safe", True if value else None, "make a track solo safe")
 
     @property
+    def hidden(self) -> bool:
+        """**Out of sight**: no row and no strip in a mixer, nor for what it
+        holds. It sounds as it did."""
+        return bool(self._field("hidden"))
+
+    @hidden.setter
+    def hidden(self, value: bool) -> None:
+        self._set("hidden", True if value else None,
+                  "hide tracks" if value else "show tracks")
+
+    @property
     def meter_tap(self) -> str:
         """**Where its meter reads it**: ``"post_fader"`` (the default),
         ``"pre_fader"`` or ``"pre_effects"``, the taps a send reads at. What
@@ -1740,7 +1751,7 @@ class Track(_Held):
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "folder", "route_children",
-                 "solo_safe", "instrument", "frozen", "timebase", "record_inputs",
+                 "solo_safe", "hidden", "instrument", "frozen", "timebase", "record_inputs",
                  "automation_mode")
 
 
