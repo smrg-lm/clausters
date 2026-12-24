@@ -14643,3 +14643,44 @@ module of its own.
   selected notes leaves that one alone and reports no notes.
   **Fixed 2026-12-24:** a release that moved nothing and made nothing selects the
   note it is on and reports no notes.
+
+- ✅ **A verb said of one thing is taken for the one said of what is held**
+  *(2026-12-24, exploring a track's output without a screen)*. **Blocks a
+  task.** A design error with two places left: a menu names a verb by a word that
+  is also the window's, and the host settles which is meant by the name alone.
+  All in the scene `multitrack`.
+  - *Add a send... > New bus is refused*, so a strip makes no return: `key m
+    alt`, `click 440 259`, `click 400 297`: "a mixer's verb names its track". A
+    pick in a button's list whose verb is an action of the window is performed
+    on the window, and the strip is lost
+    (`src/host/gestures/popups.rs:321`; since `f9df4ce31`).
+  - *Put in Group, Take Out of the Group and Convert to Folder* of a header's
+    menu are grey, or not, by the track that was held before the menu opened:
+    with a group made, press "keys" and open its menu. `resolve`
+    (`src/host/actions.rs:77`) falls back from the verb over that track to the
+    state of the bare one, which is about the tracks held. Freeze has its own
+    state for a header's track (`freeze:`,
+    `crates/clausters-apps/src/multitrack/editor/picture.rs:55`), and these have
+    none.
+
+  A third, Convert Between Group and Folder and Freeze asked from the bar and
+  refused, was found too and is fixed since `56e37dc37`, by a list of the words
+  that are a header's (`commanded`,
+  `src/host/elements/multitrack/context.rs`); it was not tried again here.
+
+  The applications' tests hand the message to the editor and skip the host,
+  which is why none failed. Missing tests, through both: every verb the bar
+  lists, performed with no argument while the multitrack is the window's main
+  element, reaches the window as itself; a pick in a button's list is reported
+  by its own widget when the window has an action of that name; and the header's
+  menu over a track in no group lists the groups enabled.
+  **Fixed 2026-12-24:** the rule is written in `docs/app-behavior.md`, "A menu's
+  word says whose it is": what a list means for one thing carries it after a
+  colon. New bus in a strip's list is `send_to:new`, as the buses beside it are
+  `send_to:<n>`; every verb of a header's menu has a state of its own
+  (`set_folder:`, `folder_sum:`, `folder_view:`, `measure_sum:`, as `freeze:`
+  had); and the multitrack's element takes no word that names nothing but the
+  few that are its own, where it listed those of a header. Tests:
+  `a_track_s_own_menu_asks_for_nothing_held`, every verb of the window's in the
+  host's test of a header's menu, and every button of the window in the test of
+  the mixer.

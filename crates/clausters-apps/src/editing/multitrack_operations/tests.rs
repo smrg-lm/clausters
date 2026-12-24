@@ -4414,6 +4414,29 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     );
     f.gesture(39, 41, "toggle_panel:routing", json!([]));
 
+    // **a button's entry named as an action of the window is performed on the
+    // window**, so of a part's own list only a choice of the window's is
+    let actions = f.editor().actions(false, false, None);
+    let performed = |entry: &Value| {
+        let name = entry["verb"].as_str().unwrap_or_default();
+        let state = actions.get(name.split(':').next().unwrap_or_default())?;
+        (state.kind != clausters_editing::verbs::ActionKind::Choice).then(|| name.to_string())
+    };
+    find(&window, &|n| {
+        if n["type"] == "button" && ids.values().any(|id| n["id"] == *id) {
+            let menu = n["menu"].as_array().cloned().unwrap_or_default();
+            let taken: Vec<String> = menu.iter().filter_map(performed).collect();
+            assert!(taken.is_empty(), "{}: {taken:?}", n["label"]);
+        }
+        false
+    });
+    // and a new bus from there is that strip's
+    f.gesture(ids["mx:1:send"], 42, "menu", json!(["send_to:new"]));
+    assert_eq!(f.editor().multitrack().buses.len(), 2);
+    assert_eq!(tracks(&f)[1].sends.len(), 1);
+    f.gesture(39, 43, "undo", json!([]));
+    assert!(tracks(&f)[1].sends.is_empty());
+
     // the second track's send, before the fader, from its menu
     f.gesture(ids["mx:1:send"], 5, "menu", json!(["send_to:0"]));
     let send = &tracks(&f)[1].sends[0];

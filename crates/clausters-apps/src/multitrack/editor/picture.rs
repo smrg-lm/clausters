@@ -52,7 +52,14 @@ impl MultitrackEditor {
         );
         // **A track's own menu names the track**: what it offers is that
         // track's to do, whatever the hand holds
-        for (verb, named) in [("freeze", "freeze:"), ("unfreeze", "unfreeze:")] {
+        for (verb, named) in [
+            ("freeze", "freeze:"),
+            ("unfreeze", "unfreeze:"),
+            (mixer_panel::SET_FOLDER_VERB, "set_folder:"),
+            (mixer_panel::FOLDER_SUM_VERB, "folder_sum:"),
+            (sums::FOLDER_VIEW_VERB, "folder_view:"),
+            (sums::MEASURE_SUM_VERB, "measure_sum:"),
+        ] {
             if let Some(state) = actions.get(verb).cloned() {
                 actions.insert(named, state);
             }

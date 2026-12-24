@@ -1980,15 +1980,23 @@ fn rewind_puts_the_mark_at_the_top() {
 
 /// **The space bar is the window's play/stop**, whatever is under the
 /// pointer, and a stop goes back to the position cursor.
-/// **A track's own menu offers its freeze whatever is held**: the Process
-/// menu's needs a box, and the entry that names a track does not.
+/// **A track's own menu offers what is that track's to do whatever is held**:
+/// the window's verb needs a box, a track in a folder or a folder held, and
+/// the entry that names a track does not.
 #[test]
-fn a_track_s_freeze_asks_for_no_box() {
+fn a_track_s_own_menu_asks_for_nothing_held() {
     let ed = editor();
     let actions = ed.actions(false, false, None);
-    assert!(!actions["freeze"].enabled, "nothing is held");
-    for verb in ["freeze:", "unfreeze:"] {
-        assert!(actions[verb].enabled, "{verb}");
+    for verb in [
+        "freeze",
+        "unfreeze",
+        "set_folder",
+        "folder_sum",
+        "folder_view",
+        "measure_sum",
+    ] {
+        assert!(!actions[verb].enabled, "{verb}: nothing is held");
+        assert!(actions[format!("{verb}:").as_str()].enabled, "{verb}:");
     }
 }
 

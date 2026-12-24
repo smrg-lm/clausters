@@ -1556,6 +1556,13 @@ code that keeps it lives.
   table.** A verb the owner gives no reading (the audio editor has no
   `split`, `join`, `quantize` or `snap`) does nothing from its key and is not
   on the key sheet, so the sheet lists what the window does.
+- **A menu's word says whose it is.** A word the window has an action for is the
+  window's, over what is held, from the bar, from a key and from a button's
+  list, as the grid's chooser is. What a list means for one thing alone (a
+  strip's sends, a header's menu) is named with that thing after a colon
+  (`send_to:new`, `set_folder:12:9`), which the window never performs as its
+  own, and whose state is the one of the word with the colon, `set_folder:`,
+  never the one about what is held.
 - **A tool takes no focus.** A button of a toolbar (a verb's, or any `flat`
   one) leaves the keys where they were, so the space bar after Rewind plays
   rather than pressing Rewind again. Tab reaches the controls of a form, whose

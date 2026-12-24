@@ -167,6 +167,10 @@ const PAGE: &str = "mx:page";
 pub const NEW_BUS_VERB: &str = "new_bus";
 /// A send menu's entry for a bus there is: this, then the bus's index.
 const SEND_TO: &str = "send_to:";
+/// What the entry that sends to a bus not made yet says in place of a bus's
+/// place in the list: a word of the strip's own, since a verb of the window's
+/// in a button's list is performed on the window.
+const TO_NEW: &str = "new";
 const MASTER: &str = "mx:m";
 
 /// **What a master of each width is called**, by its width less one: the
@@ -683,7 +687,7 @@ impl MultitrackEditor {
         inputs.extend(labels.iter().map(|l| format!("In: {l}")));
         // **a send is added from a menu**: a new bus, or one there is; the
         // button's caption is what it does, never one of its entries
-        let mut adds = vec![json!({"label": "New bus", "verb": NEW_BUS_VERB})];
+        let mut adds = vec![json!({"label": "New bus", "verb": format!("{SEND_TO}{TO_NEW}")})];
         adds.extend(
             labels
                 .iter()
@@ -1223,10 +1227,11 @@ impl MultitrackEditor {
                     return Some((None, Vec::new()));
                 }
                 let picked = values.first().and_then(Value::as_str)?;
-                if picked == NEW_BUS_VERB {
+                let picked = picked.strip_prefix(SEND_TO)?;
+                if picked == TO_NEW {
                     return Some(self.new_bus(id, None, None, out));
                 }
-                let i: usize = picked.strip_prefix(SEND_TO)?.parse().ok()?;
+                let i: usize = picked.parse().ok()?;
                 let to = buses.get(i)?.id;
                 self.tracks_with(id, |t| {
                     let send = Send::new(mint_send(&t.sends), to);

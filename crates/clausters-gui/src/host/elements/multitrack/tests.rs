@@ -4282,9 +4282,19 @@ fn freeze_and_unfreeze_are_offered_by_a_track_s_menu() {
     assert_eq!(verbs(&mt, 1), ["freeze:10"]);
     assert_eq!(verbs(&mt, 2), ["unfreeze:11"]);
     assert_eq!(verbs(&mt, 0), ["freeze:g", "unfreeze:g"], "the group's");
-    // the same words with no track are the window's, over the tracks held
-    for verb in ["freeze", "folder_sum", "folder_view", "measure_sum"] {
-        assert!(mt.commanded(verb).is_none(), "{verb}");
+    // the same words with no track are the window's, over the tracks held,
+    // and so is every verb of the window's but the view's own
+    let own = [
+        "add_track",
+        "compact_tracks",
+        "reset_heights",
+        "import_audio",
+        "import_midi",
+    ];
+    for verb in clausters_editing::verbs::WINDOW {
+        if !own.contains(&verb.name) {
+            assert!(mt.commanded(verb.name).is_none(), "{}", verb.name);
+        }
     }
     assert_eq!(
         mt.commanded("unfreeze:11").expect("taken").into_messages(),

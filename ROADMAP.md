@@ -260,8 +260,6 @@ and the test it lacks, and they are taken by what they do to a user:
      silent" (`crates/clausters-server/PLAN.md`), on its question.
 2. **What blocks a task or does what nobody asked**
    (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "A verb said of one thing is taken for the one said of what is held": New
-     bus, and a header's menu.
    - ⬜ "A column that scrolls loses its bar to a label of several lines".
    - ⬜ "Space repeats the switch or the button just clicked".
    - ⬜ "The track highlighted is not the one that Paste and Delete act on, after
