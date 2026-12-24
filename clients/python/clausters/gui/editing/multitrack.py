@@ -1043,7 +1043,41 @@ class MultitrackEditor(Marking, HostedEditor):
     def folded(self) -> list:
         """**The folders this window folds**, as the
         `clausters.document.Track` of each, in the multitrack's order."""
-        ids = set(self._mixer().get("folded", []))
+        return self._mixer_tracks("folded")
+
+    def folder_view(self, folder=None, view: "str | None" = None) -> bool:
+        """**What the row of** ``folder`` **shows**: ``"sum"``, the sum of what
+        the group or the folder holds, or ``"minimap"``, a strip per box in its
+        track's band; the other one when ``view`` is not given. With no folder,
+        those of the groups and folders held. The window's state, as a `fold`
+        is, and no edit. A group opens on its sum and a folder on its
+        minimap."""
+        return self._mixer_verb("folder_view", folder, view=view)
+
+    @property
+    def summed(self) -> list:
+        """**The groups and folders whose rows show their sums**, as the
+        `clausters.document.Track` of each, in the multitrack's order."""
+        return self._mixer_tracks("summed")
+
+    def measure_sum(self, folder) -> dict:
+        """**The sum of** ``folder`` **measured**: what reaches the group or
+        the folder, rendered with every effect, curve and send of it, before
+        the group's own effects and fader, and drawn on its row in place of the
+        peaks added from the boxes. The file is the window's own, and no source
+        of the multitrack. An edit that changes the sum puts the added peaks
+        back until it is measured again, or undone. No edit."""
+        return dict(self._do("measure_sum", track=int(folder._id)) or {})
+
+    @property
+    def measured(self) -> list:
+        """**The groups and folders whose sum is measured** as the multitrack
+        now is, as the `clausters.document.Track` of each."""
+        return self._mixer_tracks("measured")
+
+    def _mixer_tracks(self, name: str) -> list:
+        """The tracks the window lists under ``name``."""
+        ids = set(self._mixer().get(name, []))
         if self.multitrack is None:
             return []
         return [t for t in self.multitrack.tracks if int(t._id) in ids]
@@ -1053,10 +1087,7 @@ class MultitrackEditor(Marking, HostedEditor):
         """**The tracks the hand holds**, as the `clausters.document.Track`
         of each, in the multitrack's order: those held by their headers, or
         with none those of the boxes held."""
-        ids = set(self._mixer().get("held_tracks", []))
-        if self.multitrack is None:
-            return []
-        return [t for t in self.multitrack.tracks if int(t._id) in ids]
+        return self._mixer_tracks("held_tracks")
 
     def hold_tracks(self, tracks) -> bool:
         """**Hold** ``tracks`` **by their headers and bring them into view**,

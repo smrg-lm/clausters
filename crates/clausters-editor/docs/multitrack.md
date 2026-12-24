@@ -636,14 +636,28 @@ with the multitrack.
 
 ### What a group's row shows
 
-**A group's row is its sum**: what reaches the group, drawn in grey, a
-row for each of its channels, each the sum of what the tracks and the
-groups it holds send to that channel, at their levels and faders. It shows
-no boxes and none is edited there; they are edited on their own tracks. In
-the spectral view a group's row draws no samples, since spectra do not
-add.
+The row of a group or a folder has two views, its **sum** and its
+**minimap**. A group opens on its sum and a folder on its minimap; **Track →
+Show the Sum or the Minimap**, or the entry of the row's own menu, switches
+the ones held. The view is the window's, as a fold is: it is no edit and
+changes nothing of what is heard.
 
-**A folder's row is its minimap**: a strip for each box of the tracks it
+**The sum** is what reaches the group, drawn in grey, a row for each of its
+channels, each the sum of what the tracks and the groups it holds send to
+that channel, at their levels and faders. It shows no boxes and none is
+edited there; they are edited on their own tracks. It is drawn from the peaks
+of the boxes, so an effect, a curve over a fader or a mute, and a send do not
+show in it, and in the spectral view the row draws no samples, since spectra
+do not add.
+
+**Track → Measure the Sum** renders what reaches the group, with all of that
+in it, and draws it in the place of the added peaks: in the color of any other
+samples, and in the spectral view too. It is measured before the group's own
+effects and fader. An edit that changes what reaches the group puts the grey
+sum back, until it is measured again or the edit is undone. The notes of a
+track with an instrument are not in it, as they are not in a render.
+
+**The minimap** is a strip for each box of the tracks the row's track
 holds, folded or open, in its track's band and at its own time. Each strip
 is that box: a click holds it, a drag moves it in time on its own track,
 `Ctrl` and `Shift` select as on a box, a sweep across the row holds the

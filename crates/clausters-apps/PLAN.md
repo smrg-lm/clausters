@@ -3513,18 +3513,6 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **A group's sum and its minimap, views of one track** *(the user,
-  2026-12-12, landing `X74`)*. A track that holds others has two views of
-  what it holds: the **minimap** (a strip per box in its track's band) and
-  the **sum**. Today the view follows the kind, a folder its minimap and a
-  group its sum, and the sum is a row per channel adding the peaks of what
-  sounds below the group, each at its gain and its track's fader
-  (2026-12-18): an added peak, not the peak of the mix, and blind to a
-  mute curve and to an effect. What it has to settle:
-  the two as alternatives a hand switches on any group or folder, as a
-  take's waveform and spectrogram are (whose state, which verb in both
-  clients); and the sum's peaks read from the mix itself, rendered or
-  measured as the group plays, rather than added from the boxes' peaks.
 - ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
   removing the gain envelope's preview)*. An effect that runs in real time
   can be heard on the take as it plays and then rendered into it, with

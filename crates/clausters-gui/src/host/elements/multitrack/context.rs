@@ -36,6 +36,10 @@ const COMPACT: &str = "compact_tracks";
 const SET_FOLDER: &str = "set_folder";
 /// Turns a folder's sum on or off: `folder_sum:<folder>`.
 const FOLDER_SUM: &str = "folder_sum";
+/// The same, for what its row shows: its sum or its minimap.
+const FOLDER_VIEW: &str = "folder_view";
+/// The same, for its sum measured.
+const MEASURE_SUM: &str = "measure_sum";
 /// The owner's verbs that make a group (it sums) and a folder (it does
 /// not) over the tracks held, or empty: named as the Track menu names them.
 const MAKE_GROUP: &str = "make_group";
@@ -461,6 +465,19 @@ impl Multitrack {
                 "Convert to Group"
             };
             out.push(Entry::action(to, &format!("{FOLDER_SUM}:{track}")));
+            // which of its two views the row shows, and the sum measured
+            if self.summed.is_some() {
+                let view = if self.shows_sum(track) {
+                    "Show the Minimap"
+                } else {
+                    "Show the Sum"
+                };
+                out.push(Entry::action(view, &format!("{FOLDER_VIEW}:{track}")));
+                out.push(Entry::action(
+                    "Measure the Sum",
+                    &format!("{MEASURE_SUM}:{track}"),
+                ));
+            }
         }
         out
     }
@@ -569,6 +586,19 @@ impl Multitrack {
         if name.strip_suffix(ON_TRACK) == Some("delete") {
             return self.remove_track();
         }
+        // **a word that names no track is the window's verb**, over the
+        // tracks held: these are a header's menu's, which names its own
+        const OF_A_TRACK: [&str; 6] = [
+            FREEZE,
+            UNFREEZE,
+            SET_FOLDER,
+            FOLDER_SUM,
+            FOLDER_VIEW,
+            MEASURE_SUM,
+        ];
+        if OF_A_TRACK.contains(&name) {
+            return None;
+        }
         let (word, rest) = name.split_once(':').unwrap_or((name, ""));
         match word {
             SHOW => {
@@ -636,8 +666,8 @@ impl Multitrack {
                 OscType::String(word.into()),
                 OscType::String(rest.to_string()),
             ])),
-            FOLDER_SUM => Some(Events::message(vec![
-                OscType::String(FOLDER_SUM.into()),
+            FOLDER_SUM | FOLDER_VIEW | MEASURE_SUM => Some(Events::message(vec![
+                OscType::String(word.into()),
                 OscType::String(rest.to_string()),
             ])),
             RESET_HEIGHTS => {

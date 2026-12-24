@@ -51,6 +51,11 @@ pub enum Asked {
         #[serde(default)]
         tail: f64,
     },
+    /// **What reaches a group or a folder, measured** ([`render::measured`]):
+    /// its mix rendered to a file of the window's working folder, which its
+    /// row draws while what it was measured over is what the multitrack
+    /// holds. No edit, and no source of the multitrack.
+    MeasureSum { track: NodeId },
     /// A region's list of processes, applied over what it read before the
     /// first: the list empty puts the original back.
     Process {
@@ -94,6 +99,7 @@ impl Asked {
                 _ => "Render in place",
             },
             Asked::Freeze { .. } => "Freeze",
+            Asked::MeasureSum { .. } => "Measure the sum",
             Asked::Unfreeze { .. } => "Unfreeze",
             Asked::Process { .. } => "Process",
             Asked::ClearProcesses { .. } => "Clear processes",
@@ -159,6 +165,7 @@ pub fn prepare(
             .into_iter()
             .map(|t| render::freeze(multitrack, t, *tail))
             .collect::<Result<_, _>>()?,
+        Asked::MeasureSum { track } => vec![render::measured(multitrack, *track)?],
         Asked::Unfreeze { .. } | Asked::ClearProcesses { .. } => Vec::new(),
         Asked::Process { region, processes } => {
             if processes.is_empty() {
@@ -220,6 +227,12 @@ pub fn prepare(
             Asked::Render { path: None, .. } if job.replaces == render::Replaces::Nothing => {
                 return Err("a render to files needs a path".into());
             }
+            Asked::MeasureSum { .. } => {
+                let place = place.ok_or("a sum that is measured needs a working folder")?;
+                let to = place.own(super::import::AUDIO, &format!("sum-{}.w64", fresh().0));
+                let peaks = place.peaks_for(&to);
+                (to, peaks, crate::kinds::FLOAT.to_string(), None)
+            }
             _ => {
                 let place = place
                     .ok_or("the multitrack has no folder to render into yet: save it first")?;
@@ -277,14 +290,15 @@ pub fn prepare(
 }
 
 impl Rendering {
-    /// **The folders its files go into**, for the caller to make before
+    /// **The folders its files and their peaks go into**, for the caller to make before
     /// they are written.
     pub fn folders(&self) -> Vec<String> {
         let mut folders: Vec<String> = self
             .made
             .iter()
-            .filter_map(|m| {
-                std::path::Path::new(&*m.file.path)
+            .flat_map(|m| std::iter::once(&m.file.path).chain(&m.file.peaks))
+            .filter_map(|path| {
+                std::path::Path::new(&**path)
                     .parent()
                     .map(|p| p.to_string_lossy().into_owned())
             })
@@ -366,6 +380,7 @@ impl Rendering {
                     .map(|(source, job)| (*source, self.at, job.seconds()));
                 render::processed(multitrack, *region, processes.clone(), source).map(Some)
             }
+            Asked::MeasureSum { .. } => Ok(None),
             Asked::Unfreeze { track } => render::unfreeze(multitrack, *track).map(Some),
             Asked::ClearProcesses { region } => {
                 render::clear_processes(multitrack, *region).map(Some)

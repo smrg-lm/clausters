@@ -3709,6 +3709,30 @@ spectrogram's settings or a roll's display were remade in each window.
   row in the list says so, dimmed; nothing is kept by name, since a folder names
   a set.
 
+- ✅ **A group's sum and its minimap, views of one track** *(the user,
+  2026-12-12, landing `X74`)*. A track that holds others has two views of
+  what it holds: the **minimap** (a strip per box in its track's band) and
+  the **sum**. Today the view follows the kind, a folder its minimap and a
+  group its sum, and the sum is a row per channel adding the peaks of what
+  sounds below the group, each at its gain and its track's fader
+  (2026-12-18): an added peak, not the peak of the mix, and blind to a
+  mute curve and to an effect. What it has to settle:
+  the two as alternatives a hand switches on any group or folder, as a
+  take's waveform and spectrogram are (whose state, which verb in both
+  clients); and the sum's peaks read from the mix itself, rendered or
+  measured as the group plays, rather than added from the boxes' peaks.
+  **Done 2026-12-24.** The two are views of any group or folder, the window's
+  state as a fold is: `folder_view` in both clients, the Track menu and the
+  row's own (the `summed` prop). `measure_sum` renders what reaches the group
+  (`render::measured`: its tracks after their strips and what is sent to it,
+  before its own effects and fader) into the window's working folder, and the row
+  draws that take while the job is still the same one (the `sums` prop).
+  Rendered on request rather than measured in play or after each edit; why is
+  in `docs/decisions/apps.md`. Found on the way and fixed: Freeze, Unfreeze and
+  Convert between group and folder, asked from the menu bar over the tracks
+  held, were taken by the tracks as a header's menu with no track, and refused;
+  and a render into a folder with no `peaks/` yet failed.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

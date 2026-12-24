@@ -698,6 +698,121 @@ pub fn to_freeze(multitrack: &Multitrack, track: NodeId) -> Result<Vec<NodeId>, 
     Ok(tracks)
 }
 
+/// **The job that measures what reaches `folder`**: the mix of what it
+/// holds and of what is sent to it, as it is heard -- each strip after its
+/// effects, its curves, its fader and its mute -- before the folder's own
+/// effects and fader, from the start to the end of the last region that
+/// reaches it. A folder that does not sum is measured as the group it would
+/// be.
+///
+/// What nothing of it depends on is left out of the job's multitrack (the
+/// tracks that do not reach the folder, the names, the markers, what the
+/// folder's own strip does), so two jobs are equal exactly while the sum is
+/// the same.
+pub fn measured(multitrack: &Multitrack, folder: NodeId) -> Result<Job, String> {
+    use super::Output;
+    use super::routing;
+    let held = multitrack.track(folder).ok_or("there is no such track")?;
+    if !held.is_folder() {
+        return Err("the track is not a folder".into());
+    }
+    let name = super::picture::label(held);
+    let mut out = played(multitrack).into_owned();
+    if !held.sums() {
+        let bus = NodeId(super::ids::fresh(&out));
+        routing::sum_on(&mut out.tracks, &mut out.buses, folder, bus);
+    }
+    let bus = out
+        .track(folder)
+        .and_then(|t| t.feed.bus())
+        .ok_or("the folder has no sum")?;
+    let inside: BTreeSet<NodeId> = routing::descendants(&out, folder).into_iter().collect();
+    // what writes the folder's bus, and back through the buses each reads
+    let mut buses = BTreeSet::from([bus]);
+    let mut kept = BTreeSet::from([folder]);
+    loop {
+        let before = kept.len();
+        for track in &out.tracks {
+            if !kept.contains(&track.id) && !routing::writes(&out, track).is_disjoint(&buses) {
+                kept.insert(track.id);
+                buses.extend(track.feed.bus());
+            }
+        }
+        if kept.len() == before {
+            break;
+        }
+    }
+    kept.extend(out.links.iter().filter_map(|set| set.vca));
+    // the folders between, whose mute is their tracks'; those over the
+    // folder measured are not its sum's
+    let mut above = BTreeSet::new();
+    let mut at = folder;
+    while let Some(up) = routing::folder_of(&out, at).map(|t| t.id) {
+        if !above.insert(up) {
+            break;
+        }
+        at = up;
+    }
+    for id in kept.clone() {
+        let mut at = id;
+        while let Some(up) = routing::folder_of(&out, at).map(|t| t.id) {
+            if above.contains(&up) || !kept.insert(up) {
+                break;
+            }
+            at = up;
+        }
+    }
+    // where each goes, said before a folder over it is left out: to a bus
+    // the sum reads, or nowhere
+    let outputs: Vec<Output> = out
+        .tracks
+        .iter()
+        .map(|t| match routing::output_of(&out, t) {
+            Output::Bus(to) if buses.contains(&to) => Output::Bus(to),
+            _ => Output::Off,
+        })
+        .collect();
+    for (track, output) in out.tracks.iter_mut().zip(outputs) {
+        track.output = output;
+        track.sends.retain(|send| buses.contains(&send.to));
+        track.name = None;
+        track.color = None;
+        track.hidden = false;
+        if track.id == folder {
+            track.output = Output::Master;
+            track.sends.clear();
+            track.effects.clear();
+            track.automation.clear();
+            neutral_fader(track);
+        }
+        // a solo elsewhere silences the folder, not what reaches it
+        track.soloed &= inside.contains(&track.id);
+    }
+    out.tracks.retain(|t| kept.contains(&t.id));
+    out.buses.retain(|b| buses.contains(&b.id));
+    neutral_master(&mut out);
+    out.version = 0;
+    out.markers.clear();
+    out.sections.clear();
+    out.snapshots.clear();
+    out.loop_span = None;
+    out.punch = None;
+    let channels = out.track(folder).map_or(2, |t| t.channels).max(1);
+    out.channels = channels;
+    let to = out.end().get();
+    if to <= 0.0 {
+        return Err("nothing that plays reaches the folder".into());
+    }
+    Ok(Job {
+        multitrack: out,
+        from: 0.0,
+        to,
+        channels,
+        name,
+        replaces: Replaces::Nothing,
+    })
+}
+
 /// **Each track frozen to its source**, `(track, source, duration)`: one
 /// edit, however many.
 pub fn frozen(

@@ -277,6 +277,15 @@ pub struct Multitrack {
     /// that does not sum has no strip: its header draws no dials, no meter
     /// and no automation toggle, only its mute, its solo and its fold.
     pub(super) folder_sums: HashMap<String, bool>,
+    /// **The folders whose row is the sum of what they hold**, by name -- the
+    /// `summed` prop, the window's state as `folded` is: any other folder's
+    /// row is its minimap. Not given, a folder shows its sum where it sums.
+    pub(super) summed: Option<Vec<String>>,
+    /// **The sums that are measured** -- the `sums` prop, flat `folder source
+    /// frames` triples: each a box over its row, from the start, drawing the
+    /// source `lists` names, in place of the peaks added from the boxes. No
+    /// hand holds one.
+    pub(super) sums: Vec<Clip>,
     /// **Which folders are folded**, by name -- the `folded` prop, a name set
     /// as `frozen` is, and the window's state rather than the document's.
     /// Given at all, every folder's header offers the fold toggle, lit on the
@@ -527,6 +536,8 @@ impl Default for Multitrack {
             boxless: Vec::new(),
             folders: HashMap::new(),
             folder_sums: HashMap::new(),
+            summed: None,
+            sums: Vec::new(),
             folded: None,
             tracks_hidden: Vec::new(),
             heights: HashMap::new(),

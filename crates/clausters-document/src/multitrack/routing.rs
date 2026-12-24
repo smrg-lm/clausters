@@ -629,6 +629,20 @@ pub fn parent_of(multitrack: &Multitrack, track: &Track) -> Output {
     Output::Master
 }
 
+/// **`folder` made to sum**: a bus named for it, `bus`, feeds it, and the
+/// tracks it holds whose output is their parent go to it
+/// ([`routing::output_of`]).
+pub fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: NodeId) {
+    let Some(held) = tracks.iter_mut().find(|t| t.id == folder) else {
+        return;
+    };
+    let name = held.name.clone().unwrap_or_default();
+    buses.push(Bus::new(bus, 2).named(&name));
+    held.feed = Feed::Bus(bus);
+    held.route_children = true;
+    held.folder = true;
+}
+
 /// **The buses `track` writes**: its output's and its sends'.
 pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
     output_of(multitrack, track)

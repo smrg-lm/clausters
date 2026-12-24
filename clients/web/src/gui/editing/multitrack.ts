@@ -1291,8 +1291,53 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * **The folders this window folds**, as the {@link Track} of each, in the
      * multitrack's order.
      */
-    async folded(): Promise<Track[]> {
-        const ids = new Set(((await this.mixer()).folded as number[] | undefined) ?? []);
+    folded(): Promise<Track[]> {
+        return this.mixerTracks("folded");
+    }
+
+    /**
+     * **What the row of** `folder` **shows**: `"sum"`, the sum of what the
+     * group or the folder holds, or `"minimap"`, a strip per box in its
+     * track's band; the other one when `view` is not given. With no folder,
+     * those of the groups and folders held. The window's state, as a
+     * {@link fold} is, and no edit. A group opens on its sum and a folder on
+     * its minimap.
+     */
+    folderView(folder?: Track, view?: "sum" | "minimap"): Promise<boolean> {
+        return this.mixerVerb("folder_view", folder, { view });
+    }
+
+    /**
+     * **The groups and folders whose rows show their sums**, as the
+     * {@link Track} of each, in the multitrack's order.
+     */
+    summed(): Promise<Track[]> {
+        return this.mixerTracks("summed");
+    }
+
+    /**
+     * **The sum of** `folder` **measured**: what reaches the group or the
+     * folder, rendered with every effect, curve and send of it, before the
+     * group's own effects and fader, and drawn on its row in place of the
+     * peaks added from the boxes. The file is the window's own, and no source
+     * of the multitrack. An edit that changes the sum puts the added peaks
+     * back until it is measured again, or undone. No edit.
+     */
+    async measureSum(folder: Track): Promise<Record<string, any>> {
+        return { ...((await this.actFollowed("measure_sum", { track: folder.ident })) ?? {}) };
+    }
+
+    /**
+     * **The groups and folders whose sum is measured** as the multitrack now
+     * is, as the {@link Track} of each.
+     */
+    measured(): Promise<Track[]> {
+        return this.mixerTracks("measured");
+    }
+
+    /** The tracks the window lists under `name`. */
+    private async mixerTracks(name: string): Promise<Track[]> {
+        const ids = new Set(((await this.mixer())[name] as number[] | undefined) ?? []);
         if (this.multitrack === null) return [];
         return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
     }
@@ -1302,10 +1347,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * multitrack's order: those held by their headers, or with none those of
      * the boxes held.
      */
-    async heldTracks(): Promise<Track[]> {
-        const ids = new Set(((await this.mixer()).held_tracks as number[] | undefined) ?? []);
-        if (this.multitrack === null) return [];
-        return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
+    heldTracks(): Promise<Track[]> {
+        return this.mixerTracks("held_tracks");
     }
 
     /**

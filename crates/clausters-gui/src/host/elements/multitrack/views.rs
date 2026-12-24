@@ -45,10 +45,11 @@ impl Multitrack {
             .clips
             .iter()
             .chain(&self.lane_clips)
+            .chain(&self.sums)
             .map(|c| c.name.as_str())
             .collect();
         self.views.retain(|name, _| names.contains(name.as_str()));
-        for clip in self.clips.iter().chain(&self.lane_clips) {
+        for clip in self.clips.iter().chain(&self.lane_clips).chain(&self.sums) {
             let Some(take) = self.takes.get(&clip.source) else {
                 continue;
             };
@@ -152,15 +153,14 @@ impl Multitrack {
             .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
             .iter()
         {
-            self.box_slots(at, &gains, ctx, &mut out);
+            let (n, rect, local) = at;
+            self.box_slots(self.drawn_box(n), rect, local, &gains, ctx, &mut out);
         }
         // **a group's row draws the sum of what reaches it** and nothing
         // else ([`Self::sum_slots`]): the peaks of its parts added at the
         // zoom's level of their pyramids. A spectral picture does not add,
-        // so in that view the row draws no samples.
-        if self.view == Presentation::Signal {
-            self.sum_slots(ctx, &gains, &mut out);
-        }
+        // so in that view a row that is not measured draws no samples.
+        self.sum_slots(ctx, &gains, &mut out);
         out
     }
 
@@ -172,7 +172,7 @@ impl Multitrack {
         let at = self.track_rects(ctx.rect, ctx.metrics);
         let mut out = Vec::new();
         for (row, track) in self.tracks.iter().enumerate() {
-            if !self.is_folder(&track.name) || !self.has_strip(&track.name) {
+            if !self.shows_sum(&track.name) {
                 continue;
             }
             let Some(place) = at
@@ -279,7 +279,7 @@ impl Multitrack {
         let at = self.track_rects(ctx.rect, ctx.metrics);
         let mut holdings: Option<Holdings> = None;
         for (row, track) in self.tracks.iter().enumerate() {
-            if !self.is_folder(&track.name) || !self.has_strip(&track.name) {
+            if !self.shows_sum(&track.name) {
                 continue;
             }
             let Some(place) = at
@@ -291,6 +291,19 @@ impl Multitrack {
             };
             let body = track::track_body(place, false, ctx.indent, ctx.metrics);
             if body.w <= 0.0 || body.h <= 0.0 {
+                continue;
+            }
+            // **A sum measured is the mix itself**: one take over the row,
+            // drawn as a box draws its own, in either picture
+            if let Some(sum) = self.sum_of(&track.name) {
+                if let Some((x0, x1)) = track::clip_x_range(body, &nav, 0.0, sum.place.dur, 1.0) {
+                    let rect = track::clip_rect(body, x0, x1);
+                    let local = track::clip_local_view(body, &nav, 0.0, sum.place.dur, rect);
+                    self.box_slots(sum, rect, local, gains, ctx, out);
+                }
+                continue;
+            }
+            if self.view != Presentation::Signal {
                 continue;
             }
             let holdings = holdings.get_or_insert_with(|| self.holdings(&nav, gains));
@@ -354,6 +367,13 @@ impl Multitrack {
         }
     }
 
+    /// The measured sum of `folder`, where there is one with a view to draw.
+    fn sum_of(&self, folder: &str) -> Option<&Clip> {
+        let sum = self.sums.iter().find(|sum| sum.track == folder)?;
+        let view = self.views.get(&sum.name)?;
+        take_frames(&view.body).map(|_| sum)
+    }
+
     /// **What the groups' rows sum, gathered once a frame**: each holder's
     /// tracks, each track's boxes the window `nav` shows, and the sums made.
     fn holdings<'s>(&'s self, nav: &View, gains: &'s HashMap<&'s str, &'s str>) -> Holdings<'s> {
@@ -388,7 +408,10 @@ impl Multitrack {
         let mut parts = Vec::new();
         let name = &self.tracks[group].name;
         let quiet = self.quiet_on(name);
-        self.sum_parts(name, 1.0, quiet, &mut parts, holdings, depth);
+        match self.sum_of(name) {
+            Some(sum) => self.box_parts(sum, 1.0, holdings.gains, &mut parts),
+            None => self.sum_parts(name, 1.0, quiet, &mut parts, holdings, depth),
+        }
         let def = Arc::new(SumDef {
             key: -1 - group as i64,
             parts,
@@ -398,14 +421,14 @@ impl Multitrack {
         def
     }
 
-    /// Whether a group holds `track`, at any depth.
+    /// Whether a folder that is summed holds `track`, at any depth.
     fn summed_by_another(&self, track: &str) -> bool {
         let mut at = track;
         for _ in 0..self.tracks.len() {
             let Some(holder) = self.folders.get(at) else {
                 return false;
             };
-            if self.has_strip(holder) {
+            if self.has_strip(holder) || self.shows_sum(holder) {
                 return true;
             }
             at = holder;
@@ -518,17 +541,17 @@ impl Multitrack {
         }
     }
 
-    /// **Box `n`'s view, drawn in `cr`** over `local`, its window onto its
-    /// own time (the three as [`Self::boxes_on_screen`] gives them): the
-    /// slots of each run of its take it reads.
+    /// **Box `clip`'s view, drawn in `cr`** over `local`, its window onto its
+    /// own time: the slots of each run of its take it reads.
     fn box_slots(
         &self,
-        (n, cr, local): (usize, Rect, View),
+        clip: &Clip,
+        cr: Rect,
+        local: View,
         gains: &HashMap<&str, &str>,
         ctx: &Ctx,
         out: &mut Vec<(SlotKey, SlotFrame)>,
     ) {
-        let clip = self.drawn_box(n);
         let Some(view) = self.views.get(&clip.name) else {
             return;
         };

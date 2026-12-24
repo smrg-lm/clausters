@@ -3122,6 +3122,34 @@ over a cut and an editor that opens one of them.
 that knows one of its places is not an insert: it cannot be bypassed, moved
 or copied with the others, and it reads nothing.
 
+## A group's sum is measured when it is asked, and dropped by the edit that changes it (2026-12-24)
+
+**Decision.** The sum on a group's row is drawn from the boxes' peaks, added,
+until a hand measures it (`measure_sum`): then what reaches the group is
+rendered once, offline, to a file of the window's working folder, and the row
+draws that take. It is drawn while `render::measured` over the multitrack gives
+the job it was rendered from, compared whole; an edit that changes the job
+hides it, and its undo shows it again.
+
+**Why rendered, and not measured as the group plays.** A measure taken in play
+covers what was played, so the row would be part one thing and part the other,
+and would have to forget the span each edit touches. It would also hold a
+recorder on every group while the multitrack plays, for a picture few look at.
+The render is the one the freeze and the stems already use, with the same defs
+and the same plan the multitrack plays with.
+
+**Why on request, and not after every edit.** A render of a long group is
+seconds of every core, and an edit lands several times a minute. The added peaks
+cost nothing and are right where nothing but levels stands between a box and
+the group, so they are what is shown until someone asks for the mix.
+
+**Why comparing jobs.** The alternative is a list of the edits that change a sum,
+which is one more rule to keep in step with the plan. The job already leaves out
+what the sum does not depend on, so equal jobs are equal sums.
+
+**Which view a row shows is the window's**, as the waveform and the spectrogram
+of a take are. A group opens on its sum and a folder on its minimap.
+
 ## A track hidden is the document's, and is out of sight in every view (2026-12-24)
 
 **Decision.** `Track::hidden` is a field of the document, an entry of the

@@ -433,13 +433,18 @@ impl MultitrackEditor {
             let args = json!({"track": track, "name": name});
             return self.mixer_verb(tag, &[args], out);
         }
-        // **A folder's sum turned on or off, from the header's menu**
-        if tag == mixer_panel::FOLDER_SUM_VERB && self.widget.map(i64::from) == Some(widget) {
+        // **A folder's sum turned on or off, what its row shows and its sum
+        // measured**, from the header's menu, which names the folder
+        if matches!(
+            tag,
+            mixer_panel::FOLDER_SUM_VERB | sums::FOLDER_VIEW_VERB | sums::MEASURE_SUM_VERB
+        ) && self.widget.map(i64::from) == Some(widget)
+        {
             let named = values.first().map(crate::turn::text).unwrap_or_default();
-            return match named.parse::<u64>() {
-                Ok(id) => self.sum_folder(clausters_document::NodeId(id), None, out),
-                Err(_) => (Some("no such folder".into()), Vec::new()),
+            let Ok(track) = named.parse::<u64>() else {
+                return (Some("no such folder".into()), Vec::new());
             };
+            return self.mixer_verb(tag, &[json!({"track": track})], out);
         }
         if matches!(tag, "copy" | "cut" | "paste") && self.widget.map(i64::from) == Some(widget) {
             return self.clipboard_verb(widget, tag, values, out);

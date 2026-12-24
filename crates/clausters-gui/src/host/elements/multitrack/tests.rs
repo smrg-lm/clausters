@@ -2872,6 +2872,106 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     assert!(spans[0].y >= row0.y && spans[0].y + spans[0].h <= row0.y + row0.h);
     let mut mt = group(0);
     assert_eq!(frames(&mut mt).len(), 1, "a folder's row draws no samples");
+    // **the two are views of one track**: a group shows its minimap, whose
+    // strips are the boxes, and a folder its sum
+    let strips = |mt: &Multitrack| mt.summaries(ctx.rect, 0.0, &metrics, ctx.time).len();
+    assert_eq!(strips(&mt), 1);
+    mt.set("summed", &serde_json::json!("g"));
+    assert_eq!((strips(&mt), frames(&mut mt).len()), (0, 2));
+    let mut mt = group(1);
+    mt.set("summed", &serde_json::json!(""));
+    assert_eq!((strips(&mt), frames(&mut mt).len()), (1, 1));
+}
+
+/// **A sum measured is drawn as the take it is**: over the group's row from
+/// the start, ungreyed and with no box of its own, in the place of the
+/// added peaks; and a group that holds the group reads it as one part.
+#[test]
+fn a_measured_sum_is_drawn_in_the_place_of_the_added_one() {
+    use crate::host::widget::element::{Loaded, SlotFrame};
+    let part = r#"{"path": "/take.wav", "start": 0, "frames": 1000,
+                   "source_channels": 1, "source_frames": 1000,
+                   "source_rate": 48000.0}"#;
+    let list = format!(r#"{{"channels": 1, "sample_rate": 48000.0, "parts": [{part}]}}"#);
+    let mut mt = from_props(&props(&format!(
+        r#"{{"tracks": ["h", "", 100, 1, "g", "", 100, 1, "one", "", 100, 1],
+            "clips": ["a", "one", 0, 400, 0, "", 1],
+            "folders": ["g", "h", "one", "g"],
+            "folder_sums": ["h", 1, "g", 1],
+            "folded": "", "summed": "h g",
+            "sums": ["g", -8, 500],
+            "lists": {{"1": {list}, "-8": {list}}}}}"#
+    )));
+    for body in mt.secondary_samples() {
+        assert!(body.name_list(-7));
+    }
+    let samples: Vec<f32> = (0..1000).map(|i| (i as f32 / 100.0).sin()).collect();
+    let peaks = std::sync::Arc::new(crate::waveform::WaveformData::with_multi_pyramid(
+        clausters_core::analysis::peaks::MultiPyramid::build_interleaved(&samples, 1, 64),
+    ));
+    for _ in 0..2 {
+        mt.bulk_of(-7, Loaded::Peaks(peaks.clone()));
+    }
+    let sources: Vec<i32> = mt.takes.keys().copied().collect();
+    for source in sources {
+        if let Some(take) = mt.takes.get_mut(&source) {
+            take.bulk(Loaded::Peaks(peaks.clone()));
+        }
+        mt.refresh_views(source);
+    }
+    let world = crate::host::world::World::default();
+    let metrics = Metrics::default();
+    let view = View {
+        start: 0.0,
+        len: 1000.0,
+    };
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 1000.0, 400.0),
+        indent: 0.0,
+        scale: 1.0,
+        time: Some(TimeSpace::of(view, 1000.0)),
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    let rows = mt.track_rects(ctx.rect, &metrics);
+    let on = |mt: &Multitrack, row: usize| {
+        let at = rows[row];
+        mt.slots(&ctx)
+            .into_iter()
+            .filter_map(|(_, f)| match f {
+                SlotFrame::Signal {
+                    body, greyed, sum, ..
+                } if body.y >= at.y && body.y < at.y + at.h => Some((body.w, greyed, sum)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let group = on(&mt, 1);
+    assert_eq!(group.len(), 1, "one picture on the row");
+    assert!(!group[0].1 && group[0].2.is_none(), "a take, ungreyed");
+    assert!(
+        (group[0].0 - 500.0).abs() < 1.0,
+        "as long as it was rendered"
+    );
+    let over = on(&mt, 0);
+    let sum = over[0].2.as_ref().expect("the group over it adds");
+    let part = &sum.parts[0];
+    assert!(over[0].1 && sum.parts.len() == 1);
+    let crate::host::graphics::signal::sum::SumSource::Group(inner) = &part.source else {
+        panic!("the group is one part: {:?}", part.source)
+    };
+    assert_eq!((inner.parts.len(), inner.parts[0].to), (1, 500.0));
+    // nothing is held there, and an edit that moves it puts the added back
+    assert!(mt.clips.iter().all(|c| c.name != "sum:g"));
+    mt.set("sums", &serde_json::json!([]));
+    let group = on(&mt, 1);
+    assert!(group[0].1 && group[0].2.is_some(), "the added sum, greyed");
 }
 
 /// **A group's sum is what sounds, and a folder's minimap greys what does
@@ -4159,6 +4259,10 @@ fn freeze_and_unfreeze_are_offered_by_a_track_s_menu() {
     assert_eq!(verbs(&mt, 1), ["freeze:10"]);
     assert_eq!(verbs(&mt, 2), ["unfreeze:11"]);
     assert_eq!(verbs(&mt, 0), ["freeze:g", "unfreeze:g"], "the group's");
+    // the same words with no track are the window's, over the tracks held
+    for verb in ["freeze", "folder_sum", "folder_view", "measure_sum"] {
+        assert!(mt.commanded(verb).is_none(), "{verb}");
+    }
     assert_eq!(
         mt.commanded("unfreeze:11").expect("taken").into_messages(),
         vec![vec![

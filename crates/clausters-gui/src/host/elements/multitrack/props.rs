@@ -126,6 +126,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
         folder_sums: parse_folder_sums(props.get("folder_sums")),
+        summed: props.get("summed").map(names_of),
+        sums: parse_sums(props.get("sums")),
         heights: parse_name_pairs("heights", props.get("heights")),
         lanes: parse_lanes(props.get("lanes")),
         lane_clips: parse_clips(&parse::as_array_props(
@@ -613,6 +615,27 @@ pub(super) fn parse_folder_sums(value: Option<&Value>) -> HashMap<String, bool> 
         .collect()
 }
 
+/// The `sums` prop: the flat `folder source frames` triples, each a box over
+/// the folder's row.
+pub(super) fn parse_sums(value: Option<&Value>) -> Vec<Clip> {
+    let props = value.map(|v| parse::as_array_props("sums", v));
+    let items = props.as_ref().and_then(|p| p.get("sums")?.as_array());
+    items
+        .map_or(&[][..], |items| items.as_chunks::<3>().0)
+        .iter()
+        .filter_map(|[folder, source, frames]| {
+            let folder = folder.as_str()?;
+            let place = Placement {
+                dur: frames.as_f64()?,
+                ..Placement::default()
+            };
+            let mut clip = Clip::new(format!("sum:{folder}"), folder, place);
+            clip.source = source.as_i64()? as i32;
+            Some(clip)
+        })
+        .collect()
+}
+
 /// A prop of flat name pairs, as a map from the first of each to the second.
 pub(super) fn parse_name_pairs(prop: &str, value: Option<&Value>) -> HashMap<String, String> {
     let Some(value) = value else {
@@ -945,6 +968,15 @@ impl Multitrack {
             }
             "folder_sums" => {
                 self.folder_sums = parse_folder_sums(Some(v));
+                true
+            }
+            "summed" => {
+                self.summed = Some(names_of(v));
+                true
+            }
+            "sums" => {
+                self.sums = parse_sums(Some(v));
+                self.sync_views();
                 true
             }
             "heights" => {

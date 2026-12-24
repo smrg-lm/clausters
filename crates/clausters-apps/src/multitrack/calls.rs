@@ -271,6 +271,8 @@ impl Call {
             Self::Mixer => json!({
                 "solo_exclusive": editor.solo_exclusive(),
                 "folded": editor.folded().iter().map(|id| id.0).collect::<Vec<_>>(),
+                "summed": editor.summed().iter().map(|id| id.0).collect::<Vec<_>>(),
+                "measured": editor.measured().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "quick_link": editor.quick_link().is_some(),
                 "held_tracks": editor.held_tracks().iter().map(|id| id.0).collect::<Vec<_>>(),
             }),

@@ -22,6 +22,8 @@ use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::picture;
 use clausters_document::multitrack::routing::{self, mint_send};
+
+use super::sums::{FOLDER_VIEW_VERB, MEASURE_SUM_VERB};
 use clausters_document::multitrack::{Bus, ChainOwner, Feed, Output, Send, Tap, Track};
 
 /// The mixer, View > Mixer.
@@ -76,7 +78,7 @@ pub const FOLDER_SUM_VERB: &str = "folder_sum";
 /// **The mixer's verbs**, by name: the solo's mode chosen, the folders folded, and each edit of the routing, of
 /// where a strip is metered and of the master's width, which a script names
 /// with its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
-/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`, `before`, `hidden`).
+/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`, `view`, `before`, `hidden`).
 pub const MIXER_VERBS: &[&str] = &[
     SOLO_EXCLUSIVE_VERB,
     "add_bus",
@@ -93,6 +95,8 @@ pub const MIXER_VERBS: &[&str] = &[
     SET_FOLDER_VERB,
     FOLDER_SUM_VERB,
     FOLD_VERB,
+    FOLDER_VIEW_VERB,
+    MEASURE_SUM_VERB,
     HOLD_TRACKS_VERB,
     MOVE_TRACKS_VERB,
     HIDE_TRACKS_VERB,
@@ -295,6 +299,9 @@ struct Args {
     /// A folder folded; the other state when none is given.
     #[serde(default)]
     folded: Option<bool>,
+    /// What a folder's row shows; the other view when none is given.
+    #[serde(default)]
+    view: Option<FolderView>,
     /// The track others are put before; `null` puts them after every one.
     #[serde(default)]
     before: Option<u64>,
@@ -1469,7 +1476,7 @@ impl MultitrackEditor {
             return (Some(why), Vec::new());
         }
         if sum {
-            sum_on(&mut tracks, &mut buses, id, NodeId(fresh + 2));
+            routing::sum_on(&mut tracks, &mut buses, id, NodeId(fresh + 2));
         }
         let payloads = [
             serde_json::to_value(MultitrackIntent::SetBuses { buses }),
@@ -1615,7 +1622,7 @@ impl MultitrackEditor {
             return (None, Vec::new());
         }
         if on {
-            sum_on(&mut tracks, &mut buses, folder, NodeId(fresh));
+            routing::sum_on(&mut tracks, &mut buses, folder, NodeId(fresh));
         } else {
             let at = tracks
                 .iter()
@@ -1745,6 +1752,8 @@ impl MultitrackEditor {
                 };
             }
             FOLD_VERB => return self.fold(args.track.map(NodeId), args.folded),
+            FOLDER_VIEW_VERB => return self.set_folder_view(args.track.map(NodeId), args.view),
+            MEASURE_SUM_VERB => return self.measure_sum(args.track.map(NodeId), out),
             HOLD_TRACKS_VERB => {
                 let tracks = named(&args).unwrap_or_default();
                 if let Some(id) = self.unknown_track(&tracks) {
@@ -1925,18 +1934,4 @@ impl MultitrackEditor {
             .map(|t| t.id)
             .collect()
     }
-}
-
-/// **`folder` made to sum**: a bus named for it, `bus`, feeds it, and the
-/// tracks it holds whose output is their parent go to it
-/// ([`routing::output_of`]).
-fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: NodeId) {
-    let Some(held) = tracks.iter_mut().find(|t| t.id == folder) else {
-        return;
-    };
-    let name = held.name.clone().unwrap_or_default();
-    buses.push(Bus::new(bus, 2).named(&name));
-    held.feed = Feed::Bus(bus);
-    held.route_children = true;
-    held.folder = true;
 }

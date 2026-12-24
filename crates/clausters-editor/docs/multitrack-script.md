@@ -559,6 +559,12 @@ a group's sum is its `route_children` with a bus as its `feed`.
 `folded` is not given; every folder when none is named), and `folded` lists
 the folders the window folds. A fold is the window's state and no edit.
 
+`folder_view(folder, view)` (`folderView`) shows a group's or a folder's
+`"sum"` or its `"minimap"` on its row, and `summed` lists the ones that show
+their sum. `measure_sum(folder)` (`measureSum`) renders what reaches it and
+draws that in the place of the peaks added from the boxes, and `measured` lists
+those whose measure still holds. Neither is an edit.
+
 `hold_tracks(tracks)` (`holdTracks`) holds tracks by their headers and brings
 them into view, and `held_tracks` (`heldTracks()`) lists the ones held.
 `move_tracks(tracks, before=)` (`moveTracks`) puts tracks before another, in

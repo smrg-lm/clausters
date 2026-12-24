@@ -131,7 +131,14 @@ impl MultitrackEditor {
                 state.refuse("no track held is in a folder");
             }
         }
-        if let Some(state) = actions.get_mut(mixer_panel::FOLDER_SUM_VERB) {
+        for verb in [
+            mixer_panel::FOLDER_SUM_VERB,
+            sums::FOLDER_VIEW_VERB,
+            sums::MEASURE_SUM_VERB,
+        ] {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
             let held = self.held_tracks();
             let multitrack = self.multitrack();
             if !held
@@ -261,7 +268,7 @@ impl MultitrackEditor {
     /// not the projection's: one list for the window defined and for every
     /// correction, so a window defined again (a panel shown) draws what the
     /// corrections said.
-    fn own_props(&self) -> Map<String, Value> {
+    pub(super) fn own_props(&self) -> Map<String, Value> {
         let mut props = Map::new();
         // how a box of samples is drawn: its take's waveform or spectrogram
         props.insert("view".into(), json!(self.samples_view));
@@ -281,6 +288,9 @@ impl MultitrackEditor {
         // the folders this window folds, which offers every folder the
         // toggle
         props.insert("folded".into(), json!(self.folded_names()));
+        // which of them show their sum, and the sums that are measured
+        props.insert("summed".into(), json!(self.summed_names()));
+        props.insert("sums".into(), self.sums_said());
         props
     }
 

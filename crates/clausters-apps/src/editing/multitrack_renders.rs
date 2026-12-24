@@ -40,12 +40,26 @@ impl Editing {
         if !editor.has_document() {
             return Err("no file is open".into());
         }
-        // a render's sources go where an import's files do
-        let place = editor.made_place();
+        // a render's sources go where an import's files do, and what only
+        // the window draws in its working folder
+        let place = match asked {
+            Asked::MeasureSum { .. } => editor
+                .workspace()
+                .map(|folder| crate::multitrack::sources::Place::at(folder, None)),
+            _ => editor.made_place(),
+        };
         let (shapes, sources) = editor.read_sources();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
+        // a sum measured is no source: its number only names its file
+        let run = match asked {
+            Asked::MeasureSum { .. } => Some(self.services.resources.new_owner()),
+            _ => None,
+        };
         let mut fresh = || {
+            if let Some(run) = run {
+                return clausters_document::SourceId(run);
+            }
             let id = clausters_document::multitrack::picture::fresh_source(&multitrack, &taken);
             taken.push(id);
             id
@@ -78,6 +92,16 @@ impl Editing {
             },
             &mut fresh,
         )?;
+        // **a sum measured again takes the place of the one before**, whose
+        // file nothing draws from here on
+        if let Asked::MeasureSum { track } = asked
+            && let Some(Member::Multitrack(editor)) = self.member_mut(member)
+        {
+            let files = editor.measuring_sum(*track);
+            if !files.is_empty() {
+                caller.delete(&files);
+            }
+        }
         for folder in rendering.folders() {
             clausters_core::platform::files::create_dir_all(&folder)
                 .map_err(|e| format!("{folder}: {e}"))?;
@@ -106,6 +130,13 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Result<Value, String> {
+        if let Asked::MeasureSum { track } = rendering.asked {
+            if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+                editor.hold_sum(track, &rendering);
+            }
+            ran.effects.push(effect("resync", json!({})));
+            return Ok(rendering.answer());
+        }
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return Err("the member is not a multitrack".into());
         };

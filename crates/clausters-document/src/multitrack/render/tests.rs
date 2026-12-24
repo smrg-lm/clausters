@@ -364,3 +364,75 @@ fn a_process_renders_over_what_the_region_read_before_with_handles() {
     assert_eq!(held.content.source(), Some(SourceId(20)));
     assert!(clear_processes(&after, NodeId(12)).is_err());
 }
+
+/// **A sum is measured as what reaches the group**: the tracks it holds
+/// after their strips and what is sent to it, before its own effects and its
+/// fader; what does not reach it is left out. The job is the same one while
+/// the sum is: a name, a marker, the group's fader or a track elsewhere do
+/// not change it, and a fader inside does.
+#[test]
+fn a_measured_sum_is_what_reaches_the_group() {
+    let mut multitrack = multitrack();
+    let mut group = Track::new(NodeId(60), NodeId(61)).named("group");
+    group.effects = vec![Effect::new(1, "bus comp")];
+    group.level = 0.1;
+    group.muted = true;
+    group.children = vec![NodeId(1)];
+    multitrack.tracks.insert(0, group);
+    super::super::routing::sum_on(
+        &mut multitrack.tracks,
+        &mut multitrack.buses,
+        NodeId(60),
+        NodeId(62),
+    );
+    let job = measured(&multitrack, NodeId(60)).unwrap();
+    let ids = |job: &Job| -> Vec<NodeId> { job.multitrack.tracks.iter().map(|t| t.id).collect() };
+    assert_eq!(ids(&job), [NodeId(60), NodeId(1)], "the bass is elsewhere");
+    assert_eq!((job.from, job.to, job.channels), (0.0, 5.0, 2));
+    let group = job.multitrack.track(NodeId(60)).unwrap();
+    assert!(group.effects.is_empty() && !group.muted);
+    assert_eq!((group.level, job.multitrack.master.level), (1.0, 1.0));
+    let drums = job.multitrack.track(NodeId(1)).unwrap();
+    assert_eq!(
+        (drums.level, drums.pan, drums.effects.len()),
+        (0.5, 0.25, 1)
+    );
+    assert!(drums.sends.is_empty(), "a send that goes elsewhere");
+
+    let same = |change: &dyn Fn(&mut Multitrack)| {
+        let mut other = multitrack.clone();
+        change(&mut other);
+        measured(&other, NodeId(60)).unwrap().multitrack == job.multitrack
+    };
+    assert!(same(&|m| m.tracks[0].level = 0.9));
+    assert!(same(&|m| m.tracks[1].name = Some("kit".into())));
+    assert!(same(&|m| m.tracks[2].muted = true));
+    assert!(same(&|m| m.tracks[2].soloed = true));
+    assert!(!same(&|m| m.tracks[1].level = 0.6));
+    assert!(!same(&|m| m.tracks[1].muted = true));
+    // the bass sent to the group's bus reaches it, by its send alone
+    let mut sent = multitrack.clone();
+    sent.tracks[2].sends = vec![crate::multitrack::Send::new(1, NodeId(62))];
+    let job = measured(&sent, NodeId(60)).unwrap();
+    assert_eq!(ids(&job), [NodeId(60), NodeId(1), NodeId(3)]);
+    let bass = job.multitrack.track(NodeId(3)).unwrap();
+    assert_eq!(bass.output, crate::multitrack::Output::Off);
+    assert_eq!(job.to, 6.5, "and lasts as long");
+}
+
+/// A folder that does not sum is measured as the group it would be; a track
+/// is no folder, and a folder nothing plays into has nothing to measure.
+#[test]
+fn a_folder_is_measured_as_the_group_it_would_be() {
+    let mut multitrack = multitrack();
+    let mut folder = Track::new(NodeId(60), NodeId(61)).named("folder");
+    folder.folder = true;
+    folder.children = vec![NodeId(1), NodeId(3)];
+    multitrack.tracks.insert(0, folder);
+    let job = measured(&multitrack, NodeId(60)).unwrap();
+    assert_eq!(job.multitrack.tracks.len(), 3);
+    assert!(job.multitrack.track(NodeId(60)).unwrap().sums());
+    assert!(measured(&multitrack, NodeId(1)).is_err());
+    multitrack.tracks[0].children.clear();
+    assert!(measured(&multitrack, NodeId(60)).is_err());
+}

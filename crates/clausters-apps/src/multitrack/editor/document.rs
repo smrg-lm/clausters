@@ -99,6 +99,9 @@ pub(super) struct DocumentState {
     /// **How each sequence read from a file was read**: what tells a save
     /// whether it was edited ([`crate::multitrack::sequences`]).
     pub(super) read: HashMap<SourceId, crate::multitrack::sequences::Read>,
+    /// **The sums measured**, by the group or the folder each is of
+    /// ([`super::sums`]).
+    pub(super) sums: std::collections::BTreeMap<clausters_document::NodeId, super::sums::Measured>,
     // A multitrack replacement has its own identity even when it reuses source
     // ids and file paths. Measurement replies name the original binding.
     pub(super) id: i64,
@@ -117,6 +120,7 @@ impl DocumentState {
             takes: HashMap::new(),
             stamps: HashMap::new(),
             read: HashMap::new(),
+            sums: Default::default(),
         }
     }
 

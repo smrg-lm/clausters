@@ -223,6 +223,16 @@ impl Multitrack {
         self.folder_sums.get(track) != Some(&false)
     }
 
+    /// **Whether this folder's row is the sum of what it holds**, and not its
+    /// minimap (the `summed` prop).
+    pub(super) fn shows_sum(&self, track: &str) -> bool {
+        self.is_folder(track)
+            && match &self.summed {
+                Some(summed) => summed.iter().any(|name| name == track),
+                None => self.has_strip(track),
+            }
+    }
+
     /// **The tracks `folder` holds**, at any depth, by name in the stack's
     /// order. A folder that holds itself, however far round, holds nothing
     /// twice.

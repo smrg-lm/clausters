@@ -618,6 +618,8 @@ pub const MULTITRACK: &[Verb] = &[
     verb("make_folder", &[], "New folder"),
     verb("set_folder", &[], "Take out of the group"),
     verb("folder_sum", &[], "Convert between group and folder"),
+    verb("folder_view", &[], "Show the sum or the minimap"),
+    verb("measure_sum", &[], "Measure the sum"),
     verb("fold", &[], "Fold or unfold the folders"),
     // the tracks held by their headers, put in order, and out of sight
     verb("hold_tracks", &[], "Hold tracks"),

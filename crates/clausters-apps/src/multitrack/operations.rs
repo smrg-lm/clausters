@@ -196,8 +196,11 @@ impl Application for MultitrackEditor {
                 Change::Import(importing)
             }
             Command::Render(rendering) => {
-                // what lands is written against the multitrack it lands on
-                access = Access::Write;
+                // what lands is written against the multitrack it lands on;
+                // a sum measured lands on none, and is heard and edited over
+                if !matches!(rendering.asked, super::rendering::Asked::MeasureSum { .. }) {
+                    access = Access::Write;
+                }
                 if !rendering.steps.is_empty() {
                     batches.push(Batch {
                         member: request.target.member,

@@ -259,23 +259,21 @@ impl MultitrackEditor {
         if self.doc.takes.is_empty() {
             return None;
         }
+        let wire_file = |file: &clausters_document::parts::TakeFile| {
+            crate::audio::editor::sources::FileSource {
+                path: file.path.to_string(),
+                peaks: file.peaks.as_deref().unwrap_or_default().to_string(),
+                frames: file.frames,
+                channels: file.channels,
+                rate: file.rate,
+                render: false,
+            }
+        };
         let files: crate::audio::editor::sources::Sources = self
             .doc
             .takes
             .iter()
-            .map(|(id, file)| {
-                (
-                    *id,
-                    crate::audio::editor::sources::FileSource {
-                        path: file.path.to_string(),
-                        peaks: file.peaks.as_deref().unwrap_or_default().to_string(),
-                        frames: file.frames,
-                        channels: file.channels,
-                        rate: file.rate,
-                        render: false,
-                    },
-                )
-            })
+            .map(|(id, file)| (*id, wire_file(file)))
             .collect();
         // a part with no range reads its take whole, as a list's part names
         // its span of the file
@@ -294,20 +292,23 @@ impl MultitrackEditor {
             }
             part
         };
-        let whole = |id: &SourceId, _: &clausters_document::parts::TakeFile| {
-            vec![spanned(&Part {
+        let whole = |id: &SourceId, file: &clausters_document::parts::TakeFile| {
+            vec![Part {
                 source: clausters_document::SourceRef {
                     source: *id,
                     lifetime: clausters_document::Lifetime::External,
                     generation: 0,
-                    range: None,
+                    range: Some(clausters_document::Range {
+                        start: 0,
+                        end: file.frames,
+                    }),
                 },
                 fade_in: 0,
                 fade_out: 0,
                 fade_in_shape: Default::default(),
                 fade_out_shape: Default::default(),
                 channels: None,
-            })]
+            }]
         };
         let mut lists: Map<String, Value> = self
             .doc
@@ -347,6 +348,17 @@ impl MultitrackEditor {
                     first.rate,
                 ),
             );
+        }
+        // the sums measured, which the groups' rows draw as a box its take
+        for (number, file) in self.sum_files() {
+            let id = SourceId(u64::MAX);
+            let list = crate::audio::editor::sources::wire_list(
+                &whole(&id, file),
+                &[(id, wire_file(file))].into_iter().collect(),
+                file.channels.max(1),
+                file.rate,
+            );
+            lists.insert(number.to_string(), list);
         }
         Some(Value::Object(lists))
     }

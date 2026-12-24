@@ -3,9 +3,10 @@
 //! A folder holds tracks and has no boxes of its own, so its row is a
 //! **minimap**: each box of the tracks it holds, at any depth and folded or
 //! not, a strip in its track's band, in the box's color, at its own place in
-//! time -- where each track has what. A group is not a folder: its row is
-//! the sum of what reaches it and nothing else (`super::views`), and no box
-//! is shown, held or edited there.
+//! time -- where each track has what. A group's row opens on the sum of what
+//! reaches it and a folder's on this, and each shows the other where its
+//! window says so (`Multitrack::shows_sum`); on a sum (`super::views`) no box
+//! is shown, held or edited.
 //!
 //! **The minimap shows what sounds** ([`Multitrack::heard_on`]): a box that
 //! is not heard -- its track or one between muted, the box muted, or silent
@@ -36,7 +37,7 @@ pub(super) struct Summary {
 impl Multitrack {
     /// **Every box shown on a folder's row**, on screen: for each folder,
     /// each box of the tracks it holds, its band the slice of the row its
-    /// track has among them. A group's row shows none.
+    /// track has among them. A row that shows its sum has none.
     pub(super) fn summaries(
         &self,
         rect: Rect,
@@ -50,7 +51,7 @@ impl Multitrack {
             self.tracks.iter().map(|t| (t.name.as_str(), t)).collect();
         let mut out = Vec::new();
         for (row, track) in self.tracks.iter().enumerate() {
-            if !self.is_folder(&track.name) || self.has_strip(&track.name) {
+            if !self.is_folder(&track.name) || self.shows_sum(&track.name) {
                 continue;
             }
             let Some(place) = at
@@ -128,7 +129,7 @@ impl Multitrack {
         let (lo, hi) = (r0.min(r1).round() as usize, r0.max(r1).round() as usize);
         let mut out: Vec<usize> = Vec::new();
         for (row, track) in self.tracks.iter().enumerate() {
-            if row < lo || row > hi || !self.is_folder(&track.name) || self.has_strip(&track.name) {
+            if row < lo || row > hi || !self.is_folder(&track.name) || self.shows_sum(&track.name) {
                 continue;
             }
             let held = self.held_by(&track.name);

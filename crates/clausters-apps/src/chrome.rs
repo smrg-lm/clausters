@@ -371,6 +371,8 @@ fn track_menu(app: App) -> Vec<Value> {
         entry(app, "make_folder"),
         entry(app, "set_folder"),
         entry(app, "folder_sum"),
+        entry(app, "folder_view"),
+        entry(app, "measure_sum"),
         entry(app, "fold"),
         sep(),
         entry(app, "hide_tracks"),

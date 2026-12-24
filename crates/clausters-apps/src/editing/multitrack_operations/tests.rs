@@ -5036,6 +5036,94 @@ fn a_render_in_place_lands_once_its_file_is_written() {
     assert_eq!(f.tracks()[0].1, [Some(SourceId(1))]);
 }
 
+/// **A group's row shows its sum or its minimap, and a sum measured is a
+/// render the window draws**: no edit, its file in the working folder and no
+/// source of the multitrack; an edit of what it was measured over takes it
+/// off the row, the undo puts it back, and measuring again lets go of the
+/// file before.
+#[test]
+fn a_group_shows_either_view_and_its_sum_measured() {
+    let mut f = Fixture::new();
+    let folder = f.folder.join("work").to_string_lossy().into_owned();
+    let opened: Value = serde_json::from_str(&call_json(
+        &mut f.editing,
+        &json!({"verb":"openMultitrack", "key":"summed", "multitrack":{}, "workspace": folder})
+            .to_string(),
+    ))
+    .unwrap();
+    f.member = opened["member"].as_u64().unwrap() as u32;
+    f.one_region("sum");
+    f.windowed(true);
+    let track = f.editor().multitrack().tracks[0].id;
+    f.gesture(39, 1, "make_group", json!([{"tracks": [track.0]}]));
+    let group = f.editor().multitrack().tracks[0].id;
+    let said = |f: &Fixture, name: &str| f.editor().picture(40)[name].clone();
+    assert_eq!(said(&f, "summed"), json!(group.0.to_string()));
+
+    // the two views, from the header's menu and from a script
+    let (version, sources) = (f.editing.version, f.editor().known_sources());
+    f.gesture(40, 2, "folder_view", json!([group.0.to_string()]));
+    assert_eq!(said(&f, "summed"), json!(""));
+    let to = json!([{"track": group.0, "view": "sum"}]);
+    f.gesture(39, 3, "folder_view", to);
+    assert_eq!(f.editor().summed(), [group]);
+    let refused = f.gesture(39, 4, "folder_view", json!([{"track": track.0}]));
+    let refused = json!(refused.effects).to_string();
+    assert!(refused.contains("not a folder"), "{refused}");
+
+    f.gesture(
+        39,
+        6,
+        "folder_view",
+        json!([{"track": group.0, "view": "minimap"}]),
+    );
+    let measure = json!({"verb": "measure_sum", "track": group.0});
+    let ran = f.import(measure.clone());
+    let batch = ran.render.expect("a render");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert!(render.path.starts_with(&folder), "{}", render.path);
+    for file in [&render.path, &render.peaks] {
+        let to = std::path::Path::new(file).parent().unwrap();
+        assert!(to.is_dir(), "a folder to write {file} in");
+    }
+    assert_eq!(said(&f, "sums"), json!([]), "not yet");
+    let landed = f.land(batch.run, Ok(()));
+    assert!(matches!(landed.end, Some(Ok(_))), "{:?}", landed.end);
+    assert_eq!(f.editing.version, version, "no edit");
+    assert_eq!(f.editor().known_sources(), sources, "and no source");
+    assert_eq!(f.editor().measured(), [group]);
+    assert_eq!(f.editor().summed(), [group], "its row shows it");
+    let sums = said(&f, "sums");
+    assert_eq!(sums[0], json!(group.0.to_string()));
+    let list = said(&f, "lists")[sums[1].to_string()].to_string();
+    assert!(list.contains(&render.path), "{list}");
+
+    // an edit of what reaches it, and one that does not
+    f.gesture(
+        39,
+        5,
+        "rename_track",
+        json!([{"track": track.0, "name": "a"}]),
+    );
+    assert_eq!(f.editor().measured(), [group]);
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    tracks[1].level = 0.25;
+    f.editor().multitrack().tracks = tracks;
+    assert!(f.editor().measured().is_empty());
+    assert_eq!(said(&f, "sums"), json!([]));
+    f.editor().multitrack().tracks[1].level = 1.0;
+    assert_eq!(f.editor().measured(), [group], "as it was measured");
+
+    let again = f.import(measure).render.expect("again");
+    let [Step::Render(second)] = &again.steps[..] else {
+        panic!()
+    };
+    assert_ne!(second.path, render.path, "a file of its own");
+    assert!(f.editor().measured().is_empty(), "the one before let go");
+}
+
 /// A render whose file fails to be written leaves the multitrack as it was
 /// and says why.
 #[test]

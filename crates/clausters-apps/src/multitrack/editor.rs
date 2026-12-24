@@ -234,8 +234,10 @@ mod links_panel;
 pub use links_panel::LINK_VERBS;
 mod renders;
 mod sources_panel;
+mod sums;
 mod tracks_panel;
 pub use renders::RENDER_VERBS;
+pub use sums::FolderView;
 mod arrange_panel;
 mod automation_writing;
 mod parameters;
@@ -675,6 +677,9 @@ pub struct MultitrackEditor {
     /// **The folders folded**, by their tracks' ids: the window's state and
     /// not the document's, so a fold is no edit ([`mixer_panel`]'s `fold`).
     folded: std::collections::BTreeSet<clausters_document::NodeId>,
+    /// **What the rows of the groups and folders show** where a hand chose
+    /// it: the sum or the minimap, the window's as a fold is ([`sums`]).
+    folder_views: std::collections::BTreeMap<clausters_document::NodeId, FolderView>,
     /// **The window's quick link**: a set of every attribute over the
     /// tracks held when it was turned on, never stored ([`links_panel`]).
     quick: Option<clausters_document::multitrack::LinkSet>,
@@ -882,6 +887,7 @@ impl MultitrackEditor {
             links_panel: false,
             solo_exclusive: false,
             folded: std::collections::BTreeSet::new(),
+            folder_views: std::collections::BTreeMap::new(),
             quick: None,
             held: Vec::new(),
             of_made: Vec::new(),

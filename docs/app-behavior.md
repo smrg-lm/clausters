@@ -1038,6 +1038,13 @@ code that keeps it lives.
   picture did not already make. *(Found 2026-12-17: a held box drawn over
   the sum, and a fade's greyed samples under what it leaves, gave a row
   several waveforms and no way to tell which one was heard.)*
+- **A row's sum measured is true or is not shown.** The sum of a group or a
+  folder is drawn from the peaks of its boxes, greyed, or, once measured, from a
+  render of what reaches it, in the ink of a take. The render is drawn only
+  while the multitrack says what it was made from (`render::measured` answers
+  the same job): any edit that changes the sum puts the added peaks back, and
+  one that does not (a name, a marker, a track elsewhere) leaves it. Which of
+  its two views a row shows, and whether its sum is measured, are the window's.
 - **A group's sum and a folder's minimap show what sounds.** What does not
   sound -- a track muted, a box muted, a solo elsewhere, a folder or a VCA
   muted over a track -- is left out of a group's sum and greyed on a

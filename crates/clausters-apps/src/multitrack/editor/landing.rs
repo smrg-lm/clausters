@@ -337,6 +337,7 @@ impl MultitrackEditor {
         if marks.is_some_and(|marks| marks != self.ruler_marks()) {
             corrections.extend(self.marks_corrections());
         }
+        corrections.extend(self.sums_corrections());
         corrections.extend(self.panels_reached(reach));
         corrections
     }
