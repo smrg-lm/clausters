@@ -384,6 +384,17 @@ at its top among the master, the tracks and the box held.
   lets what it is given through as it is, faded so it does not click; a
   bypassed effect costs nothing while it is. **Copy settings** and **Paste
   settings** carry one effect's values onto another of the same def.
+- **Sidechain**, for an effect whose def has one, says what the effect
+  listens to beside what it processes, as a compressor that lowers one track
+  while another sounds: a bus, or a track. A track chosen is sent, before its
+  fader, to a bus of its own (*Sidechain* and its name) that nothing plays,
+  so its fader, its mute and a solo elsewhere change what is heard of it and
+  not what the effect listens to; the send is one more of its strip and of
+  the routing grid, to be moved or turned down there. With **Its own input**
+  the effect listens to what it is given, and a plugin with **None** does
+  what it does with nothing connected. A stereo bus into a mono sidechain is
+  listened to as the average of its sides. A freeze or a render of the track
+  alone hears the sidechain still.
 - **The presets** of the effect chosen are listed under the chain, by name:
   the ones kept for its def, then the programs a VST3 plugin brings of its
   own. Choosing one sets the effect to it, one step of the history; the list

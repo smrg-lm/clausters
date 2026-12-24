@@ -86,6 +86,7 @@ pub fn template_of(multitrack: &Multitrack, track: NodeId, curves: bool) -> Opti
     let mut named: Vec<NodeId> = held.sends.iter().map(|s| s.to).collect();
     named.extend(held.output.bus());
     named.extend(held.feed.bus());
+    named.extend(super::routing::keys(&held));
     let buses = multitrack
         .buses
         .iter()
@@ -162,6 +163,9 @@ pub fn instantiate(
             true
         })
     });
+    for effect in &mut track.effects {
+        effect.sidechain = effect.sidechain.and_then(bus_of);
+    }
     let id = track.id;
     let mut tracks = multitrack.tracks.clone();
     let at = after

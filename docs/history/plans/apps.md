@@ -3907,6 +3907,30 @@ spectrogram's settings or a roll's display were remade in each window.
   the state it had. A state a hand gives now reaches the node, and so does
   the undo of it (`restore_plugin_states`).
 
+- ✅ **An effect fed by another track: the sidechain** *(found
+  2026-12-14)*. The engine aligns a main and a sidechain input (`J8`) and a
+  plugin declares its sidechain buses (`J3`), but an effect in a strip's
+  chain reads only its track: nothing names a bus or another track's send
+  as its second input. What it has to settle: the send that feeds it (a
+  send whose destination is an effect, or a bus the effect names), how the
+  routing grid and the effect's panel show it, and the order the plan gives
+  the two tracks.
+
+  **Done 2026-12-24.** A def says it has a second input of audio, whatever its
+  family: a control named `sidechain` in a SynthDef or a GraphDef, `declare
+  sidechain "1"` for the last inputs of a FaustDef, a plugin's first input that
+  is not its main one. The server tells it with the def (`/def_query`), an effect
+  names the bus that feeds it (`Effect::sidechain`) and the plan binds it there,
+  folded where the widths differ. The effects' panel offers the buses and the
+  tracks, a track by a send before its fader to a bus of its own, one edit
+  (`set_sidechain` in both clients). The send shows in the strip and in the
+  routing grid as any other, and the order of the tracks is the server's, by the
+  buses each reads and writes. Why a bus and why before the fader:
+  `docs/decisions.md`, "An effect listens to a bus, and a track feeds it before its fader (2026-12-24)".
+
+  Found with it: a preset kept a plugin's ports among its controls, so loading
+  it would have disconnected the plugin; and the panel showed them as sliders.
+
 
 ## Found by use: the entries that were fixed
 

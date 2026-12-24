@@ -866,6 +866,21 @@ class MultitrackEditor(Marking, HostedEditor):
         return self._effects_verb("set_effect", owner, effect=int(effect), control=control,
                                   value=float(value))
 
+    def set_sidechain(self, effect: int, *, bus: "int | None" = None, track=None,
+                      owner=None) -> bool:
+        """**Say what the effect** ``effect`` **listens to** beside what it
+        processes, where its def has a sidechain: the bus ``bus``, or the
+        track ``track``, which is sent to one before its fader (to a bus it
+        is sent to already that feeds no track, or to a new one). With
+        neither it listens to what it is given, and a plugin to what it does
+        with nothing connected. One edit."""
+        fed = {}
+        if bus is not None:
+            fed["bus"] = int(bus)
+        elif track is not None:
+            fed["track"] = int(track._id)
+        return self._effects_verb("set_sidechain", owner, effect=int(effect), **fed)
+
     def copy_effects(self, into, *, owner=None) -> bool:
         """**Copy the chain** of ``owner`` (or the one shown) to the end of
         the chain of ``into``, each effect with its values: one edit."""

@@ -29,7 +29,7 @@ use crate::dsp::buffer::BufferPool;
 use crate::dsp::{NUM_AUDIO_BUSES, ProcessCtx};
 use crate::faust::ffi;
 use crate::faust::json_ui::{DefLayout, SoundfileSlot};
-use crate::faust::node::FaustBody;
+use crate::faust::node::{self, FaustBody};
 use crate::faust::shared::catch_up;
 use crate::faust::soundfile::SoundfileData;
 use crate::node::SynthNode;
@@ -142,17 +142,16 @@ impl FaustDef {
         })
     }
 
-    /// Control reference for `/synth_new`/`/node_set` by name: Faust parameters
-    /// first (declaration order), then the reserved `out` and `in` buses.
+    /// Control reference for `/synth_new`/`/node_set` by name
+    /// ([`node::control_index`]).
     pub fn control_index(&self, name: &str) -> Option<u32> {
-        if let Some(i) = self.params.iter().position(|p| p.name == name) {
-            return Some(i as u32);
-        }
-        match name {
-            "out" => Some(self.params.len() as u32),
-            "in" => Some(self.params.len() as u32 + 1),
-            _ => None,
-        }
+        node::control_index(&self.params, self.sidechain(), name)
+    }
+
+    /// **How many of its inputs, the last ones, are its sidechain** (`declare
+    /// sidechain "1";`), read from the buses its `sidechain` control says.
+    pub fn sidechain(&self) -> usize {
+        self.declared.sidechain.min(self.num_inputs)
     }
 }
 
@@ -220,7 +219,7 @@ impl FaustSynth {
             .map(|o| unsafe { base.add(*o) } as *mut f32)
             .collect();
         let held = vec![0.0; zones.len()];
-        let body = FaustBody::new(zones, def.num_inputs, def.num_outputs);
+        let body = FaustBody::new(zones, (def.num_inputs, def.sidechain()), def.num_outputs);
         Ok(Self {
             def,
             dsp,

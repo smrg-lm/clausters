@@ -322,6 +322,7 @@ fn effects_are_heard_on_the_take_as_it_plays() {
             inputs: 1,
             outputs: 1,
             controls: vec!["in".into(), "out".into(), "by".into()],
+            ..Default::default()
         },
     )]);
     let mut s = session();

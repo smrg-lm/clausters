@@ -1096,6 +1096,74 @@ pub fn mono_graph(def: &str, controls: &[String], channels: usize) -> Result<Val
     }))
 }
 
+/// The name of the graph an effect of `def` on a bus `channels` wide plays
+/// through while its sidechain, `to` wide, is fed by `from` channels.
+pub fn keyed_name(def: &str, channels: usize, from: usize, to: usize) -> String {
+    format!("{PREFIX}.key.{from}.{to}.{channels}.{def}")
+}
+
+/// **An effect whose sidechain is fed at another width**: what feeds it
+/// folded from `from` channels to the `to` it reads ([`route_def`]) onto a
+/// bus of the graph's own, and `def` reading it there by its control `key`
+/// -- one instance on the whole bus, or with `mono` one per channel, all of
+/// them listening to the same. Folded onto fewer channels it is scaled back
+/// by what the fold sums, so that what is the same on every channel is
+/// listened to at its own level and not at the sum's. Its ports are
+/// `controls` and `key`, the first bus of what feeds it.
+pub fn keyed_graph(
+    def: &str,
+    controls: &[String],
+    (channels, mono): (usize, bool),
+    key: &str,
+    (from, to): (usize, usize),
+) -> Result<Value, String> {
+    check_track(channels, "keyed effect")?;
+    check_track(from, "sidechain source")?;
+    check_track(to, "sidechain")?;
+    let mut written: serde_json::Map<String, Value> = (0..to)
+        .map(|c| (format!("out{c}"), json!(format!("key:{c}"))))
+        .collect();
+    let matrix = crate::dsp::channel_matrix::ChannelMatrix::downmix(from, to);
+    let summed = (0..to)
+        .map(|output| (0..from).map(|input| matrix.gain(output, input)).sum())
+        .fold(1.0f32, f32::max);
+    written.insert(GAIN.into(), json!(1.0 / summed));
+    let mut members = vec![json!({"def": route_name(from, to), "controls": written})];
+    let copies = if mono { channels } else { 1 };
+    for copy in 0..copies {
+        let on = |bus: &str| match mono {
+            true => format!("{bus}:{copy}"),
+            false => bus.to_string(),
+        };
+        members.push(json!({"def": def, "controls": {
+            "in": on("in"), "out": on("out"), key: "key"}}));
+    }
+    let mut surface = serde_json::Map::new();
+    for name in controls {
+        if name == "in" || name == "out" || name == key {
+            continue;
+        }
+        let targets: Vec<Value> = (1..=copies)
+            .map(|m| json!({"member": m, "control": name}))
+            .collect();
+        surface.insert(name.clone(), Value::Array(targets));
+    }
+    let read: Vec<Value> = (0..from)
+        .map(|c| json!({"member": 0, "control": format!("in{c}"), "add": c}))
+        .collect();
+    surface.insert(key.to_string(), Value::Array(read));
+    Ok(json!({
+        "name": keyed_name(def, channels, from, to),
+        "buses": [
+            {"name": "in", "rate": "audio", "channels": channels, "external": true},
+            {"name": "out", "rate": "audio", "channels": channels, "external": true},
+            {"name": "key", "rate": "audio", "channels": to},
+        ],
+        "members": members,
+        "surface": surface,
+    }))
+}
+
 /// **The members of a graph's effect slot**, on `bus` (`channels` wide) of
 /// it, the first of them at index `first`: what the effect is given, kept
 /// ([`dry_def`]); the open member, the effect, reading and replacing the bus;

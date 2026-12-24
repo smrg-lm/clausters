@@ -531,20 +531,50 @@ fn tapped(
         }
         Tap::PostStrip | Tap::PreFader | Tap::Clip | Tap::Source => {
             // the scope's tracks alone, straight into a master that does
-            // nothing; a VCA over them is kept past the fader
-            let vcas: BTreeSet<NodeId> = if tap == Tap::PostStrip {
-                out.links.iter().filter_map(|set| set.vca).collect()
-            } else {
-                out.links.clear();
-                BTreeSet::new()
-            };
-            out.tracks
-                .retain(|t| mine.contains(&t.id) || vcas.contains(&t.id));
-            out.buses.clear();
+            // nothing; a VCA over them is kept past the fader. **What feeds
+            // the sidechains of what is rendered stays**, heard by them alone
+            let mut keys: BTreeSet<NodeId> = out
+                .tracks
+                .iter_mut()
+                .filter(|t| mine.contains(&t.id))
+                .flat_map(|track| {
+                    if matches!(tap, Tap::Clip | Tap::Source) {
+                        track.effects.clear();
+                    }
+                    if tap == Tap::Source {
+                        BTreeSet::new()
+                    } else {
+                        super::routing::keys(track)
+                    }
+                })
+                .collect();
+            let mut sources = mine.clone();
+            super::routing::reaching(&out, &mut sources, &mut keys);
+            let sources: BTreeSet<NodeId> = sources.difference(&mine).copied().collect();
+            let onto = outputs_onto(&out, &keys);
+            for (track, output) in out.tracks.iter_mut().zip(onto) {
+                if sources.contains(&track.id) {
+                    track.output = output;
+                    track.soloed = false;
+                }
+            }
+            if tap != Tap::PostStrip {
+                for set in &mut out.links {
+                    set.members.retain(|member| sources.contains(member));
+                }
+                out.links.retain(|set| !set.members.is_empty());
+            }
+            let vcas: BTreeSet<NodeId> = out.links.iter().filter_map(|set| set.vca).collect();
+            out.tracks.retain(|t| {
+                mine.contains(&t.id) || vcas.contains(&t.id) || sources.contains(&t.id)
+            });
+            out.buses.retain(|bus| keys.contains(&bus.id));
+            for track in &mut out.tracks {
+                track.sends.retain(|send| keys.contains(&send.to));
+            }
             neutral_master(&mut out);
             for track in out.tracks.iter_mut().filter(|t| mine.contains(&t.id)) {
                 track.output = super::Output::Master;
-                track.sends.clear();
                 track.soloed = false;
                 track.solo_safe = false;
                 track.route_children = false;
@@ -553,7 +583,6 @@ fn tapped(
                     neutral_fader(track);
                 }
                 if matches!(tap, Tap::Clip | Tap::Source) {
-                    track.effects.clear();
                     track.automation.retain(is_strip);
                 }
                 if tap == Tap::Source {
@@ -571,6 +600,19 @@ fn tapped(
             (out, channels.max(1))
         }
     }
+}
+
+/// **Where each track of `multitrack` goes when only `buses` are left**: to
+/// the one it writes, or nowhere.
+fn outputs_onto(multitrack: &Multitrack, buses: &BTreeSet<NodeId>) -> Vec<super::Output> {
+    multitrack
+        .tracks
+        .iter()
+        .map(|t| match super::routing::output_of(multitrack, t) {
+            super::Output::Bus(to) if buses.contains(&to) => super::Output::Bus(to),
+            _ => super::Output::Off,
+        })
+        .collect()
 }
 
 /// Whether a curve drives the holder's own strip rather than a node it
@@ -730,18 +772,7 @@ pub fn measured(multitrack: &Multitrack, folder: NodeId) -> Result<Job, String> 
     // what writes the folder's bus, and back through the buses each reads
     let mut buses = BTreeSet::from([bus]);
     let mut kept = BTreeSet::from([folder]);
-    loop {
-        let before = kept.len();
-        for track in &out.tracks {
-            if !kept.contains(&track.id) && !routing::writes(&out, track).is_disjoint(&buses) {
-                kept.insert(track.id);
-                buses.extend(track.feed.bus());
-            }
-        }
-        if kept.len() == before {
-            break;
-        }
-    }
+    routing::reaching(&out, &mut kept, &mut buses);
     kept.extend(out.links.iter().filter_map(|set| set.vca));
     // the folders between, whose mute is their tracks'; those over the
     // folder measured are not its sum's
@@ -764,14 +795,7 @@ pub fn measured(multitrack: &Multitrack, folder: NodeId) -> Result<Job, String> 
     }
     // where each goes, said before a folder over it is left out: to a bus
     // the sum reads, or nowhere
-    let outputs: Vec<Output> = out
-        .tracks
-        .iter()
-        .map(|t| match routing::output_of(&out, t) {
-            Output::Bus(to) if buses.contains(&to) => Output::Bus(to),
-            _ => Output::Off,
-        })
-        .collect();
+    let outputs = outputs_onto(&out, &buses);
     for (track, output) in out.tracks.iter_mut().zip(outputs) {
         track.output = output;
         track.sends.retain(|send| buses.contains(&send.to));

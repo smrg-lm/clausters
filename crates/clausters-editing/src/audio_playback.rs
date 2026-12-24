@@ -379,6 +379,8 @@ impl<M: Medium> AudioEditorPlayback<M> {
                 });
             }
         }
+        let routes = chain.iter().filter_map(PlannedEffect::key_route);
+        self.chains.key_routes(routes, &mut ops);
         if !ops.is_empty() {
             ops.push(Op::Barrier);
         }

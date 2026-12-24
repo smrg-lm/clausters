@@ -455,6 +455,7 @@ editor.show_panel("effects")
 editor.insert_effect("verb", owner=track)
 editor.set_effect(verb, "room", 0.8, owner=track)
 editor.bypass_effect(verb, owner=track)
+editor.set_sidechain(duck, track=kick, owner=track)   # listens to another track
 editor.copy_effects("master", owner=track)
 editor.save_preset(verb, "Big room", owner=track)
 editor.load_preset(verb, "Big room", owner=track)
@@ -468,6 +469,7 @@ await editor.showPanel("effects");
 await editor.insertEffect("verb", { owner: track });
 await editor.setEffect(verb, "room", 0.8, { owner: track });
 await editor.bypassEffect(verb, undefined, { owner: track });
+await editor.setSidechain(duck, { track: kick, owner: track });  // listens to another track
 await editor.copyEffects("master", { owner: track });
 await editor.savePreset(verb, "Big room", { owner: track });
 await editor.loadPreset(verb, "Big room", { owner: track });
@@ -804,6 +806,7 @@ Beside the members every application shares
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
 | `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
 | `set_instrument(track, def_name=None, name=None)` | `setInstrument(track, defName, { name })` | the strip's **Instrument**: what plays the track's notes, the default with no def |
+| `set_sidechain(effect, bus=None, track=None, owner=None)` | `setSidechain(effect, { bus, track, owner })` | what an effect listens to: a bus, a track, or with neither its own input |
 | `presets(def_name)`, `save_preset(effect, name, owner=None)`, `load_preset(effect, name, owner=None)` | `presets(defName)`, `savePreset(effect, name, { owner })`, `loadPreset(effect, name, { owner })` | an effect's settings kept by name for its def, and an effect set to one |
 | `open_effect_editor(effect, owner=None)` | `openEffectEditor(effect, { owner })` | a plugin's own editor, the panel's **Plugin editor** |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |

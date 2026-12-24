@@ -77,6 +77,8 @@ export interface SynthDefSpec {
 export interface DefMetadata {
     kind?: string;
     tags?: string[];
+    /** How many channels a GraphDef's `sidechain` port reads, where the offsets of its targets do not say. */
+    sidechain?: number;
 }
 
 /**

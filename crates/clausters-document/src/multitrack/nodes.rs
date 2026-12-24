@@ -277,6 +277,46 @@ pub struct PlannedEffect {
     pub bypass: bool,
     /// How wide the bus it is an insert on is.
     pub channels: usize,
+    /// The session's bus that feeds its sidechain, when it names one there is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<PlannedRoute>,
+    /// Its def's sidechain, as [`Plan::fit_effects`] reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidechain: Option<SidechainInput>,
+}
+
+impl PlannedEffect {
+    /// **The channels what feeds its sidechain has, and those the sidechain
+    /// reads**, where it is fed: by the bus it names, or by what the effect
+    /// is given.
+    fn fed(&self) -> Option<(usize, usize)> {
+        let side = self.sidechain.as_ref()?;
+        match &self.key {
+            Some(route) => Some((route.channels, side.channels)),
+            None if side.unconnected => None,
+            None => Some((self.channels, side.channels)),
+        }
+    }
+
+    /// The widths of the route its sidechain is folded through
+    /// (`mixer::keyed_graph`), when it is fed at another width.
+    pub fn key_route(&self) -> Option<(usize, usize)> {
+        self.fed().filter(|(from, to)| from != to)
+    }
+}
+
+/// **A def's sidechain, as a chain feeds it.**
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SidechainInput {
+    /// The control that says its first bus.
+    pub control: String,
+    /// How many channels it reads.
+    pub channels: usize,
+    /// **Whether a negative bus is one it knows for unconnected**, as a
+    /// plugin's is: with no bus named it is told so, and the plugin does what
+    /// its own rule says. Any other def then listens to what it is given.
+    #[serde(default)]
+    pub unconnected: bool,
 }
 
 /// **A track's instrument as one node** ([`PlannedTrack::instrument`]): it
@@ -319,6 +359,11 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
             ports: ports_of(effect),
             bypass: effect.bypass,
             channels: channels.max(1),
+            // as wide as the bus there is, once the plan has them (`key_buses`)
+            key: effect
+                .sidechain
+                .map(|bus| PlannedRoute { bus, channels: 0 }),
+            sidechain: None,
         })
         .collect()
 }
@@ -335,6 +380,9 @@ pub struct EffectDef {
     pub outputs: usize,
     /// Its controls' names.
     pub controls: Vec<String>,
+    /// Its second input of audio, where it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidechain: Option<SidechainInput>,
 }
 
 fn unity() -> f32 {
@@ -450,6 +498,10 @@ pub struct Plan {
     /// (`mixer::mono_graph`), each sent before the slot that holds it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphs: Vec<serde_json::Value>,
+    /// **The routes its keyed effects fold their sidechain through**
+    /// (`mixer::route_def`), by their two widths.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub routes: std::collections::BTreeSet<(usize, usize)>,
     /// **The session's buses** a track reads or writes, by identity and
     /// width: what the caller allocates and hands to both ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -501,9 +553,52 @@ impl Plan {
         }
         fit("master".into(), &mut self.master_effects);
         self.graphs = graphs;
+        self.routes = self
+            .chains_mut()
+            .flat_map(|chain| chain.iter().filter_map(PlannedEffect::key_route))
+            .collect();
         left.extend(unmade);
         left
     }
+}
+
+impl Plan {
+    /// Every chain of effects of the plan.
+    fn chains_mut(&mut self) -> impl Iterator<Item = &mut Vec<PlannedEffect>> {
+        self.tracks
+            .iter_mut()
+            .flat_map(|track| {
+                let clips = track.clips.iter_mut().map(|clip| &mut clip.effects);
+                std::iter::once(&mut track.effects).chain(clips)
+            })
+            .chain(std::iter::once(&mut self.master_effects))
+    }
+
+    /// **The buses that feed the sidechains of its effects**, each told as
+    /// wide as it is and added to the plan's; one the multitrack has not is
+    /// none.
+    fn key_buses(&mut self, multitrack: &Multitrack) {
+        let mut named = Vec::new();
+        for effect in self.chains_mut().flatten() {
+            effect.key = effect
+                .key
+                .and_then(|route| planned_route(multitrack, route.bus));
+            named.extend(effect.key);
+        }
+        for route in named {
+            if !self.buses.contains(&route) {
+                self.buses.push(route);
+            }
+        }
+    }
+}
+
+/// Bus `bus` of the multitrack, as wide as a track may read it.
+fn planned_route(multitrack: &Multitrack, bus: NodeId) -> Option<PlannedRoute> {
+    multitrack.bus(bus).map(|b| PlannedRoute {
+        bus,
+        channels: b.channels.clamp(1, mixer::MAX_TRACK_CHANNELS),
+    })
 }
 
 /// **One chain fitted to the bus it is on**, by the rule of
@@ -520,21 +615,42 @@ pub fn fit_chain(
             left.push(effect.id);
             return false;
         };
-        if def.inputs == effect.channels {
-            return true;
+        let whole = def.inputs == effect.channels;
+        if !whole && def.inputs != 1 {
+            left.push(effect.id);
+            return false;
         }
-        if def.inputs == 1
-            && effect.channels > 1
-            && let Ok(graph) = mixer::mono_graph(&effect.def, &def.controls, effect.channels)
-        {
-            effect.def = mixer::mono_name(&effect.def, effect.channels);
-            if !graphs.iter().any(|g| g["name"] == graph["name"]) {
-                graphs.push(graph);
+        effect.sidechain.clone_from(&def.sidechain);
+        let made = match (&def.sidechain, effect.key_route()) {
+            // fed at another width: folded to its own beside it
+            (Some(side), Some(route)) => mixer::keyed_graph(
+                &effect.def,
+                &def.controls,
+                (effect.channels, !whole),
+                &side.control,
+                route,
+            ),
+            _ if whole => return true,
+            (side, _) => {
+                // a control a def does not list is a port of the graph still
+                let mut controls = def.controls.clone();
+                controls.extend(
+                    side.iter()
+                        .map(|side| side.control.clone())
+                        .filter(|control| !def.controls.contains(control)),
+                );
+                mixer::mono_graph(&effect.def, &controls, effect.channels)
             }
-            return true;
+        };
+        let Ok(graph) = made else {
+            left.push(effect.id);
+            return false;
+        };
+        effect.def = graph["name"].as_str().unwrap_or_default().to_string();
+        if !graphs.iter().any(|g| g["name"] == graph["name"]) {
+            graphs.push(graph);
         }
-        left.push(effect.id);
-        false
+        true
     });
     left
 }
@@ -1013,12 +1129,7 @@ fn planned_track(
     soloed_away: &std::collections::BTreeSet<NodeId>,
     tables: &mut Tables,
 ) -> PlannedTrack {
-    let route = |bus: NodeId| {
-        multitrack.bus(bus).map(|b| PlannedRoute {
-            bus,
-            channels: b.channels.clamp(1, mixer::MAX_TRACK_CHANNELS),
-        })
-    };
+    let route = |bus: NodeId| planned_route(multitrack, bus);
     let input = track.feed.bus().and_then(route);
     // a track fed by a bus is as wide as the bus
     let channels = input.map_or(channels, |r| r.channels);
@@ -1186,6 +1297,7 @@ fn routed(multitrack: &Multitrack, plan: &mut Plan, sample_rate: f64, tables: &m
     }
     plan.buses = buses;
     plan.strips = strips;
+    plan.key_buses(multitrack);
     plan.master = PlannedMaster {
         gain: multitrack.master.level as f32,
         pan: multitrack.master.pan as f32,
@@ -1502,6 +1614,7 @@ fn planned(
         widths,
         master_effects: planned_chain(&multitrack.master.effects, channels),
         graphs: Vec::new(),
+        routes: Default::default(),
         buses: Vec::new(),
         strips: Vec::new(),
         master: PlannedMaster::default(),
@@ -1620,6 +1733,8 @@ pub fn plan_fed(
         }
         track.feed = Some(feed);
     }
+    // the clips read apart were not there when the routing was planned
+    plan.key_buses(multitrack);
     tables.end();
     plan
 }

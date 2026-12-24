@@ -187,7 +187,8 @@ fn static_value(
 }
 
 /// Faust synths read `in..in+inputs` and sum into `out..out+outputs`; the
-/// two reserved controls sit after the UI params (see `faust::synth`), so
+/// two reserved controls (and `sidechain`, for a def that declares one, whose
+/// buses its last inputs read) sit after the UI params (see `faust::synth`), so
 /// they are always static bus indexes.
 #[cfg(feature = "faust")]
 pub fn faust_usage(def: &FaustDef, controls: &[f32]) -> (BusUsage, Vec<u32>) {
@@ -202,11 +203,23 @@ pub fn faust_usage(def: &FaustDef, controls: &[f32]) -> (BusUsage, Vec<u32>) {
     for i in 0..def.num_outputs {
         usage.mark_bus(out + i, false, true);
     }
-    let inb = first(controls.get(np + 1).copied().unwrap_or(0.0), def.num_inputs);
-    for i in 0..def.num_inputs {
+    let side = def.sidechain();
+    let main = def.num_inputs - side;
+    let inb = first(controls.get(np + 1).copied().unwrap_or(0.0), main);
+    for i in 0..main {
         usage.mark_bus(inb + i, true, false);
     }
-    (usage, vec![np as u32, np as u32 + 1])
+    let mut routing = vec![np as u32, np as u32 + 1];
+    if side > 0 {
+        routing.push(np as u32 + 2);
+        let bus = controls.get(np + 2).copied().unwrap_or(-1.0);
+        if bus >= 0.0 {
+            for i in 0..side {
+                usage.mark_bus(first(bus, side) + i, true, false);
+            }
+        }
+    }
+    (usage, routing)
 }
 
 /// Stable topological sort of a group's children by bus dependencies.

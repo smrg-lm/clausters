@@ -52,6 +52,11 @@ pub struct Effect {
     /// **Bypassed**: heard as what it is given, and paused.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub bypass: bool,
+    /// **The bus its sidechain is fed by**, for a def with a second input of
+    /// audio (`plugin_catalog::Sidechain`): what is sent there is what it
+    /// listens to, whatever it processes. `None` listens to what it is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidechain: Option<NodeId>,
     /// **A plugin's own state**, opaque, as the server saves and loads it
     /// (`/plugin_saveState`): what its controls do not say. Its bytes, as
     /// the reference's `state` writes them. The application reads it from
@@ -80,6 +85,7 @@ impl Effect {
             name: None,
             values: BTreeMap::new(),
             bypass: false,
+            sidechain: None,
             state: None,
             plugin: None,
             extra: Extra::new(),

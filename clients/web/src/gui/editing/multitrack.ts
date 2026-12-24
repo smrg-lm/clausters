@@ -994,6 +994,22 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Say what the effect** `effect` **listens to** beside what it processes,
+     * where its def has a sidechain: the bus `bus`, or the track `track`, which
+     * is sent to one before its fader (to a bus it is sent to already that
+     * feeds no track, or to a new one). With neither it listens to what it is
+     * given, and a plugin to what it does with nothing connected. One edit.
+     */
+    setSidechain(
+        effect: number,
+        options: { bus?: number; track?: Track; owner?: ChainOwner } = {},
+    ): Promise<boolean> {
+        const { bus, track, owner } = options;
+        const fed = bus !== undefined ? { bus } : track !== undefined ? { track: track.ident } : {};
+        return this.effectsVerb("set_sidechain", owner, { effect, ...fed });
+    }
+
+    /**
      * **Copy the chain** of `owner` (or the one shown) to the end of the chain
      * of `into`, each effect with its values: one edit.
      */

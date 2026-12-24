@@ -41,6 +41,9 @@ panel (the master, the track, or the box held: click the box first);
 <b>move a control</b> of the effect chosen, the filter's <i>freq</i> or the
 echo's <i>mix</i>, heard as it moves and taken back by Ctrl+Z;
 <b>bypass</b> the filter, and the chord is bright again with no click;
+<b>choose what the ducker listens to</b> with <i>duck</i> chosen, <i>Sidechain</i>
+at <i>Its own input</i> leaving the chord steady and at <i>Track: ...</i> the
+pulses lowering it, their track muted or not;
 <b>insert</b> from the browser (choose a row, the kind first, then a tag or a
 family, and press <i>Insert</i>, or double click it); <b>Up</b>, <b>Down</b>
 and <b>Remove</b> reorder and take out the effect chosen, and <b>Copy
@@ -56,8 +59,8 @@ filter follows what is drawn on it as the multitrack plays.</div>
 
     <!--
       The web sibling of clients/python/examples/editors/multitrack_effects.py,
-      call for call: the same two effects sent, the same take rendered offline
-      and written as the same file, the same multitrack saved, the same chains
+      call for call: the same three effects sent, the same takes rendered
+      offline and written as the same files, the same multitrack saved, the same chains
       inserted, set and copied. The files are in the page's own storage (the
       origin private file system, `opfs`), under out/.
 
@@ -76,7 +79,7 @@ filter follows what is drawn on it as the multitrack plays.</div>
       import { opfs } from "../../dist/page.js";
       import { gui } from "../../dist/index.js";
       import { Synth, SynthDef } from "../../dist/defs/index.js";
-      import { combC, control, in_, lpf, out, replaceOut, sine } from "../../dist/defs/ugens/index.js";
+      import { amplitude, combC, control, decay2, impulse, in_, lpf, out, replaceOut, sine } from "../../dist/defs/ugens/index.js";
       import { MultitrackFile } from "../../dist/gui/editing/index.js";
 
       const $ = (id) => document.getElementById(id);
@@ -85,7 +88,7 @@ filter follows what is drawn on it as the multitrack plays.</div>
       const SR = 48_000.0;
       const TAKE_DUR = 4.0;
 
-      // ---- two effects ----
+      // ---- three effects ----
       // Each reads the bus its `in` names and writes the one its `out` names
       // in place: that is what makes a def an effect to the catalog. Its other
       // controls say how they are drawn, which is how its panel draws them;
@@ -103,6 +106,13 @@ filter follows what is drawn on it as the multitrack plays.</div>
           dry.add(combC(dry, 0.25, 2.0, 0.5).mul(control("mix", 0.4, { min: 0.0, max: 1.0 })))));
         echo.metadata = { tags: ["delay"] };
         await echo.send(server);
+        // a second input, by the control named `sidechain`: what it listens to
+        const level = amplitude(in_(control("sidechain")), 0.005, 0.15);
+        const duck = new SynthDef("duck", replaceOut(
+          control("out"),
+          in_(control("in")).div(level.mul(control("amount", 20.0, { min: 0.0, max: 60.0 })).add(1.0))));
+        duck.metadata = { tags: ["dynamics"] };
+        await duck.send(server);
       }
 
       /**
@@ -126,13 +136,14 @@ filter follows what is drawn on it as the multitrack plays.</div>
         // a write goes into a directory that is there, as on a disk
         await opfs.makeDirectory("out");
 
-        // ---- a take on disk ----
-        // A chord of three tones.
+        // ---- two takes on disk ----
+        // A chord of three tones and a pulse twice a second.
         const CHORD = await gentake("chord", sine(523.25).add(sine(659.25)).add(sine(783.99)).mul(0.2));
+        const PULSE = await gentake("pulse", sine(1318.5).mul(decay2(impulse(2.0), 0.005, 0.2)).mul(0.4));
 
         // ---- the multitrack, and its chains ----
         // The effects sent to the session's server, which keeps them where the
-        // multitrack's engine finds them; the chord placed on a track.
+        // multitrack's engine finds them; each take placed on a track.
         const saved = new MultitrackFile();
         await saved.save("out/multitrack_effects.clmt");
 
@@ -141,9 +152,10 @@ filter follows what is drawn on it as the multitrack plays.</div>
         await session.gui();   // the host, which holds the multitrack
         const editor = await gui.openApp(saved, { title: "effects", stage: $("stage") });
 
-        const chord = (await editor.importAudio([CHORD], { place: false }))[0];
+        const [chord, pulse] = await editor.importAudio([CHORD, PULSE], { place: false });
         await editor.place(chord, { at: 0.5 });
-        const track = editor.multitrack.tracks.item(0);
+        await editor.place(pulse, { at: 0.5 });
+        const [track, pulses] = editor.multitrack.tracks;
         const box = track.takeLanes.item(0).regions.item(0);
 
         // ---- chains, by a script ----
@@ -163,6 +175,15 @@ filter follows what is drawn on it as the multitrack plays.</div>
         log(`${await editor.presets("darken")} ${JSON.stringify(track.effects[0].values)}`);
         log(`${track.effects.map((e) => e.defName)} ${box.effects.map((e) => e.defName)} ` +
             `${editor.multitrack.master.effects.map((e) => e.defName)}`);
+
+        // ---- a sidechain ----
+        // The ducker on the chord's track listens to the pulses' track: the
+        // chord goes down at each pulse. The pulses' track is sent to a bus of
+        // its own for it, before its fader, so muting that track leaves the
+        // chord as it is.
+        await editor.insertEffect("duck", { owner: track });
+        await editor.setSidechain(track.effects.at(-1).id, { track: pulses, owner: track });
+        log(`${JSON.stringify(pulses.sends)} ${track.effects.at(-1).sidechain}`);
 
         await editor.showPanel("effects");
         await editor.showEffects(track);

@@ -15,7 +15,7 @@ use clausters_core::graphs::node_editor::Control;
     )
 ))]
 use clausters_core::graphs::node_editor::ControlDisplay;
-use clausters_core::graphs::plugin_catalog::DefEntry;
+use clausters_core::graphs::plugin_catalog::{DefEntry, SIDECHAIN, Sidechain};
 
 impl CmdTranslator {
     /// `/def_query.reply` arguments for `/def_query`, one vector per def -- the
@@ -145,27 +145,36 @@ impl CmdTranslator {
     /// `None` for a name nothing holds.
     pub fn def_entry(&self, name: &str) -> Option<DefEntry> {
         let entry =
-            |family: &str, (inputs, outputs): (usize, usize), notes: bool, declared| DefEntry {
+            |family: &str, (inputs, outputs): (usize, usize), sidechain, declared| DefEntry {
                 name: name.to_string(),
                 family: family.to_string(),
                 inputs,
                 outputs,
-                notes,
+                sidechain,
+                notes: false,
                 declared,
             };
+        // a def of the server's own families reads it by one name
+        let named = |channels: usize| {
+            (channels > 0).then(|| Sidechain {
+                control: SIDECHAIN.into(),
+                channels,
+            })
+        };
         #[cfg(feature = "synth")]
         if let Some(def) = self.synth_defs.get(name) {
             return Some(entry(
                 "synth",
                 def.audio_ports(),
-                false,
+                named(def.sidechain()),
                 def.metadata.clone(),
             ));
         }
         #[cfg(feature = "faust")]
         if let Some(def) = self.faust_defs.get(name) {
-            let ports = (def.num_inputs, def.num_outputs);
-            return Some(entry("faust", ports, false, def.declared.clone()));
+            let side = def.sidechain();
+            let ports = (def.num_inputs - side, def.num_outputs);
+            return Some(entry("faust", ports, named(side), def.declared.clone()));
         }
         #[cfg(all(
             any(feature = "plugin-clap", feature = "plugin-vst3"),
@@ -179,19 +188,23 @@ impl CmdTranslator {
             let declared = clausters_core::graphs::plugin_catalog::Declared {
                 kind: Some(info.kind()),
                 tags: info.tags().iter().map(|t| t.to_string()).collect(),
+                ..Default::default()
             };
-            return Some(entry(
-                "plugin",
-                (width(info.main_input()), width(info.main_output())),
-                !info.note_inputs.is_empty(),
-                declared,
-            ));
+            return Some(DefEntry {
+                notes: !info.note_inputs.is_empty(),
+                ..entry(
+                    "plugin",
+                    (width(info.main_input()), width(info.main_output())),
+                    info.sidechain(),
+                    declared,
+                )
+            });
         }
         let spec = self.graph_defs.get(name)?;
         Some(entry(
             "graph",
             spec.audio_ports(),
-            false,
+            named(spec.sidechain()),
             spec.metadata.clone(),
         ))
     }
@@ -207,7 +220,8 @@ impl CmdTranslator {
     fn one_def_info(&self, name: &str) -> Vec<OscType> {
         let mut args = self.one_def_controls(name);
         // **The def read as a plugin is**, at the tail so a reader of the
-        // controls alone reads on: `inputs, outputs, kind, numTags, tag...`.
+        // controls alone reads on: `inputs, outputs, kind, numTags, tag...,
+        // sidechainControl, sidechainChannels`.
         if let Some(entry) = self.def_entry(name) {
             args.push(OscType::Int(entry.inputs as i32));
             args.push(OscType::Int(entry.outputs as i32));
@@ -215,6 +229,11 @@ impl CmdTranslator {
             let tags = entry.tags();
             args.push(OscType::Int(tags.len() as i32));
             args.extend(tags.into_iter().map(OscType::String));
+            let (control, channels) = entry
+                .sidechain
+                .map_or((String::new(), 0), |s| (s.control, s.channels as i32));
+            args.push(OscType::String(control));
+            args.push(OscType::Int(channels));
         }
         args
     }

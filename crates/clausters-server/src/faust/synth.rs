@@ -27,7 +27,10 @@
 //! `FAUSTFLOAT*` zone -- a plain aligned store, RT-safe (Faust reads zones at
 //! block boundaries). Two reserved names follow the Faust parameters:
 //! `"out"` (index `params.len()`) and `"in"` (one past it), the first audio
-//! bus the synth's outputs/inputs map to. Parameter names are the bare UI
+//! bus the synth's outputs/inputs map to. A def that declares how many of its
+//! inputs are its sidechain (`declare sidechain "1";`) has one more,
+//! `"sidechain"`, the first bus those last inputs read; negative, its default,
+//! they read silence. Parameter names are the bare UI
 //! labels (group paths are ignored); on a collision the first declaration
 //! wins. Defaults: `out = 0` (hardware), `in = 0`.
 //!
@@ -47,7 +50,7 @@ use crate::dsp::{NUM_AUDIO_BUSES, ProcessCtx};
 use crate::faust::factory::FaustFactory;
 use crate::faust::ffi;
 use crate::faust::lock::{self, Leftover, ffi_lock, try_ffi_lock};
-use crate::faust::node::FaustBody;
+use crate::faust::node::{self, FaustBody};
 use crate::faust::soundfile::SoundfileData;
 use crate::node::SynthNode;
 
@@ -223,17 +226,16 @@ impl FaustDef {
         self.idle.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
-    /// Control reference for `/synth_new`/`/node_set` by name: Faust parameters
-    /// first (declaration order), then the reserved `out` and `in` buses.
+    /// Control reference for `/synth_new`/`/node_set` by name
+    /// ([`node::control_index`]).
     pub fn control_index(&self, name: &str) -> Option<u32> {
-        if let Some(i) = self.params.iter().position(|p| p.name == name) {
-            return Some(i as u32);
-        }
-        match name {
-            "out" => Some(self.params.len() as u32),
-            "in" => Some(self.params.len() as u32 + 1),
-            _ => None,
-        }
+        node::control_index(&self.params, self.sidechain(), name)
+    }
+
+    /// **How many of its inputs, the last ones, are its sidechain** (`declare
+    /// sidechain "1";`), read from the buses its `sidechain` control says.
+    pub fn sidechain(&self) -> usize {
+        self.declared.sidechain.min(self.num_inputs)
     }
 
     pub fn factory(&self) -> &FaustFactory {
@@ -300,7 +302,7 @@ impl FaustSynth {
             def.params.len(),
             "instance UI must match the def probe"
         );
-        let body = FaustBody::new(ui.zones, def.num_inputs, def.num_outputs);
+        let body = FaustBody::new(ui.zones, (def.num_inputs, def.sidechain()), def.num_outputs);
         Ok(Self {
             _def: def,
             dsp,

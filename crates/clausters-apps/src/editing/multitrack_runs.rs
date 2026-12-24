@@ -1062,6 +1062,11 @@ impl Editing {
         if matches!(self.member(member), Some(Member::Multitrack(e)) if e.asks_settings(event)) {
             self.capture_plugin_states(member, tracks);
             self.read_catalog(member);
+        } else if event.args.get(3).and_then(Value::as_str)
+            == Some(crate::multitrack::editor::SIDECHAIN_VERB)
+        {
+            // which def has a sidechain is the catalog's to say
+            self.read_catalog(member);
         }
         let before = self.version;
         let Some(mut turned) = self.event(member, event) else {
@@ -1778,6 +1783,17 @@ pub(super) fn effect_names(multitrack: &clausters_document::multitrack::Multitra
     names
 }
 
+/// A catalog row's sidechain. A plugin's port left unconnected is its own
+/// matter; any other def listens to what it is given.
+fn sidechain_of(row: &Value) -> Option<clausters_document::multitrack::nodes::SidechainInput> {
+    let side = &row["sidechain"];
+    Some(clausters_document::multitrack::nodes::SidechainInput {
+        control: side["control"].as_str()?.to_string(),
+        channels: side["channels"].as_u64()? as usize,
+        unconnected: row["family"] == "plugin",
+    })
+}
+
 /// **The defs a catalog lists, as a chain is fitted with them**: each
 /// one's audio inputs and outputs and its controls' names.
 pub(super) fn effect_defs(
@@ -1800,6 +1816,7 @@ pub(super) fn effect_defs(
                     inputs: width("inputs"),
                     outputs: width("outputs"),
                     controls,
+                    sidechain: sidechain_of(row),
                 },
             ))
         })

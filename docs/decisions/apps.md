@@ -3226,3 +3226,37 @@ its tempo said or measured.
 
 **What sounds is what is selected.** Playing the next file on its own as the
 selection moves was left out: a selection made to open a file would sound.
+
+## An effect listens to a bus, and a track feeds it before its fader (2026-12-24)
+
+An effect with a second input of audio names a **bus** of the session
+(`Effect::sidechain`), and a track reaches it by a send, as it reaches any bus.
+The other design was a send whose destination is an effect. It would have made
+a second kind of destination, for the grid, the strips and the server's order
+to know, and one effect fed by two tracks would have needed a sum of its own; a
+bus already has all of it. The order is the server's too: a track that writes a
+bus runs before the one that reads it, and a cycle is a block of feedback, as
+any other routing's.
+
+**The panel offers tracks as well as buses**, since a track is what a hand looks
+for. Choosing one sends it to a bus of its own that no track is fed by, or to
+one it is sent to already, in the same entry of the history.
+
+**That send is before the fader**, where a new send is after it. What the
+effect listens to is then not changed by the fader, the mute or a solo of
+another track, which are said about what is heard: a track kept silent to
+drive a compressor is an ordinary use, and soloing the track that is lowered
+would otherwise raise it.
+
+**With no bus named an effect listens to what it is given**, so a compressor
+with a sidechain works as one without. A plugin is told its port is not
+connected instead, which it knows and answers by its own rule.
+
+**A bus of another width is folded beside the effect**, by the project's
+downmix scaled back by what it sums: a detector fed a stereo pair with the same
+signal on both sides would otherwise read it 6 dB over its level, and its
+threshold would mean something else by the width of what feeds it.
+
+**Consequence.** A render of one track alone (a freeze, a region in place)
+keeps the tracks that reach its sidechains, writing those buses and nothing
+else (`routing::reaching`); it left every other track out before.

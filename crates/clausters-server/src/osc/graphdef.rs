@@ -22,6 +22,7 @@
 
 use std::collections::HashMap;
 
+use clausters_core::graphs::plugin_catalog::SIDECHAIN;
 use serde::{Deserialize, Serialize};
 
 /// Width of the reserved private-bus range for GraphDef instances, at the top
@@ -273,6 +274,25 @@ impl GraphDefSpec {
                 .map_or(0, |b| b.channels.max(1))
         };
         (width("in"), width("out"))
+    }
+
+    /// **How many channels its sidechain reads**: what its `sidechain` port
+    /// sets, a channel past the first for each offset its targets add, unless
+    /// its author says; zero with no such port.
+    pub fn sidechain(&self) -> usize {
+        let Some(targets) = self.surface.get(SIDECHAIN) else {
+            return 0;
+        };
+        match self.metadata.sidechain {
+            0 => {
+                1 + targets
+                    .iter()
+                    .map(|t| t.add.max(0.0) as usize)
+                    .max()
+                    .unwrap_or(0)
+            }
+            said => said,
+        }
     }
 }
 

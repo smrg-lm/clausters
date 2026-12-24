@@ -4367,6 +4367,86 @@ fn a_preset_s_state_reaches_the_node_that_plays_the_plugin() {
     assert_eq!(loaded(STATES_LOADED.take()), [vec![2]], "as it was found");
 }
 
+/// **A track feeds another's effect by a send**: a bus, the send before its
+/// fader and the effect listening to it are one entry of the history; asked
+/// again it is the same bus, none is what the effect is given, and what
+/// cannot feed it is refused.
+#[test]
+fn a_track_feeds_a_sidechain_by_a_send_of_one_edit() {
+    use clausters_document::multitrack::{ChainOwner, Multitrack, Tap};
+    DEFS_SENT.set(vec![json!({"name": "duck", "family": "synth",
+        "kind": "effect", "channels": "mono", "inputs": 1, "outputs": 1,
+        "sidechain": {"control": "sidechain", "channels": 1}, "controls": []})]);
+    let mut f = Fixture::new();
+    let measured = f.open("sidechain", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(
+        1,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(2, "sources", items, json!({"at": 0.0, "track": null}));
+    let [pad, kick] = [0, 1].map(|n| f.editor().multitrack().tracks[n].id);
+    let owner = json!({"track": pad.0});
+    let args = |more: Value| {
+        let mut args = json!({"owner": owner, "effect": 1});
+        args.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        json!([args])
+    };
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": owner, "def": "duck"}]),
+    );
+    // what it holds, whichever version it is at
+    let held = |f: &mut Fixture| Multitrack {
+        version: 0,
+        ..f.editor().multitrack().clone()
+    };
+    let before = held(&mut f);
+    f.gesture(39, 4, "set_sidechain", args(json!({"track": kick.0})));
+    let fed = held(&mut f);
+    let bus = fed.buses[0].id;
+    let effect = |m: &Multitrack| m.effect(ChainOwner::Track(pad), 1).unwrap().sidechain;
+    assert_eq!(effect(&fed), Some(bus));
+    // the panel lists the buses, then the other tracks
+    let send = &fed.track(kick).unwrap().sends[0];
+    assert_eq!((send.to, send.tap), (bus, Tap::PreFader));
+    assert_eq!(
+        fed.tracks.len(),
+        before.tracks.len(),
+        "no track is fed by it"
+    );
+
+    f.gesture(39, 5, "set_sidechain", args(json!({})));
+    assert_eq!(effect(&f.editor().multitrack()), None);
+    f.gesture(39, 6, "set_sidechain", args(json!({"track": kick.0})));
+    assert_eq!(held(&mut f), fed, "the bus it is sent to already");
+    f.gesture(39, 7, "set_sidechain", args(json!({"track": pad.0})));
+    f.gesture(39, 8, "set_sidechain", args(json!({"bus": 999})));
+    assert_eq!(held(&mut f), fed, "refused");
+    // the panel lists the buses, then the other tracks
+    f.gesture(39, 9, "toggle_panel:effects", json!([]));
+    f.gesture(39, 10, "show_effects", json!([{"owner": owner}]));
+    let window = f.editor().clone().window(40, 41).to_string();
+    let listed = r#""options":["Its own input","Sidechain sidechain-1","Track: sidechain-1"]"#;
+    assert!(window.contains(listed), "{window}");
+    f.gesture(ids["fx:sidechain"], 11, "0", json!([0]));
+    assert_eq!(effect(&held(&mut f)), None);
+    f.gesture(ids["fx:sidechain"], 12, "2", json!([2]));
+    assert_eq!(held(&mut f), fed);
+    for _ in 0..5 {
+        f.import(json!({"verb":"undo"}));
+    }
+    assert_eq!(held(&mut f), before, "one entry each");
+}
+
 /// **The mixer and the routing, by the hand and by a script**: a group made
 /// from a send, a second track's send to it before the fader, a fader moved
 /// on a strip, an exclusive solo, a cell of the routing grid, an output and

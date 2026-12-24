@@ -331,6 +331,12 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("show_effects", {"owner": {"processes": 7}})
     with pytest.raises(TypeError):
         editor.show_effects("master", processes=True)
+    editor.set_sidechain(1, track=drums, owner="master")
+    assert sent() == ("set_sidechain", {"effect": 1, "track": 3, "owner": "master"})
+    editor.set_sidechain(1, bus=9, owner="master")
+    assert sent() == ("set_sidechain", {"effect": 1, "bus": 9, "owner": "master"})
+    editor.set_sidechain(1, owner="master")
+    assert sent() == ("set_sidechain", {"effect": 1, "owner": "master"})
     editor.save_preset(1, "Big", owner=drums)
     assert sent() == ("save_preset", {"effect": 1, "preset": "Big", "owner": {"track": 3}})
     editor.load_preset(1, "Big", owner=drums)

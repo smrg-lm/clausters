@@ -333,7 +333,8 @@ export class GraphDef {
         if (this.buses_.length > 0) spec.buses = this.buses_;
         if (Object.keys(this.surface_).length > 0) spec.surface = this.surface_;
         if (Object.keys(this.defaults_).length > 0) spec.defaults = this.defaults_;
-        if (this.metadata.kind !== undefined || (this.metadata.tags ?? []).length > 0) {
+        const { kind, tags, sidechain } = this.metadata;
+        if (kind !== undefined || (tags ?? []).length > 0 || sidechain) {
             spec.metadata = { ...this.metadata };
         }
         return spec;

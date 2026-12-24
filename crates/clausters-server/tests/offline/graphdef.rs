@@ -1395,7 +1395,7 @@ fn a_def_is_read_into_the_catalog_by_its_ports_and_its_word() {
 
     // The query's tail says the same.
     let info = t.def_info(Some(&["verb".into()]));
-    let tail = &info[0][info[0].len() - 5..];
+    let tail = &info[0][info[0].len() - 7..];
     assert_eq!(
         tail,
         &[
@@ -1404,8 +1404,51 @@ fn a_def_is_read_into_the_catalog_by_its_ports_and_its_word() {
             OscType::String("effect".into()),
             OscType::Int(1),
             OscType::String("reverb".into()),
+            OscType::String(String::new()),
+            OscType::Int(0),
         ]
     );
+}
+
+/// **A def's second input of audio is told apart from its first**: by the
+/// control named `sidechain`, a SynthDef's `In`s on it and a graph's port of
+/// that name, with a channel for each offset its targets add; the `inputs` a
+/// chain fits it by are the others.
+#[test]
+fn a_def_says_which_of_its_inputs_is_its_sidechain() {
+    let mut t = CmdTranslator::new(SR);
+    let duck = r#"{
+        "name": "duck",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                     {"name": "sidechain", "default": 0.0}],
+        "ugens": [
+            {"kind": "In", "inputs": [{"control": 0}]},
+            {"kind": "In", "inputs": [{"control": 2}]},
+            {"kind": "Mul", "inputs": [{"ugen": 0}, {"ugen": 1}]},
+            {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 2}]}
+        ]
+    }"#;
+    t.d_recv(&[OscType::String(duck.into())]).unwrap();
+    let both = r#"{
+        "name": "both",
+        "buses": [
+            {"name": "in", "rate": "audio", "channels": 2, "external": true},
+            {"name": "out", "rate": "audio", "channels": 2, "external": true}
+        ],
+        "members": [{"def": "duck", "controls": {"in": "in:0", "out": "out:0"}},
+                    {"def": "duck", "controls": {"in": "in:1", "out": "out:1"}}],
+        "surface": {"sidechain": [{"member": 0, "control": "sidechain"},
+                                  {"member": 1, "control": "sidechain", "add": 1}]}
+    }"#;
+    t.d_graph(&[OscType::String(both.into())]).unwrap();
+    for (name, inputs, channels) in [("duck", 1, 1), ("both", 2, 2)] {
+        let entry = t.def_entry(name).unwrap();
+        let side = entry.sidechain.clone().expect("it has one");
+        assert_eq!((entry.inputs, side.channels), (inputs, channels), "{name}");
+        let info = t.def_info(Some(&[name.into()]));
+        let read = clausters_core::wire::replies::def_info(&info[0]).unwrap();
+        assert_eq!(read.sidechain, Some(side));
+    }
 }
 
 /// **A GraphDef that declares itself parallel is made parallel**: its

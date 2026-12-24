@@ -3,14 +3,33 @@
 //! The native backend holds a libfaust instance and the page's a struct in the
 //! engine's own memory, but everything around the one `compute` call is the
 //! same code: the controls are the def's UI parameters in declaration order
-//! followed by the reserved `out` and `in` buses, `/node_set` is an aligned
+//! followed by the reserved `out` and `in` buses (and `sidechain` for a def
+//! that declares one), `/node_set` is an aligned
 //! store into a zone, bus-mapped parameters are pulled into their zones before
 //! `compute`, inputs are copied out before outputs are summed into the buses,
 //! and the node counts as one UGen. [`FaustBody`] is that code, and each
 //! backend's `FaustSynth` holds one beside its instance.
 
 use crate::dsp::{Block, NUM_AUDIO_BUSES, ProcessCtx};
+use crate::faust::ParamSpec;
 use crate::node::ControlMap;
+use clausters_core::graphs::plugin_catalog::SIDECHAIN;
+
+/// **A def's control by its name**: its parameters first, in declaration order,
+/// then the reserved `out` and `in` buses, and `sidechain` for a def that
+/// declares one, `sidechain` channels wide.
+pub fn control_index(params: &[ParamSpec], sidechain: usize, name: &str) -> Option<u32> {
+    if let Some(i) = params.iter().position(|p| p.name == name) {
+        return Some(i as u32);
+    }
+    let reserved = match name {
+        "out" => 0,
+        "in" => 1,
+        SIDECHAIN if sidechain > 0 => 2,
+        _ => return None,
+    };
+    Some((params.len() + reserved) as u32)
+}
 
 /// The node-tree half of a Faust instance: its zones, their bus maps, the
 /// buses it reads and writes, and the staging buffers `compute` runs over.
@@ -24,6 +43,11 @@ pub struct FaustBody {
     out_value: f32,
     in_value: f32,
     in_bus: usize,
+    /// How many of the inputs, the first ones, read from `in`; the others
+    /// are the sidechain.
+    main_inputs: usize,
+    side_value: f32,
+    side_bus: usize,
     in_bufs: Vec<Block>,
     out_bufs: Vec<Block>,
     /// Scratch pointer arrays for `compute`, refreshed every block.
@@ -33,9 +57,13 @@ pub struct FaustBody {
 
 impl FaustBody {
     /// A body over `zones` (pointers into the instance, which must outlive
-    /// it) with `num_inputs` inputs and `num_outputs` outputs. Allocates:
-    /// network thread only.
-    pub fn new(zones: Vec<*mut f32>, num_inputs: usize, num_outputs: usize) -> Self {
+    /// it) with `num_inputs` inputs, the last `sidechain` of them its
+    /// sidechain, and `num_outputs` outputs. Allocates: network thread only.
+    pub fn new(
+        zones: Vec<*mut f32>,
+        (num_inputs, sidechain): (usize, usize),
+        num_outputs: usize,
+    ) -> Self {
         let maps = vec![ControlMap::UNMAPPED; zones.len()];
         FaustBody {
             zones,
@@ -44,6 +72,9 @@ impl FaustBody {
             out_value: 0.0,
             in_value: 0.0,
             in_bus: 0,
+            main_inputs: num_inputs - sidechain,
+            side_value: -1.0,
+            side_bus: 0,
             in_bufs: vec![Block::SILENCE; num_inputs],
             out_bufs: vec![Block::SILENCE; num_outputs],
             in_ptrs: vec![std::ptr::null_mut(); num_inputs],
@@ -80,9 +111,19 @@ impl FaustBody {
             }
         }
         for i in 0..self.in_bufs.len() {
-            let bus = (self.in_bus + i).min(NUM_AUDIO_BUSES - 1);
-            self.in_bufs[i].0[..frames]
-                .copy_from_slice(&ctx.buses.audio(bus)[offset..offset + frames]);
+            let staged = &mut self.in_bufs[i].0[..frames];
+            let first = match i.checked_sub(self.main_inputs) {
+                None => Some(self.in_bus + i),
+                Some(channel) => (self.side_value >= 0.0).then_some(self.side_bus + channel),
+            };
+            match first {
+                Some(bus) => {
+                    let bus = bus.min(NUM_AUDIO_BUSES - 1);
+                    staged.copy_from_slice(&ctx.buses.audio(bus)[offset..offset + frames]);
+                }
+                // a sidechain no bus feeds is silent
+                None => staged.fill(0.0),
+            }
             self.in_ptrs[i] = self.in_bufs[i].0.as_mut_ptr();
         }
         for i in 0..self.out_bufs.len() {
@@ -115,6 +156,8 @@ impl FaustBody {
             Some((self.out_value, ControlMap::UNMAPPED))
         } else if index == self.zones.len() + 1 {
             Some((self.in_value, ControlMap::UNMAPPED))
+        } else if index == self.zones.len() + 2 && self.main_inputs < self.in_bufs.len() {
+            Some((self.side_value, ControlMap::UNMAPPED))
         } else {
             None
         }
@@ -134,7 +177,10 @@ impl FaustBody {
             self.out_bus = clamp_first_bus(value, self.out_bufs.len());
         } else if i == self.zones.len() + 1 {
             self.in_value = value;
-            self.in_bus = clamp_first_bus(value, self.in_bufs.len());
+            self.in_bus = clamp_first_bus(value, self.main_inputs);
+        } else if i == self.zones.len() + 2 {
+            self.side_value = value;
+            self.side_bus = clamp_first_bus(value, self.in_bufs.len() - self.main_inputs);
         }
         // anything else is ignored, like scsynth
     }

@@ -108,6 +108,9 @@ class DefInfo:
     kind: str = ""
     #: What it does, in the catalog's vocabulary (``"reverb"``, ``"eq"``, ...).
     tags: "tuple[str, ...]" = ()
+    #: Its second input of audio, ``(control, channels)``: the control that
+    #: says its first bus and how many it reads; ``None`` for a def with none.
+    sidechain: "tuple[str, int] | None" = None
 
     def __str__(self) -> str:
         if not self.exists:
@@ -345,14 +348,17 @@ def parse_def_info(args) -> DefInfo:
     numLabels, label...`` -- ``min`` equal to ``max`` where no range is declared,
     an empty string where a text is not -- and for a graph port ``numTargets``
     and the target tuples after it; after the controls, the def as the
-    catalog reads it: ``inputs, outputs, kind, numTags, tag...``. Read by the
-    core (`clausters._native`)."""
+    catalog reads it: ``inputs, outputs, kind, numTags, tag...,
+    sidechainControl, sidechainChannels``. Read by the core
+    (`clausters._native`)."""
     record = _native.reply_read("def", args)
+    side = record["sidechain"]
     return DefInfo(name=record["name"], family=record["family"],
                    controls=[_control(c) for c in record["controls"]],
                    exists=record["exists"], inputs=record["inputs"],
                    outputs=record["outputs"], kind=record["kind"],
-                   tags=tuple(record["tags"]))
+                   tags=tuple(record["tags"]),
+                   sidechain=(side["control"], int(side["channels"])) if side else None)
 
 
 def parse_ugen_info(args) -> UgenInfo:

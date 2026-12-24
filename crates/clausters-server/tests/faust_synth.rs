@@ -804,3 +804,24 @@ process = _ * hslider("gain", 0.5, 0.0, 1.0, 0.001);"#,
     let plain = compile_def("plain", GAIN_SRC);
     assert!(plain.declared.is_empty(), "a source that states nothing");
 }
+
+/// **A Faust def says how many of its inputs are its sidechain**, and those
+/// read the buses its `sidechain` control says and not those past `in`:
+/// silent with none, as wide a def to a chain as its other inputs are.
+#[test]
+fn a_faust_def_s_last_inputs_are_the_sidechain_it_declares() {
+    let source = compile_def("fdc", "process = 0.5, 0.25;");
+    let def = compile_def("fduck", r#"declare sidechain "1"; process = _, _ : -;"#);
+    assert_eq!((def.num_inputs, def.sidechain()), (2, 1));
+    let heard = |controls: &[(&str, f32)]| {
+        let (mut engine, mut handle) = engine_pair(SR, CHANNELS);
+        let feed = add_faust(1000, &source, &[("out", 8.0)]);
+        handle.send(feed).ok().unwrap();
+        handle.send(add_faust(1001, &def, controls)).ok().unwrap();
+        render_channel(&mut engine, 4, 0)[BLOCK_SIZE]
+    };
+    assert_eq!(heard(&[("in", 8.0)]), 0.5, "nothing feeds it");
+    assert_eq!(heard(&[("in", 8.0), ("sidechain", 9.0)]), 0.25);
+    let plain = compile_def("fplain", "process = _, _ : -;");
+    assert_eq!(plain.control_index("sidechain"), None);
+}

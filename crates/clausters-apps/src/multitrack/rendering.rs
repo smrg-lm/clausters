@@ -530,6 +530,7 @@ mod tests {
                 inputs: 1,
                 outputs: 1,
                 controls: Vec::new(),
+                ..Default::default()
             },
         )]);
         let (job, defs, sends) = clausters_editing::render::with_plugin_states(&job, &defs, &[]);

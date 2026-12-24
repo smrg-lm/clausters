@@ -9,10 +9,11 @@ and a FaustDef, a GraphDef or a hosted plugin's def alike -- whose ``in`` and
 other controls are what its panel sets. Every change of a chain is one entry
 of the history, and the chains are saved with the multitrack.
 
-The script sends two effects, a low-pass filter (``darken``) and an echo
-(``echo``), renders a take of a chord and places it on a track. Then, as a
-script: the filter on the track, its cutoff set; the echo on the box; a copy
-of the track's chain on the master. View > Effects (``Alt+E``) shows the
+The script sends three effects, a low-pass filter (``darken``), an echo
+(``echo``) and a ducker (``duck``), renders a take of a chord and one of
+pulses and places each on a track. Then, as a script: the filter on the
+chord's track, its cutoff set; the echo on the box; a copy of the track's chain
+on the master; the ducker after the filter, listening to the pulses' track. View > Effects (``Alt+E``) shows the
 panel right of the tracks.
 
 What to do in the window:
@@ -22,6 +23,9 @@ What to do in the window:
 - **Move a control** of the effect chosen: the filter's *freq*, the echo's
   *mix*. It is heard as it moves, and Ctrl+Z takes it back.
 - **Bypass** the filter: the chord is bright again, with no click.
+- **Choose what the ducker listens to**: with *duck* chosen, *Sidechain* at
+  *Its own input* leaves the chord steady, and at *Track: ...* the pulses
+  lower it again. Mute the pulses' track: the chord goes on being lowered.
 - **Insert** from the browser: choose a row (the kind first, then a tag or a
   family) and press *Insert*, or double click it.
 - **Up**, **Down** and **Remove** reorder and take out the effect chosen;
@@ -41,7 +45,9 @@ import sys
 
 from clausters import Session, SoundFile, Synth, open_app
 from clausters.defs import SynthDef, out
-from clausters.defs.ugens import comb_c, control, in_, lpf, replace_out, sine
+from clausters.defs.ugens import (
+    amplitude, comb_c, control, decay2, impulse, in_, lpf, replace_out, sine,
+)
 from clausters.gui.editing import MultitrackFile
 
 SR = 48_000.0
@@ -50,7 +56,7 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 os.makedirs(OUT, exist_ok=True)
 
 # %% [markdown]
-# ## Two effects
+# ## Three effects
 # Each reads the bus its ``in`` names and writes the one its ``out`` names in
 # place: that is what makes a def an effect to the catalog. Its other
 # controls say how they are drawn, which is how its panel draws them; its
@@ -70,11 +76,19 @@ def effects(server) -> None:
         dry + comb_c(dry, 0.25, 2.0, max_delay=0.5) * control("mix", 0.4, min=0.0, max=1.0)))
     echo.metadata = {"tags": ["delay"]}
     echo.send(server)
+    # a second input, by the control named `sidechain`: what it listens to
+    level = amplitude(in_(control("sidechain")), 0.005, 0.15)
+    duck = SynthDef("duck", replace_out(
+        control("out"),
+        in_(control("in")) / (1.0 + level * control("amount", 20.0, min=0.0, max=60.0))))
+    duck.metadata = {"tags": ["dynamics"]}
+    duck.send(server)
 
 
 # %% [markdown]
-# ## A take on disk
-# A chord of three tones, written in `examples/out/`.
+# ## Two takes on disk
+# A chord of three tones and a pulse twice a second, written in
+# `examples/out/`.
 
 # %%
 def gentake(name: str, expr, secs: float = TAKE_DUR) -> str:
@@ -92,11 +106,12 @@ def gentake(name: str, expr, secs: float = TAKE_DUR) -> str:
 
 
 CHORD = gentake("chord", (sine(523.25) + sine(659.25) + sine(783.99)) * 0.2)
+PULSE = gentake("pulse", sine(1318.5) * decay2(impulse(2.0), 0.005, 0.2) * 0.4)
 
 # %% [markdown]
 # ## The multitrack, and its chains
 # The effects sent to the session's server, which keeps them where the
-# multitrack's engine finds them; the chord placed on a track.
+# multitrack's engine finds them; each take placed on a track.
 
 # %%
 saved = MultitrackFile()
@@ -107,9 +122,10 @@ effects(session.server)
 session.gui()          # the host, which holds the multitrack
 editor = open_app(saved, title="effects")
 
-chord = editor.import_audio([CHORD], place=False)[0]
+chord, pulse = editor.import_audio([CHORD, PULSE], place=False)
 editor.place(chord, at=0.5)
-track = editor.multitrack.tracks[0]
+editor.place(pulse, at=0.5)
+track, pulses = editor.multitrack.tracks
 box = track.take_lanes[0].regions[0]
 
 # %% [markdown]
@@ -131,6 +147,17 @@ editor.load_preset(darken, "muffled", owner=track)
 print(editor.presets("darken"), track.effects[0].values)
 print([e.def_name for e in track.effects], [e.def_name for e in box.effects],
       [e.def_name for e in editor.multitrack.master.effects])
+
+# %% [markdown]
+# ## A sidechain
+# The ducker on the chord's track listens to the pulses' track: the chord goes
+# down at each pulse. The pulses' track is sent to a bus of its own for it,
+# before its fader, so muting that track leaves the chord as it is.
+
+# %%
+editor.insert_effect("duck", owner=track)
+editor.set_sidechain(track.effects[-1].id, track=pulses, owner=track)
+print(pulses.sends, track.effects[-1].sidechain)
 
 editor.show_panel("effects")
 editor.show_effects(track)

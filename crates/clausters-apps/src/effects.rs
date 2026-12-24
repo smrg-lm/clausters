@@ -29,6 +29,9 @@
 //! fader over one parameter are one value. Where the holder declares none, the
 //! control shows the chain's value and says what a hand does ([`Said`]).
 //!
+//! **An effect whose def has a sidechain says what feeds it**, out of what its
+//! holder offers ([`Sources`]): a bus, or a track the holder sends to one.
+//!
 //! **An effect's presets are its def's**, kept by name in the data folder
 //! ([`clausters_document::multitrack::presets`]): the one it is set to is
 //! read off its values, never remembered, and a plugin's own programs are
@@ -44,6 +47,7 @@
 
 use clausters_core::graphs::node_editor::{self, Control, PAGE};
 use clausters_core::graphs::plugin_catalog;
+use clausters_document::NodeId;
 use clausters_document::multitrack::Effect;
 use clausters_document::multitrack::effects::{INSTRUMENT, NOTE_CONTROLS, mint};
 use clausters_document::multitrack::presets::{ByDef, Preset};
@@ -90,6 +94,7 @@ const UP: &str = "fx:up";
 const DOWN: &str = "fx:down";
 const COPY: &str = "fx:copy";
 const PASTE: &str = "fx:paste";
+const SIDE: &str = "fx:sidechain";
 const PRESET: &str = "fx:preset";
 const PRESET_NAME: &str = "fx:preset:name";
 const KEEP: &str = "fx:preset:keep";
@@ -130,6 +135,7 @@ pub fn names() -> Vec<String> {
         DOWN,
         COPY,
         PASTE,
+        SIDE,
         PRESET,
         PRESET_NAME,
         KEEP,
@@ -160,6 +166,14 @@ pub enum Said {
     /// **What an effect is set to, kept by name**, in the holder's data
     /// folder.
     Keep(Box<Preset>),
+    /// **What feeds effect `effect`'s sidechain**: one of the holder's
+    /// sources, or none of them.
+    Sidechain {
+        /// The effect, by its id in its chain.
+        effect: u64,
+        /// What feeds it now.
+        source: Option<Source>,
+    },
     /// **The plugin's own editor of effect `effect` asked for**: the
     /// caller opens it over the node the effect sounds as.
     Editor {
@@ -423,6 +437,33 @@ impl Effects {
             .find(|c| c.flags & plugin_catalog::Parameter::PROGRAM != 0 && c.labels.len() > 1)
     }
 
+    /// **The sidechain of the def `def`**: whether, with nothing to feed it,
+    /// it listens to what the effect is given, or as a plugin does to
+    /// nothing. `None` for a def with no sidechain.
+    pub fn sidechain(&self, def: &str) -> Option<bool> {
+        let row = self.catalog.iter().find(|row| row["name"] == def)?;
+        row["sidechain"]
+            .is_object()
+            .then(|| row["family"] != "plugin")
+    }
+
+    /// The sidechain's choice of `effect` among `sources`: what it offers and
+    /// which it is at; `None` where the def has none or its holder no source.
+    fn sidechain_listed(&self, effect: &Effect, sources: &Sources) -> Option<(Vec<String>, usize)> {
+        let own = self.sidechain(&effect.def)?;
+        if sources.is_empty() {
+            return None;
+        }
+        let mut options = vec![if own { "Its own input" } else { "None" }.to_string()];
+        options.extend(sources.iter().map(|(name, _)| name.clone()));
+        let at = effect.sidechain.and_then(|bus| {
+            sources
+                .iter()
+                .position(|(_, source)| *source == Source::Bus(bus))
+        });
+        Some((options, at.map_or(0, |at| at + 1)))
+    }
+
     /// The names of the presets of `def`: the ones kept, then its programs.
     fn preset_names_of(&self, def: &str) -> Vec<String> {
         let kept = self.presets.get(def).into_iter().flatten();
@@ -504,8 +545,7 @@ impl Effects {
         }
         let controls = self.controls_of(&effect.def).into_iter();
         let defaults = controls
-            .filter(|c| c.editable() && c.name != "in" && c.name != "out")
-            .filter(|c| effect.id != INSTRUMENT || !NOTE_CONTROLS.contains(&c.name.as_str()))
+            .filter(|c| sets(effect, c))
             .map(|c| (c.name, c.default));
         Ok(Preset::of(name, effect, defaults))
     }
@@ -534,8 +574,7 @@ impl Effects {
         let editable: Vec<Control> = self
             .controls_of(&effect.def)
             .into_iter()
-            .filter(|c| c.editable() && c.name != "in" && c.name != "out")
-            .filter(|c| effect.id != INSTRUMENT || !NOTE_CONTROLS.contains(&c.name.as_str()))
+            .filter(|c| sets(effect, c))
             .collect();
         let pages = editable.len().div_ceil(PAGE).max(1);
         let page = self.page.min(pages - 1);
@@ -566,6 +605,7 @@ impl Effects {
         ids: &crate::forms::Ids,
         holder: &str,
         chain: &[Effect],
+        sources: &Sources,
         view: &dyn Fn(u64, &str) -> View,
     ) -> Vec<(String, Vec<Value>)> {
         let id = |name: &str| ids.get(name).copied();
@@ -651,6 +691,16 @@ impl Effects {
         }
         let mut controls = Vec::new();
         if let Some(effect) = chosen {
+            if let Some((options, index)) = self.sidechain_listed(effect, sources) {
+                controls.push(
+                    json!({"type": "layout", "flow": "row", "hug": true, "children": [
+                        {"type": "label", "text": "Sidechain", "weight": 1},
+                        {"type": "choice", "id": id(SIDE), "options": options, "index": index,
+                         "tip": "What the effect listens to beside what it processes",
+                         "weight": 2},
+                    ]}),
+                );
+            }
             let (page, pages) = self.page_of(effect);
             if pages > 1 {
                 let options: Vec<String> = (0..pages).map(|p| format!("Page {}", p + 1)).collect();
@@ -691,6 +741,7 @@ impl Effects {
         &self,
         ids: &crate::forms::Ids,
         chain: &[Effect],
+        sources: &Sources,
         view: &dyn Fn(u64, &str) -> View,
     ) -> Vec<(i32, Map<String, Value>)> {
         let mut out = Vec::new();
@@ -705,6 +756,13 @@ impl Effects {
         if let Some(id) = ids.get(PRESET) {
             let mut props = Map::new();
             props.insert("index".into(), json!(self.presets_listed(Some(effect)).1));
+            out.push((*id, props));
+        }
+        if let (Some(id), Some((_, index))) =
+            (ids.get(SIDE), self.sidechain_listed(effect, sources))
+        {
+            let mut props = Map::new();
+            props.insert("index".into(), json!(index));
             out.push((*id, props));
         }
         let (page, _) = self.page_of(effect);
@@ -737,6 +795,7 @@ impl Effects {
         tag: &str,
         values: &[Value],
         chain: &[Effect],
+        sources: &Sources,
     ) -> Option<Said> {
         if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
             return None;
@@ -866,6 +925,13 @@ impl Effects {
                 }
             }
             KEEP => Said::Keep(Box::new(self.kept(chain, at, &self.preset_name).ok()?)),
+            SIDE => Said::Sidechain {
+                effect: chain.get(at)?.id,
+                source: match index()? {
+                    0 => None,
+                    n => Some(sources.get(n - 1)?.1),
+                },
+            },
             PAGE_CHOICE => {
                 self.page = index()?;
                 Said::Shown { restructure: true }
@@ -889,6 +955,36 @@ fn family_name(family: &Value) -> &'static str {
         .find(|(_, f)| f.is_some_and(|f| family == f))
         .map_or("", |(name, _)| name)
 }
+
+/// **Whether `control` is a setting of `effect`**: one a hand may move, and
+/// neither a bus, which is its holder's to say, nor a note's of an
+/// instrument.
+pub fn sets(effect: &Effect, control: &Control) -> bool {
+    control.editable()
+        && !is_bus(&control.name)
+        && (effect.id != INSTRUMENT || !NOTE_CONTROLS.contains(&control.name.as_str()))
+}
+
+/// Whether control `name` of a def says a bus: what it reads and writes, by
+/// the names every family has, or a plugin's port.
+fn is_bus(name: &str) -> bool {
+    matches!(name, "in" | "out" | plugin_catalog::SIDECHAIN)
+        || ["in:", "out:", "notes:"]
+            .iter()
+            .any(|port| name.starts_with(port))
+}
+
+/// **What may feed an effect's sidechain**, as its holder has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// A bus of the multitrack.
+    Bus(NodeId),
+    /// A track, by a send to a bus.
+    Track(NodeId),
+}
+
+/// The sources a holder offers, by what each is called.
+pub type Sources = [(String, Source)];
 
 /// **The value `effect` sets `control` to**: its own, or the def's default.
 fn value_of(effect: &Effect, control: &Control) -> f64 {
@@ -1086,19 +1182,20 @@ mod tests {
         let chain = moved(&chain, 1, 0);
         assert_eq!(chain[0].def, "eq");
         fx.selected = 1;
-        let Some(Said::Chain(chain, _)) = fx.said("fx:ctl:0", "0.75", &[json!(0.75)], &chain)
+        let Some(Said::Chain(chain, _)) = fx.said("fx:ctl:0", "0.75", &[json!(0.75)], &chain, &[])
         else {
             panic!("a control sets the effect");
         };
         assert_eq!(chain[1].values["room"], 0.75);
-        let Some(Said::Chain(chain, _)) = fx.said("fx:bypass", "1", &[json!(1)], &chain) else {
+        let Some(Said::Chain(chain, _)) = fx.said("fx:bypass", "1", &[json!(1)], &chain, &[])
+        else {
             panic!("bypassed");
         };
         assert!(chain[1].bypass);
         // a button acts on its click alone
-        fx.said("fx:copy", "1", &[json!(1)], &chain);
+        fx.said("fx:copy", "1", &[json!(1)], &chain, &[]);
         assert!(fx.copied.is_none(), "its value up asks nothing");
-        fx.said("fx:copy", "click", &[], &chain);
+        fx.said("fx:copy", "click", &[], &chain, &[]);
         let pasted_eq = pasted(&chain, 0, fx.copied.as_ref().unwrap());
         assert_eq!(
             pasted_eq[0].values, chain[0].values,
@@ -1119,7 +1216,8 @@ mod tests {
         let program = plugin_catalog::Parameter::PROGRAM;
         let mut fx = Effects {
             catalog: vec![json!({"name": "verb", "family": "plugin", "controls": [
-                {"name": "in", "default": 0}, {"name": "room", "default": 0.5},
+                {"name": "in", "default": 0}, {"name": "in:0", "default": -1},
+                {"name": "room", "default": 0.5},
                 {"name": "damp", "default": 0.1},
                 {"name": "param:9", "default": 0.0, "flags": program,
                  "labels": ["Hall", "Plate", "Spring"]}]})],
@@ -1127,14 +1225,14 @@ mod tests {
         };
         let mut chain = set(&inserted(&[], "verb"), 0, "room", 0.9);
         chain[0].state = Some(json!([1]));
-        assert!(fx.said(PRESET_NAME, "Big", &[], &chain).is_some());
-        let Some(Said::Keep(big)) = fx.said(KEEP, "click", &[], &chain) else {
+        assert!(fx.said(PRESET_NAME, "Big", &[], &chain, &[]).is_some());
+        let Some(Said::Keep(big)) = fx.said(KEEP, "click", &[], &chain, &[]) else {
             panic!("kept");
         };
         assert_eq!((big.def.as_str(), big.name.as_str()), ("verb", "Big"));
         assert_eq!((big.values["room"], big.values["damp"]), (0.9, 0.1));
         assert!(
-            !big.values.contains_key("in"),
+            !big.values.contains_key("in") && !big.values.contains_key("in:0"),
             "where it reads is no setting"
         );
         assert!(fx.kept(&chain, 0, "  ").is_err());
@@ -1147,7 +1245,7 @@ mod tests {
         let moved = set(&chain, 0, "damp", 0.7);
         assert_eq!(fx.presets_listed(Some(&moved[0])).1, 0, "of no name now");
 
-        let Some(Said::Chain(plate, _)) = fx.said(PRESET, "3", &[], &moved) else {
+        let Some(Said::Chain(plate, _)) = fx.said(PRESET, "3", &[], &moved, &[]) else {
             panic!("a program is a control's value");
         };
         assert_eq!(plate[0].values["param:9"], 0.5);
@@ -1184,10 +1282,12 @@ mod tests {
             .enumerate()
             .map(|(i, n)| (n, i as i32 + 100))
             .collect();
-        let sections = fx.sections(&ids, "Track 1", &[verb.clone()], &|_, _| View::default());
+        let sections = fx.sections(&ids, "Track 1", &[verb.clone()], &[], &|_, _| {
+            View::default()
+        });
         assert_eq!(sections[2].0, "verb");
         assert_eq!(sections[2].1.len(), 1, "room alone");
-        let shown = fx.corrections(&ids, &[verb], &|_, _| View::default());
+        let shown = fx.corrections(&ids, &[verb], &[], &|_, _| View::default());
         let ctl = ids["fx:ctl:0"];
         assert!(
             shown

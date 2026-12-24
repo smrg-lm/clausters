@@ -253,6 +253,7 @@ impl AudioEditor {
             ids,
             "Processes",
             &self.window_state.processes,
+            &[],
             &|_, _| crate::effects::View::default(),
         );
         let head = ("", self.in_hand_head());
@@ -273,14 +274,16 @@ impl AudioEditor {
         values: &[serde_json::Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let said = self
-            .window_state
-            .fx
-            .said(name, tag, values, &self.window_state.processes)?;
+        let said =
+            self.window_state
+                .fx
+                .said(name, tag, values, &self.window_state.processes, &[])?;
         match said {
             crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
             crate::effects::Said::Chain(effects, _) => self.processes_edited(effects, out),
             crate::effects::Said::Keep(preset) => out.preset = Some(preset),
+            // a take has no bus to listen to, so the panel offers none
+            crate::effects::Said::Sidechain { .. } => {}
             // over the node the effect is heard as
             crate::effects::Said::Editor { effect } => {
                 if !self.hearing() {
@@ -335,6 +338,7 @@ impl AudioEditor {
             .corrections(
                 &self.window_state.dialogs.ids,
                 &self.window_state.processes,
+                &[],
                 &|_, _| crate::effects::View::default(),
             )
             .into_iter()
@@ -390,6 +394,7 @@ mod tests {
                     inputs: 1,
                     outputs: 1,
                     controls: vec!["in".into(), "out".into(), "by".into()],
+                    ..Default::default()
                 },
             )]),
             sends: Vec::new(),

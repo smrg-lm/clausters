@@ -81,6 +81,8 @@ export interface DefInfo {
     kind: string;
     /** What it does, in the catalog's vocabulary (`"reverb"`, `"eq"`, ...). */
     tags: string[];
+    /** Its second input of audio: the control that says its first bus and how many it reads; absent for a def with none. */
+    sidechain?: { control: string; channels: number };
 }
 
 /**
@@ -426,7 +428,7 @@ export function parseQueryTree(args: ReplyArgs): Tree {
  * `name, default, rate, min, max, step, warp, unit, label, group, flags,
  * numLabels, label...` -- `min` equal to `max` where no range is declared, an
  * empty string where a text is not -- and for a graph port `numTargets` and the
- * target tuples after it.
+ * target tuples after it; after the controls, the def as the catalog reads it.
  */
 export function parseDefInfo(args: ReplyArgs): DefInfo {
     const r = readReply("def", args) as Fields;
@@ -465,6 +467,7 @@ export function parseDefInfo(args: ReplyArgs): DefInfo {
         outputs: r.outputs as number,
         kind: r.kind as string,
         tags: r.tags as string[],
+        ...(r.sidechain ? { sidechain: r.sidechain as { control: string; channels: number } } : {}),
     };
 }
 

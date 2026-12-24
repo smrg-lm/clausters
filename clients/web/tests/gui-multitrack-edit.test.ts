@@ -412,6 +412,12 @@ test("a verb over regions is the window's event with its numbers", async () => {
     await editor.showEffects(box, { processes: true });
     assert.deepEqual(sent(), ["show_effects", { owner: { processes: 7 } }]);
     assert.throws(() => editor.showEffects("master", { processes: true }), TypeError);
+    await editor.setSidechain(1, { track: drums, owner: "master" });
+    assert.deepEqual(sent(), ["set_sidechain", { effect: 1, track: 3, owner: "master" }]);
+    await editor.setSidechain(1, { bus: 9, owner: "master" });
+    assert.deepEqual(sent(), ["set_sidechain", { effect: 1, bus: 9, owner: "master" }]);
+    await editor.setSidechain(1, { owner: "master" });
+    assert.deepEqual(sent(), ["set_sidechain", { effect: 1, owner: "master" }]);
     await editor.savePreset(1, "Big", { owner: drums });
     assert.deepEqual(sent(), ["save_preset", { effect: 1, preset: "Big", owner: { track: 3 } }]);
     await editor.loadPreset(1, "Big", { owner: drums });

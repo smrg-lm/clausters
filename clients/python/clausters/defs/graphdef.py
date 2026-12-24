@@ -120,7 +120,9 @@ class GraphDef:
         #: **What its author states it is**: ``{"kind": "effect", "tags":
         #: ["reverb"]}``, sent with it and read into the catalog of effects and
         #: instruments where its external ``in`` and ``out`` buses do not
-        #: decide. Empty by default.
+        #: decide. ``"sidechain"`` says how many channels its ``sidechain``
+        #: port reads, where the offsets of its targets do not. Empty by
+        #: default.
         self.metadata: dict = {}
         self._buses: list[dict] = []
         self._members: list[dict] = []
@@ -249,7 +251,7 @@ class GraphDef:
             spec["surface"] = self._surface
         if self._defaults:
             spec["defaults"] = self._defaults
-        if self.metadata.get("kind") is not None or self.metadata.get("tags"):
+        if any(self.metadata.get(key) for key in ("kind", "tags", "sidechain")):
             spec["metadata"] = dict(self.metadata)
         return spec
 

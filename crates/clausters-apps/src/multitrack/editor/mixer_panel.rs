@@ -364,7 +364,7 @@ fn bus_label(buses: &[Bus], at: usize) -> String {
         .unwrap_or_else(|| format!("Bus {}", at + 1))
 }
 
-fn bus_labels(buses: &[Bus]) -> Vec<String> {
+pub(super) fn bus_labels(buses: &[Bus]) -> Vec<String> {
     (0..buses.len()).map(|i| bus_label(buses, i)).collect()
 }
 
@@ -1639,11 +1639,14 @@ impl MultitrackEditor {
             tracks[at].feed = clausters_document::multitrack::Feed::Regions;
             // the bus goes with the sum when nothing else uses it
             if let Some(bus) = bus {
-                let used = tracks.iter().any(|t| {
-                    t.feed.bus() == Some(bus)
-                        || t.output == Output::Bus(bus)
-                        || t.sends.iter().any(|s| s.to == bus)
-                });
+                let of_master = self.multitrack().master.effects.clone();
+                let used = of_master.iter().any(|e| e.sidechain == Some(bus))
+                    || tracks.iter().any(|t| {
+                        routing::keys(t).contains(&bus)
+                            || t.feed.bus() == Some(bus)
+                            || t.output == Output::Bus(bus)
+                            || t.sends.iter().any(|s| s.to == bus)
+                    });
                 if !used {
                     buses.retain(|b| b.id != bus);
                 }

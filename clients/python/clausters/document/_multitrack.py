@@ -41,8 +41,9 @@ class Effect:
     which a chain written gives the next free id. ``state`` is a plugin's own
     state, opaque, and ``plugin``, where the def is a hosted plugin's, what
     makes the def again (its binary, id, ports and starting state), so a
-    multitrack opened where the def was never made makes it. What it is is
-    also its preset."""
+    multitrack opened where the def was never made makes it. ``sidechain`` is
+    the id of the bus its def's second input of audio listens to, where it has
+    one; without it the effect listens to what it is given."""
 
     def_name: str
     values: "dict[str, float]" = None  # type: ignore[assignment]
@@ -51,6 +52,7 @@ class Effect:
     id: int = 0
     state: Any = None
     plugin: "dict | None" = None
+    sidechain: "int | None" = None
 
     def __post_init__(self) -> None:
         self.values = {k: float(v) for k, v in (self.values or {}).items()}
@@ -63,6 +65,8 @@ class Effect:
             out["values"] = dict(self.values)
         if self.bypass:
             out["bypass"] = True
+        if self.sidechain is not None:
+            out["sidechain"] = int(self.sidechain)
         if self.state is not None:
             out["state"] = self.state
         if self.plugin is not None:
@@ -74,7 +78,7 @@ class Effect:
         return cls(def_name=written["def"], values=dict(written.get("values", {})),
                    bypass=bool(written.get("bypass", False)), name=written.get("name"),
                    id=int(written.get("id", 0)), state=written.get("state"),
-                   plugin=written.get("plugin"))
+                   plugin=written.get("plugin"), sidechain=written.get("sidechain"))
 
 
 def _chain(effects) -> list:

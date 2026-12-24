@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use clausters_document::multitrack::nodes::{EffectDef, SidechainInput};
 use clausters_document::multitrack::read::{PlacedSource, SourceShape};
 use clausters_document::multitrack::render::{self, Render, Tap};
 use clausters_document::multitrack::{Content, Fade, Multitrack, Region, Track, Window};
@@ -89,6 +90,18 @@ fn rendered(
     index: usize,
     path: &str,
 ) -> (Vec<f32>, usize) {
+    rendered_with(multitrack, render, index, path, HashMap::new(), &[])
+}
+
+/// [`rendered`] with the effects' `defs`, each sent by its spec.
+fn rendered_with(
+    multitrack: &Multitrack,
+    render: &Render,
+    index: usize,
+    path: &str,
+    defs: HashMap<String, EffectDef>,
+    specs: &[&str],
+) -> (Vec<f32>, usize) {
     let jobs = render::plan(multitrack, render).expect("it plans");
     let job = &jobs[index];
     let file = TakeFile {
@@ -120,8 +133,17 @@ fn rendered(
         job,
         SR,
         takes(&job.multitrack, render.tier, SR, &shapes, &sources),
-        HashMap::new(),
-        Vec::new(),
+        defs,
+        specs
+            .iter()
+            .map(|spec| clausters_core::wire::osc::OscMessage {
+                addr: "/def_send".into(),
+                args: vec![
+                    clausters_core::wire::osc::OscType::String("synth".into()),
+                    clausters_core::wire::osc::OscType::String((*spec).into()),
+                ],
+            })
+            .collect(),
         &Output {
             path: out.to_string_lossy().into_owned(),
             peaks: String::new(),
@@ -240,7 +262,6 @@ const MONO_HALVE: &str = r#"{
 #[test]
 fn a_process_renders_its_effects_over_the_region_s_source() {
     use clausters_document::multitrack::Effect;
-    use clausters_document::multitrack::nodes::EffectDef;
     use clausters_document::multitrack::render::process;
 
     let path = constant("process", 0.5);
@@ -281,6 +302,7 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
                 inputs: 1,
                 outputs: 1,
                 controls: vec!["in".into(), "out".into(), "by".into()],
+                ..Default::default()
             },
         )]),
         vec![clausters_core::wire::osc::OscMessage {
@@ -368,4 +390,89 @@ fn a_stretched_region_renders_at_its_pitch_in_both_tiers() {
         assert!(rms > 0.1, "{tier:?}: it sounds, {rms}");
     }
     std::fs::remove_file(&path).unwrap();
+}
+
+/// A mono effect with a mono sidechain: what it is given, less its product
+/// by what it listens to.
+const DUCK: &str = r#"{
+    "name": "duck",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                 {"name": "sidechain", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "In", "inputs": [{"control": 2}]},
+        {"kind": "Mul", "inputs": [{"ugen": 0}, {"ugen": 1}]},
+        {"kind": "Sub", "inputs": [{"ugen": 0}, {"ugen": 2}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 3}]}
+    ]
+}"#;
+
+/// **An effect listens to another track by the bus that feeds its
+/// sidechain**: ducked by a track sent there before its fader and heard
+/// nowhere, with the listener before or after it among the tracks and the
+/// bus as wide as the sidechain or wider; by what it is given with no bus
+/// named; and the same when the track is rendered alone, as a freeze is.
+#[test]
+fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
+    use clausters_document::multitrack::{Bus, Effect, Output, Send, Tap as SendTap};
+
+    let path = constant("sidechain", 0.5);
+    let defs = || {
+        HashMap::from([(
+            "duck".to_string(),
+            EffectDef {
+                inputs: 1,
+                outputs: 1,
+                controls: vec!["in".into(), "out".into(), "sidechain".into()],
+                sidechain: Some(SidechainInput {
+                    control: "sidechain".into(),
+                    channels: 1,
+                    unconnected: false,
+                }),
+            },
+        )])
+    };
+    let key = |width: usize| {
+        let mut key = track(20, 0.0, 0.0);
+        let mut send = Send::new(1, NodeId(50));
+        send.tap = SendTap::PreFader;
+        key.sends = vec![send];
+        key.output = Output::Off;
+        (key, Bus::new(NodeId(50), width))
+    };
+    let ducked = |fed: Option<usize>, first: bool, render: &Render| -> f32 {
+        let mut heard = track(10, 0.0, 1.0);
+        let mut effect = Effect::new(1, "duck");
+        effect.sidechain = fed.map(|_| NodeId(50));
+        heard.effects = vec![effect];
+        let (key, bus) = key(fed.unwrap_or(1));
+        let multitrack = Multitrack {
+            channels: 1,
+            tracks: if first {
+                vec![heard, key]
+            } else {
+                vec![key, heard]
+            },
+            buses: vec![bus],
+            ..Multitrack::default()
+        };
+        let (samples, channels) = rendered_with(&multitrack, render, 0, &path, defs(), &[DUCK]);
+        at(&samples, channels, 0.25, 0)
+    };
+    let mix = Render::mixdown();
+    let alone = Render::in_place(vec![NodeId(12)], Tap::PreFader);
+    for first in [true, false] {
+        for render in [&mix, &alone] {
+            let level = ducked(Some(1), first, render);
+            assert!((level - 0.25).abs() < 1e-3, "by the other track: {level}");
+        }
+    }
+    // a mono track sent to a stereo bus is at -3 dB a side, which is what
+    // the two sides folded to the mono sidechain are listened to at
+    let level = ducked(Some(2), true, &mix);
+    let folded = 0.5 * (1.0 - 0.5 / 2f32.sqrt());
+    assert!((level - folded).abs() < 1e-3, "by a wider bus: {level}");
+    let level = ducked(None, true, &mix);
+    assert!((level - 0.25).abs() < 1e-3, "by itself: {level}");
+    std::fs::remove_file(path).unwrap();
 }

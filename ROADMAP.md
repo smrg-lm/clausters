@@ -219,7 +219,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 4. **Effects and processes.**
-   - ⬜ "An effect fed by another track: the sidechain".
    - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
      gain reduction" (GUI), both on what a def says of its controls and its
      outputs.
@@ -308,7 +307,9 @@ what landed. A line goes when its exploration is done.
     applied");
   - an effect's presets, kept by name and chosen in its panel, a VST3 plugin's
     own programs after them (the commit "Effects: presets kept by name for
-    each def").
+    each def");
+  - what an effect listens to, a bus or another track, chosen in its panel (the
+    commit "Effects: a sidechain, fed by a bus or by another track").
 
 ### The near work
 

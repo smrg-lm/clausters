@@ -181,6 +181,9 @@ impl NodeDef {
                 None => def.params.get(index).map(|p| p.name.as_str()),
                 Some(0) => Some("out"),
                 Some(1) => Some("in"),
+                Some(2) if def.sidechain() > 0 => {
+                    Some(clausters_core::graphs::plugin_catalog::SIDECHAIN)
+                }
                 Some(_) => None,
             },
             #[cfg(any(feature = "synth", feature = "faust"))]
@@ -239,9 +242,13 @@ impl NodeDef {
             NodeDef::Plugin(def, ..) => def.defaults.clone(),
             #[cfg(feature = "faust")]
             NodeDef::Faust(def) => {
-                // UI params at their inits, then the reserved out/in buses.
+                // UI params at their inits, then the reserved out/in buses and
+                // a sidechain nothing feeds.
                 let mut v: Vec<f32> = def.params.iter().map(|p| p.init).collect();
                 v.extend([0.0, 0.0]);
+                if def.sidechain() > 0 {
+                    v.push(-1.0);
+                }
                 v
             }
             #[cfg(any(feature = "synth", feature = "faust"))]

@@ -140,7 +140,8 @@ export class Fade {
  * `state` is a plugin's own state, opaque, and `plugin`, where the def is a
  * hosted plugin's, what makes the def again (its binary, id, ports and
  * starting state), so a multitrack opened where the def was never made makes
- * it. What it is is also its preset.
+ * it. `sidechain` is the id of the bus its def's second input of audio listens
+ * to, where it has one; without it the effect listens to what it is given.
  */
 export class Effect {
     defName: string;
@@ -150,6 +151,7 @@ export class Effect {
     id: number;
     state: unknown;
     plugin: Extra | undefined;
+    sidechain: number | undefined;
 
     constructor(
         defName: string,
@@ -160,6 +162,7 @@ export class Effect {
             id?: number;
             state?: unknown;
             plugin?: Extra;
+            sidechain?: number;
         } = {},
     ) {
         this.defName = defName;
@@ -169,6 +172,7 @@ export class Effect {
         this.id = options.id ?? 0;
         this.state = options.state;
         this.plugin = options.plugin;
+        this.sidechain = options.sidechain;
     }
 
     write(): Extra {
@@ -176,6 +180,7 @@ export class Effect {
         if (this.name !== undefined) out.name = this.name;
         if (Object.keys(this.values).length > 0) out.values = { ...this.values };
         if (this.bypass) out.bypass = true;
+        if (this.sidechain !== undefined) out.sidechain = this.sidechain;
         if (this.state !== undefined && this.state !== null) out.state = this.state;
         if (this.plugin !== undefined) out.plugin = this.plugin;
         return out;
@@ -189,6 +194,7 @@ export class Effect {
             id: num(written.id ?? 0),
             state: written.state,
             plugin: written.plugin as Extra | undefined,
+            ...(typeof written.sidechain === "number" ? { sidechain: written.sidechain } : {}),
         });
     }
 }

@@ -234,7 +234,7 @@ pub use region_verbs::{Args as RegionArgs, VERBS as REGION_VERBS};
 mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL, names as inspector_panel_names};
 mod effects_panel;
-pub use effects_panel::{EFFECTS_PANEL, EFFECTS_VERBS, effects_names};
+pub use effects_panel::{EFFECTS_PANEL, EFFECTS_VERBS, SIDECHAIN_VERB, effects_names};
 mod mixer_panel;
 pub use mixer_panel::{LINKS_PANEL, MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
 mod crossfade_panel;

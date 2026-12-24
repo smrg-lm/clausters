@@ -3739,15 +3739,6 @@ holds what is open.
   a bus of its own that a render leaves out), its switch in the transport,
   and the count-in and pre-roll beside recording, above.
 
-- ⬜ **An effect fed by another track: the sidechain** *(found
-  2026-12-14)*. The engine aligns a main and a sidechain input (`J8`) and a
-  plugin declares its sidechain buses (`J3`), but an effect in a strip's
-  chain reads only its track: nothing names a bus or another track's send
-  as its second input. What it has to settle: the send that feeds it (a
-  send whose destination is an effect, or a bus the effect names), how the
-  routing grid and the effect's panel show it, and the order the plan gives
-  the two tracks.
-
 - ⬜ **A plot of notes or of a symbolic score is a view, not an editor**
   *(the user, 2026-12-21)*. `plot` of an `EventSequence`, a `Timeline` or a
   `Score` opens the notes or the score editor through `edit`, read-only:

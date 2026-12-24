@@ -153,6 +153,8 @@ pub struct DefInfo {
     pub outputs: i32,
     pub kind: String,
     pub tags: Vec<String>,
+    /// Its second input of audio, where it has one.
+    pub sidechain: Option<crate::graphs::plugin_catalog::Sidechain>,
 }
 
 /// A buffer slot: its shape, or `exists` false (and no frames) when nothing
@@ -411,7 +413,9 @@ fn entries(r: &mut Reader, count: i32, detail: i32, parent: i32) -> Result<Vec<T
 /// its step labels after their count, and for a graph's port its targets
 /// after theirs. `min` equal to `max` is no range, a step of zero continuous
 /// and an empty text none. After the controls, the def as the catalog reads
-/// it: `inputs, outputs, kind, numTags, tag...`.
+/// it: `inputs, outputs, kind, numTags, tag..., sidechainControl,
+/// sidechainChannels`, the last two an empty text and zero for a def with no
+/// sidechain.
 pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
     let mut r = Reader::new(args);
     let name = r.text()?;
@@ -475,7 +479,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
     }
     let exists = !family.is_empty();
     // The def read as a plugin is, at the tail: `inputs, outputs, kind,
-    // numTags, tag...`.
+    // numTags, tag..., sidechainControl, sidechainChannels`.
     let (mut inputs, mut outputs, mut kind, mut tags) = (0, 0, String::new(), Vec::new());
     if !r.at_end() {
         inputs = r.int()?;
@@ -484,6 +488,12 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
         for _ in 0..r.int()?.max(0) {
             tags.push(r.text()?);
         }
+    }
+    let mut sidechain = None;
+    if !r.at_end() {
+        let (control, channels) = (r.text()?, r.int()?.max(0) as usize);
+        sidechain = (channels > 0)
+            .then_some(crate::graphs::plugin_catalog::Sidechain { control, channels });
     }
     Ok(DefInfo {
         name,
@@ -494,6 +504,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
         outputs,
         kind,
         tags,
+        sidechain,
     })
 }
 

@@ -378,6 +378,20 @@ impl PluginInfo {
         main_of(&self.inputs)
     }
 
+    /// Its sidechain: the first audio input that is not the main one.
+    #[must_use]
+    pub fn sidechain(&self) -> Option<Sidechain> {
+        let main = self.main_input()?.id;
+        let port = self
+            .inputs
+            .iter()
+            .find(|p| p.id != main && p.channels > 0)?;
+        Some(Sidechain {
+            control: format!("in:{}", port.id),
+            channels: port.channels as usize,
+        })
+    }
+
     /// The main audio output: the one flagged main, else the first.
     #[must_use]
     pub fn main_output(&self) -> Option<&AudioPort> {
@@ -553,21 +567,47 @@ pub struct Declared {
     /// What it does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// **How many channels its sidechain reads** ([`Sidechain`]), where its
+    /// inputs do not say: the last of a Faust def's inputs, and what the
+    /// `sidechain` port of a graph reads. Zero says nothing.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sidechain: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// The control a def of the server's own families reads its sidechain by.
+pub const SIDECHAIN: &str = "sidechain";
+
+/// **A def's second input of audio**: what it listens to beside what it
+/// processes, as a compressor that ducks one track by another does. A
+/// SynthDef's `In`s and a GraphDef's port on their `sidechain` control, the
+/// inputs a FaustDef declares as one, and a plugin's first audio input that is
+/// not its main one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sidechain {
+    /// The control that says its first bus.
+    pub control: String,
+    /// How many channels it reads.
+    pub channels: usize,
 }
 
 impl Declared {
     /// Whether it states nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.kind.is_none() && self.tags.is_empty()
+        self.kind.is_none() && self.tags.is_empty() && self.sidechain == 0
     }
 
     /// **Reads one of its author's declarations, written as text**, as a
     /// Faust source writes them (`declare kind "effect";`, `declare tags
     /// "filter, eq";`): `kind` names a [`Kind`] (`note effect` and
     /// `note-effect` read as `note_effect`), `tags` lists tags apart by
-    /// commas or spaces. A kind it does not know and any other key say
-    /// nothing.
+    /// commas or spaces, and `sidechain` says how many of its inputs, the
+    /// last ones, are its sidechain. A kind it does not know and any other key
+    /// say nothing.
     pub fn declare(&mut self, key: &str, value: &str) {
         match key {
             "kind" => {
@@ -576,6 +616,7 @@ impl Declared {
                     self.kind = Some(kind);
                 }
             }
+            "sidechain" => self.sidechain = value.trim().parse().unwrap_or(0),
             "tags" => {
                 for tag in value.split([',', ' ', '\t']).filter(|t| !t.is_empty()) {
                     if !self.tags.iter().any(|t| t == tag) {
@@ -602,6 +643,9 @@ pub struct DefEntry {
     pub inputs: usize,
     /// How many channels of audio it writes (its `out`).
     pub outputs: usize,
+    /// Its sidechain, where it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidechain: Option<Sidechain>,
     /// Whether it reads notes.
     #[serde(default)]
     pub notes: bool,
@@ -660,7 +704,7 @@ impl DefEntry {
 
     /// **The catalog's entry for it**, in the shape a plugin's has
     /// ([`PluginInfo::to_entry`]): `key` (its name), `name`, `family`,
-    /// `kind`, `tags`, `channels`, `inputs` and `outputs`.
+    /// `kind`, `tags`, `channels`, `inputs`, `outputs` and `sidechain`.
     #[must_use]
     pub fn to_entry(&self) -> Value {
         json!({
@@ -672,6 +716,7 @@ impl DefEntry {
             "channels": self.channels(),
             "inputs": self.inputs,
             "outputs": self.outputs,
+            "sidechain": self.sidechain,
         })
     }
 }

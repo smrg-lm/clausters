@@ -313,9 +313,21 @@ impl SynthDef {
     /// channel past it) and the `Out`s and `ReplaceOut`s whose bus is its
     /// `out`. What the catalog reads its kind from.
     pub fn audio_ports(&self) -> (usize, usize) {
-        let control = |name: &str| self.control_names.iter().position(|c| c == name);
-        let (input, output) = (control("in"), control("out"));
-        let on = |reference: &InputRef, control: Option<usize>| -> bool {
+        (self.on_bus("in").0, self.on_bus("out").1)
+    }
+
+    /// **How many channels its sidechain reads**: the `In`s whose bus is its
+    /// `sidechain` control, as [`Self::audio_ports`] counts its inputs.
+    pub fn sidechain(&self) -> usize {
+        self.on_bus(clausters_core::graphs::plugin_catalog::SIDECHAIN)
+            .0
+    }
+
+    /// How many channels of audio it reads and writes on the buses its
+    /// control `name` says.
+    fn on_bus(&self, name: &str) -> (usize, usize) {
+        let control = self.control_names.iter().position(|c| c == name);
+        let on = |reference: &InputRef| -> bool {
             let Some(control) = control else {
                 return false;
             };
@@ -340,9 +352,9 @@ impl SynthDef {
                 continue;
             };
             match ugen.desc.bus {
-                crate::dsp::registry::BusRole::Read if on(bus, input) => ports.0 += 1,
+                crate::dsp::registry::BusRole::Read if on(bus) => ports.0 += 1,
                 crate::dsp::registry::BusRole::Write | crate::dsp::registry::BusRole::ReadWrite
-                    if on(bus, output) =>
+                    if on(bus) =>
                 {
                     ports.1 += (ugen.inputs.len() - 1).max(1);
                 }

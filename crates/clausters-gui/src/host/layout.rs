@@ -1362,7 +1362,7 @@ mod tests {
         };
         let ids = names().into_iter().zip(100..).collect();
         let effect = serde_json::from_value(serde_json::json!({"id": 1, "def": "verb"})).unwrap();
-        let shown = fx.sections(&ids, "Track 1", &[effect], &|_, _| View::default());
+        let shown = fx.sections(&ids, "Track 1", &[effect], &[], &|_, _| View::default());
         let rows = &shown[2].1;
         assert_eq!(rows.len(), 4);
         let w = tree(

@@ -1023,8 +1023,32 @@ impl Instance {
                 spec,
             });
         }
+        self.key_routes(plan.routes.iter().copied(), ops);
         if ops.len() > before {
             ops.push(Op::Barrier);
+        }
+    }
+
+    /// **The routes keyed effects fold their sidechain through**
+    /// (`mixer::keyed_graph`), sent once each.
+    pub(crate) fn key_routes(
+        &mut self,
+        routes: impl IntoIterator<Item = (usize, usize)>,
+        ops: &mut Vec<Op>,
+    ) {
+        for (from, to) in routes {
+            let name = mixer::route_name(from, to);
+            if self.sent.contains(&name) {
+                continue;
+            }
+            let Ok(spec) = mixer::route_def(from, to) else {
+                continue;
+            };
+            self.sent.insert(name);
+            ops.push(Op::Def {
+                family: "synth".into(),
+                spec,
+            });
         }
     }
 
@@ -1047,6 +1071,12 @@ impl Instance {
                     });
                     self.buses.insert(id, route.channels);
                     // whatever read or wrote it is made again on the new one
+                    let on = bus_handle(id);
+                    for (_, effect) in self.chains.values_mut().flatten() {
+                        effect
+                            .ports
+                            .retain(|_, port| !matches!(port, Port::Bus { bus, .. } if *bus == on));
+                    }
                     for state in self.routes.values_mut() {
                         if state.input.is_some_and(|(bus, _, _)| bus == id) {
                             state.input = Some((u64::MAX, 0, 0));
@@ -1383,6 +1413,19 @@ impl Instance {
                 .iter()
                 .zip(planned)
                 .all(|((id, state), effect)| *id == effect.id && state.def == effect.def);
+        // what feeds its sidechain: the bus it names, nothing where its def
+        // knows that for unconnected, or what it is given
+        let key_of = |effect: &PlannedEffect| -> Option<(String, Port)> {
+            let side = effect.sidechain.as_ref()?;
+            let bus = match &effect.key {
+                Some(route) => bus_handle(route.bus.0),
+                None if side.unconnected => {
+                    return Some((side.control.clone(), Port::Number(-1.0)));
+                }
+                None => dry_bus_handle(holder, effect.id),
+            };
+            Some((side.control.clone(), Port::Bus { bus, offset: 0 }))
+        };
         let ports_of = |effect: &PlannedEffect| -> Ports {
             let driven: Vec<&str> = curves
                 .iter()
@@ -1394,6 +1437,7 @@ impl Instance {
                 .iter()
                 .filter(|(port, _)| !driven.contains(&port.as_str()))
                 .map(|(port, value)| (port.clone(), Port::from(*value)))
+                .chain(key_of(effect))
                 .collect()
         };
         let mut now = Vec::new();
@@ -3862,11 +3906,13 @@ mod chain_tests {
             inputs: 2,
             outputs: 2,
             controls: vec!["in".into(), "out".into(), "room".into()],
+            ..Default::default()
         };
         let mono = EffectDef {
             inputs: 1,
             outputs: 1,
             controls: vec!["in".into(), "out".into(), "freq".into()],
+            ..Default::default()
         };
         HashMap::from([
             ("verb".into(), stereo.clone()),

@@ -10,11 +10,12 @@
 //! page) is the window's and enters no history.
 
 use super::*;
-use crate::effects::{Said, View};
+use crate::effects::{Said, Source, View};
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::INSTRUMENT;
 use clausters_document::multitrack::parameters::Parameter;
-use clausters_document::multitrack::{ChainOwner, Effect};
+use clausters_document::multitrack::routing::mint_send;
+use clausters_document::multitrack::{Bus, ChainOwner, Effect, Send, Tap};
 
 /// The effects' panel, View > Effects.
 pub const EFFECTS_PANEL: &str = "effects";
@@ -22,7 +23,7 @@ pub const EFFECTS_PANEL: &str = "effects";
 /// **The effects' verbs**, by name: the chain the panel shows, each edit
 /// of a chain and a track's instrument, which a script names with its numbers
 /// in one object (`owner`, `track`, `def`, `effect`, `to`, `control`, `value`,
-/// `bypass`, `into`, `preset`).
+/// `bypass`, `into`, `bus`, `preset`).
 pub const EFFECTS_VERBS: &[&str] = &[
     "show_effects",
     "insert_effect",
@@ -30,12 +31,16 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "move_effect",
     "bypass_effect",
     "set_effect",
+    SIDECHAIN_VERB,
     "copy_effects",
     "open_effect_editor",
     "set_instrument",
     "save_preset",
     "load_preset",
 ];
+
+/// The verb that says what feeds an effect's sidechain.
+pub const SIDECHAIN_VERB: &str = "set_sidechain";
 
 /// The choice of whose chain the panel shows.
 const OWNER: &str = "fx:owner";
@@ -56,9 +61,12 @@ struct Args {
     /// the panel shows when none is named.
     #[serde(default)]
     owner: Option<ChainOwner>,
-    /// The track whose instrument is set.
+    /// The track whose instrument is set, or that feeds a sidechain.
     #[serde(default)]
     track: Option<u64>,
+    /// The bus that feeds a sidechain.
+    #[serde(default)]
+    bus: Option<u64>,
     /// The def an insert adds.
     #[serde(default)]
     def: Option<String>,
@@ -136,7 +144,7 @@ impl MultitrackEditor {
             for effect in chain {
                 let name = effect.name.clone().unwrap_or_else(|| effect.def.clone());
                 for control in self.fx.controls_of(&effect.def) {
-                    if !control.editable() || control.name == "in" || control.name == "out" {
+                    if !crate::effects::sets(effect, &control) {
                         continue;
                     }
                     let label = control
@@ -277,8 +285,9 @@ impl MultitrackEditor {
             .iter()
             .map(|e| (e.id, e.def.as_str(), e.name.as_deref()))
             .collect();
+        let sources = self.sidechain_sources(owner);
         Some(format!(
-            "{owner:?} {owners:?} {rows:?} {:?}",
+            "{owner:?} {owners:?} {rows:?} {:?} {sources:?}",
             self.fx_unplayed
         ))
     }
@@ -303,7 +312,13 @@ impl MultitrackEditor {
             .map(|(_, id)| *id)
             .collect();
         let view = |effect: u64, control: &str| self.view_of(owner, effect, control);
-        let mut parts = self.fx.sections(&self.dialogs.ids, &name, &chain, &view);
+        let mut parts = self.fx.sections(
+            &self.dialogs.ids,
+            &name,
+            &chain,
+            &self.sidechain_sources(owner),
+            &view,
+        );
         if !unheard.is_empty() {
             let names: Vec<String> = chain
                 .iter()
@@ -329,7 +344,11 @@ impl MultitrackEditor {
         }
         let (owner, _, chain) = self.shown_chain();
         let view = |effect: u64, control: &str| self.view_of(owner, effect, control);
-        crate::parameters::stated_apart(self.fx.corrections(&self.dialogs.ids, &chain, &view))
+        let sources = self.sidechain_sources(owner);
+        let shown = self
+            .fx
+            .corrections(&self.dialogs.ids, &chain, &sources, &view);
+        crate::parameters::stated_apart(shown)
     }
 
     /// **The parameters the effects' panel shows**, while it is: the controls
@@ -373,7 +392,7 @@ impl MultitrackEditor {
         let (owner, _, chain) = self.shown_chain();
         // the panel's state is told what it said while the window is read
         let mut fx = std::mem::take(&mut self.fx);
-        let said = fx.said(&name, tag, values, &chain);
+        let said = fx.said(&name, tag, values, &chain, &self.sidechain_sources(owner));
         self.fx = fx;
         let said = said?;
         Some(match said {
@@ -385,6 +404,7 @@ impl MultitrackEditor {
                 let reshapes = crate::effects::reshapes(&chain, &effects);
                 self.chain_edited(owner, effects, label, reshapes, out)
             }
+            Said::Sidechain { effect, source } => self.sidechain_fed(owner, effect, source, out),
             Said::Editor { effect } => {
                 out.plugin_editor = Some((owner, effect));
                 (None, Vec::new())
@@ -459,6 +479,115 @@ impl MultitrackEditor {
         // a chain of other rows is a panel drawn again; a value set is
         // corrected in place
         out.restructure |= reshapes;
+        corrections.extend(self.effects_corrections());
+        (reason, corrections)
+    }
+
+    /// **What may feed the sidechain of an effect of `owner`'s chain**: the
+    /// buses, then the tracks, each by a send of its own. None for a region's
+    /// processes, whose render is of that region alone.
+    fn sidechain_sources(&self, owner: ChainOwner) -> Vec<(String, Source)> {
+        if matches!(owner, ChainOwner::Processes(_)) {
+            return Vec::new();
+        }
+        // the multitrack let go before the chains' owners read it again
+        let buses: Vec<(String, Source)> = {
+            let multitrack = self.multitrack();
+            let names = super::mixer_panel::bus_labels(&multitrack.buses);
+            let ids = multitrack.buses.iter().map(|bus| Source::Bus(bus.id));
+            names.into_iter().zip(ids).collect()
+        };
+        let tracks = self.chain_owners().into_iter().filter_map(|(name, of)| {
+            let ChainOwner::Track(id) = of else {
+                return None;
+            };
+            (of != owner).then(|| (format!("Track: {name}"), Source::Track(id)))
+        });
+        buses.into_iter().chain(tracks).collect()
+    }
+
+    /// **Effect `effect` of `owner`'s chain listens to `source`**, or to what
+    /// it is given with none. One edit.
+    ///
+    /// A track feeds it by a send: one it has already to a bus no track is
+    /// fed by, else a new one, before its fader so that neither its fader,
+    /// its mute nor a solo elsewhere silences what the effect listens to, to a
+    /// new bus as wide as it is.
+    fn sidechain_fed(
+        &mut self,
+        owner: ChainOwner,
+        effect: u64,
+        source: Option<Source>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let refused = |why: &str| (Some(why.to_string()), Vec::new());
+        if matches!(owner, ChainOwner::Processes(_)) {
+            return refused("a region's processes listen to the region alone");
+        }
+        let (mut tracks, mut buses, fresh, effects) = {
+            let multitrack = self.multitrack();
+            (
+                multitrack.tracks.clone(),
+                multitrack.buses.clone(),
+                clausters_document::multitrack::ids::fresh(&multitrack),
+                multitrack.chain(owner).cloned(),
+            )
+        };
+        let Some(mut effects) = effects else {
+            return refused("no such chain");
+        };
+        let Some(held) = effects.iter_mut().find(|e| e.id == effect) else {
+            return (
+                Some(format!("the chain holds no effect {effect}")),
+                Vec::new(),
+            );
+        };
+        if self.fx.sidechain(&held.def).is_none() {
+            return (Some(format!("{:?} has no sidechain", held.def)), Vec::new());
+        }
+        let mut payloads = Vec::new();
+        held.sidechain = match source {
+            None => None,
+            Some(Source::Bus(id)) if buses.iter().any(|bus| bus.id == id) => Some(id),
+            Some(Source::Bus(_)) => return refused("no such bus"),
+            Some(Source::Track(id)) => {
+                if owner == ChainOwner::Track(id) {
+                    return refused("a track does not feed a sidechain of its own effects");
+                }
+                let sends = |(_, of): &(String, ChainOwner)| *of == ChainOwner::Track(id);
+                let Some((name, _)) = self.chain_owners().into_iter().find(sends) else {
+                    return refused("no such track, or one with no strip to send from");
+                };
+                let feeds: Vec<NodeId> = tracks.iter().filter_map(|t| t.feed.bus()).collect();
+                let track = tracks.iter_mut().find(|t| t.id == id).expect("found above");
+                let sent = track.sends.iter().map(|send| send.to);
+                let there = sent
+                    .filter(|to| !feeds.contains(to))
+                    .find(|to| buses.iter().any(|bus| bus.id == *to));
+                if there.is_none() {
+                    let bus = NodeId(fresh);
+                    let width = track
+                        .channels
+                        .clamp(1, clausters_document::multitrack::MAX_BUS_CHANNELS);
+                    let mut send = Send::new(mint_send(&track.sends), bus);
+                    send.tap = Tap::PreFader;
+                    track.sends.push(send);
+                    buses.push(Bus::new(bus, width).named(format!("Sidechain {name}")));
+                    let made = [
+                        MultitrackIntent::SetBuses { buses },
+                        MultitrackIntent::SetTracks { tracks },
+                    ];
+                    let made = made.iter().map(serde_json::to_value);
+                    payloads.extend(made.filter_map(Result::ok));
+                }
+                there.or(Some(NodeId(fresh)))
+            }
+        };
+        let set = MultitrackIntent::SetEffects { owner, effects };
+        payloads.push(serde_json::to_value(set).unwrap_or_default());
+        self.quick_mix(&mut payloads);
+        let (reason, mut corrections) = self.edited(payloads, "feed a sidechain".into(), out);
+        out.restructure = true;
         corrections.extend(self.effects_corrections());
         (reason, corrections)
     }
@@ -575,6 +704,16 @@ impl MultitrackEditor {
                     out.restructure |= self.effects_panel;
                     (None, Vec::new())
                 }
+                Err(why) => (Some(why), Vec::new()),
+            };
+        }
+        if tag == SIDECHAIN_VERB {
+            let source = match (args.bus, args.track) {
+                (Some(bus), _) => Some(Source::Bus(NodeId(bus))),
+                (None, track) => track.map(|track| Source::Track(NodeId(track))),
+            };
+            return match effect_at(&chain) {
+                Ok(i) => self.sidechain_fed(owner, chain[i].id, source, out),
                 Err(why) => (Some(why), Vec::new()),
             };
         }

@@ -658,6 +658,41 @@ pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
         .collect()
 }
 
+/// **The buses that feed the sidechains of `track`'s effects**, its boxes'
+/// among them.
+pub fn keys(track: &Track) -> BTreeSet<NodeId> {
+    let boxes = track.take_lanes.iter().flat_map(|lane| &lane.regions);
+    track
+        .effects
+        .iter()
+        .chain(boxes.flat_map(|region| &region.effects))
+        .filter_map(|effect| effect.sidechain)
+        .collect()
+}
+
+/// **What reaches `buses`**: the tracks that write them added to `tracks`,
+/// and back through the buses each of those reads -- the one it is fed by
+/// and those that feed its sidechains -- which are added to `buses`.
+pub fn reaching(
+    multitrack: &Multitrack,
+    tracks: &mut BTreeSet<NodeId>,
+    buses: &mut BTreeSet<NodeId>,
+) {
+    loop {
+        let before = tracks.len();
+        for track in &multitrack.tracks {
+            if !tracks.contains(&track.id) && !writes(multitrack, track).is_disjoint(buses) {
+                tracks.insert(track.id);
+                buses.extend(track.feed.bus());
+                buses.extend(keys(track));
+            }
+        }
+        if tracks.len() == before {
+            return;
+        }
+    }
+}
+
 /// **The tracks a solo silences**: none while no track is soloed; else
 /// every track off the path of a soloed one and not solo safe.
 ///
