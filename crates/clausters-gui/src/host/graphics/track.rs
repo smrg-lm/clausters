@@ -747,30 +747,45 @@ pub struct FadeEdge {
 /// level to the silent corner for the fade out -- traced through
 /// `clausters_core::math::envshape::shape_value`, the function the reader plays it
 /// with. The segment itself, with the corners a hand drags, is the box's
-/// `fade:` layer, a curve drawn over this. `local` is the box's own
-/// window over `[0, dur]` (`clip_local_view`), so a box scrolled half off
-/// still draws the part of its fade that shows, at the shape it has. A fade
-/// under a pixel is not drawn.
+/// `fade:` layer, a curve drawn over this.
 ///
-/// Drawn over the box's contents and under its label, **translucent**: what
-/// a fade silences is greyed and still seen -- the notes under it among
-/// them. A box of samples draws no veil: its samples are drawn at the fade
+/// Drawn over the box's ground and under its contents, **translucent**; what
+/// the fade silences of those is greyed on its own along the same lines
+/// ([`fade_lines`]) and still seen, so a box in front greys nothing of the
+/// one behind it. A box of samples draws no veil: its samples are drawn at the fade
 /// and what it takes away greyed by the renderer
 /// (`crate::host::graphics::signal::gain`).
-pub fn draw_clip_fades(
-    d: &mut Draw,
+pub fn draw_clip_fades(d: &mut Draw, cr: Rect, lines: &[Vec<[f32; 2]>]) {
+    let (mesh, _m, theme) = d.parts();
+    let veil = fade_veil(theme);
+    for step in lines.iter().flat_map(|line| line.windows(2)) {
+        let ([x0, y0], [x1, y1]) = (step[0], step[1]);
+        mesh.quad([[x0, cr.y], [x1, cr.y], [x1, y1], [x0, y0]], veil);
+    }
+}
+
+/// The color a fade lays over what it silences.
+pub fn fade_veil(theme: &clausters_gui_draw::theme::Theme) -> clausters_gui_draw::theme::Color {
+    clausters_gui_draw::theme::with_alpha(theme.panel, FADE_VEIL)
+}
+
+/// **The level of a box's fades across its rectangle**, a line for each fade
+/// that shows, a couple of pixels at a time: above it is what the fade
+/// silences. `local` is the box's own window over `[0, dur]`
+/// (`clip_local_view`), so a box scrolled half off still gives the part of its
+/// fade that shows, at the shape it has. A fade under a pixel gives none.
+pub fn fade_lines(
     cr: Rect,
     local: &View,
     dur: f64,
     fade_in: FadeEdge,
     fade_out: FadeEdge,
-) {
-    let (mesh, _m, theme) = d.parts();
-    let (top, bottom) = (cr.y, cr.y + cr.h);
+) -> Vec<Vec<[f32; 2]>> {
+    let bottom = cr.y + cr.h;
     let (left, right) = (cr.x, cr.x + cr.w);
-    let veil = clausters_gui_draw::theme::with_alpha(theme.panel, FADE_VEIL);
-    // One segment from `x0` (level `from`) to `x1` (level `to`), traced a
-    // couple of pixels at a time inside the box's rectangle.
+    let mut lines = Vec::new();
+    // One segment from `x0` (level `from`) to `x1` (level `to`), inside the
+    // box's rectangle.
     let mut segment = |x0: f32, x1: f32, from: f32, to: f32, fade: FadeEdge| {
         if (x1 - x0).abs() < 1.0 {
             return;
@@ -786,21 +801,8 @@ pub fn draw_clip_fades(
             return;
         }
         let steps = ((b - a) / 2.0).ceil().max(1.0) as usize;
-        let mut prev = (a, y(a));
-        for k in 1..=steps {
-            let x = a + (b - a) * k as f32 / steps as f32;
-            let next = (x, y(x));
-            mesh.quad(
-                [
-                    [prev.0, top],
-                    [next.0, top],
-                    [next.0, next.1],
-                    [prev.0, prev.1],
-                ],
-                veil,
-            );
-            prev = next;
-        }
+        let at = |k: usize| a + (b - a) * k as f32 / steps as f32;
+        lines.push((0..=steps).map(|k| [at(k), y(at(k))]).collect());
     };
     if fade_in.length > 0.0 {
         let x1 = local_x(cr, local, fade_in.length.min(dur));
@@ -810,6 +812,7 @@ pub fn draw_clip_fades(
         let x0 = local_x(cr, local, (dur - fade_out.length).max(0.0));
         segment(x0, local_x(cr, local, dur), 1.0, 0.0, fade_out);
     }
+    lines
 }
 
 /// Which **ends** of a clip are on screen, read off the clip's own axis: the

@@ -261,9 +261,8 @@ and the test it lacks, and they are taken by what they do to a user:
 2. **What blocks a task or does what nobody asked**
    (`crates/clausters-gui/PLAN.md`).
 3. **What is drawn wrong** (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "Where two boxes of notes cross, the notes behind are not drawn", "A note
-     the roll refuses stays drawn" and "A group's row draws a track that does not
-     reach the group".
+   - ⬜ "A note the roll refuses stays drawn" and "A group's row draws a track that
+     does not reach the group".
 4. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
    cosmetic, and the questions among it, which the user settles.
 

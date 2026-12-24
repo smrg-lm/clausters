@@ -77,9 +77,9 @@ mod views;
 use hand::{Carrying, Comping, Fading, Grab, Sizes, Sizing};
 use views::{BoxView, take_frames};
 
-/// **What a box is drawn from**: where it is, in what ink, theme and sizes,
-/// whether it is held, the axis its contents are read on, how notes are
-/// drawn, the contents and the text's generation. A box whose key is the one
+/// **What a box's notes are drawn from**: where it is, in what ink, theme and
+/// sizes, whether it is muted, the axis they are read on, the fades that grey
+/// them, the contents and the text's generation. A box whose key is the one
 /// it was drawn under is copied, cut to the clip it is asked under
 /// (`KeptParts`).
 #[derive(PartialEq)]
@@ -90,10 +90,9 @@ pub(super) struct BoxKey {
     pub(super) ink: clausters_gui_draw::paint::Ink,
     pub(super) theme: clausters_gui_draw::theme::Theme,
     pub(super) metrics: clausters_gui_draw::metrics::Metrics,
-    pub(super) selected: bool,
     /// Muted, which draws it greyed.
     pub(super) muted: bool,
-    pub(super) color: Option<clausters_gui_draw::theme::Color>,
+    pub(super) fades: Option<(track::FadeEdge, track::FadeEdge)>,
     pub(super) space: TimeSpace,
     pub(super) contents: u64,
     pub(super) text: u64,

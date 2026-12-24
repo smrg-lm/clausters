@@ -14795,3 +14795,23 @@ module of its own.
   signal did not (`phasescope::Trail`). A steady tone's older turns are then a
   few points each, and no longer cover one another up to full brightness. Test:
   `a_long_trail_is_the_short_one_s_figure_and_points_before_it`.
+
+- ✅ **Where two boxes of notes cross, the notes behind are not drawn**
+  *(2026-12-24, exploring fades and tuplets together, without a screen)*. **A
+  wrong picture.** Steps (scene `multitrack`): "keys" held, `key d ctrl`, the
+  copy dragged a beat over the first: the first one's notes are gone for the
+  whole crossing, and the copy's are greyed by the first one's fade out besides
+  their own fade in. The crossfade's panel has both right, and two boxes of
+  samples show both. A design error of the order things are drawn in
+  (`src/host/elements/multitrack/draw.rs`): a box's ground and its notes are laid
+  box by box (`paint_box`, about 445), so the ground in front covers the notes
+  behind, where the takes are drawn after every ground; and each box's veil is
+  laid over whatever is under it (`paint_over`, 486), against "its notes stay in
+  sight" in `docs/app-behavior.md`. Missing test: with two boxes of notes
+  crossed, the notes behind are drawn after the ground in front, and a veil
+  covers its own box's notes alone.
+  **Fixed 2026-12-24:** every ground is drawn before the contents of any box,
+  and a fade's veil is two things along the same lines (`track::fade_lines`):
+  translucent over its own ground, and mixed into the ink of its own box's
+  notes (`Mesh::veil_above`), so it greys nothing of the box behind. Test:
+  `the_notes_behind_a_box_that_crosses_them_are_drawn`.

@@ -1027,7 +1027,9 @@ code that keeps it lives.
   it.** A box's samples are drawn times its gain, read per column: its
   level and the curve over its gain scale them, and under a fade only what
   the fade leaves is drawn, nothing of what it takes away; a box of notes is
-  veiled, translucent, over its fades, so its notes stay in sight. A
+  veiled, translucent, over its fades, so its notes stay in sight. Where two
+  boxes cross, the contents of both are drawn after the ground of both, and a
+  box's fade greys its own notes and nothing of the other's. A
   group's row is one signal, a row per channel, each the sum of the
   columns of what reaches that channel at their gains and their tracks'
   faders, a group it holds counted as its own sum, read once a frame; where

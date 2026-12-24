@@ -3764,6 +3764,83 @@ fn a_boxs_fades_are_read_off_its_fade_layer() {
     assert!(mt.fade_edges("a").is_none(), "hidden, not veiled");
 }
 
+/// **Where two boxes of notes cross, the notes of both are drawn**: every
+/// ground is under every note, and a fade greys the notes of its own box and
+/// none of the one behind it.
+#[test]
+fn the_notes_behind_a_box_that_crosses_them_are_drawn() {
+    use clausters_gui_draw::draw::Draw;
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+    let world = crate::host::world::World::default();
+    let (metrics, theme) = (Metrics::default(), Theme::default());
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 800.0, 200.0),
+        indent: 120.0,
+        scale: 1.0,
+        time: None,
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    // the note of "a" lies in the crossing, where "b" fades in over it
+    let of = |notes: &str| {
+        let mt = from_props(&props(&format!(
+            r#"{{"tracks": ["one", "", 160, 0],
+                "clips": ["a", "one", 0, 24000, 0, "a", -1, "b", "one", 12000, 24000, 0, "b", -1],
+                "layers": ["fade:b", "b", "fade", 0, 1],
+                "points": ["fade:b", 0, 0, 1, 0, "fade:b", 12000, 1, 1, 0,
+                           "fade:b", 24000, 1, 1, 0, "fade:b", 24000, 1, 1, 0],
+                "notes": [{notes}],
+                "sample_rate": 48000}}"#
+        )));
+        let mut mesh = Mesh::new();
+        mt.draw(&mut Draw::new(&mut mesh, &metrics, &theme), &ctx);
+        mesh
+    };
+    // how many vertices are in the ink of a note drawn whole
+    let ink = |mesh: &Mesh| {
+        let alone = of(r#""a", 1000, 4000, 60, 100, 0"#);
+        let inks: Vec<_> = alone.colors_by_y().map(|(_, c)| c).collect();
+        let bare: Vec<_> = of("").colors_by_y().map(|(_, c)| c).collect();
+        let notes = |c: &clausters_gui_draw::theme::Color| inks.contains(c) && !bare.contains(c);
+        mesh.colors_by_y().filter(|(_, c)| notes(c)).count()
+    };
+    let behind = of(r#""a", 13000, 8000, 60, 100, 0"#);
+    let clear = of(r#""a", 1000, 8000, 60, 100, 0"#);
+    assert!(ink(&clear) > 0);
+    assert_eq!(
+        ink(&behind),
+        ink(&clear),
+        "whole, and not greyed by the other"
+    );
+    let colors: Vec<_> = behind.colors_by_y().map(|(_, c)| c).collect();
+    let veil = track::fade_veil(&theme);
+    let note = colors.iter().rposition(|c| {
+        let bare = of("");
+        !bare.colors_by_y().any(|(_, b)| b == *c)
+    });
+    let ground = colors
+        .iter()
+        .rposition(|c| *c == veil)
+        .expect("it fades in");
+    assert!(
+        note.expect("a note") > ground,
+        "over every ground and its veil"
+    );
+    // its own fade greys a note, in a color neither whole nor the ground's
+    let own = of(r#""b", 0, 8000, 60, 100, 0"#);
+    assert!(
+        own.vertex_count() > clear.vertex_count(),
+        "cut along the fade"
+    );
+}
+
 /// **A box's samples are drawn at the level it plays them**: its envelope
 /// is its fades, its level -- the `levels` prop's above unity, where the
 /// fade layer's top stops -- and the curve over its gain where one drives
@@ -4127,10 +4204,16 @@ fn a_moved_box_is_the_one_box_drawn_again() {
     assert!(moved.near(&drawn(&mt.clone()), 0.0), "the single pass");
     assert!(!moved.near(&first, 0.0), "and it moved");
     // new contents are every box's
-    assert!(mt.set(
-        "notes",
-        &serde_json::from_str(r#"["a", 0, 6000, 61, 100, 0]"#).unwrap()
-    ));
+    assert!(
+        mt.set(
+            "notes",
+            &serde_json::from_str(
+                r#"["a", 0, 6000, 61, 100, 0, "b", 3000, 6000, 64, 100, 0,
+                "c", 0, 12000, 67, 100, 0]"#
+            )
+            .unwrap()
+        )
+    );
     drawn(&mt);
     assert!(
         !stood() || mt.kept.drawn() == 7,

@@ -381,14 +381,38 @@ impl Multitrack {
         // **a name being typed**, over the header it names
         self.paint_naming(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
-        for &(n, cr, local) in self
-            .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+        let boxes = self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time);
+        let shown: Vec<_> = boxes
             .iter()
-        {
-            if !reaches(cr, ctx.clip) {
-                continue;
-            }
+            .filter(|(_, cr, _)| reaches(*cr, ctx.clip))
+            .collect();
+        // **Every ground first, then what is in them**: where two boxes cross,
+        // the one in front covers the ground behind it and not the notes, as
+        // the takes are drawn after every ground
+        for &&(n, cr, local) in &shown {
             let clip = self.drawn_box(n);
+            let muted = self.silent.contains(&clip.name);
+            self.quieted(d, muted, |d| {
+                let color = if muted { None } else { self.box_color(clip) };
+                track::draw_clip(d, cr, self.selected.contains(&n), color);
+            });
+            if let Some((fade_in, fade_out)) = self.veils_of(clip) {
+                let lines = track::fade_lines(cr, &local, clip.place.dur, fade_in, fade_out);
+                track::draw_clip_fades(d, cr, &lines);
+            }
+        }
+        for &&(n, cr, local) in &shown {
+            let clip = self.drawn_box(n);
+            // **The base view is what its contents are.** Samples are the
+            // audio editor's view of the take, drawn in the box's own slot
+            // over the box's window onto it ([`Self::view_slots`]) -- so they
+            // are not drawn here. Notes draw as the roll's body, handed the
+            // box's own axis and drawing no chrome of their own. A box with
+            // neither draws its frame and nothing in it, which is the honest
+            // picture of a window onto something nobody loaded.
+            let Some(roll) = self.rolls.get(&clip.name) else {
+                continue;
+            };
             let space = TimeSpace::of(local, clip.place.dur).with_window(SourceWindow {
                 start: clip.place.start,
                 // Frames of the sequence per sample of the box: one, unless
@@ -397,8 +421,8 @@ impl Multitrack {
                 looping: self.wraps(&clip.name),
                 ..SourceWindow::default()
             });
-            let selected = self.selected.contains(&n);
             let muted = self.silent.contains(&clip.name);
+            let fades = self.veils_of(clip);
             let key = BoxKey {
                 rect: cr,
                 area: ctx.rect,
@@ -406,66 +430,58 @@ impl Multitrack {
                 ink: d.mesh.ink(),
                 theme: d.theme.clone(),
                 metrics: *d.m,
-                selected,
                 muted,
-                color: self.box_color(clip),
+                fades,
                 space,
                 contents: self.contents,
                 text: clausters_gui_draw::font::generation(),
             };
             let (m, theme) = (d.m, d.theme);
             self.kept.draw(d.mesh, n, key, |mesh| {
-                let d = &mut Draw::new(mesh, m, theme);
-                self.paint_box(d, n, cr, &space, selected, muted);
+                self.quieted(&mut Draw::new(mesh, m, theme), muted, |d| {
+                    roll.draw_body(d, cr, &space);
+                });
+                let Some((fade_in, fade_out)) = fades else {
+                    return;
+                };
+                for line in track::fade_lines(cr, &local, clip.place.dur, fade_in, fade_out) {
+                    mesh.veil_above(&line, track::fade_veil(theme));
+                }
             });
         }
     }
 
-    /// **One box, its frame and its body**: what [`paint`](Self::paint)
-    /// keeps of it.
-    fn paint_box(
-        &self,
-        d: &mut Draw,
-        n: usize,
-        cr: Rect,
-        space: &TimeSpace,
-        selected: bool,
-        muted: bool,
-    ) {
-        let clip = self.drawn_box(n);
-        // **a box muted is drawn greyed**: its ground untinted and its notes
-        // in the quieter roles a control out of reach is drawn in; its
-        // samples are greyed by its view ([`Self::view_slots`])
-        let quiet;
-        let d = &mut if muted {
-            let (mesh, m, theme) = d.parts();
-            quiet = theme.disabled();
-            Draw::new(mesh, m, &quiet)
+    /// `draw` in the inks of a box: **one muted is drawn greyed**, its ground
+    /// untinted and its notes in the quieter roles a control out of reach is
+    /// drawn in; its samples are greyed by its view ([`Self::view_slots`]).
+    fn quieted(&self, d: &mut Draw, muted: bool, draw: impl FnOnce(&mut Draw)) {
+        let (mesh, m, theme) = d.parts();
+        if muted {
+            draw(&mut Draw::new(mesh, m, &theme.disabled()));
         } else {
-            let (mesh, m, theme) = d.parts();
-            Draw::new(mesh, m, theme)
-        };
-        let color = if muted { None } else { self.box_color(clip) };
-        track::draw_clip(d, cr, selected, color);
-        // **The base view is what its contents are.** Samples are the
-        // audio editor's view of the take, drawn in the box's own slot
-        // over the box's window onto it ([`Self::view_slots`]) -- so they
-        // are not drawn here. Notes draw as the roll's body, handed the
-        // box's own axis and drawing no chrome of their own. A box with
-        // neither draws its frame and nothing in it, which is the honest
-        // picture of a window onto something nobody loaded.
-        let Some(roll) = self.rolls.get(&clip.name) else {
-            return;
-        };
-        roll.draw_body(d, cr, space);
+            draw(&mut Draw::new(mesh, m, theme));
+        }
     }
 
-    /// **What is drawn over the boxes' pictures**: each box's fades, label
+    /// **The fades that veil a box**, read off its own fade layer -- the
+    /// envelope a hand drags -- so the veil moves with the curve while it is
+    /// dragged, rather than waiting for what the owner answers. `None` for a
+    /// box of samples, which is drawn at its fades, nothing of what they take
+    /// away.
+    fn veils_of(&self, clip: &Clip) -> Option<(track::FadeEdge, track::FadeEdge)> {
+        if self.views.contains_key(&clip.name) {
+            return None;
+        }
+        let (fade_in, fade_out, _) = self.fade_edges(&clip.name)?;
+        Some((fade_in, fade_out))
+    }
+
+    /// **What is drawn over the boxes' pictures**: each box's label
     /// and grip, the curves, the selection and the position cursor -- over
     /// the views of the takes, which the frame draws after the boxes.
     pub(super) fn paint_over(&self, d: &mut Draw, ctx: &Ctx) {
         let nav = self.view(ctx.time);
-        for &(n, cr, local) in self
+        for &(n, cr, _) in self
             .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
             .iter()
         {
@@ -477,16 +493,6 @@ impl Multitrack {
             // is drawn as a take to choose from
             if self.on_lane(n) {
                 track::draw_clip_veil(d, cr);
-            }
-            // **The silenced part of its fades, veiled**, read off the box's
-            // own fade layer -- the envelope a hand drags -- so the veil moves
-            // with the curve while it is dragged, rather than waiting for
-            // what the owner answers. A box of samples is drawn at its
-            // fades, what they take away greyed, so it needs none.
-            if !self.views.contains_key(&clip.name)
-                && let Some((fade_in, fade_out, _)) = self.fade_edges(&clip.name)
-            {
-                track::draw_clip_fades(d, cr, &local, clip.place.dur, fade_in, fade_out);
             }
             // a matrix that mixes the take's channels is not drawn, so said
             let label = if matches!(self.routes.get(&clip.name), Some(None)) {
