@@ -641,6 +641,13 @@ impl OscServer {
         self.translator.mirror.revision()
     }
 
+    /// **The data folders its store is over**, the one written first; none
+    /// for a server that keeps nothing.
+    pub fn data_folders(&self) -> Vec<std::path::PathBuf> {
+        let store = self.store.as_ref();
+        store.map_or_else(Vec::new, |store| store.folders().to_vec())
+    }
+
     /// **A stamp of the defs held** (`CmdTranslator::def_stamp`): equal to
     /// an earlier one, no def has come, gone or been sent again since.
     pub fn def_stamp(&self) -> u64 {

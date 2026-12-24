@@ -103,6 +103,15 @@ pub struct Outcome {
     /// engine's, never a client's.
     #[serde(skip)]
     pub plugin_editor: Option<(clausters_document::multitrack::ChainOwner, u64)>,
+    /// **An effect's settings to keep by name**, in the data folder. The
+    /// holder's, never a client's.
+    #[serde(skip)]
+    pub preset: Option<Box<clausters_document::multitrack::presets::Preset>>,
+    /// **The states the edit gave plugins and the ones it took away**, which
+    /// the node that plays each one is put in. The engine's, never a
+    /// client's.
+    #[serde(skip)]
+    pub states_given: Vec<Value>,
     /// **The entry continues the one before it**: a gesture on a parameter has
     /// not ended, so its values are one entry ([`crate::parameters::Gestures`]).
     #[serde(skip)]

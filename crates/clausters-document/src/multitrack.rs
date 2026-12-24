@@ -75,6 +75,7 @@ pub mod lock;
 pub mod nodes;
 pub mod parameters;
 pub mod picture;
+pub mod presets;
 pub mod reach;
 pub mod read;
 pub mod regions;

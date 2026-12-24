@@ -456,6 +456,9 @@ editor.insert_effect("verb", owner=track)
 editor.set_effect(verb, "room", 0.8, owner=track)
 editor.bypass_effect(verb, owner=track)
 editor.copy_effects("master", owner=track)
+editor.save_preset(verb, "Big room", owner=track)
+editor.load_preset(verb, "Big room", owner=track)
+editor.presets("verb")                         # the names its def has
 editor.open_effect_editor(verb, owner=track)   # a plugin's own window
 editor.set_instrument(track, "pluck")           # what plays the track's notes
 ```
@@ -466,6 +469,9 @@ await editor.insertEffect("verb", { owner: track });
 await editor.setEffect(verb, "room", 0.8, { owner: track });
 await editor.bypassEffect(verb, undefined, { owner: track });
 await editor.copyEffects("master", { owner: track });
+await editor.savePreset(verb, "Big room", { owner: track });
+await editor.loadPreset(verb, "Big room", { owner: track });
+await editor.presets("verb");                           // the names its def has
 await editor.openEffectEditor(verb, { owner: track });  // a plugin's own window
 await editor.setInstrument(track, "pluck");             // what plays the track's notes
 ```
@@ -798,6 +804,7 @@ Beside the members every application shares
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
 | `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
 | `set_instrument(track, def_name=None, name=None)` | `setInstrument(track, defName, { name })` | the strip's **Instrument**: what plays the track's notes, the default with no def |
+| `presets(def_name)`, `save_preset(effect, name, owner=None)`, `load_preset(effect, name, owner=None)` | `presets(defName)`, `savePreset(effect, name, { owner })`, `loadPreset(effect, name, { owner })` | an effect's settings kept by name for its def, and an effect set to one |
 | `open_effect_editor(effect, owner=None)` | `openEffectEditor(effect, { owner })` | a plugin's own editor, the panel's **Plugin editor** |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
 | `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |

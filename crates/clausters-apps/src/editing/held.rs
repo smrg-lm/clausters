@@ -145,6 +145,21 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn defs(&self) -> Vec<serde_json::Value> {
         Vec::new()
     }
+    /// **The presets kept beside its defs**, by def: every one the data
+    /// folders hold. None on an engine that keeps no store.
+    fn presets(&self) -> clausters_document::multitrack::presets::ByDef {
+        Default::default()
+    }
+    /// **`preset` kept beside its defs**, in place of the one of its name,
+    /// which moves [`Self::def_stamp`]: what lists the defs lists them. Or
+    /// why it was not.
+    fn keep_preset(
+        &mut self,
+        preset: &clausters_document::multitrack::presets::Preset,
+    ) -> Result<(), String> {
+        let _ = preset;
+        Err("this engine keeps no data folder, so it keeps no preset".into())
+    }
     /// **The defs `names` looked up again in the store the engine keeps
     /// them in**, or every def it holds with none: one another program kept
     /// since is read, as a play reads the defs its notes name. Nothing on an

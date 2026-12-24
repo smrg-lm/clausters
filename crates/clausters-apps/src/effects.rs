@@ -29,6 +29,11 @@
 //! fader over one parameter are one value. Where the holder declares none, the
 //! control shows the chain's value and says what a hand does ([`Said`]).
 //!
+//! **An effect's presets are its def's**, kept by name in the data folder
+//! ([`clausters_document::multitrack::presets`]): the one it is set to is
+//! read off its values, never remembered, and a plugin's own programs are
+//! listed after them, since choosing one is setting a control of it.
+//!
 //! **A track's instrument is the row over its effects** ([`INSTRUMENT`] is its
 //! id): the browser at its instruments sets it rather than insert one, removing
 //! it gives the track the default back, and nothing is moved over it.
@@ -41,7 +46,9 @@ use clausters_core::graphs::node_editor::{self, Control, PAGE};
 use clausters_core::graphs::plugin_catalog;
 use clausters_document::multitrack::Effect;
 use clausters_document::multitrack::effects::{INSTRUMENT, NOTE_CONTROLS, mint};
+use clausters_document::multitrack::presets::{ByDef, Preset};
 use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What its widgets' names start with.
 const PREFIX: &str = "fx";
@@ -83,6 +90,9 @@ const UP: &str = "fx:up";
 const DOWN: &str = "fx:down";
 const COPY: &str = "fx:copy";
 const PASTE: &str = "fx:paste";
+const PRESET: &str = "fx:preset";
+const PRESET_NAME: &str = "fx:preset:name";
+const KEEP: &str = "fx:preset:keep";
 const EDITOR: &str = "fx:editor";
 const PAGE_CHOICE: &str = "fx:page";
 
@@ -120,6 +130,9 @@ pub fn names() -> Vec<String> {
         DOWN,
         COPY,
         PASTE,
+        PRESET,
+        PRESET_NAME,
+        KEEP,
         EDITOR,
         PAGE_CHOICE,
     ]
@@ -144,12 +157,65 @@ pub enum Said {
     },
     /// The chain is now this.
     Chain(Vec<Effect>, &'static str),
+    /// **What an effect is set to, kept by name**, in the holder's data
+    /// folder.
+    Keep(Box<Preset>),
     /// **The plugin's own editor of effect `effect` asked for**: the
     /// caller opens it over the node the effect sounds as.
     Editor {
         /// The effect, by its id in its chain.
         effect: u64,
     },
+}
+
+/// **The verbs over an effect's presets**, which a script names with the
+/// effect (`effect`, by its id) and the preset (`preset`, by its name).
+pub const PRESET_VERBS: [&str; 2] = ["save_preset", "load_preset"];
+
+/// **Whether widget `name`, or the verb `tag`, reads or gives an effect's
+/// settings whole**: what is told the presets as they are kept now, and each
+/// plugin's state as its node is in it, before it is answered.
+#[must_use]
+pub fn asks_settings(name: Option<&str>, tag: &str) -> bool {
+    matches!(name, Some(COPY | PASTE | PRESET | KEEP)) && tag != "focus"
+        || PRESET_VERBS.contains(&tag)
+        || tag == "copy_effects"
+}
+
+/// **The states an edit of a chain gave its plugins**, from `before` to
+/// `after`: each effect whose state it changed, with the one it had and the
+/// one it has. A value set changes none.
+#[must_use]
+pub fn states_given(before: &[Effect], after: &[Effect]) -> Vec<(u64, [Option<Value>; 2])> {
+    let was = |id: u64| before.iter().find(|effect| effect.id == id);
+    after
+        .iter()
+        .filter_map(|effect| {
+            let had = was(effect.id).filter(|had| had.def == effect.def)?;
+            (had.state != effect.state)
+                .then(|| (effect.id, [had.state.clone(), effect.state.clone()]))
+        })
+        .collect()
+}
+
+/// **The presets each def has, by name**, as a script lists them: the ones
+/// kept, then a plugin's own programs.
+#[must_use]
+pub fn preset_names(catalog: Vec<Value>, presets: ByDef) -> BTreeMap<String, Vec<String>> {
+    let effects = Effects {
+        catalog,
+        presets,
+        ..Effects::default()
+    };
+    let rows = effects.catalog.iter();
+    let defs: BTreeSet<&str> = rows
+        .filter_map(|row| row["name"].as_str())
+        .chain(effects.presets.keys().map(String::as_str))
+        .collect();
+    defs.into_iter()
+        .map(|def| (def.to_string(), effects.preset_names_of(def)))
+        .filter(|(_, names)| !names.is_empty())
+        .collect()
 }
 
 /// **The tag a plugin's own editor's move reaches the window by**, with the
@@ -211,6 +277,10 @@ pub struct Effects {
     /// The catalog, as the engine read it: each row a def's entry with its
     /// `controls`.
     pub catalog: Vec<Value>,
+    /// The presets kept, by def, read with the catalog.
+    pub presets: ByDef,
+    /// The name a preset is to be kept by, as it is typed.
+    pub preset_name: String,
     /// The kind shown, an index into [`KINDS`].
     pub kind: usize,
     /// The family shown, an index into [`FAMILIES`].
@@ -345,6 +415,119 @@ impl Effects {
             .unwrap_or_default()
     }
 
+    /// **The control that chooses among a plugin's own programs**, where the
+    /// def is a plugin's that has one with named steps.
+    fn programs(&self, def: &str) -> Option<Control> {
+        self.controls_of(def)
+            .into_iter()
+            .find(|c| c.flags & plugin_catalog::Parameter::PROGRAM != 0 && c.labels.len() > 1)
+    }
+
+    /// The names of the presets of `def`: the ones kept, then its programs.
+    fn preset_names_of(&self, def: &str) -> Vec<String> {
+        let kept = self.presets.get(def).into_iter().flatten();
+        let programs = self.programs(def).map(|c| c.labels).unwrap_or_default();
+        kept.map(|preset| preset.name.clone())
+            .chain(programs)
+            .collect()
+    }
+
+    /// **Which of its def's presets `effect` is set to**, as its values say:
+    /// a kept one whose every value it has, else the program its plugin is
+    /// at; `None` for settings of no name. A plugin's own state is not
+    /// compared: what its controls do not say may have moved since.
+    fn preset_at(&self, effect: &Effect) -> Option<usize> {
+        let controls = self.controls_of(&effect.def);
+        let kept = self.presets.get(&effect.def).map_or(&[][..], Vec::as_slice);
+        let same = |preset: &Preset| {
+            controls
+                .iter()
+                .filter(|c| c.editable())
+                .filter_map(|c| Some((preset.values.get(&c.name)?, c)))
+                .all(|(value, c)| (value - value_of(effect, c)).abs() < 1e-9)
+        };
+        kept.iter().position(same).or_else(|| {
+            let programs = self.programs(&effect.def)?;
+            // the one it is at by default was chosen by nobody
+            let at = effect.values.get(&programs.name)?;
+            Some(kept.len() + (at * (programs.labels.len() - 1) as f64).round() as usize)
+        })
+    }
+
+    /// **`chain` with its effect `at` set to its def's preset `name`**: one
+    /// kept, or a program of its plugin, chosen as its control is set.
+    ///
+    /// # Errors
+    ///
+    /// The def has no preset of that name, or the chain no such effect.
+    pub fn loaded(&self, chain: &[Effect], at: usize, name: &str) -> Result<Vec<Effect>, String> {
+        let effect = chain.get(at).ok_or("the chain is empty")?;
+        let names = self.preset_names_of(&effect.def);
+        let index = names
+            .iter()
+            .position(|kept| kept == name)
+            .ok_or_else(|| format!("{:?} has no preset {name:?}", effect.def))?;
+        Ok(self.loaded_at(chain, at, index))
+    }
+
+    /// [`Self::loaded`], the preset by its place in the list.
+    fn loaded_at(&self, chain: &[Effect], at: usize, index: usize) -> Vec<Effect> {
+        let mut out = chain.to_vec();
+        let Some(effect) = out.get_mut(at) else {
+            return out;
+        };
+        let kept = self.presets.get(&effect.def).map_or(&[][..], Vec::as_slice);
+        if let Some(preset) = kept.get(index) {
+            preset.onto(effect);
+        } else if let Some(programs) = self.programs(&effect.def) {
+            let last = programs.labels.len() - 1;
+            let program = (index - kept.len()).min(last);
+            let value = program as f64 / last as f64;
+            effect.values.insert(programs.name, value);
+        }
+        out
+    }
+
+    /// **What effect `at` of `chain` is set to, called `name`**, to be kept.
+    ///
+    /// # Errors
+    ///
+    /// The name is empty, or there is no effect of a def to keep it of.
+    pub fn kept(&self, chain: &[Effect], at: usize, name: &str) -> Result<Preset, String> {
+        let effect = chain
+            .get(at)
+            .filter(|effect| !effect.def.is_empty())
+            .ok_or("the chain is empty")?;
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("a preset is kept by its name: type one".into());
+        }
+        let controls = self.controls_of(&effect.def).into_iter();
+        let defaults = controls
+            .filter(|c| c.editable() && c.name != "in" && c.name != "out")
+            .filter(|c| effect.id != INSTRUMENT || !NOTE_CONTROLS.contains(&c.name.as_str()))
+            .map(|c| (c.name, c.default));
+        Ok(Preset::of(name, effect, defaults))
+    }
+
+    /// Whether the name typed is one of `def`'s presets already.
+    fn name_is_kept(&self, def: &str) -> bool {
+        let kept = self.presets.get(def).into_iter().flatten();
+        kept.into_iter()
+            .any(|preset| preset.name == self.preset_name.trim())
+    }
+
+    /// What the presets' list shows of `effect`: the settings of no name
+    /// first, and which is the one it is set to.
+    fn presets_listed(&self, effect: Option<&Effect>) -> (Vec<String>, usize) {
+        let mut options = vec!["No preset".to_string()];
+        let Some(effect) = effect else {
+            return (options, 0);
+        };
+        options.extend(self.preset_names_of(&effect.def));
+        (options, self.preset_at(effect).map_or(0, |at| at + 1))
+    }
+
     /// **The controls a page of `effect` shows**: the editable ones, a page
     /// of [`PAGE`] at a time.
     fn page_of(&self, effect: &Effect) -> (Vec<Control>, usize) {
@@ -442,6 +625,23 @@ impl Effects {
             json!({"type": "button", "id": id(PASTE), "label": "Paste settings",
                    "enabled": has && self.copied.as_ref().zip(chosen).is_some_and(|(c, e)| c.def == e.def)}),
         ]));
+        let (presets, preset) = self.presets_listed(chosen);
+        let named = chosen.is_some_and(|e| !e.def.is_empty());
+        chain_widgets.push(
+            json!({"type": "choice", "id": id(PRESET), "options": presets, "index": preset,
+                   "enabled": presets.len() > 1}),
+        );
+        chain_widgets.push(json!({"type": "text", "id": id(PRESET_NAME),
+            "value": self.preset_name, "placeholder": "Preset name", "enabled": named}));
+        chain_widgets.push(crate::forms::buttons(&[
+            json!({"type": "button", "id": id(KEEP),
+                   "label": if chosen.is_some_and(|e| self.name_is_kept(&e.def)) {
+                       "Replace preset"
+                   } else {
+                       "Save preset"
+                   },
+                   "enabled": named && !self.preset_name.trim().is_empty()}),
+        ]));
         if self.editors {
             chain_widgets.push(crate::forms::buttons(&[
                 json!({"type": "button", "id": id(EDITOR), "label": "Plugin editor",
@@ -500,6 +700,11 @@ impl Effects {
         if let Some(id) = ids.get(BYPASS) {
             let mut props = Map::new();
             props.insert("value".into(), json!(effect.bypass));
+            out.push((*id, props));
+        }
+        if let Some(id) = ids.get(PRESET) {
+            let mut props = Map::new();
+            props.insert("index".into(), json!(self.presets_listed(Some(effect)).1));
             out.push((*id, props));
         }
         let (page, _) = self.page_of(effect);
@@ -605,7 +810,7 @@ impl Effects {
             }
             BYPASS if at < first => Said::Shown { restructure: false },
             BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), "bypass an effect"),
-            REMOVE | UP | DOWN | COPY | PASTE | EDITOR if !crate::panels::clicked(tag) => {
+            REMOVE | UP | DOWN | COPY | PASTE | KEEP | EDITOR if !crate::panels::clicked(tag) => {
                 Said::Shown { restructure: false }
             }
             EDITOR => Said::Editor {
@@ -641,6 +846,26 @@ impl Effects {
                 let from = self.copied.clone()?;
                 Said::Chain(pasted(chain, at, &from), "paste an effect's settings")
             }
+            PRESET => {
+                // the settings of no name are chosen by setting something
+                let Some(index) = index()?.checked_sub(1) else {
+                    return Some(Said::Shown { restructure: true });
+                };
+                Said::Chain(self.loaded_at(chain, at, index), "load a preset")
+            }
+            PRESET_NAME => {
+                let def = chain.get(at)?.def.clone();
+                let was = (self.preset_name.trim().is_empty(), self.name_is_kept(&def));
+                // the field says its text where a value's tag is
+                let typed = values.first().map(crate::turn::text);
+                self.preset_name = typed.unwrap_or_else(|| tag.to_string());
+                // the button says what it would do of the name
+                let is = (self.preset_name.trim().is_empty(), self.name_is_kept(&def));
+                Said::Shown {
+                    restructure: was != is,
+                }
+            }
+            KEEP => Said::Keep(Box::new(self.kept(chain, at, &self.preset_name).ok()?)),
             PAGE_CHOICE => {
                 self.page = index()?;
                 Said::Shown { restructure: true }
@@ -884,6 +1109,67 @@ mod tests {
             copied.iter().map(|e| e.id).collect::<Vec<_>>(),
             [2, 1, 3, 4]
         );
+    }
+
+    /// **An effect's presets are its def's**: kept with every control stated,
+    /// listed before a plugin's own programs, the one it is set to read off
+    /// its values, and loaded whole, the plugin's state with them.
+    #[test]
+    fn a_preset_is_kept_listed_and_loaded_by_its_name() {
+        let program = plugin_catalog::Parameter::PROGRAM;
+        let mut fx = Effects {
+            catalog: vec![json!({"name": "verb", "family": "plugin", "controls": [
+                {"name": "in", "default": 0}, {"name": "room", "default": 0.5},
+                {"name": "damp", "default": 0.1},
+                {"name": "param:9", "default": 0.0, "flags": program,
+                 "labels": ["Hall", "Plate", "Spring"]}]})],
+            ..Effects::default()
+        };
+        let mut chain = set(&inserted(&[], "verb"), 0, "room", 0.9);
+        chain[0].state = Some(json!([1]));
+        assert!(fx.said(PRESET_NAME, "Big", &[], &chain).is_some());
+        let Some(Said::Keep(big)) = fx.said(KEEP, "click", &[], &chain) else {
+            panic!("kept");
+        };
+        assert_eq!((big.def.as_str(), big.name.as_str()), ("verb", "Big"));
+        assert_eq!((big.values["room"], big.values["damp"]), (0.9, 0.1));
+        assert!(
+            !big.values.contains_key("in"),
+            "where it reads is no setting"
+        );
+        assert!(fx.kept(&chain, 0, "  ").is_err());
+
+        fx.presets.insert("verb".into(), vec![*big]);
+        assert!(fx.name_is_kept("verb"));
+        let names = fx.presets_listed(Some(&chain[0]));
+        assert_eq!(names.0, ["No preset", "Big", "Hall", "Plate", "Spring"]);
+        assert_eq!(names.1, 1);
+        let moved = set(&chain, 0, "damp", 0.7);
+        assert_eq!(fx.presets_listed(Some(&moved[0])).1, 0, "of no name now");
+
+        let Some(Said::Chain(plate, _)) = fx.said(PRESET, "3", &[], &moved) else {
+            panic!("a program is a control's value");
+        };
+        assert_eq!(plate[0].values["param:9"], 0.5);
+        assert_eq!(plate[0].values["damp"], 0.7);
+        assert_eq!(fx.presets_listed(Some(&plate[0])).1, 3);
+        assert_eq!(fx.loaded(&moved, 0, "Plate").unwrap(), plate);
+
+        let mut other = plate.clone();
+        other[0].state = Some(json!([2]));
+        let big = fx.loaded(&other, 0, "Big").unwrap();
+        assert_eq!(big[0].values["damp"], 0.1);
+        assert_eq!(
+            states_given(&other, &big),
+            [(1, [Some(json!([2])), Some(json!([1]))])]
+        );
+        assert!(
+            states_given(&chain, &moved).is_empty(),
+            "a value is no state"
+        );
+        assert!(fx.loaded(&chain, 0, "Small").is_err());
+        let named = preset_names(fx.catalog.clone(), fx.presets.clone());
+        assert_eq!(named["verb"], ["Big", "Hall", "Plate", "Spring"]);
     }
 
     /// **The panel of an effect is its def's controls**, its `in` and `out`

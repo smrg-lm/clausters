@@ -166,6 +166,16 @@ impl Session {
                 tasks.push(effect("say", json!({"reason": why})));
             }
         }
+        // an effect's settings kept by name, which the panel then lists
+        if let Some(preset) = &outcome.preset {
+            match editing.keep_preset(preset) {
+                Ok(()) => {
+                    editing.read_audio_catalog(member);
+                    tasks.push(effect("publish", json!({})));
+                }
+                Err(why) => tasks.push(effect("say", json!({"reason": why}))),
+            }
+        }
         if let Some(update) = outcome.playback_update {
             tasks.push(Task::SyncSound(update.file));
             if update.publish {

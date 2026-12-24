@@ -335,6 +335,7 @@ Beside the members every application shares
 | `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
 | `process(processes)` | `process(processes)` | a list of effects rendered over the selection |
 | `in_hand`, `processes`, `hearing` | `inHand()`, `processes()`, `setProcesses(effects)`, `hearing()` | the process whose panel is shown, its list of effects, and whether it is heard |
+| `presets(def_name)`, `save_preset(effect, name)`, `load_preset(effect, name)` | `presets(defName)`, `savePreset(effect, name)`, `loadPreset(effect, name)` | the settings of an effect of that list kept by name for its def, and an effect set to one |
 | `hear_process(on)`, `apply()`, `reset_process()`, `cancel_process()` | `hearProcess(on)`, `apply()`, ... | Hear, Apply, Reset and Cancel |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |

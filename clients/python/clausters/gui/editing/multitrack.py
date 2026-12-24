@@ -871,6 +871,25 @@ class MultitrackEditor(Marking, HostedEditor):
         the chain of ``into``, each effect with its values: one edit."""
         return self._effects_verb("copy_effects", owner, into=into)
 
+    def presets(self, def_name: str) -> "list[str]":
+        """**The presets of the def** ``def_name``, by name: the ones kept in
+        the data folder, then a plugin's own programs."""
+        return list(self._query("presets")["presets"].get(def_name, ()))
+
+    def save_preset(self, effect: int, name: str, *, owner=None) -> None:
+        """**Keep what the effect** ``effect`` **is set to as the preset**
+        ``name`` of its def: every control's value and a plugin's own state,
+        in the data folder, where every window finds it. One of that name is
+        replaced. No edit."""
+        self._effects_verb("save_preset", owner, effect=int(effect), preset=str(name))
+
+    def load_preset(self, effect: int, name: str, *, owner=None) -> bool:
+        """**Set the effect** ``effect`` **to the preset** ``name`` of its
+        def (`presets`), one kept or a program of its plugin: one edit.
+        A name its def does not have changes nothing, and the status bar
+        says so."""
+        return self._effects_verb("load_preset", owner, effect=int(effect), preset=str(name))
+
     def open_effect_editor(self, effect: int, *, owner=None) -> bool:
         """**Open the plugin's own editor** of the effect ``effect``, a
         window the plugin draws on the machine the engine runs on. What a

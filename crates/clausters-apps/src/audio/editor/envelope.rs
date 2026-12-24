@@ -236,6 +236,9 @@ impl AudioEditor {
             "show_all_channels" => self.show_all_channels(),
             "set_spectrogram" => self.set_spectrogram(request),
             "set_processes" => (self.set_processes(request, &mut out), Vec::new()),
+            "save_preset" | "load_preset" => {
+                self.preset_act(request["verb"].as_str().unwrap_or(""), request, &mut out)
+            }
             verb => self
                 .in_hand_act(verb, request.get("on").and_then(Value::as_bool), &mut out)
                 .unwrap_or_else(|| (Some("unknown audio editor action".into()), Vec::new())),

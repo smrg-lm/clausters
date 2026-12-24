@@ -3881,6 +3881,32 @@ spectrogram's settings or a roll's display were remade in each window.
   does. A graph drawn over the effect as it sounds is the equalizer's curve's
   entry (GUI plan).
 
+- ✅ **An effect's presets kept by name** *(2026-12-07, landing `X62`)*. A
+  preset is an effect's settings (`Effect`'s values and state); the panel
+  copies and pastes them between effects of one def. A library of them by
+  name, kept with the def store as the field keeps them per plugin, is
+  what is left: where it lives, how a plugin's own presets are listed
+  beside it.
+
+  **Done 2026-12-24.** A preset is of a def: a file,
+  `presets/<def>/<name>.json`, in the data folders the def store is over, the
+  project's first (`clausters_document::multitrack::presets`), written and
+  read through the engine the application holds, so every window and both
+  clients find the same ones (`presets`, `save_preset`, `load_preset`). It
+  states every control of the def, defaults included, and a plugin's state as
+  its node is in it. The panel lists them under the chain, and the one shown
+  is read off the effect's values rather than remembered.
+
+  A plugin's own presets are listed after the kept ones where its format says
+  them as a parameter: a VST3 program list, whose steps discovery now names
+  (`Parameter::PROGRAM`); choosing one sets that control. A CLAP plugin's
+  are files its factory lists, which the plugin host does not read
+  (`crates/clausters-server/PLAN.md`, Future directions).
+
+  Found with it: settings pasted onto a plugin that sounded left its node in
+  the state it had. A state a hand gives now reaches the node, and so does
+  the undo of it (`restore_plugin_states`).
+
 
 ## Found by use: the entries that were fixed
 

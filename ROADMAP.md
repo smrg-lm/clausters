@@ -219,7 +219,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 4. **Effects and processes.**
-   - ⬜ "An effect's presets kept by name".
    - ⬜ "An effect fed by another track: the sidechain".
    - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
      gain reduction" (GUI), both on what a def says of its controls and its
@@ -306,7 +305,10 @@ what landed. A line goes when its exploration is done.
   - the audio editor's process in hand, the gain curve or a list of effects,
     with its Hear, Apply, Reset and Cancel, and heard on the take as it plays
     (the commit "Audio editor: one process in hand, heard before it is
-    applied").
+    applied");
+  - an effect's presets, kept by name and chosen in its panel, a VST3 plugin's
+    own programs after them (the commit "Effects: presets kept by name for
+    each def").
 
 ### The near work
 

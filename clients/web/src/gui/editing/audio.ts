@@ -782,6 +782,33 @@ export class AudioEditor extends HostedEditor {
         await this.editAct("set_processes", { processes: writeChain(listed) });
     }
 
+    /**
+     * **The presets of the def** `defName`, by name: the ones kept in the
+     * data folder, then a plugin's own programs.
+     */
+    async presets(defName: string): Promise<string[]> {
+        return [...((await this.query("presets")).presets[defName] ?? [])];
+    }
+
+    /**
+     * **Keep what an effect of `processes` is set to as the preset** `name`
+     * of its def, `effect` its id in the list: every control's value and a
+     * plugin's own state, in the data folder, where every window finds it. One
+     * of that name is replaced.
+     */
+    async savePreset(effect: number, name: string): Promise<void> {
+        await this.editAct("save_preset", { effect, preset: name });
+    }
+
+    /**
+     * **Set an effect of `processes` to the preset** `name` of its def
+     * (`presets`), one kept or a program of its plugin. Throws a `RangeError`
+     * for a name its def does not have.
+     */
+    async loadPreset(effect: number, name: string): Promise<void> {
+        await this.editAct("load_preset", { effect, preset: name });
+    }
+
     /** Whether the process in hand is heard as the take plays. */
     async hearing(): Promise<boolean> {
         return Boolean((await this.coreCall("in_hand")).hearing);

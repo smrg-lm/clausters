@@ -643,6 +643,24 @@ class AudioEditor(HostedEditor):
         listed = [p if isinstance(p, Effect) else Effect(def_name=str(p)) for p in effects]
         self._edit("set_processes", processes=_chain(listed))
 
+    def presets(self, def_name: str) -> "list[str]":
+        """**The presets of the def** ``def_name``, by name: the ones kept in
+        the data folder, then a plugin's own programs."""
+        return list(self._query("presets")["presets"].get(def_name, ()))
+
+    def save_preset(self, effect: int, name: str) -> None:
+        """**Keep what an effect of** `processes` **is set to as the preset**
+        ``name`` of its def, ``effect`` its id in the list: every control's
+        value and a plugin's own state, in the data folder, where every
+        window finds it. One of that name is replaced."""
+        self._edit("save_preset", effect=int(effect), preset=str(name))
+
+    def load_preset(self, effect: int, name: str) -> None:
+        """**Set an effect of** `processes` **to the preset** ``name`` of its
+        def (`presets`), one kept or a program of its plugin. Raises
+        `ValueError` for a name its def does not have."""
+        self._edit("load_preset", effect=int(effect), preset=str(name))
+
     @property
     def hearing(self) -> bool:
         """Whether the process in hand is heard as the take plays."""

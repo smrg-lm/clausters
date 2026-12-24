@@ -331,6 +331,10 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("show_effects", {"owner": {"processes": 7}})
     with pytest.raises(TypeError):
         editor.show_effects("master", processes=True)
+    editor.save_preset(1, "Big", owner=drums)
+    assert sent() == ("save_preset", {"effect": 1, "preset": "Big", "owner": {"track": 3}})
+    editor.load_preset(1, "Big", owner=drums)
+    assert sent() == ("load_preset", {"effect": 1, "preset": "Big", "owner": {"track": 3}})
 
 
 def test_what_the_hand_holds_is_the_windows():

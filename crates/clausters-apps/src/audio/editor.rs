@@ -265,6 +265,9 @@ pub struct Outcome {
     /// The effect in hand whose plugin's own editor is asked for.
     #[serde(skip)]
     pub(crate) plugin_editor: Option<u64>,
+    /// **An effect's settings to keep by name**, in the data folder.
+    #[serde(skip)]
+    pub(crate) preset: Option<Box<clausters_document::multitrack::presets::Preset>>,
     /// Internal marker: the list of effects the turn rendered, which is the
     /// one in hand once the change commits.
     #[serde(skip)]
@@ -1198,6 +1201,9 @@ struct AudioWindowState {
     /// Whether the list of the history is ([`crate::history_list`]).
     history_visible: bool,
     wants_catalog: bool,
+    /// The effects in hand a hand gave a plugin's state, not yet put in the
+    /// node that plays each.
+    states_given: Vec<u64>,
     playing: Option<i64>,
     // What its lists, copies and history entries are kept under: its
     // context's, once a context holds it.
@@ -1318,6 +1324,7 @@ impl AudioEditor {
                 markers_visible: false,
                 history_visible: false,
                 wants_catalog: false,
+                states_given: Vec::new(),
                 playing: None,
                 shared: shared::Shared::default(),
             },

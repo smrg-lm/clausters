@@ -29,6 +29,8 @@
 
 #define Parameter_LIST (1 << 16)
 
+#define Parameter_PROGRAM (1 << 17)
+
 typedef struct Analysis Analysis;
 
 typedef struct FadeShape FadeShape;

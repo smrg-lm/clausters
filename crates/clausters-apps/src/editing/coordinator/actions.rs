@@ -64,6 +64,12 @@ impl Session {
                     args[3] = json!("copy_cut");
                 }
                 let event = Event { addr, args };
+                let widget = event.args.first().map_or(0, crate::turn::int);
+                let tag = event.args.get(3).and_then(Value::as_str).unwrap_or("");
+                let editor = editing.audio(member);
+                if editor.is_some_and(|editor| editor.asks_settings(widget, tag)) {
+                    editing.audio_settings_read(member);
+                }
                 let turned = editing
                     .prepare_audio_event(member, &event)
                     .or_else(|| editing.event(member, &event));

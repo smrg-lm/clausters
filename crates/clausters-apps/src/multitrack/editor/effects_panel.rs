@@ -22,7 +22,7 @@ pub const EFFECTS_PANEL: &str = "effects";
 /// **The effects' verbs**, by name: the chain the panel shows, each edit
 /// of a chain and a track's instrument, which a script names with its numbers
 /// in one object (`owner`, `track`, `def`, `effect`, `to`, `control`, `value`,
-/// `bypass`, `into`).
+/// `bypass`, `into`, `preset`).
 pub const EFFECTS_VERBS: &[&str] = &[
     "show_effects",
     "insert_effect",
@@ -33,6 +33,8 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "copy_effects",
     "open_effect_editor",
     "set_instrument",
+    "save_preset",
+    "load_preset",
 ];
 
 /// The choice of whose chain the panel shows.
@@ -82,6 +84,9 @@ struct Args {
     /// The chain a copy appends to.
     #[serde(default)]
     into: Option<ChainOwner>,
+    /// The preset an effect's settings are kept as, or taken from.
+    #[serde(default)]
+    preset: Option<String>,
 }
 
 impl MultitrackEditor {
@@ -95,6 +100,20 @@ impl MultitrackEditor {
     /// def store: each row a def's entry with its `controls`.
     pub fn set_catalog(&mut self, catalog: Vec<Value>) {
         self.fx.catalog = catalog;
+    }
+
+    /// **The presets the effects' panel lists**, by def, as the data folder
+    /// keeps them.
+    pub fn set_presets(&mut self, presets: clausters_document::multitrack::presets::ByDef) {
+        self.fx.presets = presets;
+    }
+
+    /// **Whether `event` reads or gives an effect's settings whole**
+    /// ([`crate::effects::asks_settings`]).
+    pub(crate) fn asks_settings(&self, event: &Event) -> bool {
+        let widget = event.args.first().map_or(0, crate::turn::int);
+        let tag = event.args.get(3).and_then(Value::as_str).unwrap_or("");
+        event.addr == "/gui_event" && crate::effects::asks_settings(self.dialogs.name(widget), tag)
     }
 
     /// **The effects the last sound left out**, by holder and id: a def
@@ -370,6 +389,11 @@ impl MultitrackEditor {
                 out.plugin_editor = Some((owner, effect));
                 (None, Vec::new())
             }
+            Said::Keep(preset) => {
+                out.preset = Some(preset);
+                out.restructure = true;
+                (None, Vec::new())
+            }
         })
     }
 
@@ -405,6 +429,12 @@ impl MultitrackEditor {
             }));
             return (None, Vec::new());
         }
+        let held = self.rows_of(owner).unwrap_or_default();
+        out.states_given = crate::effects::states_given(&held, &effects)
+            .into_iter()
+            .flat_map(|(_, states)| states)
+            .flatten()
+            .collect();
         let mut effects = effects;
         let mut payloads = Vec::new();
         if let ChainOwner::Track(track) = owner
@@ -535,7 +565,24 @@ impl MultitrackEditor {
                 Err(why) => (Some(why), Vec::new()),
             };
         }
+        // **an effect's settings, kept by name**: a file of the data folder
+        // and no edit
+        if tag == "save_preset" {
+            let name = args.preset.unwrap_or_default();
+            return match at(&chain).and_then(|i| self.fx.kept(&chain, i, &name)) {
+                Ok(preset) => {
+                    out.preset = Some(Box::new(preset));
+                    out.restructure |= self.effects_panel;
+                    (None, Vec::new())
+                }
+                Err(why) => (Some(why), Vec::new()),
+            };
+        }
         let edited = match tag {
+            "load_preset" => at(&chain).and_then(|i| {
+                let name = args.preset.as_deref().unwrap_or_default();
+                Ok((self.fx.loaded(&chain, i, name)?, "load a preset"))
+            }),
             "insert_effect" => {
                 let Some(def) = args.def.as_deref() else {
                     return (Some("an insert names its def".into()), Vec::new());

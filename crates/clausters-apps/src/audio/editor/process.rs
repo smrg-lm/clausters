@@ -166,6 +166,79 @@ impl AudioEditor {
         self.window_state.fx.catalog = catalog;
     }
 
+    /// **The presets the processes' panel lists**, by def, as the data
+    /// folder keeps them.
+    pub fn set_presets(&mut self, presets: clausters_document::multitrack::presets::ByDef) {
+        self.window_state.fx.presets = presets;
+    }
+
+    /// **Whether widget `widget` said with `tag`, or the verb `tag`, reads
+    /// or gives an effect's settings whole**
+    /// ([`crate::effects::asks_settings`]).
+    pub(crate) fn asks_settings(&self, widget: i64, tag: &str) -> bool {
+        crate::effects::asks_settings(self.window_state.dialogs.name(widget), tag)
+    }
+
+    /// **Each effect in hand in the state its node is in**, by its id.
+    pub(crate) fn set_heard_states(&mut self, processes: Vec<Effect>) {
+        self.window_state.processes = processes;
+    }
+
+    /// The effects whose plugin's state a hand gave since it was last asked:
+    /// a preset, settings pasted.
+    pub(crate) fn take_states_given(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.window_state.states_given)
+    }
+
+    /// **The list in hand is `effects` now**, as its panel or a script left
+    /// it.
+    fn processes_edited(&mut self, effects: Vec<Effect>, out: &mut Outcome) {
+        // a list of other rows is a panel drawn again; a value set is
+        // corrected in place
+        out.restructure |= crate::effects::reshapes(&self.window_state.processes, &effects)
+            && self.processes_panel();
+        let given = crate::effects::states_given(&self.window_state.processes, &effects);
+        let given = given.into_iter().map(|(effect, _)| effect);
+        self.window_state.states_given.extend(given);
+        self.window_state.processes = effects;
+    }
+
+    /// **A verb over the presets of an effect in hand**
+    /// (`{"effect", "preset"}`; the effect chosen in the panel with none).
+    pub(super) fn preset_act(
+        &mut self,
+        verb: &str,
+        request: &Value,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let state = &self.window_state;
+        let at = match request["effect"].as_u64() {
+            Some(id) => state.processes.iter().position(|e| e.id == id),
+            None => Some(state.fx.selected.min(state.processes.len().max(1) - 1)),
+        };
+        let Some(at) = at else {
+            let why = format!("the list holds no effect {}", request["effect"]);
+            return (Some(why), Vec::new());
+        };
+        let name = request["preset"].as_str().unwrap_or_default();
+        if verb == "save_preset" {
+            return match state.fx.kept(&state.processes, at, name) {
+                Ok(preset) => {
+                    out.preset = Some(Box::new(preset));
+                    (None, Vec::new())
+                }
+                Err(why) => (Some(why), Vec::new()),
+            };
+        }
+        match state.fx.loaded(&state.processes, at, name) {
+            Ok(effects) => {
+                self.processes_edited(effects, out);
+                (None, self.processes_corrections())
+            }
+            Err(why) => (Some(why), Vec::new()),
+        }
+    }
+
     /// **What the processes' panel shows**, when it is shown and the window
     /// numbered its widgets: the effects' browser and chain the multitrack's
     /// panel shows ([`crate::effects`]), over the list in hand.
@@ -206,12 +279,8 @@ impl AudioEditor {
             .said(name, tag, values, &self.window_state.processes)?;
         match said {
             crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
-            crate::effects::Said::Chain(effects, _) => {
-                // a list of other rows is a panel drawn again; a value set
-                // is corrected in place
-                out.restructure |= crate::effects::reshapes(&self.window_state.processes, &effects);
-                self.window_state.processes = effects;
-            }
+            crate::effects::Said::Chain(effects, _) => self.processes_edited(effects, out),
+            crate::effects::Said::Keep(preset) => out.preset = Some(preset),
             // over the node the effect is heard as
             crate::effects::Said::Editor { effect } => {
                 if !self.hearing() {

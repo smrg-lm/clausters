@@ -115,7 +115,9 @@ box = track.take_lanes[0].regions[0]
 # %% [markdown]
 # ## Chains, by a script
 # The filter on the track, its cutoff low; the echo on the box; the track's
-# chain copied to the master. Each is one entry of the history.
+# chain copied to the master. Each is one entry of the history. What the filter
+# is set to is kept as a preset of its def, which any effect of that def takes
+# by its name, here and in the panel.
 
 # %%
 editor.insert_effect("darken", owner=track)
@@ -123,6 +125,10 @@ darken = track.effects[0].id
 editor.set_effect(darken, "freq", 600.0, owner=track)
 editor.insert_effect("echo", owner=box)
 editor.copy_effects("master", owner=track)
+editor.save_preset(darken, "muffled", owner=track)
+editor.set_effect(darken, "freq", 3000.0, owner=track)
+editor.load_preset(darken, "muffled", owner=track)
+print(editor.presets("darken"), track.effects[0].values)
 print([e.def_name for e in track.effects], [e.def_name for e in box.effects],
       [e.def_name for e in editor.multitrack.master.effects])
 

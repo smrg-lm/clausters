@@ -597,6 +597,8 @@ const TURN_VERBS: &[&str] = &[
     "setmarkers",
     "apply_envelope",
     "set_processes",
+    "save_preset",
+    "load_preset",
     "hear_process",
     "apply",
     "reset_process",
@@ -690,10 +692,9 @@ impl AudioEditor {
                 ..route(false)
             }),
             "show_envelope" | "setautomation" | "setmarkers" | "apply_envelope"
-            | "set_processes" | "hear_process" | "apply" | "reset_process" | "cancel_process"
-            | "fold_channel" | "solo_channel" | "show_all_channels" | "set_spectrogram" => {
-                Ok(self.act(request, version))
-            }
+            | "set_processes" | "save_preset" | "load_preset" | "hear_process" | "apply"
+            | "reset_process" | "cancel_process" | "fold_channel" | "solo_channel"
+            | "show_all_channels" | "set_spectrogram" => Ok(self.act(request, version)),
             "event" => {
                 let event = serde_json::from_value::<Event>(request.clone()).unwrap_or_default();
                 Ok(self.event(&event, version))

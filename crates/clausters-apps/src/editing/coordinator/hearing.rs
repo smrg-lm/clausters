@@ -62,12 +62,14 @@ impl Session {
         let _ = self.playback.set_chain(file, &chain, &graphs, ids);
         let nodes = self.playback.effect_nodes();
         // **a plugin's state given back to the node that plays it**, once
-        // for each node: what a paste or a render left in the list
+        // for each node, and again when a hand gave it another
         let Some(editor) = editing.audio_mut(member) else {
             return;
         };
         let mut states = Vec::new();
-        for new in nodes.iter().filter(|n| !editor.heard_nodes().contains(n)) {
+        let given = editor.take_states_given();
+        let new = |n: &&(u64, i32)| !editor.heard_nodes().contains(n) || given.contains(&n.0);
+        for new in nodes.iter().filter(new) {
             let kept = editor.processes().iter().find(|e| e.id == new.0);
             let state = kept
                 .and_then(|effect| effect.state.clone())

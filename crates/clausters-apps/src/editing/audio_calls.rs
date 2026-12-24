@@ -112,6 +112,9 @@ impl Editing {
                 return Err("the file has pending work; close after it completes".into());
             }
         }
+        if crate::effects::PRESET_VERBS.contains(&verb) {
+            self.audio_settings_read(member);
+        }
         let version = self.version;
         let editor = self.audio_mut(member).expect("checked above");
         let mut outcome = turn(editor, version)?;

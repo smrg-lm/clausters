@@ -53,10 +53,16 @@ pub(super) struct Tracks {
     /// **A save this turn handed to storage**: the turn's end is that
     /// storage's, when it lands, not the turn's own.
     storing: bool,
-    /// **The node each effect was last seen sounding as**: a plugin's
-    /// state is given back to a node the first time it is seen, and only
-    /// then (`Editing::restore_plugin_states`).
-    plugin_nodes: HashMap<(clausters_document::multitrack::ChainOwner, u64), i32>,
+    /// **The node each effect was last seen sounding as, and the state the
+    /// document held for it**: a plugin's state is given back to a node the
+    /// first time it is seen, and after that only when a hand gave it one
+    /// (`restore_plugin_states`).
+    plugin_nodes: HashMap<(clausters_document::multitrack::ChainOwner, u64), (i32, Option<Value>)>,
+    /// **The states a hand gave plugins, and the ones they had before**: a
+    /// preset loaded, settings pasted. An undo of any other edit states the
+    /// state the document held then, which is older than the node's and is
+    /// not given to it.
+    states_given: Vec<Value>,
 }
 
 impl Tracks {
@@ -109,6 +115,7 @@ impl Tracks {
             sounded: false,
             storing: false,
             plugin_nodes: HashMap::new(),
+            states_given: Vec::new(),
         })
     }
 }
@@ -1050,13 +1057,24 @@ impl Editing {
         {
             self.measure_gone_peaks(member, ran);
         }
+        // **an effect's settings are read or given whole**: its presets as
+        // they are kept now, and each plugin as its node is
+        if matches!(self.member(member), Some(Member::Multitrack(e)) if e.asks_settings(event)) {
+            self.capture_plugin_states(member, tracks);
+            self.read_catalog(member);
+        }
         let before = self.version;
         let Some(mut turned) = self.event(member, event) else {
             return json!(false);
         };
-        let super::Outcome::Multitrack(outcome) = turned.outcome else {
+        let super::Outcome::Multitrack(mut outcome) = turned.outcome else {
             return json!(false);
         };
+        for state in std::mem::take(&mut outcome.states_given) {
+            if !tracks.states_given.contains(&state) {
+                tracks.states_given.push(state);
+            }
+        }
         match outcome.turn {
             Kind::Nothing => return json!(false),
             Kind::Closed => {
@@ -1221,6 +1239,13 @@ impl Editing {
                 "open_files",
                 json!({"app": "audio", "paths": [path]}),
             ));
+        }
+        // an effect's settings kept by name, which the panel then lists
+        if let Some(preset) = &outcome.preset {
+            if let Err(why) = self.keep_preset(preset) {
+                ran.effects.push(effect("say", json!({"reason": why})));
+            }
+            outcome.catalog = true;
         }
         // the effects' panel opened: the catalog it browses, read now
         if outcome.catalog {
@@ -1493,9 +1518,10 @@ impl Editing {
             return;
         };
         engine.read_defs(None);
-        let catalog = engine.defs();
+        let (catalog, presets) = (engine.defs(), engine.presets());
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             editor.set_catalog(catalog);
+            editor.set_presets(presets);
         }
     }
 
@@ -1658,7 +1684,8 @@ impl Editing {
 /// time that node is seen: what the document kept of it (`Effect::state`,
 /// written at a save) put in a node made when the multitrack opened, or
 /// made again. A node seen before keeps its own state, which is newer than
-/// the document's until the next save reads it.
+/// the document's until the next save reads it, unless the document's is one
+/// a hand gave it since: a preset, settings pasted, or the undo of either.
 fn restore_plugin_states(
     engine: &mut dyn super::held::HeldEngine,
     tracks: &mut Tracks,
@@ -1669,12 +1696,24 @@ fn restore_plugin_states(
         .plugin_nodes
         .retain(|key, _| sounding.iter().any(|(o, id, _)| (*o, *id) == *key));
     for (owner, id, node) in sounding {
-        if tracks.plugin_nodes.insert((owner, id), node) == Some(node) {
-            continue;
+        let held = multitrack.effect(owner, id).and_then(|e| e.state.as_ref());
+        if let Some((seen, known)) = tracks.plugin_nodes.get_mut(&(owner, id))
+            && *seen == node
+        {
+            if known.as_ref() == held {
+                continue;
+            }
+            *known = held.cloned();
+            if !held.is_some_and(|state| tracks.states_given.contains(state)) {
+                continue;
+            }
+        } else {
+            tracks
+                .plugin_nodes
+                .insert((owner, id), (node, held.cloned()));
         }
-        let state = multitrack
-            .effect(owner, id)
-            .and_then(|effect| effect.state.clone())
+        let state = held
+            .cloned()
             .and_then(|state| serde_json::from_value::<Vec<u8>>(state).ok());
         // a node no plugin has answered for yet is looked at again
         if let Some(state) = state

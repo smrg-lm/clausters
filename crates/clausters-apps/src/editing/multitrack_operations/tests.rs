@@ -18,6 +18,9 @@ thread_local! {
     static PLUGIN_EDITS: std::cell::RefCell<Vec<crate::editing::held::PluginEdit>> =
         const { std::cell::RefCell::new(Vec::new()) };
     /// The nodes whose plugin's editor was asked for.
+    /// The presets kept, by def.
+    static PRESETS: std::cell::RefCell<clausters_document::multitrack::presets::ByDef> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     static EDITORS_OPENED: std::cell::RefCell<Vec<i32>> =
         const { std::cell::RefCell::new(Vec::new()) };
     /// The state every plugin node answers with, when one does.
@@ -110,6 +113,20 @@ impl HeldEngine for Engine {
     }
     fn plugin_edits(&mut self) -> (Vec<crate::editing::held::PluginEdit>, Vec<String>) {
         (PLUGIN_EDITS.take(), Vec::new())
+    }
+    fn presets(&self) -> clausters_document::multitrack::presets::ByDef {
+        PRESETS.with_borrow(Clone::clone)
+    }
+    fn keep_preset(
+        &mut self,
+        preset: &clausters_document::multitrack::presets::Preset,
+    ) -> Result<(), String> {
+        PRESETS.with_borrow_mut(|kept| {
+            kept.entry(preset.def.clone())
+                .or_default()
+                .push(preset.clone());
+        });
+        Ok(())
     }
     fn plugin_state(&mut self, _: i32) -> Result<Vec<u8>, String> {
         PLUGIN_STATE
@@ -4307,6 +4324,47 @@ fn a_plugin_s_state_is_saved_and_given_back_when_the_multitrack_opens() {
     f.gesture(40, 3, "marked", json!([]));
     f.import(json!({"verb":"undo"}));
     assert!(STATES_LOADED.take().is_empty(), "a node seen keeps its own");
+}
+
+/// **A preset gives a sounding plugin its state, and an undo gives back the
+/// one it had**: kept with the state the node is in, loaded into the node,
+/// and undone to what the node was in when it was loaded, not to what the
+/// file held. The undo of any other edit gives the node nothing.
+#[test]
+fn a_preset_s_state_reaches_the_node_that_plays_the_plugin() {
+    let mut f = Fixture::new();
+    let measured = f.open("preset state", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": track.0});
+    f.gesture(
+        39,
+        2,
+        "insert_effect",
+        json!([{"owner": owner, "def": "verb"}]),
+    );
+    PLUGIN_STATE.set(Some(vec![1]));
+    let preset = json!([{"owner": owner, "effect": 1, "preset": "Big"}]);
+    f.gesture(39, 3, "save_preset", preset.clone());
+    let kept = PRESETS.with_borrow(Clone::clone);
+    assert_eq!(kept["verb"][0].state, Some(json!([1])), "as the node is");
+
+    STATES_LOADED.take();
+    PLUGIN_STATE.set(Some(vec![2]));
+    f.gesture(39, 4, "load_preset", preset);
+    let loaded = |states: Vec<(i32, Vec<u8>)>| -> Vec<Vec<u8>> {
+        states.into_iter().map(|(_, state)| state).collect()
+    };
+    assert_eq!(loaded(STATES_LOADED.take()), [vec![1]]);
+    let set = json!([{"owner": owner, "effect": 1, "control": "room", "value": 0.2}]);
+    f.gesture(39, 5, "set_effect", set);
+    f.import(json!({"verb":"undo"}));
+    assert!(STATES_LOADED.take().is_empty(), "a value's undo gives none");
+    f.import(json!({"verb":"undo"}));
+    assert_eq!(loaded(STATES_LOADED.take()), [vec![2]], "as it was found");
 }
 
 /// **The mixer and the routing, by the hand and by a script**: a group made

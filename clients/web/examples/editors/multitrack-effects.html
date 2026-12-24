@@ -148,12 +148,19 @@ filter follows what is drawn on it as the multitrack plays.</div>
 
         // ---- chains, by a script ----
         // The filter on the track, its cutoff low; the echo on the box; the
-        // track's chain copied to the master. Each is one entry of the history.
+        // track's chain copied to the master. Each is one entry of the
+        // history. What the filter is set to is kept as a preset of its def,
+        // which any effect of that def takes by its name, here and in the
+        // panel.
         await editor.insertEffect("darken", { owner: track });
         const darken = track.effects[0].id;
         await editor.setEffect(darken, "freq", 600.0, { owner: track });
         await editor.insertEffect("echo", { owner: box });
         await editor.copyEffects("master", { owner: track });
+        await editor.savePreset(darken, "muffled", { owner: track });
+        await editor.setEffect(darken, "freq", 3000.0, { owner: track });
+        await editor.loadPreset(darken, "muffled", { owner: track });
+        log(`${await editor.presets("darken")} ${JSON.stringify(track.effects[0].values)}`);
         log(`${track.effects.map((e) => e.defName)} ${box.effects.map((e) => e.defName)} ` +
             `${editor.multitrack.master.effects.map((e) => e.defName)}`);
 

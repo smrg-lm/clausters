@@ -138,7 +138,18 @@ impl Editing {
     /// **What a script reads of member `member`**: for an audio member,
     /// `transport` (its transport, span, loop switch and state) or `output`
     /// (its meter's levels and the samples played as silence).
+    ///
+    /// Any member answers `presets`: the presets of each def by name, the
+    /// ones kept in the data folder and a plugin's own programs.
     pub fn query(&mut self, member: MemberId, query: &str) -> Value {
+        if query == "presets" {
+            let Some(engine) = self.engine.as_mut() else {
+                return json!({"error": "the window has no engine"});
+            };
+            engine.read_defs(None);
+            let named = crate::effects::preset_names(engine.defs(), engine.presets());
+            return json!({ "presets": named });
+        }
         match self.member(member) {
             Some(Member::Audio(_)) => self.audio_query(member, query),
             Some(Member::Multitrack(_)) => self.multitrack_query(member, query),
@@ -242,6 +253,16 @@ impl Editing {
                 })
             })
             .collect()
+    }
+
+    /// **An effect's settings kept by name** in the data folder of the
+    /// engine, where every window finds them.
+    pub(super) fn keep_preset(
+        &mut self,
+        preset: &clausters_document::multitrack::presets::Preset,
+    ) -> Result<(), String> {
+        let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+        engine.keep_preset(preset)
     }
 
     /// **A plugin's own editor asked for by `member`**, over the node its
@@ -361,11 +382,17 @@ impl Editing {
         self.defs_seen = stamp;
         if !shown.is_empty() {
             engine.read_defs(None);
-            let catalog = engine.defs();
+            let (catalog, presets) = (engine.defs(), engine.presets());
             for &member in &shown {
                 match self.member_mut(member) {
-                    Some(Member::Multitrack(editor)) => editor.set_catalog(catalog.clone()),
-                    Some(Member::Audio(editor)) => editor.set_catalog(catalog.clone()),
+                    Some(Member::Multitrack(editor)) => {
+                        editor.set_catalog(catalog.clone());
+                        editor.set_presets(presets.clone());
+                    }
+                    Some(Member::Audio(editor)) => {
+                        editor.set_catalog(catalog.clone());
+                        editor.set_presets(presets.clone());
+                    }
                     _ => {}
                 }
             }

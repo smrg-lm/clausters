@@ -119,7 +119,9 @@ in your hand. Insert, reorder, bypass and set them there; applied, the
 selection is rendered through the list into a new file the take then reads. The
 list stays, so the same processes can be applied to another selection. A region
 of the multitrack is processed by the same render. **Plugin editor** opens a
-plugin's own window over the effect as it is heard.
+plugin's own window over the effect as it is heard, and an effect's settings
+are kept as **presets** by name, the same ones [the multitrack](multitrack.md)
+lists.
 
 ### A process in hand
 

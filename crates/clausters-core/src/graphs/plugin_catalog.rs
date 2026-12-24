@@ -140,6 +140,9 @@ impl Parameter {
     /// Its steps are a list of named choices: CLAP's `IS_ENUM`, VST3's
     /// `kIsList`.
     pub const LIST: u32 = 1 << 16;
+    /// Its steps are the plugin's own programs, one set of values each:
+    /// VST3's `kIsProgramChange`.
+    pub const PROGRAM: u32 = 1 << 17;
 }
 
 /// Stable reference and processing surface reported by isolated discovery.

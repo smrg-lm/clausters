@@ -724,12 +724,13 @@ impl Instance {
                 if p.stepCount < 0 {
                     return Err("invalid VST3 parameter step count".into());
                 }
-                // Common metadata flag vocabulary is CLAP's; never forward VST3
-                // bit 3 (program change) as CLAP's read-only flag.
+                // Common metadata flag vocabulary is CLAP's; VST3's bit 3
+                // (program change) is never CLAP's read-only flag.
                 use ParameterInfo_::ParameterFlags_::{
-                    kCanAutomate, kIsHidden, kIsList, kIsReadOnly,
+                    kCanAutomate, kIsHidden, kIsList, kIsProgramChange, kIsReadOnly,
                 };
-                let list = p.stepCount > 0 && p.flags & kIsList != 0;
+                let program = p.stepCount > 0 && p.flags & kIsProgramChange != 0;
+                let list = p.stepCount > 0 && (program || p.flags & kIsList != 0);
                 let mut flags = 0;
                 for (on, flag) in [
                     (p.stepCount > 0, Parameter::STEPPED),
@@ -737,6 +738,7 @@ impl Instance {
                     (p.flags & kCanAutomate != 0, Parameter::AUTOMATABLE),
                     (p.flags & kIsHidden != 0, Parameter::HIDDEN),
                     (list, Parameter::LIST),
+                    (program, Parameter::PROGRAM),
                 ] {
                     if on {
                         flags |= flag;

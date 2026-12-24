@@ -384,7 +384,16 @@ at its top among the master, the tracks and the box held.
   lets what it is given through as it is, faded so it does not click; a
   bypassed effect costs nothing while it is. **Copy settings** and **Paste
   settings** carry one effect's values onto another of the same def.
-  **Plugin editor** opens the window a plugin draws for itself, when the
+- **The presets** of the effect chosen are listed under the chain, by name:
+  the ones kept for its def, then the programs a VST3 plugin brings of its
+  own. Choosing one sets the effect to it, one step of the history; the list
+  says **No preset** while the effect is set to anything else. Type a name
+  and press **Save preset** to keep what the effect is set to, a plugin's own
+  state included; the button says **Replace preset** when there is one of
+  that name. A preset is a file, `presets/<def>/<name>.json`, kept where the
+  defs are: in the project's data folder, or in yours outside a project.
+  Every window lists it, and to remove one you remove its file.
+- **Plugin editor** opens the window a plugin draws for itself, when the
   effect chosen is one: what you move there is the effect's value, as in
   the panel, and a drag is one step of the history. A curve drives it there
   too, and holding a control of that window takes over as the panel's

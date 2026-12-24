@@ -375,3 +375,34 @@ fn a_def_sent_changes_the_stamp() {
     played.send("stamped", "0.5");
     assert_ne!(stamp(), sent, "the same name sent again");
 }
+
+/// **A preset is kept in the engine's data folder**, the project's over the
+/// user's, and what lists the defs is told to look again.
+#[test]
+fn a_preset_is_kept_beside_the_defs() {
+    use clausters_app_engine::held::Readers;
+    use clausters_apps::editing::held::HeldEngine;
+    use clausters_document::multitrack::{Effect, presets::Preset};
+    let (project, user) = (Folder::new("preset-project"), Folder::new("preset-user"));
+    let played = Played::over(&[project.0.clone(), user.0.clone()]);
+    let mut readers = Readers::new(Arc::clone(&played.app));
+    let stamp = readers.def_stamp();
+    let mut effect = Effect::new(1, "verb");
+    effect.values.insert("room".into(), 0.9);
+    readers
+        .keep_preset(&Preset::of("Big", &effect, []))
+        .unwrap();
+    assert_ne!(readers.def_stamp(), stamp);
+    assert_eq!(readers.presets()["verb"][0].values["room"], 0.9);
+    assert!(project.0.join("presets/verb/Big.json").is_file());
+    assert!(!user.0.join("presets").exists());
+
+    let folderless = Played::over(&[]);
+    let mut readers = Readers::new(Arc::clone(&folderless.app));
+    assert!(readers.presets().is_empty());
+    assert!(
+        readers
+            .keep_preset(&Preset::of("Big", &effect, []))
+            .is_err()
+    );
+}

@@ -412,6 +412,10 @@ test("a verb over regions is the window's event with its numbers", async () => {
     await editor.showEffects(box, { processes: true });
     assert.deepEqual(sent(), ["show_effects", { owner: { processes: 7 } }]);
     assert.throws(() => editor.showEffects("master", { processes: true }), TypeError);
+    await editor.savePreset(1, "Big", { owner: drums });
+    assert.deepEqual(sent(), ["save_preset", { effect: 1, preset: "Big", owner: { track: 3 } }]);
+    await editor.loadPreset(1, "Big", { owner: drums });
+    assert.deepEqual(sent(), ["load_preset", { effect: 1, preset: "Big", owner: { track: 3 } }]);
 });
 
 test("what the hand holds is the window's", async () => {

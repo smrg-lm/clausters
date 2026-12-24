@@ -847,6 +847,16 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/server.md`](../../docs/history/plans/server.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
+- ⬜ **A CLAP plugin's own presets, listed and loaded** *(2026-12-24, landing
+  the presets by name)*. A VST3 program list is a parameter, so it is already
+  among the plugin's controls and the effects' panel lists it. A CLAP plugin
+  declares its presets through a factory of its own (`preset-discovery`):
+  the folders and file types it reads, each file's presets with their names,
+  and an extension that loads one into an instance (`preset-load`). To
+  settle: when they are discovered (with the scan, in its own process, or
+  when a panel asks), how many a large library brings to the catalog, and
+  the command that loads one into a node.
+
 - ⬜ **A UGen over the stretch tiers** *(named 2026-12-10, closing the
   multitrack's stretch in `crates/clausters-apps/PLAN.md`)*. The time
   stretch and the pitch shift of a region are the core's

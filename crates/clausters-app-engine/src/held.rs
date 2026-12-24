@@ -17,6 +17,7 @@ use clausters_apps::editing::MemberId;
 use clausters_apps::editing::held::HeldEngine;
 use clausters_apps::takes::HeldTake;
 use clausters_core::wire::ids::{IdSpaces, Space};
+use clausters_document::multitrack::presets::{ByDef, Preset, Presets};
 use clausters_editing::apply::Medium;
 
 use crate::take::{Counts, Headers, PlacedRead, ReadList, TakeFeed, TakeRead};
@@ -41,6 +42,8 @@ pub struct Readers {
     /// What the nodes of the takes it reads fill at its rate, kept across
     /// the takes an edit hands it.
     counts: Arc<Counts>,
+    /// How many presets it kept, which the defs' stamp counts.
+    presets_kept: u64,
 }
 
 impl std::fmt::Debug for Readers {
@@ -59,6 +62,7 @@ impl Readers {
             headers: Headers::default(),
             readings: HashMap::new(),
             counts: Arc::default(),
+            presets_kept: 0,
         }
     }
 
@@ -126,6 +130,22 @@ impl HeldEngine for Readers {
                 row
             })
             .collect()
+    }
+
+    fn presets(&self) -> ByDef {
+        Presets::over(&self.engine().server.data_folders())
+            .map(|presets| presets.all())
+            .unwrap_or_default()
+    }
+
+    fn keep_preset(&mut self, preset: &Preset) -> Result<(), String> {
+        let presets = Presets::over(&self.engine().server.data_folders())
+            .ok_or("the engine has no data folder to keep the preset in")?;
+        presets
+            .keep(preset)
+            .map_err(|e| format!("the preset was not kept: {e}"))?;
+        self.presets_kept += 1;
+        Ok(())
     }
 
     fn medium(&mut self) -> Box<dyn Medium + Send> {
@@ -248,7 +268,7 @@ impl HeldEngine for Readers {
     }
 
     fn def_stamp(&self) -> u64 {
-        self.engine().def_stamp()
+        self.engine().def_stamp().wrapping_add(self.presets_kept)
     }
 
     fn make_plugin_def(

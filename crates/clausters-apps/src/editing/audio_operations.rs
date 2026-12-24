@@ -358,17 +358,40 @@ impl Editing {
     /// **The catalog an audio member's processes' panel browses**, read
     /// from the engine's def store as the panel opens.
     pub(crate) fn audio_catalog(&mut self, member: MemberId) {
-        let wants = self
+        if self
             .audio_mut(member)
-            .is_some_and(AudioEditor::wants_catalog);
-        let Some(engine) = self.engine.as_mut().filter(|_| wants) else {
+            .is_some_and(AudioEditor::wants_catalog)
+        {
+            self.read_audio_catalog(member);
+        }
+    }
+
+    /// [`Self::audio_catalog`], whether or not the panel waits for it.
+    pub(super) fn read_audio_catalog(&mut self, member: MemberId) {
+        let Some(engine) = self.engine.as_mut() else {
             return;
         };
         engine.read_defs(None);
-        let catalog = engine.defs();
+        let (catalog, presets) = (engine.defs(), engine.presets());
         if let Some(editor) = self.audio_mut(member) {
             editor.set_catalog(catalog);
+            editor.set_presets(presets);
         }
+    }
+
+    /// **What reads or gives an effect's settings whole is about to be
+    /// answered**: the presets as they are kept now, and each plugin in hand
+    /// in the state the node that plays it is in.
+    pub(super) fn audio_settings_read(&mut self, member: MemberId) {
+        let Some(editor) = self.audio(member) else {
+            return;
+        };
+        let processes = editor.processes().to_vec();
+        let heard = self.as_heard(member, processes);
+        if let Some(editor) = self.audio_mut(member) {
+            editor.set_heard_states(heard);
+        }
+        self.read_audio_catalog(member);
     }
 
     /// [`Self::prepare_audio_action`]'s `finish_cut`, typed.

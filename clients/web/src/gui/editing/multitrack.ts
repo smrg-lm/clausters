@@ -1002,6 +1002,33 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **The presets of the def** `defName`, by name: the ones kept in the
+     * data folder, then a plugin's own programs.
+     */
+    async presets(defName: string): Promise<string[]> {
+        return [...((await this.query("presets")).presets[defName] ?? [])];
+    }
+
+    /**
+     * **Keep what the effect** `effect` **is set to as the preset** `name` of
+     * its def: every control's value and a plugin's own state, in the data
+     * folder, where every window finds it. One of that name is replaced. No
+     * edit.
+     */
+    async savePreset(effect: number, name: string, options: { owner?: ChainOwner } = {}): Promise<void> {
+        await this.effectsVerb("save_preset", options.owner, { effect, preset: name });
+    }
+
+    /**
+     * **Set the effect** `effect` **to the preset** `name` of its def
+     * (`presets`), one kept or a program of its plugin: one edit. A name its
+     * def does not have changes nothing, and the status bar says so.
+     */
+    loadPreset(effect: number, name: string, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("load_preset", options.owner, { effect, preset: name });
+    }
+
+    /**
      * **Open the plugin's own editor** of the effect `effect`, a window the
      * plugin draws on the machine the engine runs on. What a hand moves there
      * is an edit of the effect's values, a drag one entry of the history, as

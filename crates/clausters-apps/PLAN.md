@@ -3513,13 +3513,6 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **An effect's presets kept by name** *(2026-12-07, landing `X62`)*. A
-  preset is an effect's settings (`Effect`'s values and state); the panel
-  copies and pastes them between effects of one def. A library of them by
-  name, kept with the def store as the field keeps them per plugin, is
-  what is left: where it lives, how a plugin's own presets are listed
-  beside it.
-
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
   editor's session file, `X33`)*. Define recovery checkpoints, ownership of
