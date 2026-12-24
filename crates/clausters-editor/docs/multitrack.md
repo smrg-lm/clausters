@@ -605,8 +605,9 @@ track's own toggles as they were.
 **A group becomes a folder, and a folder a group**: **Convert to Folder**
 and **Convert to Group** in its menu, or **Track → Convert between group and
 folder**. Converted to a folder, it only holds its tracks again, and its bus
-goes when nothing else uses it. A track that names an output keeps it, in a
-group or a folder, and sends to other buses as any track does. A track stops
+goes when nothing else uses it, as it does when the group is deleted. A track
+that names an output keeps it, in a group or a folder, and sends to other buses
+as any track does. A track stops
 feeding the group and stays in it with its **output**: *Out: Master* past the
 group, or *Out: None* to be heard by its sends alone, and a group inside a
 group does the same with its own.

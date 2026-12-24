@@ -4074,25 +4074,14 @@ reproduced by another from a fresh session; the scenes are those of the
   place and end together: it is right by the rule (such boxes cross nowhere),
   and the box held is seen over another.
 
-- ⬜ **A bus has no life of its own: no name that lasts, no owner, no delete**
-  *(2026-12-24, exploring a track's output)*. Misleads. Three faces of it, in
-  the scene `multitrack` with a group made and Track > Add a Bus twice. The
-  group converted to a folder, "Bus 2" and "Bus 3" become "Bus 1" and "Bus 2"
-  in the grid and in the strips, since an unnamed bus is called by its place
-  (`bus_label`, `src/multitrack/editor/mixer_panel.rs:327`) while a track is
-  given a name when it is made; the signal goes where it went. A group deleted
-  by its header leaves its bus, a "Group 1" column that is still offered as a
-  send and leads nowhere: the rule that drops it is in `sum_folder` alone
-  (`mixer_panel.rs:1606`), and a track deleted goes through the rows
-  (`crates/clausters-editing/src/multitrack.rs:1756`), which look at no bus. And
-  the track of a return deleted leaves the sends to its bus, with nothing
-  playing it, and no verb of the window or of a client takes a bus away. The
-  group's bus is a programming error; the names and the missing verb are a
-  design error. **The question:** when a return is deleted, whether its bus and
-  the sends to it go with it, or the bus stays and has a delete of its own.
-  Missing tests: a group converted leaves the other buses' names; a group
-  deleted leaves no bus unless something else uses it, and one undo brings both
-  back.
+- ⬜ **A return deleted leaves its bus and the sends to it: the question**
+  *(2026-12-24, exploring a track's output)*. Misleads. The track of a return
+  deleted leaves the sends to its bus, with nothing playing it, and no verb of
+  the window or of a client takes a bus away. A group deleted takes its own
+  with it unless something else uses it (`routing::sum_off`), which is no answer
+  for a return, whose sends are its reason to be. **The question:** when a
+  return is deleted, whether its bus and the sends to it go with it, or the bus
+  stays and has a delete of its own.
 
 - ⬜ **What the grid's Master cell takes away is said nowhere** *(2026-12-24,
   exploring a track's output)*. Steps (scene `multitrack`): "bass" with its

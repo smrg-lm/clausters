@@ -8179,3 +8179,32 @@ spectrogram's settings or a roll's display were remade in each window.
   `a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default`, which reads
   the effective edges now, and
   `a_cut_inside_a_crossfade_leaves_the_other_box_as_it_was`.
+
+- ✅ **A bus has no life of its own: no name that lasts, no owner, no delete**
+  *(2026-12-24, exploring a track's output)*. Misleads. Three faces of it, in
+  the scene `multitrack` with a group made and Track > Add a Bus twice. The
+  group converted to a folder, "Bus 2" and "Bus 3" become "Bus 1" and "Bus 2"
+  in the grid and in the strips, since an unnamed bus is called by its place
+  (`bus_label`, `src/multitrack/editor/mixer_panel.rs:327`) while a track is
+  given a name when it is made; the signal goes where it went. A group deleted
+  by its header leaves its bus, a "Group 1" column that is still offered as a
+  send and leads nowhere: the rule that drops it is in `sum_folder` alone
+  (`mixer_panel.rs:1606`), and a track deleted goes through the rows
+  (`crates/clausters-editing/src/multitrack.rs:1756`), which look at no bus. And
+  the track of a return deleted leaves the sends to its bus, with nothing
+  playing it, and no verb of the window or of a client takes a bus away. The
+  group's bus is a programming error; the names and the missing verb are a
+  design error. **The question:** when a return is deleted, whether its bus and
+  the sends to it go with it, or the bus stays and has a delete of its own.
+  Missing tests: a group converted leaves the other buses' names; a group
+  deleted leaves no bus unless something else uses it, and one undo brings both
+  back.
+  **Fixed 2026-12-24** but for the question, which is an entry of its own now
+  ("A return deleted leaves its bus and the sends to it"). A bus is given a name
+  when it is made (`picture::fresh_bus_name`), as a track is, so another that
+  goes does not rename it; and a group deleted takes its bus with it unless
+  something else uses it, by the rule of one that stops summing
+  (`routing::sum_off`), in one step of the history. Tests:
+  `a_group_deleted_leaves_no_bus_that_nothing_uses`,
+  `a_bus_made_has_a_name_of_its_own` and
+  `a_bus_added_keeps_its_name_when_another_goes`.

@@ -648,6 +648,21 @@ pub fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: N
     held.folder = true;
 }
 
+/// **The bus of a sum that is no more, gone from `buses`** when nothing of
+/// `tracks` reads or writes it: what a folder that stops summing and a group
+/// that is deleted leave behind.
+pub fn sum_off(tracks: &[Track], buses: &mut Vec<Bus>, bus: Option<NodeId>) {
+    let Some(bus) = bus else { return };
+    let used = tracks.iter().any(|t| {
+        t.feed.bus() == Some(bus)
+            || t.output == Output::Bus(bus)
+            || t.sends.iter().any(|s| s.to == bus)
+    });
+    if !used {
+        buses.retain(|b| b.id != bus);
+    }
+}
+
 /// **The buses `track` writes**: its output's and its sends'.
 pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
     output_of(multitrack, track)

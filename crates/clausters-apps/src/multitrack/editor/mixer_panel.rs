@@ -22,7 +22,7 @@ use crate::effects::{EFFECTS, INSTRUMENTS};
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
-use clausters_document::multitrack::picture;
+use clausters_document::multitrack::picture::{self, bus_label};
 use clausters_document::multitrack::routing::{self, mint_send};
 
 use super::sums::{FOLDER_VIEW_VERB, MEASURE_SUM_VERB};
@@ -358,15 +358,6 @@ pub(super) fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
         .iter()
         .map(|(k, v)| ((*k).to_string(), v.clone()))
         .collect()
-}
-
-/// What a bus is called: its name, or its place among the session's.
-fn bus_label(buses: &[Bus], at: usize) -> String {
-    buses[at]
-        .name
-        .clone()
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| format!("Bus {}", at + 1))
 }
 
 fn bus_labels(buses: &[Bus]) -> Vec<String> {
@@ -1402,12 +1393,7 @@ impl MultitrackEditor {
             return (Some("no such track".into()), Vec::new());
         };
         let bus = NodeId(fresh + 2);
-        let name = name.unwrap_or_else(|| {
-            (1..)
-                .map(|n| format!("Bus {n}"))
-                .find(|n| !buses.iter().any(|b| b.name.as_deref() == Some(n)))
-                .expect("a number no bus is called by")
-        });
+        let name = name.unwrap_or_else(|| picture::fresh_bus_name(&buses));
         buses.push(Bus::new(bus, 2).named(&name));
         let source = &mut tracks[at];
         match send.and_then(|s| source.sends.iter_mut().find(|x| x.id == s)) {
@@ -1648,16 +1634,7 @@ impl MultitrackEditor {
             tracks[at].route_children = false;
             tracks[at].feed = clausters_document::multitrack::Feed::Regions;
             // the bus goes with the sum when nothing else uses it
-            if let Some(bus) = bus {
-                let used = tracks.iter().any(|t| {
-                    t.feed.bus() == Some(bus)
-                        || t.output == Output::Bus(bus)
-                        || t.sends.iter().any(|s| s.to == bus)
-                });
-                if !used {
-                    buses.retain(|b| b.id != bus);
-                }
-            }
+            routing::sum_off(&tracks, &mut buses, bus);
         }
         let payloads = [
             serde_json::to_value(MultitrackIntent::SetBuses { buses }),
@@ -1721,7 +1698,8 @@ impl MultitrackEditor {
                     )
                 };
                 let mut bus = Bus::new(NodeId(fresh), channels);
-                bus.name = args.name.clone();
+                let named = args.name.clone().filter(|name| !name.is_empty());
+                bus.name = Some(named.unwrap_or_else(|| picture::fresh_bus_name(&buses)));
                 buses.push(bus);
                 let Ok(payload) = serde_json::to_value(MultitrackIntent::SetBuses { buses }) else {
                     return (None, Vec::new());

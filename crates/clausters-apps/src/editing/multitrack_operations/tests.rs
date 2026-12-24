@@ -6707,6 +6707,41 @@ fn a_row_is_made_beside_a_track_at_its_level() {
     assert_eq!(tracks(&f)[5].id, c);
 }
 
+/// **A bus keeps its name whatever becomes of the others**: a group converted
+/// to a folder takes its own away, and the ones added are called as they were.
+#[test]
+fn a_bus_added_keeps_its_name_when_another_goes() {
+    let mut f = Fixture::new();
+    let measured = f.open("buses", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id.0;
+    f.gesture(39, 2, "make_group", json!([{"tracks": [track]}]));
+    f.gesture(39, 3, "add_bus", json!([]));
+    f.gesture(39, 4, "add_bus", json!([{"name": ""}]));
+    let names = |f: &Fixture| -> Vec<Option<String>> {
+        let multitrack = f.editor().multitrack();
+        multitrack.buses.iter().map(|b| b.name.clone()).collect()
+    };
+    let named = |name: &str| Some(name.to_string());
+    let whole = [named("Group 1"), named("Bus 1"), named("Bus 2")];
+    assert_eq!(names(&f), whole);
+    let group = f.editor().multitrack().tracks[0].id.0;
+    f.gesture(39, 5, "folder_sum", json!([{"track": group, "sum": false}]));
+    assert_eq!(names(&f), whole[1..]);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(names(&f), whole);
+    // its row deleted from its header, in one step of the history
+    f.gesture(40, 6, "tracks", json!([track.to_string(), "", 80.0, 0.0]));
+    assert_eq!(names(&f), whole[1..]);
+    assert_eq!(f.editor().multitrack().tracks.len(), 1);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(names(&f), whole);
+    assert_eq!(f.editor().multitrack().tracks.len(), 2);
+}
+
 /// **A track is named by its header or a script**, one edit, and a name
 /// left empty gives it its kind's default; a track, a group or a folder
 /// made is named so from the start.

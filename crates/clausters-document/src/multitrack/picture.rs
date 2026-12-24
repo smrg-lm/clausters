@@ -43,7 +43,9 @@ use crate::intent::{Against, Rules};
 use crate::multitrack::edit::{self, MintedSource, MultitrackIntent};
 use crate::multitrack::effects::ChainOwner;
 use crate::multitrack::parameters::Parameter;
-use crate::multitrack::{Automation, Content, Fade, Multitrack, Region, TakeLane, Track, Window};
+use crate::multitrack::{
+    Automation, Bus, Content, Fade, Multitrack, Region, TakeLane, Track, Window,
+};
 use crate::{Lifetime, NodeId, Opaque, Point, Range, Second, SourceId, SourceRef};
 
 /// One row of the view: a track, and the strip that is drawn beside it.
@@ -146,6 +148,23 @@ pub fn fresh_name<'a>(kind: &str, tracks: impl Iterator<Item = &'a Track> + Clon
         .map(|n| format!("{kind} {n}"))
         .find(|name| tracks.clone().all(|track| label(track) != *name))
         .expect("a number no track is called by")
+}
+
+/// **The name a bus is given when it is made**: `Bus N`, the first number none
+/// of `buses` is called by ([`bus_label`]), so it keeps its name whatever
+/// becomes of the others.
+pub fn fresh_bus_name(buses: &[Bus]) -> String {
+    (1..)
+        .map(|n| format!("Bus {n}"))
+        .find(|name| (0..buses.len()).all(|at| bus_label(buses, at) != *name))
+        .expect("a number no bus is called by")
+}
+
+/// **What bus `at` of `buses` is called**: its name, or its place among them
+/// for one that a script made with none.
+pub fn bus_label(buses: &[Bus], at: usize) -> String {
+    let name = buses[at].name.clone().filter(|name| !name.is_empty());
+    name.unwrap_or_else(|| format!("Bus {}", at + 1))
 }
 
 /// **What kind of track `track` is called by**: a group, a folder or a
@@ -685,7 +704,18 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
     if tracks == multitrack.tracks {
         return Vec::new();
     }
-    vec![MultitrackIntent::SetTracks { tracks }]
+    // **a group gone takes the bus it summed with it**, as one that stops
+    // summing does
+    let mut buses = multitrack.buses.clone();
+    let gone = |track: &&Track| track.sums() && tracks.iter().all(|t| t.id != track.id);
+    for group in multitrack.tracks.iter().filter(gone) {
+        super::routing::sum_off(&tracks, &mut buses, group.feed.bus());
+    }
+    let mut out = vec![MultitrackIntent::SetTracks { tracks }];
+    if buses != multitrack.buses {
+        out.push(MultitrackIntent::SetBuses { buses });
+    }
+    out
 }
 
 /// A box as a hand left it -- what [`read`] is given, and the same shape
@@ -2305,6 +2335,46 @@ mod tests {
             panic!("one statement: {out:?}");
         };
         assert!(tracks.is_empty());
+    }
+
+    /// **A group deleted takes the bus it summed with it**, and one something
+    /// else goes to stays; what the steps back give is what there was.
+    #[test]
+    fn a_group_deleted_leaves_no_bus_that_nothing_uses() {
+        use crate::multitrack::routing::{Send, sum_on};
+        let (group, bus) = (NodeId(50), NodeId(51));
+        let mut multitrack = multitrack();
+        let mut folder = Track::new(group, NodeId(52));
+        folder.children = vec![NodeId(1)];
+        multitrack.tracks.insert(0, folder);
+        sum_on(&mut multitrack.tracks, &mut multitrack.buses, group, bus);
+        let left = [Strip {
+            name: "1".into(),
+            curves: false,
+        }];
+        let out = read_rows(&multitrack, &left);
+        assert!(
+            matches!(&out[..], [MultitrackIntent::SetTracks { .. }, MultitrackIntent::SetBuses { buses }] if buses.is_empty()),
+            "{out:?}"
+        );
+        let one = multitrack.tracks.iter_mut().find(|t| t.id == NodeId(1));
+        one.expect("there").sends.push(Send::new(1, bus));
+        let out = read_rows(&multitrack, &left);
+        assert!(matches!(&out[..], [MultitrackIntent::SetTracks { .. }]));
+    }
+
+    /// **A bus made is called by a number none is called by**, and one a script
+    /// left unnamed by its place.
+    #[test]
+    fn a_bus_made_has_a_name_of_its_own() {
+        let mut buses = vec![
+            Bus::new(NodeId(1), 2),
+            Bus::new(NodeId(2), 2).named("Bus 3"),
+        ];
+        assert_eq!(bus_label(&buses, 0), "Bus 1");
+        assert_eq!(fresh_bus_name(&buses), "Bus 2");
+        buses.push(Bus::new(NodeId(3), 2).named("Bus 2"));
+        assert_eq!(fresh_bus_name(&buses), "Bus 4");
     }
 
     /// **The label is not read.** A row's label is a made-up `Track N` where
