@@ -33,7 +33,7 @@ use crate::midi::{ChannelVoiceMessage, MidiBinding, MidiBindings, convert};
 use crate::node::{AddAction, Group, Place, SynthNode};
 #[cfg(feature = "synth")]
 use crate::osc::graph::ugen_usage;
-use crate::osc::graph::{BusUsage, MirrorBody, TreeMirror};
+use crate::osc::graph::{BusUsage, GroupOrder, MirrorBody, TreeMirror};
 use crate::osc::graphdef::{
     BusRate, ControlValue, GraphDefSpec, GraphInstance, GraphVoice, MAX_GRAPH_DEPTH, MemberKind,
     ResolvedSurface, VOICE_SLOT, bus_channel, graph_audio_reserved, graph_control_reserved,
@@ -1511,9 +1511,38 @@ impl CmdTranslator {
         result
     }
 
+    /// **How late what a device of `outputs` outputs is given is**, in
+    /// samples: what the plan of the latencies adds to every path
+    /// (`dsp::compensation`).
+    pub fn late(&self, outputs: usize) -> usize {
+        self.compensation_report.late(outputs)
+    }
+
     /// Retry the current plan when its producer publication was refused.
     pub(crate) fn invalidate_compensation(&mut self) {
         self.compensation_dirty = true;
+    }
+
+    /// **Takes note of the processors `cmds` bring**: the latency each one
+    /// declares and which object it is. A lane builds a note ahead of its
+    /// time this way: the plan that counts it goes out on the next turn, well
+    /// before the note, and no plan is swapped where the note starts.
+    pub(crate) fn observe_processors(&mut self, cmds: &[Cmd]) {
+        for cmd in cmds {
+            match cmd {
+                Cmd::AddSynth { id, synth, .. } | Cmd::RestartSynth { id, synth, .. } => {
+                    self.latency.insert(*id, synth.latency());
+                    let object = synth.as_ref() as *const dyn SynthNode as *const () as usize;
+                    if self.compensation_objects.insert(*id, object) != Some(object) {
+                        self.next_compensation_identity =
+                            self.next_compensation_identity.wrapping_add(1);
+                        self.compensation_identity
+                            .insert(*id, self.next_compensation_identity);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Build and allocate the global latency plan on the command-producing
@@ -1533,26 +1562,20 @@ impl CmdTranslator {
         {
             return;
         }
-        for cmd in &cmds[begin..] {
-            match cmd {
-                Cmd::AddSynth { id, synth, .. } | Cmd::RestartSynth { id, synth, .. } => {
-                    self.latency.insert(*id, synth.latency());
-                    let object = synth.as_ref() as *const dyn SynthNode as *const () as usize;
-                    if self.compensation_objects.insert(*id, object) != Some(object) {
-                        self.next_compensation_identity =
-                            self.next_compensation_identity.wrapping_add(1);
-                        self.compensation_identity
-                            .insert(*id, self.next_compensation_identity);
-                    }
-                }
-                _ => {}
-            }
+        self.observe_processors(&cmds[begin..]);
+        /// Where a walk of the tree stands: the group the order counted on
+        /// starts at, whether the node's own group is in it, and whether all
+        /// under it is ([`GroupOrder::Compensated`]).
+        #[derive(Clone, Copy)]
+        struct Under {
+            domain: i32,
+            admitted: bool,
+            whole: bool,
         }
         fn visit(
             mirror: &TreeMirror,
             id: i32,
-            domain: i32,
-            admitted: bool,
+            under: Under,
             latency: &HashMap<i32, usize>,
             out: &mut Vec<crate::dsp::compensation::AnalyzedNode>,
         ) {
@@ -1561,21 +1584,36 @@ impl CmdTranslator {
                     id,
                     usage: mirror.usage_of(id),
                     latency: latency.get(&id).copied().unwrap_or(0),
-                    automatic: admitted,
-                    domain,
+                    automatic: under.admitted,
+                    domain: under.domain,
                     identity: 0,
                     runtime_usage: crate::dsp::StageMask::of(&mirror.usage_of(id)),
                 });
             } else if let Some(children) = mirror.children(id) {
-                let next = mirror.is_auto_group(id);
-                let domain = if next && admitted { domain } else { id };
+                let order = mirror.order_of(id);
+                let whole = under.whole || order == Some(GroupOrder::Compensated);
+                let next = whole || order == Some(GroupOrder::Sorted);
+                let under = Under {
+                    domain: if next && under.admitted {
+                        under.domain
+                    } else {
+                        id
+                    },
+                    admitted: next,
+                    whole,
+                };
                 for &child in children {
-                    visit(mirror, child, domain, next, latency, out);
+                    visit(mirror, child, under, latency, out);
                 }
             }
         }
         let mut nodes = Vec::new();
-        visit(&self.mirror, 0, 0, false, &self.latency, &mut nodes);
+        let top = Under {
+            domain: 0,
+            admitted: false,
+            whole: false,
+        };
+        visit(&self.mirror, 0, top, &self.latency, &mut nodes);
         for node in &mut nodes {
             node.identity = self
                 .compensation_identity
@@ -1596,21 +1634,16 @@ impl CmdTranslator {
                 bounded.mark_bus(bus.min(self.audio_bus_count - 1), true, false);
             }
             for bus in node.usage.writes() {
-                bounded.mark_bus(bus.min(self.audio_bus_count - 1), false, true);
+                let bounded_bus = bus.min(self.audio_bus_count - 1);
+                bounded.mark_bus(bounded_bus, false, true);
+                if node.usage.replaces(bus) {
+                    bounded.mark_replaced(bounded_bus);
+                }
             }
             bounded.dynamic = node.usage.dynamic;
             node.usage = bounded;
         }
         let mut report = crate::dsp::compensation::analyze(&nodes);
-        fn groups(mirror: &TreeMirror, id: i32, out: &mut Vec<(i32, i32, bool)>) {
-            if let Some(children) = mirror.children(id) {
-                out.push((id, mirror.parent(id).unwrap_or(0), mirror.is_auto_group(id)));
-                for &child in children {
-                    groups(mirror, child, out);
-                }
-            }
-        }
-        groups(&self.mirror, 0, &mut report.groups);
         for node in &nodes {
             report.objects.push(
                 self.compensation_objects
@@ -1642,13 +1675,9 @@ impl CmdTranslator {
             }
             report.routes.push(routes);
         }
-        if self.compensation_dirty
-            || report.nodes != self.compensation_report.nodes
-            || (!report.nodes.is_empty()
-                && (report.groups != self.compensation_report.groups
-                    || report.graph != self.compensation_report.graph
-                    || report.objects != self.compensation_report.objects
-                    || report.routes != self.compensation_report.routes))
+        let moved = report.planned() != self.compensation_report.planned();
+        if self.compensation_dirty && (report.delays() || self.compensation_report.delays())
+            || moved
         {
             cmds.push(Cmd::SetCompensation(Box::new(
                 crate::dsp::compensation::Plan::new(&report),
@@ -1880,7 +1909,8 @@ impl CmdTranslator {
             }
             // `/group_sortMode groupID mode` -- mode 1 sorts the group's
             // children by their bus connections now and on every future
-            // change; mode 0 returns it to manual ordering.
+            // change; mode 0 returns it to manual ordering, and mode 2 too,
+            // said to be the signal's: latencies are compensated under it.
             "/group_sortMode" => {
                 if msg.args.is_empty() || !msg.args.len().is_multiple_of(2) {
                     return Err("expected (groupID, mode) pairs".into());
@@ -1889,14 +1919,7 @@ impl CmdTranslator {
                     let [OscType::Int(group), OscType::Int(mode)] = pair else {
                         return Err("expected int (groupID, mode) pairs".into());
                     };
-                    self.mirror.set_auto(*group, *mode != 0)?;
-                    cmds.push(Cmd::SetGroupAuto {
-                        id: *group,
-                        automatic: *mode != 0,
-                    });
-                    if *mode != 0 {
-                        self.resort_from(Some(*group), cmds);
-                    }
+                    self.order_group(*group, GroupOrder::of(*mode)?, cmds)?;
                 }
                 Ok(())
             }

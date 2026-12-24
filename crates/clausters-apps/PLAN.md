@@ -3692,16 +3692,6 @@ holds what is open.
   the transport to jump between sections, which the playback's lanes do not
   do.
 
-- ⬜ **A recording does not count what the plugins add** *(left by "Recording
-  into the multitrack", 2026-12-24)*. A region recorded reads its file later
-  by the device's round trip. While an effect with a latency plays (a
-  lookahead limiter, a linear phase equalizer), the server delays every other
-  path to it, so all that is heard is later by that much too, and a take
-  played along with it lands late. The plan of `dsp::compensation` has the
-  number: it takes a reading of how late the outputs are, which
-  `AppEngine::round_trip` adds. Missing test: a recording along a track with a
-  declared latency lands where one without it does.
-
 - ⬜ **A plot of notes or of a symbolic score is a view, not an editor**
   *(the user, 2026-12-21)*. `plot` of an `EventSequence`, a `Timeline` or a
   `Score` opens the notes or the score editor through `edit`, read-only:

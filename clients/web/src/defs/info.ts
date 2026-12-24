@@ -152,7 +152,7 @@ export interface NodeMap {
  * photograph, which is why no handle keeps one.
  *
  * A **group** carries `head`/`tail` (`-1` when empty), the two modes it runs
- * under (`autoOrder`, `parallel`) and its children are the `Tree`'s business;
+ * under (`autoOrder`, `compensated`, `parallel`) and its children are the `Tree`'s business;
  * a **synth** carries `defname`, its `controls` by name,
  * its `maps` and the `reads`/`writes` bus lists the server infers (`"-"` when
  * none). A node that is gone comes back with `exists` false and nothing else
@@ -176,6 +176,11 @@ export interface NodeInfo {
      * it.
      */
     autoOrder: boolean;
+    /**
+     * Whether that mode is {@link Group.compensate}'s: the order is the
+     * client's, and what each path is late by is compensated.
+     */
+    compensated: boolean;
     /** A group's `/group_parallel`, read the same way as `autoOrder`. */
     parallel: boolean;
     defname: string;
@@ -254,7 +259,7 @@ export function formatNodeMap(map: NodeMap): string {
  * default -- a group ordered by hand, one stage at a time.
  */
 function groupModes(info: NodeInfo): string {
-    const modes = [info.autoOrder ? "auto" : "", info.parallel ? "parallel" : ""]
+    const modes = [info.autoOrder ? "auto" : "", info.compensated ? "compensated" : "", info.parallel ? "parallel" : ""]
         .filter(Boolean);
     return modes.length ? ` (${modes.join(", ")})` : "";
 }
@@ -389,6 +394,7 @@ function nodeOf(r: Fields): NodeInfo {
         tail: r.tail as number,
         name: r.name as string,
         autoOrder: r.auto_order as boolean,
+        compensated: r.compensated as boolean,
         parallel: r.parallel as boolean,
         defname: r.defname as string,
         controls: Object.fromEntries(

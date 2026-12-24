@@ -226,8 +226,8 @@ class NodeInfo:
     photograph, which is why no handle keeps one.
 
     A **group** carries ``head``/``tail`` (``-1`` when empty), its ``name``
-    (``""`` when it has none), the two modes it runs under (``auto_order``,
-    ``parallel``) and its children are the `Tree`'s business; a
+    (``""`` when it has none), the modes it runs under (``auto_order``,
+    ``compensated``, ``parallel``) and its children are the `Tree`'s business; a
     **synth** carries ``defname``, its
     ``controls`` by name, its ``maps`` and the ``reads``/``writes`` bus lists
     the server infers (``"-"`` when none). A node that is gone comes back with
@@ -247,6 +247,9 @@ class NodeInfo:
     #: ``False`` for a synth, and for a tree read below ``detail`` 2, which
     #: does not carry it.
     auto_order: bool = False
+    #: Whether that mode is `clausters.defs.Group.compensate`'s: the order is
+    #: the client's, and what each path is late by is compensated.
+    compensated: bool = False
     #: A group's ``/group_parallel``, read the same way as ``auto_order``.
     parallel: bool = False
     defname: str = ""
@@ -396,6 +399,7 @@ def _group_modes(info) -> str:
     all. What is not said is the default -- a group ordered by hand, one stage
     at a time."""
     modes = [name for name, on in (("auto", info.auto_order),
+                                   ("compensated", info.compensated),
                                    ("parallel", info.parallel)) if on]
     return f" ({', '.join(modes)})" if modes else ""
 

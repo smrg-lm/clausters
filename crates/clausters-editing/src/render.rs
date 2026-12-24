@@ -192,6 +192,14 @@ pub fn render(
             cursor: from,
         },
     ));
+    // **nor an end mark**: the render ends itself, and the transport stopped
+    // on the span's last sample would keep what a late effect still holds
+    if let Some(transport) = playback.transport() {
+        steps.push(Step::Send(OscMessage {
+            addr: "/transport_end".into(),
+            args: vec![OscType::Int(transport)],
+        }));
+    }
     let mut first: Vec<OscMessage> = sends;
     first.extend(steps.into_iter().filter_map(|step| match step {
         Step::Send(message) => Some(message),

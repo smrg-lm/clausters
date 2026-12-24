@@ -440,7 +440,10 @@ pub enum BusRole {
     Read,
     /// Writes the bus (`Out`).
     Write,
-    /// Reads and writes the bus (`ReplaceOut` consumes what it overwrites).
+    /// Overwrites the bus: nothing of what it held is left (`ReplaceOut`).
+    /// Ordering counts it as a reader too, so it runs after what it replaces.
+    Replace,
+    /// Reads the bus and overwrites it with what it made of it (`XOut`).
     ReadWrite,
     /// Reads a **control** bus (`InCtl`).
     ReadControl,
@@ -681,7 +684,7 @@ const fn desc_op(
 }
 
 use Arity::{Fixed, Variadic};
-use BusRole::{Read, ReadWrite, Write};
+use BusRole::{Read, ReadWrite, Replace, Write};
 use ExecMode::{DemandDriver, DoneQuery, LocalIn as ExecLocalIn, LocalOut as ExecLocalOut, Normal};
 use Rate::{Ar, Dr, Ir, Kr};
 

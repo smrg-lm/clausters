@@ -58,7 +58,10 @@ pub struct NodeInfo {
     pub head: i32,
     pub tail: i32,
     pub name: String,
+    /// The server keeps its children in the order the buses imply.
     pub auto_order: bool,
+    /// Its order is the client's, said to be the signal's.
+    pub compensated: bool,
     pub parallel: bool,
     pub defname: String,
     #[serde(serialize_with = "pairs")]
@@ -82,6 +85,7 @@ impl NodeInfo {
             tail: -1,
             name: String::new(),
             auto_order: false,
+            compensated: false,
             parallel: false,
             defname: String::new(),
             controls: Vec::new(),
@@ -89,6 +93,12 @@ impl NodeInfo {
             reads: "-".into(),
             writes: "-".into(),
         }
+    }
+
+    /// A group's `/group_sortMode`, as the server says it.
+    fn sort_mode(&mut self, mode: i32) {
+        self.auto_order = mode == 1;
+        self.compensated = mode == 2;
     }
 }
 
@@ -326,7 +336,7 @@ pub fn node_info(args: &[OscType]) -> Result<NodeInfo, String> {
         info.head = r.int()?;
         info.tail = r.int()?;
         info.name = r.text()?;
-        info.auto_order = r.flag()?;
+        info.sort_mode(r.int()?);
         info.parallel = r.flag()?;
         return Ok(info);
     }
@@ -353,7 +363,7 @@ pub fn query_tree(args: &[OscType]) -> Result<Tree, String> {
     root.is_group = true;
     root.name = r.text()?;
     if detail >= 2 {
-        root.auto_order = r.flag()?;
+        root.sort_mode(r.int()?);
         root.parallel = r.flag()?;
     }
     let children = entries(&mut r, count, detail, root.id)?;
@@ -396,7 +406,7 @@ fn entries(r: &mut Reader, count: i32, detail: i32, parent: i32) -> Result<Vec<T
             // The group's two modes ride at detail 2, where this reply stops
             // being scsynth's.
             if detail >= 2 {
-                info.auto_order = r.flag()?;
+                info.sort_mode(r.int()?);
                 info.parallel = r.flag()?;
             }
             let children = entries(r, child_count, detail, info.id)?;

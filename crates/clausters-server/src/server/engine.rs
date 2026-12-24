@@ -114,10 +114,6 @@ pub enum Cmd {
         synth: Box<dyn SynthNode>,
     },
     SetCompensation(Box<crate::dsp::compensation::Plan>),
-    SetGroupAuto {
-        id: i32,
-        automatic: bool,
-    },
     AddSynth {
         id: i32,
         target: i32,
@@ -456,7 +452,6 @@ pub(crate) fn cmd_target_nodes(cmd: &Cmd) -> [Option<i32>; 2] {
         | Cmd::SetControl { id, .. }
         | Cmd::MapControl { id, .. }
         | Cmd::SetUsage { id, .. }
-        | Cmd::SetGroupAuto { id, .. }
         | Cmd::SetGroupParallel { id, .. }
         | Cmd::UGenCommand { id, .. } => [Some(*id), None],
         // No node target: a bus write, a buffer swap, a tap route, the
@@ -1086,9 +1081,6 @@ impl Engine {
     /// is safe to call from the audio thread, and nothing there needs to.
     pub fn drain(&mut self) {
         self.drain_commands();
-        if let Some(plan) = self.tree.begin_compensation_block() {
-            garbage_sink!(self).push(Garbage::RetiredCompensation(plan));
-        }
         self.flush_pending_garbage();
     }
 
@@ -1113,9 +1105,6 @@ impl Engine {
         self.land_loop_cues();
         self.meters
             .add_phase(Phase::Commands, phase.elapsed_nanos());
-        if let Some(plan) = self.tree.begin_compensation_block() {
-            garbage_sink!(self).push(Garbage::RetiredCompensation(plan));
-        }
         self.flush_pending_garbage();
 
         self.buses.clear_audio();
@@ -1504,11 +1493,6 @@ impl Engine {
         if frames == 0 {
             return;
         }
-        if offset == 0
-            && let Some(plan) = self.tree.begin_compensation_block()
-        {
-            garbage_sink!(self).push(Garbage::RetiredCompensation(plan));
-        }
         // Where every transport stands at this slice's **first** frame. The
         // block is cut at every loop wrap, so each position advances by
         // exactly one per sample for the whole slice and a UGen reading it
@@ -1566,6 +1550,12 @@ impl Engine {
             _ => None,
         };
         let here = self.device_here();
+        if let Cmd::SetCompensation(plan) = &cmd {
+            let late = plan.heard_late(self.channels) as u64;
+            for t in &mut self.transports {
+                t.late = late;
+            }
+        }
         {
             let mut sink = garbage_sink!(self);
             let Some(cmd) = apply_to_tree(&mut self.tree, &mut sink, cmd, self.cursor) else {
@@ -1672,7 +1662,14 @@ impl Engine {
                                 t.position = PositionAnchor::located(
                                     TransportPosition::new(position),
                                     t.at(here),
-                                )
+                                );
+                                // standing, what the delays hold was played
+                                // from where it stood before
+                                if !t.rolling
+                                    && let Some(group) = t.group
+                                {
+                                    self.tree.silence_compensation(group);
+                                }
                             }
                         }
                         self.tree.release_transport_notes(transport, self.cursor);
@@ -1892,7 +1889,6 @@ impl Engine {
                 | Cmd::SetControl { .. }
                 | Cmd::MapControl { .. }
                 | Cmd::SetUsage { .. }
-                | Cmd::SetGroupAuto { .. }
                 | Cmd::SetGroupParallel { .. }
                 | Cmd::UGenCommand { .. } => {
                     debug_assert!(false, "apply_to_tree returned a node command");
@@ -1947,7 +1943,7 @@ fn apply_to_tree(
 ) -> Option<Cmd> {
     match cmd {
         Cmd::SetCompensation(plan) => {
-            if let Some(old) = tree.set_compensation(plan, offset) {
+            if let Some(old) = tree.set_compensation(plan) {
                 sink.push(Garbage::RetiredCompensation(old));
             }
         }
@@ -2007,7 +2003,6 @@ fn apply_to_tree(
             }
         }
         Cmd::SetUsage { id, usage } => tree.set_usage(id, usage),
-        Cmd::SetGroupAuto { id, automatic } => tree.set_automatic(id, automatic),
         Cmd::SetGroupParallel { id, parallel } => {
             // Unknown or non-group IDs are ignored, like /node_set.
             let _ = tree.set_parallel(id, parallel);

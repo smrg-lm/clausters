@@ -14,7 +14,7 @@ use rosc::OscType;
 
 use super::{CmdTranslator, NodeDef};
 use crate::node::AddAction;
-use crate::osc::graph::MirrorBody;
+use crate::osc::graph::{GroupOrder, MirrorBody};
 use crate::server::engine::Cmd;
 
 /// **A control a typed door writes**: by its index in the def, or by its
@@ -132,6 +132,21 @@ impl CmdTranslator {
             .insert(id, MirrorBody::group(false), target, action);
         if let Some(name) = name {
             self.mirror.set_name(id, name)?;
+        }
+        Ok(())
+    }
+
+    /// **Says whose the order of group `id`'s children is**
+    /// (`/group_sortMode`), and sorts them where it is the server's.
+    pub fn order_group(
+        &mut self,
+        id: i32,
+        order: GroupOrder,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        self.mirror.set_order(id, order)?;
+        if order == GroupOrder::Sorted {
+            self.resort_from(Some(id), cmds);
         }
         Ok(())
     }

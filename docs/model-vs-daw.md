@@ -119,38 +119,43 @@ family. Faust nodes use the same bus machinery; a delay authored in Faust or
 with a delay UGen is musical timing and does not report an intrinsic latency.
 
 The server flattens the tree's admitted execution order and computes accumulated
-arrival times globally across nested automatic groups. For each processor it
+arrival times globally across nested groups. For each processor it
 aligns all audio inputs, including main and sidechain buses, to the latest
 input. Each output then arrives at that input time plus the node's declared
 latency. At a bus with several writers, every shorter **writer contribution**
 is delayed to the latest arrival **before summation**. Delaying the mixed bus
 would retain the skew inside its sum. `Out` adds its delayed contribution;
 `ReplaceOut` overwrites with its delayed contribution and later writers still
-add in execution order. Its ordering-only read is not an audio input; an actual
-`In` on the same bus remains a read/write boundary.
+add in execution order. **A bus is as many sums as it is overwritten times**: a
+node that reads it and replaces it reads one sum and writes the next, so a chain
+of inserts on one bus is a path like any other.
 
 The plan and its delay storage are built on the network or offline command
-thread. The engine installs a prepared plan at a block boundary and retires its
-old storage through the garbage FIFO. Unchanged node/channel specifications
+thread. The engine installs a prepared plan on the sample it lands on and
+retires its old storage through the garbage FIFO. Unchanged node/channel specifications
 retain their histories; changed paths start with zeroed histories. A new node
 identity cannot inherit the samples of a freed node. No allocation, freeing,
 lock, syscall or third-party processing is introduced into the server callback.
 The existing parallel scheduler still proves exclusive bus ownership; delay
 histories belong to individual nodes and remain private to their DSP visitor.
 
-A topology edit at a nonzero sample offset takes effect at that sample, but
-compensation is suspended for the remainder of that block and the prepared
-plan becomes active at the next boundary. Routing commands and their plan are
-published together. The engine checks the planned group ancestry/ordering modes, node order, usage masks, object identities, routing controls/maps and
-latency declarations against the live tree before using a plan: a mirror that
-includes a future scheduled node cannot silently retime a different live tree.
-Live and offline processing use the same activation rule and delay histories.
+Routing commands and their plan are published together, and the plan of a note
+an event lane builds ahead of its time goes out before the note. A plan is held
+to **the nodes it is about**, the delayed ones and the late ones: the engine
+checks their order, usage masks, object identities, routing controls/maps and
+latency declarations against the live tree, and that every late one is there. A
+mirror that includes a future scheduled node cannot silently retime a different
+live tree, and a note that comes and goes beside them changes nothing. Where
+nothing is late there is no plan at all. Live and offline processing use the
+same activation rule and delay histories.
 
 ### Explicit analysis boundaries
 
-Compensation follows automatic ordering. A manual group breaks its automatic
-domain; nested automatic groups inside one uninterrupted automatic domain can
-share paths, including across their boundaries. Manual, read-before-write and
+Compensation follows an order known to be the signal's: a group the server
+sorts, or one whose client says that its order is right, with all under it
+(`/group_sortMode` 2). Any other manual group breaks the domain; nested groups
+inside one uninterrupted domain can share paths, including across their
+boundaries. Manual, read-before-write and
 feedback paths are uncompensated, and the connected audio paths and sums that
 depend on their unknown arrival times remain uncompensated too. A signal-driven
 bus index may touch any bus, so a dynamic node conservatively suspends the
@@ -166,7 +171,8 @@ The exact limit and retirement mechanism are in
 [the architecture](architecture.md#server-delay-compensation).
 
 The bus graph treats a synth as an opaque processor with one declared latency.
-A serial SynthDef chain reports the sum of its intrinsic UGen latencies. To
+A SynthDef reports the latest of its paths, each the sum of the intrinsic
+latencies of the UGens along it. To
 align different intrinsic paths, put them in distinct synth nodes connected by
 buses: this pass aligns those paths, rather than rewriting the internal UGen
 wiring or undoing a musical delay. See [automatic ordering](auto-order.md) for

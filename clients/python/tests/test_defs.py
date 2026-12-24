@@ -407,6 +407,8 @@ def test_a_group_orders_and_parallelizes_itself():
     assert iface.sent[-1] == ("/group_sortMode", [group.id, 1])
     group.auto_order(False)
     assert iface.sent[-1] == ("/group_sortMode", [group.id, 0])
+    assert group.compensate() is group
+    assert iface.sent[-1] == ("/group_sortMode", [group.id, 2])
 
     assert group.parallel() is group
     assert iface.sent[-1] == ("/group_parallel", [group.id, 1])

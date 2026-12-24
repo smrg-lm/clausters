@@ -138,9 +138,40 @@ retain their execution semantics.
 
 Plans and histories are allocated on the producer thread and retired through
 the existing garbage FIFO. Stable specifications retain histories; a new node
-identity cannot retain another instance's samples. Split-block topology edits
-suspend compensation until a block boundary. Checking the planned execution
-order, object identities, routing controls/maps, usage and declarations against the live tree prevents an ahead-of-time
-command mirror from compensating a different graph. Manual, dynamic and
+identity cannot retain another instance's samples. Checking the planned
+execution order, object identities, routing controls/maps, usage and
+declarations against the live tree prevents an ahead-of-time command mirror
+from compensating a different graph. Manual, dynamic and
 feedback frontiers remain explicit rather than receiving guessed timing;
 authored musical delays remain outside the intrinsic-latency contract.
+
+## A multitrack is compensated because its order is said to be right (2026-12-24)
+
+The multitrack was held to be compensated since its effects were written, and
+it was not: two tracks playing one click, one through an effect 512 samples
+late, put out two clicks. Nothing measured it, and three rules of the planner
+kept it out.
+
+- **An insert read as feedback.** An effect of a chain reads its track's bus
+  and replaces it. The planner took any node that reads and writes one bus for
+  a loop and left out all it touched, which reaches the outputs. A bus is now
+  as many sums as it is overwritten times.
+- **Only sorted groups counted.** The applications order their groups
+  themselves, and sorting them would compare every note a lane builds with
+  every other. So the order is *said* to be right, `/group_sortMode` 2, which
+  covers the subtree: whoever builds a tree knows it whole, and a group made
+  later inside it need not say it again. It is a mode of that command and not
+  a command of its own because the three answers exclude each other. The
+  monitored inputs stay out of it, on purpose: what a player hears of
+  themselves is not made late by an effect on another track.
+- **A plan was held to the whole tree**, so a note's start suspended the delays
+  until the next block. It is held to the nodes it is about.
+
+**What is heard late is counted where it matters, and shown nowhere.** The end
+mark, the recording and a render each take it from the plan. The alternative,
+running a latency ahead of the position, would move every curve and every note
+instead of three readers.
+
+**A bypassed effect that is late goes on running.** Pausing it, as any other
+bypassed effect is, would drop its latency from its track alone, and dropping it
+from the plan would shift everything that plays, with a click, at each bypass.

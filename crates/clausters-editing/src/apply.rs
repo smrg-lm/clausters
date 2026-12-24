@@ -39,6 +39,8 @@ const ADD_TAIL: i32 = 1;
 const ROOT: i32 = 0;
 const ADD_BEFORE: i32 = 2;
 const ADD_AFTER: i32 = 3;
+/// The `/group_sortMode` that says a group's order is its signal's.
+const COMPENSATED: i32 = 2;
 
 /// **One thing an endpoint does to carry out the ops**, in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -637,6 +639,14 @@ impl Applier {
                     command: "/transport_group".into(),
                     index: None,
                 });
+            }
+            Op::Compensate { handle } => {
+                if let Some(node) = self.node(&handle) {
+                    steps.push(send(
+                        "/group_sortMode",
+                        vec![OscType::Int(node), OscType::Int(COMPENSATED)],
+                    ));
+                }
             }
             Op::Govern { handle, transport } => {
                 if let Some(node) = self.node(&handle) {

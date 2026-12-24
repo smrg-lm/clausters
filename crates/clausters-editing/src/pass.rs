@@ -351,6 +351,31 @@ pub fn locate(transport: Option<i32>, frame: u64, at: &dyn Fn(u64) -> i64) -> Ve
         .collect()
 }
 
+/// **The group that follows `transport`**, everything of a playback inside it:
+/// its sums in time with one another, whatever delays a part of them.
+pub(crate) fn following(handle: &str, transport: i32) -> Vec<Op> {
+    vec![
+        Op::Follow {
+            handle: handle.into(),
+            transport,
+        },
+        Op::Compensate {
+            handle: handle.into(),
+        },
+    ]
+}
+
+/// [`following`], and inside it `governed`, the group a stop freezes.
+pub(crate) fn following_and_governed(handle: &str, governed: &str, transport: i32) -> Vec<Op> {
+    let mut ops = following(handle, transport);
+    ops.push(Op::Governed {
+        handle: governed.into(),
+        parent: handle.into(),
+        transport,
+    });
+    ops
+}
+
 /// **The loop and the end mark `pass` asks of the transport**: one of the
 /// two, and the other cleared.
 pub fn pass_ops(transport: i32, pass: Pass, at: &dyn Fn(u64) -> i64) -> Vec<Op> {

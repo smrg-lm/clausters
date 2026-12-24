@@ -91,6 +91,9 @@ pub(super) struct TransportState {
     pub(super) looping: Option<Range<u64>>,
     /// The end mark: where it stops when rolling and no loop is set.
     pub(super) end: Option<EndMark>,
+    /// How late what is heard is, in samples (`dsp::compensation`): the end
+    /// mark is where what is heard ends, so it rolls that much past it.
+    pub(super) late: u64,
     /// Pending timed bundles on its axis. Frozen with it: while stopped
     /// nothing here can fall due, and nothing here is rewritten. Pre-allocated
     /// like the device queue, to the same capacity.
@@ -224,6 +227,7 @@ impl TransportState {
             position: PositionAnchor::default(),
             looping: None,
             end: None,
+            late: 0,
             sched: Vec::with_capacity(SCHED_CAPACITY),
             lanes: Vec::with_capacity(LANE_CAPACITY),
             frozen_from: None,
@@ -265,12 +269,25 @@ impl TransportState {
             .get()
     }
 
+    /// Where it goes once it has stopped on its end mark: where the mark
+    /// says, or back on the mark it rolled past to be heard up to.
+    fn rests(&self) -> Option<u64> {
+        let mark = self.end?;
+        mark.back.or((self.late > 0).then_some(mark.end))
+    }
+
+    /// The position it stops on for the mark `end`: the last sample before it
+    /// has been heard by then.
+    fn heard_to(&self, end: u64) -> u64 {
+        end.saturating_add(self.late)
+    }
+
     /// The edge that cuts a block next, and the device sample it is due on,
     /// when it rolls: the end of a stopping phase first; else the loop's end
     /// while a loop is set; else the end mark -- or, with a ramp, the ramp's
     /// length before it, so the stopping phase ends on the mark. A position
     /// already at or past the mark is due at once: a transport never rolls
-    /// past its mark. A loop wins, since the position wraps before it could
+    /// past its mark but to be heard up to it. A loop wins, since the position wraps before it could
     /// reach the mark.
     pub(super) fn edge_due(&self, device: u64) -> Option<(Edge, u64)> {
         if !self.rolling {
@@ -297,9 +314,9 @@ impl TransportState {
         }
         let mark = self.end?;
         if self.fade_len == 0 {
-            return Some((Edge::End, self.reaching(mark.end, device)));
+            return Some((Edge::End, self.reaching(self.heard_to(mark.end), device)));
         }
-        let ramp = mark.end.saturating_sub(self.fade_len);
+        let ramp = self.heard_to(mark.end).saturating_sub(self.fade_len);
         Some((Edge::EndRamp, self.reaching(ramp, device)))
     }
 
@@ -595,24 +612,24 @@ impl Engine {
             }
             // **The end mark: stop here, on this sample**, as a
             // `/transport_stop` landing on it would.
-            Edge::End => Some((t.end.expect("an end was due").back, true)),
+            Edge::End => Some((t.rests(), true)),
             // **A ramp's length before the end mark**: the stopping
             // phase starts here and ends on the mark, so the fade is
             // over when the pass is. It falls from wherever the level
             // is, over what is left before the mark.
             Edge::EndRamp => {
                 let mark = t.end.expect("an end was due");
-                let at = t.reaching(mark.end, here);
+                let at = t.reaching(t.heard_to(mark.end), here);
                 if at > here {
                     t.fade = t.fade.toward(here, 0.0, at - here);
                     t.stopping = Some(Stopping {
                         at,
-                        back: mark.back,
+                        back: t.rests(),
                         ended: true,
                     });
                     None
                 } else {
-                    Some((mark.back, true))
+                    Some((t.rests(), true))
                 }
             }
             Edge::Freeze => {
@@ -637,6 +654,9 @@ impl Engine {
             }
             if let Some(back) = back {
                 t.position = PositionAnchor::located(TransportPosition::new(back), t.at(here));
+                if let Some(group) = t.group {
+                    self.tree.silence_compensation(group);
+                }
             }
             // A stop, the end mark's included, releases what the lanes
             // sounded -- and going back is a jump, which would too.

@@ -3228,24 +3228,41 @@ including one empty fragment for an empty image, before `/done` and the barrier.
 ## Server delay compensation
 
 `dsp::compensation` analyzes the flattened command-mirror tree on the producer
-thread. It consumes exact audio bus usage and every family's declared
-`SynthNode::latency()`, computes global arrival times, and builds private input
-and writer histories. Nested automatic groups share a domain; manual groups,
-feedback/read-write paths and their connected audio sums are excluded. A dynamic
-bus can touch any bus and conservatively excludes the global graph.
-`/group_dumpGraph` prints the mirror's plan and exclusion reasons.
+thread. It consumes exact audio bus usage, the buses each node replaces
+included, and every family's declared `SynthNode::latency()`, computes global
+arrival times, and builds private input and writer histories. A bus is as many
+**sums** as it is overwritten times (`compensation::sums`), so an insert that
+reads a bus and replaces it is a path. A group is admitted when its order is
+known to be the signal's (`osc::graph::GroupOrder`): sorted by the server, or
+said to be right by the client for its whole subtree. Nested groups share a
+domain; other manual groups, sums written after they were read and their
+connected audio sums are excluded. A dynamic bus can touch any bus and
+conservatively excludes the global graph. `/group_dumpGraph` prints the
+mirror's plan and exclusion reasons.
 
 `Cmd::SetCompensation` carries the fully allocated `Plan`. Immediate producer
 batches use `EngineHandle::send_batch` and one ring-buffer publication; timed
-bundles carry their plan with their routing changes. `NodeTree` holds active and
-pending plans; a split-block change suspends compensation until the next
-boundary. Before DSP, the tree checks the planned group ancestry and ordering modes, depth-first synth order,
-usage masks, object identities, routing controls/maps and latency declarations against its live nodes. A future mirror
-state cannot compensate a mismatching live tree. Async plugin replacement,
-MIDI/graph builders, event-lane starts, frees and offline commands all rebuild
-through the same translator. Retired plans leave through
+bundles carry their plan with their routing changes. A plan is made only when
+what it is about moved (`Report::planned`): the nodes it delays, the ones whose
+latency it counts on and how late each bus is, and none of them where nothing
+is late. `NodeTree` installs it on the sample it lands on. Before DSP, the tree
+checks those nodes against its live ones: depth-first order, usage masks,
+object identities, routing controls/maps and latency declarations, and that no
+late one is missing. The rest of the tree is walked past, so a note beside them
+starts and ends with no plan; an event lane's note is taken note of as it is
+built (`observe_processors`) and its plan goes out on the next turn, ahead of
+it. Async plugin replacement, MIDI/graph builders, frees and offline commands
+all rebuild through the same translator. Retired plans leave through
 `Garbage::RetiredCompensation`; unchanged specifications swap their histories
 into the new plan, and fresh node identities receive fresh histories.
+
+**How late what is heard is** is the latest arrival at the device's outputs
+(`Report::late`). The transports read it for their end marks
+(`TransportState::heard_to`), `AppEngine::round_trip` adds it to the device's,
+so a recording lands where it was heard, and an application's render leaves it
+out of its start (`RenderConfig::aligned`). A stopped transport located
+elsewhere silences what the delays under its group hold
+(`NodeTree::silence_compensation`), and a `Pause` leaves a late node running.
 
 During a synth visit, a stack-local `Buses` view reads delayed private inputs and
 captures that synth's output channels. `Out`, Faust and plugin outputs still
@@ -3260,11 +3277,11 @@ belong to individual node visitors and need no lock or atomic DSP arithmetic.
 | Resource | Capacity | Full behavior |
 |---|---|---|
 | Per-plan sample history | 16,777,216 samples total across input/output channels (64 MiB samples plus 16 MiB overwrite modes) | Exclude and report the entire plan as `delay storage capacity`; do not truncate or allocate in RT |
-| Active/pending plan retirement | Existing garbage FIFO and holding-list limits | Same non-RT retirement and bounded-overflow policy as synth/bundle garbage |
+| Plan retirement | Existing garbage FIFO and holding-list limits | Same non-RT retirement and bounded-overflow policy as synth/bundle garbage |
 
 `crates/clausters-server/tests/compensation.rs` asserts dry/processed impulses, mixed writers,
-sidechains, chains, nested groups, parallel/split execution, overwrite semantics,
-latency replacement, history retention and mismatching future plans under
+sidechains, chains, inserts, nested groups, parallel/split execution, overwrite
+semantics, latency replacement, history retention and mismatching future plans under
 `assert_no_alloc`. A SynthDef convolver supplies the same graph in the live
 engine and offline renderer, with identical samples. The runnable example is
 `crates/clausters-server/examples/delay_compensation.rs`.

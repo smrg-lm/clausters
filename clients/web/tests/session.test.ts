@@ -217,6 +217,8 @@ test("a group orders and parallelizes itself", () =>
         assert.deepEqual(sent(packets).at(-1), ["/group_sortMode", [group.id, 1]]);
         group.autoOrder(false);
         assert.deepEqual(sent(packets).at(-1), ["/group_sortMode", [group.id, 0]]);
+        assert.equal(group.compensate(), group);
+        assert.deepEqual(sent(packets).at(-1), ["/group_sortMode", [group.id, 2]]);
 
         assert.equal(group.parallel(), group);
         assert.deepEqual(sent(packets).at(-1), ["/group_parallel", [group.id, 1]]);

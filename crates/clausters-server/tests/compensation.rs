@@ -500,6 +500,16 @@ fn routing_snapshots_reject_folded_mask_aliases_and_reused_node_ids() {
     translator
         .d_recv(&[OscType::Blob(def.to_string().into_bytes())])
         .unwrap();
+    // what the routed synth is aligned with, on both of its buses
+    let late = json!({"name":"late", "ugens":[
+        {"kind":"Impulse","inputs":[{"const":0.0}]},
+        {"kind":"FFT","inputs":[{"ugen":0},{"const":1.0}],"fft_size":256},
+        {"kind":"IFFT","inputs":[{"ugen":1}]},
+        {"kind":"Out","inputs":[{"const":4.0},{"ugen":2}]},
+        {"kind":"Out","inputs":[{"const":(4 + AUDIO_LANES) as f64},{"ugen":2}]}]});
+    translator
+        .d_recv(&[OscType::Blob(late.to_string().into_bytes())])
+        .unwrap();
     let message = |addr: &str, args| OscMessage {
         addr: addr.into(),
         args,
@@ -509,6 +519,20 @@ fn routing_snapshots_reject_folded_mask_aliases_and_reused_node_ids() {
         .translate(
             &message("/group_sortMode", vec![OscType::Int(0), OscType::Int(1)]),
             &mut cmds,
+        )
+        .unwrap();
+    translator
+        .translate(
+            &message(
+                "/synth_new",
+                vec![
+                    OscType::String("late".into()),
+                    OscType::Int(11),
+                    OscType::Int(1),
+                    OscType::Int(0),
+                ],
+            ),
+            &mut Vec::new(),
         )
         .unwrap();
     translator
@@ -580,14 +604,14 @@ fn routing_snapshots_reject_folded_mask_aliases_and_reused_node_ids() {
         }),
         usage
     );
-    assert!(old_plan.matches_node(0, 10, synth.as_ref(), usage));
-    assert!(!next_plan.matches_node(0, 10, synth.as_ref(), usage));
+    assert!(old_plan.matches_node(1, 10, synth.as_ref(), usage));
+    assert!(!next_plan.matches_node(1, 10, synth.as_ref(), usage));
     synth.set_control(0, (4 + AUDIO_LANES) as f32);
-    assert!(!old_plan.matches_node(0, 10, synth.as_ref(), usage));
-    assert!(next_plan.matches_node(0, 10, synth.as_ref(), usage));
+    assert!(!old_plan.matches_node(1, 10, synth.as_ref(), usage));
+    assert!(next_plan.matches_node(1, 10, synth.as_ref(), usage));
     let (other, _) = translator.make_synth("routed").unwrap();
     assert!(
-        !old_plan.matches_node(0, 10, other.as_ref(), usage),
+        !old_plan.matches_node(1, 10, other.as_ref(), usage),
         "another object cannot inherit the old plan"
     );
 }
@@ -644,4 +668,190 @@ fn last_bus_clamping_is_shared_by_ordering_parallel_masks_and_compensation() {
     assert_no_alloc::assert_no_alloc(|| engine.process_block(&mut output));
     assert_eq!(output[0], 1.0);
     assert!(output[1..].iter().all(|&x| x == 0.0));
+}
+
+/// A node of the analysis: what it reads, what it writes, and whether it
+/// replaces what it writes.
+fn analyzed(
+    id: i32,
+    reads: &[usize],
+    writes: &[usize],
+    replaces: bool,
+    latency: usize,
+) -> AnalyzedNode {
+    let mut usage = BusUsage::default();
+    for &bus in reads {
+        usage.mark_bus(bus, true, false);
+    }
+    for &bus in writes {
+        if replaces {
+            usage.mark_replaced(bus);
+        } else {
+            usage.mark_bus(bus, false, true);
+        }
+    }
+    AnalyzedNode {
+        id,
+        latency,
+        automatic: true,
+        domain: 0,
+        runtime_usage: StageMask::of(&usage),
+        usage,
+        identity: id as u64,
+    }
+}
+
+/// **An insert is a path like any other**: an effect that reads a bus and
+/// replaces it, what it was given kept beside it and mixed back over the bus,
+/// delays the dry copy and the track beside it. The same bus summed into by
+/// the node that reads it is a feedback path, and stays out.
+#[test]
+fn an_insert_on_one_bus_is_aligned() {
+    let report = analyze(&[
+        analyzed(1, &[], &[4], false, 0),
+        analyzed(2, &[4], &[5], false, 0),
+        analyzed(3, &[4], &[4], true, 91),
+        analyzed(4, &[4, 5], &[4], true, 0),
+        analyzed(5, &[4], &[0], false, 0),
+        analyzed(6, &[], &[0], false, 0),
+    ]);
+    assert!(report.excluded.is_empty(), "{:?}", report.excluded);
+    let spec = |id: i32| report.nodes.iter().find(|n| n.id == id).unwrap();
+    assert_eq!(spec(4).reads, [(4, 0), (5, 91)], "the dry copy waits");
+    assert_eq!(spec(6).writes, [(0, 91)], "and so does what is beside it");
+    assert_eq!(spec(5).writes, [(0, 0)]);
+    assert_eq!((report.late(1), report.late(0)), (91, 0));
+
+    let loops = analyze(&[
+        analyzed(1, &[], &[4], false, 0),
+        analyzed(3, &[4], &[4], false, 91),
+        analyzed(5, &[4], &[0], false, 0),
+    ]);
+    assert!(loops.nodes.is_empty(), "{:?}", loops.nodes);
+}
+
+#[cfg(feature = "synth")]
+mod commanded {
+    use super::*;
+    use clausters::osc::translate::CmdTranslator;
+    use clausters::rosc::{OscMessage, OscType};
+
+    fn send(t: &mut CmdTranslator, addr: &str, args: &[OscType]) -> Result<Vec<Cmd>, String> {
+        let mut cmds = Vec::new();
+        let message = OscMessage {
+            addr: addr.into(),
+            args: args.to_vec(),
+        };
+        t.translate(&message, &mut cmds).map(|()| cmds)
+    }
+
+    fn ints(of: &[i32]) -> Vec<OscType> {
+        of.iter().copied().map(OscType::Int).collect()
+    }
+
+    fn synth(t: &mut CmdTranslator, name: &str, id: i32, group: i32) -> Vec<Cmd> {
+        let mut args = vec![OscType::String(name.into())];
+        args.extend(ints(&[id, 1, group]));
+        send(t, "/synth_new", &args).unwrap()
+    }
+
+    /// Two channels through a spectral chain each, which is one frame late
+    /// and not two, and a click with none.
+    fn translator() -> CmdTranslator {
+        let chain = |bus: f64, at: usize| {
+            [
+                serde_json::json!({"kind":"FFT","inputs":[{"ugen":0},{"const":1.0}],"fft_size":256}),
+                serde_json::json!({"kind":"IFFT","inputs":[{"ugen":at}]}),
+                serde_json::json!({"kind":"Out","inputs":[{"const":bus},{"ugen":at + 1}]}),
+            ]
+        };
+        let click = serde_json::json!({"kind":"Impulse","inputs":[{"const":0.0}]});
+        let mut late = vec![click.clone()];
+        late.extend(chain(0.0, 1));
+        late.extend(chain(1.0, 4));
+        let out = serde_json::json!({"kind":"Out","inputs":[{"const":0.0},{"ugen":0}]});
+        let mut t = CmdTranslator::new(48000.0);
+        for (name, ugens) in [("late", late), ("click", vec![click, out])] {
+            let def = serde_json::json!({"name": name, "ugens": ugens}).to_string();
+            t.d_recv(&[OscType::Blob(def.into_bytes())]).unwrap();
+        }
+        t
+    }
+
+    fn plans(cmds: &[Cmd]) -> usize {
+        let plan = |cmd: &&Cmd| matches!(cmd, Cmd::SetCompensation(_));
+        cmds.iter().filter(plan).count()
+    }
+
+    /// **A group whose order the client says is the signal's is compensated**
+    /// with the groups under it, and nothing in it is sorted.
+    #[test]
+    fn a_group_that_says_its_order_is_compensated() {
+        let mut t = translator();
+        assert!(send(&mut t, "/group_sortMode", &ints(&[0, 3])).is_err());
+        send(&mut t, "/group_new", &ints(&[2, 1, 0])).unwrap();
+        synth(&mut t, "click", 10, 2);
+        synth(&mut t, "late", 11, 0);
+        assert_eq!(t.late(2), 0, "nothing is known of the order");
+        let cmds = send(&mut t, "/group_sortMode", &ints(&[0, 2])).unwrap();
+        assert_eq!(plans(&cmds), 1);
+        assert_eq!(t.late(2), 256, "one frame, whatever the channels");
+        let dump = t.dump_graph(0).unwrap();
+        assert!(dump.starts_with("group 0 (manual, compensated)"), "{dump}");
+        assert!(dump.contains("10 intrinsic 0 inputs [] writers [(0, 256)]"));
+        // a manual move is the client's to make there
+        send(&mut t, "/node_after", &ints(&[2, 11])).unwrap();
+        let cmds = send(&mut t, "/group_sortMode", &ints(&[0, 0])).unwrap();
+        assert_eq!((plans(&cmds), t.late(2)), (1, 0));
+    }
+
+    /// **Where nothing is late nothing is planned**, however many synths come
+    /// and go.
+    #[test]
+    fn a_graph_with_no_latency_makes_no_plan() {
+        let mut t = translator();
+        send(&mut t, "/group_sortMode", &ints(&[0, 1])).unwrap();
+        for id in 10..20 {
+            assert_eq!(plans(&synth(&mut t, "click", id, 0)), 0);
+        }
+        assert_eq!(plans(&send(&mut t, "/node_free", &ints(&[12])).unwrap()), 0);
+    }
+
+    /// **An end mark is where what is heard ends**: the transport rolls past
+    /// it by what everything is late, and rests on it.
+    #[test]
+    fn an_end_mark_waits_for_what_is_late() {
+        let (mut engine, mut handle) = engine_pair_with_workers(48000.0, 2, 0);
+        let mut t = translator();
+        let mut cmds = send(&mut t, "/group_sortMode", &ints(&[0, 1])).unwrap();
+        cmds.extend(send(&mut t, "/group_new", &ints(&[2, 1, 0])).unwrap());
+        cmds.extend(synth(&mut t, "late", 11, 0));
+        cmds.extend([
+            Cmd::TransportGroup {
+                transport: 0,
+                id: 2,
+            },
+            Cmd::TransportEnd {
+                transport: 0,
+                mark: Some(clausters::server::engine::EndMark {
+                    end: 640,
+                    back: None,
+                }),
+            },
+            Cmd::TransportRun {
+                transport: 0,
+                rolling: true,
+            },
+        ]);
+        handle.send_batch(cmds).ok().unwrap();
+        let mut block = [0.0; 2 * BLOCK_SIZE];
+        let mut furthest = 0;
+        for _ in 0..30 {
+            assert_no_alloc::assert_no_alloc(|| engine.process_block(&mut block));
+            furthest = furthest.max(handle.current_transport_position(0));
+            handle.collect_garbage();
+        }
+        assert!((640 + 128..640 + 256).contains(&furthest), "{furthest}");
+        assert_eq!(handle.current_transport_position(0), 640);
+    }
 }

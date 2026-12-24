@@ -507,10 +507,6 @@ impl CmdTranslator {
             action,
             group: self.new_group(),
         });
-        cmds.push(Cmd::SetGroupAuto {
-            id: group_id,
-            automatic: true,
-        });
         let _ = self
             .mirror
             .insert(group_id, MirrorBody::group(true), parent, action);

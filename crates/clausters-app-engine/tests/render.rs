@@ -619,3 +619,56 @@ fn a_box_of_notes_is_rendered_as_it_plays() {
     near(at(&samples, channels, 4.25, 0), 0.5, "the second");
     std::fs::remove_file(&path).unwrap();
 }
+
+/// An effect that gives what it is given 512 samples later, and says so.
+const LATE: &str = r#"{
+    "name": "late",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "FFT", "inputs": [{"ugen": 0}, {"const": 1.0}], "fft_size": 512},
+        {"kind": "IFFT", "inputs": [{"ugen": 1}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 2}]}
+    ]
+}"#;
+
+/// **An effect that is late moves nothing in a render**: the mix with it is
+/// the mix without it, sample for sample, from its first to its last, and so
+/// is the track rendered alone, as a freeze is.
+#[test]
+fn a_render_starts_where_its_outputs_do() {
+    use clausters_document::multitrack::Effect;
+
+    let path = tone("late", 220.0);
+    let defs = || {
+        let late = EffectDef {
+            inputs: 1,
+            outputs: 1,
+            controls: vec!["in".into(), "out".into()],
+            ..EffectDef::default()
+        };
+        HashMap::from([("late".to_string(), late)])
+    };
+    let mix = |late: bool, render: &Render| {
+        let mut through = track(20, 0.25, 1.0);
+        if late {
+            through.effects = vec![Effect::new(1, "late")];
+        }
+        let multitrack = Multitrack {
+            tracks: vec![track(10, 0.0, 0.5), through],
+            ..Multitrack::default()
+        };
+        let sends = vec![def(LATE)];
+        rendered_with(&multitrack, render, 0, &path, &(), defs(), sends).0
+    };
+    let alone = Render::in_place(vec![NodeId(22)], Tap::PreFader);
+    for render in [Render::mixdown(), alone] {
+        let (plain, through) = (mix(false, &render), mix(true, &render));
+        assert!(plain.iter().any(|x| x.abs() > 0.1), "it sounds");
+        assert_eq!(plain.len(), through.len());
+        for (i, (a, b)) in plain.iter().zip(&through).enumerate() {
+            assert!((a - b).abs() < 1e-3, "{a} without it and {b} with, at {i}");
+        }
+    }
+    std::fs::remove_file(path).unwrap();
+}

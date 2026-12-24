@@ -180,6 +180,13 @@ pub enum Op {
         /// The transport it follows.
         transport: i32,
     },
+    /// **What is under node `handle` runs in the order of its signal**, so
+    /// the server aligns its paths (`/group_sortMode`, mode 2): an effect
+    /// that is late delays what it is added to by as much.
+    Compensate {
+        /// The group.
+        handle: Handle,
+    },
     /// **A group at the tail of `parent`, governed by transport
     /// `transport`** (`/transport_group`): the subtree that transport freezes
     /// and thaws, for an application whose governed group sits inside one of
@@ -1010,10 +1017,7 @@ impl Instance {
             // freezes the tracks, and the master around them -- its strip, its
             // meter and its way out -- goes on running, so its meter falls and
             // its declick is heard across the stop.
-            ops.push(Op::Follow {
-                handle: TRANSPORT.into(),
-                transport,
-            });
+            ops.extend(crate::pass::following(TRANSPORT, transport));
             ops.push(Op::Graph {
                 handle: MULTITRACK.into(),
                 parent: TRANSPORT.into(),

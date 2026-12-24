@@ -130,6 +130,7 @@ quoted title lands here, on the link to the entry.
 - [VST3 parameters keep the processor's native domain (2026-10-14)](decisions/plugins.md#vst3-parameters-keep-the-processors-native-domain-2026-10-14)
 - [A plugin's processing thread is real-time only where the plugin's threads can be (2026-10-14)](decisions/plugins.md#a-plugins-processing-thread-is-real-time-only-where-the-plugins-threads-can-be-2026-10-14)
 - [Delay compensation belongs to the server bus graph](decisions/plugins.md#delay-compensation-belongs-to-the-server-bus-graph)
+- [A multitrack is compensated because its order is said to be right (2026-12-24)](decisions/plugins.md#a-multitrack-is-compensated-because-its-order-is-said-to-be-right-2026-12-24)
 
 ## [The clients and their bindings](decisions/clients.md)
 

@@ -499,6 +499,9 @@ impl ControlBuses {
 pub struct BusUsage {
     reads: Vec<u64>,
     writes: Vec<u64>,
+    /// Those of the written ones whose content the node replaces and does not
+    /// sum into (`ReplaceOut`).
+    replaces: Vec<u64>,
     /// The **control** buses read and written (`InCtl`, a control mapped to
     /// a bus, `OutCtl`): a dependency as real as an audio one, since a node
     /// reading a control bus before its writer ran reads the last block's
@@ -559,6 +562,9 @@ impl BusUsage {
         for bus in self.writes() {
             usage.mark_bus(bus.min(last), false, true);
         }
+        for bus in bits_list(&self.replaces) {
+            usage.mark_replaced(bus.min(last));
+        }
         usage
     }
 
@@ -593,9 +599,25 @@ impl BusUsage {
     pub fn union_with(&mut self, other: &Self) {
         bits_union(&mut self.reads, &other.reads);
         bits_union(&mut self.writes, &other.writes);
+        bits_union(&mut self.replaces, &other.replaces);
         bits_union(&mut self.control_reads, &other.control_reads);
         bits_union(&mut self.control_writes, &other.control_writes);
         self.dynamic |= other.dynamic;
+    }
+
+    /// Whether the node replaces what audio bus `bus` holds.
+    pub fn replaces(&self, bus: usize) -> bool {
+        bits_overlap(&self.replaces, &{
+            let mut one = Vec::new();
+            bit_set(&mut one, bus);
+            one
+        })
+    }
+
+    /// Marks one audio bus as replaced, which is a write.
+    pub fn mark_replaced(&mut self, bus: usize) {
+        bit_set(&mut self.writes, bus);
+        bit_set(&mut self.replaces, bus);
     }
 
     /// Marks one control bus by index.

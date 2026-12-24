@@ -746,6 +746,29 @@ export class Group extends Node {
     }
 
     /**
+     * Says that the order of this group's children, and of everything under
+     * them, **is the order the signal runs in**, so the server aligns its
+     * paths (`/group_sortMode` with mode 2). Answers this group.
+     *
+     * A convolution, a spectral chain or a plugin gives what it is given some
+     * samples later, and says how many. Where its path meets one without it
+     * the server delays the other, so the two add up in time. It does so where
+     * it knows the order to be right: in a group that {@link Group.autoOrder}
+     * sorts, and in one that says so with this verb, which sorts nothing and
+     * refuses no manual move. The two are modes of one setting, so each takes
+     * the place of the other; pass `false` to say neither.
+     *
+     * {@link Server.dumpGraph} reports the delays the server planned, and what
+     * it left out and why.
+     *
+     * @param mode - `true` to say it, `false` to take it back.
+     */
+    compensate(mode = true): this {
+        this.srv().sendMsg("/group_sortMode", ["i", this.id], ["i", mode ? 2 : 0]);
+        return this;
+    }
+
+    /**
      * Runs this group's independent children **at the same time**
      * (`/group_parallel`), on the server's DSP worker threads. Answers this
      * group.

@@ -181,6 +181,12 @@ pub struct RenderConfig {
     /// So the limits travel with the render config rather than being defaulted
     /// inside the renderer.
     pub limits: Limits,
+    /// **Whether the output starts where the outputs do**: what the plan of
+    /// the latencies makes everything heard late by (`dsp::compensation`) is
+    /// rendered past the score's end and left out of the start, so a file
+    /// lines up with one rendered without the effects that add it. A render
+    /// that is a live take keeps it, as the default does.
+    pub aligned: bool,
 }
 
 impl Default for RenderConfig {
@@ -191,6 +197,7 @@ impl Default for RenderConfig {
             workers: 0,
             seed: None,
             limits: Limits::default(),
+            aligned: false,
         }
     }
 }
@@ -256,6 +263,9 @@ pub struct OfflineRender {
     /// The next event to schedule.
     next: usize,
     total: u64,
+    /// The first frames left out ([`RenderConfig::aligned`]): `None` until
+    /// the bundles of the start, which say how many, are in.
+    late: Option<u64>,
     peak: Vec<f32>,
     sumsq: Vec<f64>,
     seed: u64,
@@ -338,6 +348,7 @@ impl OfflineRender {
             events: score.events.clone(),
             next: 0,
             total,
+            late: (!cfg.aligned).then_some(0),
             // Measured on the way past, not in a second pass: the driver
             // already touches every sample handing it to the sink, and for
             // `render_to_wav` the samples are gone once the call returns.
@@ -372,7 +383,10 @@ impl OfflineRender {
 
     /// How many it has rendered so far.
     pub fn frames_done(&self) -> u64 {
-        self.r.now.min(self.total)
+        self.r
+            .now
+            .saturating_sub(self.late.unwrap_or(0))
+            .min(self.total)
     }
 
     /// **Renders about `frames` more frames** -- whole blocks, so the run may
@@ -395,8 +409,8 @@ impl OfflineRender {
     ) -> Result<bool, String> {
         crate::dsp::denormals::flush_to_zero();
         let until = self.r.now.saturating_add(frames);
-        let total = self.total;
         let channels = self.r.channels;
+        let last = self.events.last().map_or(0.0, |ev| ev.time);
         let (peak, sumsq) = (&mut self.peak, &mut self.sumsq);
         let mut measured = |chunk: &[f32]| -> Result<(), String> {
             for (i, &x) in chunk.iter().enumerate() {
@@ -411,14 +425,25 @@ impl OfflineRender {
         };
         let sr = self.r.sample_rate;
         while let Some(ev) = self.events.get(self.next) {
-            let exact = ev.time * sr;
-            let target = (exact.round() as u64).min(total);
+            let mut exact = ev.time * sr;
+            let mut span = 0..self.total;
+            if ev.time > 0.0 {
+                let translator = &self.r.translator;
+                let late = *self
+                    .late
+                    .get_or_insert_with(|| translator.late(channels) as u64);
+                span = late..self.total + late;
+                if ev.time >= last {
+                    exact += late as f64;
+                }
+            }
+            let target = (exact.round() as u64).min(span.end);
             // The event lands in a future block: render up to it.
             while self.r.now + BLOCK_SIZE as u64 <= target {
                 if self.r.now >= until {
                     return Ok(false);
                 }
-                self.r.process_block(total, &mut measured)?;
+                self.r.process_block(span.clone(), &mut measured)?;
             }
             self.r.translator.set_subsample(Some(exact));
             let cmds = self.r.event_cmds(&ev.messages);
@@ -441,11 +466,13 @@ impl OfflineRender {
                 ));
             }
         }
-        while self.r.now < total {
+        let late = self.late.unwrap_or(0);
+        let span = late..self.total + late;
+        while self.r.now < span.end {
             if self.r.now >= until {
                 return Ok(false);
             }
-            self.r.process_block(total, &mut measured)?;
+            self.r.process_block(span.clone(), &mut measured)?;
         }
         Ok(true)
     }
@@ -840,7 +867,7 @@ const LANE_WINDOW: u64 = 2 * BLOCK_SIZE as u64;
 impl Renderer {
     fn process_block(
         &mut self,
-        total: u64,
+        span: std::ops::Range<u64>,
         sink: &mut impl FnMut(&[f32]) -> Result<(), String>,
     ) -> Result<(), String> {
         self.feed_lanes()?;
@@ -878,9 +905,12 @@ impl Renderer {
                 ReplyKind::Trig | ReplyKind::Reply => {}
             }
         }
-        // The last block is truncated to the requested length.
-        let frames = (total - self.now).min(BLOCK_SIZE as u64) as usize;
-        sink(&self.block[..frames * self.channels])?;
+        // The first and the last blocks are cut to the span asked for.
+        let within = |at: u64| at.saturating_sub(self.now).min(BLOCK_SIZE as u64) as usize;
+        let (from, to) = (within(span.start), within(span.end));
+        if from < to {
+            sink(&self.block[from * self.channels..to * self.channels])?;
+        }
         self.now += BLOCK_SIZE as u64;
         self.collect();
         Ok(())

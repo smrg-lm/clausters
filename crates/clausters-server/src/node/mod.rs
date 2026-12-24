@@ -353,8 +353,15 @@ pub enum FreedNode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Anchor(i32);
 
+/// How far a walk of the live tree is along a plan: the first row the next
+/// planned node may have, and the late nodes met.
+#[derive(Default)]
+struct Found {
+    next: usize,
+    late: usize,
+}
+
 struct NodeSlot {
-    automatic: bool,
     id: i32,
     parent: usize,
     kind: NodeKind,
@@ -391,8 +398,6 @@ unsafe impl Sync for NodeTree {}
 
 pub struct NodeTree {
     compensation: Option<Box<crate::dsp::compensation::Plan>>,
-    pending_compensation: Option<Box<crate::dsp::compensation::Plan>>,
-    compensation_pending: bool,
     compensation_valid: bool,
     slots: Vec<UnsafeCell<Option<NodeSlot>>>,
     /// Which slot each live id is in, kept beside the slab by every write
@@ -436,50 +441,17 @@ pub struct NodeTree {
 }
 
 impl NodeTree {
-    /// Mirrors the admitted ordering mode at the command's actual sample.
-    pub fn set_automatic(&mut self, id: i32, automatic: bool) {
-        if let Some(idx) = self.find(id)
-            && let Some(slot) = self.slot_mut(idx)
-            && matches!(slot.kind, NodeKind::Group(_))
-        {
-            slot.automatic = automatic;
-        }
-    }
-
-    fn compensation_groups_match(&self, plan: &crate::dsp::compensation::Plan) -> bool {
-        plan.groups().iter().all(|&(id, parent, automatic)| {
-            self.find(id)
-                .and_then(|idx| self.slot(idx))
-                .is_some_and(|slot| {
-                    matches!(slot.kind, NodeKind::Group(_))
-                        && slot.automatic == automatic
-                        && (if id == ROOT_NODE_ID {
-                            ROOT_NODE_ID
-                        } else {
-                            self.id_of(slot.parent)
-                        }) == parent
-                })
-        })
-    }
-
-    /// Install a prepared plan only at a block boundary. A split-block edit
-    /// suspends compensation until its prepared plan can become active.
+    /// **Installs a prepared plan** where it lands, inside a block too: what
+    /// a node reads and writes is delayed one slice at a time. The delays the
+    /// plan leaves as they were keep what they hold. Answers the plan it
+    /// replaces, which is retired off the audio thread.
     pub fn set_compensation(
         &mut self,
-        plan: Box<crate::dsp::compensation::Plan>,
-        _offset: usize,
+        mut plan: Box<crate::dsp::compensation::Plan>,
     ) -> Option<Box<crate::dsp::compensation::Plan>> {
-        self.compensation_pending = true;
-        self.pending_compensation.replace(plan)
-    }
-
-    /// Returns retired storage to the engine's non-RT garbage FIFO.
-    pub fn begin_compensation_block(&mut self) -> Option<Box<crate::dsp::compensation::Plan>> {
-        let mut plan = self.pending_compensation.take()?;
         if let Some(old) = &mut self.compensation {
             plan.retain_history(old);
         }
-        self.compensation_pending = false;
         self.compensation.replace(plan)
     }
 
@@ -497,7 +469,6 @@ impl NodeTree {
         let mut slots: Vec<UnsafeCell<Option<NodeSlot>>> =
             (0..max_nodes).map(|_| UnsafeCell::new(None)).collect();
         *slots[ROOT_SLOT].get_mut() = Some(NodeSlot {
-            automatic: false,
             id: ROOT_NODE_ID,
             parent: NO_PARENT,
             kind: NodeKind::Group(Group {
@@ -512,8 +483,6 @@ impl NodeTree {
         index.insert(ROOT_NODE_ID, ROOT_SLOT);
         Self {
             compensation: None,
-            pending_compensation: None,
-            compensation_pending: false,
             compensation_valid: false,
             slots,
             index,
@@ -740,8 +709,13 @@ impl NodeTree {
             REQUEST_RUN => {
                 self.set_paused(id, false);
             }
+            // An effect the others are delayed for goes on running: paused,
+            // what passes it by would come out early by its latency.
             REQUEST_PAUSE => {
-                self.set_paused(id, true);
+                if !(self.compensation_valid && self.find(id).is_some_and(|idx| self.is_late(idx)))
+                {
+                    self.set_paused(id, true);
+                }
             }
             code => self.apply_done_action(id, DoneAction::from_u8(code), sink),
         }
@@ -992,7 +966,6 @@ impl NodeTree {
             self.costs.begin(free, id);
         }
         *self.slots[free].get_mut() = Some(NodeSlot {
-            automatic: false,
             id,
             parent: parent_idx,
             kind,
@@ -1096,6 +1069,33 @@ impl NodeTree {
             }
         }
         true
+    }
+
+    /// **What the compensation holds for the synths under `group_id` is not
+    /// heard**: their transport, stopped, was put somewhere else, and it was
+    /// played from where it was. The walk
+    /// [`resume_subtree`](Self::resume_subtree) makes, and RT-safe.
+    pub fn silence_compensation(&mut self, group_id: i32) {
+        if !self.compensation.as_ref().is_some_and(|p| p.has_delays()) {
+            return;
+        }
+        let Some(idx) = self.find(group_id).filter(|&i| self.group_of(i).is_some()) else {
+            return;
+        };
+        self.dfs_stack.clear();
+        self.dfs_stack.push(idx);
+        while let Some(gidx) = self.dfs_stack.pop() {
+            let mut i = 0;
+            while let Some(&child) = self.group_of(gidx).unwrap().children.get(i) {
+                i += 1;
+                if self.group_of(child).is_some() {
+                    self.dfs_stack.push(child);
+                } else if let Some(plan) = &mut self.compensation {
+                    let id = self.slots[child].get_mut().as_ref().map_or(0, |s| s.id);
+                    plan.silence(id);
+                }
+            }
+        }
     }
 
     /// Calls [`SynthNode::resume`] on every synth at or under `group_id`.
@@ -1563,11 +1563,10 @@ impl NodeTree {
     /// in dependency **stages** on the worker pool.
     pub fn process(&mut self, ctx: &ProcessCtx, pool: &WorkerPool) {
         self.compensation_valid = self.compensation.as_ref().is_some_and(|plan| {
-            let mut position = 0;
+            let mut found = Found::default();
             plan.has_delays()
-                && self.compensation_groups_match(plan)
-                && self.compensation_matches(ROOT_SLOT, plan, &mut position)
-                && position == plan.len()
+                && self.compensation_matches(ROOT_SLOT, plan, &mut found)
+                && found.late == plan.late()
         });
         // SAFETY: entry point -- this thread owns the whole tree; the pool
         // only ever receives disjoint subtrees.
@@ -1632,25 +1631,45 @@ impl NodeTree {
         }
     }
 
+    /// Whether every node of the plan that is in the tree is the one it was
+    /// prepared for, in the order it counted on. The nodes it is not about
+    /// are walked past.
     fn compensation_matches(
         &self,
         idx: usize,
         plan: &crate::dsp::compensation::Plan,
-        position: &mut usize,
+        found: &mut Found,
     ) -> bool {
         let Some(slot) = self.slot(idx) else {
             return false;
         };
         match &slot.kind {
             NodeKind::Synth { node, usage } => {
-                let matches = plan.matches_node(*position, slot.id, node.as_ref(), *usage);
-                *position += 1;
-                matches
+                let Some((row, late)) = plan.planned(slot.id) else {
+                    return true;
+                };
+                if row < found.next || !plan.matches_node(row, slot.id, node.as_ref(), *usage) {
+                    return false;
+                }
+                found.next = row + 1;
+                found.late += usize::from(late);
+                true
             }
             NodeKind::Group(group) => group
                 .children
                 .iter()
-                .all(|&child| self.compensation_matches(child, plan, position)),
+                .all(|&child| self.compensation_matches(child, plan, found)),
+        }
+    }
+
+    /// Whether the plan counts on the latency of a node at or under `idx`.
+    fn is_late(&self, idx: usize) -> bool {
+        let (Some(slot), Some(plan)) = (self.slot(idx), &self.compensation) else {
+            return false;
+        };
+        match &slot.kind {
+            NodeKind::Synth { .. } => plan.planned(slot.id).is_some_and(|(_, late)| late),
+            NodeKind::Group(group) => group.children.iter().any(|&child| self.is_late(child)),
         }
     }
 
@@ -1687,7 +1706,6 @@ impl NodeTree {
                 ctx.server.node_id = slot.id;
                 let opened = self.costs.open();
                 if self.compensation_valid
-                    && !self.compensation_pending
                     && let Some(plan) = &self.compensation
                 {
                     unsafe { plan.process(slot.id, node.as_mut(), &ctx) };
@@ -1745,7 +1763,6 @@ impl NodeTree {
                 ctx.server.node_id = slot.id;
                 let opened = self.costs.open();
                 if self.compensation_valid
-                    && !self.compensation_pending
                     && let Some(plan) = &self.compensation
                 {
                     unsafe { plan.process(slot.id, node.as_mut(), &ctx) };

@@ -39,6 +39,18 @@ struct Rig {
 impl Rig {
     /// A multitrack of two stereo tracks saved in a folder of its own.
     fn new(name: &str) -> Rig {
+        let mut multitrack = Multitrack::new();
+        for id in [1, 3] {
+            multitrack
+                .tracks
+                .push(Track::new(NodeId(id), NodeId(id + 1)));
+        }
+        Rig::over(name, multitrack, &[])
+    }
+
+    /// `multitrack` saved in a folder of its own, over an engine that holds
+    /// `defs`.
+    fn over(name: &str, multitrack: Multitrack, defs: &[&str]) -> Rig {
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("recording-{name}"));
         // what a run of this test that failed left
         let _ = std::fs::remove_dir_all(&folder);
@@ -47,15 +59,13 @@ impl Rig {
         let buses = held.handle().control_buses().clone();
         assert_eq!(held.shape().inputs, 2, "and no bus of the window on them");
         held.set_inputs(2);
+        for def in defs {
+            let spec = serde_json::from_str(def).unwrap();
+            held.translator().define_synth(spec).unwrap();
+        }
         let mut app = App::new(Arc::new(Mutex::new(held)));
         let mut editing = Editing::new();
         app.hold(&mut editing);
-        let mut multitrack = Multitrack::new();
-        for id in [1, 3] {
-            multitrack
-                .tracks
-                .push(Track::new(NodeId(id), NodeId(id + 1)));
-        }
         let opened = app.call(
             &mut editing,
             &json!({"verb": "openMultitrack", "key": "mt", "multitrack": multitrack, "rate": SR}),
@@ -238,6 +248,58 @@ fn a_recording_lands_where_it_was_played() {
     // one undo takes it back
     rig.act(json!({"verb": "undo"}));
     assert!(comp(&rig.multitrack(), 0).regions.is_empty());
+    rig.clear();
+}
+
+/// An effect that gives what it is given 512 samples later, and says so.
+const LATE: &str = r#"{
+    "name": "late",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "FFT", "inputs": [{"ugen": 0}, {"const": 1.0}], "fft_size": 512},
+        {"kind": "IFFT", "inputs": [{"ugen": 1}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 2}]}
+    ]
+}"#;
+
+/// **A recording along an effect that is late lands where it was heard**:
+/// everything comes out later by what the effect takes, the metronome too, so
+/// what is played along with it is read that much later.
+#[test]
+fn a_recording_counts_what_the_effects_add() {
+    const LATENCY: i64 = 512;
+    let mut multitrack = Multitrack::new();
+    for id in [1, 3] {
+        multitrack
+            .tracks
+            .push(Track::new(NodeId(id), NodeId(id + 1)));
+    }
+    multitrack.tracks[1].effects = vec![clausters_document::multitrack::Effect::new(1, "late")];
+    let mut rig = Rig::over("late", multitrack, &[LATE]);
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("metronome", json!({}));
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    let began = rig.fed as i64;
+    let slack = 4 * BLOCK_SIZE as i64;
+    while rig.blocks(1) < 1e-3 {
+        assert!((rig.fed as i64) < began + 48_000, "no click");
+    }
+    let click = rig.fed as i64 - began;
+    assert!((LATENCY..=LATENCY + slack).contains(&click), "{click}");
+    rig.blocks(blocks_of(1.0));
+    rig.stop();
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    let multitrack = rig.multitrack();
+    let region = &comp(&multitrack, 0).regions[0];
+    assert!(region.position.0.abs() < 1e-6, "{region:?}");
+    let first = rig.came_in(region, "Track 1.wav", 0.0) - began;
+    assert!((LATENCY..=LATENCY + slack).contains(&first), "{first}");
+    assert!(
+        (first - click).abs() <= BLOCK_SIZE as i64,
+        "{first}, {click}"
+    );
     rig.clear();
 }
 

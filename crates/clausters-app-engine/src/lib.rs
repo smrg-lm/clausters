@@ -48,6 +48,7 @@ use std::sync::{Arc, Mutex};
 
 use clausters::dsp::buffer::Buffer;
 use clausters::node::{AddAction, ROOT_NODE_ID};
+use clausters::osc::graph::GroupOrder;
 use clausters::osc::graphdef::GraphDefSpec;
 use clausters::osc::server::{Handed, OscServer, ServerInfo};
 use clausters::osc::translate::{CmdTranslator, Control};
@@ -1116,10 +1117,16 @@ impl AppEngine {
         self.door = Some(Box::new(door));
     }
 
-    /// **How late what is played along with it is read**, in samples: from a
-    /// sample's block to its being heard, and from a sound at the input to the
-    /// block that reads it, as the two callbacks state them.
+    /// **How late what is played along with it is read**, in samples: what
+    /// the effects that play make all that is heard late by, from a sample's
+    /// block to its being heard, and from a sound at the input to the block
+    /// that reads it, as the two callbacks state them.
     pub fn round_trip(&self) -> u64 {
+        self.device_trip() + self.server.translator().late(self.channels) as u64
+    }
+
+    /// The part of [`Self::round_trip`] that is the device's.
+    fn device_trip(&self) -> u64 {
         let handle = self.server.handle();
         let rate = f64::from(self.sample_rate);
         if let Some(door) = &self.door {
@@ -1476,6 +1483,10 @@ impl EngineMedium {
                             })
                         })
                 }
+            },
+            Op::Compensate { handle } => match self.node(&handle) {
+                Some(node) => t.order_group(node, GroupOrder::Compensated, cmds),
+                None => Ok(()),
             },
             Op::Govern { handle, transport } => {
                 if let Some(node) = self.node(&handle) {

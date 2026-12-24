@@ -101,10 +101,11 @@ fn one<'a>(sent: &'a [OscMessage], addr: &str) -> &'a OscMessage {
 
 /// What the monitor sends the first time it plays: the editor's
 /// structure, on the monitor's own transport, then the take.
-const BUILT: [&str; 8] = [
+const BUILT: [&str; 9] = [
     "/server_sync",
     "/group_new",
     "/transport_follow",
+    "/group_sortMode",
     "/group_new",
     "/transport_group",
     "/transport_fade",

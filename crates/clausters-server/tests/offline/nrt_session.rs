@@ -73,6 +73,7 @@ fn render_cfg() -> RenderConfig {
         workers: 0,
         seed: Some(SEED),
         limits: Default::default(),
+        aligned: false,
     }
 }
 

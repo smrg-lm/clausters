@@ -1409,8 +1409,14 @@ code that keeps it lives.
   past the tracks and the master, so no meter moves for them, no solo or
   mute reaches them and no render has them. The switch is the window's and
   starts off. A take is counted in no beats, so the audio editor has none.
+- **Everything that plays is heard together.** An effect that takes time (a
+  linear phase equalizer, a lookahead limiter) delays the other tracks, the
+  boxes of notes and the metronome by as much, bypassed too, so a bypass moves
+  nothing. What comes in at an input is heard at once, and a render has none of
+  it: its first sample is the first of what was asked for.
 - **A recording is one edit, placed where it was played.** What a file holds is
-  late by the device's round trip, and by nothing a person sees: the region
+  late by the device's round trip and by what the effects that play add to
+  it, and by nothing a person sees: the region
   starts where the transport was and reads its file that much later, and no
   sample is rewritten. A take already on the track stays in its lane; each pass
   of a loop is a lane of its own, and the last is played. A punch cuts the

@@ -1929,3 +1929,151 @@ fn a_vca_scales_its_members_and_its_curve_is_heard() {
         "a VCA muted silences its members"
     );
 }
+
+/// An effect that gives what it is given 512 samples later, and says so.
+const LATE: &str = r#"{
+    "name": "late",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "FFT", "inputs": [{"ugen": 0}, {"const": 1.0}], "fft_size": 512},
+        {"kind": "IFFT", "inputs": [{"ugen": 1}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 2}]}
+    ]
+}"#;
+
+/// **What is heard is heard together**: a take through an effect that is
+/// late, the same take without it and a note in a box, all struck at one
+/// place, come out as one. Bypassed, the effect goes on being counted:
+/// nothing moves, and a second pass plays nothing left of the first.
+#[test]
+fn an_effect_that_is_late_delays_what_plays_beside_it() {
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::EffectDef;
+    use clausters_editing::notes_playback::{Placed, Placement};
+    const LATENCY: usize = 512;
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 2,
+        ..Default::default()
+    })
+    .expect("open");
+    let voice = r#"{"name": "test.voice",
+        "controls": [{"name": "out", "default": 0.0}, {"name": "amp", "default": 0.5}],
+        "ugens": [{"kind": "Mul", "inputs": [{"control": 1}, {"const": 1.0}]},
+                  {"kind": "Out", "inputs": [{"control": 0}, {"ugen": 0}]}]}"#;
+    for def in [LATE, voice] {
+        let def = OscType::String(def.into());
+        send(
+            &mut s,
+            "/def_send",
+            vec![OscType::String("synth".into()), def],
+        );
+    }
+    s.settle_for(4);
+    // a take that is a step, at a tenth of a second
+    let (frames, at) = (128 * BLOCK, 4_800);
+    let alloc = [0, frames as i32, 1].map(OscType::Int).to_vec();
+    send(&mut s, "/buffer_alloc", alloc);
+    s.settle_for(4);
+    let mut fill = vec![OscType::Int(0)];
+    fill.extend([at as i32, (frames - at) as i32].map(OscType::Int));
+    fill.push(OscType::Float(0.25));
+    send(&mut s, "/buffer_fill", fill);
+    s.settle_for(4);
+
+    let long = frames as f64 / SR;
+    let mut multitrack = Multitrack {
+        channels: 2,
+        ..Multitrack::default()
+    };
+    for (id, source) in [(10, 1), (20, 1), (30, 2)] {
+        let mut track = Track::new(NodeId(id), NodeId(id + 1));
+        track.channels = 1;
+        let mut region = Region::new(
+            NodeId(id + 2),
+            Second(0.0),
+            Second(long),
+            Content::window(Window {
+                source: SourceRef {
+                    source: SourceId(source),
+                    lifetime: Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: 0.0,
+                duration: long,
+            }),
+        );
+        region.fade_in = Some(Fade::of(Second::ZERO));
+        region.fade_out = Some(Fade::of(Second::ZERO));
+        track.take_lanes[0].place(region);
+        multitrack.tracks.push(track);
+    }
+    multitrack.tracks[1].effects = vec![Effect::new(1, "late")];
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: 0,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let late = EffectDef {
+        inputs: 1,
+        outputs: 1,
+        controls: vec!["in".into(), "out".into()],
+        ..Default::default()
+    };
+    playback.set_effect_defs(HashMap::from([("late".to_string(), late)]));
+    let steps = playback.sync(&multitrack, SR, &sources, 1.0, &mut ids);
+    run(&mut s, steps.unwrap());
+    let struck = Placement {
+        events: vec![Placed {
+            start: at as f64 / SR,
+            end: long,
+            keys: serde_json::from_str(r#"{"instrument": "test.voice", "amp": 0.25}"#).unwrap(),
+            id: "1".into(),
+            scope: "32".into(),
+            curves: Vec::new(),
+        }],
+        curves: Vec::new(),
+    };
+    let steps = playback.notes(struck, &mut ids).unwrap();
+    run(&mut s, steps);
+
+    let pass = |s: &mut NrtSession, playback: &mut MultitrackPlayback| {
+        let steps = playback.play(false, View::default());
+        run(s, steps);
+        let mut left = Vec::new();
+        for _ in 0..frames / (16 * BLOCK) {
+            let out = s.run_to_vec((16 * BLOCK) as u64).expect("the render ran");
+            left.extend(out.as_chunks::<2>().0.iter().map(|f| f[0]));
+            s.settle_for(1);
+        }
+        let steps = playback.stop(0);
+        run(s, steps);
+        left
+    };
+    // three equal steps and no other, the length of the effect late
+    let together = |left: &[f32], what: &str| {
+        let level = left[at + LATENCY + 64];
+        assert!(level > 0.3, "{what}: {level}");
+        for (i, x) in left[..at + 2 * LATENCY].iter().enumerate() {
+            let want = if i < at + LATENCY { 0.0 } else { level };
+            assert!((x - want).abs() < 0.01, "{what}: {x}, not {want}, at {i}");
+        }
+        level
+    };
+    let heard = pass(&mut s, &mut playback);
+    let level = together(&heard, "through it");
+    multitrack.tracks[1].effects[0].bypass = true;
+    let steps = playback.sync(&multitrack, SR, &sources, 1.0, &mut ids);
+    run(&mut s, steps.unwrap());
+    // long past the fade a bypass is
+    s.run_to_vec(SR as u64 / 4).expect("the render ran");
+    let heard = pass(&mut s, &mut playback);
+    assert!((together(&heard, "bypassed") - level).abs() < 0.01);
+}

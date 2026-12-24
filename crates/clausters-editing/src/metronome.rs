@@ -30,7 +30,7 @@ use clausters_document::multitrack::{Multitrack, counted::DEFAULT_METER};
 
 use crate::apply::{Medium, Step};
 use crate::instance::{Op, Place};
-use crate::pass::{Held, Pass, locate, pass_ops, samples};
+use crate::pass::{Held, Pass, following, locate, pass_ops, samples};
 
 /// The group the clicks sound in, which names their lane.
 const CLICKS: &str = "metronome";
@@ -389,6 +389,9 @@ impl Metronome {
                 handle: CLICKS.into(),
                 place: Place::Before(before.into()),
             });
+            ops.push(Op::Compensate {
+                handle: CLICKS.into(),
+            });
             steps.extend(medium.apply(ops, ids)?);
             let Some(lane) = medium.node(CLICKS) else {
                 return Ok(steps);
@@ -456,10 +459,7 @@ impl Metronome {
         let mut steps = Vec::new();
         if self.count_lane.is_none() {
             let mut ops = self.def();
-            ops.push(Op::Follow {
-                handle: COUNT.into(),
-                transport: count,
-            });
+            ops.extend(following(COUNT, count));
             steps.extend(medium.apply(ops, ids)?);
             let Some(lane) = medium.node(COUNT) else {
                 return Ok(steps);

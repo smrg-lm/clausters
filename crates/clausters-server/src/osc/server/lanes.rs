@@ -826,7 +826,7 @@ impl EventLanes {
     fn entry(&mut self, id: i32, i: u32, t: &mut CmdTranslator) -> Result<Option<Cmd>, String> {
         let mut result = self.entry_command(id, i, t)?;
         if let Some(Cmd::EventLaneEntry { start, .. }) = &mut result {
-            t.prepare_compensation(start, 0);
+            t.observe_processors(start);
         }
         Ok(result)
     }

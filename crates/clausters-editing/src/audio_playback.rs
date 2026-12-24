@@ -799,17 +799,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
         if self.width == 0 {
             let transport = self.alloc_transport(ids)?;
             steps.extend(self.applier.apply(
-                vec![
-                    Op::Follow {
-                        handle: EDITOR.into(),
-                        transport,
-                    },
-                    Op::Governed {
-                        handle: GOVERNED.into(),
-                        parent: EDITOR.into(),
-                        transport,
-                    },
-                ],
+                pass::following_and_governed(EDITOR, GOVERNED, transport),
                 ids,
             )?);
             let samples = (FADE_SECS * self.rate).round() as i64;
@@ -1033,6 +1023,7 @@ mod tests {
             [
                 "/group_new",
                 "/transport_follow",
+                "/group_sortMode",
                 "/group_new",
                 "/transport_group",
                 "/transport_fade",

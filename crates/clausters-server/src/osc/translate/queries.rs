@@ -6,6 +6,7 @@
 //! immediately instead of round-tripping through the audio thread.
 
 use super::*;
+use crate::osc::graph::GroupOrder;
 use clausters_core::graphs::node_editor::Control;
 #[cfg(any(
     feature = "faust",
@@ -520,7 +521,7 @@ impl CmdTranslator {
 
     /// The two modes a **group** runs under, as the pair of flags that follows
     /// its name: `/group_sortMode` (1 = the server orders the children by the
-    /// buses they touch) and `/group_parallel` (1 = the independent ones run on
+    /// buses they touch, 2 = the client does and they are compensated) and `/group_parallel` (1 = the independent ones run on
     /// the DSP workers). They are set by command and were readable nowhere but
     /// inside `/group_dumpGraph`'s debug string, which is the one thing a
     /// client must not parse -- so a client with both ways of ordering could not
@@ -530,7 +531,9 @@ impl CmdTranslator {
     /// stops being scsynth's; in `/node_query.reply` they follow the group's
     /// name, which is already past scsynth's record.
     fn group_modes(&self, group: i32, args: &mut Vec<OscType>) {
-        args.push(OscType::Int(self.mirror.is_auto_group(group) as i32));
+        args.push(OscType::Int(
+            self.mirror.order_of(group).map_or(0, GroupOrder::mode),
+        ));
         args.push(OscType::Int(self.mirror.is_parallel_group(group) as i32));
     }
 
@@ -648,18 +651,17 @@ impl CmdTranslator {
                 None => format!("group {group} not found"),
             });
         };
-        let auto = if self.mirror.is_auto_group(group) {
-            "auto"
-        } else {
-            "manual"
-        };
+        let order = self
+            .mirror
+            .order_of(group)
+            .map_or("manual", GroupOrder::word);
         let parallel = if self.mirror.is_parallel_group(group) {
             ", parallel"
         } else {
             ""
         };
         let mut out = format!(
-            "group {group}{} ({auto}{parallel})\n",
+            "group {group}{} ({order}{parallel})\n",
             self.quoted_name(group)
         );
         for &child in children {

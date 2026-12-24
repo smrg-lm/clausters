@@ -8522,3 +8522,23 @@ spectrogram's settings or a roll's display were remade in each window.
   its step in the history is "show a track's curves" or "hide a track's curves".
   Tests: `a_list_stated_whole_is_named_by_what_was_done_to_it`,
   `each_control_of_a_header_has_its_reading`.
+
+- ✅ **A recording does not count what the plugins add** *(left by "Recording
+  into the multitrack", 2026-12-24)*. A region recorded reads its file later
+  by the device's round trip. While an effect with a latency plays (a
+  lookahead limiter, a linear phase equalizer), the server delays every other
+  path to it, so all that is heard is later by that much too, and a take
+  played along with it lands late.
+  **Fixed 2026-12-24**, and the premise was wrong: the server delayed nothing in
+  a multitrack. An insert that reads and replaces its bus was taken for a
+  feedback path, and the groups an application orders itself were not admitted,
+  so a track through such an effect was heard late beside the others. Now a bus
+  is a sum per overwrite, the applications say that their order is the signal's
+  (`/group_sortMode` 2, `Group.compensate`), and a plan is held to the nodes it
+  is about, so a note does not suspend it. What is heard late is read by the end
+  mark, the recording and the renders. With it, a def's latency is its longest
+  path and no longer the sum of its channels', and `XOut` is read as the reader
+  it is. Tests: `a_recording_counts_what_the_effects_add`,
+  `an_effect_that_is_late_delays_what_plays_beside_it`,
+  `a_render_starts_where_its_outputs_do` and those of
+  `crates/clausters-server/tests/compensation.rs`.

@@ -601,17 +601,7 @@ impl<M: Medium> NotesPlayback<M> {
         }
         let transport = self.alloc_transport(ids)?;
         let mut steps = self.applier.apply(
-            vec![
-                Op::Follow {
-                    handle: EDITOR.into(),
-                    transport,
-                },
-                Op::Governed {
-                    handle: GOVERNED.into(),
-                    parent: EDITOR.into(),
-                    transport,
-                },
-            ],
+            pass::following_and_governed(EDITOR, GOVERNED, transport),
             ids,
         )?;
         let (Some(group), Some(follows)) = (self.applier.node(GOVERNED), self.applier.node(EDITOR))

@@ -58,7 +58,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         Ar,
         R_AR,
         Normal,
-        ReadWrite,
+        Replace,
         false,
         |_, _| Box::new(ReplaceOut),
     ),

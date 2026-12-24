@@ -74,7 +74,8 @@ fn ugen_usage_impl(def: &SynthDef, controls: &[f32], replace_reads: bool) -> (Bu
         let (read, write, control) = match ugen.desc.bus {
             BusRole::Read => (true, false, false),
             BusRole::Write => (false, true, false),
-            BusRole::ReadWrite => (replace_reads, true, false),
+            BusRole::Replace => (replace_reads, true, false),
+            BusRole::ReadWrite => (true, true, false),
             BusRole::ReadControl => (true, false, true),
             BusRole::WriteControl => (false, true, true),
             BusRole::ReadControls => (true, false, true),
@@ -109,6 +110,9 @@ fn ugen_usage_impl(def: &SynthDef, controls: &[f32], replace_reads: bool) -> (Bu
             usage.mark_control(value.max(0.0) as usize, read, write);
         } else {
             usage.mark(value, read, write);
+            if matches!(ugen.desc.bus, BusRole::Replace | BusRole::ReadWrite) {
+                usage.mark_replaced(value.max(0.0) as usize);
+            }
         }
     }
     usage.generators = generator_usage(def, controls, &mut bus_controls);
@@ -280,11 +284,52 @@ pub fn stable_topo_sort(units: &[(i32, BusUsage)]) -> Vec<i32> {
 
 // ---- the network-side tree mirror ----
 
+/// **Whose the order of a group's children is**, the mode of
+/// `/group_sortMode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupOrder {
+    /// 0: the client's, and nothing is said of it.
+    Given,
+    /// 1: the server's, sorted by the buses each child touches on every
+    /// change.
+    Sorted,
+    /// 2: the client's, which says it is the signal's: the latencies of its
+    /// whole subtree are compensated as in a sorted group, and nothing is
+    /// sorted.
+    Compensated,
+}
+
+impl GroupOrder {
+    /// The mode `mode` names.
+    pub fn of(mode: i32) -> Result<Self, String> {
+        match mode {
+            0 => Ok(Self::Given),
+            1 => Ok(Self::Sorted),
+            2 => Ok(Self::Compensated),
+            _ => Err(format!("unknown sort mode {mode}: 0, 1 or 2")),
+        }
+    }
+
+    /// The number a client gives and reads it as.
+    pub fn mode(self) -> i32 {
+        self as i32
+    }
+
+    /// The word `/group_dumpGraph` has for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Given => "manual",
+            Self::Sorted => "auto",
+            Self::Compensated => "manual, compensated",
+        }
+    }
+}
+
 pub enum MirrorBody {
     Group {
         children: Vec<i32>,
-        /// `/group_sortMode`: re-sort on every topology or bus-usage change.
-        auto: bool,
+        /// `/group_sortMode`: whose the order of its children is.
+        order: GroupOrder,
         /// `/group_parallel`: mirrored for `/group_dumpGraph` introspection.
         parallel: bool,
         /// `/group_name`: an optional label on top of the node ID, unique among
@@ -316,7 +361,11 @@ impl MirrorBody {
     pub fn group(auto: bool) -> Self {
         Self::Group {
             children: Vec::new(),
-            auto,
+            order: if auto {
+                GroupOrder::Sorted
+            } else {
+                GroupOrder::Given
+            },
             parallel: false,
             name: None,
         }
@@ -436,7 +485,10 @@ impl TreeMirror {
     pub fn is_auto_group(&self, id: i32) -> bool {
         matches!(
             self.nodes.get(&id).map(|n| &n.body),
-            Some(MirrorBody::Group { auto: true, .. })
+            Some(MirrorBody::Group {
+                order: GroupOrder::Sorted,
+                ..
+            })
         )
     }
 
@@ -473,11 +525,19 @@ impl TreeMirror {
         false
     }
 
-    pub fn set_auto(&mut self, group: i32, auto: bool) -> Result<(), String> {
+    /// How `group` orders its children, `None` for what is not a group.
+    pub fn order_of(&self, group: i32) -> Option<GroupOrder> {
+        match self.nodes.get(&group).map(|n| &n.body) {
+            Some(MirrorBody::Group { order, .. }) => Some(*order),
+            _ => None,
+        }
+    }
+
+    pub fn set_order(&mut self, group: i32, to: GroupOrder) -> Result<(), String> {
         self.revision += 1;
         match self.nodes.get_mut(&group).map(|n| &mut n.body) {
-            Some(MirrorBody::Group { auto: flag, .. }) => {
-                *flag = auto;
+            Some(MirrorBody::Group { order, .. }) => {
+                *order = to;
                 Ok(())
             }
             Some(MirrorBody::Synth { .. }) => Err(format!("node {group} is not a group")),

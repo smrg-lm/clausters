@@ -47,6 +47,8 @@ pub struct UGenSynth {
     has_reply_ugens: bool,
     /// Whether a UGen may act on another node (`Free`, `Pause`).
     has_node_requests: bool,
+    /// How late its latest output is ([`longest_path`]).
+    latency: usize,
     /// True when any UGen streams from disk (`UGen::cued`): the synths a
     /// transport's cue runs.
     streams: bool,
@@ -232,6 +234,7 @@ impl UGenSynth {
                 )))
             })
             .collect();
+        let latency = longest_path(&def, &ugens);
         let has_reply_ugens = ugens.iter().any(|u| u.is_reply());
         let has_node_requests = ugens.iter().any(|u| u.requests_nodes());
         let streams = ugens.iter().any(|u| u.cued().is_some());
@@ -248,8 +251,25 @@ impl UGenSynth {
             has_reply_ugens,
             has_node_requests,
             streams,
+            latency,
         }
     }
+}
+
+/// **How late the latest wire of a graph is**: the latencies of the UGens
+/// along each path summed, and the longest path's. Two channels that each
+/// convolve are as late as one. Paths of unequal latency inside one def are
+/// not aligned with each other: synths connected by buses are.
+fn longest_path(def: &SynthDef, ugens: &[Box<dyn UGen>]) -> usize {
+    let mut late = vec![0usize; ugens.len()];
+    for (i, ugen) in ugens.iter().enumerate() {
+        let before = def.ugens[i].inputs.iter().filter_map(|input| match input {
+            InputRef::Wire(w) if *w < i => Some(late[*w]),
+            _ => None,
+        });
+        late[i] = before.max().unwrap_or(0) + ugen.latency();
+    }
+    late.into_iter().max().unwrap_or(0)
 }
 
 impl SynthNode for UGenSynth {
@@ -258,10 +278,7 @@ impl SynthNode for UGenSynth {
     }
 
     fn latency(&self) -> usize {
-        // The sum over UGens is exact for a serial chain (the common shape);
-        // expose unequal intrinsic paths as separate synths connected by buses
-        // for the general server compensation pass to align them.
-        self.ugens.iter().map(|u| u.latency()).sum()
+        self.latency
     }
 
     fn resume(&mut self) {
