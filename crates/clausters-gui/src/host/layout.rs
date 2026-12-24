@@ -746,12 +746,20 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     // the plane's own and never the zoom it is at; and never under the
     // viewport, so a short list still fills its pane.
     let (flow_w, flow_h) = widget.flowed_content(metrics, natural);
-    // a column's text wraps at the pane's width, and is as tall as its lines
-    let flow_h = flow_h.map(|h| {
-        widget
-            .column_h(area.w, metrics, natural)
-            .map_or(h, |wrapped| wrapped.max(h))
+    // a column's text wraps at the pane's width, and is as tall as its lines:
+    // it wants no height until its width is known, so the column has one from
+    // here where the content alone gives none. Beside a bar the lines are as
+    // much shorter as the bar takes
+    let wrapped = |w: f32| widget.column_h(w, metrics, natural);
+    let bar = (metrics.scrollbar_w - margin * natural).max(0.0);
+    let tall = wrapped(area.w).map(|h| match h > area.h + 0.5 && view.bars {
+        true => wrapped(area.w - bar).unwrap_or(h),
+        false => h,
     });
+    let flow_h = match (flow_h, tall) {
+        (Some(h), Some(tall)) => Some(h.max(tall)),
+        (h, tall) => h.or(tall),
+    };
     let (flow_w, flow_h) = (flow_w.map(|w| w / natural), flow_h.map(|h| h / natural));
     let along = |wanted: Option<f32>, visible: f32, flows: bool| {
         wanted.filter(|_| flows).map(|w| w.max(visible))
@@ -1420,6 +1428,40 @@ mod tests {
         assert_eq!(ok_short.h, ok.h, "the button keeps its height");
         assert!(body.h > m.control_h, "{body:?}");
         assert!(bottom(last) > bottom(body), "the rest is scrolled to");
+    }
+
+    /// **A column that scrolls counts a text of several lines**: with a wrapped
+    /// label among rows taller than the pane its contents are taller than the
+    /// pane, by the lines the label takes at the pane's width, and one that
+    /// holds a surface with no height of its own still fills the pane.
+    #[test]
+    fn a_column_with_a_wrapped_label_scrolls() {
+        let m = Metrics::default();
+        let pane = Rect::new(0.0, 0.0, 160.0, 100.0);
+        let column = |more: &str| {
+            tree(&format!(
+                r#"{{"type":"window","margin":0,"children":[
+                    {{"id":2,"type":"plane","flow":"col","axis":"y","bars":true,"children":[
+                        {{"id":3,"type":"label","wrap":true,
+                          "text":"It has more channels than the track, and it is not heard"}},
+                        {{"id":4,"type":"button","label":"Bypass"}},
+                        {{"id":5,"type":"button","label":"Remove"}},
+                        {{"id":6,"type":"button","label":"Move up"}}{more}]}}]}}"#
+            ))
+        };
+        let plain = column("");
+        let scroll = &plain.children[0];
+        assert!(
+            scroll.flowed_content(&m, 1.0).1.is_none(),
+            "until its width"
+        );
+        let content = scroll_content(scroll, pane, &m);
+        let label = scroll.children[0].height_for(pane.w, &m, 1.0).unwrap();
+        assert!(label > 1.5 * m.control_h, "several lines: {label}");
+        let tall = label + 3.0 * m.control_h;
+        assert!(content.1 >= tall, "{content:?} of {tall}");
+        let elastic = column(r#",{"id":7,"type":"scope"}"#);
+        assert_eq!(scroll_content(&elastic.children[0], pane, &m).1, pane.h);
     }
 
     /// **A chooser's caption is as wide as its text**, and the chooser

@@ -14684,3 +14684,26 @@ module of its own.
   `a_track_s_own_menu_asks_for_nothing_held`, every verb of the window's in the
   host's test of a header's menu, and every button of the window in the test of
   the mixer.
+
+- ✅ **A column that scrolls loses its bar to a label of several lines**
+  *(2026-12-24, exploring the master's loudness without a screen)*. **Blocks the
+  work.** Steps (scene `multitrack_sounds`): `key m alt`, `click 441 221` (the
+  effects of "noise"), `double 760 454` ("drive", which is too wide for it): the
+  effects' panel has no bar any more, and its chain, Bypass, Remove and the
+  controls are below its edge, where no drag nor Tab reaches; only the undo
+  takes the effect out. Any effect that is not heard does it, since the panel
+  then writes a sentence that wraps
+  (`crates/clausters-apps/src/multitrack/editor/effects_panel.rs:288`). A
+  programming error of the host: a wrapped label has no height of its own
+  (`src/host/elements/label.rs:236`), so the column has none, and
+  `scroll_content` asks for the wrapped height only where the column has one
+  (`src/host/layout.rs:748`): the contents pass for as tall as the pane. The
+  same fault for the rows of controls was fixed in `f11959f69`. Missing tests: in
+  `layout.rs`, a column with a label that wraps, among rows taller than the
+  pane, has contents taller than it; and the effects' panel over an effect that
+  is not heard scrolls.
+  **Fixed 2026-12-24:** `scroll_content` takes a column's height from its width
+  where the content alone gives none, which is what a wrapped label leaves it,
+  and beside a bar measures the lines at the width the bar leaves. A column
+  with a surface that takes what is left still fills its pane. Test:
+  `a_column_with_a_wrapped_label_scrolls`.
