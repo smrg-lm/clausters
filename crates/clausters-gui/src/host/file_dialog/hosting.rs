@@ -7,6 +7,9 @@
 //! file dialog no caller asked for, put in over whichever window performed
 //! the `opfs` verb and freed as it closes.
 
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+use clausters_apps::takes::Heard;
+use clausters_apps::takes::Listen;
 use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::{Map, Value, json};
 
@@ -91,6 +94,7 @@ impl Host {
                 }
                 Some(true) => {}
                 Some(false) => {
+                    // what it played stops once the tree is in
                     let _ = shown.presenter.close();
                 }
                 None => {}
@@ -257,6 +261,10 @@ impl Host {
         for (widget, props) in answer.set {
             self.set_props(widget, props, effects);
         }
+        for ask in answer.listen {
+            self.listen(id, ask);
+        }
+        self.listening_settled();
         let Some(report) = answer.report else {
             return;
         };
@@ -268,6 +276,58 @@ impl Host {
             return;
         };
         self.report(def_id, id, report, effects);
+    }
+
+    /// **What file dialog `id` asks of the sound file selected in it**, on
+    /// the applications' engine, opened the first time it is asked for: the
+    /// one engine this host always has, on the machine the files are on,
+    /// whatever server a script plays on. A file dialog is heard one at a
+    /// time, the last that asked.
+    fn listen(&mut self, id: i32, ask: Listen) {
+        self.listening = Some(id);
+        self.ask_listening(ask);
+    }
+
+    /// `ask` handed to the applications' engine; one that cannot be is said
+    /// where the dialog says things.
+    fn ask_listening(&mut self, ask: Listen) {
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if let Err(why) = self
+            .audio_host()
+            .ask(crate::host::audio_app::ToApp::Listen(ask))
+        {
+            diag::warn!("{KIND}: the file selected cannot be heard: {why}");
+        }
+        #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
+        let _ = ask;
+    }
+
+    /// **A dialog that closed, or whose element is gone, is heard no more**:
+    /// what sounded stops and is let go of.
+    fn listening_settled(&mut self) {
+        let up = |id: i32| {
+            self.file_dialogs
+                .get(&id)
+                .is_some_and(|d| d.presenter.is_up())
+        };
+        if self.listening.is_some_and(|id| !up(id)) {
+            self.listening = None;
+            self.ask_listening(Listen::Close);
+        }
+    }
+
+    /// **What the engine said of the file a dialog asked about**, told to
+    /// the dialog.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(in crate::host) fn file_dialog_heard(&mut self, heard: &Heard) {
+        let Some(id) = self.listening else { return };
+        let Some(shown) = self.file_dialogs.get_mut(&id) else {
+            return;
+        };
+        let answer = shown.presenter.heard(heard);
+        let mut effects = Vec::new();
+        self.answer_file_dialog(id, answer, &mut effects);
+        self.pending_effects.extend(effects);
     }
 
     /// The file dialogs whose element is gone, forgotten, and their ids
@@ -289,6 +349,7 @@ impl Host {
                 }
             }
         }
+        self.listening_settled();
     }
 }
 
@@ -320,6 +381,20 @@ impl Host {
         self.file_dialogs
             .get(&id)
             .is_some_and(|shown| shown.presenter.is_up())
+    }
+
+    /// **The file at `path` selected in file dialog `id`** of window
+    /// `def_id`, as its chooser says it.
+    pub(crate) fn file_dialog_select(&mut self, def_id: i32, id: i32, path: &str) {
+        let Some(base) = self.file_dialogs.get(&id).map(|shown| shown.base) else {
+            return;
+        };
+        let select = vec![
+            OscType::String("select".into()),
+            OscType::String(path.into()),
+        ];
+        let selected = self.event_message(base + super::FILES, 0, select);
+        self.deliver(def_id, &selected);
     }
 
     /// **File dialog `id` of window `def_id` answered by a hand**: `name`

@@ -5508,3 +5508,83 @@ fn a_track_brought_back_has_its_controls() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_dir(&folder);
 }
+
+/// **A sound file is heard from a file dialog no application declared**: a
+/// script's window, its file selected and played on the applications' engine,
+/// and everything made for it freed as the dialog closes.
+#[test]
+fn a_file_dialog_plays_the_file_selected() {
+    use std::net::{Ipv4Addr, SocketAddr};
+    let path = take("heard", 48_000);
+    let (engine, mut processed) = AppEngine::detached(48_000.0, 2);
+    let engine = Arc::new(Mutex::new(engine));
+    let mut host = Host::new();
+    host.hold_audio_engine(Arc::clone(&engine));
+    let from = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_993)));
+    let send = |host: &mut Host, addr: &str, args: Vec<OscType>| {
+        let msg = OscMessage {
+            addr: addr.into(),
+            args,
+        };
+        host.handle_packet(OscPacket::Message(msg), from);
+    };
+    let window = json!({"type": "window", "children": [
+        {"id": 20, "type": "file_dialog", "kinds": [["WAV", ["wav"]]], "open": 1}]});
+    let window = window.to_string();
+    send(
+        &mut host,
+        super::super::GUI_DEF,
+        vec![OscType::Int(1), OscType::String(window)],
+    );
+    let button = |host: &Host| {
+        let id = host.registry.kinds().into_keys().find(|id| {
+            let widget = host.registry.get(*id);
+            widget.is_some_and(|w| w.props.get("chord") == Some(&json!("Ctrl+Space")))
+        });
+        let id = id.expect("the row's play");
+        (id, host.registry.get(id).unwrap().props.clone())
+    };
+    host.file_dialog_select(1, 20, &path);
+    until(&mut host, "the header is read", |host| {
+        host.tick_audio();
+        button(host).1["enabled"] == true
+    });
+    let (play, _) = button(&host);
+    let click = host.event_message(play, 0, vec![OscType::String("click".into())]);
+    host.deliver(1, &click);
+    let mut out = vec![0.0f32; clausters_app_engine::BLOCK_SIZE * 2];
+    let mut loudest = 0.0f32;
+    until(&mut host, "the file is heard", |host| {
+        host.tick_audio();
+        for _ in 0..8 {
+            processed.process_block(&mut out);
+            loudest = out.iter().fold(loudest, |m, s| m.max(s.abs()));
+        }
+        loudest > 0.2
+    });
+    assert_eq!(button(&host).1["icon"], "square");
+    let synths = || {
+        let engine = engine.lock().unwrap();
+        engine
+            .handle()
+            .counters()
+            .synths
+            .load(std::sync::atomic::Ordering::Relaxed)
+    };
+    assert!(synths() > 0);
+    let args = vec![
+        OscType::Int(20),
+        OscType::String("open".into()),
+        OscType::Int(0),
+    ];
+    send(&mut host, super::super::GUI_SET, args);
+    until(&mut host, "what it made is freed", |host| {
+        host.tick_audio();
+        for _ in 0..8 {
+            processed.process_block(&mut out);
+        }
+        synths() == 0
+    });
+    assert!(out.iter().all(|s| *s == 0.0));
+    let _ = std::fs::remove_file(&path);
+}

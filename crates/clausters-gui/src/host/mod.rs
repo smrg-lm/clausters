@@ -953,6 +953,9 @@ pub struct Host {
     /// **The file dialogs this host presents**, by their element's id
     /// ([`file_dialog`]).
     file_dialogs: std::collections::BTreeMap<i32, file_dialog::Presented>,
+    /// The file dialog whose selected sound file the engine was asked about
+    /// last, while it is up.
+    listening: Option<i32>,
     /// **What was used recently**: the files opened and saved and the
     /// folders chosen, which every application's Open Recent and every file
     /// dialog's places offer ([`recent`]).
@@ -1100,6 +1103,7 @@ impl Host {
             focus_visible: false,
             pending_effects: Vec::new(),
             file_dialogs: Default::default(),
+            listening: None,
             recent: Default::default(),
             scripted: Default::default(),
             activity: Default::default(),

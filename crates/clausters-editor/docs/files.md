@@ -52,6 +52,14 @@ editor, the same in a page as on the desktop.
   extension to a name that has none. An Open offers every kind it reads at
   once, each kind alone, and All files. A path can be typed as the name: a
   file's is that file, and a folder's goes into the folder.
+- **A sound file can be heard before it is opened.** Where a dialog opens
+  sound files, the row under the list says the sample rate, the bit depth, the
+  channels and the length of the file selected. Its button, or `Ctrl+Space`,
+  plays it from the start and stops it, and the slider beside it is the level
+  it is heard at. It plays at its own speed, whatever the tempo of the
+  multitrack, and what is playing in a window goes on. Selecting another file
+  or closing the dialog stops it. The host's page without the applications has
+  no such row.
 - **New folder** makes a folder, its name typed in a row of the list. **Rename**
   (`F2`) types a new name over the entry selected. Neither replaces an entry
   that exists.

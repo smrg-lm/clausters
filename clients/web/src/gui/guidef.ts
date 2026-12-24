@@ -3100,6 +3100,12 @@ export function pathBar(
  * shown with neither; an open goes into a folder selected. The chooser orders
  * by the header pressed, shows the hidden files on asking
  * (its eye, or `Ctrl+H`), and keeps both for the next opening.
+ *
+ * One that opens sound files, or any file, says what the sound file selected
+ * is (its rate, depth, channels and length) and plays it, by its button or
+ * `Ctrl+Space`, at a level of its own: on the host's own engine, whatever
+ * server a script plays on, and its owner hears nothing of it. That engine is
+ * the applications', so a host loaded without them has no such row.
  */
 export function fileDialog(
     path = ".",

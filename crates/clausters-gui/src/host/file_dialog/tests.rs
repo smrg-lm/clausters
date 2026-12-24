@@ -873,3 +873,111 @@ fn a_window_s_host_offers_no_storage_of_its_own() {
     assert!(!host.offers(1, "opfs"));
     assert!(host.offers(1, "keys"));
 }
+
+/// An open of sound files, up, with `path` selected in it.
+fn hearing(path: &str) -> (Drawn, Answer) {
+    let mut d = drawn(json!({"mode": "open", "kinds": [["WAV", ["wav"]]], "path": "/takes"}));
+    let files = d.at(FILES);
+    d.listed(files, Ok(&listing("/takes", &["a.wav", "b.wav", "n.txt"])));
+    let answer = d.event(files, "select", &[s(path)]);
+    (d, answer)
+}
+
+fn header() -> clausters_apps::takes::Header {
+    clausters_apps::takes::Header {
+        frames: 72_000,
+        channels: 2,
+        rate: 48_000.0,
+        codec: "wav".into(),
+        sample_format: Some("int24".into()),
+        tags: Vec::new(),
+        time_reference: None,
+    }
+}
+
+/// **The row stands where sound files are opened**, or any file is, and in
+/// no other dialog.
+#[test]
+fn a_dialog_that_opens_sounds_has_the_row_they_are_heard_from() {
+    let has = |props: Value| {
+        let d = drawn(props);
+        find(&d.stand_in(), d.at(SOUND_PLAY)).is_some()
+    };
+    assert!(has(json!({"kinds": [["WAV", ["wav"]]]})));
+    assert!(has(json!({"mode": "open"})), "any file");
+    assert!(!has(json!({"kinds": [["MIDI", ["mid"]]]})));
+    assert!(!has(json!({"mode": "save", "kinds": [["WAV", ["wav"]]]})));
+    assert!(!has(json!({"mode": "folder"})));
+    assert!(!has(json!({"mode": "manage"})));
+}
+
+/// **A sound file selected is asked about, and its row says what it is**; a
+/// word about a file selected no more is not shown.
+#[test]
+fn a_sound_selected_says_what_it_is() {
+    let (mut d, answer) = hearing("/takes/a.wav");
+    let about = |path: &str| Heard::About {
+        path: path.into(),
+        header: Ok(header()),
+    };
+    assert_eq!(answer.listen, [Listen::About("/takes/a.wav".into())]);
+    assert_eq!(set_on(&answer, d.at(SOUND_PLAY))["enabled"], false);
+    assert!(d.heard(&about("/takes/b.wav")).set.is_empty());
+    let said = d.heard(&about("/takes/a.wav"));
+    assert_eq!(
+        set_on(&said, d.at(SOUND_SAYS))["text"],
+        "48 kHz 24-bit stereo 0:01.500"
+    );
+    assert_eq!(set_on(&said, d.at(SOUND_PLAY))["enabled"], true);
+    // a file that is no sound has nothing to hear
+    let files = d.at(FILES);
+    let answer = d.event(files, "select", &[s("/takes/n.txt")]);
+    assert!(answer.listen.is_empty());
+    assert_eq!(set_on(&answer, d.at(SOUND_PLAY))["enabled"], false);
+}
+
+/// **The button plays what is selected and stops it**, the level is the
+/// row's own and kept, another selection stops what sounds, and why a file
+/// did not sound is said.
+#[test]
+fn the_sound_selected_is_played_and_stopped() {
+    let (mut d, _) = hearing("/takes/a.wav");
+    let (play, level) = (d.at(SOUND_PLAY), d.at(SOUND_LEVEL));
+    let read = Heard::About {
+        path: "/takes/a.wav".into(),
+        header: Ok(header()),
+    };
+    assert!(
+        d.event(play, "click", &[]).listen.is_empty(),
+        "not read yet"
+    );
+    d.heard(&read);
+    let turned = d.event(level, "", &[OscType::Float(0.5)]);
+    assert_eq!(turned.listen, [Listen::Level(0.5)]);
+    let played = Listen::Play {
+        path: "/takes/a.wav".into(),
+        level: 0.5,
+    };
+    let answer = d.event(play, "click", &[]);
+    assert_eq!(answer.listen, [played]);
+    assert_eq!(set_on(&answer, play)["icon"], "square");
+    assert_eq!(d.event(play, "click", &[]).listen, [Listen::Stop]);
+    d.event(play, "click", &[]);
+    let ended = d.heard(&Heard::Stopped(None));
+    assert_eq!(set_on(&ended, play)["icon"], "play", "at its end");
+    d.event(play, "click", &[]);
+    let files = d.at(FILES);
+    let other = d.event(files, "select", &[s("/takes/b.wav")]);
+    assert_eq!(
+        other.listen,
+        [Listen::Stop, Listen::About("/takes/b.wav".into())]
+    );
+    let failed = d.heard(&Heard::Stopped(Some("no engine".into())));
+    assert_eq!(set_on(&failed, d.at(SAYS))["text"], "no engine");
+    // closed and opened again: nothing selected, the level kept
+    d.close();
+    d.open();
+    let row = d.stand_in();
+    assert_eq!(find(&row, level).unwrap()["value"], 0.5);
+    assert_eq!(find(&row, play).unwrap()["enabled"], false);
+}

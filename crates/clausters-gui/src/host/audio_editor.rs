@@ -1011,6 +1011,7 @@ impl Host {
                 FromApp::EngineReply { peer, bytes } => {
                     self.engine_said.push(EngineSaid::Reply { peer, bytes });
                 }
+                FromApp::Heard(heard) => self.file_dialog_heard(&heard),
                 FromApp::SamplesLoaded { token, result } => {
                     self.engine_said.push(EngineSaid::Samples { token, result });
                 }

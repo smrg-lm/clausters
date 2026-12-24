@@ -3733,6 +3733,26 @@ spectrogram's settings or a roll's display were remade in each window.
   held, were taken by the tracks as a header's menu with no track, and refused;
   and a render into a folder with no `peaks/` yet failed.
 
+- ✅ **A file heard before it is added** *(found 2026-12-14)*. The file
+  dialog lists files as any program's does, with nothing about their sound,
+  and one is heard only once it is in the multitrack. Wanted: the length, the sample
+  rate and the channels of the file chosen, and a play and a stop for it at
+  a level of its own, outside the multitrack's transport and history. To
+  settle: which engine plays it where a dialog has no application behind
+  it, and whether it can follow the multitrack's tempo.
+
+  **Done 2026-12-24.** A dialog that opens sound files has a row under its
+  list: the rate, the depth, the channels and the length of the file
+  selected, a play and a stop (`Ctrl+Space`) and a level. The applications'
+  engine plays it wherever the dialog stands, a script's window included,
+  opened when a sound file is first selected
+  (`clausters_app_engine::listening`): the audio editor's playback over its
+  reader of a take, on a transport of its own. The playback has a level for
+  it (`AudioEditorPlayback::set_level`, the output's `level`). It follows no
+  tempo. What sounds is what is selected, so another selection and the
+  dialog's close stop it. A page's host without the applications has no row.
+
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

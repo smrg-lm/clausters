@@ -95,6 +95,8 @@ pub struct AudioEditorPlayback<M: Medium = Applier> {
     rate: f64,
     /// The editor bus's width, `0` while nothing is built.
     width: usize,
+    /// The level its output is heard at ([`Self::set_level`]).
+    level: f64,
     /// The defs already sent, by name.
     sent: BTreeSet<String>,
     files: BTreeMap<u64, File>,
@@ -149,6 +151,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             transport: Held::taken(),
             rate: 48_000.0,
             width: 0,
+            level: 1.0,
             sent: BTreeSet::new(),
             files: BTreeMap::new(),
             focus: None,
@@ -507,6 +510,23 @@ impl<M: Medium> AudioEditorPlayback<M> {
         self.transport_op(|transport| Op::TransportLoop { transport, span })
     }
 
+    /// **The level its output is heard at**, a linear gain over every file it
+    /// plays: glided to, so a hand on a fader is heard with no steps, and
+    /// kept when the output is made again. The meter reads before it.
+    pub fn set_level(&mut self, level: f64) -> Vec<Step> {
+        if self.level == level || !level.is_finite() {
+            return Vec::new();
+        }
+        self.level = level;
+        if self.width == 0 {
+            return Vec::new();
+        }
+        self.apply_plain(vec![Op::Set {
+            handle: OUTPUT.into(),
+            ports: ports(&[(ae::LEVEL, Port::from(level))]),
+        }])
+    }
+
     /// Frees everything the editor made, and the transport's marks with it,
     /// and releases the transport it allocated.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
@@ -730,6 +750,9 @@ impl<M: Medium> AudioEditorPlayback<M> {
         }
         self.width = width;
         let mut output = Ports::new();
+        if self.level != 1.0 {
+            output.insert(ae::LEVEL.into(), Port::from(self.level));
+        }
         for channel in 0..width {
             output.insert(ae::bus_port("in", channel), bus(BUS, channel));
             output.insert(ae::meter_port(channel), bus(METER, channel));

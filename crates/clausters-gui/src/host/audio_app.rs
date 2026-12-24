@@ -24,6 +24,7 @@ use std::time::Duration;
 use clausters_app_engine::AppEngine;
 use clausters_app_engine::app::{App as Application, Raised, Ran};
 use clausters_apps::editing::{Editing, MemberId};
+use clausters_apps::takes::{Heard, Listen};
 use clausters_editing::parameter::{self, Waiting};
 use serde_json::{Value, json};
 
@@ -323,6 +324,9 @@ pub(super) enum ToApp {
     /// not (a page's main thread), its replies said back as
     /// [`FromApp::EngineReply`].
     Packet { bytes: Vec<u8>, peer: u32 },
+    /// **A sound file heard on its own**: what a file dialog asks of the file
+    /// selected in it, answered with [`FromApp::Heard`].
+    Listen(Listen),
     /// **Samples a client decoded**, installed as buffer `index`, answered
     /// with [`FromApp::SamplesLoaded`] under `token`.
     Samples {
@@ -360,6 +364,8 @@ pub(super) enum FromApp {
     NoEngine(String),
     /// A reply of the engine to its client tagged `peer` ([`ToApp::Packet`]).
     EngineReply { peer: u32, bytes: Vec<u8> },
+    /// What a file heard on its own came to ([`ToApp::Listen`]).
+    Heard(Heard),
     /// Samples a client decoded were installed, or why not
     /// ([`ToApp::Samples`]).
     SamplesLoaded {
@@ -622,15 +628,25 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
             out.send(Vec::new(), FromApp::NoEngine(e.clone()));
             // every open asked of an editor with no engine says why
             while let Ok(ask) = rx.recv() {
-                if let ToApp::Open { def_id, reply, .. } = ask {
-                    out.send(
+                match ask {
+                    ToApp::Open { def_id, reply, .. } => out.send(
                         Vec::new(),
                         FromApp::Opened {
                             def_id,
                             outcome: Err(format!("the audio editor has no engine: {e}")),
                             reply,
                         },
-                    );
+                    ),
+                    // what a file is is read with no engine
+                    ToApp::Listen(Listen::About(path)) => {
+                        let header = clausters_app_engine::listening::header(&path);
+                        out.send(Vec::new(), FromApp::Heard(Heard::About { path, header }));
+                    }
+                    ToApp::Listen(Listen::Play { .. }) => out.send(
+                        Vec::new(),
+                        FromApp::Heard(Heard::Stopped(Some(format!("no engine plays it: {e}")))),
+                    ),
+                    _ => {}
                 }
             }
             return;
@@ -724,6 +740,9 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
             }
         }
         state.landed();
+        if let Some(heard) = state.app.heard() {
+            state.out.send(Vec::new(), FromApp::Heard(heard));
+        }
         // what is left is said before how a quit's Save ended, which the
         // host reads it at
         state.unsaved();
@@ -838,6 +857,11 @@ impl App {
                     .and_then(clausters_apps::editing::Member::settings);
                 if let Some(chosen) = settings {
                     self.out.send(Vec::new(), FromApp::Preferred(chosen));
+                }
+            }
+            ToApp::Listen(ask) => {
+                if let Some(heard) = self.app.listen(ask) {
+                    self.out.send(Vec::new(), FromApp::Heard(heard));
                 }
             }
             ToApp::Packet { bytes, peer } => {

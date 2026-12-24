@@ -510,7 +510,7 @@ pub(crate) fn control(name: &str, default: f32) -> Value {
     json!({ "name": name, "default": default })
 }
 
-fn lagged(name: &str, default: f32) -> Value {
+pub(crate) fn lagged(name: &str, default: f32) -> Value {
     // Ten milliseconds: long enough that a jump between two samples is a ramp
     // rather than a click, short enough that a hand does not hear it.
     json!({ "name": name, "default": default, "lag": 0.01 })

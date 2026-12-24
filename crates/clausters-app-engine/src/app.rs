@@ -23,7 +23,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use clausters_apps::editing::{Caller, Editing, MemberId, call_json};
-use clausters_apps::takes::Header;
+use clausters_apps::takes::{Header, Heard, Listen};
 use clausters_core::wire::ids::{IdSpaces, ServerShape};
 use clausters_editing::apply::Step;
 use serde_json::{Value, json};
@@ -32,6 +32,7 @@ pub use clausters_apps::editing::Raised;
 
 use crate::AppEngine;
 use crate::held::Readers;
+use crate::listening::{self, Listening};
 
 /// **An action carried as far as it goes**: the effects that are the
 /// window's, in order, and its end -- `None` while it waits on a render.
@@ -75,6 +76,8 @@ enum Note {
 pub struct App {
     engine: Arc<Mutex<AppEngine>>,
     ids: IdSpaces,
+    /// A file heard on its own, once one was asked for.
+    listening: Option<Listening>,
     notes: (Sender<Note>, Receiver<Note>),
     /// Each member's renders under way, which [`App::forget`] lets go.
     live: HashMap<MemberId, Vec<Arc<AtomicBool>>>,
@@ -100,16 +103,7 @@ struct Here<'a> {
 
 impl Caller for Here<'_> {
     fn header(&mut self, path: &str) -> Result<Header, String> {
-        let info = clausters::server::nrt::probe_audio(path)?;
-        Ok(Header {
-            frames: info.frames,
-            channels: info.channels as u32,
-            rate: info.sample_rate,
-            codec: info.codec,
-            sample_format: info.sample_format,
-            tags: info.tags,
-            time_reference: info.time_reference,
-        })
+        listening::header(path)
     }
 
     fn carry(&mut self, steps: &[Step]) -> Result<(), String> {
@@ -141,6 +135,7 @@ impl App {
         App {
             engine,
             ids: IdSpaces::new(shape, crate::APPS_SHARE),
+            listening: None,
             notes: channel(),
             live: HashMap::new(),
             rendering: Vec::new(),
@@ -177,6 +172,20 @@ impl App {
     /// not taken back by [`landed`](Self::landed) yet.
     pub fn rendering(&self, member: MemberId) -> bool {
         self.rendering.contains(&member)
+    }
+
+    /// **A sound file heard on its own**: `ask` carried out, on a transport
+    /// and at a level that are no member's, and what there is to say of it.
+    pub fn listen(&mut self, ask: Listen) -> Option<Heard> {
+        let engine = &self.engine;
+        self.listening
+            .get_or_insert_with(|| Listening::new(Arc::clone(engine)))
+            .listen(ask, &mut self.ids)
+    }
+
+    /// **What the file heard on its own came to since**: its end, said once.
+    pub fn heard(&mut self) -> Option<Heard> {
+        self.listening.as_mut()?.turn(&mut self.ids)
     }
 
     /// The engine it holds.

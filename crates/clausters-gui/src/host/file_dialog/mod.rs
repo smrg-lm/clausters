@@ -44,18 +44,23 @@
 //! no such fallback**: a rename is of the entry selected and a delete of the
 //! entries selected, or of nothing.
 //!
+//! **A dialog that opens sound files lets one be heard first** ([`sound`]):
+//! a row under the chooser says what the file selected is and plays it.
+//!
 //! **The storage on its own selects as a file explorer does**: several
 //! entries, by Ctrl, Shift and Ctrl+A, which its tools act on together, and
 //! a delete of them asked once.
 
 mod hosting;
 mod places;
+mod sound;
 mod storage;
 
 /// What was used recently, which the dialogs list and add to.
 pub(crate) use crate::host::recent::Shared as Recent;
 pub(crate) use hosting::Presented;
 
+use clausters_apps::takes::{Heard, Listen};
 use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value, json};
 
@@ -278,6 +283,8 @@ pub struct Answer {
     pub set: Vec<(i32, Vec<(String, Value)>)>,
     /// What the caller hears: `"chosen" <kind> <path>...` or `"cancel"`.
     pub report: Option<Vec<OscType>>,
+    /// What is asked of the engine about the sound file selected, in order.
+    pub listen: Vec<Listen>,
 }
 
 impl Answer {
@@ -323,6 +330,11 @@ pub trait Presenter: std::fmt::Debug {
     fn listed(&mut self, _id: i32, _listing: Result<&Listing, &str>) -> Answer {
         Answer::default()
     }
+    /// **What the engine said of the sound file it was asked about**
+    /// ([`Answer::listen`]). Nothing, for a dialog that asked nothing.
+    fn heard(&mut self, _heard: &Heard) -> Answer {
+        Answer::default()
+    }
 }
 
 /// How many ids a drawn dialog takes from the host's.
@@ -362,8 +374,12 @@ const TYPE_PATH_CHORD: &str = "Ctrl+L";
 const QUESTION: i32 = BACK + 8;
 const YES: i32 = BACK + 9;
 const NO: i32 = BACK + 10;
+/// The sound file selected: its play button, what it is, and its level.
+const SOUND_PLAY: i32 = BACK + 11;
+const SOUND_SAYS: i32 = BACK + 12;
+const SOUND_LEVEL: i32 = BACK + 13;
 /// Where its nodes with no role are numbered from.
-const SPARE: i32 = BACK + 11;
+const SPARE: i32 = BACK + 14;
 
 /// The least the chooser is drawn, in logical pixels: the dialog is
 /// `large`, as large as the window lets it, and the chooser takes what its
@@ -487,6 +503,8 @@ pub struct Drawn {
     /// files: the hand's, kept from one opening to the next.
     order: Order,
     show_hidden: bool,
+    /// The sound file selected, as it is heard before it is opened.
+    sound: sound::Sound,
 }
 
 impl Drawn {
@@ -519,6 +537,26 @@ impl Drawn {
             recent,
             order: Order::default(),
             show_hidden: false,
+            sound: sound::Sound::default(),
+        }
+    }
+
+    /// The ids of the row a sound file is heard from.
+    fn sound_ids(&self) -> sound::Ids {
+        sound::Ids {
+            play: self.at(SOUND_PLAY),
+            says: self.at(SOUND_SAYS),
+            level: self.at(SOUND_LEVEL),
+        }
+    }
+
+    /// **The row follows what is selected**: the last file of the selection,
+    /// where the dialog has the row and is up.
+    fn sound_follows(&mut self, answer: &mut Answer) {
+        if self.up && sound::in_dialog(&self.request) {
+            let ids = self.sound_ids();
+            let selected = self.selected.last().map(String::as_str);
+            self.sound.select(selected, ids, answer);
         }
     }
 
@@ -1128,6 +1166,9 @@ impl Drawn {
         let body = json!({"type": "layout", "flow": "row", "weight": 1, "margin": 0,
             "gap": FIELD_GAP, "children": [places, files]});
         let mut rows = vec![self.nav(), body];
+        if sound::in_dialog(&self.request) {
+            rows.push(self.sound.row(self.sound_ids(), FIELD_GAP));
+        }
         if chooses {
             rows.push(self.fields());
         }
@@ -1281,6 +1322,7 @@ impl Presenter for Drawn {
         self.selected.clear();
         self.editing = false;
         self.pending = false;
+        self.sound.close();
         let mut answer = Answer::default();
         if self.asking.take().is_some() {
             answer.push(self.at(QUESTION), json!({"open": 0}));
@@ -1298,6 +1340,34 @@ impl Presenter for Drawn {
     }
 
     fn event(&mut self, id: i32, tag: &str, args: &[OscType]) -> Answer {
+        let mut answer = self.said_by(id, tag, args);
+        self.sound_follows(&mut answer);
+        answer
+    }
+
+    /// **The chooser's folder listed**, and what is selected let go of where
+    /// it is there no more.
+    fn listed(&mut self, id: i32, listing: Result<&Listing, &str>) -> Answer {
+        let mut answer = self.listed_in(id, listing);
+        self.sound_follows(&mut answer);
+        answer
+    }
+
+    fn heard(&mut self, heard: &Heard) -> Answer {
+        let mut answer = Answer::default();
+        if self.up {
+            let ids = self.sound_ids();
+            if let Some(why) = self.sound.heard(heard, ids, &mut answer) {
+                answer.set.extend(self.say(&why).set);
+            }
+        }
+        answer
+    }
+}
+
+impl Drawn {
+    /// What one of its widgets said, carried out.
+    fn said_by(&mut self, id: i32, tag: &str, args: &[OscType]) -> Answer {
         if !self.up {
             return Answer::default();
         }
@@ -1344,6 +1414,16 @@ impl Presenter for Drawn {
                 answer
             }
             HIDDEN if tag == "click" => self.toggle_hidden(),
+            SOUND_PLAY if tag == "click" => {
+                let mut answer = self.say("");
+                self.sound.press(self.sound_ids(), &mut answer);
+                answer
+            }
+            SOUND_LEVEL => {
+                let mut answer = Answer::default();
+                self.sound.turn(args, &mut answer);
+                answer
+            }
             PATH if args.is_empty() && tag != "focus" => {
                 self.typed_dir = tag.to_string();
                 Answer::default()
@@ -1470,7 +1550,7 @@ impl Presenter for Drawn {
     /// **The chooser's folder listed**: where it resolved is the folder
     /// shown, its files are what a save asks about replacing, and a path
     /// typed that waited for them is decided.
-    fn listed(&mut self, id: i32, listing: Result<&Listing, &str>) -> Answer {
+    fn listed_in(&mut self, id: i32, listing: Result<&Listing, &str>) -> Answer {
         if id != self.at(FILES) || !self.up {
             return Answer::default();
         }
@@ -1519,9 +1599,7 @@ impl Presenter for Drawn {
         }
         answer
     }
-}
 
-impl Drawn {
     fn cancel(&mut self) -> Answer {
         let mut answer = self.close();
         answer.report = Some(vec![OscType::String("cancel".into())]);

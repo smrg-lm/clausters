@@ -1718,7 +1718,11 @@ code that keeps it lives.
   as a platform's dialog does: a folder's dialog (New Project, Open Project,
   the documentation's) the folder selected, named in its field, and the one
   shown only with nothing selected or typed; an open goes into a folder
-  selected. That fallback is the choice's alone, and **what deletes has none**.
+  selected. **An open of sound files lets the one selected be heard first**:
+  what it is, a play and a stop (`Ctrl+Space`) and a level of its own, on the
+  applications' engine and a transport no application plays on, so nothing a
+  window plays moves and no history hears of it; only what is selected
+  sounds, and it stops as the dialog closes. That fallback is the choice's alone, and **what deletes has none**.
   What is selected is what is seen: the secondary button's selection is
   reported, and an entry no longer shown is let go of. So **a save is
   the same dialog in a page and in a window**, and nothing on the disk is

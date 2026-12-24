@@ -3204,3 +3204,25 @@ moved, to every window over the order.
 was done and not what was written: the edits that state a list whole (a lane's
 regions, the tracks, a sequence's events) are named by comparing the list with
 what it was.
+
+## A file is heard on the applications' engine, and follows no tempo (2026-12-24)
+
+A file dialog plays the sound file selected in it, and any window may have
+one: an application's, a script's, the code editor's. **The applications'
+engine plays it in all of them.** The other candidates were the server a
+script plays on, which may be on another machine, where the path names
+nothing or another file, and may not run at all; and the host's take monitor,
+which plays a buffer a window draws, so the whole file would be loaded into a
+server first. The applications' engine is in the host's process, opens on
+demand, and reads a file from disk at its own rate through the audio editor's
+reader, so the listening is that playback on one more transport and nothing
+new plays. A dialog asks a file's header through it too, off the host's
+thread, since a file that states no length is decoded whole to know it.
+
+**It follows no tempo.** A sound file rarely says its own, and stretching it to
+the multitrack's needs one: a tempo guessed would change the sound the reader
+is trying to judge. A region placed in the multitrack has the stretch, with
+its tempo said or measured.
+
+**What sounds is what is selected.** Playing the next file on its own as the
+selection moves was left out: a selection made to open a file would sound.

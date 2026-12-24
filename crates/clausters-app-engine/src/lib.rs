@@ -38,6 +38,7 @@ pub use clausters::server::engine::{BLOCK_SIZE, Engine};
 /// A sound file's header, through the decoder the clients read it with.
 pub use clausters::server::nrt::{SoundInfo, probe_audio};
 pub mod held;
+pub mod listening;
 pub mod steps;
 pub mod take;
 

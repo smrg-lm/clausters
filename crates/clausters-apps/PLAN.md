@@ -3865,14 +3865,6 @@ holds what is open.
   clients at once, with the plotting tour's notes step and the verbs
   chapter.
 
-- ⬜ **A file heard before it is added** *(found 2026-12-14)*. The file
-  dialog lists files as any program's does, with nothing about their sound,
-  and one is heard only once it is in the multitrack. Wanted: the length, the sample
-  rate and the channels of the file chosen, and a play and a stop for it at
-  a level of its own, outside the multitrack's transport and history. To
-  settle: which engine plays it where a dialog has no application behind
-  it, and whether it can follow the multitrack's tempo.
-
 - ⬜ **Scrub and shuttle** *(found 2026-12-14)*. The sound heard at the
   speed and in the direction of a drag, to find a place by ear, and a speed
   held. **Waits on** the server plan's "A play that runs backwards", whose

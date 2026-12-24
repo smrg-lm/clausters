@@ -370,6 +370,7 @@ quoted title lands here, on the link to the entry.
 - [A group's sum is measured when it is asked, and dropped by the edit that changes it (2026-12-24)](decisions/apps.md#a-groups-sum-is-measured-when-it-is-asked-and-dropped-by-the-edit-that-changes-it-2026-12-24)
 - [A track hidden is the document's, and is out of sight in every view (2026-12-24)](decisions/apps.md#a-track-hidden-is-the-documents-and-is-out-of-sight-in-every-view-2026-12-24)
 - [A state of the history is reached in one step, by how many entries are done there (2026-12-24)](decisions/apps.md#a-state-of-the-history-is-reached-in-one-step-by-how-many-entries-are-done-there-2026-12-24)
+- [A file is heard on the applications' engine, and follows no tempo (2026-12-24)](decisions/apps.md#a-file-is-heard-on-the-applications-engine-and-follows-no-tempo-2026-12-24)
 
 ## [Notation](decisions/notation.md)
 

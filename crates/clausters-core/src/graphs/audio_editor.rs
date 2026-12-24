@@ -56,7 +56,7 @@
 
 use serde_json::{Value, json};
 
-use crate::graphs::mixer::{control, meter_spec};
+use crate::graphs::mixer::{control, lagged, meter_spec};
 
 /// The prefix every def here is named with -- the audio editor's, so nothing
 /// here is taken for the multitrack's (`mt`).
@@ -68,6 +68,9 @@ pub const BUF: &str = "buf";
 pub const CHAN: &str = "chan";
 /// How long the take lasts on the transport, in engine samples.
 pub const SPAN: &str = "span";
+/// The level the output is heard at, a linear gain: `1` unless whoever plays
+/// says another.
+pub const LEVEL: &str = "level";
 /// The slot a take's readers fill: one per channel.
 pub const SOURCE_SLOT: &str = "source";
 /// The chain slot, whose caller-owned insert can pause and resume itself.
@@ -201,23 +204,29 @@ pub fn meter_def(width: usize) -> Result<Value, String> {
     Ok(meter_spec(&meter_name(width), width, width))
 }
 
-/// **The declick**: the editor's bus times `TransportFade`, onto the
-/// hardware. The transport it reads is the editor's, since the output sits in
+/// **The declick**: the editor's bus times `TransportFade` and the output's
+/// [`LEVEL`], onto the hardware. The transport it reads is the editor's, since the output sits in
 /// the group that follows it.
 pub fn declick_def(width: usize) -> Result<Value, String> {
     check(width)?;
-    let mut ugens = vec![json!({"kind": "TransportFade", "inputs": []})];
+    let mut controls = in_out_controls(width, width);
+    let level = controls.len();
+    controls.push(lagged(LEVEL, 1.0));
+    let mut ugens = vec![
+        json!({"kind": "TransportFade", "inputs": []}),
+        json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"control": level}]}),
+    ];
     for channel in 0..width {
         let read = ugens.len() as u32;
         ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
-        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": read}, {"ugen": 0}]}));
+        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": read}, {"ugen": 1}]}));
         ugens.push(json!({"kind": "Out", "inputs": [
             {"control": width + channel}, {"ugen": read + 1}
         ]}));
     }
     Ok(json!({
         "name": declick_name(width),
-        "controls": in_out_controls(width, width),
+        "controls": controls,
         "ugens": ugens,
     }))
 }
@@ -266,6 +275,7 @@ pub fn output_graph(width: usize) -> Result<Value, String> {
         declick.insert(bus_port("out", channel), json!("discard"));
     }
     let mut surface = serde_json::Map::new();
+    surface.insert(LEVEL.into(), json!([{"member": 1, "control": LEVEL}]));
     for channel in 0..width {
         let port = bus_port("in", channel);
         surface.insert(
@@ -341,12 +351,16 @@ mod tests {
         let declick = declick_def(2).unwrap();
         let ugens = declick["ugens"].as_array().unwrap();
         assert_eq!(ugens[0]["kind"], "TransportFade");
+        // the transport's level by the output's, then each channel by both
         let muls: Vec<&Value> = ugens.iter().filter(|u| u["kind"] == "Mul").collect();
-        assert_eq!(muls.len(), 2);
-        assert!(muls.iter().all(|u| u["inputs"][1]["ugen"] == 0));
+        assert_eq!(muls.len(), 3);
+        assert_eq!(muls[0]["inputs"], json!([{"ugen": 0}, {"control": 4}]));
+        assert_eq!(declick["controls"][4]["name"], LEVEL);
+        assert!(muls[1..].iter().all(|u| u["inputs"][1]["ugen"] == 1));
         let output = output_graph(2).unwrap();
         assert_eq!(output["members"][1]["controls"]["out1"], "discard");
         assert!(output["surface"].get("out1").is_some());
+        assert_eq!(output["surface"][LEVEL][0]["member"], 1);
     }
 
     /// **One port per channel of the editor's bus reaches both readers of
