@@ -538,8 +538,8 @@ pub struct MultitrackEditor {
     /// **The bus each sounding curve is heard on**, by the document's id
     /// for the curve ([`parameters`]).
     curve_buses: HashMap<u64, i32>,
-    /// The bus the master's loudness is read from, as last told: the
-    /// momentary reading and the short-term one after it, in LUFS.
+    /// The bus the master's loudness is read from, as last told: the first
+    /// of its readings, the others after it.
     loudness: Option<i32>,
     link: Option<i64>,
     transport: Transport,
@@ -966,8 +966,9 @@ impl MultitrackEditor {
         changed
     }
 
-    /// **Where the master's loudness is read from**: the momentary and the
-    /// short-term readings, in LUFS; `None` for a master that has none.
+    /// **Where the master's loudness is read from**: the first bus of its
+    /// readings (`clausters_core::graphs::mixer::LOUDNESS_PORTS`); `None`
+    /// while the multitrack is not up.
     /// Whether it changed, as [`Self::set_meters`] answers.
     pub fn set_loudness(&mut self, bus: Option<i32>) -> bool {
         let changed = bus != self.loudness;

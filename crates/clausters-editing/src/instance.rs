@@ -476,7 +476,7 @@ fn meter_bus_handle(id: u64) -> Handle {
     format!("meterbus:{id}")
 }
 
-/// The master's loudness meter, and the bus it writes its two readings on.
+/// The master's loudness meter, and the bus it writes its readings on.
 const LOUDNESS: &str = "loudness";
 const LOUDNESS_BUS: &str = "loudnessbus";
 /// The fold-down of a master wider than its outputs, and the bus it reads.
@@ -844,9 +844,9 @@ impl Instance {
             .then(|| (meter_bus_handle(MASTER_METER), self.master_channels()))
     }
 
-    /// **The master's loudness**: the bus its momentary and short-term
-    /// readings are written to, in LUFS; `None` for a master past stereo or
-    /// before it is up.
+    /// **The master's loudness**: the first of the buses its readings are
+    /// written to, in the order of [`mixer::LOUDNESS_PORTS`]; `None` before
+    /// it is up.
     pub fn loudness_bus(&self) -> Option<Handle> {
         self.loudness.then(|| LOUDNESS_BUS.to_string())
     }
@@ -1067,7 +1067,7 @@ impl Instance {
             .insert("channels".into(), Port::Number(plan.channels as f64));
         if !self.master_meter {
             self.meter(MASTER_METER, plan.channels.max(1), ops);
-            self.loudness(plan.channels.max(1), ops);
+            self.loudness(ops);
             self.master_meter = true;
         }
         self.curves(MULTITRACK, false, 0, 0, &strip, ops);
@@ -1797,21 +1797,15 @@ impl Instance {
         }
     }
 
-    /// **The master's loudness meter**, momentary and short-term onto a bus
-    /// of two, for a master a pair is ([`mixer::loudness_def`]).
-    fn loudness(&mut self, channels: usize, ops: &mut Vec<Op>) {
-        if channels > mixer::MAX_CHANNELS {
-            return;
-        }
+    /// **The master's loudness meter**, its readings side by side on a bus of
+    /// their own, in the order of [`mixer::LOUDNESS_PORTS`].
+    fn loudness(&mut self, ops: &mut Vec<Op>) {
         ops.push(Op::Bus {
             handle: LOUDNESS_BUS.into(),
-            channels: 2,
+            channels: mixer::LOUDNESS_PORTS.len(),
         });
         let mut ports: Ports = BTreeMap::new();
-        for (offset, port) in [mixer::LOUDNESS_MOMENTARY, mixer::LOUDNESS_SHORT_TERM]
-            .into_iter()
-            .enumerate()
-        {
+        for (offset, port) in mixer::LOUDNESS_PORTS.into_iter().enumerate() {
             ports.insert(
                 port.into(),
                 Port::Bus {
@@ -3548,8 +3542,7 @@ mod tests {
                 (10, "meterbus:10".to_string(), 1),
             ]
         );
-        // **and the master's loudness**, momentary and short-term on a bus
-        // of two
+        // **and the master's loudness**, its readings on one bus
         assert!(ops.iter().any(|op| matches!(op, Op::Slot { slot, .. }
                                             if slot == mixer::LOUDNESS_SLOT)));
         assert_eq!(instance.loudness_bus(), Some(LOUDNESS_BUS.to_string()));

@@ -1251,6 +1251,89 @@ fn a_stop_fades_the_master_and_leaves_its_meter_to_fall() {
     );
 }
 
+/// **The master's loudness is a pass's**: a master of six channels reads its
+/// layout's, the integrated reading keeps what the last pass read through a
+/// stop, and a play starts it and the range again.
+#[test]
+fn the_masters_integrated_loudness_starts_again_with_each_play() {
+    let mut s = session();
+    send_defs(&mut s, &[(1, 1)], 6);
+    dc(&mut s, 0, 48_000 * 8, 0.0);
+    let tone = |s: &mut NrtSession, amplitude: f32| {
+        send(
+            s,
+            "/buffer_gen",
+            vec![
+                OscType::Int(0),
+                OscType::String("sine2".into()),
+                // cleared first
+                OscType::Int(4),
+                OscType::Float(8_000.0),
+                OscType::Float(amplitude),
+            ],
+        );
+        s.settle_for(8);
+    };
+    tone(&mut s, 0.5);
+    let (multitrack, ..) = one_box_on(&mut s, 6, 1, 48_000.0 * 8.0, 0.0);
+    let mut args = vec![
+        OscType::Int(multitrack),
+        OscType::String(mixer::LOUDNESS_SLOT.into()),
+        OscType::Int(980),
+    ];
+    for (n, port) in mixer::LOUDNESS_PORTS.into_iter().enumerate() {
+        args.push(OscType::String(port.into()));
+        args.push(OscType::Float(140.0 + n as f32));
+    }
+    send(&mut s, "/graph_addSlot", args);
+    s.settle_for(4);
+    let refused = fails(&mut s);
+    assert!(refused.is_empty(), "nothing was refused: {refused:?}");
+
+    let seconds = |s: &mut NrtSession, n: u64| {
+        s.run_to_vec(n * SR as u64).expect("the render ran");
+    };
+    let play = |s: &mut NrtSession| {
+        send(
+            s,
+            "/transport_locate",
+            vec![OscType::Int(0), OscType::Long(0)],
+        );
+        send(s, "/transport_play", vec![OscType::Int(0)]);
+        s.settle_for(2);
+    };
+    play(&mut s);
+    seconds(&mut s, 4);
+    let (momentary, short, first) = (
+        bus_value(&mut s, 140),
+        bus_value(&mut s, 141),
+        bus_value(&mut s, 142),
+    );
+    assert!(first > -30.0, "a tone was heard: {first}");
+    assert!((first - momentary).abs() < 0.2, "{first} {momentary}");
+    assert!((first - short).abs() < 0.2, "{first} {short}");
+    assert!(bus_value(&mut s, 143) < 0.2, "a steady tone has no range");
+
+    // stopped, what plays falls to the floor and the pass's reading stays
+    send(&mut s, "/transport_stop", vec![OscType::Int(0)]);
+    s.settle_for(2);
+    seconds(&mut s, 4);
+    assert_eq!(bus_value(&mut s, 140), -70.0);
+    let held = bus_value(&mut s, 142);
+    assert!((held - first).abs() < 0.3, "{held} after {first}");
+
+    // a tone 12 dB under, played from the start, reads 12 under and not a
+    // mean of the two passes
+    tone(&mut s, 0.125);
+    play(&mut s);
+    seconds(&mut s, 4);
+    let second = bus_value(&mut s, 142);
+    assert!(
+        (second - first + 12.04).abs() < 0.2,
+        "{second} after {first}"
+    );
+}
+
 /// **A stereo take keeps its two sides.** Its readers are one per channel of
 /// the source, and each lands on its own channel of the clip: a take with
 /// sound on the right alone is heard on the right alone.

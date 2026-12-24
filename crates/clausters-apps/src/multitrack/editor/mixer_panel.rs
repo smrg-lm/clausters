@@ -104,15 +104,36 @@ pub const SENDS: usize = 4;
 /// The destinations the routing grid shows: the master and the buses.
 pub const DESTINATIONS: usize = 9;
 
-/// The bottom of the loudness meter's scale, in LUFS.
-const LUFS_FLOOR: f64 = -60.0;
-/// **The master's loudness meters**, in the order of their buses: the
-/// widget's part of the name, its caption and what it reads. Two readings of
-/// one signal over two windows, so each is a meter of its own, named as EBU
-/// Tech 3341 names them, and never the two columns of a stereo pair.
-const LOUDNESS: [(&str, &str, &str); 2] = [
-    ("momentary", "M", "Momentary loudness, the last 400 ms"),
-    ("short_term", "S", "Short-term loudness, the last 3 s"),
+/// The loudness meters' scale, in LUFS.
+const LUFS: (f64, f64) = (-60.0, 0.0);
+/// The loudness range's scale, in LU: a range past it is a programme made of
+/// parts to be measured apart.
+const LU: (f64, f64) = (0.0, 20.0);
+/// **The master's loudness meters**, in the order of their buses
+/// (`clausters_core::graphs::mixer::LOUDNESS_PORTS`): the widget's part of the
+/// name, its caption, what it reads and its scale. They are readings of one
+/// signal, so each is a meter of its own, named as EBU Tech 3341 and 3342
+/// name them, and never the columns of a stereo pair.
+const LOUDNESS: [(&str, &str, &str, (f64, f64)); 4] = [
+    (
+        "momentary",
+        "M",
+        "Momentary loudness, the last 400 ms",
+        LUFS,
+    ),
+    ("short_term", "S", "Short-term loudness, the last 3 s", LUFS),
+    (
+        "integrated",
+        "I",
+        "Integrated loudness, since playback started",
+        LUFS,
+    ),
+    (
+        "range",
+        "LRA",
+        "Loudness range in LU, since playback started",
+        LU,
+    ),
 ];
 /// **How the loudness meter is coloured**, in LUFS: under EBU R 128's
 /// programme loudness (-23) low, from it to 5 LU over it the middle, louder
@@ -578,9 +599,9 @@ impl MultitrackEditor {
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
-        // **the loudness of what it plays**, momentary and short-term in
-        // LUFS, graded around EBU R 128's -23
-        for (n, (part, caption, tip)) in LOUDNESS.into_iter().enumerate() {
+        // **the loudness of what it plays**, in LUFS graded around EBU R
+        // 128's -23, and its range
+        for (n, (part, caption, tip, (min, max))) in LOUDNESS.into_iter().enumerate() {
             let Some(bus) = self.loudness else { break };
             out.push((
                 format!("{MASTER}:{part}"),
@@ -591,11 +612,18 @@ impl MultitrackEditor {
                     ("bus", json!(bus + n as i32)),
                     ("rate", json!("control")),
                     ("scale", json!("linear")),
-                    ("min", json!(LUFS_FLOOR)),
-                    ("max", json!(0.0)),
+                    ("min", json!(min)),
+                    ("max", json!(max)),
                     ("hold", json!(0.0)),
                     ("reading", json!(true)),
-                    ("zones", json!(LUFS_ZONES)),
+                    (
+                        "zones",
+                        if max > 0.0 {
+                            json!([[min, "meter_low"]])
+                        } else {
+                            json!(LUFS_ZONES)
+                        },
+                    ),
                 ]),
             ));
         }

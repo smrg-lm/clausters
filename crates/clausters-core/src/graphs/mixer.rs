@@ -356,11 +356,15 @@ pub fn meter_port(slot: &str, control: &str) -> String {
 /// level's meter is one ([`METER_SLOT`]), so a multitrack nobody meters
 /// measures nothing.
 pub const LOUDNESS_SLOT: &str = "loudness";
-/// The port the master's **momentary** loudness (the last 400 ms) is told to
-/// write to, in LUFS.
-pub const LOUDNESS_MOMENTARY: &str = "loudness/out0";
-/// The port its **short-term** loudness (the last 3 s) is told to write to.
-pub const LOUDNESS_SHORT_TERM: &str = "loudness/out1";
+/// **The ports the master's loudness is told to write to**, one per reading
+/// and in the `Lufs` UGen's order: momentary (the last 400 ms), short-term
+/// (the last 3 s), integrated and range (since the pass began).
+pub const LOUDNESS_PORTS: [&str; 4] = [
+    "loudness/out0",
+    "loudness/out1",
+    "loudness/out2",
+    "loudness/out3",
+];
 
 /// The widths a strip is written for. Past stereo is a downmix table and a
 /// decision about which one, and it is refused rather than guessed.
@@ -873,35 +877,34 @@ fn meter_spec_gated(name: &str, channels: usize, slots: usize, gated: bool) -> V
     json!({ "name": name, "controls": controls, "ugens": ugens })
 }
 
-/// **The master's loudness meter**: the `Lufs` UGen twice over the master's
-/// output, momentary onto `out0` and short-term onto `out1`, in LUFS as
-/// ITU-R BS.1770 measures a pair. A mono master is one channel, its right
-/// silence, so it reads its one channel's loudness rather than twice it.
+/// **The master's loudness meter**: the `Lufs` UGen once per reading over
+/// the master's output, each onto the control its [`LOUDNESS_PORTS`] names:
+/// momentary, short-term and integrated in LUFS and the range in LU, as
+/// ITU-R BS.1770 measures a signal of that many channels, a surround and an
+/// LFE by their weights.
 ///
-/// A master past stereo has none: its channel weights are a layout's
-/// (a surround's are not a pair's), which the multitrack does not state.
+/// The master runs outside what the transport governs, so nothing resets it
+/// as a pass starts: the integrated reading and the range start again as the
+/// transport's declick leaves zero, and hold what the last pass read while it
+/// is stopped, since silence is under the gate.
 pub fn loudness_def(channels: usize) -> Result<Value, String> {
-    check(channels, "loudness")?;
-    let controls = vec![
-        control("in0", 0.0),
-        control("in1", 0.0),
-        control("out0", 0.0),
-        control("out1", 0.0),
-    ];
-    let mut ugens = vec![json!({"kind": "In", "inputs": [{"control": 0}]})];
-    let right = if channels == 2 {
-        ugens.push(json!({"kind": "In", "inputs": [{"control": 1}]}));
-        json!({"ugen": 1})
-    } else {
-        json!({"const": 0.0})
-    };
-    for window in [0u32, 1] {
-        let reading = ugens.len() as u32;
-        ugens.push(json!({"kind": "Lufs", "rate": "kr", "inputs": [
-            {"ugen": 0}, right, {"const": f64::from(window)}
-        ]}));
+    check_track(channels, "loudness")?;
+    let inputs = channels.max(MAX_CHANNELS);
+    let mut controls: Vec<Value> = (0..inputs)
+        .map(|channel| control(&format!("in{channel}"), 0.0))
+        .collect();
+    controls.extend((0..LOUDNESS_PORTS.len()).map(|n| control(&format!("out{n}"), 0.0)));
+    let mut ugens: Vec<Value> = (0..channels)
+        .map(|channel| json!({"kind": "In", "inputs": [{"control": channel}]}))
+        .collect();
+    ugens.push(json!({"kind": "TransportFade", "rate": "kr", "inputs": []}));
+    for reading in 0..LOUDNESS_PORTS.len() {
+        let mut wired = vec![json!({"const": reading as f32}), json!({"ugen": channels})];
+        wired.extend((0..channels).map(|channel| json!({"ugen": channel})));
+        let at = ugens.len();
+        ugens.push(json!({"kind": "Lufs", "rate": "kr", "inputs": wired}));
         ugens.push(json!({"kind": "OutCtl", "inputs": [
-            {"control": 2 + window}, {"ugen": reading}
+            {"control": inputs + reading}, {"ugen": at}
         ]}));
     }
     Ok(json!({ "name": loudness_name(channels), "controls": controls, "ugens": ugens }))
@@ -1976,21 +1979,19 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
             json!([{"member": 1, "control": format!("out{channel}")}]),
         );
     }
-    // **the loudness of what the master plays**, a pair's
-    if channels <= MAX_CHANNELS {
-        let members = multitrack["members"].as_array_mut().expect("members");
-        let member = members.len();
-        members.push(
-            json!({"def": loudness_name(channels), "slot": LOUDNESS_SLOT,
-                            "controls": meter_wiring(POST_BUS, channels)}),
+    // **the loudness of what the master plays**
+    let members = multitrack["members"].as_array_mut().expect("members");
+    let member = members.len();
+    members.push(
+        json!({"def": loudness_name(channels), "slot": LOUDNESS_SLOT,
+               "controls": meter_wiring(POST_BUS, channels)}),
+    );
+    let surface = multitrack["surface"].as_object_mut().expect("a surface");
+    for (n, port) in LOUDNESS_PORTS.into_iter().enumerate() {
+        surface.insert(
+            port.to_string(),
+            json!([{"member": member, "control": format!("out{n}")}]),
         );
-        let surface = multitrack["surface"].as_object_mut().expect("a surface");
-        for (port, control) in [(LOUDNESS_MOMENTARY, "out0"), (LOUDNESS_SHORT_TERM, "out1")] {
-            surface.insert(
-                port.to_string(),
-                json!([{"member": member, "control": control}]),
-            );
-        }
     }
     with_effects(&mut multitrack, MIX_BUS, channels);
     Ok(multitrack)
@@ -2038,7 +2039,6 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
         // and the master's need theirs before the graph that names them.
         synth.push(meter_def(channels)?);
         synth.push(track_meter_def(channels)?);
-        synth.push(loudness_def(channels)?);
         synth.push(send_def(channels)?);
         for inputs in 1..=MAX_CHANNELS {
             graph.push(clip_graph(inputs, channels)?);
@@ -2063,6 +2063,7 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
         }
     }
     synth.push(out_def(master)?);
+    synth.push(loudness_def(master)?);
     for channels in 1..=MAX_TRACK_CHANNELS {
         graph.push(fed_clip_graph(channels)?);
         graph.push(track_graph(channels, master)?);

@@ -194,56 +194,118 @@ impl UGen for TruePeak {
     }
 }
 
-/// **The loudness of a pair**, in LUFS, as ITU-R BS.1770 and EBU R 128
-/// define it. Inputs: 0 left, 1 right (silence for a mono signal, whose
-/// loudness is its one channel's), 2 the window: `0` the momentary reading
-/// (the last 400 ms), `1` the short-term one (the last 3 s).
+/// The inputs of a [`Lufs`] before its channels: the reading and the reset.
+const LUFS_HEAD: usize = 2;
+
+/// **The loudness of a signal of any width**, as ITU-R BS.1770 and EBU R 128
+/// define it. Inputs: 0 the reading, 1 a reset, then the channels in the
+/// field's order, weighted as a layout of that many is
+/// ([`clausters_core::analysis::loudness::channel_weight`]: a surround at
+/// 1.41, an LFE left out).
 ///
-/// The K-weighting, the windows and the readings are
+/// The reading is `0` the momentary loudness (the last 400 ms), `1` the
+/// short-term one (the last 3 s), `2` the **integrated** one and `3` the
+/// **range**, both over everything since the last reset: a rising edge of
+/// input 1, or a transport's play over a governed node ([`UGen::resume`]).
+/// All are in LUFS but the range, in LU.
+///
+/// The K-weighting, the windows, the gates and the readings are
 /// [`clausters_core::analysis::loudness::LoudnessMeter`]'s, which the
 /// constructor allocates whole, so the audio thread only feeds it. One
-/// number a block comes out, as a meter's does, floored at the absolute gate
-/// (-70 LUFS): silence reads the floor rather than minus infinity, which a
-/// control bus and a reader would both have to special-case.
+/// number a block comes out, as a meter's does, a loudness floored at the
+/// absolute gate (-70 LUFS): silence reads the floor rather than minus
+/// infinity, which a control bus and a reader would both have to
+/// special-case.
 pub struct Lufs {
     meter: clausters_core::analysis::loudness::LoudnessMeter,
+    /// One frame of the channels, as the meter takes it.
+    frame: Box<[f32]>,
+    prev_reset: f32,
+    /// Frames between two blocks the integrated readings are taken over, and
+    /// the last count of them read: those two walk a histogram, so they are
+    /// read again only when it holds another block.
+    hop: u64,
+    hops: u64,
+    aggregate: f32,
 }
 
 impl Lufs {
-    pub fn new(sample_rate: f32) -> Self {
+    /// A meter for a def that wires `inputs` inputs, its channels among them.
+    pub fn new(inputs: usize, sample_rate: f32) -> Self {
+        use clausters_core::analysis::loudness::{HOP_SECONDS, LoudnessMeter};
+        let channels = inputs.saturating_sub(LUFS_HEAD).max(1);
+        let rate = f64::from(sample_rate.max(10.0));
         Self {
-            meter: clausters_core::analysis::loudness::LoudnessMeter::new(
-                2,
-                f64::from(sample_rate.max(10.0)),
-            ),
+            meter: LoudnessMeter::new(channels, rate),
+            frame: vec![0.0; channels].into_boxed_slice(),
+            prev_reset: 0.0,
+            hop: ((HOP_SECONDS * rate).round() as u64).max(1),
+            hops: u64::MAX,
+            aggregate: 0.0,
         }
     }
+
+    fn restart(&mut self) {
+        self.meter.reset();
+        self.hops = u64::MAX;
+    }
+
+    /// The integrated loudness, or the range with `range`, as of the last
+    /// block that ended.
+    fn aggregate(&mut self, range: bool) -> f32 {
+        let hops = self.meter.frames() / self.hop;
+        if hops != self.hops {
+            self.hops = hops;
+            self.aggregate = if range {
+                self.meter.range() as f32
+            } else {
+                floored(self.meter.integrated())
+            };
+        }
+        self.aggregate
+    }
+}
+
+/// A loudness no lower than the absolute gate.
+fn floored(lufs: f64) -> f32 {
+    lufs.max(clausters_core::analysis::loudness::ABSOLUTE_GATE) as f32
 }
 
 impl UGen for Lufs {
     fn reset(&mut self) {
-        self.meter.reset();
+        self.restart();
+        self.prev_reset = 0.0;
     }
 
     fn resume(&mut self) {
         // a window over the last pass's audio is not what this one sounds
-        self.meter.reset();
+        self.restart();
     }
 
     fn process(&mut self, _ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
-        let (left, right) = (inputs[0], inputs[1]);
+        for &reset in inputs[1] {
+            if reset > 0.0 && self.prev_reset <= 0.0 {
+                self.restart();
+            }
+            self.prev_reset = reset;
+        }
+        let channels = &inputs[LUFS_HEAD..];
         // the input's samples, as `Meter` reads them: a `kr` reading is one
         // number a block over the whole block
-        for (n, &l) in left.iter().enumerate() {
-            let r = right.get(n).copied().unwrap_or_else(|| at(right, 0));
-            self.meter.feed(&[l, r]);
+        let frames = channels.iter().map(|c| c.len()).max().unwrap_or(0);
+        for n in 0..frames {
+            for (slot, channel) in self.frame.iter_mut().zip(channels) {
+                *slot = channel.get(n).copied().unwrap_or_else(|| at(channel, 0));
+            }
+            self.meter.feed(&self.frame);
         }
-        let reading = if at(inputs[2], 0) >= 0.5 {
-            self.meter.short_term()
-        } else {
-            self.meter.momentary()
+        let which = at(inputs[0], 0).round() as i32;
+        let reading = match which {
+            2 => self.aggregate(false),
+            3.. => self.aggregate(true),
+            1 => floored(self.meter.short_term()),
+            _ => floored(self.meter.momentary()),
         };
-        let floor = clausters_core::analysis::loudness::ABSOLUTE_GATE;
-        output.fill(reading.max(floor) as f32);
+        output.fill(reading);
     }
 }

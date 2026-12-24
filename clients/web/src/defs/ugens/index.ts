@@ -137,6 +137,7 @@ export {
     vdiskIn,
     diskIn,
     diskOut,
+    lufs,
     out,
     outCtl,
     poll,
@@ -147,7 +148,7 @@ export {
     offsetOut,
     xOut,
 } from "./io.ts";
-export type { DiskInOptions, DiskOutOptions, PollOptions, SendPeakRmsOptions } from "./io.ts";
+export type { DiskInOptions, DiskOutOptions, LufsOptions, PollOptions, SendPeakRmsOptions } from "./io.ts";
 export type { DpollOptions } from "./demand.ts";
 
 export * from "./_generated/buf.ts";

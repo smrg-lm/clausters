@@ -368,7 +368,12 @@ fn the_masters_loudness_readings_are_meters_of_their_own() {
     ed.set_loudness(Some(70));
     assert_eq!(
         meters(&ed),
-        [json!(["M", 70, null]), json!(["S", 71, null])]
+        [
+            json!(["M", 70, null]),
+            json!(["S", 71, null]),
+            json!(["I", 72, null]),
+            json!(["LRA", 73, null])
+        ]
     );
 }
 

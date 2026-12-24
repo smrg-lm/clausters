@@ -3634,6 +3634,19 @@ spectrogram's settings or a roll's display were remade in each window.
   solo and a plan follow it. `docs/decisions/apps.md`, "A track's output is one
   choice, its parent among them".
 
+- ✅ **The loudness of a master past stereo, and its integrated reading**
+  *(left out of `X66`, 2026-12-09)*. The master's LUFS meter measures a pair
+  (the `Lufs` UGen); a master past stereo has none, since its channel
+  weights are its layout's (a surround's 1.41), which the multitrack does
+  not state. The integrated loudness and the range of a pass need a reset
+  where the pass starts and a reading the window asks for at its end.
+  **Done 2026-12-24:** `Lufs` measures a list of channels by the weights of a
+  layout of that width and reads the integrated loudness and the range too,
+  both restarted by a reset; the master of any width has the four readings in
+  its strip (M, S, I, LRA), the last two a pass's
+  (`mixer::loudness_def`). `docs/decisions/apps.md`, "The master's loudness is
+  measured by its width, and a pass at a time".
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

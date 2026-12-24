@@ -222,7 +222,6 @@ partial redraw leaves) is said in the report, not taken as checked.
 
 2. **The mixer's strip.**
    - ⬜ "A track's instrument chosen by hand".
-   - ⬜ "The loudness of a master past stereo, and its integrated reading".
    - ⬜ "A steady goniometer, and what a phase view should read" (GUI): the
      element exists, and what is open is what it reads.
 3. **Panels and lists.**

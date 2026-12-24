@@ -2925,6 +2925,29 @@ the master has no bus id to name. Turning a track's parent send off is a
 design of its own, written in the apps plan's "Future directions" ("A
 track's send to its parent, turned off").
 
+## The master's loudness is measured by its width, and a pass at a time (2026-12-24)
+
+**Context.** The master's loudness was a pair's, momentary and short-term. A
+wider master needs its layout's weights, which the multitrack does not state,
+and the integrated loudness and the range need to know where a programme
+begins.
+
+**Decision.**
+
+- **The layout is read off the width**, by the table the audio editor's
+  loudness already uses (`channel_weight`): the project's channel order is
+  the field's for every width it names, the downmix reads the width the same
+  way, and a layout stated beside a width would be a second answer to one
+  question. The seventh and eighth channels are a 7.1's rears, at 1.
+- **A programme is a pass**: the integrated reading and the range start again
+  when the transport starts, by a reset the def takes from the transport's
+  declick, and hold through the stop, since silence is under the gate. No
+  hand resets them and no window asks for them at the end: they are read as
+  they go, like the rest.
+- **One UGen, one reading each** (`Lufs`, its channels a list): the four are
+  four meters over one signal rather than one node with four outputs, which
+  no UGen has. The two that walk a histogram do it once per 100 ms.
+
 ## A track's output is one choice, its parent among them (2026-12-24)
 
 **Context.** A track a group sums could stop feeding the group only by

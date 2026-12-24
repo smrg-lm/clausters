@@ -359,6 +359,7 @@ quoted title lands here, on the link to the entry.
 - [A master wider than the device is folded down to it, and only what is heard (2026-12-11)](decisions/apps.md#a-master-wider-than-the-device-is-folded-down-to-it-and-only-what-is-heard-2026-12-11)
 - [A folder contains, a bus track sums, a link shares (2026-12-11)](decisions/apps.md#a-folder-contains-a-bus-track-sums-a-link-shares-2026-12-11)
 - [A group sums, a folder only holds (2026-12-12)](decisions/apps.md#a-group-sums-a-folder-only-holds-2026-12-12)
+- [The master's loudness is measured by its width, and a pass at a time (2026-12-24)](decisions/apps.md#the-masters-loudness-is-measured-by-its-width-and-a-pass-at-a-time-2026-12-24)
 - [A track's output is one choice, its parent among them (2026-12-24)](decisions/apps.md#a-tracks-output-is-one-choice-its-parent-among-them-2026-12-24)
 - [A group is frozen by the tracks it holds (2026-12-12)](decisions/apps.md#a-group-is-frozen-by-the-tracks-it-holds-2026-12-12)
 - [A sequence has no version of its own, and a page follows it by the windows' (2026-12-20)](decisions/apps.md#a-sequence-has-no-version-of-its-own-and-a-page-follows-it-by-the-windows-2026-12-20)

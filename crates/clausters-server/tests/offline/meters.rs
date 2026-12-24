@@ -261,19 +261,22 @@ fn a_true_peak_is_never_below_the_sample_meter() {
 
 // ---- Lufs ----
 
-fn lufs(input: &[f32], window: f32) -> Vec<f32> {
+/// The reading `reading` of `input` on each of `channels`.
+fn lufs(input: &[f32], reading: f32, channels: usize) -> Vec<f32> {
+    let wired = r#", {"ugen": 0}"#.repeat(channels);
     render_with_input(
         &format!(
-            r#"{{"kind": "Lufs", "rate": "kr", "inputs": [{{"ugen": 0}},
-               {{"ugen": 0}}, {{"const": {window}}}]}}"#
+            r#"{{"kind": "Lufs", "rate": "kr", "inputs": [{{"const": {reading}}},
+               {{"const": 0}}{wired}]}}"#
         ),
         input,
     )
 }
 
 /// **EBU Tech 3341's first case**: a stereo 1 kHz tone at -23 dBFS reads
-/// -23 LUFS, momentary and short-term once their windows are full; silence
-/// reads the floor.
+/// -23 LUFS, momentary and short-term once their windows are full, and
+/// integrated; its range is nothing and silence reads the floor. The same
+/// tone on every channel of 5.1 is louder by its layout's weights.
 #[test]
 fn a_tone_at_minus_23_dbfs_reads_minus_23_lufs() {
     let amplitude = 10f32.powf(-23.0 / 20.0);
@@ -281,13 +284,21 @@ fn a_tone_at_minus_23_dbfs_reads_minus_23_lufs() {
     let x: Vec<f32> = (0..n)
         .map(|i| amplitude * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / SR).sin())
         .collect();
-    for window in [0.0, 1.0] {
-        let reading = *lufs(&x, window).last().unwrap();
+    for which in [0.0, 1.0, 2.0] {
+        let reading = *lufs(&x, which, 2).last().unwrap();
         assert!(
             (reading + 23.0).abs() < 0.1,
-            "window {window}: {reading:.3} LUFS"
+            "reading {which}: {reading:.3} LUFS"
         );
     }
+    assert!(*lufs(&x, 3.0, 2).last().unwrap() < 0.1, "no range");
+    // three fronts and two surrounds at 1.41, against a pair
+    let layout = 10.0 * ((3.0 + 2.0 * 1.41f32) / 2.0).log10();
+    let wide = *lufs(&x, 2.0, 6).last().unwrap();
+    assert!(
+        (wide + 23.0 - layout).abs() < 0.1,
+        "5.1: {wide:.3} LUFS, {layout:.3} over the pair"
+    );
     let silent = vec![0.0; BLOCK_SIZE * 4];
-    assert_eq!(*lufs(&silent, 0.0).last().unwrap(), -70.0, "the floor");
+    assert_eq!(*lufs(&silent, 0.0, 2).last().unwrap(), -70.0, "the floor");
 }

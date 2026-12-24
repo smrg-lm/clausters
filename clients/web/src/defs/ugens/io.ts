@@ -156,6 +156,36 @@ export const sendReply = (
     { cmd = "/reply", replyId = -1 }: { cmd?: string; replyId?: number } = {},
 ): Ugen => new Ugen("SendReply", [trig, replyId, ...values], { label: cmd });
 
+/** What {@link lufs} reads, by name. */
+const LOUDNESS = { momentary: 0.0, short_term: 1.0, integrated: 2.0, range: 3.0 } as const;
+
+/** The options of {@link lufs}. */
+export interface LufsOptions {
+    /** The last 400 ms, the last 3 s, or everything since the reset. */
+    reading?: keyof typeof LOUDNESS;
+    /** Starts the integrated loudness and the range again as it rises above zero. */
+    reset?: Channel;
+}
+
+/**
+ * The **loudness** of a signal of any width, as ITU-R BS.1770 and EBU R 128
+ * define it: the K-weighted energy of `channels`, given in the field's order
+ * (L, R, C, LFE, Ls, Rs for six) and weighted as that layout is, a surround
+ * at 1.41 and the LFE left out.
+ *
+ * `reading` is `"momentary"` (the last 400 ms), `"short_term"` (the last 3 s),
+ * `"integrated"` or `"range"`, the last two over everything since `reset` last
+ * rose above zero. A stereo tone at -23 dBFS reads -23 LUFS.
+ *
+ * One number a block, in LUFS (the range in LU), a loudness floored at the
+ * absolute gate, -70 LUFS, so silence reads the floor. Hand it to a control bus
+ * and a `meter` widget at `rate: "control"` with a plain scale in LUFS.
+ */
+export const lufs = (
+    channels: readonly Channel[],
+    { reading = "momentary", reset = 0.0 }: LufsOptions = {},
+): Ugen => new Ugen("Lufs", [LOUDNESS[reading], reset, ...channels]);
+
 /** The options of {@link sendPeakRms}. */
 export interface SendPeakRmsOptions {
     /** Replies a second. */

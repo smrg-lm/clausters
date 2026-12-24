@@ -703,8 +703,9 @@ impl<M: Medium> MultitrackPlayback<M> {
         samples_to_secs(samples, self.rate)
     }
 
-    /// **The bus the master's loudness is read from**: the momentary
-    /// reading and the short-term one after it, in LUFS.
+    /// **The bus the master's loudness is read from**: the first of its
+    /// readings, the others after it in the order of
+    /// `clausters_core::graphs::mixer::LOUDNESS_PORTS`.
     pub fn loudness(&self) -> Option<i32> {
         let handle = self.instance.loudness_bus()?;
         self.applier.bus(&handle).map(|(bus, _)| bus)

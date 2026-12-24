@@ -3810,13 +3810,6 @@ holds what is open.
   the transport to jump between sections, which the playback's lanes do not
   do.
 
-- ⬜ **The loudness of a master past stereo, and its integrated reading**
-  *(left out of `X66`, 2026-12-09)*. The master's LUFS meter measures a pair
-  (the `Lufs` UGen); a master past stereo has none, since its channel
-  weights are its layout's (a surround's 1.41), which the multitrack does
-  not state. The integrated loudness and the range of a pass need a reset
-  where the pass starts and a reading the window asks for at its end.
-
 - ⬜ **Recording into the multitrack** *(found 2026-12-14, reviewing the
   multitrack for what it lacks)*. A track states its `record_inputs` and
   the multitrack a `punch` span, and nothing reads either: there is no
