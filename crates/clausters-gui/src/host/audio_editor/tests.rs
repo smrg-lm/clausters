@@ -902,15 +902,13 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
     });
     let structure = host.audio.as_ref().unwrap().windows[&def_id].structure;
     let widget = host.own_widget_id(structure, AUDIO, "widget").unwrap();
-    let open = host.event_message(
-        widget,
-        1,
-        vec![OscType::String("open".into()), OscType::String("3".into())],
-    );
-    assert!(
-        host.deliver(def_id, &open),
-        "the gesture is the multitrack's"
-    );
+    // of the picture as it is each time, since an edit moves it on
+    let open = |host: &mut Host| {
+        let of_box = vec![OscType::String("open".into()), OscType::String("3".into())];
+        let open = host.event_message(widget, 1, of_box);
+        host.deliver(def_id, &open)
+    };
+    assert!(open(&mut host), "the gesture is the multitrack's");
     let mut roll = None;
     until(&mut host, "the roll never opened", |h| {
         roll = h.audio.as_ref().and_then(|audio| {
@@ -923,6 +921,28 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
         roll.is_some_and(|roll| h.window_def(roll).is_some())
     });
     let roll = roll.unwrap();
+    // **An edit in the roll is unsaved work of the multitrack**, whose title
+    // has its mark, until it is undone
+    let marked = |h: &Host| h.window_title(def_id).unwrap().starts_with('*');
+    assert!(!marked(&host));
+    let of_roll = host.audio.as_ref().unwrap().windows[&roll].structure;
+    let notes = host.own_widget_id(of_roll, AUDIO, "widget").unwrap();
+    let moved = vec![
+        OscType::String("notes".into()),
+        OscType::Float(0.0),
+        OscType::Float(0.5),
+        OscType::Float(65.0),
+        OscType::Float(100.0),
+        OscType::Int(0),
+    ];
+    let moved = host.event_message(notes, 90, moved);
+    assert!(host.deliver(roll, &moved));
+    until(&mut host, "the multitrack never took its mark", |h| {
+        marked(h)
+    });
+    let undo = host.event_message(roll, 91, vec![OscType::String("undo".into())]);
+    assert!(host.deliver(roll, &undo));
+    until(&mut host, "the multitrack kept its mark", |h| !marked(h));
     // **Its play cursor is a transport of its own**, not the multitrack's
     let world::HeadClock::Transport(transport) = host.head_clock_of(roll, None) else {
         panic!("the roll's play cursor reads no transport");
@@ -944,7 +964,7 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
     until(&mut host, "the closed roll stayed", |h| {
         !h.owns_audio(roll) && h.window_def(roll).is_none()
     });
-    assert!(host.deliver(def_id, &open), "opened again");
+    assert!(open(&mut host), "opened again");
     let mut again = None;
     until(&mut host, "the roll never opened again", |h| {
         again = h.audio.as_ref().and_then(|audio| {
@@ -979,7 +999,7 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
                 .map(|(id, _)| *id)
         })
     };
-    assert!(host.deliver(def_id, &open), "opened again");
+    assert!(open(&mut host), "opened again");
     until(&mut host, "the roll never opened a third time", |h| {
         find(h).is_some_and(|roll| h.window_def(roll).is_some())
     });
@@ -1711,6 +1731,30 @@ fn a_refused_call_says_why() {
     );
     assert_eq!(parts(&mut host, def_id)[0]["path"], json!(path));
     let _ = std::fs::remove_file(&path);
+}
+
+/// **A file opened by its path is among the files used recently**, and so is
+/// the one it is saved as: no dialog of the host's chose either.
+#[test]
+fn a_file_opened_by_its_path_is_among_the_recent() {
+    let path = take("recent", 24_000);
+    let out =
+        std::env::temp_dir().join(format!("host-audio-recent-out-{}.wav", std::process::id()));
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let first = |host: &Host| {
+        let files = host.recent.lock().unwrap().files(&[]);
+        files.first().map(|f| f.to_string())
+    };
+    assert_eq!(first(&host).as_deref(), Some(path.as_str()));
+    let to = out.to_string_lossy().into_owned();
+    let request = json!({"do": {"verb": "save", "request": {"path": to}}});
+    ask(&mut host, def_id, request);
+    until(&mut host, "the saved file is not listed", |h| {
+        first(h).as_deref() == Some(to.as_str())
+    });
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&out);
 }
 
 /// **A window that holds unsaved work says so in its title**: an edit
@@ -2699,6 +2743,11 @@ fn a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own() {
     assert_eq!(format(&mut host, def_id), "events", "the take is as it was");
     let history = ask(&mut host, def_id, json!({"query": "history"}));
     assert_eq!(history["canUndo"], false, "{history}");
+    // the copy is in no file: its title says so, and a close would ask
+    until(&mut host, "the copy never said it is not saved", |h| {
+        h.window_title(copy)
+            .is_some_and(|title| title.starts_with('*'))
+    });
 }
 
 /// **A roll is an application of this host's**: a client hands its

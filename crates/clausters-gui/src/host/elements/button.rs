@@ -415,6 +415,12 @@ impl Element for Button {
         self.verb.is_none() && !self.flat
     }
 
+    /// Any other keeps the keys in a form alone, for the same reason: in a
+    /// panel the space bar is the window's, and Tab reaches the button.
+    fn press_takes_focus(&self, form: bool) -> bool {
+        form
+    }
+
     fn tool_verb(&self) -> Option<&str> {
         self.verb.as_deref()
     }

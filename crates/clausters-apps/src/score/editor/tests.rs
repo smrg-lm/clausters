@@ -3064,7 +3064,17 @@ fn an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence() {
         1,
     )
     .expect("reads");
-    editor.window(IDS, Chrome::default());
+    let window = editor.window(IDS, Chrome::default());
+    // it is another window's document: it opens none in its place, from its
+    // menu or by a key, which is refused before a dialog asks for a path
+    let file = window["menu"][0]["menu"].to_string();
+    assert!(!file.contains("open_file") && !file.contains("open_recent"));
+    assert!(file.contains("save_as"), "{file}");
+    let actions = editor.actions(false, false);
+    for verb in ["new_file", "open_file", "close_file"] {
+        let reason = actions[verb].reason.as_deref();
+        assert_eq!(reason, Some(super::OVER_NO_FILE), "{verb}");
+    }
     // the page is the take, read: four quarters, and the take as it was
     assert_eq!(
         editor.held().sheet().unwrap().staves[0].voices[0]

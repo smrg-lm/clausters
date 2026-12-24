@@ -2221,6 +2221,12 @@ impl Notes {
         &self.selected
     }
 
+    /// The notes as they are drawn, for a test outside the element.
+    #[cfg(test)]
+    pub(crate) fn drawn_notes(&self) -> &[Note] {
+        &self.notes
+    }
+
     /// **Where an anchored key gesture acts**: the window's cursor, and step
     /// entry's own position where the roll is on no axis with one.
     ///

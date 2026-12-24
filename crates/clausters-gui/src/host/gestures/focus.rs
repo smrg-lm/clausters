@@ -171,9 +171,17 @@ pub(super) fn on_press(
     if let Some((def, _)) = host.focused().filter(|_| shown) {
         out.push(GestureEffect::Redraw(def));
     }
+    let form = hit.is_some_and(|(id, _)| {
+        host.window_def(ctx.def_id)
+            .and_then(crate::host::actions::dialog_of)
+            .is_some_and(|dialog| dialog.find(id).is_some())
+    });
     let to = hit
         .filter(|(_, kind)| {
-            kind.accepts_focus() && kind.as_element().is_none_or(|el| el.press_takes_focus())
+            kind.accepts_focus()
+                && kind
+                    .as_element()
+                    .is_none_or(|el| el.press_takes_focus(form))
         })
         .map(|(id, _)| id);
     match to {
@@ -191,15 +199,35 @@ pub(super) fn on_press(
         None if hit
             .and_then(|(_, kind)| kind.as_element())
             .is_some_and(|el| el.tool_verb().is_some()) => {}
-        // Nor on an element that takes the focus by Tab and not by hand.
+        // Nor on an element that takes the focus by Tab and not by hand. But
+        // one that would keep the keys in a form ends what a field was typing
+        // before it acts, as it does there.
         None if hit
             .and_then(|(_, kind)| kind.as_element())
-            .is_some_and(|el| el.accepts_focus() && !el.press_takes_focus()) => {}
+            .is_some_and(|el| {
+                el.accepts_focus()
+                    && !el.press_takes_focus(form)
+                    && !(el.press_takes_focus(true) && types_in_field(host, ctx))
+            }) => {}
         // A press anywhere else drops it -- but only if it was *this* window's:
         // clicking in one window must not take the focus out of another.
         None if host.focused().is_some_and(|(d, _)| d == ctx.def_id) => set(host, out, ctx, None),
         None => {}
     }
+}
+
+/// Whether the keys of the window are a single-line field's, where what is
+/// typed is given as the focus goes.
+fn types_in_field(host: &Host, ctx: &GestureCtx) -> bool {
+    let Some((def, id)) = host.focused() else {
+        return false;
+    };
+    def == ctx.def_id
+        && host
+            .window_def(def)
+            .and_then(|tree| tree.find(id))
+            .and_then(|widget| widget.kind.as_element())
+            .is_some_and(|el| el.submits())
 }
 
 /// Whether the press landed on a **free-standing ruler of the very axis** the

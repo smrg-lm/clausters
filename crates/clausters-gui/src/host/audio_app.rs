@@ -350,6 +350,8 @@ pub(super) enum FromApp {
     /// The document a quit was saving ([`ToApp::Save`]) was saved, or was
     /// not: no place given for it, a disk that refused.
     Saved(bool),
+    /// A window shows the file at this path, opened or saved there.
+    Used(String),
     /// The takes what follows names by number, handed over by reference
     /// (`clausters_apps::audio::shared`, the context's): sent before the answer that names
     /// them, so the host holds each one when it reads its number.
@@ -478,6 +480,8 @@ struct Window {
     /// **The title last set on it or published with its tree**, so an
     /// unchanged one is not set again.
     told_title: Option<(String, String)>,
+    /// The files it has shown, each told to the host once ([`FromApp::Used`]).
+    used: std::collections::HashSet<String>,
     /// **What its status bar was last told to say** (`status_items`), so
     /// a run that left it as it was sets nothing.
     told_status: Option<Value>,
@@ -1275,6 +1279,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                used: Default::default(),
                 told_status: None,
                 told_history: None,
                 empty: path.is_none(),
@@ -1343,6 +1348,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                used: Default::default(),
                 told_status: None,
                 told_history: None,
                 empty: false,
@@ -1469,6 +1475,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                used: Default::default(),
                 told_status: None,
                 told_history: None,
                 empty: false,
@@ -1611,6 +1618,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                used: Default::default(),
                 told_status: None,
                 told_history: None,
                 empty: false,
@@ -1679,6 +1687,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                used: Default::default(),
                 told_status: None,
                 told_history: None,
                 empty: false,
@@ -2281,10 +2290,7 @@ impl App {
             }
             effects.push(effect);
         }
-        if let Some((title, tip)) = self.title(def_id) {
-            effects.push(json!({"kind": "set", "widget": def_id,
-                "props": {"title": title, "dock_tip": tip}}));
-        }
+        effects.extend(self.retitled(def_id));
         if let Some(items) = self.status(def_id) {
             effects.push(json!({"kind": "set", "widget": def_id,
                 "props": {"status_items": items}}));
@@ -2338,7 +2344,8 @@ impl App {
             let tip = self.editing.document_path(member).unwrap_or_default();
             tree["title"] = json!(title);
             tree["dock_tip"] = json!(tip);
-            window.told_title = Some((title, tip));
+            window.told_title = Some((title, tip.clone()));
+            self.shown_file(def_id, tip);
         }
         // **which document it shows**: another one takes none of the view a
         // hand made of the one before
@@ -2447,7 +2454,28 @@ impl App {
             return None;
         }
         window.told_title = Some(told.clone());
+        self.shown_file(def_id, told.1.clone());
         Some(told)
+    }
+
+    /// The effect that sets window `def_id`'s title and its page's tip, when
+    /// they moved.
+    fn retitled(&mut self, def_id: i32) -> Option<Value> {
+        let (title, tip) = self.title(def_id)?;
+        Some(json!({"kind": "set", "widget": def_id,
+            "props": {"title": title, "dock_tip": tip}}))
+    }
+
+    /// **Window `def_id` shows the file at `path`** (empty for none), opened
+    /// or saved there: the first time, the host has it among the files used
+    /// recently, whoever opened it and however.
+    fn shown_file(&mut self, def_id: i32, path: String) {
+        let Some(window) = self.windows.get_mut(&def_id) else {
+            return;
+        };
+        if !path.is_empty() && window.used.insert(path.clone()) {
+            self.out.send(Vec::new(), FromApp::Used(path));
+        }
     }
 
     /// **What window `def_id`'s status bar says, when it moved**
@@ -2501,17 +2529,19 @@ impl App {
         }
     }
 
-    /// The actions and the list of the history said on their own, after a call
-    /// that may have moved them.
+    /// The title, the actions and the list of the history said on their own,
+    /// after a call that may have moved them: a box's roll edits its
+    /// multitrack, whose title has the mark of unsaved work.
     fn say_actions(&mut self, def_id: i32) {
-        let history = self.history(def_id);
+        let mut effects: Vec<Value> = self.retitled(def_id).into_iter().collect();
+        effects.extend(self.history(def_id));
         let actions = self.actions(def_id);
-        if history.is_some() || actions.is_some() {
+        if !effects.is_empty() || actions.is_some() {
             self.out.send(
                 self.editing.said(),
                 FromApp::Ran {
                     def_id,
-                    effects: history.into_iter().collect(),
+                    effects,
                     actions,
                     end: None,
                     say: false,

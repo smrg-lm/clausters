@@ -322,6 +322,23 @@ impl Grids {
         out.dedup();
         out
     }
+
+    /// The silence that fills the tuplet a voice ends inside of, as
+    /// [`Self::cuts`] says one: a tuplet is written whole, so what the last
+    /// note leaves of its beat is a rest. Nothing where it ends anywhere else,
+    /// which a page fills by itself.
+    fn rest_of_tuplet(&self, end: Ratio) -> Vec<Ratio> {
+        let beat = self.beat_of(end.to_f64());
+        let odd = self
+            .tuplets
+            .get(&beat)
+            .is_some_and(|parts| !(*parts as u64).is_power_of_two());
+        if odd && end > Ratio::new(beat, self.beat_unit) {
+            vec![end, Ratio::new(beat + 1, self.beat_unit)]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// How much a note's end weighs against an onset where a beat's grid is
@@ -805,8 +822,11 @@ pub fn read(
                     }
                     cursor = group.end.max(cursor);
                 }
-                let after = section.rests.cuts((staff, v, cursor), None);
-                push_rests(&mut items, &after.unwrap_or_default(), &mut mint);
+                let after = section
+                    .rests
+                    .cuts((staff, v, cursor), None)
+                    .unwrap_or_else(|| grids.rest_of_tuplet(cursor));
+                push_rests(&mut items, &after, &mut mint);
                 written.push(Voice { items });
             }
 
@@ -1178,7 +1198,9 @@ fn tied_voice(
         }
     }
     let end = points.last().copied().unwrap_or(Ratio::ZERO);
-    let after = said.cuts((staff, 0, end), None).unwrap_or_default();
+    let after = said
+        .cuts((staff, 0, end), None)
+        .unwrap_or_else(|| grids.rest_of_tuplet(end));
     push_rests(&mut items, &after, mint);
     Voice { items }
 }
@@ -1250,7 +1272,9 @@ fn marks_of(group: &Group, notes: &[Heard], grids: &Grids, whole: bool) -> Marks
         && marks.articulations.is_empty()
     {
         let held = render::sustain_of(&note.keys) / grids.beat_unit as f64;
-        let step = grids.step(grids.beat_of(note.at));
+        // on the grid of the beat it is written in, which a note played a hair
+        // early is not in
+        let step = grids.step(grids.beat_of(group.start.to_f64()));
         let steps = (held / step.to_f64()).round().max(1.0) as i64;
         let sounding = step * Ratio::from(steps);
         if sounding != group.end - group.start {
@@ -1704,6 +1728,60 @@ mod tests {
         let got = read_plain(&sequence(Value::Array(swung)), json!({"tuplets": [3]}));
         let mei = sheet_to_mei(&got.sheet).expect("a page of triplets");
         assert_eq!(mei.matches("<tuplet").count(), 8, "{mei}");
+    }
+
+    /// **A note played early is held as its fellows are**: how long it sounds
+    /// is measured on the grid of the beat it is written in.
+    #[test]
+    fn the_first_note_of_a_triplet_played_early_sounds_as_the_others() {
+        let third = 1.0 / 3.0;
+        let seq = sequence(json!([
+            {"at": 0.0, "data": {"midinote": 60, "dur": 0.5, "sustain": 0.5}},
+            {"at": 0.99, "data": {"midinote": 62, "dur": third, "sustain": 0.32}},
+            {"at": 1.0 + third, "data": {"midinote": 64, "dur": third, "sustain": 0.32}},
+            {"at": 1.0 + 2.0 * third, "data": {"midinote": 65, "dur": third, "sustain": 0.32}},
+        ]));
+        let got = read_plain(&seq, json!({"tuplets": [3]}));
+        let held: Vec<_> = got.sheet.staves[0].voices[0]
+            .items
+            .iter()
+            .filter(|item| item.dur() == Ratio::new(1, 12))
+            .filter_map(|item| Some(item.marks()?.sounding))
+            .collect();
+        assert_eq!(held, [None, None, None], "each its whole value");
+    }
+
+    /// **A tuplet the last note leaves open is filled with a rest**, in voices
+    /// and in one voice of ties: a page writes a tuplet whole or not at all.
+    #[test]
+    fn a_sequence_that_ends_inside_a_tuplet_makes_a_page() {
+        let third = 1.0 / 3.0;
+        for writing in ["voices", "ties"] {
+            for count in 1..=7 {
+                let events: Vec<Value> = (0..count)
+                    .map(|i| {
+                        json!({"at": f64::from(i) * third,
+                            "data": {"midinote": 60 + i, "dur": third}})
+                    })
+                    .collect();
+                let mut seq = sequence(Value::Array(events));
+                if writing == "ties" {
+                    seq.parts = serde_json::from_value(json!([
+                        {"staves": 1, "writing": {"polyphony": "ties"}}
+                    ]))
+                    .expect("a part");
+                }
+                let got = read_plain(&seq, json!({"tuplets": [3]}));
+                let page = sheet_to_mei(&got.sheet);
+                assert!(page.is_ok(), "{count} in {writing}: {page:?}");
+                let items = line(&got.sheet, 0, 0);
+                let notes = items.iter().filter(|(midis, _)| !midis.is_empty());
+                assert_eq!(notes.count(), count as usize, "{items:?}");
+                let lasts: f64 = items.iter().map(|(_, (n, d))| *n as f64 / *d as f64).sum();
+                let beats = lasts * 4.0;
+                assert!((beats - beats.round()).abs() < 1e-9, "{items:?}");
+            }
+        }
     }
 
     #[test]

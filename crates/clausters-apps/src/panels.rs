@@ -328,7 +328,7 @@ impl Panel {
             node.insert("dock_folded".into(), json!(true));
         }
         node.insert("shown".into(), json!(self.shown));
-        if let Some(id) = ids.get(&numbered(self.name)) {
+        if let Some(id) = id(ids, self.name) {
             node.insert("id".into(), json!(id));
         }
         node.insert("children".into(), Value::Array(self.contents.clone()));
@@ -350,6 +350,12 @@ fn numbered(name: &str) -> String {
 #[must_use]
 pub fn names(panels: &[&str]) -> Vec<String> {
     panels.iter().map(|name| numbered(name)).collect()
+}
+
+/// The widget panel `name` is, where the caller numbered it.
+#[must_use]
+pub fn id(ids: &Ids, name: &str) -> Option<i32> {
+    ids.get(&numbered(name)).copied()
 }
 
 /// **The panel a widget is**, by the ids the window numbered.

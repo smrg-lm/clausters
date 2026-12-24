@@ -86,15 +86,28 @@ pub(crate) fn band_index(path: &[usize]) -> Option<usize> {
 }
 
 /// **Where a hidden panel stood**, to stand there again: among the tabs of
-/// `with`, or on a side of `beside`, with the share it had there. `across` is
+/// `with`, before those of `then` that are there, or on a side of `beside`, with the share it had there. `across` is
 /// every panel of the part it stood beside, which may be a column of them: it
 /// stands beside them all again.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stood {
     with: Option<i32>,
+    then: Vec<i32>,
     beside: Option<(i32, Side)>,
     across: Vec<i32>,
     share: f32,
+}
+
+/// Where `key` stands among `tabs`: one of the others, and those after it.
+fn among(tabs: &[i32], key: i32) -> (Option<i32>, Vec<i32>) {
+    let with = tabs.iter().copied().find(|&p| p != key);
+    let after = tabs.iter().skip_while(|&&p| p != key).skip(1);
+    (with, after.copied().collect())
+}
+
+/// The place in `tabs` before the first of `then` there, `None` for the end.
+fn place_before(tabs: &[i32], then: &[i32]) -> Option<usize> {
+    tabs.iter().position(|p| then.contains(p))
 }
 
 /// What a dock inside a window keeps of its leaves beside the layout.
@@ -290,13 +303,13 @@ impl Dock {
             return false;
         }
         if self.is_band(key) {
-            let with = self
-                .band_holding(key)
-                .and_then(|b| b.group.panes.iter().copied().find(|&p| p != key));
+            let tabs = self.band_holding(key).map(|b| b.group.panes.clone());
+            let (with, then) = among(&tabs.unwrap_or_default(), key);
             self.within.stood.insert(
                 key,
                 Stood {
                     with,
+                    then,
                     beside: None,
                     across: Vec::new(),
                     share: 1.0,
@@ -328,9 +341,10 @@ impl Dock {
     fn stood_of(&self, key: i32) -> Option<Stood> {
         let path = self.tree.group_of(key)?;
         let group = self.tree.group(&path)?;
-        let with = group.panes.iter().copied().find(|&p| p != key);
+        let (with, then) = among(&group.panes, key);
         let alone = Stood {
             with,
+            then: then.clone(),
             beside: None,
             across: Vec::new(),
             share: 1.0,
@@ -361,6 +375,7 @@ impl Dock {
         };
         Some(Stood {
             with,
+            then,
             beside,
             across,
             share,
@@ -377,17 +392,18 @@ impl Dock {
         }
         let stood = self.within.stood.remove(&key);
         if self.is_band(key) {
+            let then = stood.as_ref().map_or(Vec::new(), |s| s.then.clone());
             match stood.and_then(|s| s.with).and_then(|w| {
                 let at = self
                     .within
                     .bands
                     .iter()
                     .position(|b| b.group.panes.contains(&w))?;
-                Some((at, w))
+                Some(at)
             }) {
-                Some((at, w)) => {
+                Some(at) => {
                     let g = &mut self.within.bands[at].group;
-                    let i = g.panes.iter().position(|&p| p == w).map_or(0, |i| i + 1);
+                    let i = place_before(&g.panes, &then).unwrap_or(g.panes.len());
                     g.panes.insert(i, key);
                     g.active = i;
                 }
@@ -420,8 +436,14 @@ impl Dock {
         self.tree.add(key);
         let placed = match stood {
             Some(Stood {
-                with: Some(with), ..
-            }) if here.contains(&with) => self.tree.join(key, with, None).is_ok(),
+                with: Some(with),
+                then,
+                ..
+            }) if here.contains(&with) => {
+                let tabs = self.tree.group_of(with).and_then(|g| self.tree.group(&g));
+                let at = tabs.and_then(|g| place_before(&g.panes, &then));
+                self.tree.join(key, with, at).is_ok()
+            }
             Some(Stood {
                 beside: Some((_, side)),
                 across,
@@ -443,6 +465,7 @@ impl Dock {
             let hidden = &self.within.hidden;
             let stood = self.within.stood.entry(mate).or_insert(Stood {
                 with: None,
+                then: Vec::new(),
                 beside: None,
                 across: Vec::new(),
                 share: 1.0,
@@ -576,6 +599,7 @@ impl Dock {
                         key,
                         Stood {
                             with,
+                            then: s.then.iter().filter_map(|&p| to(p)).collect(),
                             beside,
                             across: s.across.iter().filter_map(|&p| to(p)).collect(),
                             share: s.share,

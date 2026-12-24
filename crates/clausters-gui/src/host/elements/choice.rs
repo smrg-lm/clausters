@@ -428,9 +428,10 @@ impl Element for Choice {
     /// **A combobox or a segmented control picked by hand leaves the keys
     /// where they were**: holding them, the one's Space would open its list
     /// again instead of playing, and the other, a strip of tools, would take
-    /// the arrows from what its tools act on. Tab reaches them.
-    fn press_takes_focus(&self) -> bool {
-        !matches!(self.view, View::Combo | View::Segmented)
+    /// the arrows from what its tools act on. Tab reaches them. The options
+    /// drawn out keep them in a form alone.
+    fn press_takes_focus(&self, form: bool) -> bool {
+        form && !matches!(self.view, View::Combo | View::Segmented)
     }
 
     fn reports_focus(&self) -> bool {
@@ -542,11 +543,12 @@ mod tests {
     #[test]
     fn a_combobox_and_a_segmented_control_are_on_the_ring_and_a_press_leaves_the_keys() {
         let combo = from_props(&props(r#"{"options":["a","b"]}"#));
-        assert!(combo.accepts_focus() && !combo.press_takes_focus());
+        assert!(combo.accepts_focus() && !combo.press_takes_focus(true));
         let tools = from_props(&props(r#"{"options":["a","b"],"view":"segmented"}"#));
-        assert!(tools.accepts_focus() && !tools.press_takes_focus());
+        assert!(tools.accepts_focus() && !tools.press_takes_focus(true));
         let radio = from_props(&props(r#"{"options":["a","b"],"view":"radio"}"#));
-        assert!(radio.accepts_focus() && radio.press_takes_focus());
+        assert!(radio.accepts_focus() && radio.press_takes_focus(true));
+        assert!(!radio.press_takes_focus(false), "out of a form");
     }
 
     #[test]

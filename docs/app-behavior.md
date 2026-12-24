@@ -564,7 +564,9 @@ code that keeps it lives.
   that group; after a group's last track, among tracks no group holds or in
   the empty space under the stack, it comes out. A group dragged follows
   the same rule and carries what it holds, and a track added goes where it
-  lands the same way (`routing::contain_by_place`). *(Found 2026-12-12: a
+  lands the same way (`routing::drop_row`, `routing::contain_by_place`). The
+  window reports which track and where it was let go, never only the order,
+  which two neighbours swapped leave the same whichever of them moved. *(Found 2026-12-12: a
   group dropped under the stack went into the last group, out of sight
   when that group was folded.)*
   A row made from a track's menu (*New Track*, *New Group*, *New Folder*,
@@ -1027,10 +1029,15 @@ code that keeps it lives.
   it.** A box's samples are drawn times its gain, read per column: its
   level and the curve over its gain scale them, and under a fade only what
   the fade leaves is drawn, nothing of what it takes away; a box of notes is
-  veiled, translucent, over its fades, so its notes stay in sight. A
+  veiled, translucent, over its fades, so its notes stay in sight. Where two
+  boxes cross, the contents of both are drawn after the ground of both, and a
+  box's fade greys its own notes and nothing of the other's. A
   group's row is one signal, a row per channel, each the sum of the
-  columns of what reaches that channel at their gains and their tracks'
-  faders, a group it holds counted as its own sum, read once a frame; where
+  columns of what reaches that channel at their gains, their tracks'
+  faders and their sends' levels, a group that reaches it counted as its own
+  sum, read once a frame. What reaches it is what the routing says
+  (`routing::reaching`, the `reaching` prop), an output or a send, and never
+  what the group holds; where
   many parts meet, the sum is kept between frames by level of the pyramid
   and refilled only where its parts changed. **A draw never fills it**: what
   it does not find kept it draws from the parts, as with nothing kept, and
@@ -1080,6 +1087,13 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **Which curves of a multitrack are shown and which tracks are hidden are the
+  document's**, so showing one is an edit that an undo puts back: they are part
+  of opening it again as it was left (`docs/decisions/apps.md`, "A track hidden
+  is the document's"). What else a view shows is the window's, and no history
+  has it. A control's reading says what it shows and never the name of a mode:
+  the `A` of a header reads *Curves shown* or *Curves hidden*, since *Automation
+  off* is the mode in which no curve plays.
 - **A preference is in force as it is chosen.** What a reader chooses in
   File > Preferences... is each application's own (the audio editor's, the
   multitrack's, the notes editor's, the score editor's; the window shows
@@ -1170,17 +1184,21 @@ code that keeps it lives.
 - **An edit of boxes changes the tracks it reaches.** A box moved, trimmed
   or faded writes the crossfades of its track, and of the one it went to,
   and no fade on another. A crossfade's length is the overlap's and its shape
-  is each fade's own, which no move changes.
+  is each fade's own, which no move changes. Whatever an overlap is told to do,
+  and whichever verb moved an edge (a cut, a trim, a stretch, a delete of time),
+  a crossfade whose overlap is gone goes with it: the policy says only whether
+  new ones are made. One owner, `area::stated` and `area::settle`.
 - **A cut inside a fade makes new ones.** The half the fade is on keeps it, as
-  long as the half and its own from there on; the two edges of the cut take the
-  multitrack's default; and the box that crossfaded with the one cut keeps its
+  long as the half beside the edge of the cut and its own from there on; the two
+  edges of the cut take the multitrack's default, whole; and the box that crossfaded with the one cut keeps its
   fade, since a cut moves nothing. Anywhere else the halves meet in butt edges
   and the cut is not heard. One rule for every way of cutting
   (`clausters_document::multitrack::edit::cut_fades`). *(Decided 2026-12-23.)*
 - **The automatic fades are the multitrack's default** (`Defaults::fade`), which
   Edit > Automatic fades turns off and on as an edit. The preference is what a
   new multitrack starts with: one already open with work in it keeps its own,
-  since it is the document's.
+  since it is the document's, turned off and on again too
+  (`Defaults::fade_kept`).
 - **An edit of a sequence corrects the windows that show it**, the rolls and
   pages over it and the multitracks with a box of it, made by a hand or by a
   script, and no window over anything else.
@@ -1357,7 +1375,10 @@ code that keeps it lives.
   the space bar plays, how a pass ends, what the loop switch does to a pass
   in progress, what a placed cursor and a selection let go do to the music,
   and what a play after a pause resumes are one policy
-  (`clausters_editing::pass`), which every playback carries out. Each keeps
+  (`clausters_editing::pass`), which every playback carries out. A selection,
+  the multitrack's time range among them, plays from its start to its end
+  wherever the position cursor is, and with none the pass starts at the cursor
+  (`pass::space`). Each keeps
   only its unit (the multitrack the transport's samples, the roll its
   beats, crossed by the tempo) and its end: a pass with no selection stops
   where the end switch says, or runs on, and a loop with no selection
@@ -1566,10 +1587,21 @@ code that keeps it lives.
   table.** A verb the owner gives no reading (the audio editor has no
   `split`, `join`, `quantize` or `snap`) does nothing from its key and is not
   on the key sheet, so the sheet lists what the window does.
+- **A menu's word says whose it is.** A word the window has an action for is the
+  window's, over what is held, from the bar, from a key and from a button's
+  list, as the grid's chooser is. What a list means for one thing alone (a
+  strip's sends, a header's menu) is named with that thing after a colon
+  (`send_to:new`, `set_folder:12:9`), which the window never performs as its
+  own, and whose state is the one of the word with the colon, `set_folder:`,
+  never the one about what is held.
 - **A tool takes no focus.** A button of a toolbar (a verb's, or any `flat`
   one) leaves the keys where they were, so the space bar after Rewind plays
   rather than pressing Rewind again. Tab reaches the controls of a form, whose
-  Space presses them.
+  Space presses them. **Where a control stands says whether a press keeps the
+  keys**: in a dialog a button, a checkbox and the options drawn out keep them,
+  as a form's do, and anywhere else (a panel, a strip) a press leaves them, so
+  the space bar plays rather than removing the next effect, once a field has
+  given what was being typed in it.
   A combobox, a segmented control and a toggle drawn as a button keep the
   keys off a press the same way: after a hand picks one the space bar plays
   and the arrows are the page's. Tab reaches them, and then their own keys

@@ -3826,6 +3826,10 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     assert_eq!(chain(&f, ChainOwner::Track(track))[0].values["room"], 0.25);
     f.gesture(ids["fx:bypass"], 6, "1", json!([1]));
     assert!(chain(&f, ChainOwner::Track(track))[0].bypass);
+    // undone, the row of the chain loses its mark: the panel is made again
+    let undone = f.import(json!({"verb":"undo"}));
+    assert!(json!(undone.effects).to_string().contains("publish"));
+    f.gesture(ids["fx:bypass"], 6, "1", json!([1]));
 
     f.gesture(39, 7, "copy_effects", json!([{"into": "master"}]));
     let master = chain(&f, ChainOwner::Master);
@@ -3951,7 +3955,22 @@ fn a_track_s_instrument_is_chosen_in_its_strip_and_by_a_script() {
         json!([{"owner": {"track": track.0}, "def": "verb"}]),
     );
 
-    // the strip's button, and the panel's control over what it chose
+    // the strip's button, and the panel's control over what it chose: its
+    // browser at the instruments, from the panel's top
+    let top = json!({"widget": ids["panel:effects"], "props": {"view_y": 0.0}}).to_string();
+    let index = |f: &Fixture, id: &str| {
+        let window = f.editor().clone().window(40, 41);
+        find(&window, &|n| n["id"] == ids[id]).expect("shown")["index"].clone()
+    };
+    let pressed = f.gesture(ids["mx:0:fx"], 6, "click", json!([]));
+    assert!(json!(pressed.effects).to_string().contains(&top));
+    assert_eq!(index(&f, "fx:kind"), crate::effects::EFFECTS);
+    let pressed = f.gesture(ids["mx:0:instrument"], 7, "click", json!([]));
+    assert!(json!(pressed.effects).to_string().contains(&top));
+    assert_eq!(index(&f, "fx:kind"), crate::effects::INSTRUMENTS);
+    // and the effects' button leaves the instruments for the effects
+    f.gesture(ids["mx:0:fx"], 7, "click", json!([]));
+    assert_eq!(index(&f, "fx:kind"), crate::effects::EFFECTS);
     f.gesture(ids["mx:0:instrument"], 7, "click", json!([]));
     f.gesture(ids["fx:ctl:0"], 8, "0.25", json!([0.25]));
     assert_eq!(held(&f).unwrap().values["room"], 0.25);
@@ -4613,6 +4632,29 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     );
     f.gesture(39, 41, "toggle_panel:routing", json!([]));
 
+    // **a button's entry named as an action of the window is performed on the
+    // window**, so of a part's own list only a choice of the window's is
+    let actions = f.editor().actions(false, false, None);
+    let performed = |entry: &Value| {
+        let name = entry["verb"].as_str().unwrap_or_default();
+        let state = actions.get(name.split(':').next().unwrap_or_default())?;
+        (state.kind != clausters_editing::verbs::ActionKind::Choice).then(|| name.to_string())
+    };
+    find(&window, &|n| {
+        if n["type"] == "button" && ids.values().any(|id| n["id"] == *id) {
+            let menu = n["menu"].as_array().cloned().unwrap_or_default();
+            let taken: Vec<String> = menu.iter().filter_map(performed).collect();
+            assert!(taken.is_empty(), "{}: {taken:?}", n["label"]);
+        }
+        false
+    });
+    // and a new bus from there is that strip's
+    f.gesture(ids["mx:1:send"], 42, "menu", json!(["send_to:new"]));
+    assert_eq!(f.editor().multitrack().buses.len(), 2);
+    assert_eq!(tracks(&f)[1].sends.len(), 1);
+    f.gesture(39, 43, "undo", json!([]));
+    assert!(tracks(&f)[1].sends.is_empty());
+
     // the second track's send, before the fader, from its menu
     f.gesture(ids["mx:1:send"], 5, "menu", json!(["send_to:0"]));
     let send = &tracks(&f)[1].sends[0];
@@ -5012,11 +5054,8 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     assert_eq!(order(&f), vec![folder.id, a, c, b]);
 
     // a drag: the last row moved under the folder's header goes in
-    let row = |id: clausters_document::NodeId| {
-        vec![json!(id.0.to_string()), json!(""), json!(100), json!(0)]
-    };
-    let rows: Vec<Value> = [folder.id, b, a, c].into_iter().flat_map(row).collect();
-    let answered = f.gesture(40, 10, "tracks", Value::Array(rows));
+    let (last, first) = (b.0.to_string(), a.0.to_string());
+    let answered = f.gesture(40, 10, "track_moved", json!([last, first, 0]));
     assert_eq!(tracks(&f)[0].children, vec![b, a, c]);
     // **and the window is told what it holds now**, which the hand did not
     // draw: the containment the drag made, so the group's row shows the
@@ -5024,12 +5063,16 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     let told = json!(answered.effects).to_string();
     assert!(told.contains("\"folders\":["), "{told}");
     // and one moved after the folder's last track, at the end, comes out
-    let rows: Vec<Value> = [folder.id, a, c, b].into_iter().flat_map(row).collect();
-    f.gesture(40, 11, "tracks", Value::Array(rows));
+    f.gesture(40, 11, "track_moved", json!([last, "", 0]));
     assert_eq!(tracks(&f)[0].children, vec![a, c], "after its last track");
+    // the last one too, let go under the stack or under the row below it
+    f.gesture(40, 12, "track_moved", json!([c.0.to_string(), "", 0]));
+    assert_eq!(tracks(&f)[0].children, vec![a], "and b is not taken in");
+    assert_eq!(order(&f), vec![folder.id, a, b, c]);
+    f.gesture(39, 13, "undo", json!([]));
     let refused = f.gesture(
         39,
-        12,
+        14,
         "set_folder",
         json!([{"tracks": [folder.id.0], "folder": a.0}]),
     );
@@ -5399,6 +5442,42 @@ fn a_group_shows_either_view_and_its_sum_measured() {
     };
     assert_ne!(second.path, render.path, "a file of its own");
     assert!(f.editor().measured().is_empty(), "the one before let go");
+    f.land(again.run, Ok(()));
+
+    // a box of notes sounds in it, so an edit of its sequence takes it off
+    let note = json!({"midinote": 60, "sustain": 1.0});
+    let sequence = std::sync::Arc::new(std::sync::Mutex::new(
+        clausters_document::EventSequence::new(vec![clausters_document::events::Event::new(
+            0.0, note,
+        )]),
+    ));
+    f.editing
+        .bind_sequence(f.member, SourceId(9), sequence.clone());
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    let mut notes = tracks[1].take_lanes[0].regions[0].clone();
+    notes.id = clausters_document::NodeId(900);
+    if let clausters_document::multitrack::Content::Window { window, .. } = &mut notes.content {
+        window.source.source = SourceId(9);
+    }
+    tracks[1].take_lanes[0].regions.push(notes);
+    f.editor().multitrack().tracks = tracks;
+    let batch = f
+        .import(json!({"verb": "measure_sum", "track": group.0}))
+        .render
+        .expect("with the notes");
+    f.land(batch.run, Ok(()));
+    assert_eq!(f.editor().measured(), [group]);
+    let told = |f: &mut Fixture| {
+        let answer = f.editor().sequence_moved(&sequence, 7);
+        serde_json::to_value(answer.expect("a box shows it")).unwrap()
+    };
+    assert!(!told(&mut f).to_string().contains(r#""sums":[]"#));
+    sequence.lock().unwrap().events[0].at = clausters_document::timebase::Beat(0.25);
+    assert!(f.editor().measured().is_empty());
+    assert!(
+        told(&mut f).to_string().contains(r#""sums":[]"#),
+        "its row is told"
+    );
 }
 
 /// A render whose file fails to be written leaves the multitrack as it was
@@ -5452,17 +5531,61 @@ fn a_mixdown_writes_a_file_and_edits_nothing() {
 fn a_frozen_track_unfreezes_at_once() {
     let mut f = Fixture::new();
     f.one_region("frozen");
-    let track = f.editor().multitrack().tracks[0].id.0;
+    f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:mixer", json!([]));
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    // its strip and its chain say so, its header by the window's `frozen`
+    let said = |f: &Fixture| {
+        let window = f.editor().clone().window(40, 41).to_string();
+        ["Frozen: No effects", "The track is frozen"].map(|text| window.contains(text))
+    };
+    let track = f.editor().multitrack().tracks[0].id;
+    f.gesture(
+        39,
+        3,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    let track = track.0;
+    assert_eq!(said(&f), [false, false]);
     let ran = f.import(json!({"verb":"freeze", "track": track}));
     let batch = ran.render.expect("its render");
     f.land(batch.run, Ok(()));
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+    assert_eq!(said(&f), [true, true]);
     let ran = f.import(json!({"verb":"unfreeze", "track": track}));
+    assert_eq!(said(&f), [false, false]);
     assert!(ran.render.is_none(), "nothing is written");
     assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
     assert!(f.editor().multitrack().tracks[0].frozen.is_none());
     f.import(json!({"verb":"undo"}));
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+}
+
+/// **What an undo does not take back is no change**: a freeze landed and
+/// undone leaves its render among the sources and the file as it was saved,
+/// while a file put in the list of sources alone is work to save.
+#[test]
+fn a_freeze_undone_leaves_nothing_to_save() {
+    let mut f = Fixture::new();
+    f.one_region("star");
+    let saved = f.editor().document_snapshot();
+    if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
+        editor.set_checkpoint(Some(saved));
+    }
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let ran = f.import(json!({"verb":"freeze", "track": track}));
+    f.land(ran.render.expect("its render").run, Ok(()));
+    assert!(f.editor().unsaved_contents());
+    f.import(json!({"verb":"undo"}));
+    assert!(!f.editor().unsaved_contents(), "undone");
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/pad.wav"], "place": false}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    assert!(f.editor().unsaved_contents(), "listed by a hand");
 }
 
 /// **A process over a def the engine does not hold is refused** before
@@ -6258,6 +6381,31 @@ fn no_correction_states_the_value_of_a_control_that_shows_a_parameter() {
     assert!(shown >= 10, "{shown} controls were looked at");
 }
 
+/// **A curve over an effect's control is drawn over the control's range**,
+/// and named with its effect, as the menu that offers it says: the catalog
+/// knows both, and the curve keeps them.
+#[test]
+fn a_curve_over_an_effects_control_is_drawn_over_its_range() {
+    let mut f = Fixture::new();
+    let measured = f.open("effect range", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let insert = json!([{"owner": {"track": track.0}, "def": "verb"}]);
+    f.gesture(39, 2, "insert_effect", insert);
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
+    let port = format!(
+        "fx/{}/mode",
+        f.editor().multitrack().tracks[0].effects[0].id
+    );
+    f.gesture(40, 4, "curve", json!([track.0.to_string(), port]));
+    let curves = f.editor().picture(40)["curves"].clone();
+    assert_eq!(curves[2], json!("verb mode"), "{curves}");
+    assert_eq!((&curves[3], &curves[4]), (&json!(0.0), &json!(2.0)));
+}
+
 /// **A track's write mode records a hand on its sends and its effects** as
 /// it records one on its fader: in *Touch* the send's level and the
 /// effect's control write their own curves, each pass one entry, and in
@@ -6774,6 +6922,41 @@ fn a_row_is_made_beside_a_track_at_its_level() {
     // each one edit
     f.import(json!({"verb": "undo"}));
     assert_eq!(tracks(&f)[5].id, c);
+}
+
+/// **A bus keeps its name whatever becomes of the others**: a group converted
+/// to a folder takes its own away, and the ones added are called as they were.
+#[test]
+fn a_bus_added_keeps_its_name_when_another_goes() {
+    let mut f = Fixture::new();
+    let measured = f.open("buses", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id.0;
+    f.gesture(39, 2, "make_group", json!([{"tracks": [track]}]));
+    f.gesture(39, 3, "add_bus", json!([]));
+    f.gesture(39, 4, "add_bus", json!([{"name": ""}]));
+    let names = |f: &Fixture| -> Vec<Option<String>> {
+        let multitrack = f.editor().multitrack();
+        multitrack.buses.iter().map(|b| b.name.clone()).collect()
+    };
+    let named = |name: &str| Some(name.to_string());
+    let whole = [named("Group 1"), named("Bus 1"), named("Bus 2")];
+    assert_eq!(names(&f), whole);
+    let group = f.editor().multitrack().tracks[0].id.0;
+    f.gesture(39, 5, "folder_sum", json!([{"track": group, "sum": false}]));
+    assert_eq!(names(&f), whole[1..]);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(names(&f), whole);
+    // its row deleted from its header, in one step of the history
+    f.gesture(40, 6, "tracks", json!([track.to_string(), "", 80.0, 0.0]));
+    assert_eq!(names(&f), whole[1..]);
+    assert_eq!(f.editor().multitrack().tracks.len(), 1);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(names(&f), whole);
+    assert_eq!(f.editor().multitrack().tracks.len(), 2);
 }
 
 /// **A track is named by its header or a script**, one edit, and a name

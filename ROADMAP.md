@@ -240,45 +240,29 @@ partial redraw leaves) is said in the report, not taken as checked.
 entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
-1. **What loses work** (`crates/clausters-apps/PLAN.md`).
-   - ⬜ "Split loses the second piece of a box of notes" and "Join makes an empty
-     box of two boxes of notes".
-   - ⬜ "A sequence that ends inside a triplet's beat converts to a copy that
-     cannot be saved", with "A converted copy closes without asking".
-   - ⬜ "A render leaves the notes out", which a Glue makes a loss.
-2. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
-   - ⬜ "A master of another width after a play silences the tracks of samples".
-   - ⬜ "A box of notes moved to a track of another width sounds through the
-     track it left".
-   - ⬜ "An effect's control taken back to its default goes on sounding as it
-     was", then "A curve over an effect's control goes from 0 to 1": both ask
-     that what the catalog knows of a control reach the plan and the curve.
-   - ⬜ "An automatic crossfade stays when its overlap is gone, in Layer and in
-     Replace", with the verbs that never settle a track.
-   - ⬜ "Automatic fades turned off and on take the preference's length".
-   - ⬜ "The last track of a group cannot be dragged out, and takes in the one
-     below" and "A snapshot does not keep an instrument's controls".
+1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
+   - ⬜ "A muted box and its crossfade: the question" and "What a snapshot keeps
+     of a send: the question".
    - ⬜ "A mono track fills every channel of a surround master, and its pan does
      nothing", "What an effect still had to sound is heard in the next play" and
      "The loudness range goes on after a stop", each on its question.
    - ⬜ "A loop of buses carries nothing, and once broken it leaves a route
      silent" (`crates/clausters-server/PLAN.md`), on its question.
-3. **What blocks a task or does what nobody asked**
-   (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "A verb said of one thing is taken for the one said of what is held": New
-     bus, and a header's menu.
-   - ⬜ "A column that scrolls loses its bar to a label of several lines".
-   - ⬜ "Space repeats the switch or the button just clicked".
-   - ⬜ "The track highlighted is not the one that Paste and Delete act on, after
-     a panel is opened".
-4. **What is drawn wrong** (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "A goniometer leans a sound on the left to the right", then "A goniometer
-     with a long trail draws a figure that is not the signal's".
-   - ⬜ "Where two boxes of notes cross, the notes behind are not drawn", "A note
-     the roll refuses stays drawn" and "A group's row draws a track that does not
-     reach the group".
-5. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
-   cosmetic, and the questions among it, which the user settles.
+2. **What misleads**, each on its question, which the user settles.
+   - ⬜ Of the multitrack: "A box cut under another comes over it, and `layer`
+     says what neither the picture nor the sound does", "A return deleted leaves
+     its bus and the sends to it: the question", "What the grid's Master cell
+     takes away is said nowhere", "An instrument is inserted as an effect, and
+     what says it is not heard has the wrong words" and "`Alt+R` closes the
+     routing grid when it is behind the mixer".
+   - ⬜ Of the roll and the page: "The roll and the page disagree on how loud a
+     note with only an amplitude is", "A page over a sequence writes its triplets
+     as chords of eighths", "A note alone on its beat may be written as part of a
+     tuplet by its end", "A page converted from a roll sounds lengths it does not
+     show: the question" and "A cut inside a note ends it, and two texts say a
+     cut is not heard".
+   - ⬜ "Whether a panel's list keeps the letters: the question"
+     (`crates/clausters-gui/PLAN.md`).
 
 **Landed and not explored yet** with the `app-exploration` skill, put off on
 2026-12-24. Each was tried from a script and by no explorer; the commit says

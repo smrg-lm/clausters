@@ -313,9 +313,10 @@ impl Element for Toggle {
     }
 
     /// **One drawn as a button is a tool that stays down**: a press on it
-    /// leaves the keys with what it acts on, as any tool's does.
-    fn press_takes_focus(&self) -> bool {
-        self.view != ToggleView::Button
+    /// leaves the keys with what it acts on, as any tool's does. A checkbox or
+    /// a switch keeps them in a form alone.
+    fn press_takes_focus(&self, form: bool) -> bool {
+        form && self.view != ToggleView::Button
     }
 
     fn reports_focus(&self) -> bool {

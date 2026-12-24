@@ -41,22 +41,38 @@
 /// undefined -- silence or pure DC, which the caller shows as "no reading"). The
 /// result is clamped to `[-1, 1]` against rounding error.
 pub fn correlation(x: &[f32], y: &[f32]) -> Option<f32> {
+    weighted_correlation(x, y, |_| 1.0)
+}
+
+/// **[`correlation`] of a stretch cut out of a signal that goes on**, its ends
+/// faded in and out (a Hann window), which is what a meter reads: a stretch cut
+/// square ends anywhere in a turn of a low tone, and what is left of that turn
+/// moves the reading with every new one.
+pub fn correlation_running(x: &[f32], y: &[f32]) -> Option<f32> {
+    let turn = std::f64::consts::TAU / x.len().max(1) as f64;
+    weighted_correlation(x, y, |i| 0.5 - 0.5 * ((i as f64 + 0.5) * turn).cos())
+}
+
+/// Pearson's coefficient with pair `i` counted `weight(i)` times.
+fn weighted_correlation(x: &[f32], y: &[f32], weight: impl Fn(usize) -> f64) -> Option<f32> {
     if x.is_empty() || x.len() != y.len() {
         return None;
     }
-    let n = x.len() as f64;
-    let (mut sx, mut sy) = (0.0f64, 0.0f64);
-    for (&a, &b) in x.iter().zip(y) {
-        sx += a as f64;
-        sy += b as f64;
+    let (mut n, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64);
+    for (i, (&a, &b)) in x.iter().zip(y).enumerate() {
+        let w = weight(i);
+        n += w;
+        sx += w * a as f64;
+        sy += w * b as f64;
     }
     let (mx, my) = (sx / n, sy / n);
     let (mut cov, mut vx, mut vy) = (0.0f64, 0.0f64, 0.0f64);
-    for (&a, &b) in x.iter().zip(y) {
+    for (i, (&a, &b)) in x.iter().zip(y).enumerate() {
+        let w = weight(i);
         let (dx, dy) = (a as f64 - mx, b as f64 - my);
-        cov += dx * dy;
-        vx += dx * dx;
-        vy += dy * dy;
+        cov += w * dx * dy;
+        vx += w * dx * dx;
+        vy += w * dy * dy;
     }
     if vx <= 0.0 || vy <= 0.0 {
         return None; // a constant channel: correlation is undefined
@@ -70,8 +86,9 @@ pub fn correlation(x: &[f32], y: &[f32]) -> Option<f32> {
 /// figure rotated 45 degrees into the **mid/side** plane, so a mono signal reads as a
 /// vertical line and an anti-phase one as horizontal:
 ///
-/// - `x` (horizontal) is the **side** component `(L - R) / sqrt(2)` -- the stereo
-///   width;
+/// - `x` (horizontal) is the **side** component `(R - L) / sqrt(2)` -- the stereo
+///   width, with a sound on the left alone leaning up to the left and one on
+///   the right up to the right, as the field's meters turn the pair;
 /// - `y` (vertical) is the **mid** component `(L + R) / sqrt(2)` -- the mono sum.
 ///
 /// The `1/sqrt(2)` keeps the transform an isometry (a hard-panned channel reaches
@@ -79,7 +96,7 @@ pub fn correlation(x: &[f32], y: &[f32]) -> Option<f32> {
 /// figure's shape is read directly. Returned as `[x, y]`.
 pub fn lissajous_point(left: f32, right: f32) -> [f32; 2] {
     const INV_SQRT2: f32 = std::f32::consts::FRAC_1_SQRT_2;
-    [(left - right) * INV_SQRT2, (left + right) * INV_SQRT2]
+    [(right - left) * INV_SQRT2, (left + right) * INV_SQRT2]
 }
 
 /// Maps a block of stereo pairs to their Lissajous / goniometer coordinates.
@@ -145,7 +162,14 @@ mod tests {
     fn anti_phase_maps_to_the_horizontal_axis() {
         let [x, y] = lissajous_point(0.7, -0.7);
         assert!(y.abs() < 1e-6, "anti-phase has no mid component");
-        assert!((x - 0.7 * std::f32::consts::SQRT_2).abs() < 1e-6);
+        assert!((x + 0.7 * std::f32::consts::SQRT_2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sound_on_the_left_alone_leans_to_the_left() {
+        let ([lx, ly], [rx, ry]) = (lissajous_point(1.0, 0.0), lissajous_point(0.0, 1.0));
+        assert!(lx < 0.0 && ly > 0.0, "up and to the left");
+        assert!(rx > 0.0 && ry > 0.0, "and the right to the right");
     }
 
     #[test]

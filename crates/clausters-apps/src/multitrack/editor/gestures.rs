@@ -112,11 +112,13 @@ impl MultitrackEditor {
         // default, an edit as the crossfade's is
         if self.window.map(i64::from) == Some(widget) && tag == policy::AUTO_FADES {
             let mut defaults = self.multitrack().defaults.clone();
-            let (fade, label) = match defaults.fade {
-                Some(_) => (None, "turn automatic fades off"),
-                None => (Some(self.fade_to_turn_on()), "turn automatic fades on"),
+            let on = defaults.fade.is_none();
+            defaults.turn_fades(on, self.new_fade.as_ref());
+            let label = if on {
+                "turn automatic fades on"
+            } else {
+                "turn automatic fades off"
             };
-            defaults.fade = fade;
             let payload = serde_json::to_value(MultitrackIntent::SetDefaults { defaults })
                 .unwrap_or_default();
             return self.edited(vec![payload], label.into(), out);
@@ -498,8 +500,11 @@ impl MultitrackEditor {
                     &names,
                     self.rate,
                     &table.taken(),
-                    &|source| table.parts(source),
-                    &|source| table.frames(source),
+                    &clausters_document::multitrack::picture::Takes {
+                        parts: &|source| table.parts(source),
+                        frames: &|source| table.frames(source),
+                        sequence: &|source| table.holds_sequence(source),
+                    },
                 )
             };
             if let Ok(rendered) = rendered
@@ -517,19 +522,16 @@ impl MultitrackEditor {
                 return (None, Vec::new());
             }
         }
-        // a curve asked for over an effect's control stands at its value,
-        // which is the def's where the effect has none of its own
+        // a curve asked for over an effect's control is told what the
+        // catalog knows of it: its def's value, its range and its name
         let start = match (tag, values) {
             ("curve", [owner, port]) => crate::turn::text(owner)
                 .parse()
                 .ok()
                 .and_then(|owner| {
-                    self.control_default(
-                        clausters_document::NodeId(owner),
-                        &crate::turn::text(port),
-                    )
+                    self.control_facts(clausters_document::NodeId(owner), &crate::turn::text(port))
                 })
-                .map(|value| [owner.clone(), port.clone(), json!(value)]),
+                .map(|facts| [owner.clone(), port.clone(), json!(facts)]),
             _ => None,
         };
         let values = start.as_ref().map_or(values, |named| &named[..]);

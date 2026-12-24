@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use clausters_core::wire::osc::{OscMessage, OscType};
 use clausters_document::multitrack::nodes::{EffectDef, SidechainInput};
 use clausters_document::multitrack::read::{PlacedSource, SourceShape};
 use clausters_document::multitrack::render::{self, Render, Tap};
@@ -14,6 +15,8 @@ use clausters_document::multitrack::{Content, Fade, Multitrack, Region, Track, W
 use clausters_document::parts::TakeFile;
 use clausters_document::timebase::Second;
 use clausters_document::{Lifetime, NodeId, SourceId, SourceRef};
+use clausters_editing::multitrack::{Buffers, placed_notes};
+use clausters_editing::notes_playback::{Placement, placed};
 use clausters_editing::render::{Output, render as score, takes};
 
 const SR: f64 = 48_000.0;
@@ -90,17 +93,21 @@ fn rendered(
     index: usize,
     path: &str,
 ) -> (Vec<f32>, usize) {
-    rendered_with(multitrack, render, index, path, HashMap::new(), &[])
+    let nothing = HashMap::new();
+    rendered_with(multitrack, render, index, path, &(), nothing, Vec::new())
 }
 
-/// [`rendered`] with the effects' `defs`, each sent by its spec.
+/// [`rendered`], the sequences its boxes of notes read answered by
+/// `sequences`, with the effects' `defs`, and the defs that play the notes and
+/// the effects sent by `sends`.
 fn rendered_with(
     multitrack: &Multitrack,
     render: &Render,
     index: usize,
     path: &str,
+    sequences: &dyn Buffers,
     defs: HashMap<String, EffectDef>,
-    specs: &[&str],
+    sends: Vec<OscMessage>,
 ) -> (Vec<f32>, usize) {
     let jobs = render::plan(multitrack, render).expect("it plans");
     let job = &jobs[index];
@@ -133,17 +140,9 @@ fn rendered_with(
         job,
         SR,
         takes(&job.multitrack, render.tier, SR, &shapes, &sources),
+        placed_notes(&job.multitrack, sequences),
         defs,
-        specs
-            .iter()
-            .map(|spec| clausters_core::wire::osc::OscMessage {
-                addr: "/def_send".into(),
-                args: vec![
-                    clausters_core::wire::osc::OscType::String("synth".into()),
-                    clausters_core::wire::osc::OscType::String((*spec).into()),
-                ],
-            })
-            .collect(),
+        sends,
         &Output {
             path: out.to_string_lossy().into_owned(),
             peaks: String::new(),
@@ -296,6 +295,7 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
         &job,
         SR,
         takes(&job.multitrack, Default::default(), SR, &shapes, &sources),
+        Placement::default(),
         HashMap::from([(
             "mono_halve".to_string(),
             EffectDef {
@@ -361,8 +361,13 @@ fn a_stretched_region_renders_at_its_pitch_in_both_tiers() {
         tracks: vec![track(10, 0.0, 1.0)],
         ..Multitrack::default()
     };
-    let edits = clausters_document::multitrack::regions::stretch(&multitrack, &[NodeId(12)], 2.0)
-        .expect("it stretches");
+    let edits = clausters_document::multitrack::regions::stretch(
+        &multitrack,
+        &[NodeId(12)],
+        2.0,
+        &Default::default(),
+    )
+    .expect("it stretches");
     for edit in &edits {
         clausters_document::multitrack::edit::apply(
             &mut multitrack,
@@ -390,6 +395,17 @@ fn a_stretched_region_renders_at_its_pitch_in_both_tiers() {
         assert!(rms > 0.1, "{tier:?}: it sounds, {rms}");
     }
     std::fs::remove_file(&path).unwrap();
+}
+
+/// A SynthDef sent by its `spec`.
+fn def(spec: &str) -> OscMessage {
+    OscMessage {
+        addr: "/def_send".into(),
+        args: vec![
+            OscType::String("synth".into()),
+            OscType::String(spec.into()),
+        ],
+    }
 }
 
 /// A mono effect with a mono sidechain: what it is given, less its product
@@ -429,7 +445,7 @@ fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
                     channels: 1,
                     unconnected: false,
                 }),
-                reduction: 0,
+                ..EffectDef::default()
             },
         )])
     };
@@ -457,7 +473,8 @@ fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
             buses: vec![bus],
             ..Multitrack::default()
         };
-        let (samples, channels) = rendered_with(&multitrack, render, 0, &path, defs(), &[DUCK]);
+        let (samples, channels) =
+            rendered_with(&multitrack, render, 0, &path, &(), defs(), vec![def(DUCK)]);
         at(&samples, channels, 0.25, 0)
     };
     let mix = Render::mixdown();
@@ -476,4 +493,129 @@ fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
     let level = ducked(None, true, &mix);
     assert!((level - 0.25).abs() < 1e-3, "by itself: {level}");
     std::fs::remove_file(path).unwrap();
+}
+
+/// The sequence that source 2 is: a note of half amplitude from one second to
+/// two, and another from three to five, by a def that sounds a constant.
+struct Notes(clausters_document::EventSequence);
+
+impl Notes {
+    fn new() -> Self {
+        let note = |at: f64, sustain: f64| {
+            clausters_document::events::Event::new(
+                at,
+                serde_json::json!({"instrument": "test.voice", "amp": 0.5, "sustain": sustain}),
+            )
+        };
+        Self(clausters_document::EventSequence::new(vec![
+            note(1.0, 1.0),
+            note(3.0, 2.0),
+        ]))
+    }
+
+    /// The def its notes name.
+    fn sends() -> Vec<OscMessage> {
+        let voice = serde_json::json!({
+            "name": "test.voice",
+            "controls": [
+                {"name": "out", "default": 0.0},
+                {"name": "amp", "default": 0.5},
+            ],
+            "ugens": [
+                {"kind": "Mul", "inputs": [{"control": 1}, {"const": 1.0}]},
+                {"kind": "Out", "inputs": [{"control": 0}, {"ugen": 0}]},
+            ],
+        });
+        vec![def(&voice.to_string())]
+    }
+}
+
+impl Buffers for Notes {
+    fn bufnum(&self, _source: SourceId) -> i64 {
+        -1
+    }
+
+    fn source(&self, _bufnum: i64) -> Option<SourceId> {
+        None
+    }
+
+    fn placed(&self, source: SourceId) -> Option<Placement> {
+        (source == SourceId(2)).then(|| placed(&self.0))
+    }
+}
+
+/// **A box of notes is heard in a render as in a play**: in the mix, through
+/// its track's level, each note over its own time and nothing between them, by
+/// a note that plays past the engine's look ahead; and in what a glue and a
+/// freeze render, which take the place of the box.
+#[test]
+fn a_box_of_notes_is_rendered_as_it_plays() {
+    let path = constant("notes", 0.25);
+    let mut keys = track(10, 0.0, 0.5);
+    let region = &mut keys.take_lanes[0].regions[0];
+    region.length = Second(4.5);
+    let Content::Window { window, .. } = &mut region.content else {
+        unreachable!()
+    };
+    window.source.source = SourceId(2);
+    window.duration = 6.0;
+    let multitrack = Multitrack {
+        tracks: vec![keys, track(20, 2.25, 1.0)],
+        ..Multitrack::default()
+    };
+    let mix = Render {
+        scope: render::Scope::Session,
+        tap: Tap::Master,
+        destination: render::Destination::File,
+        originals: render::Originals::Kept,
+        tail: 0.5,
+        tier: Default::default(),
+    };
+    let glue = Render {
+        scope: render::Scope::Regions {
+            regions: vec![NodeId(12)],
+        },
+        tap: Tap::Clip,
+        destination: render::Destination::InPlace,
+        originals: render::Originals::Removed,
+        tail: 0.0,
+        tier: Default::default(),
+    };
+    let near = |got: f32, want: f32, what: &str| {
+        assert!((got - want).abs() < 0.01, "{what}: {got}, not {want}");
+    };
+    let (samples, channels) = rendered_with(
+        &multitrack,
+        &mix,
+        0,
+        &path,
+        &Notes::new(),
+        HashMap::new(),
+        Notes::sends(),
+    );
+    let level = at(&samples, channels, 1.5, 0);
+    assert!(level > 0.1, "the first note is heard: {level}");
+    near(at(&samples, channels, 0.5, 0), 0.0, "before the first note");
+    near(at(&samples, channels, 4.25, 0), level, "deep in the second");
+    near(at(&samples, channels, 4.75, 0), 0.0, "past the box");
+    near(
+        at(&samples, channels, 2.1, 0),
+        0.0,
+        "between the notes and before the take",
+    );
+
+    // the track alone before its fader: the note at its own level
+    let (samples, channels) = rendered_with(
+        &multitrack,
+        &glue,
+        0,
+        &path,
+        &Notes::new(),
+        HashMap::new(),
+        Notes::sends(),
+    );
+    near(at(&samples, channels, 1.5, 0), 0.5, "the first note, glued");
+    near(at(&samples, channels, 2.5, 0), 0.0, "and the silence after");
+    near(at(&samples, channels, 4.25, 0), 0.5, "the second");
+    std::fs::remove_file(&path).unwrap();
 }

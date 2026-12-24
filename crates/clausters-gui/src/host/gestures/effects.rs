@@ -161,7 +161,7 @@ pub(super) fn report(
     widget_id: i32,
     args: Vec<OscType>,
 ) {
-    let seq = host.stamp(def_id, widget_id);
+    let seq = host.stamp_report(def_id, widget_id);
     out.push(GestureEffect::Emit {
         def_id,
         widget_id,

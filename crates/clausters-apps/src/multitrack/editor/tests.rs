@@ -1367,7 +1367,8 @@ fn the_grid_is_the_windows_choice() {
 /// **The window's crossfade verb is an edit of the multitrack's
 /// defaults** -- recorded, undone -- and it acts on the edits that follow:
 /// the overlap a move made while it was on keeps the crossfade the move
-/// wrote into its fades, and a move made while it is off writes none. The
+/// wrote into its fades, and a move made while it is off makes none, though
+/// one that is there goes when its boxes part. The
 /// state is the document's: the verb arrives here from the Edit menu, and
 /// a client sets the same default through `Multitrack.crossfade` with no
 /// window at all.
@@ -1399,8 +1400,10 @@ fn the_crossfade_switch_acts_on_the_edits_that_follow() {
     );
     let apart = boxes(&[("12", "10", 9.0), ("13", "10", 4.0), ("22", "20", 0.0)]);
     ed.event(&event(40, 7, 3, "clips", apart), 3);
-    let crossed = fade_out(&ed, 12).expect("off, a move leaves the fades it finds");
-    assert!(crossed.crossfade);
+    assert_eq!(fade_out(&ed, 12), None, "gone with its overlap");
+    let over = boxes(&[("12", "10", 3.0), ("13", "10", 4.0), ("22", "20", 0.0)]);
+    ed.event(&event(40, 8, 4, "clips", over), 4);
+    assert_eq!(fade_out(&ed, 12), None, "off, a move makes none");
     assert!(ed.apply(&record.legs[0].backward).applied);
     assert!(ed.multitrack().defaults.crossfade, "undone");
 }
@@ -1430,6 +1433,17 @@ fn the_automatic_fades_are_the_multitrack_s_default() {
         start,
         "a multitrack with work in it keeps its own"
     );
+    ed.event(&menu(2), 2);
+    assert_eq!(length(&ed), None);
+    let saved = serde_json::to_value(&*ed.multitrack()).expect("written");
+    let read: Multitrack = serde_json::from_value(saved).expect("read back");
+    *ed.multitrack() = read;
+    ed.event(&menu(3), 3);
+    assert_eq!(
+        length(&ed),
+        start,
+        "turned off, saved, opened and turned on, still its own"
+    );
     ed.replace_document_binding();
     ed.set_checkpoint(Some(ed.document_snapshot()));
     assert_eq!(
@@ -1448,7 +1462,7 @@ fn the_automatic_fades_are_the_multitrack_s_default() {
     ed.set_new_fade(40.0);
     assert_eq!(length(&ed), None, "one with a file keeps the file's");
     ed.set_new_fade(0.0);
-    ed.event(&menu(2), 2);
+    ed.event(&menu(4), 4);
     assert_eq!(
         length(&ed),
         start,
@@ -1966,15 +1980,23 @@ fn rewind_puts_the_mark_at_the_top() {
 
 /// **The space bar is the window's play/stop**, whatever is under the
 /// pointer, and a stop goes back to the position cursor.
-/// **A track's own menu offers its freeze whatever is held**: the Process
-/// menu's needs a box, and the entry that names a track does not.
+/// **A track's own menu offers what is that track's to do whatever is held**:
+/// the window's verb needs a box, a track in a folder or a folder held, and
+/// the entry that names a track does not.
 #[test]
-fn a_track_s_freeze_asks_for_no_box() {
+fn a_track_s_own_menu_asks_for_nothing_held() {
     let ed = editor();
     let actions = ed.actions(false, false, None);
-    assert!(!actions["freeze"].enabled, "nothing is held");
-    for verb in ["freeze:", "unfreeze:"] {
-        assert!(actions[verb].enabled, "{verb}");
+    for verb in [
+        "freeze",
+        "unfreeze",
+        "set_folder",
+        "folder_sum",
+        "folder_view",
+        "measure_sum",
+    ] {
+        assert!(!actions[verb].enabled, "{verb}: nothing is held");
+        assert!(actions[format!("{verb}:").as_str()].enabled, "{verb}:");
     }
 }
 

@@ -549,7 +549,7 @@ fn tapped(
                 })
                 .collect();
             let mut sources = mine.clone();
-            super::routing::reaching(&out, &mut sources, &mut keys);
+            super::routing::trace_back(&out, &mut sources, &mut keys);
             let sources: BTreeSet<NodeId> = sources.difference(&mine).copied().collect();
             let onto = outputs_onto(&out, &keys);
             for (track, output) in out.tracks.iter_mut().zip(onto) {
@@ -772,7 +772,7 @@ pub fn measured(multitrack: &Multitrack, folder: NodeId) -> Result<Job, String> 
     // what writes the folder's bus, and back through the buses each reads
     let mut buses = BTreeSet::from([bus]);
     let mut kept = BTreeSet::from([folder]);
-    routing::reaching(&out, &mut kept, &mut buses);
+    routing::trace_back(&out, &mut kept, &mut buses);
     kept.extend(out.links.iter().filter_map(|set| set.vca));
     // the folders between, whose mute is their tracks'; those over the
     // folder measured are not its sum's

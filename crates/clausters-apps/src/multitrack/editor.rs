@@ -225,6 +225,7 @@ pub(crate) use landing::{Kept, Walked};
 mod picture;
 mod selection;
 mod sources;
+pub use sources::Sequences;
 mod transport;
 pub use transport::TransportVerb;
 
@@ -738,6 +739,8 @@ pub struct MultitrackEditor {
     /// crossing its view was put on.
     crossfade_panel: bool,
     crossing_framed: crossfade_panel::Framed,
+    /// Whether the view it was put on was told ([`crossfade_panel::Put`]).
+    crossing_put: std::cell::Cell<crossfade_panel::Put>,
     /// Which row each of its lists has chosen.
     arrange: arrange_panel::Chosen,
     /// **The nudge value**, in seconds: how far a nudge and a slip move.
@@ -919,6 +922,7 @@ impl MultitrackEditor {
             history_panel: false,
             crossfade_panel: false,
             crossing_framed: Default::default(),
+            crossing_put: Default::default(),
             arrange: arrange_panel::Chosen::default(),
             nudge: None,
             ungrouped: Vec::new(),

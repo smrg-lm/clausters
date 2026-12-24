@@ -1362,6 +1362,20 @@ fn a_paste_names_where_the_block_lands() {
     );
     mt.track = None;
     assert_eq!(paste(&mut mt)[0][2], OscType::Int(-1));
+    // **the tracks an owner holds are the ones a verb acts on**: a window
+    // composed again is told them alone
+    assert!(mt.set("held_tracks", &serde_json::json!(["t3", "t2"])));
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(2), "the first of them");
+    mt.track = Some(3);
+    assert!(mt.set("held_tracks", &serde_json::json!(["t3", "t2"])));
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(3), "the one pointed at");
+    assert!(mt.set("held_tracks", &serde_json::json!([])));
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(-1), "let go with them");
+    let made = format!(r#"{{"tracks": [{tracks}], "clips": [], "held_tracks": ["t3"]}}"#);
+    let mut made = from_props(&props(&made));
+    assert_eq!(paste(&mut made)[0][2], OscType::Int(3));
+    assert!(made.remove_track().is_some(), "and Delete takes it");
+    assert!(made.track_named("t3").is_none());
     assert!(
         mt.clips.is_empty(),
         "the window draws what the owner answers"
@@ -1595,10 +1609,7 @@ fn each_control_of_a_header_has_its_reading() {
     };
     assert_eq!(read(parts.mute.unwrap()).as_deref(), Some("Mute off"));
     assert_eq!(read(parts.solo.unwrap()).as_deref(), Some("Solo off"));
-    assert_eq!(
-        read(parts.curves.unwrap()).as_deref(),
-        Some("Automation on")
-    );
+    assert_eq!(read(parts.curves.unwrap()).as_deref(), Some("Curves shown"));
     let volume = read(parts.dials[0].unwrap()).expect("a reading");
     assert!(volume.starts_with("Volume "), "{volume}");
     assert_eq!(mt.part_said(&part("noise", "gain")), Some(volume));
@@ -1782,7 +1793,30 @@ fn the_header_selects_a_track_and_delete_takes_it_away() {
     );
     assert_eq!(mt.tracks[1].name, first, "the row moved under the hand");
     let told = mt.release(beside(1), true, &inp).into_messages();
-    assert_eq!(told[0][0], OscType::String("tracks".into()));
+    let moved = |name: &str, before: &str, under: i32| {
+        vec![vec![
+            OscType::String("track_moved".into()),
+            OscType::String(name.into()),
+            OscType::String(before.into()),
+            OscType::Int(under),
+        ]]
+    };
+    assert_eq!(told, moved(&first, "", 0));
+    // **let go under the last row**, it says so, though its row is the last
+    // already and none moved
+    mt.press(beside(1), &inp);
+    let under = (beside(1).0, f64::from(rect.y + rect.h) + 400.0);
+    mt.drag(under, &inp);
+    let told = mt.release(under, true, &inp).into_messages();
+    assert_eq!(told, moved(&first, "", 1));
+    // and carried off and back, it was not moved
+    mt.press(beside(1), &inp);
+    mt.drag(beside(0), &inp);
+    mt.drag(beside(1), &inp);
+    assert!(
+        mt.release(beside(1), true, &inp).into_messages().is_empty(),
+        "back where it was"
+    );
     mt.press(beside(1), &inp);
     mt.drag(beside(0), &inp);
     mt.release(beside(0), true, &inp);
@@ -3082,6 +3116,38 @@ fn a_group_sums_what_sounds_and_a_folder_greys_what_does_not() {
     assert_eq!(heard(&mt, 2), Some(false));
     assert!(mt.set("silent", &Value::from("g one two")));
     assert_eq!(summed(&mt), 2, "a group silent itself shows what it holds");
+    // **what reaches it is what its owner says**, whichever folder holds it: a
+    // track of its own that goes to the master is no part, and one outside
+    // that is sent to it is, at the send's level
+    assert!(mt.set("silent", &Value::from("")));
+    let reaching = serde_json::json!(["two", "g", 1.0, 1, "three", "g", 0.5, 0]);
+    assert!(mt.set("reaching", &reaching));
+    let levels = |mt: &Multitrack| {
+        mt.slots(&ctx)
+            .into_iter()
+            .find_map(|(_, f)| match f {
+                SlotFrame::Signal { sum: Some(sum), .. } => {
+                    Some(sum.parts.iter().map(|p| p.level).collect::<Vec<_>>())
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(levels(&mt), [1.0, 0.5]);
+    two_muted(&mut mt, true);
+    assert_eq!(
+        levels(&mt),
+        [0.5],
+        "a send before the fader is before the mute"
+    );
+    let held = |mt: &Multitrack, box_: usize| mt.sum_rects(&ctx, &[box_]).len();
+    assert_eq!(
+        (held(&mt, 0), held(&mt, 2)),
+        (0, 1),
+        "a drag redraws the sum it is in"
+    );
+    assert!(mt.set("reaching", &serde_json::json!([])));
+    assert_eq!(summed(&mt), 0, "nothing reaches it");
 }
 
 #[test]
@@ -3727,6 +3793,83 @@ fn a_boxs_fades_are_read_off_its_fade_layer() {
     assert!(mt.fade_edges("a").is_none(), "hidden, not veiled");
 }
 
+/// **Where two boxes of notes cross, the notes of both are drawn**: every
+/// ground is under every note, and a fade greys the notes of its own box and
+/// none of the one behind it.
+#[test]
+fn the_notes_behind_a_box_that_crosses_them_are_drawn() {
+    use clausters_gui_draw::draw::Draw;
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+    let world = crate::host::world::World::default();
+    let (metrics, theme) = (Metrics::default(), Theme::default());
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 800.0, 200.0),
+        indent: 120.0,
+        scale: 1.0,
+        time: None,
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    // the note of "a" lies in the crossing, where "b" fades in over it
+    let of = |notes: &str| {
+        let mt = from_props(&props(&format!(
+            r#"{{"tracks": ["one", "", 160, 0],
+                "clips": ["a", "one", 0, 24000, 0, "a", -1, "b", "one", 12000, 24000, 0, "b", -1],
+                "layers": ["fade:b", "b", "fade", 0, 1],
+                "points": ["fade:b", 0, 0, 1, 0, "fade:b", 12000, 1, 1, 0,
+                           "fade:b", 24000, 1, 1, 0, "fade:b", 24000, 1, 1, 0],
+                "notes": [{notes}],
+                "sample_rate": 48000}}"#
+        )));
+        let mut mesh = Mesh::new();
+        mt.draw(&mut Draw::new(&mut mesh, &metrics, &theme), &ctx);
+        mesh
+    };
+    // how many vertices are in the ink of a note drawn whole
+    let ink = |mesh: &Mesh| {
+        let alone = of(r#""a", 1000, 4000, 60, 100, 0"#);
+        let inks: Vec<_> = alone.colors_by_y().map(|(_, c)| c).collect();
+        let bare: Vec<_> = of("").colors_by_y().map(|(_, c)| c).collect();
+        let notes = |c: &clausters_gui_draw::theme::Color| inks.contains(c) && !bare.contains(c);
+        mesh.colors_by_y().filter(|(_, c)| notes(c)).count()
+    };
+    let behind = of(r#""a", 13000, 8000, 60, 100, 0"#);
+    let clear = of(r#""a", 1000, 8000, 60, 100, 0"#);
+    assert!(ink(&clear) > 0);
+    assert_eq!(
+        ink(&behind),
+        ink(&clear),
+        "whole, and not greyed by the other"
+    );
+    let colors: Vec<_> = behind.colors_by_y().map(|(_, c)| c).collect();
+    let veil = track::fade_veil(&theme);
+    let note = colors.iter().rposition(|c| {
+        let bare = of("");
+        !bare.colors_by_y().any(|(_, b)| b == *c)
+    });
+    let ground = colors
+        .iter()
+        .rposition(|c| *c == veil)
+        .expect("it fades in");
+    assert!(
+        note.expect("a note") > ground,
+        "over every ground and its veil"
+    );
+    // its own fade greys a note, in a color neither whole nor the ground's
+    let own = of(r#""b", 0, 8000, 60, 100, 0"#);
+    assert!(
+        own.vertex_count() > clear.vertex_count(),
+        "cut along the fade"
+    );
+}
+
 /// **A box's samples are drawn at the level it plays them**: its envelope
 /// is its fades, its level -- the `levels` prop's above unity, where the
 /// fade layer's top stops -- and the curve over its gain where one drives
@@ -4090,10 +4233,16 @@ fn a_moved_box_is_the_one_box_drawn_again() {
     assert!(moved.near(&drawn(&mt.clone()), 0.0), "the single pass");
     assert!(!moved.near(&first, 0.0), "and it moved");
     // new contents are every box's
-    assert!(mt.set(
-        "notes",
-        &serde_json::from_str(r#"["a", 0, 6000, 61, 100, 0]"#).unwrap()
-    ));
+    assert!(
+        mt.set(
+            "notes",
+            &serde_json::from_str(
+                r#"["a", 0, 6000, 61, 100, 0, "b", 3000, 6000, 64, 100, 0,
+                "c", 0, 12000, 67, 100, 0]"#
+            )
+            .unwrap()
+        )
+    );
     drawn(&mt);
     assert!(
         !stood() || mt.kept.drawn() == 7,
@@ -4225,6 +4374,23 @@ fn with_no_box_held_the_verbs_ask_for_the_range() {
     assert_eq!(mt.tracks.len(), tracks - 1);
 }
 
+/// **A frozen track has its mark before its name** in its header, and no other
+/// row has one; unfrozen, it is its name alone.
+#[test]
+fn a_frozen_track_is_marked_in_its_header() {
+    let mut mt = multitrack();
+    let labels =
+        |mt: &Multitrack| -> Vec<String> { mt.tracks.iter().map(|t| mt.header_label(t)).collect() };
+    let plain = labels(&mt);
+    let name = mt.tracks[0].name.clone();
+    mt.set("frozen", &serde_json::json!(name));
+    let marked = labels(&mt);
+    assert!(marked[0].ends_with(&format!(" {}", plain[0])), "{marked:?}");
+    assert_eq!(marked[1..], plain[1..]);
+    mt.set("frozen", &serde_json::json!(""));
+    assert_eq!(labels(&mt), plain);
+}
+
 /// **Freeze and Unfreeze are a track's menu's**, offered when the owner
 /// says which tracks are frozen: Freeze on a track that plays something
 /// and is not frozen, Unfreeze on one that is, both on a group holding one
@@ -4259,9 +4425,19 @@ fn freeze_and_unfreeze_are_offered_by_a_track_s_menu() {
     assert_eq!(verbs(&mt, 1), ["freeze:10"]);
     assert_eq!(verbs(&mt, 2), ["unfreeze:11"]);
     assert_eq!(verbs(&mt, 0), ["freeze:g", "unfreeze:g"], "the group's");
-    // the same words with no track are the window's, over the tracks held
-    for verb in ["freeze", "folder_sum", "folder_view", "measure_sum"] {
-        assert!(mt.commanded(verb).is_none(), "{verb}");
+    // the same words with no track are the window's, over the tracks held,
+    // and so is every verb of the window's but the view's own
+    let own = [
+        "add_track",
+        "compact_tracks",
+        "reset_heights",
+        "import_audio",
+        "import_midi",
+    ];
+    for verb in clausters_editing::verbs::WINDOW {
+        if !own.contains(&verb.name) {
+            assert!(mt.commanded(verb.name).is_none(), "{}", verb.name);
+        }
     }
     assert_eq!(
         mt.commanded("unfreeze:11").expect("taken").into_messages(),
@@ -5678,6 +5854,8 @@ fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
     let mut mt = from_props(&props(three));
     mt.carrying = Some(Carrying {
         track: "one".into(),
+        from: 0,
+        under: false,
         to: Some(2),
         held: true,
     });
@@ -5693,6 +5871,8 @@ fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
     let mut mt = from_props(&props(three));
     mt.carrying = Some(Carrying {
         track: "one".into(),
+        from: 0,
+        under: false,
         to: Some(1),
         held: false,
     });

@@ -171,6 +171,11 @@ impl Multitrack {
         let nav = self.view(ctx.time);
         let at = self.track_rects(ctx.rect, ctx.metrics);
         let mut out = Vec::new();
+        let sums = self.tracks.iter().any(|t| self.shows_sum(&t.name));
+        if held.is_empty() || !sums {
+            return out;
+        }
+        let reached = self.reached();
         for (row, track) in self.tracks.iter().enumerate() {
             if !self.shows_sum(&track.name) {
                 continue;
@@ -183,9 +188,10 @@ impl Multitrack {
                 continue;
             };
             let body = track::track_body(place, false, ctx.indent, ctx.metrics);
+            let of = self.reach_back(&reached, &track.name);
             for &n in held {
                 let clip = self.drawn_box(n);
-                if !self.holds(&track.name, &clip.track) {
+                if !of.contains(clip.track.as_str()) {
                     continue;
                 }
                 if let Some((x0, x1)) =
@@ -198,19 +204,69 @@ impl Multitrack {
         out
     }
 
-    /// Whether `holder` holds `track`, at any depth.
-    fn holds(&self, holder: &str, track: &str) -> bool {
-        let mut at = track;
-        for _ in 0..self.tracks.len() {
-            let Some(up) = self.folders.get(at) else {
-                return false;
-            };
-            if up == holder {
-                return true;
+    /// **What reaches each holder's sum**, by row in the stack's order: what
+    /// the owner says (the `reaching` prop), else every track with a strip a
+    /// holder holds, past the folders between that have none.
+    fn reached(&self) -> HashMap<&str, Vec<Part>> {
+        let mut out: HashMap<&str, Vec<Part>> = HashMap::new();
+        if let Some(reaching) = &self.reaching {
+            let rows: HashMap<&str, usize> = self
+                .tracks
+                .iter()
+                .enumerate()
+                .map(|(i, t)| (t.name.as_str(), i))
+                .collect();
+            for r in reaching {
+                if let Some(&row) = rows.get(r.track.as_str()) {
+                    out.entry(r.folder.as_str()).or_default().push(Part {
+                        row,
+                        level: r.level,
+                        after_fader: r.after_fader,
+                    });
+                }
             }
-            at = up;
+            return out;
         }
-        false
+        for (row, track) in self.tracks.iter().enumerate() {
+            if self.is_folder(&track.name) && !self.has_strip(&track.name) {
+                continue;
+            }
+            let mut at = track.name.as_str();
+            for _ in 0..self.tracks.len() {
+                let Some(holder) = self.folders.get(at) else {
+                    break;
+                };
+                out.entry(holder.as_str()).or_default().push(Part {
+                    row,
+                    level: 1.0,
+                    after_fader: true,
+                });
+                if self.has_strip(holder) {
+                    break;
+                }
+                at = holder;
+            }
+        }
+        out
+    }
+
+    /// The tracks that reach `holder`'s sum, through any number of others.
+    fn reach_back<'s>(
+        &'s self,
+        reached: &HashMap<&str, Vec<Part>>,
+        holder: &str,
+    ) -> HashSet<&'s str> {
+        let mut found = HashSet::new();
+        let mut left = vec![holder];
+        while let Some(at) = left.pop() {
+            for part in reached.get(at).into_iter().flatten() {
+                let name = self.tracks[part.row].name.as_str();
+                if found.insert(name) {
+                    left.push(name);
+                }
+            }
+        }
+        found
     }
 
     /// **The curve over each box's gain**, by box name: the box's layer
@@ -377,12 +433,13 @@ impl Multitrack {
     /// **What the groups' rows sum, gathered once a frame**: each holder's
     /// tracks, each track's boxes the window `nav` shows, and the sums made.
     fn holdings<'s>(&'s self, nav: &View, gains: &'s HashMap<&'s str, &'s str>) -> Holdings<'s> {
-        let mut held: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (i, track) in self.tracks.iter().enumerate() {
-            if let Some(holder) = self.folders.get(&track.name) {
-                held.entry(holder.as_str()).or_default().push(i);
-            }
-        }
+        let held = self.reached();
+        let nested = held
+            .iter()
+            .filter(|(holder, _)| self.has_strip(holder) || self.shows_sum(holder))
+            .flat_map(|(_, parts)| parts.iter().map(|part| part.row))
+            .collect();
+        let rows = self.tracks.iter().map(|t| (t.name.as_str(), t)).collect();
         let end = nav.start + nav.len;
         let mut boxes: HashMap<&str, Vec<&Clip>> = HashMap::new();
         for clip in &self.clips {
@@ -392,15 +449,17 @@ impl Multitrack {
         }
         Holdings {
             held,
+            nested,
+            rows,
             boxes,
             gains,
             sums: HashMap::new(),
         }
     }
 
-    /// **What the group at row `group` sums**: the boxes of the tracks it
-    /// holds, at their faders, a folder's tracks as its own, and a group it
-    /// holds as one part, summed once.
+    /// **What the group at row `group` sums**: the boxes of the tracks that
+    /// reach it, at their faders and their sends' levels, and a group that
+    /// reaches it as one part, summed once.
     fn sum_def(&self, group: usize, holdings: &mut Holdings, depth: usize) -> Arc<SumDef> {
         if let Some(def) = holdings.sums.get(&group) {
             return def.clone();
@@ -415,28 +474,13 @@ impl Multitrack {
         let def = Arc::new(SumDef {
             key: -1 - group as i64,
             parts,
-            nested: self.summed_by_another(&self.tracks[group].name),
+            nested: holdings.nested.contains(&group),
         });
         holdings.sums.insert(group, def.clone());
         def
     }
 
-    /// Whether a folder that is summed holds `track`, at any depth.
-    fn summed_by_another(&self, track: &str) -> bool {
-        let mut at = track;
-        for _ in 0..self.tracks.len() {
-            let Some(holder) = self.folders.get(at) else {
-                return false;
-            };
-            if self.has_strip(holder) || self.shows_sum(holder) {
-                return true;
-            }
-            at = holder;
-        }
-        false
-    }
-
-    /// **The parts of what `holder` holds that are heard**, at `level`,
+    /// **The parts of what reaches `holder` that are heard**, at `level`,
     /// into `parts`: a track muted, a box muted and -- where the row reads it
     /// (`quiet`, [`Self::quiet_on`]) -- what the owner says is silent are no
     /// part of it ([`Self::heard_on`] is the same rule for one box).
@@ -454,28 +498,31 @@ impl Multitrack {
             return;
         }
         let held = holdings.held.get(holder).cloned().unwrap_or_default();
-        for i in held {
+        for Part {
+            row: i,
+            level: carried,
+            after_fader,
+        } in held
+        {
             let track = &self.tracks[i];
-            let strip = self.has_strip(&track.name);
-            if track.is_on(rows::MUTE) || (quiet && strip && self.silent.contains(&track.name)) {
+            // what is read before the fader is read before the mute too
+            if after_fader && !self.heard_on(&track.name, holder, quiet, &holdings.rows) {
                 continue;
             }
-            let level = level
-                * track
-                    .port(clausters_core::graphs::mixer::GAIN)
-                    .map_or(1.0, |gain| gain.value);
-            // a folder is a track that holds others, or one stated as one
-            let folder = holdings.held.contains_key(track.name.as_str())
-                || self.folder_sums.contains_key(&track.name);
-            if !folder {
+            let fader = track
+                .port(clausters_core::graphs::mixer::GAIN)
+                .filter(|_| after_fader)
+                .map_or(1.0, |gain| gain.value);
+            let level = level * carried * fader;
+            if !self.is_folder(&track.name) {
                 let boxes = holdings.boxes.get(track.name.as_str()).cloned();
                 for clip in boxes.into_iter().flatten() {
                     if !self.silent.contains(&clip.name) {
                         self.box_parts(clip, level, holdings.gains, parts);
                     }
                 }
-            } else if strip {
-                // **a group it holds is summed already**: one part, read
+            } else {
+                // **a group that reaches it is summed already**: one part, read
                 // once a frame whatever rows draw it
                 let def = self.sum_def(i, holdings, depth + 1);
                 let to = def.parts.iter().map(|p| p.to).fold(0.0, f64::max);
@@ -491,9 +538,6 @@ impl Multitrack {
                     route: None,
                     channels,
                 });
-            } else {
-                // a folder does not sum: its tracks reach the group
-                self.sum_parts(&track.name, level, quiet, parts, holdings, depth + 1);
             }
         }
     }
@@ -665,11 +709,23 @@ impl Multitrack {
     }
 }
 
-/// **What the groups' rows of one frame sum from**: each holder's tracks in
+/// **One track that reaches a sum**: its row, the level it is carried at and
+/// whether after its fader and mute.
+#[derive(Debug, Clone, Copy)]
+struct Part {
+    row: usize,
+    level: f32,
+    after_fader: bool,
+}
+
+/// **What the groups' rows of one frame sum from**: what reaches each holder in
 /// the stack's order, each track's boxes on screen, the boxes' gain curves
 /// and the sums already made, by row.
 struct Holdings<'s> {
-    held: HashMap<&'s str, Vec<usize>>,
+    held: HashMap<&'s str, Vec<Part>>,
+    /// The rows that are a part of another's sum.
+    nested: HashSet<usize>,
+    rows: HashMap<&'s str, &'s TrackRow>,
     boxes: HashMap<&'s str, Vec<&'s Clip>>,
     gains: &'s HashMap<&'s str, &'s str>,
     sums: HashMap<usize, Arc<SumDef>>,

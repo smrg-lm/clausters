@@ -339,7 +339,8 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
 /// opened over a take the application resolved, it plays its track on the
 /// engine; a region moved by a route that is not a turn (a script's handle)
 /// is heard where it now is once the multitrack is sounded again, its track's
-/// readers the same nodes.
+/// readers the same nodes; and one made again for a master of another width is
+/// heard too.
 #[test]
 fn a_multitrack_member_plays_and_follows_an_edit_in_its_application() {
     use clausters_app_engine::app::App;
@@ -441,6 +442,28 @@ fn a_multitrack_member_plays_and_follows_an_edit_in_its_application() {
         .iter()
         .fold(0.0f32, |a, b| a.max(b.abs()));
     assert!(late > 0.3, "the region sounds where it is: {late}");
+
+    // **A master of another width is the multitrack made again over the same
+    // takes**, stopped or rolling, and its track goes on being heard
+    let width = |channels: usize| {
+        let mut multitrack = shared.lock().unwrap();
+        multitrack.channels = channels;
+        multitrack.tracks[0].take_lanes[0].regions[0].position = Second(0.0);
+    };
+    let mut act = |seq: u64, verb: serde_json::Value, n: usize| {
+        let ran = app.act(&mut editing, member, verb, seq, None);
+        assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+        blocks(&mut engine, &app_engine, &mut app, &mut editing, n)
+    };
+    let loudest = |left: &[f32]| left.iter().fold(0.0f32, |a, b| a.max(b.abs()));
+    act(6, serde_json::json!({"verb": "stop", "mark": 0.0}), 4_096);
+    width(2);
+    act(7, serde_json::json!({"verb": "sound"}), 4_096);
+    let left = act(8, serde_json::json!({"verb": "play"}), 6_000);
+    assert!(loudest(&left) > 0.2, "made again while stopped");
+    width(1);
+    let left = act(9, serde_json::json!({"verb": "sound"}), 12_000);
+    assert!(loudest(&left[6_000..]) > 0.2, "made again while it rolls");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -1158,6 +1181,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             &shapes,
             &Arc::new(sources),
         ),
+        Default::default(),
         HashMap::from([(
             "mono_halve".to_string(),
             EffectDef {

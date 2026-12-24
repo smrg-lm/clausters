@@ -5,9 +5,10 @@
 //! The list is the host's because every application chooses its files
 //! through the host's file dialog, and the host draws every menu. So it is
 //! written where a choice is made and read where it is offered: the file
-//! dialog notes the paths it chose ([`Recent::used`]), a window's owner
-//! notes a file it opened another way (the window's `used` key, which is no
-//! prop), and two things read it:
+//! dialog notes the paths it chose ([`Recent::used`]), an application the
+//! host runs notes every file a window of it shows, however it was opened or
+//! saved, a window's owner notes a file it opened another way (the window's
+//! `used` key, which is no prop), and two things read it:
 //!
 //! - **an application's Open Recent**: a menu entry that names the kinds
 //!   of file it lists (`"recent"`, the extensions of the files its Open

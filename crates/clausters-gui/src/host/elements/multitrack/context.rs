@@ -586,17 +586,10 @@ impl Multitrack {
         if name.strip_suffix(ON_TRACK) == Some("delete") {
             return self.remove_track();
         }
-        // **a word that names no track is the window's verb**, over the
-        // tracks held: these are a header's menu's, which names its own
-        const OF_A_TRACK: [&str; 6] = [
-            FREEZE,
-            UNFREEZE,
-            SET_FOLDER,
-            FOLDER_SUM,
-            FOLDER_VIEW,
-            MEASURE_SUM,
-        ];
-        if OF_A_TRACK.contains(&name) {
+        // **a word that names nothing it acts on is the window's verb**, over
+        // what is held, but for the few that are the view's own to do whole
+        let whole = [ADD_TRACK, RESET_HEIGHTS, COMPACT];
+        if !name.contains(':') && !whole.contains(&name) && !IMPORTS.contains(&name) {
             return None;
         }
         let (word, rest) = name.split_once(':').unwrap_or((name, ""));

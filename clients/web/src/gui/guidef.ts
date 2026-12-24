@@ -2848,8 +2848,8 @@ export type ColumnSpec = string | { title: string; w?: number };
  * drawn at once; and `"sort" column "up"|"down"` when a header is pressed. **Ordering the rows is yours** -- the host moves the
  * mark and asks; send the rows back in the new order. With the focus, the
  * arrows walk the rows, Left and Right fold and unfold, Enter activates, and
- * a name typed selects the first row whose first cell starts with it; with
- * `typeAhead` off a letter is left to the window's shortcuts.
+ * a name typed selects the first row whose cell in the first titled column
+ * starts with it; with `typeAhead` off a letter is left to the window's shortcuts.
  *
  * A table is as tall as the room it is given; with `fit` it is as tall as its
  * rows, for a few fields listed in a column. With `carry` --
@@ -3980,8 +3980,9 @@ export function plot(
  * With no such bus it lights on the level alone reaching the top of the scale,
  * which is exact for exceeding full scale and blind to how many samples did.
  * The lamp takes a share of the meter's height, so it grows with it, and how far
- * past full scale the signal went is written over the columns, in the size every
- * line drawn over a picture here is written in.
+ * past full scale the signal went is written inside it, in decibels: with as
+ * many decimals as fit, not at all where no readable figure fits, and whole in
+ * the meter's tip.
  *
  * `readout` of `false` drops **every number the meter writes** -- the level at
  * its foot and the lamp's figure -- and `ruler` of `false` drops the ladder. The
@@ -4202,9 +4203,10 @@ export function scope(
  * A `phasescope` (goniometer) of the stereo pair `bus` (left) and `bus + 1`
  * (right) -- the adjacent-channel layout the whole family uses -- drawn as the
  * 45-degree Lissajous figure: vertical is the mid, horizontal the side, so
- * mono reads as a vertical line and anti-phase as horizontal. Each pair fades
- * off the trail in `windowMs` (default 100 ms, at most two seconds) and a
- * correlation read-out (Pearson's r over the last 0.6 s, whatever the trail)
+ * mono reads as a vertical line, anti-phase as horizontal, the left alone leans
+ * up to the left and the right alone up to the right. Each pair fades off the
+ * trail in `windowMs` (default 100 ms, at most two seconds; what is older than
+ * the newest 4800 pairs is drawn as separate points) and a correlation read-out (Pearson's r over the last 0.6 s, whatever the trail)
  * sits under the field. `hold` freezes both. Audio rate only.
  */
 export function phasescope(

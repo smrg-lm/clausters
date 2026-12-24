@@ -516,13 +516,15 @@ pub(super) fn minted(payload: &Value) -> Option<Value> {
 /// **The props a hand does not draw of what it moves**. `tracks`: the rows,
 /// with whether each one's curves are shown; `params`: the parameter each
 /// header's control shows; `silent`: what a solo or a mute elsewhere leaves
-/// unheard; `folders`, `folder_sums`, `tracks_hidden` and `boxless`: what holds
-/// which track, which are out of sight and which plays no regions, which a header dragged into a group or out of one
-/// changes by where it lands (`routing::contain_by_place`).
-const DERIVED: [&str; 12] = [
+/// unheard; `folders`, `folder_sums`, `reaching`, `tracks_hidden` and
+/// `boxless`: what holds which track and what reaches its sum, which are out of
+/// sight and which plays no regions, which a header dragged into a group or out
+/// of one changes by where it lands (`routing::drop_row`).
+const DERIVED: [&str; 13] = [
     "tracks",
     "folders",
     "folder_sums",
+    "reaching",
     "tracks_hidden",
     "boxless",
     "params",

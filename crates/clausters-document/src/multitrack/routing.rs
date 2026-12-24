@@ -39,7 +39,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
-use super::{Extra, Multitrack, Track};
+use super::{Effect, Extra, Multitrack, Track};
 use crate::NodeId;
 
 /// **A bus of the session**: what tracks' outputs and sends write and what
@@ -496,80 +496,85 @@ pub fn move_before(
     Ok(())
 }
 
-/// **A track moved among the rows takes the folder of where it lands**,
-/// and a track added among them too: the folder whose header is the row
-/// right above it, else the folder that holds the row below it, else none
-/// -- so it goes in right under a folder's header or between two of its
-/// tracks, and comes out after a folder's last track or at the end of the
-/// stack. The rows of what the moved track holds are passed over, since
-/// they go with it. A folder moved carries what it holds ([`tree_order`]).
-/// `before` is the multitrack the rows were moved from; nothing else
-/// changes.
+/// **Track `id` let go of among the rows**, right above `before` or after
+/// every row when it is `None`: it takes the folder of where it lands --
+/// the folder whose header is the row right above it, else the folder that
+/// holds the row below it, else none. So it goes in right under a folder's
+/// header or between two of its tracks, and comes out after a folder's last
+/// track; let go in the empty space `under` the rows it is last and comes
+/// out, wherever it was. A folder moved carries what it holds
+/// ([`tree_order`]). Refused, with why, for a track that is not there.
+pub fn drop_row(
+    tracks: &mut Vec<Track>,
+    id: NodeId,
+    before: Option<NodeId>,
+    under: bool,
+) -> Result<(), String> {
+    if under {
+        return move_before(tracks, &[id], None);
+    }
+    let Some(from) = tracks.iter().position(|t| t.id == id) else {
+        return Err("no such track".into());
+    };
+    if before == Some(id) {
+        return Ok(());
+    }
+    let row = tracks.remove(from);
+    let at = before
+        .and_then(|before| tracks.iter().position(|t| t.id == before))
+        .unwrap_or(tracks.len());
+    tracks.insert(at, row);
+    land(tracks, id);
+    tree_order(tracks);
+    Ok(())
+}
+
+/// **A track added among the rows takes the folder of where it lands**, by
+/// the rule of one let go of there ([`drop_row`]). `before` is the
+/// multitrack the rows were added to; nothing else changes.
 pub fn contain_by_place(before: &Multitrack, tracks: &mut Vec<Track>) {
-    let old: Vec<NodeId> = before
-        .tracks
-        .iter()
-        .map(|t| t.id)
-        .filter(|id| tracks.iter().any(|t| t.id == *id))
-        .collect();
-    let new: Vec<NodeId> = tracks
-        .iter()
-        .map(|t| t.id)
-        .filter(|id| old.contains(id))
-        .collect();
-    let mut placed: Vec<NodeId> = tracks
+    let added: Vec<NodeId> = tracks
         .iter()
         .map(|t| t.id)
         .filter(|id| before.track(*id).is_none())
         .collect();
-    if old != new {
-        // the one the hand moved: the rest keep their order around it
-        let without = |order: &[NodeId], id: NodeId| -> Vec<NodeId> {
-            order.iter().copied().filter(|i| *i != id).collect()
-        };
-        match new
-            .iter()
-            .find(|id| without(&old, **id) == without(&new, **id))
-        {
-            Some(id) => placed.push(*id),
-            None => return tree_order(tracks),
-        }
-    }
-    if placed.is_empty() {
-        return;
-    }
-    for id in placed {
-        let Some(at) = tracks.iter().position(|t| t.id == id) else {
-            continue;
-        };
-        let now = view_of(tracks);
-        // what it holds goes with it, so its rows are not where it landed
-        let held = descendants(&now, id);
-        let above = tracks[..at].iter().rev().find(|t| !held.contains(&t.id));
-        let below = tracks[at + 1..].iter().find(|t| !held.contains(&t.id));
-        let landed = match above {
-            Some(above) if above.is_folder() => Some(above.id),
-            _ => below.and_then(|below| folder_of(&now, below.id).map(|f| f.id)),
-        };
-        let was = folder_of(&now, id).map(|f| f.id);
-        // a folder moved among its own tracks stays where it was held
-        let landed = match landed {
-            Some(f) if f == id || descendants(&now, id).contains(&f) => was,
-            other => other,
-        };
-        if landed == was {
-            continue;
-        }
-        for track in tracks.iter_mut() {
-            track.children.retain(|c| *c != id);
-        }
-        if let Some(f) = landed
-            && let Some(held) = tracks.iter_mut().find(|t| t.id == f)
-        {
-            held.children.push(id);
-        }
+    for id in added {
+        land(tracks, id);
     }
     tree_order(tracks);
+}
+
+/// Track `id` put in the folder its place among the rows says ([`drop_row`]).
+/// The rows of what it holds are passed over, since they go with it.
+fn land(tracks: &mut [Track], id: NodeId) {
+    let Some(at) = tracks.iter().position(|t| t.id == id) else {
+        return;
+    };
+    let now = view_of(tracks);
+    let held = descendants(&now, id);
+    let above = tracks[..at].iter().rev().find(|t| !held.contains(&t.id));
+    let below = tracks[at + 1..].iter().find(|t| !held.contains(&t.id));
+    let landed = match above {
+        Some(above) if above.is_folder() => Some(above.id),
+        _ => below.and_then(|below| folder_of(&now, below.id).map(|f| f.id)),
+    };
+    let was = folder_of(&now, id).map(|f| f.id);
+    // a folder moved among its own tracks stays where it was held
+    let landed = match landed {
+        Some(f) if f == id || held.contains(&f) => was,
+        other => other,
+    };
+    if landed == was {
+        return;
+    }
+    for track in tracks.iter_mut() {
+        track.children.retain(|c| *c != id);
+    }
+    if let Some(f) = landed
+        && let Some(held) = tracks.iter_mut().find(|t| t.id == f)
+    {
+        held.children.push(id);
+    }
 }
 
 fn view_of(tracks: &[Track]) -> Multitrack {
@@ -643,6 +648,25 @@ pub fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: N
     held.folder = true;
 }
 
+/// **The bus of a sum that is no more, gone from `buses`** when nothing of
+/// `tracks` reads or writes it and no effect of theirs or of the `master`'s
+/// listens to it: what a folder that stops summing and a group that is
+/// deleted leave behind.
+pub fn sum_off(tracks: &[Track], master: &[Effect], buses: &mut Vec<Bus>, bus: Option<NodeId>) {
+    let Some(bus) = bus else { return };
+    let of_master = master.iter().any(|e| e.sidechain == Some(bus));
+    let used = of_master
+        || tracks.iter().any(|t| {
+            keys(t).contains(&bus)
+                || t.feed.bus() == Some(bus)
+                || t.output == Output::Bus(bus)
+                || t.sends.iter().any(|s| s.to == bus)
+        });
+    if !used {
+        buses.retain(|b| b.id != bus);
+    }
+}
+
 /// **The buses `track` writes**: its output's and its sends'.
 pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
     output_of(multitrack, track)
@@ -673,7 +697,7 @@ pub fn keys(track: &Track) -> BTreeSet<NodeId> {
 /// **What reaches `buses`**: the tracks that write them added to `tracks`,
 /// and back through the buses each of those reads -- the one it is fed by
 /// and those that feed its sidechains -- which are added to `buses`.
-pub fn reaching(
+pub fn trace_back(
     multitrack: &Multitrack,
     tracks: &mut BTreeSet<NodeId>,
     buses: &mut BTreeSet<NodeId>,
@@ -691,6 +715,74 @@ pub fn reaching(
             return;
         }
     }
+}
+
+/// **One way a track reaches a folder's sum**: its output, or a send.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reaching {
+    /// The track.
+    pub track: NodeId,
+    /// The level it is carried at: a send's, and one for an output.
+    pub level: f64,
+    /// Whether it is read after the track's fader and mute.
+    pub after_fader: bool,
+}
+
+/// **What reaches `folder`'s sum**, one step up: every track whose output or
+/// whose send that is not muted goes to it, held by it or not, and none of
+/// those it holds that go elsewhere. A group is one of them, as what it sums is
+/// its own; a folder that does not sum is none, since its tracks go where they
+/// go. A `folder` that does not sum is read as the group it would be: what goes
+/// to its parent and finds this folder first.
+pub fn reaching(multitrack: &Multitrack, folder: &Track) -> Vec<Reaching> {
+    let bus = folder.feed.bus().filter(|_| folder.sums());
+    let output = |track: &Track| match bus {
+        Some(bus) => output_of(multitrack, track) == Output::Bus(bus),
+        None => {
+            let parent = match track.output {
+                Output::Parent => true,
+                Output::Bus(named) => multitrack.bus(named).is_none(),
+                _ => false,
+            };
+            parent && first_sum_up(multitrack, track, folder.id)
+        }
+    };
+    let mut out = Vec::new();
+    for track in &multitrack.tracks {
+        if track.id == folder.id || !track.has_strip() {
+            continue;
+        }
+        if output(track) {
+            out.push(Reaching {
+                track: track.id,
+                level: 1.0,
+                after_fader: true,
+            });
+        }
+        let sends = track.sends.iter().filter(|s| !s.muted && s.level > 0.0);
+        out.extend(sends.filter(|s| Some(s.to) == bus).map(|s| Reaching {
+            track: track.id,
+            level: s.level,
+            after_fader: s.tap == Tap::PostFader,
+        }));
+    }
+    out
+}
+
+/// Whether `folder` is over `track` with no folder that sums between.
+fn first_sum_up(multitrack: &Multitrack, track: &Track, folder: NodeId) -> bool {
+    let mut seen = BTreeSet::from([track.id]);
+    let mut at = track.id;
+    while let Some(up) = folder_of(multitrack, at) {
+        if up.id == folder {
+            return true;
+        }
+        if up.sums() || !seen.insert(up.id) {
+            return false;
+        }
+        at = up.id;
+    }
+    false
 }
 
 /// **The tracks a solo silences**: none while no track is soloed; else
@@ -926,6 +1018,69 @@ mod tests {
         );
         multitrack.tracks[3].solo_safe = true;
         assert!(solo_muted(&multitrack).is_empty(), "solo safe");
+    }
+
+    /// **What reaches a group is what goes to its bus**: the tracks it holds
+    /// that name no other output, a track outside it that names it, and a send
+    /// to it at its level, before the fader or after it. What a folder between
+    /// holds goes past it, and a group between is one that reaches.
+    #[test]
+    fn a_group_is_reached_by_what_goes_to_its_bus() {
+        let mut multitrack = routed();
+        let mut group = track(10);
+        group.children = vec![NodeId(1), NodeId(2), NodeId(11), NodeId(12)];
+        let mut folder = track(11);
+        folder.children = vec![NodeId(4)];
+        multitrack
+            .tracks
+            .extend([group, folder, track(12), track(13)]);
+        sum_on(
+            &mut multitrack.tracks,
+            &mut multitrack.buses,
+            NodeId(10),
+            NodeId(60),
+        );
+        let at =
+            |m: &Multitrack, id: u64| m.tracks.iter().position(|t| t.id == NodeId(id)).unwrap();
+        let of = |m: &Multitrack, id: u64| -> Vec<(u64, f64, bool)> {
+            reaching(m, &m.tracks[at(m, id)])
+                .iter()
+                .map(|r| (r.track.0, r.level, r.after_fader))
+                .collect()
+        };
+        let whole = |id: u64| (id, 1.0, true);
+        assert_eq!(
+            of(&multitrack, 10),
+            [whole(1), whole(2), whole(4), whole(12)]
+        );
+        assert_eq!(of(&multitrack, 11), [whole(4)], "as the group it would be");
+        // one of them to the master, one outside to the group, one sent to it
+        let held = at(&multitrack, 1);
+        multitrack.tracks[held].output = Output::Master;
+        let outside = at(&multitrack, 13);
+        multitrack.tracks[outside].output = Output::Bus(NodeId(60));
+        let verb = at(&multitrack, 3);
+        let mut send = Send::new(1, NodeId(60));
+        (send.level, send.tap) = (0.5, Tap::PreFader);
+        multitrack.tracks[verb].sends = vec![send];
+        assert_eq!(
+            of(&multitrack, 10),
+            [whole(2), (3, 0.5, false), whole(4), whole(12), whole(13)]
+        );
+        multitrack.tracks[verb].sends[0].muted = true;
+        assert!(of(&multitrack, 10).iter().all(|r| r.0 != 3));
+        // a folder that comes to sum stands between
+        sum_on(
+            &mut multitrack.tracks,
+            &mut multitrack.buses,
+            NodeId(11),
+            NodeId(61),
+        );
+        assert_eq!(
+            of(&multitrack, 10),
+            [whole(2), whole(11), whole(12), whole(13)]
+        );
+        assert_eq!(of(&multitrack, 11), [whole(4)]);
     }
 
     /// **A folder that routes its children is where the children that name
@@ -1181,102 +1336,98 @@ mod tests {
 
     /// **A row moved takes the folder of where it lands**: right under a
     /// folder's header or between its tracks it goes in, after its last
-    /// track or at the end it comes out, and a folder moved carries its
+    /// track or under the stack it comes out, and a folder moved carries its
     /// tracks.
     #[test]
     fn a_row_moved_takes_the_folder_it_lands_in() {
-        let before = foldered();
-        // 3 dragged up under the folder's header
-        let mut tracks = vec![
-            before.tracks[0].clone(),
-            before.tracks[3].clone(),
-            before.tracks[1].clone(),
-            before.tracks[2].clone(),
-        ];
-        contain_by_place(&before, &mut tracks);
-        assert_eq!(ids(&tracks), vec![9, 3, 1, 2]);
-        assert_eq!(tracks[0].children, vec![NodeId(3), NodeId(1), NodeId(2)]);
-
-        // 1 dragged under 3, which no folder holds: out
-        let mut tracks = vec![
-            before.tracks[0].clone(),
-            before.tracks[2].clone(),
-            before.tracks[3].clone(),
-            before.tracks[1].clone(),
-        ];
-        contain_by_place(&before, &mut tracks);
-        assert_eq!(ids(&tracks), vec![9, 2, 3, 1]);
-        assert_eq!(tracks[0].children, vec![NodeId(2)]);
-
-        // the folder dragged under 3: its tracks come with it
-        let mut tracks = vec![
-            before.tracks[1].clone(),
-            before.tracks[2].clone(),
-            before.tracks[3].clone(),
-            before.tracks[0].clone(),
-        ];
-        contain_by_place(&before, &mut tracks);
-        assert_eq!(ids(&tracks), vec![3, 9, 1, 2]);
-        assert_eq!(tracks[1].children, vec![NodeId(1), NodeId(2)]);
-
-        // nothing moved: nothing changes
-        let mut tracks = before.tracks.clone();
-        contain_by_place(&before, &mut tracks);
-        assert_eq!(tracks, before.tracks);
-
-        // **after a folder's last track, it comes out**: 4 dropped between
-        // the folder's 2 and the 3 no folder holds stays out
-        let mut before = foldered();
-        before.tracks.push(Track::new(NodeId(4), NodeId(40)));
-        let at = |id: u64| {
-            before
-                .tracks
+        let dropped = |m: &Multitrack, id: u64, before: Option<u64>, under: bool| {
+            let mut tracks = m.tracks.clone();
+            drop_row(&mut tracks, NodeId(id), before.map(NodeId), under).unwrap();
+            let held: Vec<u64> = tracks
                 .iter()
-                .position(|t| t.id == NodeId(id))
-                .unwrap()
+                .filter(|t| t.id == NodeId(9))
+                .flat_map(|t| t.children.iter().map(|c| c.0))
+                .collect();
+            (ids(&tracks), held)
         };
-        let mut tracks: Vec<Track> = [9, 1, 2, 4, 3]
-            .iter()
-            .map(|&id| before.tracks[at(id)].clone())
-            .collect();
-        contain_by_place(&before, &mut tracks);
-        assert_eq!(ids(&tracks), vec![9, 1, 2, 4, 3]);
-        assert_eq!(tracks[0].children, vec![NodeId(1), NodeId(2)], "not in it");
-        // and between two of its tracks, it goes in
-        let mut tracks: Vec<Track> = [9, 1, 4, 2, 3]
-            .iter()
-            .map(|&id| before.tracks[at(id)].clone())
-            .collect();
-        contain_by_place(&before, &mut tracks);
-        assert_eq!(tracks[0].children, vec![NodeId(1), NodeId(4), NodeId(2)]);
+        let before = foldered();
+        // 3 let go under the folder's header, and between its tracks
+        assert_eq!(
+            dropped(&before, 3, Some(1), false),
+            (vec![9, 3, 1, 2], vec![3, 1, 2])
+        );
+        assert_eq!(
+            dropped(&before, 3, Some(2), false),
+            (vec![9, 1, 3, 2], vec![1, 3, 2])
+        );
+        // 1 under 3, which no folder holds: out
+        assert_eq!(
+            dropped(&before, 1, None, false),
+            (vec![9, 2, 3, 1], vec![2])
+        );
+        // **the folder's last under the row below it: out, and that row is not
+        // taken in**, the order being what 3 over 2 leaves too
+        assert_eq!(
+            dropped(&before, 2, None, false),
+            (vec![9, 1, 3, 2], vec![1])
+        );
+        // the folder under 3: its tracks come with it
+        assert_eq!(
+            dropped(&before, 9, None, false),
+            (vec![3, 9, 1, 2], vec![1, 2])
+        );
+        // where it was: nothing changes
+        assert_eq!(
+            dropped(&before, 2, Some(3), false),
+            (vec![9, 1, 2, 3], vec![1]),
+            "after the folder's last track is out of it"
+        );
 
-        // **a folder dropped at the end stays out of the folder above**: 9
-        // dragged past 8, which holds 3, does not go into 8
+        // **with the folder at the end, the empty space under it is out**,
+        // though the order stays as it was
+        let mut last = foldered();
+        last.tracks.pop();
+        assert_eq!(dropped(&last, 2, None, true), (vec![9, 1, 2], vec![1]));
+        assert_eq!(dropped(&last, 1, None, true), (vec![9, 2, 1], vec![2]));
+        // the only track of a folder too, whose header is the row over it
+        last.tracks.pop();
+        last.tracks[0].children = vec![NodeId(1)];
+        assert_eq!(dropped(&last, 1, None, true), (vec![9, 1], vec![]));
+
+        // **after a folder's last track, it stays out**
         let mut before = foldered();
-        let mut eight = Track::new(NodeId(8), NodeId(80));
+        before.tracks.push(track(4));
+        assert_eq!(
+            dropped(&before, 4, Some(3), false),
+            (vec![9, 1, 2, 4, 3], vec![1, 2])
+        );
+
+        // **a folder let go at the end stays out of the folder above**: 9
+        // past 8, which holds 3, does not go into 8
+        let mut before = foldered();
+        let mut eight = track(8);
         eight.folder = true;
         eight.children = vec![NodeId(3)];
-        let three = before
-            .tracks
-            .iter()
-            .position(|t| t.id == NodeId(3))
-            .unwrap();
-        before.tracks.insert(three, eight);
-        let at = |id: u64| {
-            before
-                .tracks
-                .iter()
-                .position(|t| t.id == NodeId(id))
-                .unwrap()
-        };
-        let mut tracks: Vec<Track> = [1, 2, 8, 3, 9]
-            .iter()
-            .map(|&id| before.tracks[at(id)].clone())
-            .collect();
-        contain_by_place(&before, &mut tracks);
+        before.tracks.insert(3, eight);
+        let mut tracks = before.tracks.clone();
+        drop_row(&mut tracks, NodeId(9), None, false).unwrap();
         assert_eq!(ids(&tracks), vec![8, 3, 9, 1, 2]);
         assert_eq!(tracks[0].children, vec![NodeId(3)], "8 holds only 3");
         assert!(folder_of(&view_of(&tracks), NodeId(9)).is_none());
+        assert!(drop_row(&mut tracks, NodeId(77), None, false).is_err());
+    }
+
+    /// **A row added takes the folder of where it lands** too.
+    #[test]
+    fn a_row_added_takes_the_folder_it_lands_in() {
+        let before = foldered();
+        for (at, held) in [(1, vec![5, 1, 2]), (2, vec![1, 5, 2]), (3, vec![1, 2])] {
+            let mut tracks = before.tracks.clone();
+            tracks.insert(at, track(5));
+            contain_by_place(&before, &mut tracks);
+            let children: Vec<u64> = tracks[0].children.iter().map(|c| c.0).collect();
+            assert_eq!(children, held, "added at {at}");
+        }
     }
 
     /// **A row made beside a track is at its level**: above it, or below it

@@ -143,14 +143,17 @@ Region menu, for every box held, or in the inspector:
 | **Squared**, **Cubed** | slowly at first, the second more so |
 
 A fade out goes down as its fade in goes up. A slope dragged up or down bends
-the shape it has, and the lists of shapes then say **Bent**, which is how the
-fade is and not a shape to choose.
+the shape it has, and the lists of shapes in the inspector and in the Crossfade
+panel then say **Bent**, which is how the fade is and not a shape to choose: the
+menus, which list only what can be chosen, tick none.
 
 A crossfade is a fade out and a fade in over the same time, each with its own
-shape, which it keeps when a box is moved and the time they share changes.
+shape, which it keeps when a box is moved and the time they share changes. When
+the boxes share no time any more, the crossfade goes and each has its own fade
+back, in any of the three modes of **Overlap**.
 **View → Crossfade** (also in the Region menu) shows it large, under the
 tracks: the box that ends over the one that begins, each with its samples and
-its fade. Hold a box that crosses another, and there:
+its fade. Hold one of two boxes that cross, and there:
 
 - the corner and the slope of each fade are dragged as on the tracks;
 - **Fade out** and **Fade in** choose their shapes;
@@ -168,13 +171,15 @@ The Edit menu acts on the selected boxes:
 
 - **Split** (`E`) cuts the boxes under the position cursor in two. The cut is
   not heard, unless it falls inside a fade: then the piece the fade is on keeps
-  it, shortened to the piece, and the two edges of the cut take the automatic
-  fade.
+  it, shortened to what the piece has beside the cut, and the two edges of the
+  cut take the automatic fade.
 - **Join** (`J`) makes touching boxes one box again. A box read
   backwards, at another speed or around a loop is rendered first, as it
   plays, into the multitrack's folder, and the join lands once the render
   is written; a multitrack never saved has no folder, so it is saved
   first.
+  Boxes of notes join only where each reads on from the one before,
+  as the pieces of a split do.
 - **Quantize** (`Q`) moves their snap points onto the grid: a box's start,
   unless **Region → Set the snap point** put it elsewhere. A group moves
   whole, by what its earliest box needs, so its boxes keep their distances.
@@ -351,8 +356,9 @@ time sideways. Over the headers it scrolls the tracks up and down; with
 `Shift` every row at once, in proportion.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
-or mute), drawn in a row under it, or over one control of a box, drawn inside
-the box. Its points are edited as any curve's ([Curves](curves.md)). A mute's
+or mute, or a control of one of its effects), drawn in a row under it, or over
+one control of a box, drawn inside the box, from the lowest value the control
+takes to the highest. Its points are edited as any curve's ([Curves](curves.md)). A mute's
 curve only steps: a point lands on off or on, and holds until the next one.
 Every control a curve moves follows the curve while it plays: the header's
 dials and its mute, the strip's fader, pan and mute, a send's level, an
@@ -639,8 +645,9 @@ track's own toggles as they were.
 **A group becomes a folder, and a folder a group**: **Convert to Folder**
 and **Convert to Group** in its menu, or **Track → Convert between group and
 folder**. Converted to a folder, it only holds its tracks again, and its bus
-goes when nothing else uses it. A track that names an output keeps it, in a
-group or a folder, and sends to other buses as any track does. A track stops
+goes when nothing else uses it, as it does when the group is deleted. A track
+that names an output keeps it, in a group or a folder, and sends to other buses
+as any track does. A track stops
 feeding the group and stays in it with its **output**: *Out: Master* past the
 group, or *Out: None* to be heard by its sends alone, and a group inside a
 group does the same with its own.
@@ -692,10 +699,12 @@ the ones held. The view is the window's, as a fold is: it is no edit and
 changes nothing of what is heard.
 
 **The sum** is what reaches the group, drawn in grey, a row for each of its
-channels, each the sum of what the tracks and the groups it holds send to
-that channel, at their levels and faders. It shows no boxes and none is
+channels, each the sum of what is sent to that channel, at its level and
+fader: the tracks and the groups whose output is the group, and the sends to
+it, whether the group holds them or not. A track it holds whose output is
+elsewhere is no part of it. It shows no boxes and none is
 edited there; they are edited on their own tracks. It is drawn from the peaks
-of the boxes, so an effect, a curve over a fader or a mute, and a send do not
+of the boxes, so an effect and a curve over a fader or a mute do not
 show in it, and in the spectral view the row draws no samples, since spectra
 do not add.
 
@@ -762,7 +771,10 @@ plays them again. The fader, the pan and the sends after the render still
 work. A group's or a folder's **Freeze** freezes every track it holds that
 plays something and is not frozen yet, its own effects and fader staying
 live, and its **Unfreeze** unfreezes every frozen track it holds; the menu
-offers each only where there is something to do.
+offers each only where there is something to do. A frozen track has a snowflake
+before its name, its strip in the mixer says *Frozen*, and so does its chain in
+the effects panel, which can still be changed: what is changed there is heard
+once the track is unfrozen.
 
 **Processing a box offline.** The effects panel lists, for the box held,
 the chain of its **processes** beside its effects. An effect inserted there
@@ -825,7 +837,8 @@ each is one entry of the history.
   and closes the gap; *Flatten the chain* lays the sections the chain lists
   one after another from the start.
 - **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
-  widths, mutes, solos, sends, effects and the master), *Recall the last
+  widths, mutes, solos, the sends' levels, pans and mutes, the controls of
+  the effects and of the instruments, and the master), *Recall the last
   snapshot* puts them back.
 - **View → Arrange** shows a panel right of the tracks with four lists:
   the sections (*Copy to cursor*, *Delete*, *Add to chain* over the one

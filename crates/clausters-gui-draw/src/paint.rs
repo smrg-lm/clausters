@@ -160,6 +160,39 @@ fn cut_textured(out: &mut Vec<f32>, quads: &[f32], clip: Rect) {
     }
 }
 
+/// The part of the convex `poly` where `inside` is not negative, its colors
+/// taken where the cut falls.
+fn cut_poly(
+    poly: &[[f32; FLOATS_PER_VERTEX]],
+    inside: impl Fn(&[f32; FLOATS_PER_VERTEX]) -> f32,
+) -> Vec<[f32; FLOATS_PER_VERTEX]> {
+    let mut out = Vec::with_capacity(poly.len() + 1);
+    for (i, p) in poly.iter().enumerate() {
+        let q = &poly[(i + 1) % poly.len()];
+        let (a, b) = (inside(p), inside(q));
+        if a >= 0.0 {
+            out.push(*p);
+        }
+        if (a > 0.0 && b < 0.0) || (a < 0.0 && b > 0.0) {
+            let t = a / (a - b);
+            out.push(std::array::from_fn(|k| p[k] + (q[k] - p[k]) * t));
+        }
+    }
+    out
+}
+
+/// The convex `poly` as a fan of triangles, into `out`; nothing for one with
+/// no area.
+fn fan(out: &mut Vec<f32>, poly: &[[f32; FLOATS_PER_VERTEX]]) {
+    for pair in poly.windows(2).skip(1) {
+        let [a, b, c] = [&poly[0], &pair[0], &pair[1]];
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        if area != 0.0 {
+            out.extend([a, b, c].into_iter().flatten());
+        }
+    }
+}
+
 /// The four corner arcs of a rounded `r`, as `(centre x, centre y, the angle
 /// the quarter starts at)` -- top-left, top-right, bottom-right, bottom-left,
 /// in a y-downwards space. One table, so a filled box and the frame around it
@@ -299,6 +332,79 @@ impl Mesh {
         cut_textured(&mut self.images, &other.images, clip);
         #[cfg(feature = "font-atlas")]
         cut_textured(&mut self.glyphs, &other.glyphs, clip);
+    }
+
+    /// **What the batch holds, veiled above `line`**: every part of it over
+    /// the polyline (whose `x` never goes back) takes the color it would show
+    /// under a translucent `veil`, and the rest stays as it is, a triangle
+    /// across the line cut along it. The ground between is not touched, which
+    /// is what tells it from a veil drawn over the batch: one picture is
+    /// greyed and not what lies behind it.
+    pub fn veil_above(&mut self, line: &[[f32; 2]], veil: Color) {
+        let (Some(first), Some(last)) = (line.first(), line.last()) else {
+            return;
+        };
+        // over a color of any alpha: the ground it lets through is veiled on
+        // its own
+        let under = |c: &mut [f32]| {
+            for (c, v) in c.iter_mut().zip(&veil[..3]) {
+                *c = v * veil[3] + *c * (1.0 - veil[3]);
+            }
+        };
+        let verts = std::mem::take(&mut self.verts);
+        for t in verts.as_chunks::<{ 3 * FLOATS_PER_VERTEX }>().0 {
+            let xs = [t[0], t[6], t[12]];
+            let lo = xs.iter().copied().fold(f32::INFINITY, f32::min);
+            let hi = xs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            if hi <= first[0] || lo >= last[0] {
+                self.verts.extend_from_slice(t);
+                continue;
+            }
+            let whole: Vec<[f32; FLOATS_PER_VERTEX]> = t.as_chunks().0.to_vec();
+            fan(&mut self.verts, &cut_poly(&whole, |v| first[0] - v[0]));
+            fan(&mut self.verts, &cut_poly(&whole, |v| v[0] - last[0]));
+            let from = line.partition_point(|p| p[0] <= lo).saturating_sub(1);
+            for step in line[from..].windows(2) {
+                let ([x0, y0], [x1, y1]) = (step[0], step[1]);
+                if x0 >= hi {
+                    break;
+                }
+                if x1 <= x0 {
+                    continue;
+                }
+                let column = cut_poly(&whole, |v| v[0] - x0);
+                let column = cut_poly(&column, |v| x1 - v[0]);
+                let below = |v: &[f32; FLOATS_PER_VERTEX]| {
+                    v[1] - (y0 + (v[0] - x0) / (x1 - x0) * (y1 - y0))
+                };
+                fan(&mut self.verts, &cut_poly(&column, below));
+                let mut above = cut_poly(&column, |v| -below(v));
+                for v in &mut above {
+                    under(&mut v[2..5]);
+                }
+                fan(&mut self.verts, &above);
+            }
+        }
+        // a letter is greyed whole, by where its middle is
+        #[cfg(feature = "font-atlas")]
+        for quad in self
+            .glyphs
+            .as_chunks_mut::<{ 6 * FLOATS_PER_GLYPH_VERTEX }>()
+            .0
+        {
+            let corner = 2 * FLOATS_PER_GLYPH_VERTEX;
+            let x = (quad[0] + quad[corner]) * 0.5;
+            let y = (quad[1] + quad[corner + 1]) * 0.5;
+            let veiled = line.windows(2).any(|step| {
+                let ([x0, y0], [x1, y1]) = (step[0], step[1]);
+                x >= x0 && x < x1 && y < y0 + (x - x0) / (x1 - x0) * (y1 - y0)
+            });
+            if veiled {
+                for v in quad.as_chunks_mut::<FLOATS_PER_GLYPH_VERTEX>().0 {
+                    under(&mut v[4..7]);
+                }
+            }
+        }
     }
 
     /// What [`append`](Self::append) adds, moved by `(dx, dy)` device pixels:
@@ -1953,6 +2059,31 @@ mod tests {
             "a clip past the one it was built under"
         );
         assert_eq!(kept.drawn(), 3);
+    }
+
+    /// **A veil over a line greys what is above it and moves nothing**: the
+    /// batch covers what it did, each part of it once, in the color the veil
+    /// over it would show.
+    #[test]
+    fn a_veil_greys_a_batch_above_its_line() {
+        let mut m = Mesh::new();
+        m.rect(Rect::new(0.0, 0.0, 40.0, 10.0), [1.0, 0.0, 0.0, 1.0]);
+        m.veil_above(
+            &[[10.0, 10.0], [20.0, 5.0], [30.0, 0.0]],
+            [0.0, 0.0, 1.0, 0.5],
+        );
+        let mut areas = [0.0f32; 2];
+        for t in m.verts.as_chunks::<{ 3 * FLOATS_PER_VERTEX }>().0 {
+            let area = (t[6] - t[0]) * (t[13] - t[1]) - (t[12] - t[0]) * (t[7] - t[1]);
+            let veiled = t[2..6] == [0.5, 0.0, 0.5, 1.0];
+            assert!(veiled || t[2..6] == [1.0, 0.0, 0.0, 1.0]);
+            areas[usize::from(veiled)] += area.abs() * 0.5;
+            let (x, y) = ((t[0] + t[6] + t[12]) / 3.0, (t[1] + t[7] + t[13]) / 3.0);
+            let above = x > 10.0 && x < 30.0 && y < 10.0 - (x - 10.0) * 0.5;
+            assert_eq!(veiled, above, "at {x} {y}");
+        }
+        assert!((areas[1] - 100.0).abs() < 1e-2, "half of the 200 it spans");
+        assert!((areas[0] - 300.0).abs() < 1e-2, "{areas:?}");
     }
 
     #[test]

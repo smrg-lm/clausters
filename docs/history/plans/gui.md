@@ -14685,3 +14685,347 @@ module of its own.
   selected notes leaves that one alone and reports no notes.
   **Fixed 2026-12-24:** a release that moved nothing and made nothing selects the
   note it is on and reports no notes.
+
+- ✅ **A verb said of one thing is taken for the one said of what is held**
+  *(2026-12-24, exploring a track's output without a screen)*. **Blocks a
+  task.** A design error with two places left: a menu names a verb by a word that
+  is also the window's, and the host settles which is meant by the name alone.
+  All in the scene `multitrack`.
+  - *Add a send... > New bus is refused*, so a strip makes no return: `key m
+    alt`, `click 440 259`, `click 400 297`: "a mixer's verb names its track". A
+    pick in a button's list whose verb is an action of the window is performed
+    on the window, and the strip is lost
+    (`src/host/gestures/popups.rs:321`; since `f9df4ce31`).
+  - *Put in Group, Take Out of the Group and Convert to Folder* of a header's
+    menu are grey, or not, by the track that was held before the menu opened:
+    with a group made, press "keys" and open its menu. `resolve`
+    (`src/host/actions.rs:77`) falls back from the verb over that track to the
+    state of the bare one, which is about the tracks held. Freeze has its own
+    state for a header's track (`freeze:`,
+    `crates/clausters-apps/src/multitrack/editor/picture.rs:55`), and these have
+    none.
+
+  A third, Convert Between Group and Folder and Freeze asked from the bar and
+  refused, was found too and is fixed since `56e37dc37`, by a list of the words
+  that are a header's (`commanded`,
+  `src/host/elements/multitrack/context.rs`); it was not tried again here.
+
+  The applications' tests hand the message to the editor and skip the host,
+  which is why none failed. Missing tests, through both: every verb the bar
+  lists, performed with no argument while the multitrack is the window's main
+  element, reaches the window as itself; a pick in a button's list is reported
+  by its own widget when the window has an action of that name; and the header's
+  menu over a track in no group lists the groups enabled.
+  **Fixed 2026-12-24:** the rule is written in `docs/app-behavior.md`, "A menu's
+  word says whose it is": what a list means for one thing carries it after a
+  colon. New bus in a strip's list is `send_to:new`, as the buses beside it are
+  `send_to:<n>`; every verb of a header's menu has a state of its own
+  (`set_folder:`, `folder_sum:`, `folder_view:`, `measure_sum:`, as `freeze:`
+  had); and the multitrack's element takes no word that names nothing but the
+  few that are its own, where it listed those of a header. Tests:
+  `a_track_s_own_menu_asks_for_nothing_held`, every verb of the window's in the
+  host's test of a header's menu, and every button of the window in the test of
+  the mixer.
+
+- ✅ **A column that scrolls loses its bar to a label of several lines**
+  *(2026-12-24, exploring the master's loudness without a screen)*. **Blocks the
+  work.** Steps (scene `multitrack_sounds`): `key m alt`, `click 441 221` (the
+  effects of "noise"), `double 760 454` ("drive", which is too wide for it): the
+  effects' panel has no bar any more, and its chain, Bypass, Remove and the
+  controls are below its edge, where no drag nor Tab reaches; only the undo
+  takes the effect out. Any effect that is not heard does it, since the panel
+  then writes a sentence that wraps
+  (`crates/clausters-apps/src/multitrack/editor/effects_panel.rs:288`). A
+  programming error of the host: a wrapped label has no height of its own
+  (`src/host/elements/label.rs:236`), so the column has none, and
+  `scroll_content` asks for the wrapped height only where the column has one
+  (`src/host/layout.rs:748`): the contents pass for as tall as the pane. The
+  same fault for the rows of controls was fixed in `f11959f69`. Missing tests: in
+  `layout.rs`, a column with a label that wraps, among rows taller than the
+  pane, has contents taller than it; and the effects' panel over an effect that
+  is not heard scrolls.
+  **Fixed 2026-12-24:** `scroll_content` takes a column's height from its width
+  where the content alone gives none, which is what a wrapped label leaves it,
+  and beside a bar measures the lines at the width the bar leaves. A column
+  with a surface that takes what is left still fills its pane. Test:
+  `a_column_with_a_wrapped_label_scrolls`.
+
+- ✅ **Space repeats the switch or the button just clicked** *(2026-12-24,
+  exploring the mixer and a track's instrument without a screen)*. **An edit
+  nobody asked for.** Steps (scene `multitrack_sounds`): in the effects' panel,
+  Remove clicked and Space to listen: the next effect goes too. `S`, Safe and
+  `M` of a strip, and Bypass, turn back; nothing shows that they have the
+  keyboard, and neither Escape nor a press on the panel's title takes it. The
+  header's `M` and a strip's fader leave Space to the transport. A design error:
+  "A tool takes no focus" (`docs/app-behavior.md`) goes by how a control is
+  drawn, and exempts a flat button and a toggle drawn as one
+  (`src/host/elements/button.rs:414`, `toggle.rs:311`), so a checkbox and a
+  plain button of a panel keep the keys as a form's do, against the rule's own
+  reason. What it takes: the rule says where a control stands, a dialog's keep
+  the keys and a panel's leave them, with Tab reaching both. Missing test:
+  beside `a_press_on_a_combobox_leaves_the_focus_and_tab_reaches_it`, a button
+  and a checkbox out of a dialog.
+  **Fixed 2026-12-24:** the rule in `docs/app-behavior.md` says that where a
+  control stands decides: in the dialog that is up, a button, a checkbox and the
+  options drawn out keep the keys, and anywhere else a press leaves them
+  (`Element::press_takes_focus`, told whether it stands in a form). A field
+  that was being typed in gives what it held before the button acts. Tab
+  reaches them in both. Test:
+  `a_press_on_a_button_keeps_the_keys_in_a_dialog_alone`.
+
+- ✅ **The track highlighted is not the one that Paste and Delete act on, after
+  a panel is opened** *(2026-12-24, exploring a track's instrument without a
+  screen)*. **A wrong result.** Steps (scene `multitrack`): `key r`, `click 950
+  520`, `key c ctrl`, `click 100 440` ("bass"), `key m alt` twice, `key v ctrl`:
+  the box lands on "keys", with "bass" highlighted. `key Delete` in place of the
+  paste does nothing and says nothing. A programming error, since `92bb406b6`:
+  the element has the tracks held, which it draws, and the track its verbs act
+  on, and a window composed again is told only the first
+  (`src/host/elements/multitrack/props.rs:788`; read at `hand.rs:1294` and
+  `:1214`). One fact kept twice: the second follows from the first. Missing test:
+  an element made with `held_tracks` pastes on that track and deletes it.
+  **Fixed 2026-12-24:** the tracks an owner holds name the one a verb acts on:
+  the one the hand pointed at where it is among them, else the first in the
+  stack, and none when they are let go. Test:
+  `a_paste_names_where_the_block_lands`, over a hold told and an element made
+  with one.
+
+- ✅ **A goniometer leans a sound on the left to the right** *(2026-12-24,
+  exploring the goniometer without a screen)*. **A wrong picture**, which a hand
+  that mixes reads backwards. Steps (scene `goniometer`): `click 380 553`, which
+  leaves the right channel silent: the line goes from the lower left to the
+  upper right. The field's meters turn the pair the other way, the left channel
+  up to the left and the right one up to the right (Sound On Sound, "What, why
+  and how of stereo audio metering": the positive half of the left channel at
+  the top left). A design error: `lissajous_point`
+  (`crates/clausters-core/src/analysis/measure.rs:80`) puts the side `L - R` to
+  the right, and that is what `docs/gui-protocol.md` and the builders' docs of
+  both clients say. What it takes: the horizontal is `R - L`, in the one function
+  (which both clients bind) and in what is written of it, and an `L` and an `R`
+  at the corners, since nothing in the view says which side is which. Missing test: a pair with the
+  left alone is drawn up and to the left.
+  **Fixed 2026-12-24:** the horizontal is `(R - L)/sqrt(2)` in
+  `lissajous_point`, which the host and both clients bind, and in what is
+  written of it, and the field has an `L` and an `R` in its upper corners. Test:
+  `a_sound_on_the_left_alone_leans_to_the_left`.
+
+- ✅ **A goniometer with a long trail draws a figure that is not the signal's**
+  *(2026-12-24, exploring the goniometer without a screen)*. **A wrong
+  picture.** Steps (scene `goniometer`): `click 743 504`, `click 743 455`,
+  `click 270 406` (a tone of 338 Hz on the left and its fifth on the right): the
+  view of 100 ms has a smooth curve, and the one of a second has corners that
+  creep round, and at 879 Hz a band 35 pixels wide. Past 4800 pairs, 100 ms at
+  48 kHz, one pair in so many is kept (`tick_phase`,
+  `src/host/elements/signal/live.rs:335`, and `phasescope::MAX_PAIRS`), and the
+  ones kept are joined by straight lines: at one in ten a turn of that tone is
+  fourteen of them. A design error of the entry this view was made by: choosing
+  the pairs by their place in the stream holds them still from tick to tick and
+  leaves a curve sampled at a tenth of its rate. `docs/gui-protocol.md` says that
+  every pair is drawn once, which holds up to 100 ms alone. To settle: every pair
+  drawn whatever the trail (an accumulation in a texture, which the decision set
+  aside, or a mesh that grows), the older part drawn as points and not lines, or
+  a trail with a shorter limit. Missing test: a trail of a second over a tone
+  goes through the points of the same tone's trail of 100 ms.
+
+  To look at with it: the old figure of a steady tone stays at full brightness
+  for most of the trail and goes out at the end, since each pair fades by its age
+  and hundreds of turns are drawn over one another. What a sound was half a
+  second ago reads as present, which is not what a trail is for.
+  **Fixed 2026-12-24:** the newest 4800 pairs are always every one and are one
+  line, and what is older is one pair in so many, chosen by its place in the
+  stream as before and drawn as points, so nothing joins two pairs that the
+  signal did not (`phasescope::Trail`). A steady tone's older turns are then a
+  few points each, and no longer cover one another up to full brightness. Test:
+  `a_long_trail_is_the_short_one_s_figure_and_points_before_it`.
+
+- ✅ **Where two boxes of notes cross, the notes behind are not drawn**
+  *(2026-12-24, exploring fades and tuplets together, without a screen)*. **A
+  wrong picture.** Steps (scene `multitrack`): "keys" held, `key d ctrl`, the
+  copy dragged a beat over the first: the first one's notes are gone for the
+  whole crossing, and the copy's are greyed by the first one's fade out besides
+  their own fade in. The crossfade's panel has both right, and two boxes of
+  samples show both. A design error of the order things are drawn in
+  (`src/host/elements/multitrack/draw.rs`): a box's ground and its notes are laid
+  box by box (`paint_box`, about 445), so the ground in front covers the notes
+  behind, where the takes are drawn after every ground; and each box's veil is
+  laid over whatever is under it (`paint_over`, 486), against "its notes stay in
+  sight" in `docs/app-behavior.md`. Missing test: with two boxes of notes
+  crossed, the notes behind are drawn after the ground in front, and a veil
+  covers its own box's notes alone.
+  **Fixed 2026-12-24:** every ground is drawn before the contents of any box,
+  and a fade's veil is two things along the same lines (`track::fade_lines`):
+  translucent over its own ground, and mixed into the ink of its own box's
+  notes (`Mesh::veil_above`), so it greys nothing of the box behind. Test:
+  `the_notes_behind_a_box_that_crosses_them_are_drawn`.
+
+- ✅ **A group's row draws a track that does not reach the group**
+  *(2026-12-24, exploring a track's output without a screen)*. Misleads. Steps
+  (scene `multitrack`): "tone" held, Track > New Group, its output put on the
+  master: the group's row still draws all of it, over an empty meter as it
+  plays. A design error, against "what reaches it" in `docs/app-behavior.md`
+  and in the manual: the row adds what the group holds (`holdings`, `sum_def`,
+  `sum_parts`, `src/host/elements/multitrack/views.rs:359`), and the owner says
+  only what holds what (`folder_sums`,
+  `crates/clausters-editing/src/multitrack.rs:850`) and never the outputs. By
+  the same source a track outside the group and sent to its bus is not drawn.
+  From the source it is so since `56e37dc37` too, but for a sum measured, which
+  is rendered from what reaches the group. Missing test: beside
+  `a_group_sums_what_sounds_and_a_folder_greys_what_does_not`, a held track
+  whose output is the master is no part of the sum.
+  **Fixed 2026-12-24:** the owner says what reaches each folder's sum, an
+  output or a send, with its level and whether it is read after the fader
+  (`routing::reaching`, the `reaching` prop), and the row adds that, whichever
+  folder holds the track. Tests: `a_group_is_reached_by_what_goes_to_its_bus`,
+  and the end of `a_group_sums_what_sounds_and_a_folder_greys_what_does_not`.
+
+- ✅ **A note the roll refuses stays drawn** *(2026-12-24, exploring the tuplets
+  of a conversion without a screen)*. A wrong picture; the sequence is not
+  touched. Steps (scene `notes`): File > Convert to Notation..., OK, and in the
+  copy a double click over a quarter, at 1:2.2: the status line refuses it ("two
+  notes of voice 1 of staff 1 overlap"), and the note stays in the roll, in the
+  overview and in the velocity lane, with the other notes drawn at another
+  length and the dynamics gone. `R` and a click elsewhere leave it; `G` clears
+  it. The editor answers the refusal with the correction `G` sends
+  (`resync_widget`), so it is lost in the host; cause not confirmed, and the
+  place to start is `Hold::adopt` (`src/host/held.rs:270`), which puts back a
+  note the hand made. Missing test: a note made by a double click and refused is
+  gone from the roll once the answer is in.
+  **Fixed 2026-12-24:** the cause was in the host's outbox and not in
+  `Hold::adopt`. The roll tells its owner what is selected right after the note,
+  and that report counted as an edit still in flight, so the refusal did not
+  let go of what the hand had left and the notes stated with it had the note
+  put back. A report of a selection or of a view is stamped as no edit
+  (`Outbox::stamp_report`), and an answer waits for none of them. A box of the
+  multitrack that is refused was kept the same way. Test:
+  `a_note_refused_is_gone_while_the_selection_waits_for_its_answer`.
+
+- ✅ **A meter reads the bottom of its scale before it has read** *(2026-12-24,
+  exploring a track's output without a screen)*. Cosmetic. The master's loudness
+  shows -60 for an instant, stopped, when the mixer is composed again (a send
+  or a bus added), and silence reads -70. A programming error: a new meter rests
+  at its scale's bottom (`ChannelState::at_rest`,
+  `src/host/elements/meter.rs:124`), a figure its bus never held. Missing test:
+  a meter with a reading, drawn before its first read, writes no figure.
+  **Fixed 2026-12-24:** a meter with a reading writes none until its bus has
+  been read, on a plain range; on a decibel axis what it rests at is silence,
+  which is what no signal reads. Test:
+  `a_meter_writes_no_figure_before_it_has_read`.
+
+- ✅ **The loudness figures are cut** *(2026-12-24, exploring the master's
+  loudness without a screen)*. Misleads: "-4...", "20...". Steps (scene
+  `multitrack`): `key m alt`, `key space`, and the first instants of a play. A
+  programming error: `widest_readouts` (`src/host/graphics/meters.rs:1654`)
+  measures the two ends of the scale, and the digits of the face are not of one
+  width, nor do the readings stay within the scale (-70 under a scale from -60,
+  a range over 20). `lamp_scale`, in the same file, tries every digit. Missing
+  test: in `a_meter_is_as_wide_as_its_reading`, every reading from -70 up, by
+  tenths, fits, on the two scales.
+  **Fixed 2026-12-24:** `widest_readouts` gives each end of the scale in every
+  digit, as the clip lamps did, by one function for the two (`in_every_digit`).
+  Test: `a_meter_is_as_wide_as_its_reading`, every tenth on the two scales.
+
+- ✅ **The figure of a clip light is three pixels tall** *(2026-12-24, exploring
+  the master's loudness without a screen)*. Cosmetic. Steps (scene
+  `multitrack`): the mixer open, played through its third bar: a smudge in the
+  red square. A design error: the figure is written smaller until it fits
+  (`lamp_scale`, `font::fit_scale`), with nothing said of where it stops being
+  read. To settle: a least size under which it is not written, and where the
+  peak is read then. Missing test: a lamp's figure is written at a size that is
+  read, or not at all.
+  **Fixed 2026-12-24:** settled as follows. The figure gives up its decimals
+  first, then its size down to seven tenths of a caption's, and under that it
+  is not written (`lamp_figure`): the lamp is red, and the meter's tip says how
+  far over each channel went, with its two decimals, whatever the lamp has room
+  for. Test: `a_lamp_s_figure_is_read_or_not_written`.
+
+- ✅ **The letters typed over an effects' chain go nowhere** *(2026-12-24,
+  exploring the mixer's strip whole, without a screen)*. Steps (scene
+  `multitrack_sounds`): a row of the chain clicked in the effects' panel, then
+  `L` or `R`: nothing happens and nothing says why. A table finds a row by the
+  letters typed and keeps them, and it reads the first cell
+  (`src/host/elements/table.rs:496`), which in the chain is the mark of the
+  bypass, so no letter ever finds an effect. A programming error: the table is
+  made at `crates/clausters-apps/src/effects.rs:419`. Missing test: the chain's
+  table leaves the letters, or one finds the effect. **The question** beside it:
+  the browser keeps them too, as decided on 2026-12-23 for every list but those
+  of files; whether that holds for a panel beside a transport.
+  **Fixed 2026-12-24:** a name typed is looked for in the first column with a
+  title, so a letter finds an effect of the chain past its mark. Test:
+  `a_name_typed_is_looked_for_past_a_column_of_marks`. The question beside it
+  stays in the plan, "Whether a panel's list keeps the letters: the question".
+
+- ✅ **A panel hidden and shown goes after its neighbour's tab** *(2026-12-24,
+  exploring the mixer's strip whole, without a screen)*. Cosmetic. Steps: `Alt+M`,
+  `Alt+R`, `Alt+M`, `Alt+M`: Mixer and Routing are Routing and Mixer, against
+  "comes back where it stood" (`docs/app-behavior.md`). A programming error:
+  what is kept is the tab beside it and not the place among them, and it is
+  always put after (`show_leaf`, `src/host/dock/within.rs:390`). Missing test: the
+  first of two tabs, hidden and shown, is the first again.
+  **Fixed 2026-12-24:** a hidden panel keeps which tabs came after its own, and
+  is put before the first of them that is there (`Stood::then`), among the tabs
+  beside the work and in a band. Test:
+  `tab_mates_hidden_and_shown_again_are_tabs_again`.
+
+- ✅ **A chord is typed into a time's field** *(2026-12-24, exploring the fades
+  without a screen)*. Steps: a time field of the inspector with the keyboard,
+  `Ctrl+,`: Preferences does not open and the field takes a separator. A
+  programming error: the keys of `src/host/elements/number/time.rs` and
+  `number/mod.rs` do not look at Ctrl. Missing test: a chord a field has no use
+  for reaches the window. Beside it, a small one of words: `Ctrl+A` in a
+  number's field of a dialog, with no figure typed, is refused by a verb's
+  internal name ("select_all: a dialog is open").
+  **Fixed 2026-12-24:** a number's field leaves every chord to the window,
+  whatever its key writes alone. Test: `a_chord_is_no_figure`. A verb that is
+  not performed is said by its label and not by its name ("Select all: a dialog
+  is open"), by the function that names an edit (`status::verb_label`).
+
+- ✅ **An entry picked in a track's menu is said by another name** *(2026-12-24,
+  exploring the mixer's strip whole, without a screen)*. Cosmetic. "Take Out of
+  Group 1" leaves "Set folder" in the status line: `Line::of_edit`
+  (`src/host/status.rs:260`) asks for the verb's label among the window's verbs
+  and not the multitrack's (`src/host/keymap.rs:132`), and the verb is also the
+  one of Put in Group, so its label would be wrong for one of them. A programming
+  error: the line says the label of the entry picked. Missing test: a pick of an
+  element's menu is said by its entry's label.
+  **Fixed 2026-12-24:** a pick of a widget's own menu or of a ruler's is said by
+  the entry's label, after the entry that opened its list when it stands in one
+  ("Put in Group: Drums"), as `Host::as_picked`. Test:
+  `an_entry_picked_is_said_by_its_own_words`.
+
+- ✅ **The goniometer's correlation is never still over a low tone** *(2026-12-24,
+  exploring the goniometer without a screen)*. Cosmetic. Steps (scene
+  `goniometer`): `click 743 504`, `click 17 406` (56 Hz against its fifth): the
+  figure goes from -0.01 to +0.01 through "-0.00", with the bar going from red to
+  green. The 0.6 seconds end anywhere in a turn of the tone. To settle: a figure
+  that rounds to zero is written with no sign and no color; and a window with a
+  slope at its ends in place of one cut. The figure is white over the bright half
+  of the bar, too, where its decimals are hard to read.
+  **Fixed 2026-12-24:** the correlation is read over its stretch faded at both
+  ends (`measure::correlation_running`), so where in a turn it is cut moves no
+  figure; one that reads zero is written with no sign and fills nothing; and
+  each figure is in the ink that reads on what is behind it. Tests:
+  `a_phase_view_s_correlation_is_the_same_figure_at_every_end`,
+  `a_correlation_that_reads_zero_has_no_sign_and_no_side`.
+
+- ✅ **An edit in a box's roll leaves the multitrack's title without its star**
+  *(2026-12-24, exploring a track's instrument without a screen)*. Misleads; a
+  close does ask. Steps (scene `multitrack`): `double 950 520`, a note moved in
+  the roll: no star until something is done in the multitrack's window. A
+  programming error: after a turn only the window that ran it is given its title
+  (`src/host/audio_app.rs:2242`; `title`, `:2365`). Missing test: a note moved in
+  a box's roll marks the multitrack's window, and its undo clears it.
+  **Fixed 2026-12-24:** after a turn every other window of the application is
+  given its title when it moved, as it was given its actions (`say_actions`).
+  Test: `a_box_of_notes_opens_its_roll_in_the_application`.
+
+- ✅ **A file a script opened by its path is not in Open Recent** *(2026-12-24,
+  exploring the fades without a screen)*. Steps (scene `multitrack`): `Ctrl+S`,
+  File > Close File, File > Open Recent: "No Recent Files". A file opened from
+  the window's own dialog or from the project's tree is listed. A programming
+  error, an omission: `host/recent.rs` leaves noting a file opened another way
+  to who opens it, and an application opened with a path notes nothing
+  (`src/host/apps.rs:197`), nor does a save. Missing test: an application opened
+  by `path` has its file in the recent list.
+  **Fixed 2026-12-24:** an application tells the host of each file a window of
+  it shows, the first time it does (`FromApp::Used`), however it was opened and
+  wherever it was saved. Test: `a_file_opened_by_its_path_is_among_the_recent`.

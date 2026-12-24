@@ -1113,7 +1113,8 @@ impl Host {
                     reply,
                 } => self.open_roll_of(parent, source, reply),
                 FromApp::Converted { sequence, title } => {
-                    let request = json!({ "sequence": sequence });
+                    // in no file, and nobody else holds it
+                    let request = json!({ "sequence": sequence, "unsaved": true });
                     if let Err(why) = self.open_app_notes_for(None, None, request, &title, None) {
                         diag::warn!("the conversion's roll did not open: {why}");
                     }
@@ -1127,6 +1128,7 @@ impl Host {
                 FromApp::Moved { version } => {
                     self.outbox.borrow_mut().moved(ack::Owner::Apps, version)
                 }
+                FromApp::Used(path) => self.used(&path, false),
                 FromApp::Open { app, path } => {
                     if let Err(why) = self.open_app_at(&app, &path) {
                         diag::warn!("{path} did not open in the {app} application: {why}");
@@ -1566,7 +1568,7 @@ impl Host {
             } else {
                 args.extend(names.iter().cloned().map(OscType::String));
             }
-            let seq = self.stamp(def_id, widget);
+            let seq = self.stamp_report(def_id, widget);
             let message = self.event_message(widget, seq, args);
             self.answer_audio(def_id, &message);
             effects.push(HostEffect::Redraw(def_id));

@@ -160,6 +160,35 @@ pub struct EventSequence {
     pub extra: Extra,
 }
 
+impl EventSequence {
+    /// **Whether it says what `other` does**: everything but the ids minted
+    /// ([`EventSequence::next_id`]), which an undo does not take back and no
+    /// reader of the sequence sees.
+    pub fn says_as(&self, other: &EventSequence) -> bool {
+        let EventSequence {
+            events,
+            page,
+            tempo_map,
+            automation,
+            midi,
+            parts,
+            markers,
+            notation,
+            next_id: _,
+            extra,
+        } = self;
+        *events == other.events
+            && *page == other.page
+            && *tempo_map == other.tempo_map
+            && *automation == other.automation
+            && *midi == other.midi
+            && *parts == other.parts
+            && *markers == other.markers
+            && *notation == other.notation
+            && *extra == other.extra
+    }
+}
+
 impl Serialize for EventSequence {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         /// What a sequence writes, borrowed: its fields and its format's name.

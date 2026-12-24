@@ -25,6 +25,8 @@ use rosc::{OscMessage, OscType};
 
 use crate::dsp::buffer::Buffer;
 use crate::dsp::{Limits, NUM_AUDIO_BUSES, ReplyKind};
+use crate::osc::args::json_payload;
+use crate::osc::server::lanes::{EventLanes, Standing};
 #[cfg(feature = "faust")]
 use crate::osc::translate::parse_def_send_faust;
 use crate::osc::translate::{BUFFER_JOBS, CmdTranslator, parse_buffer_gen, parse_buffer_msg};
@@ -328,6 +330,8 @@ impl OfflineRender {
             channels: cfg.channels,
             sample_rate: sr,
             dropped: false,
+            lanes: EventLanes::default(),
+            transports: Default::default(),
         };
         Ok(Self {
             r,
@@ -842,6 +846,19 @@ mod page_streams {
     }
 }
 
+/// Transport `k` as an index, or why it is not one.
+fn transport_index(k: i32) -> Result<usize, String> {
+    usize::try_from(k)
+        .ok()
+        .filter(|k| *k < crate::dsp::DEFAULT_TRANSPORTS)
+        .ok_or_else(|| {
+            format!(
+                "expected a transport index below {}",
+                crate::dsp::DEFAULT_TRANSPORTS
+            )
+        })
+}
+
 /// The offline counterpart of the server: owns both engine halves and drives
 /// them on one thread.
 struct Renderer {
@@ -856,7 +873,26 @@ struct Renderer {
     sample_rate: f64,
     /// Set when the engine rejected a scheduled bundle (queue full).
     dropped: bool,
+    /// The score's event lanes (`/lane_new`), fed ahead of their transports
+    /// as the live server feeds them.
+    lanes: EventLanes,
+    /// What each transport was last told, which its lanes are fed by.
+    transports: [Told; crate::dsp::DEFAULT_TRANSPORTS],
 }
+
+/// A transport's loop and end mark as the score last set them, and the
+/// position it is about to be located to, until its lanes are fed from there.
+#[derive(Clone, Copy, Default)]
+struct Told {
+    looping: Option<(u64, u64)>,
+    end: Option<u64>,
+    landing: Option<u64>,
+}
+
+/// How far ahead of a transport's position its lanes are kept built. Every
+/// block feeds them and nothing else runs between two, so it only has to pass
+/// the end of the block about to run.
+const LANE_WINDOW: u64 = 2 * BLOCK_SIZE as u64;
 
 impl Renderer {
     fn process_block(
@@ -864,6 +900,7 @@ impl Renderer {
         total: u64,
         sink: &mut impl FnMut(&[f32]) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.feed_lanes()?;
         self.engine.process_block(&mut self.block);
         // A UGen that refused what it was given plays silence; offline, where
         // nobody reads a log, that would be a wrong file with no error, so the
@@ -904,6 +941,78 @@ impl Renderer {
         self.now += BLOCK_SIZE as u64;
         self.collect();
         Ok(())
+    }
+
+    /// **Tops every lane up for the block about to run**: from where its
+    /// transport stands, and from where a locate in this block lands it. What
+    /// the position leaves behind stays queued, keyed by its position, so the
+    /// events before a locate in the same block still fire.
+    fn feed_lanes(&mut self) -> Result<(), String> {
+        if self.lanes.is_empty() {
+            return Ok(());
+        }
+        let mut full = false;
+        for (id, k) in self.lanes.all() {
+            let told = self.transports[k];
+            let here = self.handle.current_transport_position(k);
+            for position in std::iter::once(here).chain(told.landing) {
+                let standing = Standing {
+                    position,
+                    window: LANE_WINDOW,
+                    looping: told.looping,
+                    end: told.end,
+                };
+                let handle = &mut self.handle;
+                self.lanes
+                    .feed(id, standing, &mut self.translator, &mut |cmd| {
+                        let sent = handle.send(cmd).is_ok();
+                        full |= !sent;
+                        sent
+                    });
+            }
+        }
+        for told in &mut self.transports {
+            told.landing = None;
+        }
+        // Live, what does not fit is offered again on the next turn; here the
+        // block runs next and its notes would be missing from the file.
+        if full {
+            return Err(format!(
+                "at {:.6}s: command FIFO full (too many lane events inside one block)",
+                self.now as f64 / self.sample_rate
+            ));
+        }
+        Ok(())
+    }
+
+    /// `/lane_new`, `/lane_set` and `/lane_free`, as the live server takes
+    /// them: what a lane had queued is cleared before time advances, and the
+    /// next block feeds it.
+    fn lane_command(&mut self, msg: &OscMessage) -> Result<(), String> {
+        let t = &mut self.translator;
+        let cleared = match (msg.addr.as_str(), msg.args.as_slice()) {
+            ("/lane_new", [OscType::Int(k), OscType::Int(lane), OscType::Int(target)]) => {
+                let k = transport_index(*k)?;
+                self.lanes.make(*lane, k, *target, t)
+            }
+            ("/lane_set", [OscType::Int(lane), data @ ..]) => {
+                self.lanes.set(*lane, json_payload(data)?, t)?
+            }
+            ("/lane_free", [OscType::Int(lane)]) => {
+                if !self.lanes.has(*lane) {
+                    return Err(format!("no lane {lane}"));
+                }
+                self.lanes.free(*lane, t)
+            }
+            _ => return Err("unexpected arguments".into()),
+        };
+        match cleared {
+            Some(cmd) => self
+                .handle
+                .send(cmd)
+                .map_err(|_| "command FIFO full".to_string()),
+            None => Ok(()),
+        }
     }
 
     /// Translates one event's messages into engine commands, running async
@@ -994,20 +1103,11 @@ impl Renderer {
             | "/transport_stop"
             | "/transport_locateSample" => {
                 let transport = match msg.args.first() {
-                    Some(OscType::Int(k))
-                        if *k >= 0 && (*k as usize) < crate::dsp::DEFAULT_TRANSPORTS =>
-                    {
-                        *k as usize
-                    }
-                    _ => {
-                        return Err(format!(
-                            "expected a transport index below {}",
-                            crate::dsp::DEFAULT_TRANSPORTS
-                        ));
-                    }
+                    Some(OscType::Int(k)) => transport_index(*k)?,
+                    _ => transport_index(-1)?,
                 };
                 let rest = &msg.args[1..];
-                cmds.push(match (msg.addr.as_str(), rest) {
+                let cmd = match (msg.addr.as_str(), rest) {
                     ("/transport_group", [OscType::Int(id)]) => {
                         Cmd::TransportGroup { transport, id: *id }
                     }
@@ -1076,9 +1176,20 @@ impl Renderer {
                         position: (*n).max(0) as u64,
                     },
                     _ => return Err("unexpected arguments".into()),
-                });
+                };
+                let told = &mut self.transports[transport];
+                match &cmd {
+                    Cmd::TransportLoop { span, .. } => {
+                        told.looping = span.as_ref().map(|s| (s.start, s.end));
+                    }
+                    Cmd::TransportEnd { mark, .. } => told.end = mark.as_ref().map(|m| m.end),
+                    Cmd::TransportLocate { position, .. } => told.landing = Some(*position),
+                    _ => {}
+                }
+                cmds.push(cmd);
                 Ok(())
             }
+            "/lane_new" | "/lane_set" | "/lane_free" => self.lane_command(msg),
             _ => self.translator.translate(msg, cmds),
         }
     }
@@ -1163,11 +1274,12 @@ impl Renderer {
                     self.translator.release_node_id(id);
                     crate::server::engine::report_rejected(id, why, "nrt render");
                 }
-                // A score has no lanes: nothing here sends one an entry.
+                Garbage::EventLaneSpent {
+                    tag, start, fired, ..
+                } => self.lanes.spent(tag, &start, fired, &mut self.translator),
                 Garbage::FreedGroup { .. }
                 | Garbage::RetiredSynth(_)
                 | Garbage::FreedBuffer(_)
-                | Garbage::EventLaneSpent { .. }
                 | Garbage::TransportEnded { .. }
                 | Garbage::TransportCued { .. } => {}
             }

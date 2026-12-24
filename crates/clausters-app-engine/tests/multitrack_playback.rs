@@ -307,9 +307,13 @@ fn under_a_tracks_gain_curve(curves: Vec<clausters_editing::notes_playback::Plac
         point(opens, 0.0),
         point(opens + BLOCK as f64 / SR, 1.0),
     ];
-    let left = a_note_in_a_box(curves, |multitrack| {
-        multitrack.tracks[0].automation = vec![gain];
-    });
+    let left = a_note_in_a_box(
+        curves,
+        |multitrack| {
+            multitrack.tracks[0].automation = vec![gain];
+        },
+        |_| false,
+    );
     let closed = &left[8 * BLOCK..56 * BLOCK];
     let open = &left[96 * BLOCK..160 * BLOCK];
     let peak = |frames: &[f32]| frames.iter().fold(0.0f32, |m, x| m.max(x.abs()));
@@ -332,12 +336,16 @@ fn under_a_tracks_gain_curve(curves: Vec<clausters_editing::notes_playback::Plac
 #[test]
 fn a_box_of_notes_fades_at_its_own_edges() {
     let linear = clausters_core::math::envshape::SHAPE_LINEAR;
-    let left = a_note_in_a_box(Vec::new(), |multitrack| {
-        let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
-        region.length = Second(0.2);
-        region.fade_in = Some(Fade::of(Second(0.05)).shaped(linear, 0.0));
-        region.fade_out = Some(Fade::of(Second(0.05)).shaped(linear, 0.0));
-    });
+    let left = a_note_in_a_box(
+        Vec::new(),
+        |multitrack| {
+            let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+            region.length = Second(0.2);
+            region.fade_in = Some(Fade::of(Second(0.05)).shaped(linear, 0.0));
+            region.fade_out = Some(Fade::of(Second(0.05)).shaped(linear, 0.0));
+        },
+        |_| false,
+    );
     let at = |secs: f64| left[(secs * SR) as usize];
     let near = |got: f32, want: f32, what: &str| {
         assert!((got - want).abs() < 0.01, "{what}: {got}, not {want}");
@@ -348,6 +356,29 @@ fn a_box_of_notes_fades_at_its_own_edges() {
     near(at(0.21), 0.0, "and past the box, nothing");
 }
 
+/// **A box of notes moved to a track of another width is heard through that
+/// track**, and not through the one it left: the first, muted, silences
+/// nothing any more, and the second's level is the note's.
+#[test]
+fn a_box_of_notes_moved_to_a_track_of_another_width_is_heard_there() {
+    let left = a_note_in_a_box(
+        Vec::new(),
+        |multitrack| {
+            multitrack.tracks[0].level = 0.0;
+            let mut mono = Track::new(NodeId(30), NodeId(31));
+            mono.channels = 1;
+            multitrack.tracks.push(mono);
+        },
+        |multitrack| {
+            let region = multitrack.tracks[0].take_lanes[0].regions.remove(0);
+            multitrack.tracks[1].take_lanes[0].place(region);
+            true
+        },
+    );
+    let peak = left.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    assert!(peak > 0.2, "heard through the mono track: {peak}");
+}
+
 /// One note of half amplitude, a constant, over a box of a second that is
 /// the only one on its track, with `curves` of its own and the multitrack as
 /// `shape` leaves it: the left channel of what is heard, over its first
@@ -355,6 +386,7 @@ fn a_box_of_notes_fades_at_its_own_edges() {
 fn a_note_in_a_box(
     curves: Vec<clausters_editing::notes_playback::PlacedCurve>,
     shape: impl FnOnce(&mut Multitrack),
+    edit: impl FnOnce(&mut Multitrack) -> bool,
 ) -> Vec<f32> {
     let mut s = NrtSession::open(&SessionConfig {
         sample_rate: SR,
@@ -384,18 +416,21 @@ fn a_note_in_a_box(
     s.settle_for(4);
 
     let note = serde_json::json!({"instrument": "test.voice", "amp": 0.5});
-    note_heard(&mut s, note, curves, HashMap::new(), shape)
+    note_heard(&mut s, note, curves, HashMap::new(), shape, edit)
 }
 
 /// `note` over a box of a second that is the only one on its track, as
 /// [`a_note_in_a_box`] says, with what `defs` says of the defs its chains and
-/// its instrument name.
+/// its instrument name, and after `edit`, made once everything is up, where it
+/// says it made one.
+#[allow(clippy::too_many_arguments)] // one note and everything it is heard through
 fn note_heard(
     s: &mut NrtSession,
     note: serde_json::Value,
     curves: Vec<clausters_editing::notes_playback::PlacedCurve>,
     defs: HashMap<String, clausters_document::multitrack::nodes::EffectDef>,
     shape: impl FnOnce(&mut Multitrack),
+    edit: impl FnOnce(&mut Multitrack) -> bool,
 ) -> Vec<f32> {
     use clausters_editing::notes_playback::{Placed, Placement};
 
@@ -442,6 +477,15 @@ fn note_heard(
     };
     let steps = playback.notes(placed.clone(), &mut ids).unwrap();
     run(s, steps);
+    // an edit of what is already made, when there is one
+    if edit(&mut multitrack) {
+        let steps = playback
+            .sync(&multitrack, SR, &HashMap::new(), 1.0, &mut ids)
+            .unwrap();
+        run(s, steps);
+        let steps = playback.notes(placed.clone(), &mut ids).unwrap();
+        run(s, steps);
+    }
     let steps = playback.play(false, View::default());
     run(s, steps);
 
@@ -505,12 +549,19 @@ fn a_plugin_that_is_a_track_s_instrument_is_heard_through_it() {
         let note = serde_json::json!({"instrument": {"track": 10}, "midinote": 60, "amp": 0.5,
             "cutoff": 800.0});
         let defs = HashMap::from([("keys".to_string(), def)]);
-        note_heard(&mut s, note, Vec::new(), defs, |multitrack| {
-            let mut keys = clausters_document::multitrack::Effect::new(INSTRUMENT, "keys");
-            keys.plugin = serde_json::from_value(reference.clone()).ok();
-            multitrack.tracks[0].instrument = Some(keys);
-            multitrack.tracks[0].level = level;
-        })
+        note_heard(
+            &mut s,
+            note,
+            Vec::new(),
+            defs,
+            |multitrack| {
+                let mut keys = clausters_document::multitrack::Effect::new(INSTRUMENT, "keys");
+                keys.plugin = serde_json::from_value(reference.clone()).ok();
+                multitrack.tracks[0].instrument = Some(keys);
+                multitrack.tracks[0].level = level;
+            },
+            |_| false,
+        )
     };
     let peak = |left: &[f32]| left.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     let (whole, half) = (heard(1.0), heard(0.5));

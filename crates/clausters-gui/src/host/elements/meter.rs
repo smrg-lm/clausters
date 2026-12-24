@@ -41,7 +41,7 @@ use serde_json::{Map, Value};
 use crate::host::graphics::meters::{self, ChannelRead, MeterAxis, MeterView, Zones};
 use crate::host::pointer::Pointer;
 use crate::host::widget::RulerDir;
-use crate::host::widget::element::{Claim, Ctx, Element, Input, Live, Needs};
+use crate::host::widget::element::{Claim, Ctx, Element, Input, Live, Needs, PointTip};
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Rate, parse};
 use clausters_gui_draw::draw::Draw;
@@ -117,6 +117,8 @@ struct ChannelState {
     level: f32,
     peak: Ballistics,
     latch: ClipLatch,
+    /// Whether `level` was read, or is what the axis rests at.
+    read: bool,
 }
 
 impl ChannelState {
@@ -354,16 +356,20 @@ impl Meter {
             .collect()
     }
 
-    fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+    fn paint(&self, d: &mut Draw, rect: clausters_gui_draw::rect::Rect) {
         let reads = self.reads();
         meters::draw_meter_view(
             d,
-            ctx.rect,
+            rect,
             &MeterView {
                 channels: &reads,
                 axis: self.axis,
                 readout: self.readout,
                 reading: self.readout && self.reading,
+                // silence is what no signal reads; a plain range has no such
+                // level, and its bottom is a figure like any other
+                read: matches!(self.axis, MeterAxis::Decibels { .. })
+                    || self.state.iter().any(|ch| ch.read),
                 label: self.label.as_deref(),
                 ruler: self.ruler,
                 zones: &self.zones,
@@ -493,6 +499,7 @@ impl Element for Meter {
             } else {
                 rest
             };
+            ch.read = reading;
             ch.peak
                 .tick(ch.level, live.dt as f32, decay, hold.max(f32::EPSILON));
             // only a level clips: a plain range draws no lamp
@@ -557,7 +564,21 @@ impl Element for Meter {
     /// the last tick read, so a window with meters in keeps the rest of its
     /// picture while they move. Its ordinary draw draws nothing.
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
-        self.paint(d, ctx);
+        self.paint(d, ctx.rect);
+    }
+
+    /// **How far past full scale each lit lamp's channel went**, whole, where
+    /// a lamp may have no room to say it.
+    fn tip_at(&self, _at: (f64, f64), input: &Input) -> Option<PointTip> {
+        let overs: Vec<String> = self
+            .reads()
+            .iter()
+            .filter_map(|read| meters::lamp_text(read.clipped?, 2))
+            .collect();
+        (!overs.is_empty()).then(|| PointTip {
+            text: format!("Clipped, dB over full scale: {}", overs.join(", ")),
+            anchor: input.rect,
+        })
     }
 
     /// The arrow: a press clears the peaks.
@@ -710,7 +731,6 @@ mod tests {
         assert_eq!(m.shown()[0][0], 0, "empty with no bus");
         assert!(!m.needs().animated, "and at rest");
         assert_eq!(m.axis.readout(-23.47), "-23.5");
-        assert!(m.axis.widest_readouts().contains(&"-59.9".to_string()));
     }
 
     /// A source answering one fixed level on every bus and one fixed count.
@@ -1050,6 +1070,40 @@ mod tests {
             "columns of {} hold a reading of {widest}",
             body.w - strip
         );
+        // a reading past its scale, in any digits, over the two scales a
+        // loudness is read on
+        for scale in [r#""min":-60,"max":0"#, r#""min":0,"max":20"#] {
+            let json = format!(r#"{{"rate":"control","reading":true,{scale}}}"#);
+            let meter = from_props(&props(&json));
+            let rect = Rect::new(0.0, 0.0, meter.natural(&m, 1.0).0.unwrap(), 300.0);
+            let room = crate::host::graphics::controls::body_rect(rect, false, &m).w;
+            let low = if scale.contains("-60") { -700 } else { 0 };
+            for tenths in low..=700 + low {
+                let text = meter.axis.readout(tenths as f32 / 10.0);
+                let wide = clausters_gui_draw::font::width(&text, m.caption_scale);
+                assert!(wide <= room, "{text} in {room} over {scale}");
+            }
+        }
+    }
+
+    /// **A meter writes no figure before it has read**: what its columns rest
+    /// at is the scale's bottom, and nothing its bus held.
+    #[test]
+    fn a_meter_writes_no_figure_before_it_has_read() {
+        let mut meter = from_props(&props(
+            r#"{"rate":"control","bus":3,"reading":true,"min":-60,"max":0}"#,
+        ));
+        let theme = clausters_gui_draw::theme::Theme::default();
+        let drawn = |meter: &Meter| {
+            let mut mesh = clausters_gui_draw::paint::Mesh::new();
+            let m = Metrics::default();
+            let mut d = Draw::new(&mut mesh, &m, &theme);
+            meter.paint(&mut d, Rect::new(0.0, 0.0, 60.0, 300.0));
+            mesh.vertex_count()
+        };
+        let before = drawn(&meter);
+        tick(&mut meter, &Fixed(0.0, -60.0), 1.0 / 30.0);
+        assert!(drawn(&meter) > before, "the figure, once it is read");
     }
 
     /// The numbers are a prop: a strip of meters in a header carries no ladder

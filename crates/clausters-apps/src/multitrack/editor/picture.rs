@@ -52,7 +52,14 @@ impl MultitrackEditor {
         );
         // **A track's own menu names the track**: what it offers is that
         // track's to do, whatever the hand holds
-        for (verb, named) in [("freeze", "freeze:"), ("unfreeze", "unfreeze:")] {
+        for (verb, named) in [
+            ("freeze", "freeze:"),
+            ("unfreeze", "unfreeze:"),
+            (mixer_panel::SET_FOLDER_VERB, "set_folder:"),
+            (mixer_panel::FOLDER_SUM_VERB, "folder_sum:"),
+            (sums::FOLDER_VIEW_VERB, "folder_view:"),
+            (sums::MEASURE_SUM_VERB, "measure_sum:"),
+        ] {
             if let Some(state) = actions.get(verb).cloned() {
                 actions.insert(named, state);
             }
@@ -317,8 +324,8 @@ impl MultitrackEditor {
     }
 
     /// **What the window is told of an edit of `sequence`** made in a roll or a
-    /// page: the notes its boxes draw, or `None` where no source of the
-    /// multitrack is that sequence.
+    /// page: the notes its boxes draw and the measured sums that still hold,
+    /// or `None` where no source of the multitrack is that sequence.
     pub(crate) fn sequence_moved(
         &self,
         sequence: &crate::notes::Shared,
@@ -335,7 +342,10 @@ impl MultitrackEditor {
             widget: i64::from(widget),
             props: Value::Object(props),
         };
-        Some(conversation::answer(0, version, None, vec![notes]))
+        let mut corrections = vec![notes];
+        // a measured sum was rendered from what the boxes played before
+        corrections.extend(self.sums_corrections());
+        Some(conversation::answer(0, version, None, corrections))
     }
 
     /// **A name the host minted is answered with the one the multitrack kept.**

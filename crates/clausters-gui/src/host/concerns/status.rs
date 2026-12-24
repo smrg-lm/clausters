@@ -35,15 +35,51 @@ impl Host {
             .say(line);
     }
 
+    /// **Says on window `def_id`'s bar that verb `verb` was not performed**,
+    /// and why.
+    pub(crate) fn refuse_verb(&self, def_id: i32, verb: &str, why: &str) {
+        let none = serde_json::Map::new();
+        let props = self.registry.get(def_id).map_or(&none, |w| &w.props);
+        self.say(def_id, Line::of_refused(verb, props, why));
+    }
+
     /// The verb being performed, if one is.
-    pub(crate) fn performing(&self) -> Option<String> {
+    pub(crate) fn performing(&self) -> Option<Performing> {
         self.performing.borrow().clone()
     }
 
     /// **Does `act` as the verb `name` performed**: every edit it reports is
-    /// said by the verb's label.
+    /// said by the verb's label, or by the entry's it was picked by
+    /// ([`Self::as_picked`]).
     pub(crate) fn as_verb<T>(&mut self, name: &str, act: impl FnOnce(&mut Self) -> T) -> T {
-        let before = self.performing.replace(Some(name.to_string()));
+        let picked = (self.performing.borrow().as_ref())
+            .filter(|p| p.verb == name)
+            .and_then(|p| p.picked.clone());
+        self.as_performing(name, picked, act)
+    }
+
+    /// [`Self::as_verb`] of an entry of a list, `label` being what the entry
+    /// says: one verb may stand under several.
+    pub(crate) fn as_picked<T>(
+        &mut self,
+        name: &str,
+        label: String,
+        act: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.as_performing(name, Some(label), act)
+    }
+
+    fn as_performing<T>(
+        &mut self,
+        name: &str,
+        picked: Option<String>,
+        act: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let performing = Performing {
+            verb: name.to_string(),
+            picked,
+        };
+        let before = self.performing.replace(Some(performing));
         let out = act(self);
         self.performing.replace(before);
         out

@@ -96,6 +96,9 @@ pub(super) struct DocumentState {
     /// **The time stamps of the takes an import brought**, which the
     /// table of sources says once the multitrack is written.
     pub(super) stamps: HashMap<SourceId, f64>,
+    /// **The takes a hand put in the list of sources and nowhere else**: work
+    /// of its own, which no entry of the history has ([`Self::listed`]).
+    pub(super) listed: std::collections::HashSet<SourceId>,
     /// **How each sequence read from a file was read**: what tells a save
     /// whether it was edited ([`crate::multitrack::sequences`]).
     pub(super) read: HashMap<SourceId, crate::multitrack::sequences::Read>,
@@ -119,6 +122,7 @@ impl DocumentState {
             sequences: HashMap::new(),
             takes: HashMap::new(),
             stamps: HashMap::new(),
+            listed: Default::default(),
             read: HashMap::new(),
             sums: Default::default(),
         }
@@ -299,6 +303,13 @@ impl MultitrackEditor {
         current.views.clone_from(&saved.views);
         current.multitrack.version = saved.multitrack.version;
         current.document.version = saved.document.version;
+        // the tracks are the ones saved, so a source the file has not is one
+        // an undo let go of (a render's, a placed file's): what an undo does
+        // not take back is not a change. One put in the list alone is
+        current
+            .file
+            .sources
+            .retain(|id, _| saved.sources.contains_key(id) || self.doc.listed.contains(id));
         for (id, source) in &mut current.sources {
             use clausters_document::file::Location;
             if let Location::Events { sequence } = &mut source.location
@@ -380,12 +391,6 @@ impl MultitrackEditor {
             self.multitrack().defaults.fade = fade;
             self.set_checkpoint(Some(self.document_snapshot()));
         }
-    }
-
-    /// The default fade [`AUTO_FADES`](super::policy::AUTO_FADES) turns on: a
-    /// new multitrack's, else the document's own.
-    pub(super) fn fade_to_turn_on(&self) -> Fade {
-        self.new_fade.clone().unwrap_or_default()
     }
 
     /// Whether this window has a multitrack, including a new, empty one.

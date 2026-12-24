@@ -726,6 +726,12 @@ impl Matrix {
 }
 
 impl Region {
+    /// Whether an edge of the region is a crossfade's.
+    pub(crate) fn crossfades(&self) -> bool {
+        let sides = [&self.fade_in, &self.fade_out];
+        sides.into_iter().flatten().any(|fade| fade.crossfade)
+    }
+
     /// **The edges this region sounds and is drawn with**, `(in, out)`: its
     /// own fade where it states one, the multitrack's default where it does
     /// not, and a butt edge where neither has one. Two that would overlap
@@ -980,6 +986,23 @@ impl TakeLane {
             side(&region.fade_in, reach_in),
             side(&region.fade_out, reach_out),
         )
+    }
+
+    /// **Every crossfade of the lane made as long as its overlap**, and taken
+    /// away where there is none ([`crossfaded`](Self::crossfaded)). It makes
+    /// no crossfade and writes no fade a region states.
+    pub(crate) fn follow_overlaps(&mut self, defaults: &Defaults) {
+        let followed: Vec<_> = self
+            .regions
+            .iter()
+            .enumerate()
+            .filter(|(_, region)| region.crossfades())
+            .map(|(i, region)| (i, self.crossfaded(region, defaults, &|_| false)))
+            .collect();
+        for (i, (fade_in, fade_out)) in followed {
+            self.regions[i].fade_in = fade_in;
+            self.regions[i].fade_out = fade_out;
+        }
     }
 
     /// Where `region` starts and ends **with the pieces it was cut from still
@@ -1670,6 +1693,11 @@ pub struct Defaults {
     /// step unless somebody asked for one.
     #[serde(default = "default_fade")]
     pub fade: Option<Fade>,
+    /// The fade [`fade`](Self::fade) was when the automatic fades were turned
+    /// off, kept so that turning them on gives back this multitrack's own
+    /// ([`turn_fades`](Self::turn_fades)). It sounds nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_kept: Option<Fade>,
     /// **Whether an edit that makes two regions overlap crossfades them**: on,
     /// the edit writes the crossfade into the earlier one's fade out and the
     /// later one's fade in ([`TakeLane::crossfaded`]); off, each keeps the
@@ -1716,6 +1744,7 @@ impl Default for Defaults {
     fn default() -> Self {
         Self {
             fade: default_fade(),
+            fade_kept: None,
             crossfade: true,
             real_time_stretch: RealTimeStretch::Vocoder,
             extra: Extra::new(),
@@ -1724,6 +1753,20 @@ impl Default for Defaults {
 }
 
 impl Defaults {
+    /// **The automatic fades turned off, or on again as they were**; `new` is
+    /// the fade of a multitrack that never had one.
+    pub fn turn_fades(&mut self, on: bool, new: Option<&Fade>) {
+        if on == self.fade.is_some() {
+            return;
+        }
+        if on {
+            let kept = self.fade_kept.take().or_else(|| new.cloned());
+            self.fade = Some(kept.unwrap_or_default());
+        } else {
+            self.fade_kept = self.fade.take();
+        }
+    }
+
     fn is_default(&self) -> bool {
         crate::value::omits() && *self == Self::default()
     }

@@ -115,7 +115,7 @@ impl SignalElement {
             (Presentation::Phase, _) => phasescope::draw_phasescope(
                 d,
                 rect,
-                self.live.window.samples.as_slice(),
+                &self.live.trail,
                 self.live.correlation,
                 self.display.label.as_deref(),
             ),

@@ -100,8 +100,8 @@ pub(crate) struct Rows {
     anchor: Option<usize>,
     /// The scroll bar's thumb a press holds.
     thumb: Option<controls::ThumbGrip>,
-    /// A name typed over the rows, which finds the first whose first cell
-    /// starts with it.
+    /// A name typed over the rows, which finds the first that is called so:
+    /// by its cell in the first column with a title.
     typed: TypeAhead,
     /// **No name is typed over the rows** (`type_ahead` off): a letter is
     /// left to the window, whose shortcut it may be.
@@ -569,8 +569,12 @@ impl Rows {
                 return None;
             }
             let rows = &self.rows;
+            // the column the rows are called by: the first with a title,
+            // since one with none holds a mark
+            let titled = self.columns.iter().position(|c| !c.title.is_empty());
+            let named = titled.unwrap_or(0);
             let found = self.typed.find(*c, now_ms, current, shown.len(), |k| {
-                rows[shown[k]].cells.first().map(String::as_str)
+                rows[shown[k]].cells.get(named).map(String::as_str)
             });
             let Some(k) = found else {
                 return Some(Changed::default());
@@ -1327,6 +1331,21 @@ mod tests {
             ..Mods::default()
         };
         assert_eq!(t.rows.key(&Key::Char('n'), ctrl, 8000.0), None, "a chord");
+    }
+
+    /// **A name typed is looked for in the first column with a title**: one
+    /// with none holds a mark beside what the row is called.
+    #[test]
+    fn a_name_typed_is_looked_for_past_a_column_of_marks() {
+        let mut t = table(
+            r#"{"columns":[{"title":"","w":18},"Effect"],
+                "rows":[["","Gain"],["-","Limiter"],["","Reverb"]]}"#,
+        );
+        for (c, row) in [('l', 1), ('r', 2), ('g', 0)] {
+            t.rows.key(&Key::Char(c), Mods::default(), 0.0);
+            assert_eq!(t.rows.selected, vec![row], "{c}");
+            t.rows.typed = TypeAhead::default();
+        }
     }
 
     /// **A list that takes no typed names leaves a letter unanswered**, for

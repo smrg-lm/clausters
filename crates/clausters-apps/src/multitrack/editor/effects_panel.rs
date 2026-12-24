@@ -16,11 +16,16 @@ use clausters_document::NodeId;
 use clausters_document::multitrack::effects::INSTRUMENT;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::routing::mint_send;
+use clausters_document::multitrack::target::ControlFacts;
 use clausters_document::multitrack::{Bus, ChainOwner, Effect, Send, Tap};
 use clausters_editing::playback::EffectReading;
 
 /// The effects' panel, View > Effects.
 pub const EFFECTS_PANEL: &str = "effects";
+
+/// What the chain of a frozen track says of itself.
+const FROZEN: &str = "The track is frozen: it plays its render, and what changes here is \
+                      heard once it is unfrozen.";
 
 /// **The effects' verbs**, by name: the chain the panel shows, each edit
 /// of a chain and a track's instrument, which a script names with its numbers
@@ -158,14 +163,10 @@ impl MultitrackEditor {
                     if !crate::effects::sets(effect, &control) {
                         continue;
                     }
-                    let label = control
-                        .label
-                        .clone()
-                        .unwrap_or_else(|| control.name.clone());
                     rows.extend([
                         json!(owner.0.to_string()),
                         json!(format!("fx/{}/{}", effect.id, control.name)),
-                        json!(format!("{name} {label}")),
+                        json!(format!("{name} {}", control.label())),
                     ]);
                 }
             }
@@ -179,22 +180,26 @@ impl MultitrackEditor {
         Value::Array(rows)
     }
 
-    /// **The value a curve over the control `port` of `owner` stands at**
-    /// where the effect leaves it at its def's, which only the catalog
-    /// knows; `None` for a port of no effect's.
-    pub(super) fn control_default(&self, owner: NodeId, port: &str) -> Option<f64> {
+    /// **What the catalog says of the control `port` of `owner`**, for a curve
+    /// over it: the value its def leaves it at, the range it is drawn over
+    /// and its name, as the menu that offers the curve calls it; `None` for a
+    /// port of no effect's.
+    pub(super) fn control_facts(&self, owner: NodeId, port: &str) -> Option<ControlFacts> {
         let (effect, control) = port.strip_prefix("fx/")?.split_once('/')?;
         let effect: u64 = effect.parse().ok()?;
         let multitrack = self.multitrack();
-        let def = &multitrack
+        let effect = multitrack
             .effect(ChainOwner::Track(owner), effect)
-            .or_else(|| multitrack.effect(ChainOwner::Region(owner), effect))?
-            .def;
-        self.fx
-            .controls_of(def)
-            .into_iter()
-            .find(|c| c.name == control)
-            .map(|c| c.default)
+            .or_else(|| multitrack.effect(ChainOwner::Region(owner), effect))?;
+        let controls = self.fx.controls_of(&effect.def);
+        let control = controls.iter().find(|c| c.name == control)?;
+        let (min, max, _) = control.range();
+        let name = effect.name.as_deref().unwrap_or(&effect.def);
+        Some(ControlFacts {
+            value: control.default,
+            range: Some((min, max)),
+            name: Some(format!("{name} {}", control.label())),
+        })
     }
 
     /// **Whose chain the panel shows**, and what it is called: the master,
@@ -281,6 +286,16 @@ impl MultitrackEditor {
         self.fx.page = 0;
     }
 
+    /// Whether `owner` is a track that is played from a render of itself, its
+    /// chain in the render.
+    fn plays_a_render(&self, owner: ChainOwner) -> bool {
+        let ChainOwner::Track(track) = owner else {
+            return false;
+        };
+        let multitrack = self.multitrack();
+        multitrack.track(track).is_some_and(|t| t.frozen.is_some())
+    }
+
     /// **What the effects' panel's composition depends on**, while it is
     /// shown: the chains it offers, the effects of the one it shows (a row
     /// each) and the ones that are not heard. A value is a correction; a
@@ -292,13 +307,11 @@ impl MultitrackEditor {
         }
         let (owner, _, chain) = self.shown_chain();
         let owners: Vec<String> = self.chain_owners().into_iter().map(|(n, _)| n).collect();
-        let rows: Vec<(u64, &str, Option<&str>)> = chain
-            .iter()
-            .map(|e| (e.id, e.def.as_str(), e.name.as_deref()))
-            .collect();
+        let rows: Vec<_> = chain.iter().map(crate::effects::row_of).collect();
+        let frozen = self.plays_a_render(owner);
         let sources = self.sidechain_sources(owner);
         Some(format!(
-            "{owner:?} {owners:?} {rows:?} {:?} {sources:?}",
+            "{owner:?} {owners:?} {rows:?} {frozen} {:?} {sources:?}",
             self.fx_unplayed
         ))
     }
@@ -340,6 +353,9 @@ impl MultitrackEditor {
                 "Not heard: {} (no def of that name, or too wide for the bus).",
                 names.join(", ")
             )));
+        }
+        if self.plays_a_render(owner) {
+            parts[1].1.insert(0, crate::forms::help(FROZEN));
         }
         let mut all: Vec<(&str, Vec<Value>)> = vec![("", vec![choice])];
         all.extend(parts.iter().map(|(t, w)| (t.as_str(), w.clone())));

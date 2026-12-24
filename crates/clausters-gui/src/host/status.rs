@@ -254,12 +254,12 @@ impl Line {
         }
     }
 
-    /// **An edit the verb `verb` made**, by the verb's label: its entry's in
-    /// the window's `props`, or the verb table's. `None` for a report that
-    /// says no edit was made.
+    /// **An edit the verb `performing` made**, by the label of the entry it
+    /// was picked by, else by the verb's: its entry's in the window's `props`,
+    /// or the verb table's. `None` for a report that says no edit was made.
     pub fn of_edit(
         widget: i32,
-        verb: &str,
+        performing: &Performing,
         props: &serde_json::Map<String, serde_json::Value>,
         args: &[OscType],
     ) -> Option<Line> {
@@ -271,24 +271,25 @@ impl Line {
         if NO_EDIT.contains(&tag) {
             return None;
         }
-        let label = props
-            .get("menu")
-            .and_then(|menu| entry_label(menu, verb))
-            .or_else(|| super::markers::label(verb));
+        let Performing { verb, picked } = performing;
         Some(Line {
             kind: Kind::Did,
             widget: Some(widget),
-            verb: verb.to_string(),
-            // an entry of an element's menu carries what it is over after its
-            // name (`add_track:1`)
-            text: label.map_or_else(
-                || {
-                    let bare = verb.strip_prefix("beside:").unwrap_or(verb);
-                    crate::host::keymap::describe(bare.split(':').next().unwrap_or(bare))
-                },
-                str::to_string,
-            ),
+            verb: verb.clone(),
+            text: picked.clone().unwrap_or_else(|| verb_label(verb, props)),
         })
+    }
+
+    /// **Verb `verb` not performed, for `why`**, called as its entry in the
+    /// window's `props` calls it.
+    pub fn of_refused(
+        verb: &str,
+        props: &serde_json::Map<String, serde_json::Value>,
+        why: &str,
+    ) -> Line {
+        let label = verb_label(verb, props);
+        let label = label.trim_end_matches("...");
+        Line::of_reason(None, &format!("{label}: {why}"))
     }
 
     pub fn of_reason(widget: Option<i32>, reason: &str) -> Line {
@@ -356,6 +357,7 @@ const EDITS: &[(&str, &str)] = &[
     ("stretch", "Box stretched"),
     ("promote", "Take promoted"),
     ("tracks", "Tracks edited"),
+    ("track_moved", "Track moved"),
     ("rename_track", "Track renamed"),
     ("notes", "Notes edited"),
     ("points", "Curve edited"),
@@ -370,6 +372,26 @@ const EDITS: &[(&str, &str)] = &[
     ("markers", "Markers edited"),
     ("spans", "Sections edited"),
 ];
+
+/// **What `verb` is called**: by its entry in the window's `props`, else by
+/// the verb table. An entry of an element's menu carries what it is over after
+/// its name (`add_track:1`).
+fn verb_label(verb: &str, props: &serde_json::Map<String, serde_json::Value>) -> String {
+    let entry = props.get("menu").and_then(|menu| entry_label(menu, verb));
+    if let Some(label) = entry.or_else(|| super::markers::label(verb)) {
+        return label.to_string();
+    }
+    let bare = verb.strip_prefix("beside:").unwrap_or(verb);
+    crate::host::keymap::describe(bare.split(':').next().unwrap_or(bare))
+}
+
+/// **A verb being performed**, and what the entry of a list it was picked by
+/// says, where it was.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Performing {
+    pub verb: String,
+    pub picked: Option<String>,
+}
 
 /// The label of the entry of `menu` that names `verb`, in it or in a menu
 /// inside it.

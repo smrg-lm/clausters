@@ -35,7 +35,7 @@ from pathlib import Path
 # tree's new file,
 # file-plus; its hidden files' switch, eye and
 # eye-off; the status bar's switch between light and dark, sun-moon; a
-# locked box's mark, lock).
+# locked box's mark, lock, and a frozen track's, snowflake).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
     "audio-waveform",
@@ -47,8 +47,8 @@ SUBSET = [
     "keyboard-music", "layers", "list-video", "lock", "magnet", "menu", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rotate-ccw", "scissors", "search", "skip-back",
-    "skip-forward", "square", "sun-moon", "trash", "unfold-horizontal", "unfold-vertical",
-    "upload", "x", "zoom-in", "zoom-out",
+    "skip-forward", "snowflake", "square", "sun-moon", "trash", "unfold-horizontal",
+    "unfold-vertical", "upload", "x", "zoom-in", "zoom-out",
 ]
 
 TOKEN = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?")

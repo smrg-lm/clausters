@@ -71,6 +71,10 @@ pub struct Pending {
     pub owner: Owner,
     /// What it is of: a value of a parameter, or an act.
     pub about: Waiting<i32>,
+    /// Whether it says what a hand left in the picture. A report of what is
+    /// selected or of where a view stands leaves nothing that an answer has to
+    /// come to.
+    pub edits: bool,
 }
 
 /// What an owner said: how far it has processed, and what state that left.
@@ -115,7 +119,17 @@ impl Outbox {
             widget_id,
             owner,
             about: Waiting::Act(None),
+            edits: true,
         });
+        seq
+    }
+
+    /// Stamps a report that is no edit ([`Pending::edits`]).
+    pub fn stamp_report(&mut self, owner: Owner, def_id: i32, widget_id: i32) -> i32 {
+        let seq = self.stamp(owner, def_id, widget_id);
+        if let Some(pending) = self.pending.last_mut() {
+            pending.edits = false;
+        }
         seq
     }
 
@@ -166,11 +180,12 @@ impl Outbox {
     }
 
     /// Whether this widget has an edit in flight -- what a front asks before it
-    /// decides whether it is drawing a pending value or the owner's.
+    /// decides whether it is drawing a pending value or the owner's. A report
+    /// that is no edit is none.
     pub fn is_pending(&self, def_id: i32, widget_id: i32) -> bool {
         self.pending
             .iter()
-            .any(|p| p.def_id == def_id && p.widget_id == widget_id)
+            .any(|p| p.edits && p.def_id == def_id && p.widget_id == widget_id)
     }
 
     /// The last thing `owner` said, or `None` before it has said anything.

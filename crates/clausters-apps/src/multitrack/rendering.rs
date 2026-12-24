@@ -24,7 +24,9 @@ use clausters_document::parts::TakeFile;
 use clausters_document::{NodeId, SourceId};
 use clausters_editing::apply::Step;
 use clausters_editing::multitrack::Buffers;
+use clausters_editing::notes_playback::{self, Placement};
 
+use super::editor::Sequences;
 use super::sources::Place;
 
 /// **What a render is asked to do.**
@@ -127,6 +129,8 @@ pub struct Rendering {
     pub jobs: Vec<Job>,
     pub made: Vec<Made>,
     pub steps: Vec<Step>,
+    /// **What each job's boxes of notes play**, at the jobs' indices.
+    pub notes: Vec<Placement>,
     /// Where in its original a process's render starts, in its seconds.
     pub at: f64,
     /// **The boxes a join rendered, as they were** when it was asked, at
@@ -135,15 +139,21 @@ pub struct Rendering {
 }
 
 /// **What the application holds that a render reads**: the rate it runs
-/// at, the sources' shapes and files, what each def an effect names is,
-/// and the `/def_send`s of the ones its store keeps.
+/// at, the sources' shapes and files, the sequences among them, what each
+/// def an effect names is, and the `/def_send`s of the ones its store keeps.
 pub struct Held<'a> {
     pub rate: f64,
     pub shapes: &'a HashMap<SourceId, SourceShape>,
     pub sources: Arc<BTreeMap<SourceId, PlacedSource>>,
+    pub sequences: &'a Sequences,
     pub defs: HashMap<String, EffectDef>,
     pub sends: Vec<OscMessage>,
+    /// The defs a note or an effect names that the store has no record of.
+    pub missing: Vec<String>,
 }
+
+/// The instrument every server has, which no store keeps.
+const DEFAULT_INSTRUMENT: &str = "default";
 
 /// **The render `asked` of `multitrack`**: its jobs planned, a file for
 /// each -- under `place` for one that becomes a source, numbered as an
@@ -203,7 +213,19 @@ pub fn prepare(
     let mut chosen = HashSet::new();
     let mut made = Vec::with_capacity(jobs.len());
     let mut steps = Vec::with_capacity(jobs.len());
+    let mut notes = Vec::with_capacity(jobs.len());
     for job in &jobs {
+        let placed = clausters_editing::multitrack::placed_notes(&job.multitrack, held.sequences);
+        // **a note the render could not play is said, not left out**, as an
+        // effect is
+        if let Some(def) = notes_playback::instruments(&placed.events)
+            .into_iter()
+            .find(|def| def != DEFAULT_INSTRUMENT && held.missing.contains(def))
+        {
+            return Err(format!(
+                "the render would leave out the notes played by {def}: the engine keeps no such def"
+            ));
+        }
         let (path, peaks, format, source) = match &asked {
             Asked::Render {
                 path: Some(path),
@@ -258,6 +280,7 @@ pub fn prepare(
             &job,
             held.rate,
             takes,
+            placed.clone(),
             defs,
             sends,
             &clausters_editing::render::Output {
@@ -268,6 +291,7 @@ pub fn prepare(
             },
         )?;
         steps.push(step);
+        notes.push(placed);
         made.push(Made {
             source,
             file: TakeFile {
@@ -285,6 +309,7 @@ pub fn prepare(
         jobs,
         made,
         steps,
+        notes,
         at,
         boxes,
     })
@@ -343,8 +368,11 @@ impl Rendering {
                     &names,
                     rate,
                     &held.taken(),
-                    &|source| held.parts(source),
-                    &|source| held.frames(source),
+                    &picture::Takes {
+                        parts: &|source| held.parts(source),
+                        frames: &|source| held.frames(source),
+                        sequence: &|source| held.holds_sequence(source),
+                    },
                     &render_of,
                 )
                 .map(|intents| intents.into_iter().next())
@@ -613,8 +641,10 @@ mod tests {
                 rate: 48_000.0,
                 shapes: &shapes,
                 sources: Arc::clone(&sources),
+                sequences: &Sequences::default(),
                 defs: HashMap::new(),
                 sends: Vec::new(),
+                missing: Vec::new(),
             };
             let mut next = 10;
             let rendering = prepare(asked, &kept(real_time), None, held, &mut || {

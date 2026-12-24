@@ -23,12 +23,17 @@ fn host_from(json: &str) -> Host {
             addr: GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(json.into())],
         }),
-        ClientId::Udp(std::net::SocketAddr::from((
-            std::net::Ipv4Addr::LOCALHOST,
-            9000,
-        ))),
+        client(),
     );
     host
+}
+
+/// Who defines the windows here, and answers for them.
+fn client() -> ClientId {
+    ClientId::Udp(std::net::SocketAddr::from((
+        std::net::Ipv4Addr::LOCALHOST,
+        9000,
+    )))
 }
 
 fn ctx() -> GestureCtx {
@@ -243,6 +248,100 @@ fn a_press_on_a_combobox_leaves_the_focus_and_tab_reaches_it() {
     click(&mut g, &mut host, &ctx, at);
     assert_eq!(host.focused(), focused);
     assert!(super::focus::ring(&host, &ctx).contains(&5));
+}
+
+/// **A button and a checkbox keep the keys in a dialog and leave them in a
+/// panel**, where the space bar is the window's: a press again would do again
+/// what the hand did once. What a field was typing is given first, and Tab
+/// reaches them in both.
+#[test]
+fn a_press_on_a_button_keeps_the_keys_in_a_dialog_alone() {
+    let controls = r#"{"id":5,"type":"button","label":"Remove"},
+        {"id":6,"type":"toggle","label":"Safe"},
+        {"id":7,"type":"number","h":32,"value":1}"#;
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","margin":0,"flow":"col","children":[{controls}]}}"#
+    ));
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    for id in [5, 6] {
+        let at = mid(rect_of(&host, &ctx, id));
+        click(&mut g, &mut host, &ctx, at);
+        assert_eq!(host.focused(), None, "{id}: left to the window");
+        assert!(super::focus::ring(&host, &ctx).contains(&id));
+    }
+    let at = mid(rect_of(&host, &ctx, 7));
+    click(&mut g, &mut host, &ctx, at);
+    assert_eq!(host.focused(), Some((1, 7)));
+    let at = mid(rect_of(&host, &ctx, 5));
+    click(&mut g, &mut host, &ctx, at);
+    assert_eq!(host.focused(), None, "the field gave what it held");
+
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","margin":0,"children":[
+            {{"id":4,"type":"layout","modal":true,"flow":"col","children":[{controls}]}}]}}"#
+    ));
+    for id in [5, 6] {
+        let at = mid(rect_of(&host, &ctx, id));
+        click(&mut g, &mut host, &ctx, at);
+        assert_eq!(host.focused(), Some((1, id)), "a form's");
+    }
+}
+
+/// **A note its owner refuses is gone with the answer**, though the report
+/// of the selection that followed it is not answered yet: that one is no edit,
+/// and what the owner states is how things are.
+#[test]
+fn a_note_refused_is_gone_while_the_selection_waits_for_its_answer() {
+    use crate::host::protocol::{GUI_ACK, GUI_SET};
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"flow":"col","answers":true,"children":[
+            {"id":90,"type":"notes","min":48.0,"max":72.0,"weight":1,"tell_marks":true,"tool":"draw",
+             "notes":[0.0,400.0,50.0,100,0],"note_ids":[7]}]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    let notes = |host: &Host| {
+        let WidgetKind::Custom(el) = &host.window_def(1).unwrap().find(90).unwrap().kind else {
+            panic!("not an element")
+        };
+        let roll = el
+            .as_any()
+            .and_then(|a| a.downcast_ref::<crate::host::elements::notes::Notes>());
+        roll.expect("a roll").drawn_notes().len()
+    };
+    let at = mid(rect_of(&host, &ctx, 90));
+    let effects = click(&mut g, &mut host, &ctx, at);
+    assert_eq!(notes(&host), 2, "drawn as the hand made it");
+    let seqs: Vec<(i32, OscType)> = effects
+        .iter()
+        .filter_map(|e| match e {
+            GestureEffect::Emit { seq, args, .. } => Some((*seq, args[0].clone())),
+            _ => None,
+        })
+        .collect();
+    let of = |tag: &str| {
+        let said = seqs.iter().find(|(_, t)| *t == OscType::String(tag.into()));
+        said.expect("reported").0
+    };
+    assert!(of("notes") < of("marked"), "{seqs:?}");
+    let mut say = |addr: &str, args: Vec<OscType>| {
+        let msg = OscMessage {
+            addr: addr.into(),
+            args,
+        };
+        host.handle_packet(OscPacket::Message(msg), client());
+    };
+    let refused = OscType::String("two notes overlap".into());
+    let ack = vec![OscType::Int(of("notes")), OscType::Int(1)];
+    say(GUI_ACK, [ack, vec![refused]].concat());
+    let stated = OscType::String("[0.0, 400.0, 50.0, 100, 0]".into());
+    say(
+        GUI_SET,
+        vec![OscType::Int(90), OscType::String("notes".into()), stated],
+    );
+    say(GUI_ACK, vec![OscType::Int(of("marked")), OscType::Int(1)]);
+    assert_eq!(notes(&host), 1, "as its owner has it");
 }
 
 /// **A bar entry is its verb performed**, the way its key performs it: Select
@@ -603,7 +702,7 @@ fn an_unavailable_action_is_refused_by_a_tool_a_command_and_a_key() {
     assert!(selected_notes(&host, 90).is_empty(), "nothing was selected");
     assert_eq!(
         said(&host).last().map(String::as_str),
-        Some("refused: select_all: the file has pending work"),
+        Some("refused: Select all: the file has pending work"),
         "and the refusal is said, with its reason"
     );
     let mut entries = host.window_def(1).unwrap().menu.clone().unwrap();
@@ -774,7 +873,7 @@ fn a_paste_refused_for_the_clipboard_says_why() {
     assert!(emitted(&effects).is_empty(), "nothing is pasted");
     assert_eq!(
         said(&host).last().map(String::as_str),
-        Some("refused: paste: the clipboard holds no samples")
+        Some("refused: Paste: the clipboard holds no samples")
     );
 }
 

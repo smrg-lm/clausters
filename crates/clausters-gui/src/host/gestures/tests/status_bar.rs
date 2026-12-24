@@ -793,6 +793,61 @@ fn every_edit_leaves_its_line() {
     assert_eq!(last(&host), (Kind::Did, "Markers edited".into()));
 }
 
+/// **An entry picked is said by what it says**, one verb standing under two:
+/// a track put in a group and taken out of it, the first after the list the
+/// group's name was picked in.
+#[test]
+fn an_entry_picked_is_said_by_its_own_words() {
+    let mut host = Host::new();
+    let tree = r#"{"type":"window","children":[
+        {"id":70,"type":"multitrack","snap":0,"h":300,"sample_rate":48000,
+         "tracks":["g","Drums",80,1, "a","Kick",80,1, "b","Voice",80,1],
+         "folders":["a","g"],
+         "clips":["one","a",0,1000,0,"",-1]}]}"#;
+    let msg = OscMessage {
+        addr: GUI_DEF.into(),
+        args: vec![OscType::Int(1), OscType::String(tree.into())],
+    };
+    host.handle_packet(OscPacket::Message(msg), from());
+    let ctx = GestureCtx::new(1, 800, 400);
+    let said = |host: &Host| {
+        let statuses = host.statuses();
+        let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
+        line.text.clone()
+    };
+    // the menu of the track called `label`, its header found by what its
+    // menu offers, and the entry `path` leads to clicked in it
+    let pick = |host: &mut Host, path: &[&str]| {
+        for y in (10..300).step_by(10) {
+            let mut g = Gestures::default();
+            if g.context(host, &ctx, 12.0, f64::from(y)).is_none() {
+                continue;
+            }
+            for (level, label) in path.iter().enumerate() {
+                let stack = host.popup(1).expect("open");
+                let entries = &stack.levels.get(level).expect("the list").entries;
+                let Some(row) = entries.iter().position(|e| e.label == *label && e.enabled) else {
+                    break;
+                };
+                let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+                let r = placed[level].rows[row];
+                let (x, y) = (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5));
+                g.press(host, &ctx, x, y);
+                g.release(host, &ctx, x, y);
+            }
+            if host.popup(1).is_none() {
+                return;
+            }
+            host.close_popup(1);
+        }
+        panic!("no track offers {path:?}");
+    };
+    pick(&mut host, &["Take Out of Drums"]);
+    assert_eq!(said(&host), "Take Out of Drums");
+    pick(&mut host, &["Put in Group", "Drums"]);
+    assert_eq!(said(&host), "Put in Group: Drums");
+}
+
 /// **A marker's verb is said by the name its menu gives it**, from the
 /// ruler's strip and from the list of its markers.
 #[test]
@@ -801,7 +856,11 @@ fn a_markers_verb_is_said_as_its_menu_names_it() {
     let line = |verb: &str| {
         let args = [OscType::String("markers".into())];
         let none = serde_json::Map::new();
-        crate::host::status::Line::of_edit(60, verb, &none, &args).map(|l| l.text)
+        let verb = crate::host::status::Performing {
+            verb: verb.to_string(),
+            picked: None,
+        };
+        crate::host::status::Line::of_edit(60, &verb, &none, &args).map(|l| l.text)
     };
     let entries = markers::menu(0, 0.0);
     let labels: Vec<_> = entries.iter().map(|e| e.label.clone()).collect();
@@ -837,7 +896,7 @@ fn a_verb_with_nothing_held_is_refused() {
     let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
     assert_eq!(line.kind, Kind::Refused);
     assert!(
-        line.text.ends_with("split: no box is held"),
+        line.text.ends_with("Split: no box is held"),
         "{}",
         line.text
     );

@@ -587,6 +587,9 @@ struct ClipState {
     slot: String,
     ports: Ports,
     track: u64,
+    /// How wide that track is, which its slots are built by.
+    #[serde(default)]
+    width: usize,
 }
 
 /// What a curve is, once it is sounding.
@@ -802,6 +805,20 @@ fn hand_ports(ports: &[(&str, f32)], curves: &[PlannedCurve]) -> Ports {
 /// its chain.
 fn strip_curves(curves: &[PlannedCurve]) -> Vec<PlannedCurve> {
     curves.iter().filter(|c| c.is_strip()).cloned().collect()
+}
+
+/// **What a node is worth, control by control**: what is set over what its def
+/// leaves the others at. What was set and no longer is goes back to the def's
+/// value, since the node keeps the last one it was told.
+fn over_defaults(defaults: &BTreeMap<String, f32>, set: &Ports) -> Ports {
+    defaults
+        .iter()
+        .map(|(port, value)| (port.clone(), Port::from(*value)))
+        .chain(
+            set.iter()
+                .map(|(port, value)| (port.clone(), value.clone())),
+        )
+        .collect()
 }
 
 /// Only what moved: a resend states what is already there and is heard by
@@ -1467,25 +1484,31 @@ impl Instance {
             };
             Some((side.control.clone(), Port::Bus { bus, offset: 0 }))
         };
-        let ports_of = |effect: &PlannedEffect| -> Ports {
+        // what a chain made now is told, and what it is then worth: a control
+        // a curve drives is in neither, so it is set again once the curve goes
+        let ports_of = |effect: &PlannedEffect| -> (Ports, Ports) {
             let driven: Vec<&str> = curves
                 .iter()
                 .filter(|c| c.effect == Some(effect.id))
                 .map(|c| c.port.as_str())
                 .collect();
-            effect
+            let hand = |port: &str| !driven.contains(&port);
+            let set: Ports = effect
                 .ports
                 .iter()
-                .filter(|(port, _)| !driven.contains(&port.as_str()))
+                .filter(|(port, _)| hand(port))
                 .map(|(port, value)| (port.clone(), Port::from(*value)))
                 .chain(key_of(effect))
-                .collect()
+                .collect();
+            let mut worth = over_defaults(&effect.defaults, &set);
+            worth.retain(|port, _| hand(port));
+            (set, worth)
         };
         let mut now = Vec::new();
         if same {
             for ((id, state), effect) in held.iter().zip(planned) {
                 let handle = effect_handle(holder, *id);
-                let ports = ports_of(effect);
+                let (_, ports) = ports_of(effect);
                 let mut moved = moved(&ports, &state.ports);
                 match (state.bypass, effect.bypass) {
                     (false, true) => {
@@ -1530,10 +1553,10 @@ impl Instance {
                 handle: dry.clone(),
                 channels: effect.channels,
             });
-            let mut ports = ports_of(effect);
+            let (mut ports, worth) = ports_of(effect);
             let state = EffectState {
                 def: effect.def.clone(),
-                ports: ports.clone(),
+                ports: worth,
                 bypass: effect.bypass,
                 reduction: (effect.reduction > 0).then_some(effect.reduction),
             };
@@ -1930,7 +1953,7 @@ impl Instance {
             self.curves_on(&track_handle(id), false, id, 0, &track.shown, false, ops);
             self.route(track, &track.curves, ops);
             self.instrument(track, ops);
-            self.clips(id, &track.clips, &clips, ops);
+            self.clips((id, channels), &track.clips, &clips, ops);
             self.feed_on(
                 &track_handle(id),
                 &format!("feed:{id}:"),
@@ -1983,6 +2006,7 @@ impl Instance {
             .iter()
             .map(|(port, value)| (port.clone(), Port::from(*value)))
             .collect();
+        let worth = over_defaults(&planned.defaults, &ports);
         let bus = |offset: usize| Port::Bus {
             bus: instrument_bus_handle(id),
             offset,
@@ -1991,7 +2015,7 @@ impl Instance {
         match self.instruments.get(&id) {
             Some(held) => {
                 strip = held.strip;
-                let moved = moved(&ports, &held.ports);
+                let moved = moved(&worth, &held.ports);
                 if !moved.is_empty() {
                     ops.push(Op::Set {
                         handle: instrument_handle(id),
@@ -2037,7 +2061,7 @@ impl Instance {
             id,
             InstrumentState {
                 def: planned.def.clone(),
-                ports,
+                ports: worth,
                 channels: planned.channels,
                 strip: Some(width),
             },
@@ -2137,9 +2161,10 @@ impl Instance {
         }
     }
 
+    /// The clips of `track`, a track's id and its width.
     fn clips(
         &mut self,
-        track: u64,
+        (track, width): (u64, usize),
         planned: &[PlannedClip],
         planned_all: &BTreeSet<u64>,
         ops: &mut Vec<Op>,
@@ -2182,13 +2207,15 @@ impl Instance {
             }
             let held = self.clips.get(&id).cloned();
             // **What a `set` cannot express.** A source of another width is
-            // another clip def, so that clip is made again. A clip that changed
-            // track is a slot in another group -- the node carries no track id
-            // to update, so a set would leave it sounding through the track it
-            // came from -- and the server moves it there, re-wired, with its
-            // readers and the maps on its ports still on it.
+            // another clip def, so that clip is made again, and so is one on a
+            // track of another width than the one it was made in, whose slots
+            // are other defs. A clip that changed track is a slot in another
+            // group -- the node carries no track id to update, so a set would
+            // leave it sounding through the track it came from -- and the
+            // server moves it there, re-wired, with its readers and the maps
+            // on its ports still on it.
             let held = match held {
-                Some(held) if held.slot != clip.slot => {
+                Some(held) if held.slot != clip.slot || held.width != width => {
                     self.free_clip(id, true, ops);
                     None
                 }
@@ -2236,6 +2263,7 @@ impl Instance {
                     slot: clip.slot.clone(),
                     ports: ports.clone(),
                     track,
+                    width,
                 },
             );
             let (strip, effects): (Vec<PlannedCurve>, Vec<PlannedCurve>) = clip
@@ -3228,6 +3256,27 @@ mod tests {
             "with the bus it had: {ops:?}"
         );
 
+        // Onto a track of another width it is made again, with its bus: the
+        // slot it was in is not built of the same defs there.
+        let mut wider = moved.clone();
+        wider.tracks[0].channels = 2;
+        let mut held = instance.clone();
+        held.reconcile(&voiced(&wider), 0.5, PLAYS_ON);
+        let region = wider.tracks[1].take_lanes[0].regions.remove(0);
+        wider.tracks[0].take_lanes[0].regions.push(region);
+        let ops = held.reconcile(&voiced(&wider), 0.5, PLAYS_ON);
+        assert!(
+            !ops.iter().any(|op| matches!(op, Op::Move { .. })),
+            "{ops:?}"
+        );
+        let made = ops.iter().position(
+            |op| matches!(op, Op::Slot { handle, target, .. } if handle == "clip:3" && target == "track:1"),
+        );
+        let freed = ops
+            .iter()
+            .position(|op| matches!(op, Op::Free { handle, .. } if handle == "clip:3"));
+        assert!(freed.is_some() && freed < made, "{ops:?}");
+
         // No box plays notes any more.
         let ops = instance.reconcile(&planned(&moved), 0.5, PLAYS_ON);
         assert!(
@@ -3962,6 +4011,9 @@ mod chain_tests {
             inputs: 2,
             outputs: 2,
             controls: vec!["in".into(), "out".into(), "room".into()],
+            defaults: [("in", 0.0), ("out", 0.0), ("room", 0.25)]
+                .map(|(name, value)| (name.to_string(), value))
+                .into(),
             ..Default::default()
         };
         let mono = EffectDef {
@@ -4134,6 +4186,52 @@ mod chain_tests {
             ops.iter()
                 .any(|op| matches!(op, Op::FreeBus { handle } if *handle == bus))
         );
+    }
+
+    /// **A control goes back to what its def leaves it at** when the value a
+    /// hand gave it is taken away, by an undo or a snapshot, and when the
+    /// curve that drove it goes: the node keeps the last value it was told. An
+    /// effect inserted is told nothing its def says already.
+    #[test]
+    fn a_control_nothing_sets_any_more_is_told_its_def_s_value() {
+        let bare = with_chain(vec![Effect::new(1, "verb")]);
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&bare), 1.0, 1);
+        assert!(
+            ops.iter()
+                .all(|op| !matches!(op, Op::Insert { handle, ports, .. }
+                if handle == "fx:track:1:1" && ports.contains_key("room"))),
+            "{ops:?}"
+        );
+        let told = |ops: &[Op]| {
+            ops.iter().find_map(|op| match op {
+                Op::Set { handle, ports } if handle == "fx:track:1:1" => Some(ports.clone()),
+                _ => None,
+            })
+        };
+        let only = |value: f64| Some(Ports::from([("room".to_string(), Port::Number(value))]));
+
+        let mut set = bare.clone();
+        let values = &mut set.tracks[0].effects[0].values;
+        values.insert("room".into(), 0.75);
+        let ops = instance.reconcile(&planned(&set), 1.0, 1);
+        assert_eq!(told(&ops), only(0.75));
+        let ops = instance.reconcile(&planned(&bare), 1.0, 1);
+        assert_eq!(told(&ops), only(0.25), "undone: {ops:?}");
+
+        let mut driven = bare.clone();
+        let mut curve =
+            Automation::new(NodeId(7), Opaque(json!({"owner": "fx/1", "port": "room"})));
+        curve.points = vec![Point {
+            at: Second(0.0),
+            value: 0.9,
+            data: Opaque::none(),
+        }];
+        driven.tracks[0].automation.push(curve);
+        let ops = instance.reconcile(&planned(&driven), 1.0, 1);
+        assert_eq!(told(&ops), None, "the curve's: {ops:?}");
+        let ops = instance.reconcile(&planned(&bare), 1.0, 1);
+        assert_eq!(told(&ops), only(0.25), "the curve gone: {ops:?}");
     }
 
     /// **A chain is inserted last effect first**, so a slot added at the head

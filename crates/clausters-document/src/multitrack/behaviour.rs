@@ -549,7 +549,13 @@ mod verbs {
     fn a_stretch_scales_a_region_s_curves_and_keeps_its_pitch() {
         let mut multitrack = holding();
         multitrack.tracks[0].take_lanes[0].regions[0].snap = Second(0.5);
-        let edits = crate::multitrack::regions::stretch(&multitrack, &[NodeId(10)], 2.0).unwrap();
+        let edits = crate::multitrack::regions::stretch(
+            &multitrack,
+            &[NodeId(10)],
+            2.0,
+            &Default::default(),
+        )
+        .unwrap();
         for edit in &edits {
             apply(&mut multitrack, edit, &Against::unstated(), &Rules::none());
         }

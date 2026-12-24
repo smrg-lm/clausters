@@ -233,12 +233,19 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
     };
     // The verb, read before the list closes: an edit menu's pick is performed
     // by its name.
-    let picked = host.popup(ctx.def_id).and_then(|s| {
+    let entry_at = |path: &[usize]| {
         let (last, parents) = path.split_last()?;
-        menu::list_at(&s.levels[0].entries, parents)?
-            .get(*last)
-            .cloned()
-    });
+        let entries = &host.popup(ctx.def_id)?.levels[0].entries;
+        menu::list_at(entries, parents)?.get(*last).cloned()
+    };
+    let picked = entry_at(&path);
+    // An entry of a list inside the list is said after what opened it: a
+    // group's name alone does not say what was done with it.
+    let label = (1..=path.len())
+        .filter_map(|n| entry_at(&path[..n]))
+        .map(|entry| entry.label.trim_end_matches("...").to_string())
+        .collect::<Vec<_>>()
+        .join(": ");
     let verb = picked.as_ref().and_then(|e| e.verb.clone());
     host.close_popup(ctx.def_id);
     out.push(GestureEffect::Redraw(ctx.def_id));
@@ -308,12 +315,14 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         }
         Owner::Own(id) => {
             if let Some(verb) = verb {
-                out.extend(super::Gestures::default().context_command(host, ctx, id, &verb));
+                out.extend(host.as_picked(&verb, label, |host| {
+                    super::Gestures::default().context_command(host, ctx, id, &verb)
+                }));
             }
         }
         Owner::Ruler { id, span } => {
             if let Some(verb) = verb {
-                host.as_verb(&verb, |host| {
+                host.as_picked(&verb, label, |host| {
                     super::ruler_menu::picked(host, ctx, out, (id, span), &verb);
                 });
             }

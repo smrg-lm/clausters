@@ -437,7 +437,16 @@ impl Multitrack {
             track::HeaderPart::Dial(dial) => {
                 return self.port_said(i, header.dials.get(dial)?.port);
             }
-            track::HeaderPart::Curves => ("Automation", Held::Switch(header.curves?)),
+            // the curves drawn, and not the mode they are played by,
+            // whose `off` is that none does
+            track::HeaderPart::Curves => {
+                let said = if header.curves? {
+                    "Curves shown"
+                } else {
+                    "Curves hidden"
+                };
+                (said, Held::Nothing)
+            }
             track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
             track::HeaderPart::Fold => {
                 let folded = self.folded.as_ref()?.contains(&track.name);
@@ -760,6 +769,21 @@ impl Multitrack {
                 .get(&track.name)
                 .filter(|_| strip && self.offers(headers::METER))
                 .map_or_else(Vec::new, |m| vec![(0.0, 0.0); m.channels]),
+        }
+    }
+
+    /// **What a track's header calls it**: its name, after the mark of one
+    /// that is played from a render of itself ([`Multitrack::frozen`]).
+    pub(super) fn header_label(&self, track: &TrackRow) -> String {
+        let frozen = self
+            .frozen
+            .as_ref()
+            .is_some_and(|names| names.contains(&track.name));
+        if frozen {
+            let mark = crate::host::graphics::controls::icon("snowflake", '*');
+            format!("{mark} {}", track.shown())
+        } else {
+            track.shown().to_string()
         }
     }
 

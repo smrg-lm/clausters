@@ -472,7 +472,9 @@ impl ScoreEditor {
                     return (verb.name, state);
                 }
                 match verb.name {
-                    "close_file" if self.over.is_some() => state.refuse(OVER_NO_FILE),
+                    "new_file" | "open_file" | "close_file" if self.over.is_some() => {
+                        state.refuse(OVER_NO_FILE);
+                    }
                     "open_file" | "save_as" if !dialogs => {
                         state.refuse("this window has no dialogs");
                     }
@@ -1092,6 +1094,7 @@ impl ScoreEditor {
             value: self.value,
             paper: setup.paper(),
             landscape: setup.landscape(),
+            over: self.over.is_some(),
             dialogs: self.dialogs.numbered(dialogs::forms()),
             document: self.document,
             looping: self.looping,

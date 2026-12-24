@@ -1662,6 +1662,24 @@ fn a_file_changed_on_disk_is_read_again_or_asked_about() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// **A note drawn and undone leaves nothing to save**: the id it was given
+/// is not handed out again, and is no change of the sequence.
+#[test]
+fn a_note_drawn_and_undone_is_nothing_to_save() {
+    let sequence = shared();
+    let mut e = editor(sequence.clone());
+    let held = sequence.lock().unwrap().clone();
+    e.set_saved(held.clone());
+    let before = sequence.lock().unwrap().state();
+    let event = SeqEvent::new(9.0, json!({"midinote": 72}));
+    let add = clausters_document::events::EventsIntent::Add { event };
+    sequence.lock().unwrap().edit(add).unwrap();
+    assert!(e.unsaved());
+    sequence.lock().unwrap().edit(before).unwrap();
+    assert_ne!(sequence.lock().unwrap().next_id, held.next_id);
+    assert!(!e.unsaved());
+}
+
 /// **A client's roll has the file section a multitrack's has**: New,
 /// Open... and Close File, which hand the sequence back to its holder, and no
 /// Save, since the holder keeps the work. A roll over another window's

@@ -115,7 +115,7 @@ fn a_lock_holds_what_it_says_and_is_itself_an_edit() {
     assert!(!refused.applied);
     assert!(refused.reason.unwrap().contains("locked"));
     // a length lock lets it move and not be trimmed
-    let trimmed = trim_to(&locked, &ids(&[10]), None, Some(Second(1.0)));
+    let trimmed = trim_to(&locked, &ids(&[10]), None, Some(Second(1.0)), &plain());
     assert_eq!(
         run(&locked, trimmed).locate(NodeId(10)).unwrap().2.length,
         Second(1.0)
@@ -169,7 +169,7 @@ fn a_snap_point_follows_its_material() {
     );
     let trimmed = run(
         &snapped,
-        trim_to(&snapped, &ids(&[11]), Some(Second(4.25)), None),
+        trim_to(&snapped, &ids(&[11]), Some(Second(4.25)), None, &plain()),
     );
     assert_eq!(
         get(&trimmed, 11).snap,
@@ -178,7 +178,7 @@ fn a_snap_point_follows_its_material() {
     );
     let past = run(
         &snapped,
-        trim_to(&snapped, &ids(&[11]), Some(Second(4.75)), None),
+        trim_to(&snapped, &ids(&[11]), Some(Second(4.75)), None, &plain()),
     );
     assert_eq!(
         get(&past, 11).snap,
@@ -275,7 +275,13 @@ fn a_trim_to_a_range_slides_the_window_with_the_left_edge() {
     let m = holding();
     let after = run(
         &m,
-        trim_to(&m, &ids(&[11]), Some(Second(4.5)), Some(Second(5.5))),
+        trim_to(
+            &m,
+            &ids(&[11]),
+            Some(Second(4.5)),
+            Some(Second(5.5)),
+            &plain(),
+        ),
     );
     let r = get(&after, 11);
     assert_eq!((r.position, r.length), (Second(4.5), Second(1.0)));
@@ -636,8 +642,99 @@ fn a_cut_inside_a_crossfade_leaves_the_other_box_as_it_was() {
                 let (first, second) = (half(0.0), half(3.0));
                 (second.fade_out, (first.fade_out, second.fade_in))
             };
-            assert_eq!(length(&kept), Some(1.0), "as long as its half");
+            let edge = crate::multitrack::DEFAULT_FADE;
+            assert_eq!(length(&kept), Some(1.0 - edge), "beside the cut's edge");
             assert_eq!(seams, (None, None), "the default at the cut");
         }
     }
+}
+
+/// Two regions of a lane that cross for a second, 10 from 0 to 4 and 11 from
+/// 3 to 7, with the crossfade written on both.
+fn crossing_pair() -> Multitrack {
+    let mut m = holding();
+    let crossfade = Some(Fade {
+        crossfade: true,
+        ..Fade::of(Second(1.0))
+    });
+    m.tracks[0].take_lanes[0].regions = vec![region(10, 0.0, 4.0), region(11, 3.0, 4.0)];
+    m.tracks[0].take_lanes[0].regions[0].fade_out = crossfade.clone();
+    m.tracks[0].take_lanes[0].regions[1].fade_in = crossfade;
+    m
+}
+
+/// How long the fades of the crossing are: 10's out and 11's in, `None`
+/// where the edge is the multitrack's default.
+fn crossed_for(m: &Multitrack) -> (Option<f64>, Option<f64>) {
+    let regions = &m.tracks[0].take_lanes[0].regions;
+    let of = |id: u64| regions.iter().find(|r| r.id == NodeId(id));
+    let length = |fade: Option<&Fade>| fade.map(|f| f.length.get());
+    (
+        length(of(10).and_then(|r| r.fade_out.as_ref())),
+        length(of(11).and_then(|r| r.fade_in.as_ref())),
+    )
+}
+
+/// **A crossfade is as long as its overlap, and goes with it**, whichever
+/// verb moved an edge and whatever an overlap is told to do.
+#[test]
+fn no_verb_leaves_a_crossfade_its_overlap_does_not_have() {
+    let m = crossing_pair();
+    for overlap in [
+        area::Overlap::Layer,
+        area::Overlap::Replace,
+        area::Overlap::Crossfade,
+    ] {
+        let told = Policies {
+            overlap: Some(overlap),
+            ..Policies::default()
+        };
+        let clear = run(&m, nudge(&m, &ids(&[11]), 3.0, &told));
+        assert_eq!(
+            crossed_for(&clear),
+            (None, None),
+            "{overlap:?}: moved clear"
+        );
+        let nearer = run(&m, nudge(&m, &ids(&[11]), -1.0, &told));
+        let left = match overlap {
+            area::Overlap::Replace => (None, None),
+            _ => (Some(2.0), Some(2.0)),
+        };
+        assert_eq!(crossed_for(&nearer), left, "{overlap:?}: moved nearer");
+        let trimmed = trim_to(&m, &ids(&[11]), Some(Second(5.0)), None, &told);
+        let trimmed = run(&m, trimmed);
+        assert_eq!(crossed_for(&trimmed), (None, None), "{overlap:?}: trimmed");
+    }
+    let layered = Policies {
+        overlap: Some(area::Overlap::Layer),
+        ..Policies::default()
+    };
+    let longer = run(&m, stretch(&m, &ids(&[10]), 1.25, &layered));
+    assert_eq!(crossed_for(&longer), (Some(2.0), Some(2.0)), "stretched");
+    let shorter = run(&m, stretch(&m, &ids(&[10]), 0.5, &layered));
+    assert_eq!(crossed_for(&shorter), (None, None), "stretched clear");
+    let cut = run(&m, Ok(crate::multitrack::copy::cut(&m, &ids(&[10]))));
+    assert_eq!(crossed_for(&cut), (None, None), "the other cut out");
+}
+
+/// **An edit that moves no edge writes no crossfade**: one a verb does not
+/// reach keeps the length it has, a layered overlap gets none, and a reversed
+/// region's crossfade stays on the edge that crosses.
+#[test]
+fn a_crossfade_is_left_alone_where_no_edge_moves() {
+    let m = crossing_pair();
+    let kept = (Some(1.0), Some(1.0));
+    let muted = run(&m, mute(&m, &ids(&[10]), Some(true)));
+    assert_eq!(crossed_for(&muted), kept, "muted");
+    let reversed = run(&m, reverse(&m, &ids(&[10])));
+    assert_eq!(crossed_for(&reversed), kept, "reversed");
+    assert_eq!(get(&reversed, 10).fade_in, None);
+
+    let layered = Policies {
+        overlap: Some(area::Overlap::Layer),
+        ..Policies::default()
+    };
+    let apart = holding();
+    let over = run(&apart, nudge(&apart, &ids(&[11]), -3.0, &layered));
+    assert_eq!(crossed_for(&over), (None, None), "layered");
 }

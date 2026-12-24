@@ -43,7 +43,9 @@ use crate::intent::{Against, Rules};
 use crate::multitrack::edit::{self, MintedSource, MultitrackIntent};
 use crate::multitrack::effects::ChainOwner;
 use crate::multitrack::parameters::Parameter;
-use crate::multitrack::{Automation, Content, Fade, Multitrack, Region, TakeLane, Track, Window};
+use crate::multitrack::{
+    Automation, Bus, Content, Fade, Multitrack, Region, TakeLane, Track, Window,
+};
 use crate::{Lifetime, NodeId, Opaque, Point, Range, Second, SourceId, SourceRef};
 
 /// One row of the view: a track, and the strip that is drawn beside it.
@@ -146,6 +148,23 @@ pub fn fresh_name<'a>(kind: &str, tracks: impl Iterator<Item = &'a Track> + Clon
         .map(|n| format!("{kind} {n}"))
         .find(|name| tracks.clone().all(|track| label(track) != *name))
         .expect("a number no track is called by")
+}
+
+/// **The name a bus is given when it is made**: `Bus N`, the first number none
+/// of `buses` is called by ([`bus_label`]), so it keeps its name whatever
+/// becomes of the others.
+pub fn fresh_bus_name(buses: &[Bus]) -> String {
+    (1..)
+        .map(|n| format!("Bus {n}"))
+        .find(|name| (0..buses.len()).all(|at| bus_label(buses, at) != *name))
+        .expect("a number no bus is called by")
+}
+
+/// **What bus `at` of `buses` is called**: its name, or its place among them
+/// for one that a script made with none.
+pub fn bus_label(buses: &[Bus], at: usize) -> String {
+    let name = buses[at].name.clone().filter(|name| !name.is_empty());
+    name.unwrap_or_else(|| format!("Bus {}", at + 1))
 }
 
 /// **What kind of track `track` is called by**: a group, a folder or a
@@ -679,12 +698,25 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
         }
         tracks.push(track);
     }
-    // **a row moved or added takes the folder of where it lands**
+    // **a row added takes the folder of where it lands**; one moved is told
+    // apart, by where it was let go ([`super::routing::drop_row`])
     super::routing::contain_by_place(multitrack, &mut tracks);
     if tracks == multitrack.tracks {
         return Vec::new();
     }
-    vec![MultitrackIntent::SetTracks { tracks }]
+    // **a group gone takes the bus it summed with it**, as one that stops
+    // summing does
+    let mut buses = multitrack.buses.clone();
+    let gone = |track: &&Track| track.sums() && tracks.iter().all(|t| t.id != track.id);
+    for group in multitrack.tracks.iter().filter(gone) {
+        let master = &multitrack.master.effects;
+        super::routing::sum_off(&tracks, master, &mut buses, group.feed.bus());
+    }
+    let mut out = vec![MultitrackIntent::SetTracks { tracks }];
+    if buses != multitrack.buses {
+        out.push(MultitrackIntent::SetBuses { buses });
+    }
+    out
 }
 
 /// A box as a hand left it -- what [`read`] is given, and the same shape
@@ -861,12 +893,15 @@ pub fn read(
 /// edit touches one of its regions. The regions an edit touches are the ones
 /// it placed, resized or made.
 ///
-/// **What this answers does not read the switch**: [`super::area::settle`] asks
-/// for it where the switch is on, and where the edit was told to crossfade
-/// whatever it says (`area::Overlap::Crossfade`).
+/// **What this answers does not read the switch**: [`super::area::settle`] says
+/// whether it `makes` crossfades, where the switch is on and where the edit was
+/// told to crossfade whatever it says (`area::Overlap::Crossfade`). One that
+/// makes none still has the crossfades that are there follow their overlaps,
+/// and go with them.
 pub(crate) fn crossfaded(
     before: &Multitrack,
     intents: &[MultitrackIntent],
+    makes: bool,
 ) -> Vec<MultitrackIntent> {
     if intents.is_empty() {
         return Vec::new();
@@ -894,17 +929,24 @@ pub(crate) fn crossfaded(
             .map(|(lane, region)| (region.id, (lane, region.position, region.length)))
             .collect()
     };
-    let was = placements(before);
-    let cut = cut_pieces(before, &after);
-    let touched: HashSet<NodeId> = placements(&after)
-        .into_iter()
-        .filter(|(id, now)| was.get(id) != Some(now) && !cut.contains(id))
-        .map(|(id, _)| id)
-        .collect();
+    let touched: HashSet<NodeId> = if makes {
+        let was = placements(before);
+        let cut = cut_pieces(before, &after);
+        placements(&after)
+            .into_iter()
+            .filter(|(id, now)| was.get(id) != Some(now) && !cut.contains(id))
+            .map(|(id, _)| id)
+            .collect()
+    } else {
+        HashSet::new()
+    };
     let counts = |id: NodeId| touched.contains(&id);
     let mut out = Vec::new();
     for lane in every_take_lane(&after) {
         for region in &lane.regions {
+            if !makes && !region.crossfades() {
+                continue;
+            }
             let (fade_in, fade_out) = lane.crossfaded(region, &after.defaults, &counts);
             if fade_in != region.fade_in || fade_out != region.fade_out {
                 out.push(MultitrackIntent::FadeRegion {
@@ -1033,6 +1075,26 @@ pub fn fresh_source(multitrack: &Multitrack, taken: &[SourceId]) -> SourceId {
     SourceId(used + 1)
 }
 
+/// **What a join asks of the sources its boxes are over**, which whoever holds
+/// them answers: this crate has their ids and not what is behind them.
+pub struct Takes<'a> {
+    /// The segments of a source that is itself a join, or `None` for a take.
+    pub parts: &'a dyn Fn(SourceId) -> Option<Vec<Part>>,
+    /// How many frames a take holds, where it is known.
+    pub frames: &'a dyn Fn(SourceId) -> Option<u64>,
+    /// Whether a source is a sequence of events, which has no samples.
+    pub sequence: &'a dyn Fn(SourceId) -> bool,
+}
+
+impl Takes<'_> {
+    /// Nothing is known of any source: each is a take of any length.
+    pub const UNKNOWN: Takes<'static> = Takes {
+        parts: &|_| None,
+        frames: &|_| None,
+        sequence: &|_| false,
+    };
+}
+
 /// **What a `"join"` report means**: these boxes become one.
 ///
 /// The one verb of the multitrack that cannot be read out of the picture it
@@ -1069,7 +1131,7 @@ pub fn fresh_source(multitrack: &Multitrack, taken: &[SourceId]) -> SourceId {
 /// **frames**, which is what the server takes them in and what
 /// [`SourceRef::range`] speaks, while a box's window is seconds.
 ///
-/// The refusals are the three cases a join is not, and they are returned rather
+/// The refusals are the cases a join is not, and they are returned rather
 /// than dropped: a verb that does nothing and says nothing is indistinguishable
 /// from one that does not work.
 pub fn read_join(
@@ -1077,8 +1139,7 @@ pub fn read_join(
     names: &[String],
     rate: f64,
     taken: &[SourceId],
-    parts_of: &dyn Fn(SourceId) -> Option<Vec<Part>>,
-    frames_of: &dyn Fn(SourceId) -> Option<u64>,
+    takes: &Takes<'_>,
     rendered: &dyn Fn(NodeId) -> Option<SourceId>,
 ) -> Result<Vec<MultitrackIntent>, &'static str> {
     let mut held: Vec<(NodeId, NodeId, &Region)> = Vec::new();
@@ -1180,6 +1241,11 @@ pub fn read_join(
             source: None,
         }]);
     }
+    // **Boxes over a sequence have no list of parts to become**: a source of
+    // segments is one of samples, and a box over it would hold no note.
+    if spans.iter().any(|span| (takes.sequence)(span.source)) {
+        return Err("boxes of notes join only where each reads on from the one before");
+    }
     let id = fresh_source(multitrack, taken);
     let frames = |secs: f64| (secs * rate).round().max(0.0) as u64;
     let mut parts = Vec::new();
@@ -1221,8 +1287,7 @@ pub fn read_join(
                 span.source,
                 frames(span.start),
                 frames(span.start + span.shown),
-                parts_of,
-                frames_of,
+                takes,
             )?
         } else {
             let Some(render) = rendered(span.id) else {
@@ -1302,11 +1367,10 @@ pub fn join_renders(
     names: &[String],
     rate: f64,
     taken: &[SourceId],
-    parts_of: &dyn Fn(SourceId) -> Option<Vec<Part>>,
-    frames_of: &dyn Fn(SourceId) -> Option<u64>,
+    takes: &Takes<'_>,
 ) -> Result<Vec<NodeId>, &'static str> {
     let asked = std::cell::RefCell::new(Vec::new());
-    read_join(multitrack, names, rate, taken, parts_of, frames_of, &|id| {
+    read_join(multitrack, names, rate, taken, takes, &|id| {
         asked.borrow_mut().push(id);
         Some(SourceId(0))
     })?;
@@ -1353,7 +1417,7 @@ fn take_part(source: SourceId, from: u64, to: u64) -> Part {
 }
 
 /// **The segments frames `from`..`to` of `source` are**: one span of the
-/// source itself when it is a take, or -- when it is a join `parts_of` knows --
+/// source itself when it is a take, or -- when it is a join `takes` knows --
 /// the spans of the takes that join is made of that fall inside, each cut to
 /// the span and keeping its own seam's fade only where that seam is kept.
 ///
@@ -1365,10 +1429,9 @@ fn segments_of(
     source: SourceId,
     from: u64,
     to: u64,
-    parts_of: &dyn Fn(SourceId) -> Option<Vec<Part>>,
-    frames_of: &dyn Fn(SourceId) -> Option<u64>,
+    takes: &Takes<'_>,
 ) -> Result<Vec<Part>, &'static str> {
-    let Some(parts) = parts_of(source) else {
+    let Some(parts) = (takes.parts)(source) else {
         // **A box trimmed past the end of its take is refused here**, as an
         // edit with its reason, rather than minted into a source the server
         // then refuses to stitch -- which left the multitrack holding a joined box
@@ -1376,7 +1439,7 @@ fn segments_of(
         // so this is the first place the two meet. One frame over is the
         // rounding of seconds to frames, and is cut rather than refused.
         let mut to = to;
-        if let Some(length) = frames_of(source)
+        if let Some(length) = (takes.frames)(source)
             && to > length
         {
             if from >= length || to - length > 1 {
@@ -1433,10 +1496,14 @@ fn lane_lists(
         // would name a source that cannot be opened, and a multitrack that will not
         // reopen is worse than a box that did not stick. Dropped here rather
         // than while building, so a take lane that gained only such boxes is not
-        // rewritten to say nothing.
+        // rewritten to say nothing. The second half of a cut invents nothing
+        // whatever the report says of its source: it reads what its region
+        // reads, and a sequence is in no buffer a report could name.
         let added: Vec<&Placed> = fresh
             .iter()
-            .filter(|(id, box_)| *id == lane.id && box_.source.is_some())
+            .filter(|(id, box_)| {
+                *id == lane.id && (box_.source.is_some() || half_of(lane, box_).is_some())
+            })
             .map(|(_, box_)| box_)
             .collect();
         let gone = lane.regions.iter().any(|r| !seen.contains(&r.id));
@@ -1467,13 +1534,13 @@ fn lane_lists(
         // the halves whose fades the cut they are of settled
         let mut cut: Vec<NodeId> = Vec::new();
         for box_ in added {
-            let Some(source) = box_.source else { continue };
             if let Some(tail) = cut_half(lane, &mut regions, box_, &mut next, &multitrack.defaults)
             {
                 cut.push(tail.id);
                 regions.push(tail);
                 continue;
             }
+            let Some(source) = box_.source else { continue };
             regions.push(Region::new(
                 NodeId(next),
                 box_.position,
@@ -1512,6 +1579,14 @@ fn lane_lists(
     out
 }
 
+/// **The region of `lane` that `box_` says it was cut from**, by its name: a
+/// window names the second half after the box it cut (`"12 2"`).
+fn half_of<'a>(lane: &'a TakeLane, box_: &Placed) -> Option<&'a Region> {
+    let (origin, _) = box_.name.split_once(' ')?;
+    let origin = NodeId(origin.parse().ok()?);
+    lane.regions.iter().find(|r| r.id == origin)
+}
+
 /// **The other half of a cut a hand made**, as the region it was cut from:
 /// `None` unless `box_` is one.
 ///
@@ -1535,13 +1610,14 @@ fn cut_half(
     next: &mut u64,
     defaults: &crate::multitrack::Defaults,
 ) -> Option<Region> {
-    let origin = NodeId(box_.name.split_whitespace().next()?.parse::<u64>().ok()?);
-    let was = lane.regions.iter().find(|r| r.id == origin)?;
-    let head = regions.iter_mut().find(|r| r.id == origin)?;
-    let (Some(source), start, _, false, rate) = window_of(head) else {
+    let was = half_of(lane, box_)?;
+    let head = regions.iter_mut().find(|r| r.id == was.id)?;
+    let (Some(source), start, _, _, rate) = window_of(head) else {
         return None;
     };
-    let reads_on = box_.source == Some(source)
+    // a report that names no source is of a box over what is in no buffer,
+    // and its region says what that is
+    let reads_on = box_.source.is_none_or(|said| said == source)
         && (head.end().0 - box_.position.0).abs() < 1e-9
         && (start + head.length.get() * rate - box_.start).abs() < 1e-6
         && head.position == was.position;
@@ -1947,6 +2023,69 @@ mod tests {
         );
     }
 
+    /// **A cut names no source where there is no buffer to name it by**: a box
+    /// over a sequence is cut in two all the same, the second half reading on
+    /// where the first ends, and a looping one goes on looping. A new box that
+    /// is no half of a cut and names nothing is still not invented.
+    #[test]
+    fn a_cut_of_a_box_in_no_buffer_keeps_both_halves() {
+        for looping in [false, true] {
+            let mut multitrack = multitrack();
+            let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+            region.content = Content::window(crate::multitrack::Window {
+                source: crate::SourceRef {
+                    source: crate::SourceId(7),
+                    lifetime: crate::Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: 0.5,
+                duration: 8.0,
+            });
+            if let Content::Window { looping: held, .. } = &mut region.content {
+                *held = looping;
+            }
+            let held = boxes(&multitrack)[0].clone();
+            let same = |name: &str, at: f64, start: f64| Placed {
+                name: name.into(),
+                row: held.row,
+                position: Second(at),
+                length: Second(2.0),
+                start,
+                content: 2.0,
+                source: None,
+            };
+            let out = read(
+                &multitrack,
+                &[
+                    same("3", 0.0, 0.5),
+                    same("3 2", 2.0, 2.5),
+                    same("stray", 6.0, 0.0),
+                ],
+                fresh_id(&multitrack),
+                &|_| None,
+                &Default::default(),
+            );
+            for intent in &out {
+                crate::multitrack::edit::apply(
+                    &mut multitrack,
+                    intent,
+                    &Default::default(),
+                    &Default::default(),
+                );
+            }
+            let regions = &multitrack.tracks[0].take_lanes[0].regions;
+            assert_eq!(regions.len(), 2, "looping {looping}");
+            let tail = regions.iter().find(|r| r.id != NodeId(3)).expect("a tail");
+            assert_eq!((tail.position, tail.length), (Second(2.0), Second(2.0)));
+            let (source, start, _, loops, _) = window_of(tail);
+            assert_eq!(
+                (source, start, loops),
+                (Some(crate::SourceId(7)), 2.5, looping)
+            );
+        }
+    }
+
     /// **A take lane stated whole is stated as the report left it**, not as the
     /// multitrack still holds it.
     ///
@@ -2197,6 +2336,53 @@ mod tests {
             panic!("one statement: {out:?}");
         };
         assert!(tracks.is_empty());
+    }
+
+    /// **A group deleted takes the bus it summed with it**, and one something
+    /// else goes to stays; what the steps back give is what there was.
+    #[test]
+    fn a_group_deleted_leaves_no_bus_that_nothing_uses() {
+        use crate::multitrack::routing::{Send, sum_on};
+        let (group, bus) = (NodeId(50), NodeId(51));
+        let mut multitrack = multitrack();
+        let mut folder = Track::new(group, NodeId(52));
+        folder.children = vec![NodeId(1)];
+        multitrack.tracks.insert(0, folder);
+        sum_on(&mut multitrack.tracks, &mut multitrack.buses, group, bus);
+        let left = [Strip {
+            name: "1".into(),
+            curves: false,
+        }];
+        let out = read_rows(&multitrack, &left);
+        assert!(
+            matches!(&out[..], [MultitrackIntent::SetTracks { .. }, MultitrackIntent::SetBuses { buses }] if buses.is_empty()),
+            "{out:?}"
+        );
+        // an effect of the master that listens to it is a use of it
+        let mut listened = multitrack.clone();
+        let mut effect = crate::multitrack::Effect::new(1, "duck");
+        effect.sidechain = Some(bus);
+        listened.master.effects.push(effect);
+        let out = read_rows(&listened, &left);
+        assert!(matches!(&out[..], [MultitrackIntent::SetTracks { .. }]));
+        let one = multitrack.tracks.iter_mut().find(|t| t.id == NodeId(1));
+        one.expect("there").sends.push(Send::new(1, bus));
+        let out = read_rows(&multitrack, &left);
+        assert!(matches!(&out[..], [MultitrackIntent::SetTracks { .. }]));
+    }
+
+    /// **A bus made is called by a number none is called by**, and one a script
+    /// left unnamed by its place.
+    #[test]
+    fn a_bus_made_has_a_name_of_its_own() {
+        let mut buses = vec![
+            Bus::new(NodeId(1), 2),
+            Bus::new(NodeId(2), 2).named("Bus 3"),
+        ];
+        assert_eq!(bus_label(&buses, 0), "Bus 1");
+        assert_eq!(fresh_bus_name(&buses), "Bus 2");
+        buses.push(Bus::new(NodeId(3), 2).named("Bus 2"));
+        assert_eq!(fresh_bus_name(&buses), "Bus 4");
     }
 
     /// **The label is not read.** A row's label is a made-up `Track N` where

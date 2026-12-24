@@ -4745,8 +4745,9 @@ def loudness(samples, channels: int, rate: float,
 def lissajous(left, right) -> list[tuple[float, float]]:
     """The **Lissajous / goniometer** coordinates of stereo pairs ``(left,
     right)``: each pair maps to ``(x, y)`` where ``x`` is the side component
-    ``(L - R)/sqrt(2)`` and ``y`` the mid ``(L + R)/sqrt(2)`` -- the 45-degree stereo
-    plane a goniometer draws (mono reads vertical, anti-phase horizontal). The
+    ``(R - L)/sqrt(2)`` and ``y`` the mid ``(L + R)/sqrt(2)`` -- the 45-degree stereo
+    plane a goniometer draws (mono reads vertical, anti-phase horizontal, the left
+    alone up to the left and the right alone up to the right). The
     geometry lives once in the shared core; useful for plotting or driving a
     stereo image in electroacoustic work, not only for the GUI phasescope.
     Returns a list of ``(x, y)`` tuples, one per input pair."""

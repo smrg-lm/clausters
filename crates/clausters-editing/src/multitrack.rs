@@ -48,7 +48,7 @@ use clausters_document::multitrack::effects::NOTE_CONTROLS;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::reach::{self, Reach};
-use clausters_document::multitrack::{ChainOwner, Multitrack, Track, picture, target};
+use clausters_document::multitrack::{ChainOwner, Multitrack, Track, picture, routing, target};
 use clausters_document::{NodeId, Second, SourceId};
 
 use crate::intake::{Intake, groups, number, text};
@@ -881,6 +881,31 @@ pub fn folder_sums(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **What reaches each folder's sum**, as flat `track folder level fader`
+/// quadruples by id: each output and each send that goes to it, the level it is
+/// carried at and whether it is read after the track's fader (`1|0`), whichever
+/// folder holds the track ([`routing::reaching`]).
+///
+/// [`routing::reaching`]: clausters_document::multitrack::routing::reaching
+pub fn reaching(multitrack: &Multitrack) -> Vec<Value> {
+    let folders = multitrack.tracks.iter().filter(|t| t.is_folder());
+    folders
+        .flat_map(|folder| {
+            let to = folder.id.0.to_string();
+            clausters_document::multitrack::routing::reaching(multitrack, folder)
+                .into_iter()
+                .flat_map(move |r| {
+                    [
+                        json!(r.track.0.to_string()),
+                        json!(to),
+                        json!(r.level),
+                        json!(i64::from(r.after_fader)),
+                    ]
+                })
+        })
+        .collect()
+}
+
 /// **The tracks out of sight**, by name: each hidden, and what it holds
 /// ([`routing::out_of_sight`]). They take no row, and sound as they did.
 ///
@@ -1040,6 +1065,7 @@ const PROPS: &[&str] = &[
     "tracks",
     "folders",
     "folder_sums",
+    "reaching",
     "tracks_hidden",
     "heights",
     "clips",
@@ -1137,6 +1163,7 @@ impl<'a> Drawing<'a> {
             "tracks" => tracks(multitrack).into(),
             "folders" => folders(multitrack).into(),
             "folder_sums" => folder_sums(multitrack).into(),
+            "reaching" => reaching(multitrack).into(),
             "tracks_hidden" => tracks_hidden(multitrack).into(),
             "heights" => heights(multitrack).into(),
             "clips" => clips_of(played(), look).into(),
@@ -1214,6 +1241,7 @@ pub fn reached(reach: Reach) -> Vec<&'static str> {
         ("points", reach.points),
         ("levels", reach.levels),
         ("silent", reach.silent),
+        ("reaching", reach.sends),
     ];
     let values = values
         .into_iter()
@@ -1243,6 +1271,8 @@ pub fn traces(
             let trace = match *name {
                 // a solo on one track silences the others
                 "silent" => silent(multitrack).into(),
+                // a send's bus is not one of a track's own
+                "reaching" => reaching(multitrack).into(),
                 // the notes are their sequence's, which no edit of a box is
                 "notes" => drawing
                     .boxes()
@@ -1325,6 +1355,8 @@ pub fn placed_notes(
     use crate::notes_playback::{Placed, PlacedCurve, Placement};
     use clausters_core::events::event::render::{self, Type};
     let mut out = Placement::default();
+    // a frozen track plays its render, and none of the boxes it keeps
+    let multitrack = &*clausters_document::multitrack::render::played(multitrack);
     for box_ in picture::boxes(multitrack) {
         let track = multitrack.tracks.iter().find(|t| t.id == box_.row);
         let silent = box_.muted || track.is_none_or(|t| nodes::track_mute(multitrack, t) > 0.0);
@@ -1732,7 +1764,22 @@ pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static 
                     let names = |tracks: &[Track]| -> Vec<Option<String>> {
                         tracks.iter().map(|t| t.name.clone()).collect()
                     };
-                    (names(tracks) != names(&multitrack.tracks)).then_some("rename a track")
+                    let shown = |tracks: &[Track]| -> Vec<bool> {
+                        let curves = tracks.iter().flat_map(|t| &t.automation);
+                        curves.map(|c| c.visible).collect()
+                    };
+                    let (was, now) = (shown(&multitrack.tracks), shown(tracks));
+                    if names(tracks) != names(&multitrack.tracks) {
+                        Some("rename a track")
+                    } else if was == now {
+                        None
+                    } else if now.iter().filter(|on| **on).count()
+                        > was.iter().filter(|on| **on).count()
+                    {
+                        Some("show a track's curves")
+                    } else {
+                        Some("hide a track's curves")
+                    }
                 }
             }
         }
@@ -1779,6 +1826,7 @@ pub fn answers(tag: &str) -> bool {
         tag,
         "clips"
             | "tracks"
+            | "track_moved"
             | "points"
             | "join"
             | "shown"
@@ -1847,6 +1895,22 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
             &look.policies,
         )),
         "tracks" => Reading::of(picture::read_rows(multitrack, &strips(values))),
+        // **A track let go of among the rows** (`name before under`): the
+        // folder it goes in is read from where it landed.
+        "track_moved" => {
+            let id = |at: usize| values.get(at).and_then(|v| text(v).parse::<u64>().ok());
+            let Some(track) = id(0) else {
+                return Reading::default();
+            };
+            let mut tracks = multitrack.tracks.clone();
+            let before = id(1).map(NodeId);
+            let under = values.get(2).is_some_and(|v| number(v) != 0.0);
+            match routing::drop_row(&mut tracks, NodeId(track), before, under) {
+                Ok(()) if tracks == multitrack.tracks => Reading::default(),
+                Ok(()) => Reading::of(vec![MultitrackIntent::SetTracks { tracks }]),
+                Err(_) => Reading::refused("no such track"),
+            }
+        }
         // **A box stretched by an edge** (`name offset dur`): stated, since a
         // box whose edge moved over the same window reads as a trim.
         "stretch" => {
@@ -1862,6 +1926,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                 NodeId(id),
                 Second(look.secs_at(at)),
                 Second(look.secs_over(at, dur)),
+                &look.policies,
             ) {
                 Ok(intents) => Reading::of(intents),
                 Err(_) => Reading::refused("this box cannot be stretched"),
@@ -1872,13 +1937,15 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
         "spans" => Reading::of(read_spans(multitrack, values, look)),
         "shown" => Reading::of(shown(multitrack, values)),
         // **A curve asked for by its owner and port** (`owner port
-        // [value]`), the value an effect's control stands at where the
-        // effect leaves it at its def's: the document's one door for it,
-        // which a script's verb is too.
+        // [facts]`), what the def says of an effect's control
+        // (`ControlFacts`): the document's one door for it, which a script's
+        // verb is too.
         "curve" => {
             let owner = values.first().map(text).and_then(|n| n.parse().ok());
             let port = values.get(1).map(text).unwrap_or_default();
-            let default = values.get(2).map(number);
+            let control = values
+                .get(2)
+                .and_then(clausters_document::multitrack::target::ControlFacts::read);
             Reading::of(
                 owner
                     .and_then(|owner| {
@@ -1886,7 +1953,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                             multitrack,
                             NodeId(owner),
                             &port,
-                            default,
+                            control.as_ref(),
                         )
                     })
                     .into_iter()
@@ -1907,8 +1974,11 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                 &held(values),
                 look.rate,
                 &look.sources.taken(),
-                &|source| look.sources.parts(source),
-                &|source| look.sources.frames(source),
+                &picture::Takes {
+                    parts: &|source| look.sources.parts(source),
+                    frames: &|source| look.sources.frames(source),
+                    sequence: &|source| look.sources.holds_sequence(source),
+                },
                 // **nothing renders here**: an application with an engine
                 // renders what a join asks first (`picture::join_renders`)
                 &|_| None,
@@ -2186,6 +2256,13 @@ mod tests {
                 json!(0)
             ]
         );
+        // and what reaches each: a track with a strip, past the folders that
+        // have none
+        assert!(reaching(&multitrack).is_empty(), "folders alone");
+        multitrack.tracks[2].folder = false;
+        let whole = |to: &str| [json!("8"), json!(to), json!(1.0), json!(1)];
+        assert_eq!(reaching(&multitrack), [whole("1"), whole("6")].concat());
+        multitrack.tracks[2].folder = true;
         // a folder plays no regions, nor a bus track
         assert_eq!(boxless(&multitrack), "1 6 8");
         let mut fed = Track::new(NodeId(10), NodeId(11));
@@ -2395,6 +2472,14 @@ mod tests {
         let muted = placed_notes(&multitrack, &held);
         assert_eq!(notes(&muted), vec![(5.0, 6.0), (7.5, 8.0)]);
         assert_eq!(muted.events.len(), 2, "the message is not placed");
+
+        // **A frozen track plays its render and none of its notes**
+        let mut frozen = multitrack.clone();
+        frozen.tracks[0].frozen = Some(clausters_document::multitrack::render::Frozen {
+            source: clausters_document::multitrack::render::session(SourceId(10)),
+            duration: 8.0,
+        });
+        assert!(placed_notes(&frozen, &held).events.is_empty());
 
         // **The track's instrument plays them**, each note that names none
         multitrack.tracks[0].instrument = Some(Effect::new(INSTRUMENT, "lead"));
@@ -2710,6 +2795,17 @@ mod tests {
         let mut renamed = multitrack.tracks.clone();
         renamed[0].name = Some("other".into());
         assert_eq!(named(&multitrack, &tracks(renamed)), "rename a track");
+        let shown = |visible: bool| {
+            let mut held = multitrack.clone();
+            let mut curve = Automation::new(NodeId(9_100), Opaque::none());
+            curve.visible = !visible;
+            held.tracks[0].automation = vec![curve];
+            let mut after = held.tracks.clone();
+            after[0].automation[0].visible = visible;
+            named(&held, &tracks(after))
+        };
+        assert_eq!(shown(true), "show a track's curves");
+        assert_eq!(shown(false), "hide a track's curves");
         let mut more = multitrack.tracks.clone();
         let mut new = more[0].clone();
         new.id = NodeId(9_002);
@@ -2916,7 +3012,8 @@ mod tests {
                 ),
                 "{intents:?}"
             );
-            let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+            let renders =
+                join_renders(&multitrack, &names, 48_000.0, &[], &picture::Takes::UNKNOWN);
             assert_eq!(renders, Ok(Vec::new()));
         }
     }
@@ -2946,15 +3043,14 @@ mod tests {
             "{refused:?}"
         );
         let names = ["10".to_string(), "11".to_string()];
-        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &picture::Takes::UNKNOWN);
         assert_eq!(renders, Ok(vec![NodeId(10)]), "the head alone");
         let intents = read_join(
             &multitrack,
             &names,
             48_000.0,
             &[SourceId(9)],
-            &|_| None,
-            &|_| None,
+            &picture::Takes::UNKNOWN,
             &|id| (id == NodeId(10)).then_some(SourceId(9)),
         )
         .expect("joined");
@@ -3003,7 +3099,7 @@ mod tests {
         regions[0].reverse = true;
         regions[0].position = Second(1.5);
         let names = ["10".to_string(), "11".to_string()];
-        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &picture::Takes::UNKNOWN);
         assert!(renders.is_err(), "{renders:?}");
     }
 
@@ -3699,6 +3795,44 @@ mod tests {
         assert_eq!(
             intake(&multitrack, "join", &[json!("10")], &look(&sources)).to_json()["refusal"],
             json!("a join needs two boxes or more in hand")
+        );
+    }
+
+    /// **Boxes of notes join where they read on from each other**, as the
+    /// halves of a cut do, **and are refused where they do not**: a source of
+    /// segments is samples, and a box over one would hold none of the notes.
+    #[test]
+    fn boxes_of_notes_that_do_not_read_on_are_not_joined() {
+        struct Sequences;
+        impl Buffers for Sequences {
+            fn bufnum(&self, _source: SourceId) -> i64 {
+                -1
+            }
+            fn source(&self, _bufnum: i64) -> Option<SourceId> {
+                None
+            }
+            fn holds_sequence(&self, _source: SourceId) -> bool {
+                true
+            }
+        }
+        let held = [json!("10"), json!("11")];
+        let look = Look {
+            rate: 48_000.0,
+            sources: &Sequences,
+            policies: Default::default(),
+        };
+        let mut multitrack = halves();
+        let joined = intake(&multitrack, "join", &held, &look).to_json();
+        assert_eq!(joined["refusal"], Value::Null, "{joined}");
+
+        // a copy of the first, beside it
+        multitrack.tracks[0].take_lanes[0].regions[1].content = multitrack.tracks[0].take_lanes[0]
+            .regions[0]
+            .content
+            .clone();
+        assert_eq!(
+            intake(&multitrack, "join", &held, &look).to_json()["refusal"],
+            json!("boxes of notes join only where each reads on from the one before")
         );
     }
 

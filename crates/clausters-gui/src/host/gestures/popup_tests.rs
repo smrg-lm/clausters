@@ -1211,10 +1211,12 @@ fn a_press_on_a_control_gives_it_the_focus_without_saying_so() {
     let mut host = host_from(PANEL);
     let mut g = Gestures::default();
     let ctx = ctx();
-    let r = rect_of(&host, &ctx, 6);
-    let effects = click(&mut g, &mut host, &ctx, (r.x as f64 + 6.0, mid(r).1));
-    assert_eq!(host.focused(), Some((1, 6)));
-    assert_eq!(emitted(&effects, 6), vec![vec![OscType::Int(1)]]);
+    let r = rect_of(&host, &ctx, 7);
+    let effects = click(&mut g, &mut host, &ctx, mid(r));
+    assert_eq!(host.focused(), Some((1, 7)));
+    let said = emitted(&effects, 7);
+    let focus = OscType::String("focus".into());
+    assert!(said.iter().all(|args| args[0] != focus), "{said:?}");
 }
 
 // ---- what a container shows of itself ----

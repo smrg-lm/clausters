@@ -43,9 +43,7 @@ impl projection::Buffers for Table<'_> {
     }
 
     fn placed(&self, source: SourceId) -> Option<clausters_editing::notes_playback::Placement> {
-        let shared = self.sequences.get(&source)?;
-        let held = shared.lock().unwrap_or_else(|e| e.into_inner());
-        Some(clausters_editing::notes_playback::placed(&held))
+        placed_in(self.sequences, source)
     }
 
     fn holds_sequence(&self, source: SourceId) -> bool {
@@ -53,7 +51,41 @@ impl projection::Buffers for Table<'_> {
     }
 }
 
+/// The sequence `source` is among `sequences`, placed as it stands now.
+fn placed_in(
+    sequences: &HashMap<SourceId, crate::notes::Shared>,
+    source: SourceId,
+) -> Option<clausters_editing::notes_playback::Placement> {
+    let held = sequences.get(&source)?.lock();
+    let held = held.unwrap_or_else(|e| e.into_inner());
+    Some(clausters_editing::notes_playback::placed(&held))
+}
+
+/// **The sequences the boxes of notes read, held apart from the editor**:
+/// what a render places its notes from while the editor is not at hand.
+#[derive(Default)]
+pub struct Sequences(HashMap<SourceId, crate::notes::Shared>);
+
+impl projection::Buffers for Sequences {
+    fn bufnum(&self, _source: SourceId) -> i64 {
+        -1
+    }
+
+    fn source(&self, _bufnum: i64) -> Option<SourceId> {
+        None
+    }
+
+    fn placed(&self, source: SourceId) -> Option<clausters_editing::notes_playback::Placement> {
+        placed_in(&self.0, source)
+    }
+}
+
 impl MultitrackEditor {
+    /// The sequences its boxes of notes read, each as the editor shares it.
+    pub(crate) fn sequences(&self) -> Sequences {
+        Sequences(self.doc.sequences.clone())
+    }
+
     /// **Which multitrack a copy of boxes is of**: this editor's, and the
     /// document it holds, since a region names its source by the
     /// multitrack's own id and a paste reads that table only in the same one.
@@ -367,6 +399,12 @@ impl MultitrackEditor {
     /// its file ([`crate::multitrack::import::File::stamp`]).
     pub fn set_stamp(&mut self, source: SourceId, stamp: f64) {
         self.doc.stamps.insert(source, stamp);
+    }
+
+    /// **The takes `sources` were put in the list of sources**, on no track:
+    /// unsaved work, though no entry of the history has it.
+    pub(crate) fn list_sources(&mut self, sources: impl IntoIterator<Item = SourceId>) {
+        self.doc.listed.extend(sources);
     }
 
     /// One take's file, resolved again (its peaks measured).

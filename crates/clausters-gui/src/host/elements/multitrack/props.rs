@@ -126,6 +126,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
         folder_sums: parse_folder_sums(props.get("folder_sums")),
+        reaching: props.get("reaching").map(parse_reaching),
         summed: props.get("summed").map(names_of),
         sums: parse_sums(props.get("sums")),
         heights: parse_name_pairs("heights", props.get("heights")),
@@ -615,6 +616,24 @@ pub(super) fn parse_folder_sums(value: Option<&Value>) -> HashMap<String, bool> 
         .collect()
 }
 
+/// The `reaching` prop: the flat `track folder level fader` quadruples.
+pub(super) fn parse_reaching(value: &Value) -> Vec<Reaching> {
+    let props = parse::as_array_props("reaching", value);
+    let items = props.get("reaching").and_then(Value::as_array);
+    items
+        .map_or(&[][..], |items| items.as_chunks::<4>().0)
+        .iter()
+        .filter_map(|[track, folder, level, fader]| {
+            Some(Reaching {
+                track: track.as_str()?.to_string(),
+                folder: folder.as_str()?.to_string(),
+                level: level.as_f64()? as f32,
+                after_fader: fader.as_f64()? != 0.0,
+            })
+        })
+        .collect()
+}
+
 /// The `sums` prop: the flat `folder source frames` triples, each a box over
 /// the folder's row.
 pub(super) fn parse_sums(value: Option<&Value>) -> Vec<Clip> {
@@ -812,6 +831,7 @@ impl Multitrack {
             "held_tracks" => {
                 // The tracks to hold by their headers, by name, as `selected`
                 // holds boxes
+                let was = self.held_track_names();
                 self.held_tracks = parse::as_array_props("held_tracks", v)
                     .get("held_tracks")
                     .and_then(Value::as_array)
@@ -821,6 +841,18 @@ impl Multitrack {
                             .collect()
                     })
                     .unwrap_or_default();
+                // the one a verb acts on is one of those held, the first in
+                // the stack unless the hand pointed at another of them
+                let held = self.held_track_names();
+                let pointed = self.track.and_then(|i| self.tracks.get(i));
+                let pointed = pointed.map(|t| &t.name);
+                if pointed.is_none_or(|name| !held.contains(name))
+                    && let Some(first) = held.first()
+                {
+                    self.track = self.track_named(first);
+                } else if held.is_empty() && pointed.is_some_and(|name| was.contains(name)) {
+                    self.track = None;
+                }
                 // a hold set from outside is the owner's own, not told back
                 self.told_tracks = Some(self.held_track_names());
                 true
@@ -968,6 +1000,10 @@ impl Multitrack {
             }
             "folder_sums" => {
                 self.folder_sums = parse_folder_sums(Some(v));
+                true
+            }
+            "reaching" => {
+                self.reaching = Some(parse_reaching(v));
                 true
             }
             "summed" => {

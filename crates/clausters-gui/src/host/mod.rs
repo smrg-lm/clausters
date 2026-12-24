@@ -701,7 +701,7 @@ pub struct Host {
     status: std::cell::RefCell<HashMap<i32, status::Status>>,
     /// **The verb being performed**, while it is: what an edit it makes is
     /// called on the status bar ([`status::Line::of_edit`]).
-    performing: std::cell::RefCell<Option<String>>,
+    performing: std::cell::RefCell<Option<status::Performing>>,
     /// **The verb a script asked of each window, while it is out**: who
     /// asked, and the first refusal the window said meanwhile, which is the
     /// verb's answer ([`protocol::GUI_PERFORMED`]). Behind a `RefCell`

@@ -18,10 +18,11 @@ use super::tracks_panel::{
     HIDE_TRACKS_VERB, HOLD_TRACKS_VERB, MOVE_TRACKS_VERB, SHOW_EVERY_TRACK_VERB,
 };
 use super::*;
+use crate::effects::{EFFECTS, INSTRUMENTS};
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
-use clausters_document::multitrack::picture;
+use clausters_document::multitrack::picture::{self, bus_label};
 use clausters_document::multitrack::routing::{self, mint_send};
 
 use super::sums::{FOLDER_VIEW_VERB, MEASURE_SUM_VERB};
@@ -167,6 +168,10 @@ const PAGE: &str = "mx:page";
 pub const NEW_BUS_VERB: &str = "new_bus";
 /// A send menu's entry for a bus there is: this, then the bus's index.
 const SEND_TO: &str = "send_to:";
+/// What the entry that sends to a bus not made yet says in place of a bus's
+/// place in the list: a word of the strip's own, since a verb of the window's
+/// in a button's list is performed on the window.
+const TO_NEW: &str = "new";
 const MASTER: &str = "mx:m";
 
 /// **What a master of each width is called**, by its width less one: the
@@ -353,15 +358,6 @@ pub(super) fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
         .iter()
         .map(|(k, v)| ((*k).to_string(), v.clone()))
         .collect()
-}
-
-/// What a bus is called: its name, or its place among the session's.
-fn bus_label(buses: &[Bus], at: usize) -> String {
-    buses[at]
-        .name
-        .clone()
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| format!("Bus {}", at + 1))
 }
 
 pub(super) fn bus_labels(buses: &[Bus]) -> Vec<String> {
@@ -584,6 +580,14 @@ impl MultitrackEditor {
                     .join(", ")
             }
         };
+        // a frozen track's are in its render
+        let chain_text = |track: &Track| {
+            let effects = fx_text(&track.effects);
+            match track.frozen {
+                Some(_) => format!("Frozen: {effects}"),
+                None => effects,
+            }
+        };
         let meter = |bus: i64, channels: usize| {
             props(&[
                 ("bus", json!(bus)),
@@ -683,7 +687,7 @@ impl MultitrackEditor {
         inputs.extend(labels.iter().map(|l| format!("In: {l}")));
         // **a send is added from a menu**: a new bus, or one there is; the
         // button's caption is what it does, never one of its entries
-        let mut adds = vec![json!({"label": "New bus", "verb": NEW_BUS_VERB})];
+        let mut adds = vec![json!({"label": "New bus", "verb": format!("{SEND_TO}{TO_NEW}")})];
         adds.extend(
             labels
                 .iter()
@@ -756,7 +760,7 @@ impl MultitrackEditor {
                 at("fx"),
                 "button",
                 props(&[
-                    ("label", json!(fx_text(&track.effects))),
+                    ("label", json!(chain_text(&track))),
                     ("tip", json!("Effects")),
                 ]),
             ));
@@ -1167,7 +1171,7 @@ impl MultitrackEditor {
         let buses = self.multitrack().buses.clone();
         if who == "m" {
             if part == "fx" {
-                return Some(self.show_chain(ChainOwner::Master, out));
+                return Some(self.show_chain(ChainOwner::Master, EFFECTS, out));
             }
             if part == "width" {
                 let channels = index?.min(WIDTHS.len() - 1) + 1;
@@ -1194,17 +1198,12 @@ impl MultitrackEditor {
         let bus_at =
             |index: usize| -> Option<NodeId> { buses.get(index.checked_sub(1)?).map(|b| b.id) };
         let edited = match part {
-            "fx" => return Some(self.show_chain(ChainOwner::Track(id), out)),
+            "fx" => return Some(self.show_chain(ChainOwner::Track(id), EFFECTS, out)),
             // the panel over the track, its instrument chosen and the
             // browser at what may take its place
             "instrument" => {
-                let shown = self.show_chain(ChainOwner::Track(id), out);
+                let shown = self.show_chain(ChainOwner::Track(id), INSTRUMENTS, out);
                 self.fx.selected = 0;
-                if self.fx.kind != crate::effects::INSTRUMENTS {
-                    self.fx.kind = crate::effects::INSTRUMENTS;
-                    self.fx.tag = 0;
-                    self.fx.chosen = None;
-                }
                 return Some(shown);
             }
             "input" => {
@@ -1223,10 +1222,11 @@ impl MultitrackEditor {
                     return Some((None, Vec::new()));
                 }
                 let picked = values.first().and_then(Value::as_str)?;
-                if picked == NEW_BUS_VERB {
+                let picked = picked.strip_prefix(SEND_TO)?;
+                if picked == TO_NEW {
                     return Some(self.new_bus(id, None, None, out));
                 }
-                let i: usize = picked.strip_prefix(SEND_TO)?.parse().ok()?;
+                let i: usize = picked.parse().ok()?;
                 let to = buses.get(i)?.id;
                 self.tracks_with(id, |t| {
                     let send = Send::new(mint_send(&t.sends), to);
@@ -1257,19 +1257,28 @@ impl MultitrackEditor {
         Some(self.mixed(payloads, label, out))
     }
 
-    /// **The effects' panel over `owner`'s chain**, shown.
+    /// **The effects' panel over `owner`'s chain**, shown from its top, its
+    /// browser at `kind`: what the button asked of is what is seen, however
+    /// the panel was left.
     fn show_chain(
         &mut self,
         owner: ChainOwner,
+        kind: usize,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         self.chain_chosen(owner);
+        self.fx.browse(kind);
         if !self.effects_panel {
             self.effects_panel = true;
             out.catalog = true;
         }
         out.restructure = true;
-        (None, Vec::new())
+        let panel = crate::panels::id(&self.dialogs.ids, super::EFFECTS_PANEL);
+        let top = panel.map(|widget| Correction {
+            widget: i64::from(widget),
+            props: json!({"view_y": 0.0}),
+        });
+        (None, top.into_iter().collect())
     }
 
     /// **A track soloed or let go**, and with an exclusive solo every other
@@ -1392,12 +1401,7 @@ impl MultitrackEditor {
             return (Some("no such track".into()), Vec::new());
         };
         let bus = NodeId(fresh + 2);
-        let name = name.unwrap_or_else(|| {
-            (1..)
-                .map(|n| format!("Bus {n}"))
-                .find(|n| !buses.iter().any(|b| b.name.as_deref() == Some(n)))
-                .expect("a number no bus is called by")
-        });
+        let name = name.unwrap_or_else(|| picture::fresh_bus_name(&buses));
         buses.push(Bus::new(bus, 2).named(&name));
         let source = &mut tracks[at];
         match send.and_then(|s| source.sends.iter_mut().find(|x| x.id == s)) {
@@ -1638,19 +1642,8 @@ impl MultitrackEditor {
             tracks[at].route_children = false;
             tracks[at].feed = clausters_document::multitrack::Feed::Regions;
             // the bus goes with the sum when nothing else uses it
-            if let Some(bus) = bus {
-                let of_master = self.multitrack().master.effects.clone();
-                let used = of_master.iter().any(|e| e.sidechain == Some(bus))
-                    || tracks.iter().any(|t| {
-                        routing::keys(t).contains(&bus)
-                            || t.feed.bus() == Some(bus)
-                            || t.output == Output::Bus(bus)
-                            || t.sends.iter().any(|s| s.to == bus)
-                    });
-                if !used {
-                    buses.retain(|b| b.id != bus);
-                }
-            }
+            let master = self.multitrack().master.effects.clone();
+            routing::sum_off(&tracks, &master, &mut buses, bus);
         }
         let payloads = [
             serde_json::to_value(MultitrackIntent::SetBuses { buses }),
@@ -1714,7 +1707,8 @@ impl MultitrackEditor {
                     )
                 };
                 let mut bus = Bus::new(NodeId(fresh), channels);
-                bus.name = args.name.clone();
+                let named = args.name.clone().filter(|name| !name.is_empty());
+                bus.name = Some(named.unwrap_or_else(|| picture::fresh_bus_name(&buses)));
                 buses.push(bus);
                 let Ok(payload) = serde_json::to_value(MultitrackIntent::SetBuses { buses }) else {
                     return (None, Vec::new());

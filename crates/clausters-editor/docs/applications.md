@@ -121,7 +121,7 @@ Transport menu the same entries:
 | Button or key | What it does |
 |---|---|
 | Go to start (`Home`) | puts the position cursor at the start |
-| Play or pause; `Space` plays or stops | plays from the position cursor; a pause stays where it is, and play goes on from there |
+| Play or pause; `Space` plays or stops | plays what is selected, from its start to its end, and with nothing selected from the position cursor; a pause stays where it is, and play goes on from there |
 | Stop | stops, and goes back to the position cursor |
 | Go to end (`End`) | puts the position cursor at the end |
 | Loop (`L`) | repeats the selection, or everything when nothing is selected |
@@ -356,7 +356,9 @@ takes back the last edit, whichever window made it.
 What changes the document is in the history: a cut, a paste, a note moved, a
 point of a curve. What changes only the view is not: the zoom, the scroll, a
 panel shown, the overview, the selection, the ruler's unit, how the views
-follow the cursor, the snap switch. While a text
+follow the cursor, the snap switch. Two things of a multitrack's picture are
+its own, since they are part of opening it again as it was left: which tracks
+are hidden and which curves are shown, so changing them is an edit. While a text
 field has the keyboard, `Ctrl+Z` undoes the typing in the field and not the
 document.
 

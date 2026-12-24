@@ -30,7 +30,7 @@ use crate::host::graphics::signal::spectrum::SpectrumState;
 use crate::host::graphics::signal::waterfall::Waterfall;
 use crate::host::live::{TapWindow, paired};
 use crate::host::widget::element::Live;
-use clausters_core::analysis::measure::correlation;
+use clausters_core::analysis::measure::correlation_running;
 
 /// Most recent control-bus samples a rolling trace keeps and plots.
 pub(crate) const SCOPE_HISTORY: usize = 512;
@@ -160,9 +160,10 @@ pub fn trail_seconds(window_ms: f32) -> f32 {
 pub struct LiveState {
     /// A control-rate trace's rolling history, oldest first.
     pub history: VecDeque<f32>,
-    /// The triggered multichannel window an audio-rate trace draws, or a
-    /// phasescope's trail: the interleaved `[l, r, l, r, ...]` pairs it draws.
+    /// The triggered multichannel window an audio-rate trace draws.
     pub window: TapWindow,
+    /// The pairs a phasescope draws.
+    pub trail: phasescope::Trail,
     /// A phasescope's reading of how the pair moves together, over
     /// [`CORRELATION_SECONDS`]; `None` for silence.
     pub correlation: Option<f32>,
@@ -182,6 +183,7 @@ impl fmt::Debug for LiveState {
         f.debug_struct("LiveState")
             .field("history", &self.history.len())
             .field("window", &self.window.frames())
+            .field("trail", &self.trail.pairs())
             .field("spectra", &self.spectra.len())
             .field("roll", &self.roll.is_some())
             .field("loudness", &self.loudness.is_some())
@@ -330,8 +332,8 @@ impl SignalElement {
     /// channels are paired by position, since a pair one block apart opens a
     /// mono line into an ellipse; and a pair is on the trail from the frame it
     /// is written until it has faded, whatever the frame rate, so the figure
-    /// changes only as the signal does. A trail with more pairs than are drawn
-    /// keeps one in so many **by position**, the same ones on every tick.
+    /// changes only as the signal does. What a long trail keeps of its older
+    /// pairs is chosen **by position** ([`phasescope::Trail::new`]).
     fn tick_phase(&mut self, live: &Live, bus: &super::Bus) {
         if bus.hold {
             return;
@@ -344,21 +346,9 @@ impl SignalElement {
         let Some((l, r, end)) = paired(left, right, trail) else {
             return;
         };
-        let every = trail.div_ceil(phasescope::MAX_PAIRS) as u64;
-        let first = end - l.len() as u64;
-        let mut samples = Vec::with_capacity(2 * (l.len() / every as usize + 1));
-        for (at, (l, r)) in (first..end).zip(l.iter().zip(r)) {
-            if at.is_multiple_of(every) {
-                samples.extend([*l, *r]);
-            }
-        }
-        self.live.window = TapWindow {
-            samples,
-            channels: 2,
-            locked: false,
-        };
+        self.live.trail = phasescope::Trail::new(l, r, end - l.len() as u64);
         self.live.correlation = paired(left, right, frames(CORRELATION_SECONDS))
-            .and_then(|(l, r, _)| correlation(l, r));
+            .and_then(|(l, r, _)| correlation_running(l, r));
     }
 
     /// One FFT window per channel, folded into the persistent analysis (the
@@ -631,13 +621,13 @@ mod tests {
             |at| (at as f32, -(at as f32)),
             &[(5_000, 5_064), (5_800, 5_800), (6_664, 6_600)],
         );
-        let win = &state(&w, 5).window;
-        assert_eq!((win.channels, win.frames()), (2, 480));
-        assert!(win.samples.chunks(2).all(|p| p[0] == -p[1]));
-        assert_eq!(win.samples[2 * 479], 6_600.0, "up to where both have come");
+        let trail = &state(&w, 5).trail;
+        assert_eq!((trail.pairs(), trail.older.len()), (480, 0));
+        assert!(trail.line.chunks(2).all(|p| p[0] == -p[1]));
+        assert_eq!(trail.line[2 * 479], 6_600.0, "up to where both have come");
     }
 
-    /// **A trail with more pairs than are drawn keeps the same ones on every
+    /// **A trail with more pairs than its line keeps the same older ones on every
     /// tick**, chosen by their place in the stream and not in the window: the
     /// ones a tick chose afresh would make a still figure shimmer.
     #[test]
@@ -645,14 +635,14 @@ mod tests {
         let drawn = |ends: &[(u64, u64)]| {
             let mut w = phase(300.0);
             tick_pair(&mut w, |at| (at as f32, at as f32), ends);
-            let win = &state(&w, 5).window;
-            win.samples.chunks(2).map(|p| p[0]).collect::<Vec<_>>()
+            let older = &state(&w, 5).trail.older;
+            older.chunks(2).map(|p| p[0]).collect::<Vec<_>>()
         };
         let ends: Vec<(u64, u64)> = (0..8)
             .map(|k| (8_000 + 3_001 * k, 8_000 + 3_001 * k))
             .collect();
         let (before, after) = (drawn(&ends[..7]), drawn(&ends));
-        assert!(before.len() > 4_000 && before.len() <= phasescope::MAX_PAIRS);
+        assert!(before.len() > 2_000 && before.len() <= phasescope::MAX_PAIRS);
         let shared = |pairs: &[f32]| {
             let (from, to) = (after[0], before[before.len() - 1]);
             pairs
@@ -683,6 +673,25 @@ mod tests {
             tick_pair(&mut w, pair, &ends[..upto]);
             let read = state(&w, 5).correlation.expect("a signal");
             assert!(read.abs() < 0.05, "{read}");
+        }
+    }
+
+    /// **Nor does its last figure move**, wherever in a turn the stretch it is
+    /// read over ends: 56 Hz against its fifth.
+    #[test]
+    fn a_phase_view_s_correlation_is_the_same_figure_at_every_end() {
+        fn pair(at: u64) -> (f32, f32) {
+            let turn = std::f32::consts::TAU * (at % 6_000) as f32 / 6_000.0;
+            ((7.0 * turn).sin(), (10.5 * turn).sin())
+        }
+        for k in 0..40u64 {
+            let mut w = phase(5.0);
+            let ends: Vec<(u64, u64)> = (1..=12)
+                .map(|n| (1_000 + 4_000 * n + 211 * k, 1_000 + 4_000 * n + 211 * k))
+                .collect();
+            tick_pair(&mut w, pair, &ends);
+            let read = state(&w, 5).correlation.expect("a signal");
+            assert!(read.abs() < 0.005, "{read} at {k}");
         }
     }
 

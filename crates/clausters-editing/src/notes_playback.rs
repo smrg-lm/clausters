@@ -249,6 +249,20 @@ pub fn voice_of(keys: &Map<String, Value>) -> Option<Voice> {
     })
 }
 
+/// **The defs the notes of `placed` are played by**, each once: what has to
+/// be on a server before it plays them. A note whose instrument is a node
+/// names none.
+pub fn instruments(placed: &[Placed]) -> std::collections::BTreeSet<String> {
+    placed
+        .iter()
+        .filter(|event| {
+            Type::of(&event.keys) == Type::Note && render::node_note_of(&event.keys).is_none()
+        })
+        .filter_map(|event| voice_of(&event.keys))
+        .map(|voice| voice.def)
+        .collect()
+}
+
 /// **A note that plays in a graph**: one more of `slot` in the instance
 /// `graph`, with the ports its curves' readers take beside its controls
 /// (`crate::note_curves`).
