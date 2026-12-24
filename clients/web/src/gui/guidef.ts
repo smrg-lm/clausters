@@ -4179,9 +4179,10 @@ export function scope(
  * A `phasescope` (goniometer) of the stereo pair `bus` (left) and `bus + 1`
  * (right) -- the adjacent-channel layout the whole family uses -- drawn as the
  * 45-degree Lissajous figure: vertical is the mid, horizontal the side, so
- * mono reads as a vertical line and anti-phase as horizontal. An age-faded
- * trail spans the last `windowMs` and a correlation read-out sits under the
- * field. Audio rate only.
+ * mono reads as a vertical line and anti-phase as horizontal. Each pair fades
+ * off the trail in `windowMs` (default 100 ms, at most two seconds) and a
+ * correlation read-out (Pearson's r over the last 0.6 s, whatever the trail)
+ * sits under the field. `hold` freezes both. Audio rate only.
  */
 export function phasescope(
     bus = 0,

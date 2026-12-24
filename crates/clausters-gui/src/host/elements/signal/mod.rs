@@ -1113,7 +1113,7 @@ pub fn point(view: Presentation, live: bool, navigable: bool) -> Preset {
         (Presentation::Phase, _) => Preset {
             ruler: Ruler::Off,
             ruler_y: RulerY::Off,
-            window_ms: 30.0,
+            window_ms: 100.0,
             ..base
         },
         // The spectrum navigates **frequency**, so `navigable` costs it no

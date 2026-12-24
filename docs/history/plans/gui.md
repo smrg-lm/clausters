@@ -8503,6 +8503,21 @@ of `Y11` is worth doing. `Y12` depends on neither.
   foot could not be reached, which it now scrolls down to. Not looked at: the
   wheel in a session (tests turn it), the sound, and a page in a browser.
 
+- ✅ **A steady goniometer, and what a phase view should read** *(the design half left standing by the ✅ "The goniometer's figure jumped, and the signal was the staircase" fix below — smoothing the source removed the staircase and left the view's own question exposed)*. With the signal smoothed the figure sweeps, and what is left is the view's own: it draws the **newest** window of two taps with no alignment, so consecutive ticks read overlapping stretches and the trace's ends need not meet. Three shapes, and the one that is chosen decides what a phase view *is*. **Align it** — reuse the oscilloscope's trigger on the left channel, which costs nothing new and stands a periodic pair still, at the price of no longer showing where in the signal it is. **Persist it** — the classic hardware look: several windows drawn with a decay, which the mesh's per-vertex alpha already allows and which turns instability into the glow it is on a scope. Or **take a positioned window** (`read_bus_at` reports where a window ends, which is what the retained history already appends by), so consecutive ticks read *consecutive* samples and the phase advances continuously instead of overlapping. The third is the only one that changes what the view reads rather than how it draws, and it is the one that would also survive a slower frame rate.
+
+  **Where it shows is the evidence**: with the signal smoothed, what remains is visible at the *ends* of a sweep, where the figure degenerates into a straight line (mono is one diagonal, anti-phase the other). A line is exactly where a phase error is most legible — any of it opens the line into a thin ellipse — so the residue is the unaligned window and not the drawing's resolution, which is what points at the positioned read rather than at drawing more of it.
+
+  **Done 2026-12-24.** The positioned read and the decay, together: the trail is
+  the pairs of the two buses' histories, matched by their place in the stream,
+  each drawn once until it has faded, in `window_ms` (now 100 ms). What was
+  wrong was more than the overlap: the two channels were two reads, a block
+  apart when the engine wrote between them, which is what opened a line into an
+  ellipse, and a trace of several channels had the same fault; a long window was
+  thinned from its own first sample, so its points changed on every tick; and
+  the correlation was read over the window, and is read over 0.6 s. Aligning it
+  by a trigger was not taken: it stands still only for a periodic signal
+  (`docs/decisions/gui.md`).
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

@@ -4223,3 +4223,28 @@ silence and unity: a step and a hold are no fade, and an exponential has no
 ratio from silence. The rest is one gesture, the slope bent, which starts
 from the shape the fade has. Shapes under names of the reader's own are not
 kept: a bent shape is copied with the box's attributes.
+
+## A phase view is the stream's own trail, and its correlation has a time of its own (2026-12-24)
+
+**Context.** The goniometer drew the newest 30 ms of two buses, read again on
+every tick, and trembled over a signal that moved evenly. Three things moved in
+it that were not the signal: each bus was read on its own, so the engine could
+write a block between the two and a mono line opened into an ellipse; a window
+longer than what is drawn was thinned from its own first sample, so each tick
+chose other points; and the correlation was read over the same 30 ms, less than
+a cycle and a half of a low tone.
+
+**Decision.** The view reads the two buses' positioned histories, the ones a
+retained view already had. A pair is matched by its place in the stream, is
+drawn from the tick it is written until it has faded, and where not every pair
+is drawn the ones kept are chosen by that place. The correlation is read over
+0.6 s, what such a meter integrates, whatever the trail. `window_ms` is the time
+a pair takes to fade.
+
+*Aligning the figure with the scope's trigger* stands still only for a periodic
+signal, and shows a part of it chosen by one channel. *A picture kept and dimmed
+from frame to frame* depends on the frame rate and needs a texture of its own;
+the trail drawn whole from the samples is the same figure on every front.
+
+**A trace of several channels had the same fault**, and reads them by the same
+rule: the windows are cut to end where the furthest behind does.

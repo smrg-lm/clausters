@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use super::live::{CORRELATION_SECONDS, trail_seconds};
 use super::{Presentation, SignalElement, Source};
 use crate::host::graphics::meters;
 use crate::host::graphics::selection;
@@ -111,6 +112,7 @@ impl SignalElement {
                 d,
                 rect,
                 self.live.window.samples.as_slice(),
+                self.live.correlation,
                 self.display.label.as_deref(),
             ),
             (Presentation::Spectrum, Source::Bus(_)) => spectrum::draw_spectrum(
@@ -342,7 +344,14 @@ impl Element for SignalElement {
             match self.presentation {
                 // The phase view is a stereo pair by construction: a bus and
                 // the one beside it, whatever `channels` says.
-                Presentation::Phase => needs.taps.extend([bus.bus, bus.bus + 1]),
+                // Its trail and its reading come out of the buses' histories.
+                Presentation::Phase => {
+                    needs.taps.extend([bus.bus, bus.bus + 1]);
+                    needs.retention = needs
+                        .retention
+                        .max(trail_seconds(bus.window_ms))
+                        .max(CORRELATION_SECONDS);
+                }
                 Presentation::Signal if !bus.rate.is_audio() => needs.buses.push(bus.bus),
                 _ => needs
                     .taps

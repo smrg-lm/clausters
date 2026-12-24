@@ -118,7 +118,7 @@ win = view(
 # back clipped with an ellipsis here -- the host truncates a line that does
 # not fit rather than bleeding it into the neighbour. The waterfall below
 # has the full width and can afford a longer one.
-panel(phasescope(0, name="gonio", window_ms=30.0,
+panel(phasescope(0, name="gonio",
             label="goniometer (L/R)"),
  spectrum(0, name="spectrum", fft_size=2048, log_freq=True,
           peak_hold=True, navigable=True,

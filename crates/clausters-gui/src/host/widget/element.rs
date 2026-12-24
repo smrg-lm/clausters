@@ -492,6 +492,67 @@ impl Live<'_> {
         self.bus.is_some_and(|s| s.read_bus(bus, out))
     }
 
+    /// **The newest `frames` samples of `channels` buses from `first`, each
+    /// sample of one beside the same instant of the others.**
+    ///
+    /// Each bus is a read of its own and the engine writes between two of
+    /// them, so the newest window of one ends a block or more past the newest
+    /// of another. Every window here ends where the one furthest behind does,
+    /// by the position each read says it ends at, so more is read than asked
+    /// for. A bus with no window yet, or one of another stretch altogether, is
+    /// silent; `None` where the first has none.
+    pub fn read_together(
+        &self,
+        first: i32,
+        channels: usize,
+        frames: usize,
+    ) -> Option<Vec<Vec<f32>>> {
+        /// What the engine may write from the first read to the last.
+        const BETWEEN_READS: usize = 2048;
+        let source = self.bus?;
+        let asked = match source.window_limit() {
+            0 => frames + BETWEEN_READS,
+            limit => (frames + BETWEEN_READS).min(limit.max(frames)),
+        };
+        let mut read: Vec<(Vec<f32>, Option<u64>)> = Vec::with_capacity(channels);
+        for k in 0..channels.max(1) {
+            let mut window = vec![0.0f32; asked];
+            let bus = first + k as i32;
+            let at = source.read_bus_at(bus, &mut window);
+            if at.is_none() && !source.read_bus(bus, &mut window) {
+                if k == 0 {
+                    return None;
+                }
+                window.fill(0.0);
+            }
+            read.push((window, at));
+        }
+        let newest = read.iter().filter_map(|(_, at)| *at).max();
+        let near = |at: u64| newest.is_some_and(|newest| newest - at < asked as u64);
+        let end = read
+            .iter()
+            .filter_map(|(_, at)| at.filter(|at| near(*at)))
+            .min();
+        let ahead = |at: Option<u64>| match (at, end) {
+            (Some(at), Some(end)) => at.saturating_sub(end) as usize,
+            _ => 0,
+        };
+        let most = read.iter().map(|(_, at)| ahead(*at)).max().unwrap_or(0);
+        let kept = frames.min(asked - most);
+        Some(
+            read.into_iter()
+                .map(|(mut window, at)| {
+                    if at.is_some_and(|at| !near(at)) {
+                        window.fill(0.0);
+                    }
+                    window.truncate(asked - ahead(at));
+                    window.drain(..window.len() - kept);
+                    window
+                })
+                .collect(),
+        )
+    }
+
     /// The retained history of `bus`, if anything asked for one.
     pub fn history(&self, bus: i32) -> Option<&super::super::live::BusHistory> {
         self.histories.get(&bus)

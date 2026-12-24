@@ -513,7 +513,7 @@ fn phasescope_and_spectrum_parse_with_defaults_and_apply() {
     assert_eq!(el.presentation, Presentation::Phase);
     let bus = el.source.bus().unwrap();
     assert_eq!(bus.bus, 2, "the right channel is the next bus");
-    assert_eq!(bus.window_ms, 30.0);
+    assert_eq!(bus.window_ms, 100.0);
     assert!(!bus.hold);
     // A phasescope reads both buses; it is not a single-bus widget.
     let mut buses = Vec::new();

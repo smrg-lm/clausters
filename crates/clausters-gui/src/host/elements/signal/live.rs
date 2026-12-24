@@ -25,10 +25,12 @@ use std::fmt;
 use crate::host::graphics::oscil;
 
 use super::{Presentation, SignalElement};
+use crate::host::graphics::signal::phasescope;
 use crate::host::graphics::signal::spectrum::SpectrumState;
 use crate::host::graphics::signal::waterfall::Waterfall;
-use crate::host::live::TapWindow;
+use crate::host::live::{TapWindow, paired};
 use crate::host::widget::element::Live;
+use clausters_core::analysis::measure::correlation;
 
 /// Most recent control-bus samples a rolling trace keeps and plots.
 pub(crate) const SCOPE_HISTORY: usize = 512;
@@ -142,6 +144,16 @@ impl fmt::Debug for LiveLoudness {
     }
 }
 
+/// **How long a correlation is read over**, in seconds: what such a meter
+/// integrates, long enough for a needle that moves gently.
+pub const CORRELATION_SECONDS: f32 = 0.6;
+
+/// How long a pair takes to fade off a phasescope's trail, in seconds, from its
+/// `window_ms`: at most two seconds, past which a figure is a filled field.
+pub fn trail_seconds(window_ms: f32) -> f32 {
+    (window_ms / 1000.0).clamp(0.001, 2.0)
+}
+
 /// What a live presentation accumulates from a forward-only source. Empty for a
 /// view over stored samples, which has its past already.
 #[derive(Clone, Default)]
@@ -149,8 +161,11 @@ pub struct LiveState {
     /// A control-rate trace's rolling history, oldest first.
     pub history: VecDeque<f32>,
     /// The triggered multichannel window an audio-rate trace draws, or a
-    /// phasescope's interleaved `[l, r, l, r, ...]` pairs.
+    /// phasescope's trail: the interleaved `[l, r, l, r, ...]` pairs it draws.
     pub window: TapWindow,
+    /// A phasescope's reading of how the pair moves together, over
+    /// [`CORRELATION_SECONDS`]; `None` for silence.
+    pub correlation: Option<f32>,
     /// The persistent analysis of a live spectrum, one state per channel.
     pub spectra: Vec<SpectrumState>,
     /// The rolling time-frequency transform of a retained waterfall.
@@ -228,18 +243,17 @@ impl SignalElement {
     /// -- the sizing half of what [`tick`](Self::tick) then reads, stated where
     /// the read itself is written so the two cannot drift apart.
     ///
-    /// A retained view answers `0`: it reads its bus's *history*, which the
-    /// retention span sizes ([`Needs::retention`]), not a window of its own.
+    /// A retained view, the phase view among them, answers `0`: it reads its
+    /// bus's *history*, which the retention span sizes ([`Needs::retention`]),
+    /// not a window of its own.
     ///
     /// [`Needs::retention`]: crate::host::widget::Needs::retention
     pub fn tap_frames(&self, sample_rate: f64) -> usize {
         let Some(bus) = self.source.bus() else {
             return 0;
         };
-        match self.presentation {
-            Presentation::Phase => return oscil::display_frames(bus.window_ms, sample_rate),
-            Presentation::Spectrum => return self.spectral.fft_size,
-            _ => {}
+        if self.presentation == Presentation::Spectrum {
+            return self.spectral.fft_size;
         }
         // A control-rate trace is read as a bus value, one number per tick, and
         // a texture layer reads its bus's history rather than a window -- so the
@@ -263,21 +277,14 @@ impl SignalElement {
             return;
         }
         let display = oscil::display_frames(bus.window_ms, live.rate());
-        let mut raw = vec![0.0f32; oscil::raw_frames(display)];
-        if !live.read(bus.bus, &mut raw) {
+        let raw = oscil::raw_frames(display);
+        let Some(chans) = live.read_together(bus.bus, bus.channels, raw) else {
             return;
-        }
-        let (start, locked) = oscil::align(&raw, display, bus.trigger);
-        let end = (start + display).min(raw.len());
-        let mut chans: Vec<Vec<f32>> = vec![raw[start..end].to_vec()];
-        for k in 1..bus.channels {
-            raw.fill(0.0);
-            let _ = live.read(bus.bus + k as i32, &mut raw);
-            chans.push(raw[start..end].to_vec());
-        }
-        let frames = end - start;
-        let mut samples = Vec::with_capacity(frames * bus.channels);
-        for f in 0..frames {
+        };
+        let (start, locked) = oscil::align(&chans[0], display, bus.trigger);
+        let end = (start + display).min(chans[0].len());
+        let mut samples = Vec::with_capacity((end - start) * bus.channels);
+        for f in start..end {
             for ch in &chans {
                 samples.push(ch[f]);
             }
@@ -315,27 +322,43 @@ impl SignalElement {
         state.advance(&histories);
     }
 
-    /// The goniometer's window: a bus and the one beside it, interleaved. No
-    /// trigger -- the phase view shows the freshest pairs directly.
+    /// **The goniometer's trail**: the pairs of a bus and the one beside it
+    /// over the last [`trail_seconds`], out of the buses' histories.
+    ///
+    /// A history has every sample once and knows where it is in the stream,
+    /// which settles what a read of the newest window left moving. The two
+    /// channels are paired by position, since a pair one block apart opens a
+    /// mono line into an ellipse; and a pair is on the trail from the frame it
+    /// is written until it has faded, whatever the frame rate, so the figure
+    /// changes only as the signal does. A trail with more pairs than are drawn
+    /// keeps one in so many **by position**, the same ones on every tick.
     fn tick_phase(&mut self, live: &Live, bus: &super::Bus) {
         if bus.hold {
             return;
         }
-        let n = oscil::display_frames(bus.window_ms, live.rate());
-        let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
-        if !live.read(bus.bus, &mut l) || !live.read(bus.bus + 1, &mut r) {
+        let (Some(left), Some(right)) = (live.history(bus.bus), live.history(bus.bus + 1)) else {
             return;
-        }
-        let mut samples = Vec::with_capacity(n * 2);
-        for i in 0..n {
-            samples.push(l[i]);
-            samples.push(r[i]);
+        };
+        let frames = |seconds: f32| (seconds as f64 * live.rate()).round() as usize;
+        let trail = frames(trail_seconds(bus.window_ms)).max(2);
+        let Some((l, r, end)) = paired(left, right, trail) else {
+            return;
+        };
+        let every = trail.div_ceil(phasescope::MAX_PAIRS) as u64;
+        let first = end - l.len() as u64;
+        let mut samples = Vec::with_capacity(2 * (l.len() / every as usize + 1));
+        for (at, (l, r)) in (first..end).zip(l.iter().zip(r)) {
+            if at.is_multiple_of(every) {
+                samples.extend([*l, *r]);
+            }
         }
         self.live.window = TapWindow {
             samples,
             channels: 2,
             locked: false,
         };
+        self.live.correlation = paired(left, right, frames(CORRELATION_SECONDS))
+            .and_then(|(l, r, _)| correlation(l, r));
     }
 
     /// One FFT window per channel, folded into the persistent analysis (the
@@ -557,43 +580,140 @@ mod tests {
         assert!(peak(&chans[1]) < -60.0, "the silent channel stays down");
     }
 
-    /// **Each tick brings the newest window of both buses**, and the pairs are
-    /// interleaved in read order -- the property a jittering goniometer would
-    /// break, since a figure drawn from a left window of one tick and a right
-    /// window of another is not a phase relationship at all.
-    #[test]
-    fn a_phase_window_pairs_the_two_buses_of_the_same_tick() {
-        let mut w = tree(
-            r#"{"type":"window","children":[
-                {"id":5,"type":"signal","view":"phase","bus":0,"window_ms":1.0}]}"#,
-        );
-        // Left counts up from the tick number, right down from it: a stale
-        // half would show as a pair that does not belong to one tick.
-        for tick_no in 0..3 {
-            tick(
-                &mut w,
-                &Source {
-                    offset: 0.0,
-                    fill: move |bus: i32, out: &mut [f32]| {
-                        for (i, s) in out.iter_mut().enumerate() {
-                            *s = if bus == 0 {
-                                tick_no as f32 + i as f32
-                            } else {
-                                -(tick_no as f32) - i as f32
-                            };
-                        }
-                    },
+    /// Ticks a phase view over two buses whose sample at stream position `at`
+    /// is `pair(at)`, once per `(left, right)` in `ends`: where the newest
+    /// window of each ended when that tick read it.
+    fn tick_pair(w: &mut Widget, pair: fn(u64) -> (f32, f32), ends: &[(u64, u64)]) {
+        let mut histories = HashMap::new();
+        for (left, right) in ends {
+            crate::host::live::update_retention(
+                w,
+                48_000.0,
+                4_096,
+                |bus, out| {
+                    let end = if bus == 0 { *left } else { *right };
+                    let first = end + 1 - out.len() as u64;
+                    for (at, s) in (first..).zip(out.iter_mut()) {
+                        *s = if bus == 0 { pair(at).0 } else { pair(at).1 };
+                    }
+                    Some(end)
+                },
+                &mut histories,
+            );
+            tick_tree(
+                w,
+                &Live {
+                    bus: None,
+                    sample_rate: 48_000.0,
+                    dt: 1.0 / 60.0,
+                    histories: &histories,
                 },
             );
+        }
+    }
+
+    fn phase(window_ms: f32) -> Widget {
+        tree(&format!(
+            r#"{{"type":"window","children":[
+                {{"id":5,"type":"signal","view":"phase","bus":0,"window_ms":{window_ms}}}]}}"#
+        ))
+    }
+
+    /// **The two channels are paired by where they are in the stream**: each
+    /// bus is a read of its own, and the engine writes between the two, so the
+    /// newest window of one ends a block past the newest of the other. Paired
+    /// by their ends, a mono signal opens into an ellipse for a frame.
+    #[test]
+    fn a_phase_view_pairs_the_same_instant_of_the_two_buses() {
+        let mut w = phase(10.0);
+        tick_pair(
+            &mut w,
+            |at| (at as f32, -(at as f32)),
+            &[(5_000, 5_064), (5_800, 5_800), (6_664, 6_600)],
+        );
+        let win = &state(&w, 5).window;
+        assert_eq!((win.channels, win.frames()), (2, 480));
+        assert!(win.samples.chunks(2).all(|p| p[0] == -p[1]));
+        assert_eq!(win.samples[2 * 479], 6_600.0, "up to where both have come");
+    }
+
+    /// **A trail with more pairs than are drawn keeps the same ones on every
+    /// tick**, chosen by their place in the stream and not in the window: the
+    /// ones a tick chose afresh would make a still figure shimmer.
+    #[test]
+    fn a_long_trail_keeps_the_same_pairs_from_tick_to_tick() {
+        let drawn = |ends: &[(u64, u64)]| {
+            let mut w = phase(300.0);
+            tick_pair(&mut w, |at| (at as f32, at as f32), ends);
             let win = &state(&w, 5).window;
-            assert_eq!(win.channels, 2);
-            let frames = win.frames();
-            assert!(frames > 0);
-            for f in 0..frames {
-                assert_eq!(win.samples[2 * f], tick_no as f32 + f as f32);
-                assert_eq!(win.samples[2 * f + 1], -(tick_no as f32) - f as f32);
+            win.samples.chunks(2).map(|p| p[0]).collect::<Vec<_>>()
+        };
+        let ends: Vec<(u64, u64)> = (0..8)
+            .map(|k| (8_000 + 3_001 * k, 8_000 + 3_001 * k))
+            .collect();
+        let (before, after) = (drawn(&ends[..7]), drawn(&ends));
+        assert!(before.len() > 4_000 && before.len() <= phasescope::MAX_PAIRS);
+        let shared = |pairs: &[f32]| {
+            let (from, to) = (after[0], before[before.len() - 1]);
+            pairs
+                .iter()
+                .copied()
+                .filter(|at| (from..=to).contains(at))
+                .collect::<Vec<_>>()
+        };
+        assert!(!shared(&before).is_empty());
+        assert_eq!(shared(&before), shared(&after));
+    }
+
+    /// **The correlation is read over its own time**, longer than the trail: a
+    /// low tone's window alone reads anything from one end to the other as it
+    /// turns, while the pair is the same distance apart all along.
+    #[test]
+    fn a_phase_view_s_correlation_holds_still_under_a_low_tone() {
+        // 40 Hz, a quarter turn apart: no correlation over whole cycles.
+        fn pair(at: u64) -> (f32, f32) {
+            let turn = std::f32::consts::TAU * (at % 1_200) as f32 / 1_200.0;
+            (turn.sin(), turn.cos())
+        }
+        let ends: Vec<(u64, u64)> = (0..12)
+            .map(|k| (5_000 + 4_000 * k, 5_000 + 4_000 * k))
+            .collect();
+        for upto in 9..=12 {
+            let mut w = phase(5.0);
+            tick_pair(&mut w, pair, &ends[..upto]);
+            let read = state(&w, 5).correlation.expect("a signal");
+            assert!(read.abs() < 0.05, "{read}");
+        }
+    }
+
+    /// **A trace's channels are of the same instant too**, though the engine
+    /// wrote between the read of one and the next; a bus with no window is
+    /// silent.
+    #[test]
+    fn a_trace_s_channels_are_read_at_the_same_instant() {
+        struct Moving;
+        impl BusSource for Moving {
+            fn control(&self, _index: usize) -> f32 {
+                0.0
+            }
+            fn read_bus_at(&self, bus: i32, out: &mut [f32]) -> Option<u64> {
+                let end = 10_000 + 64 * bus as u64;
+                let first = end + 1 - out.len() as u64;
+                for (at, s) in (first..).zip(out.iter_mut()) {
+                    *s = at as f32;
+                }
+                (bus < 2).then_some(end)
             }
         }
+        let mut w = tree(
+            r#"{"type":"window","children":[
+                {"id":7,"type":"signal","view":"trace","bus":0,"channels":3,"window_ms":1.0}]}"#,
+        );
+        tick(&mut w, &Moving);
+        let win = &state(&w, 7).window;
+        assert_eq!((win.channels, win.frames()), (3, 48));
+        assert!(win.samples.chunks(3).all(|f| f[0] == f[1] && f[2] == 0.0));
+        assert_eq!(win.samples[3 * 47], 10_000.0);
     }
 
     /// A frozen trace keeps the window it had: `hold` is what makes a

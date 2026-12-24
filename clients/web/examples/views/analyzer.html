@@ -107,7 +107,7 @@ the left inverted (anti-phase, r&nbsp;=&nbsp;-1).</div>
           { title: "Phasescope + live spectrum + waterfall", w: 760, h: 640, layout: "col" },
           gui.panel(
             { layout: "row", h: 200 },
-            gui.phasescope(0, { name: "gonio", windowMs: 30.0, label: "goniometer (L/R)" }),
+            gui.phasescope(0, { name: "gonio", label: "goniometer (L/R)" }),
             gui.spectrum(0, {
               name: "spectrum", fftSize: 2048, logFreq: true,
               peakHold: true, navigable: true, label: "spectrum (left, log Hz)",

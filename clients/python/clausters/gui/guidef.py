@@ -3184,10 +3184,10 @@ def phasescope(bus: int = 0, *, window_ms: float | None = None, hold: bool | Non
     drawn as the 45-degree Lissajous figure: vertical is the mid
     ``(L + R)/sqrt(2)``, horizontal the side ``(L - R)/sqrt(2)``, the audio-engineering
     convention where mono reads as a vertical line, anti-phase as horizontal
-    and a wide field fills the lozenge. An age-faded persistence trail spans
-    the last ``window_ms`` of pairs (default 30 ms) and a **correlation**
-    read-out (Pearson's r over the window) sits under the field. ``hold``
-    freezes the trace. Audio rate only. Reads the segment natively (zero
+    and a wide field fills the lozenge. Each pair fades off the trail in
+    ``window_ms`` (default 100 ms, at most two seconds) and a **correlation**
+    read-out (Pearson's r over the last 0.6 s, whatever the trail) sits under
+    the field. ``hold`` freezes both. Audio rate only. Reads the segment natively (zero
     messages) and ``/bus_tapStream`` in the browser, like the oscilloscope."""
     extra = _drop_none(window_ms=window_ms, label=label, color=color)
     if hold is not None:

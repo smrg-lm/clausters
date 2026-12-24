@@ -192,6 +192,32 @@ impl BusHistory {
     }
 }
 
+/// **The newest samples two histories have of the same stretch**, at most
+/// `frames`, and the stream position just past the last: each is its own
+/// bus's, and one may have been read a block past the other. `None` where they
+/// share nothing yet.
+pub(crate) fn paired<'a>(
+    left: &'a BusHistory,
+    right: &'a BusHistory,
+    frames: usize,
+) -> Option<(&'a [f32], &'a [f32], u64)> {
+    let end = left.end()?.min(right.end()?);
+    let upto = |history: &'a BusHistory| {
+        let ahead = (history.end().unwrap_or(end) - end) as usize;
+        let samples = history.samples();
+        &samples[..samples.len().saturating_sub(ahead)]
+    };
+    let (left, right) = (upto(left), upto(right));
+    let frames = frames.min(left.len()).min(right.len());
+    (frames > 0).then(|| {
+        (
+            &left[left.len() - frames..],
+            &right[right.len() - frames..],
+            end,
+        )
+    })
+}
+
 /// One retaining view's per-tick spec: the bus it watches and how many samples
 /// of it the axis declared.
 #[derive(Clone, Copy, PartialEq, Debug)]

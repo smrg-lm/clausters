@@ -1,20 +1,21 @@
 //! The phasescope (goniometer): drawing a stereo pair as a Lissajous figure.
 //!
-//! A phasescope reads two audio taps (left and right) and plots their recent
+//! A phasescope reads two audio buses (left and right) and plots their recent
 //! sample pairs in the 45-degree **mid/side** plane -- the audio-engineering
 //! goniometer, where a mono signal draws a vertical line, an anti-phase one a
 //! horizontal line, and a wide stereo field fills the lozenge. The coordinate
 //! transform itself is general audio geometry, so it lives once in
 //! `clausters_core::analysis::measure` (the [`lissajous_point`]); this module is only the
 //! **display** -- persistence trail, the framed field, and a correlation readout
-//! ([`correlation`]) as companion chrome. Pure (no GPU, no shm), so both fronts
+//! as companion chrome. Pure (no GPU, no shm), so both fronts
 //! share it and it is unit-testable.
 //!
-//! The tick stores the two taps' windows interleaved `[l0, r0, l1, r1, ...]` under
-//! the element itself (its `live` state, filled by the tick); the render draws
-//! that verbatim, so a `hold` phasescope simply keeps its last window.
+//! The tick stores the trail's pairs interleaved `[l0, r0, l1, r1, ...]` and the
+//! correlation read over a longer stretch under the element itself (its `live`
+//! state); the render draws both verbatim, so a `hold` phasescope simply keeps
+//! its last ones.
 
-use clausters_core::analysis::measure::{correlation, lissajous_point};
+use clausters_core::analysis::measure::lissajous_point;
 
 use crate::host::graphics::controls::body_rect;
 use crate::host::graphics::meters;
@@ -26,15 +27,22 @@ use clausters_gui_draw::rect::Rect;
 /// at mid `(1+1)/sqrt(2) = sqrt(2)`. The field is scaled so that extent just fits, with a
 /// little margin.
 const MAX_EXTENT: f32 = std::f32::consts::SQRT_2;
-/// Cap on drawn trail segments, so a long window stays a bounded mesh; a denser
-/// window is strided down to roughly this many points.
-const MAX_SEGMENTS: usize = 2000;
+/// The most pairs a trail is drawn through, so a long one stays a bounded mesh:
+/// every one of the default trail's at 48 kHz. The tick keeps one in so many of
+/// a trail with more.
+pub const MAX_PAIRS: usize = 4800;
 
-/// Draws a phasescope from an interleaved `[l, r, l, r, ...]` window: the framed
-/// goniometer field with an age-faded Lissajous trail (oldest faint, newest
-/// bright), a faint mid/side center cross, and a correlation bar beneath. An
-/// empty or odd-length window draws just the field and an empty readout.
-pub fn draw_phasescope(d: &mut Draw, rect: Rect, interleaved: &[f32], label: Option<&str>) {
+/// Draws a phasescope from an interleaved `[l, r, l, r, ...]` trail: the framed
+/// goniometer field with the Lissajous figure fading with age, from nothing at
+/// its oldest pair, a faint mid/side center cross, and a bar of `correlation`
+/// beneath. An empty trail draws just the field.
+pub fn draw_phasescope(
+    d: &mut Draw,
+    rect: Rect,
+    interleaved: &[f32],
+    correlation: Option<f32>,
+    label: Option<&str>,
+) {
     meters::label_strip(d, label, rect);
     let (mesh, m, theme) = d.parts();
     let outer = body_rect(rect, label.is_some(), m);
@@ -64,50 +72,39 @@ pub fn draw_phasescope(d: &mut Draw, rect: Rect, interleaved: &[f32], label: Opt
     let scale = (side * 0.5 / MAX_EXTENT) * 0.95;
     let n = interleaved.len() / 2;
     if n >= 2 {
-        let step = n.div_ceil(MAX_SEGMENTS).max(1);
         let point = |i: usize| -> [f32; 2] {
             let [x, y] = lissajous_point(interleaved[2 * i], interleaved[2 * i + 1]);
             [cx + x * scale, cy - y * scale] // screen y grows downward
         };
         let mut prev = point(0);
-        let mut i = step;
-        while i < n {
+        for i in 1..n {
             let p = point(i);
-            // Age fade: newest segments brightest.
-            let age = i as f32 / n as f32;
+            // it fades to nothing, so a pair leaves the trail unseen
+            let age = i as f32 / (n - 1) as f32;
             let color = [
                 theme.trace_bright[0],
                 theme.trace_bright[1],
                 theme.trace_bright[2],
-                (0.15 + 0.85 * age) * theme.trace_bright[3],
+                age * theme.trace_bright[3],
             ];
             mesh.line(prev, p, 1.2, color);
             prev = p;
-            i += step;
         }
     }
 
     // Correlation readout under the field.
     let strip = Rect::new(outer.x, field_area.y + field_area.h, outer.w, corr_h);
-    draw_correlation(&mut Draw::new(mesh, m, theme), strip, interleaved);
+    draw_correlation(&mut Draw::new(mesh, m, theme), strip, correlation);
 }
 
 /// Draws the correlation strip: a `[-1, +1]` bar filled from center toward the
 /// measured coefficient (green toward mono/+1, red toward anti-phase/-1), with a
-/// numeric readout. A silent/DC window (undefined correlation) shows a dash.
-fn draw_correlation(d: &mut Draw, strip: Rect, interleaved: &[f32]) {
+/// numeric readout. A silent pair (undefined correlation) shows a dash.
+fn draw_correlation(d: &mut Draw, strip: Rect, r: Option<f32>) {
     let (mesh, m, theme) = d.parts();
     if strip.w <= 0.0 || strip.h <= 0.0 {
         return;
     }
-    let n = interleaved.len() / 2;
-    let mut left = Vec::with_capacity(n);
-    let mut right = Vec::with_capacity(n);
-    for i in 0..n {
-        left.push(interleaved[2 * i]);
-        right.push(interleaved[2 * i + 1]);
-    }
-    let r = correlation(&left, &right);
 
     // The bar track, centered vertically with a small inset.
     let bar_h = (strip.h - 2.0 * m.pad).max(2.0);
@@ -162,6 +159,7 @@ mod tests {
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
             Rect::new(0.0, 0.0, 200.0, 240.0),
             &w,
+            Some(0.5),
             Some("phase"),
         );
         assert!(!mesh.is_empty(), "a stereo window draws geometry");
@@ -174,6 +172,7 @@ mod tests {
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
             Rect::new(0.0, 0.0, 200.0, 240.0),
             &[],
+            None,
             None,
         );
         // The field, cross and correlation track still draw; it does not panic
@@ -189,6 +188,7 @@ mod tests {
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
             Rect::new(0.0, 0.0, 120.0, 160.0),
             &[0.1, 0.2, 0.3],
+            None,
             None,
         );
     }

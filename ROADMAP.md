@@ -218,9 +218,6 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-2. **The mixer's strip.**
-   - ⬜ "A steady goniometer, and what a phase view should read" (GUI): the
-     element exists, and what is open is what it reads.
 3. **Panels and lists.**
    - ⬜ "The history as a list".
    - ⬜ "A list of the tracks, and tracks hidden".
@@ -269,9 +266,12 @@ what landed. A line goes when its exploration is done.
   - a track's output: its parent, the master, a bus or none (`e8628295d`);
   - the master's loudness at any width, integrated and its range
     (`ec907be62`);
-  - a track's instrument, chosen in its strip and in the effects' panel (the
-    commit "Multitrack: a track's instrument, chosen in its strip");
-  - the group whole, when its last entry lands.
+  - a track's instrument, chosen in its strip and in the effects' panel
+    (`91865bc93`);
+  - the goniometer's trail and its correlation (the commit "Host: a
+    goniometer draws the stream's trail, its correlation steady"), in a
+    script's window, since no application shows one yet;
+  - the group whole.
 
 ### The near work
 
