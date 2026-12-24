@@ -87,6 +87,10 @@ pub(super) enum Kind {
     Playing,
     Undo,
     Redo,
+    /// To the state after this many entries of the history.
+    GoToState {
+        state: usize,
+    },
     Close,
     Closed,
     /// A render, a freeze, an offline process and their undoing, by their

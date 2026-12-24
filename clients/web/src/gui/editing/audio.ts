@@ -21,6 +21,7 @@
  * @module
  */
 
+import type { Walk } from "../../document/history.ts";
 import { Effect } from "../../document.ts";
 import { writeChain } from "../../document/multitrack.ts";
 import { SoundFile } from "../../soundfile.ts";
@@ -271,17 +272,33 @@ export class AudioEditor extends HostedEditor {
     // ---- the history: the order of the file in focus ----
 
     /** Step the file in focus back one edit. Answers whether anything was undone. */
-    override undo(): Promise<boolean> { return this.stepFocused("undo"); }
+    override async undo(): Promise<boolean> {
+        return (await this.canUndo()) && this.stepFocused("undo");
+    }
 
     /** Step the file in focus forward again. Answers whether anything was redone. */
-    override redo(): Promise<boolean> { return this.stepFocused("redo"); }
+    override async redo(): Promise<boolean> {
+        return (await this.canRedo()) && this.stepFocused("redo");
+    }
 
-    private async stepFocused(direction: "undo" | "redo"): Promise<boolean> {
+    /**
+     * **Goes to a state of the history of the file in focus**, in one step: the one after `state`
+     * of its entries ({@link historyEntries}), `0` the one before them all. However
+     * many entries are between, what is drawn and what sounds change once.
+     * Whether anything moved.
+     */
+    override async goToState(state: number): Promise<boolean> {
         const history = await this.query("history");
-        if (history[direction === "undo" ? "canUndo" : "canRedo"] !== true) return false;
+        const entries = (history.entries ?? []) as string[];
+        if (Math.min(state, entries.length) === history.state) return false;
+        return this.stepFocused(`go_to_state:${state}`);
+    }
+
+    private async stepFocused(direction: Walk): Promise<boolean> {
+        const { version } = await this.query("history");
         await this.act("event", {
             addr: "/gui_event",
-            args: [this.opened().id, 0, Number(history.version ?? 0), direction],
+            args: [this.opened().id, 0, Number(version ?? 0), direction],
         });
         return true;
     }

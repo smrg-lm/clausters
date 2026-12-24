@@ -126,7 +126,7 @@ fn cell_of(v: &Value) -> String {
     }
 }
 
-/// A row off the wire: its cells, or `{"cells", "depth", "open"}`.
+/// A row off the wire: its cells, or `{"cells", "depth", "open", "dim"}`.
 fn row_of(v: &Value) -> Option<Row> {
     match v {
         Value::Array(cells) => Some(Row {
@@ -145,6 +145,7 @@ fn row_of(v: &Value) -> Option<Row> {
             },
             depth: o.get("depth").and_then(Value::as_u64).unwrap_or(0) as u32,
             open: o.get("open").and_then(parse::truthy),
+            dim: o.get("dim").and_then(parse::truthy).unwrap_or(false),
         }),
         _ => None,
     }
@@ -179,6 +180,9 @@ fn row_to_json(r: &Row) -> Value {
     }
     if let Some(open) = r.open {
         o.insert("open".into(), Value::from(open));
+    }
+    if r.dim {
+        o.insert("dim".into(), Value::from(true));
     }
     Value::Object(o)
 }

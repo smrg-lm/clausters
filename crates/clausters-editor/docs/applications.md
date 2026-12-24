@@ -75,8 +75,8 @@ What stands beside an application's work is a **panel**: the audio editor's
 file list, its spectrogram settings, its processes and its gain curve; the
 notes editor's inspector and display settings; the score editor's palettes;
 the multitrack's sources, inspector, effects and arrange, and its mixer,
-routing and links; and the [markers](#the-markers-as-a-list) of all but the
-score editor. An application's panels are arranged inside its page as
+routing and links; the [markers](#the-markers-as-a-list) of all but the
+score editor; and the [history](#the-history-as-a-list) of every one. An application's panels are arranged inside its page as
 the editor's own panels are in [its window](editor.md#the-window), and each
 has the same bar along its top:
 
@@ -359,6 +359,23 @@ panel shown, the overview, the selection, the ruler's unit, how the views
 follow the cursor, the snap switch. While a text
 field has the keyboard, `Ctrl+Z` undoes the typing in the field and not the
 document.
+
+### The history as a list
+
+**View → History**, in every application, shows the history as a panel: what
+was done, oldest first, under **Start**, the state before the first of them.
+The state the document is in is the row selected; what was undone stands after
+it, greyed, until a new edit takes its place. The row the file was last saved
+at says so.
+
+**Click a row to go to its state**, however far back or ahead: the document
+goes there in one step. The up and down arrows go one row at a time.
+
+Two windows that share a history show the same list. Where it holds changes to
+several documents (a multitrack and the notes of its boxes), a column says
+which one each changed, and going to a row takes every one of them there. In
+the audio editor the list is of the file in focus. It keeps the last 256
+changes: with more, **Start** is the state before the oldest one kept.
 
 ## The clipboard
 

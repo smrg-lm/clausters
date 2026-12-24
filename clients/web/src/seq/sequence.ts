@@ -13,6 +13,7 @@
 // this object is a handle to it, so every client edits the same structure and
 // a notes editor opened on it edits it in place, with no copy to write back.
 
+import type { WindowHistory } from "../document/multitrack.ts";
 import {
     JsEventSequence,
     event_of_midi as coreEventOfMidi,
@@ -59,15 +60,7 @@ export interface SequenceWindow {
     /** Whether the window is gone. */
     readonly closed: boolean;
     /** The window's history. */
-    readonly history: {
-        entry<T>(label: string, run: () => T): T;
-        undo(): Promise<boolean>;
-        redo(): Promise<boolean>;
-        canUndo(): Promise<boolean>;
-        canRedo(): Promise<boolean>;
-        undoLabel(): Promise<string | null>;
-        redoLabel(): Promise<string | null>;
-    };
+    readonly history: WindowHistory;
     /** A change made here, `taken` its answer, as an edit of the window's. */
     forward(intent: Record<string, unknown>, label: string, taken: { forward?: unknown; current?: unknown }): void;
 }

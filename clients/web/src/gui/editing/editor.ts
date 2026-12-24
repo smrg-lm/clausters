@@ -39,7 +39,7 @@ import type { GuiNode } from "../guidef.ts";
 import type { WindowHandle } from "../handle.ts";
 import type { GuiHost, PropValue, WindowActivity, WindowProfile } from "../host.ts";
 import { Editing } from "../../document/history.ts";
-import type { RecordingLeg } from "../../document/history.ts";
+import type { RecordingLeg, Walk } from "../../document/history.ts";
 import type { Server } from "../../defs/server/index.ts";
 import type { Adopting, Applier } from "../../document/history.ts";
 import type { Domain } from "./domain.ts";
@@ -800,7 +800,7 @@ export class Editor<S = unknown> extends WindowVerbs implements Adopting {
             // keystroke was understood. A history at its end is the ordinary
             // case, and reporting a change there told every other view to bring
             // itself in step with an edit that never happened.
-            const stepped = turn.redo === true ? this.redo() : this.undo();
+            const stepped = this.walk(turn.direction ?? "undo");
             // **A refusal says why.** A step nobody could apply is the one case
             // where nothing happening is not "the pile is at its end": the entry
             // belongs to a structure whose window is closed, and it is still
@@ -1295,17 +1295,28 @@ export class Editor<S = unknown> extends WindowVerbs implements Adopting {
      * anything was undone.
      */
     undo(): boolean {
-        return this.editing.turn(this, () => {
-            const stepped = this.step("undo");
-            if (stepped) this.editing.changed();
-            return stepped;
-        });
+        return this.walk("undo");
     }
 
     /** Step forward again after `undo`. Answers whether anything was redone. */
     redo(): boolean {
+        return this.walk("redo");
+    }
+
+    /**
+     * **Goes to a state of the history**, in one step: the one after `state`
+     * of its entries ({@link Editor.historyEntries}), `0` the one before them all. However
+     * many entries are between, what is drawn and what sounds change once.
+     * Whether anything moved.
+     */
+    goToState(state: number): boolean {
+        return this.walk(`go_to_state:${state}`);
+    }
+
+    /** One step as a turn of the context, which every window over it is told of. */
+    private walk(direction: Walk): boolean {
         return this.editing.turn(this, () => {
-            const stepped = this.step("redo");
+            const stepped = this.step(direction);
             if (stepped) this.editing.changed();
             return stepped;
         });
@@ -1320,7 +1331,7 @@ export class Editor<S = unknown> extends WindowVerbs implements Adopting {
      * not hold is left alone -- another view of the same context owns it, and one
      * pile over several structures is the point.
      */
-    protected step(direction: "undo" | "redo"): boolean {
+    protected step(direction: Walk): boolean {
         return this.app.step(direction, this);
     }
 
@@ -1366,5 +1377,18 @@ export class Editor<S = unknown> extends WindowVerbs implements Adopting {
      */
     get redoLabel(): string | undefined {
         return this.editing.redoLabel;
+    }
+
+    /**
+     * **The entries of the history**, oldest first, by the text an undo names
+     * each with; the ones undone last, until a new edit drops them.
+     */
+    get historyEntries(): string[] {
+        return this.editing.historyEntries;
+    }
+
+    /** How many of its entries are done: where {@link Editor.goToState} goes back to. */
+    get historyState(): number {
+        return this.editing.historyState;
     }
 }

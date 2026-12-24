@@ -3667,6 +3667,28 @@ spectrogram's settings or a roll's display were remade in each window.
   way and fixed: an offline session did not wait for its plugins, so it heard
   silence (`OscServer::drive_offline`).
 
+- ✅ **The history as a list** *(found 2026-12-14)*. Every entry of a
+  document's history has a label and no window shows them, so going back ten
+  steps is ten undos. A panel of the entries with the current one marked,
+  where a click goes to that state, in every application. To settle: the
+  verb that goes to an entry in one step (one turn, one picture, sounding
+  once), and what the list shows where two windows share a history or the
+  undo order covers several documents. Keeping the history past a close is
+  "Application crash recovery and persistent undo", which this does not wait
+  for.
+  **Done 2026-12-24.** View > History in the audio editor, the multitrack, the
+  notes and the score editors: one panel (`clausters_apps::history_list`), its
+  rows the context's, told to every window over the order when they move. The
+  verb is `go_to_state:<entries>` (`Direction::To`), `go_to_state` in both
+  clients with `history_entries` and `history_state`. Settled: a state is how
+  many entries are done there and is reached in one step; a list is the order
+  its window's undo walks, so two windows over one history show one list, and
+  an order over several documents says in a column which each entry changed.
+  Seen on the way: every edit of a multitrack's boxes was called "edit the
+  clips" and every one of a roll's notes "edit the notes", so a list of them
+  said nothing; an entry that states a list whole is now named by what was
+  done to it (`clausters_editing::multitrack::named`, `notes::named`).
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

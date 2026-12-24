@@ -528,6 +528,10 @@ pub struct Redone {
     to: usize,
 }
 
+/// The word a walk to a state is asked by, with how many entries are done
+/// there: `go_to_state:3` ([`Direction::To`]).
+pub const GO_TO_STATE: &str = "go_to_state";
+
 /// Which way a walk of the pile goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -535,10 +539,39 @@ pub enum Direction {
     Undo,
     /// Forward into the last thing undone.
     Redo,
+    /// To the state after this many entries, however many are between: back
+    /// over them or forward through them, as one step.
+    To(usize),
+}
+
+/// The word it is asked by: what [`Direction::parse`] reads.
+impl std::fmt::Display for Direction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Undo => f.write_str("undo"),
+            Self::Redo => f.write_str("redo"),
+            Self::To(state) => write!(f, "{GO_TO_STATE}:{state}"),
+        }
+    }
+}
+
+impl Serialize for Direction {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Direction {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(from)?;
+        Self::parse(&word)
+            .ok_or_else(|| serde::de::Error::custom(format!("{word}: not a walk of the history")))
+    }
 }
 
 impl Direction {
-    /// The direction a caller named, or `None` for a word that is neither.
+    /// The direction a caller named -- `undo`, `redo` or
+    /// `go_to_state:<entries>` -- or `None` for a word that is none.
     ///
     /// The two words cross every binding as text, so reading them is a rule
     /// like any other and belongs here rather than in each caller.
@@ -547,7 +580,12 @@ impl Direction {
         match name {
             "undo" => Some(Self::Undo),
             "redo" => Some(Self::Redo),
-            _ => None,
+            _ => name
+                .strip_prefix(GO_TO_STATE)?
+                .strip_prefix(':')?
+                .parse()
+                .ok()
+                .map(Self::To),
         }
     }
 }
@@ -1096,6 +1134,73 @@ impl History {
         applied
     }
 
+    /// What puts `entry` back: each leg's inverse, last first.
+    fn backward(&self, entry: &Entry) -> Vec<(StructureId, Opaque)> {
+        let mut legs = Vec::with_capacity(entry.changes.len());
+        for change in entry.changes.iter().rev() {
+            // A backward half is always an edit -- `Entry`'s constructors
+            // take a payload for it, so `Recompute` cannot get in here.
+            let Some(backward) = &change.backward else {
+                continue;
+            };
+            if let Step::Edit(payload) = restore(backward, self.spill.as_ref()) {
+                legs.push((change.structure, payload));
+            }
+        }
+        legs
+    }
+
+    /// What does `entry` again, after what is in `edits` and `remaining`.
+    ///
+    /// The leading run of ordinary edits is the caller's to apply; from the
+    /// first step only its owner can run, the rest is handed over untouched.
+    /// It stops at the first rather than skipping it, so a later edit is never
+    /// applied over a state the operation before it was meant to produce.
+    fn forward(
+        &self,
+        entry: &Entry,
+        edits: &mut Vec<(StructureId, Opaque)>,
+        remaining: &mut Vec<(StructureId, Step)>,
+    ) {
+        for change in &entry.changes {
+            let step = restore(&change.forward, self.spill.as_ref());
+            match (&step, remaining.is_empty()) {
+                (Step::Edit(payload), true) => edits.push((change.structure, payload.clone())),
+                _ => remaining.push((change.structure, step)),
+            }
+        }
+    }
+
+    /// What a walk to the state after `to` entries would hand back: every
+    /// entry between, as one, or `None` from where the cursor already is.
+    fn peek_to(&self, to: usize) -> Option<Walked> {
+        let to = to.min(self.entries.len());
+        let back = to < self.cursor;
+        let between = &self.entries[to.min(self.cursor)..to.max(self.cursor)];
+        let (skipped, walked): (Vec<&Entry>, Vec<&Entry>) = if back {
+            between.iter().rev().partition(|entry| !entry.invertible())
+        } else {
+            between.iter().partition(|entry| !entry.invertible())
+        };
+        if between.is_empty() {
+            return None;
+        }
+        let (mut edits, mut remaining) = (Vec::new(), Vec::new());
+        for entry in &walked {
+            if back {
+                edits.extend(self.backward(entry));
+            } else {
+                self.forward(entry, &mut edits, &mut remaining);
+            }
+        }
+        Some(Walked {
+            label: walked.last().map(|e| e.label.clone()).unwrap_or_default(),
+            legs: per_structure(edits),
+            remaining: per_structure(remaining),
+            skipped: skipped.into_iter().map(|e| e.label.clone()).collect(),
+        })
+    }
+
     /// What an undo *would* hand back, without moving the cursor: each leg's
     /// inverse, **in reverse order** -- a transaction unwinds the way it was
     /// laid down.
@@ -1115,20 +1220,9 @@ impl History {
                 at -= 1;
                 continue;
             }
-            let mut legs = Vec::with_capacity(entry.changes.len());
-            for change in entry.changes.iter().rev() {
-                // A backward half is always an edit -- `Entry`'s constructors
-                // take a payload for it, so `Recompute` cannot get in here.
-                let Some(backward) = &change.backward else {
-                    continue;
-                };
-                if let Step::Edit(payload) = restore(backward, self.spill.as_ref()) {
-                    legs.push((change.structure, payload));
-                }
-            }
             return Some(Undone {
                 label: entry.label.clone(),
-                legs,
+                legs: self.backward(entry),
                 skipped,
                 to: at - 1,
             });
@@ -1161,19 +1255,7 @@ impl History {
             }
             let mut edits = Vec::new();
             let mut remaining = Vec::new();
-            for change in &entry.changes {
-                let step = restore(&change.forward, self.spill.as_ref());
-                match (&step, remaining.is_empty()) {
-                    // The leading run of ordinary edits is the caller's to
-                    // apply; from the first step only its owner can run, the
-                    // rest is handed over untouched. It stops at the first
-                    // rather than skipping it, so a later edit is never applied
-                    // over a state the operation before it was meant to
-                    // produce.
-                    (Step::Edit(payload), true) => edits.push((change.structure, payload.clone())),
-                    _ => remaining.push((change.structure, step)),
-                }
-            }
+            self.forward(entry, &mut edits, &mut remaining);
             return Some(Redone {
                 label: entry.label.clone(),
                 edits,
@@ -1217,6 +1299,7 @@ impl History {
                 remaining: per_structure(redone.remaining),
                 skipped: redone.skipped,
             }),
+            Direction::To(state) => self.peek_to(state),
         }
     }
 
@@ -1226,6 +1309,10 @@ impl History {
         match direction {
             Direction::Undo => self.step_back(),
             Direction::Redo => self.step_forward(),
+            Direction::To(state) => {
+                let to = state.min(self.entries.len());
+                std::mem::replace(&mut self.cursor, to) != to
+            }
         }
     }
 
@@ -1303,6 +1390,24 @@ impl History {
     /// Whether there is anything to redo.
     pub fn can_redo(&self) -> bool {
         self.cursor < self.entries.len()
+    }
+
+    /// **The entries, oldest first**, the undone ones after the
+    /// [`position`](Self::position): what a list of the history shows.
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// How many entries are done: the state a walk
+    /// [to a state](Direction::To) names.
+    pub fn position(&self) -> usize {
+        self.cursor
+    }
+
+    /// The state the work was last saved at, or `None` where no walk reaches
+    /// it any more.
+    pub fn saved_at(&self) -> Option<usize> {
+        self.saved
     }
 
     /// How many entries are held.

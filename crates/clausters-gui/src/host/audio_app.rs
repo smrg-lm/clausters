@@ -472,6 +472,9 @@ struct Window {
     /// **What its status bar was last told to say** (`status_items`), so
     /// a run that left it as it was sets nothing.
     told_status: Option<Value>,
+    /// **What its list of the history was last told to show**, while the
+    /// list is shown.
+    told_history: Option<Value>,
     /// Whether it opened over no file.
     empty: bool,
 }
@@ -749,6 +752,20 @@ fn moot_dropped(asks: Vec<ToApp>) -> Vec<ToApp> {
         .zip(parameter::moot(&waiting))
         .filter_map(|(ask, moot)| (!moot).then_some(ask))
         .collect()
+}
+
+/// **`props` written on the widget `id` of `tree`**, wherever it stands: whether
+/// it is there.
+fn fill(tree: &mut Value, id: i32, props: &Value) -> bool {
+    if tree["id"] == json!(id) {
+        for (name, value) in props.as_object().into_iter().flatten() {
+            tree[name] = value.clone();
+        }
+        return true;
+    }
+    tree.get_mut("children")
+        .and_then(Value::as_array_mut)
+        .is_some_and(|children| children.iter_mut().any(|child| fill(child, id, props)))
 }
 
 impl App {
@@ -1222,6 +1239,7 @@ impl App {
                 actions: None,
                 told_title: None,
                 told_status: None,
+                told_history: None,
                 empty: path.is_none(),
             },
         );
@@ -1289,6 +1307,7 @@ impl App {
                 actions: None,
                 told_title: None,
                 told_status: None,
+                told_history: None,
                 empty: false,
             },
         );
@@ -1414,6 +1433,7 @@ impl App {
                 actions: None,
                 told_title: None,
                 told_status: None,
+                told_history: None,
                 empty: false,
             },
         );
@@ -1555,6 +1575,7 @@ impl App {
                 actions: None,
                 told_title: None,
                 told_status: None,
+                told_history: None,
                 empty: false,
             },
         );
@@ -1622,6 +1643,7 @@ impl App {
                 actions: None,
                 told_title: None,
                 told_status: None,
+                told_history: None,
                 empty: false,
             },
         );
@@ -1858,6 +1880,14 @@ impl App {
         let Some(member) = self.windows.get(&def_id).map(|w| w.member) else {
             return;
         };
+        // **a row chosen in the list of the history is the host's already**:
+        // the list is told where the walk ended, wherever that is
+        let list = self.editing.window_history(member).map(|(list, _)| list);
+        if let (Some(list), Some(window)) = (list, self.windows.get_mut(&def_id))
+            && args.first() == Some(&json!(list))
+        {
+            window.told_history = None;
+        }
         let (args, lease) = self.editing.exchange_event(args, Default::default());
         let action = json!({"verb": "event", "addr": addr, "window": true, "args": args});
         let ran = self.app.act(&mut self.editing, member, action, 0, lease);
@@ -2222,6 +2252,7 @@ impl App {
             effects.push(json!({"kind": "set", "widget": def_id,
                 "props": {"status_items": items}}));
         }
+        effects.extend(self.history(def_id));
         let actions = self.actions(def_id);
         self.out.send(
             self.editing.said(),
@@ -2288,6 +2319,13 @@ impl App {
         {
             tree["status_items"] = items.clone();
             window.told_status = Some(items);
+        }
+        // **the list of its history**, whose entries the context keeps
+        if let Some((list, props)) = self.editing.window_history(member)
+            && let Some(window) = self.windows.get_mut(&def_id)
+            && fill(&mut tree, list, &props)
+        {
+            window.told_history = Some(props);
         }
         // **whether it asks before a close loses its work**, read the one
         // way for every application ([`clausters_apps::closing::window_asks`]):
@@ -2389,6 +2427,24 @@ impl App {
         Some(items)
     }
 
+    /// **What window `def_id`'s list of the history shows, when it moved**
+    /// ([`Editing::window_history`]): the effect that sets it, or nothing
+    /// when it reads as it was last set or is hidden.
+    fn history(&mut self, def_id: i32) -> Option<Value> {
+        let member = self.windows.get(&def_id)?.member;
+        let shown = self.editing.window_history(member);
+        let window = self.windows.get_mut(&def_id)?;
+        let Some((list, props)) = shown else {
+            window.told_history = None;
+            return None;
+        };
+        if window.told_history.as_ref() == Some(&props) {
+            return None;
+        }
+        window.told_history = Some(props.clone());
+        Some(json!({"kind": "set", "widget": list, "props": props}))
+    }
+
     /// **The play tools follow their transports**: a window whose transport
     /// started or stopped rolling since it was last looked at says its
     /// actions again, the play tool's icon with them ([`Editing::rolling`]).
@@ -2408,15 +2464,18 @@ impl App {
         }
     }
 
-    /// The actions said on their own, after a call that may have moved them.
+    /// The actions and the list of the history said on their own, after a call
+    /// that may have moved them.
     fn say_actions(&mut self, def_id: i32) {
-        if let Some(actions) = self.actions(def_id) {
+        let history = self.history(def_id);
+        let actions = self.actions(def_id);
+        if history.is_some() || actions.is_some() {
             self.out.send(
                 self.editing.said(),
                 FromApp::Ran {
                     def_id,
-                    effects: Vec::new(),
-                    actions: Some(actions),
+                    effects: history.into_iter().collect(),
+                    actions,
                     end: None,
                     say: false,
                 },

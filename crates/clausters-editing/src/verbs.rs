@@ -284,6 +284,9 @@ pub const WINDOW: &[Verb] = &[
     // Ctrl+Shift+Z is the spelling that works on a keyboard with no Y where
     // an English one has one.
     verb("redo", &["Ctrl+Shift+Z", "Ctrl+Y"], "Redo"),
+    // to any state of the history in one step, `go_to_state:<entries>`: how
+    // many of its entries are done there. What a row of its list asks
+    verb("go_to_state", &[], "Go to a state of the history"),
     // **the window's file**, one set of words in every application: what
     // has none refuses them as absent
     verb("new_file", &["Ctrl+N"], "New"),
@@ -434,6 +437,8 @@ pub const AUDIO: &[Verb] = &[
     ),
     // the markers of the time ruler, as a list beside the work
     toggle("toggle_panel:markers", &[], "Markers"),
+    // the entries of the history, as a list beside the work
+    toggle("toggle_panel:history", &[], "History"),
 ];
 
 /// **The settings a panel shows made the reader's preferences**: what a new
@@ -587,6 +592,8 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("toggle_panel:arrange", &[], "Arrange"),
     // the markers of the time ruler, as a list beside the work
     toggle("toggle_panel:markers", &[], "Markers"),
+    // the entries of the history, as a list beside the work
+    toggle("toggle_panel:history", &[], "History"),
     // the two boxes that cross at the one held, each over its own row
     toggle("toggle_panel:crossfade", &[], "Crossfade"),
     // the strips of the tracks and the master's under the tracks, and the
@@ -708,6 +715,8 @@ pub const NOTES: &[Verb] = &[
     toggle("toggle_panel:display", &[], "Display settings"),
     // the markers of the time ruler, as a list beside the work
     toggle("toggle_panel:markers", &[], "Markers"),
+    // the entries of the history, as a list beside the work
+    toggle("toggle_panel:history", &[], "History"),
     verb("unjoin", &["Shift+J"], "Unjoin"),
     // the selection, or every note taken, moved: a semitone in MIDI mode, a
     // step of the key in notation mode, an octave in both
@@ -849,6 +858,7 @@ pub const SCORE: &[Verb] = &[
     SHOW_PANEL,
     HIDE_PANEL,
     TOGGLE_PANEL,
+    toggle("toggle_panel:history", &[], "History"),
     STOP_AT_END,
     toggle("entry", &["N"], "Note entry on or off"),
     // over the selection: what note entry's own rows, read first while the

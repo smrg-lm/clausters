@@ -2795,16 +2795,18 @@ export function text(
 
 /**
  * One row of a {@link table}: its cells, and -- in a tree -- how deep it is
- * and, for a **branch**, whether the rows under it are shown. A plain list of
- * its cells says the same thing for a row of a flat list.
+ * and, for a **branch**, whether the rows under it are shown. `dim` draws it
+ * in the dim ink: a row that is there and not in force. A plain list of its
+ * cells says the same thing for a row with none of them.
  */
 export function row(
     cells: readonly (string | number)[],
-    options: { depth?: number; open?: boolean } = {},
+    options: { depth?: number; open?: boolean; dim?: boolean } = {},
 ): Record<string, unknown> {
     const out: Record<string, unknown> = { cells: cells.map(String) };
     if (options.depth !== undefined) out.depth = options.depth;
     if (options.open !== undefined) out.open = options.open;
+    if (options.dim !== undefined) out.dim = options.dim;
     return out;
 }
 

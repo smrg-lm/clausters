@@ -440,7 +440,8 @@ class Editing:
 
     def state(self, member: "int | None" = None) -> dict:
         """What an undo menu reads of the order `step` walks for ``member``:
-        ``{"canUndo", "canRedo", "undoLabel", "redoLabel"}``."""
+        ``{"canUndo", "canRedo", "undoLabel", "redoLabel"}``, and its
+        ``entries`` with the ``state`` it is in and the one ``saved``."""
         if self.core is None:
             return {}
         return self.core.call("state", **({} if member is None else {"member": int(member)}))
@@ -467,6 +468,17 @@ class Editing:
     def redo_label(self) -> "str | None":
         """What a redo would be called, for a menu item."""
         return self._state().get("redoLabel")
+
+    @property
+    def history_entries(self) -> "list[str]":
+        """**The entries of the history**, oldest first, by the text an undo
+        names each with; the ones undone last, until a new edit drops them."""
+        return list(self._state().get("entries") or ())
+
+    @property
+    def history_state(self) -> int:
+        """How many of its entries are done: where `go_to_state` goes back to."""
+        return int(self._state().get("state") or 0)
 
     # ---- the views ----
 
@@ -587,6 +599,13 @@ class UndoHistory:
         """Step forward again after `undo`; whether anything moved."""
         return self._step("redo")
 
+    def go_to_state(self, state: int) -> bool:
+        """**Go to a state of the history**, in one step: the one after
+        ``state`` of its entries (`entries`), ``0`` the one before them
+        all. However many entries are between, what is drawn and what sounds
+        change once. Whether anything moved."""
+        return self._step(f"go_to_state:{int(state)}")
+
     def _step(self, direction: str) -> bool:
         context = self._context
         with context.turn(None):
@@ -616,6 +635,17 @@ class UndoHistory:
     def redo_label(self) -> "str | None":
         """What a redo would bring back."""
         return self._context.redo_label
+
+    @property
+    def entries(self) -> "list[str]":
+        """**Its entries**, oldest first, by the text an undo names each with;
+        the ones undone last, until a new edit drops them."""
+        return self._context.history_entries
+
+    @property
+    def state(self) -> int:
+        """How many of its entries are done: where `go_to_state` goes back to."""
+        return self._context.history_state
 
     def __repr__(self) -> str:
         return f"<UndoHistory, undo {self.undo_label!r}>"

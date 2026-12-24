@@ -179,6 +179,27 @@ export interface Turned {
     version?: number;
 }
 
+/** **A walk of the history, by its word**: one entry back, one forward, or to a state. */
+export type Walk = "undo" | "redo" | `go_to_state:${number}`;
+
+/** **A history as it reads now** ({@link Editing.state}). */
+export interface HistoryState {
+    /** Whether there is an edit to step back over. */
+    canUndo?: boolean;
+    /** Whether there is an undone edit to step forward into. */
+    canRedo?: boolean;
+    /** What an undo would be called. */
+    undoLabel?: string | null;
+    /** What a redo would be called. */
+    redoLabel?: string | null;
+    /** Its entries' labels, oldest first, the ones undone last. */
+    entries?: string[];
+    /** How many of its entries are done. */
+    state?: number;
+    /** The state last saved, or `null` where no walk reaches it. */
+    saved?: number | null;
+}
+
 /** Where a structure's context lives, keyed by the object it belongs to. */
 export const contexts = new WeakMap<object, Editing>();
 
@@ -608,7 +629,7 @@ export class Editing {
      * `member` names the window stepping: an audio editor walks the order of
      * its file in focus. With none, the step walks the context's order.
      */
-    step(direction: "undo" | "redo", member?: number): Stepped {
+    step(direction: Walk, member?: number): Stepped {
         if (this.#core === null) return { stepped: false };
         const stepped = this.#call("step", member === undefined ? { direction } : { direction, member }) as Stepped;
         this.version = Number(stepped.version ?? this.version);
@@ -663,14 +684,15 @@ export class Editing {
 
     /**
      * What an undo menu reads of the order {@link Editing.step} walks for
-     * `member`: `canUndo`, `canRedo`, `undoLabel`, `redoLabel`.
+     * `member`: `canUndo`, `canRedo`, `undoLabel`, `redoLabel`, and its
+     * `entries` with the `state` it is in and the one `saved`.
      */
-    state(member?: number): { canUndo?: boolean; canRedo?: boolean; undoLabel?: string | null; redoLabel?: string | null } {
+    state(member?: number): HistoryState {
         if (this.#core === null) return {};
         return this.#call("state", member === undefined ? {} : { member });
     }
 
-    #state(): { canUndo?: boolean; canRedo?: boolean; undoLabel?: string | null; redoLabel?: string | null } {
+    #state(): HistoryState {
         return this.state();
     }
 
@@ -692,6 +714,19 @@ export class Editing {
     /** What a redo would be called, for a menu item. */
     get redoLabel(): string | undefined {
         return this.#state().redoLabel ?? undefined;
+    }
+
+    /**
+     * **The entries of the history**, oldest first, by the text an undo names
+     * each with; the ones undone last, until a new edit drops them.
+     */
+    get historyEntries(): string[] {
+        return this.#state().entries ?? [];
+    }
+
+    /** How many of its entries are done: where `goToState` goes back to. */
+    get historyState(): number {
+        return this.#state().state ?? 0;
     }
 
     // ---- the views ----
@@ -825,7 +860,17 @@ export class UndoHistory {
         return this.#step("redo");
     }
 
-    #step(direction: "undo" | "redo"): boolean {
+    /**
+     * **Goes to a state of the history**, in one step: the one after `state`
+     * of its entries ({@link UndoHistory.entries}), `0` the one before them all. However
+     * many entries are between, what is drawn and what sounds change once.
+     * Whether anything moved.
+     */
+    goToState(state: number): boolean {
+        return this.#step(`go_to_state:${state}`);
+    }
+
+    #step(direction: Walk): boolean {
         const context = this.#context;
         return context.turn(null, () => {
             const stepped = context.step(direction);
@@ -854,5 +899,18 @@ export class UndoHistory {
     /** What a redo would bring back. */
     get redoLabel(): string | undefined {
         return this.#context.redoLabel;
+    }
+
+    /**
+     * **Its entries**, oldest first, by the text an undo names each with; the
+     * ones undone last, until a new edit drops them.
+     */
+    get entries(): string[] {
+        return this.#context.historyEntries;
+    }
+
+    /** How many of its entries are done: where {@link UndoHistory.goToState} goes back to. */
+    get state(): number {
+        return this.#context.historyState;
     }
 }

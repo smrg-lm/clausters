@@ -43,6 +43,9 @@ pub struct State<'a> {
     /// The palettes, each its title, its entry's verb and whether it is
     /// shown: none in a window composed without them.
     pub palettes: &'a [(&'static str, String, bool)],
+    /// Whether the list of the history is shown; `None` in a window composed
+    /// without panels.
+    pub history: Option<bool>,
 }
 
 /// The written values a note is entered with, longest first, and their names.
@@ -395,6 +398,10 @@ fn document_entries(state: &State<'_>) -> Value {
                         .collect(),
                 )
             }))
+            .chain(state.history.map(|shown| {
+                json!({"label": crate::history_list::TITLE,
+                    "verb": crate::panels::entry(crate::history_list::PANEL), "checked": shown})
+            }))
             .chain([crate::chrome::theme_menu()])
             .collect(),
         ),
@@ -641,6 +648,7 @@ mod tests {
             document: true,
             looping: false,
             palettes: &[],
+            history: None,
         }
     }
 

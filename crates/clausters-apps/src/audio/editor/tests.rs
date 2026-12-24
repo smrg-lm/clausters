@@ -1905,7 +1905,8 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
             "spectrogram_settings",
             "processes",
             "gain_envelope",
-            "markers"
+            "markers",
+            "history"
         ]
     );
     let refused = event(&mut editor, json!([900, 2, 0, "show_panel:mixer"]));

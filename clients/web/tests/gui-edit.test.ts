@@ -171,6 +171,12 @@ test("a curve is drawn, edited and read back with no multitrack", async () => {
 
     assert.equal(editor.undo(), true);
     assert.deepEqual(curve.toPoints().slice(0, 2), [0.0, 200.0]);
+
+    // and any state of its history in one step
+    assert.deepEqual([editor.historyEntries, editor.historyState], [["draw the curve"], 0]);
+    assert.equal(editor.goToState(1), true);
+    assert.deepEqual(curve.toPoints().slice(0, 2), [0.0, 300.0]);
+    assert.equal(editor.goToState(1), false, "it is there already");
 });
 
 test("marking is taken by the editors that act on what is marked", async () => {

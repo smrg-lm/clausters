@@ -1230,6 +1230,8 @@ editor.can_undo                  # True
 editor.undo_label                # "move the point"
 editor.undo()                    # it springs back, and the window is told
 editor.redo()                    # and forward again
+editor.history_entries           # ["move the point"]
+editor.go_to_state(0)            # to any state, in one step: here, before the first entry
 ```
 
 ```ts
@@ -1238,6 +1240,8 @@ editor.canUndo;                  // true
 editor.undoLabel;                // "move the point"
 editor.undo();                   // it springs back, and the window is told
 editor.redo();                   // and forward again
+editor.historyEntries;           // ["move the point"]
+editor.goToState(0);             // to any state, in one step: here, before the first entry
 ```
 
 Wire them to two buttons the way the transport is wired, by name:

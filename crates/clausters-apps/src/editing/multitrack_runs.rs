@@ -680,11 +680,12 @@ impl Editing {
             ActionKind::Handle(handle) => {
                 self.multitrack_handle(member, tracks, handle, ids, &mut ran)
             }
-            ActionKind::Undo | ActionKind::Redo => {
-                let direction = if matches!(action.kind, ActionKind::Undo) {
-                    clausters_document::history::Direction::Undo
-                } else {
-                    clausters_document::history::Direction::Redo
+            ActionKind::Undo | ActionKind::Redo | ActionKind::GoToState { .. } => {
+                use clausters_document::history::Direction;
+                let direction = match action.kind {
+                    ActionKind::GoToState { state } => Direction::To(state),
+                    ActionKind::Redo => Direction::Redo,
+                    _ => Direction::Undo,
                 };
                 let before = self.version;
                 let stepped = self.walk_history(direction);
@@ -1590,7 +1591,7 @@ impl Editing {
         }
         if !editor.has_document() {
             return if query == "history" {
-                json!({"canUndo":false,"canRedo":false,"undoLabel":null,"redoLabel":null})
+                self.history_state(Some(member))
             } else if query == "transport" {
                 // the window's, which it holds with no file open too
                 let transport = self
@@ -1611,12 +1612,7 @@ impl Editing {
                 "transport": tracks.playback.transport(),
                 "rolling": self.multitrack_rolling(&mut tracks),
             }),
-            "history" => json!({
-                "canUndo": self.can_undo(),
-                "canRedo": self.can_redo(),
-                "undoLabel": self.undo_label(),
-                "redoLabel": self.redo_label(),
-            }),
+            "history" => self.history_state(Some(member)),
             "output" => {
                 let engine = self.engine.as_ref();
                 let meters: BTreeMap<String, Vec<f32>> = tracks

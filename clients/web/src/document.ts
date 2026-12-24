@@ -1215,12 +1215,14 @@ export type {
     Adopting,
     Applier,
     Freed,
+    HistoryState,
     RecordingLeg,
     ScriptStructure,
     StepEffect,
     StepHandler,
     Stepped,
     Turned,
+    Walk,
 } from "./document/history.ts";
 export type { Extra } from "./document/format.ts";
 export {

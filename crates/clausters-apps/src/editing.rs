@@ -222,15 +222,22 @@ impl Outcome {
         }
     }
 
-    fn step(&self) -> (i64, bool) {
-        match self {
-            Outcome::Multitrack(o) => (o.seq, o.redo),
-            Outcome::Audio(o) => (o.seq, o.redo),
-            Outcome::Notes(o) => (o.seq, o.redo),
-            Outcome::Points(o) => (o.seq, o.redo),
+    /// The stamp of a step, and where it walks.
+    fn step(&self) -> (i64, Direction) {
+        let (seq, redo, to) = match self {
+            Outcome::Multitrack(o) => (o.seq, o.redo, o.to_state),
+            Outcome::Audio(o) => (o.seq, o.redo, o.to_state),
+            Outcome::Notes(o) => (o.seq, o.redo, o.to_state),
+            Outcome::Points(o) => (o.seq, o.redo, o.to_state),
             #[cfg(feature = "notation")]
-            Outcome::Score(o) => (o.seq, o.redo),
-        }
+            Outcome::Score(o) => (o.seq, o.redo, o.to_state),
+        };
+        let direction = match to {
+            Some(state) => Direction::To(state),
+            None if redo => Direction::Redo,
+            None => Direction::Undo,
+        };
+        (seq, direction)
     }
 
     fn answer(&mut self, answer: Answer) {
@@ -898,6 +905,68 @@ impl Editing {
     /// What a redo would be called.
     pub fn redo_label(&self) -> Option<String> {
         self.services.histories.redo_label()
+    }
+
+    /// **The history `member`'s window walks, as it reads now** -- the
+    /// context's with `None`: what an undo and a redo are, and its entries
+    /// ([`crate::history_list::read`]). A member with no document walks an
+    /// empty one.
+    pub fn history_state(&mut self, member: Option<MemberId>) -> Value {
+        let bare = member
+            .and_then(|member| self.member(member))
+            .is_some_and(Member::is_without_document);
+        let empty = History::new();
+        if !bare {
+            self.select(member);
+        }
+        let history = if bare {
+            &empty
+        } else {
+            self.services.histories.selected_history()
+        };
+        let mut state = crate::history_list::read(history);
+        state["version"] = json!(self.version);
+        state["canUndo"] = json!(history.can_undo());
+        state["canRedo"] = json!(history.can_redo());
+        state["undoLabel"] = json!(history.undo_label());
+        state["redoLabel"] = json!(history.redo_label());
+        state
+    }
+
+    /// **The list of the history `member`'s window shows** and what it shows
+    /// now ([`crate::history_list::props`]): `None` where the window has no
+    /// such list, or has it hidden.
+    pub fn window_history(&mut self, member: MemberId) -> Option<(i32, Value)> {
+        use crate::panels::shown;
+        use crate::turn::Converse;
+        let panel = crate::history_list::PANEL;
+        let (list, open) = match self.member(member)? {
+            Member::Audio(editor) => (editor.history_list(), shown(&**editor, panel)),
+            Member::Multitrack(editor) => (editor.history_list(), shown(&**editor, panel)),
+            Member::Notes(editor) => (editor.history_list(), shown(&**editor, panel)),
+            #[cfg(feature = "notation")]
+            Member::Score(editor) => (editor.history_list(), shown(&**editor, panel)),
+            _ => return None,
+        };
+        let list = list.filter(|_| open == Some(true))?;
+        if self.member(member)?.is_without_document() {
+            return Some((
+                list,
+                crate::history_list::props(&History::new(), &|_| String::new()),
+            ));
+        }
+        self.select_member(member);
+        let history = self.services.histories.selected_history();
+        let name = |structure: StructureId| {
+            let title = self
+                .seats
+                .iter()
+                .position(|seat| seat.structure == structure)
+                .and_then(|seat| self.work_of(seat as MemberId))
+                .map(|(title, ..)| title);
+            title.unwrap_or_else(|| history.domain(structure).unwrap_or_default().to_string())
+        };
+        Some((list, crate::history_list::props(history, &name)))
     }
 
     /// The structure `member` is in the order: the identity every member with
@@ -1574,12 +1643,7 @@ impl Editing {
         }
         let mut stepped = None;
         if outcome.kind() == Kind::Step {
-            let (seq, redo) = outcome.step();
-            let direction = if redo {
-                Direction::Redo
-            } else {
-                Direction::Undo
-            };
+            let (seq, direction) = outcome.step();
             let step = self.walk_history(direction);
             let pending = step.operation.as_ref().map(|prepared| prepared.ticket);
             if let Some(ticket) = pending {
@@ -1685,11 +1749,7 @@ impl Editing {
     }
 
     fn step_now(&mut self, direction: Direction) -> Stepped {
-        let label = match direction {
-            Direction::Undo => self.services.histories.undo_label(),
-            Direction::Redo => self.services.histories.redo_label(),
-        }
-        .unwrap_or_default();
+        let from = self.services.histories.selected_history().position();
         let mut out = Stepped {
             stepped: false,
             operation: None,
@@ -1874,12 +1934,10 @@ impl Editing {
                     state.put_back(&mut seat.member);
                 }
             }
-            self.services.histories.step(match direction {
-                Direction::Undo => Direction::Redo,
-                Direction::Redo => Direction::Undo,
-            });
+            self.services.histories.step(Direction::To(from));
             out.effects.clear();
             out.reached = reached::Reached::default();
+            let label = &walked.label;
             out.reason = Some(format!("{label}: nothing here can put that edit back"));
             return out;
         }

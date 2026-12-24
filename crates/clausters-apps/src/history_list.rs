@@ -1,0 +1,202 @@
+//! **The panel of the history**: every entry of the order the window's undo
+//! walks, oldest first, the state the document is in marked and what was
+//! undone greyed after it. A row chosen goes to that state in one step
+//! ([`Direction::To`]), as an undo or a redo goes one.
+//!
+//! An application composes the panel and says whether it is shown; what it
+//! lists is its context's ([`crate::editing::Editing::window_history`]),
+//! which keeps the history, so the list is one in every application and in
+//! every window over one order.
+//!
+//! [`Direction::To`]: clausters_document::history::Direction::To
+
+use std::collections::BTreeMap;
+
+use clausters_document::history::{Entry, GO_TO_STATE, History, StructureId};
+use serde_json::{Value, json};
+
+use crate::panels::{Edge, Panel};
+
+/// The panel, by the name the window shows and hides it with.
+pub const PANEL: &str = "history";
+
+/// Its title.
+pub const TITLE: &str = "History";
+
+/// What the list is numbered by, with the window's dialogs and panels.
+pub const NAME: &str = "history_list";
+
+/// How wide the panel opens: an entry's words and what it changed.
+pub const WIDTH: f64 = 260.0;
+
+/// The first row: the state before the oldest entry kept.
+const START: &str = "Start";
+
+/// What the entries are called over their column.
+const ENTRY: &str = "Entry";
+
+/// The mark of the state the file holds.
+const SAVED: &str = "saved";
+
+/// **The panel**, hidden while it is not `shown` or where the caller numbered
+/// no list. It opens empty: what fills it is [`props`].
+#[must_use]
+pub fn panel(ids: &BTreeMap<String, i32>, shown: bool) -> Panel {
+    let list = ids.get(NAME).filter(|_| shown);
+    Panel::beside(PANEL, TITLE, Edge::Right, WIDTH)
+        .fixed()
+        .showing(list.map(|id| {
+            vec![
+                json!({"type": "table", "id": id, "name": PANEL, "weight": 1, "type_ahead": false,
+                "columns": columns(false), "rows": []}),
+            ]
+        }))
+}
+
+/// The columns: the entry, what it changed where the order is over several
+/// things, and the mark of the file's state.
+fn columns(several: bool) -> Value {
+    let mark = json!({"title": "", "w": 60.0});
+    if several {
+        json!([ENTRY, "In", mark])
+    } else {
+        json!([ENTRY, mark])
+    }
+}
+
+/// **What the list shows of `history`**: a row for the state it starts from
+/// and one per entry, the state it is in selected. `name` says what a
+/// structure is, read only where the order is over more than one.
+#[must_use]
+pub fn props(history: &History, name: &dyn Fn(StructureId) -> String) -> Value {
+    let entries = history.entries();
+    let mut over: Vec<StructureId> = entries.iter().flat_map(Entry::structures).collect();
+    over.sort_unstable();
+    over.dedup();
+    let several = over.len() > 1;
+    let row = |state: usize, label: &str, over: String| {
+        let saved = if history.saved_at() == Some(state) {
+            SAVED
+        } else {
+            ""
+        };
+        let cells = if several {
+            json!([label, over, saved])
+        } else {
+            json!([label, saved])
+        };
+        if state > history.position() {
+            json!({"cells": cells, "dim": true})
+        } else {
+            json!({ "cells": cells })
+        }
+    };
+    let mut rows = vec![row(0, START, String::new())];
+    rows.extend(entries.iter().enumerate().map(|(at, entry)| {
+        let over: Vec<String> = if several {
+            entry.structures().into_iter().map(name).collect()
+        } else {
+            Vec::new()
+        };
+        row(at + 1, &sentence(&entry.label), over.join(", "))
+    }));
+    json!({"columns": columns(several), "rows": rows, "selected": [history.position()]})
+}
+
+/// An entry's label as a row says it: its first letter a capital.
+fn sentence(label: &str) -> String {
+    let mut letters = label.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+/// **The history as a client reads it**: `entries` (each its label), the
+/// `state` it is in -- how many of them are done -- and the state the file
+/// was last saved at, `null` where none is reachable.
+#[must_use]
+pub fn read(history: &History) -> Value {
+    let entries: Vec<&str> = history.entries().iter().map(|e| e.label.as_str()).collect();
+    json!({"entries": entries, "state": history.position(), "saved": history.saved_at()})
+}
+
+/// **The verb a report of the list asks**: the state of the row chosen.
+/// `None` for a report that chooses none.
+#[must_use]
+pub fn verb(tag: &str, values: &[Value]) -> Option<String> {
+    let row = values.first().and_then(Value::as_u64)?;
+    (tag == "select").then(|| format!("{GO_TO_STATE}:{row}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clausters_document::Opaque;
+    use clausters_document::history::{Direction, Step};
+
+    fn edit(structure: StructureId, label: &str) -> Entry {
+        Entry::new(
+            label,
+            structure,
+            Step::Edit(Opaque(json!(1))),
+            Opaque(json!(0)),
+        )
+    }
+
+    /// **The rows are the states**: the one it starts from and one per entry,
+    /// the one it is in selected, what was undone greyed, the file's marked.
+    #[test]
+    fn the_rows_are_the_states() {
+        let mut history = History::new();
+        let track = history.register("multitrack");
+        history.record(edit(track, "move region"));
+        history.mark_saved();
+        history.record(edit(track, "split"));
+        history.record(edit(track, "delete region"));
+        history.step(Direction::To(1));
+        let name = |_| -> String { unreachable!("one structure is named by nothing") };
+        assert_eq!(
+            props(&history, &name),
+            json!({
+                "columns": ["Entry", {"title": "", "w": 60.0}],
+                "rows": [
+                    {"cells": ["Start", ""]},
+                    {"cells": ["Move region", "saved"]},
+                    {"cells": ["Split", ""], "dim": true},
+                    {"cells": ["Delete region", ""], "dim": true},
+                ],
+                "selected": [1],
+            })
+        );
+        assert_eq!(
+            read(&history),
+            json!({"entries": ["move region", "split", "delete region"], "state": 1, "saved": 1})
+        );
+    }
+
+    /// **An order over several things says what each entry changed.**
+    #[test]
+    fn an_order_over_several_things_names_them() {
+        let mut history = History::new();
+        let (track, notes) = (history.register("multitrack"), history.register("notes"));
+        history.record(edit(track, "move region"));
+        history.record(edit(notes, "add note"));
+        let shown = props(&history, &|s| {
+            if s == track { "Song" } else { "keys" }.to_string()
+        });
+        assert_eq!(shown["columns"][1], "In");
+        assert_eq!(shown["rows"][0]["cells"], json!(["Start", "", "saved"]));
+        assert_eq!(shown["rows"][2]["cells"], json!(["Add note", "keys", ""]));
+    }
+
+    /// A row chosen is a walk to its state, and nothing else is.
+    #[test]
+    fn a_row_chosen_goes_to_its_state() {
+        assert_eq!(
+            verb("select", &[json!(3)]).as_deref(),
+            Some("go_to_state:3")
+        );
+        assert_eq!(verb("select", &[]), None);
+        assert_eq!(verb("activate", &[json!(3)]), None);
+    }
+}

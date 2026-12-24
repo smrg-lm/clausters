@@ -943,3 +943,78 @@ fn a_gesture_whose_steps_reach_different_things_is_one_entry() {
     walk(history.redo().unwrap().edits, &mut walked);
     assert_eq!(walked, [5, 0]);
 }
+
+/// **A walk to a state is one step over every entry between**: each
+/// structure's edits in the order the walk meets them, backwards going back
+/// and forwards going on, called by the entry it reaches, and the cursor moves
+/// once.
+#[test]
+fn a_walk_to_a_state_is_one_step_over_every_entry_between() {
+    let mut history = History::new();
+    let id = history.register("notes");
+    let mut notes = Notes::default();
+    for n in 1..=4 {
+        let before = notes.set(&(1..=n).collect::<Vec<_>>());
+        history.record(edit(id, &format!("add {n}"), notes.now(), before));
+    }
+    assert_eq!(history.peek_walk(Direction::To(4)), None, "already there");
+
+    let back = history.walk(Direction::To(1)).expect("three entries back");
+    assert_eq!(back.label, "add 2", "the last one taken back");
+    assert_eq!(back.legs.len(), 1, "one structure, one leg");
+    for payload in &back.legs[0].1 {
+        notes.adopt(payload);
+    }
+    assert_eq!(notes.0, [1]);
+    assert_eq!((history.position(), history.len()), (1, 4));
+
+    let on = history.walk(Direction::To(9)).expect("as far as it goes");
+    for payload in &on.legs[0].1 {
+        notes.adopt(payload);
+    }
+    assert_eq!(notes.0, [1, 2, 3, 4]);
+    assert_eq!(history.position(), 4);
+    assert!(history.step(Direction::To(0)) && !history.step(Direction::To(0)));
+    assert!(!history.can_undo());
+}
+
+/// Entries nothing can take back are passed over, and the walk says so; what
+/// only its owner can run stops the edits after it, as within one entry.
+#[test]
+fn a_walk_to_a_state_passes_over_what_has_no_inverse_and_hands_over_what_is_not_an_edit() {
+    let mut history = History::new();
+    let id = history.register("notes");
+    history.record(edit(id, "first", Opaque(json!([1])), Opaque(json!([]))));
+    let recompute = Step::Recompute(Opaque(json!({"render": 1})));
+    history.record(Entry::uninvertible("bounce", id, recompute.clone()));
+    history.record(Entry::new("render", id, recompute, Opaque(json!([1]))));
+    history.record(edit(id, "last", Opaque(json!([2])), Opaque(json!([1]))));
+
+    let back = history.walk(Direction::To(0)).expect("all of it");
+    assert_eq!(back.skipped, ["bounce"]);
+    assert_eq!(back.legs[0].1.len(), 3);
+
+    let on = history.walk(Direction::To(4)).expect("all of it again");
+    assert_eq!(on.legs, vec![(id, vec![Opaque(json!([1]))])]);
+    assert_eq!(
+        on.remaining[0].1.len(),
+        2,
+        "the render and the edit after it"
+    );
+}
+
+/// A walk is asked by its word and reads back as it.
+#[test]
+fn a_walk_is_written_as_the_word_that_asks_it() {
+    for direction in [Direction::Undo, Direction::Redo, Direction::To(12)] {
+        assert_eq!(Direction::parse(&direction.to_string()), Some(direction));
+    }
+    for word in [
+        "go_to_state",
+        "go_to_state:",
+        "go_to_state:-1",
+        "go_to_state:x",
+    ] {
+        assert_eq!(Direction::parse(word), None, "{word}");
+    }
+}

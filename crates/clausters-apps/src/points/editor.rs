@@ -31,6 +31,10 @@ pub struct Outcome {
     pub seq: i64,
     /// Whether a [`Kind::Step`] walks forward.
     pub redo: bool,
+    /// The state a [`Kind::Step`] goes to, when it names one: how many
+    /// entries of the history are done there.
+    #[serde(rename = "toState", skip_serializing_if = "Option::is_none")]
+    pub to_state: Option<usize>,
     /// The entry to record, when the turn edited the curve.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
@@ -165,6 +169,9 @@ impl PointsEditor {
                 match verb.name {
                     "undo" if !undo => state.refuse("there is nothing to undo"),
                     "redo" if !redo => state.refuse("there is nothing to redo"),
+                    clausters_document::history::GO_TO_STATE if !undo && !redo => {
+                        state.refuse(crate::chrome::NO_HISTORY);
+                    }
                     "play" if self.plays => {}
                     "play" | "pause" | "stop" | "loop" | "to_start" | "to_end" => {
                         state.refuse_absent("a curve does not play here");

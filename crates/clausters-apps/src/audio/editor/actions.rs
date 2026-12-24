@@ -74,6 +74,9 @@ impl AudioEditor {
                 match name {
                     "undo" if !undo => state.refuse("the file in focus has nothing to undo"),
                     "redo" if !redo => state.refuse("the file in focus has nothing to redo"),
+                    clausters_document::history::GO_TO_STATE if !undo && !redo => {
+                        state.refuse("the file in focus has no history");
+                    }
                     "envelope" if self.window_state.envelope_widget.is_none() => {
                         state.refuse("this window has no envelope body");
                     }
@@ -92,6 +95,7 @@ impl AudioEditor {
                     name,
                     "undo"
                         | "redo"
+                        | clausters_document::history::GO_TO_STATE
                         | "cut"
                         | "paste"
                         | "mix"

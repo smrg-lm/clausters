@@ -1247,6 +1247,14 @@ code that keeps it lives.
   corrected with it, whether the step came from a key, an entry or a
   client's call (found 2026-11-10, when Ctrl+Z in the multitrack put a box's
   notes back and left its roll drawing the edit).
+- **The list of the history is the order an undo walks**, in every application
+  (**View → History**): the same one in every window over that order, its
+  state the row selected. A row chosen goes to its state as one step (one turn,
+  one picture, one change of what sounds), forward or back, over every
+  document the order holds; refused, it leaves the history where it was and
+  the list says so. The entries undone stand after it until an edit takes
+  their place. An entry is named by what was done (*delete a clip*), never by
+  the structure it wrote (*edit the clips*), wherever that can be read.
 - **Each open audio file keeps its own state and history.** Switching files
   restores its cursor, selection, gain curve and view settings. Undo/redo
   steps only the focused file. The independent file list is on the left and

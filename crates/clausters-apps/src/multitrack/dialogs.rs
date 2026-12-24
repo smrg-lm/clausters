@@ -340,6 +340,7 @@ pub fn names() -> Vec<String> {
     names.extend(crate::panels::names(super::editor::PANELS));
     names.push(crate::overview::NAME.into());
     names.push(crate::ruler::list::NAME.into());
+    names.push(crate::history_list::NAME.into());
     names
 }
 

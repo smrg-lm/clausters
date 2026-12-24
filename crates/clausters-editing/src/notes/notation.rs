@@ -132,6 +132,11 @@ mod gated {
             Err(why) => return Intake::refused(why),
         };
         let intent = amend::between(sequence, &after).0;
+        let label = if tag == "notes" {
+            super::super::named(sequence, &intent)
+        } else {
+            label
+        };
         Intake::edit(serde_json::to_value(&intent).unwrap_or(Value::Null), label)
     }
 

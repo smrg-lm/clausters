@@ -75,7 +75,7 @@ fn a_gesture_edits_the_shared_sequence_and_leaves_its_inverse() {
         json!(62.0)
     );
     let record = out.record.expect("an entry");
-    assert_eq!(record.label, "edit the notes");
+    assert_eq!(record.label, "move the notes");
     // The entry's inverse puts the sequence back.
     let backward = record.legs[0].backward.clone();
     assert!(e.apply_step(&[Opaque(backward.clone())]).0);

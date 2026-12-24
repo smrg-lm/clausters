@@ -453,8 +453,8 @@ export abstract class HostedEditor extends WindowVerbs {
     }
 
     /** A step of the window's history, and the copy the page holds brought to it. */
-    private async step(verb: "undo" | "redo"): Promise<boolean> {
-        return Boolean(await this.actFollowed(verb));
+    private async step(verb: string, args: Record<string, unknown> = {}): Promise<boolean> {
+        return Boolean(await this.actFollowed(verb, args));
     }
 
     /**
@@ -493,10 +493,13 @@ export abstract class HostedEditor extends WindowVerbs {
             },
             undo: () => this.step("undo"),
             redo: () => this.step("redo"),
+            goToState: (state: number) => this.goToState(state),
             canUndo: () => this.canUndo(),
             canRedo: () => this.canRedo(),
             undoLabel: () => this.undoLabel(),
             redoLabel: () => this.redoLabel(),
+            entries: () => this.historyEntries(),
+            state: () => this.historyState(),
         };
     }
 
@@ -505,10 +508,11 @@ export abstract class HostedEditor extends WindowVerbs {
     /**
      * **The window's panels**, by name, each with whether it is shown: the
      * audio editor's `files`, `spectrogram_settings`, `processes`,
-     * `gain_envelope` and `markers`; the multitrack's `sources`, `inspector`,
-     * `effects`, `arrange`, `markers`, `mixer`, `routing` and `links`; the
-     * roll's `events`, `display` and `markers`; the score editor's palettes (`notes`, `accidentals`,
-     * `articulations`, ...).
+     * `gain_envelope`, `markers` and `history`; the multitrack's `sources`,
+     * `inspector`, `effects`, `arrange`, `markers`, `history`, `mixer`,
+     * `routing` and `links`; the roll's `events`, `display`, `markers` and
+     * `history`; the score editor's `history` and its palettes (`notes`,
+     * `accidentals`, `articulations`, ...).
      */
     async panels(): Promise<Record<string, boolean>> {
         return { ...(await this.coreCall("panels")) } as Record<string, boolean>;
@@ -547,6 +551,16 @@ export abstract class HostedEditor extends WindowVerbs {
         return this.step("redo");
     }
 
+    /**
+     * **Goes to a state of the history**, in one step: the one after `state`
+     * of its entries ({@link historyEntries}), `0` the one before them all. However
+     * many entries are between, what is drawn and what sounds change once.
+     * Whether anything moved.
+     */
+    goToState(state: number): Promise<boolean> {
+        return this.step("go_to_state", { state });
+    }
+
     /** Whether there is an edit to step back over. */
     async canUndo(): Promise<boolean> {
         return Boolean((await this.query("history")).canUndo);
@@ -565,6 +579,19 @@ export abstract class HostedEditor extends WindowVerbs {
     /** What a redo would be called, for a menu item. */
     async redoLabel(): Promise<string | null> {
         return ((await this.query("history")).redoLabel ?? null) as string | null;
+    }
+
+    /**
+     * **The entries of the history**, oldest first, by the text an undo names
+     * each with; the ones undone last, until a new edit drops them.
+     */
+    async historyEntries(): Promise<string[]> {
+        return ((await this.query("history")).entries ?? []) as string[];
+    }
+
+    /** How many of its entries are done: where {@link goToState} goes back to. */
+    async historyState(): Promise<number> {
+        return Number((await this.query("history")).state ?? 0);
     }
 
     // ---- what the window holds ----

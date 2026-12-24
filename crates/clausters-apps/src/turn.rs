@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use clausters_document::history::Direction;
 use clausters_editing::conversation::{self, Answer, Conversation, Correction, Message, Turn};
 
 /// The tag a pick in a window's menu bar is reported under.
@@ -104,7 +105,7 @@ pub trait Turned: Default {
     /// What the host is sent.
     fn set_answer(&mut self, answer: Answer);
     /// The stamp and the direction of a walk through the history.
-    fn set_step(&mut self, seq: i64, redo: bool);
+    fn set_step(&mut self, seq: i64, direction: Direction);
     /// The version after the turn -- moved by a route that edited.
     fn version(&self) -> i64;
     /// Whether confirmation changes document contents.
@@ -137,9 +138,14 @@ macro_rules! turned {
             fn set_answer(&mut self, answer: clausters_editing::conversation::Answer) {
                 self.answer = Some(answer);
             }
-            fn set_step(&mut self, seq: i64, redo: bool) {
+            fn set_step(&mut self, seq: i64, direction: clausters_document::history::Direction) {
+                use clausters_document::history::Direction;
                 self.seq = seq;
-                self.redo = redo;
+                self.redo = direction == Direction::Redo;
+                self.to_state = match direction {
+                    Direction::To(state) => Some(state),
+                    _ => None,
+                };
             }
             fn version(&self) -> i64 {
                 self.version
@@ -205,6 +211,11 @@ pub trait Converse {
     /// ([`crate::forms::read`]).
     fn is_button(&self, _widget: i64) -> bool {
         false
+    }
+    /// **Its list of the history** ([`crate::history_list`]), where its
+    /// window has one: a row chosen there is a step of the window's.
+    fn history_list(&self) -> Option<i32> {
+        None
     }
     /// The corrections that put `widget` back as the structure has it.
     fn resync(&mut self, widget: i64) -> Vec<Correction>;
@@ -355,6 +366,23 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
         unwrapped = moved;
         args = &unwrapped;
     }
+    // **A row of the history is a step to its state**, asked of the window
+    // as an undo is
+    let stepped;
+    if let (Some(window), Some(list)) = (editor.window_id(), editor.history_list())
+        && args.first().map(int) == Some(i64::from(list))
+    {
+        let tag = args.get(3).map(text).unwrap_or_default();
+        let Some(verb) = crate::history_list::verb(&tag, args.get(4..).unwrap_or_default()) else {
+            return E::Outcome::at(version);
+        };
+        let mut said = args.clone();
+        said.truncate(3);
+        said[0] = window.into();
+        said.push(verb.into());
+        stepped = said;
+        args = &stepped;
+    }
     let widget = args.first().map_or(0, int);
     let tag = args.get(3).map(text).unwrap_or_default();
     let window = editor.window_id();
@@ -463,9 +491,9 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
             out.set_turn(Kind::Closed);
             editor.closed();
         }
-        Turn::Step { seq, redo } => {
+        Turn::Step { seq, direction } => {
             out.set_turn(Kind::Step);
-            out.set_step(seq, redo);
+            out.set_step(seq, direction);
         }
         Turn::Stale {
             widget,

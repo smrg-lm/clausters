@@ -56,6 +56,10 @@ pub struct Outcome {
     pub seq: i64,
     /// Whether a [`Kind::Step`] walks forward.
     pub redo: bool,
+    /// The state a [`Kind::Step`] goes to, when it names one: how many
+    /// entries of the history are done there.
+    #[serde(rename = "toState", skip_serializing_if = "Option::is_none")]
+    pub to_state: Option<usize>,
     /// The entry to record, when the turn edited the score.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
@@ -164,7 +168,8 @@ pub struct ScoreEditor {
     dialogs: dialogs::Dialogs,
     /// The palettes' entries, by name ([`palettes::names`]).
     palettes: palettes::Ids,
-    /// The palettes a hand or a verb hid, by name.
+    /// The panels a hand or a verb hid, by name: the palettes and the
+    /// history.
     palettes_hidden: std::collections::BTreeSet<String>,
     /// The file the score is saved to: the one it was read from, or the last
     /// one a save named. `None` for a score that has no file yet.
@@ -374,7 +379,8 @@ impl ScoreEditor {
             tools: tools::Ids::new(),
             dialogs: dialogs::Dialogs::default(),
             palettes: palettes::Ids::new(),
-            palettes_hidden: std::collections::BTreeSet::new(),
+            // the history is no palette: it opens when it is asked for
+            palettes_hidden: [crate::history_list::PANEL.to_string()].into(),
             path: None,
             saved,
             saves: 0,
@@ -472,6 +478,9 @@ impl ScoreEditor {
                     }
                     "undo" if !undo => state.refuse("there is nothing to undo"),
                     "redo" if !redo => state.refuse("there is nothing to redo"),
+                    clausters_document::history::GO_TO_STATE if !undo && !redo => {
+                        state.refuse(crate::chrome::NO_HISTORY);
+                    }
                     "entry" => state.checked = Some(entry),
                     "loop" => state.checked = Some(self.looping),
                     "snap" | "quantize" | "split" | "join" => {
@@ -687,9 +696,7 @@ impl ScoreEditor {
             toolbar: tools::toolbar(&self.tools, &self.input(), &outlines),
             dialogs: self.dialogs.dialogs(dialogs::forms()),
             ask_close: crate::closing::window_asks(self),
-            palettes: palettes::panels(&self.palettes, &outlines, &|name| {
-                !self.palettes_hidden.contains(name)
-            }),
+            palettes: self.panels_around(&outlines),
             palette_ids: &self.palettes,
             glyphs: &outlines,
         })
@@ -1089,7 +1096,22 @@ impl ScoreEditor {
             document: self.document,
             looping: self.looping,
             palettes: &self.palette_entries(),
+            history: (!self.palettes.is_empty())
+                .then(|| !self.palettes_hidden.contains(crate::history_list::PANEL)),
         })
+    }
+
+    /// **The panels around the page**: the palettes on its left and the
+    /// history on its right, each composed whether it is shown or not.
+    fn panels_around(&self, outlines: &tools::Outlines) -> Vec<crate::panels::Panel> {
+        let shown = |name: &str| !self.palettes_hidden.contains(name);
+        let mut panels = palettes::panels(&self.palettes, outlines, &shown);
+        if !panels.is_empty() {
+            let mut history = crate::history_list::panel(&self.palettes, true);
+            history.shown = shown(crate::history_list::PANEL);
+            panels.push(history);
+        }
+        panels
     }
 
     /// **The View menu's entries for the palettes**: each one's title, its
@@ -3209,6 +3231,10 @@ impl Converse for ScoreEditor {
         self.dialogs.is_button(widget)
     }
 
+    fn history_list(&self) -> Option<i32> {
+        self.palettes.get(crate::history_list::NAME).copied()
+    }
+
     fn owns(&self, widget: i64, _tag: &str) -> bool {
         self.ids.map(|ids| i64::from(ids.page)) == Some(widget)
             || self.tool_of(widget).is_some()
@@ -3408,7 +3434,9 @@ impl crate::panels::Panels for ScoreEditor {
         }
         palettes::titled()
             .into_iter()
-            .map(|(name, _)| (name, !self.palettes_hidden.contains(name)))
+            .map(|(name, _)| name)
+            .chain([crate::history_list::PANEL])
+            .map(|name| (name, !self.palettes_hidden.contains(name)))
             .collect()
     }
 

@@ -102,6 +102,13 @@ class _RemoteHistory:
         """Step forward again after `undo`; whether anything moved."""
         return bool(self._editor._do("redo"))
 
+    def go_to_state(self, state: int) -> bool:
+        """**Go to a state of the history**, in one step: the one after
+        ``state`` of its entries (`entries`), ``0`` the one before them
+        all. However many entries are between, what is drawn and what sounds
+        change once. Whether anything moved."""
+        return self._editor.go_to_state(state)
+
     @property
     def can_undo(self) -> bool:
         """Whether there is an entry to step back over."""
@@ -121,6 +128,17 @@ class _RemoteHistory:
     def redo_label(self) -> "str | None":
         """What a redo would bring back."""
         return self._editor._query("history").get("redoLabel")
+
+    @property
+    def entries(self) -> "list[str]":
+        """**The entries of the history**, oldest first, by the text an undo
+        names each with; the ones undone last, until a new edit drops them."""
+        return list(self._editor._query("history").get("entries") or ())
+
+    @property
+    def state(self) -> int:
+        """How many of its entries are done: where `go_to_state` goes back to."""
+        return int(self._editor._query("history").get("state") or 0)
 
     def __repr__(self) -> str:
         return f"<UndoHistory, undo {self.undo_label!r}>"
@@ -451,11 +469,12 @@ class HostedEditor(WindowVerbs):
     def panels(self) -> dict:
         """**The window's panels**, by name, each with whether it is shown:
         the audio editor's ``files``, ``spectrogram_settings``,
-        ``processes``, ``gain_envelope`` and ``markers``; the multitrack's
+        ``processes``, ``gain_envelope``, ``markers`` and ``history``; the multitrack's
         ``sources``, ``inspector``, ``effects``, ``arrange``, ``markers``,
-        ``mixer``, ``routing`` and ``links``; the roll's ``events``,
-        ``display`` and ``markers``; the score editor's palettes
-        (``notes``, ``accidentals``, ``articulations``, ...)."""
+        ``history``, ``mixer``, ``routing`` and ``links``; the roll's
+        ``events``, ``display``, ``markers`` and ``history``; the score
+        editor's ``history`` and its palettes (``notes``, ``accidentals``,
+        ``articulations``, ...)."""
         return dict(self._call("panels"))
 
     def show_panel(self, name: str) -> bool:
@@ -486,6 +505,13 @@ class HostedEditor(WindowVerbs):
         """Step forward again after `undo`; whether anything moved."""
         return bool(self._do("redo"))
 
+    def go_to_state(self, state: int) -> bool:
+        """**Go to a state of the history**, in one step: the one after
+        ``state`` of its entries (`history_entries`), ``0`` the one before them
+        all. However many entries are between, what is drawn and what sounds
+        change once. Whether anything moved."""
+        return bool(self._do("go_to_state", state=int(state)))
+
     @property
     def can_undo(self) -> bool:
         """Whether there is an edit to step back over."""
@@ -505,6 +531,17 @@ class HostedEditor(WindowVerbs):
     def redo_label(self) -> "str | None":
         """What a redo would be called, for a menu item."""
         return self._query("history").get("redoLabel")
+
+    @property
+    def history_entries(self) -> "list[str]":
+        """**The entries of the history**, oldest first, by the text an undo
+        names each with; the ones undone last, until a new edit drops them."""
+        return list(self._query("history").get("entries") or ())
+
+    @property
+    def history_state(self) -> int:
+        """How many of its entries are done: where `go_to_state` goes back to."""
+        return int(self._query("history").get("state") or 0)
 
     # ---- what the window holds ----
 

@@ -537,6 +537,95 @@ fn a_handed_multitrack_opens_untitled_and_its_handle_edits_it() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// **The list of the history shows what its window walks**: its entries as
+/// they are made, by a script or a hand, the state it is in selected; a row
+/// chosen goes there in one step, and a panel hidden and shown again has the
+/// rows of now.
+#[test]
+fn the_list_of_the_history_follows_it_and_goes_to_the_row_chosen() {
+    let mut host = host();
+    let multitrack = json!({"tracks": [{"id": 1, "name": "a", "takeLanes": [{"id": 2}]}]});
+    let def_id = host
+        .open_multitrack_over(multitrack, "untitled", None)
+        .expect("opened");
+    until(&mut host, "the window was never drawn", |h| {
+        h.window_def(def_id).is_some()
+    });
+    let handle = |host: &mut Host, call: Value| {
+        ask(
+            host,
+            def_id,
+            json!({"do": {"verb": "handle", "call": call}}),
+        )
+    };
+    let state = handle(&mut host, json!({"verb": "state"}));
+    let rename = |host: &mut Host, name: &str| {
+        let mut tracks = state["tracks"].clone();
+        tracks[0]["name"] = json!(name);
+        let call = json!({"verb": "apply", "intent": {"intent": "settracks", "tracks": tracks}});
+        assert_eq!(handle(host, call)["applied"], true);
+    };
+    let name = |host: &mut Host| handle(host, json!({"verb": "track", "id": 1}))["name"].clone();
+    // the list under the panel, and how many rows it has and which is chosen
+    let list = |host: &Host| -> Option<(i32, usize, Value)> {
+        host.registry.kinds().iter().find_map(|(id, _)| {
+            let props = &host.registry.get(*id)?.props;
+            (props.get("name") == Some(&json!("history"))).then(|| {
+                let rows = props["rows"].as_array().map_or(0, Vec::len);
+                (*id, rows, props["selected"].clone())
+            })
+        })
+    };
+    let shows = |host: &mut Host, rows: usize, at: usize| {
+        until(host, "the list never read so", |h| {
+            list(h).is_some_and(|(_, n, selected)| n == rows && selected == json!([at]))
+        });
+    };
+    let verb = |host: &mut Host, verb: &str| {
+        let message = host.event_message(def_id, 0, vec![OscType::String(verb.into())]);
+        assert!(host.deliver(def_id, &message));
+    };
+    rename(&mut host, "b");
+    assert!(list(&host).is_none(), "hidden until it is asked for");
+    verb(&mut host, "toggle_panel:history");
+    shows(&mut host, 2, 1);
+    rename(&mut host, "c");
+    rename(&mut host, "d");
+    shows(&mut host, 4, 3);
+
+    let (id, ..) = list(&host).unwrap();
+    let choose = |host: &mut Host, row: i32| {
+        let said = vec![OscType::String("select".into()), OscType::Int(row)];
+        let message = host.event_message(id, 5, said);
+        assert!(host.deliver(def_id, &message));
+    };
+    choose(&mut host, 0);
+    shows(&mut host, 4, 0);
+    assert_eq!(name(&mut host), "a", "three entries back, at once");
+    choose(&mut host, 2);
+    shows(&mut host, 4, 2);
+    assert_eq!(name(&mut host), "c");
+    assert_eq!(
+        ask(
+            &mut host,
+            def_id,
+            json!({"do": {"verb": "go_to_state", "state": 1}})
+        ),
+        true
+    );
+    shows(&mut host, 4, 1);
+    let read = ask(&mut host, def_id, json!({"query": "history"}));
+    assert_eq!(read["state"], 1, "{read}");
+    assert_eq!(read["entries"].as_array().unwrap().len(), 3, "{read}");
+
+    verb(&mut host, "hide_panel:history");
+    until(&mut host, "the list never went", |h| list(h).is_none());
+    rename(&mut host, "e");
+    verb(&mut host, "show_panel:history");
+    shows(&mut host, 3, 2);
+    host.close_audio(def_id);
+}
+
 /// **A multitrack's window says whether it is unsaved**, as
 /// every application's does: an edit marks its title, a save takes the
 /// mark away, and an undo past the save puts it back.
@@ -5267,6 +5356,7 @@ fn a_multitrack_s_mixer_stands_over_the_tracks_and_takes_no_room() {
             "effects",
             "arrange",
             "markers",
+            "history",
             "crossfade",
             "mixer",
             "routing",

@@ -34,6 +34,8 @@ pub struct Row {
     pub depth: u32,
     /// `Some` for a **branch**: whether the rows under it are shown.
     pub open: Option<bool>,
+    /// Drawn in the dim ink: a row that is there and not in force.
+    pub dim: bool,
 }
 
 /// **How many rows a table carries as a prop**: fifty thousand.
@@ -363,7 +365,11 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
         if let Some(fill) = fill {
             mesh.rect(r, fill);
         }
-        let ink = fill.map_or(theme.text, |f| theme.text_on(f));
+        let ink = match fill {
+            Some(fill) => theme.text_on(fill),
+            None if row.dim => theme.text_dim,
+            None => theme.text,
+        };
         for (c, (x, w)) in g.columns.iter().enumerate() {
             let mut left = *x + m.pad;
             // The first cell carries the tree: the depth, and a branch's mark.
@@ -424,6 +430,7 @@ mod tests {
             cells: vec![format!("{depth}")],
             depth,
             open,
+            dim: false,
         }
     }
 

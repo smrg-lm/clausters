@@ -393,6 +393,7 @@ mod tests {
         answer: Option<Answer>,
         seq: i64,
         redo: bool,
+        to_state: Option<usize>,
         changed: bool,
         version: i64,
         close: bool,

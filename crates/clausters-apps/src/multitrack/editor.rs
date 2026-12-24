@@ -71,6 +71,10 @@ pub struct Outcome {
     pub seq: i64,
     /// Whether a [`Kind::Step`] walks forward.
     pub redo: bool,
+    /// The state a [`Kind::Step`] goes to, when it names one: how many
+    /// entries of the history are done there.
+    #[serde(rename = "toState", skip_serializing_if = "Option::is_none")]
+    pub to_state: Option<usize>,
     /// The entry to record, when the turn edited something recordable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
@@ -261,6 +265,10 @@ impl Converse for MultitrackEditor {
 
     fn is_button(&self, widget: i64) -> bool {
         self.dialogs.is_button(widget)
+    }
+
+    fn history_list(&self) -> Option<i32> {
+        self.dialogs.ids.get(crate::history_list::NAME).copied()
     }
 
     fn owns(&self, widget: i64, tag: &str) -> bool {
@@ -506,6 +514,7 @@ pub const PANELS: &[&str] = &[
     EFFECTS_PANEL,
     ARRANGE_PANEL,
     crate::ruler::list::PANEL,
+    crate::history_list::PANEL,
     CROSSFADE_PANEL,
     MIXER_PANEL,
     ROUTING_PANEL,
@@ -693,6 +702,8 @@ pub struct MultitrackEditor {
     arrange_panel: bool,
     /// Whether the list of the ruler's markers is ([`crate::ruler::list`]).
     markers_panel: bool,
+    /// Whether the list of the history is ([`crate::history_list`]).
+    history_panel: bool,
     /// Whether the crossfade's panel is shown ([`crossfade_panel`]), and the
     /// crossing its view was put on.
     crossfade_panel: bool,
@@ -744,6 +755,7 @@ impl crate::panels::Panels for MultitrackEditor {
             (EFFECTS_PANEL, self.effects_panel),
             (ARRANGE_PANEL, self.arrange_panel),
             (crate::ruler::list::PANEL, self.markers_panel),
+            (crate::history_list::PANEL, self.history_panel),
             (CROSSFADE_PANEL, self.crossfade_panel),
             (MIXER_PANEL, self.mixer_panel),
             (ROUTING_PANEL, self.routing_panel),
@@ -769,6 +781,7 @@ impl crate::panels::Panels for MultitrackEditor {
             }
             ARRANGE_PANEL => self.arrange_panel = shown,
             crate::ruler::list::PANEL => self.markers_panel = shown,
+            crate::history_list::PANEL => self.history_panel = shown,
             CROSSFADE_PANEL => {
                 self.crossfade_panel = shown;
             }
@@ -867,6 +880,7 @@ impl MultitrackEditor {
             latched: Vec::new(),
             arrange_panel: false,
             markers_panel: false,
+            history_panel: false,
             crossfade_panel: false,
             crossing_framed: Default::default(),
             arrange: arrange_panel::Chosen::default(),

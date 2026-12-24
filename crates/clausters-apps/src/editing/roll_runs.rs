@@ -10,6 +10,7 @@
 //! two are one history.
 
 use clausters_core::wire::ids::IdSpaces;
+use clausters_document::history::{Direction, GO_TO_STATE};
 use clausters_editing::apply::Medium;
 use clausters_editing::notes_playback::NotesPlayback;
 use clausters_editing::playback::End;
@@ -353,11 +354,13 @@ impl Editing {
                 }
                 None => Err(format!("a pass ends nowhere like {}", action["end"])),
             },
-            "undo" | "redo" => {
-                let direction = if verb == "undo" {
-                    clausters_document::history::Direction::Undo
-                } else {
-                    clausters_document::history::Direction::Redo
+            "undo" | "redo" | GO_TO_STATE => {
+                let direction = match action["state"].as_u64() {
+                    Some(state) if verb == GO_TO_STATE => Direction::To(state as usize),
+                    _ => match Direction::parse(verb) {
+                        Some(direction) => direction,
+                        None => return Some(Err(NO_STATE.into())),
+                    },
                 };
                 let before = self.version;
                 self.select(Some(member));
@@ -1205,7 +1208,7 @@ impl Editing {
         }
         if !editor.has_document() {
             return if query == "history" {
-                json!({"canUndo":false,"canRedo":false,"undoLabel":null,"redoLabel":null})
+                self.history_state(Some(member))
             } else {
                 json!({"error": crate::score::editor::NO_FILE})
             };
@@ -1213,6 +1216,9 @@ impl Editing {
         self.notes_query(member, query)
     }
 }
+
+/// Why a walk to a state that is no number is refused.
+const NO_STATE: &str = "a state of the history is a number of entries";
 
 /// **What a turn asked of a roll's pass** beside where the cursor went: a
 /// play (`{"looping", "range", "from"}`), the loop switch, and a transport

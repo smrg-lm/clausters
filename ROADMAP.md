@@ -219,7 +219,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 3. **Panels and lists.**
-   - ⬜ "The history as a list".
    - ⬜ "A list of the tracks, and tracks hidden".
    - ⬜ "A group's sum and its minimap, views of one track".
    - ⬜ "A file heard before it is added".
@@ -268,9 +267,12 @@ what landed. A line goes when its exploration is done.
     (`ec907be62`);
   - a track's instrument, chosen in its strip and in the effects' panel
     (`91865bc93`);
-  - the goniometer's trail and its correlation (the commit "Host: a
-    goniometer draws the stream's trail, its correlation steady"), in a
-    script's window, since no application shows one yet;
+  - the goniometer's trail and its correlation (`499d26ae8`), in a script's
+    window, since no application shows one yet;
+  - the group whole.
+- ⬜ Group 3, **panels and lists**:
+  - the history as a list, in the four applications (the commit "Apps: the
+    history as a list, gone to any state in one step");
   - the group whole.
 
 ### The near work

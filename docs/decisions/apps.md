@@ -3121,3 +3121,35 @@ over a cut and an editor that opens one of them.
 *The alternative, the instrument as the chain's first effect*, needs a chain
 that knows one of its places is not an insert: it cannot be bypassed, moved
 or copied with the others, and it reads nothing.
+
+## A state of the history is reached in one step, by how many entries are done there (2026-12-24)
+
+A list of the history is only worth having if a click on it is one act: ten
+undos in a row are ten turns, ten pictures and ten changes of what sounds.
+
+**The walk is a direction like the other two.** `Direction::To(n)` is a state,
+and a state is how many entries are done there, so it names the one before
+every entry too and stays true while nothing is recorded. The walk joins what
+each entry between hands back, per structure and in the order the walk meets
+them, and everything that carried out an undo carries it out: the applications'
+turns, the audio editor's prepared writes, the rule that a step is whole on
+every structure or on none. Only the way back from a refusal changed: it was
+the opposite direction, which after several entries is another place, and is
+now the state the walk left.
+
+**The list is the order's, not the document's.** What a window lists is what
+its own undo walks, so two windows over one history show one list, and an order
+over several documents is one list with a column that says which each entry
+changed. A list of one document out of a shared order would offer states the
+order cannot reach without moving the others.
+
+**The context fills it and no application does.** An editor does not know the
+history it is recorded in, and a panel that asked for it would hold a second
+copy. An application composes the panel and says whether it is shown; the
+context gives the rows, told as a window's title and its actions are, when they
+moved, to every window over the order.
+
+**Consequence.** An entry's label is read one under the other, so it says what
+was done and not what was written: the edits that state a list whole (a lane's
+regions, the tracks, a sequence's events) are named by comparing the list with
+what it was.

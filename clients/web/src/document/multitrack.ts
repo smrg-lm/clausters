@@ -66,6 +66,8 @@ export interface WindowHistory {
     undo(): Promise<boolean>;
     /** Steps forward again after `undo`; whether anything moved. */
     redo(): Promise<boolean>;
+    /** Goes to the state after `state` of its entries, in one step; whether anything moved. */
+    goToState(state: number): Promise<boolean>;
     /** Whether there is an entry to step back over. */
     canUndo(): Promise<boolean>;
     /** Whether there is an undone entry to step forward into. */
@@ -74,6 +76,10 @@ export interface WindowHistory {
     undoLabel(): Promise<string | null>;
     /** What a redo would bring back. */
     redoLabel(): Promise<string | null>;
+    /** Its entries, oldest first, the ones undone last. */
+    entries(): Promise<string[]>;
+    /** How many of its entries are done. */
+    state(): Promise<number>;
 }
 
 /**

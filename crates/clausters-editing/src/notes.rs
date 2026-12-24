@@ -1041,11 +1041,56 @@ pub fn intake(
         _ => return Intake::nothing(),
     };
     let label = if tag == "notes" {
-        "edit the notes"
+        named(sequence, &intent)
     } else {
         "edit the markers"
     };
     Intake::edit(serde_json::to_value(&intent).unwrap_or(Value::Null), label)
+}
+
+/// **What an undo menu calls `intent` over `sequence`**, an edit of its notes:
+/// notes more, notes fewer, or what the first note it changes has of new.
+pub(crate) fn named(sequence: &EventSequence, intent: &EventsIntent) -> &'static str {
+    const ANY: &str = "edit the notes";
+    let (events, fewer) = match intent {
+        EventsIntent::WriteEvents { events, without } => (events, without.len()),
+        EventsIntent::SetEvents { events } => {
+            let now: HashSet<u64> = events.iter().map(|event| event.id).collect();
+            let gone = |event: &&Event| !now.contains(&event.id);
+            (events, sequence.events.iter().filter(gone).count())
+        }
+        _ => return ANY,
+    };
+    let held: HashMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
+    let more = events.iter().filter(|e| !held.contains_key(&e.id)).count();
+    match (more, fewer) {
+        (0, 0) => {}
+        (1, 0) => return "add a note",
+        (_, 0) => return "add notes",
+        (0, 1) => return "delete a note",
+        (0, _) => return "delete notes",
+        _ => return ANY,
+    }
+    let Some((now, was)) = events
+        .iter()
+        .filter_map(|event| Some((event, *held.get(&event.id)?)))
+        .find(|(now, was)| now != was)
+    else {
+        return ANY;
+    };
+    let differs = |keys: &[&str]| {
+        keys.iter()
+            .any(|k| now.data.0.get(*k) != was.data.0.get(*k))
+    };
+    if now.at != was.at || differs(&["midinote", "freq", "pitches"]) {
+        "move the notes"
+    } else if differs(&["velocity", "amp"]) {
+        "set the notes' velocity"
+    } else if differs(&["sustain", "value"]) {
+        "resize the notes"
+    } else {
+        ANY
+    }
 }
 
 /// **The edit that leaves the sequence with the events `after`**, naming the

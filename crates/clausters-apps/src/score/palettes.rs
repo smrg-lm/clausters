@@ -794,8 +794,11 @@ pub fn names() -> Vec<String> {
 #[must_use]
 pub fn numbered() -> Vec<String> {
     let mut names = names();
-    let panels: Vec<&str> = groups().iter().map(|g| g.name).collect();
+    let mut panels: Vec<&str> = groups().iter().map(|g| g.name).collect();
+    // the history's panel, on the other side of the page
+    panels.push(crate::history_list::PANEL);
     names.extend(crate::panels::names(&panels));
+    names.push(crate::history_list::NAME.into());
     names
 }
 

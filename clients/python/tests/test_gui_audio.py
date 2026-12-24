@@ -223,6 +223,19 @@ def test_an_undo_is_the_windows_event_against_the_version_now():
     assert all("do" not in c[2] for c in host.calls[before:])
 
 
+def test_a_state_of_the_history_is_the_windows_event_too():
+    editor, host = opened(history={
+        "version": 5, "canUndo": True, "canRedo": True, "undoLabel": "cut",
+        "redoLabel": "paste", "entries": ["cut", "paste"], "state": 1})
+    assert (editor.history_entries, editor.history_state) == (["cut", "paste"], 1)
+    assert editor.go_to_state(0) is True
+    assert host.calls[-1][2] == {"do": {"verb": "event", "addr": "/gui_event",
+                                        "args": [7, 0, 5, "go_to_state:0"]}}
+    # the state it is in, and one past the last, which is the last
+    assert editor.go_to_state(1) is False
+    assert editor.go_to_state(9) is True
+
+
 def test_the_windows_verbs_go_to_its_window():
     editor, host = opened()
     editor.cut()

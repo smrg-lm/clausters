@@ -383,6 +383,8 @@ fn the_score_s_palettes_all_fold() {
     let mut host = host();
     let mut app = App::open(&mut host, "score", json!({"title": "score"}));
     let said = app.said(&mut host);
+    // the history, on the other side of the page, is closed until asked for
+    assert_eq!(said["history"], false, "{said}");
     let names: Vec<String> = said.as_object().unwrap().keys().cloned().collect();
     assert!(names.len() > 5, "{said}");
     // the first opens open, the others folded
@@ -400,8 +402,8 @@ fn the_score_s_palettes_all_fold() {
     assert!(
         said.as_object()
             .unwrap()
-            .values()
-            .all(|s| *s == json!(true)),
+            .iter()
+            .all(|(name, s)| *s == json!(name != "history")),
         "folded is not closed: {said}"
     );
     app.click(&mut host, on_bar(notes, FOLD));

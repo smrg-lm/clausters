@@ -135,6 +135,7 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
         verb,
         "undo"
             | "redo"
+            | clausters_document::history::GO_TO_STATE
             | "cut"
             | "paste"
             | "mix"
@@ -270,6 +271,10 @@ pub struct Outcome {
     pub seq: i64,
     /// Whether a [`Kind::Step`] walks forward.
     pub redo: bool,
+    /// The state a [`Kind::Step`] goes to, when it names one: how many
+    /// entries of the history are done there.
+    #[serde(rename = "toState", skip_serializing_if = "Option::is_none")]
+    pub to_state: Option<usize>,
     /// The entry to record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
@@ -533,6 +538,14 @@ impl Converse for AudioEditor {
 
     fn is_button(&self, widget: i64) -> bool {
         self.window_state.dialogs.is_button(widget)
+    }
+
+    fn history_list(&self) -> Option<i32> {
+        self.window_state
+            .dialogs
+            .ids
+            .get(crate::history_list::NAME)
+            .copied()
     }
 
     fn owns(&self, widget: i64, _tag: &str) -> bool {
@@ -904,6 +917,7 @@ const PANELS: &[&str] = &[
     PROCESSES_PANEL,
     ENVELOPE_PANEL,
     crate::ruler::list::PANEL,
+    crate::history_list::PANEL,
 ];
 
 /// The file list's panel, beside the editing view.
@@ -927,6 +941,10 @@ impl crate::panels::Panels for AudioEditor {
             (PROCESSES_PANEL, self.window_state.processes_visible),
             (ENVELOPE_PANEL, self.envelope_panel()),
             (crate::ruler::list::PANEL, self.window_state.markers_visible),
+            (
+                crate::history_list::PANEL,
+                self.window_state.history_visible,
+            ),
         ]
     }
 
@@ -942,6 +960,7 @@ impl crate::panels::Panels for AudioEditor {
             PROCESSES_PANEL => self.set_processes_shown(shown),
             ENVELOPE_PANEL => return self.show_envelope(shown, out),
             crate::ruler::list::PANEL => self.window_state.markers_visible = shown,
+            crate::history_list::PANEL => self.window_state.history_visible = shown,
             _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
         }
         out.restructure = true;
@@ -1144,6 +1163,8 @@ struct AudioWindowState {
     /// Whether the list of the ruler's markers is shown
     /// ([`crate::ruler::list`]).
     markers_visible: bool,
+    /// Whether the list of the history is ([`crate::history_list`]).
+    history_visible: bool,
     wants_catalog: bool,
     playing: Option<i64>,
     // What its lists, copies and history entries are kept under: its
@@ -1261,6 +1282,7 @@ impl AudioEditor {
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
                 markers_visible: false,
+                history_visible: false,
                 wants_catalog: false,
                 playing: None,
                 shared: shared::Shared::default(),
@@ -1945,6 +1967,7 @@ impl AudioEditor {
                 self.window_state.ruler,
                 self.window_state.markers_visible && open,
             ),
+            crate::history_list::panel(ids, self.window_state.history_visible && open),
         ];
         crate::panels::dock_work(tree, &[], &panels, ids, false);
     }

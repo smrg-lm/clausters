@@ -3877,16 +3877,6 @@ holds what is open.
   clients at once, with the plotting tour's notes step and the verbs
   chapter.
 
-- ⬜ **The history as a list** *(found 2026-12-14)*. Every entry of a
-  document's history has a label and no window shows them, so going back ten
-  steps is ten undos. A panel of the entries with the current one marked,
-  where a click goes to that state, in every application. To settle: the
-  verb that goes to an entry in one step (one turn, one picture, sounding
-  once), and what the list shows where two windows share a history or the
-  undo order covers several documents. Keeping the history past a close is
-  "Application crash recovery and persistent undo", which this does not wait
-  for.
-
 - ⬜ **A list of the tracks, and tracks hidden** *(found 2026-12-14)*. A
   group or a folder folds; no track can be hidden by itself, and a long
   multitrack has no index. A panel with the tracks as a tree (the `table`

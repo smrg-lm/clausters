@@ -522,7 +522,7 @@ class Editor(WindowVerbs):
             # edit that never happened, which is a redraw for nothing. The
             # acknowledgement still goes out: the host asked, and the answer is
             # the state that holds.
-            stepped = (self.redo if turn.get("redo") else self.undo)()
+            stepped = self._walk(turn.get("direction") or "undo")
             # **A refusal says why.** A step nobody could apply is the one case
             # where nothing happening is not "the pile is at its end": the entry
             # named a structure nothing in this context can write to, and it is
@@ -831,17 +831,25 @@ class Editor(WindowVerbs):
 
         Every **other** window over this structure is told, the way it is told
         about an edit: one history, and an undo in either view updates both."""
-        with self._editing.turn(self):
-            stepped = self._step("undo")
-            if stepped:
-                self._editing.changed()
-            return stepped
+        return self._walk("undo")
 
     def redo(self) -> bool:
         """Step forward again after `undo`. Returns whether anything was
         redone."""
+        return self._walk("redo")
+
+    def go_to_state(self, state: int) -> bool:
+        """**Go to a state of the history**, in one step: the one after
+        ``state`` of its entries (`history_entries`), ``0`` the one before them
+        all. However many entries are between, what is drawn and what sounds
+        change once. Whether anything moved."""
+        return self._walk(f"go_to_state:{int(state)}")
+
+    def _walk(self, direction: str) -> bool:
+        """One step as a turn of the context, which every window over it is
+        told of."""
         with self._editing.turn(self):
-            stepped = self._step("redo")
+            stepped = self._step(direction)
             if stepped:
                 self._editing.changed()
             return stepped
@@ -932,6 +940,17 @@ class Editor(WindowVerbs):
         read the same one.
         """
         return self._editing.redo_label
+
+    @property
+    def history_entries(self) -> "list[str]":
+        """**The entries of the history**, oldest first, by the text an undo
+        names each with; the ones undone last, until a new edit drops them."""
+        return self._editing.history_entries
+
+    @property
+    def history_state(self) -> int:
+        """How many of its entries are done: where `go_to_state` goes back to."""
+        return self._editing.history_state
 
     @property
     def window(self):

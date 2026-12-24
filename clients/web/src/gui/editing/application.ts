@@ -38,7 +38,7 @@ import type { GuiNode } from "../guidef.ts";
 import type { GuiHost } from "../host.ts";
 import type { Server } from "../../defs/server/index.ts";
 import { Editing, FIRST_VERSION } from "../../document/history.ts";
-import type { Stepped } from "../../document/history.ts";
+import type { Stepped, Walk } from "../../document/history.ts";
 import type { Adopting } from "../../document/history.ts";
 import type { Echo } from "./echo.ts";
 import { log } from "./trace.ts";
@@ -341,7 +341,7 @@ export class Application {
      */
     refusal: string | null = null;
 
-    step(direction: "undo" | "redo", walker: Drawing): boolean {
+    step(direction: Walk, walker: Drawing): boolean {
         const context = this.context;
         if (context === null) return false;
         return this.stepped(context, context.step(direction), walker);

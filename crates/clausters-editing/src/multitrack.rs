@@ -48,7 +48,7 @@ use clausters_document::multitrack::effects::NOTE_CONTROLS;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::reach::{self, Reach};
-use clausters_document::multitrack::{ChainOwner, Multitrack, picture, target};
+use clausters_document::multitrack::{ChainOwner, Multitrack, Track, picture, target};
 use clausters_document::{NodeId, Second, SourceId};
 
 use crate::intake::{Intake, groups, number, text};
@@ -1652,6 +1652,8 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::TrimRegion { .. } => "trim a clip",
         MultitrackIntent::SetTakeLane { .. } => "edit the clips",
         MultitrackIntent::SetTracks { .. } => "edit the tracks",
+        MultitrackIntent::SetActiveTakeLane { .. } => "choose a take lane",
+        MultitrackIntent::FadeRegion { .. } => "fade a clip",
         MultitrackIntent::SplitRegion { .. } => "split a clip",
         MultitrackIntent::JoinRegions { .. } => "join the clips",
         MultitrackIntent::SetParameters { values } => {
@@ -1662,8 +1664,92 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",
         MultitrackIntent::SetMarker { .. } => "place a marker",
         MultitrackIntent::RemoveMarker { .. } => "remove a marker",
+        MultitrackIntent::SetRange { .. } => "set the range",
+        MultitrackIntent::SetTempoMap { .. } => "set the tempo",
+        MultitrackIntent::SetMeterMap { .. } => "set the meter",
+        MultitrackIntent::SetDefaults { .. } => "set the multitrack's defaults",
+        MultitrackIntent::SetEffects { .. } => "edit the effects",
+        MultitrackIntent::SetBuses { .. } => "edit the buses",
+        MultitrackIntent::SetLinks { .. } => "edit the links",
         MultitrackIntent::SetSections { .. } => "edit a section",
-        _ => "edit the multitrack",
+        MultitrackIntent::SetSnapshots { .. } => "edit the snapshots",
+        MultitrackIntent::SetMaster { .. } => "edit the master",
+        MultitrackIntent::SetChannels { .. } => "set the channels",
+    }
+}
+
+/// **What an undo menu calls `intents` over `multitrack`**, one act of a hand:
+/// the first one's [`label`], and for one that states a list whole -- a take
+/// lane's regions, the tracks -- what was done to the list, read against what
+/// it was: a history of them says which one deleted a clip.
+pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static str {
+    let Some(first) = intents.first() else {
+        return "edit the multitrack";
+    };
+    let done = match first {
+        MultitrackIntent::SetTakeLane { .. } => {
+            let (mut was, mut now) = (Vec::new(), Vec::new());
+            for intent in intents {
+                if let MultitrackIntent::SetTakeLane { take_lane, regions } = intent {
+                    let lanes = multitrack.tracks.iter().flat_map(|t| &t.take_lanes);
+                    let held = lanes.filter(|l| l.id == *take_lane);
+                    was.extend(held.flat_map(|l| l.regions.iter().map(|r| r.id)));
+                    now.extend(regions.iter().map(|r| r.id));
+                }
+            }
+            match Listed::of(&was, &now) {
+                Listed::Added(1) => Some("add a clip"),
+                Listed::Added(_) => Some("add clips"),
+                Listed::Removed(1) => Some("delete a clip"),
+                Listed::Removed(_) => Some("delete clips"),
+                Listed::Moved => Some("move the clips"),
+                Listed::Other => None,
+            }
+        }
+        MultitrackIntent::SetTracks { tracks } => {
+            let was: Vec<NodeId> = multitrack.tracks.iter().map(|t| t.id).collect();
+            let now: Vec<NodeId> = tracks.iter().map(|t| t.id).collect();
+            match Listed::of(&was, &now) {
+                Listed::Added(1) => Some("add a track"),
+                Listed::Added(_) => Some("add tracks"),
+                Listed::Removed(1) => Some("delete a track"),
+                Listed::Removed(_) => Some("delete tracks"),
+                Listed::Moved => Some("move the tracks"),
+                Listed::Other => {
+                    let names = |tracks: &[Track]| -> Vec<Option<String>> {
+                        tracks.iter().map(|t| t.name.clone()).collect()
+                    };
+                    (names(tracks) != names(&multitrack.tracks)).then_some("rename a track")
+                }
+            }
+        }
+        _ => None,
+    };
+    done.unwrap_or_else(|| label(first))
+}
+
+/// What became of a list of things with an identity each.
+enum Listed {
+    /// These many more, and none fewer.
+    Added(usize),
+    /// These many fewer, and none more.
+    Removed(usize),
+    /// The same ones in another order.
+    Moved,
+    /// The same ones in place, or some more and some fewer.
+    Other,
+}
+
+impl Listed {
+    fn of(was: &[NodeId], now: &[NodeId]) -> Self {
+        let more = now.iter().filter(|id| !was.contains(id)).count();
+        let fewer = was.iter().filter(|id| !now.contains(id)).count();
+        match (more, fewer) {
+            (0, 0) if was != now => Self::Moved,
+            (0, fewer) if fewer > 0 => Self::Removed(fewer),
+            (more, 0) if more > 0 => Self::Added(more),
+            _ => Self::Other,
+        }
     }
 }
 
@@ -1721,12 +1807,6 @@ impl Reading {
             intents: Vec::new(),
             refusal: Some(why),
         }
-    }
-
-    /// The label one entry in the pile takes: the **first** payload's, because
-    /// the payloads of one report are one thing a hand did.
-    pub fn label(&self) -> &'static str {
-        self.intents.first().map_or("edit the multitrack", label)
     }
 }
 
@@ -1875,8 +1955,8 @@ fn held(values: &[Value]) -> Vec<String> {
 
 /// [`read`] as the payloads and the label an endpoint carries.
 ///
-/// The label is the **first** intent's, because the intents of one report are
-/// one thing a hand did and go into the pile as one entry.
+/// The label is one ([`named`]), because the intents of one report are one
+/// thing a hand did and go into the pile as one entry.
 pub fn intake(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look<'_>) -> Intake {
     if !answers(tag) {
         return Intake::nothing();
@@ -1892,7 +1972,7 @@ pub fn intake(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look<
     let named = if tag == "curve" {
         "add a curve"
     } else {
-        reading.label()
+        named(multitrack, &reading.intents)
     };
     let payloads = reading
         .intents
@@ -2587,6 +2667,43 @@ mod tests {
         assert_eq!(answer, props(&multitrack, &look(&table)));
 
         assert_eq!(props_json("not a multitrack", 48_000.0, "{}"), "{}");
+    }
+
+    /// **A list stated whole is named by what was done to it**, and one that
+    /// is the same list by no more than what it is a list of.
+    #[test]
+    fn a_list_stated_whole_is_named_by_what_was_done_to_it() {
+        let multitrack = multitrack();
+        let held = multitrack.tracks[0].take_lanes[0].regions.clone();
+        let lane = |regions| {
+            [MultitrackIntent::SetTakeLane {
+                take_lane: multitrack.tracks[0].take_lanes[0].id,
+                regions,
+            }]
+        };
+        let mut new = held[0].clone();
+        new.id = NodeId(9_001);
+        let more: Vec<_> = held.iter().cloned().chain([new.clone()]).collect();
+        assert_eq!(named(&multitrack, &lane(more)), "add a clip");
+        assert_eq!(
+            named(&multitrack, &lane(held[1..].to_vec())),
+            "delete a clip"
+        );
+        let mut swapped = held.clone();
+        swapped[0] = new;
+        assert_eq!(named(&multitrack, &lane(swapped)), "edit the clips");
+
+        let tracks = |tracks| [MultitrackIntent::SetTracks { tracks }];
+        let mut renamed = multitrack.tracks.clone();
+        renamed[0].name = Some("other".into());
+        assert_eq!(named(&multitrack, &tracks(renamed)), "rename a track");
+        let mut more = multitrack.tracks.clone();
+        let mut new = more[0].clone();
+        new.id = NodeId(9_002);
+        more.insert(0, new);
+        assert_eq!(named(&multitrack, &tracks(more)), "add a track");
+        let same = multitrack.tracks.clone();
+        assert_eq!(named(&multitrack, &tracks(same)), "edit the tracks");
     }
 
     /// **A gesture goes out and comes back on the same axis.** The props are

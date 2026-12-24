@@ -54,7 +54,8 @@ struct RecordedLeg {
 /// - `act` -- `member`, `call`: a verb a client calls on a member, which
 ///   edits -- a [`Turned`], or `null` (the score editor's verbs, built with the
 ///   `notation` feature).
-/// - `step` -- `direction` (`"undo"` or `"redo"`): a [`Stepped`].
+/// - `step` -- `direction` (`"undo"`, `"redo"` or `"go_to_state:<entries>"`): a
+///   [`Stepped`].
 /// - `record` -- `member`, `label`, `legs` (`forward`, `backward`, `key`),
 ///   `coalesce`: `{"recorded", "version"}`.
 /// - `member` -- `member`, and a verb of that member's own door with its
@@ -64,7 +65,8 @@ struct RecordedLeg {
 /// - `actions` -- `member`: each action the member answers, by verb, as
 ///   [`clausters_editing::verbs::ActionState`] reads it now. A member's
 ///   `window` answer carries the same object as `actions`.
-/// - `state` -- `{"version", "canUndo", "canRedo", "undoLabel", "redoLabel"}`.
+/// - `state` -- `{"version", "canUndo", "canRedo", "undoLabel", "redoLabel",
+///   "entries", "state", "saved"}` ([`Editing::history_state`]).
 ///
 /// An unknown verb answers `{}`.
 pub fn call_json(editing: &mut Editing, request: &str) -> String {
@@ -292,31 +294,12 @@ pub(crate) fn call_value(editing: &mut Editing, mut request: Value) -> Value {
             Some(member) => editing.action_states(member),
             None => json!({"error": "the action member is invalid"}),
         },
-        "state" => {
-            if let Some(target) = request
+        "state" => editing.history_state(
+            request
                 .get("member")
                 .and_then(Value::as_u64)
-                .and_then(|id| MemberId::try_from(id).ok())
-                && editing
-                    .member(target)
-                    .is_some_and(Member::is_without_document)
-            {
-                return json!({"version":editing.version(),"canUndo":false,"canRedo":false,"undoLabel":null,"redoLabel":null});
-            }
-            editing.select(
-                request
-                    .get("member")
-                    .and_then(Value::as_u64)
-                    .map(|m| m as MemberId),
-            );
-            json!({
-            "version": editing.version(),
-            "canUndo": editing.can_undo(),
-            "canRedo": editing.can_redo(),
-            "undoLabel": editing.undo_label(),
-            "redoLabel": editing.redo_label(),
-            })
-        }
+                .and_then(|id| MemberId::try_from(id).ok()),
+        ),
         _ => json!({}),
     }
 }

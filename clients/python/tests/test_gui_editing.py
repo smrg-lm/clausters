@@ -216,6 +216,26 @@ def test_a_gesture_becomes_an_entry_and_the_entry_inverts():
     assert dial.value == 0.75
 
 
+def test_a_state_of_the_history_is_reached_in_one_step():
+    dial = Dial(0.25)
+    ed = an_editor(dial)
+    host = FakeHost()
+    ed.open(host)
+    wid = host.tree["children"][0]["id"]
+    for n, value in enumerate((0.5, 0.75, 1.0)):
+        ed.apply("/gui_event", [wid, n + 1, 0, "dial", value])
+    assert ed.history_entries == ["turn the dial"] * 3 and ed.history_state == 3
+
+    assert ed.go_to_state(0) is True
+    assert dial.value == 0.25 and ed.history_state == 0
+    assert ed.go_to_state(2) is True
+    assert dial.value == 0.75 and len(ed.history_entries) == 3
+    assert ed.go_to_state(2) is False, "it is there already"
+    # asked by the window, as a row of the list asks it
+    assert ed.apply("/gui_event", [ed._window, 9, 0, "go_to_state:1"]) is True
+    assert dial.value == 0.5
+
+
 class TwoTurnDomain(DialDomain):
     """A gesture of two edits: the dial to the first value, then the second.
     A second value of ``None`` is an edit this domain cannot invert, and one

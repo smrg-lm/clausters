@@ -34,6 +34,10 @@ pub struct Outcome {
     pub seq: i64,
     /// Whether a [`Kind::Step`] walks forward.
     pub redo: bool,
+    /// The state a [`Kind::Step`] goes to, when it names one: how many
+    /// entries of the history are done there.
+    #[serde(rename = "toState", skip_serializing_if = "Option::is_none")]
+    pub to_state: Option<usize>,
     /// The entry to record, when the turn edited the sequence.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
@@ -286,6 +290,8 @@ pub struct NotesEditor {
     /// Whether the list of the ruler's markers is shown
     /// ([`crate::ruler::list`]).
     markers_panel: bool,
+    /// Whether the list of the history is ([`crate::history_list`]).
+    history_panel: bool,
     /// **Whether the window is its sequence's only holder** -- a roll the
     /// host opened over a file or over a conversion's copy -- so it has a
     /// file, and asks before a close loses what its file does not hold
@@ -352,7 +358,12 @@ pub const EVENTS_PANEL: &str = "events";
 pub const DISPLAY_PANEL: &str = "display";
 
 /// Every panel of the roll's window, by name.
-const PANELS: &[&str] = &[EVENTS_PANEL, DISPLAY_PANEL, crate::ruler::list::PANEL];
+const PANELS: &[&str] = &[
+    EVENTS_PANEL,
+    DISPLAY_PANEL,
+    crate::ruler::list::PANEL,
+    crate::history_list::PANEL,
+];
 
 /// **The notes editor's panels**: the events, the display settings and the
 /// ruler's markers.
@@ -364,6 +375,7 @@ impl crate::panels::Panels for NotesEditor {
             (EVENTS_PANEL, self.panel),
             (DISPLAY_PANEL, self.display_panel),
             (crate::ruler::list::PANEL, self.markers_panel),
+            (crate::history_list::PANEL, self.history_panel),
         ]
     }
 
@@ -377,6 +389,7 @@ impl crate::panels::Panels for NotesEditor {
             EVENTS_PANEL => self.panel = shown,
             DISPLAY_PANEL => self.display_panel = shown,
             crate::ruler::list::PANEL => self.markers_panel = shown,
+            crate::history_list::PANEL => self.history_panel = shown,
             _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
         }
         out.restructure = true;
@@ -481,6 +494,7 @@ impl NotesEditor {
             display: display::Display::default(),
             display_panel: false,
             markers_panel: false,
+            history_panel: false,
             asks: false,
             view: false,
             path: None,
@@ -1305,6 +1319,7 @@ impl NotesEditor {
             Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
                 .showing(display),
             crate::ruler::list::panel(ids, ids.get(RULER).copied(), self.markers_panel),
+            crate::history_list::panel(ids, self.history_panel),
         ];
         // what the secondary button opens over a note, the bar's verbs over
         // the notes held, and over a curve's lane
@@ -2134,6 +2149,10 @@ impl Converse for NotesEditor {
         self.dialogs.is_button(widget)
     }
 
+    fn history_list(&self) -> Option<i32> {
+        self.dialogs.ids.get(crate::history_list::NAME).copied()
+    }
+
     fn owns(&self, widget: i64, _tag: &str) -> bool {
         self.widget.map(i64::from) == Some(widget)
             || self.dialogs.name(widget).is_some()
@@ -2424,6 +2443,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.push(RULER.into());
             names.push(crate::overview::NAME.into());
             names.push(crate::ruler::list::NAME.into());
+            names.push(crate::history_list::NAME.into());
             editor.dialogs.ids = request
                 .get("dialogs")
                 .and_then(Value::as_object)
@@ -2446,6 +2466,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.push(RULER.into());
             names.push(crate::overview::NAME.into());
             names.push(crate::ruler::list::NAME.into());
+            names.push(crate::history_list::NAME.into());
             json!({ "dialogs": names }).to_string()
         }
         // read, and told to no window

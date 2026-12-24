@@ -435,6 +435,7 @@ impl Files {
                 },
                 depth: shown.depth,
                 open: shown.open,
+                dim: false,
             }
         }));
         if let Some(i) = self.made_row() {
@@ -446,6 +447,7 @@ impl Files {
                     cells: vec![String::new(); if tree { 1 } else { 3 }],
                     depth: if tree { depth } else { 0 },
                     open: None,
+                    dim: false,
                 },
             );
         }

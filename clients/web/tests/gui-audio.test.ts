@@ -213,6 +213,23 @@ test("an undo is the window's event against the version now", async () => {
     assert.ok(host.calls.slice(before).every((c) => !("do" in (c[2] as Call))));
 });
 
+test("a state of the history is the window's event too", async () => {
+    const [editor, host] = await opened({
+        history: {
+            version: 5, canUndo: true, canRedo: true, undoLabel: "cut", redoLabel: "paste",
+            entries: ["cut", "paste"], state: 1,
+        },
+    });
+    assert.deepEqual([await editor.historyEntries(), await editor.historyState()], [["cut", "paste"], 1]);
+    assert.equal(await editor.goToState(0), true);
+    assert.deepEqual(host.last(), {
+        do: { verb: "event", addr: "/gui_event", args: [7, 0, 5, "go_to_state:0"] },
+    });
+    // the state it is in, and one past the last, which is the last
+    assert.equal(await editor.goToState(1), false);
+    assert.equal(await editor.goToState(9), true);
+});
+
 test("the window's verbs go to its window", async () => {
     const [editor, host] = await opened();
     await editor.cut();

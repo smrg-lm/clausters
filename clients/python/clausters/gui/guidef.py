@@ -2075,17 +2075,21 @@ def text(*, value: str | None = None, label: str | None = None, text_size: float
     return node("text", id=id, **extra, **props)
 
 
-def row(*cells, depth: int | None = None, open: bool | None = None) -> dict:
+def row(*cells, depth: int | None = None, open: bool | None = None,
+        dim: bool | None = None) -> dict:
     """One row of a `table`: its cells, and -- in a tree -- how deep it is and,
-    for a **branch**, whether the rows under it are shown.
+    for a **branch**, whether the rows under it are shown. ``dim`` draws it in
+    the dim ink: a row that is there and not in force.
 
-    A row with no ``depth`` and no ``open`` is a plain row, and a plain list of
-    its cells says the same thing; this is the form for a tree."""
+    A row with none of them is a plain row, and a plain list of its cells says
+    the same thing."""
     out: dict = {"cells": [str(c) for c in cells]}
     if depth is not None:
         out["depth"] = int(depth)
     if open is not None:
         out["open"] = bool(open)
+    if dim is not None:
+        out["dim"] = bool(dim)
     return out
 
 

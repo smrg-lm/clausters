@@ -48,6 +48,7 @@
 //! The menus follow the order audio programs keep: File, Edit, View,
 //! Transport, the application's own (Process, Track), Help.
 
+use clausters_document::history::GO_TO_STATE;
 use serde_json::{Map, Value, json};
 
 use clausters_editing::verbs::{self, ActionState, ActionTarget, PasteTarget, Verb};
@@ -839,6 +840,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:files"),
             entry(app, "toggle_panel:spectrogram_settings"),
             entry(app, "toggle_panel:markers"),
+            entry(app, "toggle_panel:history"),
         ]);
     }
     if app != App::Audio {
@@ -862,6 +864,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         view.push(entry(app, "toggle_panel:events"));
         view.push(entry(app, "toggle_panel:display"));
         view.push(entry(app, "toggle_panel:markers"));
+        view.push(entry(app, "toggle_panel:history"));
     }
     if app == App::Multitrack {
         view.extend([
@@ -871,6 +874,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:effects"),
             entry(app, "toggle_panel:arrange"),
             entry(app, "toggle_panel:markers"),
+            entry(app, "toggle_panel:history"),
             entry(app, "toggle_panel:crossfade"),
             entry(app, "toggle_panel:mixer"),
             entry(app, "toggle_panel:routing"),
@@ -952,6 +956,9 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     Value::Array(bar)
 }
 
+/// Why a walk to a state of the history is refused where it has none.
+pub(crate) const NO_HISTORY: &str = "the history is empty";
+
 /// **The actions of a window over a grid** -- the multitrack's and the
 /// roll's -- as they read now: every verb of the window's and of `app`'s,
 /// a paste that adds (`mix`) aside, available but for a walk through a history
@@ -978,6 +985,7 @@ pub(crate) fn grid_actions(
             match verb.name {
                 "undo" if !undo => state.refuse("there is nothing to undo"),
                 "redo" if !redo => state.refuse("there is nothing to redo"),
+                GO_TO_STATE if !undo && !redo => state.refuse(NO_HISTORY),
                 // a roll's over another window's sequence: never a file of
                 // its own
                 "new_file" | "open_file" | "save" | "save_as" | "close_file" if !files => {

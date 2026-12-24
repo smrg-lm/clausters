@@ -40,6 +40,7 @@
 //! floor was once *lowered* by a path that meant to reset it, which is not a
 //! floor at all.
 
+use clausters_document::history::Direction;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -117,8 +118,8 @@ pub enum Turn {
     Step {
         /// The stamp to answer.
         seq: i64,
-        /// Forward rather than back.
-        redo: bool,
+        /// One back, one forward, or to a state.
+        direction: Direction,
     },
     /// The data moved under the gesture, by a route no gesture produced.
     ///
@@ -211,10 +212,12 @@ impl Conversation {
         if message.addr != "/gui_event" || message.argc < 3 {
             return Turn::Nothing;
         }
-        if matches!(message.tag.as_str(), "undo" | "redo") && message.is_window {
+        if message.is_window
+            && let Some(direction) = Direction::parse(&message.tag)
+        {
             return Turn::Step {
                 seq: message.seq,
-                redo: message.tag == "redo",
+                direction,
             };
         }
         if !message.owns {
@@ -458,11 +461,16 @@ mod tests {
             talk.read(&message),
             Turn::Step {
                 seq: 4,
-                redo: false
+                direction: Direction::Undo
             }
         );
-        message.tag = "redo".into();
-        assert_eq!(talk.read(&message), Turn::Step { seq: 4, redo: true });
+        for (tag, direction) in [
+            ("redo", Direction::Redo),
+            ("go_to_state:3", Direction::To(3)),
+        ] {
+            message.tag = tag.into();
+            assert_eq!(talk.read(&message), Turn::Step { seq: 4, direction });
+        }
     }
 
     /// A widget this editor did not draw is nobody's business here: answering

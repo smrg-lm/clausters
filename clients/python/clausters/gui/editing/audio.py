@@ -204,16 +204,24 @@ class AudioEditor(HostedEditor):
     def undo(self) -> bool:
         """Step the file in focus back one edit. Answers whether anything was
         undone."""
-        return self._step("undo")
+        return self.can_undo and self._step("undo")
 
     def redo(self) -> bool:
         """Step the file in focus forward again. Answers whether anything was
         redone."""
-        return self._step("redo")
+        return self.can_redo and self._step("redo")
+
+    def go_to_state(self, state: int) -> bool:
+        """**Go to a state of the history of the file in focus**, in one step: the one after
+        ``state`` of its entries (`history_entries`), ``0`` the one before them
+        all. However many entries are between, what is drawn and what sounds
+        change once. Whether anything moved."""
+        history = self._query("history")
+        if min(int(state), len(history["entries"])) == history["state"]:
+            return False
+        return self._step(f"go_to_state:{int(state)}")
 
     def _step(self, direction: str) -> bool:
-        if not getattr(self, f"can_{direction}"):
-            return False
         args = [int(self._opened()), 0, self._version(), direction]
         self._do("event", addr="/gui_event", args=args)
         return True

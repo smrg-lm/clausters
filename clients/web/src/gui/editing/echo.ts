@@ -21,6 +21,7 @@
  * @module
  */
 
+import type { Walk } from "../../document/history.ts";
 import { conversationAnswer, conversationRead } from "../../core/clausters_core_web.js";
 import type { GuiHost, PropValue } from "../host.ts";
 import { log } from "./trace.ts";
@@ -51,7 +52,8 @@ export interface Envelope {
 export interface Turn {
     turn: "nothing" | "closed" | "step" | "stale" | "route";
     seq?: number;
-    redo?: boolean;
+    /** Where a step walks: `undo`, `redo` or `go_to_state:<entries>`. */
+    direction?: Walk;
     widget?: number;
     reason?: string;
 }

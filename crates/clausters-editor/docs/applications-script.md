@@ -58,10 +58,12 @@ these members, spelled in JavaScript in camelCase and awaited:
 |---|---|
 | `verb(name)` | performs any verb of the window by its name, as its key or its menu entry would |
 | `undo()`, `redo()` | walk the document's history |
+| `go_to_state(n)` | goes, in one step, to the state after `n` entries of the history; `0` is the one before them all |
 | `cut()`, `copy()`, `paste()`, `delete()`, `select_all()` | the Edit menu |
 | `view_all()`, `to_start()`, `to_end()`, `loop()` | the View and Transport menus |
 | `zoom_time_in()`, `zoom_time_out()`, `zoom_height_in()`, `zoom_height_out()` | the View menu's steps of zoom, in time and down the views |
 | `can_undo`, `can_redo`, `undo_label`, `redo_label` | what the Edit menu's Undo and Redo show |
+| `history_entries`, `history_state` | the text of every entry of the history, oldest first, and how many of them are done |
 | `new_file()`, `open_file(path)`, `close_file()` | the File menu; each application's page has its save |
 | `read()`, `version` | a copy of what the window holds now, with its version |
 | `actions` | every verb of the window as it reads now: whether it can be taken, and why not |

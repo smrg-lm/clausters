@@ -44,6 +44,7 @@ The verdict is one of three:
 |---|---|---|---|---|
 | `window` | `undo` | `Editor.undo` | `Editor.undo` | **api** |
 | `window` | `redo` | `Editor.redo` | `Editor.redo` | **api** |
+| `window` | `go_to_state` | `Editor.go_to_state` | `Editor.goToState` | **api** — `go_to_state(n)`, the verb `go_to_state:<n>`: the state after `n` entries of `history_entries`, in one step |
 | `window` | `new_file` | `AudioEditor.new_file` `MultitrackEditor.new_file` `ScoreEditor.new_file` `NotesEditor.new_file` | `AudioEditor.newFile` `MultitrackEditor.newFile` `ScoreEditor.newFile` `NotesEditor.newFile` | **api** — a new, untitled multitrack, score or sequence in the window's place, the one let go handed back to the handler; the audio editor's adds a file of the form's channels and rate, with no samples and in 32-bit float, the depth its save writes; the window's New... asks the depth too. A roll over another window's sequence (a multitrack's box, one opened beside) has no file of its own and refuses it; the code editor's is in the windows of its application, which no client opens |
 | `window` | `open_file` | `AudioEditor.open_file` `MultitrackEditor.open_file` `ScoreEditor.open_file` `NotesEditor.open_file` | `AudioEditor.openFile` `MultitrackEditor.openFile` `ScoreEditor.openFile` `NotesEditor.openFile` | **api** — a path (the audio editor's, a list of them), chosen in the host's chooser from the window; a multitrack another window holds brings that window forward. A roll reads a Standard MIDI File, a Clip File or MEI, letting go of the sequence it was opened over; a client that wants the sequence itself reads it (`EventSequence.from_smf`, `from_clip`) |
 | `window` | `save` | `AudioEditor.save` `MultitrackEditor.save` `ScoreEditor.save` `NotesEditor.save` | `AudioEditor.save` `MultitrackEditor.save` `ScoreEditor.save` `NotesEditor.save` | **api** |
@@ -113,6 +114,7 @@ The verdict is one of three:
 | `audio` | `toggle_panel:files` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("files")`, the file list beside the editing view |
 | `audio` | `toggle_panel:spectrogram_settings` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("spectrogram_settings")`, the spectrogram's settings beside the take; the settings themselves are `AudioEditor.spectrogram` and `set_spectrogram` (`spectrogram()`, `setSpectrogram`) |
 | `audio` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `AudioEditor.set_markers` (`setMarkers`) |
+| `audio` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `audio` | `show_all_channels` | `AudioEditor.show_all_channels` | `AudioEditor.showAllChannels` | **api** — beside `fold_channel` and `solo_channel`, which the menu reaches per channel |
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
@@ -218,6 +220,7 @@ The verdict is one of three:
 | `multitrack` | `toggle_panel:effects` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("effects")`, the effects' panel; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), a plugin's own editor opened by `open_effect_editor` (`openEffectEditor`), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`); what plays a track's notes is set by `set_instrument` (`setInstrument`) and is `Track.instrument` |
 | `multitrack` | `toggle_panel:arrange` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("arrange")`, the panel of the sections; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
 | `multitrack` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `Multitrack.markers` |
+| `multitrack` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `multitrack` | `toggle_panel:crossfade` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("crossfade")`, the two boxes that cross at the one held; what it edits is their fades (`MultitrackEditor.fade_shape`, `Region.fade_in`, `Region.fade_out`) |
 | `multitrack` | `toggle_panel:mixer` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("mixer")`, the mixer; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
 | `multitrack` | `toggle_panel:routing` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("routing")`, the routing grid, in the band with the mixer; a cell is a track's `output` or a send |
@@ -303,6 +306,7 @@ The verdict is one of three:
 | `notes` | `toggle_panel:events` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("events")`, the inspector of the selected notes and the list of the events |
 | `notes` | `toggle_panel:display` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("display")`, the display settings; the settings themselves are `NotesEditor.display` and `set_display` (`display()`, `setDisplay`) |
 | `notes` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `Sequence.markers` |
+| `notes` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `notes` | `unjoin` | `NotesEditor.unjoin` | `NotesEditor.unjoin` | **api** |
 | `notes` | `step_up` | `NotesEditor.step_up` | `NotesEditor.stepUp` | **api** |
 | `notes` | `step_down` | `NotesEditor.step_down` | `NotesEditor.stepDown` | **api** |
@@ -380,6 +384,7 @@ The verdict is one of three:
 | `score` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a palette shown by its name (`notes`, `accidentals`, `articulations`, ...), which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `score` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as a palette's close mark |
 | `score` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its entry of View > Palettes |
+| `score` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `score` | `stop_at_end` | `ScoreEditor.stop_at_end` | `ScoreEditor.stopAtEnd` | **api** |
 | `score` | `entry` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** |
 | `score` | `delete` | `ScoreEditor.delete` | `ScoreEditor.delete` | **api** |

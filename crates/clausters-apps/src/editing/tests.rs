@@ -501,6 +501,68 @@ fn two_applications_in_one_context_walk_one_order() {
     assert_eq!(reads(&editing, take), ["take7", "1-2-stroke", "take7"]);
 }
 
+/// **A state of the history is reached in one step**, however many entries
+/// are between: every structure the order is over is left as it was there, and
+/// a step of the window's own names the state.
+#[test]
+fn a_state_of_the_history_is_reached_in_one_step() {
+    let mut editing = Editing::default();
+    let multitrack = editing.join("multitrack", a_multitrack());
+    let take = editing.join("buffer:7", a_take());
+    let clips = |at| event(40, 1, "clips", moved_to(at));
+    editing.event(multitrack, &clips(2.0)).unwrap();
+    editing
+        .event(take, &event(50, 1, "draw", stroke(0.5, 0.0)))
+        .unwrap();
+    editing.event(multitrack, &clips(4.0)).unwrap();
+    let state = |editing: &mut Editing| {
+        let read = editing.history_state(Some(multitrack));
+        assert_eq!(read["entries"].as_array().unwrap().len(), 3, "{read}");
+        read["state"].as_u64().unwrap()
+    };
+    assert_eq!(state(&mut editing), 3);
+
+    let version = editing.version();
+    let back = editing.step(Direction::To(0));
+    assert!(back.stepped);
+    assert_eq!(editing.version(), version + 1, "one step");
+    assert_eq!(relisted(&back), 1, "the take is handed one list");
+    assert_eq!(position(&mut editing, multitrack), 0.0);
+    assert_eq!(state(&mut editing), 0);
+
+    assert!(editing.step(Direction::To(2)).stepped);
+    assert_eq!(position(&mut editing, multitrack), 2.0);
+    assert_eq!(reads(&editing, take), ["take7", "1-2-stroke", "take7"]);
+    assert!(!editing.step(Direction::To(2)).stepped, "already there");
+    assert_eq!(state(&mut editing), 2);
+}
+
+/// **A walk refused goes back to where it left from**, not one entry on.
+#[test]
+fn a_walk_refused_leaves_the_history_where_it_was() {
+    let mut editing = Editing::default();
+    let multitrack = editing.join("multitrack", a_multitrack());
+    let structure = editing.structure(multitrack).unwrap();
+    let refused = Opaque(json!({"edit": "nothing this editor knows"}));
+    for at in [2.0, 4.0] {
+        editing
+            .event(multitrack, &event(40, 1, "clips", moved_to(at)))
+            .unwrap();
+        let entry = Entry::new(
+            "odd",
+            structure,
+            Step::Edit(refused.clone()),
+            refused.clone(),
+        );
+        assert!(editing.services.histories.record(entry));
+    }
+    let stepped = editing.step(Direction::To(1));
+    assert!(!stepped.stepped, "{stepped:?}");
+    assert!(stepped.reason.is_some());
+    assert_eq!(editing.history_state(Some(multitrack))["state"], 4);
+    assert_eq!(position(&mut editing, multitrack), 4.0);
+}
+
 /// **Two windows over one take are one structure**: a stroke in one is
 /// one entry, undone once whichever asks, and each window is handed the
 /// list the step put back.
