@@ -1,4 +1,4 @@
-"""What the server's MIDI plays: its bindings, and MIDI 2.0 packets sent in.
+"""What the server's MIDI plays, and what of it is recorded.
 
 A **binding** is routing: a MIDI channel (or an MPE zone) writes its notes and
 channel messages on an **event bus**, and whatever reads that bus plays them
@@ -9,13 +9,17 @@ MIDI input (``--midi``) and the MIDI messages a transport's event lane plays
 data directory keeps it across restarts. So a binding is made once, wherever
 the notes come from, and `midi_query` reads back what a server already has.
 
-`midi_ump` is the other half: MIDI 2.0 packets played now, as the live input
-plays its messages.
+`midi_ump` plays MIDI 2.0 packets now, as the live input plays its messages.
+`midi_record` keeps what comes in while a transport rolls, bound or not, and
+`midi_record_stop` writes it as a MIDI file.
 """
 
+import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ...base import _osclib
+from ...errors import CommandError
 from ..node import ROOT_NODE_ID, AddAction, _target_id
 
 
@@ -97,7 +101,10 @@ class ServerMidi:
 
     if TYPE_CHECKING:
         # What the `Server` this is a part of has, and these verbs use.
+        transport_id: int
         def send_msg(self, *args: Any, **kwargs: Any) -> Any: ...
+        def request(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _sent(self, path: Any) -> str: ...
         def _request_batch(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def midi_bind(self, channel: int, instrument: "str | int", target=ROOT_NODE_ID,
@@ -175,6 +182,57 @@ class ServerMidi:
         its channel and key. Any other packet plays nothing. Returns
         ``self``."""
         self.send_msg("/midi_ump", *[_int32(w) for w in words])
+        return self
+
+    def midi_record(self, recording: int, position: "int | None" = None, *,
+                    transport: "int | None" = None,
+                    timeout: "float | None" = None):
+        """Record the MIDI that comes in while a transport rolls
+        (``/midi_record``): the live input's messages and `midi_ump`'s, on
+        every channel, bound to something or not. ``recording`` is a number of
+        yours that names it until `midi_record_stop`; one under way raises.
+
+        The time is the transport's, as it is for a `disk_out` in the group it
+        governs: the time it spends stopped is left out and the passes of a
+        loop follow one another, so notes and sound recorded together stay
+        together. The file starts the first time the transport is at
+        ``position``, in samples, or where it is now. ``transport`` is this
+        handle's unless given. Returns ``self``."""
+        args: "list[Any]" = [int(recording),
+                             self.transport_id if transport is None else int(transport)]
+        if position is not None:
+            args.append(_osclib.Int64(int(position)))
+        addr, rargs = self.request("/midi_record", *args, timeout=timeout,
+                                   expect=("/done", "/fail"))
+        if addr == "/fail":
+            raise CommandError(f"/midi_record {recording} failed: {rargs}")
+        return self
+
+    def midi_record_stop(self, recording: int, path=None, *, tempo=None, late: int = 0,
+                         timeout: "float | None" = None):
+        """End a recording and write it to ``path`` as a Standard MIDI File
+        (``/midi_recordStop``), or throw it away with none.
+
+        ``tempo`` is what the file's beats are counted by from its start: a
+        `clausters.TempoMap`, or beats a second. With none it is the
+        transport's own (`transport_set`), or 120 a minute; it moves no
+        message in time. ``late`` is how many samples earlier than it came each
+        message is written: what the player was hearing was that late. A key
+        still down is let go at the end of the file. The path is one of the
+        server's disk, and a relative one is `Buffer.read`'s. Returns
+        ``self``."""
+        if tempo is None:
+            tempo = ""
+        elif isinstance(tempo, (int, float)):
+            tempo = json.dumps([{"beats": 0.0, "tempo": float(tempo)}])
+        else:
+            tempo = tempo.dump()
+        addr, rargs = self.request("/midi_recordStop", int(recording),
+                                   "" if path is None else self._sent(path), tempo,
+                                   _osclib.Int64(int(late)), timeout=timeout,
+                                   expect=("/done", "/fail"))
+        if addr == "/fail":
+            raise CommandError(f"/midi_recordStop {recording} failed: {rargs}")
         return self
 
     def midi_query(self, *channels: int,

@@ -1,5 +1,5 @@
-// What the server's MIDI plays: its bindings, and MIDI 2.0 packets sent in
-// (mirrors `clausters/defs/server/midi.py`).
+// What the server's MIDI plays, and what of it is recorded (mirrors
+// `clausters/defs/server/midi.py`).
 //
 // A **binding** is routing: a MIDI channel (or an MPE zone) writes its notes
 // and channel messages on an **event bus**, and whatever reads that bus plays
@@ -10,13 +10,16 @@
 // keeps it across restarts. So a binding is made once, wherever the notes come
 // from, and `midiQuery` reads back what a server already has.
 //
-// `midiUmp` is the other half: MIDI 2.0 packets played now, as the live input
-// plays its messages.
+// `midiUmp` plays MIDI 2.0 packets now, as the live input plays its messages.
+// `midiRecord` keeps what comes in while a transport rolls, bound or not, and
+// `midiRecordStop` writes it as a MIDI file.
 //
 // A mixin, composed into `Server` beside `ServerQueries`, `ServerStreams` and
 // `ServerTransport`, so no attribute path moves.
 
+import { sentPath } from "../../base/files.ts";
 import type { MsgArg } from "../../base/osc.ts";
+import type { TempoMap } from "../../base/time.ts";
 import { AddAction, ROOT_NODE_ID, nodeId } from "../node.ts";
 import type { NodeLike } from "../node.ts";
 import type { Server } from "./index.ts";
@@ -227,6 +230,69 @@ export class ServerMidi {
      */
     midiUmp(this: Server, ...words: number[]): Server {
         this.sendMsg("/midi_ump", ...words.map((w): MsgArg => ["i", int32(w)]));
+        return this;
+    }
+
+    /**
+     * Records the MIDI that comes in while a transport rolls
+     * (`/midi_record`): the live input's messages and `midiUmp`'s, on every
+     * channel, bound to something or not. `recording` is a number of yours
+     * that names it until `midiRecordStop`; one under way rejects.
+     *
+     * The time is the transport's, as it is for a `diskOut` in the group it
+     * governs: the time it spends stopped is left out and the passes of a loop
+     * follow one another, so notes and sound recorded together stay together.
+     * The file starts the first time the transport is at `position`, in
+     * samples, or where it is now. `transport` is this handle's unless given.
+     */
+    async midiRecord(
+        this: Server,
+        recording: number,
+        position: number | null = null,
+        { transport, timeout }: { transport?: number; timeout?: number } = {},
+    ): Promise<Server> {
+        const args: MsgArg[] = [
+            ["i", Math.trunc(recording)],
+            ["i", Math.trunc(transport ?? this.transportId)],
+        ];
+        if (position !== null) args.push(["h", Math.trunc(position)]);
+        await this.command("/midi_record", args, timeout);
+        return this;
+    }
+
+    /**
+     * Ends a recording and writes it to `path` as a Standard MIDI File
+     * (`/midi_recordStop`), or throws it away with none.
+     *
+     * `tempo` is what the file's beats are counted by from its start: a
+     * `TempoMap`, or beats a second. With none it is the transport's own
+     * (`transportSet`), or 120 a minute; it moves no message in time. `late`
+     * is how many samples earlier than it came each message is written: what
+     * the player was hearing was that late. A key still down is let go at the
+     * end of the file. The path is one of the server's disk, and a relative
+     * one is `Buffer.read`'s.
+     */
+    async midiRecordStop(
+        this: Server,
+        recording: number,
+        path: string | null = null,
+        { tempo, late = 0, timeout }: { tempo?: TempoMap | number; late?: number; timeout?: number } = {},
+    ): Promise<Server> {
+        const map = tempo === undefined
+            ? ""
+            : typeof tempo === "number"
+                ? JSON.stringify([{ beats: 0, tempo }])
+                : tempo.dump();
+        await this.command(
+            "/midi_recordStop",
+            [
+                ["i", Math.trunc(recording)],
+                path === null ? "" : sentPath(path, this.connection),
+                map,
+                ["h", Math.trunc(late)],
+            ],
+            timeout,
+        );
         return this;
     }
 

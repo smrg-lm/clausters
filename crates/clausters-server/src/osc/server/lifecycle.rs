@@ -169,6 +169,7 @@ impl OscServer {
             ws: None,
             #[cfg(feature = "midi")]
             midi: None,
+            recordings: Default::default(),
             store: None,
             prune_dead_defs: false,
             restored: Default::default(),
@@ -338,6 +339,7 @@ impl OscServer {
     /// [`Self::step`] both end their serving with it.
     fn pump_subscriptions(&mut self) {
         use crate::server::meters::Phase;
+        self.follow_recordings();
         self.metered(Phase::Lanes, Self::feed_lanes);
         self.metered(Phase::Streams, Self::pump_streams);
         self.metered(Phase::TapStreams, Self::pump_tap_streams);

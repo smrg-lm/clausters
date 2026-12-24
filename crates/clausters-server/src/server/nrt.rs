@@ -103,6 +103,9 @@ pub enum NrtJob {
     },
     /// `/buffer_free`: ordered behind the other jobs (see module docs).
     Free,
+    /// `/midi_recordStop`: a file whose bytes are made, put on the disk. Its
+    /// request's index is the recording's id and no buffer's.
+    Store { path: String, bytes: Vec<u8> },
 }
 
 /// One run of client-supplied samples, in the storage's own terms: where it
@@ -180,7 +183,8 @@ pub enum NrtAction {
         start: usize,
         frames: usize,
     },
-    /// Nothing to install and nothing written (`/buffer_write`): just reply
+    /// Nothing to install and nothing written into a buffer (`/buffer_write`,
+    /// `/midi_recordStop`): just reply
     /// `/done`.
     None,
 }
@@ -259,6 +263,7 @@ pub fn replaces(cmd: &str) -> bool {
             | "/buffer_setRangeChannel"
             | "/buffer_fill"
             | "/buffer_write"
+            | "/midi_recordStop"
     )
 }
 
@@ -513,6 +518,9 @@ pub enum DelegatedKind {
         /// this many frames and asks for them a run at a time.
         frames: usize,
     },
+    /// `/midi_recordStop`: a file whose bytes are made, for the host's
+    /// filesystem.
+    Store { path: String, bytes: Vec<u8> },
 }
 
 /// What a job becomes when it leaves, or `None` when it stays here.
@@ -554,6 +562,10 @@ fn delegated_kind(job: &NrtJob) -> Option<DelegatedKind> {
                 frames,
             })
         }
+        NrtJob::Store { path, bytes } => Some(DelegatedKind::Store {
+            path: path.clone(),
+            bytes: bytes.clone(),
+        }),
         _ => None,
     }
 }
@@ -897,6 +909,9 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
             Ok(wrote_frames(first, last, channels))
         }
         NrtJob::Free => Ok(NrtAction::Clear),
+        NrtJob::Store { path, bytes } => clausters_core::platform::files::write(&path, &bytes)
+            .map(|()| NrtAction::None)
+            .map_err(|e| format!("{path}: {e}")),
     }
 }
 

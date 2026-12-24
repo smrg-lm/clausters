@@ -1162,6 +1162,32 @@ def test_midi_ump_words_keep_their_bits_as_int32():
     assert iface.sent[-1] == ("/midi_ump", [0x4090_3C00, 0xFFFF_0000 - (1 << 32)])
 
 
+def test_a_midi_recording_goes_out_with_its_position_and_its_tempo():
+    from clausters import TempoMap
+    from clausters.errors import CommandError
+
+    iface = _FakeInterface()
+    srv = Server(interface=iface)
+    for command in ["/midi_record"] * 2 + ["/midi_recordStop"] * 2:
+        iface.queue_reply("/done", command)
+    srv.midi_record(7)
+    srv.midi_record(8, 48_000, transport=2)
+    srv.midi_record_stop(7)
+    srv.midi_record_stop(8, "/takes/a.mid", tempo=TempoMap(1.5), late=480)
+    sent = iface.sent[-4:]
+    assert sent[0] == ("/midi_record", [7, 0])
+    assert sent[1][1][:2] == [8, 2]
+    assert sent[1][1][2].value == 48_000
+    assert sent[2][1][:3] == [7, "", ""]
+    assert sent[3][1][:2] == [8, "/takes/a.mid"]
+    assert TempoMap.load(sent[3][1][2]).tempo_at(0.0) == 1.5
+    assert sent[3][1][3].value == 480
+
+    iface.queue_reply("/fail", "/midi_record", "recording 7 is under way")
+    with pytest.raises(CommandError):
+        srv.midi_record(7)
+
+
 def test_midi_query_reads_channels_and_zones_by_channel():
     iface = _FakeInterface()
     srv = Server(interface=iface)

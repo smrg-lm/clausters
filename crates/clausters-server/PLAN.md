@@ -411,22 +411,24 @@ Cargo feature: every build has both clocks and both queues.
   the crate writes and the server reads. `crates/clausters-server/tests/lanes.rs` has the MIDI cases
   and `crates/clausters-server/examples/event_lane.py` plays the figure as MIDI too.
 
-- ⬜ **T10 — The server records MIDI** *(opened 2026-09-29 by the user, moved
-  out of `crates/clausters-apps/PLAN.md` `X3.10`: recording is a feature of
-  the server, not of the notes editor; taken after `T9`)*. The server records
-  MIDI as it records audio: the bytes that reach its input
-  (`crates/clausters-server/src/midi/live.rs`), each stamped with the transport's position, into a
-  buffer of its own, written to a Standard MIDI File that the session then
-  points at as a source (`crates/clausters-document/PLAN.md`, `O38`, "A
-  sequence's file is a source"). Stamped on the transport, a MIDI take is on
-  the same axis as an audio take recorded in the same pass, and in step with
-  it. It is not written into an `EventSequence`: a sequence is the client's
-  representation of what a `Timeline` renders to, not something recorded. A
-  client's `MidiFunc` still receives MIDI in real time; it does not write the
-  take.
+- ✅ **T10 — The server records MIDI** *(done 2026-12-24; opened 2026-09-29 by
+  the user, moved out of `crates/clausters-apps/PLAN.md` `X3.10`: recording is
+  a feature of the server, not of the notes editor)*. `/midi_record` and
+  `/midi_recordStop`: what reaches the live input and `/midi_ump` while a
+  transport rolls, each message at the transport's own clock
+  (`crates/clausters-server/src/midi/recording.rs`), written as a Standard MIDI
+  File a session points at as a source. It is on the axis a `DiskOut` in the
+  governed group writes, so notes and sound recorded in one pass say the same
+  instant by the same second. A sequence stays the client's representation of
+  what a `Timeline` renders to; nothing is written into one, and a client's
+  `MidiFunc` goes on receiving in real time.
 
-  **Open:** the commands (arm, stop, write); the tempo the file's ticks are
-  written against; whether one recording spans several input ports.
+  **What was open is decided** (`docs/decisions/time.md`, "MIDI is recorded on
+  the transport's clock, and its tempo is given when it is written"): two
+  commands and no arm, since the transport's own play is what begins; the
+  ticks are counted by the tempo the client gives as it stops, or the
+  transport's grid's; and one recording takes the whole input, whatever
+  devices are routed into it, told apart by their channels.
 
 Open, not blocking:
 

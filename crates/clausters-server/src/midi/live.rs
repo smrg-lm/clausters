@@ -25,7 +25,7 @@ use midir::{MidiInput, MidiInputConnection};
 /// command loop drains. Holds the `midir` connection open (dropping it closes
 /// the virtual port and stops the input thread).
 pub struct MidiHub {
-    events: Receiver<[u8; 3]>,
+    events: Receiver<([u8; 3], f64)>,
     _conn: MidiInputConnection<()>,
     port_name: String,
 }
@@ -51,7 +51,11 @@ impl MidiHub {
                     }
                     let d1 = bytes.get(1).copied().unwrap_or(0);
                     let d2 = bytes.get(2).copied().unwrap_or(0);
-                    if tx.send([status, d1, d2]).is_ok() {
+                    let came = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs_f64();
+                    if tx.send(([status, d1, d2], came)).is_ok() {
                         let _ = wake.send_to(&[], wake_target);
                     }
                 },
@@ -69,8 +73,9 @@ impl MidiHub {
         &self.port_name
     }
 
-    /// The next message's bytes, or `None` when the queue is drained.
-    pub fn try_next(&self) -> Option<[u8; 3]> {
+    /// The next message's bytes and when it came, in Unix seconds, or `None`
+    /// when the queue is drained.
+    pub fn try_next(&self) -> Option<([u8; 3], f64)> {
         self.events.try_recv().ok()
     }
 }

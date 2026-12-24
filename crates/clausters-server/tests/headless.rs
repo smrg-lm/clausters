@@ -665,3 +665,118 @@ fn a_headless_server_keeps_its_defs_in_the_folders_it_is_told() {
     assert_eq!(level("alone", 1002), 0.25);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---- MIDI recorded ----
+
+/// A MIDI 1.0 message as the word `/midi_ump` takes.
+fn ump(bytes: [u8; 3]) -> OscType {
+    OscType::Int(i32::from_be_bytes([0x20, bytes[0], bytes[1], bytes[2]]))
+}
+
+/// The messages of a MIDI file with a tempo that does not change, each at its
+/// second, to the millisecond.
+fn timed(file: &std::path::Path) -> Vec<(f64, Vec<u8>)> {
+    let smf = clausters_midi::read_smf(&std::fs::read(file).unwrap()).unwrap();
+    let beat = f64::from(smf.tempo[0].micros) / 1e6;
+    (smf.events.iter())
+        .map(|(tick, bytes)| {
+            let at = f64::from(*tick) / f64::from(smf.ppq) * beat;
+            ((at * 1e3).round() / 1e3, bytes.clone())
+        })
+        .collect()
+}
+
+/// **What is played while the transport rolls is a file of it**: nothing
+/// before it plays, the time it spends stopped left out, a loop's passes one
+/// after another, and the ticks counted by the tempo given.
+#[test]
+fn midi_is_recorded_on_the_transports_time() {
+    let dir = std::env::temp_dir().join(format!("clausters-midi-take-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("take.mid");
+    let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();
+    let int = OscType::Int;
+    let play = |server: &mut ClaustersHeadless, bytes| {
+        assert!(server.send(&msg("/midi_ump", vec![ump(bytes)])));
+        pull(server, 1);
+    };
+    // A transport rolls once a group is bound to it. 0.4 s are 300 blocks.
+    assert!(server.send(&msg("/group_new", vec![int(500), int(0), int(0)])));
+    assert!(server.send(&msg("/transport_group", vec![int(0), int(500)])));
+    assert!(server.send(&msg("/midi_record", vec![int(7), int(0)])));
+    pull(&mut server, 300);
+    play(&mut server, [0x90, 50, 100]);
+    play(&mut server, [0x80, 50, 0]);
+    let span = vec![int(0), OscType::Long(0), OscType::Long(38_400)];
+    assert!(server.send(&msg("/transport_loop", span)));
+    assert!(server.send(&msg("/transport_play", vec![int(0)])));
+    pull(&mut server, 300);
+    play(&mut server, [0x90, 60, 100]);
+    pull(&mut server, 299);
+    play(&mut server, [0x80, 60, 0]);
+    // A second pass of the loop, and a stop in the middle of it.
+    assert!(server.send(&msg("/transport_stop", vec![int(0)])));
+    pull(&mut server, 500);
+    assert!(server.send(&msg("/transport_play", vec![int(0)])));
+    pull(&mut server, 299);
+    play(&mut server, [0x90, 62, 100]);
+    pull(&mut server, 299);
+    replies(&server);
+
+    let refused = |server: &mut ClaustersHeadless, addr: &str, args| {
+        assert!(server.send(&msg(addr, args)));
+        pull(server, 1);
+        assert!(replies(server).iter().any(|m| m.addr == "/fail"), "{addr}");
+    };
+    refused(&mut server, "/midi_record", vec![int(7)]);
+    let none = vec![int(8), OscType::String(String::new())];
+    refused(&mut server, "/midi_recordStop", none);
+
+    assert!(server.send(&msg(
+        "/midi_recordStop",
+        vec![
+            int(7),
+            OscType::String(path.to_string_lossy().into_owned()),
+            OscType::String(r#"[{"beats": 0, "tempo": 1.5}]"#.into()),
+        ],
+    )));
+    pull(&mut server, 1);
+    let done = replies(&server);
+    let of_stop = [OscType::String("/midi_recordStop".into()), int(7)];
+    assert!(
+        done.iter().any(|m| m.addr == "/done" && m.args == of_stop),
+        "{done:?}"
+    );
+    let take = timed(&path);
+    let keys: Vec<(u8, u8)> = take.iter().map(|(_, b)| (b[0], b[1])).collect();
+    assert_eq!(keys, [(0x90, 60), (0x80, 60), (0x90, 62), (0x80, 62)]);
+    for ((at, _), expected) in take.iter().zip([0.4, 0.8, 1.2, 1.6]) {
+        assert!((at - expected).abs() < 0.006, "{at} for {expected}");
+    }
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
+}
+
+/// **A host with the filesystem is handed the file**, its bytes made.
+#[test]
+fn a_midi_file_leaves_for_the_host_to_write() {
+    let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();
+    server.delegate_jobs();
+    assert!(server.send(&msg("/midi_record", vec![OscType::Int(1)])));
+    let stop = vec![OscType::Int(1), OscType::String("take.mid".into())];
+    assert!(server.send(&msg("/midi_recordStop", stop)));
+    pull(&mut server, 1);
+    let job = server.take_delegated().expect("a job for the host");
+    let DelegatedKind::Store { path, bytes } = &job.kind else {
+        panic!("{:?}", job.kind);
+    };
+    assert_eq!(path, "take.mid");
+    assert!(clausters_midi::read_smf(bytes).unwrap().events.is_empty());
+    server.finish_delegated(job.ticket, Ok(()));
+    pull(&mut server, 1);
+    assert!(
+        replies(&server)
+            .iter()
+            .any(|m| m.addr == "/done" && m.args[0] == OscType::String("/midi_recordStop".into()))
+    );
+}

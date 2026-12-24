@@ -418,6 +418,15 @@ class ClaustersProcessor extends AudioWorkletProcessor {
             // call in the serving turn that reached here.
             return;
         }
+        if (job.kind === "put") {
+            // A file whose bytes are made (a MIDI recording): one message.
+            const bytes = new Uint8Array((job as unknown as { bytes: number[] }).bytes);
+            this.nrt.postMessage(
+                { type: "put", ticket: job.ticket, path: job.path, bytes },
+                [bytes.buffer],
+            );
+            return;
+        }
         this.nrt.postMessage({
             type: "read",
             ticket: job.ticket,

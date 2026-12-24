@@ -253,6 +253,9 @@ pub struct OscServer {
     /// whose decoded messages the loop drains. See [`crate::midi::live`].
     #[cfg(feature = "midi")]
     midi: Option<crate::midi::live::MidiHub>,
+    /// **What is being recorded of the MIDI that comes in**, by the id
+    /// `/midi_record` gave it.
+    recordings: std::collections::BTreeMap<i32, crate::midi::recording::Recording>,
     /// On-disk def persistence, when a data directory is configured. Defs
     /// loaded from it on startup; `/def_send` write to it,
     /// `/def_free` deletes from it.

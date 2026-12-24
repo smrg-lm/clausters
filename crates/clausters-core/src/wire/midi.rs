@@ -158,6 +158,24 @@ impl Message {
         [kind, self.channel().into(), a.into(), b.into()]
     }
 
+    /// **The message's bytes**, as [`Message::parse`] reads them; the third is
+    /// 0 for one that carries a single data byte.
+    #[must_use]
+    pub fn bytes(self) -> [u8; 3] {
+        let (status, first, second) = match self {
+            Self::NoteOff { key, velocity, .. } => (0x80, key, velocity),
+            Self::NoteOn { key, velocity, .. } => (0x90, key, velocity),
+            Self::PolyPressure { key, pressure, .. } => (0xA0, key, pressure),
+            Self::Control {
+                controller, value, ..
+            } => (0xB0, controller, value),
+            Self::Program { program, .. } => (0xC0, program, 0),
+            Self::Pressure { pressure, .. } => (0xD0, pressure, 0),
+            Self::Bend { value, .. } => (0xE0, (value & 0x7F) as u8, (value >> 7) as u8),
+        };
+        [status | (self.channel() & 15), first & 0x7F, second & 0x7F]
+    }
+
     /// The channel the message is sent on, 0 to 15.
     #[must_use]
     pub fn channel(self) -> u8 {
@@ -197,6 +215,21 @@ pub fn widen_14_to_32(v: u16) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_s_bytes_are_read_back_as_it() {
+        for bytes in [
+            [0x83, 60, 7],
+            [0x90, 60, 0],
+            [0xA1, 61, 9],
+            [0xB2, 74, 127],
+            [0xCF, 5, 0],
+            [0xD0, 99, 0],
+            [0xE4, 0x7F, 0x3F],
+        ] {
+            assert_eq!(Message::parse(&bytes).unwrap().bytes(), bytes);
+        }
+    }
 
     #[test]
     fn a_message_is_read_by_its_status_and_its_seven_bit_data() {

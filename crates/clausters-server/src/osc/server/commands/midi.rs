@@ -1,13 +1,18 @@
-//! `/midi_query`: what the MIDI bindings are, read back.
+//! `/midi_query`, what the MIDI bindings are, read back; and the live input:
+//! played, and recorded (`/midi_record`, `/midi_recordStop`).
 //!
 //! The bindings themselves are the translator's (`/midi_bind`,
 //! `/midi_bindZone`, `/midi_unbind`, `/midi_map` go through
-//! [`OscServer::handle_via_translate`]); this reads them.
+//! [`OscServer::handle_via_translate`]).
 
 use clausters_midi::mpe::Side;
 
 use super::super::*;
 use crate::midi::MidiBinding;
+use crate::midi::recording::{Recording, Turn, narrowed};
+use crate::midi::ump::{UmpMessage, parse_ump};
+use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::wire::midi::Message;
 
 impl OscServer {
     /// `/midi_query [channel...]` -- one `/midi_query.reply` per binding, then
@@ -78,6 +83,161 @@ impl OscServer {
             self.reply(from, "/midi_query.reply", reply);
         }
         self.done(from, "/midi_query");
+        Ok(())
+    }
+
+    /// **One message of the live input**, which came in at the device's sample
+    /// `sample` ([`Self::sample_of`]): kept by what is being recorded, and
+    /// played as the bindings say. The server's own port calls it, and an
+    /// application that holds the server and the ports.
+    pub fn midi_in(&mut self, bytes: &[u8], sample: u64) {
+        if let Some(message) = Message::parse(bytes) {
+            self.record(sample, message);
+        }
+        let mut cmds = Vec::new();
+        let played = self.translator.translate_midi_bytes(bytes, &mut cmds);
+        if let Err(e) = played.and_then(|()| self.send_all(cmds)) {
+            warn!("midi: {e}");
+        }
+    }
+
+    /// **The device's sample at the Unix instant `came`**, with `now` the same
+    /// clock read beside this call: by the line the device's callbacks state,
+    /// or, on an engine with none, counted back from the last block.
+    pub fn sample_of(&self, came: f64, now: f64) -> u64 {
+        let rate = f64::from(self.handle.sample_rate);
+        let sample = match self.handle.device_epoch().get() {
+            Some(epoch) => (came - epoch) * rate,
+            None => self.handle.current_samples() as f64 - (now - came).max(0.0) * rate,
+        };
+        sample.max(0.0) as u64
+    }
+
+    fn turn(&self, transport: usize) -> Turn {
+        Turn {
+            at: self
+                .handle
+                .reading()
+                .transport_reading(transport)
+                .unwrap_or_default(),
+            frozen: self.handle.current_frozen_total(transport),
+        }
+    }
+
+    fn record(&mut self, sample: u64, message: Message) {
+        let mut recordings = std::mem::take(&mut self.recordings);
+        for recording in recordings.values_mut() {
+            recording.take(self.turn(recording.transport()), sample, message);
+        }
+        self.recordings = recordings;
+    }
+
+    /// What `/midi_ump` brings, recorded as the live input's messages are: as
+    /// MIDI 1.0 says them, a message to one note left out.
+    pub(in crate::osc::server) fn record_ump(&mut self, msg: &OscMessage) {
+        if self.recordings.is_empty() {
+            return;
+        }
+        let words: Vec<u32> = msg
+            .args
+            .iter()
+            .filter_map(|arg| match arg {
+                OscType::Int(word) => Some(*word as u32),
+                OscType::Long(word) => Some(*word as u32),
+                _ => None,
+            })
+            .collect();
+        let sample = match self.clock {
+            TimeSource::Wall { .. } => self.sample_of(self.unix_secs(), self.unix_secs()),
+            TimeSource::Sample { .. } => self.handle.current_samples(),
+        };
+        for message in parse_ump(&words) {
+            let message = match message {
+                UmpMessage::Voice(voice) => Some(narrowed(voice)),
+                UmpMessage::Midi1(bytes) => Message::parse(&bytes),
+                UmpMessage::PerNote { .. } => None,
+            };
+            if let Some(message) = message {
+                self.record(sample, message);
+            }
+        }
+    }
+
+    /// Notes where each recording's file starts, once its transport gets there.
+    pub(in crate::osc::server) fn follow_recordings(&mut self) {
+        if self.recordings.is_empty() {
+            return;
+        }
+        let mut recordings = std::mem::take(&mut self.recordings);
+        for recording in recordings.values_mut() {
+            recording.follow(self.turn(recording.transport()));
+        }
+        self.recordings = recordings;
+    }
+
+    /// `/midi_record <id:int32> [transport:int32 = 0] [position:int64]` --
+    /// **records the MIDI that comes in while a transport rolls**, on the
+    /// channel and in the order it comes, whoever sends it: the server's port
+    /// and `/midi_ump`. `id` is the client's, and names the recording until
+    /// `/midi_recordStop`; one that is taken is refused. The file starts the
+    /// first time the transport is at `position`, or, with none, here.
+    pub(in crate::osc::server) fn handle_midi_record(
+        &mut self,
+        mut args: Args,
+        from: ClientId,
+    ) -> Answer {
+        let id = args.int()?;
+        let transport = if args.is_empty() {
+            0
+        } else {
+            self.transport_arg(&mut args)?
+        };
+        let at = match args.opt_long()? {
+            Some(at) if at < 0 => return Err("a position is >= 0".into()),
+            at => at.map(|at| at as u64),
+        };
+        if self.recordings.contains_key(&id) {
+            return Err(format!("recording {id} is under way"));
+        }
+        let recording = Recording::new(transport, at, self.turn(transport));
+        self.recordings.insert(id, recording);
+        self.done_with(from, "/midi_record", vec![OscType::Int(id)]);
+        Ok(())
+    }
+
+    /// `/midi_recordStop <id:int32> <path:string> [tempo:string]
+    /// [late:int64 = 0]` -- **ends a recording and writes it** as a Standard
+    /// MIDI File at `path`; an empty path throws it away. The file's beats are
+    /// counted from its start by `tempo`, a tempo map as JSON
+    /// (`[{"beats", "tempo"}, ...]`), or by the transport's own tempo, or at
+    /// 120 beats a minute. Every message is written `late` samples earlier
+    /// than it came. `/done "/midi_recordStop" id` once the file is there.
+    pub(in crate::osc::server) fn handle_midi_record_stop(
+        &mut self,
+        mut args: Args,
+        from: ClientId,
+    ) -> Answer {
+        const CMD: &str = "/midi_recordStop";
+        let id = args.int()?;
+        let path = args.str()?.to_string();
+        let tempo = args.opt_str()?.filter(|text| !text.is_empty());
+        let tempo = tempo
+            .map(|text| serde_json::from_str::<TempoMap>(text).map_err(|e| format!("tempo: {e}")))
+            .transpose()?;
+        let late = args.opt_long()?.unwrap_or(0).max(0) as u64;
+        let recording = self
+            .recordings
+            .remove(&id)
+            .ok_or_else(|| format!("no recording {id}"))?;
+        if path.is_empty() {
+            self.done_with(from, CMD, vec![OscType::Int(id)]);
+            return Ok(());
+        }
+        let transport = recording.transport();
+        let tempo = tempo.unwrap_or_else(|| self.own_tempo(transport));
+        let rate = f64::from(self.handle.sample_rate);
+        let bytes = recording.file(self.turn(transport), rate, &tempo, late)?;
+        self.submit_nrt(CMD, id, from, NrtJob::Store { path, bytes });
         Ok(())
     }
 }

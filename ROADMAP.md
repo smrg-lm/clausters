@@ -167,8 +167,7 @@ Each is owned by its plan:
   **`X2`** a buffer editor that draws a table by
   hand, where the wavetable conversion and what the hand edits are open, and
   which takes the generation `/gui_ack` carries and nothing reads; **`X3`**
-  the notes editor, done but for its recording (`X3.10`), which waits for
-  `T10` and is skipped for now; **`X11`** the score
+  the notes editor, done but for its recording (`X3.10`); **`X11`** the score
   editor's options whose behavior is not defined yet, each defined before it
   is fixed (none known now); **`X6`** which composed views (scope, plot, waveform,
   spectrogram) get an application, and with it whether the heavy families
@@ -191,12 +190,8 @@ Each is owned by its plan:
   "unscheduled" reads as a decision rather than an oversight.
 
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
-  none inside** *(`crates/clausters-document/PLAN.md`, Found by use)*, **with
-  `T10`, the server records MIDI** *(`crates/clausters-server/PLAN.md`, T
-  track)*, whose file the session points at by `O38`'s rule. **The design:**
-  what of a note for the server an OSC score keeps; and for `T10` its
-  commands and the tempo of the file's ticks. The notes editor's recording
-  (`X3.10`) waits on `T10` and is skipped for now.
+  none inside** *(`crates/clausters-document/PLAN.md`, Found by use)*. **The
+  design:** what of a note for the server an OSC score keeps.
 
 ### The widgets the applications lack
 

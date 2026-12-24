@@ -112,6 +112,14 @@ interface WriteRequest {
     final: boolean;
 }
 
+/** `/midi_recordStop`: a file whose bytes are made, put in one piece. */
+interface PutRequest {
+    type: "put";
+    ticket: number;
+    path: string;
+    bytes: Uint8Array<ArrayBuffer>;
+}
+
 /** `DiskOut`: append a recorded run, and close the file when `final`. */
 interface RecordRequest {
     type: "record";
@@ -184,6 +192,7 @@ type Request =
     | ShapeRequest
     | SpanRequest
     | WriteRequest
+    | PutRequest
     | RecordRequest
     | FaustRequest
     | FaustHeapRequest
@@ -609,6 +618,16 @@ async function handle(request: Request, post: (r: Response, t?: Transferable[]) 
         // first def, and asking must not be what brings it in.
         const held = faust === null ? 0 : (await faust).mod.HEAP32.buffer.byteLength;
         post({ type: "faust-heap", ticket: request.ticket, bytes: held, reloads });
+        return;
+    }
+    if (request.type === "put") {
+        const { path, bytes } = request;
+        try {
+            await serial(path, () => writeFile(path, bytes));
+            post({ type: "write", ticket: request.ticket });
+        } catch (e) {
+            post({ type: "write", ticket: request.ticket, error: message(e) });
+        }
         return;
     }
     if (request.type === "write") {

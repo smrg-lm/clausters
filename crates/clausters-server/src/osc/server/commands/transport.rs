@@ -12,6 +12,7 @@
 
 use super::super::*;
 use crate::server::engine::EndMark;
+use clausters_core::timing::tempomap::TempoMap;
 
 /// What the two commands that speak **beats** refuse with when no grid has been
 /// defined: `/transport_locate`, and `/transport_play` given a position.
@@ -41,6 +42,14 @@ impl OscServer {
                     self.transports.len()
                 )
             })
+    }
+
+    /// The tempo of transport `k`'s own grid, from its first beat on; 120
+    /// beats a minute where nobody defined one.
+    pub(in crate::osc::server) fn own_tempo(&self, k: usize) -> TempoMap {
+        let t = &self.transports[k];
+        let tempo = if t.defined { t.tempo } else { 2.0 };
+        TempoMap::try_new(tempo).unwrap_or_else(|_| TempoMap::new(2.0))
     }
 
     /// The `/transport_query.reply` payload for transport `k`: the grid plus

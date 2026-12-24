@@ -19,7 +19,7 @@
 // several at once -- not a port. Lifting it is a measurement, not a fix.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -650,6 +650,37 @@ test("a MIDI binding is made, mapped, read back and removed", {
         const left = await server.midiQuery([2, 15]);
         assert.deepEqual([...left.keys()], [15]);
     });
+});
+
+test("what comes in while a transport rolls is recorded as a MIDI file", {
+    skip: !hasServer,
+}, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "clausters-midi-"));
+    try {
+        await withServer(async (server) => {
+            const path = join(dir, "take.mid");
+            // a transport rolls once a group is bound to it
+            await server.transportGroup(new Group({ server }));
+            await server.midiRecord(7);
+            await assert.rejects(server.midiRecord(7), /under way/);
+            // before the transport rolls: not in the file
+            server.midiUmp(0x2090_3264, 0x2080_3200);
+            await server.transportPlay();
+            await new Promise((done) => setTimeout(done, 100));
+            server.midiUmp(0x2090_3c64);
+            await server.sync();
+            await server.midiRecordStop(7, path, { tempo: 1.5 });
+            const file = await readFile(path);
+            assert.equal(file.subarray(0, 4).toString("latin1"), "MThd");
+            const strikes = [...file.keys()].filter((i) => file[i] === 0x90 && file[i + 2] === 0x64);
+            assert.deepEqual(strikes.map((i) => file[i + 1]), [0x3c]);
+            await server.midiRecord(8);
+            await server.midiRecordStop(8);
+            await assert.rejects(server.midiRecordStop(8), /no recording 8/);
+        });
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
 });
 
 test("a Voices node reads a bus, and an event on it is a note of it", {

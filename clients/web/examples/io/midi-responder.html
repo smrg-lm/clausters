@@ -30,6 +30,11 @@ frees it -- the client-side mirror of the server's own direct MIDI path (a serve
 can be played by MIDI it receives itself, or by a client that listens to MIDI
 and forwards <code>/synth_new</code>).
 
+What is played is <b>recorded</b> too: every message is handed on to the server
+(<code>Server.midiUmp</code>), which keeps what comes in while its transport
+rolls (<code>Server.midiRecord</code>) and writes it as a MIDI file at
+<b>stop</b>, in this page's own storage.
+
 <b>The one difference from the script</b>, and it is the platform's: the Python
 client <i>opens</i> a virtual input port named <code>clausters-in</code> that
 you then wire a keyboard into. Web MIDI creates no ports -- it hands a page the
@@ -55,7 +60,7 @@ Everything below runs on the <b>in-page engine</b>: no server process.
       // Needs a MIDI input device and a browser with Web MIDI (Chrome, Edge;
       // Safari and Firefox behind a flag or not at all). The audio server is
       // the wasm engine in this page's AudioWorklet, so nothing else is needed.
-      import { MidiFunc, Session, Synth } from "../../dist/index.js";
+      import { Group, MidiFunc, Session, Synth } from "../../dist/index.js";
       import { MidiReceiver } from "../../dist/base/index.js";
       import { requestMidiPorts } from "../../dist/page.js";
 
@@ -69,6 +74,7 @@ Everything below runs on the <b>in-page engine</b>: no server process.
       let recv = null;
       const responders = [];
       const voices = new Map();          // note number -> its Synth
+      const TAKE = "midi_responder.mid";
 
       // ---- the session and the MIDI port ----
       //
@@ -94,7 +100,27 @@ Everything below runs on the <b>in-page engine</b>: no server process.
         $("ports").disabled = false;
         $("ports").onchange = () => listen(ports, $("ports").value);
         await listen(ports, inputs[0].id);
+        await record();
         $("stop").disabled = false;
+      }
+
+      // ---- the recording ----
+      //
+      // A recording is on the time of a transport, which rolls once a group is
+      // bound to it; it goes on until `midiRecordStop` says where the file
+      // goes.
+      async function record() {
+        const { server } = session;
+        const timeline = new Group({ server });
+        await server.transportGroup(timeline);
+        await server.midiRecord(1);
+        await server.transportPlay();
+      }
+
+      // Hands a message on to the server: a MIDI 1.0 message in one packet.
+      function keep(status, msg) {
+        session.server.midiUmp(0x2000_0000 | (status | msg.channel) << 16 |
+          msg.note << 8 | msg.velocity);
       }
 
       async function listen(ports, id) {
@@ -109,6 +135,7 @@ Everything below runs on the <b>in-page engine</b>: no server process.
       // with velocity 0, which is running-status for the same thing).
       function noteOn(msg, src) {
         if (msg.velocity === 0) return noteOff(msg, src);   // running-status off
+        keep(0x90, msg);
         const freq = 440.0 * 2 ** ((msg.note - 69) / 12);
         const amp = msg.velocity / 127 * 0.3;
         voices.set(msg.note, new Synth("default", { freq, amp },
@@ -117,6 +144,7 @@ Everything below runs on the <b>in-page engine</b>: no server process.
       }
 
       function noteOff(msg) {
+        keep(0x80, msg);
         const synth = voices.get(msg.note);
         if (synth !== undefined) {
           synth.free();
@@ -125,7 +153,9 @@ Everything below runs on the <b>in-page engine</b>: no server process.
         }
       }
 
-      function stop() {
+      async function stop() {
+        await session.server.midiRecordStop(1, TAKE, { tempo: 2.0 });
+        log(`recorded ${TAKE}`);
         for (const responder of responders.splice(0)) responder.free();
         for (const synth of voices.values()) synth.free();
         voices.clear();
@@ -143,7 +173,7 @@ Everything below runs on the <b>in-page engine</b>: no server process.
         responders.push(new MidiFunc(noteOn, "note_on", { recv }));
         responders.push(new MidiFunc(noteOff, "note_off", { recv }));
       }).catch((err) => log(`error: ${err}`));
-      $("stop").onclick = stop;
+      $("stop").onclick = () => stop().catch((err) => log(`error: ${err}`));
     </script>
   </body>
 </html>

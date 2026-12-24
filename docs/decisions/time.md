@@ -718,3 +718,35 @@ bundle). The cost is the first 2^-32 s of era 1, whose tags these are.
 **Consequence.** A tag a client means as a date before 1968 now reads in era 1.
 No client sends one: live bundles are stamped from the wall clock, and scores
 never reach the live server's reading.
+
+## MIDI is recorded on the transport's clock, and its tempo is given when it is written (2026-12-24)
+
+**Context.** A MIDI file counts beats and a sound file counts seconds, and a
+take of notes has to land beside a take of sound recorded in the same pass,
+through a loop and over a stop. `/midi_record` had three things to settle: what
+begins and ends a recording, the tempo its ticks count, and what a server with
+several devices routed into it records.
+
+**Decision.** A message is stamped with its transport's **clock**, the samples
+elapsed under it, and not with its position: the clock is what a `DiskOut` in
+the governed group writes a frame for, it never jumps, and a loop's passes come
+out one after another as they do in the sound file, for whoever lands the take
+to cut. **There is no arm**: the command says that a recording is wanted and
+the transport's play is what begins it, at a position when one is given, which
+is how a take with a count-in or a pre-roll starts its file where its sound
+does. **The tempo comes with the stop**, because a recording has none: the
+messages are kept in samples and turned into ticks once, by a tempo map the
+client gives, by the transport's grid or at 120 beats a minute. A file cannot
+state a ramp, so the ticks are counted by the steps it does state, which moves
+the beats a little and no message in time. **One recording is the whole
+input**, since a virtual port cannot tell which of the devices routed into it
+sent a message; the channel can, and the file keeps it.
+
+**What is held is part of the take.** A key struck a little ahead of the first
+beat and still down is a note of it, so what is held as the file starts is at
+its first tick, and what is down at the end is let go there.
+
+**Consequence.** `late` is one number, the delay between what was playing and
+what was heard of it. The time a message spends reaching the server is not
+known to it, and is not guessed. A per-note message of MIDI 2.0 has no place in
+a Standard MIDI File and is left out.

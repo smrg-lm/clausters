@@ -58,6 +58,7 @@ quoted title lands here, on the link to the entry.
 - [Backwards is a reading, not a transport (2026-11-08)](decisions/time.md#backwards-is-a-reading-not-a-transport-2026-11-08)
 - [A fitted clock rate is held within 1000 ppm of the nominal one (2026-11-30)](decisions/time.md#a-fitted-clock-rate-is-held-within-1000-ppm-of-the-nominal-one-2026-11-30)
 - [A timetag's era is its top bit, and "now" is two tags (2026-12-21)](decisions/time.md#a-timetags-era-is-its-top-bit-and-now-is-two-tags-2026-12-21)
+- [MIDI is recorded on the transport's clock, and its tempo is given when it is written (2026-12-24)](decisions/time.md#midi-is-recorded-on-the-transports-clock-and-its-tempo-is-given-when-it-is-written-2026-12-24)
 
 ## [The protocol and its identities](decisions/protocol.md)
 
