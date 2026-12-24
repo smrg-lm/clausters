@@ -4015,17 +4015,6 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **The first note of a tuplet sounds shorter than the others where it was
-  played early** *(2026-12-24, exploring the tuplets of a conversion)*. A wrong
-  result, a small one. Steps (scene `notes_played`): convert with `Sixteenth`
-  and `Triplets`, View > Events: the note at 1:3.00 is written 1/12 and sounds
-  0.25, its fellows 0.333. Any other note drawn in the copy corrects it, and
-  the undo brings the short one back. A programming error: `marks_of`
-  (`transcription.rs:1253`) takes the step from the beat the note was played
-  in and not from the one it is written in, so a note a hair early is measured
-  on the grid of the beat before. Missing test: a triplet whose first note is
-  0.01 early has three notes that sound alike.
-
 - ⬜ **A note drawn and undone leaves the roll's file changed** *(2026-12-24,
   exploring the tuplets of a conversion)*. Misleads. Steps: any roll with a
   file, a note drawn, `Ctrl+Z`: the star stays with nothing left to undo, and a

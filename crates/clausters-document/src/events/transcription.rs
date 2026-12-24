@@ -1272,7 +1272,9 @@ fn marks_of(group: &Group, notes: &[Heard], grids: &Grids, whole: bool) -> Marks
         && marks.articulations.is_empty()
     {
         let held = render::sustain_of(&note.keys) / grids.beat_unit as f64;
-        let step = grids.step(grids.beat_of(note.at));
+        // on the grid of the beat it is written in, which a note played a hair
+        // early is not in
+        let step = grids.step(grids.beat_of(group.start.to_f64()));
         let steps = (held / step.to_f64()).round().max(1.0) as i64;
         let sounding = step * Ratio::from(steps);
         if sounding != group.end - group.start {
@@ -1726,6 +1728,27 @@ mod tests {
         let got = read_plain(&sequence(Value::Array(swung)), json!({"tuplets": [3]}));
         let mei = sheet_to_mei(&got.sheet).expect("a page of triplets");
         assert_eq!(mei.matches("<tuplet").count(), 8, "{mei}");
+    }
+
+    /// **A note played early is held as its fellows are**: how long it sounds
+    /// is measured on the grid of the beat it is written in.
+    #[test]
+    fn the_first_note_of_a_triplet_played_early_sounds_as_the_others() {
+        let third = 1.0 / 3.0;
+        let seq = sequence(json!([
+            {"at": 0.0, "data": {"midinote": 60, "dur": 0.5, "sustain": 0.5}},
+            {"at": 0.99, "data": {"midinote": 62, "dur": third, "sustain": 0.32}},
+            {"at": 1.0 + third, "data": {"midinote": 64, "dur": third, "sustain": 0.32}},
+            {"at": 1.0 + 2.0 * third, "data": {"midinote": 65, "dur": third, "sustain": 0.32}},
+        ]));
+        let got = read_plain(&seq, json!({"tuplets": [3]}));
+        let held: Vec<_> = got.sheet.staves[0].voices[0]
+            .items
+            .iter()
+            .filter(|item| item.dur() == Ratio::new(1, 12))
+            .filter_map(|item| Some(item.marks()?.sounding))
+            .collect();
+        assert_eq!(held, [None, None, None], "each its whole value");
     }
 
     /// **A tuplet the last note leaves open is filled with a rest**, in voices

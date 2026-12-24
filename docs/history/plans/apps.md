@@ -8040,3 +8040,17 @@ spectrogram's settings or a roll's display were remade in each window.
   Tests: `a_row_moved_takes_the_folder_it_lands_in`, with the last of a group
   under the row below it and under the stack, and the gesture in the host's
   test of a track's header.
+
+- ✅ **The first note of a tuplet sounds shorter than the others where it was
+  played early** *(2026-12-24, exploring the tuplets of a conversion)*. A wrong
+  result, a small one. Steps (scene `notes_played`): convert with `Sixteenth`
+  and `Triplets`, View > Events: the note at 1:3.00 is written 1/12 and sounds
+  0.25, its fellows 0.333. Any other note drawn in the copy corrects it, and
+  the undo brings the short one back. A programming error: `marks_of`
+  (`transcription.rs:1253`) takes the step from the beat the note was played
+  in and not from the one it is written in, so a note a hair early is measured
+  on the grid of the beat before. Missing test: a triplet whose first note is
+  0.01 early has three notes that sound alike.
+  **Fixed 2026-12-24:** the step a sounding length is measured by is that of the
+  beat the note is written in. Test:
+  `the_first_note_of_a_triplet_played_early_sounds_as_the_others`.
