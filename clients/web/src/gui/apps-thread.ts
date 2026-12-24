@@ -65,6 +65,10 @@ scope.onmessage = async (event) => {
             post({ engine, rate, channels });
             return true;
         },
+        /** The page's input, asked of the browser: `apps_engine_inputs` answers (`apps.ts`). */
+        input(channels: number): void {
+            post({ input: channels });
+        },
         /** A Faust def for the page's compiler, which answers the host (`apps.ts`). */
         compileFaust(ticket: number, name: string, kind: string, def: string, cached: boolean): void {
             post({ faust: { ticket, name, kind, def, cached } });

@@ -164,6 +164,8 @@ pub struct Window<'a> {
     pub grid_relative: bool,
     /// Which controls the tracks' headers show.
     pub headers: &'a crate::track_headers::Shown,
+    /// What the tracks show of recording: `armed`, `monitors`, `recording`.
+    pub recording: &'a Map<String, Value>,
     /// **The tracks whose take lanes the window shows** as rows under them.
     pub lanes: &'a [clausters_document::NodeId],
 }
@@ -365,6 +367,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     props.insert("grid_snap".into(), json!(w.snap));
     props.insert("grid_relative".into(), json!(w.grid_relative));
     props.insert("header_controls".into(), json!(w.headers.names().join(" ")));
+    props.extend(w.recording.clone());
     props.insert("cursor".into(), json!(w.cursor_units()));
     props.insert("link".into(), json!(w.group()));
     props
@@ -508,6 +511,7 @@ mod tests {
             snap: true,
             grid_relative: false,
             headers: &crate::track_headers::Shown::default(),
+            recording: &Map::new(),
             lanes: &[],
         })
     }
@@ -556,10 +560,14 @@ mod tests {
                 "to_start",
                 "pause",
                 "stop",
+                "record",
                 "to_end",
                 "loop",
                 "stop_at_end",
                 "metronome",
+                "count_in",
+                "pre_roll",
+                "punch",
                 "snap",
                 "zoom_time_out",
                 "zoom_time_in",

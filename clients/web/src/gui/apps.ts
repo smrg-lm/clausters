@@ -27,6 +27,8 @@ interface ThreadSays {
     said?: number;
     /** A Faust def its engine was sent, to compile. */
     faust?: FaustJob & { ticket: number };
+    /** How many inputs its engine asks the browser for. */
+    input?: number;
 }
 
 /** **Where the applications' engine plays**, once the page made its worklet. */
@@ -81,13 +83,15 @@ export async function appsHost(
             // what the thread asks of the page: a thread of its own, its
             // engine on the page's output, its host's loop woken, a def compiled
             worker.onmessage = (event: MessageEvent<ThreadSays>) => {
-                const { spawn: thread, engine, channels, said, faust } = event.data;
+                const { spawn: thread, engine, channels, said, faust, input } = event.data;
                 if (thread !== undefined) {
                     spawn(thread.name, thread.body);
                 } else if (said !== undefined) {
                     (glue as unknown as { apps_said(host: number): void }).apps_said(said);
                 } else if (faust !== undefined) {
                     void compileFaust(glue, faust);
+                } else if (input !== undefined) {
+                    void openInput(glue, input);
                 } else if (engine !== undefined && memory !== null) {
                     void startEngine(context, module, memory, engine, channels ?? 2);
                 }
@@ -178,7 +182,11 @@ async function startEngine(
     const ctx = await context();
     await ctx.audioWorklet.addModule(new URL("./apps-worklet.js", import.meta.url));
     const node = new AudioWorkletNode(ctx, "clausters-apps", {
-        numberOfInputs: 0,
+        // the microphone, once it is asked for: one channel is heard on both
+        numberOfInputs: 1,
+        channelCount: 2,
+        channelCountMode: "explicit",
+        channelInterpretation: "speakers",
         numberOfOutputs: 1,
         outputChannelCount: [channels],
         processorOptions: { module, memory, engine, channels, stack: THREAD_STACK },
@@ -186,4 +194,33 @@ async function startEngine(
     node.connect(ctx.destination);
     outputReady({ context: ctx, node });
     if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+}
+
+/**
+ * **The microphone, into the applications' engine**: asked of the browser when
+ * a track is first armed or monitored, with none of the processing a call
+ * wants, and what became of it answered to the engine with how late what is
+ * played along with it is read.
+ */
+async function openInput(glue: HostGlue, channels: number): Promise<void> {
+    const { apps_engine_inputs: answer } = glue as unknown as {
+        apps_engine_inputs(channels: number, roundTrip: number): void;
+    };
+    try {
+        const { context, node } = await appsOutput();
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                channelCount: channels,
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false,
+            },
+        });
+        context.createMediaStreamSource(stream).connect(node);
+        const read = (stream.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined)?.latency;
+        answer(channels, context.baseLatency + (context.outputLatency || 0) + (read ?? 0));
+    } catch (error) {
+        console.warn(`clausters: no input for the applications: ${String(error)}`);
+        answer(-1, 0);
+    }
 }

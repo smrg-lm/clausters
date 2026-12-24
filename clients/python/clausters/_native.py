@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 105
+CORE_ABI_VERSION = 106
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -902,8 +902,8 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_ids_new.restype = ctypes.c_void_p
     lib.clausters_ids_new.argtypes = [
         ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64,
-        ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint32,
-        ctypes.c_uint32, ctypes.c_int32,
+        ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32,
     ]
     lib.clausters_ids_free.restype = None
     lib.clausters_ids_free.argtypes = [ctypes.c_void_p]
@@ -4180,7 +4180,7 @@ class IdSpaces:
     (`clausters_ids_new`).
 
     The policy is the core's: the node table's client range, the audio buses
-    above the server's own outputs, both bus spaces clear of their GraphDef
+    above the server's own outputs and inputs, both bus spaces clear of their GraphDef
     windows, the transports above the one addressed by number, the event
     buses below the MIDI bindings' half, the last share
     taking the remainder. Every allocator a `Server`
@@ -4192,11 +4192,12 @@ class IdSpaces:
     NODES, AUDIO, CONTROL, BUFFERS, TRANSPORTS, EVENTS = 0, 1, 2, 3, 4, 5
 
     def __init__(self, *, max_nodes: int, audio_buses: int, outputs: int,
-                 control_buses: int, buffers: int, transports: int = 16,
+                 control_buses: int, buffers: int, inputs: int = 0, transports: int = 16,
                  event_buses: int = 64, index: int = 0, of: int = 1, score: bool = False):
         self._lib = lib()
         self._handle = self._lib.clausters_ids_new(
-            int(max_nodes), int(audio_buses), int(outputs), int(control_buses),
+            int(max_nodes), int(audio_buses), int(outputs), int(inputs),
+            int(control_buses),
             int(buffers), int(transports), int(event_buses), int(index), int(of), 1 if score else 0)
         if not self._handle:
             raise ValueError(f"id share {index} is outside a split of {of}")

@@ -50,6 +50,7 @@ pub mod parameter;
 pub mod pass;
 pub mod playback;
 pub mod points;
+pub mod recorder;
 pub mod render;
 pub mod run;
 pub mod samples;

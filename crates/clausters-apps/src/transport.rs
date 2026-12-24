@@ -10,6 +10,9 @@
 //! | `loop` | the loop switch, the window's own |
 //! | `stop_at_end` | the end switch: a pass stops where the contents end, or rolls on |
 //! | `metronome` | the metronome's switch: a click on every beat while it rolls |
+//! | `record` | record on the armed tracks, or end the recording under way |
+//! | `count_in`, `pre_roll` | bars counted, or played, before a recording |
+//! | `punch` | the span a recording is kept to |
 //!
 //! The play tool is the `pause` verb, and **it shows what a press does**:
 //! the play icon while the transport stands, the pause icon while it rolls
@@ -26,6 +29,9 @@
 //! **The metronome** ([`clausters_editing::metronome`]) is the playback's
 //! too, and its switch reads it ([`show_metronome`]). It is in every
 //! application that counts beats, which a take does not.
+//!
+//! **Recording's** are where a scope names them, the multitrack's: a tool
+//! each, their readings the playback's and the run's ([`show_recording`]).
 
 use serde_json::{Value, json};
 
@@ -75,6 +81,14 @@ pub const STOP: &str = "stop";
 pub const STOP_AT_END: &str = "stop_at_end";
 /// The metronome's verb.
 pub const METRONOME: &str = "metronome";
+/// The verb that records, or ends a recording.
+pub const RECORD: &str = "record";
+/// The verb of the bars counted before a recording.
+pub const COUNT_IN: &str = "count_in";
+/// The verb of the bars played before a recording.
+pub const PRE_ROLL: &str = "pre_roll";
+/// The verb of the span a recording is kept to.
+pub const PUNCH: &str = "punch";
 
 /// The icons the tools are drawn with, by the name the host carries them
 /// under.
@@ -86,12 +100,35 @@ const TO_END: &str = "skip-forward";
 const LOOP: &str = "repeat";
 const END: &str = "arrow-right-to-line";
 const CLICKS: &str = "metronome";
+const DOT: &str = "circle-dot";
+const COUNT: &str = "timer";
+const BEFORE: &str = "rewind";
+const SPAN: &str = "brackets";
 
 /// **The switches `scope` has of its own**, each with its icon: where a pass
-/// ends and the metronome, in the applications that have them.
+/// ends, the metronome and what a recording starts and is kept by, in the
+/// applications that have them.
 fn switches(scope: &[Verb]) -> impl Iterator<Item = (&'static str, &'static str)> {
-    [(STOP_AT_END, END), (METRONOME, CLICKS)]
-        .into_iter()
+    of(
+        scope,
+        &[
+            (STOP_AT_END, END),
+            (METRONOME, CLICKS),
+            (COUNT_IN, COUNT),
+            (PRE_ROLL, BEFORE),
+            (PUNCH, SPAN),
+        ],
+    )
+}
+
+/// Those of `tools` that `scope` has.
+fn of(
+    scope: &[Verb],
+    tools: &'static [(&'static str, &'static str)],
+) -> impl Iterator<Item = (&'static str, &'static str)> {
+    tools
+        .iter()
+        .copied()
         .filter(|(verb, _)| verbs::find(scope, verb).is_some())
 }
 
@@ -101,20 +138,16 @@ fn switches(scope: &[Verb]) -> impl Iterator<Item = (&'static str, &'static str)
 /// in `scope` (or the window's).
 #[must_use]
 pub fn tools(scope: &[Verb]) -> Vec<Value> {
-    [
-        ("to_start", TO_START),
-        (PAUSE, PLAY),
-        (STOP, HALT),
-        ("to_end", TO_END),
-        ("loop", LOOP),
-    ]
-    .into_iter()
-    .chain(switches(scope))
-    .map(|(verb, icon)| {
-        json!({"type": "button", "flat": true, "verb": verb, "icon": icon,
+    [("to_start", TO_START), (PAUSE, PLAY), (STOP, HALT)]
+        .into_iter()
+        .chain(of(scope, &[(RECORD, DOT)]))
+        .chain([("to_end", TO_END), ("loop", LOOP)])
+        .chain(switches(scope))
+        .map(|(verb, icon)| {
+            json!({"type": "button", "flat": true, "verb": verb, "icon": icon,
             "tip": verbs::label(scope, verb)})
-    })
-    .collect()
+        })
+        .collect()
 }
 
 /// **The Transport menu's entries**, every application's: play, pause and
@@ -123,16 +156,15 @@ pub fn tools(scope: &[Verb]) -> Vec<Value> {
 #[must_use]
 pub fn entries(scope: &[Verb]) -> Vec<Value> {
     let word = |verb: &str| crate::chrome::word(scope, verb);
-    let mut entries = vec![
-        word("play"),
-        word(PAUSE),
-        word(STOP),
+    let mut entries = vec![word("play"), word(PAUSE), word(STOP)];
+    entries.extend(of(scope, &[(RECORD, DOT)]).map(|(verb, _)| word(verb)));
+    entries.extend([
         json!("-"),
         word("to_start"),
         word("to_end"),
         json!("-"),
         word("loop"),
-    ];
+    ]);
     entries.extend(switches(scope).map(|(verb, _)| word(verb)));
     entries
 }
@@ -161,6 +193,20 @@ pub fn show_end(states: &mut Value, ends: Option<bool>) {
 pub fn show_metronome(states: &mut Value, on: bool) {
     if let Some(state) = states.get_mut(METRONOME).filter(|s| s.is_object()) {
         state["checked"] = json!(on);
+    }
+}
+
+/// **Recording's readings**: `record` on while one is under way, and the
+/// two switches on while bars are counted or played before one.
+pub fn show_recording(states: &mut Value, recording: bool, count_in: bool, pre_roll: bool) {
+    for (verb, on) in [
+        (RECORD, recording),
+        (COUNT_IN, count_in),
+        (PRE_ROLL, pre_roll),
+    ] {
+        if let Some(state) = states.get_mut(verb).filter(|s| s.is_object()) {
+            state["checked"] = json!(on);
+        }
     }
 }
 
@@ -210,9 +256,17 @@ mod tests {
         };
         for scope in [verbs::MULTITRACK, verbs::NOTES, verbs::SCORE] {
             let tools = verbs_of(tools(scope));
-            assert_eq!(tools[4..], ["loop", "stop_at_end", "metronome"]);
+            let switches = ["loop", "stop_at_end", "metronome"];
+            let at = tools.iter().position(|t| t == "loop").unwrap();
+            assert_eq!(tools[at..at + 3], switches);
             let entries = verbs_of(entries(scope));
-            assert_eq!(entries[entries.len() - 2..], ["stop_at_end", "metronome"]);
+            let at = entries.iter().position(|t| t == "loop").unwrap();
+            assert_eq!(entries[at..at + 3], switches);
+            // what records is the multitrack's: a dot beside the stop, and
+            // what a recording starts and is kept by after the switches
+            let recording = scope == verbs::MULTITRACK;
+            assert_eq!(tools[3] == "record", recording);
+            assert_eq!(tools.last().unwrap() == "punch", recording);
         }
         assert!(!verbs_of(tools(verbs::AUDIO)).contains(&"stop_at_end".into()));
         assert!(!verbs_of(entries(verbs::AUDIO)).contains(&"stop_at_end".into()));

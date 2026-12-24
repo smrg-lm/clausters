@@ -3969,6 +3969,39 @@ spectrogram's settings or a roll's display were remade in each window.
   `remove_meter` in both clients. The rule of a change is
   `clausters_document::multitrack::counted`.
 
+- ✅ **A metronome and a count-in** *(found 2026-12-14)*. Nothing sounds
+  the beats while the multitrack plays, and nothing plays bars before a
+  pass. What it has to settle: what sounds them (a def of the catalog, on
+  a bus of its own that a render leaves out), its switch in the transport,
+  and the count-in and pre-roll beside recording, above.
+  **Done 2026-12-24**: a click on a lane of the transport, straight to the
+  device, in the multitrack, the roll and the score; the count is a transport
+  that rolls the editor's, and the pre-roll a start before the place.
+
+- ✅ **Recording into the multitrack** *(found 2026-12-14, reviewing the
+  multitrack for what it lacks)*. A track states its `record_inputs` and
+  the multitrack a `punch` span, and nothing reads either: there is no
+  record arm, no record entry in the transport, no take written while the
+  transport rolls, and the header's **R** and **I** from the closed track's
+  list of names ("Groups, selection and menus") were never drawn. The
+  server plan's "Recording, monitoring and playback aligned as one model of
+  the transport's latencies" is the engine's half; this is the
+  application's. What it has to settle: arming a track and recording safe,
+  the record verb both clients call, where a take is written in the
+  project's folder and how it lands (a region on the active lane, a new
+  lane per pass, a loop's passes as lanes), the punch read on the
+  transport's axis, input monitoring (off, auto, on), and how a box of
+  notes records through the same verb as the notes editor's `X3.10`.
+  **Done 2026-12-24**: `record`, `arm`, `record_safe`, `monitor`, `punch`,
+  `count_in` and `pre_roll` in both clients, the header's R and I, and the
+  span drawn as it is written. A take is a file in the multitrack's `audio`
+  folder and lands on the track, or on a lane of its own where the track holds
+  something, each pass of a loop on one. In a page the input is the
+  microphone, asked for when a track is armed. The why is in
+  `docs/decisions/apps.md`, "A recording is lane messages at one sample, and
+  lands by what the device states". Left open: "A recording does not count
+  what the plugins add", and a box of notes, with `X3.10`.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

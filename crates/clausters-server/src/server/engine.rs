@@ -20,7 +20,10 @@ use crate::dsp::rand::Generators;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
-use rtrb::{Consumer, Producer, PushError, RingBuffer};
+use rtrb::{Consumer, PushError, RingBuffer};
+
+/// What puts samples in an engine's input ([`Engine::input_ring`]).
+pub use rtrb::Producer;
 
 pub use crate::dsp::BLOCK_SIZE;
 use crate::dsp::StageMask;

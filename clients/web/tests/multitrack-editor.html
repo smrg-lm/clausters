@@ -18,7 +18,8 @@
       with its takes, `edit` over it, a pass looped across the seams of three
       files with the track's meter drawn in its header, a change the page
       makes heard in the window, a file dragged in
-      from the desktop placed on the track it is let go over, and the close.
+      from the desktop placed on the track it is let go over, a track armed and
+      recorded from the browser's simulated microphone, and the close.
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
@@ -182,6 +183,48 @@
         }
         log("dropped: a file dragged in was copied into dropped/ and placed on the track under it");
 
+        // **An armed track records the microphone**, the simulated one the
+        // suite's browsers are started with, which beeps: the browser is asked
+        // for it when the track is armed, and what came in lands on the track,
+        // in a file of the page's storage.
+        await editor.transport.stop(0.0);
+        const voice = multitrack.tracks.add("voice");
+        await editor.arm(voice);
+        if ((await editor.armed()).length !== 1) throw new Error("the track was not armed");
+        let refused = "nothing was tried";
+        await until(async () => {
+          try { await editor.record(); } catch (error) { refused = String(error?.message ?? error); }
+          return editor.recording();
+        }, () => `no recording began: ${refused}`);
+        await sleep(2_500);
+        await editor.record();
+        await editor.transport.stop(0.0);
+        const taken = () => [...voice.activeTakeLane.regions];
+        await until(async () => { await editor.output(); return taken().length > 0; },
+          "the recording never landed on its track");
+        const [recorded] = taken();
+        if (recorded.position !== 0 || recorded.length < 2 || recorded.length > 6) {
+          throw new Error(`the recording landed at ${recorded.position}, ${recorded.length} s long`);
+        }
+        const wav = await opfs.readFile("out/audio/voice.wav");
+        const data = 8 + wav.findIndex((_, i) => i % 2 === 0
+          && String.fromCharCode(...wav.subarray(i, i + 4)) === "data");
+        const stated = new DataView(wav.buffer, wav.byteOffset).getUint32(data - 4, true);
+        if (stated !== wav.length - data) {
+          throw new Error(`the recording states ${stated} bytes of samples and holds ${wav.length - data}`);
+        }
+        const samples = new Float32Array(wav.slice(data).buffer);
+        // the microphone beeps more than once a second, from the first on
+        for (let at = 0; at + 2 * rate <= samples.length; at += 2 * rate) {
+          const loudest = samples.subarray(at, at + 2 * rate).reduce((peak, s) => Math.max(peak, Math.abs(s)), 0);
+          if (!(loudest > 0.01)) throw new Error(`second ${at / 2 / rate} of the recording holds a peak of ${loudest}`);
+        }
+        const lasted = recorded.length;
+        await editor.undo();
+        if (taken().length !== 0) throw new Error("one undo does not take the recording back");
+        await editor.arm(voice, false);
+        log(`recorded: ${lasted.toFixed(2)} s of the microphone, one step of the history`);
+
         // **The close hands the multitrack back**, as the window left it.
         await editor.close();
         if (!editor.closed) throw new Error("the window stayed open");
@@ -195,6 +238,7 @@
         verdict("PASS: the multitrack editor opened a multitrack from the page's storage, looped " +
           "across the seams of three files with no frame missing on an engine of its own, " +
           "took a change the page made into its history, placed a file dragged in on its track, " +
+          "recorded the microphone on an armed one, " +
           "and handed the multitrack back " +
           "as it left it");
       } catch (error) {

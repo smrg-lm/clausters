@@ -13,6 +13,7 @@ fn ids() -> IdSpaces {
             max_nodes: 1024,
             audio_buses: 1024,
             outputs: 2,
+            inputs: 0,
             control_buses: 16384,
             buffers: 1024,
             transports: 8,

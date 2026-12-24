@@ -282,6 +282,62 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         no meter shows it and no render has it."""
         return self.verb("metronome")
 
+    def record(self) -> bool:
+        """**Record on the tracks armed** (`arm`), or end the recording under
+        way: the window's ``record`` (`verb`, Ctrl+R). Each armed track writes
+        the device inputs it names (`record_inputs`) into a file beside the
+        multitrack's, which lands as a region where it was played: what the
+        device takes to be heard and to be read is taken off. A multitrack
+        that was never saved has nowhere to record into and is refused.
+
+        While the transport rolls it begins there and the pass rolls on. Over
+        a loop each pass is a take lane of its own, the last one played, and
+        with a punch (`punch`) what is kept is that span. Landing is one
+        edit."""
+        return self.verb("record")
+
+    @property
+    def recording(self) -> bool:
+        """**Whether a recording is being written**."""
+        return bool(self._call("recording").get("recording"))
+
+    def arm(self, track=None, on: "bool | None" = None) -> None:
+        """**Arm** ``track`` for the next recording, or let it go; the other
+        state when ``on`` is not given. With no ``track``, the tracks held:
+        the window's ``arm`` (`verb`, Alt+A). The window's state, so no edit;
+        a track that plays a bus or notes, a folder, and one frozen or record
+        safe is not armed, which `armed` says."""
+        self._timeline_verb("arm", on=on,
+                            track=None if track is None else int(track._id))
+
+    @property
+    def armed(self) -> list:
+        """**The tracks armed for recording**, as the
+        `clausters.document.Track` of each, in the multitrack's order."""
+        ids = set(self._call("recording").get("armed", []))
+        if self.multitrack is None:
+            return []
+        return [t for t in self.multitrack.tracks if int(t._id) in ids]
+
+    def count_in(self, bars: "int | None" = None) -> None:
+        """**Count** ``bars`` **bars before a recording begins**, the
+        multitrack waiting at its place; ``0`` counts none, and with nothing
+        given it is turned on or off. The window's ``count_in`` (`verb`)."""
+        self._timeline_verb("count_in", bars=bars)
+
+    def pre_roll(self, bars: "int | None" = None) -> None:
+        """**Play** ``bars`` **bars before the place a recording begins at**;
+        ``0`` plays none, and with nothing given it is turned on or off. The
+        window's ``pre_roll`` (`verb`)."""
+        self._timeline_verb("pre_roll", bars=bars)
+
+    def punch(self, start: "float | None" = None, end: "float | None" = None) -> bool:
+        """**Keep what is recorded from** ``start`` **to** ``end``, in seconds,
+        and nothing outside it. With neither, over the time range selected, or
+        the punch there is taken away: the window's ``punch`` (`verb`). One
+        edit; on the structure, `clausters.document.Multitrack.punch`."""
+        return self._timeline_verb("punch", start=start, end=end)
+
     def reset_heights(self) -> bool:
         """Give every track its default height back: the window's
         ``reset_heights`` (`verb`)."""
@@ -343,9 +399,9 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def header_controls(self) -> list:
         """**What the tracks' headers show** after the name, in the order they
         are laid out: ``"gain"``, ``"mute"``, ``"solo"``, ``"automation"``,
-        ``"pan"``, ``"width"``, ``"lanes"`` and ``"meter"``. Where a header is
-        too narrow for all of them, the last are not drawn. Set to the names
-        to show; the View menu's Track Headers, the window's own."""
+        ``"pan"``, ``"width"``, ``"lanes"``, ``"arm"``, ``"monitor"`` and
+        ``"meter"``. Where a header is too narrow for all of them, the last
+        are not drawn. Set to the names to show; the View menu's Track Headers, the window's own."""
         return list(self._editor({"verb": "grid"}).get("headers") or [])
 
     @header_controls.setter
@@ -1412,6 +1468,18 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         (Track > Record inputs..., which counts from one). One edit."""
         return self._timeline_verb("record_inputs", track=int(track._id),
                                    inputs=[int(i) for i in inputs])
+
+    def record_safe(self, track, safe: "bool | None" = None) -> bool:
+        """**Keep** ``track`` **from being recorded on**, or not; the other
+        state when ``safe`` is not given. One edit."""
+        return self._timeline_verb("record_safe", track=int(track._id), on=safe)
+
+    def monitor(self, track, way: "str | None" = None) -> bool:
+        """**Whether** ``track``'s **input is heard**, through its level and
+        pan: ``"off"``, ``"auto"`` (while the track is armed and does not play
+        what it holds) or ``"on"``; the next of them when ``way`` is not given.
+        One edit."""
+        return self._timeline_verb("monitor", track=int(track._id), monitor=way)
 
     def automation_mode(self, mode: str, tracks=None) -> bool:
         """**What the curves of** ``tracks`` **do while the transport

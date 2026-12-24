@@ -405,6 +405,9 @@ fn track_menu(app: App) -> Vec<Value> {
             .map(|v| entry(app, v))
             .to_vec(),
         ),
+        entry(app, "arm"),
+        entry(app, "record_safe"),
+        entry(app, "monitor"),
         entry(app, "record_inputs"),
         sep(),
         sub("Curves", curve_verbs(app)),

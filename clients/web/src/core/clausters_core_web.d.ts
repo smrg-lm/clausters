@@ -310,7 +310,7 @@ export class IdSpaces {
      * The spaces of a live client of a server of this shape, taking share
      * `index` of `of`.
      */
-    constructor(max_nodes: number, audio_buses: number, outputs: number, control_buses: number, buffers: number, transports: number, event_buses: number, index: number, of: number);
+    constructor(max_nodes: number, audio_buses: number, outputs: number, inputs: number, control_buses: number, buffers: number, transports: number, event_buses: number, index: number, of: number);
     /**
      * A node the server reports gone, taken back if it was this client's.
      */
@@ -322,7 +322,7 @@ export class IdSpaces {
     /**
      * The spaces of an offline score: node ids never run out.
      */
-    static score(max_nodes: number, audio_buses: number, outputs: number, control_buses: number, buffers: number, transports: number, event_buses: number): IdSpaces;
+    static score(max_nodes: number, audio_buses: number, outputs: number, inputs: number, control_buses: number, buffers: number, transports: number, event_buses: number): IdSpaces;
 }
 
 /**

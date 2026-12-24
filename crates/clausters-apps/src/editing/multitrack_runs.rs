@@ -39,7 +39,9 @@ use clausters_document::multitrack::read::PlacedList;
 /// last handed.
 #[derive(Debug)]
 pub(super) struct Tracks {
-    playback: MultitrackPlayback<Box<dyn Medium + Send>>,
+    pub(super) playback: MultitrackPlayback<Box<dyn Medium + Send>>,
+    /// The recording under way.
+    pub(super) recording: Option<super::multitrack_recording::Recording>,
     pub(super) rate: f64,
     /// Each track's regions as last handed to the engine, and the buffers
     /// its readers play.
@@ -82,7 +84,7 @@ impl Tracks {
 
     /// **What a pass is read off**, in the playback's samples: a selection
     /// `range` and a position `cursor`, in seconds.
-    fn view(&self, range: Option<(f64, f64)>, cursor: f64) -> View {
+    pub(super) fn view(&self, range: Option<(f64, f64)>, cursor: f64) -> View {
         View {
             selection: range.map(|(from, to)| (self.frame(from), self.frame(to.max(from)))),
             cursor: self.frame(cursor),
@@ -90,7 +92,7 @@ impl Tracks {
     }
 
     /// A second of the multitrack as the playback's sample.
-    fn frame(&self, secs: f64) -> u64 {
+    pub(super) fn frame(&self, secs: f64) -> u64 {
         self.playback.secs_to_samples(secs) as u64
     }
 
@@ -109,6 +111,7 @@ impl Tracks {
         Some(Tracks {
             rate: engine.rate(),
             playback,
+            recording: None,
             taken: HashMap::new(),
             revision: 0,
             read_tables: Default::default(),
@@ -194,6 +197,7 @@ impl Editing {
         };
         let composed = layout(self);
         let mut ran = self.multitrack_run(member, &mut tracks, action, caller, ids);
+        self.hear(member, &mut tracks, ids);
         self.tracks.insert(member, tracks);
         // **a panel whose rows moved is composed again**, whatever moved
         // them (a hand, a script's edit, an undo): a strip, a send, a
@@ -512,6 +516,15 @@ impl Editing {
             && let Err(error) = tracks.playback.alloc_transport(ids)
         {
             return refused("runtime", error.to_string());
+        }
+        if matches!(
+            action.kind,
+            ActionKind::Play { .. }
+                | ActionKind::Pause
+                | ActionKind::Stop { .. }
+                | ActionKind::Locate { .. }
+        ) {
+            self.recording_ended(member, tracks, ids, &mut ran);
         }
         let result = match &action.kind {
             ActionKind::NewFile => {
@@ -878,7 +891,7 @@ impl Editing {
 
     /// **What a pass of member `member` is read off**: its window's time
     /// range and position cursor, in seconds.
-    fn multitrack_view(&self, member: MemberId) -> (Option<(f64, f64)>, f64) {
+    pub(super) fn multitrack_view(&self, member: MemberId) -> (Option<(f64, f64)>, f64) {
         match self.member(member) {
             Some(Member::Multitrack(editor)) => (editor.range(), editor.cursor()),
             _ => (None, 0.0),
@@ -889,10 +902,7 @@ impl Editing {
     /// now, without telling its playback.
     pub(super) fn multitrack_rolls(&self, member: MemberId) -> bool {
         match (self.engine.as_ref(), self.tracks.get(&member)) {
-            (Some(engine), Some(tracks)) => tracks
-                .playback
-                .transport()
-                .is_some_and(|t| engine.rolling(t)),
+            (Some(engine), Some(tracks)) => tracks.playback.under_way(&|t| engine.rolling(t)),
             _ => false,
         }
     }
@@ -1027,7 +1037,9 @@ impl Editing {
                 .is_some_and(|t| engine.rolling(t))
         });
         tracks.playback.set_rolling(rolling);
-        rolling
+        // **bars counted before a pass are the pass's**: a stop calls them off
+        let engine = self.engine.as_ref();
+        rolling || engine.is_some_and(|e| tracks.playback.under_way(&|t| e.rolling(t)))
     }
 
     /// **A message of the window's**, as the editing context takes it: the
@@ -1155,8 +1167,29 @@ impl Editing {
             // whether it rolls is the engine's: a pass may have ended on its own
             self.multitrack_rolling(tracks);
         }
-        if let Some(place) = outcome.follow {
+        // **a move of the transport ends a recording**, before it moves; a
+        // selection drawn meanwhile is the next pass's
+        let moves = matches!(
+            outcome.transport,
+            Some(
+                TransportVerb::Toggle { .. }
+                    | TransportVerb::PlayStop { .. }
+                    | TransportVerb::Stop { .. }
+                    | TransportVerb::Loop { .. }
+            )
+        );
+        if moves || outcome.locate.is_some() {
+            self.recording_ended(member, tracks, ids, ran);
+        }
+        let recording = tracks
+            .recording
+            .as_ref()
+            .is_some_and(super::multitrack_recording::Recording::rolls);
+        if let Some(place) = outcome.follow.filter(|_| !recording) {
             tracks.playback.follow(view, place);
+        }
+        if outcome.inputs {
+            self.wants_inputs(member, ran);
         }
         if let Some(held) = outcome.hold.as_deref() {
             let parameter = &held.parameter;
@@ -1275,6 +1308,15 @@ impl Editing {
             Some(TransportVerb::Metronome) => {
                 // an id space run out leaves it silent
                 let _ = tracks.playback.turn_metronome(ids);
+            }
+            Some(TransportVerb::Record { looping }) => {
+                self.record_asked(member, tracks, looping, ids, ran);
+            }
+            Some(TransportVerb::CountIn { bars }) => {
+                tracks.playback.metronome_mut().set_count_in(bars);
+            }
+            Some(TransportVerb::PreRoll { bars }) => {
+                tracks.playback.metronome_mut().set_pre_roll(bars);
             }
             Some(TransportVerb::Cue { secs }) => {
                 // a pass may have ended on its own: stopped, the transport
@@ -1637,6 +1679,7 @@ impl Editing {
     }
 
     fn stop_multitrack(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
+        tracks.recording = None;
         let _ = tracks.playback.clear(ids);
         tracks.taken.clear();
         if let Some(engine) = self.engine.as_mut() {

@@ -127,6 +127,7 @@ pub fn render(
 ) -> Result<Step, String> {
     let shape = ServerShape {
         outputs: job.channels.max(1),
+        inputs: 0,
         ..ServerShape::DEFAULT
     };
     let mut ids = IdSpaces::new(shape, IdShare::WHOLE);

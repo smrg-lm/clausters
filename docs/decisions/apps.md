@@ -3289,3 +3289,31 @@ dimmed row.
 
 **The page prints only the tempo marks written on it.** The map is how the
 sequence is played, with ramps and values no mark says.
+
+## A recording is lane messages at one sample, and lands by what the device states (2026-12-24)
+
+**The files begin on the transport's lane.** Each armed track's file is a synth
+whose message the transport's lane carries at the sample the recording starts,
+so every file of a pass has the same first frame and a pass already rolling is
+recorded without stopping it. Files begun by a bundle from the application would
+start on whichever block it reached.
+
+**The shift is read, never written.** The device's two callbacks say when a
+sample is heard and when a sound was captured, and their sum is how much later
+the regions read their files. The file keeps all that came in, so a device that
+states its latency wrong is mended by slipping the box. A page adds what its
+audio context and its microphone state.
+
+**Files run past the end.** What was played in the last moments is still on its
+way in when the transport stops, so the files run on for the round trip and a
+quarter of a second, and are closed then. A file freed at the stop loses the end
+of the take.
+
+**An input is heard past the strip.** Sent through the track's effects it would
+be metered, soloed and rendered as something the track holds, and heard later by
+every effect with a latency. It takes the track's level and pan and goes to the
+device, as the metronome does.
+
+**The inputs' group stands after the tracks'.** Both write an armed track's
+meter, and while it records the strip has silence to say: what comes in is
+written last.

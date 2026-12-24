@@ -119,6 +119,17 @@ impl From<f32> for Port {
 /// same way whoever built them.
 pub type Ports = BTreeMap<String, Port>;
 
+/// **Where a plain group stands**: right beside a node, which is what says
+/// which of the two writes first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Place {
+    /// Right before this node.
+    Before(Handle),
+    /// Right after this node.
+    After(Handle),
+}
+
 /// **One thing a client does to a server** to make what sounds be what is
 /// drawn.
 ///
@@ -205,12 +216,13 @@ pub enum Op {
         /// Whether it runs.
         run: bool,
     },
-    /// A plain group, immediately **before** another node.
+    /// A plain group, immediately before or after another node.
     Group {
         /// What to call it.
         handle: Handle,
-        /// The node it goes before.
-        before: Handle,
+        /// The node it stands beside, and on which side.
+        #[serde(flatten)]
+        place: Place,
     },
     /// Add a slot instance to a graph instance.
     Slot {
@@ -1025,7 +1037,7 @@ impl Instance {
         if !self.curve_group {
             ops.push(Op::Group {
                 handle: CURVES.into(),
-                before: MULTITRACK.into(),
+                place: Place::Before(MULTITRACK.into()),
             });
             self.curve_group = true;
         }
@@ -1038,7 +1050,7 @@ impl Instance {
             // by the time the box's clip reads it.
             ops.push(Op::Group {
                 handle: VOICES.into(),
-                before: MULTITRACK.into(),
+                place: Place::Before(MULTITRACK.into()),
             });
             self.voice_group = true;
         }
@@ -3196,7 +3208,7 @@ mod tests {
         assert!(
             ops.contains(&Op::Group {
                 handle: VOICES.into(),
-                before: MULTITRACK.into(),
+                place: Place::Before(MULTITRACK.into()),
             }),
             "the voices' group, before the multitrack: {ops:?}"
         );

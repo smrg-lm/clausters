@@ -223,6 +223,26 @@ export function apps_engine_clock(engine: number): number;
 export function apps_engine_epoch(): number;
 
 /**
+ * **The block written at [`apps_engine_input`] is what the next block of the
+ * engine reads at its input.**
+ */
+export function apps_engine_feed(engine: number): void;
+
+/**
+ * **Where the page's worklet writes a block it was given**, interleaved,
+ * `BLOCK_SIZE` frames of two channels, before it says so
+ * ([`apps_engine_feed`]).
+ */
+export function apps_engine_input(engine: number): number;
+
+/**
+ * **What became of the input the page was asked for**: `channels` open, and
+ * what is played along with the engine read `round_trip` seconds late; or a
+ * negative count, refused.
+ */
+export function apps_engine_inputs(channels: number, round_trip: number): void;
+
+/**
  * **One block of the engine**, processed on the worklet's thread: answers
  * where its interleaved samples are in the memory, `BLOCK_SIZE` frames of
  * `channels`.

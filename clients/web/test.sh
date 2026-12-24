@@ -143,6 +143,8 @@ run_page() {   # $1 = page under tests/, $2 = optional WxH viewport
     # The rest is containment -- no crash reporting, no background networking, a
     # bounded renderer count, a JS heap ceiling -- none of which any page here
     # has reason to exceed.
+    # --use-fake-*-for-media-stream: a page that records hears the browser's own
+    # simulated microphone and is not asked, so no test opens the machine's.
     # `setsid`: the browser leads a session of its own, so every process it
     # forks lands in one group that `reap_browser` can take down whole.
     if [ "$BROWSER" = firefox ]; then
@@ -152,6 +154,8 @@ run_page() {   # $1 = page under tests/, $2 = optional WxH viewport
         --enable-unsafe-swiftshader \
         --window-size="$size" \
         --autoplay-policy=no-user-gesture-required \
+        --use-fake-device-for-media-stream \
+        --use-fake-ui-for-media-stream \
         --disable-dev-shm-usage \
         --disable-background-networking \
         --disable-breakpad \
@@ -233,7 +237,8 @@ where() { [ "$BROWSER" = chrome ] || printf ' [%s]' "$BROWSER"; }
 # its output at no volume (headless Chrome sends nothing to the machine's
 # device, and Firefox does: a page's test tones are not to be heard),
 # WebGL forced on the software path (the GUI host needs WebGL2 and headless
-# has no GPU), and the first-run and reporting machinery off. Backgrounded and
+# has no GPU), its microphone a simulated one, as Chrome's is, and the first-run
+# and reporting machinery off. Backgrounded and
 # its own process-group leader, as Chrome is, for `reap_browser`.
 launch_firefox() {   # $1 = page, $2 = WxH, $3 = profile directory
     cat >"$3/user.js" <<'PREFS'
@@ -247,6 +252,8 @@ user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("media.volume_scale", "0.0");
+user_pref("media.navigator.streams.fake", true);
+user_pref("media.navigator.permission.disabled", true);
 PREFS
     $LEAD "$FIREFOX" --headless --no-remote --profile "$3" \
         --window-size "$2" \

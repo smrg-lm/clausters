@@ -15,9 +15,10 @@
 //! track's clips through the same [`View`], so a clip at offset 8 lines up
 //! across tracks. Placement/geometry is display logic -- this stays gui-side.
 
-use clausters_apps::track_headers::{AUTOMATION, CONTROLS, LANES, METER, SOLO};
+use clausters_apps::track_headers::{ARM, AUTOMATION, CONTROLS, LANES, METER, MONITOR, SOLO};
 use clausters_core::analysis::measure;
 use clausters_core::graphs::mixer as ports;
+use clausters_document::multitrack::recording::Monitor;
 
 use super::meters::{self, fraction};
 use super::signal::layers::Stack;
@@ -76,6 +77,10 @@ pub struct Header {
     /// **Whether the track's take lanes are shown**, when it holds lanes it
     /// does not play and offers the toggle: each drawn as a row under it.
     pub lanes: Option<bool>,
+    /// Whether the track is armed for recording, when it offers the toggle.
+    pub arm: Option<bool>,
+    /// How the track's input is monitored, when it offers the switch.
+    pub monitor: Option<Monitor>,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
     /// left them ([`clausters_core::analysis::measure::Ballistics`]).
@@ -114,6 +119,8 @@ impl Header {
             || !self.dials.is_empty()
             || self.curves.is_some()
             || self.lanes.is_some()
+            || self.arm.is_some()
+            || self.monitor.is_some()
     }
 
     /// What the meter strip takes off the right edge of the band, in the
@@ -137,10 +144,17 @@ impl Header {
         if !self.has_controls() {
             return m.header_w;
         }
-        let toggles = [self.mute, self.solo, self.curves, self.lanes]
-            .iter()
-            .filter(|t| t.is_some())
-            .count();
+        let toggles = [
+            self.mute,
+            self.solo,
+            self.curves,
+            self.lanes,
+            self.arm,
+            self.monitor.map(|m| !m.is_off()),
+        ]
+        .iter()
+        .filter(|t| t.is_some())
+        .count();
         let controls = toggles + self.dials.len().min(MAX_DIALS);
         m.header_w
             .max(controls as f32 * (m.box_side + m.pad) + 2.0 * m.pad)
@@ -164,6 +178,10 @@ pub struct HeaderParts {
     pub curves: Option<Rect>,
     /// The take lanes' toggle, when the track offers it.
     pub lanes: Option<Rect>,
+    /// The arm toggle, when the track offers it.
+    pub arm: Option<Rect>,
+    /// The monitor switch, when the track offers it.
+    pub monitor: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
     /// [`HeaderPart`]: it is the one thing in the band a hand cannot press, so
     /// a press over it falls through to the band itself.
@@ -191,6 +209,11 @@ pub enum HeaderPart {
     /// **The take lanes' toggle**: the lanes the track does not play shown
     /// as rows under it, or hidden.
     Lanes,
+    /// **The arm toggle**: whether the next recording writes on the track.
+    Arm,
+    /// **The monitor switch**: whether the track's input is heard, in turn
+    /// off, auto and on.
+    Monitor,
     /// **The band itself**, where no control is -- what makes the track
     /// pointable at. A header is a surface and not just a shelf for three
     /// buttons: the space beside them is how a track is selected, and how one
@@ -241,6 +264,8 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         dials: [None; MAX_DIALS],
         curves: None,
         lanes: None,
+        arm: None,
+        monitor: None,
         meters,
     };
     // The control row needs a row of its own under the name; a track too short
@@ -264,6 +289,8 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
             SOLO => header.solo.map(|_| &mut parts.solo),
             AUTOMATION => header.curves.map(|_| &mut parts.curves),
             LANES => header.lanes.map(|_| &mut parts.lanes),
+            ARM => header.arm.map(|_| &mut parts.arm),
+            MONITOR => header.monitor.map(|_| &mut parts.monitor),
             port => header
                 .dials
                 .iter()
@@ -301,6 +328,10 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Curves)
     } else if over(parts.lanes) {
         Some(HeaderPart::Lanes)
+    } else if over(parts.arm) {
+        Some(HeaderPart::Arm)
+    } else if over(parts.monitor) {
+        Some(HeaderPart::Monitor)
     } else if band.contains(x, y) {
         Some(HeaderPart::Body)
     } else {
@@ -403,6 +434,16 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     toggle(parts.curves, header.curves == Some(true), "A", theme.accent);
     // **`L` for the take lanes**, lit while they are shown as rows
     toggle(parts.lanes, header.lanes == Some(true), "L", theme.accent);
+    // **`R` for a track armed, and `I` for its input**, brighter while it is
+    // heard always than while it is heard when the track plays nothing
+    toggle(parts.arm, header.arm == Some(true), "R", theme.warn);
+    let always = header.monitor == Some(Monitor::On);
+    toggle(
+        parts.monitor,
+        header.monitor.is_some_and(|m| !m.is_off()),
+        "I",
+        if always { theme.hilite } else { theme.warning },
+    );
     let mut d = Draw::new(mesh, m, theme);
     for (dial, cell) in header.dials.iter().zip(parts.dials) {
         if !dial.live {
@@ -511,6 +552,26 @@ pub fn track_body(rect: Rect, ruler: bool, indent: f32, m: &Metrics) -> Rect {
 /// clips are placed on.
 pub fn playhead_x(body: Rect, nav: &View, pos: f64) -> Option<f32> {
     (pos >= nav.start && pos <= nav.start + nav.len).then(|| to_x(pos, nav, body) as f32)
+}
+
+/// **The span being recorded**, `from` to `to` in timeline samples, over the
+/// track `body`: a block that grows under the play cursor.
+pub fn draw_recording(d: &mut Draw, body: Rect, nav: &View, from: f64, to: f64) {
+    let (mesh, m, theme) = d.parts();
+    let (from, to) = (from.max(nav.start), to.min(nav.start + nav.len));
+    if to <= from {
+        return;
+    }
+    let (left, right) = (to_x(from, nav, body), to_x(to, nav, body));
+    let r = Rect::new(
+        left as f32,
+        body.y,
+        ((right - left) as f32).max(m.trace_w),
+        body.h,
+    );
+    let ink = theme.warn;
+    mesh.rect(r, clausters_gui_draw::theme::with_alpha(ink, 0.35));
+    mesh.border(r, m.divider_w, ink);
 }
 
 /// Maps sample position `s` to an x pixel inside `body` through `nav`.

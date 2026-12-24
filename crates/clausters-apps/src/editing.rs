@@ -63,6 +63,7 @@ pub mod held;
 mod multitrack_action;
 mod multitrack_imports;
 mod multitrack_operations;
+mod multitrack_recording;
 mod multitrack_renders;
 mod multitrack_runs;
 mod multitrack_walks;
@@ -880,6 +881,8 @@ impl Editing {
             crate::transport::show_end(&mut states, Some(ends));
         }
         crate::transport::show_metronome(&mut states, self.metronome_on(member));
+        let (recording, count_in, pre_roll) = self.recording_reads(member);
+        crate::transport::show_recording(&mut states, recording, count_in, pre_roll);
         states
     }
 

@@ -105,7 +105,7 @@ let instance: Pools | null = null;
 export function newPools(shape: PoolShape = ENGINE_SHAPE): Pools {
     requireCore("the id pools");
     // **One client's spaces, shaped by the server**: the node table's client
-    // range, the audio buses above the engine's outputs, both bus spaces clear
+    // range, the audio buses above the engine's outputs and inputs, both bus spaces clear
     // of their GraphDef windows. The policy is the core's
     // (`clausters_core::wire::ids`), the one every endpoint allocates by; widget ids
     // are the host's namespace, not the server's, and keep their own window.
@@ -114,6 +114,7 @@ export function newPools(shape: PoolShape = ENGINE_SHAPE): Pools {
             shape.maxNodes,
             shape.audioBuses,
             shape.outputs,
+            shape.inputs,
             shape.controlBuses,
             shape.buffers,
             shape.transports,
@@ -146,6 +147,8 @@ export interface PoolShape {
     maxNodes: number;
     audioBuses: number;
     outputs: number;
+    /** Live inputs, right above the outputs, which the pools never hand out. */
+    inputs: number;
     controlBuses: number;
     buffers: number;
     transports: number;
@@ -160,6 +163,7 @@ export const ENGINE_SHAPE: PoolShape = {
     maxNodes: 8192,
     audioBuses: 1024,
     outputs: 2,
+    inputs: 0,
     controlBuses: 16384,
     buffers: 4096,
     transports: 16,
@@ -254,6 +258,7 @@ export function pageIds(): IdSpaces {
         ENGINE_SHAPE.maxNodes,
         ENGINE_SHAPE.audioBuses,
         ENGINE_SHAPE.outputs,
+        ENGINE_SHAPE.inputs,
         ENGINE_SHAPE.controlBuses,
         ENGINE_SHAPE.buffers,
         ENGINE_SHAPE.transports,

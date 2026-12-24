@@ -30,6 +30,7 @@ impl MultitrackEditor {
                 policy::AUTO_FADES => Some(self.multitrack().defaults.fade.is_some()),
                 STOP_AT_END_VERB => stops_at_end,
                 LOOP_KEY => Some(self.looping),
+                crate::transport::PUNCH => Some(self.multitrack().punch.is_some()),
                 crate::overview::VERB => Some(self.overview),
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
@@ -96,6 +97,12 @@ impl MultitrackEditor {
             } else if verb == "clear_processes" && !processed {
                 state.refuse("the box has no processes");
             }
+        }
+        // **A recording needs a track armed**
+        if let Some(state) = actions.get_mut(crate::transport::RECORD)
+            && self.armed().is_empty()
+        {
+            state.refuse("no track is armed");
         }
         // **Showing take lanes needs a track that holds more than one**
         if let Some(state) = actions.get_mut(timeline_verbs::SHOW_LANES_VERB)
@@ -389,6 +396,7 @@ impl MultitrackEditor {
         // read before the multitrack is held, since it reads it too
         let lanes = self.lanes_shown();
         let params = self.header_params();
+        let recording = self.recording_props();
         let multitrack = self.multitrack();
         let tempo = projection::tempo_map(&multitrack);
         let table = self.sources_table();
@@ -422,6 +430,7 @@ impl MultitrackEditor {
             snap: self.snap,
             grid_relative: self.grid_relative,
             headers: &self.headers,
+            recording: &recording,
             lanes: &lanes,
         })
     }

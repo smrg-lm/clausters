@@ -38,6 +38,7 @@ pub enum Call {
     Panels,
     /// The tracks whose take lanes the window shows.
     Lanes,
+    Recording,
     /// The mixer's own state: an exclusive solo, the folders folded, a
     /// quick link.
     Mixer,
@@ -134,6 +135,7 @@ impl Call {
             "settle" => Self::Settle,
             crate::panels::READ => Self::Panels,
             "lanes" => Self::Lanes,
+            "recording" => Self::Recording,
             "mixer" => Self::Mixer,
             "file_info" => Self::FileInfo(SourceId(get("source").as_u64().unwrap_or(u64::MAX))),
             "announce" => Self::Announce,
@@ -267,6 +269,10 @@ impl Call {
             Self::Panels => crate::panels::read(editor),
             Self::Lanes => json!({
                 "lanes_shown": editor.lanes_shown().iter().map(|id| id.0).collect::<Vec<_>>(),
+            }),
+            Self::Recording => json!({
+                "armed": editor.armed().iter().map(|id| id.0).collect::<Vec<_>>(),
+                "recording": editor.is_recording(),
             }),
             Self::Mixer => json!({
                 "solo_exclusive": editor.solo_exclusive(),

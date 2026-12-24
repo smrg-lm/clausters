@@ -1127,7 +1127,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 const TRACK_FIELDS = ["id", "name", "comment", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
     "output", "sends", "children", "folder", "route_children", "solo_safe", "hidden", "instrument",
-    "frozen", "timebase", "record_inputs", "automation_mode"];
+    "frozen", "timebase", "record_inputs", "record_safe", "monitor", "automation_mode"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1921,6 +1921,29 @@ export class Track extends Held {
     set recordInputs(value: Iterable<number>) {
         const inputs = [...value].map((i) => Math.trunc(i));
         this.#set("record_inputs", inputs.length > 0 ? inputs : undefined, "set a track's record inputs");
+    }
+
+    /** **Never recorded on**: a window refuses to arm it. */
+    get recordSafe(): boolean {
+        return this.found(true).record_safe === true;
+    }
+
+    set recordSafe(value: boolean) {
+        this.#set("record_safe", value ? true : undefined, "make a track record safe");
+    }
+
+    /**
+     * **Whether its input is heard**, through its level and pan: `"off"` (the
+     * default), `"auto"`, while it is armed and does not play what it holds, or
+     * `"on"`, always.
+     */
+    get monitor(): string {
+        return (this.found(true).monitor as string | undefined) ?? "off";
+    }
+
+    set monitor(way: string) {
+        if (!["off", "auto", "on"].includes(way)) throw new RangeError(`no way to monitor ${way}`);
+        this.#set("monitor", way === "off" ? undefined : way, "set how a track is monitored");
     }
 
     /**

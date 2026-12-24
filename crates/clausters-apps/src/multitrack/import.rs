@@ -152,6 +152,10 @@ pub struct Importing {
     pub tempo: Option<Vec<clausters_document::multitrack::Tempo>>,
     /// Whether the files are placed, or only made the multitrack's sources.
     pub place: bool,
+    /// **What recorded each file and where**, of files that are a recording's:
+    /// they land by its rule (`clausters_document::multitrack::recording`)
+    /// and not by an import's. None of files brought in.
+    pub recorded: Vec<clausters_document::multitrack::recording::Recorded>,
 }
 
 impl Importing {
@@ -279,6 +283,7 @@ pub fn audio(
         label: "import audio files",
         tempo: None,
         place: request.place,
+        recorded: Vec::new(),
     })
 }
 
@@ -370,6 +375,7 @@ pub fn midi(
         label: "import MIDI files",
         tempo,
         place: true,
+        recorded: Vec::new(),
     })
 }
 

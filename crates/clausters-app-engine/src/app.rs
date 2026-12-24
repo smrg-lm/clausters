@@ -83,6 +83,11 @@ pub struct App {
     live: HashMap<MemberId, Vec<Arc<AtomicBool>>>,
     /// The renders handed off and not landed yet, a member each.
     rendering: Vec<MemberId>,
+    /// Whether a recording is under way, or on its way to its track.
+    recording: bool,
+    /// Whether a recording landed on its tracks and nobody was told
+    /// ([`Self::take_recorded`]).
+    recorded: bool,
     /// The thread it was made on, which looks for what landed: a render
     /// that ends wakes it, since it is no longer [`busy`](App::busy) once
     /// the render's thread is done.
@@ -139,6 +144,8 @@ impl App {
             notes: channel(),
             live: HashMap::new(),
             rendering: Vec::new(),
+            recording: false,
+            recorded: false,
             waker: std::thread::current(),
         }
     }
@@ -157,14 +164,22 @@ impl App {
         }
     }
 
+    /// **Whether a recording landed on its tracks since this was last asked**:
+    /// an edit that ends no ask of anybody's, so whoever holds the window is
+    /// told of it as of a hand's.
+    pub fn take_recorded(&mut self) -> bool {
+        std::mem::take(&mut self.recorded)
+    }
+
     /// **Whether something under way may land unasked**: a render on its
-    /// thread, or the engine's transport rolling ([`AppEngine::busy`]). A
+    /// thread, a recording, or the engine's transport rolling ([`AppEngine::busy`]). A
     /// caller that looks for what landed looks often only then.
     pub fn busy(&self) -> bool {
         self.live
             .values()
             .flatten()
             .any(|r| r.load(Ordering::Acquire) && Arc::strong_count(r) > 1)
+            || self.recording
             || self.engine.lock().unwrap_or_else(|e| e.into_inner()).busy()
     }
 
@@ -229,6 +244,7 @@ impl App {
             },
             &mut self.ids,
         );
+        self.recording = editing.recording();
         self.went(member, token, ran, lease)
     }
 
@@ -286,6 +302,19 @@ impl App {
         }
         // the metronome of a pass that rolls on and on goes on with it
         editing.metronomes(&mut self.ids);
+        // a recording followed to the regions it leaves
+        let before = editing.version();
+        let recorded = editing.recordings(
+            &mut Here {
+                live: &mut self.live,
+            },
+            &mut self.ids,
+        );
+        self.recorded |= editing.version() != before;
+        for (member, ran) in recorded {
+            out.push(self.went(member, 0, ran, None));
+        }
+        self.recording = editing.recording();
         // **A play that began with notes nobody can sound** says so
         for (member, reason) in editing.unfound() {
             out.push(Ran {

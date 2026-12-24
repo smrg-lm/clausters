@@ -165,6 +165,14 @@ impl MultitrackEditor {
         }
         // **The mixer's verbs** (`mixer_panel`): the panel, the routing and
         // the solo's mode, from the window's menu or a script
+        // **Recording's verbs**, the menu's, a script's and the headers' two
+        // switches
+        if (self.window.map(i64::from) == Some(widget) && recording::RECORDING_VERBS.contains(&tag))
+            || (self.widget.map(i64::from) == Some(widget)
+                && matches!(tag, recording::ARM | recording::MONITOR))
+        {
+            return self.recording_verb(tag, values, out);
+        }
         if self.window.map(i64::from) == Some(widget) && MIXER_VERBS.contains(&tag) {
             return self.mixer_verb(tag, values, out);
         }

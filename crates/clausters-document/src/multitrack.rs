@@ -79,6 +79,7 @@ pub mod picture;
 pub mod presets;
 pub mod reach;
 pub mod read;
+pub mod recording;
 pub mod regions;
 pub mod render;
 pub mod routing;
@@ -1292,9 +1293,16 @@ pub struct Track {
     pub timebase: Option<Timebase>,
     /// **The device's input channels it records**, in order, counted from
     /// zero: as many as what it records is wide, which is not the question
-    /// of how wide it plays ([`Track::channels`]). Empty records nothing.
+    /// of how wide it plays ([`Track::channels`]). Empty is the device's
+    /// first ones, as many as the track is wide ([`recording::inputs_of`]).
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub record_inputs: Vec<usize>,
+    /// **Never recorded onto**: an arm of it is refused until this is off.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub record_safe: bool,
+    /// **Whether its input is heard through it** ([`recording::Monitor`]).
+    #[serde(default, skip_serializing_if = "recording::Monitor::is_off")]
+    pub monitor: recording::Monitor,
     /// **What its curves do while the transport rolls** ([`AutomationMode`]):
     /// `None` is read, the curves driving what they target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1341,6 +1349,8 @@ impl Track {
             frozen: None,
             timebase: None,
             record_inputs: Vec::new(),
+            record_safe: false,
+            monitor: recording::Monitor::Off,
             automation_mode: None,
             extra: Extra::new(),
         }

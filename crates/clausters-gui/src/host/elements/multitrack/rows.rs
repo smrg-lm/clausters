@@ -448,6 +448,15 @@ impl Multitrack {
                 (said, Held::Nothing)
             }
             track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
+            track::HeaderPart::Arm => ("Armed for recording", Held::Switch(header.arm?)),
+            track::HeaderPart::Monitor => {
+                let said = match header.monitor? {
+                    Monitor::Off => "Input not heard",
+                    Monitor::Auto => "Input heard while armed and not playing",
+                    Monitor::On => "Input heard always",
+                };
+                (said, Held::Nothing)
+            }
             track::HeaderPart::Fold => {
                 let folded = self.folded.as_ref()?.contains(&track.name);
                 (if folded { "Unfold" } else { "Fold" }, Held::Nothing)
@@ -731,6 +740,16 @@ impl Multitrack {
                 .as_ref()
                 .filter(|_| self.offers(headers::LANES) && self.has_lanes(&track.name))
                 .map(|shown| shown.contains(&track.name)),
+            arm: self
+                .armed
+                .as_ref()
+                .filter(|_| self.offers(headers::ARM) && self.takes_sound(track))
+                .map(|armed| armed.contains(&track.name)),
+            monitor: self
+                .monitors
+                .as_ref()
+                .filter(|_| self.offers(headers::MONITOR) && self.takes_sound(track))
+                .map(|ways| ways.get(&track.name).copied().unwrap_or_default()),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
             // it, and each drawn live where a bus drives it.
@@ -770,6 +789,12 @@ impl Multitrack {
                 .filter(|_| strip && self.offers(headers::METER))
                 .map_or_else(Vec::new, |m| vec![(0.0, 0.0); m.channels]),
         }
+    }
+
+    /// Whether a recording lands on `track`: one that plays regions, and no
+    /// folder.
+    fn takes_sound(&self, track: &TrackRow) -> bool {
+        !self.is_folder(&track.name) && !self.boxless.contains(&track.name)
     }
 
     /// **What a track's header calls it**: its name, after the mark of one

@@ -78,6 +78,8 @@ export interface ServerSizing {
      * the space, which the allocator never hands out.
      */
     channels: number;
+    /** Live input channels: the buses right above the outputs, reserved as they are; `0` with none. */
+    inputChannels: number;
     /** Audio-tap rings (`--taps`); 0 on a server with no tap region. */
     taps: number;
     /**
@@ -100,7 +102,6 @@ export interface ServerInfo extends ServerSizing {
     blockSize: number;
     nominalSampleRate: number;
     actualSampleRate: number;
-    inputChannels: number;
     maxGraphChildren: number;
     maxUgenInputs: number;
     /** Audio-tap region shape; 0/0 when the server has no segment. */

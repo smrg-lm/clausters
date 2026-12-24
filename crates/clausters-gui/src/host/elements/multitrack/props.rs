@@ -136,6 +136,9 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             props.get("lane_clips").unwrap_or(&Value::Null),
         )),
         lanes_shown: props.get("lanes_shown").map(names_of),
+        armed: props.get("armed").map(names_of),
+        monitors: props.get("monitors").map(parse_monitors),
+        recording: parse_recording(props.get("recording")),
         curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
         tracks_hidden: props.get("tracks_hidden").map(names_of).unwrap_or_default(),
@@ -671,6 +674,29 @@ pub(super) fn parse_name_pairs(prop: &str, value: Option<&Value>) -> HashMap<Str
         .collect()
 }
 
+/// The `monitors` prop: the flat `track way` pairs, one that names no way
+/// dropped.
+pub(super) fn parse_monitors(value: &Value) -> HashMap<String, Monitor> {
+    parse_name_pairs("monitors", Some(value))
+        .into_iter()
+        .filter_map(|(track, way)| Some((track, serde_json::from_value(way.into()).ok()?)))
+        .collect()
+}
+
+/// The `recording` prop: the flat `track from to` triples.
+pub(super) fn parse_recording(value: Option<&Value>) -> Vec<(String, f64, f64)> {
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    let props = parse::as_array_props("recording", value);
+    let items = props.get("recording").and_then(Value::as_array);
+    items
+        .map_or(&[][..], |items| items.as_chunks::<3>().0)
+        .iter()
+        .filter_map(|t| Some((t[0].as_str()?.to_string(), t[1].as_f64()?, t[2].as_f64()?)))
+        .collect()
+}
+
 pub(super) fn parse_colors(
     props: &Map<String, Value>,
 ) -> HashMap<String, clausters_gui_draw::theme::Color> {
@@ -1049,6 +1075,18 @@ impl Multitrack {
             }
             "lane_clips" => {
                 self.lane_clips = parse_clips(&parse::as_array_props("clips", v));
+                true
+            }
+            "armed" => {
+                self.armed = (!v.is_null()).then(|| names_of(v));
+                true
+            }
+            "monitors" => {
+                self.monitors = (!v.is_null()).then(|| parse_monitors(v));
+                true
+            }
+            "recording" => {
+                self.recording = parse_recording(Some(v));
                 true
             }
             "lanes_shown" => {

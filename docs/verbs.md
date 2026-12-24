@@ -130,6 +130,13 @@ The verdict is one of three:
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `metronome` | `MultitrackEditor.metronome` | `MultitrackEditor.metronome` | **api** |
+| `multitrack` | `record` | `MultitrackEditor.record`, `MultitrackEditor.recording` | `MultitrackEditor.record`, `MultitrackEditor.recording` | **api** — on the tracks armed, and the same verb ends it; `recording` reads whether one is being written |
+| `multitrack` | `count_in` | `MultitrackEditor.count_in` | `MultitrackEditor.countIn` | **api** — `count_in(bars)`, on or off with none given |
+| `multitrack` | `pre_roll` | `MultitrackEditor.pre_roll` | `MultitrackEditor.preRoll` | **api** — `pre_roll(bars)`, on or off with none given |
+| `multitrack` | `punch` | `MultitrackEditor.punch` | `MultitrackEditor.punch` | **api** — `punch(start, end)` in seconds, over the selection with neither; on the structure, `Multitrack.punch` |
+| `multitrack` | `arm` | `MultitrackEditor.arm`, `MultitrackEditor.armed` | `MultitrackEditor.arm`, `MultitrackEditor.armed` | **api** — `arm(track, on=)`, the tracks held with none given; the window's state, no edit; `armed` reads them |
+| `multitrack` | `record_safe` | `MultitrackEditor.record_safe` | `MultitrackEditor.recordSafe` | **api** — `record_safe(track, safe=)`; on the structure, `Track.record_safe` |
+| `multitrack` | `monitor` | `MultitrackEditor.monitor` | `MultitrackEditor.monitor` | **api** — `monitor(track, way)`, the next way with none given; on the structure, `Track.monitor` |
 | `multitrack` | `delete_time` | `MultitrackEditor.delete_time` | `MultitrackEditor.deleteTime` | **api**: over the time range and the rows a sweep left; on the structure, `Multitrack.delete(area, ripple=)` |
 | `multitrack` | `insert_time` | `MultitrackEditor.insert_time` | `MultitrackEditor.insertTime` | **api**: on the structure, `Multitrack.insert(area)` |
 | `multitrack` | `crop` | `MultitrackEditor.crop` | `MultitrackEditor.crop` | **api**: on the structure, `Multitrack.crop(area)` |
@@ -152,6 +159,8 @@ The verdict is one of three:
 | `multitrack` | `header_pan` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"pan"` among them; on the web `setHeaderControls([...])` |
 | `multitrack` | `header_width` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"width"` among them; on the web `setHeaderControls([...])` |
 | `multitrack` | `header_lanes` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"lanes"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_arm` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"arm"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_monitor` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"monitor"` among them; on the web `setHeaderControls([...])` |
 | `multitrack` | `header_meter` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"meter"` among them; on the web `setHeaderControls([...])` |
 | `multitrack` | `nudge_earlier` | `MultitrackEditor.nudge` | `MultitrackEditor.nudge` | **api**: `nudge(earlier=True)`; `nudge(by)` moves by `by` seconds; the distance is `nudge_value`, one grid step when `0` |
 | `multitrack` | `nudge_later` | `MultitrackEditor.nudge` | `MultitrackEditor.nudge` | **api**: `nudge()`; on the web `nudge()`, `nudge(by)` |

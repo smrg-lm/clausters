@@ -179,6 +179,10 @@ pub struct ServerShape {
     /// a client that reserved a fixed two left a stereo-plus server's third
     /// output allocatable, and a mono one two buses short.
     pub outputs: usize,
+    /// How many are its **inputs**, right above the outputs, which a client
+    /// reads and never allocates: a bus of its own on one of them would be
+    /// written over what the server hears.
+    pub inputs: usize,
     /// How many control buses it has.
     pub control_buses: usize,
     /// How many buffer slots it has.
@@ -197,6 +201,7 @@ impl ServerShape {
         max_nodes: 8192,
         audio_buses: 1024,
         outputs: 2,
+        inputs: 0,
         control_buses: 16384,
         buffers: 4096,
         transports: 16,
@@ -237,7 +242,7 @@ impl IdSpaces {
             nodes: Registry::new(base, span),
             audio: bus_space(
                 shape.audio_buses,
-                shape.outputs,
+                shape.outputs + shape.inputs,
                 graph_audio_reserved(shape.audio_buses),
                 share,
             ),
@@ -437,6 +442,7 @@ mod tests {
             max_nodes: 1024,
             audio_buses: 1024,
             outputs: 2,
+            inputs: 0,
             control_buses: 16384,
             buffers: 1024,
             transports: 8,
@@ -455,13 +461,14 @@ mod tests {
         assert_eq!(IdShare::new(0, 0), Err(IdError::BadShare));
     }
 
-    /// **The outputs are the server's, not a default.** A server with six
-    /// outputs keeps all six out of the client's reach.
+    /// **The device's channels are the server's, not a default.** A server with
+    /// four outputs and two inputs keeps all six out of the client's reach.
     #[test]
-    fn the_audio_space_starts_above_the_servers_own_outputs() {
+    fn the_audio_space_starts_above_the_servers_own_channels() {
         let mut spaces = IdSpaces::new(
             ServerShape {
-                outputs: 6,
+                outputs: 4,
+                inputs: 2,
                 ..shape()
             },
             IdShare::WHOLE,
@@ -637,7 +644,7 @@ mod tests {
         assert_eq!(
             spaces.alloc(Space::AudioBuses, 1),
             Ok(8),
-            "above the eight outputs"
+            "above the eight channels"
         );
     }
 

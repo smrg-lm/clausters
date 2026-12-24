@@ -4736,6 +4736,51 @@ fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
     assert_eq!(hidden.header(&hidden.tracks[0], 0.0).lanes, Some(false));
 }
 
+/// **A header offers what a recording needs of its track**: the arm toggle and
+/// the monitor's switch, on a track that plays regions and no other, each asking
+/// the owner by the track's name.
+#[test]
+fn a_header_arms_its_track_and_monitors_its_input() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["10", "a", 96, 0, "20", "b", 96, 0], "boxless": "20",
+            "armed": "10", "monitors": ["10", "auto"], "recording": ["10", 100, -1]}"#,
+    ));
+    let indent = mt.gutter(&m);
+    let header = mt.header(&mt.tracks[0], indent);
+    assert_eq!(header.arm, Some(true));
+    assert_eq!(header.monitor, Some(Monitor::Auto));
+    assert_eq!(mt.header(&mt.tracks[1], indent).arm, None, "it plays a bus");
+    assert_eq!(mt.recording, [("10".to_string(), 100.0, -1.0)]);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[0], indent);
+    let parts = track::header_parts(band, &header, &m);
+    for (cell, asked) in [(parts.arm, "arm"), (parts.monitor, "monitor")] {
+        let cell = cell.expect("the control");
+        let at = (
+            f64::from(cell.x + cell.w / 2.0),
+            f64::from(cell.y + cell.h / 2.0),
+        );
+        let Claim::Take(take) = mt.press(at, &inp) else {
+            panic!("the header takes it")
+        };
+        assert_eq!(
+            take.events.into_messages()[0],
+            vec![OscType::String(asked.into()), OscType::String("10".into())]
+        );
+        mt.release(at, true, &inp);
+    }
+    // the owner's answer is what is drawn
+    mt.set("armed", &Value::from(""));
+    mt.set("recording", &Value::from(Vec::<Value>::new()));
+    assert_eq!(mt.header(&mt.tracks[0], indent).arm, Some(false));
+    assert!(mt.recording.is_empty());
+}
+
 /// **A held box is framed over everything drawn in it**: its fill alone says
 /// so only where nothing covers it, and a color of its own, a long fade's
 /// veil or a take's picture covers most of it.

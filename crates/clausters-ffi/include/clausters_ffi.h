@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 105
+#define CORE_ABI_VERSION 106
 
 #define SHM_INVALID -1
 
@@ -874,6 +874,7 @@ uint64_t clausters_registry_graph_control_reserved(size_t control_buses);
 struct FfiIdSpaces *clausters_ids_new(uint64_t max_nodes,
                                       uint64_t audio_buses,
                                       uint64_t outputs,
+                                      uint64_t inputs,
                                       uint64_t control_buses,
                                       uint64_t buffers,
                                       uint64_t transports,

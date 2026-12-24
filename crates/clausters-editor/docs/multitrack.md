@@ -27,7 +27,8 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 - **The header** has the track's name and, under it and in this order, a
   dial for its **volume**, its **mute** and **solo** switches, an **A** that
   shows or hides the track's automation rows under it, and two dials for its
-  **pan** and **width**, with its meter along the right. Where the header is
+  **pan** and **width**, then an **R** that arms it and an **I** for its
+  input ([Recording](#recording)), with its meter along the right. Where the header is
   too narrow for all of them, the last are not drawn: a wider header shows
   them. View → Track Headers chooses which are shown at all, and the
   preferences which a new window starts with. On a track with no
@@ -859,6 +860,56 @@ each is one entry of the history.
   template...** makes a track of one, finding the buses it names by their
   name or adding them.
 
+## Recording
+
+A track records what comes in at the inputs of the audio device. Track →
+Record inputs... says which of them, counted from one; a track that names none
+records the first ones, as many as its channels.
+
+1. **Save the multitrack.** What is recorded goes in the `audio` folder beside
+   its file, in a file per track with the track's name, so one that was never
+   saved has nowhere to record into.
+2. **Arm the tracks**: the **R** of their headers, or `Alt+A` for the tracks
+   held. The device's input opens with the first one armed, not before; in a
+   page the browser asks for the microphone then. While nothing plays, an
+   armed track's meter shows its input. Arming belongs to the window: it is no
+   edit, and a file opened again has nothing armed.
+3. **Record** (`Ctrl+R`, or the round tool of the transport row). The transport
+   plays from the cursor and each armed track draws the span being written.
+   `Ctrl+R` again ends the recording and lets the transport play on; `Space`
+   ends both. Pressed while the transport plays, `Ctrl+R` begins there.
+
+What was recorded lands as a box where it was played: what the device takes to
+be heard and to be read is taken off, as the device states it, and the start of
+the box may be dragged to the left to show what came in before. The recording
+is one step of the history.
+
+**A track that already holds boxes keeps them.** The recording goes to a take
+lane of its own and the track plays it over its span, so the earlier take is
+one promotion away ([Tracks](#tracks)). With the **loop** on, each pass is a
+take lane and the last one is played.
+
+**Punch** (Transport → Punch in over the selection) keeps what falls in the
+time selected and nothing outside it, so the transport may play from before
+and on after it. The same entry over the same selection, or with nothing
+selected, takes the punch away. The punch is kept with the multitrack.
+
+**Count in** counts a bar with the metronome's click before the multitrack
+starts; **Pre-roll** plays the bar before the place the recording starts at.
+Both are switches of the transport row and of the Transport menu, and both
+work with the metronome off.
+
+**Hearing the input.** The **I** of a header goes through three states: off,
+**auto**, which sounds the input while the track is armed and does not play
+what it holds, and **on**, which always sounds it. The input goes through the
+track's level and pan and straight to the device, past its effects, so it is
+heard as late as the device is. **Use headphones**: a microphone that hears the
+loudspeakers it is sounded on howls. With an interface or a mixer that already
+sounds the microphone, leave it off.
+
+Track → **Record safe** keeps a track from being armed. A folder, a track that
+plays a bus, a track of notes and a frozen track cannot be armed either.
+
 ## Bringing files in
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for
@@ -874,6 +925,8 @@ of the list dragged onto the tracks place their whole files there.
 | `Space` | play or stop |
 | `L`, `Shift+L` | loop on or off, stop at end on or off |
 | `K` | the metronome on or off |
+| `Ctrl+R` | record, or end the recording |
+| `Alt+A` | arm the held tracks, or let them go |
 | `Home`, `End` | go to start, go to end |
 | `R` | zoom to fit: the time from the start to the end of the last box, and the tracks as tall as the window shares out |
 | `E`, `J`, `Q` | split, join, quantize |

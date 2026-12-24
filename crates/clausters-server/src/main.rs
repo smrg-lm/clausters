@@ -439,6 +439,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         host: line.host.clone().or(cfg.host.clone()),
         output: line.device.clone().or(cfg.device.clone()),
         input: line.input_device.clone().or(cfg.input_device.clone()),
+        defer_input: false,
         client_name: line.client_name.clone().or(cfg.client_name.clone()),
     };
     let list_devices = line.list_devices;

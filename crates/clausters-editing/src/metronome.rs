@@ -29,7 +29,7 @@ use clausters_document::events::counted as sequence_bars;
 use clausters_document::multitrack::{Multitrack, counted::DEFAULT_METER};
 
 use crate::apply::{Medium, Step};
-use crate::instance::Op;
+use crate::instance::{Op, Place};
 use crate::pass::{Held, Pass, locate, pass_ops, samples};
 
 /// The group the clicks sound in, which names their lane.
@@ -387,7 +387,7 @@ impl Metronome {
             let mut ops = self.def();
             ops.push(Op::Group {
                 handle: CLICKS.into(),
-                before: before.into(),
+                place: Place::Before(before.into()),
             });
             steps.extend(medium.apply(ops, ids)?);
             let Some(lane) = medium.node(CLICKS) else {
@@ -440,8 +440,7 @@ impl Metronome {
 
     /// **Counts `bars` bars and then rolls `transport`**, which stands where
     /// its pass starts, at second `at` of `counts`: what goes where the roll
-    /// itself would. `messages` are what else happens on the sample the pass
-    /// starts on.
+    /// itself would.
     #[allow(clippy::too_many_arguments)]
     pub fn count<M: Medium>(
         &mut self,
@@ -452,7 +451,6 @@ impl Metronome {
         at: f64,
         bars: u32,
         rate: f64,
-        messages: Vec<(String, Vec<Arg>)>,
     ) -> Result<Vec<Step>, IdError> {
         let count = self.count.alloc(ids)?;
         let mut steps = Vec::new();
@@ -478,21 +476,16 @@ impl Metronome {
         };
         let (clicks, lasts) = counts.counted(at, bars);
         let end = (lasts * rate).round() as u64;
-        let play = ("/transport_play".to_string(), vec![Arg::Int(transport)]);
         let data = EventLaneData {
             notes: clicks
                 .into_iter()
                 .map(|(secs, bar)| note((secs * rate).round() as u64, bar, rate, self.outputs))
                 .collect(),
-            messages: messages
-                .into_iter()
-                .chain([play])
-                .map(|(addr, args)| EventLaneMessage {
-                    position: end,
-                    addr,
-                    args,
-                })
-                .collect(),
+            messages: vec![EventLaneMessage {
+                position: end,
+                addr: "/transport_play".into(),
+                args: vec![Arg::Int(transport)],
+            }],
             ..EventLaneData::default()
         };
         let mut ops = pass_ops(

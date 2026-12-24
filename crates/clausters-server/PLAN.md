@@ -868,42 +868,6 @@ holds what is open.
   real-time variant, at a window's latency (85 ms); the open questions are
   that latency against WSOLA's, and whether it is a UGen or a def of the
   catalog the effects panel offers.
-- ⬜ **Recording, monitoring and playback aligned as one model of the
-  transport's latencies** *(asked by the user, 2026-10-23, deciding the
-  disk readers' cue)*. Nothing compensates a recording yet: a take recorded
-  while the transport plays lands late by the device's round trip, and an
-  overdub does not line up with what was heard. It is to be designed whole,
-  so the implementation is not one patch behind another. What it has to
-  hold together:
-  - **The device's latencies**: output and input, as the backend reports
-    them (cpal natively, the AudioContext's `outputLatency` and the
-    worklet's in a page), and a measured round trip where what is reported
-    is not to be trusted. Published where a client reads them
-    (`/server_status`), never guessed by a client.
-  - **The graph's delay compensation** (`J8`): a path's declared latency is
-    already aligned inside the graph; a recording taken after such a path,
-    or a monitor sent through one, adds it to the device's.
-  - **The disk readers' pre-roll** (the cue, Found by use, "A disk reader
-    starts with a click"): what plays is ready before the transport rolls,
-    and a recording armed on the same transport starts on the same sample.
-  - **Where the shift lands**: a recorded take is placed earlier by the
-    total latency on the transport's axis -- a list's part starting at an
-    offset, or a region's position -- and its samples are never rewritten
-    for it.
-  - **Monitoring**: direct (the hardware's) or through the graph, which
-    adds the graph's and the device's latency to what is heard while
-    recording, and which the person must be able to choose.
-  - **Punch in and out, and a loop recording**: the punch points are on the
-    transport's axis and the recorded frames are cut there after the shift,
-    so a punch is exact on the take whatever the latency.
-  - **Several transports started together**: a timetagged bundle starts them
-    on one sample; their cues are waited for before it, and their latencies
-    are the same device's.
-  - **Offline**: an NRT render has no device, so nothing is shifted there,
-    and the same score gives the same samples.
-  - **A latency that changes** (a plugin reporting a new one, a device
-    reopened): a recording in progress keeps the latency it started with.
-
 - ⬜ **A play that runs backwards** *(left by the entry above, 2026-11-08)*. The reader reads backwards; nothing plays a take backwards from where the hand is. What it takes is a playback that maps a backwards reading's frames to the take's (frame `k` of the reading is frame `frames - 1 - k`): the cue, the loop and the end mark of a pass mirrored into the reading's frames, the play cursor drawn at the take's frame rather than at the transport's position, a verb in the audio editor (and the multitrack's tracks, whose `PlacedRead` has no backwards reading yet) and both clients' spelling of it. Scrubbing is the same mapping with a direction that changes while it plays, and a part read backwards inside a forward list -- the editor's reverse as a read rather than a render, which the audio editor's reverse decision allows -- is a field on a part, a document change of its own.
 
 - ⬜ **Per-output and intra-SynthDef latency** — general server compensation

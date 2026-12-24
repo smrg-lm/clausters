@@ -659,3 +659,7 @@ frame rate (`HH:MM:SS:FF`, drop frame where asked), and
 waiting in a client's queue a newer one of the same parameter makes moot, by
 the rule the host's applications read theirs by
 (`clausters_editing::parameter`). Additive.
+
+**v106 the inputs of a server.** `clausters_ids_new` takes `inputs` after
+`outputs`: a client's audio buses start above both, where they started on the
+first input. Breaking: one signature.

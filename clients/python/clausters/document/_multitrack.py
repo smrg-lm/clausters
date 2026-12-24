@@ -1611,6 +1611,29 @@ class Track(_Held):
         self._set("record_inputs", inputs or None, "set a track's record inputs")
 
     @property
+    def record_safe(self) -> bool:
+        """**Never recorded on**: a window refuses to arm it."""
+        return bool(self._field("record_safe"))
+
+    @record_safe.setter
+    def record_safe(self, value: bool) -> None:
+        self._set("record_safe", True if value else None, "make a track record safe")
+
+    @property
+    def monitor(self) -> str:
+        """**Whether its input is heard**, through its level and pan:
+        ``"off"`` (the default), ``"auto"``, while it is armed and does not
+        play what it holds, or ``"on"``, always."""
+        return str(self._field("monitor") or "off")
+
+    @monitor.setter
+    def monitor(self, way: str) -> None:
+        if way not in ("off", "auto", "on"):
+            raise ValueError(f"no way to monitor {way!r}")
+        self._set("monitor", None if way == "off" else way,
+                  "set how a track is monitored")
+
+    @property
     def automation_mode(self) -> "str | None":
         """**What its curves do while the transport rolls**: ``"off"``
         (ignored), ``"read"``, or a mode a hand on a control writes in --
@@ -1770,7 +1793,7 @@ _TRACK_FIELDS = ("id", "name", "comment", "take_lanes", "active", "automation", 
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "folder", "route_children",
                  "solo_safe", "hidden", "instrument", "frozen", "timebase", "record_inputs",
-                 "automation_mode")
+                 "record_safe", "monitor", "automation_mode")
 
 
 class Tracks:

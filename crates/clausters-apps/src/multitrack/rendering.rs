@@ -461,7 +461,7 @@ fn stretches(multitrack: &Multitrack) -> bool {
 }
 
 /// A job's name as a file's: what a path cannot hold made a dash.
-fn job_file_name(name: &str) -> String {
+pub(crate) fn job_file_name(name: &str) -> String {
     let named: String = name
         .chars()
         .map(|c| {

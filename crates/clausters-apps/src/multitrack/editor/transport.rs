@@ -52,6 +52,24 @@ pub enum TransportVerb {
     /// **The metronome's switch turned** (the window's `metronome`), kept in
     /// the caller's playback as the end switch is.
     Metronome,
+    /// **Record** on the armed tracks: a pass as the space bar's, or from
+    /// where it plays while it rolls. While one records, that recording ends
+    /// and the transport rolls on.
+    Record {
+        /// Whether the loop switch is on.
+        looping: bool,
+    },
+    /// **The bars counted before a recording**: over so many, none turning
+    /// the count off, and with nothing said the switch turned.
+    CountIn {
+        /// How many.
+        bars: Option<u32>,
+    },
+    /// **The bars played before a recording**, said as the count's are.
+    PreRoll {
+        /// How many.
+        bars: Option<u32>,
+    },
     /// Cue a stopped transport at `secs`, and leave a rolling one alone.
     Cue {
         /// Where, in seconds.

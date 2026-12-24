@@ -39,6 +39,7 @@ use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
 use crate::pass::{self, Held, Pass, Passes, samples};
+use crate::recorder::{Input, Recorder, TakeOut};
 
 /// **Where a pass ends**: the document's own type, since a file keeps it
 /// ([`clausters_document::End`]). Both playbacks that end on the transport
@@ -180,6 +181,10 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     tables: Tables,
     /// Its metronome, and the bars before a recording.
     metronome: Metronome,
+    /// How many outputs its device has.
+    outputs: usize,
+    /// What writes the inputs of its tracks and lets them be heard.
+    recorder: Recorder,
 }
 
 impl MultitrackPlayback {
@@ -215,6 +220,8 @@ impl<M: Medium> MultitrackPlayback<M> {
             unplayed: Vec::new(),
             tables: Tables::default(),
             metronome: Metronome::default(),
+            outputs: 2,
+            recorder: Recorder::default(),
         }
     }
 
@@ -223,7 +230,13 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// `None`, every channel of the master.
     pub fn set_outputs(&mut self, outputs: Option<usize>) {
         self.instance.set_outputs(outputs);
-        self.metronome.set_outputs(outputs.unwrap_or(2));
+        self.outputs = outputs.unwrap_or(2);
+        self.metronome.set_outputs(self.outputs);
+    }
+
+    /// The pass last played, in its samples.
+    pub fn pass(&self) -> Option<Pass> {
+        self.pass
     }
 
     /// Its metronome: its switch, and the bars before a recording.
@@ -554,6 +567,102 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.plain(ops)
     }
 
+    /// **A pass from `start` that records `takes`**, after `bars` bars
+    /// counted: [`Self::play`]'s, each file's first frame the sample `start`
+    /// plays on ([`Recorder`]). The pass ends as `pass` says and not where
+    /// the contents do, however those move while it lasts.
+    pub fn record(
+        &mut self,
+        start: u64,
+        pass: Pass,
+        bars: u32,
+        takes: &[TakeOut],
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let transport = self.transport.alloc(ids)?;
+        self.view = None;
+        self.pass = Some(pass);
+        self.passed = true;
+        let ops = self.passes.stand(Some(transport), start, pass, &samples);
+        let mut steps = self.plain(ops);
+        steps.extend(self.write(start, takes, ids)?);
+        if bars == 0 {
+            steps.extend(self.resume());
+            return Ok(steps);
+        }
+        let counts = self.synced.as_ref().map_or_else(
+            || Counts::of_multitrack(&Multitrack::new()),
+            |synced| Counts::of_multitrack(&synced.multitrack),
+        );
+        let at = self.samples_to_secs(start as i64);
+        steps.extend(self.metronome.count(
+            &mut self.applier,
+            ids,
+            transport,
+            &counts,
+            at,
+            bars,
+            self.rate,
+        )?);
+        Ok(steps)
+    }
+
+    /// **`takes` written from sample `at` of the pass in progress**, which
+    /// has not come to it yet.
+    pub fn write(
+        &mut self,
+        at: u64,
+        takes: &[TakeOut],
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let transport = self.transport.alloc(ids)?;
+        self.recorder.open(
+            &mut self.applier,
+            ids,
+            transport,
+            crate::instance::TRANSPORT,
+            at,
+            takes,
+            self.outputs,
+        )
+    }
+
+    /// **The takes being written ended**, and their files closed.
+    pub fn end_takes(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        self.recorder.close(&mut self.applier, ids)
+    }
+
+    /// **The inputs of its tracks metered and heard** as `inputs` says, and no
+    /// other ([`Recorder::hear`]). Nothing before a [`Self::sync`].
+    pub fn hear(&mut self, inputs: &[Input], ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        if self.synced.is_none() {
+            return Ok(Vec::new());
+        }
+        let meters = self.meters();
+        let meter = |track: u64| {
+            let (_, bus, channels) = meters.iter().find(|(id, ..)| *id == track)?;
+            Some((*bus, *channels))
+        };
+        self.recorder.hear(
+            &mut self.applier,
+            ids,
+            crate::instance::TRANSPORT,
+            inputs,
+            self.outputs,
+            &meter,
+        )
+    }
+
+    /// **Whether a pass is under way**, as the engine says each transport
+    /// rolls: its own, or the one that counts before it.
+    pub fn under_way(&self, rolling: &dyn Fn(i32) -> bool) -> bool {
+        let counting = self.metronome.count_transport();
+        [self.transport.get(), counting]
+            .into_iter()
+            .flatten()
+            .any(rolling)
+    }
+
     /// **The loop switch changed while it plays**: the pass in progress ends
     /// as the view now says, from where the transport stands. Stopped,
     /// nothing: the next play reads the switch.
@@ -718,6 +827,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.fade_sent = None;
         steps.extend(self.free_lane());
         steps.extend(self.metronome.clear(&mut self.applier, ids)?);
+        steps.extend(self.recorder.clear(&mut self.applier, ids)?);
         self.voiced.clear();
         self.synced = None;
         let mut ops = self.curves.teardown();

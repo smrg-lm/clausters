@@ -77,6 +77,27 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn position(&self, _transport: i32) -> Option<u64> {
         None
     }
+    /// **Opens the input device**, if it is not open, and answers how many
+    /// inputs it has. A desktop shows that a microphone is open, so it is
+    /// asked for when a track is to be recorded or heard and not before. An
+    /// engine with none says why.
+    fn open_input(&mut self) -> Result<usize, String> {
+        Err("the engine has no input to record".into())
+    }
+    /// How many inputs are open: none until [`Self::open_input`].
+    fn inputs(&self) -> usize {
+        0
+    }
+    /// **How late what is played along with the engine is read**, in its
+    /// samples: out through its device and back in through its input. None
+    /// where a device does not say.
+    fn round_trip(&self) -> u64 {
+        0
+    }
+    /// The samples the engine has processed since it began.
+    fn clock(&self) -> u64 {
+        0
+    }
     /// **The defs the last play of `transport` named and nobody has**, told
     /// once: their notes are silent. None on an engine that cannot tell.
     fn unfound(&mut self, _transport: i32) -> Vec<String> {

@@ -1409,6 +1409,20 @@ code that keeps it lives.
   past the tracks and the master, so no meter moves for them, no solo or
   mute reaches them and no render has them. The switch is the window's and
   starts off. A take is counted in no beats, so the audio editor has none.
+- **A recording is one edit, placed where it was played.** What a file holds is
+  late by the device's round trip, and by nothing a person sees: the region
+  starts where the transport was and reads its file that much later, and no
+  sample is rewritten. A take already on the track stays in its lane; each pass
+  of a loop is a lane of its own, and the last is played. A punch cuts the
+  regions, never the files.
+- **What is armed is the window's; how a track is monitored and whether it is
+  record safe are the track's.** Arming writes no history and no file, so a
+  document opened again records on nothing until a hand says so.
+- **The device's input is opened by the first track armed or monitored**, never
+  by opening a window: a desktop shows that a program listens, and a browser
+  asks the person. A recording that cannot be made says why and nothing rolls.
+- **An armed track's meter shows its input** while the track does not play what
+  it holds, its strip stopped or silent.
 - **The loop switch is each window's.** A key or a tool flips it from where
   that window has it (its owner's `loop` reading), and a play carries that
   window's: the host's one switch had been flipped from wherever another

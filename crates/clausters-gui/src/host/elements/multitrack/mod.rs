@@ -22,6 +22,7 @@
 //! application's, opened on its own.
 
 use clausters_core::wire::osc::OscType;
+use clausters_document::multitrack::recording::Monitor;
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
@@ -331,6 +332,21 @@ pub struct Multitrack {
     /// toggle, lit on the tracks it names; a press reports `"lanes"
     /// <track>`, for the owner to answer.
     pub(super) lanes_shown: Option<Vec<String>>,
+    /// **The tracks armed for recording**, by name -- the `armed` prop, a name
+    /// set as `folded` is, and the window's state. Given at all, every track
+    /// that plays regions offers the arm toggle; a press reports `"arm"
+    /// <track>`, for the owner to answer.
+    pub(super) armed: Option<Vec<String>>,
+    /// **How each track's input is monitored** -- the `monitors` prop, flat
+    /// `track way` pairs (`auto`, `on`), a track not named being off. Given at
+    /// all, every track that plays regions offers the switch; a press reports
+    /// `"monitor" <track>`, for the owner to answer.
+    pub(super) monitors: Option<HashMap<String, Monitor>>,
+    /// **What is being recorded** -- the `recording` prop, flat `track from
+    /// to` triples in timeline samples: a block over the track that grows
+    /// with the play cursor from `from`, no further than `to` where that is
+    /// not negative.
+    pub(super) recording: Vec<(String, f64, f64)>,
     /// **The spans of each track curve that are objects** -- the
     /// `curve_regions` prop, by the curve's name: each drawn as a named band
     /// along the top of the curve's row, over the span it covers.
@@ -558,6 +574,9 @@ impl Default for Multitrack {
             lanes: Vec::new(),
             lane_clips: Vec::new(),
             lanes_shown: None,
+            armed: None,
+            monitors: None,
+            recording: Vec::new(),
             curve_regions: HashMap::new(),
             automated: Vec::new(),
             params: HashMap::new(),
@@ -1241,6 +1260,16 @@ impl OnAxis for Multitrack {
                 .as_ref()
                 .filter(|_| self.offers(headers::LANES) && !self.lanes.is_empty())
                 .map(|_| false),
+            arm: self
+                .armed
+                .as_ref()
+                .filter(|_| self.offers(headers::ARM))
+                .map(|_| false),
+            monitor: self
+                .monitors
+                .as_ref()
+                .filter(|_| self.offers(headers::MONITOR))
+                .map(|_| Monitor::Off),
             meters: vec![
                 (0.0, 0.0);
                 if self.offers(headers::METER) {

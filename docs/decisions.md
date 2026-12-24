@@ -153,6 +153,7 @@ quoted title lands here, on the link to the entry.
 - [`play` makes a def's node once the server has the def, in both clients (2026-11-15)](decisions/clients.md#play-makes-a-defs-node-once-the-server-has-the-def-in-both-clients-2026-11-15)
 - [The configuration file and the command line are a native install's (2026-11-15)](decisions/clients.md#the-configuration-file-and-the-command-line-are-a-native-installs-2026-11-15)
 - [Both clients write and read OSC through the core (2026-11-28)](decisions/clients.md#both-clients-write-and-read-osc-through-the-core-2026-11-28)
+- [A client allocates above the server's inputs, and the shape names them (2026-12-24)](decisions/clients.md#a-client-allocates-above-the-servers-inputs-and-the-shape-names-them-2026-12-24)
 
 ## [The web client and the engine in a page](decisions/web.md)
 
@@ -375,6 +376,7 @@ quoted title lands here, on the link to the entry.
 - [A file is heard on the applications' engine, and follows no tempo (2026-12-24)](decisions/apps.md#a-file-is-heard-on-the-applications-engine-and-follows-no-tempo-2026-12-24)
 - [An effect listens to a bus, and a track feeds it before its fader (2026-12-24)](decisions/apps.md#an-effect-listens-to-a-bus-and-a-track-feeds-it-before-its-fader-2026-12-24)
 - [A tempo is written at a beat and a meter at a bar, in a panel (2026-12-24)](decisions/apps.md#a-tempo-is-written-at-a-beat-and-a-meter-at-a-bar-in-a-panel-2026-12-24)
+- [A recording is lane messages at one sample, and lands by what the device states (2026-12-24)](decisions/apps.md#a-recording-is-lane-messages-at-one-sample-and-lands-by-what-the-device-states-2026-12-24)
 
 ## [Notation](decisions/notation.md)
 

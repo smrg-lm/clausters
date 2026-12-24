@@ -429,6 +429,7 @@ impl MultitrackEditor {
         self.range = None;
         self.held.clear();
         self.held_by_header.clear();
+        self.armed.clear();
         self.revealed.clear();
         self.ungrouped.clear();
         let mut corrections = self.cursor_corrections();

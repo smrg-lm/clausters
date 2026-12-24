@@ -16,13 +16,17 @@ pub const SOLO: &str = "solo";
 pub const AUTOMATION: &str = "automation";
 /// The switch that shows a track's take lanes.
 pub const LANES: &str = "lanes";
+/// The switch that arms a track.
+pub const ARM: &str = "arm";
+/// The switch that says whether a track's input is heard.
+pub const MONITOR: &str = "monitor";
 /// The meter, along the band's right edge.
 pub const METER: &str = "meter";
 
 /// **The controls of a header, in the order they are laid out**, by the port
 /// each is of or by what it shows, with the verb that shows or hides it and
 /// its name in the preferences.
-pub const CONTROLS: [(&str, &str, &str); 8] = [
+pub const CONTROLS: [(&str, &str, &str); 10] = [
     (GAIN, "header_gain", "Volume in the header"),
     (MUTE, "header_mute", "Mute in the header"),
     (SOLO, "header_solo", "Solo in the header"),
@@ -31,6 +35,8 @@ pub const CONTROLS: [(&str, &str, &str); 8] = [
         "header_automation",
         "Automation switch in the header",
     ),
+    (ARM, "header_arm", "Arm in the header"),
+    (MONITOR, "header_monitor", "Input monitoring in the header"),
     (PAN, "header_pan", "Pan in the header"),
     (WIDTH, "header_width", "Width in the header"),
     (LANES, "header_lanes", "Take lanes switch in the header"),

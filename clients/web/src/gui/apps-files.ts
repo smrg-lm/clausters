@@ -43,6 +43,8 @@ interface Open {
     path: string;
     sync: FileSystemSyncAccessHandle;
     refs: number;
+    /** Written since it was last flushed. */
+    written: boolean;
 }
 
 const byPath = new Map<string, Open>();
@@ -77,7 +79,7 @@ async function openShared(path: string, create: boolean): Promise<number> {
     if (open === undefined) {
         const [dir, name] = await parent(path);
         const file = await dir.getFileHandle(name, { create });
-        open = { path, sync: await file.createSyncAccessHandle(), refs: 0 };
+        open = { path, sync: await file.createSyncAccessHandle(), refs: 0, written: false };
         byPath.set(path, open);
     }
     if (create) open.sync.truncate(0);
@@ -118,6 +120,7 @@ async function carry(request: FileRequest): Promise<number> {
         }
         case enumOp.write: {
             const open = held(request.u32(field.handle));
+            open.written = true;
             return open.sync.write(request.buffer, { at: request.f64(field.at) });
         }
         case enumOp.len:
@@ -128,6 +131,12 @@ async function carry(request: FileRequest): Promise<number> {
             byHandle.delete(handle);
             if (open !== undefined && --open.refs === 0 && byPath.get(open.path) === open) {
                 letGo(open.path);
+            } else if (open?.written && byPath.get(open.path) === open) {
+                // **what was written is in the storage once its writer closes
+                // it**, whoever else has it open: a script of the page reads
+                // the storage and not this handle
+                open.sync.flush();
+                open.written = false;
             }
             return 0;
         }

@@ -196,6 +196,18 @@ impl Multitrack {
         })
     }
 
+    /// **A press that asks something of a track**, and moves nothing here: the
+    /// owner's to carry out, named by the track.
+    fn asks_of(&self, track: usize, asked: &str) -> Claim {
+        Claim::Take(Take {
+            events: Events::message(vec![
+                OscType::String(asked.into()),
+                OscType::String(self.tracks[track].name.clone()),
+            ]),
+            ..Take::default()
+        })
+    }
+
     /// A press on a track's header: the two toggles land on the press, the fader
     /// takes the drag.
     ///
@@ -221,23 +233,15 @@ impl Multitrack {
             // **Fold or unfold this folder**: the window's state, the
             // owner's to keep, so the press says which folder and the owner
             // answers with `folded`
-            track::HeaderPart::Fold => Claim::Take(Take {
-                events: Events::message(vec![
-                    OscType::String("fold".into()),
-                    OscType::String(self.tracks[track].name.clone()),
-                ]),
-                ..Take::default()
-            }),
+            track::HeaderPart::Fold => self.asks_of(track, "fold"),
             // **Show or hide this track's take lanes**: the window's state,
             // the owner's to keep, so the press says which track and the
             // owner answers with `lanes_shown`
-            track::HeaderPart::Lanes => Claim::Take(Take {
-                events: Events::message(vec![
-                    OscType::String("lanes".into()),
-                    OscType::String(self.tracks[track].name.clone()),
-                ]),
-                ..Take::default()
-            }),
+            track::HeaderPart::Lanes => self.asks_of(track, "lanes"),
+            // **Arm this track, and the next way to monitor it**: the owner's
+            // to keep too, answered with `armed` and `monitors`
+            track::HeaderPart::Arm => self.asks_of(track, headers::ARM),
+            track::HeaderPart::Monitor => self.asks_of(track, headers::MONITOR),
             track::HeaderPart::Solo => self.switch_port(track, model::SOLO),
             // **Show or hide this track's automation rows.** A statement about
             // the track, so it rides the `tracks` report, and the owner answers

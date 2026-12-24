@@ -22,6 +22,8 @@ import {
     apps_engine_block,
     apps_engine_clock,
     apps_engine_epoch,
+    apps_engine_feed,
+    apps_engine_input,
     apps_engine_process,
     initSync,
 } from "../gui-host-apps/clausters_gui.js";
@@ -42,6 +44,8 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
     private readonly block: number;
     /** The block's samples, viewed where the engine writes them. */
     private view: Float32Array | null = null;
+    /** The block read at the input, viewed where the engine reads it. */
+    private heard: Float32Array | null = null;
 
     constructor(options: { processorOptions: EngineStart }) {
         super();
@@ -69,18 +73,32 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
         };
     }
 
-    process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+    /** `size` samples at `ptr`, `held` where it still views them: made again only when the memory grew under it. */
+    private viewed(held: Float32Array | null, ptr: number, size: number): Float32Array {
+        if (held !== null && held.buffer === this.memory.buffer && held.byteOffset === ptr) return held;
+        return new Float32Array(this.memory.buffer, ptr, size);
+    }
+
+    /** The block of the input at `at`, handed to the engine: nothing until the page connects one. */
+    private feed(input: Float32Array[], at: number): void {
+        this.heard = this.viewed(this.heard, apps_engine_input(this.engine), this.block * 2);
+        for (let c = 0; c < 2; c++) {
+            const channel = input[Math.min(c, input.length - 1)]!;
+            for (let i = 0; i < this.block; i++) this.heard[i * 2 + c] = channel[at + i] ?? 0;
+        }
+        apps_engine_feed(this.engine);
+    }
+
+    process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
         const out = outputs[0];
         if (out === undefined || out.length === 0) return true;
         const frames = out[0]!.length;
+        const input = inputs[0];
         for (let at = 0; at < frames; at += this.block) {
+            if (input !== undefined && input.length > 0) this.feed(input, at);
             const ptr = apps_engine_process(this.engine);
-            const size = this.block * this.channels;
-            // a view is made again only when the memory grew under it
-            if (this.view === null || this.view.buffer !== this.memory.buffer || this.view.byteOffset !== ptr) {
-                this.view = new Float32Array(this.memory.buffer, ptr, size);
-            }
-            const view = this.view;
+            const view = this.viewed(this.view, ptr, this.block * this.channels);
+            this.view = view;
             for (let c = 0; c < out.length; c++) {
                 const channel = out[c]!;
                 const from = Math.min(c, this.channels - 1);

@@ -28,10 +28,12 @@
 //! that touches it -- building a synth, dropping one, and the host's own calls --
 //! happens on the one thread a page's engine has.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::dsp::pcm::Writer;
 use crate::dsp::registry::{BuildCtx, UGenConfig};
 use crate::dsp::{ProcessCtx, UGen, at};
 
@@ -143,6 +145,8 @@ thread_local! {
     static STREAMS: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
     static NEXT_ID: RefCell<u32> = const { RefCell::new(0) };
     static FILES: RefCell<Option<std::rc::Rc<dyn PageFiles>>> = const { RefCell::new(None) };
+    /// Whether this thread drains its outputs itself ([`Outputs`]).
+    static DRAINED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// **The files of an offline render in a page, read on the spot.**
@@ -156,8 +160,8 @@ thread_local! {
 /// `page_streams`) and the input streams read through it the moment they
 /// need to: a `DiskIn` its next run. What is
 /// rendered is then what a native render renders. The output (`DiskOut`)
-/// needs nothing of it: the render drains it between two runs, as the host
-/// does live.
+/// needs nothing of it: the render drains it between two runs ([`Outputs`]),
+/// as the host does live.
 pub trait PageFiles {
     /// The length of the file at `path`, in bytes.
     fn size(&self, path: &str) -> Result<u64, String>;
@@ -288,6 +292,92 @@ pub fn poll() -> Vec<StreamRequest> {
         }
         out
     })
+}
+
+/// **The outputs of this thread's engine, drained into their files**: each
+/// `DiskOut` into the file a native one would write, in the same format.
+///
+/// For a thread that reaches the page's files synchronously
+/// (`clausters_core::platform::files`) and builds and drops the synths itself:
+/// an offline render's, between two runs, and an application's, on every turn
+/// of its engine.
+pub struct Outputs {
+    rate: f64,
+    files: HashMap<u32, Option<Writer>>,
+    scratch: Vec<f32>,
+}
+
+impl Outputs {
+    /// The outputs of an engine that runs at `rate`.
+    pub fn new(rate: f64) -> Outputs {
+        DRAINED.set(true);
+        Outputs {
+            rate,
+            files: HashMap::new(),
+            scratch: Vec::new(),
+        }
+    }
+
+    /// Empties the outputs into their files, and closes the files of the
+    /// streams whose synths are gone.
+    pub fn drain(&mut self) {
+        // the engine may have been made on another thread than it is turned on
+        DRAINED.set(true);
+        for row in poll() {
+            if row.direction == Direction::Out {
+                self.record(&row);
+            }
+        }
+    }
+
+    fn record(&mut self, row: &StreamRequest) {
+        // **a node that never ran writes no file**, as natively: one made ahead
+        // of its time, and freed before it, would empty the file at its path
+        if row.samples > 0 && !self.files.contains_key(&row.id) {
+            let format = if row.format.is_empty() {
+                "int16"
+            } else {
+                &row.format
+            };
+            // a file that cannot be made is told once, and the stream is
+            // drained into nothing, as a native `DiskOut`'s thread ends
+            let writer = Writer::record(&row.path, row.channels, self.rate, format)
+                .inspect_err(|e| tracing::warn!("DiskOut: {e}"))
+                .ok();
+            self.files.insert(row.id, writer);
+        }
+        if row.samples > 0 {
+            self.scratch.resize(row.samples, 0.0);
+            let got = pull(row.id, &mut self.scratch);
+            if let Some(Some(writer)) = self.files.get_mut(&row.id)
+                && let Err(e) = writer.write(&self.scratch[..got])
+            {
+                tracing::warn!("DiskOut: {e}");
+                self.files.insert(row.id, None);
+            }
+        }
+        // `looping` says the synth is gone
+        if row.looping {
+            release(row.id);
+            if let Some(Some(writer)) = self.files.remove(&row.id) {
+                close(writer);
+            }
+        }
+    }
+
+    /// Closes the files still open, their synths gone or not.
+    pub fn finish(&mut self) {
+        DRAINED.set(false);
+        for writer in self.files.drain().filter_map(|(_, writer)| writer) {
+            close(writer);
+        }
+    }
+}
+
+fn close(writer: Writer) {
+    if let Err(e) = writer.finalize() {
+        tracing::warn!("DiskOut: {e}");
+    }
 }
 
 /// The frames an offline `DiskIn` reads in one run: 0.4 s at 48 kHz.
@@ -583,7 +673,7 @@ pub struct DiskOut {
 
 impl DiskOut {
     /// As [`DiskIn::open`]: the writer is the host.
-    pub fn open(config: &UGenConfig, ctx: &BuildCtx) -> Self {
+    pub fn open(config: &UGenConfig, _ctx: &BuildCtx) -> Self {
         let Some(path) = config.path.clone() else {
             tracing::warn!("DiskOut has no path; it will discard its input");
             return Self { active: None };
@@ -609,10 +699,7 @@ impl DiskOut {
                 consumer: None,
                 producer: Some(producer),
                 channels,
-                // An offline render's host drains it between runs, and the
-                // last run's samples are still in the ring when the synth
-                // goes: it is told the synth is gone rather than forgotten.
-                serve: ctx.offline && files().is_some(),
+                serve: false,
             }),
         }
     }
@@ -653,12 +740,13 @@ impl Drop for DiskOut {
         let Some(a) = self.active.as_ref() else {
             return;
         };
-        if !a.serve {
+        if !DRAINED.get() {
             release(a.id);
             return;
         }
-        // Offline the host drains what is left and releases it (`looping`
-        // says the synth is gone, as a `PeaksOut`'s does).
+        // The last samples are still in the ring when the synth goes: whoever
+        // drains it takes them and releases it, told by `looping` that the
+        // synth is gone, as a `PeaksOut`'s does.
         let id = a.id;
         STREAMS.with(|s| {
             if let Some(slot) = s.borrow_mut().iter_mut().find(|slot| slot.id == id) {

@@ -168,6 +168,14 @@ impl Multitrack {
             && let Some(pos) = time.head
         {
             let nav = self.view(ctx.time);
+            for (name, from, to) in &self.recording {
+                let row = self.track_named(name).map(|i| at[i]);
+                if let Some(row) = row.filter(|r| shown(*r)) {
+                    let body = track::track_body(row, false, ctx.indent, ctx.metrics);
+                    let to = if *to < 0.0 { pos } else { pos.min(*to) };
+                    track::draw_recording(d, body, &nav, *from, to);
+                }
+            }
             let over = track::track_body(ctx.rect, false, ctx.indent, ctx.metrics);
             if let Some(x) = track::playhead_x(over, &nav, pos) {
                 let (mesh, m, theme) = d.parts();

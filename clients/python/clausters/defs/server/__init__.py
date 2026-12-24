@@ -817,10 +817,10 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         allocators as views of it.
 
         The shape is the core's (`_native.IdSpaces`): the node table's client
-        range, the audio buses above the server's own outputs, both bus spaces
-        clear of their GraphDef windows, the buffers, and the transports a
+        range, the audio buses above the server's own outputs and inputs, both
+        bus spaces clear of their GraphDef windows, the buffers, and the transports a
         sequence played on its own takes one of -- each sliced by this
-        handle's share. The outputs are the server's; until the server has
+        handle's share. The channels are the server's; until the server has
         said (a booted server with no ``outputs`` flag follows its device), two
         is assumed, which is the page client's same assumption before its own
         query.
@@ -829,7 +829,7 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         outputs = opts.outputs if opts.outputs is not None else 2
         self.ids = _native.IdSpaces(
             max_nodes=opts.max_nodes, audio_buses=opts.audio_buses,
-            outputs=outputs, control_buses=opts.control_buses,
+            outputs=outputs, inputs=opts.inputs, control_buses=opts.control_buses,
             buffers=opts.max_buffers,
             transports=(opts.transports if opts.transports is not None
                         else DEFAULT_TRANSPORTS),

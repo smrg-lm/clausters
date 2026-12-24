@@ -202,14 +202,15 @@ for default in (100000.5, 100001.5, 1e6, 999999.5, 0.00001, 0.000125, 2.5e-7):
 def status(**moved) -> None:
     fields = dict(ugens=12, synths=3, groups=2, defs=5, avgCpu=1.5, peakCpu=4.0,
                   nominalSampleRate=48000.0, actualSampleRate=48000.0,
-                  lateBlocks=0)
+                  lateBlocks=0, outputLatency=None, inputLatency=None)
     fields.update(moved)
     case("status", fields, ServerStatus(
         ugens=fields["ugens"], synths=fields["synths"], groups=fields["groups"],
         defs=fields["defs"], avg_cpu=fields["avgCpu"], peak_cpu=fields["peakCpu"],
         nominal_sample_rate=fields["nominalSampleRate"],
         actual_sample_rate=fields["actualSampleRate"],
-        late_blocks=fields["lateBlocks"]))
+        late_blocks=fields["lateBlocks"], output_latency=fields["outputLatency"],
+        input_latency=fields["inputLatency"]))
 
 
 status()
@@ -220,6 +221,9 @@ status(avgCpu=0.75, peakCpu=4.75)
 status(avgCpu=0.05, peakCpu=99.95)
 # A server that cannot time itself: no figure, said once.
 status(avgCpu=None, peakCpu=None, lateBlocks=None)
+# How late a sound is heard, and read where an input is open.
+status(outputLatency=0.0213)
+status(outputLatency=0.0213, inputLatency=0.01125)
 
 
 # ---- the load table: a first reading, a second one, and an untimed one -------

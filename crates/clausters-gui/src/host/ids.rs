@@ -4,7 +4,7 @@
 //!
 //! A host is a client of its audio server like any script, so it allocates by
 //! the one policy every client does ([`clausters_core::wire::ids`]): the node table's
-//! client range, the buses above the server's outputs, and a **share** when
+//! client range, the buses above the server's outputs and inputs, and a **share** when
 //! another client allocates on the same server. A script that launches a host
 //! keeps share 0 of 2 and hands the host share 1 (`--id-share 1/2`); a host on
 //! its own takes the whole space.
@@ -158,7 +158,7 @@ impl Host {
 }
 
 /// The shape a `/server_query.reply` states: audio buses, control buses and
-/// outputs first, the node table and the buffer slots at 7 and 8, the
+/// outputs first, the inputs at 6, the node table and the buffer slots at 7 and 8, the
 /// transports at 15 and the event buses at 16 -- the default count for a
 /// reply that stops short of them. `None` for a reply too short to carry the rest.
 fn shape_of(args: &[OscType]) -> Option<ServerShape> {
@@ -170,6 +170,7 @@ fn shape_of(args: &[OscType]) -> Option<ServerShape> {
         audio_buses: int(0)?,
         control_buses: int(1)?,
         outputs: int(2)?,
+        inputs: int(6).unwrap_or(0),
         max_nodes: int(7)?,
         buffers: int(8)?,
         transports: int(15).unwrap_or(ServerShape::DEFAULT.transports),
@@ -222,8 +223,8 @@ mod tests {
         );
         let shape = host.ids().shape();
         assert_eq!(
-            (shape.outputs, shape.max_nodes, shape.buffers),
-            (6, 2048, 128)
+            (shape.outputs, shape.inputs, shape.max_nodes, shape.buffers),
+            (6, 2, 2048, 128)
         );
         assert_eq!(host.ids().share(), IdShare::new(1, 2).unwrap());
         assert_eq!(

@@ -267,6 +267,74 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.verb("metronome");
     }
 
+    /**
+     * **Record on the tracks armed** ({@link MultitrackEditor.arm}), or end the
+     * recording under way: the window's `record` (Ctrl+R). Each armed track
+     * writes the device inputs it names into a file beside the multitrack's,
+     * which lands as a region where it was played: what the device takes to be
+     * heard and to be read is taken off. A multitrack that was never saved has
+     * nowhere to record into and is refused.
+     *
+     * While the transport rolls it begins there and the pass rolls on. Over a
+     * loop each pass is a take lane of its own, the last one played, and with a
+     * punch ({@link MultitrackEditor.punch}) what is kept is that span. Landing
+     * is one edit.
+     */
+    record(): Promise<boolean> {
+        return this.verb("record");
+    }
+
+    /** **Whether a recording is being written**. */
+    async recording(): Promise<boolean> {
+        return (await this.coreCall("recording")).recording === true;
+    }
+
+    /**
+     * **Arm** `track` for the next recording, or let it go; the other state
+     * when `on` is not given. With no `track`, the tracks held: the window's
+     * `arm` (Alt+A). The window's state, so no edit; a track that plays a bus
+     * or notes, a folder, and one frozen or record safe is not armed, which
+     * {@link MultitrackEditor.armed} says.
+     */
+    async arm(track?: Track, on?: boolean): Promise<void> {
+        await this.timelineVerb("arm", { track: track?.ident, on });
+    }
+
+    /** **The tracks armed for recording**, as the {@link Track} of each, in the multitrack's order. */
+    async armed(): Promise<Track[]> {
+        const ids = new Set(((await this.coreCall("recording")).armed as number[] | undefined) ?? []);
+        if (this.multitrack === null) return [];
+        return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
+    }
+
+    /**
+     * **Count `bars` bars before a recording begins**, the multitrack waiting
+     * at its place; `0` counts none, and with nothing given it is turned on or
+     * off. The window's `count_in`.
+     */
+    async countIn(bars?: number): Promise<void> {
+        await this.timelineVerb("count_in", { bars });
+    }
+
+    /**
+     * **Play `bars` bars before the place a recording begins at**; `0` plays
+     * none, and with nothing given it is turned on or off. The window's
+     * `pre_roll`.
+     */
+    async preRoll(bars?: number): Promise<void> {
+        await this.timelineVerb("pre_roll", { bars });
+    }
+
+    /**
+     * **Keep what is recorded from `start` to `end`**, in seconds, and nothing
+     * outside it. With neither, over the time range selected, or the punch
+     * there is taken away: the window's `punch`. One edit; on the structure,
+     * {@link Multitrack.punch}.
+     */
+    punch(start?: number, end?: number): Promise<boolean> {
+        return this.timelineVerb("punch", { start, end });
+    }
+
     /** Give every track its default height back: the window's `reset_heights`. */
     resetHeights(): Promise<boolean> {
         return this.verb("reset_heights");
@@ -333,8 +401,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /**
      * **What the tracks' headers show** after the name, in the order they are
      * laid out: `"gain"`, `"mute"`, `"solo"`, `"automation"`, `"pan"`,
-     * `"width"`, `"lanes"` and `"meter"`. Where a header is too narrow for all
-     * of them, the last are not drawn. The View menu's Track Headers, the
+     * `"width"`, `"lanes"`, `"arm"`, `"monitor"` and `"meter"`. Where a header
+     * is too narrow for all of them, the last are not drawn. The View menu's Track Headers, the
      * window's own.
      */
     async headerControls(): Promise<string[]> {
@@ -1696,6 +1764,20 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /** **The device inputs `track` records**, counted from zero (Track > Record inputs..., which counts from one). One edit. */
     recordInputs(track: Track, inputs: Iterable<number>): Promise<boolean> {
         return this.timelineVerb("record_inputs", { track: track.ident, inputs: [...inputs].map((i) => Math.trunc(i)) });
+    }
+
+    /** **Keep `track` from being recorded on**, or not; the other state when `safe` is not given. One edit. */
+    recordSafe(track: Track, safe?: boolean): Promise<boolean> {
+        return this.timelineVerb("record_safe", { track: track.ident, on: safe });
+    }
+
+    /**
+     * **Whether `track`'s input is heard**, through its level and pan: `"off"`,
+     * `"auto"` (while the track is armed and does not play what it holds) or
+     * `"on"`; the next of them when `way` is not given. One edit.
+     */
+    monitor(track: Track, way?: "off" | "auto" | "on"): Promise<boolean> {
+        return this.timelineVerb("monitor", { track: track.ident, monitor: way });
     }
 
     /**

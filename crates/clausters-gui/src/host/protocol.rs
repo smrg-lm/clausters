@@ -289,7 +289,8 @@ pub const GUI_APP_RENEW: &str = "/gui_app_renew";
 /// holds moved by a hand**, told the client that holds it, in every
 /// application: a gesture, a verb or a step in the window (or in a roll a
 /// multitrack opened) moved the editing context to `version`, an edit that
-/// renders once its render lands. A client that keeps a copy brings it to
+/// renders once its render lands. A recording is told as it lands on its
+/// tracks, whoever began it. A client that keeps a copy brings it to
 /// the window's; one that reads the window at every read has nothing to do.
 /// Its own calls are not told: it already knows them.
 pub const GUI_APP_CHANGED: &str = "/gui_app_changed";

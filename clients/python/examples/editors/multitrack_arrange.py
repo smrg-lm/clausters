@@ -19,6 +19,10 @@ multitrack's time, and **View > Arrange** lists what it makes:
   fader or a pan writes into its curve while the transport rolls.
 - **Snapshots** keep the strips' values and recall them, whole or one
   attribute; a **template** is a track saved without its regions.
+- **Tempo and recording**: the multitrack's tempo and meter are changed in a
+  panel (**View > Tempo and Meter**), a **metronome** clicks their beats, and
+  an **armed** track records the device's inputs, counted in, and kept to a
+  span by the **punch**.
 - The master's strip in the **mixer** shows its **loudness** in LUFS beside
   its fader, the momentary and short-term readings.
 
@@ -39,6 +43,10 @@ What to do in the window:
 - In the **Arrange panel**, choose a lane of the held box's track and press
   *Play*, or select a span and press *Promote*; add the sections to the
   chain and *Flatten* it; take a snapshot, move the fader, *Recall* it.
+- **Record**: with headphones on, arm the track "voice" with the **R** of its
+  header, which opens the device's input, and press Ctrl+R: a bar is counted,
+  the multitrack plays, and what comes in from 1 s to 3 s lands on the track
+  when Ctrl+R ends it. Nothing records before a hand arms the track.
 - Ctrl+Z takes back each.
 
 Run it as a script (``python multitrack_arrange.py``) or cell by cell
@@ -150,6 +158,22 @@ editor.recall_snapshot(multitrack.snapshots[0], ["level"])
 print("level:", track.level)
 editor.save_template(track, os.path.join(OUT, "multitrack_arrange.cltrack"))
 editor.automation_mode("touch", [track])
+
+# %% [markdown]
+# ## Tempo, and a track ready to record
+# Two beats a second in 3/4; a track that records the first input, kept from
+# 1 s to 3 s, with a bar counted before; the metronome on. The track is left
+# for a hand to arm, which is what opens the device's input.
+
+# %%
+editor.set_tempo(2.0, 0.0)
+editor.set_meter(3, 4, 0.0)
+editor.metronome()
+voice = multitrack.tracks.add("voice")
+editor.record_inputs(voice, [0])
+editor.punch(1.0, 3.0)
+editor.count_in(1)
+print("armed:", editor.armed, "punch:", multitrack.punch)
 
 editor.show_panel("arrange")
 editor.show_panel("mixer")

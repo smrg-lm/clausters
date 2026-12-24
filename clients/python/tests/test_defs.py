@@ -238,6 +238,8 @@ def test_audio_bus_allocator_reserves_outputs_and_graph_top():
 def test_the_audio_space_starts_above_the_servers_own_outputs():
     """The outputs reserved are the server's count, not a default of two."""
     assert AudioBusAllocator(_spaces(outputs=6)).alloc(1).index == 6
+    # The inputs stand right above the outputs, and are the server's too.
+    assert AudioBusAllocator(_spaces(outputs=2, inputs=2)).alloc(1).index == 4
 
 
 def test_a_node_fault_is_logged_as_a_warning(caplog):

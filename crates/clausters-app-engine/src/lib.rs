@@ -34,7 +34,7 @@ pub use clausters::osc::server::LocalSink;
 pub use clausters::server::engine::EngineReading;
 /// The engine's processing half, and the frames it processes a block at a
 /// time: what a page's AudioWorklet runs ([`AppEngine::detached`]).
-pub use clausters::server::engine::{BLOCK_SIZE, Engine};
+pub use clausters::server::engine::{BLOCK_SIZE, Engine, Producer};
 /// A sound file's header, through the decoder the clients read it with.
 pub use clausters::server::nrt::{SoundInfo, probe_audio};
 pub mod held;
@@ -56,7 +56,7 @@ use clausters::server::engine::{Cmd, EndMark, EngineHandle};
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
 use clausters_editing::apply::{Handles, Medium, Step};
-use clausters_editing::instance::{Op, Ports};
+use clausters_editing::instance::{Op, Place, Ports};
 
 /// **The share of the engine's ids the applications allocate from**: the
 /// second half of every space. The engine is a server a client may reach
@@ -188,6 +188,11 @@ pub struct AppEngine {
     server: OscServer,
     sample_rate: f32,
     channels: usize,
+    /// How many inputs are open ([`Self::open_input`]).
+    inputs: usize,
+    /// **Who opens its input**, where that takes somebody's leave
+    /// ([`InputDoor`]).
+    door: Option<Box<dyn InputDoor>>,
     /// **What waits for a cue, or for a def**: the commands pushed after a
     /// transport's cue, held until the engine says the cue is over, so a play
     /// rolls once its readers hold the frames it starts on -- as a client waits
@@ -223,6 +228,10 @@ pub struct AppEngine {
     /// **Who compiles a Faust def for it**, in a page ([`PageCompiler`]).
     #[cfg(all(feature = "faust", target_arch = "wasm32"))]
     compiler: Option<Box<dyn PageCompiler>>,
+    /// **The files its nodes write**, in a page, whose engine has no thread
+    /// to write them on: drained on the application's turn ([`Self::pump`]).
+    #[cfg(all(feature = "synth", target_arch = "wasm32"))]
+    outputs: clausters::dsp::disk::Outputs,
     /// The audio device the engine runs on; `None` for an engine driven by
     /// hand, block by block.
     #[cfg(feature = "realtime")]
@@ -235,6 +244,18 @@ pub struct AppEngine {
     /// **What the application's own tag was told** ([`OWN_TAG`]), once it
     /// listens: from the first plugin's editor it opens.
     told: Option<Arc<Mutex<Told>>>,
+}
+
+/// **An input somebody else opens**, and not at once: a page's, which the
+/// browser asks the person for.
+pub trait InputDoor: Send {
+    /// How many inputs are open, asking for them where none is; or why there
+    /// is none, that it was asked for among the reasons.
+    fn open(&mut self) -> Result<usize, String>;
+    /// How many inputs are open.
+    fn inputs(&self) -> usize;
+    /// How late what is played along with the engine is read, in seconds.
+    fn round_trip(&self) -> f64;
 }
 
 #[cfg(feature = "realtime")]
@@ -272,6 +293,8 @@ impl AppEngine {
             server: OscServer::embedded(info, handle, now),
             sample_rate,
             channels,
+            inputs: 0,
+            door: None,
             held: VecDeque::new(),
             unfound: HashMap::new(),
             rolling: HashMap::new(),
@@ -282,6 +305,8 @@ impl AppEngine {
             epoch: Arc::new(AtomicU64::new(now.to_bits())),
             #[cfg(all(feature = "faust", target_arch = "wasm32"))]
             compiler: None,
+            #[cfg(all(feature = "synth", target_arch = "wasm32"))]
+            outputs: clausters::dsp::disk::Outputs::new(rate),
             #[cfg(feature = "realtime")]
             _backend: None,
             #[cfg(feature = "realtime")]
@@ -299,8 +324,19 @@ impl AppEngine {
         sample_rate: f32,
         channels: usize,
     ) -> (AppEngine, clausters::server::engine::Engine) {
+        let (app, engine, _) = Self::detached_with_input(sample_rate, channels, 0);
+        (app, engine)
+    }
+
+    /// [`Self::detached`] with `inputs` inputs, and where whoever drives it
+    /// puts what comes in: interleaved, a block at a time.
+    pub fn detached_with_input(
+        sample_rate: f32,
+        channels: usize,
+        inputs: usize,
+    ) -> (AppEngine, clausters::server::engine::Engine, Producer<f32>) {
         use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
-        let (engine, handle) = clausters::server::engine::engine_pair_full(
+        let (mut engine, mut handle) = clausters::server::engine::engine_pair_full(
             sample_rate,
             channels,
             0,
@@ -309,7 +345,9 @@ impl AppEngine {
             DEFAULT_CONTROL_BUSES,
             limits(),
         );
-        (AppEngine::over(handle), engine)
+        let ring = engine.input_ring(inputs, 16 * BLOCK_SIZE * inputs);
+        handle.input_channels = inputs;
+        (AppEngine::over(handle), engine, ring)
     }
 
     /// **An engine on the machine's default output device**, at the device's
@@ -354,7 +392,10 @@ impl AppEngine {
             limits(),
             None,
             0,
-            &clausters::server::backend::Devices::default(),
+            &clausters::server::backend::Devices {
+                defer_input: true,
+                ..Default::default()
+            },
         )
         .map_err(|e| e.to_string())?;
         let mut engine = AppEngine::over(handle);
@@ -719,6 +760,7 @@ impl AppEngine {
             max_nodes: handle.limits.max_nodes,
             audio_buses: handle.audio_buses,
             outputs: handle.channels,
+            inputs: handle.input_channels,
             control_buses: handle.control_buses().len(),
             buffers: handle.limits.max_buffers,
             transports: handle.limits.transports,
@@ -1042,6 +1084,54 @@ impl AppEngine {
         });
     }
 
+    /// **Opens the input device** the engine was wired for, and answers how
+    /// many inputs it has. An engine somebody else drives has the inputs it
+    /// was made with.
+    pub fn open_input(&mut self) -> Result<usize, String> {
+        if let Some(door) = self.door.as_mut() {
+            return door.open();
+        }
+        #[cfg(feature = "realtime")]
+        if let Some(backend) = self._backend.as_mut() {
+            self.inputs = backend.open_input()?;
+        }
+        if self.inputs == 0 {
+            return Err("the engine has no input to record".into());
+        }
+        Ok(self.inputs)
+    }
+
+    /// How many inputs are open.
+    pub fn inputs(&self) -> usize {
+        self.door.as_ref().map_or(self.inputs, |door| door.inputs())
+    }
+
+    /// **The inputs an engine driven by hand is fed**, for whoever drives it.
+    pub fn set_inputs(&mut self, inputs: usize) {
+        self.inputs = inputs;
+    }
+
+    /// **Its input is opened by `door`** from now on.
+    pub fn input_through(&mut self, door: impl InputDoor + 'static) {
+        self.door = Some(Box::new(door));
+    }
+
+    /// **How late what is played along with it is read**, in samples: from a
+    /// sample's block to its being heard, and from a sound at the input to the
+    /// block that reads it, as the two callbacks state them.
+    pub fn round_trip(&self) -> u64 {
+        let handle = self.server.handle();
+        let rate = f64::from(self.sample_rate);
+        if let Some(door) = &self.door {
+            return (door.round_trip().max(0.0) * rate).round() as u64;
+        }
+        let device = handle.device_epoch().get();
+        let latency = handle.latency();
+        let secs =
+            latency.output(device).unwrap_or(0.0) + latency.input(device, rate).unwrap_or(0.0);
+        (secs * rate).round() as u64
+    }
+
     /// **Where `transport` is**, in its samples, as the server counts it.
     pub fn transport_position(&self, transport: usize) -> u64 {
         self.server.handle().current_transport_position(transport)
@@ -1141,6 +1231,10 @@ impl AppEngine {
         #[cfg(all(feature = "faust", target_arch = "wasm32"))]
         self.take_compiled();
         self.server.step();
+        // after the step, which dropped the nodes that were freed: their files
+        // are closed on the same turn
+        #[cfg(all(feature = "synth", target_arch = "wasm32"))]
+        self.outputs.drain();
         for handed in self.server.take_handed() {
             match handed {
                 Handed::Ended(transport) => {
@@ -1404,13 +1498,19 @@ impl EngineMedium {
                 Some(node) => t.run_node(node, run, cmds),
                 None => Ok(()),
             },
-            Op::Group { handle, before } => match self.node(&before) {
-                None => Ok(()),
-                Some(target) => {
-                    let node = self.handles.new_node(handle, ids)?;
-                    t.add_group(node, AddAction::Before, target, None, cmds)
+            Op::Group { handle, place } => {
+                let (beside, action) = match place {
+                    Place::Before(node) => (node, AddAction::Before),
+                    Place::After(node) => (node, AddAction::After),
+                };
+                match self.node(&beside) {
+                    None => Ok(()),
+                    Some(target) => {
+                        let node = self.handles.new_node(handle, ids)?;
+                        t.add_group(node, action, target, None, cmds)
+                    }
                 }
-            },
+            }
             Op::Slot {
                 handle,
                 target,

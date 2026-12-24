@@ -127,6 +127,10 @@ pub struct Outcome {
     /// What the transport is asked to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transport: Option<TransportVerb>,
+    /// **A track was armed, or its input monitored another way**, so the
+    /// device's inputs are wanted.
+    #[serde(skip)]
+    pub inputs: bool,
     /// Where the position cursor now is, in seconds, when the turn moved it by a
     /// verb of its own rather than by a hand on the ruler (which is `locate`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -254,6 +258,7 @@ mod automation_writing;
 mod parameters;
 pub use arrange_panel::{ARRANGE_PANEL, arrange_names};
 pub use parameters::{Held, PLUGIN_MOVED, PluginMoved};
+pub(crate) mod recording;
 mod tempo;
 mod timeline_verbs;
 pub use sources_panel::{
@@ -709,6 +714,10 @@ pub struct MultitrackEditor {
     grid_relative: bool,
     /// Which controls the tracks' headers show: the window's own.
     headers: crate::track_headers::Shown,
+    /// **The tracks armed**: the window's own ([`recording`]).
+    armed: std::collections::BTreeSet<clausters_document::NodeId>,
+    /// The recording under way, as it is drawn.
+    recording: Option<recording::Drawn>,
     /// The boxes the hand holds, by their regions' ids, as the window told
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
@@ -891,6 +900,8 @@ impl MultitrackEditor {
             snap: true,
             grid_relative: false,
             headers: crate::track_headers::Shown::default(),
+            armed: std::collections::BTreeSet::new(),
+            recording: None,
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
@@ -1137,6 +1148,7 @@ impl MultitrackEditor {
                 || EFFECTS_VERBS.contains(&tag)
                 || tag == parameters::PLUGIN_MOVED
                 || MIXER_VERBS.contains(&tag)
+                || recording::RECORDING_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
                 || RENDER_VERBS.contains(&tag)
                 || TIMELINE_VERBS.contains(&tag)

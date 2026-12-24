@@ -532,7 +532,9 @@
       "peakCpu": 4.0,
       "nominalSampleRate": 48000.0,
       "actualSampleRate": 48000.0,
-      "lateBlocks": 0
+      "lateBlocks": 0,
+      "outputLatency": null,
+      "inputLatency": null
     },
     "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     1.5% avg, 4.0% peak"
   },
@@ -547,7 +549,9 @@
       "peakCpu": 4.0,
       "nominalSampleRate": 48000.0,
       "actualSampleRate": 47999.83,
-      "lateBlocks": 2
+      "lateBlocks": 2,
+      "outputLatency": null,
+      "inputLatency": null
     },
     "line": "server 47999.8 Hz (nominal 48000)\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     1.5% avg, 4.0% peak, 2 late"
   },
@@ -562,7 +566,9 @@
       "peakCpu": 4.25,
       "nominalSampleRate": 48000.0,
       "actualSampleRate": 48000.0,
-      "lateBlocks": 0
+      "lateBlocks": 0,
+      "outputLatency": null,
+      "inputLatency": null
     },
     "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     0.2% avg, 4.2% peak"
   },
@@ -577,7 +583,9 @@
       "peakCpu": 4.75,
       "nominalSampleRate": 48000.0,
       "actualSampleRate": 48000.0,
-      "lateBlocks": 0
+      "lateBlocks": 0,
+      "outputLatency": null,
+      "inputLatency": null
     },
     "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     0.8% avg, 4.8% peak"
   },
@@ -592,7 +600,9 @@
       "peakCpu": 99.95,
       "nominalSampleRate": 48000.0,
       "actualSampleRate": 48000.0,
-      "lateBlocks": 0
+      "lateBlocks": 0,
+      "outputLatency": null,
+      "inputLatency": null
     },
     "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     0.1% avg, 100.0% peak"
   },
@@ -607,9 +617,45 @@
       "peakCpu": null,
       "nominalSampleRate": 48000.0,
       "actualSampleRate": 48000.0,
-      "lateBlocks": null
+      "lateBlocks": null,
+      "outputLatency": null,
+      "inputLatency": null
     },
     "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     not available (this server cannot time itself)"
+  },
+  {
+    "kind": "status",
+    "record": {
+      "ugens": 12,
+      "synths": 3,
+      "groups": 2,
+      "defs": 5,
+      "avgCpu": 1.5,
+      "peakCpu": 4.0,
+      "nominalSampleRate": 48000.0,
+      "actualSampleRate": 48000.0,
+      "lateBlocks": 0,
+      "outputLatency": 0.0213,
+      "inputLatency": null
+    },
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     1.5% avg, 4.0% peak\n  latency 21.3 ms out"
+  },
+  {
+    "kind": "status",
+    "record": {
+      "ugens": 12,
+      "synths": 3,
+      "groups": 2,
+      "defs": 5,
+      "avgCpu": 1.5,
+      "peakCpu": 4.0,
+      "nominalSampleRate": 48000.0,
+      "actualSampleRate": 48000.0,
+      "lateBlocks": 0,
+      "outputLatency": 0.0213,
+      "inputLatency": 0.01125
+    },
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     1.5% avg, 4.0% peak\n  latency 21.3 ms out, 11.2 ms in"
   },
   {
     "kind": "load",

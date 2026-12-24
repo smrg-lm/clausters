@@ -404,6 +404,35 @@ console.log(await editor.output());     // each track's level
 `stop_at_end()` switches whether a pass stops where the boxes end, and
 `transport.wait()` blocks until it stops.
 
+## Recording
+
+An armed track records the device inputs it names, into the `audio` folder
+beside the multitrack's file, which has to be saved first:
+
+```python
+editor.record_inputs(voice, [0])        # counted from zero
+editor.arm(voice)                       # opens the device's input
+editor.monitor(voice, "auto")           # heard while it plays nothing
+editor.count_in(1)                      # a bar counted before
+editor.punch(4.0, 8.0)                  # kept from 4 to 8 seconds
+editor.record()                         # and again to end it
+print(editor.recording, editor.armed)
+```
+
+```javascript
+await editor.recordInputs(voice, [0]);  // counted from zero
+await editor.arm(voice);                // asks for the microphone
+await editor.monitor(voice, "auto");    // heard while it plays nothing
+await editor.countIn(1);                // a bar counted before
+await editor.punch(4.0, 8.0);           // kept from 4 to 8 seconds
+await editor.record();                  // and again to end it
+console.log(await editor.recording(), await editor.armed());
+```
+
+The boxes land a moment after the recording ends, once its files are closed:
+`Track.take_lanes` has them then. `Track.record_safe` and `Track.monitor` are
+the track's own and are kept in the file; what is armed is the window's.
+
 ## The view
 
 None of these is an edit:
@@ -819,7 +848,8 @@ Beside the members every application shares
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |
-| `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
+| `track_timebase`, `automation_mode`, `record_inputs`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
+| `record()`, `recording`, `arm(track, on)`, `armed`, `punch(start, end)`, `count_in(bars)`, `pre_roll(bars)` | `record()`, `recording()`, ... | recording |
 | `enable_curve`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |
 | `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |

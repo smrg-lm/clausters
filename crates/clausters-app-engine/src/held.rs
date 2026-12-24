@@ -253,6 +253,22 @@ impl HeldEngine for Readers {
         usize::try_from(transport).is_ok_and(|t| self.engine().rolling(t))
     }
 
+    fn open_input(&mut self) -> Result<usize, String> {
+        self.engine().open_input()
+    }
+
+    fn inputs(&self) -> usize {
+        self.engine().inputs()
+    }
+
+    fn round_trip(&self) -> u64 {
+        self.engine().round_trip()
+    }
+
+    fn clock(&self) -> u64 {
+        self.engine().handle().current_samples()
+    }
+
     fn position(&self, transport: i32) -> Option<u64> {
         usize::try_from(transport)
             .ok()

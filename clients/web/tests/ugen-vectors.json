@@ -1687,7 +1687,7 @@
     },
     {
       "name": "DiskOut",
-      "arity": 1,
+      "arity": -1,
       "inputs": [
         {
           "name": "signal",

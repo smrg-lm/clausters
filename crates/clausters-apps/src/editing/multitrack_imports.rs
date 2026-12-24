@@ -38,6 +38,44 @@ impl Editing {
         label: &str,
         ran: &mut Ran,
     ) -> Option<Vec<clausters_document::NodeId>> {
+        self.landed_as(member, label, ran, &|multitrack| {
+            let intent = clausters_document::multitrack::import::place(
+                multitrack,
+                at,
+                track.filter(|t| multitrack.track(*t).is_some()),
+                placed,
+            )?;
+            // the tracks, and the tempo map the import brings, one entry:
+            // what is fixed on beats moves with the map
+            // (`clausters_document::multitrack::beats::retempo`)
+            let mut intents = vec![intent];
+            if let Some(tempo) = &tempo {
+                let mut placed = multitrack.clone();
+                handle::apply(&mut placed, &intents[0], false);
+                intents.extend(clausters_document::multitrack::beats::retempo(
+                    &placed, tempo,
+                ));
+            }
+            Ok(intents)
+        })
+    }
+
+    /// **What the window makes of a file, landed** as one entry of the history
+    /// called `label`: the intents `land` answers over the multitrack as it
+    /// is. The tracks new regions are on, or `None` where it was refused,
+    /// which is said.
+    fn landed_as(
+        &mut self,
+        member: MemberId,
+        label: &str,
+        ran: &mut Ran,
+        land: &dyn Fn(
+            &clausters_document::multitrack::Multitrack,
+        ) -> Result<
+            Vec<clausters_document::multitrack::edit::MultitrackIntent>,
+            String,
+        >,
+    ) -> Option<Vec<clausters_document::NodeId>> {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return None;
         };
@@ -45,29 +83,13 @@ impl Editing {
         let mut made = Vec::new();
         let record = {
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-            let intent = match clausters_document::multitrack::import::place(
-                &multitrack,
-                at,
-                track.filter(|t| multitrack.track(*t).is_some()),
-                placed,
-            ) {
-                Ok(intent) => intent,
+            let intents = match land(&multitrack) {
+                Ok(intents) => intents,
                 Err(why) => {
                     ran.effects.push(effect("say", json!({ "reason": why })));
                     return None;
                 }
             };
-            // the tracks, and the tempo map the import brings, one entry:
-            // what is fixed on beats moves with the map
-            // (`clausters_document::multitrack::beats::retempo`)
-            let mut intents = vec![intent];
-            if let Some(tempo) = tempo {
-                let mut placed = multitrack.clone();
-                handle::apply(&mut placed, &intents[0], false);
-                intents.extend(clausters_document::multitrack::beats::retempo(
-                    &placed, &tempo,
-                ));
-            }
             let before: Vec<_> = multitrack.regions().map(|r| r.id).collect();
             match recorded(&mut multitrack, &intents, label) {
                 Ok(record) => {
@@ -287,15 +309,26 @@ impl Editing {
         if importing.place {
             let placed: Vec<_> = importing.files.iter().map(|f| f.placed.clone()).collect();
             let at = Second(importing.at);
-            let Some(on) = self.place(
-                member,
-                at,
-                importing.track,
-                &placed,
-                importing.tempo.clone(),
-                importing.label,
-                ran,
-            ) else {
+            let on = if importing.recorded.is_empty() {
+                self.place(
+                    member,
+                    at,
+                    importing.track,
+                    &placed,
+                    importing.tempo.clone(),
+                    importing.label,
+                    ran,
+                )
+            } else {
+                self.landed_as(member, importing.label, ran, &|multitrack| {
+                    let landed = clausters_document::multitrack::recording::land(
+                        multitrack,
+                        &importing.recorded,
+                    );
+                    landed.map(|intent| vec![intent])
+                })
+            };
+            let Some(on) = on else {
                 return false;
             };
             made = on;

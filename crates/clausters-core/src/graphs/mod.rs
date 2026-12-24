@@ -10,6 +10,7 @@
 //! - [`patch`] -- the patcher's cord -> bus pass.
 //! - [`plugin_catalog`] -- a native plugin as data, and the recipe a plugin def
 //!   is built from.
+//! - [`recorder`] -- a device's inputs into a file, and to be heard.
 
 pub mod audio_editor;
 pub mod bands;
@@ -18,3 +19,4 @@ pub mod mixer;
 pub mod node_editor;
 pub mod patch;
 pub mod plugin_catalog;
+pub mod recorder;

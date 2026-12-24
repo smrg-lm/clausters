@@ -55,6 +55,12 @@ pub struct Devices {
     /// and every connection a person made is lost. Under JACK the client name
     /// comes from the *device* instead, so `--device` is what names it there.
     pub client_name: Option<String>,
+    /// **Leave the input shut until it is asked for**
+    /// ([`AudioBackend::open_input`]): the engine is wired for as many
+    /// channels as the input device has, and reads silence meanwhile. A
+    /// desktop shows its user that a microphone is open, so an application
+    /// opens one when it is to record and not when it starts.
+    pub defer_input: bool,
 }
 
 impl Devices {
@@ -182,6 +188,60 @@ pub struct AudioBackend {
     // The streams stop when dropped: the backend must be kept alive.
     _stream: cpal::Stream,
     _input_stream: Option<cpal::Stream>,
+    /// The input that is wired and not open yet ([`Devices::defer_input`]).
+    waiting: Option<Waiting>,
+}
+
+/// An input the engine is wired for and no device feeds yet.
+struct Waiting {
+    devices: Devices,
+    channels: usize,
+    rate: cpal::SampleRate,
+    tx: Producer<f32>,
+    latency: Latency,
+}
+
+impl AudioBackend {
+    /// **Opens the input it was started without** ([`Devices::defer_input`]),
+    /// and answers how many channels it has: at once where it is open
+    /// already, and why not where there is no device to open or it refuses. A
+    /// device that refused once is not asked again.
+    pub fn open_input(&mut self) -> Result<usize, String> {
+        if self._input_stream.is_some() {
+            return Ok(self.input_channels);
+        }
+        let waiting = self.waiting.take().ok_or("no input device is available")?;
+        let stream = open_input(
+            &pick_host(waiting.devices.host.as_ref()),
+            waiting.channels,
+            waiting.rate,
+            waiting.tx,
+            waiting.devices.input.as_deref(),
+            waiting.latency,
+        )
+        .map_err(|e| format!("the input device did not open: {e}"))?;
+        self._input_stream = Some(stream);
+        self.input_channels = waiting.channels;
+        Ok(self.input_channels)
+    }
+}
+
+/// How many channels the input device has, without opening it: none where
+/// there is no device.
+fn input_width(host: &cpal::Host, want: Option<&str>) -> usize {
+    input_device(host, want)
+        .and_then(|device| device.default_input_config().ok())
+        .map_or(0, |config| usize::from(config.channels()))
+}
+
+/// The input device named, or the default one.
+fn input_device(host: &cpal::Host, want: Option<&str>) -> Option<cpal::Device> {
+    want.and_then(|want| {
+        host.input_devices()
+            .ok()
+            .and_then(|d| pick_device(d, want, "input"))
+    })
+    .or_else(|| host.default_input_device())
 }
 
 /// The wall clock as a device callback stamps with it, in seconds since the
@@ -268,7 +328,8 @@ impl BlockAdapter {
 /// samples from audio buses `outputs..outputs + inputs`. Both channel counts
 /// are negotiated with the host and degrade gracefully (a host that fixes the
 /// count keeps its own; an unavailable input device leaves the server
-/// output-only). Returns the handle the network thread uses to talk to the
+/// output-only). With [`Devices::defer_input`] the inputs are the device's own
+/// count and `inputs` is not read. Returns the handle the network thread uses to talk to the
 /// engine.
 #[allow(clippy::too_many_arguments)]
 pub fn start(
@@ -284,6 +345,11 @@ pub fn start(
 ) -> Result<(AudioBackend, EngineHandle), Box<dyn std::error::Error>> {
     devices.arm();
     let host = pick_host(devices.host.as_ref());
+    let inputs = if devices.defer_input {
+        input_width(&host, devices.input.as_deref())
+    } else {
+        inputs
+    };
     let device = devices
         .output
         .as_deref()
@@ -363,7 +429,21 @@ pub fn start(
                     stream.play()?;
                     // Now open the matching input stream. If it fails, the
                     // server runs output-only (the engine reads silence).
+                    let mut waiting = None;
                     let input_stream = match input_producer {
+                        Some(tx) if devices.defer_input => {
+                            // the input buses are the device's, open or not:
+                            // nobody may take them for a bus of its own
+                            handle.input_channels = inputs;
+                            waiting = Some(Waiting {
+                                devices: devices.clone(),
+                                channels: inputs,
+                                rate,
+                                tx,
+                                latency: handle.latency().clone(),
+                            });
+                            None
+                        }
                         Some(tx) => {
                             match open_input(
                                 &host,
@@ -391,9 +471,14 @@ pub fn start(
                         AudioBackend {
                             sample_rate: rate as f32,
                             channels: channels as usize,
-                            input_channels: handle.input_channels,
+                            input_channels: if waiting.is_some() {
+                                0
+                            } else {
+                                handle.input_channels
+                            },
                             _stream: stream,
                             _input_stream: input_stream,
+                            waiting,
                         },
                         handle,
                     ));
@@ -420,14 +505,7 @@ fn open_input(
     want: Option<&str>,
     latency: Latency,
 ) -> Result<cpal::Stream, Box<dyn std::error::Error>> {
-    let device = want
-        .and_then(|want| {
-            host.input_devices()
-                .ok()
-                .and_then(|d| pick_device(d, want, "input"))
-        })
-        .or_else(|| host.default_input_device())
-        .ok_or("no input device available")?;
+    let device = input_device(host, want).ok_or("no input device available")?;
     let format = device.default_input_config()?.sample_format();
     let cfg = cpal::StreamConfig {
         channels: channels as u16,

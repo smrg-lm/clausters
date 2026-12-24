@@ -750,3 +750,13 @@ library, a message of ten arguments encodes in about 5 us where it took
 2.8, a bundle of two in 4 where it took 1, and a decode in 6.4 where it
 took 4.9, a few microseconds per event a pattern sends. The vector files
 stay, and now hold the two bindings of one codec to each other.
+
+## A client allocates above the server's inputs, and the shape names them (2026-12-24)
+
+The input buses follow the outputs, and the shape a client allocates by named the
+outputs alone, so on a server with inputs the first private bus was the first
+input: whatever wrote it was mixed into what the server hears. The shape has a
+count of inputs of its own rather than a sum of the two, because what plays
+straight to the device asks how many outputs there are. A server that has not
+opened its input yet states the channels it is wired for: the buses are taken
+either way.

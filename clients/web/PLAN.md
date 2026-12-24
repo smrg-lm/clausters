@@ -202,3 +202,12 @@ finished work, where a pending item reads as done.
   settle:** what the open waits for when it takes that long (the module
   compiled, the workers started, or a message lost), and whether the read
   ahead covers a storage worker that is late, rather than a longer wait.
+- ⬜ **`DiskIn` plays silence on the applications' engine in a page**
+  *(2026-12-24, read while the recording into the multitrack was tried in a
+  page)*. A page's stream is read by whoever turns the engine
+  (`dsp::disk`, `disk_web.rs`). The page's own engine has its files worker and
+  an offline render its thread, but on the applications' engine only the
+  outputs are served (`dsp::disk::Outputs`, in `AppEngine::pump`), so a def
+  with `DiskIn` that a script sends there reads nothing, and says nothing.
+  **To do:** the inputs served on the same turn, by the code an offline render
+  reads them with, and `disk.html` run on that engine as `faust.html` is.

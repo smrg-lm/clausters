@@ -704,8 +704,7 @@ mod page_streams {
 
     use clausters_core::platform::files::File;
 
-    use crate::dsp::disk::{self, Direction, PageFiles};
-    use crate::dsp::pcm::Writer;
+    use crate::dsp::disk::{self, Outputs, PageFiles};
 
     /// Frames per run: a `DiskOut`'s ring holds more than this many samples
     /// between two drains.
@@ -755,11 +754,9 @@ mod page_streams {
         }
     }
 
-    /// The render's outputs being drained: each `DiskOut` into its file.
+    /// The render's streams being served.
     pub(super) struct Served {
-        rate: f64,
-        recordings: HashMap<u32, Option<Writer>>,
-        scratch: Vec<f32>,
+        outputs: Outputs,
     }
 
     impl Served {
@@ -768,74 +765,20 @@ mod page_streams {
         pub(super) fn install(rate: f64) -> Served {
             disk::install_files(Some(Rc::new(LayerFiles::default())));
             Served {
-                rate,
-                recordings: HashMap::new(),
-                scratch: Vec::new(),
+                outputs: Outputs::new(rate),
             }
         }
 
-        /// Empties the outputs into their files, and writes the files of the
-        /// streams whose synths are gone.
+        /// Empties the outputs into their files.
         pub(super) fn drain(&mut self) {
-            for row in disk::poll() {
-                match row.direction {
-                    Direction::Out => self.record(&row),
-                    Direction::In => {}
-                }
-            }
-        }
-
-        fn pull(&mut self, id: u32, samples: usize) -> &[f32] {
-            self.scratch.resize(samples, 0.0);
-            let got = disk::pull(id, &mut self.scratch);
-            &self.scratch[..got]
-        }
-
-        fn record(&mut self, row: &disk::StreamRequest) {
-            if !self.recordings.contains_key(&row.id) {
-                let format = if row.format.is_empty() {
-                    "int16"
-                } else {
-                    &row.format
-                };
-                // a file that cannot be made is told once, and the stream is
-                // drained into nothing, as a native `DiskOut`'s thread ends
-                let writer = Writer::record(&row.path, row.channels, self.rate, format)
-                    .inspect_err(|e| tracing::warn!("DiskOut: {e}"))
-                    .ok();
-                self.recordings.insert(row.id, writer);
-            }
-            if row.samples > 0 {
-                let run = self.pull(row.id, row.samples).to_vec();
-                if let Some(Some(writer)) = self.recordings.get_mut(&row.id)
-                    && let Err(e) = writer.write(&run)
-                {
-                    tracing::warn!("DiskOut: {e}");
-                    self.recordings.insert(row.id, None);
-                }
-            }
-            // `looping` says the synth is gone
-            if row.looping {
-                disk::release(row.id);
-                if let Some(Some(writer)) = self.recordings.remove(&row.id)
-                    && let Err(e) = writer.finalize()
-                {
-                    tracing::warn!("DiskOut: {e}");
-                }
-            }
+            self.outputs.drain();
         }
 
         /// The last drain, once the render's synths are gone, and the files
         /// taken back.
         pub(super) fn close(mut self) {
-            self.drain();
-            for (_, writer) in self.recordings.drain() {
-                if let Some(writer) = writer
-                    && let Err(e) = writer.finalize()
-                {
-                    tracing::warn!("DiskOut: {e}");
-                }
-            }
+            self.outputs.drain();
+            self.outputs.finish();
         }
     }
 

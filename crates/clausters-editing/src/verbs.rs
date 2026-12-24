@@ -466,6 +466,15 @@ pub const MULTITRACK_SCOPE: &str = "multitrack";
 pub const MULTITRACK: &[Verb] = &[
     STOP_AT_END,
     METRONOME,
+    // a recording on the armed tracks, the bars counted or played before it
+    // and the span it is kept to
+    toggle("record", &["Ctrl+R"], "Record"),
+    toggle("count_in", &[], "Count in before recording"),
+    toggle("pre_roll", &[], "Pre-roll before recording"),
+    toggle("punch", &[], "Punch in over the selection"),
+    verb("arm", &["Alt+A"], "Arm for recording"),
+    verb("record_safe", &[], "Record safe"),
+    verb("monitor", &[], "Next way to monitor the input"),
     // over the time range and the rows a sweep left
     verb("delete_time", &[], "Delete time"),
     verb("insert_time", &[], "Insert time"),
@@ -493,6 +502,8 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("header_pan", &[], "Pan"),
     toggle("header_width", &[], "Width"),
     toggle("header_lanes", &[], "Take lanes"),
+    toggle("header_arm", &[], "Arm"),
+    toggle("header_monitor", &[], "Input monitoring"),
     toggle("header_meter", &[], "Meter"),
     // what a paste does to what is under it
     choice("paste", "paste_merge", &[], "Merge"),

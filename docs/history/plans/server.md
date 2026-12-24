@@ -2893,6 +2893,49 @@ no page equivalent by design.
   git history of the thirteen commits (2026-11-21 and 2026-11-22) has each
   batch's account.
 
+- ✅ **Recording, monitoring and playback aligned as one model of the
+  transport's latencies** *(asked by the user, 2026-10-23, deciding the
+  disk readers' cue)*. Nothing compensates a recording yet: a take recorded
+  while the transport plays lands late by the device's round trip, and an
+  overdub does not line up with what was heard. It is to be designed whole,
+  so the implementation is not one patch behind another. What it has to
+  hold together:
+  - **The device's latencies**: output and input, as the backend reports
+    them (cpal natively, the AudioContext's `outputLatency` and the
+    worklet's in a page), and a measured round trip where what is reported
+    is not to be trusted. Published where a client reads them
+    (`/server_status`), never guessed by a client.
+  - **The graph's delay compensation** (`J8`): a path's declared latency is
+    already aligned inside the graph; a recording taken after such a path,
+    or a monitor sent through one, adds it to the device's.
+  - **The disk readers' pre-roll** (the cue, Found by use, "A disk reader
+    starts with a click"): what plays is ready before the transport rolls,
+    and a recording armed on the same transport starts on the same sample.
+  - **Where the shift lands**: a recorded take is placed earlier by the
+    total latency on the transport's axis -- a list's part starting at an
+    offset, or a region's position -- and its samples are never rewritten
+    for it.
+  - **Monitoring**: direct (the hardware's) or through the graph, which
+    adds the graph's and the device's latency to what is heard while
+    recording, and which the person must be able to choose.
+  - **Punch in and out, and a loop recording**: the punch points are on the
+    transport's axis and the recorded frames are cut there after the shift,
+    so a punch is exact on the take whatever the latency.
+  - **Several transports started together**: a timetagged bundle starts them
+    on one sample; their cues are waited for before it, and their latencies
+    are the same device's.
+  - **Offline**: an NRT render has no device, so nothing is shifted there,
+    and the same score gives the same samples.
+  - **A latency that changes** (a plugin reporting a new one, a device
+    reopened): a recording in progress keeps the latency it started with.
+  **Done 2026-12-24**: the device's two latencies are read off its callbacks
+  (`server::latency`) and stated by `/server_status`; an application's files
+  start on a lane message at one sample and are placed by the round trip, the
+  punch cutting regions and never files. In a page the round trip is what the
+  audio context and the microphone state. The graph's compensation is not
+  added yet: "A recording does not count what the plugins add"
+  (`crates/clausters-apps/PLAN.md`, Future directions).
+
 ## Found by use: the entries that were fixed
 
 - ✅ **A plugin's probe is written once per format** *(found 2026-11-29,

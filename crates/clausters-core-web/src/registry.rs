@@ -88,7 +88,7 @@ impl JsRegistry {
 //
 // `clausters_core::wire::ids::IdSpaces`: the five spaces sized from the server and
 // sliced by a share. The page's allocators and its component pools all stand on
-// this, so the policy -- the outputs at the bottom of the audio space, the
+// this, so the policy -- the outputs and inputs at the bottom of the audio space, the
 // GraphDef windows at the top of both bus spaces, the slice a share takes -- is
 // the Rust one and not a restatement of it.
 
@@ -117,6 +117,7 @@ impl JsIdSpaces {
         max_nodes: u32,
         audio_buses: u32,
         outputs: u32,
+        inputs: u32,
         control_buses: u32,
         buffers: u32,
         transports: u32,
@@ -131,6 +132,7 @@ impl JsIdSpaces {
                 max_nodes,
                 audio_buses,
                 outputs,
+                inputs,
                 control_buses,
                 buffers,
                 transports,
@@ -146,6 +148,7 @@ impl JsIdSpaces {
         max_nodes: u32,
         audio_buses: u32,
         outputs: u32,
+        inputs: u32,
         control_buses: u32,
         buffers: u32,
         transports: u32,
@@ -155,6 +158,7 @@ impl JsIdSpaces {
             max_nodes,
             audio_buses,
             outputs,
+            inputs,
             control_buses,
             buffers,
             transports,
@@ -213,6 +217,7 @@ fn js_shape(
     max_nodes: u32,
     audio_buses: u32,
     outputs: u32,
+    inputs: u32,
     control_buses: u32,
     buffers: u32,
     transports: u32,
@@ -222,6 +227,7 @@ fn js_shape(
         max_nodes: max_nodes as usize,
         audio_buses: audio_buses as usize,
         outputs: outputs as usize,
+        inputs: inputs as usize,
         control_buses: control_buses as usize,
         buffers: buffers as usize,
         transports: transports as usize,

@@ -2163,9 +2163,10 @@ impl App {
             hands |= hand;
         }
         self.release_behind(None);
-        // **a hand's edit that rendered is told as it lands**; what a
+        // **a hand's edit that rendered is told as it lands**, and so is a
+        // recording, which lands after whoever began it was answered; what a
         // client's action or an open moved is its asker's to know
-        if hands {
+        if self.app.take_recorded() || hands {
             self.tell();
         } else if self.editing.version() != before {
             self.told = self.editing.version();

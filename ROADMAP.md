@@ -218,13 +218,6 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-5. **Tempo, and recording.** Each comes with its function, and the
-   transport's buttons with it.
-   - ⬜ "A metronome and a count-in".
-   - ⬜ "Recording into the multitrack", with its record, arm and punch
-     controls; the engine's half is "Recording, monitoring and playback
-     aligned as one model of the transport's latencies"
-     (`crates/clausters-server/PLAN.md`, Future directions).
 6. **What a hand selects in a take.**
    - ⬜ "Working on one channel of a take".
    - ⬜ `D5`, the spectral selection, then `D6`, the lasso, and `D7`, spectral
@@ -297,6 +290,10 @@ what landed. A line goes when its exploration is done.
 - ⬜ Group 5, **tempo, and recording**:
   - the tempo and the meter changed in their panel, in the multitrack and in
     the roll (the commit "Apps: the tempo and the meter, changed in a panel");
+  - a metronome in the multitrack, the roll and the score (the commit "Apps: a
+    metronome in the multitrack, the roll and the score");
+  - recording into the multitrack, with its count-in, its pre-roll and its
+    punch (the commit "Multitrack: recording");
   - the group whole.
 
 ### The near work
@@ -309,6 +306,10 @@ what landed. A line goes when its exploration is done.
 - ⬜ **`multitrack-editor.html` fails once in a while under Firefox**
   *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
   one a reader of the page meets.
+
+- ⬜ **`DiskIn` plays silence on the applications' engine in a page**
+  *(`clients/web/PLAN.md`, Found by use)*. The outputs are served there since
+  recording; the inputs go the same way.
 
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'

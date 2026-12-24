@@ -32,12 +32,13 @@ use clausters_core::wire::ids::{IdError, IdSpaces, Space};
 use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::{Value, json};
 
-use crate::instance::{Handle, Op, Port, Ports};
+use crate::instance::{Handle, Op, Place, Port, Ports};
 
 /// Where a node goes relative to its target -- the server's add actions.
 const ADD_TAIL: i32 = 1;
 const ROOT: i32 = 0;
 const ADD_BEFORE: i32 = 2;
+const ADD_AFTER: i32 = 3;
 
 /// **One thing an endpoint does to carry out the ops**, in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -660,8 +661,12 @@ impl Applier {
                     ));
                 }
             }
-            Op::Group { handle, before } => {
-                let Some(target) = self.node(&before) else {
+            Op::Group { handle, place } => {
+                let (beside, action) = match place {
+                    Place::Before(node) => (node, ADD_BEFORE),
+                    Place::After(node) => (node, ADD_AFTER),
+                };
+                let Some(target) = self.node(&beside) else {
                     return Ok(());
                 };
                 let node = self.handles.new_node(handle, ids)?;
@@ -669,7 +674,7 @@ impl Applier {
                     "/group_new",
                     vec![
                         OscType::Int(node),
-                        OscType::Int(ADD_BEFORE),
+                        OscType::Int(action),
                         OscType::Int(target),
                     ],
                 ));
@@ -1253,6 +1258,7 @@ mod tests {
                 max_nodes: 1024,
                 audio_buses: 1024,
                 outputs: 2,
+                inputs: 0,
                 control_buses: 16384,
                 buffers: 1024,
                 transports: 8,
@@ -1332,7 +1338,7 @@ mod tests {
                     },
                     Op::Group {
                         handle: "curves".into(),
-                        before: "multitrack".into(),
+                        place: Place::Before("multitrack".into()),
                     },
                     Op::Slot {
                         handle: "track:1".into(),

@@ -603,7 +603,9 @@ opened it.
     Recording MIDI is the server's (moved to `T10` by the user, 2026-09-29:
     it is a server feature, not the editor's). What stays here is the
     editor's side: arming a recording from the roll, and opening the take the
-    server wrote as the roll's source. Taken after `T10`; both are skipped
+    server wrote as the roll's source. A box of notes of the multitrack
+    records through the same: its track is refused by `arm` until then. Taken
+    after `T10`; both are skipped
     for now, with `T9` and `X3.11` first.
   - ✅ **X3.11 - CC lanes and per-note expression**, over `PLAN.md` `M35`.
     *(Designed with the user 2026-09-29.)* The data is there since X3.2 --
@@ -3690,26 +3692,15 @@ holds what is open.
   the transport to jump between sections, which the playback's lanes do not
   do.
 
-- ⬜ **Recording into the multitrack** *(found 2026-12-14, reviewing the
-  multitrack for what it lacks)*. A track states its `record_inputs` and
-  the multitrack a `punch` span, and nothing reads either: there is no
-  record arm, no record entry in the transport, no take written while the
-  transport rolls, and the header's **R** and **I** from the closed track's
-  list of names ("Groups, selection and menus") were never drawn. The
-  server plan's "Recording, monitoring and playback aligned as one model of
-  the transport's latencies" is the engine's half; this is the
-  application's. What it has to settle: arming a track and recording safe,
-  the record verb both clients call, where a take is written in the
-  project's folder and how it lands (a region on the active lane, a new
-  lane per pass, a loop's passes as lanes), the punch read on the
-  transport's axis, input monitoring (off, auto, on), and how a box of
-  notes records through the same verb as the notes editor's `X3.10`.
-
-- ⬜ **A metronome and a count-in** *(found 2026-12-14)*. Nothing sounds
-  the beats while the multitrack plays, and nothing plays bars before a
-  pass. What it has to settle: what sounds them (a def of the catalog, on
-  a bus of its own that a render leaves out), its switch in the transport,
-  and the count-in and pre-roll beside recording, above.
+- ⬜ **A recording does not count what the plugins add** *(left by "Recording
+  into the multitrack", 2026-12-24)*. A region recorded reads its file later
+  by the device's round trip. While an effect with a latency plays (a
+  lookahead limiter, a linear phase equalizer), the server delays every other
+  path to it, so all that is heard is later by that much too, and a take
+  played along with it lands late. The plan of `dsp::compensation` has the
+  number: it takes a reading of how late the outputs are, which
+  `AppEngine::round_trip` adds. Missing test: a recording along a track with a
+  declared latency lands where one without it does.
 
 - ⬜ **A plot of notes or of a symbolic score is a view, not an editor**
   *(the user, 2026-12-21)*. `plot` of an `EventSequence`, a `Timeline` or a
