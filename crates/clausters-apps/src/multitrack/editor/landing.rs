@@ -518,7 +518,7 @@ pub(super) fn minted(payload: &Value) -> Option<Value> {
 /// header's control shows; `silent`: what a solo or a mute elsewhere leaves
 /// unheard; `folders`, `folder_sums`, `tracks_hidden` and `boxless`: what holds
 /// which track, which are out of sight and which plays no regions, which a header dragged into a group or out of one
-/// changes by where it lands (`routing::contain_by_place`).
+/// changes by where it lands (`routing::drop_row`).
 const DERIVED: [&str; 12] = [
     "tracks",
     "folders",

@@ -66,12 +66,15 @@ pub(super) struct Sizing {
 }
 
 /// **A track a hand carries by its header**: which, by name, where in the stack
-/// the hand has it once the drag has moved it, and whether the hand is on it
-/// yet -- let go, it stands there until it is answered.
+/// the press found it and where the hand has it once the drag has moved it,
+/// whether the hand is in the empty space under the stack, and whether it is
+/// on it yet -- let go, the track stands there until it is answered.
 #[derive(Debug, Clone)]
 pub(super) struct Carrying {
     pub(super) track: String,
+    pub(super) from: usize,
     pub(super) to: Option<usize>,
+    pub(super) under: bool,
     pub(super) held: bool,
 }
 
@@ -357,7 +360,9 @@ impl Multitrack {
                     // it gathers)*
                     self.carrying = Some(Carrying {
                         track: self.tracks[track].name.clone(),
+                        from: track,
                         to: None,
+                        under: false,
                         held: true,
                     });
                 }
@@ -803,6 +808,12 @@ impl Multitrack {
             let to = self
                 .track_toward(input.rect, input.metrics, at.1)
                 .min(self.tracks.len().saturating_sub(1));
+            let under =
+                self.stack(input.metrics)
+                    .is_under(input.rect, self.scrolled(input.metrics), at.1);
+            if let Some(c) = &mut self.carrying {
+                c.under = under;
+            }
             if to != now {
                 if let Some(c) = &mut self.carrying {
                     c.to = Some(to);
@@ -1034,14 +1045,17 @@ impl Multitrack {
             return self.promoted(comping);
         }
         if let Some(c) = self.carrying.take_if(|c| c.held) {
-            if c.to.is_none() {
+            // back where it was is no move, but the empty space under the
+            // stack is a place of its own, for the last row too
+            if !c.under && c.to.is_none_or(|to| to == c.from) {
                 return Events::none();
             }
-            if self.track_named(&c.track).is_none() {
+            let Some(now) = self.track_named(&c.track) else {
                 return gone("tracks", "track");
-            }
+            };
+            let said = self.track_moved_event(now, c.under);
             self.carrying = Some(Carrying { held: false, ..c });
-            return self.tracks_event();
+            return said;
         }
         if self.sizing.take().is_some() {
             // Nothing leaves: how tall a row is drawn is this window's, and the

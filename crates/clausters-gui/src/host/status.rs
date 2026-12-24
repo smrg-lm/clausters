@@ -356,6 +356,7 @@ const EDITS: &[(&str, &str)] = &[
     ("stretch", "Box stretched"),
     ("promote", "Take promoted"),
     ("tracks", "Tracks edited"),
+    ("track_moved", "Track moved"),
     ("rename_track", "Track renamed"),
     ("notes", "Notes edited"),
     ("points", "Curve edited"),

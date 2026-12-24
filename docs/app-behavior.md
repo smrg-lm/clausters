@@ -562,7 +562,9 @@ code that keeps it lives.
   that group; after a group's last track, among tracks no group holds or in
   the empty space under the stack, it comes out. A group dragged follows
   the same rule and carries what it holds, and a track added goes where it
-  lands the same way (`routing::contain_by_place`). *(Found 2026-12-12: a
+  lands the same way (`routing::drop_row`, `routing::contain_by_place`). The
+  window reports which track and where it was let go, never only the order,
+  which two neighbours swapped leave the same whichever of them moved. *(Found 2026-12-12: a
   group dropped under the stack went into the last group, out of sight
   when that group was folded.)*
   A row made from a track's menu (*New Track*, *New Group*, *New Folder*,

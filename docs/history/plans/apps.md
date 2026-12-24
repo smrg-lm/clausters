@@ -8017,3 +8017,26 @@ spectrogram's settings or a roll's display were remade in each window.
   own values. The question of a send's tap is an entry of its own, "What a
   snapshot keeps of a send: the question", and the manual says what is kept.
   Test: `a_recall_puts_an_instrument_s_values_back`.
+
+- ✅ **The last track of a group cannot be dragged out, and takes in the one
+  below** *(2026-12-24, exploring the mixer's strip whole)*. **A wrong result**:
+  a track is routed anew. Steps (scene `multitrack_sounds`): "bass" and "keys"
+  held, Track > New Group, a track added under it, the header of "keys" dragged
+  to the empty space under the last: "keys" stays, and the other track goes into
+  the group with its output. With the group at the end nothing happens. The
+  manual says that it comes out. A design error: the host knows the row in the
+  hand and where it was let go of, and its report has only the new order, from
+  which `contain_by_place`
+  (`crates/clausters-document/src/multitrack/routing.rs:468`) guesses the row
+  that moved; two neighbours swapped read either way, and an order that did not
+  change says nothing. Missing tests: beside
+  `a_row_moved_takes_the_folder_it_lands_in`, which never drags the last, the
+  last of a group dropped under the track below; and, at the gesture, the same
+  with the group at the end.
+  **Fixed 2026-12-24:** the window reports the track let go, the row it is right
+  above and whether it was let go under the stack (`"track_moved"`), and the
+  document places it (`routing::drop_row`). The guess over two orders is gone:
+  `contain_by_place` is left with the rows a report adds, by the same rule.
+  Tests: `a_row_moved_takes_the_folder_it_lands_in`, with the last of a group
+  under the row below it and under the stack, and the gesture in the host's
+  test of a track's header.

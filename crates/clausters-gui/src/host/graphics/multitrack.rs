@@ -280,6 +280,13 @@ impl Stack {
             .unwrap_or(0)
     }
 
+    /// Whether `y` is **past the last row**, in the empty space under the
+    /// stack.
+    pub fn is_under(&self, rect: Rect, scroll: f32, y: f64) -> bool {
+        let at = self.bands().index_of(y as f32 - rect.y + scroll);
+        at >= self.entries.len() as f32
+    }
+
     /// The **row** a hand is heading for, always: the row under `y`, clamped
     /// to the stack at both ends: what a sweep's corner names, wherever it
     /// was let go.

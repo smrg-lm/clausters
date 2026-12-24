@@ -4813,11 +4813,8 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     assert_eq!(order(&f), vec![folder.id, a, c, b]);
 
     // a drag: the last row moved under the folder's header goes in
-    let row = |id: clausters_document::NodeId| {
-        vec![json!(id.0.to_string()), json!(""), json!(100), json!(0)]
-    };
-    let rows: Vec<Value> = [folder.id, b, a, c].into_iter().flat_map(row).collect();
-    let answered = f.gesture(40, 10, "tracks", Value::Array(rows));
+    let (last, first) = (b.0.to_string(), a.0.to_string());
+    let answered = f.gesture(40, 10, "track_moved", json!([last, first, 0]));
     assert_eq!(tracks(&f)[0].children, vec![b, a, c]);
     // **and the window is told what it holds now**, which the hand did not
     // draw: the containment the drag made, so the group's row shows the
@@ -4825,12 +4822,16 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     let told = json!(answered.effects).to_string();
     assert!(told.contains("\"folders\":["), "{told}");
     // and one moved after the folder's last track, at the end, comes out
-    let rows: Vec<Value> = [folder.id, a, c, b].into_iter().flat_map(row).collect();
-    f.gesture(40, 11, "tracks", Value::Array(rows));
+    f.gesture(40, 11, "track_moved", json!([last, "", 0]));
     assert_eq!(tracks(&f)[0].children, vec![a, c], "after its last track");
+    // the last one too, let go under the stack or under the row below it
+    f.gesture(40, 12, "track_moved", json!([c.0.to_string(), "", 0]));
+    assert_eq!(tracks(&f)[0].children, vec![a], "and b is not taken in");
+    assert_eq!(order(&f), vec![folder.id, a, b, c]);
+    f.gesture(39, 13, "undo", json!([]));
     let refused = f.gesture(
         39,
-        12,
+        14,
         "set_folder",
         json!([{"tracks": [folder.id.0], "folder": a.0}]),
     );

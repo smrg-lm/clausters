@@ -32,6 +32,25 @@ impl Multitrack {
         Events::message(args)
     }
 
+    /// **The track at `at` let go of there by a hand**: `"track_moved"`, its
+    /// name, the name of the row it is right above (none of what it holds,
+    /// and `""` after every one), and whether it was let go in the empty
+    /// space `under` the stack. Which folder that puts it in is the owner's.
+    pub(super) fn track_moved_event(&self, at: usize, under: bool) -> Events {
+        let name = &self.tracks[at].name;
+        let held = self.held_by(name);
+        let before = self.tracks[at + 1..]
+            .iter()
+            .find(|row| !held.contains(&row.name))
+            .map_or_else(String::new, |row| row.name.clone());
+        Events::message(vec![
+            OscType::String("track_moved".into()),
+            OscType::String(name.clone()),
+            OscType::String(before),
+            OscType::Int(i32::from(under)),
+        ])
+    }
+
     /// **Adds a track at `at`**, reported as the rows now stand.
     ///
     /// The name is minted here, the way a split's is: it is a name the client

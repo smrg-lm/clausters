@@ -302,6 +302,7 @@ The **edit-back payloads**:
 | `"made"` | `path` | a file was made from a `files` chooser (its `new_file` tool), for its owner to open |
 | `"dropped"` | `kind items place` | something a drag carried was let go over this element, which takes it there: `kind` says what it is (`"files"`, paths of the platform's filesystem; `"sources"`, an application's sources), `items` is what was carried and `place` where it was let go in the element's own terms, both as JSON (see "Drag and drop" below) |
 | `"action"` | `name path` | one of a `files` chooser's `actions`, on a file |
+| `"track_moved"` | `name before under` | a track of a `multitrack` carried by its header and let go: its name, the name of the row it is now right above (never one it holds, `""` after every row), and `1` when it was let go in the empty space under the stack, `0` otherwise. The owner says which folder that puts it in; carried back to where it was, nothing is reported |
 | `"cancel"` | none | a **dialog** asked to go -- Escape while it is up, or its close mark. Reported from the dialog; freeing it is whoever defined it, since the host does not free a node a client made |
 | `"collapsed"` | `1|0` | a **section** folded or unfolded by a press on its title strip — a `layout` carrying `title` and `collapsed` |
 | `"split"` | one size per child of the strip, in logical pixels | a **divider** of a `split` row or column let go of: where it left the children, each one's extent along the strip. Sent once, at the release |

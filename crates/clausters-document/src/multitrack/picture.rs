@@ -679,7 +679,8 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
         }
         tracks.push(track);
     }
-    // **a row moved or added takes the folder of where it lands**
+    // **a row added takes the folder of where it lands**; one moved is told
+    // apart, by where it was let go ([`super::routing::drop_row`])
     super::routing::contain_by_place(multitrack, &mut tracks);
     if tracks == multitrack.tracks {
         return Vec::new();

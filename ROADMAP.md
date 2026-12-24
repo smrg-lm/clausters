@@ -251,8 +251,6 @@ entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
 1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
-   - ⬜ "The last track of a group cannot be dragged out, and takes in the one
-     below".
    - ⬜ "A muted box and its crossfade: the question" and "What a snapshot keeps
      of a send: the question".
    - ⬜ "A mono track fills every channel of a surround master, and its pan does

@@ -1782,7 +1782,30 @@ fn the_header_selects_a_track_and_delete_takes_it_away() {
     );
     assert_eq!(mt.tracks[1].name, first, "the row moved under the hand");
     let told = mt.release(beside(1), true, &inp).into_messages();
-    assert_eq!(told[0][0], OscType::String("tracks".into()));
+    let moved = |name: &str, before: &str, under: i32| {
+        vec![vec![
+            OscType::String("track_moved".into()),
+            OscType::String(name.into()),
+            OscType::String(before.into()),
+            OscType::Int(under),
+        ]]
+    };
+    assert_eq!(told, moved(&first, "", 0));
+    // **let go under the last row**, it says so, though its row is the last
+    // already and none moved
+    mt.press(beside(1), &inp);
+    let under = (beside(1).0, f64::from(rect.y + rect.h) + 400.0);
+    mt.drag(under, &inp);
+    let told = mt.release(under, true, &inp).into_messages();
+    assert_eq!(told, moved(&first, "", 1));
+    // and carried off and back, it was not moved
+    mt.press(beside(1), &inp);
+    mt.drag(beside(0), &inp);
+    mt.drag(beside(1), &inp);
+    assert!(
+        mt.release(beside(1), true, &inp).into_messages().is_empty(),
+        "back where it was"
+    );
     mt.press(beside(1), &inp);
     mt.drag(beside(0), &inp);
     mt.release(beside(0), true, &inp);
@@ -5678,6 +5701,8 @@ fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
     let mut mt = from_props(&props(three));
     mt.carrying = Some(Carrying {
         track: "one".into(),
+        from: 0,
+        under: false,
         to: Some(2),
         held: true,
     });
@@ -5693,6 +5718,8 @@ fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
     let mut mt = from_props(&props(three));
     mt.carrying = Some(Carrying {
         track: "one".into(),
+        from: 0,
+        under: false,
         to: Some(1),
         held: false,
     });

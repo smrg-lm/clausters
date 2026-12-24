@@ -48,7 +48,7 @@ use clausters_document::multitrack::effects::NOTE_CONTROLS;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::reach::{self, Reach};
-use clausters_document::multitrack::{ChainOwner, Multitrack, Track, picture, target};
+use clausters_document::multitrack::{ChainOwner, Multitrack, Track, picture, routing, target};
 use clausters_document::{NodeId, Second, SourceId};
 
 use crate::intake::{Intake, groups, number, text};
@@ -1781,6 +1781,7 @@ pub fn answers(tag: &str) -> bool {
         tag,
         "clips"
             | "tracks"
+            | "track_moved"
             | "points"
             | "join"
             | "shown"
@@ -1849,6 +1850,22 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
             &look.policies,
         )),
         "tracks" => Reading::of(picture::read_rows(multitrack, &strips(values))),
+        // **A track let go of among the rows** (`name before under`): the
+        // folder it goes in is read from where it landed.
+        "track_moved" => {
+            let id = |at: usize| values.get(at).and_then(|v| text(v).parse::<u64>().ok());
+            let Some(track) = id(0) else {
+                return Reading::default();
+            };
+            let mut tracks = multitrack.tracks.clone();
+            let before = id(1).map(NodeId);
+            let under = values.get(2).is_some_and(|v| number(v) != 0.0);
+            match routing::drop_row(&mut tracks, NodeId(track), before, under) {
+                Ok(()) if tracks == multitrack.tracks => Reading::default(),
+                Ok(()) => Reading::of(vec![MultitrackIntent::SetTracks { tracks }]),
+                Err(_) => Reading::refused("no such track"),
+            }
+        }
         // **A box stretched by an edge** (`name offset dur`): stated, since a
         // box whose edge moved over the same window reads as a trim.
         "stretch" => {
