@@ -2179,7 +2179,17 @@ code that keeps it lives.
   tick and the sample it names agree to the pixel -- and the take's rules
   the body in hand, a curve's `[min, max]` while the envelope is edited. To
   the hand it is the view's vertical: a drag pans it, the wheel zooms it, a
-  press on a folded channel's name unfolds it.
+  press on a folded channel's name unfolds it, and a click on an open one's
+  chooses the channel an edit acts on.
+- **An edit of some channels never moves the others.** With channels chosen
+  (a click on a channel's ruler, Ctrl to take one beside another, the Edit
+  menu's Edit channel), a copy is as wide as they are, a cut and a delete
+  leave silence in them, a paste goes over what they hold, and a process, a
+  reverse, a mix and the gain curve act on them alone, heard as they will
+  sound. The take keeps its length unless a paste runs past its end, its
+  markers stay, and the channels left out are dimmed and outside the
+  selection's band. Which are chosen is the window's and no edit; the pencil
+  draws on the channel it is over.
 
 - **A plain press on the roll is its tool's, and the modifiers are every
   tool's.** The window's tool (the keys 1 to 5, the toolbar's icons, the

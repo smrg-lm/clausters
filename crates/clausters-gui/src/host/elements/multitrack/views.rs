@@ -818,6 +818,7 @@ mod tests {
             strip: 10.0,
             min: 80.0,
             scroll: 30.0,
+            ..Default::default()
         };
         let one = placed_lanes(view, true, 2, 40.0, 20.0);
         let row = one.rect(

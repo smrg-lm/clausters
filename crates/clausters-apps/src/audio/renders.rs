@@ -56,6 +56,28 @@ impl List {
     pub fn frames(&self) -> u64 {
         self.parts.iter().map(|p| p.frames).sum()
     }
+
+    /// **The list with `channels` of its own alone**, in that order: each
+    /// part's map read through them.
+    #[must_use]
+    pub fn narrowed(mut self, channels: &[u32]) -> List {
+        let width = self.channels as usize;
+        for part in &mut self.parts {
+            let map = clausters_core::takes::segments::channel_map(
+                part.channels.as_deref(),
+                part.source_channels as usize,
+                width,
+            );
+            part.channels = Some(
+                channels
+                    .iter()
+                    .map(|c| map.get(*c as usize).copied().unwrap_or(-1))
+                    .collect(),
+            );
+        }
+        self.channels = channels.len() as u32;
+        self
+    }
 }
 
 /// **Where a render writes**: the file, its peaks beside it, and the sample
@@ -378,6 +400,37 @@ pub fn mix_lists(onto: &List, added: &List, out: &Output) -> Step {
         onto.frames(),
         onto.rate,
         onto.channels,
+        out,
+    )
+}
+
+/// **What an edit made of some channels, over the others**: channel
+/// `chosen[i]` is channel `i` of `made`, and every other what `over` holds
+/// there. `frames` long, which is as long as `made`; past the end of `over`
+/// the others are silent.
+pub fn over_channels(over: &List, chosen: &[u32], made: &List, frames: u64, out: &Output) -> Step {
+    let mut def = Def::new();
+    let reads = !over.parts.is_empty();
+    let channels: Vec<usize> = (0..over.channels)
+        .map(|c| match chosen.iter().position(|k| *k == c) {
+            Some(i) => def.list_channel(OTHER, i as u32),
+            None if reads => def.list_channel(LIST, c),
+            // nothing is under a block put past the end
+            None => {
+                let any = def.list_channel(OTHER, 0);
+                def.scaled(any, 0.0)
+            }
+        })
+        .collect();
+    let def = def.finish("ae.channels", &channels);
+    let under = reads.then(|| fed(LIST, over, false));
+    render(
+        Vec::new(),
+        under.into_iter().chain([fed(OTHER, made, false)]).collect(),
+        def,
+        frames,
+        over.rate,
+        over.channels,
         out,
     )
 }

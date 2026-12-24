@@ -545,6 +545,21 @@ class AudioEditor(HostedEditor):
         """Unfold every channel."""
         self._channels("show_all_channels")
 
+    @property
+    def edited_channels(self) -> list:
+        """**The channels an edit acts on**, in order: every one of them until
+        some are chosen (`edit_channels`), by the Edit menu's Edit channel or
+        by a click on a channel's ruler. A view state, outside the history."""
+        return list(self._call("edited_channels")["channels"])
+
+    def edit_channels(self, channels=None) -> None:
+        """Choose the channels an edit acts on, indices from 0; every one
+        without ``channels``. What is copied is as wide as they are; a cut or
+        a delete leaves silence in them, and a paste goes over what they
+        hold, so the take keeps its length and the others are untouched."""
+        chosen = [] if channels is None else [int(c) for c in channels]
+        self._channels("edit_channels", channels=chosen)
+
     def _channels(self, verb: str, **args) -> None:
         result = self._view(verb, **args)
         reason = (result or {}).get("reason") if isinstance(result, dict) else None

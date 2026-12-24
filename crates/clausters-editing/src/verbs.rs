@@ -412,6 +412,7 @@ pub const AUDIO: &[Verb] = &[
     // file verb a scope restates, and only to add that
     verb("new_file", &["Ctrl+N"], "New..."),
     verb("show_all_channels", &[], "Show all channels"),
+    verb("edit_all_channels", &[], "Edit all channels"),
     choice("views", "view_wave", &["W"], "Waveform"),
     verb("reverse", &[], "Reverse"),
     // the processes set in a panel of their own, one in hand at a time: the

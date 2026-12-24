@@ -728,7 +728,7 @@ impl Converse for AudioEditor {
         }
         // A channel's menu entry carries the channel after its verb.
         if let Some((verb, channel)) = message.tag.split_once(':')
-            && matches!(verb, "fold_channel" | "solo_channel")
+            && matches!(verb, "fold_channel" | "solo_channel" | "edit_channel")
         {
             out.turn = Kind::Route;
             let channel = channel.parse::<u64>().ok().map(Value::from);
@@ -796,6 +796,7 @@ impl Converse for AudioEditor {
                 | "view_rms"
                 | "reverse"
                 | "show_all_channels"
+                | "edit_all_channels"
         ) {
             out.turn = Kind::Route;
             let (reason, corrections) = self.gesture(message.widget, &message.tag, &[], out);
@@ -1109,6 +1110,8 @@ struct AudioFileViewState {
     viewport: Option<(f64, f64)>,
     vertical: BTreeMap<String, (f64, f64)>,
     folded: BTreeSet<u32>,
+    /// The channels an edit acts on; empty for every one.
+    edited: BTreeSet<u32>,
 }
 
 impl AudioFileViewState {
@@ -1264,6 +1267,7 @@ impl AudioEditor {
                     viewport: None,
                     vertical: BTreeMap::new(),
                     folded: BTreeSet::new(),
+                    edited: BTreeSet::new(),
                 },
                 channels: channels.max(1),
                 rate: if rate > 0.0 { rate } else { 48_000.0 },
@@ -1429,11 +1433,23 @@ impl AudioEditor {
     /// **A render, as the source it makes**: the file `out` names, `frames`
     /// long at `rate`, written by this editor.
     fn rendered(&mut self, out: &renders::Output, frames: u64, rate: f64) -> SourceId {
+        self.rendered_as(out, frames, rate, self.file.channels)
+    }
+
+    /// [`Self::rendered`], of a file `channels` wide: what an edit of chosen
+    /// channels makes before it goes over them.
+    fn rendered_as(
+        &mut self,
+        out: &renders::Output,
+        frames: u64,
+        rate: f64,
+        channels: u32,
+    ) -> SourceId {
         self.add_source(FileSource {
             path: out.path.clone(),
             peaks: out.peaks.clone(),
             frames,
-            channels: self.file.channels,
+            channels,
             rate,
             render: true,
         })
@@ -1950,6 +1966,7 @@ impl AudioEditor {
             bare: self.window_state.bare,
             dialogs: self.window_state.dialogs.dialogs(dialogs::forms()),
             folded: &self.folded(),
+            edited: &self.chosen().unwrap_or_default(),
             lane: self
                 .window_state
                 .lane

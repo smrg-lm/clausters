@@ -249,6 +249,16 @@ def test_a_channel_refused_is_raised():
         editor.fold_channel(3)
 
 
+def test_the_channels_an_edit_acts_on_are_the_windows():
+    editor, host = opened(edited_channels={"channels": [0, 1]}, verb={})
+    assert editor.edited_channels == [0, 1]
+    editor.edit_channels([1])
+    assert host.calls[-1][2]["do"]["call"]["verb"] == "edit_channels"
+    assert host.calls[-1][2]["do"]["call"]["channels"] == [1]
+    editor.edit_channels()
+    assert host.calls[-1][2]["do"]["call"]["channels"] == []
+
+
 def test_the_envelope_is_one_action():
     editor, host = opened(act={"changed": True})
     assert editor.set_envelope([0, 1, 1, 0]) is True

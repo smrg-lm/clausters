@@ -242,6 +242,15 @@ test("a channel refused is raised", async () => {
     await assert.rejects(editor.foldChannel(3), /1 channel/);
 });
 
+test("the channels an edit acts on are the window's", async () => {
+    const [editor, host] = await opened({ edited_channels: { channels: [0, 1] }, verb: {} });
+    assert.deepEqual(await editor.editedChannels(), [0, 1]);
+    await editor.editChannels([1]);
+    assert.deepEqual((host.last() as { do: { call: { channels: number[] } } }).do.call.channels, [1]);
+    await editor.editChannels();
+    assert.deepEqual((host.last() as { do: { call: { channels: number[] } } }).do.call.channels, []);
+});
+
 test("the envelope is one action", async () => {
     const [editor, host] = await opened({ act: { changed: true } });
     assert.equal(await editor.setEnvelope([0, 1, 1, 0]), true);

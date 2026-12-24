@@ -8542,3 +8542,25 @@ spectrogram's settings or a roll's display were remade in each window.
   `an_effect_that_is_late_delays_what_plays_beside_it`,
   `a_render_starts_where_its_outputs_do` and those of
   `crates/clausters-server/tests/compensation.rs`.
+
+- ✅ **Working on one channel of a take** *(decided with the user,
+  2026-10-28, settling how a paste fits a take of another width)*. An audio
+  editor chooses the channel of a file it works on, for a stereo take as for
+  a wider one: a selection names its channels as well as its span, and a
+  copy, a paste and an edit act on those. The paste's rules (Found by use,
+  "A file of fewer channels is drawn silent where it is played") read the
+  chosen channel as where a block lands. A paste over a span of chosen
+  channels that keeps the others' contents needs a take whose channels can
+  hold different parts, which the parts list does not yet: that is the
+  design question this entry carries.
+  **Done 2026-12-24.** The channels an edit acts on are a state of the file's
+  view, chosen by a click on a channel's ruler, by the Edit menu or by
+  `edit_channels` (`editChannels`); the ones left out are dimmed. The design
+  question is answered without a parts list per channel: what an edit made of
+  the chosen channels goes over them by a render of the span
+  (`docs/decisions/apps.md`, "An edit of some channels is a render of the
+  span, not a list per channel"). Tests:
+  `an_edit_of_a_chosen_channel_goes_over_it_alone`,
+  `a_paste_over_a_channel_leaves_time_where_it_was`,
+  `an_edit_of_a_channel_leaves_the_others_as_they_were` and
+  `effects_over_chosen_channels_leave_the_others_as_they_are`.

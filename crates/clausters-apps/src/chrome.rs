@@ -1129,9 +1129,9 @@ pub fn window(title: &str, size: (i64, i64), rest: Value) -> Value {
 /// **Dresses `window`**: the menu bar, the toolbar on top of what it holds
 /// (none for `null`), the outlines the tools are drawn with, and the view
 /// the window's commands address (`main`).
-/// **The channel entries of an audio window's View menu**, for a take of
-/// `channels`: show them all, and a submenu each to fold one (or unfold it) and
-/// to show one alone. The verbs carry the channel after a colon
+/// **The channel entries of an audio window's menus**, for a take of
+/// `channels`: in View, show them all, and a submenu each to fold one (or
+/// unfold it) and to show one alone; in Edit, the channels an edit acts on. The verbs carry the channel after a colon
 /// (`fold_channel:2`), since an entry names a verb and nothing else.
 pub fn channel_entries(menu: &mut Value, channels: u32) {
     if channels < 2 {
@@ -1165,6 +1165,20 @@ pub fn channel_entries(menu: &mut Value, channels: u32) {
             sub("Solo channel", each("solo_channel")),
         ],
     );
+    // **What an edit acts on, over the edits**: the Edit menu's, before the
+    // separator its last group starts with.
+    if let Some(edit) = menu
+        .as_array_mut()
+        .and_then(|titles| titles.iter_mut().find(|t| t["label"] == "Edit"))
+        .and_then(|t| t.get_mut("menu"))
+        .and_then(Value::as_array_mut)
+    {
+        edit.extend([
+            sep(),
+            entry(App::Audio, "edit_all_channels"),
+            sub("Edit channel", each("edit_channel")),
+        ]);
+    }
 }
 
 impl App {

@@ -13,6 +13,10 @@ type Carried = (parts::Tree, Vec<Step>);
 /// its new takes -- or nothing at all.
 pub(super) type Edited = Option<(String, parts::Tree, Vec<Step>)>;
 
+/// The end of what a paste put in, where it is not the frames the take grew
+/// by: a paste onto chosen channels goes over what they held.
+type Landing = Option<u64>;
+
 /// **A history entry's half**: the take kept under `take`
 /// ([`shared::Shared::keep_take`]), which is the file's content revision `revision`.
 /// The entry holds the take's number as it holds the files the take reads,
@@ -40,6 +44,19 @@ fn placed(record: &mut Record, before: u64, after: u64) {
     }
 }
 
+/// The cursor a redo of `record` leaves is `at`.
+fn left_at(record: &mut Record, at: u64) {
+    for leg in &mut record.legs {
+        let half = match leg.forward.get_mut("edit") {
+            Some(inner) => inner,
+            None => &mut leg.forward,
+        };
+        if let Some(fields) = half.as_object_mut() {
+            fields.insert("cursor".into(), json!(at));
+        }
+    }
+}
+
 impl AudioEditor {
     /// One gesture onto the take. Answers the reason and the corrections the
     /// acknowledgement carries.
@@ -62,6 +79,11 @@ impl AudioEditor {
             "fold_channel" => return self.fold_channel(channel),
             "solo_channel" => return self.solo_channel(channel),
             "show_all_channels" => return self.show_all_channels(),
+            "edit_channel" => {
+                let beside = values.get(1).is_some_and(|v| number(v) != 0.0);
+                return self.edit_channel(channel, beside);
+            }
+            "edit_all_channels" => return self.edit_channels(&Value::Null),
             _ => {}
         }
         if tag == "points" && self.window_state.envelope_widget.map(i64::from) == Some(widget) {
@@ -125,15 +147,35 @@ impl AudioEditor {
                 Err(why) => (Some(why), Vec::new()),
             };
         }
+        let mut landing = None;
         let edited = match tag {
             "draw" | "sample" => self.stroke(tag, values),
             "cut" | "delete" => self.cut(tag, values),
-            "paste" => self.paste(values),
+            "paste" => self.paste(values, &mut landing),
             "mix" => self.mix(values),
             "reverse" => self.reverse(values),
             _ => return (None, Vec::new()),
         };
-        self.land_edited(tag, values, edited, out)
+        let landed = self.land_edited(tag, values, edited, out);
+        self.landed_over(landing, landed, out)
+    }
+
+    /// **A paste over chosen channels ends where its block does**: the take
+    /// grew by nothing or by less, so the cursor [`Self::land_edited`] put
+    /// where the take grew to is put there.
+    fn landed_over(
+        &mut self,
+        landing: Landing,
+        (reason, mut corrections): (Option<String>, Vec<Correction>),
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if let Some(end) = landing.filter(|_| reason.is_none() && out.changed) {
+            corrections.extend(self.land_at(end, out));
+            if let Some(record) = out.record.as_mut() {
+                left_at(record, end);
+            }
+        }
+        (reason, corrections)
     }
 
     /// **What an edit left, landed**: the take's list replaced, its entry,
@@ -162,7 +204,8 @@ impl AudioEditor {
                         self.markers_closed(at, at + (was - now));
                         true
                     }
-                    "paste" if now > was => {
+                    // a paste over chosen channels moves no time
+                    "paste" if now > was && self.chosen().is_none() => {
                         self.markers_opened(at.min(was), now - was);
                         true
                     }
@@ -290,10 +333,12 @@ impl AudioEditor {
             .contents
             .parts
             .span(start, start + len, &self.rates_of())?;
-        let list = self.file_list(&span);
+        let span = self.of_chosen(span);
+        let mut list = self.file_list(&span);
+        list.channels = self.edited_width();
         let files = list.files.values().map(|f| f.path.to_string()).collect();
         let clip = Clipboard::held_segments(
-            self.file.channels,
+            self.edited_width(),
             span.frames(),
             self.file.rate,
             HeldCopy {
@@ -309,11 +354,33 @@ impl AudioEditor {
     /// delete is the same removal with nothing put on the clipboard: what
     /// reaches here as a cut was copied first (`copy_cut`), so the two differ
     /// only in the history's label (`tag`).
+    ///
+    /// Of chosen channels it silences the span in them, and the take keeps
+    /// its length: the others go on under it, and channels do not come apart
+    /// in time.
     pub(super) fn cut(&mut self, tag: &str, values: &[Value]) -> Result<Edited, String> {
         let at = |i: usize| values.get(i).map_or(0.0, number).round().max(0.0) as u64;
         let (start, len) = (at(0), at(1));
         if len == 0 {
             return Ok(None);
+        }
+        if let Some(chosen) = self.chosen() {
+            let end = (start + len).min(self.length());
+            if end <= start {
+                return Ok(None);
+            }
+            let kept: Vec<i32> = (0..self.file.channels)
+                .map(|c| if chosen.contains(&c) { -1 } else { c as i32 })
+                .collect();
+            let rates = self.rates_of();
+            let span = self.file.contents.parts.span(start, end, &rates)?;
+            let silenced = self.routed(&span, self.file.channels, &kept);
+            let list = self
+                .file
+                .contents
+                .parts
+                .replace(start, end, &silenced, &rates)?;
+            return Ok(Some((tag.into(), list, Vec::new())));
         }
         let list = self
             .file
@@ -409,13 +476,14 @@ impl AudioEditor {
             ),
             Content::Samples { .. } => {
                 let (_, samples, rate) = self.block(values)?;
-                let frames = samples.len() as u64 / u64::from(self.file.channels);
+                let width = self.edited_width();
+                let frames = samples.len() as u64 / u64::from(width);
                 if frames == 0 {
                     return Ok(None);
                 }
                 let out = self.render_output("pasted", "paste")?;
-                let step = renders::block_file(&samples, self.file.channels, rate, &out);
-                let id = self.rendered(&out, frames, rate);
+                let step = renders::block_file(&samples, width, rate, &out);
+                let id = self.rendered_as(&out, frames, rate, width);
                 Ok(Some((self.tree_of(&[part(id, 0, frames)]), vec![step])))
             }
             other => Err(format!(
@@ -425,13 +493,15 @@ impl AudioEditor {
         }
     }
 
-    /// **Parts `channels` wide made the take's width**, by the paste's rule
+    /// **Parts `channels` wide made as wide as what the edit acts on**
+    /// ([`Self::edited_width`]: the take, or its chosen channels), by the
+    /// paste's rule
     /// ([`ChannelMatrix::fit`]): a routing is written into each part's map,
     /// over the map it had, so nothing is read; a mix is rendered into a
     /// file of the take's width, since a part's picture is composed one
     /// channel of its file's peaks at a time.
     fn fit_width(&mut self, tree: parts::Tree, channels: u32) -> Result<Option<Carried>, String> {
-        let ours = self.file.channels;
+        let ours = self.edited_width();
         if tree.is_empty() {
             return Ok(None);
         }
@@ -445,10 +515,19 @@ impl AudioEditor {
             let list = sources::list(&parts, &self.file.sources, channels, self.file.rate);
             let out = self.render_output("fitted", "paste")?;
             let step = renders::convert(&list, &matrix, &out);
-            let id = self.rendered(&out, frames, self.file.rate);
+            let id = self.rendered_as(&out, frames, self.file.rate, ours);
             return Ok(Some((self.tree_of(&[part(id, 0, frames)]), vec![step])));
         };
-        let mapped: Vec<Part> = parts
+        Ok(Some((self.routed(&tree, channels, &route), Vec::new())))
+    }
+
+    /// **`tree`, `channels` wide, read through `route`**: channel `i` of what
+    /// comes back is channel `route[i]` of the tree, or silence where that is
+    /// negative. Written into each part's map over the map it had, so nothing
+    /// is read.
+    pub(super) fn routed(&self, tree: &parts::Tree, channels: u32, route: &[i32]) -> parts::Tree {
+        let mapped: Vec<Part> = tree
+            .to_vec()
             .into_iter()
             .map(|mut piece| {
                 let file = self
@@ -475,18 +554,34 @@ impl AudioEditor {
                 piece
             })
             .collect();
-        Ok(Some((self.tree_of(&mapped), Vec::new())))
+        self.tree_of(&mapped)
     }
 
     /// **A paste puts what the clipboard carries in at the position**: a
     /// copy of segments as its parts, and a block as a file of its own, at
     /// its own rate -- the list reads it at the ratio, so nothing is
     /// converted on the way in.
-    pub(super) fn paste(&mut self, values: &[Value]) -> Result<Edited, String> {
+    ///
+    /// **Onto chosen channels it goes over what they held**: the others keep
+    /// theirs, so nothing is moved later to make room, and `landing` says
+    /// where the block ends. One that runs past the take makes it longer,
+    /// silent in the others.
+    pub(super) fn paste(
+        &mut self,
+        values: &[Value],
+        landing: &mut Landing,
+    ) -> Result<Edited, String> {
         let position = values.first().map_or(0.0, number).round().max(0.0) as u64;
-        let Some((carried, steps)) = self.carried(values)? else {
+        let Some((carried, mut steps)) = self.carried(values)? else {
             return Ok(None);
         };
+        if self.chosen().is_some() {
+            let start = position.min(self.length());
+            let frames = carried.frames();
+            let list = self.put_over(start, frames, carried, "paste", &mut steps)?;
+            *landing = Some(start + frames);
+            return Ok(Some(("paste".into(), list, steps)));
+        }
         let list = self
             .file
             .contents
@@ -520,13 +615,13 @@ impl AudioEditor {
         let out = self.render_output("mixed", "mix")?;
         let (frames, made) = if let Content::Samples { .. } = clip.content {
             let (_, mut block, _) = self.block(values)?;
-            let width = u64::from(self.file.channels);
+            let width = u64::from(self.edited_width());
             let frames = (block.len() as u64 / width).min(total - position);
             block.truncate((frames * width) as usize);
             if frames == 0 {
                 return Ok(None);
             }
-            let onto = self.render_list(position, position + frames)?;
+            let onto = self.edited_list(position, position + frames)?;
             (frames, vec![renders::mix_block(&onto, &block, &out)])
         } else {
             let Some((carried, mut made)) = self.carried(values)? else {
@@ -540,21 +635,18 @@ impl AudioEditor {
             let added = sources::list(
                 &carried.span(0, frames, &rates)?.to_vec(),
                 &self.file.sources,
-                self.file.channels,
+                self.edited_width(),
                 self.file.rate,
             );
-            let onto = self.render_list(position, position + frames)?;
+            let onto = self.edited_list(position, position + frames)?;
             // what the block needed made goes first
             made.push(renders::mix_lists(&onto, &added, &out));
             (frames, made)
         };
-        let id = self.rendered(&out, frames, self.file.rate);
-        let list = self.file.contents.parts.replace(
-            position,
-            position + frames,
-            &self.tree_of(&[part(id, 0, frames)]),
-            &self.rates_of(),
-        )?;
+        let mut made = made;
+        let id = self.rendered_as(&out, frames, self.file.rate, self.edited_width());
+        let mixed = self.tree_of(&[part(id, 0, frames)]);
+        let list = self.put_over(position, frames, mixed, "mix", &mut made)?;
         Ok(Some(("mix".into(), list, made)))
     }
 
@@ -582,25 +674,20 @@ impl AudioEditor {
         let mut end = start + len;
         while end > start {
             let from = end.saturating_sub(REVERSE_PIECE).max(start);
-            let span = self.render_list(from, end)?;
+            let span = self.edited_list(from, end)?;
             let out = self.render_output(&format!("reversed-{}", pieces.len()), "reverse")?;
             steps.push(renders::reverse(&span, &out));
-            let id = self.rendered(&out, end - from, self.file.rate);
+            let id = self.rendered_as(&out, end - from, self.file.rate, self.edited_width());
             pieces.push(part(id, 0, end - from));
             end = from;
         }
-        let list = self.file.contents.parts.replace(
-            start,
-            start + len,
-            &self.tree_of(&pieces),
-            &self.rates_of(),
-        )?;
+        let list = self.put_over(start, len, self.tree_of(&pieces), "reverse", &mut steps)?;
         Ok(Some(("reverse".into(), list, steps)))
     }
 
     /// **The block a paste or a mix carries**: where it goes, its samples
-    /// interleaved at the take's width and the rate they were taken at; or
-    /// why it does not fit this take.
+    /// interleaved as wide as what the edit acts on and at the rate they were
+    /// taken at; or why it does not fit this take.
     pub(super) fn block(&self, values: &[Value]) -> Result<(u64, Vec<f32>, f64), String> {
         let position = values.first().map_or(0.0, number).round().max(0.0) as u64;
         let doc = values.get(2).map(text).unwrap_or_default();
@@ -642,12 +729,13 @@ impl AudioEditor {
         if frames.checked_mul(width) != Some(samples.len() as u64) {
             return Err("the clipboard sample payload does not match its shape".into());
         }
-        if channels == self.file.channels {
+        let ours = self.edited_width();
+        if channels == ours {
             return Ok((position, samples, rate));
         }
         // **A block of another width goes by the paste's rule**, which in
         // memory is exact whether it routes or mixes.
-        let matrix = ChannelMatrix::fit(channels as usize, self.file.channels as usize, None);
+        let matrix = ChannelMatrix::fit(channels as usize, ours as usize, None);
         let mut fitted = vec![0.0; frames as usize * matrix.outputs()];
         for (from, to) in samples
             .chunks_exact(matrix.inputs())

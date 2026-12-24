@@ -1916,3 +1916,100 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
     );
     assert!(refused.get("restructure").is_none_or(|r| r == false));
 }
+
+/// **The channels an edit acts on are one state**: a script's verb, a menu
+/// entry and a press on a channel's ruler change it, each answers with the
+/// pictures' `edited` prop, and the whole take named is none chosen.
+#[test]
+fn the_channels_an_edit_acts_on_are_one_state() {
+    let mut editor = opened(3);
+    let edited = |out: &Value| out["answer"]["corrections"][0]["props"]["edited"].clone();
+    let read =
+        |e: &mut AudioEditor| call(e, json!({"verb": "edited_channels"}))["channels"].clone();
+    assert_eq!(read(&mut editor), json!([0, 1, 2]));
+    let set = json!({"verb": "edit_channels", "version": 0, "channels": [2, 0]});
+    let out = call(&mut editor, set);
+    assert_eq!(edited(&out), json!([0, 2]));
+    // a menu entry chooses its channel alone, and again gives them all back
+    let one = event(&mut editor, json!([900, 1, 0, "edit_channel:1"]));
+    assert_eq!(edited(&one), json!([1]));
+    let window = call(&mut editor, json!({"verb": "window", "widget": 12}));
+    assert!(window.to_string().contains("\"edited\":[1]"));
+    assert!(window.to_string().contains("edit_channel:2"));
+    let press = event(&mut editor, json!([12, 2, 0, "edit_channel", 2, true]));
+    assert_eq!(edited(&press), json!([1, 2]), "beside the one chosen");
+    event(&mut editor, json!([12, 3, 0, "edit_channel", 2, true]));
+    let last = event(&mut editor, json!([12, 4, 0, "edit_channel", 1, true]));
+    assert_eq!(edited(&last), json!([1]), "an edit acts on something");
+    let all = event(&mut editor, json!([12, 5, 0, "edit_channel", 1, false]));
+    assert_eq!(edited(&all), json!([]));
+    event(&mut editor, json!([12, 6, 0, "edit_channel", 0, false]));
+    event(&mut editor, json!([900, 7, 0, "edit_all_channels"]));
+    assert_eq!(read(&mut editor), json!([0, 1, 2]));
+    let wrong = json!({"verb": "edit_channels", "version": 0, "channels": [3]});
+    let out = call(&mut editor, wrong);
+    assert!(
+        out["answer"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("channel 3")
+    );
+}
+
+/// **An edit of a channel chosen leaves the others and the take's length**:
+/// a cut silences the span in it and reads nothing, and a paste, a mix and a
+/// reverse go over it alone, through one render of the span more.
+#[test]
+fn an_edit_of_a_chosen_channel_goes_over_it_alone() {
+    let mut e = opened(2);
+    let length = e.length();
+    let widths = |e: &AudioEditor| {
+        let clip = e.list();
+        clip.iter().map(|p| p.channels.clone()).collect::<Vec<_>>()
+    };
+    e.edit_channels(&json!([1]));
+    let mut out = Outcome::default();
+    e.copy_span(&[json!(10), json!(20)], &mut out).unwrap();
+    let clip = out.clipboard.unwrap();
+    assert!(
+        clip.contains("\"channels\":1,"),
+        "as wide as it copies: {clip}"
+    );
+    let (_, cut, steps) = e.cut("cut", &[json!(10), json!(20)]).unwrap().unwrap();
+    assert_eq!(cut.frames(), length);
+    assert!(steps.is_empty(), "silence is the part's map");
+    assert_eq!(cut.to_vec()[1].channels, Some(vec![0, -1]));
+    let at = |start: u64| [json!(start), json!(0), json!(clip.clone())];
+    let mut landing = None;
+    let (_, pasted, steps) = e.paste(&at(40), &mut landing).unwrap().unwrap();
+    assert_eq!((pasted.frames(), landing), (length, Some(60)));
+    assert_eq!(steps.len(), 1, "one render of the span");
+    // one that runs past the end makes the take longer
+    let (_, longer, _) = e.paste(&at(length - 5), &mut landing).unwrap().unwrap();
+    assert_eq!(longer.frames(), length + 15);
+    let (_, mixed, steps) = e.mix(&at(40)).unwrap().unwrap();
+    assert_eq!((mixed.frames(), steps.len()), (length, 2));
+    let (_, turned, _) = e.reverse(&[json!(0), json!(30)]).unwrap().unwrap();
+    assert_eq!(turned.frames(), length);
+    assert_eq!(widths(&e), vec![None], "nothing landed yet");
+}
+
+/// **A paste over a channel chosen moves no marker and leaves the cursor at
+/// the block's end**, and its redo puts it back there.
+#[test]
+fn a_paste_over_a_channel_leaves_time_where_it_was() {
+    let mut e = opened(2);
+    let marked = json!({"verb": "setmarkers", "markers": [[0.001, "here"]]});
+    call(&mut e, marked);
+    let before = e.file.contents.markers.clone();
+    e.edit_channels(&json!([0]));
+    let mut out = Outcome::default();
+    e.copy_span(&[json!(0), json!(20)], &mut out).unwrap();
+    let clip = out.clipboard.unwrap();
+    let pasted = event(&mut e, json!([12, 1, 0, "paste", 30, 0, clip]));
+    assert_eq!(pasted["changed"], true, "{pasted}");
+    assert_eq!(e.file.contents.markers, before);
+    assert_eq!(e.file.presentation.cursor, 50);
+    let half = &pasted["record"]["legs"][0]["forward"]["edit"];
+    assert_eq!(half["cursor"], 50);
+}

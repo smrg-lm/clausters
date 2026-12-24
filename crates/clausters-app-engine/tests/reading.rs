@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use clausters::server::engine::{BLOCK_SIZE, Engine, engine_pair};
 use clausters_app_engine::take::{Headers, ReadList, TakeFeed, TakeRead};
 use clausters_app_engine::{AppEngine, EngineMedium};
+use clausters_apps::takes::HeardGain;
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_document::Point;
 use clausters_document::clipboard::SegmentPart;
@@ -126,7 +127,10 @@ impl Rig {
         let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
         let list = ReadList::of(&parts, 1, SR, &mut Headers::default())
             .expect("the files read")
-            .heard_through(gain);
+            .heard_through(gain.map(|points| HeardGain {
+                points,
+                channels: None,
+            }));
         assert_eq!(list.frames(), TAKE as u64);
         let feed = TakeFeed::start(1);
         if backwards {

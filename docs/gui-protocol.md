@@ -1910,7 +1910,12 @@ is the owner's, which answers with the prop. An open row is never thinned past
 three controls tall: a stack that does not fit its body is laid out at that
 height and **scrolls** -- the wheel over the vertical ruler moves it a row's
 floor a notch, and Ctrl+wheel zooms the amplitude as it does elsewhere. The
-scroll is the reader's and is not reported. Every row-relative reading (the
+scroll is the reader's and is not reported. `edited`, a list like `folded`,
+names the channels an edit acts on, every one when it is empty: the others are
+drawn dimmed and outside the selection's band. A press on an open channel's
+ruler let go where it was reports `/gui_event id seq "edit_channel" channel
+beside`, `beside` true with Ctrl held, and a drag there pans the axis: which
+channels are chosen is the owner's too, which answers with the prop. Every row-relative reading (the
 cursor readout, a sweep restricted in value, a held sample, a y zoom's anchor)
 follows the same layout.
 

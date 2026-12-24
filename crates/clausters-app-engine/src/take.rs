@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
+use clausters_apps::takes::HeardGain;
 use clausters_core::platform::threads::Spawned;
 
 use clausters::dsp::ListWrap;
@@ -44,8 +45,7 @@ use clausters_document::file::Part;
 use clausters_document::multitrack::nodes::values_over;
 use clausters_document::parts::tree::Node;
 use clausters_document::parts::{FileList, TakeFile, Tree, contributed};
-use clausters_document::timebase::Second;
-use clausters_document::{Lifetime, Point, Range, SourceId, SourceRef};
+use clausters_document::{Lifetime, Range, SourceId, SourceRef};
 
 /// The frames rendered in one turn for a channel.
 const CHUNK: usize = 4096;
@@ -85,7 +85,7 @@ pub struct ReadList {
     channels: usize,
     counts: Arc<Counts>,
     /// **A gain over the whole take, heard as it is read** ([`Self::heard_through`]).
-    gain: Option<Arc<[Point<Second>]>>,
+    gain: Option<HeardGain>,
 }
 
 /// **What each node of a take fills at a rate other than its list's**, by
@@ -177,10 +177,11 @@ impl ReadList {
 
     /// **The take read through the gain curve `gain`**, whose points are in
     /// seconds of the take: each sample times what the curve says there, as
-    /// a render of the curve writes it, with nothing written.
+    /// a render of the curve writes it, with nothing written; the channels it
+    /// is not heard on are as they are.
     #[must_use]
-    pub fn heard_through(mut self, gain: Option<Arc<[Point<Second>]>>) -> ReadList {
-        self.gain = gain.filter(|points| !points.is_empty());
+    pub fn heard_through(mut self, gain: Option<HeardGain>) -> ReadList {
+        self.gain = gain.filter(|gain| !gain.points.is_empty());
         self
     }
 
@@ -317,9 +318,13 @@ impl ReadList {
                 });
             }
         }
-        if let Some(gain) = &self.gain {
+        let on = |gain: &&HeardGain| {
+            let on = gain.channels.as_ref();
+            on.is_none_or(|on| on.contains(&(channel as u32)))
+        };
+        if let Some(gain) = self.gain.as_ref().filter(on) {
             let (from, step) = (at as f64 / self.rate, 1.0 / self.rate);
-            values_over(gain, from, step, n, |k, gain| out[k] *= gain as f32);
+            values_over(&gain.points, from, step, n, |k, gain| out[k] *= gain as f32);
         }
     }
 }

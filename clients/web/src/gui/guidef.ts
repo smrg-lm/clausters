@@ -1543,6 +1543,13 @@ export function signal(
          */
         folded?: readonly number[];
         /**
+         * The channel indices an edit acts on, the others drawn dimmed and
+         * outside the selection's band; every one when it is empty or absent.
+         * A click on a channel's ruler reports `"edit_channel" channel
+         * beside`, `beside` true with Ctrl held.
+         */
+        edited?: readonly number[];
+        /**
          * **The stack the picture is**, back to front. A layer is named by what
          * it draws: `"peak"` (the min/max envelope the signal reached), `"rms"`
          * (the symmetric body of the level it held), `"signal"` (the
@@ -1591,7 +1598,7 @@ export function signal(
 ): View {
     const {
         view, cache, path, buffer, segments, data, blob, channels, bus, rate, retention,
-        baseBucket, navigable, selectable, editable, overlay, folded, layers, measure, fills, at, dur,
+        baseBucket, navigable, selectable, editable, overlay, folded, edited, layers, measure, fills, at, dur,
         loudnessTarget, loudnessScale, loudnessRuler, loudnessStats,
         start, loop, axes: pair, label: text, ...rest
     } = options;
@@ -1611,6 +1618,7 @@ export function signal(
             ["editable", flag(editable)],
             ["overlay", flag(overlay)],
             ["folded", folded === undefined ? undefined : [...folded]],
+            ["edited", edited === undefined ? undefined : [...edited]],
             ["layers", layers],
             ["measure", measure],
             ["loudness_target", loudnessTarget],
@@ -3700,6 +3708,8 @@ export function waveform(
         overlay?: boolean;
         /** The channels drawn folded, as in {@link signal}. */
         folded?: readonly number[];
+        /** The channels an edit acts on, as in {@link signal}. */
+        edited?: readonly number[];
         /** The amplitude-axis ruler: it labels the axis, it does not map it. */
         rulerY?: string;
         /** The integer resolution `rulerY: "bits"` labels (default 16). */
@@ -3760,7 +3770,7 @@ export function waveform(
 ): View {
     const {
         cache, path, buffer, segments, data, blob, channels, baseBucket, overlay,
-        folded, rulerY, bitDepth, min, max, layers, measure, fills,
+        folded, edited, rulerY, bitDepth, min, max, layers, measure, fills,
         loudnessTarget, loudnessScale, loudnessRuler, loudnessStats, ...timeline
     } = options;
     return node("signal", {
@@ -3774,6 +3784,7 @@ export function waveform(
             ["base_bucket", baseBucket],
             ["overlay", flag(overlay)],
             ["folded", folded === undefined ? undefined : [...folded]],
+            ["edited", edited === undefined ? undefined : [...edited]],
             ["layers", layers],
             ["measure", measure],
             ["fills", flag(fills)],
@@ -3842,10 +3853,12 @@ export function spectrogram(
         rulerY?: string;
         /** The channels drawn folded, as in {@link signal}. */
         folded?: readonly number[];
+        /** The channels an edit acts on, as in {@link signal}. */
+        edited?: readonly number[];
     } = {},
 ): View {
     const {
-        cache, path, buffer, segments, data, blob, channels, folded, windowSize,
+        cache, path, buffer, segments, data, blob, channels, folded, edited, windowSize,
         hop, dbFloor, dbCeil, freqScale, logFreq, colormap, wintype, normalize,
         interpolate, tuning, layers, rulerY, ...timeline
     } = options;
@@ -3855,6 +3868,7 @@ export function spectrogram(
         ...sourceProps({ cache, path, buffer, segments, data, blob, channels }),
         ...drop([
             ["folded", folded === undefined ? undefined : [...folded]],
+            ["edited", edited === undefined ? undefined : [...edited]],
             ["window_size", windowSize],
             ["hop", hop],
             ["db_floor", dbFloor],

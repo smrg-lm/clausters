@@ -71,6 +71,7 @@ pub const BUF: &str = "buf";
 pub const CHAN: &str = "chan";
 /// How long the take lasts on the transport, in engine samples.
 pub const SPAN: &str = "span";
+pub use crate::graphs::mixer::SHIFT;
 /// The level the output is heard at, a linear gain: `1` unless whoever plays
 /// says another.
 pub const LEVEL: &str = "level";
@@ -171,8 +172,9 @@ fn in_out_controls(ins: usize, outs: usize) -> Vec<Value> {
 ///
 /// The gate is `0 <= position < span`, with no ramp: past the take's end the
 /// output is exactly zero, and neither the first nor the last sample is
-/// changed. `Out` writes `out + chan`, so each reader lands on its own channel
-/// of `dry` whatever the slot hands it as `out`.
+/// changed. `Out` writes `out + chan + shift`, so each reader lands on its own
+/// channel of `dry` whatever the slot hands it as `out`, or on another where
+/// the take's channels are put in an order effects are inserted in.
 pub fn reader_def() -> Value {
     crate::graphs::mixer::take_reader(reader_name(), true)
 }
@@ -243,7 +245,8 @@ pub fn has_effects(channels: usize) -> bool {
 /// **The take, as a graph**: its readers onto a private `dry`, the effects
 /// inserted on it ([`FX_SLOT`]), and the pass
 /// onto the editor's bus, whose channels are the ports `out0..` ([`bus_port`]).
-/// The rest of its surface is the readers' own -- `buf`, `chan`, `span` --
+/// The rest of its surface is the readers' own -- `buf`, `chan`, `span`,
+/// `shift` --
 /// which a `/graph_addSlot` on [`SOURCE_SLOT`] sets per channel.
 pub fn play_graph(channels: usize) -> Result<Value, String> {
     check(channels)?;
@@ -259,6 +262,7 @@ pub fn play_graph(channels: usize) -> Result<Value, String> {
     surface.insert(BUF.into(), json!([{"member": 1, "control": BUF}]));
     surface.insert(CHAN.into(), json!([{"member": 1, "control": CHAN}]));
     surface.insert(SPAN.into(), json!([{"member": 1, "control": SPAN}]));
+    surface.insert(SHIFT.into(), json!([{"member": 1, "control": SHIFT}]));
     for channel in 0..outs {
         let port = bus_port("out", channel);
         surface.insert(port.clone(), json!([{"member": 0, "control": port}]));

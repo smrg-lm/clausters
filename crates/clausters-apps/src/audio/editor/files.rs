@@ -184,6 +184,12 @@ impl AudioEditor {
         self.open_file_state(file).map(|f| f.channels)
     }
 
+    /// The channels an edit of the open file `file` acts on, when they are
+    /// not all of them.
+    pub(crate) fn file_chosen(&self, file: u64) -> Option<Vec<u32>> {
+        self.open_file_state(file).and_then(AudioFileState::chosen)
+    }
+
     /// The rate of the open file `file`.
     pub(crate) fn file_rate(&self, file: u64) -> Option<f64> {
         self.open_file_state(file).map(|f| f.rate)
@@ -1158,8 +1164,23 @@ impl AudioFileState {
     /// **The revision an engine reads the take at**: its contents', and
     /// whether it is heard through its gain curve, which moves with the
     /// window's switch and changes nothing the file holds.
+    /// **What the engine holds this take as**: another number wherever what
+    /// it would read differs -- the list, or the gain curve over it and the
+    /// channels that is heard on.
     fn heard_revision(&self, through_gain: bool) -> u64 {
-        self.revision * 2 + u64::from(through_gain)
+        use std::hash::{Hash, Hasher};
+        if !through_gain {
+            return self.revision * 2;
+        }
+        let mut chosen = std::hash::DefaultHasher::new();
+        self.presentation.edited.hash(&mut chosen);
+        (chosen.finish() ^ (self.revision << 1)) | 1
+    }
+
+    /// The channels an edit acts on, in order, or `None` for every one.
+    pub(super) fn chosen(&self) -> Option<Vec<u32>> {
+        let edited = &self.presentation.edited;
+        (!edited.is_empty()).then(|| edited.iter().copied().collect())
     }
     fn held_take(&self, rate: f64, gain: Option<&[Point<Second>]>) -> crate::takes::HeldTake {
         let rate = if rate > 0.0 { rate } else { self.rate };
@@ -1175,7 +1196,10 @@ impl AudioFileState {
             list: crate::takes::HeldList::Parts(list),
             channels: self.channels,
             rate,
-            gain: gain.map(Into::into),
+            gain: gain.map(|points| crate::takes::HeardGain {
+                points: points.into(),
+                channels: self.chosen().map(Into::into),
+            }),
         }
     }
     fn length(&self) -> u64 {

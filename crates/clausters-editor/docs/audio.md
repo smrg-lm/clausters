@@ -17,7 +17,8 @@ list of open files, and shows one at a time.
 - **The take**, in the middle, with the time ruler under it. Each channel is a
   row, and a folded channel is a thin strip: a press on its name, in the value
   ruler on the right, unfolds it, and View → Show all channels unfolds them
-  all.
+  all. A click on a channel's value ruler chooses that channel for editing
+  ([Editing some of the channels](#editing-some-of-the-channels)).
 - **The value ruler and the meter**, on the right. The meter shows the levels
   of the file shown while it plays.
 
@@ -69,6 +70,31 @@ available in every audio editor of the program, even after its window closed.
 
 **A file is not edited while it plays.** Stop it first; another file of the
 list can be edited meanwhile. Its markers are the exception.
+
+### Editing some of the channels
+
+An edit acts on every channel of the take until some are chosen. A click on a
+channel's value ruler chooses that one, `Ctrl` and a click takes another
+beside it or leaves it out, and a click on the only one chosen chooses them
+all again; **Edit → Edit channel** does the same from the menu, and **Edit all
+channels** chooses them all. The channels left out are dimmed and outside the
+selection.
+
+With channels chosen, every edit acts on them and leaves the others as they
+are:
+
+- **Copy** takes as many channels as are chosen, and a paste needs a block as
+  wide as the channels it lands on: the left channel copied goes over the
+  right one.
+- **Cut** and **Delete** leave silence in them, and nothing after it moves.
+- **Paste** goes over what they hold from the position cursor on, and moves
+  no marker. One that runs past the end of the take makes it longer, the other
+  channels silent there.
+- **Paste mixed**, the processes, **Reverse** and the gain curve act on them
+  alone, and a process or a curve heard before it is applied is heard on them
+  alone.
+
+Which channels are chosen is no step of the history, and is not saved.
 
 ### Markers
 

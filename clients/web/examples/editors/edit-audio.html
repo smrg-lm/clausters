@@ -134,6 +134,7 @@ behind the dialog; in its name field it undoes the typing.
         <button id="draw" disabled>draw</button>
         <button id="insert" disabled>insert</button>
         <button id="many-channels" disabled>many channels</button>
+        <button id="one-channel" disabled>one channel over another</button>
         <button id="new-file" disabled>new file</button>
         <button id="open-files" disabled>open two files</button>
         <button id="focus-first" disabled>first file</button>
@@ -273,6 +274,24 @@ behind the dialog; in its name field it undoes the typing.
           );
           await wide.foldChannel(1);
           await wide.foldChannel(4);
+          $("one-channel").disabled = false;
+          $("one-channel").onclick = () => oneChannel(wide);
+        };
+
+        // An edit acts on every channel until some are chosen: a click on a
+        // channel's value ruler chooses it, Ctrl and a click takes another
+        // beside it, and Edit -> Edit channel does it from the menu. The ones
+        // left out are dimmed. A copy is as wide as what is chosen, so the
+        // first channel's first quarter second goes over the third from the
+        // middle on, and the take keeps its length.
+        const oneChannel = async (wide) => {
+          await wide.editChannels([0]);
+          await wide.select(new Segment(await wide.file(), 0, 0.25));
+          await wide.copy();
+          await wide.unselect();
+          await wide.editChannels([2]);
+          await wide.transport.locate(0.5 * frames / rate);
+          await wide.paste();
         };
 
         // A new file has no samples: its channels and its rate, in 32-bit

@@ -235,6 +235,9 @@ pub struct Lanes {
     pub min: f32,
     /// How far down the stack the body shows, in pixels.
     pub scroll: f32,
+    /// Bit `i` set: an edit does not act on channel `i`, which is drawn
+    /// dimmed and outside the selection's band.
+    pub aside: u64,
 }
 
 impl Lanes {
@@ -250,6 +253,11 @@ impl Lanes {
     /// Whether row `i` is folded.
     pub fn is_folded(&self, i: usize) -> bool {
         i < 64 && self.folded & (1u64 << i) != 0
+    }
+
+    /// Whether an edit does not act on row `i`.
+    pub fn is_aside(&self, i: usize) -> bool {
+        i < 64 && self.aside & (1u64 << i) != 0
     }
 
     /// The rows of a stack of `rows` in a body `h` tall, measured from the
@@ -481,6 +489,7 @@ mod tests {
             strip: 20.0,
             min: 60.0,
             scroll: 30.0,
+            ..Default::default()
         };
         let two = view.placed(2, 80.0, 20.0).expect("two rows fit");
         assert_eq!(two.scroll, 0.0, "a box does not scroll");

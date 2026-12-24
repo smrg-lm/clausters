@@ -323,12 +323,14 @@ enum Drag {
     /// Panning a timeline view's **vertical** display window from a drag on
     /// its y-ruler strip: `y_start` is the window snapshot at the press,
     /// `row_h` the channel row's height in device pixels (absolute panning, so a
-    /// clamped edge never drifts).
+    /// clamped edge never drifts). Let go where it was pressed it is a click
+    /// on `channel`'s ruler, which chooses the channel an edit acts on.
     PanY {
         id: i32,
         origin_y: f64,
         y_start: f64,
         row_h: f64,
+        channel: Option<usize>,
     },
     /// Panning a spectrum's **frequency** window from a drag anywhere on its
     /// axis: `x_start` is the window snapshot at the press, `body_w` the pixels

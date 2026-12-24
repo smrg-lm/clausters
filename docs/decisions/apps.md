@@ -3342,3 +3342,27 @@ its next block.
 entry, a track and a recording read the same device, so each message goes to
 all of them. While a recording runs the roll paints nothing by itself, or each
 note would be there twice.
+
+## An edit of some channels is a render of the span, not a list per channel (2026-12-24)
+
+**The take stays one list of parts, all its channels wide.** Working on some
+channels of a take needed channels that hold different samples over one span,
+and a list per channel gives that at the expense of everything that reads the
+list: the reader, the peaks, the consolidation, the clipboard and the file on
+disk would each align several lists whose cuts fall in different places. An
+edit of chosen channels runs over the take narrowed to them, and what it made
+goes over them by a render of the span, one file more, with the other channels
+copied into it. The trade-off is the disk space of the span, which a mix and a
+process already take.
+
+**A cut leaves silence.** Closing the gap would move one channel against the
+others, which is never what is asked of a multichannel take, so a cut and a
+delete silence the span (the part's channel map, no render) and a paste goes
+over what is there. Time does not move, so the markers do not either.
+
+**Which channels are chosen is the window's**, as which are folded is: it is no
+edit, and undoing one does not change it.
+
+**Effects are heard on them alone by the order of the channels.** The slot an
+effect goes in reads the first channels of the take's bus, so the chosen ones
+are read onto those and sent back out where they were, while they are heard.

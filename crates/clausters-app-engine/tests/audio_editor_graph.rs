@@ -376,7 +376,9 @@ fn effects_are_heard_on_the_take_as_it_plays() {
         let mut chain = planned_chain(list, 2);
         let mut graphs = Vec::new();
         assert!(fit_chain(&mut chain, &defs, &mut graphs).is_empty());
-        let steps = playback.set_chain(1, &chain, &graphs, &mut ids).unwrap();
+        let steps = playback
+            .set_chain(1, &chain, &graphs, None, &mut ids)
+            .unwrap();
         run(s, steps);
         assert_eq!(fails(s), Vec::<String>::new());
         let (left, right) = render(s, 200);
@@ -407,4 +409,73 @@ fn effects_are_heard_on_the_take_as_it_plays() {
     run(&mut s, steps);
     assert_eq!(fails(&mut s), Vec::<String>::new());
     assert_eq!(playback.node_count(), 0);
+}
+
+/// **A chain over some of a take's channels is heard on those alone**, and
+/// each channel still goes out where it did; with every channel in it again,
+/// both are.
+#[test]
+fn effects_over_chosen_channels_leave_the_others_as_they_are() {
+    let defs = std::collections::HashMap::from([(
+        "halve".to_string(),
+        EffectDef {
+            inputs: 1,
+            outputs: 1,
+            controls: vec!["in".into(), "out".into(), "by".into()],
+            ..Default::default()
+        },
+    )]);
+    let mut s = session();
+    let halve = r#"{"name": "halve", "controls": [{"name": "in", "default": 0},
+        {"name": "out", "default": 0}, {"name": "by", "default": 0.5}],
+        "ugens": [{"kind": "In", "inputs": [{"control": 0}]},
+                  {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+                  {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}]}"#;
+    let family = OscType::String("synth".into());
+    let def = vec![family, OscType::String(halve.into())];
+    send(&mut s, "/def_send", def);
+    let frames = 2_000 * BLOCK as i32;
+    let shape = vec![OscType::Int(0), OscType::Int(frames), OscType::Int(2)];
+    send(&mut s, "/buffer_alloc", shape);
+    s.settle_for(4);
+    // the left at 0.8 and the right at 0.4, interleaved
+    let samples: Vec<f32> = (0..frames).flat_map(|_| [0.8, 0.4]).collect();
+    for (i, run) in samples.chunks(8_192).enumerate() {
+        let blob = clausters_core::wire::osc::sample_blob(run);
+        let args = vec![
+            OscType::Int(0),
+            OscType::Int((i * 8_192) as i32),
+            OscType::Blob(blob),
+        ];
+        send(&mut s, "/buffer_setRange", args);
+        s.settle_for(2);
+    }
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = AudioEditorPlayback::new(Endpoint::default());
+    let made = playback.sync(1, 0, 2, frames as u64, SR, SR, &mut ids);
+    run(&mut s, made.unwrap());
+    let to = frames as u64;
+    run(&mut s, playback.play(1, 0, Pass::Loop { from: 0, to }));
+    let mut hear = |s: &mut NrtSession, on: Option<&[u32]>, list: &[Effect]| {
+        let mut chain = planned_chain(list, on.map_or(2, <[u32]>::len));
+        let mut graphs = Vec::new();
+        assert!(fit_chain(&mut chain, &defs, &mut graphs).is_empty());
+        let steps = playback.set_chain(1, &chain, &graphs, on, &mut ids);
+        run(s, steps.unwrap());
+        assert_eq!(fails(s), Vec::<String>::new());
+        let (left, right) = render(s, 200);
+        (*left.last().unwrap(), *right.last().unwrap())
+    };
+    let near = |(l, r): (f32, f32), (a, b): (f32, f32)| {
+        assert!(
+            (l - a).abs() < 1e-3 && (r - b).abs() < 1e-3,
+            "{l} {r} against {a} {b}"
+        );
+    };
+    let list = [Effect::new(1, "halve")];
+    near(hear(&mut s, None, &[]), (0.8, 0.4));
+    near(hear(&mut s, Some(&[1]), &list), (0.8, 0.2));
+    near(hear(&mut s, Some(&[0]), &list), (0.4, 0.4));
+    near(hear(&mut s, None, &list), (0.4, 0.2));
+    near(hear(&mut s, Some(&[1]), &[]), (0.8, 0.4));
 }

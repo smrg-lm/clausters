@@ -274,6 +274,28 @@ def many_channels():
 
 
 # %% [markdown]
+# ## Some of the channels
+#
+# An edit acts on every channel until some are chosen: a click on a channel's
+# value ruler chooses it, Ctrl and a click takes another beside it, and Edit ->
+# Edit channel does it from the menu. The ones left out are dimmed. A copy is
+# as wide as what is chosen, so what is copied of one channel goes over
+# another, and the take keeps its length.
+
+# %%
+def one_channel(wide):
+    """The first channel's first quarter second, over the third from the
+    middle on, and the third left as the one an edit acts on."""
+    wide.edit_channels([0])
+    wide.select(Segment(wide.file, 0, 0.25))
+    wide.copy()
+    wide.unselect()
+    wide.edit_channels([2])
+    wide.transport.locate(0.5 * frames / rate)
+    wide.paste()
+
+
+# %% [markdown]
 # ## A file not written yet
 #
 # A new file has no samples: its channels and its rate, in 32-bit float,

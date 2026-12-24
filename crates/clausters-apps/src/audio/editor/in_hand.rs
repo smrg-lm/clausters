@@ -298,7 +298,7 @@ mod tests {
             1,
         );
         let through = e.held_takes(48_000.0, |_, _| true).remove(0);
-        assert_eq!(through.gain.as_deref().map(<[_]>::len), Some(1));
+        assert_eq!(through.gain.as_ref().map(|g| g.points.len()), Some(1));
         let out = said(&mut e, 900, vec![json!("hear_process")]);
         assert!(!e.hearing() && !out.restructure);
         let as_it_is = e.held_takes(48_000.0, |_, _| true).remove(0);

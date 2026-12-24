@@ -276,6 +276,8 @@ editor.show_panel("spectrogram_settings")
 editor.fold_channel(1)          # the second channel as a strip
 editor.solo_channel(0)
 editor.show_all_channels()
+editor.edit_channels([0])       # an edit acts on the first channel alone
+editor.edit_channels()          # and on every one again
 editor.ruler = "samples"        # or "time", "beats"
 editor.follow = "continuous"    # or "page", "off": the views and the cursor
 editor.overview = False         # the strip with the whole take, hidden
@@ -290,6 +292,8 @@ await editor.showPanel("spectrogram_settings");
 await editor.foldChannel(1);    // the second channel as a strip
 await editor.soloChannel(0);
 await editor.showAllChannels();
+await editor.editChannels([0]);     // an edit acts on the first channel alone
+await editor.editChannels();        // and on every one again
 await editor.setRuler("samples");   // or "time", "beats"
 await editor.setFollow("continuous"); // or "page", "off": the views and the cursor
 await editor.setOverview(false);    // the strip with the whole take, hidden
@@ -341,6 +345,7 @@ Beside the members every application shares
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope`, `markers` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |
+| `edited_channels`, `edit_channels(channels)` | `editedChannels()`, `editChannels(channels)` | the channels an edit acts on, every one with none given |
 | `layers`, `show_layer`, `hide_layer`, `solo_layer`, `layer_alpha` | `layers()`, `setLayers`, ... | what the picture measures |
 | `save(path, sample_format=...)`, `read(...)` | `save({ path, sampleFormat })`, `read(...)` | Save and Save As, and the take as a sound file |
 

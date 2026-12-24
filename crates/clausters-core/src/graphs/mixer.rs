@@ -139,6 +139,9 @@ pub const RATE: &str = "rate";
 pub const BUF: &str = "buf";
 /// Which channel of the source a reader takes.
 pub const CHAN: &str = "chan";
+/// How many channels past its own an audio editor's reader writes: where a
+/// take's channels are heard in another order.
+pub const SHIFT: &str = "shift";
 
 /// **The gains a reader writes the clip's two channels at**, `g0` and `g1`:
 /// a row of the region's matrix for the source channel it reads.
@@ -669,8 +672,9 @@ pub fn feed_def() -> Value {
 /// `TransportDiskIn` from the transport's position, and with `pool` adds a
 /// `TransportBufRd` of the same buffer, for a take that is a buffer of the
 /// pool rather than a stream (each is silent over the other's buffer, so
-/// the two are summed). The gate is `0 <= position < span`, and `Out`
-/// writes `out + chan`.
+/// the two are summed), and a control [`SHIFT`]. The gate is
+/// `0 <= position < span`, and `Out` writes `out + chan`, moved by `shift`
+/// channels where the def has it.
 pub(crate) fn take_reader(name: String, pool: bool) -> Value {
     let mut ugens = vec![
         json!({"kind": "TransportPos", "inputs": [{"const": 0.0}]}),
@@ -691,17 +695,23 @@ pub(crate) fn take_reader(name: String, pool: bool) -> Value {
     }
     let gated = ugens.len();
     ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": read}, {"ugen": 3}]}));
-    let at = ugens.len();
+    let mut at = ugens.len();
     ugens.push(json!({"kind": "Add", "inputs": [{"control": 0}, {"control": 2}]}));
+    let mut controls = vec![
+        control(OUT_BUS, 0.0),
+        control(BUF, 0.0),
+        control(CHAN, 0.0),
+        control(SPAN, 0.0),
+    ];
+    if pool {
+        ugens.push(json!({"kind": "Add", "inputs": [{"ugen": at}, {"control": 4}]}));
+        controls.push(control(SHIFT, 0.0));
+        at += 1;
+    }
     ugens.push(json!({"kind": "Out", "inputs": [{"ugen": at}, {"ugen": gated}]}));
     json!({
         "name": name,
-        "controls": [
-            control(OUT_BUS, 0.0),
-            control(BUF, 0.0),
-            control(CHAN, 0.0),
-            control(SPAN, 0.0),
-        ],
+        "controls": controls,
         "ugens": ugens,
     })
 }

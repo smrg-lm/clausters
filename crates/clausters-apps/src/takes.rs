@@ -47,7 +47,15 @@ pub struct HeldTake {
     /// **The gain curve it is heard through**, in seconds of the take, when
     /// one not applied yet is heard as the take plays; of a take made of
     /// parts alone.
-    pub gain: Option<Arc<[Point<Second>]>>,
+    pub gain: Option<HeardGain>,
+}
+
+/// **A gain curve heard over a take**: its points, and the channels it is
+/// heard on, every one with none named.
+#[derive(Clone, Debug)]
+pub struct HeardGain {
+    pub points: Arc<[Point<Second>]>,
+    pub channels: Option<Arc<[u32]>>,
 }
 
 impl HeldTake {

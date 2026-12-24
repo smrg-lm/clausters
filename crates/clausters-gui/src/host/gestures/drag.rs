@@ -246,6 +246,7 @@ impl Gestures {
                 origin_y,
                 y_start,
                 row_h,
+                ..
             } => {
                 // Dragging down moves the window down with the cursor;
                 // absolute from the snapshot, so a clamped edge never drifts.
@@ -613,6 +614,25 @@ impl Gestures {
             self.card_release(host, ctx, owner);
             // a copy button let go is drawn at rest again
             out.push(GestureEffect::Redraw(def_id));
+            return out;
+        }
+        // **A click on a channel's ruler chooses that channel**, beside the
+        // ones already chosen with Ctrl: which are is the owner's to say.
+        if let Some(Drag::PanY {
+            id,
+            origin_y,
+            channel: Some(channel),
+            ..
+        }) = self.drag
+            && (cy - origin_y).abs() <= host.metrics_for(def_id).hit_slop as f64
+        {
+            self.drag = None;
+            let args = vec![
+                OscType::String("edit_channel".into()),
+                OscType::Int(channel as i32),
+                OscType::Bool(ctx.ctrl),
+            ];
+            emit(host, &mut out, def_id, id, args);
             return out;
         }
         // **One arm**, which is what the port left behind: every other drag the

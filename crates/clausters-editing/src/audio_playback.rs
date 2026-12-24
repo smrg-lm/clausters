@@ -84,6 +84,10 @@ struct File {
     frames: u64,
     /// The take's own rate.
     rate: f64,
+    /// Which of its channels each channel of its play graph is: the take's
+    /// own order, but where some of them are heard through effects
+    /// ([`AudioEditorPlayback::set_chain`]).
+    order: Vec<usize>,
 }
 
 /// **The audio editor, as it is playing**, its ops carried out in `M`: steps
@@ -130,6 +134,22 @@ impl File {
             .or_else(|| self.buffers.first())
             .copied()
             .unwrap_or(-1)
+    }
+
+    /// How far from its own the channel of the play graph is that channel
+    /// `channel` is read onto.
+    fn shift_of(&self, channel: usize) -> Port {
+        let place = self.order.iter().position(|c| *c == channel);
+        Port::from(place.unwrap_or(channel) as f64 - channel as f64)
+    }
+
+    /// The ports that point its play graph at the editor's bus.
+    fn out_ports(&self) -> Ports {
+        match self.channels {
+            // a mono take goes to both sides
+            1 => out_ports(&[0, 1]),
+            _ => out_ports(&self.order),
+        }
     }
 }
 
@@ -279,6 +299,10 @@ impl<M: Medium> AudioEditorPlayback<M> {
             buffers,
             frames,
             rate: take_rate,
+            order: match self.files.get(&file) {
+                Some(was) if was.channels == channels => was.order.clone(),
+                _ => (0..channels).collect(),
+            },
         };
         let mut ops = Vec::new();
         match self.files.get(&file) {
@@ -352,11 +376,16 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// Stated again with only a value or a bypass moved, only that is told,
     /// and nothing restarts. A file not open, or wider than a track may be,
     /// holds none.
+    ///
+    /// **Over some of its channels** (`on`, in order; none for every one) the
+    /// chain is as wide as they are: they are read onto the first channels
+    /// the effects are inserted on, and leave them for the ones they are.
     pub fn set_chain(
         &mut self,
         file: u64,
         chain: &[PlannedEffect],
         graphs: &[serde_json::Value],
+        on: Option<&[u32]>,
         ids: &mut IdSpaces,
     ) -> Result<Vec<Step>, IdError> {
         let mut steps = Vec::new();
@@ -371,6 +400,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             return Ok(steps);
         }
         let mut ops = Vec::new();
+        self.order_channels(file, on.filter(|_| !chain.is_empty()), &mut ops);
         for graph in graphs {
             let name = graph["name"].as_str().unwrap_or_default().to_string();
             if self.sent.insert(name) {
@@ -385,10 +415,41 @@ impl<M: Medium> AudioEditorPlayback<M> {
         if !ops.is_empty() {
             ops.push(Op::Barrier);
         }
-        self.chains.chain(&play_handle(file), chain, &[], &mut ops);
+        // the slot keeps what the whole take is given, however many of its
+        // channels the effects are on
+        let mut chain = chain.to_vec();
+        let width = self.files.get(&file).map_or(1, |f| f.channels);
+        for effect in &mut chain {
+            effect.channels = width;
+        }
+        self.chains.chain(&play_handle(file), &chain, &[], &mut ops);
         self.heard = (!chain.is_empty()).then_some(file);
         steps.extend(self.applier.apply(ops, ids)?);
         Ok(steps)
+    }
+
+    /// **`file`'s channels put in the order its effects are inserted in**:
+    /// those of `first` before the others, each going out to the channel it
+    /// is.
+    fn order_channels(&mut self, file: u64, first: Option<&[u32]>, ops: &mut Vec<Op>) {
+        let Some(f) = self.files.get_mut(&file) else {
+            return;
+        };
+        let order = ordered(f.channels, first.unwrap_or_default());
+        if order == f.order || f.channels < 2 {
+            return;
+        }
+        f.order = order;
+        for channel in 0..f.channels {
+            ops.push(Op::Set {
+                handle: reader_handle(file, channel),
+                ports: ports(&[(ae::SHIFT, f.shift_of(channel))]),
+            });
+        }
+        ops.push(Op::Set {
+            handle: play_handle(file),
+            ports: f.out_ports(),
+        });
     }
 
     /// **Every effect heard**, by its id in the list, and the node it is:
@@ -427,6 +488,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
         }
         self.heard = None;
         let mut ops = Vec::new();
+        self.order_channels(file, None, &mut ops);
         self.chains.free_chain(&play_handle(file), true, &mut ops);
         self.applier.apply(ops, ids)
     }
@@ -853,7 +915,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
         for (&file, f) in &self.files {
             ops.push(Op::Set {
                 handle: play_handle(file),
-                ports: out_ports(ae::width(f.channels)),
+                ports: f.out_ports(),
             });
         }
         steps.extend(self.applier.apply(ops, ids)?);
@@ -868,7 +930,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             handle: handle.clone(),
             parent: GOVERNED.into(),
             graph: ae::play_name(f.channels),
-            ports: out_ports(ae::width(f.channels)),
+            ports: f.out_ports(),
         }];
         let span = self.frames_to_samples(f, f.frames) as f64;
         for channel in 0..f.channels {
@@ -880,6 +942,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
                     (ae::BUF, Port::from(f64::from(f.buffer(channel)))),
                     (ae::CHAN, Port::from(channel as f64)),
                     (ae::SPAN, Port::from(span)),
+                    (ae::SHIFT, f.shift_of(channel)),
                 ]),
             });
         }
@@ -966,11 +1029,24 @@ fn ports(pairs: &[(&str, Port)]) -> Ports {
         .collect()
 }
 
-/// The ports that point a play graph `outs` wide at the editor's bus.
-fn out_ports(outs: usize) -> Ports {
-    (0..outs)
-        .map(|channel| (ae::bus_port("out", channel), bus(BUS, channel)))
+/// The ports that point a play graph at the editor's bus: its channel `i` at
+/// the bus's channel `order[i]`.
+fn out_ports(order: &[usize]) -> Ports {
+    let ports = order.iter().enumerate();
+    ports
+        .map(|(i, &channel)| (ae::bus_port("out", i), bus(BUS, channel)))
         .collect()
+}
+
+/// The channels of a take of `channels`, `first` before the others.
+fn ordered(channels: usize, first: &[u32]) -> Vec<usize> {
+    let first: Vec<usize> = first
+        .iter()
+        .map(|c| *c as usize)
+        .filter(|c| *c < channels)
+        .collect();
+    let others = (0..channels).filter(|c| !first.contains(c));
+    first.iter().copied().chain(others).collect()
 }
 
 #[cfg(test)]

@@ -3655,17 +3655,6 @@ holds what is open.
     interpreter's join, the render's items, the helpers in both clients and
     their tests.
 
-- ⬜ **Working on one channel of a take** *(decided with the user,
-  2026-10-28, settling how a paste fits a take of another width)*. An audio
-  editor chooses the channel of a file it works on, for a stereo take as for
-  a wider one: a selection names its channels as well as its span, and a
-  copy, a paste and an edit act on those. The paste's rules (Found by use,
-  "A file of fewer channels is drawn silent where it is played") read the
-  chosen channel as where a block lands. A paste over a span of chosen
-  channels that keeps the others' contents needs a take whose channels can
-  hold different parts, which the parts list does not yet: that is the
-  design question this entry carries.
-
 - ⬜ **The files a document uses, gathered into a folder** *(left out of "The
   project: a work folder", 2026-12-04)*. A multitrack names sound files
   wherever they are, and its notes name defs of the user's store, so handing it

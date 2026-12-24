@@ -677,6 +677,25 @@ export class AudioEditor extends HostedEditor {
         await this.channels("show_all_channels");
     }
 
+    /**
+     * **The channels an edit acts on**, in order: every one of them until
+     * some are chosen ({@link editChannels}), by the Edit menu's Edit channel
+     * or by a click on a channel's ruler. A view state, outside the history.
+     */
+    async editedChannels(): Promise<number[]> {
+        return [...((await this.coreCall("edited_channels")).channels as number[])];
+    }
+
+    /**
+     * Choose the channels an edit acts on, indices from 0; every one without
+     * `channels`. What is copied is as wide as they are; a cut or a delete
+     * leaves silence in them, and a paste goes over what they hold, so the
+     * take keeps its length and the others are untouched.
+     */
+    async editChannels(channels: readonly number[] = []): Promise<void> {
+        await this.channels("edit_channels", { channels: channels.map(Math.trunc) });
+    }
+
     private async channels(verb: string, args: Record<string, unknown> = {}): Promise<void> {
         const result = await this.view(verb, args);
         const reason = result !== null && typeof result === "object" ? result.reason : null;

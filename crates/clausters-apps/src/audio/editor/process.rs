@@ -48,7 +48,7 @@ impl AudioEditor {
         if end <= start {
             return Ok(None);
         }
-        let list = self.render_list(start, end)?;
+        let list = self.edited_list(start, end)?;
         let frames = end - start;
         let seconds = frames as f64 / list.rate;
         let channels = list.channels.max(1) as usize;
@@ -104,14 +104,11 @@ impl AudioEditor {
                 label: out.label.clone(),
             },
         )?;
-        let id = self.rendered(&out, frames, list.rate);
-        let replaced = self.file.contents.parts.replace(
-            start,
-            end,
-            &self.tree_of(&[part(id, 0, frames)]),
-            &self.rates_of(),
-        )?;
-        Ok(Some(("process".into(), replaced, vec![step])))
+        let id = self.rendered_as(&out, frames, list.rate, list.channels);
+        let made = self.tree_of(&[part(id, 0, frames)]);
+        let mut steps = vec![step];
+        let replaced = self.put_over(start, frames, made, "process", &mut steps)?;
+        Ok(Some(("process".into(), replaced, steps)))
     }
 
     /// **The processes' panel shown or put away**: when shown, the

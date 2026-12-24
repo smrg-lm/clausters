@@ -79,8 +79,14 @@ pub(super) enum Strip {
     /// since there is no axis there to grab.
     Folded { id: i32, row: usize },
     /// The vertical axis beside a view -- a y-ruler, a roll's keyboard: where
-    /// it starts and how tall the row under the pointer is.
-    Vertical { id: i32, start: f64, row_h: f64 },
+    /// it starts, how tall the row under the pointer is, and which channel's
+    /// that row is where several are stacked.
+    Vertical {
+        id: i32,
+        start: f64,
+        row_h: f64,
+        channel: Option<usize>,
+    },
     /// A spectrum's frequency axis, which is grabbed on the axis itself: the
     /// element is nobody's container, so no plan offers a pan over it.
     Frequency { start: f64, body_w: f64 },
@@ -101,6 +107,7 @@ pub(super) fn strip_at(host: &Host, ctx: &GestureCtx, hit: &Hit, x: f64, y: f64)
             id,
             start: v.start,
             row_h: row.map_or(v.row_h, |r| f64::from(bands.band(r).1).max(1.0)),
+            channel: row.filter(|_| v.rows > 1),
         });
     }
     let axis = freq_axis(host, ctx, hit)?;
@@ -111,6 +118,7 @@ pub(super) fn strip_at(host: &Host, ctx: &GestureCtx, hit: &Hit, x: f64, y: f64)
             id: hit.id,
             start: axis.db_view.0,
             row_h: f64::from(super::nav::db_row(&axis, y).h).max(1.0),
+            channel: None,
         });
     }
     if !axis.surface.contains(x, y) {

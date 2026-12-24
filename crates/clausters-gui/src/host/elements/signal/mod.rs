@@ -364,10 +364,10 @@ impl Default for Spectral {
 /// waveform and its amplitude labels.
 pub const MIN_OPEN_ROWS: f32 = 3.0;
 
-/// **The `folded` prop as a mask**: a list of channel indices, or the same
-/// list as the JSON string a `/gui_set` scalar carries. Anything else folds
-/// nothing.
-pub fn folded_mask(v: &serde_json::Value) -> u64 {
+/// **A list of channels as a mask** (the `folded` and `edited` props): their
+/// indices, or the same list as the JSON string a `/gui_set` scalar carries.
+/// Anything else names none.
+pub fn channel_mask(v: &serde_json::Value) -> u64 {
     let parsed;
     let list = match v {
         serde_json::Value::String(text) => {
@@ -395,6 +395,8 @@ pub struct Display {
     pub label: Option<String>,
     /// The channels drawn folded, as a mask ([`crate::host::bands::Lanes`]).
     pub folded: u64,
+    /// The channels an edit acts on, as a mask; none is all of them.
+    pub edited: u64,
 }
 
 /// One view of one signal: a presentation of a source, what the user may do
@@ -908,6 +910,10 @@ impl SignalElement {
             strip: m.control_h,
             min: m.control_h * MIN_OPEN_ROWS,
             scroll: self.lane_scroll,
+            aside: match self.display.edited {
+                0 => 0,
+                edited => !edited,
+            },
         }
     }
 

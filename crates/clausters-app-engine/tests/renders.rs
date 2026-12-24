@@ -494,3 +494,36 @@ fn a_list_and_a_file_are_measured_for_their_statistics() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// **What an edit made of a channel goes over it and no other**: the others
+/// hold what the list held, a block that runs past the take is followed by
+/// silence in them, and a list narrowed to a channel reads that one.
+#[test]
+fn an_edit_of_a_channel_leaves_the_others_as_they_were() {
+    let dir = scratch("channels");
+    let value = |frame: usize, channel: usize| (frame * 2 + channel) as f32 / 65_536.0;
+    let take = file(&dir, "stereo.wav", 10_000, 2, value);
+    let list = List {
+        parts: vec![whole(&take, 10_000, 2)],
+        channels: 2,
+        rate: RATE,
+    };
+    let mut made = list.clone().narrowed(&[1]);
+    assert_eq!(made.channels, 1);
+    // the right channel of the first 500 frames, over the right of the last
+    // 300 and on past them
+    made.parts[0].frames = 500;
+    let mut over = list;
+    (over.parts[0].start, over.parts[0].frames) = (9_700, 300);
+    let out = output(&dir, "put");
+    let samples = run(renders::over_channels(&over, &[1], &made, 500, &out));
+    assert_eq!(samples.len(), 1_000);
+    for (frame, pair) in samples.as_chunks::<2>().0.iter().enumerate() {
+        let left = if frame < 300 {
+            value(9_700 + frame, 0)
+        } else {
+            0.0
+        };
+        assert_eq!(*pair, [left, value(frame, 1)], "frame {frame}");
+    }
+}

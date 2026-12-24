@@ -134,7 +134,7 @@ impl AudioEditor {
                 }
                 if matches!(name, "paste" | "mix") {
                     state.paste = Some(PasteTarget::Samples {
-                        channels: self.file.channels,
+                        channels: self.edited_width(),
                         rate: self.file.rate,
                         connection: server.connection,
                         generation: server.generation,

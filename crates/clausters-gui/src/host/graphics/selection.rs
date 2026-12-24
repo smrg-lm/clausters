@@ -21,6 +21,7 @@
 //! are the body's own), and a restricted one owns all four, because every one
 //! of them is a value the hand chose.
 
+use crate::host::bands::Lanes;
 use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
@@ -35,15 +36,13 @@ const EDGE: f32 = 0.75;
 /// What a view's **second axis** measures, which is what decides whether a
 /// swept selection is a stripe or a rectangle.
 ///
-/// Not "which widget is this": a spectrogram and a lane of clips give the same
-/// answer for different reasons -- the one measures bins and the other measures
-/// nothing -- and a rule that asked which widget it was would have to be told
-/// about the next one.
+/// Not "which widget is this": a rule that asked which widget it was would
+/// have to be told about the next one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Vertical {
     /// Nothing a selection can be restricted on: a lane of clips (whose second
-    /// axis is the stack of lanes itself) and a spectrogram (whose second axis
-    /// is bins, not a value). The band is the whole height it is given.
+    /// axis is the stack of lanes itself). The band is the whole height it is
+    /// given.
     Whole,
     /// A trace over its value `domain`, seen through the vertical `window`
     /// (`(start, len)` in display units) the picture was drawn with -- the pair
@@ -53,7 +52,15 @@ pub enum Vertical {
         domain: (f32, f32),
         window: (f64, f64),
         /// How the rows are laid out: folded strips, a floor and a scroll.
-        lanes: crate::host::bands::Lanes,
+        lanes: Lanes,
+    },
+    /// A time-frequency texture, whose selection is restricted to a band in
+    /// hertz: its `axis` (the Nyquist, the scale and the normalized floor its
+    /// shader maps through), seen through the vertical `window`.
+    Frequency {
+        axis: (f64, crate::spectrogram::FreqScale, f64),
+        window: (f64, f64),
+        lanes: Lanes,
     },
     /// A roll's pitch axis: the window its rows -- or its line -- are drawn
     /// over.
@@ -91,6 +98,7 @@ pub fn span_x(body: Rect, nav: &View, start: f64, len: f64) -> Option<(f32, f32)
 /// The restriction is drawn in *every* row, for the reason a value zoom is
 /// centred in every row: one vertical window serves them all and a value says
 /// the same thing in each, so a range of values is a range in each of them.
+/// A row an edit does not act on has none.
 pub fn bands(
     body: Rect,
     channels: usize,
@@ -102,12 +110,36 @@ pub fn bands(
     // per row: the two look the same and only the first is honest about what
     // the hand did, which is what decides the edges below.
     let whole = vec![(body.y, body.h)];
-    let Some((min, max)) = restriction.filter(|(a, b)| b > a) else {
-        return whole;
+    let restriction = restriction.filter(|(a, b)| b > a);
+    // The slice of each row an edit acts on, from the display values the
+    // restriction's two ends have on the axis.
+    let rows = |lanes: Lanes, window: (f64, f64), to_display: &dyn Fn(f64) -> f64| {
+        if restriction.is_none() && !(0..channels).any(|ch| lanes.is_aside(ch)) {
+            return whole.clone();
+        }
+        let mut out = Vec::with_capacity(channels);
+        for ch in (0..channels).filter(|ch| !lanes.is_aside(*ch)) {
+            let row = lanes.rect(body, channels, ch);
+            let Some((min, max)) = restriction else {
+                out.extend(clipped(body, row.y, row.y + row.h));
+                continue;
+            };
+            // Value -> display -> the row's own height, the inverse of the
+            // read the sweep made.
+            let y_of = |v: f64| {
+                let rel = 1.0 - ((to_display(v) - window.0) / window.1.max(f64::MIN_POSITIVE));
+                row.y + (rel as f32) * row.h
+            };
+            out.extend(clipped(row, y_of(max), y_of(min)));
+        }
+        out
     };
     match vertical {
         Vertical::Whole => whole,
         Vertical::Pitch(axis) => {
+            let Some((min, max)) = restriction else {
+                return whole;
+            };
             // On the keys the band covers the *rows* it holds, so it runs from
             // the top edge of the highest to the bottom edge of the lowest --
             // half a row past each centre, which is where the row is drawn
@@ -122,22 +154,16 @@ pub fn bands(
             domain,
             window,
             lanes,
-        } => {
-            let (y0, y_len) = window;
-            let mut out = Vec::with_capacity(channels);
-            for ch in 0..channels {
-                let row = lanes.rect(body, channels, ch);
-                // Value -> display -> the row's own height, the inverse of the
-                // read the sweep made.
-                let y_of = |v: f64| {
-                    let d = crate::waveform::value_to_display(v as f32, domain.0, domain.1);
-                    let rel = 1.0 - ((d - y0) / y_len.max(f64::MIN_POSITIVE));
-                    row.y + (rel as f32) * row.h
-                };
-                out.extend(clipped(row, y_of(max), y_of(min)));
-            }
-            out
-        }
+        } => rows(lanes, window, &|v| {
+            crate::waveform::value_to_display(v as f32, domain.0, domain.1)
+        }),
+        Vertical::Frequency {
+            axis: (nyquist, scale, f_lo),
+            window,
+            lanes,
+        } => rows(lanes, window, &|hz| {
+            crate::host::ruler::hz_to_display(hz, nyquist, scale, f_lo)
+        }),
     }
 }
 
@@ -306,6 +332,36 @@ mod tests {
             1,
             "one stripe over the stack, not one per row",
         );
+    }
+
+    /// A selection covers the rows an edit acts on, whole or restricted, and a
+    /// band in hertz lands where the texture's axis puts it.
+    #[test]
+    fn a_band_is_on_the_rows_an_edit_acts_on() {
+        let lanes = Lanes {
+            aside: 0b01,
+            ..Default::default()
+        };
+        let window = (0.0, 1.0);
+        let value = Vertical::Value {
+            domain: (-1.0, 1.0),
+            window,
+            lanes,
+        };
+        assert_eq!(bands(BODY, 2, None, value), vec![(50.0, 50.0)]);
+        assert_eq!(bands(BODY, 2, Some((0.0, 1.0)), value), vec![(52.0, 23.0)]);
+        let linear = crate::spectrogram::FreqScale::Linear;
+        let hertz = |lanes| Vertical::Frequency {
+            axis: (20_000.0, linear, 1e-3),
+            window,
+            lanes,
+        };
+        let band = Some((5_000.0, 10_000.0));
+        assert_eq!(bands(BODY, 2, band, hertz(lanes)), vec![(75.0, 12.5)]);
+        let all = bands(BODY, 2, band, hertz(Lanes::default()));
+        assert_eq!(all, vec![(25.0, 12.5), (75.0, 12.5)]);
+        let none = bands(BODY, 2, None, hertz(Lanes::default()));
+        assert_eq!(none, vec![(0.0, 100.0)]);
     }
 
     /// A pitch axis is discrete, so the band covers the rows it holds -- from the

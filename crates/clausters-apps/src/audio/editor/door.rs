@@ -433,6 +433,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
         "spectrogram" => json!({"spectrogram": editor.spectrogram()}),
         crate::panels::READ => crate::panels::read(editor),
         "folded" => json!({"folded": editor.folded()}),
+        "edited_channels" => json!({"channels": editor.edited_channels()}),
         // what the inspector shows of the file in focus, and its statistics
         // when a measure ran over the take as it is
         "file_info" => match editor.inspected() {
@@ -606,6 +607,7 @@ const TURN_VERBS: &[&str] = &[
     "fold_channel",
     "solo_channel",
     "show_all_channels",
+    "edit_channels",
     "set_spectrogram",
     "event",
 ];
@@ -694,7 +696,9 @@ impl AudioEditor {
             "show_envelope" | "setautomation" | "setmarkers" | "apply_envelope"
             | "set_processes" | "save_preset" | "load_preset" | "hear_process" | "apply"
             | "reset_process" | "cancel_process" | "fold_channel" | "solo_channel"
-            | "show_all_channels" | "set_spectrogram" => Ok(self.act(request, version)),
+            | "show_all_channels" | "edit_channels" | "set_spectrogram" => {
+                Ok(self.act(request, version))
+            }
             "event" => {
                 let event = serde_json::from_value::<Event>(request.clone()).unwrap_or_default();
                 Ok(self.event(&event, version))

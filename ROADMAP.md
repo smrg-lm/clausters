@@ -213,7 +213,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 6. **What a hand selects in a take.**
-   - ⬜ "Working on one channel of a take".
    - ⬜ `D5`, the spectral selection, then `D6`, the lasso, and `D7`, spectral
      drawing and resynthesis (GUI, "D track"). `D7` is experimental, kept or
      dropped on what it sounds like.

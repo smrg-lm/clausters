@@ -87,6 +87,8 @@ pub struct Window<'a> {
     pub dialogs: Option<Vec<Value>>,
     /// The channels drawn folded.
     pub folded: &'a [u32],
+    /// The channels an edit acts on, when they are not all of them.
+    pub edited: &'a [u32],
     /// **The spectrogram's lane, for the stacked views**: the id it is
     /// numbered with, drawn under the take's lane on the same axis. `None`
     /// is the one lane, showing whichever view `layers` is.
@@ -182,6 +184,9 @@ pub fn window(w: &Window<'_>) -> Value {
     if !w.folded.is_empty() {
         picture.insert("folded".into(), json!(w.folded));
     }
+    if !w.edited.is_empty() {
+        picture.insert("edited".into(), json!(w.edited));
+    }
     let spectrogram = |node: &mut serde_json::Map<String, Value>| {
         if let Some(props) = w.spectrogram.and_then(Value::as_object) {
             node.extend(props.clone());
@@ -211,6 +216,9 @@ pub fn window(w: &Window<'_>) -> Value {
         crate::chrome::remember(&mut lane, "spectrogram", crate::chrome::Kept::Document);
         if !w.folded.is_empty() {
             lane.insert("folded".into(), json!(w.folded));
+        }
+        if !w.edited.is_empty() {
+            lane.insert("edited".into(), json!(w.edited));
         }
         spectrogram(&mut lane);
         Value::Object(lane)
@@ -479,6 +487,7 @@ mod tests {
             bare: true,
             dialogs: None,
             folded: &[],
+            edited: &[],
             lane: None,
             empty: false,
             segments: &json!({"shared": 1}),
@@ -518,6 +527,7 @@ mod tests {
             bare: true,
             dialogs: None,
             folded: &[],
+            edited: &[],
             lane: Some(10),
             empty: false,
             segments: &json!({"shared": 1}),

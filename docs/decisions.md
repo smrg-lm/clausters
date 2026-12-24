@@ -380,6 +380,7 @@ quoted title lands here, on the link to the entry.
 - [A tempo is written at a beat and a meter at a bar, in a panel (2026-12-24)](decisions/apps.md#a-tempo-is-written-at-a-beat-and-a-meter-at-a-bar-in-a-panel-2026-12-24)
 - [A recording is lane messages at one sample, and lands by what the device states (2026-12-24)](decisions/apps.md#a-recording-is-lane-messages-at-one-sample-and-lands-by-what-the-device-states-2026-12-24)
 - [A recording into a roll is an edit of its sequence (2026-12-24)](decisions/apps.md#a-recording-into-a-roll-is-an-edit-of-its-sequence-2026-12-24)
+- [An edit of some channels is a render of the span, not a list per channel (2026-12-24)](decisions/apps.md#an-edit-of-some-channels-is-a-render-of-the-span-not-a-list-per-channel-2026-12-24)
 
 ## [Notation](decisions/notation.md)
 

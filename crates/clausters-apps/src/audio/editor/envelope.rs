@@ -234,6 +234,7 @@ impl AudioEditor {
             "fold_channel" => self.fold_channel(request.get("channel").and_then(Value::as_u64)),
             "solo_channel" => self.solo_channel(request.get("channel").and_then(Value::as_u64)),
             "show_all_channels" => self.show_all_channels(),
+            "edit_channels" => self.edit_channels(&request["channels"]),
             "set_spectrogram" => self.set_spectrogram(request),
             "set_processes" => (self.set_processes(request, &mut out), Vec::new()),
             "save_preset" | "load_preset" => {
@@ -349,16 +350,20 @@ impl AudioEditor {
         // file of its own, which the list then is. A cut keeps curves on the
         // take's origin, so a fade shortened by one keeps its shape.
         let (list, output) = match self
-            .render_list(0, frames)
+            .edited_list(0, frames)
             .and_then(|list| Ok((list, self.render_output("gain", "apply_envelope")?)))
         {
             Ok(made) => made,
             Err(why) => return (Some(why), Vec::new()),
         };
-        let steps = vec![renders::gain(&list, &curve, &output)];
+        let mut steps = vec![renders::gain(&list, &curve, &output)];
         let before = self.file.contents.clone();
-        let id = self.rendered(&output, frames, self.file.rate);
-        self.file.contents.parts = self.tree_of(&[part(id, 0, frames)]);
+        let id = self.rendered_as(&output, frames, self.file.rate, list.channels);
+        let made = self.tree_of(&[part(id, 0, frames)]);
+        match self.put_over(0, frames, made, "apply_envelope", &mut steps) {
+            Ok(list) => self.file.contents.parts = list,
+            Err(why) => return (Some(why), Vec::new()),
+        }
         self.file.contents.automation[0].points = vec![
             points::point(Second(0.0), 1.0, 1.0, 0.0),
             points::point(Second(frames as f64 / self.file.rate), 1.0, 1.0, 0.0),

@@ -51,7 +51,11 @@ impl Session {
         if effects.is_empty() && self.playback.heard().is_none() {
             return;
         }
-        let channels = editor.file_channels(file).unwrap_or(1) as usize;
+        let on = editor.file_chosen(file);
+        let channels = match &on {
+            Some(on) => on.len(),
+            None => editor.file_channels(file).unwrap_or(1) as usize,
+        };
         let mut chain = planned_chain(effects, channels);
         let mut names: Vec<String> = effects.iter().map(|e| e.def.clone()).collect();
         names.sort();
@@ -70,7 +74,9 @@ impl Session {
         let mut graphs = Vec::new();
         fit_chain(&mut chain, &self.heard.defs, &mut graphs);
         // an id space run out leaves what was made before it
-        let _ = self.playback.set_chain(file, &chain, &graphs, ids);
+        let _ = self
+            .playback
+            .set_chain(file, &chain, &graphs, on.as_deref(), ids);
         let nodes = self.playback.effect_nodes();
         // **a plugin's state given back to the node that plays it**, once
         // for each node, and again when a hand gave it another

@@ -374,6 +374,43 @@ fn a_press_on_a_folded_strip_asks_to_unfold_it() {
     assert!(grabbed, "below it the rows are open and nothing is asked");
 }
 
+/// **A click on a channel's ruler says which channel**, and with Ctrl that it
+/// goes beside the ones chosen; a drag there pans the axis and says nothing,
+/// and neither does the ruler of a take of one channel.
+#[test]
+fn a_click_on_a_channels_ruler_names_the_channel() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[
+            {"id":61,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0],
+             "base_bucket":2,"folded":[0],"edited":[1]}]}"#,
+    );
+    host.set_timeline_total(61, 1000);
+    let mut g = Gestures::default();
+    let mut ctx = GestureCtx::new(1, 800, 300);
+    ctx.slot_channels.insert(61, 3);
+    let mut click = |ctx: &GestureCtx, y: f64, to: f64| {
+        g.press(&mut host, ctx, 10.0, y);
+        g.drag_to(&mut host, ctx, 10.0, to);
+        let out = g.release(&mut host, ctx, 10.0, to);
+        let args = emitted_args(&out, 61);
+        args.filter(|a| a[0] == OscType::String("edit_channel".into()))
+    };
+    let said = |channel: i32, beside: bool| {
+        let tag = OscType::String("edit_channel".into());
+        Some(vec![tag, OscType::Int(channel), OscType::Bool(beside)])
+    };
+    assert_eq!(click(&ctx, 230.0, 230.0), said(2, false));
+    assert_eq!(click(&ctx, 230.0, 190.0), None, "a drag pans the axis");
+    ctx.ctrl = true;
+    assert_eq!(click(&ctx, 100.0, 100.0), said(1, true));
+    ctx.slot_channels.insert(61, 1);
+    assert_eq!(
+        click(&ctx, 230.0, 230.0),
+        None,
+        "one channel is all of them"
+    );
+}
+
 /// **A verb from the menu bar reaches the take inside a pane.** The menu
 /// carries no pointer over the take, so the window's one take is the
 /// addressee -- and a pane, its curve and its take are three widgets on the

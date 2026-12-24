@@ -116,6 +116,7 @@ The verdict is one of three:
 | `audio` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `AudioEditor.set_markers` (`setMarkers`) |
 | `audio` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `audio` | `show_all_channels` | `AudioEditor.show_all_channels` | `AudioEditor.showAllChannels` | **api** — beside `fold_channel` and `solo_channel`, which the menu reaches per channel |
+| `audio` | `edit_all_channels` | `AudioEditor.edit_channels` | `AudioEditor.editChannels` | **api** — `edit_channels()`, every channel edited; the menu's Edit channel is `edit_channels([channel])`, and which are is `edited_channels` (`editedChannels()`) |
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
 | `audio` | `view_both` | `AudioEditor.view_both` | `AudioEditor.viewBoth` | **api** |

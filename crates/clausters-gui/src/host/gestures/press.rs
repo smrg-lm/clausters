@@ -257,12 +257,18 @@ impl Gestures {
                 );
                 return out;
             }
-            Some(Strip::Vertical { id, start, row_h }) => {
+            Some(Strip::Vertical {
+                id,
+                start,
+                row_h,
+                channel,
+            }) => {
                 self.drag = Some(Drag::PanY {
                     id,
                     origin_y: cy,
                     y_start: start,
                     row_h,
+                    channel,
                 });
                 return out;
             }

@@ -185,7 +185,11 @@ impl SignalElement {
             // The chrome.
             "overlay" => truthy(v).map(|b| self.display.overlay = b).is_some(),
             "folded" => {
-                self.display.folded = super::folded_mask(v);
+                self.display.folded = super::channel_mask(v);
+                true
+            }
+            "edited" => {
+                self.display.edited = super::channel_mask(v);
                 true
             }
             // **Live, and both ways.** A client arms it when it starts

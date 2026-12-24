@@ -231,12 +231,14 @@ pub(super) enum Vertical {
     Frequency(f64, FreqScale, f64),
 }
 
+/// How much of the ground covers a channel an edit does not act on.
+const ASIDE: f32 = 0.6;
+
 /// Which of [`selection::Vertical`]'s answers this view gives -- the one thing a
 /// sweep asks that a view answers differently.
 ///
-/// A spectrogram gives the same answer as a lane of clips and for a different
-/// reason: the one measures bins and the other measures nothing, and neither
-/// leaves a value for a selection to be restricted on.
+/// A trace measures a value and a texture a frequency, and a selection is
+/// restricted on whichever it is, in that axis' own unit.
 fn sweep_axis(
     editor: &EditorProps,
     vertical: Vertical,
@@ -248,7 +250,11 @@ fn sweep_axis(
             window: editor.y_view(),
             lanes,
         },
-        Vertical::Frequency(..) => selection::Vertical::Whole,
+        Vertical::Frequency(nyquist, scale, f_lo) => selection::Vertical::Frequency {
+            axis: (nyquist, scale, f_lo),
+            window: editor.y_view(),
+            lanes,
+        },
     }
 }
 
@@ -943,6 +949,11 @@ pub(super) fn draw_timeline_meshes(
                 body,
                 &loudness_params,
             );
+        }
+        // the channels an edit does not act on, dimmed towards the ground
+        for ch in (0..rows).filter(|ch| look.lanes.is_aside(*ch)) {
+            let row = look.lanes.rect(body, rows, ch);
+            over.rect(row, with_alpha(th.background, ASIDE));
         }
         for ch in 1..rows {
             let row = look.lanes.rect(body, rows, ch);
@@ -2587,12 +2598,15 @@ mod tests {
                 lanes: Default::default(),
             },
         );
-        // A frequency axis is not a value axis: its second axis is bins, so
-        // nothing restricts a sweep over it.
+        // A texture's is a frequency, on the axis its shader maps through.
         let freq = Vertical::Frequency(24_000.0, FreqScale::Linear, 20.0);
         assert_eq!(
             sweep_axis(&editor, freq, Default::default()),
-            selection::Vertical::Whole
+            selection::Vertical::Frequency {
+                axis: (24_000.0, FreqScale::Linear, 20.0),
+                window: (0.25, 0.5),
+                lanes: Default::default(),
+            },
         );
     }
 
