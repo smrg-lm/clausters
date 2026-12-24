@@ -165,6 +165,9 @@ impl Editing {
         let redrawn = stepped && (reach.picture || curves_moved);
         say(&corrections, redrawn.then_some(member), ran);
         if redrawn {
+            if let Some(Member::Multitrack(editor)) = self.member(member) {
+                editor.untold();
+            }
             ran.effects.push(effect("resync", json!({})));
             ran.effects.push(self.told_version());
         }

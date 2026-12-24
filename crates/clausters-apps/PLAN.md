@@ -4065,22 +4065,6 @@ reproduced by another from a fresh session; the scenes are those of the
   picture stacks by `layer`, and a cut keeps it. Missing test: the lower of two
   boxes that overlap is split, and the boxes over one instant keep their order.
 
-- ⬜ **The crossfade's panel keeps the window it had after an undo or a redo**
-  *(2026-12-24, exploring the fades)*. Misleads. Steps (scene `multitrack`):
-  "loud" a beat over "comp", "comp" held, View > Crossfade, the cursor at
-  3:2.5, `key e`, `key z ctrl`: the panel stays on the shorter crossing, with
-  the corner of a fade out of sight; and a crossing a redo brings back while
-  the panel says there is none is drawn an eighth of the width. Closing the
-  panel and opening it again corrects it, and undoing a drag does not show it. A
-  programming error, read from the source and not traced: `crossing_picture`
-  changes `crossing_framed` while it reads
-  (`src/multitrack/editor/crossfade_panel.rs:173`), so the window is stated
-  once; a step that reaches the whole picture drops that answer and asks for
-  another (`src/editing/reached.rs:166`), which no longer states it. Missing
-  test: in `multitrack_operations/tests/reaches.rs`, a split inside the
-  crossing and its undo, and what the window is told last holds the wide
-  crossing's `view_start` and `view_len`.
-
 - ⬜ **The edge of a cut inside a fade is not the automatic fade** *(2026-12-24,
   exploring the fades)*. Misleads, a little. Steps (scene `multitrack`): the
   fade in of "saw" dragged to a beat and a half, the cursor at 2:2, `key e`:

@@ -599,6 +599,54 @@ fn every_edit_of_notes(held: &clausters_document::EventSequence) -> Vec<Value> {
     edits
 }
 
+/// **A step that changes the crossing the crossfade's panel shows puts its
+/// view on it**, though the window is asked for whole after the step and the
+/// corrections made with it are dropped: the picture made then states the view.
+#[test]
+fn a_step_back_to_a_crossing_puts_the_panel_s_view_on_it() {
+    let mut f = opened();
+    let crossed = json!({"tracks": [{"id": 10, "take_lanes": [{"id": 11, "regions": [
+        box_of(12, 0.0, 2.0, 0.0), box_of(13, 1.0, 2.0, 0.0)]}]}]});
+    *f.editor().multitrack() = serde_json::from_value(crossed).expect("a multitrack");
+    f.gesture(40, 30, "marked", json!(["12"]));
+    f.gesture(39, 31, "toggle_panel:crossfade", json!([]));
+    f.editor().clone().window(40, 41);
+    let boxes = f.windowed(true)["crossfade:boxes"];
+    // the window asked for whole, as the host does after such a step
+    let whole = |f: &mut Fixture| {
+        let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) else {
+            panic!("a multitrack")
+        };
+        let Answer::Push { corrections, .. } = editor.resync_all(0) else {
+            panic!("a window drawn whole")
+        };
+        let its = corrections
+            .into_iter()
+            .find(|c| c.widget == i64::from(boxes));
+        let props = its.expect("the two boxes").props;
+        [props["view_start"].clone(), props["view_len"].clone()]
+    };
+    whole(&mut f);
+    let split = json!({"intent": "splitregion", "region": 12, "at": 1.5, "left": 12, "right": 90});
+    let split = edit(&mut f, split);
+    assert!(
+        matches!(&split.end, Some(Ok(said)) if said["applied"] == true),
+        "{:?}",
+        split.end
+    );
+    whole(&mut f);
+    let undone = f.gesture(39, 32, "undo", json!([]));
+    assert!(undone.effects.iter().any(|e| e["kind"] == "resync"));
+    // a second of crossing with half a second around it
+    let wide = [json!(0.5 * 48_000.0), json!(2.0 * 48_000.0)];
+    assert_eq!(whole(&mut f), wide);
+    assert_eq!(
+        whole(&mut f),
+        [Value::Null, Value::Null],
+        "told, the reader's"
+    );
+}
+
 /// The multitrack's window and those of `rolls`, each drawn whole.
 fn whole_of(f: &Fixture, rolls: &[MemberId]) -> Window {
     let mut window = Window::whole(f);

@@ -8095,3 +8095,23 @@ spectrogram's settings or a roll's display were remade in each window.
   and the keys of the three read refused with the reason, so no dialog asks for
   a path that will not be opened. Test: in
   `an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence`.
+
+- ✅ **The crossfade's panel keeps the window it had after an undo or a redo**
+  *(2026-12-24, exploring the fades)*. Misleads. Steps (scene `multitrack`):
+  "loud" a beat over "comp", "comp" held, View > Crossfade, the cursor at
+  3:2.5, `key e`, `key z ctrl`: the panel stays on the shorter crossing, with
+  the corner of a fade out of sight; and a crossing a redo brings back while
+  the panel says there is none is drawn an eighth of the width. Closing the
+  panel and opening it again corrects it, and undoing a drag does not show it. A
+  programming error, read from the source and not traced: `crossing_picture`
+  changes `crossing_framed` while it reads
+  (`src/multitrack/editor/crossfade_panel.rs:173`), so the window is stated
+  once; a step that reaches the whole picture drops that answer and asks for
+  another (`src/editing/reached.rs:166`), which no longer states it. Missing
+  test: in `multitrack_operations/tests/reaches.rs`, a split inside the
+  crossing and its undo, and what the window is told last holds the wide
+  crossing's `view_start` and `view_len`.
+  **Fixed 2026-12-24:** the panel knows whether the view its last picture put
+  was told (`Put`), and a picture dropped for a whole one asked for after it
+  says so (`untold`), so the next states the view again. Test:
+  `a_step_back_to_a_crossing_puts_the_panel_s_view_on_it`.

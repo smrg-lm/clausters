@@ -73,6 +73,20 @@ pub fn crossfade_names() -> Vec<String> {
 /// hand has it on the same.
 pub(super) type Framed = std::cell::Cell<Option<(NodeId, NodeId, u64, u64)>>;
 
+/// **What became of the view the last picture was made with**: a picture that
+/// is dropped for a whole one asked for after it had the view and nobody saw
+/// it, so the next states it again.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) enum Put {
+    /// The picture left the view where it was.
+    #[default]
+    Told,
+    /// The picture put the view on its crossing.
+    Stated,
+    /// It did, and was dropped.
+    Untold,
+}
+
 /// A crossing as [`Framed`] tells it from another.
 fn frame_of(c: &Crossing) -> (NodeId, NodeId, u64, u64) {
     (
@@ -152,6 +166,14 @@ impl MultitrackEditor {
         alone
     }
 
+    /// **The corrections last made of this window were dropped**, its picture
+    /// being asked for whole.
+    pub(crate) fn untold(&self) {
+        if self.crossing_put.get() == Put::Stated {
+            self.crossing_put.set(Put::Untold);
+        }
+    }
+
     /// **What the view of the two boxes draws**: the projection of the
     /// multitrack, over the two alone, on an axis of its own that starts
     /// around the crossing.
@@ -170,9 +192,11 @@ impl MultitrackEditor {
         props.insert("autofit".into(), json!(false));
         props.insert("playhead_at".into(), json!(0.0));
         let now = crossing.map(frame_of);
-        if self.crossing_framed.replace(now) != now
-            && let Some(crossing) = crossing
-        {
+        let moved = self.crossing_framed.replace(now) != now;
+        let put = moved || self.crossing_put.get() == Put::Untold;
+        self.crossing_put
+            .set(if put { Put::Stated } else { Put::Told });
+        if put && let Some(crossing) = crossing {
             let (start, end) = (crossing.start.get(), crossing.end.get());
             let around = (end - start) * SHOWN;
             let from = (start - around).max(0.0);
