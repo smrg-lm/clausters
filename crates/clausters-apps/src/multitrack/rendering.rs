@@ -418,17 +418,7 @@ fn with_plugin_states(
 ) -> (render::Job, HashMap<String, EffectDef>, Vec<OscMessage>) {
     let (mut job, mut defs, mut sends) = (job.clone(), defs.clone(), sends.to_vec());
     let mut made: Vec<(String, Vec<u8>, String)> = Vec::new();
-    let multitrack = &mut job.multitrack;
-    let chains = std::iter::once(&mut multitrack.master.effects).chain(
-        multitrack.tracks.iter_mut().flat_map(|t| {
-            std::iter::once(&mut t.effects).chain(
-                t.take_lanes
-                    .iter_mut()
-                    .flat_map(|l| l.regions.iter_mut().map(|r| &mut r.effects)),
-            )
-        }),
-    );
-    for effect in chains.flatten() {
+    for effect in job.multitrack.effects_mut() {
         let (Some(reference), Some(state)) = (&effect.plugin, &effect.state) else {
             continue;
         };
@@ -564,6 +554,7 @@ mod tests {
             "pverb".to_string(),
             EffectDef {
                 inputs: 1,
+                outputs: 1,
                 controls: Vec::new(),
             },
         )]);

@@ -12,14 +12,16 @@
 use super::*;
 use crate::effects::{Said, View};
 use clausters_document::NodeId;
+use clausters_document::multitrack::effects::INSTRUMENT;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::{ChainOwner, Effect};
 
 /// The effects' panel, View > Effects.
 pub const EFFECTS_PANEL: &str = "effects";
 
-/// **The effects' verbs**, by name: the chain the panel shows, and each edit of a chain, which a script names with its numbers in
-/// one object (`owner`, `def`, `effect`, `to`, `control`, `value`,
+/// **The effects' verbs**, by name: the chain the panel shows, each edit
+/// of a chain and a track's instrument, which a script names with its numbers
+/// in one object (`owner`, `track`, `def`, `effect`, `to`, `control`, `value`,
 /// `bypass`, `into`).
 pub const EFFECTS_VERBS: &[&str] = &[
     "show_effects",
@@ -30,6 +32,7 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "set_effect",
     "copy_effects",
     "open_effect_editor",
+    "set_instrument",
 ];
 
 /// The choice of whose chain the panel shows.
@@ -51,6 +54,9 @@ struct Args {
     /// the panel shows when none is named.
     #[serde(default)]
     owner: Option<ChainOwner>,
+    /// The track whose instrument is set.
+    #[serde(default)]
+    track: Option<u64>,
     /// The def an insert adds.
     #[serde(default)]
     def: Option<String>,
@@ -142,10 +148,10 @@ impl MultitrackEditor {
         let (effect, control) = port.strip_prefix("fx/")?.split_once('/')?;
         let effect: u64 = effect.parse().ok()?;
         let multitrack = self.multitrack();
-        let chain = multitrack
-            .chain(ChainOwner::Track(owner))
-            .or_else(|| multitrack.chain(ChainOwner::Region(owner)))?;
-        let def = &chain.iter().find(|e| e.id == effect)?.def;
+        let def = &multitrack
+            .effect(ChainOwner::Track(owner), effect)
+            .or_else(|| multitrack.effect(ChainOwner::Region(owner), effect))?
+            .def;
         self.fx
             .controls_of(def)
             .into_iter()
@@ -200,8 +206,41 @@ impl MultitrackEditor {
             .find(|(_, o)| *o == self.fx_owner)
             .cloned()
             .unwrap_or_else(|| owners[0].clone());
-        let chain = self.multitrack().chain(owner).cloned().unwrap_or_default();
+        let chain = self.rows_of(owner).unwrap_or_default();
         (owner, name, chain)
+    }
+
+    /// Track `track` of `multitrack`'s instrument as a row over its effects,
+    /// where it plays notes. The multitrack is the caller's, who holds its
+    /// guard already.
+    pub(super) fn instrument_row(&self, multitrack: &Multitrack, track: NodeId) -> Option<Effect> {
+        multitrack.instrument_row(track, |source| self.sequence(source).is_some())
+    }
+
+    /// **The rows of `owner`'s chain**: its effects, under a track's
+    /// instrument where it plays notes. `None` for a chain nothing holds.
+    fn rows_of(&self, owner: ChainOwner) -> Option<Vec<Effect>> {
+        let multitrack = self.multitrack();
+        let chain = multitrack.chain(owner)?;
+        let instrument = match owner {
+            ChainOwner::Track(id) => self.instrument_row(&multitrack, id),
+            _ => None,
+        };
+        Some(
+            instrument
+                .into_iter()
+                .chain(chain.iter().cloned())
+                .collect(),
+        )
+    }
+
+    /// **The panel is to show `owner`'s chain**, its first effect chosen, or
+    /// its instrument where it has none.
+    pub(super) fn chain_chosen(&mut self, owner: ChainOwner) {
+        let rows = self.rows_of(owner).unwrap_or_default();
+        self.fx_owner = owner;
+        self.fx.selected = crate::effects::first_effect(&rows).min(rows.len().saturating_sub(1));
+        self.fx.page = 0;
     }
 
     /// **What the effects' panel's composition depends on**, while it is
@@ -250,7 +289,7 @@ impl MultitrackEditor {
             let names: Vec<String> = chain
                 .iter()
                 .filter(|e| unheard.contains(&e.id))
-                .map(|e| e.name.clone().unwrap_or_else(|| e.def.clone()))
+                .map(crate::effects::called)
                 .collect();
             parts[1].1.push(crate::forms::help(&format!(
                 "Not heard: {} (no def of that name, or too wide for the bus).",
@@ -308,9 +347,7 @@ impl MultitrackEditor {
             let index = crate::turn::spoken_number(tag, values)?;
             let owners = self.chain_owners();
             let at = (index.round().max(0.0) as usize).min(owners.len() - 1);
-            self.fx_owner = owners[at].1;
-            self.fx.selected = 0;
-            self.fx.page = 0;
+            self.chain_chosen(owners[at].1);
             out.restructure = true;
             return Some((None, Vec::new()));
         }
@@ -368,10 +405,25 @@ impl MultitrackEditor {
             }));
             return (None, Vec::new());
         }
-        let payload = serde_json::to_value(MultitrackIntent::SetEffects { owner, effects })
-            .unwrap_or_default();
+        let mut effects = effects;
+        let mut payloads = Vec::new();
+        if let ChainOwner::Track(track) = owner
+            && crate::effects::first_effect(&effects) == 1
+        {
+            let chosen = Some(effects.remove(0)).filter(|i| !i.def.is_empty());
+            let held = self
+                .multitrack()
+                .track(track)
+                .and_then(|t| t.instrument.clone());
+            if chosen != held {
+                payloads.extend(self.tracks_with(track, |t| t.instrument = chosen));
+            }
+        }
+        if payloads.is_empty() || self.multitrack().chain(owner) != Some(&effects) {
+            let set = MultitrackIntent::SetEffects { owner, effects };
+            payloads.push(serde_json::to_value(set).unwrap_or_default());
+        }
         // a quick link sharing inserts carries the chain, as a stored set does
-        let mut payloads = vec![payload];
         self.quick_mix(&mut payloads);
         let (reason, mut corrections) = self.edited(payloads, label.into(), out);
         // a chain of other rows is a panel drawn again; a value set is
@@ -379,6 +431,35 @@ impl MultitrackEditor {
         out.restructure |= reshapes;
         corrections.extend(self.effects_corrections());
         (reason, corrections)
+    }
+
+    /// **What plays track `track`'s notes is `def` now**, called `name`; the
+    /// default where none is named. A track fed by a bus plays no note.
+    fn set_instrument(
+        &mut self,
+        track: NodeId,
+        def: Option<&str>,
+        name: Option<String>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let Some(feed) = self.multitrack().track(track).map(|t| t.feed) else {
+            return (Some("no such track".into()), Vec::new());
+        };
+        if feed != clausters_document::multitrack::Feed::Regions {
+            let why = "the track is fed by a bus and plays no notes";
+            return (Some(why.into()), Vec::new());
+        }
+        let owner = ChainOwner::Track(track);
+        let effects = self.multitrack().chain(owner).cloned().unwrap_or_default();
+        let mut rows = vec![match def.filter(|def| !def.is_empty()) {
+            Some(def) => Effect {
+                name,
+                ..self.fx.instrument(def)
+            },
+            None => Effect::new(INSTRUMENT, ""),
+        }];
+        rows.extend(effects);
+        self.chain_edited(owner, rows, "set an instrument", true, out)
     }
 
     /// **An effects' verb**, from the window or a script.
@@ -397,24 +478,51 @@ impl MultitrackEditor {
             if self.multitrack().chain(owner).is_none() {
                 return (Some("no such chain".into()), Vec::new());
             }
-            self.fx_owner = owner;
-            self.fx.selected = 0;
-            self.fx.page = 0;
+            self.chain_chosen(owner);
             out.restructure = true;
             return (None, Vec::new());
         }
-        let Some(chain) = self.multitrack().chain(owner).cloned() else {
+        if tag == "set_instrument" {
+            let named = args.track.map(NodeId).or(match owner {
+                ChainOwner::Track(id) => Some(id),
+                _ => None,
+            });
+            let Some(track) = named else {
+                return (Some("an instrument names its track".into()), Vec::new());
+            };
+            return self.set_instrument(track, args.def.as_deref(), args.name, out);
+        }
+        let Some(chain) = self.rows_of(owner) else {
             return (Some("no such chain".into()), Vec::new());
         };
+        // where the chain's effects start, past a track's instrument
+        let first = crate::effects::first_effect(&chain);
+        let shown = self.effects_panel && self.shown_chain().0 == owner;
         let at = |chain: &[Effect]| -> Result<usize, String> {
             match args.effect {
                 Some(id) => chain
                     .iter()
                     .position(|e| e.id == id)
                     .ok_or_else(|| format!("the chain holds no effect {id}")),
-                None if chain.is_empty() => Err("the chain is empty".into()),
-                None => Ok(self.fx.selected.min(chain.len() - 1)),
+                None => {
+                    // the row chosen in the panel, else an effect
+                    let row = self.fx.selected.min(chain.len().saturating_sub(1));
+                    let row = if shown { row } else { row.max(first) };
+                    match chain.get(row) {
+                        Some(effect) if !effect.def.is_empty() => Ok(row),
+                        _ => Err("the chain is empty".into()),
+                    }
+                }
             }
+        };
+        let effect_at = |chain: &[Effect]| {
+            at(chain).and_then(|i| {
+                if i < first {
+                    Err("a track's instrument is not moved nor bypassed".into())
+                } else {
+                    Ok(i)
+                }
+            })
         };
         // **the plugin's own editor of an effect**, which the holder opens
         // over the node the effect sounds as
@@ -440,18 +548,18 @@ impl MultitrackEditor {
                 }
                 if let Some(to) = args.to {
                     let last = effects.len() - 1;
-                    effects = crate::effects::moved(&effects, last, to);
+                    effects = crate::effects::moved(&effects, last, first + to);
                 }
                 Ok((effects, "insert an effect"))
             }
             "remove_effect" => {
                 at(&chain).map(|i| (crate::effects::removed(&chain, i), "remove an effect"))
             }
-            "move_effect" => at(&chain).map(|i| {
-                let to = args.to.unwrap_or(i);
+            "move_effect" => effect_at(&chain).map(|i| {
+                let to = args.to.map_or(i, |to| first + to);
                 (crate::effects::moved(&chain, i, to), "move an effect")
             }),
-            "bypass_effect" => at(&chain).map(|i| {
+            "bypass_effect" => effect_at(&chain).map(|i| {
                 let bypass = args.bypass.unwrap_or(!chain[i].bypass);
                 (
                     crate::effects::bypassed(&chain, i, bypass),
@@ -474,7 +582,7 @@ impl MultitrackEditor {
                         Vec::new(),
                     );
                 };
-                let Some(to) = self.multitrack().chain(into).cloned() else {
+                let Some(to) = self.rows_of(into) else {
                     return (Some("no such chain".into()), Vec::new());
                 };
                 let effects = crate::effects::appended(&to, &chain);

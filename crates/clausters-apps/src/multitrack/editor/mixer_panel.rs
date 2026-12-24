@@ -177,7 +177,19 @@ const TAPS: [(&str, Tap); 3] = [
 
 /// The parts of a strip, by the name its widget ends in.
 const PARTS: &[&str] = &[
-    "name", "input", "fx", "send", "pan", "level", "db", "meter", "point", "mute", "solo", "safe",
+    "name",
+    "input",
+    "instrument",
+    "fx",
+    "send",
+    "pan",
+    "level",
+    "db",
+    "meter",
+    "point",
+    "mute",
+    "solo",
+    "safe",
     "output",
 ];
 
@@ -290,8 +302,8 @@ struct Args {
 pub(super) type Shown = (String, &'static str, Map<String, Value>);
 
 /// What the mixer's widgets are made from: each track of the page with the
-/// sends its strip shows, how many strips there are, and the routing's.
-type Layout = (Vec<(u64, Vec<u64>)>, usize, Vec<Option<NodeId>>);
+/// sends its strip shows and whether it has an instrument's row, how many strips there are, and the routing's.
+type Layout = (Vec<(u64, bool, Vec<u64>)>, usize, Vec<Option<NodeId>>);
 
 /// A strip's switch: its part, its words, its tip and the port of the track
 /// it shows.
@@ -693,6 +705,16 @@ impl MultitrackEditor {
                 "choice",
                 props(&[("options", json!(inputs)), ("index", json!(input))]),
             ));
+            if let Some(instrument) = self.instrument_row(&self.multitrack(), track.id) {
+                out.push((
+                    at("instrument"),
+                    "button",
+                    props(&[
+                        ("label", json!(crate::effects::called(&instrument))),
+                        ("tip", json!("What plays the track's notes")),
+                    ]),
+                ));
+            }
             out.push((
                 at("fx"),
                 "button",
@@ -926,7 +948,7 @@ impl MultitrackEditor {
                 ));
                 continue;
             }
-            let mut children = vec![at("input"), at("fx")];
+            let mut children = vec![at("input"), at("instrument"), at("fx")];
             // each send its level and its tap
             for k in 0..track.sends.len().min(SENDS) {
                 children.push(Some(row(vec![
@@ -1064,7 +1086,14 @@ impl MultitrackEditor {
                 .tracks
                 .iter()
                 .filter(|t| t.has_strip())
-                .map(|t| (t.id.0, t.sends.iter().take(SENDS).map(|s| s.id).collect()))
+                .map(|t| {
+                    let sends = t.sends.iter().take(SENDS).map(|s| s.id).collect();
+                    (
+                        t.id.0,
+                        self.instrument_row(&multitrack, t.id).is_some(),
+                        sends,
+                    )
+                })
                 .collect(),
             multitrack.buses.len(),
             // a link added or gone is a row, a VCA a strip
@@ -1098,7 +1127,7 @@ impl MultitrackEditor {
         let rest = &name[PREFIX.len() + 1..];
         let (who, part) = rest.split_once(':')?;
         // **a strip's chain button** shows the chain, on its click alone
-        if part == "fx" && !crate::panels::clicked(tag) {
+        if matches!(part, "fx" | "instrument") && !crate::panels::clicked(tag) {
             return Some((None, Vec::new()));
         }
         let buses = self.multitrack().buses.clone();
@@ -1132,6 +1161,18 @@ impl MultitrackEditor {
             |index: usize| -> Option<NodeId> { buses.get(index.checked_sub(1)?).map(|b| b.id) };
         let edited = match part {
             "fx" => return Some(self.show_chain(ChainOwner::Track(id), out)),
+            // the panel over the track, its instrument chosen and the
+            // browser at what may take its place
+            "instrument" => {
+                let shown = self.show_chain(ChainOwner::Track(id), out);
+                self.fx.selected = 0;
+                if self.fx.kind != crate::effects::INSTRUMENTS {
+                    self.fx.kind = crate::effects::INSTRUMENTS;
+                    self.fx.tag = 0;
+                    self.fx.chosen = None;
+                }
+                return Some(shown);
+            }
             "input" => {
                 let feed = bus_at(index?).map_or(Feed::Regions, Feed::Bus);
                 self.tracks_with(id, |t| t.feed = feed)
@@ -1188,9 +1229,7 @@ impl MultitrackEditor {
         owner: ChainOwner,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
-        self.fx_owner = owner;
-        self.fx.selected = 0;
-        self.fx.page = 0;
+        self.chain_chosen(owner);
         if !self.effects_panel {
             self.effects_panel = true;
             out.catalog = true;

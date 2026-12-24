@@ -395,6 +395,18 @@ at its top among the master, the tracks and the box held.
   or a list a curve drives follows it the same way, and a click on it
   while the multitrack plays holds it until the transport stops.
 
+**A track's instrument** is the first row of its chain, over the effects:
+what plays the notes of its boxes, those that name none of their own (or the
+*default*, which is the same). With
+**Instruments** chosen in the browser, **Set instrument** or a double click
+puts the one chosen there, and **Remove** goes back to the default. It is not
+moved nor bypassed. Its controls are the track's: a note that says one of
+them keeps its own value, and pitch, level and length are always the note's.
+A plugin is one instrument for the whole track, with its own editor, and is
+heard through the track's effects and fader. What a box adds to its own sound
+(its level, its fades, its effects) does not reach a plugin's notes; a box
+muted plays none. The row is not shown on a track that holds only samples.
+
 Each change of a chain is one step of the history. A curve can drive any
 control of an effect, as it drives a track's volume. An effect a chain names
 that the engine does not hold, or one too wide for where it is, is listed
@@ -420,6 +432,10 @@ pan or a send's level puts it back at its default: unity, or the centre.
 - **Input**, at its top: what the track plays, its *Regions* or a **bus**.
   A track fed by a bus is the **bus's track** (a return): it plays whatever
   the tracks sending to that bus give it.
+- **Instrument**: what plays the track's notes; the button opens the effects
+  panel over the track with the instruments to choose from
+  ([Effects](#effects)). A track that holds only samples, and one fed by a
+  bus, have none.
 - **Effects**: the button names the track's chain and opens it in the
   effects panel.
 - **Sends**: each send carries the track to a bus at its own level, with

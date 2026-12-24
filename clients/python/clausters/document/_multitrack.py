@@ -1594,13 +1594,20 @@ class Track(_Held):
         self._set("automation_mode", value, "set a track's automation mode")
 
     @property
-    def instrument(self) -> "str | None":
-        """**The def its notes play**, each note that names none of its own."""
-        return self._field("instrument")
+    def instrument(self) -> "str | Effect | None":
+        """**What plays its notes**, those that name no instrument of their
+        own or the ``"default"``: a def's name, or an `Effect` where it holds more than that. A
+        synth's def is made for each note, the effect's ``values`` being the
+        controls a note does not say; a hosted plugin (an effect with its
+        ``plugin``) is one node of the track's, which every note is given.
+        ``None`` is the default instrument."""
+        held = self._field("instrument")
+        return Effect.read(held) if isinstance(held, dict) else held
 
     @instrument.setter
-    def instrument(self, value: "str | None") -> None:
-        self._set("instrument", value, "set a track's instrument")
+    def instrument(self, value: "str | Effect | None") -> None:
+        written = {**value.write(), "id": 0} if isinstance(value, Effect) else value
+        self._set("instrument", written, "set a track's instrument")
 
     @property
     def effects(self) -> "list[Effect]":

@@ -972,6 +972,7 @@ fn what_a_verb_changes_its_window_is_told() {
     for intent in edits {
         let before = f.editor().multitrack().clone();
         let mut window = Window::whole(&f);
+        let composed = f.editor().panels_layout();
         let read: MultitrackIntent = serde_json::from_value(intent.clone()).unwrap();
         let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) else {
             panic!()
@@ -983,7 +984,13 @@ fn what_a_verb_changes_its_window_is_told() {
         if let Answer::Push { corrections, .. } = editor.settle(0) {
             window.told(&corrections);
         }
-        for line in window.behind(&Window::whole(&f)) {
+        let mut whole = Window::whole(&f);
+        // a widget a panel of other rows adds comes with the window composed
+        // again, which the run asks for and this turn does not
+        if f.editor().panels_layout() != composed {
+            whole.0.retain(|widget, _| window.0.contains_key(widget));
+        }
+        for line in window.behind(&whole) {
             behind.push(format!(
                 "{intent}: {}",
                 line.chars().take(300).collect::<String>()

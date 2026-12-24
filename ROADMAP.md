@@ -112,6 +112,8 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
+- ⬜ **A render leaves the notes out** *(`crates/clausters-apps/PLAN.md`)*: a
+  mixdown, a stem or a freeze of a track of notes is silent.
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
   picture before** *(`crates/clausters-gui/PLAN.md`)*.
@@ -134,10 +136,6 @@ result, what blocks a task, what misleads, what is only seen.
   server, the clients' own surface, the pages in a browser, what is heard, the
   wheel, which `/gui_pointer` does not send, and what a partial redraw leaves
   behind, which a capture cannot show since it draws the window whole.
-- ⬜ **The first group of widgets explored whole**, put off on 2026-12-24 with
-  its entries closed: a fade's shape and a crossfade's panel, and the tuplets
-  a roll is converted to notation with, used together for a musician's task.
-  Each was tried from a script, and by no explorer.
 
 ## Milestones left hanging
 
@@ -221,7 +219,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 2. **The mixer's strip.**
-   - ⬜ "A track's instrument chosen by hand".
    - ⬜ "A steady goniometer, and what a phase view should read" (GUI): the
      element exists, and what is open is what it reads.
 3. **Panels and lists.**
@@ -257,6 +254,24 @@ partial redraw leaves) is said in the report, not taken as checked.
 7. **Waiting on the server.**
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
+
+**Landed and not explored yet** with the `app-exploration` skill, put off on
+2026-12-24. Each was tried from a script and by no explorer; the commit says
+what landed. A line goes when its exploration is done.
+
+- ⬜ Group 1, **editing choices only a script had**:
+  - the tuplets a roll is converted to notation with (`332c5e06c`);
+  - the automatic fades, turned on and off and given a length, and a cut
+    inside a fade (`1ab711825`);
+  - the group whole: these two used together with a fade's shape and the
+    crossfade's panel (`4c865f38c`), which were explored alone (`ab9689140`).
+- ⬜ Group 2, **the mixer's strip**:
+  - a track's output: its parent, the master, a bus or none (`e8628295d`);
+  - the master's loudness at any width, integrated and its range
+    (`ec907be62`);
+  - a track's instrument, chosen in its strip and in the effects' panel (the
+    commit "Multitrack: a track's instrument, chosen in its strip");
+  - the group whole, when its last entry lands.
 
 ### The near work
 

@@ -54,7 +54,7 @@ use serde_json::Value;
 use clausters_core::graphs::mixer;
 
 use clausters_document::NodeId;
-use clausters_document::multitrack::effects::ChainOwner;
+use clausters_document::multitrack::effects::{ChainOwner, INSTRUMENT};
 use clausters_document::multitrack::nodes::{
     Plan, PlannedClip, PlannedCurve, PlannedEffect, PlannedFeed, PlannedTrack, SourceInfo,
 };
@@ -447,6 +447,20 @@ fn bus_handle(id: u64) -> Handle {
 }
 
 /// The copy a track fed by a bus reads it through.
+/// **The node a track's instrument is**, named as an effect of the track's.
+pub fn instrument_handle(track: u64) -> Handle {
+    effect_handle(&track_handle(track), INSTRUMENT)
+}
+
+/// The bus it writes, and the strip the track reads that through.
+fn instrument_bus_handle(track: u64) -> Handle {
+    format!("instrumentbus:{track}")
+}
+
+fn instrument_strip_handle(track: u64) -> Handle {
+    format!("instrument:{track}")
+}
+
 fn input_handle(track: u64) -> Handle {
     format!("in:{track}")
 }
@@ -673,6 +687,9 @@ pub struct Instance {
     /// **Each sounding track's routing**, by its id.
     #[serde(default)]
     routes: BTreeMap<u64, RouteState>,
+    /// **Each sounding track's instrument**, by the track's id.
+    #[serde(default)]
+    instruments: BTreeMap<u64, InstrumentState>,
     /// **How many times each send has been made**, by its handle: a curve
     /// over one of its ports is mapped again on a send made again.
     #[serde(default)]
@@ -695,6 +712,18 @@ pub struct Instance {
     /// ([`Self::fold`]).
     #[serde(default)]
     fold: Option<(usize, usize)>,
+}
+
+/// **A track's instrument, once it is sounding**: the node its notes are
+/// given, the bus it writes and the strip the track reads that bus through.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct InstrumentState {
+    def: String,
+    ports: Ports,
+    /// How wide it writes.
+    channels: usize,
+    /// The width of the track its strip was made for, while it has one.
+    strip: Option<usize>,
 }
 
 /// The master's meters, as a track's are keyed: by an id no track has.
@@ -813,7 +842,7 @@ impl Instance {
     }
 
     /// **The handle of each effect sounding**, by the chain that holds it
-    /// and its id in that chain: what a node a plugin's own editor names is
+    /// and its id in that chain, and of each track's instrument that is a node: what a node a plugin's own editor names is
     /// read back to, and what an editor is opened on.
     pub fn effect_handles(&self) -> Vec<(ChainOwner, u64, Handle)> {
         self.chains
@@ -824,6 +853,10 @@ impl Instance {
                     .iter()
                     .map(move |(id, _)| (owner, *id, effect_handle(holder, *id)))
             })
+            .chain(self.instruments.keys().map(|id| {
+                let owner = ChainOwner::Track(NodeId(*id));
+                (owner, INSTRUMENT, instrument_handle(*id))
+            }))
             .collect()
     }
 
@@ -934,7 +967,7 @@ impl Instance {
         let voiced = plan
             .tracks
             .iter()
-            .any(|track| track.clips.iter().any(|clip| clip.voices > 0));
+            .any(|t| t.instrument.is_some() || t.clips.iter().any(|clip| clip.voices > 0));
         if voiced && !self.voice_group {
             // **Before the multitrack**, so a voice has written its box's bus
             // by the time the box's clip reads it.
@@ -1536,6 +1569,15 @@ impl Instance {
             under.extend(route.sends.keys().map(|send| send_handle(id, *send)));
         }
         self.send_makings.clear();
+        for (id, held) in std::mem::take(&mut self.instruments) {
+            under.push(instrument_handle(id));
+            if held.strip.is_some() {
+                under.push(instrument_strip_handle(id));
+            }
+            ops.push(Op::FreeBus {
+                handle: instrument_bus_handle(id),
+            });
+        }
         for id in std::mem::take(&mut self.buses).into_keys() {
             ops.push(Op::FreeBus {
                 handle: bus_handle(id),
@@ -1775,6 +1817,7 @@ impl Instance {
             self.curves(&track_handle(id), false, id, 0, &strip, ops);
             self.curves_on(&track_handle(id), false, id, 0, &track.shown, false, ops);
             self.route(track, &track.curves, ops);
+            self.instrument(track, ops);
             self.clips(id, &track.clips, &clips, ops);
             self.feed_on(
                 &track_handle(id),
@@ -1795,6 +1838,118 @@ impl Instance {
         for id in gone {
             self.free_track(id, ops);
         }
+        let silent: Vec<u64> = self
+            .instruments
+            .keys()
+            .copied()
+            .filter(|id| !seen.contains(id))
+            .collect();
+        for id in silent {
+            self.free_instrument(id, ops);
+        }
+    }
+
+    /// **A track's instrument, when it is one node**: made in the voices'
+    /// group, as the notes of a synth's def are, onto a bus of its own, and
+    /// read by the track through a strip in the slot a bus is read by. A
+    /// track made again keeps the node and its state, and only the strip is
+    /// made with it.
+    fn instrument(&mut self, track: &PlannedTrack, ops: &mut Vec<Op>) {
+        let id = track.track.0;
+        let held = self.instruments.get(&id);
+        let Some(planned) = &track.instrument else {
+            if held.is_some() {
+                self.free_instrument(id, ops);
+            }
+            return;
+        };
+        if held.is_some_and(|h| h.def != planned.def || h.channels != planned.channels) {
+            self.free_instrument(id, ops);
+        }
+        let ports: Ports = planned
+            .ports
+            .iter()
+            .map(|(port, value)| (port.clone(), Port::from(*value)))
+            .collect();
+        let bus = |offset: usize| Port::Bus {
+            bus: instrument_bus_handle(id),
+            offset,
+        };
+        let mut strip = None;
+        match self.instruments.get(&id) {
+            Some(held) => {
+                strip = held.strip;
+                let moved = moved(&ports, &held.ports);
+                if !moved.is_empty() {
+                    ops.push(Op::Set {
+                        handle: instrument_handle(id),
+                        ports: moved,
+                    });
+                }
+            }
+            None => {
+                ops.push(Op::AudioBus {
+                    handle: instrument_bus_handle(id),
+                    channels: planned.channels,
+                });
+                let mut all = ports.clone();
+                all.insert("out".into(), bus(0));
+                ops.push(Op::Synth {
+                    handle: instrument_handle(id),
+                    def: planned.def.clone(),
+                    target: VOICES.into(),
+                    ports: all,
+                });
+            }
+        }
+        let width = track.channels.max(1);
+        if strip != Some(width) {
+            if strip.is_some() {
+                ops.push(Op::Free {
+                    handle: instrument_strip_handle(id),
+                    forget: Vec::new(),
+                });
+            }
+            ops.push(Op::Insert {
+                handle: instrument_strip_handle(id),
+                target: track_handle(id),
+                slot: mixer::INPUT_SLOT.into(),
+                def: mixer::routing_def(planned.channels, width),
+                ports: (0..planned.channels)
+                    .map(|k| (format!("in{k}"), bus(k)))
+                    .chain([("gain".to_string(), Port::Number(1.0))])
+                    .collect(),
+            });
+        }
+        self.instruments.insert(
+            id,
+            InstrumentState {
+                def: planned.def.clone(),
+                ports,
+                channels: planned.channels,
+                strip: Some(width),
+            },
+        );
+    }
+
+    /// Track `id`'s instrument, gone: its node, its strip and its bus.
+    fn free_instrument(&mut self, id: u64, ops: &mut Vec<Op>) {
+        let Some(held) = self.instruments.remove(&id) else {
+            return;
+        };
+        if held.strip.is_some() {
+            ops.push(Op::Free {
+                handle: instrument_strip_handle(id),
+                forget: Vec::new(),
+            });
+        }
+        ops.push(Op::Free {
+            handle: instrument_handle(id),
+            forget: Vec::new(),
+        });
+        ops.push(Op::FreeBus {
+            handle: instrument_bus_handle(id),
+        });
     }
 
     /// **The master's loudness meter**, its readings side by side on a bus of
@@ -2503,6 +2658,11 @@ impl Instance {
                 forget.push(output_handle(id));
             }
             forget.extend(route.sends.keys().map(|send| send_handle(id, *send)));
+        }
+        if let Some(held) = self.instruments.get_mut(&id)
+            && held.strip.take().is_some()
+        {
+            forget.push(instrument_strip_handle(id));
         }
         let prefix = format!("feed:{id}:");
         let feeds: Vec<String> = self
@@ -3688,10 +3848,12 @@ mod chain_tests {
     fn defs() -> HashMap<String, EffectDef> {
         let stereo = EffectDef {
             inputs: 2,
+            outputs: 2,
             controls: vec!["in".into(), "out".into(), "room".into()],
         };
         let mono = EffectDef {
             inputs: 1,
+            outputs: 1,
             controls: vec!["in".into(), "out".into(), "freq".into()],
         };
         HashMap::from([
@@ -3726,6 +3888,90 @@ mod chain_tests {
         track.effects = chain;
         multitrack.tracks.push(track);
         multitrack
+    }
+
+    /// **A hosted plugin that is a track's instrument is one node of it**, in
+    /// the voices' group, onto a bus the track reads: a value is a set, the
+    /// track made again keeps it, and with the instrument gone go the node,
+    /// the strip and the bus.
+    #[test]
+    fn a_plugin_instrument_is_one_node_its_track_reads() {
+        use clausters_document::multitrack::effects::INSTRUMENT;
+        let mut multitrack = with_chain(Vec::new());
+        let mut keys = Effect::new(INSTRUMENT, "keys");
+        keys.plugin = serde_json::from_value(json!({"format": "clap", "path": "/keys.clap",
+            "id": "keys", "inputs": [], "outputs": [{"id": 0, "channels": 1}]}))
+        .ok();
+        keys.values.insert("param:6".into(), 0.5);
+        multitrack.tracks[0].instrument = Some(keys);
+        let defs = |outputs: usize| {
+            let def = EffectDef {
+                outputs,
+                ..EffectDef::default()
+            };
+            HashMap::from([("keys".to_string(), def)])
+        };
+        let planned = |multitrack: &Multitrack| {
+            let mut plan = plan(multitrack, 48_000.0, &HashMap::new());
+            assert!(plan.fit_effects(&defs(1)).is_empty());
+            plan
+        };
+        let node = instrument_handle(1);
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        let at = |wanted: &dyn Fn(&Op) -> bool| ops.iter().position(wanted);
+        let group = at(&|op| matches!(op, Op::Group { handle, .. } if handle == VOICES));
+        let made = at(&|op| {
+            matches!(op, Op::Synth { handle, target, ports, .. }
+                if *handle == node && target == VOICES && ports["param:6"] == Port::Number(0.5))
+        });
+        assert!(
+            group.is_some() && group < made,
+            "in the voices' group: {ops:?}"
+        );
+        assert!(inserts(&ops).contains(&(
+            instrument_strip_handle(1),
+            mixer::routing_def(1, multitrack.tracks[0].channels.max(1))
+        )));
+        let owner = ChainOwner::Track(NodeId(1));
+        assert!(
+            instance
+                .effect_handles()
+                .contains(&(owner, INSTRUMENT, node.clone()))
+        );
+
+        let held = multitrack.tracks[0].instrument.as_mut().unwrap();
+        held.values.insert("param:6".into(), 0.8);
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert_eq!(ops.len(), 1, "a set alone: {ops:?}");
+        assert!(matches!(&ops[0], Op::Set { handle, .. } if *handle == node));
+
+        // a track of another width is made again, and its instrument is not
+        multitrack.tracks[0].channels = 1;
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(
+            !ops.iter()
+                .any(|op| matches!(op, Op::Synth { handle, .. } if *handle == node))
+        );
+        assert!(
+            inserts(&ops)
+                .iter()
+                .any(|(h, _)| *h == instrument_strip_handle(1))
+        );
+
+        // one whose def is not known, or that writes nothing, is left out
+        let mut silent = plan(&multitrack, 48_000.0, &HashMap::new());
+        assert_eq!(
+            silent.fit_effects(&defs(0)),
+            vec![("track/1".into(), INSTRUMENT)]
+        );
+        let ops = instance.reconcile(&silent, 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Free { handle, .. } if *handle == node))
+        );
+        assert!(ops.iter().any(|op| matches!(op, Op::FreeBus { handle }
+            if *handle == instrument_bus_handle(1))));
     }
 
     /// **A chain is inserted last effect first**, so a slot added at the head

@@ -361,6 +361,7 @@ quoted title lands here, on the link to the entry.
 - [A group sums, a folder only holds (2026-12-12)](decisions/apps.md#a-group-sums-a-folder-only-holds-2026-12-12)
 - [The master's loudness is measured by its width, and a pass at a time (2026-12-24)](decisions/apps.md#the-masters-loudness-is-measured-by-its-width-and-a-pass-at-a-time-2026-12-24)
 - [A track's output is one choice, its parent among them (2026-12-24)](decisions/apps.md#a-tracks-output-is-one-choice-its-parent-among-them-2026-12-24)
+- [A track's instrument is an effect of id 0, and a plugin is one node of the track (2026-12-24)](decisions/apps.md#a-tracks-instrument-is-an-effect-of-id-0-and-a-plugin-is-one-node-of-the-track-2026-12-24)
 - [A group is frozen by the tracks it holds (2026-12-12)](decisions/apps.md#a-group-is-frozen-by-the-tracks-it-holds-2026-12-12)
 - [A sequence has no version of its own, and a page follows it by the windows' (2026-12-20)](decisions/apps.md#a-sequence-has-no-version-of-its-own-and-a-page-follows-it-by-the-windows-2026-12-20)
 - [What an edit of a sequence changed is compared, not declared (2026-12-20)](decisions/apps.md#what-an-edit-of-a-sequence-changed-is-compared-not-declared-2026-12-20)

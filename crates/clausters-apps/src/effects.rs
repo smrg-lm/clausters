@@ -29,6 +29,10 @@
 //! fader over one parameter are one value. Where the holder declares none, the
 //! control shows the chain's value and says what a hand does ([`Said`]).
 //!
+//! **A track's instrument is the row over its effects** ([`INSTRUMENT`] is its
+//! id): the browser at its instruments sets it rather than insert one, removing
+//! it gives the track the default back, and nothing is moved over it.
+//!
 //! The widgets are named here ([`names`]) and numbered by the caller, as
 //! the dialogs' are; this module holds what the panel shows and reads what
 //! a widget says, and knows nothing of what holds the chain.
@@ -36,7 +40,7 @@
 use clausters_core::graphs::node_editor::{self, Control, PAGE};
 use clausters_core::graphs::plugin_catalog;
 use clausters_document::multitrack::Effect;
-use clausters_document::multitrack::effects::mint;
+use clausters_document::multitrack::effects::{INSTRUMENT, NOTE_CONTROLS, mint};
 use serde_json::{Map, Value, json};
 
 /// What its widgets' names start with.
@@ -51,6 +55,9 @@ pub const KINDS: [(&str, Option<&str>); 5] = [
     ("Analyzers", Some("analyzer")),
     ("All kinds", None),
 ];
+
+/// The kind of [`KINDS`] an instrument is chosen among.
+pub const INSTRUMENTS: usize = 1;
 
 /// **The families it filters by**, as it shows them, and each one's name in
 /// the catalog; the first is every family.
@@ -281,13 +288,45 @@ impl Effects {
     pub fn inserted(&self, chain: &[Effect], def: &str) -> Vec<Effect> {
         let mut out = inserted(chain, def);
         if let Some(last) = out.last_mut() {
-            last.plugin = self
-                .catalog
-                .iter()
-                .find(|row| row["name"] == def)
-                .and_then(|row| serde_json::from_value(row["reference"].clone()).ok());
+            last.plugin = self.reference_of(def);
         }
         out
+    }
+
+    /// What makes the def `def` again, where the catalog says it is a
+    /// plugin's.
+    fn reference_of(&self, def: &str) -> Option<plugin_catalog::PluginReference> {
+        let row = self.catalog.iter().find(|row| row["name"] == def)?;
+        serde_json::from_value(row["reference"].clone()).ok()
+    }
+
+    /// **An instrument of `def`**, at its defaults, carrying what makes the
+    /// def again as an effect does.
+    #[must_use]
+    pub fn instrument(&self, def: &str) -> Effect {
+        Effect {
+            plugin: self.reference_of(def),
+            ..Effect::new(INSTRUMENT, def)
+        }
+    }
+
+    /// Whether what the browser chooses is `chain`'s instrument.
+    fn sets_instrument(&self, chain: &[Effect]) -> bool {
+        self.kind == INSTRUMENTS && first_effect(chain) == 1
+    }
+
+    /// **`def` chosen in the browser**: the chain's instrument where that is
+    /// what it lists, else one more effect.
+    fn chosen_def(&mut self, chain: &[Effect], def: &str) -> Said {
+        self.page = 0;
+        if self.sets_instrument(chain) {
+            self.selected = 0;
+            let mut out = chain.to_vec();
+            out[0] = self.instrument(def);
+            return Said::Chain(out, "set an instrument");
+        }
+        self.selected = chain.len();
+        Said::Chain(self.inserted(chain, def), "insert an effect")
     }
 
     /// **The controls of the def `def`**, as the catalog describes them;
@@ -308,6 +347,7 @@ impl Effects {
             .controls_of(&effect.def)
             .into_iter()
             .filter(|c| c.editable() && c.name != "in" && c.name != "out")
+            .filter(|c| effect.id != INSTRUMENT || !NOTE_CONTROLS.contains(&c.name.as_str()))
             .collect();
         let pages = editable.len().div_ceil(PAGE).max(1);
         let page = self.page.min(pages - 1);
@@ -363,21 +403,18 @@ impl Effects {
                                {"title": "Width", "w": 54.0}],
                    "rows": catalog_rows, "selected": self.chosen.into_iter().collect::<Vec<_>>(),
                    "h": ROWS * 22.0 + 24.0}),
-            json!({"type": "button", "id": id(INSERT), "label": "Insert",
+            json!({"type": "button", "id": id(INSERT),
+                   "label": if self.sets_instrument(chain) { "Set instrument" } else { "Insert" },
                    "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
         ];
         let chain_rows: Vec<Value> = chain
             .iter()
-            .map(|e| {
-                json!([
-                    if e.bypass { "-" } else { "" },
-                    e.name.clone().unwrap_or_else(|| e.def.clone())
-                ])
-            })
+            .map(|e| json!([if e.bypass { "-" } else { "" }, called(e)]))
             .collect();
         let chosen = self.chosen_effect(chain);
         let has = chosen.is_some();
         let at = self.selected.min(chain.len().saturating_sub(1));
+        let first = first_effect(chain);
         let mut chain_widgets = vec![
             json!({"type": "table", "id": id(CHAIN), "name": "effects chain",
                    "columns": [{"title": "", "w": 18.0}, "Effect"],
@@ -385,13 +422,15 @@ impl Effects {
                    "selected": if has { vec![at] } else { Vec::new() },
                    "h": (chain.len().max(2) as f64) * 22.0 + 24.0}),
             json!({"type": "toggle", "id": id(BYPASS), "label": "Bypass",
-                   "value": chosen.is_some_and(|e| e.bypass), "enabled": has}),
+                   "value": chosen.is_some_and(|e| e.bypass),
+                   "enabled": has && at >= first}),
         ];
         chain_widgets.push(crate::forms::buttons(&[
-            json!({"type": "button", "id": id(UP), "label": "Up", "enabled": has && at > 0}),
+            json!({"type": "button", "id": id(UP), "label": "Up", "enabled": has && at > first}),
             json!({"type": "button", "id": id(DOWN), "label": "Down",
-                   "enabled": has && at + 1 < chain.len()}),
-            json!({"type": "button", "id": id(REMOVE), "label": "Remove", "enabled": has}),
+                   "enabled": has && at >= first && at + 1 < chain.len()}),
+            json!({"type": "button", "id": id(REMOVE), "label": "Remove",
+                   "enabled": chosen.is_some_and(|e| !e.def.is_empty())}),
         ]));
         chain_widgets.push(crate::forms::buttons(&[
             json!({"type": "button", "id": id(COPY), "label": "Copy settings", "enabled": has}),
@@ -432,10 +471,7 @@ impl Effects {
                 controls.push(json!({"type": "label", "text": "No control to set."}));
             }
         }
-        let effect_title = chosen.map_or_else(
-            || "Effect".to_string(),
-            |e| e.name.clone().unwrap_or_else(|| e.def.clone()),
-        );
+        let effect_title = chosen.map_or_else(|| "Effect".to_string(), called);
         vec![
             ("Browser".into(), browser),
             (format!("Chain: {holder}"), chain_widgets),
@@ -504,6 +540,7 @@ impl Effects {
             .or_else(|| tag.parse::<f64>().ok());
         let index = || number.map(|n| n.round().max(0.0) as usize);
         let at = self.selected.min(chain.len().saturating_sub(1));
+        let first = first_effect(chain);
         let rows = |values: &[Value]| -> Option<usize> {
             values
                 .iter()
@@ -540,9 +577,7 @@ impl Effects {
                 "activate" => {
                     let row = rows(values).or(self.chosen)?;
                     let def = self.shown().get(row)?["name"].as_str()?.to_string();
-                    self.selected = chain.len();
-                    self.page = 0;
-                    Said::Chain(self.inserted(chain, &def), "insert an effect")
+                    self.chosen_def(chain, &def)
                 }
                 _ => {
                     self.chosen = rows(values);
@@ -556,15 +591,14 @@ impl Effects {
                 let def = self.shown().get(self.chosen?)?["name"]
                     .as_str()?
                     .to_string();
-                self.selected = chain.len();
-                self.page = 0;
-                Said::Chain(self.inserted(chain, &def), "insert an effect")
+                self.chosen_def(chain, &def)
             }
             CHAIN => {
                 self.selected = rows(values)?;
                 self.page = 0;
                 Said::Shown { restructure: true }
             }
+            BYPASS if at < first => Said::Shown { restructure: false },
             BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), "bypass an effect"),
             REMOVE | UP | DOWN | COPY | PASTE | EDITOR if !crate::panels::clicked(tag) => {
                 Said::Shown { restructure: false }
@@ -578,12 +612,17 @@ impl Effects {
                 }
                 let left = removed(chain, at);
                 self.selected = at.min(left.len().saturating_sub(1));
-                Said::Chain(left, "remove an effect")
+                let label = if at < first {
+                    "set an instrument"
+                } else {
+                    "remove an effect"
+                };
+                Said::Chain(left, label)
             }
             UP | DOWN => {
                 let by: isize = if name == UP { -1 } else { 1 };
                 let to = at as isize + by;
-                if to < 0 || to as usize >= chain.len() {
+                if at < first || to < first as isize || to as usize >= chain.len() {
                     return Some(Said::Shown { restructure: false });
                 }
                 self.selected = to as usize;
@@ -639,11 +678,33 @@ pub fn inserted(chain: &[Effect], def: &str) -> Vec<Effect> {
     out
 }
 
-/// **`chain` without its effect `at`.**
+/// **Where `chain`'s effects start**: past its instrument, when it is a
+/// track's with that row over them.
+#[must_use]
+pub fn first_effect(chain: &[Effect]) -> usize {
+    usize::from(chain.first().is_some_and(|e| e.id == INSTRUMENT))
+}
+
+/// **What `effect` is called**: its own name, or its def's; an instrument
+/// says it is one, and one of no def is the default.
+#[must_use]
+pub fn called(effect: &Effect) -> String {
+    let name = effect.name.clone().unwrap_or_else(|| effect.def.clone());
+    match effect.id {
+        INSTRUMENT if name.is_empty() => "Instrument: default".into(),
+        INSTRUMENT => format!("Instrument: {name}"),
+        _ => name,
+    }
+}
+
+/// **`chain` without its effect `at`**: with the default instrument, where it
+/// is the instrument.
 #[must_use]
 pub fn removed(chain: &[Effect], at: usize) -> Vec<Effect> {
     let mut out = chain.to_vec();
-    if at < out.len() {
+    if at < first_effect(chain) {
+        out[at] = Effect::new(INSTRUMENT, "");
+    } else if at < out.len() {
         out.remove(at);
     }
     out
@@ -711,12 +772,12 @@ pub fn pasted(chain: &[Effect], at: usize, from: &Effect) -> Vec<Effect> {
     out
 }
 
-/// **`from`'s chain as `to` takes it**: every effect, ids its chain had
+/// **`from`'s chain as `to` takes it**: every effect and no instrument, ids its chain had
 /// not, after what `to` holds.
 #[must_use]
 pub fn appended(to: &[Effect], from: &[Effect]) -> Vec<Effect> {
     let mut out = to.to_vec();
-    for effect in from {
+    for effect in &from[first_effect(from)..] {
         let mut copy = effect.clone();
         copy.id = mint(&out);
         out.push(copy);

@@ -224,9 +224,11 @@ impl Multitrack {
         let target = &parameter.target;
         if let Some(owner) = &target.owner {
             return match (effect_of(owner), send_of(owner)) {
-                (Some(effect), _) => self.chain_set(parameter.holder).is_some_and(|chain| {
-                    chain.iter().any(|e| e.id == effect) && !target.port.is_empty()
-                }),
+                (Some(effect), _) => {
+                    self.chain_set(parameter.holder).is_some()
+                        && self.effect(parameter.holder, effect).is_some()
+                        && !target.port.is_empty()
+                }
                 _ => self.value_of(parameter).is_some(),
             };
         }
@@ -283,10 +285,20 @@ fn switch(on: bool) -> f64 {
     f64::from(u8::from(on))
 }
 
+/// Whether `target` names a control of the track's instrument.
+fn of_instrument(target: &CurveTarget) -> bool {
+    target.owner.as_deref().and_then(effect_of) == Some(super::effects::INSTRUMENT)
+}
+
 /// The value `target` holds on `track`, as [`Multitrack::value_of`] reads it.
 fn value_on(track: &Track, target: &CurveTarget) -> Option<f64> {
     let Some(send) = target.owner.as_deref().and_then(send_of) else {
-        return target::resting(target, |p| target::track_value(track, p), &track.effects);
+        let effects = if of_instrument(target) {
+            track.instrument.as_slice()
+        } else {
+            &track.effects
+        };
+        return target::resting(target, |p| target::track_value(track, p), effects);
     };
     let send = track.sends.iter().find(|s| s.id == send)?;
     match target.port.as_str() {
@@ -312,7 +324,12 @@ fn write_track(track: &mut Track, target: &CurveTarget, value: Option<f64>) {
         return;
     }
     if target.owner.is_some() {
-        return write_effect(&mut track.effects, target, value);
+        let effects = if of_instrument(target) {
+            track.instrument.as_mut_slice()
+        } else {
+            &mut track.effects
+        };
+        return write_effect(effects, target, value);
     }
     let Some(value) = value else {
         return;

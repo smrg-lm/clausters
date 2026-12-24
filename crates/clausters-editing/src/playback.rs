@@ -22,7 +22,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use clausters_core::events::event::render::Type;
+use clausters_core::events::event::render::{self, Type};
 use clausters_core::timing::tempoclock::{samples_to_secs, secs_to_samples};
 use clausters_core::wire::ids::{IdError, IdSpaces};
 use clausters_core::wire::osc::OscType;
@@ -78,10 +78,16 @@ impl Synced {
     }
 }
 
-/// The box an event is of, when it is a note of one: a box of a multitrack is
-/// its events' scope, by its region.
+/// The track whose instrument's node plays `event`, when that is what does
+/// ([`crate::multitrack::TRACK`]).
+fn track_of(event: &crate::notes_playback::Placed) -> Option<u64> {
+    event.keys.get("instrument")?[crate::multitrack::TRACK].as_u64()
+}
+
+/// The box an event is of, when it is a note that sounds into one: a box of a
+/// multitrack is its events' scope, by its region.
 fn box_of(event: &crate::notes_playback::Placed) -> Option<u64> {
-    (Type::of(&event.keys) == Type::Note)
+    (Type::of(&event.keys) == Type::Note && track_of(event).is_none())
         .then(|| event.scope.parse().ok())
         .flatten()
 }
@@ -295,8 +301,25 @@ impl<M: Medium> MultitrackPlayback<M> {
 
     /// **`placed` with each note sounding into its box**: its `out` is the
     /// bus the box's clip reads. A note of no box, or of a box that has no
-    /// bus yet, is left as it is.
+    /// bus yet, is left as it is. A note of a track's instrument is given the
+    /// node that is, and one whose instrument does not sound is left out.
     fn routed(&self, mut routed: Placement) -> Placement {
+        routed.events.retain_mut(|event| {
+            let Some(track) = track_of(event) else {
+                return true;
+            };
+            let node = self
+                .applier
+                .node(&crate::instance::instrument_handle(track));
+            if let Some(node) = node {
+                // a plugin's controls are the instance's, never a note's
+                render::drop_own_controls(&mut event.keys);
+                event
+                    .keys
+                    .insert("instrument".into(), json!({ "node": node }));
+            }
+            node.is_some()
+        });
         for event in &mut routed.events {
             let bus = box_of(event)
                 .and_then(|region| self.applier.bus(&crate::instance::voice_bus_handle(region)));

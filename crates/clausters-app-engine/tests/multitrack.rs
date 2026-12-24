@@ -1102,6 +1102,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
         "mono_halve".to_string(),
         EffectDef {
             inputs: 1,
+            outputs: 1,
             controls: vec!["in".into(), "out".into(), "by".into()],
         },
     )]));
@@ -1158,6 +1159,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             "mono_halve".to_string(),
             EffectDef {
                 inputs: 1,
+                outputs: 1,
                 controls: vec!["in".into(), "out".into(), "by".into()],
             },
         )]),

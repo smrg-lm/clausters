@@ -429,6 +429,24 @@ multitrack.master.effects = [new Effect("limiter")];
 const verb = track.effects[1].id;  // its id in the chain, for a curve: "fx/<id>"
 ```
 
+What plays a track's notes is its `instrument`: a def's name, or an `Effect`
+where it has values of its own, which are the controls a note does not say.
+With none, the default plays them. A plugin's def is one instrument for the
+whole track, and a note's own controls do not reach it.
+
+```python
+track.instrument = "pluck"
+track.instrument = Effect("pluck", values={"decay": 0.4})
+```
+
+```javascript
+track.instrument = "pluck";
+track.instrument = new Effect("pluck", { values: { decay: 0.4 } });
+```
+
+In the chain's verbs a track's instrument is the effect `0`:
+`set_effect(0, "decay", 0.2, owner=track)`.
+
 The window's own verbs do what the effects panel does, over the chain of
 `owner` (`"master"`, a track or a region) or the one the panel shows:
 
@@ -439,6 +457,7 @@ editor.set_effect(verb, "room", 0.8, owner=track)
 editor.bypass_effect(verb, owner=track)
 editor.copy_effects("master", owner=track)
 editor.open_effect_editor(verb, owner=track)   # a plugin's own window
+editor.set_instrument(track, "pluck")           # what plays the track's notes
 ```
 
 ```javascript
@@ -448,6 +467,7 @@ await editor.setEffect(verb, "room", 0.8, { owner: track });
 await editor.bypassEffect(verb, undefined, { owner: track });
 await editor.copyEffects("master", { owner: track });
 await editor.openEffectEditor(verb, { owner: track });  // a plugin's own window
+await editor.setInstrument(track, "pluck");             // what plays the track's notes
 ```
 
 ## Routing
@@ -744,6 +764,7 @@ Beside the members every application shares
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
 | `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
+| `set_instrument(track, def_name=None, name=None)` | `setInstrument(track, defName, { name })` | the strip's **Instrument**: what plays the track's notes, the default with no def |
 | `open_effect_editor(effect, owner=None)` | `openEffectEditor(effect, { owner })` | a plugin's own editor, the panel's **Plugin editor** |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
 | `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |

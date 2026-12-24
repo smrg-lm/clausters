@@ -110,6 +110,8 @@ def build() -> Multitrack:
     guitars.effects = [Effect("eq", values={"gain": -3.0}),
                        Effect("verb", bypass=True, plugin=plugin)]
     guitars.take_lanes[0].regions[0].effects = [Effect("chorus", name="wide")]
+    # What plays a track's notes, a def with values of its own.
+    guitars.instrument = Effect("lead", values={"cutoff": 800.0})
     multitrack.master.effects = [Effect("limiter", values={"ceiling": -1.0})]
     # Routing: a reverb return fed by a bus, the guitars sending to it
     # before the fader and the vocals going to it whole; the master's fader.

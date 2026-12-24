@@ -880,6 +880,15 @@ class MultitrackEditor(Marking, HostedEditor):
         heard, or the engine hosts no plugins."""
         return self._effects_verb("open_effect_editor", owner, effect=int(effect))
 
+    def set_instrument(self, track, def_name: "str | None" = None, *,
+                       name: "str | None" = None) -> bool:
+        """**Set what plays the notes of** ``track``, as its strip's
+        instrument does: the def ``def_name``, at its defaults, or the
+        default instrument with none. One edit. In the chain's verbs a
+        track's instrument is the effect ``0``: `set_effect` sets its
+        controls and `open_effect_editor` opens a plugin's own editor."""
+        return self._effects_verb("set_instrument", track, name=name, **{"def": def_name})
+
     def _mixer(self) -> dict:
         return self._call("mixer")
 

@@ -249,6 +249,7 @@ mod tests {
                 "mono_halve".to_string(),
                 EffectDef {
                     inputs: 1,
+                    outputs: 1,
                     controls: vec!["in".into(), "out".into(), "by".into()],
                 },
             )]),

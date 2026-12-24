@@ -279,6 +279,7 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
             "mono_halve".to_string(),
             EffectDef {
                 inputs: 1,
+                outputs: 1,
                 controls: vec!["in".into(), "out".into(), "by".into()],
             },
         )]),

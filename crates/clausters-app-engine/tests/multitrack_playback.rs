@@ -356,8 +356,6 @@ fn a_note_in_a_box(
     curves: Vec<clausters_editing::notes_playback::PlacedCurve>,
     shape: impl FnOnce(&mut Multitrack),
 ) -> Vec<f32> {
-    use clausters_editing::notes_playback::{Placed, Placement};
-
     let mut s = NrtSession::open(&SessionConfig {
         sample_rate: SR,
         channels: 2,
@@ -385,6 +383,22 @@ fn a_note_in_a_box(
     );
     s.settle_for(4);
 
+    let note = serde_json::json!({"instrument": "test.voice", "amp": 0.5});
+    note_heard(&mut s, note, curves, HashMap::new(), shape)
+}
+
+/// `note` over a box of a second that is the only one on its track, as
+/// [`a_note_in_a_box`] says, with what `defs` says of the defs its chains and
+/// its instrument name.
+fn note_heard(
+    s: &mut NrtSession,
+    note: serde_json::Value,
+    curves: Vec<clausters_editing::notes_playback::PlacedCurve>,
+    defs: HashMap<String, clausters_document::multitrack::nodes::EffectDef>,
+    shape: impl FnOnce(&mut Multitrack),
+) -> Vec<f32> {
+    use clausters_editing::notes_playback::{Placed, Placement};
+
     // A box of a second, whose source is a sequence: no buffer is behind it.
     let mut multitrack = Multitrack {
         tracks: vec![Track::new(NodeId(10), NodeId(11))],
@@ -409,19 +423,17 @@ fn a_note_in_a_box(
 
     let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
     let mut playback = MultitrackPlayback::new(Endpoint::default());
+    playback.set_effect_defs(defs);
     let steps = playback
         .sync(&multitrack, SR, &HashMap::new(), 1.0, &mut ids)
         .unwrap();
-    run(&mut s, steps);
+    run(s, steps);
     // One note over the whole box, of the box (its scope is the region).
     let placed = Placement {
         events: vec![Placed {
             start: 0.0,
             end: 1.0,
-            keys: serde_json::from_value(serde_json::json!({
-                "instrument": "test.voice", "amp": 0.5,
-            }))
-            .unwrap(),
+            keys: serde_json::from_value(note).unwrap(),
             id: "1".into(),
             scope: "20".into(),
             curves,
@@ -429,9 +441,9 @@ fn a_note_in_a_box(
         curves: Vec::new(),
     };
     let steps = playback.notes(placed.clone(), &mut ids).unwrap();
-    run(&mut s, steps);
+    run(s, steps);
     let steps = playback.play(false, View::default());
-    run(&mut s, steps);
+    run(s, steps);
 
     // In stretches, a serving turn between them: the lane is fed ahead of
     // the position by the turn, as a take is not.
@@ -442,6 +454,72 @@ fn a_note_in_a_box(
         s.settle_for(1);
     }
     left
+}
+
+/// **A hosted plugin that is a track's instrument is given its notes and heard
+/// through the track**: the fixture sounds a constant at each note's velocity,
+/// which the track's level scales and which stops where the note ends.
+#[cfg(all(target_os = "linux", feature = "plugin-clap"))]
+#[test]
+fn a_plugin_that_is_a_track_s_instrument_is_heard_through_it() {
+    use clausters_document::multitrack::effects::INSTRUMENT;
+    use clausters_document::multitrack::nodes::EffectDef;
+
+    let dir = std::env::temp_dir().join(format!("clausters-app-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("instrument.clap");
+    let built = std::process::Command::new("cc")
+        .args(["-std=c11", "-O2", "-fPIC", "-shared"])
+        .arg("-I../../third_party/clap/include")
+        .arg("../clausters-plugin-host/tests/fixtures/polyphonic.c")
+        .arg("-o")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(built.success());
+    let reference = serde_json::json!({"format": "clap", "path": path,
+        "id": "org.clausters.fixture.instrument", "inputs": [],
+        "outputs": [{"id": 0, "channels": 1}]});
+    let heard = |level: f64| {
+        let mut s = NrtSession::open(&SessionConfig {
+            sample_rate: SR,
+            channels: 2,
+            ..Default::default()
+        })
+        .expect("open");
+        send(
+            &mut s,
+            "/def_send",
+            vec![
+                OscType::String("plugin".into()),
+                OscType::String("keys".into()),
+                OscType::String(reference.to_string()),
+            ],
+        );
+        s.settle_for(4);
+        let def = EffectDef {
+            outputs: 1,
+            ..EffectDef::default()
+        };
+        // a control of another def's, which a plugin's note has none of
+        let note = serde_json::json!({"instrument": {"track": 10}, "midinote": 60, "amp": 0.5,
+            "cutoff": 800.0});
+        let defs = HashMap::from([("keys".to_string(), def)]);
+        note_heard(&mut s, note, Vec::new(), defs, |multitrack| {
+            let mut keys = clausters_document::multitrack::Effect::new(INSTRUMENT, "keys");
+            keys.plugin = serde_json::from_value(reference.clone()).ok();
+            multitrack.tracks[0].instrument = Some(keys);
+            multitrack.tracks[0].level = level;
+        })
+    };
+    let peak = |left: &[f32]| left.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let (whole, half) = (heard(1.0), heard(0.5));
+    assert!(peak(&whole) > 0.2, "the plugin is heard: {}", peak(&whole));
+    let ratio = peak(&half) / peak(&whole);
+    assert!(
+        (ratio - 0.5).abs() < 0.02,
+        "under its track's level: {ratio}"
+    );
 }
 
 /// **A region's own fades are heard at its edges**, each an envelope segment in
@@ -789,6 +867,7 @@ fn effects_on_a_region_a_track_and_the_master_are_heard() {
         "halve".to_string(),
         EffectDef {
             inputs: 2,
+            outputs: 2,
             controls: vec!["in".into(), "out".into(), "by".into()],
         },
     )]));
@@ -965,6 +1044,7 @@ fn sends_outputs_a_group_and_a_solo_are_heard() {
         "halve".to_string(),
         EffectDef {
             inputs: 2,
+            outputs: 2,
             controls: vec!["in".into(), "out".into(), "by".into()],
         },
     )]));
@@ -1349,6 +1429,7 @@ fn tracks_in_parallel(
         "heavy".to_string(),
         EffectDef {
             inputs: 2,
+            outputs: 2,
             controls: vec!["in".into(), "out".into()],
         },
     )]));

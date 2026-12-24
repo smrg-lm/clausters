@@ -3086,3 +3086,38 @@ together at the top, and going back down does not give the phrase back.
 **Consequence.** To take one of several to a place, it is held alone. Seconds
 are what boxes move by, whatever the tempo under each, and beats are what notes
 move by, since each is what its structure is placed in.
+
+## A track's instrument is an effect of id 0, and a plugin is one node of the track (2026-12-24)
+
+What plays a track's notes was a def's name, which holds no value and cannot
+say how a plugin's def is made again.
+
+**Decision.** `Track::instrument` is an `Effect`, the same structure the
+chain holds, with the id `0`, which no effect of a chain has. It is written as
+the def's name while it is nothing more. So its values, a plugin's reference
+and state, the panel that edits it, a plugin's own editor and the parameters
+are the chain's own, reached by the pair of the track and the id, and none was
+written a second time.
+
+**It plays the notes that name none, and `"default"` is none.** The core
+reads a note with no instrument as the default's, and a client writes that name
+in every event it makes, so a note that says it chose nothing.
+
+**A synth's def is made for each note and a plugin is one node.** A def for a
+note takes the track's values where the note does not say them, never its
+pitch, level, gate or bus. A plugin plays many notes at once in one instance:
+the node writes a bus of its own, and the track reads it through a strip in
+the slot a track fed by a bus uses, before its effects.
+
+**Consequence.** A box's own strip (its level, its fades, its effects) does
+not reach a plugin's notes, since every box's go into the one node; a muted
+box gives it none. A note's own controls do not reach it either: a plugin's
+controls are the instance's.
+
+*The alternative, an instance of the plugin for each box*, would keep the
+box's strip, and is a sampler loaded once per box, with notes that cannot join
+over a cut and an editor that opens one of them.
+
+*The alternative, the instrument as the chain's first effect*, needs a chain
+that knows one of its places is not an insert: it cannot be bypassed, moved
+or copied with the others, and it reads nothing.

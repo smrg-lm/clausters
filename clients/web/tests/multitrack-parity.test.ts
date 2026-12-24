@@ -920,6 +920,12 @@ test("the chains the other client wrote are read here", async () => {
     assert.deepEqual(guitars.effects[1].write().plugin, guitars.effects[1].plugin, "and written back");
     assert.equal(guitars.takeLanes.item(0).regions.item(0).effects[0].name, "wide");
     assert.equal(multitrack.master.effects[0].values.ceiling, -1);
+    // a track's instrument: whole where it has values, a name where it has none
+    assert.equal((guitars.instrument as Effect).values.cutoff, 800);
+    guitars.instrument = new Effect("pluck");
+    assert.equal(guitars.instrument, "pluck");
+    guitars.instrument = undefined;
+    assert.equal(guitars.instrument, undefined);
     // a chain written here is one edit, a new effect given the next id
     guitars.effects = [...guitars.effects, new Effect("delay")];
     assert.equal(guitars.effects[2].id, 3);

@@ -224,8 +224,7 @@ impl MultitrackEditor {
         let effect = parameter.target.owner.as_deref().and_then(effect_of)?;
         let def = {
             let multitrack = self.multitrack();
-            let chain = multitrack.chain(parameter.holder)?;
-            chain.iter().find(|e| e.id == effect)?.def.clone()
+            multitrack.effect(parameter.holder, effect)?.def.clone()
         };
         self.fx
             .controls_of(&def)

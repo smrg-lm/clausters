@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use clausters_core::graphs::mixer;
 
 use super::edit::MultitrackIntent;
-use super::effects::{ChainOwner, effect_of};
+use super::effects::{ChainOwner, INSTRUMENT, effect_of};
 use super::links::restated;
 use super::parameters::Parameter;
 use super::target::CurveTarget;
@@ -179,11 +179,7 @@ impl Reach {
     /// What a value of `parameter` reaches.
     fn of_value(parameter: &Parameter, multitrack: &Multitrack) -> Self {
         let strip = parameter.target.owner.is_none();
-        let effect = parameter
-            .target
-            .owner
-            .as_deref()
-            .is_some_and(|owner| effect_of(owner).is_some());
+        let effect = parameter.target.owner.as_deref().and_then(effect_of);
         let region = matches!(parameter.holder, ChainOwner::Region(_));
         // a curve with no points is drawn as the value it would drive
         let rests = multitrack
@@ -196,13 +192,14 @@ impl Reach {
             plan: true,
             values: true,
             regions: region && strip,
-            // which of its messages a silenced box places, and nothing else
-            notes: mute,
+            // which of its messages a silenced box places, and what an
+            // instrument's value says on every note
+            notes: mute || effect == Some(INSTRUMENT),
             levels: region && strip,
             properties: region && strip,
             points: rests || (region && strip),
             silent: mute,
-            effects: effect,
+            effects: effect.is_some(),
             ..Self::NONE
         }
     }

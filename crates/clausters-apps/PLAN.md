@@ -3839,13 +3839,6 @@ holds what is open.
   a bus of its own that a render leaves out), its switch in the transport,
   and the count-in and pre-roll beside recording, above.
 
-- ⬜ **A track's instrument chosen by hand** *(found 2026-12-14)*. A track
-  of notes plays its `instrument` (a def's name) and only a script sets it;
-  the inspector and the mixer show no field for it and no verb writes it.
-  What it has to settle: the chooser (the effects' browser over the defs
-  that play notes, a hosted plugin's instrument among them), and where it
-  stands in the strip.
-
 - ⬜ **An effect fed by another track: the sidechain** *(found
   2026-12-14)*. The engine aligns a main and a sidechain input (`J8`) and a
   plugin declares its sidechain buses (`J3`), but an effect in a strip's
@@ -4020,6 +4013,19 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A render leaves the notes out** *(2026-12-24, giving a track an
+  instrument)*. A box of notes is silent in every render of the multitrack: a
+  mixdown, the stems, a render in place, a freeze. `render`
+  (`crates/clausters-editing/src/render.rs`) sounds the mix and its takes and
+  is given no notes, while a play is given them apart
+  (`MultitrackPlayback::notes`, from `MultitrackEditor::placed_notes`). The
+  manual says a render plays what the multitrack plays, sample for sample.
+  What it takes: the job carries the placed notes, the offline score carries
+  their lane, the defs of the instruments go before it as the effects' do,
+  and a frozen track goes on naming no instrument. Missing test:
+  `crates/clausters-app-engine/tests/render.rs`, a box of notes heard in a
+  render as in a play.
 
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a

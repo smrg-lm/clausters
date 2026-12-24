@@ -3827,6 +3827,88 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     assert!(json!(refused.effects).to_string().contains("no effect 9"));
 }
 
+/// **A track's instrument is chosen by hand and by a script**: the verb sets
+/// it and the default comes back with none named, each one entry; the strip's
+/// button shows the panel over the track with the instrument chosen; the
+/// panel sets its control and removes it, and neither moves nor bypasses it.
+#[test]
+fn a_track_s_instrument_is_chosen_in_its_strip_and_by_a_script() {
+    use clausters_document::multitrack::ChainOwner;
+    use clausters_document::multitrack::effects::INSTRUMENT;
+    let mut f = Fixture::new();
+    let measured = f.open("instrument", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = ChainOwner::Track(track);
+    let held = |f: &Fixture| f.editor().multitrack().effect(owner, INSTRUMENT).cloned();
+    f.gesture(39, 2, "toggle_panel:mixer", json!([]));
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
+    f.gesture(
+        39,
+        4,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    let button = |f: &Fixture| {
+        let window = f.editor().clone().window(40, 41);
+        find(&window, &|n| n["id"] == ids["mx:0:instrument"]).cloned()
+    };
+    assert!(button(&f).is_none(), "a track of samples plays no notes");
+
+    f.gesture(
+        39,
+        5,
+        "set_instrument",
+        json!([{"track": track.0, "def": "verb"}]),
+    );
+    assert_eq!(held(&f).expect("set").def, "verb");
+    assert_eq!(button(&f).expect("shown")["label"], "Instrument: verb");
+    f.gesture(
+        39,
+        6,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "verb"}]),
+    );
+
+    // the strip's button, and the panel's control over what it chose
+    f.gesture(ids["mx:0:instrument"], 7, "click", json!([]));
+    f.gesture(ids["fx:ctl:0"], 8, "0.25", json!([0.25]));
+    assert_eq!(held(&f).unwrap().values["room"], 0.25);
+    assert!(
+        f.editor().multitrack().tracks[0].effects[0]
+            .values
+            .is_empty()
+    );
+    f.gesture(ids["fx:bypass"], 9, "1", json!([1]));
+    f.gesture(ids["fx:down"], 10, "click", json!([]));
+    assert!(!held(&f).unwrap().bypass);
+    let refused = f.gesture(
+        39,
+        11,
+        "move_effect",
+        json!([{"owner": {"track": track.0}, "effect": INSTRUMENT, "to": 1}]),
+    );
+    assert!(json!(refused.effects).to_string().contains("not moved"));
+
+    // copied elsewhere, a chain leaves it where it is
+    f.gesture(
+        39,
+        12,
+        "copy_effects",
+        json!([{"owner": {"track": track.0}, "into": "master"}]),
+    );
+    assert_eq!(f.editor().multitrack().master.effects.len(), 1);
+
+    f.gesture(ids["fx:remove"], 13, "click", json!([]));
+    assert_eq!(held(&f), None, "the default");
+    assert_eq!(f.editor().multitrack().tracks[0].effects.len(), 1);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(held(&f).expect("one entry").values["room"], 0.25);
+}
+
 /// **An effect's control over a curve is one more view of its parameter**:
 /// the panel's slider reads the curve's bus and says so beside it, and a
 /// hand on it holds the parameter and edits nothing.

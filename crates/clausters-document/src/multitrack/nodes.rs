@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use clausters_core::graphs::mixer;
 use clausters_core::timing::tempomap::TempoMap;
 
+use crate::multitrack::effects::INSTRUMENT;
 use crate::multitrack::tables::{Of, Placed, Table, Tables};
 use crate::multitrack::{Automation, Content, Multitrack, Track};
 use crate::timebase::Axis;
@@ -278,6 +279,35 @@ pub struct PlannedEffect {
     pub channels: usize,
 }
 
+/// **A track's instrument as one node** ([`PlannedTrack::instrument`]): it
+/// writes a bus of its own, which the track reads before its effects as it
+/// reads a bus it is fed by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlannedInstrument {
+    /// The def it is made of.
+    pub def: String,
+    /// The values of its controls, by name.
+    pub ports: Vec<(String, f32)>,
+    /// How wide what it writes is, as [`Plan::fit_effects`] reads off its def.
+    pub channels: usize,
+}
+
+/// `track`'s instrument, when it is one node over the regions it plays.
+fn planned_instrument(track: &Track) -> Option<PlannedInstrument> {
+    let held = track.instrument.as_ref().filter(|i| i.plugin.is_some())?;
+    (track.feed == super::Feed::Regions).then(|| PlannedInstrument {
+        def: held.def.clone(),
+        ports: ports_of(held),
+        channels: 0,
+    })
+}
+
+/// An effect's values as the ports they are written to.
+fn ports_of(effect: &crate::multitrack::Effect) -> Vec<(String, f32)> {
+    let ports = effect.values.iter();
+    ports.map(|(name, v)| (name.clone(), *v as f32)).collect()
+}
+
 /// **A chain as its holder inserts it**: each effect of `chain`, on a bus
 /// `channels` wide, in order.
 pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Vec<PlannedEffect> {
@@ -286,11 +316,7 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
         .map(|effect| PlannedEffect {
             id: effect.id,
             def: effect.def.clone(),
-            ports: effect
-                .values
-                .iter()
-                .map(|(name, value)| (name.clone(), *value as f32))
-                .collect(),
+            ports: ports_of(effect),
             bypass: effect.bypass,
             channels: channels.max(1),
         })
@@ -304,6 +330,9 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
 pub struct EffectDef {
     /// Channels of audio it reads.
     pub inputs: usize,
+    /// Channels of audio it writes, which an instrument is fitted by.
+    #[serde(default)]
+    pub outputs: usize,
     /// Its controls' names.
     pub controls: Vec<String>,
 }
@@ -384,6 +413,10 @@ pub struct PlannedTrack {
     /// regions of samples are this, not clips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feed: Option<PlannedFeed>,
+    /// **The node its notes are given**, when its instrument is a hosted
+    /// plugin; a synth's def is made for each note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument: Option<PlannedInstrument>,
     /// **The track's effects**, inserted on its mix before its fader.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<PlannedEffect>,
@@ -436,10 +469,13 @@ impl Plan {
     /// on a wider bus is played on each channel by a graph of its own
     /// (`mixer::mono_graph`, added to [`Plan::graphs`]), and one `defs` does
     /// not know, or of another width, is left out -- it would read or write
-    /// channels its bus has not. Answers the ones left out, by holder and id.
+    /// channels its bus has not. A track's instrument takes its width from its
+    /// def, and one that writes nothing, or more than a track may be, is left
+    /// out too. Answers the ones left out, by holder and id.
     pub fn fit_effects(&mut self, defs: &HashMap<String, EffectDef>) -> Vec<(String, u64)> {
         let mut graphs: Vec<serde_json::Value> = Vec::new();
         let mut left = Vec::new();
+        let mut unmade = Vec::new();
         let mut fit = |holder: String, chain: &mut Vec<PlannedEffect>| {
             chain.retain_mut(|effect| {
                 let Some(def) = defs.get(&effect.def) else {
@@ -465,13 +501,27 @@ impl Plan {
             });
         };
         for track in &mut self.tracks {
-            fit(format!("track/{}", track.track.0), &mut track.effects);
+            let holder = format!("track/{}", track.track.0);
+            fit(holder.clone(), &mut track.effects);
+            if let Some(instrument) = &mut track.instrument {
+                instrument.channels = defs.get(&instrument.def).map_or(0, |d| d.outputs);
+                if (1..=mixer::MAX_TRACK_CHANNELS).contains(&instrument.channels) {
+                    let pair = (instrument.channels, track.channels);
+                    if !self.strips.contains(&pair) {
+                        self.strips.push(pair);
+                    }
+                } else {
+                    track.instrument = None;
+                    unmade.push((holder, INSTRUMENT));
+                }
+            }
             for clip in &mut track.clips {
                 fit(format!("region/{}", clip.region.0), &mut clip.effects);
             }
         }
         fit("master".into(), &mut self.master_effects);
         self.graphs = graphs;
+        left.extend(unmade);
         left
     }
 }
@@ -966,6 +1016,7 @@ fn planned_track(
         curves,
         shown: Vec::new(),
         feed: None,
+        instrument: planned_instrument(track),
         effects: planned_chain(&track.effects, channels),
         meters: mixer::meter_slot(track.meter_tap.mixer()),
     }

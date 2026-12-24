@@ -1234,10 +1234,18 @@ pub struct Track {
     /// sounds like is not changed.
     #[serde(default, skip_serializing_if = "routing::Tap::is_default")]
     pub meter_tap: routing::Tap,
-    /// **The def its notes play**, a note that names none of its own: a
-    /// track's instrument.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub instrument: Option<String>,
+    /// **Its instrument**: what plays its notes, those that name none of
+    /// their own ([`effects::INSTRUMENT`]). The def of a synth, made for each
+    /// note with its values as the controls the note does not say; or a
+    /// hosted plugin (one with an [`Effect::plugin`]), which the track holds
+    /// one node of and gives every note. Written as the def's name when it is
+    /// nothing more.
+    #[serde(
+        default,
+        with = "effects::instrument",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub instrument: Option<Effect>,
     /// **Frozen**: what it plays, after its effects and before its fader,
     /// rendered ([`render::Frozen`]); its regions and its effects are kept
     /// to unfreeze to. `None` for a track that plays itself.

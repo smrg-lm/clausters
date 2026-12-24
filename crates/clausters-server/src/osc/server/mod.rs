@@ -819,9 +819,15 @@ impl OscServer {
 
     /// **Declares that an offline driver owns the engine**: nothing here
     /// plays against a clock, so the streams wait for their threads
-    /// (`BuildCtx::offline`). See `server::nrtsession`, the one caller.
+    /// (`BuildCtx::offline`) and each block for its plugins' helpers, as a
+    /// render does. See `server::nrtsession`, the one caller.
     pub fn drive_offline(&mut self) {
         self.translator.offline = true;
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        self.translator.set_offline_plugins(true);
     }
 
     /// Restarts the stochastic-UGen seed sequence, so a caller that resolved a

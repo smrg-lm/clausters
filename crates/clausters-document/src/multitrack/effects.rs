@@ -92,6 +92,52 @@ impl Effect {
     }
 }
 
+/// **The id a track's instrument has** where it is named beside the chain it
+/// plays into: no effect's, since an effect's ids start at one ([`mint`]).
+pub const INSTRUMENT: u64 = 0;
+
+/// **The controls a note always says**, its pitch, its level, its gate and
+/// where it sounds: no value of an instrument's stands for them.
+pub const NOTE_CONTROLS: [&str; 4] = ["freq", "amp", "gate", "out"];
+
+/// [`super::Track::instrument`] as it is written: the def's name where that
+/// is all it is, else the whole of it.
+pub(super) mod instrument {
+    use super::{Effect, INSTRUMENT};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+        Def(String),
+        Whole(Box<Effect>),
+    }
+
+    pub fn serialize<S: Serializer>(held: &Option<Effect>, to: S) -> Result<S::Ok, S::Error> {
+        held.as_ref()
+            .map(|held| {
+                if *held == Effect::new(INSTRUMENT, held.def.clone()) {
+                    Written::Def(held.def.clone())
+                } else {
+                    Written::Whole(Box::new(held.clone()))
+                }
+            })
+            .serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Effect>, D::Error> {
+        Ok(
+            Option::<Written>::deserialize(from)?.map(|written| match written {
+                Written::Def(def) => Effect::new(INSTRUMENT, def),
+                Written::Whole(held) => Effect {
+                    id: INSTRUMENT,
+                    ..*held
+                },
+            }),
+        )
+    }
+}
+
 /// The owner path of effect `id` in a curve's target: `fx/<id>`.
 pub fn owner_path(id: u64) -> String {
     format!("fx/{id}")
@@ -166,6 +212,73 @@ impl Multitrack {
         }
     }
 
+    /// **Effect `id` of `owner`'s chain**, or for [`INSTRUMENT`] the track's
+    /// instrument.
+    pub fn effect(&self, owner: ChainOwner, id: u64) -> Option<&Effect> {
+        match owner {
+            ChainOwner::Track(track) if id == INSTRUMENT => self.track(track)?.instrument.as_ref(),
+            _ => self.chain(owner)?.iter().find(|e| e.id == id),
+        }
+    }
+
+    /// [`Self::effect`], to be edited.
+    pub fn effect_mut(&mut self, owner: ChainOwner, id: u64) -> Option<&mut Effect> {
+        match owner {
+            ChainOwner::Track(track) if id == INSTRUMENT => {
+                self.track_mut(track)?.instrument.as_mut()
+            }
+            _ => self.chain_mut(owner)?.iter_mut().find(|e| e.id == id),
+        }
+    }
+
+    /// **Track `track`'s instrument as a row over its effects**: the one it
+    /// has, or one of no def where its notes play the default. `None` where
+    /// it plays no notes: a track fed by a bus, or one that names no
+    /// instrument and holds boxes, none over a sequence, as `sequence` says of
+    /// a source.
+    pub fn instrument_row(
+        &self,
+        track: NodeId,
+        sequence: impl Fn(crate::SourceId) -> bool,
+    ) -> Option<Effect> {
+        let track = self.track(track)?;
+        if track.feed != super::Feed::Regions {
+            return None;
+        }
+        if let Some(held) = &track.instrument {
+            return Some(held.clone());
+        }
+        let mut regions = track.take_lanes.iter().flat_map(|l| &l.regions).peekable();
+        let plays =
+            regions.peek().is_none() || regions.any(|r| r.content.source().is_some_and(&sequence));
+        plays.then(|| Effect::new(INSTRUMENT, ""))
+    }
+
+    /// **Every def the multitrack plays through**: the effects of the master,
+    /// of each track and of its regions, and the tracks' instruments.
+    pub fn effects(&self) -> impl Iterator<Item = &Effect> {
+        let tracks = self.tracks.iter().flat_map(|t| {
+            let regions = t.take_lanes.iter().flat_map(|l| &l.regions);
+            t.instrument
+                .iter()
+                .chain(&t.effects)
+                .chain(regions.flat_map(|r| &r.effects))
+        });
+        self.master.effects.iter().chain(tracks)
+    }
+
+    /// [`Self::effects`], to be edited.
+    pub fn effects_mut(&mut self) -> impl Iterator<Item = &mut Effect> {
+        let tracks = self.tracks.iter_mut().flat_map(|t| {
+            let regions = t.take_lanes.iter_mut().flat_map(|l| &mut l.regions);
+            t.instrument
+                .iter_mut()
+                .chain(&mut t.effects)
+                .chain(regions.flat_map(|r| &mut r.effects))
+        });
+        self.master.effects.iter_mut().chain(tracks)
+    }
+
     /// The chain `owner` holds, to be edited: none for a region's
     /// processes, which a render sets.
     pub fn chain_mut(&mut self, owner: ChainOwner) -> Option<&mut Vec<Effect>> {
@@ -187,6 +300,66 @@ impl Multitrack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::multitrack::{Content, Region, Window};
+
+    /// **An instrument is written as its def's name** while it is nothing
+    /// more, as a file always held it, and whole with its values.
+    #[test]
+    fn an_instrument_is_written_as_a_name_or_whole() {
+        let mut track = super::super::Track::new(NodeId(1), NodeId(2));
+        track.instrument = Some(Effect::new(INSTRUMENT, "lead"));
+        let written = serde_json::to_value(&track).unwrap();
+        assert_eq!(written["instrument"], "lead");
+        assert_eq!(
+            serde_json::from_value::<super::super::Track>(written).unwrap(),
+            track
+        );
+        let held = track.instrument.as_mut().unwrap();
+        held.values.insert("cutoff".into(), 800.0);
+        let written = serde_json::to_value(&track).unwrap();
+        assert_eq!(written["instrument"]["values"]["cutoff"], 800.0);
+        assert_eq!(
+            serde_json::from_value::<super::super::Track>(written).unwrap(),
+            track
+        );
+        let mut multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        let owner = ChainOwner::Track(NodeId(1));
+        multitrack.effect_mut(owner, INSTRUMENT).unwrap().state = Some(serde_json::json!([1]));
+        assert_eq!(multitrack.effect(owner, INSTRUMENT).unwrap().def, "lead");
+        assert_eq!(multitrack.effects().count(), 1);
+
+        // the row over its effects: its own, or the default's where it plays
+        // notes
+        let row = |multitrack: &Multitrack, notes: bool| {
+            let row = multitrack.instrument_row(NodeId(1), |_| notes);
+            row.map(|row| row.def)
+        };
+        assert_eq!(row(&multitrack, false).as_deref(), Some("lead"));
+        multitrack.tracks[0].instrument = None;
+        assert_eq!(row(&multitrack, false).as_deref(), Some(""), "empty yet");
+        multitrack.tracks[0].take_lanes[0].place(Region::new(
+            NodeId(3),
+            crate::Second(0.0),
+            crate::Second(1.0),
+            Content::window(Window {
+                source: crate::SourceRef {
+                    source: crate::SourceId(1),
+                    lifetime: crate::Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: 0.0,
+                duration: 1.0,
+            }),
+        ));
+        assert_eq!(row(&multitrack, true).as_deref(), Some(""));
+        assert_eq!(row(&multitrack, false), None, "samples alone");
+        multitrack.tracks[0].feed = super::super::Feed::Bus(NodeId(9));
+        assert_eq!(row(&multitrack, true), None);
+    }
 
     #[test]
     fn an_effect_s_id_is_its_chain_s_own_and_repaired_there() {

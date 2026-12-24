@@ -44,6 +44,7 @@ use clausters_core::timing::tempoclock::{
 };
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::edit::MultitrackIntent;
+use clausters_document::multitrack::effects::NOTE_CONTROLS;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::reach::{self, Reach};
@@ -1282,6 +1283,11 @@ pub fn moved(
     said(multitrack, look, shown, &names)
 }
 
+/// **What a placed note's `instrument` names the track by**, `{"track": id}`,
+/// when what plays it is the one node the track holds
+/// (`crate::playback::MultitrackPlayback::notes` says which that is).
+pub const TRACK: &str = "track";
+
 /// **What the boxes over a sequence play**, placed in seconds of the
 /// multitrack: every event a box's window reads, at the box's place plus its
 /// distance from the window's start (a second of the sequence, through its
@@ -1305,13 +1311,16 @@ pub fn placed_notes(
     sources: &dyn Buffers,
 ) -> crate::notes_playback::Placement {
     use crate::notes_playback::{Placed, PlacedCurve, Placement};
-    use clausters_core::events::event::render::Type;
+    use clausters_core::events::event::render::{self, Type};
     let mut out = Placement::default();
     for box_ in picture::boxes(multitrack) {
         let track = multitrack.tracks.iter().find(|t| t.id == box_.row);
         let silent = box_.muted || track.is_none_or(|t| nodes::track_mute(multitrack, t) > 0.0);
-        // **the track's instrument plays the notes that name none of their own**
-        let instrument = track.and_then(|t| t.instrument.clone());
+        // **the track's instrument plays the notes that name none of their own**,
+        // the default's name being none (a client writes it in every event)
+        // -- a def made for each, or the one node a hosted plugin is, which
+        // the playback names ([`TRACK`])
+        let instrument = track.and_then(|t| Some((t.id, t.instrument.as_ref()?)));
         let Some(placement) = box_.source.and_then(|s| sources.placed(s)) else {
             continue;
         };
@@ -1342,11 +1351,25 @@ pub fn placed_notes(
                 })
                 .collect();
             let mut keys = event.keys;
-            if let Some(instrument) = &instrument
+            if let Some((track, held)) = instrument
                 && Type::of(&keys) == Type::Note
-                && !keys.contains_key("instrument")
+                && render::plays_default(&keys)
             {
-                keys.insert("instrument".into(), instrument.clone().into());
+                if held.plugin.is_some() {
+                    // the node is the track's, past the box's strip: what
+                    // silences the box is that it gives the node nothing
+                    if box_.muted {
+                        continue;
+                    }
+                    keys.insert("instrument".into(), json!({ TRACK: track.0 }));
+                } else {
+                    keys.insert("instrument".into(), held.def.clone().into());
+                    for (control, value) in &held.values {
+                        if !NOTE_CONTROLS.contains(&control.as_str()) {
+                            keys.entry(control.clone()).or_insert(json!(value));
+                        }
+                    }
+                }
             }
             out.events.push(Placed {
                 start: position + from,
@@ -1959,6 +1982,7 @@ pub fn table(sources: &Value) -> HashMap<SourceId, i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clausters_document::multitrack::effects::{Effect, INSTRUMENT};
 
     #[test]
     fn the_bars_are_the_meter_maps() {
@@ -2280,7 +2304,7 @@ mod tests {
         assert_eq!(muted.events.len(), 2, "the message is not placed");
 
         // **The track's instrument plays them**, each note that names none
-        multitrack.tracks[0].instrument = Some("lead".into());
+        multitrack.tracks[0].instrument = Some(Effect::new(INSTRUMENT, "lead"));
         let played = placed_notes(&multitrack, &held);
         assert!(
             played
@@ -2288,6 +2312,42 @@ mod tests {
                 .iter()
                 .all(|p| p.keys["instrument"] == json!("lead"))
         );
+        // one that names the default names none, and another its own
+        let named = |name: &str| {
+            let keys = json!({"midinote": 60, "sustain": 1.0, "instrument": name});
+            let note = clausters_document::events::Event::new(2.0, keys);
+            let held = One(source, clausters_document::EventSequence::new(vec![note]));
+            placed_notes(&multitrack, &held).events[0].keys["instrument"].clone()
+        };
+        assert_eq!(named("default"), json!("lead"));
+        assert_eq!(named("pluck"), json!("pluck"));
+        // its values are what a note does not say, but for what a note
+        // always does
+        let held_by = multitrack.tracks[0].instrument.as_mut().unwrap();
+        held_by.values.insert("cutoff".into(), 800.0);
+        held_by.values.insert("amp".into(), 0.9);
+        let played = placed_notes(&multitrack, &held);
+        let note = &played.events[0].keys;
+        assert_eq!(note["cutoff"], json!(800.0));
+        assert_ne!(note.get("amp"), Some(&json!(0.9)));
+
+        // **A hosted plugin is one node of the track's**, which the notes
+        // name the track by; a muted box gives it none
+        multitrack.tracks[0].instrument.as_mut().unwrap().plugin =
+            serde_json::from_value(json!({"format": "clap", "path": "/p.clap", "id": "p",
+                "inputs": [], "outputs": [{"id": 0, "channels": 2}]}))
+            .ok();
+        let track = multitrack.tracks[0].id.0;
+        let given = placed_notes(&multitrack, &held);
+        assert_eq!(notes(&given).len(), 2);
+        assert!(
+            given
+                .events
+                .iter()
+                .all(|p| p.keys["instrument"] == json!({"track": track}))
+        );
+        multitrack.tracks[0].take_lanes[0].regions[0].muted = true;
+        assert!(notes(&placed_notes(&multitrack, &held)).is_empty());
     }
 
     /// **A box over a source written at another rate says so, and its window

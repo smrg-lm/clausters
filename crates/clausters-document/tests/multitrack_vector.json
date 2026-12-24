@@ -234,6 +234,13 @@
     }
    ],
    "id": 30,
+   "instrument": {
+    "def": "lead",
+    "id": 0,
+    "values": {
+     "cutoff": 800.0
+    }
+   },
    "name": "guitars",
    "output": "none",
    "sends": [
@@ -384,5 +391,5 @@
    ]
   }
  ],
- "version": 22
+ "version": 23
 }

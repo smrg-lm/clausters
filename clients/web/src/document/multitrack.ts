@@ -1895,12 +1895,22 @@ export class Track extends Held {
         this.#set("automation_mode", value, "set a track's automation mode");
     }
 
-    get instrument(): string | undefined {
-        return this.found(true).instrument as string | undefined;
+    /**
+     * **What plays its notes**, those that name no instrument of their own or
+     * the `"default"`: a def's name, or an {@link Effect} where it holds more than that. A
+     * synth's def is made for each note, the effect's `values` being the
+     * controls a note does not say; a hosted plugin (an effect with its
+     * `plugin`) is one node of the track's, which every note is given.
+     * `undefined` is the default instrument.
+     */
+    get instrument(): string | Effect | undefined {
+        const held = this.found(true).instrument as string | Extra | undefined;
+        return typeof held === "object" && held !== null ? Effect.read(held) : held;
     }
 
-    set instrument(value: string | undefined) {
-        this.#set("instrument", value, "set a track's instrument");
+    set instrument(value: string | Effect | undefined) {
+        const written = value instanceof Effect ? { ...value.write(), id: 0 } : value;
+        this.#set("instrument", written, "set a track's instrument");
     }
 
     /**

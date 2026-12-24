@@ -3647,6 +3647,26 @@ spectrogram's settings or a roll's display were remade in each window.
   (`mixer::loudness_def`). `docs/decisions/apps.md`, "The master's loudness is
   measured by its width, and a pass at a time".
 
+- ✅ **A track's instrument chosen by hand** *(found 2026-12-14)*. A track
+  of notes plays its `instrument` (a def's name) and only a script sets it;
+  the inspector and the mixer show no field for it and no verb writes it.
+  What it has to settle: the chooser (the effects' browser over the defs
+  that play notes, a hosted plugin's instrument among them), and where it
+  stands in the strip.
+  **Done 2026-12-24.** The instrument is what an effect is: a def with values
+  of its own and, for a plugin, what makes the def again. It is written as the
+  def's name while it is nothing more, so the files and scripts there were
+  read the same. It is the first row of its track's chain in the effects'
+  panel, chosen in the same browser at its instruments, and a button of the
+  strip over the effects' opens the panel there; a track that holds only
+  samples, or is fed by a bus, shows neither. A synth's def is made for each
+  note, with the track's values under the note's own; a hosted plugin is one
+  node of the track's, heard through a strip in the slot a bus is read by.
+  The verb is `set_instrument`, and the chain's verbs reach it as the effect
+  `0`. A curve over one of its controls is offered nowhere yet. Found on the
+  way and fixed: an offline session did not wait for its plugins, so it heard
+  silence (`OscServer::drive_offline`).
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

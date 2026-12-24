@@ -350,6 +350,14 @@ fn instrument(keys: &Map<String, Value>) -> &str {
         .unwrap_or("default")
 }
 
+/// **Whether an event names no instrument of its own**: none, or `"default"`,
+/// which is what none is read as and what a client writes in every event.
+#[must_use]
+pub fn plays_default(keys: &Map<String, Value>) -> bool {
+    keys.get("instrument")
+        .is_none_or(|named| named.is_null() || named == "default")
+}
+
 /// Where an event's note plays, from its `instrument` key.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Destination {
@@ -390,6 +398,19 @@ pub struct NodeNote {
     pub controls: Vec<(String, f64)>,
 }
 
+/// Whether key `k` of a note is a control of the def it plays, by a name of
+/// the def's own: a number that is not the note's pitch, level, bus or time.
+fn own_control(k: &str, v: &Value) -> bool {
+    !RESERVED.contains(&k) && !matches!(k, "freq" | "amp" | "out") && v.is_number()
+}
+
+/// **`keys` with none of the def's own controls**: what a note given to a
+/// hosted plugin says. A plugin's controls are the instance's and never one
+/// note's, so a note that carried one would be refused.
+pub fn drop_own_controls(keys: &mut Map<String, Value>) {
+    keys.retain(|k, v| !own_control(k, v));
+}
+
 /// The [`NodeNote`] of a note event whose destination is a node; `None`
 /// for anything else.
 #[must_use]
@@ -404,11 +425,7 @@ pub fn node_note_of(keys: &Map<String, Value>) -> Option<NodeNote> {
     let key = midinote.round().clamp(0.0, 127.0);
     let mut controls: Vec<(String, f64)> = keys
         .iter()
-        .filter(|(k, v)| {
-            !RESERVED.contains(&k.as_str())
-                && !matches!(k.as_str(), "freq" | "amp" | "out")
-                && v.is_number()
-        })
+        .filter(|(k, v)| own_control(k, v))
         .filter_map(|(k, v)| v.as_f64().map(|n| (k.clone(), n)))
         .collect();
     controls.sort_by(|a, b| a.0.cmp(&b.0));
@@ -518,11 +535,7 @@ pub fn synth(keys: &Map<String, Value>, node: i32) -> Option<Synth> {
     // By name, so the order is the same whichever map the keys came in.
     let mut controls: Vec<(&String, f64)> = keys
         .iter()
-        .filter(|(k, v)| {
-            !RESERVED.contains(&k.as_str())
-                && !matches!(k.as_str(), "freq" | "amp" | "out")
-                && v.is_number()
-        })
+        .filter(|(k, v)| own_control(k, v))
         .filter_map(|(k, v)| v.as_f64().map(|n| (k, n)))
         .collect();
     controls.sort_by(|a, b| a.0.cmp(b.0));

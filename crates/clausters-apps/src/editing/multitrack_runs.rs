@@ -1686,8 +1686,7 @@ fn restore_plugin_states(
             continue;
         }
         let state = multitrack
-            .chain(owner)
-            .and_then(|chain| chain.iter().find(|e| e.id == id))
+            .effect(owner, id)
             .and_then(|effect| effect.state.clone())
             .and_then(|state| serde_json::from_value::<Vec<u8>>(state).ok());
         // a node no plugin has answered for yet is looked at again
@@ -1726,10 +1725,7 @@ impl Editing {
         let shared = editor.shared();
         let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
         for (owner, id, state) in read {
-            if let Some(effect) = multitrack
-                .chain_mut(owner)
-                .and_then(|chain| chain.iter_mut().find(|e| e.id == id))
-            {
+            if let Some(effect) = multitrack.effect_mut(owner, id) {
                 effect.state = Some(Value::from(state));
             }
         }
@@ -1740,15 +1736,7 @@ fn plugin_references(
     multitrack: &clausters_document::multitrack::Multitrack,
 ) -> BTreeMap<String, clausters_core::graphs::plugin_catalog::PluginReference> {
     let mut out = BTreeMap::new();
-    let chains =
-        std::iter::once(&multitrack.master.effects).chain(multitrack.tracks.iter().flat_map(|t| {
-            std::iter::once(&t.effects).chain(
-                t.take_lanes
-                    .iter()
-                    .flat_map(|l| l.regions.iter().map(|r| &r.effects)),
-            )
-        }));
-    for effect in chains.flatten() {
+    for effect in multitrack.effects() {
         if let Some(reference) = &effect.plugin {
             out.entry(effect.def.clone())
                 .or_insert_with(|| reference.clone());
@@ -1758,22 +1746,14 @@ fn plugin_references(
 }
 
 pub(super) fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<String> {
-    let chains =
-        std::iter::once(&multitrack.master.effects).chain(multitrack.tracks.iter().flat_map(|t| {
-            std::iter::once(&t.effects).chain(
-                t.take_lanes
-                    .iter()
-                    .flat_map(|l| l.regions.iter().map(|r| &r.effects)),
-            )
-        }));
-    let mut names: Vec<String> = chains.flatten().map(|e| e.def.clone()).collect();
+    let mut names: Vec<String> = multitrack.effects().map(|e| e.def.clone()).collect();
     names.sort();
     names.dedup();
     names
 }
 
 /// **The defs a catalog lists, as a chain is fitted with them**: each
-/// one's audio inputs and its controls' names.
+/// one's audio inputs and outputs and its controls' names.
 pub(super) fn effect_defs(
     catalog: &[Value],
 ) -> HashMap<String, clausters_document::multitrack::nodes::EffectDef> {
@@ -1787,10 +1767,14 @@ pub(super) fn effect_defs(
                 .flatten()
                 .filter_map(|c| c["name"].as_str().map(str::to_string))
                 .collect();
-            let inputs = row["inputs"].as_u64().unwrap_or(0) as usize;
+            let width = |key: &str| row[key].as_u64().unwrap_or(0) as usize;
             Some((
                 name,
-                clausters_document::multitrack::nodes::EffectDef { inputs, controls },
+                clausters_document::multitrack::nodes::EffectDef {
+                    inputs: width("inputs"),
+                    outputs: width("outputs"),
+                    controls,
+                },
             ))
         })
         .collect()

@@ -1012,6 +1012,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.effectsVerb("open_effect_editor", options.owner, { effect });
     }
 
+    /**
+     * **Set what plays the notes of** `track`, as its strip's instrument does:
+     * the def `defName`, at its defaults, or the default instrument with none.
+     * One edit. In the chain's verbs a track's instrument is the effect `0`:
+     * `setEffect` sets its controls and `openEffectEditor` opens a plugin's
+     * own editor.
+     */
+    setInstrument(track: Track, defName?: string, options: { name?: string } = {}): Promise<boolean> {
+        return this.effectsVerb("set_instrument", track, { def: defName, name: options.name });
+    }
+
     private async mixer(): Promise<Record<string, unknown>> {
         return (await this.coreCall("mixer")) as Record<string, unknown>;
     }
