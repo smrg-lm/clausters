@@ -25,7 +25,7 @@
 //! # The dialog
 //!
 //! Entering notation over a sequence written as no notation asks how it is
-//! read ([`dialogs`]): a meter, the shortest value and how the polyphony is
+//! read ([`dialogs`]): a meter, the shortest value, the tuplets and how the polyphony is
 //! written, held as the sequence's reading says until the hand changes them.
 //! A window composed without the dialog converts with the reading the
 //! sequence stores.

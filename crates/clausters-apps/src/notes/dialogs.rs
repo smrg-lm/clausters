@@ -23,7 +23,7 @@ use crate::forms::{self, Spec};
 /// **One of the forms.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
-    /// The meter, the shortest value and the writing a sequence is read
+    /// The meter, the shortest value, the tuplets and the writing a sequence is read
     /// into a page with.
     Notation,
     /// The file to open in this window, chosen in the host's chooser.
@@ -62,6 +62,63 @@ const WRITINGS: [(&str, Polyphony, u8); 3] = [
     ("One voice, with ties", Polyphony::Ties, 1),
 ];
 
+/// The tuplets a beat may be read as, each with how many notes they are of.
+const TUPLETS: [(&str, &[i64]); 4] = [
+    ("None", &[]),
+    ("Triplets", &[3]),
+    ("Triplets and quintuplets", &[3, 5]),
+    ("Triplets to septuplets", &[3, 5, 6, 7]),
+];
+
+const TUPLET_NAMES: [&str; 4] = [TUPLETS[0].0, TUPLETS[1].0, TUPLETS[2].0, TUPLETS[3].0];
+
+/// **The parts a beat is divided in by tuplets of `of` notes**, down to the
+/// ones written in the shortest value: triplets with a sixteenth are three
+/// eighths to a beat, and six sixteenths.
+fn parts_of(of: &[i64], division: i64) -> Vec<i64> {
+    let mut parts: Vec<i64> = Vec::new();
+    for &n in of {
+        let mut p = n;
+        // a beat is a quarter, and what divides it in `p` is written as the
+        // plain value that divides it in the power of two under `p`
+        while p == n || 4 * (1 << p.ilog2()) <= division {
+            parts.push(p);
+            p *= 2;
+        }
+    }
+    parts.sort_unstable();
+    parts.dedup();
+    parts
+}
+
+/// **The tuplets `sequence` would be read with**: the ones its reading
+/// states, else the fewest that hold every note where it starts, and none
+/// where no choice does, as in what was played by hand.
+fn tuplets_of(sequence: &EventSequence, reading: &Transcription) -> &'static str {
+    let stated = sequence
+        .reading()
+        .is_some_and(|r| r.get("tuplets").is_some());
+    let holds = |of: &[i64]| {
+        let parts = parts_of(of, reading.division);
+        if stated {
+            let odd = |n: i64| n >> n.trailing_zeros();
+            let bases: Vec<i64> = parts.iter().map(|p| odd(*p)).collect();
+            let mut asked = reading.tuplets.iter().filter(|n| **n > 1);
+            return asked.all(|n| odd(*n) == 1 || bases.contains(&odd(*n)));
+        }
+        let with = Transcription {
+            tuplets: parts,
+            ..reading.clone()
+        };
+        with.places(sequence)
+    };
+    let last = if stated { TUPLETS.len() - 1 } else { 0 };
+    TUPLETS
+        .iter()
+        .find(|(_, of)| holds(of))
+        .map_or(TUPLETS[last].0, |(name, _)| *name)
+}
+
 const DIVISION_NAMES: [&str; 4] = [
     DIVISIONS[0].0,
     DIVISIONS[1].0,
@@ -99,6 +156,7 @@ impl Spec for Form {
             Form::Notation => vec![
                 ("meter", "Meter"),
                 ("division", "Shortest value"),
+                ("tuplets", "Tuplets"),
                 ("writing", "Polyphony"),
             ],
             Form::Open | Form::SaveAs(_) | Form::Close | Form::Over | Form::Changed => Vec::new(),
@@ -108,6 +166,7 @@ impl Spec for Form {
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
         match (self, name) {
             (Form::Notation, "division") => Some(&DIVISION_NAMES),
+            (Form::Notation, "tuplets") => Some(&TUPLET_NAMES),
             (Form::Notation, "writing") => Some(&WRITING_NAMES),
             _ => None,
         }
@@ -173,8 +232,9 @@ pub type Dialogs = forms::Dialogs<Form>;
 pub type Open = forms::Open<Form>;
 
 /// **The form, holding what `sequence` would be read with**: the meter its
-/// reading states (`4/4` where it states none), its shortest value, and how
-/// its first part writes its polyphony.
+/// reading states (`4/4` where it states none), its shortest value, the
+/// tuplets it states or its notes lie on, and how its first part writes its
+/// polyphony.
 #[must_use]
 pub fn notation_of(sequence: &EventSequence) -> BTreeMap<String, String> {
     let reading = Transcription::of(sequence);
@@ -195,8 +255,12 @@ pub fn notation_of(sequence: &EventSequence) -> BTreeMap<String, String> {
         })
         .map_or(WRITINGS[0].0, |(name, ..)| *name);
     [
-        ("meter", reading.meter.unwrap_or_else(|| "4/4".into())),
+        (
+            "meter",
+            reading.meter.clone().unwrap_or_else(|| "4/4".into()),
+        ),
         ("division", division.to_string()),
+        ("tuplets", tuplets_of(sequence, &reading).to_string()),
         ("writing", written.to_string()),
     ]
     .into_iter()
@@ -220,12 +284,20 @@ pub fn conversion(form: &Open) -> Result<(Value, Writing), String> {
         .iter()
         .find(|(name, _)| *name == form.value("division"))
         .map_or(16, |(_, d)| *d);
+    let tuplets = TUPLETS
+        .iter()
+        .find(|(name, _)| *name == form.value("tuplets"))
+        .map_or(Vec::new(), |(_, of)| parts_of(of, division));
     let (polyphony, voices_per_staff) = WRITINGS
         .iter()
         .find(|(name, ..)| *name == form.value("writing"))
         .map_or((Polyphony::Voices, 2), |(_, p, v)| (*p, *v));
     Ok((
-        json!({"meter": format!("{}/{}", meter.0, meter.1), "division": division}),
+        json!({
+            "meter": format!("{}/{}", meter.0, meter.1),
+            "division": division,
+            "tuplets": tuplets,
+        }),
         Writing {
             polyphony,
             voices_per_staff,
@@ -279,6 +351,47 @@ mod tests {
         );
     }
 
+    /// **The form offers the tuplets the notes were written on**: a grid's, the
+    /// ones a reading states, and none for what a hand played.
+    #[test]
+    fn the_form_offers_the_tuplets_the_notes_lie_on() {
+        let offered = |at: &[f64], reading: Value| {
+            let events = at.iter().map(|at| {
+                clausters_document::events::Event::new(*at, json!({"midinote": 60, "dur": 0.1}))
+            });
+            let mut sequence = EventSequence::new(events.collect());
+            sequence
+                .edit(clausters_document::events::EventsIntent::SetReading {
+                    reading: Some(reading),
+                })
+                .unwrap();
+            notation_of(&sequence)["tuplets"].clone()
+        };
+        let plain = json!({});
+        assert_eq!(offered(&[0.0, 0.25, 1.5], plain.clone()), "None");
+        // eighth triplets, rounded to a file's ticks, and sixteenth ones
+        assert_eq!(
+            offered(&[0.0, 0.3333, 0.6667, 1.25], plain.clone()),
+            "Triplets"
+        );
+        assert_eq!(offered(&[0.0, 1.0 / 6.0, 0.5], plain.clone()), "Triplets");
+        let fifths = [0.0, 0.2, 1.0 / 3.0];
+        assert_eq!(offered(&fifths, plain.clone()), "Triplets and quintuplets");
+        // played by hand: nothing is taken for a tuplet
+        assert_eq!(offered(&[0.013, 0.34, 0.69, 1.02], plain), "None");
+        assert_eq!(offered(&[0.0, 0.5], json!({"tuplets": [6]})), "Triplets");
+        assert_eq!(offered(&[1.0 / 3.0], json!({"tuplets": []})), "None");
+    }
+
+    /// The parts go down to the shortest value and never under it.
+    #[test]
+    fn a_tuplet_is_read_down_to_the_shortest_value() {
+        assert_eq!(parts_of(&[3], 4), [3]);
+        assert_eq!(parts_of(&[3], 8), [3]);
+        assert_eq!(parts_of(&[3], 32), [3, 6, 12]);
+        assert_eq!(parts_of(&[3, 5, 6, 7], 16), [3, 5, 6, 7]);
+    }
+
     #[test]
     fn the_choices_are_the_host_s_choice_and_report_the_option_chosen() {
         let mut d = dialogs();
@@ -299,7 +412,13 @@ mod tests {
         assert_eq!(d.read("notation:writing", "9", &[]), None);
         d.read("notation:meter", "6/8", &[]);
         let (reading, writing) = conversion(d.up().unwrap()).unwrap();
-        assert_eq!(reading, json!({"meter": "6/8", "division": 16}));
+        assert_eq!(
+            reading,
+            json!({"meter": "6/8", "division": 16, "tuplets": []})
+        );
+        d.read("notation:tuplets", "1", &[]);
+        let (reading, _) = conversion(d.up().unwrap()).unwrap();
+        assert_eq!(reading["tuplets"], json!([3, 6]));
         assert_eq!(
             (writing.polyphony, writing.voices_per_staff),
             (Polyphony::Ties, 1)

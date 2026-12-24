@@ -514,15 +514,17 @@ class NotesEditor(Marking, SequenceHandler):
         return str(self._call("editing").get("mode", "midi"))
 
     def to_notation(self, *, meter: "str | None" = None, division: "int | None" = None,
-                    writing: "str | None" = None):
+                    tuplets: "list[int] | None" = None, writing: "str | None" = None):
         """**A copy of the sequence written as notation**: read with ``meter``
-        (``"3/4"``) and ``division`` (``16`` for a sixteenth) over its stored
+        (``"3/4"``), ``division`` (``16`` for a sixteenth) and ``tuplets`` (the
+        parts a beat may be divided in, ``[3]`` for triplets) over its stored
         reading, each part written in ``"voices"`` or with ``"ties"``
         (`clausters.seq.EventSequence.notated`). The sequence the roll edits
         is not changed; the copy is opened in a roll of its own with
         `clausters.gui.edit`. The window's *Convert to notation...* is the
         same conversion, and opens the copy itself."""
-        reading = {k: v for k, v in (("meter", meter), ("division", division)) if v is not None}
+        asked = (("meter", meter), ("division", division), ("tuplets", tuplets))
+        reading = {k: v for k, v in asked if v is not None}
         return self.structure.notated(reading or None, writing)
 
     def to_midi(self, spec: str = "1.0", *, upper: bool = False, members: int = 15):

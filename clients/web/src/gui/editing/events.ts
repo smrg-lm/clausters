@@ -634,19 +634,26 @@ export class NotesEditor extends SequenceHandler {
 
     /**
      * **A copy of the sequence written as notation**: read with `meter`
-     * (`"3/4"`) and `division` (`16` for a sixteenth) over its stored reading,
-     * each part written in `"voices"` or with `"ties"`
+     * (`"3/4"`), `division` (`16` for a sixteenth) and `tuplets` (the parts a
+     * beat may be divided in, `[3]` for triplets) over its stored reading, each
+     * part written in `"voices"` or with `"ties"`
      * ({@link EventSequence.notated}). The sequence the roll edits is not
      * changed; the copy is opened in a roll of its own with `edit`. The
      * window's *Convert to notation...* is the same conversion, and opens the
      * copy itself.
      */
     toNotation(
-        options: { meter?: string; division?: number; writing?: "voices" | "ties" } = {},
+        options: {
+            meter?: string;
+            division?: number;
+            tuplets?: number[];
+            writing?: "voices" | "ties";
+        } = {},
     ): EventSequence {
         const reading: Record<string, unknown> = {};
         if (options.meter !== undefined) reading.meter = options.meter;
         if (options.division !== undefined) reading.division = options.division;
+        if (options.tuplets !== undefined) reading.tuplets = options.tuplets;
         const given = Object.keys(reading).length > 0 ? reading : undefined;
         return this.structure.notated(given, options.writing);
     }

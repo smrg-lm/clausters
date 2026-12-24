@@ -398,6 +398,7 @@ test("a roll's conversions are copies, and the sequence it edits stays", () => {
     assert.equal(sequence.format, "events");
     const page = editor.toNotation({ meter: "3/4" });
     assert.equal(page.format, "notation");
+    assert.deepEqual(editor.toNotation({ tuplets: [3] }).reading?.tuplets, [3]);
     assert.equal(sequence.format, "events", "the take is as it was");
     const midi = page.asMidi("2.0");
     assert.equal(midi.format, "2.0");

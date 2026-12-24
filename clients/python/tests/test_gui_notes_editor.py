@@ -212,6 +212,7 @@ def test_the_roll_edits_in_its_format_s_mode_and_converts_into_copies(gui_host):
     assert [e.at for e in take.events] == [0.03, 1.01], "the take is as it was"
     assert page.format == "notation" and [e.at for e in page.events] == [0.0, 1.0]
     assert page.events[0]["value"] == [1, 4]
+    assert editor.to_notation(tuplets=[3]).reading["tuplets"] == [3]
     assert editor.actions["undo"]["enabled"] is False, "a copy is no edit"
     editor.close()
     written = opened(gui_host, NotesEditor(page))

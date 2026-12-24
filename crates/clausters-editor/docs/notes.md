@@ -25,7 +25,7 @@ is the sequence's, so two rolls over one sequence are always in the same mode.
   parts write their polyphony in voices or with ties.
 
 **Nothing the roll does changes the format.** File → Convert to notation...
-(which asks the meter, the shortest value and the writing first), Convert to
+(which asks how it is written first, see below), Convert to
 MIDI 1.0, to MPE, to MIDI 2.0 and to event sequence make a **copy** in the new
 format, opened in a roll of its own; the sequence you were editing is left as it
 was. Neither does the page of the score editor opened over the same sequence: a
@@ -41,6 +41,21 @@ half of it.
 | Notation | the written length; what sounds follows from the page |
 | Event sequence | both, so a pattern's legato is kept |
 | MIDI 1.0, MPE, MIDI 2.0 | what sounds, from the note on to the note off |
+
+**Convert to notation... asks how the notes are written**, and opens holding
+what the sequence says of it:
+
+| Field | What it decides |
+|---|---|
+| Meter | the bars, as `3/4` |
+| Shortest value | the finest plain value a note starts on: a note between two is written at the nearer one |
+| Tuplets | the tuplets a beat may be written in, where they fit its notes clearly better than the plain values, down to the shortest value: with `Sixteenth`, `Triplets` reads three eighths to a beat and six sixteenths |
+| Polyphony | two voices a staff, one, or one with ties |
+
+Tuplets is already chosen where every note starts on a triplet or a plain value,
+as they do when they were drawn on a triplet grid. What was played by hand opens
+with `None`, since a swung or a loose beat would be read as a triplet: choose it
+where the music has them.
 
 A conversion reads a velocity as the dynamic it stands for, 16 a `ppp`, 49 a
 `p`, 80 an `mf`, 96 an `f` and 127 an `fff`, and writes a page's dynamics back

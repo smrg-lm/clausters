@@ -1136,6 +1136,39 @@ fn entering_notation_in_a_window_with_the_dialog_asks_how_first() {
     );
     let bars = clausters_editing::notes::bars(&copy);
     assert_eq!(bars[1], 3.0, "a bar of three beats");
+    // a grid's triplets, eighths and sixteenths, are read as what they are
+    // with the form left as it opens
+    let beats = [
+        0.0,
+        1.0 / 3.0,
+        2.0 / 3.0,
+        1.0,
+        7.0 / 6.0,
+        4.0 / 3.0,
+        1.5,
+        2.0,
+    ];
+    sequence.lock().unwrap().events = beats
+        .iter()
+        .zip(beats[1..].iter().chain([&3.0]))
+        .map(|(at, next)| SeqEvent::new(*at, json!({"midinote": 60, "dur": next - at})))
+        .collect();
+    e.event(&window_verb("convert_notation"), 1);
+    let out = said(&mut e, "notation:ok", "click");
+    let copy: EventSequence =
+        serde_json::from_value(out.converted.expect("the copy")["sequence"].clone()).unwrap();
+    let written: Vec<Value> = copy
+        .events
+        .iter()
+        .map(|event| event.data.0["value"].clone())
+        .collect();
+    let (eighth, sixteenth) = (json!([1, 12]), json!([1, 24]));
+    assert_eq!(written[..3], [eighth.clone(), eighth.clone(), eighth]);
+    assert_eq!(
+        written[3..6],
+        [sixteenth.clone(), sixteenth.clone(), sixteenth]
+    );
+    assert_eq!(written[6..], [json!([1, 8]), json!([1, 4])]);
 }
 
 /// **A meter that is not one keeps the dialog up**, and says why.

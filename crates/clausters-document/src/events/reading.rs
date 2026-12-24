@@ -9,6 +9,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use clausters_core::events::event::render::Type;
+
 use super::EventSequence;
 
 /// **How a sequence is read into a score**: what the events do not say and a
@@ -55,6 +57,10 @@ impl Default for Transcription {
     }
 }
 
+/// How far from a point of a grid, in beats, a note still starts on it: more
+/// than a file's ticks round a time by, and less than a hand is off.
+const ON_GRID: f64 = 2e-3;
+
 impl Transcription {
     /// **The reading a sequence states** (`notation.reading`), any option it
     /// leaves out at its default -- and the default reading where it states
@@ -65,6 +71,26 @@ impl Transcription {
             .reading()
             .and_then(|reading| serde_json::from_value(reading.clone()).ok())
             .unwrap_or_default()
+    }
+
+    /// **Whether every note of `sequence` starts on this reading's grid**: on
+    /// the division, or on a tuplet it admits. True of what was written on a
+    /// grid, and hardly ever of what was played.
+    #[must_use]
+    pub fn places(&self, sequence: &EventSequence) -> bool {
+        let unit = self.beat_unit.max(1) as f64;
+        let on = |at: f64, parts: f64| {
+            let steps = at * parts;
+            (steps - steps.round()).abs() / parts < ON_GRID
+        };
+        sequence
+            .events
+            .iter()
+            .filter(|event| Type::of(event.keys()) == Type::Note)
+            .all(|event| {
+                on(event.at.0, self.division.max(1) as f64 / unit)
+                    || self.tuplets.iter().any(|n| on(event.at.0, *n as f64))
+            })
     }
 
     /// **The sequence's reading with `given` over it**: each option `given`

@@ -304,7 +304,7 @@ Beside the members every application shares
 | `add_curve(kind)`, `add_note_curve(kind)`, `remove_curve()`, `lane` | the curves and the lane shown |
 | `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
 | `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
-| `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)`, `to_events()` | the conversions, as copies |
+| `to_notation(meter=..., division=..., tuplets=..., writing=...)`, `to_midi(spec)`, `to_events()` | the conversions, as copies |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | the panels, by name: `events`, `display` |
 | `display`, `set_display(...)` | the display settings |
 | `new_file()`, `open_file(path)`, `close_file()`, `save(path)` | the File menu |
