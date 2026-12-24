@@ -4304,18 +4304,6 @@ reproduced by another from a fresh session; the scenes are those of the
   last of a group dropped under the track below; and, at the gesture, the same
   with the group at the end.
 
-- ⬜ **A snapshot does not keep an instrument's controls** *(2026-12-24,
-  exploring the mixer's strip whole)*. **A wrong result.** Steps (scene
-  `multitrack_sounds`): "keys" with "bell", Track > Snapshots > Take a Snapshot,
-  its decay and a fader moved, Recall the Last Snapshot: the fader comes back and
-  the decay does not. A programming error, since `91865bc93`: `strip_of` and
-  `recall` (`crates/clausters-document/src/multitrack/snapshots.rs:159` and
-  `:225`) read the track's effects and not its instrument. Missing test: a recall
-  puts back an instrument's value. **The question** beside it: a send's tap is
-  not kept either, which the module says (levels, pans and mutes) and the manual
-  does not ("sends"): whether a tap, an output and a meter's point are values of
-  the mix, or the manual says which are kept.
-
 - ⬜ **A bypass undone leaves its mark in the chain's row** *(2026-12-24,
   exploring the mixer's strip whole)*. Misleads. Steps (scene
   `multitrack_sounds`): "drive" in the master, Bypass, `Ctrl+Z`: the row keeps
@@ -4383,3 +4371,8 @@ effect, templates, links and VCAs over a mix, the real window and a page.*
   crossfade away at once and an unmute makes it again. The first loses nothing
   and leaves the fade heard; the second is heard right and rewrites the fades'
   shapes unless they are kept somewhere.
+- ⬜ **What a snapshot keeps of a send: the question** *(2026-12-24, fixing what
+  it kept of an instrument)*. A send's level, pan and mute are kept, and the
+  manual now says those three; its tap, a track's output and a meter's point are
+  not. **The question:** whether they are values of the mix, which a recall
+  would put back, or the routing, which it leaves as it is now.

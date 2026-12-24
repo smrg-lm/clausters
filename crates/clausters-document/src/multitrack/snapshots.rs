@@ -2,12 +2,12 @@
 //!
 //! A snapshot ([`Snapshot`]) holds what each strip was set to when it was
 //! taken ([`take`]): a track's fader, pan, width, mute and solo, its sends'
-//! levels, pans and mutes, its effects' values and bypass, and the master's
-//! fader, balance and effects. Recalling it ([`recall`]) writes those back,
+//! levels, pans and mutes, its effects' values and bypass, its instrument's
+//! values, and the master's fader, balance and effects. Recalling it ([`recall`]) writes those back,
 //! all of them or only the attributes asked ([`Attribute`]), as **one edit**:
 //! the tracks and the master stated whole, so an undo puts back the mix as
-//! it was. What a snapshot names that is gone (a track, a send, an effect)
-//! is left alone, and what is new since is not touched.
+//! it was. What a snapshot names that is gone (a track, a send, an effect,
+//! an instrument another one replaced) is left alone, and what is new since is not touched.
 //!
 //! The snapshots are the multitrack's, saved with it and set whole by
 //! `SetSnapshots`; taking one and removing one are that edit.
@@ -40,7 +40,7 @@ pub enum Attribute {
     Solo,
     /// The sends' levels, pans and mutes.
     Sends,
-    /// The effects' values and bypass.
+    /// The effects' values and bypass, and the instruments' values.
     Effects,
 }
 
@@ -73,8 +73,14 @@ pub struct SendValues {
 /// **An effect's values** in a snapshot, by its id in its chain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EffectValues {
-    /// The effect.
+    /// The effect, or [`INSTRUMENT`](super::effects::INSTRUMENT) for the
+    /// track's instrument.
     pub id: u64,
+    /// The def it was, whose controls the values are; one that is another by
+    /// the time of the recall is left alone. A snapshot that names none is
+    /// recalled by the id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub def: Option<String>,
     /// Its controls' values, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub values: BTreeMap<String, f64>,
@@ -105,7 +111,7 @@ pub struct Strip {
     /// Its sends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendValues>,
-    /// Its effects.
+    /// Its effects, and its instrument after them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<EffectValues>,
 }
@@ -145,11 +151,12 @@ pub struct Snapshot {
     pub extra: Extra,
 }
 
-fn effect_values(effects: &[Effect]) -> Vec<EffectValues> {
+fn effect_values<'a>(effects: impl IntoIterator<Item = &'a Effect>) -> Vec<EffectValues> {
     effects
-        .iter()
+        .into_iter()
         .map(|e| EffectValues {
             id: e.id,
+            def: Some(e.def.clone()),
             values: e.values.clone(),
             bypass: e.bypass,
         })
@@ -174,7 +181,7 @@ fn strip_of(track: &Track) -> Strip {
                 muted: s.muted,
             })
             .collect(),
-        effects: effect_values(&track.effects),
+        effects: effect_values(track.effects.iter().chain(&track.instrument)),
     }
 }
 
@@ -196,14 +203,17 @@ pub fn take(multitrack: &Multitrack, id: NodeId, name: Option<String>) -> Snapsh
 /// What `stored` holds of `holder`'s `effects`, by id: their values into
 /// `values`, a control the snapshot has none of at its def's default, and
 /// their bypasses into the effects themselves.
-fn effects_from(
+fn effects_from<'a>(
     holder: ChainOwner,
-    effects: &mut [Effect],
+    effects: impl IntoIterator<Item = &'a mut Effect>,
     stored: &[EffectValues],
     values: &mut Values,
 ) {
-    for stored in stored {
-        if let Some(effect) = effects.iter_mut().find(|e| e.id == stored.id) {
+    for effect in effects {
+        let named = |s: &&EffectValues| {
+            s.id == effect.id && s.def.as_ref().is_none_or(|def| *def == effect.def)
+        };
+        if let Some(stored) = stored.iter().find(named) {
             for control in effect.values.keys().chain(stored.values.keys()) {
                 values.insert(
                     Parameter::effect(holder, stored.id, control),
@@ -267,7 +277,8 @@ pub fn recall(
             }
         }
         if has(Attribute::Effects) {
-            effects_from(holder, &mut track.effects, &strip.effects, &mut values);
+            let held = track.effects.iter_mut().chain(&mut track.instrument);
+            effects_from(holder, held, &strip.effects, &mut values);
         }
     }
     let mut chain = multitrack.master.effects.clone();
@@ -374,6 +385,30 @@ mod tests {
         let back = applied(&moved, &recall(&moved, &shot, &[Attribute::Level]));
         assert_eq!(back.tracks[0].level, 0.5);
         assert!(back.tracks[0].muted, "the mute is not the faders'");
+    }
+
+    /// **An instrument's values are the mix's too**: a recall puts them back,
+    /// one the snapshot has none of at its def's default, and another
+    /// instrument put in its place keeps its own.
+    #[test]
+    fn a_recall_puts_an_instrument_s_values_back() {
+        use crate::multitrack::effects::INSTRUMENT;
+        let mut m = mixed();
+        let mut bell = Effect::new(INSTRUMENT, "bell");
+        bell.values.insert("decay".into(), 0.5);
+        m.tracks[1].instrument = Some(bell);
+        let shot = take(&m, NodeId(20), None);
+        let mut moved = m.clone();
+        let held = moved.tracks[1].instrument.as_mut().unwrap();
+        held.values.insert("decay".into(), 2.0);
+        held.values.insert("bright".into(), 1.0);
+        let back = applied(&moved, &recall(&moved, &shot, &ATTRIBUTES));
+        assert_eq!(back.tracks, m.tracks);
+
+        let mut other = moved.clone();
+        other.tracks[1].instrument.as_mut().unwrap().def = "pad".into();
+        let back = applied(&other, &recall(&other, &shot, &ATTRIBUTES));
+        assert_eq!(back.tracks[1].instrument, other.tracks[1].instrument);
     }
 
     /// What is gone since is left alone, and what is new is not touched.

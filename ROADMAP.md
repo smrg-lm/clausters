@@ -252,8 +252,9 @@ and the test it lacks, and they are taken by what they do to a user:
 
 1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
    - ⬜ "The last track of a group cannot be dragged out, and takes in the one
-     below" and "A snapshot does not keep an instrument's controls".
-   - ⬜ "A muted box and its crossfade: the question".
+     below".
+   - ⬜ "A muted box and its crossfade: the question" and "What a snapshot keeps
+     of a send: the question".
    - ⬜ "A mono track fills every channel of a surround master, and its pan does
      nothing", "What an effect still had to sound is heard in the next play" and
      "The loudness range goes on after a stop", each on its question.

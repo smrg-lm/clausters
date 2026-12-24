@@ -791,7 +791,8 @@ each is one entry of the history.
   and closes the gap; *Flatten the chain* lays the sections the chain lists
   one after another from the start.
 - **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
-  widths, mutes, solos, sends, effects and the master), *Recall the last
+  widths, mutes, solos, the sends' levels, pans and mutes, the controls of
+  the effects and of the instruments, and the master), *Recall the last
   snapshot* puts them back.
 - **View → Arrange** shows a panel right of the tracks with four lists:
   the sections (*Copy to cursor*, *Delete*, *Add to chain* over the one

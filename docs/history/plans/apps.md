@@ -7999,3 +7999,21 @@ spectrogram's settings or a roll's display were remade in each window.
   (`Defaults::fade_kept`) and saved with it, and turning them on gives it back
   (`Defaults::turn_fades`). The preference is asked only by a multitrack that
   never had one. Test: `the_automatic_fades_are_the_multitrack_s_default`.
+
+- ✅ **A snapshot does not keep an instrument's controls** *(2026-12-24,
+  exploring the mixer's strip whole)*. **A wrong result.** Steps (scene
+  `multitrack_sounds`): "keys" with "bell", Track > Snapshots > Take a Snapshot,
+  its decay and a fader moved, Recall the Last Snapshot: the fader comes back and
+  the decay does not. A programming error, since `91865bc93`: `strip_of` and
+  `recall` (`crates/clausters-document/src/multitrack/snapshots.rs:159` and
+  `:225`) read the track's effects and not its instrument. Missing test: a recall
+  puts back an instrument's value. **The question** beside it: a send's tap is
+  not kept either, which the module says (levels, pans and mutes) and the manual
+  does not ("sends"): whether a tap, an output and a meter's point are values of
+  the mix, or the manual says which are kept.
+  **Fixed 2026-12-24:** a strip's effects in a snapshot end with its instrument,
+  under the id an instrument has, and a recall writes its values back as an
+  effect's. Each names its def, so another instrument put in its place keeps its
+  own values. The question of a send's tap is an entry of its own, "What a
+  snapshot keeps of a send: the question", and the manual says what is kept.
+  Test: `a_recall_puts_an_instrument_s_values_back`.
