@@ -401,6 +401,12 @@ impl MultitrackEditor {
         self.doc.stamps.insert(source, stamp);
     }
 
+    /// **The takes `sources` were put in the list of sources**, on no track:
+    /// unsaved work, though no entry of the history has it.
+    pub(crate) fn list_sources(&mut self, sources: impl IntoIterator<Item = SourceId>) {
+        self.doc.listed.extend(sources);
+    }
+
     /// One take's file, resolved again (its peaks measured).
     pub fn set_take(&mut self, source: SourceId, file: clausters_document::parts::TakeFile) {
         self.doc.sources.insert(source, source.0 as i64);

@@ -4015,23 +4015,6 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **A note drawn and undone leaves the roll's file changed** *(2026-12-24,
-  exploring the tuplets of a conversion)*. Misleads. Steps: any roll with a
-  file, a note drawn, `Ctrl+Z`: the star stays with nothing left to undo, and a
-  close asks to save. Moving a note and undoing it clears it. A programming
-  error: `NotesEditor::unsaved`
-  (`crates/clausters-apps/src/notes/editor.rs:541`) compares the sequences
-  whole, and their equality takes in `next_id`
-  (`crates/clausters-document/src/events.rs:158`), which never goes back.
-  Missing test: a note drawn and undone, and the editor is not `unsaved()`.
-
-  The multitrack has the same fault by another route: a Freeze or a Glue undone
-  leaves its star. `unsaved_contents` (`src/multitrack/editor/document.rs:284`)
-  compares the whole file, and the file is written with every take the window
-  holds, the render the undo let go of among them (`snapshot`, `:136`). One rule
-  for both: what an undo does not take back is not a change. Missing test: a
-  freeze landed and undone is not `unsaved_contents()`.
-
 - ⬜ **Open... on a page over a sequence closes its dialog and says nothing**
   *(2026-12-24, exploring the tuplets of a conversion)*. Misleads. Steps (scene
   `notes`, the page's window): `Ctrl+O`, the path of a `.mei`, Enter: the page

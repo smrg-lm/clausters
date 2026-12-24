@@ -5326,6 +5326,32 @@ fn a_frozen_track_unfreezes_at_once() {
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
 }
 
+/// **What an undo does not take back is no change**: a freeze landed and
+/// undone leaves its render among the sources and the file as it was saved,
+/// while a file put in the list of sources alone is work to save.
+#[test]
+fn a_freeze_undone_leaves_nothing_to_save() {
+    let mut f = Fixture::new();
+    f.one_region("star");
+    let saved = f.editor().document_snapshot();
+    if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
+        editor.set_checkpoint(Some(saved));
+    }
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let ran = f.import(json!({"verb":"freeze", "track": track}));
+    f.land(ran.render.expect("its render").run, Ok(()));
+    assert!(f.editor().unsaved_contents());
+    f.import(json!({"verb":"undo"}));
+    assert!(!f.editor().unsaved_contents(), "undone");
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/pad.wav"], "place": false}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    assert!(f.editor().unsaved_contents(), "listed by a hand");
+}
+
 /// **A process over a def the engine does not hold is refused** before
 /// anything is written: the render would leave it out.
 #[test]

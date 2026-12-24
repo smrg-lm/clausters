@@ -555,7 +555,7 @@ impl NotesEditor {
     /// **Whether the sequence has changes its file does not hold.**
     #[must_use]
     pub fn unsaved(&self) -> bool {
-        self.document && *self.held() != self.saved
+        self.document && !self.held().says_as(&self.saved)
     }
 
     /// **Whether there is unsaved work**, read at the context's `version`:

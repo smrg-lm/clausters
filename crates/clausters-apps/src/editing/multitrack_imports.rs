@@ -301,6 +301,9 @@ impl Editing {
             made = on;
         } else {
             // the files are the multitrack's sources, on no track yet
+            if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+                editor.list_sources(importing.files.iter().map(|f| f.source));
+            }
             self.moved();
         }
         self.sound(
