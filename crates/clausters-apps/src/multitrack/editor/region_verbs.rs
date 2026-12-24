@@ -251,7 +251,10 @@ impl MultitrackEditor {
                 // a script that names its regions leaves the hand's hold as
                 // it is
                 if reason.is_none() && args.regions.is_none() && !copies.is_empty() {
-                    corrections.extend(self.hold_boxes(copies));
+                    // the window has no box by those names until it is told
+                    // the picture they are in
+                    self.holds_made = true;
+                    corrections.extend(self.fields_of(|editor| editor.held = copies));
                 }
                 (reason, corrections)
             }

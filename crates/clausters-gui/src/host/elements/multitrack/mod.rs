@@ -1062,6 +1062,10 @@ impl Element for Multitrack {
         said
     }
 
+    fn names_marks(&self, key: &str) -> bool {
+        key == "clips"
+    }
+
     /// What `/gui_query` overlays: the two structures, each as the string its
     /// own `/gui_set` would take.
     fn info(&self) -> Vec<(String, Value)> {

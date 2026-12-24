@@ -125,13 +125,8 @@ impl Host {
         if !stopped || !self.end_pass(key) {
             return;
         }
-        let (Some(def_id), Some(args)) = (self.registry.root_of(id), view_args(self, id)) else {
-            return;
-        };
-        let seq = self.stamp(def_id, id);
-        let message = self.event_message(id, seq, args);
-        if !self.deliver_to_owner(def_id, &message) {
-            effects.push(HostEffect::Emit { def_id, message });
+        if let (Some(def_id), Some(args)) = (self.registry.root_of(id), view_args(self, id)) {
+            self.tell_owner(def_id, id, args, effects);
         }
     }
 

@@ -587,17 +587,16 @@ impl MultitrackEditor {
     /// of the window's own: what tells the window, the inspector's fields of
     /// them among it.
     pub(super) fn hold_boxes(&mut self, held: Vec<NodeId>) -> Vec<Correction> {
-        let names: Vec<String> = held.iter().map(|id| id.0.to_string()).collect();
-        let mut corrections: Vec<Correction> = self
-            .widget
-            .map(|widget| Correction {
-                widget: i64::from(widget),
-                props: serde_json::json!({ "selected": names }),
-            })
-            .into_iter()
-            .collect();
-        corrections.extend(self.fields_of(|editor| editor.held = held));
-        corrections
+        let fields = self.fields_of(|editor| editor.held = held);
+        self.holds_told().into_iter().chain(fields).collect()
+    }
+
+    /// The boxes held, told to the window.
+    pub(super) fn holds_told(&self) -> Option<Correction> {
+        Some(Correction {
+            widget: i64::from(self.widget?),
+            props: serde_json::json!({ "selected": as_names(&self.held) }),
+        })
     }
 
     /// **The tracks `made` by an edit of the window's own, brought into
@@ -618,7 +617,7 @@ impl MultitrackEditor {
     /// **The fields are of something else from here on**, which `changed`
     /// says: other boxes, or the switch the other way. What the inspector is
     /// corrected with.
-    fn fields_of(&mut self, changed: impl FnOnce(&mut Self)) -> Vec<Correction> {
+    pub(super) fn fields_of(&mut self, changed: impl FnOnce(&mut Self)) -> Vec<Correction> {
         // it says what the fields are worth, and no port's value
         let fields = Reach {
             properties: true,

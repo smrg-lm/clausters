@@ -2973,6 +2973,14 @@ pub trait Element: fmt::Debug {
         Vec::new()
     }
 
+    /// **Whether a set of `key` states again the things the marks are of.** A
+    /// thing a hand made stays marked as its owner names it, and the marks
+    /// told before that named it in no way the owner knows, so they are told
+    /// again after the set ([`Self::take_marks`]).
+    fn names_marks(&self, _key: &str) -> bool {
+        false
+    }
+
     /// **A command of this element's own**, by name: what an entry of its
     /// [`context_menu`](Element::context_menu) or a menu entry naming a word
     /// the host's table does not hold asks of it. `Some` is consumed and

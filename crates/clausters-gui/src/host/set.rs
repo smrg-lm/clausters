@@ -256,6 +256,8 @@ impl Host {
         // tree is let go: the widget, or all of the window for a style that
         // cascades down it
         let mut damaged = None;
+        // The marks of a list stated again, told to whoever follows them
+        let mut marks = Vec::new();
         let answers = self.answers(id);
         if let Some(root) = self.registry.root_of(id)
             && let Some(tree) = self.window_defs.get_mut(&root)
@@ -328,6 +330,12 @@ impl Host {
                     );
                 }
             }
+            if let Some(widget) = tree.find_mut(id)
+                && let widget::WidgetKind::Custom(el) = &mut widget.kind
+                && fresh.iter().any(|k| el.names_marks(k))
+            {
+                marks = el.take_marks();
+            }
             // A style change re-resolves the window's theme references -- the
             // mutation point where a theme group cascades to its subtree.
             if styled {
@@ -362,6 +370,11 @@ impl Host {
                 {
                     effects.push(HostEffect::Retitle(root));
                 }
+            }
+        }
+        if let Some(def_id) = self.registry.root_of(id) {
+            for args in marks {
+                self.tell_owner(def_id, id, args, effects);
             }
         }
         match damaged {

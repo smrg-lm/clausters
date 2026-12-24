@@ -2018,10 +2018,6 @@ fn a_duplicate_holds_its_copy_and_a_second_one_follows_it() {
         at.sort_by(f64::total_cmp);
         at
     };
-    let held = |out: &Outcome| {
-        let told = serde_json::to_value(&out.answer).unwrap().to_string();
-        told.contains("\"selected\"")
-    };
     ed.multitrack().tracks[0].take_lanes[0]
         .regions
         .retain(|r| r.id == NodeId(13));
@@ -2034,9 +2030,26 @@ fn a_duplicate_holds_its_copy_and_a_second_one_follows_it() {
     for seq in 1..=2 {
         let before = ed.held.clone();
         let out = ed.event(&event(39, seq, seq, "duplicate", vec![]), seq);
-        assert!(out.record.is_some() && held(&out), "{:?}", out.answer);
+        assert!(out.record.is_some(), "{:?}", out.answer);
         assert_eq!(ed.held.len(), 1);
         assert_ne!(ed.held, before, "the copy is held");
+        // the window is told once it has the box, and not before
+        let early = serde_json::to_value(&out.answer).unwrap().to_string();
+        assert!(!early.contains("\"selected\""), "{early}");
+        let Answer::Push { corrections, .. } = ed.settle(out.version) else {
+            panic!("the copy goes to the window");
+        };
+        let name = ed.held[0].0.to_string();
+        let has = |c: &Correction| {
+            c.props["clips"]
+                .as_array()
+                .is_some_and(|c| c.contains(&json!(name)))
+        };
+        let boxes = corrections.iter().position(has).expect("its box");
+        let hold = corrections
+            .iter()
+            .position(|c| c.props["selected"] == json!([name]));
+        assert!(hold.expect("its hold") > boxes);
     }
     assert_eq!(starts(&ed), [first, first + length, first + 2.0 * length]);
 }

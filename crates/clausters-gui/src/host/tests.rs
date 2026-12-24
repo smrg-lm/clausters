@@ -16,6 +16,43 @@ fn def_msg(id: i32, json: &str) -> OscPacket {
     })
 }
 
+/// **A box the hand made and holds is told again by its owner's name**: the
+/// answer that states the boxes again leaves it held, and whoever follows the
+/// hand hears so with no gesture; a list that changes no name says nothing.
+#[test]
+fn a_held_box_named_by_its_owner_is_told_again() {
+    let mut host = Host::new();
+    let made = r#"["13","10",0,500,0,"",0,"cut","10",500,500,500,"",0]"#;
+    let def = format!(
+        r#"{{"type":"window","w":600,"h":300,"children":[{{"id":5,"type":"multitrack",
+            "tracks":["10","",100,1],"tell_marks":1,"selected":["13","cut"],"held_tracks":[],
+            "clips":{made}}}]}}"#
+    );
+    host.handle_packet(def_msg(1, &def), from());
+    let mut told = |clips: &str| {
+        let args = vec![
+            OscType::Int(5),
+            OscType::String("clips".into()),
+            OscType::String(clips.into()),
+        ];
+        let set = OscPacket::Message(OscMessage {
+            addr: GUI_SET.into(),
+            args,
+        });
+        let effects = host.handle_packet(set, from());
+        let marks = effects.into_iter().filter_map(|e| match e {
+            HostEffect::Emit { message, .. } => Some(message.args[3..].to_vec()),
+            _ => None,
+        });
+        marks.collect::<Vec<_>>()
+    };
+    let named = r#"["13","10",0,500,0,"",0,"14","10",500,500,500,"",0]"#;
+    let marked = ["marked", "13", "14"].map(|s| OscType::String(s.into()));
+    assert_eq!(told(named), [marked.to_vec()]);
+    let moved = r#"["13","10",9,500,0,"",0,"14","10",509,500,500,"",0]"#;
+    assert!(told(moved).is_empty());
+}
+
 #[test]
 fn closing_a_list_window_retires_its_summary_requests_before_another_opens() {
     let mut host = Host::new();

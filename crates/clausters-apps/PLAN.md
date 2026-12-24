@@ -4077,39 +4077,6 @@ finished work, where a pending item reads as done.
   a lane, its notes named by an id the lane does not have today, or the data
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
-- ⬜ **A copy made by Duplicate is held by the application and not by its
-  window** *(2026-12-23, exploring the overview without a screen)*. The copy has no frame and Delete does nothing, though the
-  status line says "Delete", until the copy is clicked; a second Duplicate does
-  go on from it. Steps (scene `multitrack_long`): `click 250 240`,
-  `key d ctrl`, `key Delete`. Cause: `hold_boxes`
-  (`src/multitrack/editor/region_verbs.rs`, about 236) states `selected` with
-  the new ids in the first answer, the boxes come in the second (`settle`,
-  `src/editing/multitrack_runs.rs`, about 1250), and the host drops the names
-  it has no box for. A programming error; Repeat and Fill the range share the
-  code. Missing test: `src/multitrack/editor/tests.rs`, `selected` is stated
-  with the boxes that carry those ids or after them.
-
-- ⬜ **After a split the application holds only the first half** *(2026-12-23, exploring the overview without a screen)*. Both
-  halves are framed, but Duplicate copies the first one, over the second, and
-  Mute mutes only it. Steps (scene `multitrack_long`): `drag 997 100 200 100`,
-  `click 326 340`, `click 326 525`, `key e`, `key d ctrl`. Cause: the host
-  names the new half itself and reports it held by that name, `marked`
-  (`src/multitrack/editor/regions_panel.rs`, about 504) drops a name that is no
-  number, and nothing tells the application once `settle` gives the half its
-  id. A design error, two copies of what is held with no step that joins them
-  after a rename, and the same root as the entry before: `settle` states what
-  is held. Missing test: `src/multitrack/editor/tests.rs`, a box the host named
-  is reported held, and after `settle` the editor holds both ids. The
-  inspector shows it too: with it open, the fields hold the first half's values
-  and not `+0`. **The roll has the same fault** *(2026-12-23, exploring the
-  grid)*: a note drawn with the pencil is selected, and the inspector stays
-  empty until it is clicked. The note has no id when the hand lets go, and what
-  is held is told at the end of a gesture (`tell_marks`,
-  `src/host/gestures/effects.rs` of the GUI host) and never after the answer
-  that names it. Steps (scene `notes`): `click 100 16`, `click 186 404`,
-  `key 2`, `drag 540 262 590 262`. Missing test:
-  `src/notes/editor/tests.rs`, the panel follows a note that was drawn.
-
 - ⬜ **The roll and the page disagree on how loud a note with only an
   amplitude is** *(2026-12-23, exploring the overview without a screen)*. A note with no velocity and the default amplitude, 0.1, is
   a velocity of 13 in the roll and an `mf` on the page beside it, which is

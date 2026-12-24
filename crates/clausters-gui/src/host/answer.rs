@@ -164,6 +164,18 @@ impl Host {
         if let Some(line) = Line::of_event(id, "", &serde_json::Map::new(), &args, None) {
             self.say(def_id, line);
         }
+        self.tell_owner(def_id, id, args, effects);
+    }
+
+    /// [`Host::report`] with no line on the status bar: what a set left of a
+    /// widget that its owner follows, where no gesture says it.
+    pub(super) fn tell_owner(
+        &mut self,
+        def_id: i32,
+        id: i32,
+        args: Vec<OscType>,
+        effects: &mut Vec<HostEffect>,
+    ) {
         let seq = self.stamp(def_id, id);
         let message = self.event_message(id, seq, args);
         if !self.deliver_to_owner(def_id, &message) {

@@ -1820,6 +1820,14 @@ fn a_roll_that_tells_its_marks_says_each_change_once() {
     );
     assert!(r.set("selected", &serde_json::json!([9])));
     assert!(r.take_marks().is_empty(), "the owner's own marks");
+    // one the hand drew has no id until its owner names it, and is told then
+    r.notes[1].id = 0;
+    r.selected = vec![1];
+    r.take_marks();
+    assert!(r.names_marks("note_ids"));
+    assert!(r.set("note_ids", &serde_json::json!([7, 12])));
+    let named = vec![OscType::String("marked".into()), OscType::Double(12.0)];
+    assert_eq!(r.take_marks(), vec![named]);
     let mut quiet = roll(r#"{"notes":[0.0,100.0,60.0,100.0,0.0],"note_ids":[7]}"#);
     quiet.selected = vec![0];
     assert!(

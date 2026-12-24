@@ -670,6 +670,9 @@ pub struct MultitrackEditor {
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
     held: Vec<clausters_document::NodeId>,
+    /// Whether an edit made boxes and holds them: the window is told so with
+    /// the picture that has them ([`picture`], `settle`).
+    holds_made: bool,
     /// **The tracks the hand holds by their headers**, as the window told
     /// them: what the verbs over tracks act on before the boxes' tracks.
     held_by_header: Vec<clausters_document::NodeId>,
@@ -855,6 +858,7 @@ impl MultitrackEditor {
             folded: std::collections::BTreeSet::new(),
             quick: None,
             held: Vec::new(),
+            holds_made: false,
             held_by_header: Vec::new(),
             revealed: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),

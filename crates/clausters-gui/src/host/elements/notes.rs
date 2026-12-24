@@ -1985,6 +1985,10 @@ impl Element for Notes {
         vec![args]
     }
 
+    fn names_marks(&self, key: &str) -> bool {
+        matches!(key, "notes" | "note_ids")
+    }
+
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
         if let Some(told) = self.curve_commanded(name) {
             return Some(told);

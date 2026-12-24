@@ -327,8 +327,11 @@ impl MultitrackEditor {
     /// told differs from what the multitrack now holds, the multitrack goes back whole.
     ///
     /// Called once a changed turn has been carried out -- after a minted source
-    /// has a buffer, so the box that windows it draws.
+    /// has a buffer, so the box that windows it draws. **The boxes an edit made
+    /// and holds are stated held with it**, since no box had their names
+    /// before.
     pub fn settle(&mut self, version: i64) -> Answer {
+        let holds = std::mem::take(&mut self.holds_made);
         let (Some(_), Some(widget), Some(told)) = (self.window, self.widget, self.told.as_ref())
         else {
             return Answer::Silent;
@@ -336,7 +339,10 @@ impl MultitrackEditor {
         if *told == self.names() {
             return Answer::Silent;
         }
-        let corrections = self.resync(i64::from(widget));
+        let mut corrections = self.resync(i64::from(widget));
+        if holds {
+            corrections.extend(self.holds_told());
+        }
         conversation::answer(0, version, None, corrections)
     }
 
