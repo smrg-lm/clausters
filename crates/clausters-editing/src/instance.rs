@@ -581,6 +581,9 @@ struct ClipState {
     slot: String,
     ports: Ports,
     track: u64,
+    /// How wide that track is, which its slots are built by.
+    #[serde(default)]
+    width: usize,
 }
 
 /// What a curve is, once it is sounding.
@@ -1818,7 +1821,7 @@ impl Instance {
             self.curves_on(&track_handle(id), false, id, 0, &track.shown, false, ops);
             self.route(track, &track.curves, ops);
             self.instrument(track, ops);
-            self.clips(id, &track.clips, &clips, ops);
+            self.clips((id, channels), &track.clips, &clips, ops);
             self.feed_on(
                 &track_handle(id),
                 &format!("feed:{id}:"),
@@ -2025,9 +2028,10 @@ impl Instance {
         }
     }
 
+    /// The clips of `track`, a track's id and its width.
     fn clips(
         &mut self,
-        track: u64,
+        (track, width): (u64, usize),
         planned: &[PlannedClip],
         planned_all: &BTreeSet<u64>,
         ops: &mut Vec<Op>,
@@ -2070,13 +2074,15 @@ impl Instance {
             }
             let held = self.clips.get(&id).cloned();
             // **What a `set` cannot express.** A source of another width is
-            // another clip def, so that clip is made again. A clip that changed
-            // track is a slot in another group -- the node carries no track id
-            // to update, so a set would leave it sounding through the track it
-            // came from -- and the server moves it there, re-wired, with its
-            // readers and the maps on its ports still on it.
+            // another clip def, so that clip is made again, and so is one on a
+            // track of another width than the one it was made in, whose slots
+            // are other defs. A clip that changed track is a slot in another
+            // group -- the node carries no track id to update, so a set would
+            // leave it sounding through the track it came from -- and the
+            // server moves it there, re-wired, with its readers and the maps
+            // on its ports still on it.
             let held = match held {
-                Some(held) if held.slot != clip.slot => {
+                Some(held) if held.slot != clip.slot || held.width != width => {
                     self.free_clip(id, true, ops);
                     None
                 }
@@ -2124,6 +2130,7 @@ impl Instance {
                     slot: clip.slot.clone(),
                     ports: ports.clone(),
                     track,
+                    width,
                 },
             );
             let (strip, effects): (Vec<PlannedCurve>, Vec<PlannedCurve>) = clip
@@ -3115,6 +3122,27 @@ mod tests {
                 .any(|op| matches!(op, Op::AudioBus { .. } | Op::FreeBus { .. })),
             "with the bus it had: {ops:?}"
         );
+
+        // Onto a track of another width it is made again, with its bus: the
+        // slot it was in is not built of the same defs there.
+        let mut wider = moved.clone();
+        wider.tracks[0].channels = 2;
+        let mut held = instance.clone();
+        held.reconcile(&voiced(&wider), 0.5, PLAYS_ON);
+        let region = wider.tracks[1].take_lanes[0].regions.remove(0);
+        wider.tracks[0].take_lanes[0].regions.push(region);
+        let ops = held.reconcile(&voiced(&wider), 0.5, PLAYS_ON);
+        assert!(
+            !ops.iter().any(|op| matches!(op, Op::Move { .. })),
+            "{ops:?}"
+        );
+        let made = ops.iter().position(
+            |op| matches!(op, Op::Slot { handle, target, .. } if handle == "clip:3" && target == "track:1"),
+        );
+        let freed = ops
+            .iter()
+            .position(|op| matches!(op, Op::Free { handle, .. } if handle == "clip:3"));
+        assert!(freed.is_some() && freed < made, "{ops:?}");
 
         // No box plays notes any more.
         let ops = instance.reconcile(&planned(&moved), 0.5, PLAYS_ON);

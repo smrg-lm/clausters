@@ -251,8 +251,6 @@ entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
 1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
-   - ⬜ "A box of notes moved to a track of another width sounds through the
-     track it left".
    - ⬜ "An effect's control taken back to its default goes on sounding as it
      was", then "A curve over an effect's control goes from 0 to 1": both ask
      that what the catalog knows of a control reach the plan and the curve.

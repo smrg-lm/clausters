@@ -4343,28 +4343,6 @@ reproduced by another from a fresh session; the scenes are those of the
   is one node; and what a note that says that control does over it. The entry on
   a curve's range comes before it.
 
-- ⬜ **A box of notes moved to a track of another width sounds through the track
-  it left** *(2026-12-24, a random walk of edits)*. **A wrong result, heard.**
-  Steps (scene `multitrack`): `key r`, `drag 950 520 950 450`, which takes the
-  notes from "keys" to "bass", and a play from 4:1: the meter of "keys", now
-  empty, moves, and "bass" has none, so its fader, mute, effects and instrument
-  are not the notes' until the file is opened again. The host's log has it:
-  "instance ...'s 'voices' slot is not built of the same members as ...". Seen
-  in three sessions, to "bass" and to "tone"; a box of samples moved between the
-  same tracks is right. A programming error: a clip that changes track is moved
-  as the slot it is (`Op::Move`, `crates/clausters-editing/src/instance.rs:2084`),
-  the server refuses a slot whose members differ
-  (`crates/clausters-server/src/osc/translate/graph.rs:870`), as the voices' do
-  between a mono track and a stereo one, and the instance takes the move as done.
-  Such a clip has to be made again, as one of another width is. The slots of
-  samples are built by the track's width too (`track_graph`,
-  `crates/clausters-core/src/graphs/mixer.rs`), so a move of samples between two
-  tracks that keep different widths is to be tried with it. Missing test: in
-  `crates/clausters-app-engine/tests/multitrack_playback.rs`, a box of notes
-  moved from a stereo track to a mono one is heard through the second and not
-  the first; `a_box_of_notes_keeps_its_bus_across_a_move_and_gives_it_back` reads
-  only the messages, between tracks of one width.
-
 - ⬜ **A cut inside a note ends it, and two texts say a cut is not heard**
   *(2026-12-24, exploring fades and tuplets together)*. Misleads. Steps (scene
   `multitrack`): "keys" held, Region > Split at the Grid: every note is let go of
