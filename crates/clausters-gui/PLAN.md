@@ -1619,33 +1619,6 @@ finished work, where a pending item reads as done.
   number's field of a dialog, with no figure typed, is refused by a verb's
   internal name ("select_all: a dialog is open").
 
-- ⬜ **A meter reads the bottom of its scale before it has read** *(2026-12-24,
-  exploring a track's output without a screen)*. Cosmetic. The master's loudness
-  shows -60 for an instant, stopped, when the mixer is composed again (a send
-  or a bus added), and silence reads -70. A programming error: a new meter rests
-  at its scale's bottom (`ChannelState::at_rest`,
-  `src/host/elements/meter.rs:124`), a figure its bus never held. Missing test:
-  a meter with a reading, drawn before its first read, writes no figure.
-
-- ⬜ **The loudness figures are cut** *(2026-12-24, exploring the master's
-  loudness without a screen)*. Misleads: "-4...", "20...". Steps (scene
-  `multitrack`): `key m alt`, `key space`, and the first instants of a play. A
-  programming error: `widest_readouts` (`src/host/graphics/meters.rs:1654`)
-  measures the two ends of the scale, and the digits of the face are not of one
-  width, nor do the readings stay within the scale (-70 under a scale from -60,
-  a range over 20). `lamp_scale`, in the same file, tries every digit. Missing
-  test: in `a_meter_is_as_wide_as_its_reading`, every reading from -70 up, by
-  tenths, fits, on the two scales.
-
-- ⬜ **The figure of a clip light is three pixels tall** *(2026-12-24, exploring
-  the master's loudness without a screen)*. Cosmetic. Steps (scene
-  `multitrack`): the mixer open, played through its third bar: a smudge in the
-  red square. A design error: the figure is written smaller until it fits
-  (`lamp_scale`, `font::fit_scale`), with nothing said of where it stops being
-  read. To settle: a least size under which it is not written, and where the
-  peak is read then. Missing test: a lamp's figure is written at a size that is
-  read, or not at all.
-
 - ⬜ **An edit in a box's roll leaves the multitrack's title without its star**
   *(2026-12-24, exploring a track's instrument without a screen)*. Misleads; a
   close does ask. Steps (scene `multitrack`): `double 950 520`, a note moved in

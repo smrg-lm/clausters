@@ -895,6 +895,7 @@ mod tests {
                     axis: MeterAxis::Decibels { floor_db: -60.0 },
                     readout: true,
                     reading: true,
+                    read: true,
                     label: None,
                     ruler,
                     zones: &Zones::Auto,
@@ -921,15 +922,14 @@ mod tests {
     fn the_lamps_figures_are_one_size() {
         let m = Metrics::default();
         let theme = Theme::default();
-        let cell = Rect::new(0.0, 0.0, 14.0, 20.0);
+        let cell = Rect::new(0.0, 0.0, 40.0, 20.0);
         let height_of = |peak: f32| {
             let mut mesh = Mesh::new();
-            let scale = lamp_scale(cell, &m);
             draw_lamp(
                 &mut Draw::new(&mut mesh, &m, &theme),
                 cell,
                 Some(peak),
-                Some(scale),
+                lamp_figure(cell, &m),
             );
             // the figure's ink: what is not the lamp's own corners
             let ys: Vec<f32> = mesh
@@ -943,9 +943,29 @@ mod tests {
         };
         let six = 10f32.powf(6.0 / 20.0);
         let seven = 10f32.powf(7.01 / 20.0);
-        assert_eq!(lamp_text(six).as_deref(), Some("+6.00"));
-        assert_eq!(lamp_text(seven).as_deref(), Some("+7.01"));
+        assert_eq!(lamp_text(six, 2).as_deref(), Some("+6.00"));
+        assert_eq!(lamp_text(seven, 2).as_deref(), Some("+7.01"));
         assert!((height_of(six) - height_of(seven)).abs() < 1e-3);
+    }
+
+    /// **A lamp's figure is one that can be read, or none**: narrower and
+    /// narrower, it gives up its decimals, then some of its size, and is not
+    /// written under the least size it is read at.
+    #[test]
+    fn a_lamp_s_figure_is_read_or_not_written() {
+        let m = Metrics::default();
+        let at = |w: f32| lamp_figure(Rect::new(0.0, 0.0, w, 20.0), &m);
+        let mut last = 3;
+        for w in (1..=60).rev() {
+            let places = at(w as f32).map_or(-1, |f| {
+                assert!(f.scale >= m.caption_scale * LEAST_FIGURE, "at {w}: {f:?}");
+                f.places as i32
+            });
+            assert!(places <= last, "at {w}: {places} after {last}");
+            last = places;
+        }
+        assert_eq!(at(60.0).map(|f| f.places), Some(2));
+        assert_eq!(last, -1, "a hairline says nothing");
     }
 
     /// **Each lamp says its own channel's over**, inside it, as the clip
@@ -953,10 +973,10 @@ mod tests {
     /// the number is the decibels past full scale.
     #[test]
     fn each_lit_lamp_says_its_own_over() {
-        assert_eq!(lamp_text(1.0).as_deref(), Some("+0.00"));
-        assert_eq!(lamp_text(1.4).as_deref(), Some("+2.92"));
-        assert_eq!(lamp_text(4.0).as_deref(), Some("+12.04"));
-        assert_eq!(lamp_text(0.0), None);
+        assert_eq!(lamp_text(1.0, 2).as_deref(), Some("+0.00"));
+        assert_eq!(lamp_text(1.4, 2).as_deref(), Some("+2.92"));
+        assert_eq!(lamp_text(4.0, 2).as_deref(), Some("+12.04"));
+        assert_eq!(lamp_text(0.0, 2), None);
         let m = Metrics::default();
         let theme = Theme::default();
         let draw_with = |channels: &[ChannelRead]| {
@@ -969,6 +989,7 @@ mod tests {
                     axis: MeterAxis::Decibels { floor_db: -60.0 },
                     readout: true,
                     reading: true,
+                    read: true,
                     label: None,
                     ruler: None,
                     zones: &Zones::Auto,
@@ -1010,6 +1031,7 @@ mod tests {
                     axis: MeterAxis::Decibels { floor_db: -60.0 },
                     readout,
                     reading: readout,
+                    read: true,
                     label: None,
                     ruler: None,
                     zones: &Zones::Auto,
@@ -1251,6 +1273,7 @@ mod tests {
                     axis,
                     readout: false,
                     reading: false,
+                    read: true,
                     label: None,
                     ruler: None,
                     zones: &Zones::Auto,
@@ -1642,22 +1665,34 @@ impl MeterAxis {
 
     /// **The readings that are widest on this axis**: the floor's, the
     /// silence below it, and a plain range's two ends -- what a meter's
-    /// width has to hold for its reading to be read whole.
+    /// width has to hold for its reading to be read whole. Each is given in
+    /// every digit ([`in_every_digit`]), since what is read goes past the
+    /// scale by a digit's worth and the face's digits are not of one width.
     pub fn widest_readouts(self) -> Vec<String> {
         match self {
             MeterAxis::Decibels { floor_db } => {
-                vec![
-                    super::controls::SILENCE.to_string(),
-                    format!("{floor_db:.1}"),
-                ]
+                let mut widest = in_every_digit(&format!("{floor_db:.1}"));
+                widest.push(super::controls::SILENCE.to_string());
+                widest
             }
             // the ends a hair inside, so each is written with its decimals
             MeterAxis::Linear { min, max } => {
                 let hair = (max - min) * 1e-3;
-                vec![self.readout(min + hair), self.readout(max - hair)]
+                [min + hair, max - hair]
+                    .iter()
+                    .flat_map(|&end| in_every_digit(&self.readout(end)))
+                    .collect()
             }
         }
     }
+}
+
+/// `text` with every figure of it written in each digit in turn: the widest of
+/// them is as wide as any number of its shape.
+fn in_every_digit(text: &str) -> Vec<String> {
+    ('0'..='9')
+        .map(|d| text.replace(|c: char| c.is_ascii_digit(), d.encode_utf8(&mut [0; 4])))
+        .collect()
 }
 
 /// The span from which a plain range is read to one decimal.
@@ -1697,6 +1732,10 @@ pub(crate) struct MeterView<'a> {
     pub readout: bool,
     /// Whether the level is written at the foot, under the columns.
     pub reading: bool,
+    /// Whether there is a level to write yet: the foot is left empty until
+    /// the bus has been read once, since what the columns rest at is no
+    /// reading of anything.
+    pub read: bool,
     pub label: Option<&'a str>,
     /// Which way the ladder faces the columns, or `None` for a meter with no
     /// ladder: `Right` stands it on their left.
@@ -1824,8 +1863,8 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         );
         if let Some(lamp) = lamp {
             let cell = Rect::new(x, lamp.y, column, lamp.h);
-            let scale = lamp_scale(cell, d.m);
-            draw_lamp(d, cell, ch.clipped, view.readout.then_some(scale));
+            let figure = view.readout.then(|| lamp_figure(cell, d.m)).flatten();
+            draw_lamp(d, cell, ch.clipped, figure);
         }
     }
     if let Some((strip, ladder)) = strip {
@@ -1834,7 +1873,7 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
     // The reading is the loudest channel's: one number for the widget, which is
     // the question a glance asks of a stereo pair. On a centred axis that is
     // the one furthest from zero, sign and all.
-    if let Some(top) = value {
+    if let Some(top) = value.filter(|_| view.read) {
         let loudest = if view.axis.centred() {
             view.channels
                 .iter()
@@ -1862,11 +1901,11 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
 
 /// **The lamp over one column**: dark while nothing has clipped, lit red once
 /// something has, and left lit until a hand puts it out. A `numbered` lamp
-/// says inside it how far past full scale its channel went, in decibels, at
-/// the size `numbered` gives -- the meter's one ([`lamp_scale`]): the server
+/// says inside it how far past full scale its channel went, in decibels, as
+/// `numbered` gives -- the meter's one figure ([`lamp_figure`]): the server
 /// works in floating point, so a signal past unity is not lost -- it is a
 /// signal that has to come down by this much before anything converts it.
-fn draw_lamp(d: &mut Draw, cell: Rect, clipped: Option<f32>, numbered: Option<f32>) {
+fn draw_lamp(d: &mut Draw, cell: Rect, clipped: Option<f32>, numbered: Option<LampFigure>) {
     if cell.w <= 0.0 || cell.h <= 0.0 {
         return;
     }
@@ -1877,7 +1916,10 @@ fn draw_lamp(d: &mut Draw, cell: Rect, clipped: Option<f32>, numbered: Option<f3
         theme.meter_field
     };
     mesh.rect(cell, fill);
-    let (Some(text), Some(scale)) = (clipped.and_then(lamp_text), numbered) else {
+    let Some(LampFigure { scale, places }) = numbered else {
+        return;
+    };
+    let Some(text) = clipped.and_then(|peak| lamp_text(peak, places)) else {
         return;
     };
     // an over past a hundred decibels shrinks further, alone
@@ -1902,27 +1944,46 @@ fn lamp_room(cell: Rect, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
     (cell.w - m.divider_w * 2.0).max(0.0)
 }
 
-/// **The one size every lamp of a meter writes its figure at.** A lamp is a
-/// box of a fixed size, so its figure is written smaller to fit it rather
-/// than widening the meter (`font::fit_scale`), and no taller than the lamp.
-/// The size is fitted to **the widest figure a lamp writes** -- `+DD.DD` in
-/// whichever digit the face draws widest -- and not to each lamp's own
-/// number: the face's digits are not all one width, so two figures of as
+/// How the lamps of a meter write their figures: at one size, and to so many
+/// decimals.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LampFigure {
+    scale: f32,
+    places: usize,
+}
+
+/// **The least a lamp's figure is written at**, as a share of a caption's size:
+/// smaller than this it is a smudge and no figure.
+const LEAST_FIGURE: f32 = 0.7;
+
+/// **The one figure every lamp of a meter writes**, or `None` for a lamp with
+/// no room for one that can be read ([`LEAST_FIGURE`]), which is red and says
+/// its over in the meter's tip. A lamp is a box of a fixed size, so its figure
+/// is made to fit it rather than widening the meter: it gives up its decimals
+/// first, one at a time, and then its size (`font::fit_scale`), and is no
+/// taller than the lamp. It is fitted to **the widest figure a lamp writes**,
+/// `+DD.DD` in whichever digit the face draws widest, and not to each lamp's
+/// own number: the face's digits are not all one width, so two figures of as
 /// many characters fitted one by one came out at two sizes side by side.
-fn lamp_scale(cell: Rect, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
-    let widest: Vec<String> = ('0'..='9').map(|d| format!("+{d}{d}.{d}{d}")).collect();
-    font::fit_scale(
-        widest.iter().map(String::as_str),
-        lamp_room(cell, m),
-        m.caption_scale,
-    )
-    .min(m.caption_scale * cell.h / font::height(m.caption_scale).max(1.0))
+fn lamp_figure(cell: Rect, m: &clausters_gui_draw::metrics::Metrics) -> Option<LampFigure> {
+    let least = m.caption_scale * LEAST_FIGURE;
+    let tall = m.caption_scale * cell.h / font::height(m.caption_scale).max(1.0);
+    ["+00.00", "+00.0", "+00"]
+        .iter()
+        .zip([2, 1, 0])
+        .map(|(shape, places)| {
+            let widest = in_every_digit(shape);
+            let texts = widest.iter().map(String::as_str);
+            let scale = font::fit_scale(texts, lamp_room(cell, m), m.caption_scale).min(tall);
+            LampFigure { scale, places }
+        })
+        .find(|figure| figure.scale >= least)
 }
 
 /// **What a lit lamp says**: how far past full scale the loudest level since
-/// it lit went, in decibels with two decimals (`+1.11`, `+11.11`), or nothing
+/// it lit went, in decibels to `places` decimals (`+1.11`, `+11.1`), or nothing
 /// for a level that is not a number.
-pub(crate) fn lamp_text(peak: f32) -> Option<String> {
+pub(crate) fn lamp_text(peak: f32, places: usize) -> Option<String> {
     let over = db_of(peak);
-    over.is_finite().then(|| format!("{:+.2}", over.max(0.0)))
+    (over.is_finite()).then(|| format!("{:+.places$}", over.max(0.0)))
 }

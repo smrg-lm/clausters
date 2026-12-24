@@ -14856,3 +14856,42 @@ module of its own.
   (`Outbox::stamp_report`), and an answer waits for none of them. A box of the
   multitrack that is refused was kept the same way. Test:
   `a_note_refused_is_gone_while_the_selection_waits_for_its_answer`.
+
+- ✅ **A meter reads the bottom of its scale before it has read** *(2026-12-24,
+  exploring a track's output without a screen)*. Cosmetic. The master's loudness
+  shows -60 for an instant, stopped, when the mixer is composed again (a send
+  or a bus added), and silence reads -70. A programming error: a new meter rests
+  at its scale's bottom (`ChannelState::at_rest`,
+  `src/host/elements/meter.rs:124`), a figure its bus never held. Missing test:
+  a meter with a reading, drawn before its first read, writes no figure.
+  **Fixed 2026-12-24:** a meter with a reading writes none until its bus has
+  been read, on a plain range; on a decibel axis what it rests at is silence,
+  which is what no signal reads. Test:
+  `a_meter_writes_no_figure_before_it_has_read`.
+
+- ✅ **The loudness figures are cut** *(2026-12-24, exploring the master's
+  loudness without a screen)*. Misleads: "-4...", "20...". Steps (scene
+  `multitrack`): `key m alt`, `key space`, and the first instants of a play. A
+  programming error: `widest_readouts` (`src/host/graphics/meters.rs:1654`)
+  measures the two ends of the scale, and the digits of the face are not of one
+  width, nor do the readings stay within the scale (-70 under a scale from -60,
+  a range over 20). `lamp_scale`, in the same file, tries every digit. Missing
+  test: in `a_meter_is_as_wide_as_its_reading`, every reading from -70 up, by
+  tenths, fits, on the two scales.
+  **Fixed 2026-12-24:** `widest_readouts` gives each end of the scale in every
+  digit, as the clip lamps did, by one function for the two (`in_every_digit`).
+  Test: `a_meter_is_as_wide_as_its_reading`, every tenth on the two scales.
+
+- ✅ **The figure of a clip light is three pixels tall** *(2026-12-24, exploring
+  the master's loudness without a screen)*. Cosmetic. Steps (scene
+  `multitrack`): the mixer open, played through its third bar: a smudge in the
+  red square. A design error: the figure is written smaller until it fits
+  (`lamp_scale`, `font::fit_scale`), with nothing said of where it stops being
+  read. To settle: a least size under which it is not written, and where the
+  peak is read then. Missing test: a lamp's figure is written at a size that is
+  read, or not at all.
+  **Fixed 2026-12-24:** settled as follows. The figure gives up its decimals
+  first, then its size down to seven tenths of a caption's, and under that it
+  is not written (`lamp_figure`): the lamp is red, and the meter's tip says how
+  far over each channel went, with its two decimals, whatever the lamp has room
+  for. Test: `a_lamp_s_figure_is_read_or_not_written`.

@@ -3980,8 +3980,9 @@ export function plot(
  * With no such bus it lights on the level alone reaching the top of the scale,
  * which is exact for exceeding full scale and blind to how many samples did.
  * The lamp takes a share of the meter's height, so it grows with it, and how far
- * past full scale the signal went is written over the columns, in the size every
- * line drawn over a picture here is written in.
+ * past full scale the signal went is written inside it, in decibels: with as
+ * many decimals as fit, not at all where no readable figure fits, and whole in
+ * the meter's tip.
  *
  * `readout` of `false` drops **every number the meter writes** -- the level at
  * its foot and the lamp's figure -- and `ruler` of `false` drops the ladder. The
