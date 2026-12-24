@@ -136,6 +136,14 @@ impl OscServer {
         // played as silence because its ring was empty where it needed a
         // frame, since boot -- a session outrunning its disk, said in a
         // number rather than heard as a click.
+        //
+        // **The latencies are the device's own account**, in seconds: how
+        // long after its block a sample is heard, and how long after it
+        // sounded an input is read. Nil where no device callback states them,
+        // and the input's nil with no input open.
+        let device = self.handle.device_epoch().get();
+        let latency = self.handle.latency();
+        let seconds = |of: Option<f64>| of.map_or(OscType::Nil, OscType::Double);
         let [avg, peak, late] = cpu_args(counters, self.handle.meters().timed());
         let starved = self.handle.meters().starved();
         let args = vec![
@@ -149,6 +157,8 @@ impl OscServer {
             OscType::Double(self.info.actual_sample_rate),
             late,
             OscType::Long(starved as i64),
+            seconds(latency.output(device)),
+            seconds(latency.input(device, self.info.actual_sample_rate)),
         ];
         self.reply(to, "/server_status.reply", args);
     }

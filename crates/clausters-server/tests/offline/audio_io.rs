@@ -114,3 +114,55 @@ fn input_underrun_degrades_to_silence() {
     // The tail (no samples pushed) is silent.
     assert_eq!(out[(BLOCK_SIZE - 1) * 2], 0.0);
 }
+
+/// The engine states how far behind its own index a captured frame is read:
+/// a ring that ran dry moves it by what was missing, and only whole frames
+/// are read, so a frame cut in halves crosses no channels.
+#[test]
+fn a_captured_frame_says_how_far_behind_it_is_read() {
+    let (mut engine, handle) = engine_pair(SR, 2);
+    let mut tx = engine.input_ring(2, BLOCK_SIZE * 8);
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    assert_eq!(handle.latency().read_behind(), None);
+    engine.process_block(&mut out);
+    assert_eq!(handle.latency().read_behind(), None, "nothing was captured");
+    for _ in 0..BLOCK_SIZE * 2 {
+        tx.push(0.1).unwrap();
+    }
+    engine.process_block(&mut out);
+    let behind = BLOCK_SIZE as i64;
+    assert_eq!(handle.latency().read_behind(), Some(behind));
+    // half a block, and one sample of the frame after it
+    for _ in 0..BLOCK_SIZE + 1 {
+        tx.push(0.1).unwrap();
+    }
+    engine.process_block(&mut out);
+    assert_eq!(handle.latency().read_behind(), Some(behind));
+    for _ in 0..BLOCK_SIZE * 2 {
+        tx.push(0.1).unwrap();
+    }
+    engine.process_block(&mut out);
+    let half = (BLOCK_SIZE / 2) as i64;
+    assert_eq!(handle.latency().read_behind(), Some(behind + half));
+}
+
+/// What stands in the input ring for a second is dropped down to a device
+/// callback's worth, so one stall does not leave every input after it late.
+#[test]
+fn input_left_standing_in_the_ring_is_trimmed() {
+    let (mut engine, handle) = engine_pair(SR, 2);
+    let mut tx = engine.input_ring(1, 16_384);
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    let standing = BLOCK_SIZE * 40;
+    for _ in 0..standing {
+        tx.push(0.0).unwrap();
+    }
+    for _ in 0..(SR as usize / BLOCK_SIZE) + 2 {
+        for _ in 0..BLOCK_SIZE {
+            tx.push(0.0).unwrap();
+        }
+        engine.process_block(&mut out);
+    }
+    let behind = handle.latency().read_behind().unwrap();
+    assert_eq!(behind, -((standing - BLOCK_SIZE) as i64));
+}

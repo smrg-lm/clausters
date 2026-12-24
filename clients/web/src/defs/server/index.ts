@@ -1500,6 +1500,8 @@ export class Server {
             actualSampleRate: at(7),
             lateBlocks: msg.args.length > 8 ? timed(8) : 0,
             starvedSamples: msg.args.length > 9 ? at(9) : 0,
+            outputLatency: msg.args.length > 10 ? timed(10) : null,
+            inputLatency: msg.args.length > 11 ? timed(11) : null,
         };
     }
 

@@ -171,7 +171,7 @@ class ClaustersProcessor extends AudioWorkletProcessor {
         { frame: number; held: Float32Array | null; waiting: boolean; ended: boolean }
     >;
     /** `DiskOut` streams: where each one is being written. */
-    recording: Map<number, { path: string; format: string; waiting: boolean }>;
+    recording: Map<number, { path: string; format: string; channels: number; waiting: boolean }>;
     /** The data folders being read for the def store, while they are. */
     loading: string[] | null;
     /** Runs of records on their way to the page's storage. */
@@ -608,7 +608,7 @@ class ClaustersProcessor extends AudioWorkletProcessor {
                 ticket: id,
                 path: take.path,
                 samples: new Float32Array(0),
-                channels: 1,
+                channels: take.channels,
                 sampleRate,
                 format: take.format,
                 final: true,
@@ -663,10 +663,16 @@ class ClaustersProcessor extends AudioWorkletProcessor {
         id: number;
         path: string;
         format: string;
+        channels: number;
         samples: number;
     }): void {
         if (!this.recording.has(s.id)) {
-            this.recording.set(s.id, { path: s.path, format: s.format, waiting: false });
+            this.recording.set(s.id, {
+                path: s.path,
+                format: s.format,
+                channels: s.channels,
+                waiting: false,
+            });
         }
         const take = this.recording.get(s.id)!;
         if (take.waiting || s.samples < DISK_SPAN_FRAMES) return;
@@ -679,7 +685,7 @@ class ClaustersProcessor extends AudioWorkletProcessor {
                 ticket: s.id,
                 path: s.path,
                 samples,
-                channels: 1,
+                channels: s.channels,
                 sampleRate,
                 format: s.format,
                 final: false,

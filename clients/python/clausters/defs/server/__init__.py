@@ -976,6 +976,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
             actual_sample_rate=float(args[7]),
             late_blocks=None if late is None else int(late),
             starved_samples=int(args[9]) if len(args) > 9 else 0,
+            output_latency=float(args[10]) if len(args) > 10 and args[10] is not None else None,
+            input_latency=float(args[11]) if len(args) > 11 and args[11] is not None else None,
         )
 
     def load(self, timeout: "float | None" = None) -> "list[Load]":

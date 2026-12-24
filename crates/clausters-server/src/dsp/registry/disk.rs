@@ -31,7 +31,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
     ),
     desc(
         "DiskOut",
-        Fixed(1),
+        Variadic,
         &[inp("signal", 0.0)],
         Ar,
         R_AR,

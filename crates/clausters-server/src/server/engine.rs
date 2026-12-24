@@ -32,6 +32,7 @@ use crate::node::{AddAction, FreedNode, Group, NodeKind, NodeTree, Place, Reject
 use crate::server::clock_axis::{PositionAnchor, TransportPosition};
 use crate::server::device_epoch::DeviceEpoch;
 use crate::server::ipc::Segment;
+use crate::server::latency::Latency;
 use crate::server::meters::{Meters, Phase, Role, stamp};
 use crate::server::workers::{Dispatch, WorkerPool};
 
@@ -666,6 +667,14 @@ pub struct Engine {
     /// then read like any bus.
     input_channels: usize,
     input_rx: Option<Consumer<f32>>,
+    /// Input frames read so far, and the fewest left waiting in the ring
+    /// after a block's since the last look at it, with how many blocks that
+    /// look has covered: see [`Self::trim_input`].
+    input_read: u64,
+    input_slack: (usize, usize),
+    /// How long a sound takes out and back (`server::latency`), whose join
+    /// of the two axes this engine states.
+    latency: Latency,
     /// Samples processed since start; the stream clock scheduled bundles
     /// are measured against.
     now: u64,
@@ -757,6 +766,9 @@ pub struct EngineHandle {
     /// backend with a device callback and unknown otherwise. See
     /// `server::device_epoch`.
     device_epoch: DeviceEpoch,
+    /// How long a sound takes from the engine to the ear and from the
+    /// microphone to the engine. See `server::latency`.
+    latency: Latency,
 }
 
 pub fn engine_pair(sample_rate: f32, channels: usize) -> (Engine, EngineHandle) {
@@ -844,6 +856,7 @@ pub fn engine_pair_full(
     let tap_buses = vec![-1i32; ipc.as_ref().map_or(0, |s| s.taps())];
     let segment = ipc.clone();
     let generators = Generators::seeded(clausters_core::math::rng::entropy_seed());
+    let latency = Latency::default();
     let engine = Engine {
         generators: Arc::clone(&generators),
         sample_rate,
@@ -855,6 +868,9 @@ pub fn engine_pair_full(
         buffers: empty_pool_with(limits.max_buffers),
         input_channels: 0,
         input_rx: None,
+        input_read: 0,
+        input_slack: (usize::MAX, 0),
+        latency: latency.clone(),
         now: 0,
         transports: (0..limits.transports)
             .map(|_| TransportState::new())
@@ -896,6 +912,7 @@ pub fn engine_pair_full(
         segment,
         generators,
         device_epoch: DeviceEpoch::default(),
+        latency,
     };
     (engine, handle)
 }
@@ -991,9 +1008,22 @@ impl Engine {
         if ich == 0 {
             return;
         }
+        // whole frames only: a frame read in halves would leave every one
+        // after it with its channels crossed
+        let ready = rx.slots() / ich;
+        let whole = ready.min(BLOCK_SIZE);
+        if whole > 0 {
+            self.latency.read_at(self.now, self.input_read);
+            self.input_read += whole as u64;
+        }
+        self.input_slack.0 = self.input_slack.0.min(ready - whole);
         for f in 0..BLOCK_SIZE {
             for ch in 0..ich {
-                let s = rx.pop().unwrap_or(0.0);
+                let s = if f < whole {
+                    rx.pop().unwrap_or(0.0)
+                } else {
+                    0.0
+                };
                 // The output buses are `0..channels`; inputs follow them.
                 // `audio_mut` is sound here: single-threaded at block start,
                 // before the parallel stage scheduler runs.
@@ -1002,6 +1032,29 @@ impl Engine {
                 }
             }
         }
+        self.trim_input();
+    }
+
+    /// Once a second, drops what has stood in the input ring all that second
+    /// past one device callback's worth. A stall leaves the ring fuller for
+    /// good, and every input after it later by as much; one callback's worth
+    /// is kept, since the two streams' callbacks come in either order.
+    fn trim_input(&mut self) {
+        self.input_slack.1 += 1;
+        if self.input_slack.1 * BLOCK_SIZE < self.sample_rate as usize {
+            return;
+        }
+        let keep = self.counters.device_frames.load(Ordering::Relaxed) as usize;
+        let excess = self.input_slack.0.saturating_sub(keep.max(BLOCK_SIZE));
+        if let Some(rx) = &mut self.input_rx
+            && excess >= BLOCK_SIZE
+        {
+            for _ in 0..excess * self.input_channels {
+                let _ = rx.pop();
+            }
+            self.input_read += excess as u64;
+        }
+        self.input_slack = (usize::MAX, 0);
     }
 
     /// Stops this engine publishing **time** into the segment -- the clocks,
@@ -2178,6 +2231,12 @@ impl EngineHandle {
     /// wall-clock timetags with.
     pub fn device_epoch(&self) -> &DeviceEpoch {
         &self.device_epoch
+    }
+
+    /// How long a sound takes out to the device and back in through its
+    /// input, as the two callbacks and the engine state it.
+    pub fn latency(&self) -> &Latency {
+        &self.latency
     }
 
     /// How many transports the engine has (`--transports`).

@@ -1087,6 +1087,45 @@ fn int16_write_quantizes_to_the_expected_grid() {
     std::fs::remove_file(&path).ok();
 }
 
+/// A `DiskOut` writes a channel per input into one file, each on its own and
+/// all of one length.
+#[test]
+fn a_disk_out_of_two_signals_writes_one_stereo_file() {
+    let path = tmp_path("diskio-stereo", "wav");
+    let (mut engine, mut handle) = engine_pair(SR, CHANNELS);
+    let recorder = spec_synth(json!({
+        "name": "rec",
+        "ugens": [
+            {"kind": "DiskOut", "inputs": [{"const": 0.25}, {"const": -0.5}],
+             "path": path, "format": "float"}
+        ]
+    }));
+    handle.send(add_synth(1000, recorder)).ok().unwrap();
+    render_channel(&mut engine, 10, 0);
+    handle.send(Cmd::FreeNode { id: 1000 }).ok().unwrap();
+    let deadline = std::time::Instant::now() + NRT_DEADLINE;
+    while handle.collect_garbage() == 0 {
+        render_channel(&mut engine, 1, 0);
+        assert!(std::time::Instant::now() < deadline, "recorder never freed");
+    }
+    let read = installed(run_nrt(NrtJob::AllocRead {
+        path: path.clone(),
+        file_start: 0,
+        num_frames: 0,
+        channels: Vec::new(),
+    }));
+    assert_eq!(read.channels(), 2);
+    assert!(read.frames() >= 10 * BLOCK_SIZE, "{}", read.frames());
+    assert!(
+        read.to_vec()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|f| *f == [0.25, -0.5])
+    );
+    std::fs::remove_file(&path).ok();
+}
+
 #[test]
 fn diskout_records_then_diskin_streams_it_back() {
     // End-to-end streaming I/O: play a buffer into DiskOut (a float WAV on

@@ -53,8 +53,8 @@ pub struct StreamRequest {
     pub id: u32,
     pub direction: Direction,
     pub path: String,
-    /// `DiskIn`: the file's channel count, as declared. `DiskOut`: 1 -- it
-    /// writes a mono file, as it does natively.
+    /// `DiskIn`: the file's channel count, as declared. `DiskOut`: one
+    /// per input, as natively.
     pub channels: usize,
     /// `DiskIn`: restart from the top at end of stream.
     pub looping: bool,
@@ -575,8 +575,8 @@ impl Drop for DiskIn {
 
 // ---- DiskOut ----
 
-/// Streams its input to a mono WAV file. Input 0: the signal, passed through
-/// so the UGen can sit mid-chain.
+/// Streams its inputs to one WAV file, a channel each. The first is passed
+/// through so the UGen can sit mid-chain.
 pub struct DiskOut {
     active: Option<Active>,
 }
@@ -589,13 +589,14 @@ impl DiskOut {
             return Self { active: None };
         };
         let format = config.format.clone().unwrap_or_else(|| "int16".into());
-        let (producer, consumer) = RingBuffer::new(RING_SAMPLES);
+        let channels = config.inputs.max(1);
+        let (producer, consumer) = RingBuffer::new(RING_SAMPLES * channels);
         let id = fresh_id();
         register(Slot {
             id,
             direction: Direction::Out,
             path,
-            channels: 1,
+            channels,
             looping: false,
             start: 0,
             format,
@@ -607,7 +608,7 @@ impl DiskOut {
                 id,
                 consumer: None,
                 producer: Some(producer),
-                channels: 1,
+                channels,
                 // An offline render's host drains it between runs, and the
                 // last run's samples are still in the ring when the synth
                 // goes: it is told the synth is gone rather than forgotten.
@@ -624,10 +625,9 @@ impl UGen for DiskOut {
     }
 
     fn process(&mut self, _ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
-        let signal = inputs[0];
         // Heard regardless of whether anything is recording it.
         for (i, s) in output.iter_mut().enumerate() {
-            *s = at(signal, i);
+            *s = inputs.first().map_or(0.0, |signal| at(signal, i));
         }
         let Some(a) = self.active.as_mut() else {
             return;
@@ -636,10 +636,13 @@ impl UGen for DiskOut {
             return;
         };
         for i in 0..output.len() {
-            // A full ring drops the sample, as it does natively: the recording
+            // A full ring drops the frame, as it does natively: the recording
             // has a hole rather than the audio having a stall.
-            if producer.push(at(signal, i)).is_err() {
+            if producer.slots() < a.channels {
                 break;
+            }
+            for k in 0..a.channels {
+                let _ = producer.push(inputs.get(k).map_or(0.0, |signal| at(signal, i)));
             }
         }
     }

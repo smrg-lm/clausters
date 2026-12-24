@@ -13,13 +13,16 @@ use rtrb::Producer;
 use crate::dsp::Limits;
 use crate::server::device_epoch::{DeviceEpoch, EpochFilter};
 use crate::server::engine::{BLOCK_SIZE, Engine, EngineHandle, engine_pair_full};
+use crate::server::latency::{Capture, Latency};
 use crate::server::workers::Dispatch;
 
-/// How many blocks of input the ring between the cpal input callback and the
+/// How many frames of input the ring between the cpal input callback and the
 /// engine can hold before overflowing (the callback drops the excess; the
-/// engine reads silence on an underrun). A handful of blocks absorbs the
-/// buffer-size mismatch between the two streams.
-const INPUT_RING_BLOCKS: usize = 8;
+/// engine reads silence on an underrun). It holds several of the longest
+/// callbacks a desktop's device makes, since one brings its frames all at
+/// once; what stands in it for good is trimmed by the engine, so its length is
+/// no latency.
+const INPUT_RING_FRAMES: usize = 16_384;
 
 /// **Which devices this server holds, and under what name.**
 ///
@@ -181,6 +184,13 @@ pub struct AudioBackend {
     _input_stream: Option<cpal::Stream>,
 }
 
+/// The wall clock as a device callback stamps with it, in seconds since the
+/// Unix epoch; `None` for one set before it.
+fn wall_now() -> Option<f64> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    Some(now.as_secs_f64())
+}
+
 struct BlockAdapter {
     engine: Engine,
     buf: Vec<f32>,
@@ -189,6 +199,10 @@ struct BlockAdapter {
     /// and published to the network thread (see `server::device_epoch`).
     epoch_filter: EpochFilter,
     epoch: DeviceEpoch,
+    /// The same axis as it is heard: each stamp later by what the device says
+    /// is between the callback and the sound (`server::latency`).
+    heard_filter: EpochFilter,
+    latency: Latency,
     /// One-shot pin + scheduling diagnostic of the callback thread, run from
     /// the callback itself (`rtprio` builds only; see `server::rt`).
     #[cfg(feature = "rtprio")]
@@ -196,7 +210,7 @@ struct BlockAdapter {
 }
 
 impl BlockAdapter {
-    fn new(engine: Engine, epoch: DeviceEpoch) -> Self {
+    fn new(engine: Engine, epoch: DeviceEpoch, latency: Latency) -> Self {
         let len = BLOCK_SIZE * engine.channels();
         Self {
             engine,
@@ -204,6 +218,8 @@ impl BlockAdapter {
             pos: len, // forces a process_block on the first sample
             epoch_filter: EpochFilter::new(),
             epoch,
+            heard_filter: EpochFilter::new(),
+            latency,
             #[cfg(feature = "rtprio")]
             rt_setup: crate::server::rt::RtSetup::new(),
         }
@@ -224,19 +240,20 @@ impl BlockAdapter {
     /// hands out is the engine's counter minus what is still waiting in the
     /// block buffer, and it is being handed out now. A clock read and some
     /// arithmetic -- no allocation, no lock.
-    fn stamp(&mut self, frames: usize) {
-        let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
-            return;
-        };
+    ///
+    /// `ahead` is how long the device says the first of them waits to be
+    /// heard.
+    fn stamp(&mut self, frames: usize, ahead: f64) {
+        let Some(now) = wall_now() else { return };
         let channels = self.engine.channels().max(1);
         let pending = ((self.buf.len() - self.pos) / channels) as u64;
         let frame = self.engine.processed_samples().saturating_sub(pending);
         let rate = self.engine.sample_rate() as f64;
         let period = frames as f64 / rate;
-        let epoch = self
-            .epoch_filter
-            .observe(now.as_secs_f64(), frame, rate, period);
+        let epoch = self.epoch_filter.observe(now, frame, rate, period);
         self.epoch.publish(epoch);
+        let heard = self.heard_filter.observe(now + ahead, frame, rate, period);
+        self.latency.heard().publish(heard);
     }
 }
 
@@ -328,9 +345,13 @@ pub fn start(
             // Wire the input ring before the engine is moved into the adapter;
             // the producer is kept to feed the input stream once the output
             // stream is committed (a failed attempt just drops it).
-            let input_producer = (inputs > 0)
-                .then(|| engine.input_ring(inputs, inputs * BLOCK_SIZE * INPUT_RING_BLOCKS));
-            let adapter = BlockAdapter::new(engine, handle.device_epoch().clone());
+            let input_producer =
+                (inputs > 0).then(|| engine.input_ring(inputs, inputs * INPUT_RING_FRAMES));
+            let adapter = BlockAdapter::new(
+                engine,
+                handle.device_epoch().clone(),
+                handle.latency().clone(),
+            );
             let built = match format {
                 cpal::SampleFormat::F32 => build_stream::<f32>(&device, cfg, adapter),
                 cpal::SampleFormat::I16 => build_stream::<i16>(&device, cfg, adapter),
@@ -344,7 +365,14 @@ pub fn start(
                     // server runs output-only (the engine reads silence).
                     let input_stream = match input_producer {
                         Some(tx) => {
-                            match open_input(&host, inputs, rate, tx, devices.input.as_deref()) {
+                            match open_input(
+                                &host,
+                                inputs,
+                                rate,
+                                tx,
+                                devices.input.as_deref(),
+                                handle.latency().clone(),
+                            ) {
                                 Ok(s) => {
                                     handle.input_channels = inputs;
                                     Some(s)
@@ -390,6 +418,7 @@ fn open_input(
     rate: cpal::SampleRate,
     tx: Producer<f32>,
     want: Option<&str>,
+    latency: Latency,
 ) -> Result<cpal::Stream, Box<dyn std::error::Error>> {
     let device = want
         .and_then(|want| {
@@ -406,9 +435,9 @@ fn open_input(
         buffer_size: cpal::BufferSize::Default,
     };
     let stream = match format {
-        cpal::SampleFormat::F32 => build_input_stream::<f32>(&device, cfg, tx),
-        cpal::SampleFormat::I16 => build_input_stream::<i16>(&device, cfg, tx),
-        cpal::SampleFormat::U16 => build_input_stream::<u16>(&device, cfg, tx),
+        cpal::SampleFormat::F32 => build_input_stream::<f32>(&device, cfg, tx, latency),
+        cpal::SampleFormat::I16 => build_input_stream::<i16>(&device, cfg, tx, latency),
+        cpal::SampleFormat::U16 => build_input_stream::<u16>(&device, cfg, tx, latency),
         fmt => return Err(format!("unsupported input sample format: {fmt}").into()),
     }?;
     stream.play()?;
@@ -456,20 +485,33 @@ fn build_input_stream<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
     mut tx: Producer<f32>,
+    latency: Latency,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
+    let channels = usize::from(config.channels).max(1);
+    let rate = f64::from(config.sample_rate);
+    let mut capture = Capture::default();
     device.build_input_stream(
         config,
-        move |data: &[T], _| {
+        move |data: &[T], info| {
             crate::dsp::denormals::flush_to_zero();
-            for &s in data.iter() {
-                // Full ring = the engine is behind: drop the excess rather than
-                // block on the RT callback thread.
+            let frames = data.len() / channels;
+            let at = info.timestamp();
+            let ago = at.callback.duration_since(at.capture).as_secs_f64();
+            if let Some(now) = wall_now() {
+                capture.stamp(&latency, now - ago, frames, rate);
+            }
+            // Full ring = the engine is behind: drop the excess rather than
+            // block on the RT callback thread, and whole frames of it, since
+            // half of one would cross the channels of all that follow.
+            let taken = frames.min(tx.slots() / channels);
+            for &s in &data[..taken * channels] {
                 let _ = tx.push(f32::from_sample(s));
             }
+            capture.pushed(taken, frames);
         },
         |err| tracing::error!("input stream error: {err}"),
         None,
@@ -486,7 +528,7 @@ where
 {
     device.build_output_stream(
         config,
-        move |data: &mut [T], _| {
+        move |data: &mut [T], info| {
             // One-shot pinning/diagnostic of this thread (cold after boot).
             let frames = data.len() / adapter.engine.channels().max(1);
             #[cfg(feature = "rtprio")]
@@ -495,7 +537,9 @@ where
             // callback thread in flush-to-zero mode (see dsp::denormals).
             crate::dsp::denormals::flush_to_zero();
             adapter.engine.note_device_callback(frames);
-            adapter.stamp(frames);
+            let at = info.timestamp();
+            let ahead = at.playback.duration_since(at.callback).as_secs_f64();
+            adapter.stamp(frames, ahead);
             for s in data.iter_mut() {
                 *s = T::from_sample(adapter.next_sample());
             }

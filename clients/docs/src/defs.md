@@ -493,7 +493,7 @@ sd.controlNames().map((name) => knob(sd.control(name), { min: 0.0, max: 1.0 }));
 | | `scope_out(signal, bufnum=0.0)` | writes `signal` round a buffer, a channel each |
 | Disk | `disk_in(chan=0.0, *, path, loop=False)` | streams a file from disk, one channel per UGen, no resampling |
 | | `vdisk_in(chan=0.0, rate=1.0, *, path, loop=False)` | `disk_in` at a variable rate, cubic interpolation |
-| | `disk_out(signal, *, path, format="int16")` | streams `signal` to a mono WAV on disk; passes `signal` through |
+| | `disk_out(signal, *, path, format="int16")` | streams `signal`, or a list of them as channels, to one WAV on disk; passes the first through |
 | Feedback | `local_in(channel=0.0)` | reads a synth-private feedback channel |
 | | `local_out(channel, signal)` | writes a feedback channel, and passes `signal` through |
 | Smoothers | `lag(signal, time=0.1)` | one-pole smoother (symmetric); the same UGen a lagged control inserts, usable on any signal |
@@ -693,7 +693,7 @@ sd.controlNames().map((name) => knob(sd.control(name), { min: 0.0, max: 1.0 }));
 | | `scopeOut(signal, bufnum = 0.0)` | writes `signal` round a buffer, a channel each |
 | Disk | `diskIn(chan = 0.0, { path, loop = false, start = 0 })` | streams a file from disk, one channel per UGen, no resampling |
 | | `vdiskIn(chan = 0.0, rate = 1.0, { path, loop = false, start = 0 })` | `diskIn` at a variable rate, cubic interpolation |
-| | `diskOut(signal, { path, format = "int16" })` | streams `signal` to a mono WAV on disk; passes `signal` through |
+| | `diskOut(signal, { path, format = "int16" })` | streams `signal`, or a list of them as channels, to one WAV on disk; passes the first through |
 | Feedback | `localIn(channel = 0.0)` | reads a synth-private feedback channel |
 | | `localOut(channel, signal)` | writes a feedback channel, and passes `signal` through |
 | Smoothers | `lag(signal, time = 0.1)` | one-pole smoother (symmetric); the same UGen a lagged control inserts, usable on any signal |

@@ -604,8 +604,8 @@ class ServerStatus:
     (read-only; the result of `Server.status`).
 
     The reply carries exactly these fields, in this order: the four counts, the
-    two DSP load meters, the two sample rates, ``late_blocks`` and
-    ``starved_samples``.
+    two DSP load meters, the two sample rates, ``late_blocks``,
+    ``starved_samples`` and the two latencies.
 
     ``avg_cpu`` and ``peak_cpu`` are the **DSP load** (named as scsynth's
     reply names its meters): the audio thread's per-block processing time as a
@@ -633,6 +633,12 @@ class ServerStatus:
     ``starved_samples`` is counted, not timed, so every server reports it: the
     samples a disk stream played as silence since boot because the frame it
     needed had not been read yet. Zero is a disk keeping up.
+
+    ``output_latency`` and ``input_latency`` are the device's, in seconds: how
+    long after its block a sample is heard, and how long after it sounded an
+    input reaches the input buses. What is played along with the output is
+    captured late by the sum of the two. Each is ``None`` where the server does
+    not know it: with no audio device, and the input's with no input open.
     """
 
     #: Live UGen instances across every playing node.
@@ -659,6 +665,12 @@ class ServerStatus:
     #: Samples disk streams played as silence for want of a frame, since boot.
     #: ``0`` against a server too old to report it.
     starved_samples: int = 0
+    #: Seconds from a sample's block to its being heard; ``None`` where no
+    #: audio device states it.
+    output_latency: "float | None" = None
+    #: Seconds from a sound at the input to the block that reads it; ``None``
+    #: with no input open.
+    input_latency: "float | None" = None
 
     def __str__(self) -> str:
         drift = ("" if self.actual_sample_rate == self.nominal_sample_rate
@@ -675,4 +687,8 @@ class ServerStatus:
             f"  loaded  {self.defs} defs",
             f"  dsp     {dsp}",
         ] + ([f"  disk    {self.starved_samples} samples starved"]
-             if self.starved_samples else []))
+             if self.starved_samples else [])
+          + ([f"  latency {1000 * self.output_latency:.1f} ms out"
+              + ("" if self.input_latency is None
+                 else f", {1000 * self.input_latency:.1f} ms in")]
+             if self.output_latency is not None else []))

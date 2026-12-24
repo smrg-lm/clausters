@@ -25,9 +25,10 @@
 //! server's own when the server builds the synth and a table nobody reads
 //! otherwise.
 //!
-//! Both are **mono per UGen**, like our other buffer UGens: `DiskIn` extracts
-//! one channel of the file (`chan` input); a stereo file needs two `DiskIn`s.
-//! `DiskOut` writes a mono WAV; record stereo with two `DiskOut`s to two paths.
+//! `DiskIn` is **mono per UGen**, like our other buffer UGens: it extracts one
+//! channel of the file (`chan` input); a stereo file needs two `DiskIn`s.
+//! `DiskOut` writes one file with a channel per input, so a stereo take is one
+//! node and one file whose channels cannot part.
 //! `DiskIn` streams one file frame per server sample (no resampling -- pitch
 //! follows the sample-rate ratio, as in scsynth's `DiskIn`).
 
@@ -308,8 +309,8 @@ fn reader_thread(
 
 // ---- DiskOut ----
 
-/// Streams its input signal to a mono WAV file. Input 0: the signal (passed
-/// through to the output, so a `DiskOut` can sit mid-chain). The file's sample
+/// Streams its input signals to one WAV file, a channel each. The first is
+/// passed through to the output, so a `DiskOut` can sit mid-chain. The file's sample
 /// rate is the server's; `format` is a name of the writing family (`dsp::pcm::Encoding::named`),
 /// `int16` by default.
 pub struct DiskOut {
@@ -318,6 +319,8 @@ pub struct DiskOut {
 
 struct DiskOutActive {
     producer: Producer<f32>,
+    /// How many channels the file has: one per input.
+    channels: usize,
     sample_rate: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
@@ -340,7 +343,8 @@ impl DiskOut {
             tracing::warn!("DiskOut: {e}; it will discard its input");
             return Self { active: None };
         }
-        let (producer, consumer) = RingBuffer::new(RING_SAMPLES);
+        let channels = config.inputs.max(1);
+        let (producer, consumer) = RingBuffer::new(RING_SAMPLES * channels);
         let stop = Arc::new(AtomicBool::new(false));
         let sample_rate = Arc::new(AtomicU32::new(0));
         let handle = {
@@ -349,12 +353,13 @@ impl DiskOut {
             let turn = Turn::new(Arc::clone(meters), Role::DiskOut);
             std::thread::Builder::new()
                 .name("diskout".into())
-                .spawn(move || writer_thread(path, format, consumer, stop, sr, turn))
+                .spawn(move || writer_thread(path, format, channels, consumer, stop, sr, turn))
                 .expect("failed to spawn the DiskOut thread")
         };
         Self {
             active: Some(DiskOutActive {
                 producer,
+                channels,
                 sample_rate,
                 stop,
                 handle: Some(handle),
@@ -372,10 +377,9 @@ impl UGen for DiskOut {
     }
 
     fn process(&mut self, ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
-        let signal = inputs[0];
-        // Pass the signal through regardless, so this UGen can be heard.
+        // Pass the first signal through regardless, so this UGen can be heard.
         for (i, s) in output.iter_mut().enumerate() {
-            *s = at(signal, i);
+            *s = inputs.first().map_or(0.0, |signal| at(signal, i));
         }
         let Some(a) = self.active.as_mut() else {
             return;
@@ -387,14 +391,22 @@ impl UGen for DiskOut {
                 .store(ctx.sample_rate as u32, Ordering::Release);
             a.rate_published = true;
         }
-        for s in output.iter() {
-            if a.offline && a.producer.is_full() {
+        for i in 0..output.len() {
+            if a.producer.slots() < a.channels {
+                if !a.offline {
+                    // Drop on overrun (writer behind): a fixed ring never
+                    // blocks here. Whole frames, since half of one would cross
+                    // the channels of all that follow.
+                    break;
+                }
                 // Offline the writer is waited for; nothing is dropped.
-                let producer = &a.producer;
-                wait_for(|| !producer.is_full());
+                let (producer, channels) = (&a.producer, a.channels);
+                wait_for(|| producer.slots() >= channels);
             }
-            // Drop on overrun (writer behind): a fixed ring never blocks here.
-            let _ = a.producer.push(*s);
+            for k in 0..a.channels {
+                let sample = inputs.get(k).map_or(0.0, |signal| at(signal, i));
+                let _ = a.producer.push(sample);
+            }
         }
     }
 }
@@ -410,12 +422,13 @@ impl Drop for DiskOut {
     }
 }
 
-/// Consume samples from `consumer` and write them to a mono WAV. Waits for the
+/// Consume samples from `consumer` and write them to a WAV of `channels`. Waits for the
 /// audio thread to publish the sample rate, then drains until `stop` and
 /// finalizes the header.
 fn writer_thread(
     path: String,
     format: String,
+    channels: usize,
     mut consumer: Consumer<f32>,
     stop: Arc<AtomicBool>,
     sample_rate: Arc<AtomicU32>,
@@ -437,17 +450,20 @@ fn writer_thread(
     // container is the path's: a WAV, closed as an RF64 if the take outgrew
     // 4 GB, or a W64 or an RF64 (`dsp::pcm`).
     turn.worked();
-    let mut writer = match crate::dsp::pcm::Writer::record(&path, 1, f64::from(rate), &format) {
-        Ok(w) => w,
-        Err(e) => {
-            tracing::warn!("DiskOut: {e}");
-            return;
-        }
-    };
-    let mut run: Vec<f32> = Vec::with_capacity(4096);
+    let mut writer =
+        match crate::dsp::pcm::Writer::record(&path, channels, f64::from(rate), &format) {
+            Ok(w) => w,
+            Err(e) => {
+                tracing::warn!("DiskOut: {e}");
+                return;
+            }
+        };
+    // a run is whole frames, whatever their width
+    let length = 4096 * channels;
+    let mut run: Vec<f32> = Vec::with_capacity(length);
     let mut write_one = |writer: &mut crate::dsp::pcm::Writer, s: f32| {
         run.push(s);
-        if run.len() == run.capacity() {
+        if run.len() == length {
             let ok = writer.write(&run).is_ok();
             run.clear();
             ok

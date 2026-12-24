@@ -147,12 +147,12 @@ def vdisk_in(chan=0.0, rate=1.0, *, path, loop=False, start=0) -> Ugen:
 
 
 def disk_out(signal, *, path, format="int16") -> Ugen:
-    """Streams ``signal`` to a mono sound file at ``path`` (``format`` is
+    """Streams ``signal``, or each of a list of them as a channel, to one sound
+    file at ``path`` (``format`` is
     ``"int16"``, ``"int8"``, ``"int24"``, ``"int32"``, ``"float"`` or
-    ``"double"``) and passes ``signal`` through as
+    ``"double"``) and passes ``signal`` (the first of a list) through as
     its output: a WAV, closed as an RF64 if the take outgrew 4 GB, or a W64
-    or an RF64 when the path ends in ``.w64`` or ``.rf64``. Record stereo with
-    two `disk_out`\\ s.
+    or an RF64 when the path ends in ``.w64`` or ``.rf64``.
 
     ``path`` and ``format`` are **static** fields and are keyword-only, so the
     one positional parameter is the one input the wire has.
@@ -161,7 +161,8 @@ def disk_out(signal, *, path, format="int16") -> Ugen:
     ``play(disk_out(sig, path=path))`` records **without sounding**. To record
     and hear the same take, route it yourself -- ``out(0, disk_out(sig,
     path=path))``, which is what the pass-through output is for."""
-    return Ugen("DiskOut", [signal], static={"path": str(path), "format": str(format)})
+    signals = list(signal) if isinstance(signal, (list, tuple)) else [signal]
+    return Ugen("DiskOut", signals, static={"path": str(path), "format": str(format)})
 
 
 

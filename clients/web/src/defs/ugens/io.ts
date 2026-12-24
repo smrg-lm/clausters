@@ -284,8 +284,8 @@ export const vdiskIn = (
  * Streams `signal` to a mono sound file at `path` (`format` is `"int16"`,
  * `"int8"`, `"int24"`, `"int32"`, `"float"` or `"double"`) and passes `signal` through as its output: a WAV,
  * closed as an RF64 if the take outgrew 4 GB, or a W64 or an RF64 when the
- * path ends in `.w64` or `.rf64`. Record stereo with two
- * `diskOut`s.
+ * path ends in `.w64` or `.rf64`. A list of signals is one file with a channel
+ * each, whose first is the one passed through.
  *
  * It delivers audio out of the graph, so it is a valid def root on its own:
  * `play(diskOut(sig, { path }))` records **without sounding**. To record and
@@ -299,5 +299,8 @@ export interface DiskOutOptions {
     format?: SoundFileFormat;
 }
 
-export const diskOut = (signal: Channel, { path, format = "int16" }: DiskOutOptions): Ugen =>
-    new Ugen("DiskOut", [signal], { static: { path: String(path), format: String(format) } });
+export const diskOut = (
+    signal: Channel | readonly Channel[],
+    { path, format = "int16" }: DiskOutOptions,
+): Ugen =>
+    new Ugen("DiskOut", Array.isArray(signal) ? [...signal] : [signal as Channel], { static: { path: String(path), format: String(format) } });

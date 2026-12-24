@@ -800,7 +800,7 @@ mod page_streams {
                 };
                 // a file that cannot be made is told once, and the stream is
                 // drained into nothing, as a native `DiskOut`'s thread ends
-                let writer = Writer::record(&row.path, 1, self.rate, format)
+                let writer = Writer::record(&row.path, row.channels, self.rate, format)
                     .inspect_err(|e| tracing::warn!("DiskOut: {e}"))
                     .ok();
                 self.recordings.insert(row.id, writer);

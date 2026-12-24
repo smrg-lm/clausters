@@ -569,6 +569,17 @@ export interface ServerStatus {
      * `0` against a server too old to report it.
      */
     starvedSamples: number;
+    /**
+     * Seconds from a sample's block to its being heard; `null` where no audio
+     * device states it.
+     */
+    outputLatency: number | null;
+    /**
+     * Seconds from a sound at the input to the block that reads it; `null`
+     * with no input open. What is played along with the output is captured
+     * late by the sum of the two.
+     */
+    inputLatency: number | null;
 }
 
 /**
@@ -595,5 +606,11 @@ export function formatServerStatus(status: ServerStatus): string {
         `  loaded  ${status.defs} defs`,
         `  dsp     ${dsp}`,
         ...(status.starvedSamples ? [`  disk    ${status.starvedSamples} samples starved`] : []),
+        ...(status.outputLatency === null ? [] : [
+            `  latency ${formatFixed(1000 * status.outputLatency, 1)} ms out` +
+                (status.inputLatency === null
+                    ? ""
+                    : `, ${formatFixed(1000 * status.inputLatency, 1)} ms in`),
+        ]),
     ].join("\n");
 }
