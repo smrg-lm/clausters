@@ -1362,6 +1362,20 @@ fn a_paste_names_where_the_block_lands() {
     );
     mt.track = None;
     assert_eq!(paste(&mut mt)[0][2], OscType::Int(-1));
+    // **the tracks an owner holds are the ones a verb acts on**: a window
+    // composed again is told them alone
+    assert!(mt.set("held_tracks", &serde_json::json!(["t3", "t2"])));
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(2), "the first of them");
+    mt.track = Some(3);
+    assert!(mt.set("held_tracks", &serde_json::json!(["t3", "t2"])));
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(3), "the one pointed at");
+    assert!(mt.set("held_tracks", &serde_json::json!([])));
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(-1), "let go with them");
+    let made = format!(r#"{{"tracks": [{tracks}], "clips": [], "held_tracks": ["t3"]}}"#);
+    let mut made = from_props(&props(&made));
+    assert_eq!(paste(&mut made)[0][2], OscType::Int(3));
+    assert!(made.remove_track().is_some(), "and Delete takes it");
+    assert!(made.track_named("t3").is_none());
     assert!(
         mt.clips.is_empty(),
         "the window draws what the owner answers"

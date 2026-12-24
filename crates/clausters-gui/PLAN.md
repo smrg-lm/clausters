@@ -1674,18 +1674,6 @@ finished work, where a pending item reads as done.
   peak is read then. Missing test: a lamp's figure is written at a size that is
   read, or not at all.
 
-- ⬜ **The track highlighted is not the one that Paste and Delete act on, after
-  a panel is opened** *(2026-12-24, exploring a track's instrument without a
-  screen)*. **A wrong result.** Steps (scene `multitrack`): `key r`, `click 950
-  520`, `key c ctrl`, `click 100 440` ("bass"), `key m alt` twice, `key v ctrl`:
-  the box lands on "keys", with "bass" highlighted. `key Delete` in place of the
-  paste does nothing and says nothing. A programming error, since `92bb406b6`:
-  the element has the tracks held, which it draws, and the track its verbs act
-  on, and a window composed again is told only the first
-  (`src/host/elements/multitrack/props.rs:788`; read at `hand.rs:1294` and
-  `:1214`). One fact kept twice: the second follows from the first. Missing test:
-  an element made with `held_tracks` pastes on that track and deletes it.
-
 - ⬜ **An edit in a box's roll leaves the multitrack's title without its star**
   *(2026-12-24, exploring a track's instrument without a screen)*. Misleads; a
   close does ask. Steps (scene `multitrack`): `double 950 520`, a note moved in

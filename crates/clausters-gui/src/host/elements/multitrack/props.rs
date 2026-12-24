@@ -812,6 +812,7 @@ impl Multitrack {
             "held_tracks" => {
                 // The tracks to hold by their headers, by name, as `selected`
                 // holds boxes
+                let was = self.held_track_names();
                 self.held_tracks = parse::as_array_props("held_tracks", v)
                     .get("held_tracks")
                     .and_then(Value::as_array)
@@ -821,6 +822,18 @@ impl Multitrack {
                             .collect()
                     })
                     .unwrap_or_default();
+                // the one a verb acts on is one of those held, the first in
+                // the stack unless the hand pointed at another of them
+                let held = self.held_track_names();
+                let pointed = self.track.and_then(|i| self.tracks.get(i));
+                let pointed = pointed.map(|t| &t.name);
+                if pointed.is_none_or(|name| !held.contains(name))
+                    && let Some(first) = held.first()
+                {
+                    self.track = self.track_named(first);
+                } else if held.is_empty() && pointed.is_some_and(|name| was.contains(name)) {
+                    self.track = None;
+                }
                 // a hold set from outside is the owner's own, not told back
                 self.told_tracks = Some(self.held_track_names());
                 true
