@@ -516,7 +516,7 @@ impl MultitrackEditor {
 
     /// **The window with its panels around the ruler and the tracks**: the
     /// tracks' list and the sources on the left, the inspector, the effects, the arrangement,
-    /// the markers and the history on the right, the mixer, the routing and the links in a band along
+    /// the markers, the tempo and the history on the right, the mixer, the routing and the links in a band along
     /// their foot, each shown as the window says. The overview, the ruler and
     /// the multitrack, wherever the window put them, are the dock's work.
     pub(super) fn compose_panels(&self, def: &mut Value, widget: i32, ruler: i32) {
@@ -541,6 +541,11 @@ impl MultitrackEditor {
             Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, width)
                 .showing(self.arrange_contents()),
             crate::ruler::list::panel(&self.dialogs.ids, Some(ruler), self.markers_panel),
+            self.tempo_panel.panel(
+                &self.dialogs.ids,
+                Some(ruler),
+                self.has_document().then(|| self.counted()).as_ref(),
+            ),
             crate::history_list::panel(&self.dialogs.ids, self.history_panel),
             Panel::band(CROSSFADE_PANEL, "Crossfade")
                 .fixed()

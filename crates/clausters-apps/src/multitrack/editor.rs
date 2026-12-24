@@ -217,7 +217,7 @@ mod door;
 pub use door::{call_json, call_value, new_json};
 mod files;
 mod gestures;
-use gestures::verb_args;
+use crate::turn::verb_args;
 mod landing;
 pub use landing::Applied;
 use landing::{Drawn, minted, to_payloads};
@@ -254,6 +254,7 @@ mod automation_writing;
 mod parameters;
 pub use arrange_panel::{ARRANGE_PANEL, arrange_names};
 pub use parameters::{Held, PLUGIN_MOVED, PluginMoved};
+mod tempo;
 mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL, names as sources_panel_names,
@@ -402,6 +403,7 @@ impl Converse for MultitrackEditor {
                 .or_else(|| self.comment_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.effects_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.arrange_event(message.widget, &message.tag, values, out))
+                .or_else(|| self.tempo_event(message.widget, &message.tag, values, out))
             {
                 Some(answered) => Some(answered),
                 None => match self.inspector_event(message.widget, &message.tag, values) {
@@ -532,6 +534,7 @@ pub const PANELS: &[&str] = &[
     EFFECTS_PANEL,
     ARRANGE_PANEL,
     crate::ruler::list::PANEL,
+    crate::tempo_panel::PANEL,
     crate::history_list::PANEL,
     CROSSFADE_PANEL,
     MIXER_PANEL,
@@ -733,6 +736,8 @@ pub struct MultitrackEditor {
     arrange_panel: bool,
     /// Whether the list of the ruler's markers is ([`crate::ruler::list`]).
     markers_panel: bool,
+    /// The panel of the tempo and the meter ([`tempo`]).
+    tempo_panel: crate::tempo_panel::TempoPanel,
     /// Whether the list of the history is ([`crate::history_list`]).
     history_panel: bool,
     /// Whether the crossfade's panel is shown ([`crossfade_panel`]), and the
@@ -789,6 +794,7 @@ impl crate::panels::Panels for MultitrackEditor {
             (EFFECTS_PANEL, self.effects_panel),
             (ARRANGE_PANEL, self.arrange_panel),
             (crate::ruler::list::PANEL, self.markers_panel),
+            (crate::tempo_panel::PANEL, self.tempo_panel.shown),
             (crate::history_list::PANEL, self.history_panel),
             (CROSSFADE_PANEL, self.crossfade_panel),
             (MIXER_PANEL, self.mixer_panel),
@@ -816,6 +822,7 @@ impl crate::panels::Panels for MultitrackEditor {
             }
             ARRANGE_PANEL => self.arrange_panel = shown,
             crate::ruler::list::PANEL => self.markers_panel = shown,
+            crate::tempo_panel::PANEL => self.tempo_panel.shown = shown,
             crate::history_list::PANEL => self.history_panel = shown,
             CROSSFADE_PANEL => {
                 self.crossfade_panel = shown;
@@ -919,6 +926,7 @@ impl MultitrackEditor {
             latched: Vec::new(),
             arrange_panel: false,
             markers_panel: false,
+            tempo_panel: Default::default(),
             history_panel: false,
             crossfade_panel: false,
             crossing_framed: Default::default(),
@@ -1131,6 +1139,7 @@ impl MultitrackEditor {
                 || LINK_VERBS.contains(&tag)
                 || RENDER_VERBS.contains(&tag)
                 || TIMELINE_VERBS.contains(&tag)
+                || crate::tempo_panel::VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || crate::follow::Follow::of_verb(tag).is_some()
                 || crate::grid::of_verb(tag).is_some()

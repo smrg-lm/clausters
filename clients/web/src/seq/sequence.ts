@@ -266,6 +266,28 @@ export class EventSequence {
     }
 
     /**
+     * **The meters the sequence is counted by**: `[measure, beats, unit]`
+     * triples in order, each from its measure on, counted from zero --
+     * `[0, 3, 4]` is 3/4 from the start. Empty where it states none, and it is
+     * then counted in 4/4. A page's measures are the same ones. Setting a list
+     * of such triples is one edit; it throws for a meter that is none, and for
+     * a sequence written as notation, whose meters are its page's to write.
+     */
+    get meters(): [number, number, number][] {
+        const said = this.call("meters") as { meters: { measure: number; count: number; unit: number }[] };
+        return said.meters.map((m) => [Number(m.measure), Number(m.count), Number(m.unit)]);
+    }
+
+    set meters(value: Iterable<readonly [number, number, number]>) {
+        const said = [...value].map(([at, beats, unit]) => ({
+            measure: Math.trunc(at),
+            count: Math.trunc(beats),
+            unit: Math.trunc(unit),
+        }));
+        this.edit({ intent: "setmeters", meters: said }, "set the meter");
+    }
+
+    /**
      * **Which MIDI specification the sequence is written for**: `"1.0"`,
      * `"mpe"` or `"2.0"` -- or `null`, a sequence for the server, where any
      * curve is legal. It decides which curves the sequence can hold: per

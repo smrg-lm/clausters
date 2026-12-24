@@ -108,6 +108,14 @@ A marker stands on a beat, so it keeps its place in the music when the tempo
 changes. **View → Markers** lists
 them all ([The markers as a list](applications.md#the-markers-as-a-list)).
 
+**View → Tempo and Meter** shows the changes of the tempo and the meter and
+edits them ([The tempo and the meter](applications.md#the-tempo-and-the-meter)):
+how fast the notes play, and where the bars of the ruler and the grid fall.
+The notes stay on their beats. The meters are the ones a page written from the
+sequence has. In a sequence written as notation the meter is part of its page
+and is changed there ([the score editor](score.md)); the tempo is changed here
+too, and changes how it plays and not the marks written on the page.
+
 **Edit monophonically** (`M`, Edit menu): a gesture never leaves two notes of
 one line overlapping. A note lengthened or moved over the next shortens it, or
 removes it if it covers it whole, in the same step of the history.

@@ -374,6 +374,7 @@ quoted title lands here, on the link to the entry.
 - [A state of the history is reached in one step, by how many entries are done there (2026-12-24)](decisions/apps.md#a-state-of-the-history-is-reached-in-one-step-by-how-many-entries-are-done-there-2026-12-24)
 - [A file is heard on the applications' engine, and follows no tempo (2026-12-24)](decisions/apps.md#a-file-is-heard-on-the-applications-engine-and-follows-no-tempo-2026-12-24)
 - [An effect listens to a bus, and a track feeds it before its fader (2026-12-24)](decisions/apps.md#an-effect-listens-to-a-bus-and-a-track-feeds-it-before-its-fader-2026-12-24)
+- [A tempo is written at a beat and a meter at a bar, in a panel (2026-12-24)](decisions/apps.md#a-tempo-is-written-at-a-beat-and-a-meter-at-a-bar-in-a-panel-2026-12-24)
 
 ## [Notation](decisions/notation.md)
 

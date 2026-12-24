@@ -220,8 +220,6 @@ partial redraw leaves) is said in the report, not taken as checked.
 
 5. **Tempo, and recording.** Each comes with its function, and the
    transport's buttons with it.
-   - ⬜ "The tempo and meter maps edited by hand", with "A roll may need its
-     tempo and its barlines as parameters".
    - ⬜ "A metronome and a count-in".
    - ⬜ "Recording into the multitrack", with its record, arm and punch
      controls; the engine's half is "Recording, monitoring and playback
@@ -295,6 +293,10 @@ what landed. A line goes when its exploration is done.
   - an equalizer's curve in its panel, its bands dragged by their points over
     what it is given (the commit "Effects: an equalizer's curve, edited by its
     points");
+  - the group whole.
+- ⬜ Group 5, **tempo, and recording**:
+  - the tempo and the meter changed in their panel, in the multitrack and in
+    the roll (the commit "Apps: the tempo and the meter, changed in a panel");
   - the group whole.
 
 ### The near work

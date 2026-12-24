@@ -451,6 +451,15 @@ pub enum EventsIntent {
         #[serde(default)]
         reading: Option<Value>,
     },
+    /// **The meters**, each from the measure it starts on (`notation.grid`):
+    /// what a roll's bars and a page's measures are counted by. None for a
+    /// sequence counted in no stated meter. Refused on a page, whose notes
+    /// are written in its bars. See `counted`.
+    SetMeters {
+        /// The meters.
+        #[serde(default)]
+        meters: Vec<counted::Meter>,
+    },
     /// **The selected notes joined**: in each line, each into the next
     /// without a new attack (`joins`), and the slurs of the lines written as
     /// notation written again from them. MIDI has no join: in a MIDI format
@@ -990,6 +999,7 @@ impl EventSequence {
             | EventsIntent::RemoveAutomation { .. }
             | EventsIntent::Markers { .. }
             | EventsIntent::SetParts { .. }
+            | EventsIntent::SetMeters { .. }
             | EventsIntent::SetReading { .. } => {
                 let mut before = self.beside_events();
                 let carried = self.carry_out(intent);
@@ -1332,6 +1342,7 @@ impl EventSequence {
                 self.parts = parts;
             }
             EventsIntent::SetReading { reading } => self.set_reading(reading)?,
+            EventsIntent::SetMeters { meters } => self.set_meters(meters)?,
             EventsIntent::Join { ids } => {
                 articulation::join(self, &ids)?;
             }
@@ -1686,6 +1697,7 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
         | EventsIntent::Midi { .. }
         | EventsIntent::SetParts { .. }
         | EventsIntent::SetReading { .. }
+        | EventsIntent::SetMeters { .. }
         | EventsIntent::Join { .. }
         | EventsIntent::Unjoin { .. }
         | EventsIntent::Split { .. }
@@ -1705,6 +1717,8 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 /// - `"markers"`: `{"markers": [[beat, name, color]]}`, the markers in the
 ///   order of their beats, `name` null for one with none and `color` null
 ///   for one its place on the ruler colours.
+/// - `"meters"`: `{"meters": [{"measure", "count", "unit"}]}`, the meters it
+///   is counted by, none where it states none.
 /// - `"midi"` with `ppq`: `{"events": [[tick, [bytes]]], "tempo": [[tick,
 ///   micros]], "markers": [[tick, text]]}` -- what a file writer takes
 ///   ([`EventSequence::to_midi`], [`EventSequence::midi_markers`]).
@@ -1768,6 +1782,7 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
         Some("len") => json!({"len": sequence.events.len()}),
         Some("duration") => json!({"duration": sequence.duration()}),
         Some("markers") => json!({"markers": sequence.markers_said()}),
+        Some("meters") => json!({"meters": sequence.meters()}),
         Some("midi") => {
             let ppq = request.get("ppq").and_then(Value::as_u64).unwrap_or(480) as u16;
             let (events, tempo) = sequence.to_midi(ppq);
@@ -2013,6 +2028,7 @@ pub fn channel_of(keys: &Map<String, Value>) -> i64 {
 pub mod amend;
 pub use amend::Amendment;
 pub mod articulation;
+pub mod counted;
 pub mod format;
 pub use format::Format;
 pub mod ids;

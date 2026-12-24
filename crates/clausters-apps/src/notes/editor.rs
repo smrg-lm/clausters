@@ -290,6 +290,11 @@ pub struct NotesEditor {
     /// Whether the list of the ruler's markers is shown
     /// ([`crate::ruler::list`]).
     markers_panel: bool,
+    /// The panel of the tempo and the meter ([`tempo`]).
+    tempo_panel: crate::tempo_panel::TempoPanel,
+    /// **The position cursor**, a beat of the sequence, as its playback has
+    /// it ([`NotesEditor::stand`]): where a verb that names no place acts.
+    cursor: f64,
     /// Whether the list of the history is ([`crate::history_list`]).
     history_panel: bool,
     /// **Whether the window is its sequence's only holder** -- a roll the
@@ -362,6 +367,7 @@ const PANELS: &[&str] = &[
     EVENTS_PANEL,
     DISPLAY_PANEL,
     crate::ruler::list::PANEL,
+    crate::tempo_panel::PANEL,
     crate::history_list::PANEL,
 ];
 
@@ -375,6 +381,7 @@ impl crate::panels::Panels for NotesEditor {
             (EVENTS_PANEL, self.panel),
             (DISPLAY_PANEL, self.display_panel),
             (crate::ruler::list::PANEL, self.markers_panel),
+            (crate::tempo_panel::PANEL, self.tempo_panel.shown),
             (crate::history_list::PANEL, self.history_panel),
         ]
     }
@@ -389,6 +396,7 @@ impl crate::panels::Panels for NotesEditor {
             EVENTS_PANEL => self.panel = shown,
             DISPLAY_PANEL => self.display_panel = shown,
             crate::ruler::list::PANEL => self.markers_panel = shown,
+            crate::tempo_panel::PANEL => self.tempo_panel.shown = shown,
             crate::history_list::PANEL => self.history_panel = shown,
             _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
         }
@@ -497,6 +505,8 @@ impl NotesEditor {
             display: display::Display::default(),
             display_panel: false,
             markers_panel: false,
+            tempo_panel: Default::default(),
+            cursor: 0.0,
             history_panel: false,
             asks: false,
             view: false,
@@ -1322,6 +1332,7 @@ impl NotesEditor {
             Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
                 .showing(display),
             crate::ruler::list::panel(ids, ids.get(RULER).copied(), self.markers_panel),
+            self.tempo_panel_of(),
             crate::history_list::panel(ids, self.history_panel),
         ];
         // what the secondary button opens over a note, the bar's verbs over
@@ -1592,6 +1603,12 @@ impl NotesEditor {
         }
     }
 
+    /// **Where the position cursor stands**, which is the playback's
+    /// ([`crate::editing`]): told before what the window asks at it.
+    pub fn stand(&mut self, beat: f64) {
+        self.cursor = beat.max(0.0);
+    }
+
     /// What the panel's widgets are corrected with: none while it is hidden.
     fn panel_corrections(&self) -> Vec<Correction> {
         if !self.panel {
@@ -1799,6 +1816,7 @@ impl NotesEditor {
         corrections.retain(|c| told.is_none() || c.props != json!({}));
         corrections.extend(self.panel_corrections());
         corrections.extend(self.display_corrections());
+        corrections.extend(self.tempo_corrections());
         corrections
     }
 
@@ -2206,6 +2224,9 @@ impl Converse for NotesEditor {
             if name == RULER {
                 return self.gesture(widget, tag, values, out);
             }
+            if let Some(done) = self.tempo_event(widget, &name, tag, values, out) {
+                return done;
+            }
             if panel::names().contains(&name) {
                 return (None, self.panel_said(&name, tag, values));
             }
@@ -2273,6 +2294,16 @@ impl Converse for NotesEditor {
                 reason,
                 corrections,
             ));
+            return true;
+        }
+        // **The tempo and the meter**, changed
+        if crate::tempo_panel::VERBS.contains(&message.tag.as_str()) {
+            out.turn = Kind::Route;
+            let values = args.get(4..).unwrap_or_default();
+            let why = self.tempo_verb(&message.tag, values, out);
+            let roll = self.widget.map_or(0, i64::from);
+            let shown = self.resync_widget(roll);
+            out.answer = Some(conversation::answer(message.seq, out.version, why, shown));
             return true;
         }
         // the overview shown, or hidden: the window's own, drawn again
@@ -2452,6 +2483,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.push(crate::overview::NAME.into());
             names.push(crate::ruler::list::NAME.into());
             names.push(crate::history_list::NAME.into());
+            names.extend(crate::tempo_panel::names());
             editor.dialogs.ids = request
                 .get("dialogs")
                 .and_then(Value::as_object)
@@ -2475,6 +2507,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.push(crate::overview::NAME.into());
             names.push(crate::ruler::list::NAME.into());
             names.push(crate::history_list::NAME.into());
+            names.extend(crate::tempo_panel::names());
             json!({ "dialogs": names }).to_string()
         }
         // read, and told to no window
@@ -2767,5 +2800,6 @@ fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
 }
 
 pub mod preferences;
+mod tempo;
 #[cfg(test)]
 mod tests;

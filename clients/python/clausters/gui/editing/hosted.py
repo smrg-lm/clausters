@@ -458,6 +458,18 @@ class HostedEditor(WindowVerbs):
         """One action of the application, carried to its end, and its result."""
         return self._app_call({"do": {"verb": verb, **args}})
 
+    def _verb_with(self, verb: str, args: dict) -> bool:
+        """**One verb of the window, with what it acts on named**, as the
+        window's menu entry does it on what the hand holds; what is ``None``
+        is left to the window. Answers whether anything changed."""
+        if not self._has_window():
+            return False
+        named = {key: value for key, value in args.items() if value is not None}
+        answer = self._do("event", addr="/gui_event",
+                          args=[int(self._window), 0, 0, verb, named])
+        self._taken()
+        return bool(answer)
+
     def _sent(self, path) -> str:
         """``path`` as this window's application is told it."""
         # with no window the verb itself refuses

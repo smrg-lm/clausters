@@ -43,6 +43,7 @@ import type { GuiHost } from "../host.ts";
 import { NotesEditor } from "./events.ts";
 import { Held, HostedEditor, MultitrackTransport } from "./hosted.ts";
 import type { RulerUnit } from "./hosted.ts";
+import { Counting, counting } from "./counting.ts";
 import { Marking, marking } from "./marking.ts";
 
 export { MultitrackTransport };
@@ -369,22 +370,15 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * window would otherwise ask or read off what it shows. Answers whether
      * anything changed.
      */
-    private async regionVerb(
+    private regionVerb(
         verb: string,
         regions?: Iterable<Region>,
         numbers: Record<string, unknown> = {},
     ): Promise<boolean> {
-        if (this.closed) return false;
-        const args: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(numbers)) {
-            if (value !== undefined && value !== null) args[key] = value;
-        }
-        if (regions !== undefined) args.regions = [...regions].map((r) => r.ident);
-        const answer = await this.actFollowed("event", {
-            addr: "/gui_event",
-            args: [this.opened().id, 0, 0, verb, args],
+        return this.verbWith(verb, {
+            ...numbers,
+            regions: regions === undefined ? undefined : [...regions].map((r) => r.ident),
         });
-        return Boolean(answer);
     }
 
     /** **How far a nudge and a slip move**, in seconds; `0` is one step of the grid where the regions are, the default. The window's own. */
@@ -1923,10 +1917,11 @@ function ids(items: Iterable<Track | Region | number> | undefined): number[] {
     return [...(items ?? [])].map((item) => (typeof item === "number" ? Math.trunc(item) : item.ident));
 }
 
-// The marking surface, merged so `editor.selected()` types as its own. A line
+// The marking and the counting surfaces, merged so `editor.selected()` types as its own. A line
 // comment: a doc comment here would be shown with the class's own.
-export interface MultitrackEditor extends Marking<Region[], Iterable<Region>> {}
+export interface MultitrackEditor extends Marking<Region[], Iterable<Region>>, Counting {}
 marking(MultitrackEditor);
+counting(MultitrackEditor);
 
 /** Whether `structure` is a {@link Multitrack}. */
 export function isMultitrack(structure: unknown): structure is Multitrack {

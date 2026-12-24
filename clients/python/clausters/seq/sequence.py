@@ -178,6 +178,24 @@ class EventSequence:
         self._edit({"intent": "markers", "markers": said}, "set the markers")
 
     @property
+    def meters(self) -> list:
+        """**The meters the sequence is counted by**: ``(measure, beats,
+        unit)`` triples in order, each from its measure on, counted from zero
+        -- ``(0, 3, 4)`` is 3/4 from the start. Empty where it states none,
+        and it is then counted in 4/4. A page's measures are the same ones.
+        Setting a list of such triples is one edit; `ValueError` for a meter
+        that is none, and for a sequence written as notation, whose meters
+        are its page's to write."""
+        return [(int(m["measure"]), int(m["count"]), int(m["unit"]))
+                for m in self._seq.call("meters")["meters"]]
+
+    @meters.setter
+    def meters(self, value) -> None:
+        said = [{"measure": int(at), "count": int(beats), "unit": int(unit)}
+                for at, beats, unit in value]
+        self._edit({"intent": "setmeters", "meters": said}, "set the meter")
+
+    @property
     def midi(self) -> "str | None":
         """**Which MIDI specification the sequence is written for**:
         ``"1.0"``, ``"mpe"`` or ``"2.0"`` -- or ``None``, a sequence for the

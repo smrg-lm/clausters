@@ -450,13 +450,14 @@ impl MultitrackEditor {
     }
 
     /// What the panels beside the multitrack show: the tracks, the
-    /// inspector, the effects and the mixer.
+    /// inspector, the effects, the mixer and the tempo.
     pub(super) fn panels_corrections(&self) -> Vec<Correction> {
         let mut corrections = self.inspector_corrections();
         corrections.extend(self.tracks_corrections());
         corrections.extend(self.effects_corrections());
         corrections.extend(self.mixer_corrections());
         corrections.extend(self.crossfade_corrections());
+        corrections.extend(self.tempo_corrections());
         corrections
     }
 

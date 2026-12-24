@@ -175,6 +175,10 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && TIMELINE_VERBS.contains(&tag) {
             return self.timeline_verb(tag, values, out);
         }
+        // **The tempo's and the meters'** (`tempo`)
+        if self.window.map(i64::from) == Some(widget) && crate::tempo_panel::VERBS.contains(&tag) {
+            return self.tempo_verb(tag, values, out);
+        }
         // **The links' verbs** (`links_panel`)
         if self.window.map(i64::from) == Some(widget) && LINK_VERBS.contains(&tag) {
             if !self.has_document() {
@@ -595,19 +599,4 @@ impl MultitrackEditor {
                 .payloads
                 .is_empty()
     }
-}
-
-/// **A verb's named arguments**: the object a script handed it, or its
-/// JSON text, as the host's wire carries the subject of a context menu's
-/// entry (`{"span": 1}`); nothing when it was called with none (a menu, a
-/// key) or with another shape.
-pub(super) fn verb_args<T: serde::de::DeserializeOwned>(values: &[Value]) -> Option<T> {
-    let value = match values.first()? {
-        Value::String(text) => serde_json::from_str::<Value>(text).ok()?,
-        other => other.clone(),
-    };
-    value
-        .is_object()
-        .then(|| serde_json::from_value(value).ok())
-        .flatten()
 }

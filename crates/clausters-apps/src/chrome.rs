@@ -871,6 +871,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         view.push(entry(app, "toggle_panel:events"));
         view.push(entry(app, "toggle_panel:display"));
         view.push(entry(app, "toggle_panel:markers"));
+        view.push(entry(app, "toggle_panel:tempo"));
         view.push(entry(app, "toggle_panel:history"));
     }
     if app == App::Multitrack {
@@ -882,6 +883,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:effects"),
             entry(app, "toggle_panel:arrange"),
             entry(app, "toggle_panel:markers"),
+            entry(app, "toggle_panel:tempo"),
             entry(app, "toggle_panel:history"),
             entry(app, "toggle_panel:crossfade"),
             entry(app, "toggle_panel:mixer"),

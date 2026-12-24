@@ -378,6 +378,14 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["channels_swap", {}]);
     await editor.polarity();
     assert.deepEqual(sent(), ["polarity", {}]);
+    await editor.setTempo(2, 8, { ramp: true });
+    assert.deepEqual(sent(), ["set_tempo", { tempo: 2, beat: 8, ramp: true }]);
+    await editor.setMeter(3, 4, undefined, { to: 12 });
+    assert.deepEqual(sent(), ["set_meter", { beats: 3, unit: 4, to: 12 }]);
+    await editor.removeTempo(8);
+    assert.deepEqual(sent(), ["remove_tempo", { beat: 8 }]);
+    await editor.removeMeter();
+    assert.deepEqual(sent(), ["remove_meter", {}]);
     await editor.align("end", 2);
     assert.deepEqual(sent(), ["align", { at: 2, edge: "end" }]);
     await editor.align("snap");

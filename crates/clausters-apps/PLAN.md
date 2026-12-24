@@ -3534,26 +3534,6 @@ holds what is open.
     the file or in a tree of its own, and is what the multitrack's peaks
     ask too (`X29`, `X34`).
 
-- ⬜ **A roll may need its tempo and its barlines as parameters** *(the
-  user, 2026-10-06, hearing the page of a sequence against the rolls over
-  it)*. A sequence carries its tempo map as data and a roll reads it; one that
-  states none is played and drawn at a beat a second, and nothing on `edit` or
-  in the roll's window says another. And a roll rules its grid in beats: it
-  has no meter, so it draws no barline, while the page of the same sequence is
-  barred. Open, and the user's to say which was meant: the tempo and the meter
-  as options of `edit` for a sequence that states neither, controls of the
-  roll's window that edit what the sequence holds (its map, and the meter of
-  its `notation` section, which a page already reads), or both -- and what the
-  page of that sequence writes, since an engraver counts 120 quarters a minute
-  where a score states no tempo and a page says its tempo with a mark.
-  *(The user, the same day: the bars may stand on the roll's ruler, where it
-  already counts them -- but the meter has to be able to change along the
-  roll as it does on a page. So what the ruler reads is not one meter but the
-  page's own grid, its meters by measure, which the sequence's `notation`
-  section holds and a reading already takes.)*
-  *(2026-11-08: the meter half, the bars on the ruler read from the page's
-  grid, is `X35.1`; the tempo half stays here.)*
-
 - ⬜ **What a bare window leaves to its handle** *(left by the entry above,
   2026-10-06)*. The reason a verb was refused is on the status line and not on
   the handle, so a client reading the answer cannot tell a refusal it could
@@ -3724,14 +3704,6 @@ holds what is open.
   lane per pass, a loop's passes as lanes), the punch read on the
   transport's axis, input monitoring (off, auto, on), and how a box of
   notes records through the same verb as the notes editor's `X3.10`.
-
-- ⬜ **The tempo and meter maps edited by hand** *(found 2026-12-14)*.
-  Only a script (`retempo`) or a MIDI file's import writes the maps; the
-  window has no verb, ruler row or dialog for them, so a hand cannot set a
-  tempo at all. Any writer goes through `beats::retempo`, which moves the
-  regions fixed on beats. What it has to settle: a tempo and a meter row
-  on the ruler, or a dialog over the maps' breakpoints; the verbs both
-  clients call; a ramp drawn as a curve or typed.
 
 - ⬜ **A metronome and a count-in** *(found 2026-12-14)*. Nothing sounds
   the beats while the multitrack plays, and nothing plays bars before a

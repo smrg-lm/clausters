@@ -216,6 +216,16 @@ test("a sequence names instants its MIDI file keeps", () => {
     assert.throws(() => { seq.markers = [[-1.0, "before"]]; }, /from 0 on/);
 });
 
+test("a sequence is counted by its meters", () => {
+    const seq = new EventSequence([[0.0, new Event({ midinote: 60, sustain: 1.0 })]]);
+    assert.deepEqual(seq.meters, []);
+    seq.meters = [[2, 7, 8], [0, 3, 4]];
+    assert.deepEqual(seq.meters, [[0, 3, 4], [2, 7, 8]]);
+    assert.throws(() => { seq.meters = [[0, 4, 5]]; }, /note value/);
+    seq.meters = [];
+    assert.deepEqual(seq.meters, []);
+});
+
 test("a timeline renders into the events it plays", async () => {
     const { OscItem, Timeline } = await import("../src/seq/timeline.ts");
     const { pbind, pseq } = await import("../src/seq/index.ts");

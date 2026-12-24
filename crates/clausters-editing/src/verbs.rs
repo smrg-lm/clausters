@@ -594,6 +594,12 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("toggle_panel:arrange", &[], "Arrange"),
     // the markers of the time ruler, as a list beside the work
     toggle("toggle_panel:markers", &[], "Markers"),
+    // the changes of the tempo and the meter, and the verbs over them
+    toggle("toggle_panel:tempo", &[], "Tempo and meter"),
+    verb("set_tempo", &[], "Tempo change here"),
+    verb("remove_tempo", &[], "Remove the tempo change"),
+    verb("set_meter", &[], "Meter change here"),
+    verb("remove_meter", &[], "Remove the meter change"),
     // the entries of the history, as a list beside the work
     toggle("toggle_panel:history", &[], "History"),
     // the two boxes that cross at the one held, each over its own row
@@ -725,6 +731,12 @@ pub const NOTES: &[Verb] = &[
     toggle("toggle_panel:display", &[], "Display settings"),
     // the markers of the time ruler, as a list beside the work
     toggle("toggle_panel:markers", &[], "Markers"),
+    // the changes of the tempo and the meter, and the verbs over them
+    toggle("toggle_panel:tempo", &[], "Tempo and meter"),
+    verb("set_tempo", &[], "Tempo change here"),
+    verb("remove_tempo", &[], "Remove the tempo change"),
+    verb("set_meter", &[], "Meter change here"),
+    verb("remove_meter", &[], "Remove the meter change"),
     // the entries of the history, as a list beside the work
     toggle("toggle_panel:history", &[], "History"),
     verb("unjoin", &["Shift+J"], "Unjoin"),

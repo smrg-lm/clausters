@@ -7044,3 +7044,51 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
     assert_eq!(panels["routing"], true);
     assert_eq!(panels["sources"], false);
 }
+
+/// **The tempo and the meters are written by verbs and by their panel**: a
+/// tempo at a beat moves the regions placed in beats, a run of one field's
+/// values is one entry, and the ruler counts by what was written.
+#[test]
+fn the_tempo_panel_writes_the_two_maps() {
+    use clausters_document::multitrack::Timebase;
+    let mut f = Fixture::new();
+    let measured = f.open("tempo", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 4.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let mut tracks = mt(&f).tracks;
+    tracks[0].timebase = Some(Timebase::Beats);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+
+    f.gesture(39, 2, "set_tempo", json!([{"beat": 0.0, "tempo": 2.0}]));
+    assert_eq!(mt(&f).tempo[0].tempo, 2.0);
+    let region = |f: &Fixture| mt(f).tracks[0].take_lanes[0].regions[0].position.get();
+    assert_eq!(region(&f), 2.0, "beat four, at two beats a second");
+    f.gesture(
+        39,
+        3,
+        "set_meter",
+        json!([{"beat": 5.0, "beats": 3, "unit": 4}]),
+    );
+    assert_eq!((mt(&f).meter[0].at.0, mt(&f).meter[0].beats), (4.0, 3));
+
+    f.gesture(39, 4, "toggle_panel:tempo", json!([]));
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains("120 BPM"), "{window}");
+    f.gesture(ids["tempo_list"], 5, "select", json!([0]));
+    for (seq, bpm) in [(6, 121.0), (7, 122.0), (8, 90.0)] {
+        f.gesture(ids["tempo_list:bpm"], seq, &bpm.to_string(), json!([]));
+    }
+    assert_eq!(mt(&f).tempo[0].tempo, 1.5);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(mt(&f).tempo[0].tempo, 2.0, "one entry");
+    // after the tempo and the 4/4 it starts in, which no entry states
+    f.gesture(ids["tempo_list"], 9, "select", json!([2]));
+    f.click(ids["tempo_list:remove"], 10);
+    assert!(mt(&f).meter.is_empty());
+    f.gesture(39, 11, "remove_tempo", json!([{"beat": 0.0}]));
+    assert!(mt(&f).tempo.is_empty());
+    assert_eq!(region(&f), 4.0);
+}

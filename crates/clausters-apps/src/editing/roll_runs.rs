@@ -122,6 +122,9 @@ impl Editing {
                     addr: action["addr"].as_str().unwrap_or_default().to_string(),
                     args: action["args"].as_array().cloned().unwrap_or_default(),
                 };
+                if let Some(Member::Notes(editor)) = self.member_mut(member) {
+                    editor.stand(roll.cursor);
+                }
                 let Some(turned) = self.event(member, &event) else {
                     ran.end = Some(Ok(json!(false)));
                     return true;

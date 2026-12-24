@@ -64,6 +64,7 @@ pub mod samples;
 #[cfg(feature = "notation")]
 pub mod score;
 pub mod takes;
+pub mod tempo_panel;
 pub mod times;
 pub mod track_headers;
 pub mod transport;

@@ -32,6 +32,7 @@ import { Timeline } from "../../seq/timeline.ts";
 import type { PlayDestination } from "../../seq/timeline.ts";
 import { Held, HostedEditor, HostedTransport } from "./hosted.ts";
 import type { HostedEditorOptions, Leg, RulerUnit } from "./hosted.ts";
+import { Counting, counting } from "./counting.ts";
 import { Marking, marking } from "./marking.ts";
 import type { End, Pass } from "./playback.ts";
 
@@ -172,7 +173,7 @@ export abstract class SequenceHandler extends HostedEditor {
     }
 }
 
-export interface NotesEditor extends Marking<SeqEvent[], Iterable<SeqEvent>> {}
+export interface NotesEditor extends Marking<SeqEvent[], Iterable<SeqEvent>>, Counting {}
 
 /**
  * **An event sequence on a roll, in the GUI host's application, and this page its
@@ -925,6 +926,7 @@ export class NotesEditor extends SequenceHandler {
     }
 }
 marking(NotesEditor);
+counting(NotesEditor);
 
 /** How a {@link NotesEditor} opens. */
 export interface NotesEditorOptions extends HostedEditorOptions {

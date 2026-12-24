@@ -24,6 +24,8 @@ whole design:
 - `Marking` -- what the hand marked: `selected`, `select` and `unselect`, for
   the editors whose operations act on it. A capability an editor takes, not a
   level of the hierarchy, so the points editor has none of it.
+- `Counting` -- the tempo and the meter: `set_tempo`, `remove_tempo`,
+  `set_meter` and `remove_meter`, for the editors whose window counts beats.
 - The editing context it records in is the document's
   (`clausters.document.Editing`): the history, the version, and the views to
   tell. An editor **asks for it and never builds one**, which is what makes two
@@ -59,6 +61,7 @@ from .audio import AudioEditor, AudioTransport, reads_in_place
 from .domain import Domain
 from .echo import Echo
 from .controls import NodeEditor
+from .counting import Counting
 from .edit import AppWindow, app_windows, edit, open_app
 from .multitrack_file import MultitrackFile
 from .multitrack_view import MultitrackView, TakeLaneView, TrackView
@@ -82,6 +85,7 @@ __all__ = [
     "AudioTransport",
     "Application",
     "BASE_ID",
+    "Counting",
     "Domain",
     "Echo",
     "Editor",

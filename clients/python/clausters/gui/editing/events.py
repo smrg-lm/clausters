@@ -29,6 +29,7 @@ from typing import Any
 
 from ...seq.sequence import EventSequence
 from ...seq.timeline import Timeline
+from .counting import Counting
 from .hosted import HostedEditor, HostedTransport, _Block, _Held, _RemoteHistory
 from .marking import Marking
 
@@ -113,7 +114,7 @@ class SequenceHandler(HostedEditor):
         return _RemoteHistory(self)
 
 
-class NotesEditor(Marking, SequenceHandler):
+class NotesEditor(Marking, SequenceHandler, Counting):
     """**An event sequence on a roll, in the GUI host's application, and this
     script its handler.**
 

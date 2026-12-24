@@ -3260,3 +3260,32 @@ threshold would mean something else by the width of what feeds it.
 **Consequence.** A render of one track alone (a freeze, a region in place)
 keeps the tracks that reach its sidechains, writing those buses and nothing
 else (`routing::reaching`); it left every other track out before.
+
+## A tempo is written at a beat and a meter at a bar, in a panel (2026-12-24)
+
+**A panel and not a row of the ruler.** The ruler already shows what the maps
+say, its bars and its beats, and the transport shows the tempo and the meter at
+the play cursor. What was missing is the list of the changes and the fields of
+one, a number, a note value and a switch, which a strip a few pixels tall has no
+room for. The multitrack and the roll compose one panel, so a change is made in
+one way in both.
+
+**A meter goes to the start of its bar, and the ones after it stay on their
+bars.** A page has no meter inside a bar, and a person who makes the first eight
+bars 3/4 expects the change of bar nine to go on being at bar nine. A tempo is a
+place in the music rather than in the count, so its changes stay on their beats.
+A multitrack's meter map may still say a change inside a bar, which a script or a
+file can write: it goes on cutting that bar short.
+
+**A roll's meters are its page's grid** (`notation.grid.meters`), by measure, so
+the bars of the roll and the measures of a page read from it are one list. A
+sequence written as notation refuses a meter from the roll: its notes are spelled
+in its bars, and the score editor's verb writes them again.
+
+**A roll has no option for its tempo.** An `edit` that named one would be a second
+tempo beside the one the sequence holds; the window's verbs change that one. A
+sequence that states none plays at a beat a second, and the panel says so in a
+dimmed row.
+
+**The page prints only the tempo marks written on it.** The map is how the
+sequence is played, with ramps and values no mark says.

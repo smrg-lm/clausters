@@ -64,6 +64,7 @@ pub mod beats;
 pub mod behaviour;
 pub mod comping;
 pub mod copy;
+pub mod counted;
 pub mod curve_regions;
 pub mod edit;
 pub mod effects;

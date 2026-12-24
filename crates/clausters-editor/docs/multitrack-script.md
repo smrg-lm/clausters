@@ -324,6 +324,29 @@ multitrack.setTempo(new Tempo({ at: 0.0, tempo: 1.6 }));    // 96 beats a minute
 multitrack.setMeter(new Meter({ at: 0.0, beats: 3, unit: 4 }));
 ```
 
+The window's own verbs write the same maps
+([The tempo and the meter](applications.md#the-tempo-and-the-meter)): over the
+change at a beat or as one more, at the position cursor when no beat is given.
+The regions fixed on the beats stay on theirs.
+
+```python
+editor.set_tempo(1.6, 0.0)                  # beats a second, from beat 0 on
+editor.set_tempo(2.0, 16.0)
+editor.set_tempo(beat=0.0, ramp=True)       # gradually up to beat 16
+editor.set_meter(3, 4, 16.0)                # from the bar that holds beat 16 on
+editor.set_tempo(beat=16.0, to=20.0)        # that change moved
+editor.remove_tempo(20.0)
+```
+
+```javascript
+await editor.setTempo(1.6, 0.0);            // beats a second, from beat 0 on
+await editor.setTempo(2.0, 16.0);
+await editor.setTempo(undefined, 0.0, { ramp: true });     // gradually up to beat 16
+await editor.setMeter(3, 4, 16.0);          // from the bar that holds beat 16 on
+await editor.setTempo(undefined, 16.0, { to: 20.0 });      // that change moved
+await editor.removeTempo(20.0);
+```
+
 A region's curve counts its seconds from the region's start. A curve is taken
 away with `remove()`, and switched off without taking it away with
 `enabled = False`. `strip_ports()` (`stripPorts()`) in `clausters.document`
@@ -794,7 +817,8 @@ Beside the members every application shares
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
-| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
+| `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |
 | `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `enable_curve`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |

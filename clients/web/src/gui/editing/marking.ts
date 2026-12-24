@@ -73,9 +73,14 @@ export class Marking<Marked, Mark = Marked> {
  * @internal
  */
 export function marking(editor: { prototype: object }): void {
-    for (const name of Object.getOwnPropertyNames(Marking.prototype)) {
+    composed(Marking, editor);
+}
+
+/** The members of `capability` made `editor`'s own. @internal */
+export function composed(capability: { prototype: object }, editor: { prototype: object }): void {
+    for (const name of Object.getOwnPropertyNames(capability.prototype)) {
         if (name === "constructor") continue;
-        const descriptor = Object.getOwnPropertyDescriptor(Marking.prototype, name);
+        const descriptor = Object.getOwnPropertyDescriptor(capability.prototype, name);
         if (descriptor) Object.defineProperty(editor.prototype, name, descriptor);
     }
 }

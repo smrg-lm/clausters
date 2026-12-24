@@ -186,6 +186,17 @@ def test_a_sequence_names_instants_its_midi_file_keeps():
         seq.markers = [(-1.0, "before")]
 
 
+def test_a_sequence_is_counted_by_its_meters():
+    seq = EventSequence([(0.0, Event(midinote=60, sustain=1.0))])
+    assert seq.meters == []
+    seq.meters = [(2, 7, 8), (0, 3, 4)]
+    assert seq.meters == [(0, 3, 4), (2, 7, 8)]
+    with pytest.raises(ValueError, match="note value"):
+        seq.meters = [(0, 4, 5)]
+    seq.meters = []
+    assert seq.meters == []
+
+
 def test_a_timeline_renders_into_the_events_it_plays():
     from clausters.seq import OscItem, pbind, pseq, Timeline
 

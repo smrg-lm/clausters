@@ -585,6 +585,7 @@ fn every_edit_of_notes(held: &clausters_document::EventSequence) -> Vec<Value> {
         json!({"intent": "eventstoautomation", "target": {"bend": true}, "channel": 0}),
         json!({"intent": "setparts", "parts": [{"name": "one", "channels": [0]}]}),
         json!({"intent": "setreading", "reading": {"meter": "3/4"}}),
+        json!({"intent": "setmeters", "meters": [{"measure": 1, "count": 3, "unit": 4}]}),
         json!({"intent": "join", "ids": [4, 6]}),
         json!({"intent": "split", "ids": [1], "at": 0.1}),
         json!({"intent": "unjoin", "ids": [2]}),
@@ -675,7 +676,7 @@ fn an_edit_of_a_sequence_tells_who_shows_it() {
     let second = roll_over(&mut f, "sequence:2", sequence.clone(), 280);
     let other = roll_over(&mut f, "another", Default::default(), 380);
     // one with what a window may show beside the roll
-    for panel in ["events", "display"] {
+    for panel in ["events", "display", "tempo"] {
         let asked = json!({"verb": "event", "addr": "/gui_event",
             "args": [179, 1, f.editing.version, format!("toggle_panel:{panel}")]});
         f.editing

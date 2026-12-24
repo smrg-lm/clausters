@@ -342,6 +342,7 @@ pub fn names() -> Vec<String> {
     names.push(crate::overview::NAME.into());
     names.push(crate::ruler::list::NAME.into());
     names.push(crate::history_list::NAME.into());
+    names.extend(crate::tempo_panel::names());
     names
 }
 

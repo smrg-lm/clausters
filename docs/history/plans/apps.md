@@ -3931,6 +3931,43 @@ spectrogram's settings or a roll's display were remade in each window.
   Found with it: a preset kept a plugin's ports among its controls, so loading
   it would have disconnected the plugin; and the panel showed them as sliders.
 
+- ✅ **A roll may need its tempo and its barlines as parameters** *(the
+  user, 2026-10-06, hearing the page of a sequence against the rolls over
+  it)*. A sequence carries its tempo map as data and a roll reads it; one that
+  states none is played and drawn at a beat a second, and nothing on `edit` or
+  in the roll's window says another. And a roll rules its grid in beats: it
+  has no meter, so it draws no barline, while the page of the same sequence is
+  barred. Open, and the user's to say which was meant: the tempo and the meter
+  as options of `edit` for a sequence that states neither, controls of the
+  roll's window that edit what the sequence holds (its map, and the meter of
+  its `notation` section, which a page already reads), or both -- and what the
+  page of that sequence writes, since an engraver counts 120 quarters a minute
+  where a score states no tempo and a page says its tempo with a mark.
+  *(The user, the same day: the bars may stand on the roll's ruler, where it
+  already counts them -- but the meter has to be able to change along the
+  roll as it does on a page. So what the ruler reads is not one meter but the
+  page's own grid, its meters by measure, which the sequence's `notation`
+  section holds and a reading already takes.)*
+  *(2026-11-08: the meter half, the bars on the ruler read from the page's
+  grid, is `X35.1`; the tempo half stays here.)*
+  **Done 2026-12-24**, as controls that edit what the sequence holds and no
+  option of `edit`, which would be a second tempo: View > Tempo and meter, and
+  the verbs under it. The page writes only the tempo marks written on it, and
+  is played on the sequence's map ("A tempo is written at a beat and a meter at
+  a bar, in a panel", `docs/decisions/apps.md`).
+
+- ✅ **The tempo and meter maps edited by hand** *(found 2026-12-14)*.
+  Only a script (`retempo`) or a MIDI file's import writes the maps; the
+  window has no verb, ruler row or dialog for them, so a hand cannot set a
+  tempo at all. Any writer goes through `beats::retempo`, which moves the
+  regions fixed on beats. What it has to settle: a tempo and a meter row
+  on the ruler, or a dialog over the maps' breakpoints; the verbs both
+  clients call; a ramp drawn as a curve or typed.
+  **Done 2026-12-24**: a panel the multitrack and the roll share, with the
+  changes as rows and the fields of the one chosen (a ramp is a switch, not a
+  curve drawn), over `set_tempo`, `remove_tempo`, `set_meter` and
+  `remove_meter` in both clients. The rule of a change is
+  `clausters_document::multitrack::counted`.
 
 ## Found by use: the entries that were fixed
 

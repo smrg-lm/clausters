@@ -76,7 +76,8 @@ file list, its spectrogram settings, its processes and its gain curve; the
 notes editor's inspector and display settings; the score editor's palettes;
 the multitrack's sources, inspector, effects and arrange, and its mixer,
 routing and links; the [markers](#the-markers-as-a-list) of all but the
-score editor; and the [history](#the-history-as-a-list) of every one. An application's panels are arranged inside its page as
+score editor; the [tempo and the meter](#the-tempo-and-the-meter) of the
+multitrack and the roll; and the [history](#the-history-as-a-list) of every one. An application's panels are arranged inside its page as
 the editor's own panels are in [its window](editor.md#the-window), and each
 has the same bar along its top:
 
@@ -208,6 +209,32 @@ A time typed moves the marker there, and the list puts it in its new place. A
 click elsewhere keeps what was typed too, and then does what a click there
 does, unless the time typed moves the rows under it.
 Markers are added on the ruler.
+
+### The tempo and the meter
+
+**View → Tempo and Meter**, in the multitrack and the roll, shows a panel with
+the changes of the tempo and of the meter in the order they come, each with the
+bar and the beat it stands at. What the window counts by before the first
+change of each is dimmed: 60 beats a minute and 4/4 where nothing says
+otherwise.
+
+| In the panel | Does |
+|---|---|
+| Click on a change | puts it in the fields under the list |
+| **Tempo** | a tempo change at the position cursor, at the tempo there |
+| **Meter** | a meter change at the start of the cursor's bar, with the meter there |
+| **Remove** | takes the change chosen away: the one before it goes on |
+| **At** | the [time](#times) of the change chosen, which moves it. The first one stays where the timeline starts |
+| **Beats a minute** | its tempo |
+| **Ramp to the next tempo** | goes gradually to the next change rather than holding up to it |
+| **Beats a bar**, **Beat's note value** | its meter: 7 and 8 are 7/8 |
+
+Changing the fields of a dimmed row writes the first change, at the start. A beat
+is always a quarter, whatever the meter, so a bar of 7/8 is three and a half.
+
+A tempo stands on its beat and a meter on its bar: a meter written over earlier
+bars leaves the later changes on the bars they start. Each change is one step of
+the history.
 
 ### Times
 

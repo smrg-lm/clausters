@@ -471,6 +471,26 @@ export abstract class HostedEditor extends WindowVerbs {
         return answer;
     }
 
+    /**
+     * **One verb of the window, with what it acts on named**, as the window's
+     * menu entry does it on what the hand holds; what is `undefined` is left
+     * to the window. Answers whether anything changed.
+     *
+     * @internal
+     */
+    async verbWith(verb: string, args: Record<string, unknown>): Promise<boolean> {
+        if (this.closed) return false;
+        const named: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(args)) {
+            if (value !== undefined && value !== null) named[key] = value;
+        }
+        const answer = await this.actFollowed("event", {
+            addr: "/gui_event",
+            args: [this.opened().id, 0, 0, verb, named],
+        });
+        return Boolean(answer);
+    }
+
     /** **The window's history**, as the page's structure reads it while the window is open. @internal */
     get history() {
         return {

@@ -89,6 +89,22 @@ console.log(notes.markers);
 notes.markers = [[0.0, "intro", "#30a46c"], [16.0, "verse"]];
 ```
 
+Its meters are `(measure, beats, unit)` triples, the measures counted from
+zero, and its tempo is a `TempoMap`. The window's verbs change either at a beat
+([The tempo and the meter](applications.md#the-tempo-and-the-meter)):
+
+```python
+notes.meters = [(0, 3, 4), (4, 4, 4)]       # 3/4, and 4/4 from the fifth bar on
+editor.set_tempo(1.5, 0.0)                  # beats a second, from beat 0 on
+editor.set_meter(7, 8, 20.0)                # from the bar that holds beat 20 on
+```
+
+```javascript
+notes.meters = [[0, 3, 4], [4, 4, 4]];      // 3/4, and 4/4 from the fifth bar on
+await editor.setTempo(1.5, 0.0);            // beats a second, from beat 0 on
+await editor.setMeter(7, 8, 20.0);          // from the bar that holds beat 20 on
+```
+
 ## Notes
 
 A note on the roll is an event of the sequence, so what a hand does to a note
@@ -298,6 +314,7 @@ Beside the members every application shares
 | `play(beat)`, `pause()`, `resume()`, `stop()`, `locate(beat)`, `playing`, `end`, `transport` | the transport, in beats |
 | `selected`, `select(events)`, `unselect()` | the notes marked |
 | `tool`, `grid`, `snap_to_grid`, `monophonic`, `channel`, `ruler`, `follow`, `overview` | how a hand edits, how the roll follows the cursor, and the strip with everything |
+| `set_tempo(...)`, `remove_tempo(beat)`, `set_meter(...)`, `remove_meter(beat)` | View → Tempo and Meter |
 | `split()`, `join()`, `unjoin()`, `quantize()`, `stop_at_end()` | the Edit and Transport menus |
 | `step_up()`, `step_down()`, `octave_up()`, `octave_down()` | transpositions |
 | `select_pitch()`, `select_channel()`, `select_voice()`, `select_staff()` | selections by what notes share |
@@ -305,7 +322,7 @@ Beside the members every application shares
 | `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
 | `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
 | `to_notation(meter=..., division=..., tuplets=..., writing=...)`, `to_midi(spec)`, `to_events()` | the conversions, as copies |
-| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | the panels, by name: `events`, `display` |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | the panels, by name: `events`, `display`, `tempo` |
 | `display`, `set_display(...)` | the display settings |
 | `new_file()`, `open_file(path)`, `close_file()`, `save(path)` | the File menu |
 

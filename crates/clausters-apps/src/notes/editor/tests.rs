@@ -2188,3 +2188,44 @@ fn the_markers_panel_lists_the_rulers() {
     let list = r#""id":42,"ruler":41,"shows":"markers","type":"table""#;
     assert!(drawn.contains(list), "{drawn}");
 }
+
+/// **The roll's tempo and meters are written where the cursor stands**, by a
+/// verb or its panel, and the ruler is told; a page's meters are the page's.
+#[test]
+fn the_tempo_panel_writes_the_sequences_maps() {
+    let shared = shared();
+    let mut e = editor(shared.clone());
+    let window = r#"{"verb": "window", "widget": 40, "dialogs": {"ruler": 41,
+        "tempo_list": 42, "tempo_list:bpm": 43, "tempo_list:tempo": 44}}"#;
+    call_json(&mut e, window);
+    e.stand(9.0);
+    let out = e.event(&window_verb("set_meter"), 1);
+    assert!(out.record.is_some());
+    let mut args = window_verb("set_meter");
+    args.args.push(json!({"beats": 3, "unit": 4, "beat": 9.0}));
+    let out = e.event(&args, 2);
+    let told = format!("{:?}", out.answer);
+    assert!(told.contains("bars"), "{told}");
+    let bars = clausters_editing::notes::bars(&shared.lock().unwrap());
+    assert_eq!(bars, [0.0, 4.0, 1.0, 8.0, 3.0, 3.0]);
+
+    e.event(&window_verb("toggle_panel:tempo"), 3);
+    assert!(call_json(&mut e, window).contains(r#""Tempo and meter""#));
+    let said = |widget: i32, tag: &str| Event {
+        addr: "/gui_event".into(),
+        args: vec![json!(widget), json!(1), json!(0), json!(tag)],
+    };
+    e.event(&said(44, "click"), 3);
+    let first = e.event(&said(43, "90"), 4);
+    let told = format!("{:?}", first.answer);
+    assert!(told.contains("90 BPM"), "the panel is told: {told}");
+    assert!(first.record.is_some() && !first.continuing);
+    assert!(e.event(&said(43, "96"), 5).continuing, "one run");
+    let map = shared.lock().unwrap().tempo_map.clone().unwrap();
+    assert_eq!((map.tempo_at(0.0), map.tempo_at(9.0)), (1.0, 1.6));
+
+    shared.lock().unwrap().page = true;
+    let refused = e.event(&args, 6);
+    assert!(refused.record.is_none());
+    assert!(format!("{:?}", refused.answer).contains("page"));
+}

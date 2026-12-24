@@ -44,6 +44,7 @@ CLASSES = {
     "AudioEditor": ("clausters.gui.editing.audio", "gui/editing/audio.ts"),
     "AudioTransport": ("clausters.gui.editing.audio", "gui/editing/audio.ts"),
     "NotesEditor": ("clausters.gui.editing.events", "gui/editing/events.ts"),
+    "Counting": ("clausters.gui.editing.counting", "gui/editing/counting.ts"),
     "ScoreEditor": ("clausters.gui.editing.score", "gui/editing/score.ts"),
     "Multitrack": ("clausters.document", "document/multitrack.ts"),
     "Tracks": ("clausters.document", "document/multitrack.ts"),

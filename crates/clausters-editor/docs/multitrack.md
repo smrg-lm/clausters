@@ -850,6 +850,10 @@ each is one entry of the history.
 - **View → Markers** shows the ruler's markers as a list, where a click goes
   to one and its name and time are edited
   ([The markers as a list](applications.md#the-markers-as-a-list)).
+- **View → Tempo and Meter** shows the changes of the tempo and the meter and
+  edits them ([The tempo and the meter](applications.md#the-tempo-and-the-meter)).
+  A tempo moves the boxes fixed on the beats, by their **Timebase**, and no
+  other; a meter moves nothing.
 - **Save as a template...** writes the held track, its strip, effects,
   routing and curves, with nothing placed, to a file; **New track from a
   template...** makes a track of one, finding the buses it names by their

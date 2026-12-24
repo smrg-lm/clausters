@@ -1120,6 +1120,13 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
         EventsIntent::SetReading {
             reading: Some(json!({"meter": "6/8"})),
         },
+        EventsIntent::SetMeters {
+            meters: vec![super::counted::Meter {
+                measure: 0,
+                count: 3,
+                unit: 4,
+            }],
+        },
         EventsIntent::Join {
             ids: vec![100, 101],
         },
@@ -1186,8 +1193,9 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
         EventsIntent::Markers { .. } => 22,
         EventsIntent::WriteEvents { .. } => 23,
         EventsIntent::Amend(_) => 24,
+        EventsIntent::SetMeters { .. } => 25,
     };
-    let mut seen = [false; 25];
+    let mut seen = [false; 26];
     seen[19] = cfg!(not(feature = "notation"));
     seen[20] = cfg!(not(feature = "notation"));
     for intent in &all {

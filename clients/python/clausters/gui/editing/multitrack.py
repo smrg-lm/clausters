@@ -29,6 +29,7 @@ import os
 import weakref
 from typing import TYPE_CHECKING
 
+from .counting import Counting
 from .hosted import HostedEditor, MultitrackTransport, _Block, _Held, _RemoteHandle, _RemoteHistory
 from .marking import Marking
 
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
 _snapshots = weakref.WeakKeyDictionary()
 
 
-class MultitrackEditor(Marking, HostedEditor):
+class MultitrackEditor(Marking, HostedEditor, Counting):
     """**The multitrack the GUI host holds, and this script its handler.**
 
     `clausters.gui.edit` over a `clausters.gui.editing.MultitrackFile` that has a
@@ -370,15 +371,8 @@ class MultitrackEditor(Marking, HostedEditor):
         over the boxes held, or over ``regions`` when named, with the numbers
         the window would otherwise ask or read off what it shows. Answers
         whether anything changed."""
-        if not self._has_window():
-            return False
-        args = {key: value for key, value in numbers.items() if value is not None}
-        if regions is not None:
-            args["regions"] = [int(r._id) for r in regions]
-        answer = self._do("event", addr="/gui_event",
-                          args=[int(self._window), 0, 0, verb, args])
-        self._taken()
-        return bool(answer)
+        named = None if regions is None else [int(r._id) for r in regions]
+        return self._verb_with(verb, {**numbers, "regions": named})
 
     @property
     def nudge_value(self) -> float:

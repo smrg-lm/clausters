@@ -91,6 +91,21 @@ pub(crate) fn spoken_number(tag: &str, values: &[Value]) -> Option<f64> {
         .or_else(|| tag.parse::<f64>().ok())
 }
 
+/// **A verb's named arguments**: the object a script handed it, or its
+/// JSON text, as the host's wire carries the subject of a context menu's
+/// entry (`{"span": 1}`); nothing when it was called with none (a menu, a
+/// key) or with another shape.
+pub(crate) fn verb_args<T: serde::de::DeserializeOwned>(values: &[Value]) -> Option<T> {
+    let value = match values.first()? {
+        Value::String(text) => serde_json::from_str::<Value>(text).ok()?,
+        other => other.clone(),
+    };
+    value
+        .is_object()
+        .then(|| serde_json::from_value(value).ok())
+        .flatten()
+}
+
 /// A report's number and its word, read as every value on the wire is
 /// (`clausters_editing::intake`): a number written as text is that number.
 pub(crate) use clausters_editing::intake::{number, text};
