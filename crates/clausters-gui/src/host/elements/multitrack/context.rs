@@ -131,6 +131,11 @@ impl Multitrack {
         if in_range && on_body && self.point_at(at, input).is_none() {
             return Item::Area;
         }
+        // a fade's line is its box's, under another box too, as it is to a
+        // press
+        if let Some(clip) = self.fade_line_at(at, input) {
+            return Item::Box(clip);
+        }
         if let Some((clip, _)) = self.box_at(input, at) {
             return Item::Box(clip);
         }
@@ -242,6 +247,16 @@ impl Multitrack {
             (_, true) => Some(Part::End),
             _ => None,
         }
+    }
+
+    /// **The box whose fade is the line under `at`**, a side of it and not its
+    /// top.
+    fn fade_line_at(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        let name = self.curve_at(at, input)?;
+        let clip = self.box_of(&name)?;
+        (name.strip_prefix("fade:") == Some(self.clips[clip].name.as_str())
+            && self.fade_under(clip, at, input).is_some())
+        .then_some(clip)
     }
 
     /// The curve and the break-point of it under `at`.
@@ -719,9 +734,9 @@ impl Multitrack {
             ui_scale: scale,
             ..Metrics::default()
         };
-        let tracks: f32 = shown.iter().map(|&i| self.tracks[i].height * scale).sum();
-        let other = self.stack(&m).content_height() - tracks;
-        let height = ((seen - other) / (shown.len() as f32 * scale)).clamp(MIN_LANE_H, MAX_LANE_H);
+        let Some(height) = self.shared_height(seen, &m) else {
+            return false;
+        };
         for i in shown {
             self.tracks[i].height = height;
             self.zoom.insert(self.tracks[i].name.clone(), height);

@@ -43,9 +43,46 @@ impl Multitrack {
     /// **Resolved at the window's scale** (`m`): the heights, the gap and the
     /// scroll are kept logical, as the wire states them, and only the stack a
     /// picture or a hit test reads is in device pixels.
+    ///
+    /// The tracks of a [`fixed`](super::Multitrack::fixed) view share the
+    /// height it was last drawn in.
     pub(super) fn stack(&self, m: &Metrics) -> stack::Stack {
+        self.stack_in(self.drawn_h.get() * m.ui_scale, m)
+    }
+
+    /// [`Self::stack`] in a view `seen` device pixels tall.
+    pub(super) fn stack_in(&self, seen: f32, m: &Metrics) -> stack::Stack {
+        if self.fixed
+            && let Some(height) = self.shared_height(seen, m)
+        {
+            let mut tracks = self.tracks.clone();
+            for track in &mut tracks {
+                track.height = height;
+            }
+            return self.stack_of(&tracks, m);
+        }
+        self.stack_of(&self.tracks, m)
+    }
+
+    /// **How tall each track is where they share out `seen`**, in logical
+    /// pixels, between their floor and their ceiling, what is not a track
+    /// keeping its height; `None` before the view was drawn, or with no track.
+    pub(super) fn shared_height(&self, seen: f32, m: &Metrics) -> Option<f32> {
+        let shown = || self.tracks.iter().filter(|t| !self.folded_away(&t.name));
+        let count = shown().count();
+        if seen <= 0.0 || count == 0 {
+            return None;
+        }
+        let tracks: f32 = shown().map(|t| t.height * m.ui_scale).sum();
+        let other = self.stack_of(&self.tracks, m).content_height() - tracks;
+        let height = (seen - other) / (count as f32 * m.ui_scale);
+        Some(height.clamp(MIN_LANE_H, MAX_LANE_H))
+    }
+
+    /// The stack of these `tracks`, as tall as each says.
+    fn stack_of(&self, tracks: &[TrackRow], m: &Metrics) -> stack::Stack {
         stack::Stack::with_lanes(
-            &self.tracks,
+            tracks,
             &self.lanes,
             &self.curves,
             self.gap,
@@ -430,7 +467,7 @@ impl Multitrack {
     /// same statement: there is nothing to scroll to.
     /// Logical, as the scroll is kept.
     pub(super) fn clamped_scroll(&self, rect: Rect, m: &Metrics, want: f32) -> f32 {
-        let over = (self.stack(m).content_height() - rect.h).max(0.0) / m.ui_scale;
+        let over = (self.stack_in(rect.h, m).content_height() - rect.h).max(0.0) / m.ui_scale;
         want.clamp(0.0, over)
     }
 

@@ -123,19 +123,21 @@ const COLORS: [(&str, Option<&str>); 9] = [
 /// fade itself, or written by a script.
 const BENT: &str = "Bent";
 
-/// What the list of `field` offers, for one that is a list.
-fn options(field: Field) -> Option<Vec<&'static str>> {
-    match field {
-        Field::Color => Some(COLORS.iter().map(|(name, _)| *name).collect()),
-        Field::FadeInShape | Field::FadeOutShape => Some(shape_names()),
-        _ => None,
-    }
+/// Whether `field` is a list.
+fn is_list(field: Field) -> bool {
+    matches!(
+        field,
+        Field::Color | Field::FadeInShape | Field::FadeOutShape
+    )
 }
 
-/// The shapes a list offers a fade.
-pub(super) fn shape_names() -> Vec<&'static str> {
-    let shapes = projection::FADE_SHAPES.iter().map(|(_, label, _)| *label);
-    shapes.chain([BENT]).collect()
+/// The shapes a list offers a fade whose own is at `index`. **[`BENT`] is
+/// among them only while it is what the fade is**: it is a state, which a hand
+/// gives the fade on the fade itself, and never a choice.
+pub(super) fn shape_names(index: usize) -> Vec<&'static str> {
+    let shapes = &projection::FADE_SHAPES;
+    let bent = (index >= shapes.len()).then_some(BENT);
+    shapes.iter().map(|(_, l, _)| *l).chain(bent).collect()
 }
 
 /// Where a fade's shape is in its list: the last, [`BENT`], for one that is
@@ -147,20 +149,11 @@ pub(super) fn shape_index(shape: i32) -> usize {
 }
 
 /// **The shape and the curvature the place `index` of the list gives an
-/// edge**: [`BENT`] takes the curve nearest to the shape it has, to be bent
-/// from there on the fade.
-pub(super) fn shape_at(index: f64, edge: &Edge, rise: bool) -> (i32, f64) {
-    use clausters_core::math::envshape::{SHAPE_CURVE, bend_like};
+/// edge**: what it has, at the place of a [`BENT`] one.
+pub(super) fn shape_at(index: f64, edge: &Edge) -> (i32, f64) {
     let index = index.round().max(0.0) as usize;
-    if let Some((.., shape)) = projection::FADE_SHAPES.get(index) {
-        return (*shape, 0.0);
-    }
-    if shape_index(edge.shape) == index {
-        return (edge.shape, edge.curve);
-    }
-    let (from, to) = if rise { (0.0, 1.0) } else { (1.0, 0.0) };
-    let curve = bend_like(edge.shape, edge.curve as f32, from, to);
-    (SHAPE_CURVE, f64::from(curve))
+    let shape = projection::FADE_SHAPES.get(index);
+    shape.map_or((edge.shape, edge.curve), |(.., shape)| (*shape, 0.0))
 }
 
 /// **Every widget of the inspector, by name**, for the holder to number
@@ -415,9 +408,10 @@ impl MultitrackEditor {
                     props.insert("enabled".into(), json!(false));
                 }
             }
-            if options(field).is_some()
+            if is_list(field)
                 && let Some(shows) = props.remove("value")
             {
+                props.insert("options".into(), json!(self.options(field)));
                 props.insert("index".into(), shows);
             }
             out.push((*id, props));
@@ -428,6 +422,15 @@ impl MultitrackEditor {
             out.push((*id, props));
         }
         out
+    }
+
+    /// What the list `field` offers over the boxes held.
+    fn options(&self, field: Field) -> Vec<&'static str> {
+        if field == Field::Color {
+            return COLORS.iter().map(|(name, _)| *name).collect();
+        }
+        let first = self.held_numbers(field).first().map_or(0.0, |(_, v)| *v);
+        shape_names(first as usize)
     }
 
     /// What the switch or the list `field` shows: its parameter, and in its
@@ -479,12 +482,9 @@ impl MultitrackEditor {
                 continue;
             }
             let field = Field::ALL.iter().find(|(_, n)| field == Some(*n));
-            if let Some(offered) = field.and_then(|(field, _)| options(*field)) {
-                widget.insert("type".into(), json!("choice"));
-                widget.insert("options".into(), json!(offered));
-            } else {
-                widget.insert("type".into(), json!("toggle"));
-            }
+            let list = field.is_some_and(|(field, _)| is_list(*field));
+            let kind = if list { "choice" } else { "toggle" };
+            widget.insert("type".into(), json!(kind));
             state.push(Value::Object(widget));
         }
         crate::panels::parted(vec![("Boxes", numbers), ("State", state)])
@@ -633,6 +633,7 @@ impl MultitrackEditor {
         }
         let mut corrections = self.parameters_moved(&before, fields);
         corrections.extend(self.inspector_corrections());
+        corrections.extend(self.crossing_held());
         corrections
     }
 
@@ -698,12 +699,12 @@ impl MultitrackEditor {
                 }
                 Field::FadeInShape => {
                     let edge = edges().0;
-                    let (shape, curve) = shape_at(to, &edge, true);
+                    let (shape, curve) = shape_at(to, &edge);
                     slot.fade_in = Some(edge.shaped(&slot.fade_in, shape, curve));
                 }
                 Field::FadeOutShape => {
                     let edge = edges().1;
-                    let (shape, curve) = shape_at(to, &edge, false);
+                    let (shape, curve) = shape_at(to, &edge);
                     slot.fade_out = Some(edge.shaped(&slot.fade_out, shape, curve));
                 }
                 Field::KeepPitch => slot.keep_pitch = to != 0.0,

@@ -369,7 +369,10 @@ code that keeps it lives.
   a hand leaves it shorter than what it shows, so nothing it holds is out of
   reach; its inner edge is a divider a drag moves, kept with the layout and
   while it is hidden. *(Found 2026-12-23: in a low window the foot of the
-  mixer's strips could not be reached.)* It is hidden by its close
+  mixer's strips could not be reached.)* A band that fills itself with what
+  it shows, and so has nothing to scroll (the crossfade's), covers half the
+  work at most until a hand sizes it, so what it is about stays in sight.
+  It is hidden by its close
   mark, by its verb (`hide_panel`) or by the View menu, never by a press on
   the work beside it; a hand moves it only among the tabs of its band, and
   a panel beside the work never into it. *(Found 2026-12-10, the user: a

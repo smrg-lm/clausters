@@ -135,7 +135,8 @@ Region menu, for every box held, or in the inspector:
 | **Squared**, **Cubed** | slowly at first, the second more so |
 
 A fade out goes down as its fade in goes up. A slope dragged up or down bends
-the shape it has, and the inspector then calls it **Bent**.
+the shape it has, and the lists of shapes then say **Bent**, which is how the
+fade is and not a shape to choose.
 
 A crossfade is a fade out and a fade in over the same time, each with its own
 shape, which it keeps when a box is moved and the time they share changes.

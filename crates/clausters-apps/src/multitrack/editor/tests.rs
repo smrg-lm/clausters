@@ -149,8 +149,7 @@ fn node(def: &Value, id: i32) -> Option<&Value> {
 
 /// **A fade's shape is a verb, a check of the menu and a field of the
 /// inspector over the boxes held**, one edit each; a shape no list offers is
-/// said as bent, and choosing that starts from the curve nearest to the one
-/// the fade has.
+/// said as bent, which is a state and offered to no other.
 #[test]
 fn a_fade_s_shape_is_chosen_over_the_boxes_held() {
     use clausters_core::math::envshape::{SHAPE_CURVE, SHAPE_LINEAR, SHAPE_WELCH};
@@ -187,15 +186,21 @@ fn a_fade_s_shape_is_chosen_over_the_boxes_held() {
     // the list of the inspector: the place after its shapes is a bent one
     let bent = projection::FADE_SHAPES.len();
     assert_eq!(regions_panel::shape_index(SHAPE_CURVE), bent);
+    assert_eq!(
+        regions_panel::shape_names(0).len(),
+        bent,
+        "a state and no choice"
+    );
+    assert_eq!(regions_panel::shape_names(bent).last(), Some(&"Bent"));
     let edge = clausters_document::multitrack::Edge {
         length: 1.0,
         shape: SHAPE_WELCH,
         curve: 0.0,
     };
-    let (to, curve) = regions_panel::shape_at(bent as f64, &edge, true);
-    assert!(
-        to == SHAPE_CURVE && curve < -1.0,
-        "bowed as it was: {curve}"
+    assert_eq!(
+        regions_panel::shape_at(bent as f64, &edge),
+        (SHAPE_WELCH, 0.0),
+        "nothing is chosen there"
     );
 }
 
@@ -213,12 +218,13 @@ fn the_crossfade_s_panel_edits_the_two_boxes_that_cross() {
     let play = id(&ed, "crossfade:play");
     let shown = ed.event(&event(39, 1, 1, "toggle_panel:crossfade", vec![]), 1);
     assert!(shown.restructure);
+    let pages = id(&ed, "crossfade:pages");
     let def = ed.window(40, 41);
-    assert!(node(&def, boxes).is_none(), "no box is held");
+    assert_eq!(node(&def, pages).expect("there")["index"], 0, "none held");
     let held = ed.event(&event(40, 2, 1, "marked", vec![json!("13")]), 1);
-    assert!(held.restructure, "another crossing is another panel");
-    let def = ed.window(40, 41);
-    let view = node(&def, boxes).expect("the two boxes");
+    assert!(!held.restructure, "the panel is corrected");
+    let view = told(&held, boxes).expect("the two boxes");
+    assert_eq!(told(&held, pages).expect("their page")["index"], 1);
     assert_eq!(view["fixed"], json!(true));
     assert_eq!(
         view["clips"].as_array().map(Vec::len),
@@ -228,12 +234,8 @@ fn the_crossfade_s_panel_edits_the_two_boxes_that_cross() {
     assert_eq!(view["view_len"], json!(2.0 * SR));
     // composed again over the same crossing, the view is the reader's
     let def = ed.window(40, 41);
-    assert!(
-        node(&def, boxes)
-            .expect("there")
-            .get("view_start")
-            .is_none()
-    );
+    let view = node(&def, boxes).expect("there");
+    assert!(view.get("view_start").is_none());
 
     // the fade in of 13 made half a second longer, as the widget reports it
     let mut points = view_points(&def, boxes);
@@ -245,14 +247,9 @@ fn the_crossfade_s_panel_edits_the_two_boxes_that_cross() {
     points[end + 1] = json!(0.5 * SR);
     let out = ed.event(&event(boxes.into(), 3, 1, "points", points), 1);
     assert!(out.changed, "{out:?}");
-    let fade = ed
-        .multitrack()
-        .locate(NodeId(13))
-        .unwrap()
-        .2
-        .fade_in
-        .clone();
-    assert!((fade.expect("its own").length.get() - 0.5).abs() < 1e-9);
+    let fade = ed.multitrack().locate(NodeId(13)).unwrap().2.clone();
+    assert!((fade.fade_in.expect("its own").length.get() - 0.5).abs() < 1e-9);
+    assert_eq!(fade.fade_out, None, "the other edge still states none");
     let said = serde_json::to_string(&out.answer).unwrap();
     assert!(
         said.contains(r#""widget":40"#),
@@ -283,11 +280,54 @@ fn the_crossfade_s_panel_edits_the_two_boxes_that_cross() {
     );
     // box 22 crosses nothing: the crossing shown stays
     let held = ed.event(&event(40, 6, 3, "marked", vec![json!("22")]), 3);
-    assert!(!held.restructure);
-    // and a box that no longer crosses it takes it away
-    ed.multitrack().tracks[0].take_lanes[0].regions[1].position = Second(5.0);
+    assert!(told(&held, boxes).is_none(), "nothing of the panel moved");
+    // a box moved off it takes it away, and put back brings it, framed again
+    let (ed_track, ed_lane) = {
+        let multitrack = ed.multitrack();
+        let (track, lane, _) = multitrack.locate(NodeId(13)).expect("there");
+        (track.id, lane.id)
+    };
+    let position = |at: f64| {
+        landing::to_payloads(&[MultitrackIntent::PlaceRegion {
+            region: NodeId(13),
+            track: ed_track,
+            take_lane: ed_lane,
+            position: Second(at),
+            layer: 0,
+        }])
+    };
+    let page = |moved: &[Correction]| {
+        let its = moved.iter().rev().find(|c| c.widget == i64::from(pages));
+        its.expect("its page").props["index"].clone()
+    };
+    let mut away = Outcome::default();
+    let (why, moved) = ed.edited(position(5.0), "move".into(), &mut away);
+    assert_eq!(why, None);
+    assert_eq!(page(&moved), 0);
+    let mut back = Outcome::default();
+    let (_, moved) = ed.edited(position(3.0), "move".into(), &mut back);
+    assert_eq!(page(&moved), 0, "none of its boxes is held");
+    let held = ed.event(&event(40, 7, 4, "marked", vec![json!("13")]), 4);
+    assert_eq!(told(&held, pages).expect("its page")["index"], 1);
+    assert_eq!(
+        told(&held, boxes).expect("there")["view_start"],
+        json!(2.5 * SR)
+    );
+    // hidden and shown again, it is framed again
+    ed.event(&event(39, 8, 4, "toggle_panel:crossfade", vec![]), 4);
+    ed.window(40, 41);
+    ed.event(&event(39, 9, 4, "toggle_panel:crossfade", vec![]), 4);
     let def = ed.window(40, 41);
-    assert!(node(&def, boxes).is_none());
+    let view = node(&def, boxes).expect("there");
+    assert_eq!(view["view_start"], json!(2.5 * SR));
+}
+
+/// What `out` corrects widget `id` with.
+fn told(out: &Outcome, id: i32) -> Option<Value> {
+    let answer = serde_json::to_value(&out.answer).ok()?;
+    let mut corrections = answer["corrections"].as_array()?.iter().rev();
+    let found = corrections.find(|c| c["widget"] == json!(id))?;
+    Some(found["props"].clone())
 }
 
 /// The `points` the widget `id` of `def` is drawn with.

@@ -128,8 +128,6 @@ result, what blocks a task, what misleads, what is only seen.
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A click on one of several selected notes leaves them all selected**
   *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A fade too short to be seen takes the drag of a box's edge**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Split and Paste land on the grid and not at the cursor**
   *(`crates/clausters-gui/PLAN.md`)*: a question first.
 - ⬜ **The last tracks stay under an open band**
@@ -230,7 +228,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 1. **Editing choices only a script has.**
-   - ⬜ "A fade's shape chosen by hand".
    - ⬜ "Tuplets when a roll is converted to notation by hand".
 2. **The mixer's strip.**
    - ⬜ "A track's instrument chosen by hand".

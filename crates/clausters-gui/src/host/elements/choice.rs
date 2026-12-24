@@ -42,6 +42,9 @@ use clausters_gui_draw::rect::Rect;
 pub struct Choice {
     pub options: Vec<String>,
     pub index: usize,
+    /// The index last asked for, which a list with fewer options than that
+    /// does not reach.
+    asked: usize,
     pub label: Option<String>,
     pub text_size: f32,
     /// The `view` prop: the picture -- a combobox by default, or a radio
@@ -73,9 +76,10 @@ fn view_of(v: &Value) -> Option<View> {
 
 fn from_props(props: &Map<String, Value>) -> Choice {
     let options = parse::options(props);
-    let index = props.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let asked = props.get("index").and_then(place).unwrap_or(0);
     Choice {
-        index: index.min(options.len().saturating_sub(1)),
+        index: asked.min(options.len().saturating_sub(1)),
+        asked,
         options,
         label: parse::label(props),
         text_size: parse::text_size(props),
@@ -84,6 +88,13 @@ fn from_props(props: &Map<String, Value>) -> Choice {
         list_from: 0,
         reads: None,
     }
+}
+
+/// The place an `index` says, a whole number however it is written: a
+/// parameter's value is a float.
+fn place(v: &Value) -> Option<usize> {
+    let n = v.as_f64().filter(|n| *n >= 0.0)?;
+    Some(n.round() as usize)
 }
 
 /// The one of `values` nearest `value`, by its place.
@@ -168,13 +179,19 @@ impl Choice {
         }
     }
 
+    /// The choice at `to`, or at the last option while there are fewer.
+    fn point_at(&mut self, to: usize) {
+        self.asked = to;
+        self.index = to.min(self.options.len().saturating_sub(1));
+    }
+
     /// Moves the choice to `to` and reports it -- nothing, when it is already
     /// there.
     fn choose(&mut self, to: usize) -> Events {
         if to == self.index || to >= self.options.len() {
             return Events::none();
         }
-        self.index = to;
+        self.point_at(to);
         Events::value(self.reported(to))
     }
 
@@ -235,15 +252,13 @@ impl Element for Choice {
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
-            "index" => v
-                .as_u64()
-                .map(|n| self.index = (n as usize).min(self.options.len().saturating_sub(1)))
-                .is_some(),
+            "index" => place(v).map(|to| self.point_at(to)).is_some(),
             // A list rides `/gui_set` as its JSON string, the carrier every
             // array prop takes over the scalar wire.
             "options" => {
                 self.options = parse::options(&parse::as_array_props("options", v));
-                self.index = self.index.min(self.options.len().saturating_sub(1));
+                // the two are set in any order
+                self.point_at(self.asked);
                 true
             }
             "view" => view_of(v).map(|view| self.view = view).is_some(),
@@ -254,7 +269,7 @@ impl Element for Choice {
             "value" => v
                 .as_f64()
                 .and_then(|value| self.nearest(value))
-                .map(|at| self.index = at.min(self.options.len().saturating_sub(1)))
+                .map(|at| self.point_at(at))
                 .is_some(),
             "label" => parse::set_label(&mut self.label, v),
             "text_size" => parse::set_size(&mut self.text_size, v),
@@ -475,6 +490,20 @@ mod tests {
 
     /// **A choice over numbers reports the number**, and a value set from
     /// outside lands on the option nearest it.
+    /// **An index is a whole number however it is written**, a parameter's
+    /// value being a float, and it is set before its options or after them.
+    #[test]
+    fn a_choice_takes_a_float_index_and_its_options_in_any_order() {
+        let mut c = from_props(&props(r#"{"options":["a","b","c"],"index":2.0}"#));
+        assert_eq!(c.current(), "c");
+        assert!(c.set("index", &Value::from(1.0)));
+        assert_eq!(c.current(), "b");
+        assert!(c.set("index", &Value::from(3)));
+        assert_eq!(c.current(), "c", "the last while there are three");
+        assert!(c.set("options", &Value::from(r#"["a","b","c","d"]"#)));
+        assert_eq!(c.current(), "d");
+    }
+
     #[test]
     fn a_choice_with_values_reports_and_reads_the_number() {
         let mut c = from_props(&props(

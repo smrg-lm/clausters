@@ -360,13 +360,17 @@ impl Curve {
 
     /// The segment a press at `at` takes, and only near its line on a
     /// trapezoid: one of its two sloped sides, which a drag bends, or its top,
-    /// which a drag raises and lowers.
+    /// which a drag raises and lowers. **A side narrower than the grip of an
+    /// edge is no handle**: it is drawn on the pixels that pull the box's
+    /// edge, and too steep to bend by eye.
     fn grab_segment(&self, ax: &Axes, at: (f64, f64), m: &Metrics) -> Option<usize> {
         let index = ax.hit_segment(&self.points, at.0)?;
         if !self.trapezoid {
             return Some(index);
         }
-        (index <= 2 && ax.on_line(&self.points, at.0, at.1, m)).then_some(index)
+        let wide = || ax.x(self.points[index + 1].time) - ax.x(self.points[index].time) >= m.grip_w;
+        (index <= 2 && (index == 1 || wide()) && ax.on_line(&self.points, at.0, at.1, m))
+            .then_some(index)
     }
 
     /// Whether point `i` is a handle: every point, or on a trapezoid the two

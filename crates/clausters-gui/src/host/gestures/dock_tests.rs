@@ -503,6 +503,28 @@ fn a_band_stands_over_the_work_and_takes_no_room() {
     assert_eq!(clip(&host, 10), None, "and nothing of it is covered");
 }
 
+/// **A band that fills itself with what it shows leaves half the work in
+/// sight** until a hand sizes it.
+#[test]
+fn a_band_that_does_not_scroll_covers_half_the_work_at_most() {
+    let mut host = banded(&BANDED.replace(r#""h":120"#, r#""h":400"#));
+    let mut g = Gestures::default();
+    let work = rect(&host, 10).unwrap();
+    let mixer = rect(&host, 14).unwrap();
+    assert!((mixer.h - work.h / 2.0).abs() <= 40.0, "{mixer:?}");
+    let clipped = clip(&host, 10).unwrap();
+    assert!(clipped.h >= work.h / 2.0 - 8.0, "{clipped:?} of {work:?}");
+    let bar = f64::from(rect(&host, 11).unwrap().y);
+    let edge = f64::from(mixer.y) - bar - 0.5;
+    let x = f64::from(work.x + work.w * 0.5);
+    drag(&mut g, &mut host, (x, edge), (x, edge - 80.0));
+    let taller = rect(&host, 14).unwrap();
+    assert!(
+        (taller.h - mixer.h - 80.0).abs() <= 2.0,
+        "a hand's is its own"
+    );
+}
+
 /// **A band's inner edge sizes it**, and nothing else moves.
 #[test]
 fn a_bands_edge_dragged_sizes_the_band() {

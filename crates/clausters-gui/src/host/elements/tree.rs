@@ -49,7 +49,8 @@ impl Widget {
     /// default, or `band`), the side of the work it stands on at first
     /// (`side`: right by default, a band's the bottom), how long it would be
     /// across it (its `w`, or its `h` above or under the work) and, for a
-    /// band, how long what it shows is, and whether it starts folded
+    /// band, how long what it shows is and whether it fills itself with it
+    /// (a `layout`, which does not scroll), and whether it starts folded
     /// (`dock_folded`). A group among them draws no strip of its own: its
     /// title is its panel's bar; and the work, a group, no wash: it stands on
     /// the window's ground.
@@ -112,6 +113,7 @@ impl Widget {
                     .and_then(Value::as_f64)
                     .map(|v| v as f32),
                 content: if side.row() { content_w } else { content_h },
+                fills: matches!(child.kind, WidgetKind::Panel { .. }),
                 folded: flag("dock_folded", false),
             });
             if let WidgetKind::Panel { group, .. } = &mut child.kind {

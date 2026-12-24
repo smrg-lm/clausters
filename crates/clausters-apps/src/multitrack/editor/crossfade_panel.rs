@@ -12,7 +12,10 @@
 //!
 //! The crossing is the one of the boxes held
 //! ([`clausters_document::multitrack::regions::crossing`]); with none held
-//! that cross, the last one shown while it is still there.
+//! that cross, the last one shown while it is still there. **The panel has two
+//! pages**, the crossing and what it says with none, both in the window from
+//! the start: a crossing that appears or goes is a correction like any other,
+//! whichever edit, undo or hand made it.
 
 use super::*;
 use clausters_document::NodeId;
@@ -30,10 +33,18 @@ const BOXES: &str = "crossfade:boxes";
 const OUT: &str = "crossfade:out";
 /// The shape of the fade in of the one that begins.
 const INTO: &str = "crossfade:into";
+/// The two pages, by what is over them: [`NO_CROSSING`] and [`CROSSING`].
+const PAGES: &str = "crossfade:pages";
 /// The button that plays the crossing.
 const PLAY_IT: &str = "crossfade:play";
 
-/// How tall the view of the two boxes stands.
+/// The page that says there is no crossing.
+const NO_CROSSING: usize = 0;
+/// The page of the crossing.
+const CROSSING: usize = 1;
+
+/// How tall what the panel shows is, two rows a fade can be bent in; in a low
+/// window it covers half the work and the rows share what there is.
 const HEIGHT: f64 = 280.0;
 
 /// The space around the panel's parts and between them.
@@ -52,11 +63,14 @@ const NONE: &str = "Hold a box that crosses another on its track.";
 /// dialogs.
 #[must_use]
 pub fn crossfade_names() -> Vec<String> {
-    [BOXES, OUT, INTO, PLAY_IT].map(str::to_string).to_vec()
+    [PAGES, BOXES, OUT, INTO, PLAY_IT]
+        .map(str::to_string)
+        .to_vec()
 }
 
-/// **What of its panel the window last said**: the crossing it frames, so
-/// the view is put on another one and left where a hand has it on the same.
+/// **The crossing the panel's view was last put on**, `None` with the panel
+/// hidden or none to show: the view is put on another one, and left where a
+/// hand has it on the same.
 pub(super) type Framed = std::cell::Cell<Option<(NodeId, NodeId, u64, u64)>>;
 
 /// A crossing as [`Framed`] tells it from another.
@@ -67,6 +81,15 @@ fn frame_of(c: &Crossing) -> (NodeId, NodeId, u64, u64) {
         c.start.get().to_bits(),
         c.end.get().to_bits(),
     )
+}
+
+/// The page that shows `crossing`, or that there is none.
+fn page_of(crossing: Option<&Crossing>) -> usize {
+    if crossing.is_some() {
+        CROSSING
+    } else {
+        NO_CROSSING
+    }
 }
 
 /// What the row of the box that begins (`into`) or ends is called.
@@ -80,25 +103,27 @@ impl MultitrackEditor {
     pub(super) fn crossing(&self) -> Option<Crossing> {
         let multitrack = self.multitrack();
         regions::crossing(&multitrack, &self.held).or_else(|| {
-            let (out, into) = self.crossed?;
+            let (out, into, ..) = self.crossing_framed.get()?;
             regions::crossing(&multitrack, &[out, into]).filter(|c| (c.out, c.into) == (out, into))
         })
     }
 
-    /// **The boxes held changed**: whether the panel shows another crossing,
-    /// and so is composed again.
-    pub(super) fn crossing_held(&mut self) -> bool {
-        if !self.crossfade_panel {
-            return false;
+    /// **The boxes held changed**: what the panel is corrected with, where
+    /// they make it show another crossing.
+    pub(super) fn crossing_held(&self) -> Vec<Correction> {
+        let framed = self
+            .crossing_framed
+            .get()
+            .map(|(out, into, ..)| (out, into));
+        if self.crossing().map(|c| (c.out, c.into)) == framed {
+            return Vec::new();
         }
-        let pair = self.crossing().map(|c| (c.out, c.into));
-        let another = pair != self.crossed;
-        self.crossed = pair;
-        another
+        self.crossfade_corrections()
     }
 
     /// **The two boxes alone**, the one that ends over the one that begins,
-    /// with the fades they sound with and none of their curves.
+    /// with their own fades and none of their curves. An edge that states no
+    /// fade states none here, so an edit of the other leaves it so.
     fn crossing_alone(&self, crossing: &Crossing) -> Multitrack {
         let multitrack = self.multitrack();
         let mut alone = Multitrack {
@@ -108,14 +133,10 @@ impl MultitrackEditor {
             ..Multitrack::default()
         };
         for id in [crossing.out, crossing.into] {
-            let Some((owner, lane, region)) = multitrack.locate(id) else {
+            let Some((owner, _, region)) = multitrack.locate(id) else {
                 continue;
             };
             let mut region = region.clone();
-            let (fade_in, fade_out) = lane.edges(&region, &multitrack.defaults);
-            region.fade_in = Some(fade_in.shaped(&region.fade_in, fade_in.shape, fade_in.curve));
-            region.fade_out =
-                Some(fade_out.shaped(&region.fade_out, fade_out.shape, fade_out.curve));
             region.automation.clear();
             // a row is named by its track and a box by its region, so the
             // two may share a number
@@ -134,8 +155,8 @@ impl MultitrackEditor {
     /// **What the view of the two boxes draws**: the projection of the
     /// multitrack, over the two alone, on an axis of its own that starts
     /// around the crossing.
-    fn crossing_picture(&self, crossing: &Crossing, id: i32) -> Map<String, Value> {
-        let alone = self.crossing_alone(crossing);
+    fn crossing_picture(&self, crossing: Option<&Crossing>, id: i32) -> Map<String, Value> {
+        let alone = crossing.map_or_else(Multitrack::default, |c| self.crossing_alone(c));
         let mut props =
             self.over_sources(|_, look, _| projection::props_with_lanes(&alone, look, &[]));
         props.insert("fixed".into(), json!(true));
@@ -148,8 +169,10 @@ impl MultitrackEditor {
         props.insert("header_controls".into(), json!(""));
         props.insert("autofit".into(), json!(false));
         props.insert("playhead_at".into(), json!(0.0));
-        let now = Some(frame_of(crossing));
-        if self.crossing_framed.replace(now) != now {
+        let now = crossing.map(frame_of);
+        if self.crossing_framed.replace(now) != now
+            && let Some(crossing) = crossing
+        {
             let (start, end) = (crossing.start.get(), crossing.end.get());
             let around = (end - start) * SHOWN;
             let from = (start - around).max(0.0);
@@ -161,14 +184,18 @@ impl MultitrackEditor {
 
     /// The two lists of shapes, by their widgets' names: which fade each is
     /// of and the place in the list it shows.
-    fn crossing_shapes(&self, crossing: &Crossing) -> [(&'static str, NodeId, bool, usize); 2] {
-        [(OUT, crossing.out, false), (INTO, crossing.into, true)].map(|(name, region, rise)| {
+    fn crossing_shapes(&self, crossing: Option<&Crossing>) -> [(&'static str, bool, usize); 2] {
+        [(OUT, false), (INTO, true)].map(|(name, rise)| {
+            let Some(crossing) = crossing else {
+                return (name, rise, 0);
+            };
+            let region = if rise { crossing.into } else { crossing.out };
             let multitrack = self.multitrack();
             let shape = multitrack.locate(region).map_or(0, |(_, lane, r)| {
                 let (fade_in, fade_out) = lane.edges(r, &multitrack.defaults);
                 if rise { fade_in.shape } else { fade_out.shape }
             });
-            (name, region, rise, regions_panel::shape_index(shape))
+            (name, rise, regions_panel::shape_index(shape))
         })
     }
 
@@ -176,61 +203,66 @@ impl MultitrackEditor {
     /// numbered none of its widgets.
     pub(super) fn crossfade_contents(&self) -> Option<Vec<Value>> {
         if !self.crossfade_panel || !self.has_document() {
+            // shown again, its view is put on the crossing again
+            self.crossing_framed.set(None);
             return None;
         }
         let id = |name: &str| self.dialogs.ids.get(name).copied();
         let boxes = id(BOXES)?;
-        let Some(crossing) = self.crossing() else {
-            self.crossing_framed.set(None);
-            return Some(vec![json!({"type": "label", "text": NONE, "muted": 1})]);
-        };
+        let crossing = self.crossing();
         let mut row = vec![
             json!({"type": "button", "id": id(PLAY_IT)?, "label": "Play",
             "icon": "play", "tip": "Play the crossfade, from a second before it"}),
         ];
-        for (name, _, rise, index) in self.crossing_shapes(&crossing) {
+        for (name, rise, index) in self.crossing_shapes(crossing.as_ref()) {
             row.push(json!({"type": "choice", "id": id(name)?, "index": index,
                 "label": if rise { "Fade in" } else { "Fade out" },
-                "options": regions_panel::shape_names()}));
+                "options": regions_panel::shape_names(index)}));
         }
-        let mut view = self.crossing_picture(&crossing, boxes);
+        let mut view = self.crossing_picture(crossing.as_ref(), boxes);
         view.insert("type".into(), json!("multitrack"));
         view.insert("id".into(), json!(boxes));
         view.insert("weight".into(), json!(1));
-        Some(vec![json!({"type": "layout", "flow": "col", "weight": 1,
-        "h": HEIGHT, "margin": MARGIN, "gap": MARGIN, "children": [
-            {"type": "layout", "flow": "row", "margin": 0, "gap": MARGIN,
-                "hug": true, "children": row},
-            view,
-        ]})])
+        Some(vec![
+            json!({"type": "layout", "flow": "stack", "id": id(PAGES)?, "weight": 1,
+            "h": HEIGHT, "margin": MARGIN, "index": page_of(crossing.as_ref()), "children": [
+                {"type": "label", "text": NONE, "muted": 1},
+                {"type": "layout", "flow": "col", "margin": 0, "gap": MARGIN, "children": [
+                    {"type": "layout", "flow": "row", "margin": 0, "gap": MARGIN,
+                        "hug": true, "children": row},
+                    view,
+                ]},
+            ]}),
+        ])
     }
 
-    /// **What the panel is corrected with** after an edit: the two boxes and
-    /// the shapes of their fades. A crossing that is gone, or another, is the
-    /// panel composed again ([`Self::crossing_held`]).
+    /// **What the panel is corrected with** after an edit: the page it shows,
+    /// the two boxes and the shapes of their fades.
     pub(super) fn crossfade_corrections(&self) -> Vec<Correction> {
         let id = |name: &str| self.dialogs.ids.get(name).copied().map(i64::from);
         if !self.crossfade_panel || !self.has_document() {
             return Vec::new();
         }
-        let (Some(boxes), Some(crossing)) = (id(BOXES), self.crossing()) else {
+        let (Some(boxes), Some(pages)) = (id(BOXES), id(PAGES)) else {
             return Vec::new();
         };
-        let mut out: Vec<Correction> = self
-            .crossing_shapes(&crossing)
-            .into_iter()
-            .filter_map(|(name, _, _, index)| {
-                Some(Correction {
-                    widget: id(name)?,
-                    props: json!({ "index": index }),
-                })
+        let crossing = self.crossing();
+        let shapes = self.crossing_shapes(crossing.as_ref());
+        let lists = shapes.into_iter().filter_map(|(name, _, index)| {
+            Some(Correction {
+                widget: id(name)?,
+                props: json!({ "options": regions_panel::shape_names(index), "index": index }),
             })
-            .collect();
-        out.push(Correction {
-            widget: boxes,
-            props: Value::Object(self.crossing_picture(&crossing, boxes as i32)),
         });
-        out
+        let page = Correction {
+            widget: pages,
+            props: json!({ "index": page_of(crossing.as_ref()) }),
+        };
+        let view = Correction {
+            widget: boxes,
+            props: Value::Object(self.crossing_picture(crossing.as_ref(), boxes as i32)),
+        };
+        std::iter::once(page).chain(lists).chain([view]).collect()
     }
 
     /// **A widget of the panel spoke**: a fade changed on one of the two
@@ -283,7 +315,7 @@ impl MultitrackEditor {
                     let (_, lane, held) = multitrack.locate(region)?;
                     let (fade_in, fade_out) = lane.edges(held, &multitrack.defaults);
                     let edge = if rise { fade_in } else { fade_out };
-                    let (shape, curve) = regions_panel::shape_at(index, &edge, rise);
+                    let (shape, curve) = regions_panel::shape_at(index, &edge);
                     let (mut fade_in, mut fade_out) = (held.fade_in.clone(), held.fade_out.clone());
                     let own = if rise { &mut fade_in } else { &mut fade_out };
                     *own = Some(edge.shaped(own, shape, curve));

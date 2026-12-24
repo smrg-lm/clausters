@@ -14556,3 +14556,17 @@ module of its own.
   **Fixed 2026-12-23:** the press on a box that is not selected selects it
   (`press_under`), as the roll's does; one of a block that is selected keeps
   the block, and a click on it is still decided at the release.
+
+- ✅ **A fade too short to be seen takes the drag of a box's edge**
+  *(2026-12-23, exploring the grid without a screen)*. At some heights of a
+  box's left edge a sideways drag does nothing and a vertical one bends the
+  fade every region starts with, ten milliseconds, some two pixels wide there.
+  Steps (scene `multitrack`): `click 400 440`, `key r`, `click 331 163`,
+  `click 722 57`, `drag 330 360 390 360`. Cause: the fade's line is asked before
+  the edge (`press_curve`, `src/host/elements/multitrack/hand.rs`, about 581)
+  and takes what is within the slop of its foot. A design error. Missing test:
+  `src/host/elements/multitrack/tests.rs`, with the default fades every height
+  of the edge under the corner's handle trims.
+  **Fixed 2026-12-24:** a slope drawn narrower than an edge's grip is no handle
+  (`grab_segment`, `src/host/elements/curve.rs`), so the edge trims at every
+  height under the corner's own. The default had become fifteen milliseconds.

@@ -689,10 +689,9 @@ pub struct MultitrackEditor {
     arrange_panel: bool,
     /// Whether the list of the ruler's markers is ([`crate::ruler::list`]).
     markers_panel: bool,
-    /// Whether the crossfade's panel is shown ([`crossfade_panel`]), the two
-    /// boxes whose crossing it shows, and the one its view was put on.
+    /// Whether the crossfade's panel is shown ([`crossfade_panel`]), and the
+    /// crossing its view was put on.
     crossfade_panel: bool,
-    crossed: Option<(clausters_document::NodeId, clausters_document::NodeId)>,
     crossing_framed: crossfade_panel::Framed,
     /// Which row each of its lists has chosen.
     arrange: arrange_panel::Chosen,
@@ -768,7 +767,6 @@ impl crate::panels::Panels for MultitrackEditor {
             crate::ruler::list::PANEL => self.markers_panel = shown,
             CROSSFADE_PANEL => {
                 self.crossfade_panel = shown;
-                self.crossing_held();
             }
             MIXER_PANEL => self.mixer_panel = shown,
             ROUTING_PANEL => self.routing_panel = shown,
@@ -865,7 +863,6 @@ impl MultitrackEditor {
             arrange_panel: false,
             markers_panel: false,
             crossfade_panel: false,
-            crossed: None,
             crossing_framed: Default::default(),
             arrange: arrange_panel::Chosen::default(),
             nudge: None,

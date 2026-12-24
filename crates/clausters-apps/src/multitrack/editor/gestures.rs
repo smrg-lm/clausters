@@ -462,7 +462,7 @@ impl MultitrackEditor {
             // the arrangement's panel lists the take lanes of the track held
             let before = self.arrange_panel.then(|| self.lanes_track());
             let answered = self.marked(values);
-            if self.crossing_held() || before.is_some_and(|t| t != self.lanes_track()) {
+            if before.is_some_and(|t| t != self.lanes_track()) {
                 out.restructure = true;
             }
             return answered;

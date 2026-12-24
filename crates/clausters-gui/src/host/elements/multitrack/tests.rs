@@ -5166,6 +5166,85 @@ fn a_menu_over_a_fade_offers_the_fade_first() {
     assert!(fades(200.0).is_empty());
 }
 
+/// **A fade under another box is asked by its line**, as a press takes it:
+/// the menu over the fade out of the box behind is that fade's, over the box
+/// it is of, and beside the line it is the box in front's.
+#[test]
+fn a_menu_over_the_line_of_a_fade_behind_is_that_fade_s() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 1],
+            "clips": ["a", "one", 0, 500, 0, "", 0, "b", "one", 300, 500, 0, "", 0],
+            "layers": ["fade:a", "a", "fade", 0, 1, "fade:b", "b", "fade", 0, 1],
+            "points": ["fade:a", 0, 0, 1, 0, "fade:a", 10, 1, 1, 0,
+                       "fade:a", 300, 1, 1, 0, "fade:a", 500, 0, 1, 0,
+                       "fade:b", 0, 0, 1, 0, "fade:b", 200, 1, 1, 0,
+                       "fade:b", 490, 1, 1, 0, "fade:b", 500, 0, 1, 0],
+            "fade_in_menu": [{"label": "in", "verb": "in"}],
+            "fade_out_menu": [{"label": "out", "verb": "out"}]}"#,
+    ));
+    let inp = input(&m, rect, 1000.0);
+    let (over, _) = mt.curve_place("fade:a", &inp).expect("its fade");
+    let y = |level: f64| f64::from(over.y) + (1.0 - level) * f64::from(over.h);
+    let x = f64::from(over.x) + 460.0 / 500.0 * f64::from(over.w);
+    let menu = mt.context_held((x, y(0.2)), &inp);
+    let verbs: Vec<String> = menu.iter().filter_map(|e| e.verb.clone()).collect();
+    assert!(verbs.contains(&"out".to_string()), "{verbs:?}");
+    assert_eq!(mt.selected, [0], "the box it is of");
+    mt.selected.clear();
+    let menu = mt.context_held((x, y(0.5)), &inp);
+    let verbs: Vec<String> = menu.iter().filter_map(|e| e.verb.clone()).collect();
+    assert!(verbs.contains(&"in".to_string()), "{verbs:?}");
+    assert_eq!(mt.selected, [1], "the one in front");
+}
+
+/// **A fade narrower than an edge's grip leaves the edge to the hand**: at
+/// every height under the handle of its corner a press there trims.
+#[test]
+fn a_fade_too_short_to_see_leaves_the_edge() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = faded();
+    let points = serde_json::json!([
+        "fade:a", 0, 0, 4, 0, "fade:a", 2, 1, 1, 0, "fade:a", 498, 1, 4, 0, "fade:a", 500, 0, 1, 0
+    ]);
+    assert!(mt.set("points", &points));
+    let inp = input(&m, rect, 1000.0);
+    let (over, _) = mt.curve_place("fade:a", &inp).expect("its fade");
+    let handle = 2.0 * f64::from(m.point_radius + m.hit_slop).max(6.0);
+    for x in [over.x + 0.5, over.x + over.w - 0.5] {
+        let rows = (over.y as i32 + 1)..((over.y + over.h) as i32);
+        let on = |y: i32| (f64::from(x), f64::from(y));
+        let under: Vec<i32> = rows
+            .skip_while(|y| mt.curve_at(on(*y), &inp).is_some())
+            .collect();
+        let first = *under.first().expect("rows under the handle");
+        assert!(f64::from(first) - f64::from(over.y) <= handle, "{first}");
+        for y in under {
+            assert_eq!(mt.curve_at(on(y), &inp), None, "at {y}");
+            assert_eq!(mt.pointer_at(on(y), &inp), Some(Pointer::EwResize));
+        }
+    }
+}
+
+/// **The tracks of a fixed view share the height it has**, whatever each
+/// states, so nothing of it is left to scroll; they keep their floor.
+#[test]
+fn the_tracks_of_a_fixed_view_share_its_height() {
+    let m = Metrics::default();
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 96, 1, "two", "", 96, 1], "clips": []}"#,
+    ));
+    let tall = |mt: &Multitrack, h: f32| mt.stack_in(h, &m).content_height();
+    assert_eq!(tall(&mt, 130.0), tall(&mt, 400.0), "as each states");
+    assert!(mt.set("fixed", &Value::from(1)));
+    for h in [130.0, 400.0] {
+        assert!((tall(&mt, h) - h).abs() < 0.5, "{} in {h}", tall(&mt, h));
+    }
+    assert!(tall(&mt, 30.0) >= 2.0 * MIN_LANE_H);
+}
+
 /// **A fixed view holds no box**: a press on one, on a header or on the bare
 /// stack takes nothing and says nothing, and it opens no menu; a fade over a
 /// box is edited as anywhere.
@@ -5186,6 +5265,17 @@ fn a_fixed_view_edits_the_fades_and_nothing_else() {
     assert_eq!(format!("{:?}", mt.clips), format!("{was:?}"));
     assert!(mt.context_menu(on_box, &inp).is_none());
     assert!(!mt.accepts_focus());
+    let shift = Input {
+        mods: Mods {
+            shift: true,
+            ..Mods::default()
+        },
+        ..input(&m, rect, 1000.0)
+    };
+    assert!(
+        matches!(mt.press(on_box, &shift), Claim::Decline),
+        "Shift is the axis' to pan"
+    );
 
     // the corner of the fade in, pulled
     let (over, _) = mt.curve_place("fade:a", &inp).expect("its fade");

@@ -34,6 +34,8 @@ pub struct Leaf {
     pub side: Side,
     pub length: Option<f32>,
     pub content: Option<f32>,
+    /// Whether it fills itself with what it shows and does not scroll it.
+    pub fills: bool,
     /// Whether it starts folded to its bar (`dock_folded`).
     pub folded: bool,
 }
@@ -119,6 +121,9 @@ pub(crate) struct Within {
     /// How long what each band panel shows is across its edge, in logical
     /// pixels: the band's length until a hand sizes it.
     pub contents: HashMap<i32, f32>,
+    /// The panels that fill themselves with what they show: such a band
+    /// covers half the work at most until a hand sizes it.
+    pub fills: HashSet<i32>,
     /// Whether the last open panel of a column folds too
     /// (`dock_fold_last`), the room under the bars left empty.
     pub fold_last: bool,
@@ -194,6 +199,9 @@ impl Dock {
         }
         if let Some(content) = leaf.content {
             self.within.contents.insert(leaf.key, content);
+        }
+        if leaf.fills {
+            self.within.fills.insert(leaf.key);
         }
         if leaf.kind == Kind::Band {
             self.within.bands_of.insert(leaf.key);
@@ -991,9 +999,11 @@ impl Dock {
     }
 
     /// **The bands measured over the work**: each band's group as tall (or
-    /// as wide) as what its tab in view shows, or as a hand left it, never more than the
-    /// work, from its edge of the work, its bar on its inner side; and the
-    /// divider along that side. A folded band is its bar.
+    /// as wide) as what its tab in view shows, or as a hand left it, never
+    /// more than the work, nor than half of it for one that fills itself with
+    /// what it shows and no hand has sized; from its edge of the work, its bar
+    /// on its inner side; and the divider along that side. A folded band is
+    /// its bar.
     pub(crate) fn measure_bands(
         &self,
         groups: &mut Vec<GroupPlace>,
@@ -1016,15 +1026,19 @@ impl Dock {
             let row = band.side.row();
             let across = if row { work.w } else { work.h };
             // as tall as what the tab in view shows
-            let content = band
-                .group
-                .shown()
+            let tab = band.group.shown();
+            let content = tab
                 .and_then(|p| self.within.contents.get(&p))
                 .copied()
                 .unwrap_or(0.0);
+            let most = if tab.is_some_and(|p| self.within.fills.contains(&p)) {
+                across / 2
+            } else {
+                across
+            };
             let want = band
                 .length
-                .unwrap_or_else(|| strip + (content * scale).round() as u32);
+                .unwrap_or_else(|| (strip + (content * scale).round() as u32).min(most));
             let length = if band.group.folded {
                 strip
             } else {

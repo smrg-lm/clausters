@@ -360,7 +360,8 @@ pub struct Multitrack {
     /// **Whether its boxes and tracks stay where they are** (`fixed`): a view
     /// of boxes that another one places, where a hand edits the curves drawn
     /// over them and nothing else. No box is held, moved or trimmed, no
-    /// header answers and it opens no menu.
+    /// header answers and it opens no menu. Its tracks share the height it
+    /// has.
     pub(super) fixed: bool,
     /// The boxes it last told, by name.
     pub(super) told: Option<Vec<String>>,
@@ -761,7 +762,7 @@ impl Element for Multitrack {
     fn stack_seen(&self, rect: Rect, _indent: f32, m: &Metrics) -> Option<StackSeen> {
         Some(StackSeen {
             body: rect,
-            span: crate::host::scroll::Span::new(self.stack(m).content_height(), rect.h),
+            span: crate::host::scroll::Span::new(self.stack_in(rect.h, m).content_height(), rect.h),
             at: self.clamped_scroll(rect, m, self.scroll) * m.ui_scale,
         })
     }

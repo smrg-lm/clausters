@@ -3902,46 +3902,6 @@ holds what is open.
   clients at once, with the plotting tour's notes step and the verbs
   chapter.
 
-- ⬜ **A fade's shape chosen by hand** *(found 2026-12-14)*. A `Fade` has a
-  shape and a curvature, a script writes both, and a hand changes only the
-  length. Wanted: the shape in the menu over a fade and in the inspector,
-  the curvature bent on the fade itself as a curve's segment is, and an
-  editor of a crossfade that shows both sides over their waveforms and plays
-  the crossing. The first two are fields of an edit that exists; the editor
-  needs a design: a dialog or a panel, whether it is a view of the two boxes
-  or a copy until accepted, and shapes kept by name.
-
-  Built 2026-12-23. Its exploration, on the build of `4c865f38c`, found the
-  following, each confirmed from fresh sessions; the entry closes when they are
-  fixed, in this order. Paths are under `multitrack/editor/` of this crate
-  unless named. What it found of a cut inside a fade is settled
-  (`docs/app-behavior.md`, "A cut inside a fade makes new ones").
-
-  - A corner or a slope dragged in the panel states the box's other fade too,
-    which then never crossfades: `crossing_alone` (`crossfade_panel.rs`) writes
-    both effective fades into its copy.
-  - The inspector's shape lists, and its Color list, show their first entry or
-    the last one chosen and not the held box's: `inspector_props`
-    (`regions_panel.rs`) sends `index` as a float, which `choice` refuses.
-  - The panel misses a crossing that appears or goes while the same box stays
-    held, by a drag, an undo or a redo: `crossfade_corrections` answers nothing
-    where nothing crosses, and only `marked` recomposes the window.
-  - The panel shown again, or on its first crossing after the sentence, shows
-    the whole timeline: `crossing_framed` is kept as told when the panel is
-    hidden, and is marked before the view is on the screen.
-  - The secondary button over the fade out of the box underneath offers the
-    upper box's Fade In: the host's `fade_under` looks only at the topmost box,
-    where a press asks the curve under the pointer first (`curve_at`).
-  - "Bent" chosen in a list replaces a shape, an S-curve by a line. **A design
-    error**, small: a state is offered as a choice.
-  - `Shift` with a drag does not pan the panel: a `fixed` multitrack takes
-    every press no fade took.
-  - In a window 560 high the panel covers the tracks but for a few pixels, its
-    height being a constant. Seen, and held against no rule yet.
-
-  That no box is drawn as held after Duplicate is an entry of its own, "A copy
-  made by Duplicate is held by the application and not by its window".
-
 - ⬜ **The history as a list** *(found 2026-12-14)*. Every entry of a
   document's history has a label and no window shows them, so going back ten
   steps is ten undos. A panel of the entries with the current one marked,

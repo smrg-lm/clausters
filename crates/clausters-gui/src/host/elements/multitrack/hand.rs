@@ -421,7 +421,7 @@ impl Multitrack {
     }
 
     /// The box curve `name` is drawn over, for one that is no row of its own.
-    fn box_of(&self, name: &str) -> Option<usize> {
+    pub(super) fn box_of(&self, name: &str) -> Option<usize> {
         let layer = self.layers.iter().find(|layer| layer.name == name)?;
         self.clips.iter().position(|clip| clip.name == layer.owner)
     }
@@ -600,8 +600,10 @@ impl Multitrack {
         if let Some(claim) = self.press_curve(at, input) {
             return claim;
         }
-        // the boxes of a fixed view are another's to hold
-        let claim = if self.fixed {
+        // the boxes of a fixed view are another's to hold, and Shift pans it
+        let claim = if self.fixed && input.mods.shift {
+            Claim::Decline
+        } else if self.fixed {
             Claim::take()
         } else {
             self.press_under(at, input)

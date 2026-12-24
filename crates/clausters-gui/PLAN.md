@@ -1633,13 +1633,3 @@ finished work, where a pending item reads as done.
   `src/host/elements/notes/tests.rs`, a press and a release on one of two
   selected notes leaves that one alone and reports no notes.
 
-- ⬜ **A fade too short to be seen takes the drag of a box's edge**
-  *(2026-12-23, exploring the grid without a screen)*. At some heights of a
-  box's left edge a sideways drag does nothing and a vertical one bends the
-  fade every region starts with, ten milliseconds, some two pixels wide there.
-  Steps (scene `multitrack`): `click 400 440`, `key r`, `click 331 163`,
-  `click 722 57`, `drag 330 360 390 360`. Cause: the fade's line is asked before
-  the edge (`press_curve`, `src/host/elements/multitrack/hand.rs`, about 581)
-  and takes what is within the slop of its foot. A design error. Missing test:
-  `src/host/elements/multitrack/tests.rs`, with the default fades every height
-  of the edge under the corner's handle trims.

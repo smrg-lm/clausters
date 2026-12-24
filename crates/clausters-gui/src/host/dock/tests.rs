@@ -1437,6 +1437,7 @@ fn a_panel_keeps_its_length_as_another_is_hidden_and_shown() {
         side,
         length: Some(200.0),
         content: None,
+        fills: false,
         folded: false,
     };
     let mut d = Dock::within(metrics(2.0));
