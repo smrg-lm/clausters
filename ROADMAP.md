@@ -122,8 +122,6 @@ result, what blocks a task, what misleads, what is only seen.
   *(`crates/clausters-gui/PLAN.md`)*: a question first.
 - ⬜ **The last tracks stay under an open band**
   *(`crates/clausters-gui/PLAN.md`)*: a question first.
-- ⬜ **The roll and the page disagree on how loud a note with only an
-  amplitude is** *(`crates/clausters-apps/PLAN.md`)*: a question first.
 
 ## Tests and reviews pending
 
@@ -244,8 +242,8 @@ and the test it lacks, and they are taken by what they do to a user:
      tuplet by its end", "A page converted from a roll sounds lengths it does not
      show: the question" and "A cut inside a note ends it, and two texts say a
      cut is not heard".
-   - ⬜ "Whether a panel's list keeps the letters: the question"
-     (`crates/clausters-gui/PLAN.md`).
+   - ⬜ Of curves: "No curve over an instrument's control" and "A curve over an
+     exponential control is drawn on a straight scale".
 
 **What exploring groups 3 and 4 turned up**, in "Found by use" of the plan named,
 by what it does to a user; no question stands before the first three lists but

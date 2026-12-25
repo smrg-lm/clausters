@@ -335,7 +335,7 @@ opened it.
   **Related, each where it is written:** the audio editor as an analysis tool, in
   panes and layers (`crates/clausters-document/PLAN.md`,
   `O24`); the layer stack (`crates/clausters-gui/PLAN.md`, `A5`-`A7`); spectral selection,
-  the lasso and spectral drawing (`crates/clausters-gui/PLAN.md`, `D5`-`D7`).
+  the lasso and spectral drawing (`docs/history/plans/gui.md`, "D track").
 
 - ⬜ **X2 - The buffer editor: drawing a table by hand.** *(Proposed by the user
   2026-09-14, on the samples editor as its model.)* A buffer on the server drawn
