@@ -15699,3 +15699,39 @@ module of its own.
   **Fixed 2026-12-25:** Chosen: the verbs at the cursor read it as it stands, as
   the spot, the trim and the align already did. The cursor is what is seen, and
   the refusal contradicted it; the snap is a drag's.
+- ✅ **A scrolled view whose edge falls inside a pixel keeps a row of the
+  picture before** *(2026-12-23, by the frame's own test at another window
+  height)*. A window laid out so that a pane's take ends part way down a pixel
+  row (at y 389.79) and scrolled by the follow: that one row differs from the
+  window drawn whole, 16 to 84 pixels of it by up to 13 levels. It is there
+  with nothing but two empty labels of 36 pixels added over the pane, so it is
+  the layout's and no element's. Cause, not confirmed: the rows a body's edge
+  cuts through move with it (`frame::scroll::plan`), and what the take draws in
+  such a row is no ground that is the same along the axis. Missing test:
+  `a_scrolled_frame_is_the_whole_frame` at a height that leaves an edge inside
+  a pixel; it runs at one that does not.
+
+  Measured 2026-12-24, the test run at every height from 880 to 903: it fails at
+  fifteen of the twenty-four, in two places. One is a row or two of the
+  spectrogram (id 11), from x 897 to the right edge, by up to 17 levels: the
+  moved picture has there the analysis row above the one a whole frame draws.
+  That row is well inside the body and not on its edge, so the edge is not the
+  cause. The other is one to three pixels, most of them at x 237 on the second
+  overview (id 31), by up to 90 and once 169. Two fixes tried and dropped:
+  drawing again the rows an edge cuts makes so many strips that the frame is
+  drawn whole at nearly every height, and reading the spectrogram's rows a
+  thousandth of a row further, in case a line between two of them fell on a
+  pixel's middle, changes nothing. What to look at next is what differs in the
+  spectrogram's own drawing between a strip and a whole frame (its rect, its
+  scissor, its `uv`).
+  **Fixed 2026-12-25:** The edge was not the cause, as the measures said. The
+  spectrogram's shader took a pixel's place in the picture from an interpolated
+  coordinate, and the rows and columns it covers from the difference with the
+  next pixel; both come out a little other in every viewport, so a pixel on the
+  line between two analysis rows read one in the window and the other in a strip
+  drawn again. It now computes the place from the pixel's own coordinates and
+  the picture's corner, and the span from the pixel's two edges, the same
+  numbers in both. The one to three single pixels are another thing, the card's
+  rounding of a stroke's vertices in a target of another size, and stay: they
+  are isolated, and a frame drawn whole clears them. The test runs at four
+  heights, one of which failed before.

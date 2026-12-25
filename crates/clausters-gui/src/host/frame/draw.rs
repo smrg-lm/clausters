@@ -2583,6 +2583,23 @@ fn picture_channels(wave: Option<usize>, spectro: Option<usize>) -> usize {
 
 #[cfg(test)]
 mod tests {
+    /// **A row is named in the corner of what is seen of it**: at its own top
+    /// where it is whole, at the body's where it is scrolled part way out,
+    /// and nowhere where too little is left to hold the name.
+    #[test]
+    fn a_row_keeps_its_name_while_it_is_seen() {
+        use super::{Rect, name_corner};
+        let m = super::Metrics::default();
+        let body = Rect::new(10.0, 100.0, 400.0, 200.0);
+        let at = |y: f32| name_corner(body, Rect::new(10.0, y, 400.0, 80.0), &m);
+        let x = 10.0 + m.pad;
+        assert_eq!(at(120.0), Some((x, 120.0 + m.pad)));
+        assert_eq!(at(70.0), Some((x, 100.0 + m.pad)), "part of it above");
+        assert_eq!(at(22.0), None, "two pixels of it left");
+        assert_eq!(at(298.0), None, "two pixels of it in at the bottom");
+        assert_eq!(at(400.0), None, "scrolled out");
+    }
+
     /// **The server's figures are a reading on the bar's live layer.** A
     /// reply that moved them drew every window with a bar whole, laid out
     /// again, about once a second: 28 ms of a debug build with the

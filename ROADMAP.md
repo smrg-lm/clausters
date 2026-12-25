@@ -104,22 +104,6 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-## Fixes
-
-What using the applications on 2026-12-23 turned up, each entry
-with its steps, its cause and the test it lacks in the plan named, under
-"Found by use". The gravest first: what loses the way back or gives a wrong
-result, what blocks a task, what misleads, what is only seen.
-
-- ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
-  picture before** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **Nothing says which channel a row of a take is**
-  *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **Split and Paste land on the grid and not at the cursor**
-  *(`crates/clausters-gui/PLAN.md`)*: a question first.
-- ⬜ **The last tracks stay under an open band**
-  *(`crates/clausters-gui/PLAN.md`)*: a question first.
-
 ## Tests and reviews pending
 
 - ⬜ **What the explorations of the applications have not reached**: the multitrack's

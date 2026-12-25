@@ -1388,32 +1388,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
-  picture before** *(2026-12-23, by the frame's own test at another window
-  height)*. A window laid out so that a pane's take ends part way down a pixel
-  row (at y 389.79) and scrolled by the follow: that one row differs from the
-  window drawn whole, 16 to 84 pixels of it by up to 13 levels. It is there
-  with nothing but two empty labels of 36 pixels added over the pane, so it is
-  the layout's and no element's. Cause, not confirmed: the rows a body's edge
-  cuts through move with it (`frame::scroll::plan`), and what the take draws in
-  such a row is no ground that is the same along the axis. Missing test:
-  `a_scrolled_frame_is_the_whole_frame` at a height that leaves an edge inside
-  a pixel; it runs at one that does not.
-
-  Measured 2026-12-24, the test run at every height from 880 to 903: it fails at
-  fifteen of the twenty-four, in two places. One is a row or two of the
-  spectrogram (id 11), from x 897 to the right edge, by up to 17 levels: the
-  moved picture has there the analysis row above the one a whole frame draws.
-  That row is well inside the body and not on its edge, so the edge is not the
-  cause. The other is one to three pixels, most of them at x 237 on the second
-  overview (id 31), by up to 90 and once 169. Two fixes tried and dropped:
-  drawing again the rows an edge cuts makes so many strips that the frame is
-  drawn whole at nearly every height, and reading the spectrogram's rows a
-  thousandth of a row further, in case a line between two of them fell on a
-  pixel's middle, changes nothing. What to look at next is what differs in the
-  spectrogram's own drawing between a strip and a whole frame (its rect, its
-  scissor, its `uv`).
-
 - ⬜ **The trash has not run on Windows or on macOS** *(2026-12-04, with
   `host::trash`)*. Their files are compiled for each platform and read against
   its documentation, and nothing has deleted anything there. **What it takes:**
@@ -1421,20 +1395,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-
-*What exploring the panels and lists and the effects and processes turned up in
-the host (2026-12-24, a build of `3b25ca2ca`, without a screen). Each was reported
-by one agent and reproduced by another from a fresh session; the scenes are those
-of the `app-exploration` skill, and the lines cited are that build's. The
-applications' own are in `crates/clausters-apps/PLAN.md`.*
-
-*What exploring the tempo, the metronome and the recording turned up (2026-12-24, a
-build of `ec6a7e5f9`, without a screen), reproduced by a second agent. The rest is
-in `crates/clausters-apps/PLAN.md`.*
-
-*What exploring an edit of some of a take's channels and a region of its spectrum
-turned up in the host (2026-12-25, a build of `c2208c5ee`, without a screen). Each was
-reported by one agent and reproduced by another from a fresh session; the scenes are
-those of the `app-exploration` skill, and the lines cited are that build's. The
-applications' own are in `crates/clausters-apps/PLAN.md`.*

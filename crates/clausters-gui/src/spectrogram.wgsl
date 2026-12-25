@@ -38,6 +38,13 @@ struct Uniforms {
     // the loudest it is (the rows texture) is the top of the range. y = 1
     // where the picture is drawn smooth rather than in blocks.
     shape: vec4<f32>,
+    // **Where the picture's top left corner is in the target**, whole pixels in
+    // xy and what is left of one in zw. Apart, since the same picture is drawn
+    // in the window and, for a part of it drawn again, in a texture some whole
+    // pixels off: what a pixel samples is then the same number in both.
+    place: vec4<f32>,
+    // xy = the picture's size in pixels; z = 1 where it is read backwards.
+    size: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -102,7 +109,6 @@ fn rows_at(x: f32, y: f32, curve: bool) -> f32 {
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) uv: vec2<f32>,
 };
 
 @vertex
@@ -115,10 +121,6 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> VsOut {
     let xy = corners[vi];
     var out: VsOut;
     out.pos = vec4<f32>(xy * u.rect.xy + u.rect.zw, 0.0, 1.0);
-    // uv: (0,0) top-left .. (1,1) bottom-right of the *element*, taken from the
-    // untransformed corner - so the framing moves the picture without moving
-    // what each of its pixels samples.
-    out.uv = vec2<f32>((xy.x + 1.0) * 0.5, (1.0 - xy.y) * 0.5);
     return out;
 }
 
@@ -175,15 +177,12 @@ fn bark_to_hz(z: f32) -> f32 {
     return 1960.0 * (zc + 0.53) / (26.28 - zc);
 }
 
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let t = clamp(u.time.x + in.uv.x * u.time.y, 0.0, 1.0);
-
-    // screen_y: 0 at the bottom (low frequency) .. 1 at the top. The visible
-    // frequency window is a sub-range of display space; map it to a normalized
-    // bin over the full axis: linear, geometric (log), or through the
-    // perceptual mel/bark forms over the absolute axis 0..Nyquist.
-    let screen_y = 1.0 - in.uv.y;
+// **The frequency at height `screen_y`**, over Nyquist: 0 at the bottom (low
+// frequency) .. 1 at the top. The visible frequency window is a sub-range of
+// display space; it maps to a normalized bin over the full axis: linear,
+// geometric (log), or through the perceptual mel/bark forms over the absolute
+// axis 0..Nyquist.
+fn bin_at(screen_y: f32) -> f32 {
     let d = clamp(mix(u.freq.x, u.freq.y, screen_y), 0.0, 1.0);
     let nyq = max(u.time.z, 1.0);
     var bin_norm: f32;
@@ -204,6 +203,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         // step a semitone.
         bin_norm = u.freq.w * exp2(127.0 * d / 12.0);
     }
+    return bin_norm;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    // the pixel's place in the picture, from the pixel itself: what the
+    // rasterizer interpolates, and a difference between two pixels, are a
+    // little other in every viewport the picture is drawn through
+    let at = (in.pos.xy - u.place.xy - u.place.zw) / u.size.xy;
+    var across = at.x;
+    if u.size.z > 0.5 {
+        across = 1.0 - at.x;
+    }
+    let t = clamp(u.time.x + across * u.time.y, 0.0, 1.0);
+    let screen_y = 1.0 - at.y;
+    let bin_norm = bin_at(screen_y);
     // Texture row 0 is bin 0 (low frequency), so the bottom shows the lowest.
     // Row k is centred on (k + 0.5) / rows and bin k measures k / rows of
     // Nyquist, so a frequency is read half a row up: each bin is drawn
@@ -229,10 +244,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // as the largest of them along one whose texels are smaller.
     let dims = vec2<f32>(textureDimensions(tex));
     let bins = dims.y;
-    let half_t = abs(dpdx(t)) * 0.5;
-    let half_v = abs(dpdy(v)) * 0.5;
+    let half_t = u.time.y / u.size.x * 0.5;
+    // the pixel's two edges
+    let half_px = 0.5 / u.size.y;
+    let v0 = clamp(bin_at(screen_y - half_px) + 0.5 / rows_n, 0.0, 1.0);
+    let v1 = clamp(bin_at(screen_y + half_px) + 0.5 / rows_n, 0.0, 1.0);
     let cols_per_px = 2.0 * half_t * dims.x;
-    let rows_per_px = 2.0 * half_v * bins;
+    let rows_per_px = (v1 - v0) * bins;
     let wants_smooth = u.shape.y > 0.5;
     let along_t = wants_smooth && cols_per_px <= 1.0;
     let along_v = wants_smooth && rows_per_px <= 1.0;
@@ -243,8 +261,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         // time.
         let x0 = clamp(floor((t - half_t) * dims.x), 0.0, dims.x - 1.0);
         let x1 = clamp(floor((t + half_t) * dims.x), x0, dims.x - 1.0);
-        let y0 = clamp(floor((v - half_v) * bins), 0.0, bins - 1.0);
-        let y1 = clamp(floor((v + half_v) * bins), y0, bins - 1.0);
+        let y0 = clamp(floor(v0 * bins), 0.0, bins - 1.0);
+        let y1 = clamp(floor(v1 * bins), y0, bins - 1.0);
         var nx = 1u;
         if cols_per_px > 1.0 {
             nx = min(u32(x1 - x0) + 1u, 8u);
@@ -285,9 +303,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
     // Remap the stored magnitude into the display dB window for contrast.
     let c = clamp((mag - u.db.x) / max(u.db.y - u.db.x, 1e-5), 0.0, 1.0);
-    // Last, so the derivatives above are taken in uniform control flow.
-    if in.uv.x < u.cover.x || in.uv.x > u.cover.y
-        || (in.uv.x >= u.cover.z && in.uv.x < u.cover.w) {
+    if across < u.cover.x || across > u.cover.y
+        || (across >= u.cover.z && across < u.cover.w) {
         discard;
     }
     return vec4<f32>(colormap(c, u.db.z), u.db.w);

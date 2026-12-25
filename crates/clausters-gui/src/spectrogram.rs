@@ -104,6 +104,20 @@ struct Uniforms {
     /// x = whether each band is drawn at its own scale (`1`), against the
     /// loudest it is in the rows texture.
     shape: [f32; 4],
+    /// The [`Place`]'s corner: whole pixels in xy, the part of one in zw.
+    place: [f32; 4],
+    /// xy = its size in pixels; z = whether it is read backwards.
+    size: [f32; 4],
+}
+
+/// **Where a picture is drawn in its target**: `body`, in the window's pixels,
+/// `off` whole pixels from where the target's corner is, and whether it is
+/// read backwards.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    pub body: (f32, f32, f32, f32),
+    pub off: (f32, f32),
+    pub mirrored: bool,
 }
 
 /// GPU renderer for spectrograms: the pipeline that samples a magnitude texture
@@ -525,6 +539,7 @@ pub struct SpectrogramView {
     drag_freq_start: f64,
     /// Where this view's picture sits inside the viewport it is drawn with.
     framing: Framing,
+    place: Place,
     /// The quantized column a rolling push uploads through -- held so a landing
     /// column allocates nothing.
     scratch: Vec<u8>,
@@ -582,6 +597,7 @@ impl SpectrogramView {
             alpha: 1.0,
             drag_freq_start: 0.0,
             framing: Framing::IDENTITY,
+            place: Place::default(),
             scratch: Vec::new(),
             overview: None,
             shelved: Vec::new(),
@@ -834,8 +850,9 @@ impl SpectrogramView {
     /// Sets where the picture sits inside the viewport it is drawn with (see
     /// [`Framing`]) -- a shader uniform, so a view cut by the window edge costs
     /// nothing extra to draw.
-    pub fn set_framing(&mut self, framing: Framing) {
+    pub fn set_framing(&mut self, framing: Framing, place: Place) {
         self.framing = framing;
+        self.place = place;
     }
 
     /// **Brings onto the card what `view` shows**, `width_px` wide: the run of
@@ -978,6 +995,18 @@ impl SpectrogramView {
                 0.0,
                 0.0,
             ],
+            place: [
+                self.place.body.0.floor() - self.place.off.0,
+                self.place.body.1.floor() - self.place.off.1,
+                self.place.body.0.fract(),
+                self.place.body.1.fract(),
+            ],
+            size: [
+                self.place.body.2.max(1e-3),
+                self.place.body.3.max(1e-3),
+                f32::from(u8::from(self.place.mirrored)),
+                0.0,
+            ],
         }
     }
 }
@@ -1004,6 +1033,7 @@ impl TimelineView for SpectrogramView {
             overview.colormap = self.colormap;
             overview.alpha = self.alpha;
             overview.framing = self.framing;
+            overview.place = self.place;
             overview.normalize = self.normalize;
             overview.interpolate = self.interpolate;
             overview.tuning = self.tuning;
