@@ -9620,3 +9620,41 @@ spectrogram's settings or a roll's display were remade in each window.
   which one it is: an onset says where a hand meant a note, and an end is let go
   of far less exactly. An end that is on the tuplet exactly was written there
   and still makes one. Test: `a_note_alone_on_its_beat_is_no_tuplet`.
+- ✅ **The roll and the page disagree on how loud a note with only an
+  amplitude is** *(2026-12-23, exploring the overview without a screen)*. A note with no velocity and the default amplitude, 0.1, is
+  a velocity of 13 in the roll and an `mf` on the page beside it, which is
+  written as soon as another note has a level of its own. Steps (scene
+  `notes`): in the roll, `key 2` and a note drawn past the end. Both follow what
+  is written ("A dynamic has a velocity and an amplitude, and one is not the
+  other over 127", in `docs/decisions/notation.md`): the page reads the table
+  and a performance's event stays at 127 times its amplitude. **The question:**
+  whether the roll shows an amplitude by the table too, which makes the two
+  windows agree and changes the velocity an amplitude is shown and sent as.
+  Leaving it as it is gives a wrong result and not only two readings: one of
+  those notes made louder by hand, from 13 to 40, goes from `mf` to `pp` on the
+  page. A copy and a paste in the roll is enough (2026-12-24): what is copied states
+  its velocity, 13, where the first notes state an amplitude, so the page writes `mf`
+  and `ppp` over one velocity, and a conversion to notation makes it 88 and 16.
+  **Fixed 2026-12-25:** the roll goes on showing 127 times the amplitude, which
+  is what the note sounds, and writes a change to such a note as an amplitude.
+  The wrong result was that it added a velocity, which the page reads on the
+  keyboard's scale: a note made louder became a softer dynamic, and a copy
+  another one. A note made or pasted among notes that state only amplitudes
+  states one too. Showing an amplitude by the dynamics' table was the other way,
+  and it would have made the velocity lane say 80 for a note that sounds at 0.1
+  beside one that says 80 and sounds at 0.63. The manual says why the two
+  windows give two numbers. Test: `a_level_is_written_as_the_note_states_it`.
+- ✅ **A page converted from a roll sounds lengths it does not show: the
+  question** *(2026-12-24, exploring the tuplets of a conversion)*. "What it
+  sounds follows from what is written", says `crates/clausters-editor/docs/notes.md`,
+  and a copy keeps the lengths that were played (0.75 of a beat for a quarter,
+  scene `notes`) with nothing on the page that says so, while its file, opened
+  again, sounds them whole ("A sounding length is not written onto the page",
+  `docs/decisions/notation.md`). **The question:** whether the copy says that its
+  lengths are not the page's, or the save does, or the conversion leaves them
+  out.
+  **Fixed 2026-12-25:** the conversion leaves them out. A page's rule is that
+  what it sounds follows from what is written, its file already sounded so, and
+  the original keeps every length, since a conversion is a copy. Saying it in a
+  message would have left two pages that look the same and sound otherwise.
+  Test: `a_page_converted_sounds_what_is_written_on_it`.

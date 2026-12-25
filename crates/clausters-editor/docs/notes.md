@@ -34,7 +34,9 @@ note written there is written in the sequence's format.
 **A note has two lengths**, and they may differ: the **written** one, `dur`, is
 the time from its attack to the next, and the **sounding** one, `sustain`, is
 how long it is heard. A staccato quarter is written as a quarter and sounds
-half of it.
+half of it. **A conversion to notation keeps the written one alone**, so the copy
+sounds as it reads, and as its file does when it is opened again; how long each
+note was held stays in the sequence it was made from.
 
 | Format | Holds |
 |---|---|
@@ -87,7 +89,11 @@ With any tool:
 - `Alt` on empty grid makes a note, and on a note removes it; dragging on
   erases every note crossed.
 - `Shift` and a vertical drag on a note changes its velocity (its dynamic, in
-  notation mode).
+  notation mode). In a sequence of events a note may state an amplitude and no
+  velocity, as a pattern's do: the roll shows 127 times the amplitude and writes
+  the change as one, so the default, 0.1, is shown as 13. A page reads that
+  amplitude as the dynamic it is played at, near an `mf`, and not as a velocity of
+  13.
 - `Shift` and a drag on the ruler selects a time range; a drag on the grid
   never does.
 - The wheel over the grid zooms the time, and with `Shift` scrolls it.

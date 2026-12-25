@@ -230,9 +230,7 @@ and the test it lacks, and they are taken by what they do to a user:
      takes away is said nowhere", "An instrument is inserted as an effect, and
      what says it is not heard has the wrong words" and "`Alt+R` closes the
      routing grid when it is behind the mixer".
-   - ⬜ Of the roll and the page: "The roll and the page disagree on how loud a
-     note with only an amplitude is", "A page converted from a roll sounds lengths it does not
-     show: the question" and "A cut inside a note ends it, and two texts say a
+   - ⬜ Of the roll and the page: "A cut inside a note ends it, and two texts say a
      cut is not heard".
    - ⬜ Of curves: "No curve over an instrument's control" and "A curve over an
      exponential control is drawn on a straight scale".

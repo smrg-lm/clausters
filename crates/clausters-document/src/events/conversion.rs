@@ -14,6 +14,10 @@
 //! level nor notation, and its own curves on a target the page writes none
 //! on), the tempo map, the parts, the curves the page does not write.
 //!
+//! **And what it sounds is the page's.** A length that was played and that no
+//! mark of the page says is not kept beside it: the page would sound otherwise
+//! than it reads, and than its own file.
+//!
 //! **And what goes on without an attack.** A note held on into its own
 //! pitch is one note on the page, whose ties the page writes where its metre
 //! cuts it; a join between different notes is a slur that joins
@@ -32,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
 
-use clausters_notation::Interpretation;
+use clausters_notation::{Interpretation, Item};
 
 use super::EventSequence;
 use super::articulation::{carry_joins, held_on};
@@ -104,7 +108,16 @@ pub fn to_notation(
         }
         source.parts = parts;
     }
-    let page = read(&source, reading, interp)?;
+    let mut page = read(&source, reading, interp)?;
+    // what a page sounds follows from what is written on it, so a length that
+    // was played and that no mark of it says is left with the performance
+    for voice in page.sheet.voices_mut() {
+        for item in &mut voice.items {
+            if let Item::Note { marks, .. } = item {
+                marks.sounding = None;
+            }
+        }
+    }
     let mut out = render(&page.sheet, interp)?;
 
     // what plays each note, from the performance's notes of its item, matched
@@ -282,6 +295,31 @@ mod tests {
             {"at": 2.0, "data": {"midinote": 67, "dur": 2.03, "instrument": "bell"}},
         ], "tempo_map": [{"beats": 0.0, "tempo": 2.0}]}))
         .expect("a sequence")
+    }
+
+    /// **A converted page sounds what it shows**: the lengths that were played
+    /// are left with the performance, so its file, opened again, sounds as it.
+    #[test]
+    fn a_page_converted_sounds_what_is_written_on_it() {
+        let mut seq: EventSequence = serde_json::from_value(json!({"events": [
+            {"at": 0.0, "data": {"midinote": 60, "dur": 1.0, "sustain": 0.75}},
+            {"at": 1.0, "data": {"midinote": 64, "dur": 1.0, "sustain": 0.3}},
+        ]}))
+        .expect("a sequence");
+        seq.edit(EventsIntent::ToNotation {
+            reading: None,
+            writing: None,
+            interpretation: None,
+        })
+        .unwrap();
+        let interp = Interpretation::default();
+        let page = read(&seq, &Transcription::of(&seq), &interp).unwrap().sheet;
+        let mei = clausters_notation::sheet_to_mei(&page).unwrap();
+        let again = render(&clausters_notation::mei_to_sheet(&mei).unwrap(), &interp).unwrap();
+        let lengths = |seq: &EventSequence| -> Vec<f64> {
+            (seq.events.iter()).map(|event| event.sustain()).collect()
+        };
+        assert_eq!(lengths(&seq), lengths(&again));
     }
 
     /// **The markers are the sequence's before and after**: a page holds

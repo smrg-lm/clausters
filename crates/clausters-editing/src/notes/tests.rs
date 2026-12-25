@@ -160,7 +160,7 @@ fn a_new_note_and_a_new_velocity() {
         ),
     );
     let first = next.get(1).unwrap();
-    assert_eq!(first.data.0["velocity"], json!(100.0));
+    assert_eq!(first.data.0.get("velocity"), None, "it stated an amplitude");
     assert!((first.data.0["amp"].as_f64().unwrap() - 100.0 / 127.0).abs() < 1e-12);
     let made = next.events.iter().find(|e| e.at.0 == 4.0).unwrap();
     assert_eq!(made.id, 5);
@@ -168,6 +168,60 @@ fn a_new_note_and_a_new_velocity() {
     assert!(
         next.get(2).is_none() && next.get(4).is_none(),
         "the others were left out"
+    );
+}
+
+/// **A note is louder on the page when a hand makes it louder in the roll**,
+/// and one made beside others is read as they are: the page reads an amplitude
+/// and a velocity on scales of their own, so each note keeps the one it states.
+#[cfg(feature = "notation")]
+#[test]
+fn a_level_is_written_as_the_note_states_it() {
+    use clausters_document::events::reading::Transcription;
+    use clausters_document::events::transcription::read;
+    let note = |at: f64, amp: f64| Event::new(at, json!({"midinote": 60, "dur": 1.0, "amp": amp}));
+    let seq = EventSequence::new(vec![note(0.0, 0.1), note(1.0, 0.1)]);
+    let shown = seq.velocity_of(seq.events[0].keys());
+    assert_eq!(shown, 13.0);
+    let after = |velocity: f64| {
+        let values = report(&[
+            (1, 0.0, 100.0, 60.0, shown, 0.0),
+            (2, 100.0, 100.0, 60.0, velocity, 0.0),
+            // a copy of the first, with no id and the velocity it is shown at
+            (0, 200.0, 100.0, 60.0, shown, 0.0),
+        ]);
+        applied(
+            &seq,
+            &intake(
+                &seq,
+                "notes",
+                &values,
+                &Axis::constant(100.0),
+                &YDomain::midi(),
+                &Editing::default(),
+            ),
+        )
+    };
+    let dynamics = |seq: &EventSequence| -> Vec<Option<String>> {
+        let how = Transcription::of(seq);
+        let page = read(seq, &how, &clausters_notation::default_interpretation()).unwrap();
+        (page.sheet.staves[0].voices[0].items.iter().take(3))
+            .map(|item| item.marks().and_then(|marks| marks.dynamic.clone()))
+            .collect()
+    };
+    let louder = after(40.0);
+    assert!(
+        louder
+            .events
+            .iter()
+            .all(|e| e.keys().get("velocity").is_none())
+    );
+    let read = dynamics(&louder);
+    assert_eq!(read[0], read[2], "the copy is as loud as what was copied");
+    assert!(read[0].is_some());
+    assert!(
+        read[1].as_deref().is_some_and(|name| name.starts_with('f')),
+        "{read:?}"
     );
 }
 

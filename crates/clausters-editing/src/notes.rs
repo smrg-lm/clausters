@@ -79,7 +79,7 @@ use clausters_core::events::event::amp_of_velocity;
 use clausters_core::events::event::render::{self, Type};
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::events::{
-    CurveKind, Event, EventSequence, EventsIntent, amend, channel_of,
+    CurveKind, Event, EventSequence, EventsIntent, Format, amend, channel_of,
 };
 use clausters_document::multitrack::Automation;
 use clausters_document::timebase::Axis as TimeAxis;
@@ -1263,6 +1263,9 @@ fn notation_intake(
 /// length drops the written `value`, a new velocity the `dynamic`, a new
 /// channel the `staff` and `voice`, so the page reads the performance there
 /// and keeps the rest as written.
+///
+/// **A level is written in the key the note states it by**: a velocity where it
+/// has one or the sequence is MIDI, else its amplitude.
 fn notes(
     sequence: &EventSequence,
     values: &[Value],
@@ -1280,6 +1283,15 @@ fn notes(
         })
         .map(|event| (event.id, event))
         .collect();
+    let in_midi = matches!(sequence.format(), Format::Midi(_));
+    // a note made is said as the ones beside it: among notes of a pattern,
+    // which state an amplitude and no velocity, it states one too
+    let mut levels = (sequence.events.iter())
+        .map(Event::keys)
+        .filter(|keys| Type::of(keys) == Type::Note)
+        .map(|keys| keys.contains_key("velocity"))
+        .peekable();
+    let in_amplitudes = !in_midi && levels.peek().is_some() && !levels.any(|struck| struck);
     let mut out: Vec<Event> = Vec::new();
     // a note the report says twice is that one and another like it
     let mut said: HashMap<u64, &Event> = HashMap::new();
@@ -1323,10 +1335,18 @@ fn notes(
                     sequence.sound_for(&mut keys, length);
                 }
                 if sequence.velocity_of(&keys) != velocity {
-                    // The velocity joins the keys the event holds, so the
-                    // level family keeps the amplitude in step with it.
-                    keys.entry("velocity").or_insert(json!(velocity));
-                    render::set_key(&mut keys, "velocity", json!(velocity));
+                    if in_midi || keys.contains_key("velocity") {
+                        // The velocity joins the keys the event holds, so the
+                        // level family keeps the amplitude in step with it.
+                        keys.entry("velocity").or_insert(json!(velocity));
+                        render::set_key(&mut keys, "velocity", json!(velocity));
+                    } else {
+                        // a note that states an amplitude goes on stating one:
+                        // a page reads the two on scales of their own, and one
+                        // made louder would be read as softer
+                        keys.entry("amp").or_insert(json!(0.0));
+                        render::set_key(&mut keys, "amp", json!(amp_of_velocity(velocity)));
+                    }
                     keys.remove("dynamic");
                 }
                 let held_channel = keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0);
@@ -1354,8 +1374,20 @@ fn notes(
                 keys.insert(domain.key.clone(), json!(y));
                 // nobody wrote a length: it holds what it sounds
                 keys.insert("sustain".into(), json!(length));
-                keys.insert("velocity".into(), json!(velocity));
-                keys.insert("amp".into(), json!(amp_of_velocity(velocity)));
+                if !in_amplitudes {
+                    keys.insert("velocity".into(), json!(velocity));
+                }
+                // a velocity is whole, so one that copies a note is as loud as
+                // the note and not as the velocity it is shown at
+                let copied = (sequence.events.iter())
+                    .map(Event::keys)
+                    .filter(|_| in_amplitudes)
+                    .find(|keys| {
+                        Type::of(keys) == Type::Note && sequence.velocity_of(keys) == velocity
+                    })
+                    .map(|keys| render::level_of(keys).amp());
+                let amp = copied.unwrap_or_else(|| amp_of_velocity(velocity));
+                keys.insert("amp".into(), json!(amp));
                 if channel != 0.0 {
                     keys.insert("channel".into(), json!(channel));
                 }

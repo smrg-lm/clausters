@@ -2164,6 +2164,10 @@ code that keeps it lives.
   mode, its file and what the conversion's form opens with take the meter, the
   shortest value and the tuplets from the same place (`Transcription`), and a
   tuplet nobody asked for is read only in the beats its notes are on exactly.
+- **A note's level is written by the key it states.** A velocity stays a velocity
+  and an amplitude an amplitude, and a note made among notes that state only
+  amplitudes states one: a page reads the two on different scales, so a note
+  changed from one to the other would be read as softer while it sounds louder.
 - **An edit on a page over a sequence is written in the sequence's format, and
   does not change it either.** A note written there takes both its lengths in a
   sequence of events and what it sounds alone in MIDI, and a curve MIDI has no

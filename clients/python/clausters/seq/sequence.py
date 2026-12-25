@@ -340,7 +340,9 @@ class EventSequence:
     def notated(self, reading: "dict | None" = None,
                 writing: "str | dict | None" = None) -> "EventSequence":
         """**A copy of the sequence written as the page it reads as**, as
-        `to_notation` would write it; this sequence is not changed."""
+        `to_notation` would write it; this sequence is not changed. The copy
+        sounds what is written on it, and how long each note was held stays
+        here."""
         args: dict = {}
         if reading is not None:
             args["reading"] = dict(reading)

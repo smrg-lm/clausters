@@ -925,8 +925,9 @@ fn the_panel_follows_the_roll_and_edits_through_it() {
     };
     let out = e.event(&field, 1);
     assert!(out.record.is_some(), "one entry");
-    let keys = sequence.lock().unwrap().get(1).unwrap().keys().clone();
-    assert_eq!(keys["velocity"], json!(110.0));
+    let sequence_held = sequence.lock().unwrap().clone();
+    let keys = sequence_held.get(1).unwrap().keys();
+    assert_eq!(sequence_held.velocity_of(keys), 110.0);
     // a row chosen in the list marks its note
     let list = Event {
         addr: "/gui_event".into(),

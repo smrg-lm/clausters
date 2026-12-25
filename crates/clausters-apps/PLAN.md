@@ -3876,36 +3876,11 @@ finished work, where a pending item reads as done.
   a lane, its notes named by an id the lane does not have today, or the data
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
-- ⬜ **The roll and the page disagree on how loud a note with only an
-  amplitude is** *(2026-12-23, exploring the overview without a screen)*. A note with no velocity and the default amplitude, 0.1, is
-  a velocity of 13 in the roll and an `mf` on the page beside it, which is
-  written as soon as another note has a level of its own. Steps (scene
-  `notes`): in the roll, `key 2` and a note drawn past the end. Both follow what
-  is written ("A dynamic has a velocity and an amplitude, and one is not the
-  other over 127", in `docs/decisions/notation.md`): the page reads the table
-  and a performance's event stays at 127 times its amplitude. **The question:**
-  whether the roll shows an amplitude by the table too, which makes the two
-  windows agree and changes the velocity an amplitude is shown and sent as.
-  Leaving it as it is gives a wrong result and not only two readings: one of
-  those notes made louder by hand, from 13 to 40, goes from `mf` to `pp` on the
-  page. A copy and a paste in the roll is enough (2026-12-24): what is copied states
-  its velocity, 13, where the first notes state an amplitude, so the page writes `mf`
-  and `ppp` over one velocity, and a conversion to notation makes it 88 and 16.
 
 *What exploring the first two groups of widgets turned up (2026-12-24, a build
 of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
-
-- ⬜ **A page converted from a roll sounds lengths it does not show: the
-  question** *(2026-12-24, exploring the tuplets of a conversion)*. "What it
-  sounds follows from what is written", says `crates/clausters-editor/docs/notes.md`,
-  and a copy keeps the lengths that were played (0.75 of a beat for a quarter,
-  scene `notes`) with nothing on the page that says so, while its file, opened
-  again, sounds them whole ("A sounding length is not written onto the page",
-  `docs/decisions/notation.md`). **The question:** whether the copy says that its
-  lengths are not the page's, or the save does, or the conversion leaves them
-  out.
 
 - ⬜ **A box cut under another comes over it, and `layer` says what neither the
   picture nor the sound does** *(2026-12-24, exploring the fades)*. Misleads;

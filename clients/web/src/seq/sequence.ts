@@ -448,7 +448,8 @@ export class EventSequence {
     /**
      * **A copy of the sequence written as the page it reads as**, as
      * {@link EventSequence.toNotation} would write it; this sequence is not
-     * changed.
+     * changed. The copy sounds what is written on it, and how long each note
+     * was held stays here.
      */
     notated(reading?: Record<string, unknown>, writing?: Writing): EventSequence {
         const args: Record<string, unknown> = {};
