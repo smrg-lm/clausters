@@ -2160,6 +2160,10 @@ code that keeps it lives.
   with the beams the groups of each measure give, in the document like any other
   line, and leaves the groups a hand beamed otherwise and the ones a file was
   written with.
+- **A sequence has one reading, whoever opens it.** A page over it, its notation
+  mode, its file and what the conversion's form opens with take the meter, the
+  shortest value and the tuplets from the same place (`Transcription`), and a
+  tuplet nobody asked for is read only in the beats its notes are on exactly.
 - **An edit on a page over a sequence is written in the sequence's format, and
   does not change it either.** A note written there takes both its lengths in a
   sequence of events and what it sounds alone in MIDI, and a curve MIDI has no

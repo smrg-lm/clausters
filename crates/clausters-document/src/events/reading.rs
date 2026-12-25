@@ -6,6 +6,8 @@
 //! sequence checks the reading it is given whatever is compiled in, and the
 //! reading itself is `transcription::read`'s.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -33,9 +35,13 @@ pub struct Transcription {
     /// `16` for a sixteenth.
     pub division: i64,
     /// The tuplets a beat may be read as, each the parts it is divided in:
-    /// `[3]` admits triplets. Empty, a beat is read in `division` alone --
-    /// but for the tuplets the events themselves state in their `value`.
-    pub tuplets: Vec<i64>,
+    /// `[3]` admits triplets, read in a beat they fit clearly better. Empty, a
+    /// beat is read in `division` alone -- but for the tuplets the events
+    /// themselves state in their `value`. Left out, the ones the notes were
+    /// written on ([`Transcription::tuplets_of`]), in the beats they are on
+    /// exactly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tuplets: Option<Vec<i64>>,
     /// The most voices found on one staff.
     pub voices: usize,
     /// Whether levels are read back as dynamics and hairpins.
@@ -50,7 +56,7 @@ impl Default for Transcription {
             clef: None,
             beat_unit: 4,
             division: 16,
-            tuplets: Vec::new(),
+            tuplets: None,
             voices: 2,
             dynamics: true,
         }
@@ -60,6 +66,30 @@ impl Default for Transcription {
 /// How far from a point of a grid, in beats, a note still starts on it: more
 /// than a file's ticks round a time by, and less than a hand is off.
 const ON_GRID: f64 = 2e-3;
+
+/// **The tuplets a beat may be written in**, each choice with how many notes
+/// they are of, from none to all of them.
+pub const TUPLETS: [&[i64]; 4] = [&[], &[3], &[3, 5], &[3, 5, 6, 7]];
+
+/// **The parts a beat is divided in by tuplets of `of` notes**, down to the
+/// ones written in the shortest value: triplets with a sixteenth are three
+/// eighths to a beat, and six sixteenths.
+#[must_use]
+pub fn parts_of(of: &[i64], division: i64) -> Vec<i64> {
+    let mut parts: Vec<i64> = Vec::new();
+    for &n in of {
+        let mut p = n;
+        // a beat is a quarter, and what divides it in `p` is written as the
+        // plain value that divides it in the power of two under `p`
+        while p == n || 4 * (1 << p.ilog2()) <= division {
+            parts.push(p);
+            p *= 2;
+        }
+    }
+    parts.sort_unstable();
+    parts.dedup();
+    parts
+}
 
 impl Transcription {
     /// **The reading a sequence states** (`notation.reading`), any option it
@@ -73,24 +103,55 @@ impl Transcription {
             .unwrap_or_default()
     }
 
-    /// **Whether every note of `sequence` starts on this reading's grid**: on
-    /// the division, or on a tuplet it admits. True of what was written on a
-    /// grid, and hardly ever of what was played.
+    /// Whether `at`, in beats, is on a grid of `parts` to a beat.
+    pub(super) fn on(at: f64, parts: f64) -> bool {
+        let steps = at * parts;
+        (steps - steps.round()).abs() / parts < ON_GRID
+    }
+
+    /// The parts of a beat the division is.
+    fn plain(&self) -> f64 {
+        self.division.max(1) as f64 / self.beat_unit.max(1) as f64
+    }
+
+    /// **The tuplets a beat of `sequence` is read as**, each the parts it is
+    /// divided in: the ones the reading states, else the ones its notes were
+    /// written on.
+    ///
+    /// Those are the fewest that hold every note of the beats something was
+    /// written in, on the division or on a tuplet -- and none where most beats
+    /// hold a note on neither, which is what a hand played: one near a third
+    /// of a beat there is as likely a loose eighth.
     #[must_use]
-    pub fn places(&self, sequence: &EventSequence) -> bool {
-        let unit = self.beat_unit.max(1) as f64;
-        let on = |at: f64, parts: f64| {
-            let steps = at * parts;
-            (steps - steps.round()).abs() / parts < ON_GRID
+    pub fn tuplets_of(&self, sequence: &EventSequence) -> Vec<i64> {
+        if let Some(stated) = &self.tuplets {
+            return stated.iter().copied().filter(|parts| *parts > 1).collect();
+        }
+        let plain = self.plain();
+        let mut beats: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
+        for event in &sequence.events {
+            if Type::of(event.keys()) == Type::Note {
+                let at = event.at.0;
+                beats
+                    .entry((at + ON_GRID).floor() as i64)
+                    .or_default()
+                    .push(at);
+            }
+        }
+        let holds = |parts: &[i64], notes: &[f64]| {
+            (notes.iter())
+                .all(|at| Self::on(*at, plain) || parts.iter().any(|n| Self::on(*at, *n as f64)))
         };
-        sequence
-            .events
+        let all = parts_of(TUPLETS[TUPLETS.len() - 1], self.division);
+        let written: Vec<&Vec<f64>> = beats.values().filter(|b| holds(&all, b)).collect();
+        if written.len() * 2 < beats.len() {
+            return Vec::new();
+        }
+        TUPLETS
             .iter()
-            .filter(|event| Type::of(event.keys()) == Type::Note)
-            .all(|event| {
-                on(event.at.0, self.division.max(1) as f64 / unit)
-                    || self.tuplets.iter().any(|n| on(event.at.0, *n as f64))
-            })
+            .map(|of| parts_of(of, self.division))
+            .find(|parts| written.iter().all(|notes| holds(parts, notes)))
+            .unwrap_or_default()
     }
 
     /// **The sequence's reading with `given` over it**: each option `given`

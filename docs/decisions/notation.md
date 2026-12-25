@@ -1318,3 +1318,19 @@ The groups of a meter counted in eighths are threes and then twos, as few twos a
 fill it (5/8 is 3 and 2, 7/8 is 3, 2 and 2), and a rest ends a beam. Both are
 conventions with others beside them, which is what the setting and the hand are
 for.
+
+## A tuplet is read unasked where the notes were written on one (2026-12-25)
+
+A reading admitted the tuplets it was told and no others, because a third of a
+beat in a performance is as likely a loose eighth, and telling them apart takes
+an algorithm this does not attempt. That holds for what a hand played. Notes drawn
+on a triplet grid are on it exactly, and their page wrote chords of eighths while
+the conversion's form, over the same sequence, offered the triplets by itself.
+
+So a reading that states no `tuplets` takes the ones the notes were written on,
+and the form shows those. A beat is taken for a tuplet only where each of its
+notes is on it within a file's ticks, so a note a hand moves off the grid changes
+its own beat and leaves the others as they were. **What was played has none**:
+where most beats hold a note on no grid, the few that happen to be on one are
+chance. An empty list still says none, and a list is still read in every beat it
+fits clearly better, which is what a performance with triplets needs asked.

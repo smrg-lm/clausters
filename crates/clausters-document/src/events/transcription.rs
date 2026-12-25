@@ -14,12 +14,14 @@
 //! - **When.** An onset is snapped to the grid of the beat it falls in. A
 //!   beat's grid is the smallest written value the reading names
 //!   (`division`), or -- where the reading admits tuplets and they fit that
-//!   beat's onsets clearly better -- the beat in that many parts. The written
+//!   beat's onsets clearly better -- the beat in that many parts; where a note
+//!   ends weighs in it, and decides it alone only where it is exact. The written
 //!   value is the event's `value`, else its `dur` snapped the same way, and no
 //!   note outlasts the next one of its voice. The values events state divide
 //!   a beat in the parts they ask for. Nothing here finds a meter or an
 //!   irregular value in a performance: the meter is given, and a tuplet is
-//!   read only where it is asked for.
+//!   read where it is asked for or where the notes were written on one
+//!   exactly ([`Transcription::tuplets_of`]).
 //! - **Where.** A staff is what an event says (`staff`), else its channel --
 //!   in MIDI 1.0 and 2.0 a channel is a line -- and in an MPE zone, where a
 //!   channel is one note's, one staff for the zone. Where the sequence states
@@ -368,13 +370,17 @@ fn misfit(points: &[(f64, f64)], step: f64) -> f64 {
 /// many, where what they are in starts off the beat. **A value says how the
 /// beats of its own note are divided**, and nothing of the others': a triplet
 /// written in one bar leaves the notes played in another on the division.
-fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Grids {
+fn grids(
+    notes: &[&Heard],
+    how: &Transcription,
+    asked: &BTreeSet<i64>,
+    stated: &BTreeSet<Ratio>,
+) -> Grids {
     let mut out = Grids {
         beat_unit: how.beat_unit.max(1),
         division: how.division.max(1),
         tuplets: BTreeMap::new(),
     };
-    let asked: BTreeSet<i64> = how.tuplets.iter().copied().filter(|p| *p > 1).collect();
     let admitted: BTreeSet<i64> = stated
         .iter()
         .map(|value| odd_part(*value))
@@ -409,7 +415,7 @@ fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Gri
     let plain = 1.0 / out.division as f64;
     for (beat, onsets) in by_beat {
         let told = told.contains(&beat);
-        let admitted = if told { &admitted } else { &asked };
+        let admitted = if told { &admitted } else { asked };
         let straight = misfit(&onsets, plain);
         let starts: Vec<(f64, f64)> = onsets.iter().copied().filter(|p| p.1 == 1.0).collect();
         let fits = |step: f64| misfit(&starts, step) < 1e-12;
@@ -421,6 +427,28 @@ fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Gri
             out.tuplets.insert(beat, *parts);
             continue;
         }
+        let on =
+            |(t, _): &(f64, f64), parts: f64| Transcription::on(t * out.beat_unit as f64, parts);
+        let division = out.division as f64 / out.beat_unit as f64;
+        let plainly = starts.iter().all(|start| on(start, division));
+        // found and not asked for, a tuplet is only the beats' it was written in
+        if how.tuplets.is_none() && !told {
+            // a beat whose notes start on plain values is one by where they end
+            let points = if plainly { &onsets } else { &starts };
+            if points.iter().all(|point| on(point, division)) {
+                continue;
+            }
+            let whole = |parts: &&i64| points.iter().all(|point| on(point, **parts as f64));
+            if let Some(parts) = asked.iter().find(whole) {
+                out.tuplets.insert(beat, *parts);
+                continue;
+            }
+            let written =
+                |start| on(start, division) || asked.iter().any(|parts| on(start, *parts as f64));
+            if plainly || !starts.iter().all(written) {
+                continue;
+            }
+        }
         let best = admitted
             .iter()
             .map(|parts| {
@@ -428,10 +456,19 @@ fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Gri
                 (*parts, misfit(&onsets, step))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
-        // clearly better: half the misfit, of a misfit worth naming
+        // clearly better: half the misfit, of a misfit worth naming -- and of
+        // the onsets by themselves, where no value says it: an end is let go
+        // of too loosely to make a tuplet of notes that start on plain values,
+        // unless it is on the tuplet exactly
+        let starts_better = |parts: i64| {
+            let step = 1.0 / (out.beat_unit * parts) as f64;
+            misfit(&starts, step) < misfit(&starts, plain) * 0.5
+                || onsets.iter().all(|point| on(point, parts as f64))
+        };
         if let Some((parts, fit)) = best
             && straight > 1e-9
             && fit < straight * 0.5
+            && (told || starts_better(parts))
         {
             out.tuplets.insert(beat, parts);
         }
@@ -631,6 +668,7 @@ pub fn read(
     let mut items_of: BTreeMap<u64, u64> = BTreeMap::new();
     // (staff, start, item id) of every note item, for what is hung on one.
     let mut placed: Vec<(usize, usize, Ratio, u64)> = Vec::new();
+    let asked: BTreeSet<i64> = how.tuplets_of(sequence).into_iter().collect();
     let mut staves = Vec::new();
     for staff in 0..staff_count {
         let on: Vec<usize> = (0..notes.len())
@@ -643,7 +681,7 @@ pub fn read(
             .collect();
         let (grids, register) = {
             let heard: Vec<&Heard> = on.iter().map(|i| &notes[*i]).collect();
-            (grids(&heard, how, &stated), clef_for(&heard))
+            (grids(&heard, how, &asked, &stated), clef_for(&heard))
         };
         for i in &on {
             let note = &mut notes[*i];
@@ -1701,7 +1739,7 @@ mod tests {
     }
 
     #[test]
-    fn a_triplet_is_read_where_it_is_asked_for() {
+    fn a_triplet_is_read_where_it_is_asked_for_or_written() {
         let third = 1.0 / 3.0;
         let seq = sequence(json!([
             {"at": 0.0, "data": {"midinote": 60, "dur": third}},
@@ -1709,12 +1747,12 @@ mod tests {
             {"at": 2.0 * third, "data": {"midinote": 64, "dur": third}},
             {"at": 1.0, "data": {"midinote": 65, "dur": 1.0}},
         ]));
-        let straight = read_plain(&seq, json!({}));
+        let straight = read_plain(&seq, json!({"tuplets": []}));
         assert!(
             line(&straight.sheet, 0, 0)
                 .iter()
                 .all(|(_, (_, d))| *d != 12),
-            "no tuplet is found unasked"
+            "none is read where the reading states none"
         );
         let got = read_plain(&seq, json!({"tuplets": [3]}));
         assert_eq!(
@@ -1727,6 +1765,17 @@ mod tests {
             ]
         );
         assert!(sheet_to_mei(&got.sheet).unwrap().contains("<tuplet"));
+        // written on a grid, they are read with nothing asked, whatever was
+        // played beside them; and a beat a hand played is never one
+        let mut mixed = seq.clone();
+        for (at, midi) in [(2.04, 60), (2.35, 62), (2.69, 64)] {
+            let keys = json!({"midinote": midi, "dur": 0.3});
+            mixed.events.push(super::super::Event::new(at, keys));
+        }
+        let mixed = EventSequence::new(mixed.events);
+        let page = line(&read_plain(&mixed, json!({})).sheet, 0, 0);
+        assert_eq!(page[..4], line(&got.sheet, 0, 0)[..]);
+        assert!(page[4..].iter().all(|(_, (_, d))| d % 3 != 0), "{page:?}");
         // a whole line in triplets, over a barline: a group to each beat
         let swung: Vec<Value> = (0..8)
             .flat_map(|beat| {
@@ -1740,6 +1789,19 @@ mod tests {
         let got = read_plain(&sequence(Value::Array(swung)), json!({"tuplets": [3]}));
         let mei = sheet_to_mei(&got.sheet).expect("a page of triplets");
         assert_eq!(mei.matches("<tuplet").count(), 8, "{mei}");
+    }
+
+    /// **The end of a note makes no tuplet by itself**: a note alone on its beat
+    /// that is let go of at a third of it is a plain value.
+    #[test]
+    fn a_note_alone_on_its_beat_is_no_tuplet() {
+        let seq = sequence(json!([
+            {"at": 1.0, "data": {"midinote": 60, "dur": 0.34}},
+            {"at": 3.01, "data": {"midinote": 62, "dur": 0.32}},
+        ]));
+        let got = read_plain(&seq, json!({"division": 8, "tuplets": [3]}));
+        let page = line(&got.sheet, 0, 0);
+        assert!(page.iter().all(|(_, (_, d))| d % 3 != 0), "{page:?}");
     }
 
     /// **A note played early is held as its fellows are**: how long it sounds

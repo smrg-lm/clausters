@@ -9582,3 +9582,41 @@ spectrogram's settings or a roll's display were remade in each window.
   `a_file_replaced_is_answered_by_what_is_there_now`,
   `a_take_handed_over_again_reads_the_file_that_is_there`,
   `a_file_replaced_is_another_version`.
+- ✅ **A page over a sequence writes its triplets as chords of eighths, and no
+  hand can ask for them** *(2026-12-24, exploring the tuplets of a
+  conversion)*. A wrong page. Steps (scene `notes`): in the roll, three notes
+  at 2:2.0, .33 and .67 on the 1/8 T grid: the page beside it has an eighth and
+  a chord of two, for notes that never sound together, while Convert to
+  Notation... finds the triplets by itself. That tuplets are asked for is
+  decided ("From the roll to the score"), and only a script's `tuplets` asks
+  for them on a page. A design error: two readings of one sequence that
+  disagree. **The question:** whether the page takes what the form would open
+  with (`tuplets_of`, `src/notes/dialogs.rs`), or has the field in a panel of
+  its own. The entry on beams and this one are the two things a page made from
+  a roll still gets wrong.
+  **Fixed 2026-12-25:** the page takes what the form would open with, and both
+  have it from the reading (`Transcription::tuplets_of`, which was the form's
+  own rule). A reading that states no `tuplets` takes the fewest that hold the
+  notes of the beats something was written in, and reads them only in the beats
+  whose notes are on them exactly, so one note moved off the grid by hand does
+  not take the triplets of the rest of the page away. A sequence with most of
+  its beats on no grid was played, and has none unless they are asked for. No
+  field was added to a panel: the notes say it, and Convert to Notation... is
+  where another answer is given. A conversion leaves the tuplets it found out of
+  the copy's reading, as it does the meter. Tests:
+  `a_triplet_is_read_where_it_is_asked_for_or_written`,
+  `the_form_offers_the_tuplets_the_notes_lie_on`,
+  `a_conversion_states_the_tuplets_the_notes_do_not_say`.
+- ✅ **A note alone on its beat may be written as part of a tuplet by its end
+  alone** *(2026-12-24, exploring the tuplets of a conversion)*. Steps (scene
+  `notes_played`): convert with `Eighth` and `Triplets`: the lone notes at 1:2,
+  1:4, 2:3 and 2:4 are written 1/12. It works as decided (`grids`,
+  `transcription.rs:378`, weighs an end at a quarter of an onset). **The
+  question:** whether a beat whose onsets the plain values place exactly may
+  become a tuplet by its ends, which are played far less exactly than its
+  onsets.
+  **Fixed 2026-12-25:** it may not. A tuplet no value states has to fit the
+  onsets of its beat clearly better by themselves, and the ends still weigh in
+  which one it is: an onset says where a hand meant a note, and an end is let go
+  of far less exactly. An end that is on the tuplet exactly was written there
+  and still makes one. Test: `a_note_alone_on_its_beat_is_no_tuplet`.

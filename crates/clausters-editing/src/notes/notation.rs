@@ -146,17 +146,17 @@ mod gated {
         beat_unit: i64,
         /// The division's step, in beats.
         step: f64,
-        /// The tuplets a beat may be read as.
+        /// The tuplets a beat of the sequence is read as.
         tuplets: Vec<i64>,
     }
 
     impl Grid {
-        fn of(how: &Transcription) -> Self {
+        fn of(how: &Transcription, sequence: &EventSequence) -> Self {
             let beat_unit = how.beat_unit.max(1);
             Self {
                 beat_unit,
                 step: beat_unit as f64 / how.division.max(1) as f64,
-                tuplets: how.tuplets.iter().copied().filter(|n| *n > 1).collect(),
+                tuplets: how.tuplets_of(sequence),
             }
         }
 
@@ -269,7 +269,7 @@ mod gated {
         interp: &Interpretation,
     ) -> Result<EventSequence, String> {
         let how = Transcription::of(sequence);
-        let grid = Grid::of(&how);
+        let grid = Grid::of(&how, sequence);
         let drawn = |event: &Event| {
             let keys = event.keys();
             domain.value(keys).is_some()

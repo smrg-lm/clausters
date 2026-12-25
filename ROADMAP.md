@@ -231,9 +231,7 @@ and the test it lacks, and they are taken by what they do to a user:
      what says it is not heard has the wrong words" and "`Alt+R` closes the
      routing grid when it is behind the mixer".
    - ⬜ Of the roll and the page: "The roll and the page disagree on how loud a
-     note with only an amplitude is", "A page over a sequence writes its triplets
-     as chords of eighths", "A note alone on its beat may be written as part of a
-     tuplet by its end", "A page converted from a roll sounds lengths it does not
+     note with only an amplitude is", "A page converted from a roll sounds lengths it does not
      show: the question" and "A cut inside a note ends it, and two texts say a
      cut is not heard".
    - ⬜ Of curves: "No curve over an instrument's control" and "A curve over an

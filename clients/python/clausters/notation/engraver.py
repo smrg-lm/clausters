@@ -455,7 +455,8 @@ class Score:
         ``key`` and ``clef`` (left out: the sequence's own, else 4/4, the
         signature most notes are in, and a clef by register), ``beat_unit``,
         ``division`` (the smallest written value an onset is snapped to, 16),
-        ``tuplets`` (``[3]`` admits triplets), ``voices`` (the most on a
+        ``tuplets`` (``[3]`` admits triplets; left out, the ones the notes were
+        written on), ``voices`` (the most on a
         staff, 2) and ``dynamics`` (whether levels are read back as dynamics
         and hairpins). ``interp`` is the reading whose dynamics name a level;
         any other keyword (``scale``, ``page_width``) is the constructor's.

@@ -52,10 +52,11 @@ what the sequence says of it:
 | Tuplets | the tuplets a beat may be written in, where they fit its notes clearly better than the plain values, down to the shortest value: with `Sixteenth`, `Triplets` reads three eighths to a beat and six sixteenths |
 | Polyphony | two voices a staff, one, or one with ties |
 
-Tuplets is already chosen where every note starts on a triplet or a plain value,
-as they do when they were drawn on a triplet grid. What was played by hand opens
-with `None`, since a swung or a loose beat would be read as a triplet: choose it
-where the music has them.
+Tuplets is already chosen where the notes start on a triplet or a plain value,
+as they do when they were drawn on a triplet grid, and a page opened over the
+sequence is written with the same ones with nothing asked. What was played by
+hand opens with `None`, since a swung or a loose beat would be read as a triplet:
+choose it where the music has them.
 
 A conversion reads a velocity as the dynamic it stands for, 16 a `ppp`, 49 a
 `p`, 80 an `mf`, 96 an `f` and 127 an `fff`, and writes a page's dynamics back

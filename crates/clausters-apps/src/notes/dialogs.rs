@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use clausters_document::EventSequence;
-use clausters_document::events::reading::Transcription;
+use clausters_document::events::reading::{TUPLETS, Transcription, parts_of};
 use clausters_document::events::{Format, Polyphony, Writing};
 
 use crate::forms::{self, Spec};
@@ -62,61 +62,25 @@ const WRITINGS: [(&str, Polyphony, u8); 3] = [
     ("One voice, with ties", Polyphony::Ties, 1),
 ];
 
-/// The tuplets a beat may be read as, each with how many notes they are of.
-const TUPLETS: [(&str, &[i64]); 4] = [
-    ("None", &[]),
-    ("Triplets", &[3]),
-    ("Triplets and quintuplets", &[3, 5]),
-    ("Triplets to septuplets", &[3, 5, 6, 7]),
+/// The names of the tuplets a beat may be read as, as [`TUPLETS`] has them.
+const TUPLET_NAMES: [&str; TUPLETS.len()] = [
+    "None",
+    "Triplets",
+    "Triplets and quintuplets",
+    "Triplets to septuplets",
 ];
 
-const TUPLET_NAMES: [&str; 4] = [TUPLETS[0].0, TUPLETS[1].0, TUPLETS[2].0, TUPLETS[3].0];
-
-/// **The parts a beat is divided in by tuplets of `of` notes**, down to the
-/// ones written in the shortest value: triplets with a sixteenth are three
-/// eighths to a beat, and six sixteenths.
-fn parts_of(of: &[i64], division: i64) -> Vec<i64> {
-    let mut parts: Vec<i64> = Vec::new();
-    for &n in of {
-        let mut p = n;
-        // a beat is a quarter, and what divides it in `p` is written as the
-        // plain value that divides it in the power of two under `p`
-        while p == n || 4 * (1 << p.ilog2()) <= division {
-            parts.push(p);
-            p *= 2;
-        }
-    }
-    parts.sort_unstable();
-    parts.dedup();
-    parts
-}
-
-/// **The tuplets `sequence` would be read with**: the ones its reading
-/// states, else the fewest that hold every note where it starts, and none
-/// where no choice does, as in what was played by hand.
+/// **The tuplets `sequence` is read with**, as the form names them: the fewest
+/// of its choices that have the ones its page is read with.
 fn tuplets_of(sequence: &EventSequence, reading: &Transcription) -> &'static str {
-    let stated = sequence
-        .reading()
-        .is_some_and(|r| r.get("tuplets").is_some());
-    let holds = |of: &[i64]| {
-        let parts = parts_of(of, reading.division);
-        if stated {
-            let odd = |n: i64| n >> n.trailing_zeros();
-            let bases: Vec<i64> = parts.iter().map(|p| odd(*p)).collect();
-            let mut asked = reading.tuplets.iter().filter(|n| **n > 1);
-            return asked.all(|n| odd(*n) == 1 || bases.contains(&odd(*n)));
-        }
-        let with = Transcription {
-            tuplets: parts,
-            ..reading.clone()
-        };
-        with.places(sequence)
+    let odd = |n: i64| n >> n.trailing_zeros();
+    let read = reading.tuplets_of(sequence);
+    let has = |of: &[i64]| {
+        let bases: Vec<i64> = of.iter().map(|n| odd(*n)).collect();
+        (read.iter()).all(|n| odd(*n) == 1 || bases.contains(&odd(*n)))
     };
-    let last = if stated { TUPLETS.len() - 1 } else { 0 };
-    TUPLETS
-        .iter()
-        .find(|(_, of)| holds(of))
-        .map_or(TUPLETS[last].0, |(name, _)| *name)
+    let at = TUPLETS.iter().position(|of| has(of));
+    TUPLET_NAMES[at.unwrap_or(TUPLETS.len() - 1)]
 }
 
 const DIVISION_NAMES: [&str; 4] = [
@@ -273,7 +237,8 @@ fn meter_of(sequence: &EventSequence) -> Option<String> {
 
 /// **The reading and the writing the form holds**, as the conversion of
 /// `sequence` takes them, or why the meter is not one. A meter left as the
-/// sequence's own names none, so the page is counted by every meter it has.
+/// sequence's own names none, so the page is counted by every meter it has, and
+/// so with tuplets that are the ones its notes are written on.
 ///
 /// # Errors
 /// When the meter is not written as `3/4`.
@@ -283,15 +248,25 @@ pub fn conversion(form: &Open, sequence: &EventSequence) -> Result<(Value, Writi
         .iter()
         .find(|(name, _)| *name == form.value("division"))
         .map_or(16, |(_, d)| *d);
-    let tuplets = TUPLETS
+    let tuplets = TUPLET_NAMES
         .iter()
-        .find(|(name, _)| *name == form.value("tuplets"))
-        .map_or(Vec::new(), |(_, of)| parts_of(of, division));
+        .position(|name| *name == form.value("tuplets"))
+        .map_or(Vec::new(), |at| parts_of(TUPLETS[at], division));
     let (polyphony, voices_per_staff) = WRITINGS
         .iter()
         .find(|(name, ..)| *name == form.value("writing"))
         .map_or((Polyphony::Voices, 2), |(_, p, v)| (*p, *v));
-    let mut reading = json!({"division": division, "tuplets": tuplets});
+    let mut reading = json!({"division": division});
+    // the ones the notes are written on are left to the notes, so the copy is
+    // read as its original is
+    let written = Transcription {
+        division,
+        tuplets: None,
+        ..Transcription::of(sequence)
+    };
+    if tuplets.is_empty() || tuplets != written.tuplets_of(sequence) {
+        reading["tuplets"] = json!(tuplets);
+    }
     let meter = format!("{}/{}", meter.0, meter.1);
     let grid = (sequence.notation.as_ref()).and_then(|n| n.pointer("/grid/meters"));
     if grid.is_none() || meter_of(sequence).as_ref() != Some(&meter) {
@@ -404,6 +379,25 @@ mod tests {
         assert_eq!(offered(&[0.013, 0.34, 0.69, 1.02], plain), "None");
         assert_eq!(offered(&[0.0, 0.5], json!({"tuplets": [6]})), "Triplets");
         assert_eq!(offered(&[1.0 / 3.0], json!({"tuplets": []})), "None");
+    }
+
+    /// **A conversion leaves to the notes the tuplets they are written on**, and
+    /// states the ones chosen otherwise.
+    #[test]
+    fn a_conversion_states_the_tuplets_the_notes_do_not_say() {
+        let events = [0.0, 1.0 / 3.0, 2.0 / 3.0].map(|at| {
+            clausters_document::events::Event::new(at, json!({"midinote": 60, "dur": 0.3}))
+        });
+        let sequence = EventSequence::new(events.to_vec());
+        let mut d = dialogs();
+        d.open(Form::Notation, notation_of(&sequence));
+        let (reading, _) = conversion(d.up().unwrap(), &sequence).unwrap();
+        assert_eq!(reading.get("tuplets"), None);
+        for (choice, stated) in [("0", json!([])), ("2", json!([3, 5, 6]))] {
+            d.read("notation:tuplets", choice, &[]);
+            let (reading, _) = conversion(d.up().unwrap(), &sequence).unwrap();
+            assert_eq!(reading["tuplets"], stated);
+        }
     }
 
     /// The parts go down to the shortest value and never under it.

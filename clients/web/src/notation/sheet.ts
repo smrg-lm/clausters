@@ -347,7 +347,8 @@ export interface Transcription {
     division?: number;
     /**
      * The tuplets a beat may be read as, each the parts it is divided in:
-     * `[3]` admits triplets.
+     * `[3]` admits triplets and `[]` none; left out, the ones the notes were
+     * written on.
      */
     tuplets?: number[];
     /** The most voices found on one staff: `2`. */
@@ -394,8 +395,10 @@ export interface ReadSequence {
  * - `clef`: left out, the sequence's own, else chosen by each staff's register.
  * - `beatUnit` (4): which written value a beat is.
  * - `division` (16): the smallest written value an onset is snapped to.
- * - `tuplets` (`[]`): `[3]` admits triplets, read in a beat whose onsets they
- *   fit clearly better.
+ * - `tuplets`: `[3]` admits triplets, read in a beat whose onsets they fit
+ *   clearly better, and `[]` none. Left out, the ones the notes start on
+ *   exactly, as they do when they were written on a triplet grid; what a hand
+ *   played has none.
  * - `voices` (2): the most voices found on one staff. A staff is what the
  *   events say, else a channel -- in an MPE zone, where a channel is one
  *   note's, one staff for the zone -- and a note that starts under another

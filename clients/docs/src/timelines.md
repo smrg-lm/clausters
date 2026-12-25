@@ -358,7 +358,7 @@ decided by the **transcription**, the {{alt keyword arguments || options}}, each
 | `clef` | the clef of a staff the sequence says none for | chosen by each staff's register |
 | `{{api beat_unit}}` | which written value a beat is | 4, a quarter |
 | `division` | the smallest written value an onset is snapped to | 16, a sixteenth |
-| `tuplets` | the tuplets a beat may be read as, `[3]` for triplets | none |
+| `tuplets` | the tuplets a beat may be read as, `[3]` for triplets and `[]` for none | the ones the notes were written on |
 | `voices` | the most voices found on one staff | 2 |
 | `dynamics` | whether levels are read back as dynamics and hairpins | {{alt `True` || `true`}} |
 
@@ -373,8 +373,9 @@ curve of any other shape was drawn by hand and stays a curve.
 **Reading changes nothing.** A take keeps the times and the lengths that
 arrived, and a coarser or a finer page of it is `{{api from_events}}` again with
 another `division`. No meter and no irregular value is found in a performance:
-the meter is given, and a triplet is read only where `tuplets` asks for it and
-a beat's onsets fit it clearly better.
+the meter is given, and a triplet is read where the notes start on one exactly, as
+they do when they were written on a triplet grid, or where `tuplets` asks for it
+and a beat's onsets fit it clearly better.
 
 **An event can also say what the note is on a page.** Beside what it sounds,
 an event carries the **notation keys** — twelve of them, reserved so none
