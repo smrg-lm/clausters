@@ -86,6 +86,7 @@ impl HeldTake {
             channels: header.channels,
             frames: header.frames,
             rate: header.rate,
+            version: 0,
         };
         HeldTake {
             reader,

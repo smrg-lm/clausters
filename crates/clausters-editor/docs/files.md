@@ -141,6 +141,11 @@ Only the first file with unsaved changes asks; and a window that comes back with
 a question already up only says what changed. A save the window made itself is
 not a change.
 
+A multitrack looks at **the sound files its boxes play** as well: one that was
+written anew, by the audio editor or by another program, is drawn, measured and
+played as it is now, and the status bar says which. The boxes keep their places
+and the history goes on, since the multitrack itself did not change.
+
 What a reading again does to the history differs:
 
 - In an application it starts a new history, as opening the file does.

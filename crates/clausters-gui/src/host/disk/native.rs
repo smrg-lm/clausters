@@ -265,6 +265,8 @@ impl Disk {
     pub fn read(&mut self, need: &Need) -> Result<Got, String> {
         match need {
             Need::Stat { path } => {
+                // looked at anew: another file may be there than the one open
+                self.open.remove(path);
                 let meta = std::fs::metadata(&**path).map_err(|e| format!("{path}: {e}"))?;
                 let modified = meta
                     .modified()

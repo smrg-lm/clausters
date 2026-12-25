@@ -117,6 +117,7 @@ fn rendered_with(
         channels: 1,
         frames: FRAMES as u64,
         rate: SR,
+        version: 0,
     };
     let shapes = HashMap::from([(
         SourceId(1),
@@ -288,6 +289,7 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
             channels: 1,
             frames: FRAMES as u64,
             rate: SR,
+            version: 0,
         }),
     )]));
     let out = std::env::temp_dir().join(format!("mt-processed-{}.wav", std::process::id()));

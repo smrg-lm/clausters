@@ -278,6 +278,7 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
                     channels: 1,
                     frames: HOUR,
                     rate: SR,
+                    version: 0,
                 },
             )
         })

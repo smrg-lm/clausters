@@ -241,16 +241,13 @@ and the test it lacks, and they are taken by what they do to a user:
      exponential control is drawn on a straight scale".
 
 **What exploring groups 3 and 4 turned up**, in "Found by use" of the plan named,
-by what it does to a user; no question stands before the first three lists but
+by what it does to a user; no question stands before the first two lists but
 where one is said.
 
-1. **What loses work or writes a wrong result** (`crates/clausters-apps/PLAN.md`,
-   but for the last two).
-   - ⬜ "A sound file that changed is drawn, and measured, as it was".
-2. **What blocks a task.**
+1. **What blocks a task.**
    - ⬜ "Panels hidden and shown beside others lose or take room"
      (`crates/clausters-gui/PLAN.md`).
-3. **What misleads.**
+2. **What misleads.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "The history's "saved" never leaves
      Start", "With the effects' panel open, the menu of a box or a track does not open, and
      a track let go stays held", "An undo or a redo of a process drops the selection", "A track
@@ -267,7 +264,7 @@ where one is said.
      text over what was just done", "The track chosen in the list comes to rest
      under an open band", "A field of several lines cuts a long one" and "Small
      things the panels and lists show wrong".
-4. **On a question the user settles.**
+3. **On a question.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "A sidechain leaves its bus and its send
      behind" (with the one on a return's bus), "What of a process in hand is in the
      history: the question", "A file imported twice is two sources: the question",
@@ -285,14 +282,10 @@ where one is said.
 in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
 named, by what it does to a user.
 
-1. **What loses work or writes a wrong result.**
-   - ⬜ "A sound file that changed is drawn, and measured, as it was", in the list
-     above, which is played as it was too where it had been played: its reader is one
-     more to tell, on a question.
-2. **What misleads.**
+1. **What misleads.**
    - ⬜ `crates/clausters-gui/PLAN.md`: "A submenu opened from a menu a key had
      scrolled sends the menu back".
-3. **On a question.**
+2. **On a question.**
    - ⬜ "A number just pressed leaves its keys to the document: the question"
      (`crates/clausters-gui/PLAN.md`).
    - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
@@ -317,7 +310,7 @@ user.
      twice".
    - ⬜ "The audio editor's history names some edits by their verb" and "Edit > Edit
      Channel does not say which channels are chosen".
-3. **On a question the user settles.**
+3. **On a question.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
    - ⬜ "After a time is entered, the keys of the spectrogram's tools go to its field: the

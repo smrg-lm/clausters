@@ -1187,6 +1187,7 @@ fn the_editor_joins_cuts_of_its_own_joins_flat() {
             // long enough for the box behind the halves to read on
             frames: 3 * SR as u64,
             rate: SR,
+            version: 0,
         },
     )]));
     editor.chrome(None, Transport::Unnumbered, "multitrack", (1000, 560));

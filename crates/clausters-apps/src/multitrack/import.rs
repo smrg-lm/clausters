@@ -217,6 +217,7 @@ pub fn audio(
                 channels: info.channels,
                 frames: info.frames,
                 rate: info.rate,
+                version: 0,
             };
             if in_place {
                 let measure = sources::measure(&to, &info, place);

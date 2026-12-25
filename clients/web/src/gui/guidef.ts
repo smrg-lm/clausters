@@ -1071,6 +1071,8 @@ export interface SegmentListPart {
     source_rate: number;
     /** The file's peaks (an application measures them); absent, its samples are read. */
     peaks?: string;
+    /** A number that is another once the file is written anew, which has the host read it again. */
+    version?: number;
 }
 
 /**

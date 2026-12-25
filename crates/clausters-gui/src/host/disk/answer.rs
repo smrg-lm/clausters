@@ -267,6 +267,9 @@ fn usable(file: &File, peaks: &Peaks) -> Option<bool> {
 struct File {
     stat: Option<Result<Stat, String>>,
     layout: Option<Result<Layout, String>>,
+    /// Which file it is, as the last list that said named it
+    /// ([`TakeFile::version`](clausters_document::parts::TakeFile::version)).
+    version: u64,
     /// Bytes of head the layout was last asked from.
     head_asked: usize,
     /// The peaks file the first part over it named.
@@ -396,12 +399,44 @@ impl Answerer {
     /// Take key `key` names `list`.
     pub fn define(&mut self, key: i32, list: Arc<List>) {
         for taken in list.files.values() {
+            self.replaced(taken);
             let file = self.files.entry(Arc::clone(&taken.path)).or_default();
             if file.peaks.is_none() {
                 file.peaks.clone_from(&taken.peaks);
             }
         }
         self.lists.insert(key, list);
+    }
+
+    /// **Lets go of what was read of a file that is another now**: its
+    /// samples, its header, its peaks and its summaries, and what the lists'
+    /// nodes come to, which were folded from them.
+    fn replaced(&mut self, taken: &clausters_document::parts::TakeFile) {
+        let Some(file) = self.files.get_mut(&taken.path) else {
+            let file = File {
+                version: taken.version,
+                ..File::default()
+            };
+            self.files.insert(Arc::clone(&taken.path), file);
+            return;
+        };
+        if taken.version == 0 || file.version == taken.version {
+            return;
+        }
+        let was = std::mem::take(file);
+        file.version = taken.version;
+        for peaks in was.peaks.iter().chain(&taken.peaks) {
+            self.peaks.remove(peaks);
+            // every summary beside them, whatever its analysis
+            let stem = format!("{}.", peaks.strip_suffix(".peaks").unwrap_or(peaks));
+            self.spectra.retain(|path, _| !path.starts_with(&stem));
+        }
+        self.columns.retain(|key, _| key.path != taken.path);
+        self.column_order.retain(|key| key.path != taken.path);
+        self.column_bytes = self.columns.values().map(|c| c.len()).sum();
+        self.nodes.clear();
+        self.failed.clear();
+        self.held = self.counted();
     }
 
     /// Nothing names `key`. What was read of a file another list still names

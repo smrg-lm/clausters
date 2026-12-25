@@ -20,9 +20,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use clausters_core::wire::ids::IdSpaces;
-use clausters_document::NodeId;
 use clausters_document::multitrack::nodes::PlannedFeed;
 use clausters_document::multitrack::read::{PlacedRegion, track_reads};
+use clausters_document::{NodeId, SourceId};
 use clausters_editing::apply::Medium;
 use clausters_editing::playback::{MultitrackPlayback, View};
 use serde_json::{Value, json};
@@ -35,7 +35,8 @@ use crate::multitrack::editor::{FILE_VERBS, FileChange, Kind, TransportVerb};
 use crate::takes::{HeldList, HeldTake};
 use crate::turn::Event;
 use clausters_document::multitrack::reach::Reach;
-use clausters_document::multitrack::read::PlacedList;
+use clausters_document::multitrack::read::{PlacedList, PlacedSource};
+use clausters_document::parts::TakeFile;
 
 /// **One multitrack member's playback**, and what its tracks' readers were
 /// last handed.
@@ -47,9 +48,9 @@ pub(super) struct Tracks {
     /// What waits for it to land.
     pub(super) after: Option<After>,
     pub(super) rate: f64,
-    /// Each track's regions as last handed to the engine, and the buffers
-    /// its readers play.
-    taken: HashMap<NodeId, (Vec<PlacedRegion>, PlannedFeed)>,
+    /// Each track's regions as last handed to the engine, the versions of the
+    /// files they read ([`versions_of`]), and the buffers its readers play.
+    taken: HashMap<NodeId, (Vec<PlacedRegion>, u64, PlannedFeed)>,
     revision: u64,
     /// The tables of the regions' gains those were read with.
     read_tables: clausters_document::multitrack::tables::Tables,
@@ -141,6 +142,48 @@ impl Tracks {
 }
 
 /// A window's effect.
+/// **Where the takes `editor` holds were resolved**, which is where their peaks
+/// are.
+fn read_at(
+    editor: &crate::multitrack::editor::MultitrackEditor,
+) -> crate::multitrack::sources::Place {
+    use crate::multitrack::sources::Place;
+    match &editor.file().path {
+        Some(path) => Place::of(path),
+        None => Place::untitled(editor.project()).unwrap_or_default(),
+    }
+}
+
+/// **Whether `event` is a verb that reads what the takes hold**: a level or a
+/// cut found in the samples, and a render of them.
+fn reads_samples(event: &Event) -> bool {
+    event
+        .args
+        .get(3)
+        .and_then(Value::as_str)
+        .is_some_and(|tag| {
+            crate::multitrack::editor::MEASURING_VERBS.contains(&tag)
+                || crate::multitrack::editor::RENDER_VERBS.contains(&tag)
+        })
+}
+
+/// **Which versions of their files `regions` read**, as one number: another
+/// where any of them is another file now.
+fn versions_of(regions: &[PlacedRegion], sources: &BTreeMap<SourceId, PlacedSource>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let read: BTreeSet<SourceId> = regions.iter().map(|region| region.source).collect();
+    let mut hash = std::hash::DefaultHasher::new();
+    for source in read.iter().filter_map(|id| sources.get(id)) {
+        match source {
+            PlacedSource::File(file) => file.version.hash(&mut hash),
+            PlacedSource::Parts(list) => {
+                (list.files.values()).for_each(|file| file.version.hash(&mut hash));
+            }
+        }
+    }
+    hash.finish()
+}
+
 pub(super) fn effect(kind: &str, fields: Value) -> Value {
     let mut value = json!({"kind": kind});
     if let (Some(map), Value::Object(more)) = (value.as_object_mut(), fields) {
@@ -560,6 +603,14 @@ impl Editing {
                 | ActionKind::Save { .. }
         ) {
             self.recording_ended(member, tracks, ids, &mut ran);
+        }
+        // what reads the samples reads the files as they are
+        if matches!(
+            action.kind,
+            ActionKind::Play { .. } | ActionKind::Analyze { .. } | ActionKind::Render(_)
+        ) || matches!(&action.kind, ActionKind::Event(event) if reads_samples(event))
+        {
+            self.read_changed_takes(member, tracks, caller, ids, &mut ran);
         }
         let result = match &action.kind {
             ActionKind::NewFile => {
@@ -1069,9 +1120,67 @@ impl Editing {
         rolling || engine.is_some_and(|e| tracks.playback.under_way(&|t| e.rolling(t)))
     }
 
-    /// **A message of the window's**, as the editing context takes it: the
-    /// turn recorded, the edit sounded, the transport asked, the window
-    /// answered. Answers whether the multitrack changed.
+    /// **The takes whose file is another now are read again**: a source
+    /// edited in the audio editor and saved, or written by another program,
+    /// is drawn, measured and played as the file is, as opening the multitrack
+    /// again would have it. Asked where the window comes back to and before
+    /// what a script asks of the samples, a stat a take. Its peaks, which are
+    /// of the file before, go, so nothing reads them; what measures the new
+    /// ones is what measures any that went ([`Self::measure_gone_peaks`]).
+    /// A file that does not read keeps what was known of it.
+    fn read_changed_takes(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        caller: &mut dyn Caller,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        use clausters_core::platform::files;
+        let Some(Member::Multitrack(editor)) = self.member_mut(member) else {
+            return;
+        };
+        let place = read_at(editor);
+        let changed: Vec<_> = editor
+            .takes()
+            .filter(|(_, file)| {
+                let now = files::version(&*file.path);
+                now != 0 && now != file.version
+            })
+            .map(|(id, file)| (id, file.path.to_string()))
+            .collect();
+        let mut again = Vec::new();
+        for (id, path) in changed {
+            let Ok(info) = caller.header(&path) else {
+                continue;
+            };
+            let peaks = place.peaks_for(&path);
+            let mut of_before = crate::audio::editor::spectra_beside(&peaks, &[]);
+            of_before.push(peaks.clone());
+            caller.delete(&of_before);
+            let file = TakeFile {
+                path: path.as_str().into(),
+                peaks: Some(peaks.as_str().into()),
+                channels: info.channels,
+                frames: info.frames,
+                rate: info.rate,
+                version: files::version(&path),
+            };
+            editor.set_take(id, file);
+            again.push(crate::files::name(&path).to_string());
+        }
+        if again.is_empty() {
+            return;
+        }
+        again.sort();
+        self.sound(member, tracks, Reach::ALL, ids);
+        ran.effects.push(effect("resync", json!({})));
+        if let Some(reason) = crate::on_disk::said(&[], &[], &again) {
+            ran.effects.push(effect("say", json!({"reason": reason})));
+        }
+        self.measure_gone_peaks(member, ran);
+    }
+
     /// **The peaks that went are measured again**: a take whose peaks file
     /// is no longer there (its multitrack's `peaks/` deleted while it was
     /// open) is measured into it as an open measures one it does not find,
@@ -1084,10 +1193,7 @@ impl Editing {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return;
         };
-        let place = match &editor.file().path {
-            Some(path) => sources::Place::of(path),
-            None => sources::Place::untitled(editor.project()).unwrap_or_default(),
-        };
+        let place = read_at(editor);
         let measured: Vec<_> = editor
             .takes()
             .filter(|(_, file)| {
@@ -1116,6 +1222,9 @@ impl Editing {
         let _ = self.measure_multitrack(member, measured, ran);
     }
 
+    /// **A message of the window's**, as the editing context takes it: the
+    /// turn recorded, the edit sounded, the transport asked, the window
+    /// answered. Answers whether the multitrack changed.
     fn multitrack_event(
         &mut self,
         member: MemberId,
@@ -1143,11 +1252,13 @@ impl Editing {
             editor.set_unsaved(unsaved);
             editor.set_untitled(untitled);
         }
-        // **peaks are a cache**: the window back, what went is measured again
+        // **the files are the disk's, and peaks are a cache**: the window
+        // back, a take written anew is read again, and what went is measured
         if event.addr == "/gui_event"
             && event.args.get(3).and_then(Value::as_str) == Some(crate::on_disk::BACK)
             && event.args.get(4).map(crate::turn::int) == Some(1)
         {
+            self.read_changed_takes(member, tracks, caller, ids, ran);
             self.measure_gone_peaks(member, ran);
         }
         // **an effect's settings are read or given whole**: its presets as
@@ -1530,10 +1641,10 @@ impl Editing {
             let takes = clausters_document::multitrack::read::takes(&reads);
             for (reader, regions, frames, channels) in takes {
                 seen.insert(reader);
-                let same = tracks
-                    .taken
-                    .get(&reader)
-                    .is_some_and(|(held, feed)| *held == regions && feed.buffers.len() == channels);
+                let versions = versions_of(&regions, &sources);
+                let same = tracks.taken.get(&reader).is_some_and(|(held, of, feed)| {
+                    *held == regions && *of == versions && feed.buffers.len() == channels
+                });
                 if same {
                     continue;
                 }
@@ -1558,7 +1669,7 @@ impl Editing {
                         buffers,
                         frames: frames as f64,
                     };
-                    tracks.taken.insert(reader, (regions, feed));
+                    tracks.taken.insert(reader, (regions, versions, feed));
                 }
             }
             let gone: Vec<NodeId> = tracks
@@ -1578,7 +1689,7 @@ impl Editing {
             let feeds: HashMap<NodeId, PlannedFeed> = tracks
                 .taken
                 .iter()
-                .map(|(track, (_, feed))| (*track, feed.clone()))
+                .map(|(track, (.., feed))| (*track, feed.clone()))
                 .collect();
             let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
             // **the defs its effects name, as the engine holds them**: what

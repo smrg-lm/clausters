@@ -1948,7 +1948,10 @@ file — the clipboard's segment part: `path` (absolute), `start`, `frames`
 `fade_out` and their shapes, `channels` (the map, list channel to file
 channel, `-1` silent, the identity when absent), and the file's own
 `source_channels`, `source_frames` and `source_rate` — plus `peaks`, the path
-of that file's peaks (the CLPK file an application measures with `clausters_core::analysis::peaks::measure`; absent, the host summarizes the file's samples). A file is a PCM
+of that file's peaks (the CLPK file an application measures with `clausters_core::analysis::peaks::measure`; absent, the host summarizes the file's samples), and `version`, a number that is another once the file is written anew: a list naming another
+version of a file has what the host read of it before (its header, its
+samples, its peaks) read again. Absent, a file is read once for as long as
+something names it. A file is a PCM
 WAV, W64 or RF64; a part at another rate reads between frames, as a join's
 does. A list that cannot be drawn (no parts, a part of no frames, a map of the
 wrong width, a span past its file) is said in the log and left out. A

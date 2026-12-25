@@ -173,6 +173,23 @@ mod imp {
         })
     }
 
+    /// When what is at `path` was written or put there, whichever is later.
+    pub fn placed_ms(path: &Path) -> Option<f64> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let m = std::fs::metadata(path).ok()?;
+            let secs = u64::try_from(m.ctime()).ok()?;
+            let nanos = u32::try_from(m.ctime_nsec()).ok()?;
+            let changed = std::time::Duration::new(secs, nanos).as_secs_f64() * 1000.0;
+            Some(changed.max(metadata(path).ok()?.modified_ms.unwrap_or(0.0)))
+        }
+        #[cfg(not(unix))]
+        {
+            metadata(path).ok()?.modified_ms
+        }
+    }
+
     pub fn read_dir(path: &Path) -> io::Result<Vec<Entry>> {
         std::fs::read_dir(path)?
             .map(|entry| {
@@ -518,6 +535,12 @@ mod imp {
             modified_ms: (answer.modified >= 0.0).then_some(answer.modified),
             is_dir: answer.is_dir == 1,
         })
+    }
+
+    /// When what is at `path` was put there: the storage says only when it
+    /// was written.
+    pub fn placed_ms(_path: &Path) -> Option<f64> {
+        None
     }
 
     /// **A new folder under `root`, named after `name`, made and held** by
@@ -914,6 +937,45 @@ pub fn metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
     imp::metadata(path.as_ref())
 }
 
+/// **Which file is at `path`**: a number that is another for a file written
+/// anew or put in its place, made of its length and of when it was last
+/// written; 0 where nothing is, or where the platform does not say when. What
+/// a reader that keeps something of a file keeps it under. At most 53 bits, so
+/// it crosses JSON whole.
+pub fn version(path: impl AsRef<Path>) -> u64 {
+    let Ok(Metadata {
+        len,
+        modified_ms: Some(at),
+        ..
+    }) = metadata(path)
+    else {
+        return 0;
+    };
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in len.to_le_bytes().into_iter().chain(at.to_le_bytes()) {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (hash >> 11).max(1)
+}
+
+/// **Whether the file at `made` was made of the one at `of` as it is now**:
+/// both there, and `made` written since. A file put in place with the date of
+/// an older one counts from when it was put there, where the platform says, and
+/// so do the two of them in a folder copied whole with its dates.
+pub fn made_since(made: impl AsRef<Path>, of: impl AsRef<Path>) -> bool {
+    let made_path = made.as_ref();
+    let (Ok(made), Ok(source)) = (metadata(made_path), metadata(of.as_ref())) else {
+        return false;
+    };
+    let source_at = imp::placed_ms(of.as_ref()).or(source.modified_ms);
+    let made_at = imp::placed_ms(made_path).or(made.modified_ms);
+    match (made_at, source_at) {
+        (Some(made), Some(source)) => made >= source,
+        _ => true,
+    }
+}
+
 /// Whether anything is at `path`.
 pub fn exists(path: impl AsRef<Path>) -> bool {
     metadata(path).is_ok()
@@ -927,6 +989,36 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<Entry>> {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// **A file written anew, or put in the place of another with an older
+    /// date, is another version**, and what was made of the one before was not
+    /// made of it.
+    #[test]
+    fn a_file_replaced_is_another_version() {
+        let dir = std::env::temp_dir().join(format!("files-version-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (take, made) = (dir.join("take.wav"), dir.join("take.peaks"));
+        assert_eq!(version(&take), 0);
+        std::fs::write(&take, b"one").unwrap();
+        std::fs::write(&made, b"of one").unwrap();
+        let one = version(&take);
+        assert!(one != 0 && one == version(&take) && one < 1 << 53);
+        assert!(made_since(&made, &take));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let old = dir.join("old.wav");
+        std::fs::write(&old, b"two").unwrap();
+        let year = std::time::Duration::from_secs(365 * 24 * 3600);
+        let was = std::time::SystemTime::now() - year;
+        let file = std::fs::File::options().write(true).open(&old).unwrap();
+        file.set_modified(was).unwrap();
+        drop(file);
+        std::fs::rename(&old, &take).unwrap();
+        assert_ne!(version(&take), one);
+        #[cfg(unix)]
+        assert!(!made_since(&made, &take));
+        assert!(!made_since(dir.join("none"), &take));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// **A file replaced goes on where it is kept**, and one that cannot be
     /// replaced is where it was, with nothing kept.

@@ -31,6 +31,9 @@ pub(crate) struct FileSource {
     pub channels: u32,
     pub rate: f64,
     pub render: bool,
+    /// Which file is at the path (`clausters_core::platform::files::version`),
+    /// 0 for one not looked at.
+    pub version: u64,
 }
 
 impl FileSource {
@@ -159,6 +162,7 @@ pub(crate) fn file_list(
                     channels: source.channels,
                     frames: source.frames,
                     rate: source.rate,
+                    version: source.version,
                 },
             ))
         })
@@ -176,17 +180,18 @@ pub(crate) fn file_list(
 /// as data asks for; the window is handed the list itself ([`file_list`]).
 pub(crate) fn wire_list(parts: &[Part], sources: &Sources, channels: u32, rate: f64) -> Value {
     let list = list(parts, sources, channels, rate);
-    let peaks: BTreeMap<&str, &str> = sources
-        .values()
-        .map(|s| (s.path.as_str(), s.peaks.as_str()))
-        .collect();
+    let files: BTreeMap<&str, &FileSource> =
+        sources.values().map(|s| (s.path.as_str(), s)).collect();
     let parts: Vec<Value> = list
         .parts
         .iter()
         .map(|part| {
             let mut value = serde_json::to_value(part).unwrap_or(Value::Null);
-            if let Some(peaks) = peaks.get(part.path.as_str()) {
-                value["peaks"] = json!(peaks);
+            if let Some(file) = files.get(part.path.as_str()) {
+                value["peaks"] = json!(file.peaks);
+                if file.version != 0 {
+                    value["version"] = json!(file.version);
+                }
             }
             value
         })

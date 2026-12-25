@@ -4039,46 +4039,6 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **A sound file that changed is drawn, and measured, as it was**
-  *(2026-12-24, exploring the effects between two applications)*. **A wrong
-  result, written in the document.** Steps (scene `multitrack_studio`): a source
-  opened in the audio editor from Sources, a gain curve applied, saved, closed:
-  the multitrack, the multitrack opened again and a new audio window all draw
-  the old samples, and all play the new ones. With a file rewritten at a tenth
-  of its level, Normalize wrote a level of 2.0 where 20 was right; a file made
-  louder would clip. The statistics in Sources stay the old ones too, and Strip
-  Silence and Split at the Transients read the same peaks, from the source. A
-  file another program writes meets it as well. Causes, each enough by itself:
-  - the editors ask only whether a peaks file exists
-    (`src/multitrack/sources.rs:195` and `take`, `src/audio/editor/sources.rs:69`),
-    and `envelope` (`src/multitrack/editor/region_verbs.rs:606`) and the
-    statistics (`src/multitrack/editor/sources_panel.rs:183`) check no age;
-  - the host's reader allows two seconds (`PEAKS_AGE_SLACK`,
-    `crates/clausters-gui/src/host/disk/answer.rs:86`), reads a file's date once,
-    and keeps the first peaks named for a file;
-  - it keeps files open by their path
-    (`crates/clausters-gui/src/host/disk/native.rs`), and a save puts another file
-    there, so what it reads is the one deleted.
-
-  The last is a programming error and the others a design error: nothing says
-  which version of a file a summary is of, and nothing tells its readers that a
-  path was written. Missing tests: `take` over a file newer than its peaks, or
-  of another length, answers a measure; a file replaced between two asks is
-  answered by the new one's summary (`host/disk/tests.rs`); a Normalize after the
-  take is rewritten gives the new peak's gain.
-
-  *Found 2026-12-24, exploring tempo and recording together:* where the source had
-  been played before the edit, the open multitrack plays the old samples too, and a
-  Freeze or a render gives the new ones, so what is heard and what is rendered are
-  not the same. The thread that reads the tracks keeps its files open
-  (`Files::read`, `crates/clausters-app-engine/src/take.rs:922`) and the layout of
-  each path for the life of the engine (`Headers`, line 896), so a file saved longer
-  may be cut at its old end. It is one more reader nobody tells. **The question:**
-  whether a box follows a source edited in the program's own audio editor, or keeps
-  the samples it had, as a take pasted elsewhere does. Missing test
-  (`tests/multitrack_playback.rs` there): a region played, its file replaced by a
-  shorter one, played again: the new frames, and those a freeze gives.
-
 - ⬜ **The history's "saved" never leaves Start** *(2026-12-24, by most of the
   explorers)*. Misleads, in the four applications: after a save the title loses
   its star and the list goes on saying that the state saved is the first; after a

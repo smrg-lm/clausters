@@ -301,6 +301,7 @@ pub fn prepare(
                 channels: job.channels.max(1) as u32,
                 frames: (job.seconds() * held.rate).round() as u64,
                 rate: held.rate,
+                version: 0,
             },
         });
     }
@@ -608,6 +609,7 @@ mod tests {
                 channels: 1,
                 frames: 48_000,
                 rate: 48_000.0,
+                version: 0,
             }),
         )]));
         for (tier, real_time, words, answer) in [

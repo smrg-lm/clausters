@@ -161,6 +161,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
             channels,
             rate,
             render: true,
+            version: 0,
         };
         (Some(file), false)
     } else if let Some(path) = path.as_ref() {
@@ -175,6 +176,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
             channels,
             rate,
             render: false,
+            version: clausters_core::platform::files::version(path),
         };
         (Some(file), false)
     } else if facts.untitled == Some(true) && frames == 0 {
@@ -191,6 +193,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
             channels,
             rate,
             render: true,
+            version: 0,
         };
         (Some(file), true)
     } else {

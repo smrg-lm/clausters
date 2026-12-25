@@ -9525,3 +9525,60 @@ spectrogram's settings or a roll's display were remade in each window.
   in both: a stop and a pause fill the bus an effect says its reduction on.
   **Fixed 2026-12-25:** a stop and a pause zero the buses the effects say their
   reduction on, in the multitrack and in the audio editor.
+- ✅ **A sound file that changed is drawn, and measured, as it was**
+  *(2026-12-24, exploring the effects between two applications)*. **A wrong
+  result, written in the document.** Steps (scene `multitrack_studio`): a source
+  opened in the audio editor from Sources, a gain curve applied, saved, closed:
+  the multitrack, the multitrack opened again and a new audio window all draw
+  the old samples, and all play the new ones. With a file rewritten at a tenth
+  of its level, Normalize wrote a level of 2.0 where 20 was right; a file made
+  louder would clip. The statistics in Sources stay the old ones too, and Strip
+  Silence and Split at the Transients read the same peaks, from the source. A
+  file another program writes meets it as well. Causes, each enough by itself:
+  - the editors ask only whether a peaks file exists
+    (`src/multitrack/sources.rs:195` and `take`, `src/audio/editor/sources.rs:69`),
+    and `envelope` (`src/multitrack/editor/region_verbs.rs:606`) and the
+    statistics (`src/multitrack/editor/sources_panel.rs:183`) check no age;
+  - the host's reader allows two seconds (`PEAKS_AGE_SLACK`,
+    `crates/clausters-gui/src/host/disk/answer.rs:86`), reads a file's date once,
+    and keeps the first peaks named for a file;
+  - it keeps files open by their path
+    (`crates/clausters-gui/src/host/disk/native.rs`), and a save puts another file
+    there, so what it reads is the one deleted.
+
+  The last is a programming error and the others a design error: nothing says
+  which version of a file a summary is of, and nothing tells its readers that a
+  path was written. Missing tests: `take` over a file newer than its peaks, or
+  of another length, answers a measure; a file replaced between two asks is
+  answered by the new one's summary (`host/disk/tests.rs`); a Normalize after the
+  take is rewritten gives the new peak's gain.
+
+  *Found 2026-12-24, exploring tempo and recording together:* where the source had
+  been played before the edit, the open multitrack plays the old samples too, and a
+  Freeze or a render gives the new ones, so what is heard and what is rendered are
+  not the same. The thread that reads the tracks keeps its files open
+  (`Files::read`, `crates/clausters-app-engine/src/take.rs:922`) and the layout of
+  each path for the life of the engine (`Headers`, line 896), so a file saved longer
+  may be cut at its old end. It is one more reader nobody tells. **The question:**
+  whether a box follows a source edited in the program's own audio editor, or keeps
+  the samples it had, as a take pasted elsewhere does. Missing test
+  (`tests/multitrack_playback.rs` there): a region played, its file replaced by a
+  shorter one, played again: the new frames, and those a freeze gives.
+  **Fixed 2026-12-25:** a design error, with one programming error in the host.
+  A box follows its source's file, since a freeze, a render and opening again
+  already gave the new samples and a box that keeps the old ones would need a
+  copy nobody asked for. A file has a version (`platform::files::version`, from
+  its length and its date), which the takes, the audio editor's sources and the
+  lists on the wire carry. The host lets go of what it read of a file when a
+  list names another version, and opens it anew when it looks at it again; the
+  engine's headers are read once a version, and its reader opens the file again
+  for another. The multitrack reads its changed takes again when its window
+  comes back and before a script plays or measures, deletes the peaks of the
+  file before and measures them, and hands the engine the tracks that read them;
+  the statistics are kept by version. At the open, peaks older than their file
+  or of another length are measured again. Tests:
+  `a_take_changed_on_disk_is_read_again_when_the_window_comes_back`,
+  `peaks_of_the_file_before_are_measured_again_at_the_open`,
+  `a_file_replaced_is_answered_by_what_is_there_now`,
+  `a_take_handed_over_again_reads_the_file_that_is_there`,
+  `a_file_replaced_is_another_version`.

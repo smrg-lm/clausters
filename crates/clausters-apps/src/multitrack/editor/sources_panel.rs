@@ -222,16 +222,16 @@ impl MultitrackEditor {
         let take = self.take(source)?;
         self.statistics
             .get(&source)
-            .filter(|(path, frames, _)| *path == take.path && *frames == take.frames)
-            .map(|(_, _, report)| report)
+            .filter(|(file, _)| file.path == take.path && file.version == take.version)
+            .map(|(_, report)| report)
     }
 
     /// **The statistics measured over `source`**, kept with the file they
     /// read.
     pub fn set_statistics(&mut self, source: SourceId, report: Report) {
         if let Some(take) = self.take(source) {
-            let (path, frames) = (take.path.clone(), take.frames);
-            self.statistics.insert(source, (path, frames, report));
+            let file = take.clone();
+            self.statistics.insert(source, (file, report));
         }
     }
 

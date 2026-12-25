@@ -181,6 +181,8 @@ struct Disk {
     repairs: usize,
     /// The Broadcast Wave time reference every file it reads states.
     time_reference: Option<u64>,
+    /// The files it was asked to delete.
+    deleted: Vec<String>,
 }
 impl Caller for Disk {
     fn header(&mut self, path: &str) -> Result<Header, String> {
@@ -198,8 +200,20 @@ impl Caller for Disk {
         self.repairs += 1;
         Ok(())
     }
-    fn delete(&mut self, _: &[String]) {}
+    fn delete(&mut self, files: &[String]) {
+        self.deleted.extend_from_slice(files);
+        for file in files {
+            let _ = std::fs::remove_file(file);
+        }
+    }
     fn call_off(&mut self, _: MemberId) {}
+}
+
+/// The peaks a measure of one of the fixture's files writes at `peaks`.
+fn measure(peaks: &str) {
+    clausters_core::analysis::peaks::MultiPyramid::build_interleaved(&[0.5; 128], 1, 64)
+        .write_cache(peaks)
+        .unwrap();
 }
 
 struct Fixture {
@@ -1389,6 +1403,94 @@ fn a_multitrack_changed_on_disk_is_read_again_when_the_window_comes_back() {
     let snapshot = f.editing.multitrack_query(f.member, "snapshot").to_string();
     assert!(snapshot.contains("second-1.wav"), "{snapshot}");
     assert!(!snapshot.contains("first-1.wav"), "{snapshot}");
+}
+
+/// **A take written anew is read again when the window comes back**: what was
+/// measured of it goes, it is measured again and handed to the engine again,
+/// and the window says which file. A script's play looks too, and a window
+/// that finds the file as it was does nothing.
+#[test]
+fn a_take_changed_on_disk_is_read_again_when_the_window_comes_back() {
+    let mut f = Fixture::new();
+    let take = f.folder.join("take.wav");
+    std::fs::write(&take, b"as it was").unwrap();
+    let mut doc = MultitrackFile::new(Document::empty());
+    doc.sources.insert(
+        SourceId(1),
+        Source::file(take.to_str().unwrap(), Lifetime::Session),
+    );
+    doc.multitrack = serde_json::from_value(json!({"tracks": [{"id": 10, "take_lanes": [{
+        "id": 11, "regions": [{"id": 12, "position": 0.0, "length": 0.002,
+            "content": {"fill": "window", "window": {"source": {"source": 1, "lifetime": "session"},
+                "start": 0.0, "duration": 0.002}}}]}]}]}))
+    .unwrap();
+    let path = f.folder.join("song.json");
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "open_file", json!([]));
+    let opened = f.gesture(ids["open"], 2, "chosen", json!(["Multitrack", path]));
+    let measured = |f: &mut Fixture, run: u64| {
+        f.land(run, Ok(()));
+        let peaks = f.peaks(1).expect("its peaks");
+        measure(&peaks);
+        peaks
+    };
+    let peaks = measured(&mut f, opened.render.expect("a measure").run);
+    let same = f.gesture(39, 3, "activated", json!([1]));
+    assert!(same.render.is_none(), "{same:?}");
+
+    std::fs::write(&take, b"another program's").unwrap();
+    let taken = TAKES.get();
+    let back = f.gesture(39, 4, "activated", json!([1]));
+    let said = "take.wav changed on disk and was read again";
+    assert!(
+        back.effects.iter().any(|effect| effect["reason"] == said),
+        "{back:?}"
+    );
+    assert_eq!(TAKES.get(), taken + 1, "handed to the engine again");
+    assert!(f.disk.deleted.contains(&peaks), "{:?}", f.disk.deleted);
+    measured(&mut f, back.render.expect("measured again").run);
+
+    std::fs::write(&take, b"and another's").unwrap();
+    let play = json!({"verb": "play", "range": null, "looping": false});
+    let played = f
+        .editing
+        .start(f.member, &play, None, &mut f.disk, &mut f.ids);
+    assert_eq!(TAKES.get(), taken + 2);
+    assert!(played.render.is_some(), "{played:?}");
+}
+
+/// **Peaks older than their file are not its**: a multitrack opened over a
+/// file written after it was measured measures it again, and so over peaks of
+/// another length.
+#[test]
+fn peaks_of_the_file_before_are_measured_again_at_the_open() {
+    use crate::multitrack::sources::{Place, take};
+    use clausters_core::analysis::peaks::MultiPyramid;
+    let mut f = Fixture::new();
+    let path = f.folder.join("take.wav").to_str().unwrap().to_string();
+    let place = Place::of(f.folder.join("song.json").to_str().unwrap());
+    let peaks = place.peaks_for(&path);
+    std::fs::create_dir_all(place.folder_of("peaks")).unwrap();
+    let write = |frames: usize| {
+        MultiPyramid::build_interleaved(&vec![0.5; frames], 1, 64)
+            .write_cache(&peaks)
+            .unwrap();
+    };
+    let mut measures = || {
+        let (file, measure) = take(&path, &place, &mut |p| f.disk.header(p)).unwrap();
+        assert_eq!(file.peaks.is_some(), measure.is_none());
+        measure.is_some()
+    };
+    std::fs::write(&path, b"one").unwrap();
+    write(128);
+    assert!(!measures(), "of the file as it is");
+    write(64);
+    assert!(measures(), "of another length");
+    write(128);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(&path, b"two").unwrap();
+    assert!(measures(), "of the file before");
 }
 
 #[test]
@@ -3127,6 +3229,7 @@ fn a_multitrack_in_a_project_keeps_its_files_there() {
             (2, Source::file("../roll/lead.mid", Lifetime::External)),
         ]
     };
+    std::fs::write(f.folder.join("audio/take.wav"), b"a take").unwrap();
     let table = sources(&f);
     let a = f.open_with("multitrack/a", table);
     let peaks = |f: &Fixture| {
@@ -3138,7 +3241,7 @@ fn a_multitrack_in_a_project_keeps_its_files_there() {
     let measured = peaks(&f);
     assert!(measured.starts_with(&at(&f, "peaks/take-")), "{measured}");
     assert!(!f.folder.join("multitrack/peaks").exists());
-    std::fs::write(&*measured, b"peaks").unwrap();
+    measure(&measured);
     // another multitrack of the project finds them
     let table = sources(&f);
     f.open_with("multitrack/b", table);

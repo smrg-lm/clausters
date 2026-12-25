@@ -471,6 +471,7 @@ impl AudioEditor {
                         rate: file.rate,
                         // a file another editor wrote is that editor's to delete
                         render: false,
+                        version: 0,
                     };
                     self.add_source_as(*id, source);
                 }
@@ -503,6 +504,7 @@ impl AudioEditor {
                         rate: segment.source_rate,
                         // a file another editor wrote is that editor's to delete
                         render: false,
+                        version: 0,
                     });
                     let mut piece = part(id, segment.start, segment.start + segment.frames);
                     piece.fade_in = segment.fade_in;

@@ -88,6 +88,7 @@ fn read(multitrack: &Multitrack, path: &str, rate: f64, frames: usize, n: usize)
             channels: 1,
             frames: frames as u64,
             rate,
+            version: 0,
         }),
     )]);
     let list = PlacedList {
@@ -281,6 +282,7 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
             channels: 1,
             frames: values.len() as u64,
             rate: SR,
+            version: 0,
         }),
     )]);
     let take = HeldTake {
@@ -374,6 +376,7 @@ fn a_multitrack_member_plays_and_follows_an_edit_in_its_application() {
             channels: 1,
             frames: values.len() as u64,
             rate: SR,
+            version: 0,
         },
     )]));
     let ran = app.act(
@@ -501,6 +504,7 @@ fn a_track_s_width_is_the_document_s_whatever_it_plays() {
             channels: 1,
             frames: values.len() as u64,
             rate: SR,
+            version: 0,
         },
     )]));
     let shared = editor.shared();
@@ -1099,6 +1103,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             channels: 1,
             frames: values.len() as u64,
             rate: SR,
+            version: 0,
         }),
     )]);
     let take = HeldTake {
@@ -1280,6 +1285,7 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
             channels: 2,
             frames: values.len() as u64,
             rate: SR,
+            version: 0,
         }),
     )]);
     let take = HeldTake {

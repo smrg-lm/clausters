@@ -126,6 +126,11 @@ pub struct WirePart {
     /// and slow over a long file.
     #[serde(default)]
     pub peaks: Option<String>,
+    /// Which version of the file the part is of, any number that is another
+    /// once the file is written anew: a list that says another has what was
+    /// read of the file before read again. Absent, what was read is kept.
+    #[serde(default)]
+    pub version: u64,
 }
 
 /// The `segments` prop: a list's channels and rate, and its parts in order.
@@ -295,6 +300,7 @@ impl List {
                 channels: p.source_channels,
                 frames: p.source_frames,
                 rate: p.source_rate,
+                version: w.version,
             });
             let part = Part {
                 source: SourceRef {

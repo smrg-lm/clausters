@@ -121,6 +121,7 @@ impl ReadList {
                 channels: part.source_channels,
                 frames: part.source_frames,
                 rate: part.source_rate,
+                version: 0,
             });
             let read = Part {
                 source: SourceRef {
@@ -896,20 +897,27 @@ impl TakeRead {
     }
 }
 
-/// **The headers of the files a take names**, read once each.
+/// **The headers of the files a take names**, read once each version of a
+/// file.
 #[derive(Debug, Default)]
 pub struct Headers {
-    read: HashMap<String, Arc<Layout>>,
+    read: HashMap<String, (u64, Arc<Layout>)>,
 }
 
 impl Headers {
-    /// The layout of the file at `path`, read the first time it is asked.
+    /// **The layout of the file at `path` as it is now**, the same one while
+    /// the file is the same: a take handed over again after the file was
+    /// written anew has another, which is what its reader opens it again by.
     pub fn layout(&mut self, path: &str) -> Result<Arc<Layout>, String> {
-        if let Some(layout) = self.read.get(path) {
+        let version = clausters_core::platform::files::version(path);
+        if let Some((held, layout)) = self.read.get(path)
+            && *held == version
+        {
             return Ok(Arc::clone(layout));
         }
         let layout = Arc::new(Layout::open(path)?);
-        self.read.insert(path.to_string(), Arc::clone(&layout));
+        self.read
+            .insert(path.to_string(), (version, Arc::clone(&layout)));
         Ok(layout)
     }
 }
@@ -917,17 +925,19 @@ impl Headers {
 /// The files the reading thread has open, the most recently read first, and
 /// the span last read.
 struct Files {
-    open: Vec<Reader>,
+    /// Each with the layout it was opened by, which tells the file from
+    /// another put at its path since.
+    open: Vec<(Arc<Layout>, Reader)>,
     span: Vec<f32>,
 }
 
 impl Files {
     /// Frames `first..first + frames` of the file `layout` describes,
     /// interleaved; none when it does not read, which plays as silence.
-    fn read(&mut self, layout: &Layout, first: u64, frames: usize) -> &[f32] {
-        let found = self.open.iter().position(|r| r.layout() == layout);
+    fn read(&mut self, layout: &Arc<Layout>, first: u64, frames: usize) -> &[f32] {
+        let found = (self.open.iter()).position(|(of, _)| Arc::ptr_eq(of, layout));
         let reader = match found {
-            Some(i) => Some(self.open.remove(i)),
+            Some(i) => Some(self.open.remove(i).1),
             None => match Reader::open(layout) {
                 Ok(reader) => Some(reader),
                 Err(e) => {
@@ -941,7 +951,9 @@ impl Files {
             if reader.read(first, frames, &mut self.span).is_err() {
                 self.span.clear();
             }
-            self.open.insert(0, reader);
+            // one of the same path is of a file that is no longer there
+            self.open.retain(|(of, _)| of.path != layout.path);
+            self.open.insert(0, (Arc::clone(layout), reader));
             self.open.truncate(OPEN_FILES);
         }
         &self.span
@@ -1321,6 +1333,7 @@ mod tests {
                 channels: channels as u32,
                 frames,
                 rate,
+                version: 0,
             }),
         )]
         .into();
@@ -1380,6 +1393,33 @@ mod tests {
         let read = PlacedRead::over(&list, 2, &mut Headers::default(), &counts).unwrap();
         assert_eq!(read.read(4, 4, 0), vec![-0.5; 4], "the polarity inverted");
         assert_eq!(read.read(4, 4, 1), vec![0.375; 4], "the sum of both");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// **A file replaced at its path is read as it is now** by the take handed
+    /// over again, whole though it is longer than the one before, and by the
+    /// thread that had the other open.
+    #[test]
+    fn a_take_handed_over_again_reads_the_file_that_is_there() {
+        let path = wide_file("replaced", 48_000, 64, 1, |_, _| 0.5);
+        let counts = Arc::new(Counts::default());
+        let mut headers = Headers::default();
+        let mut files = Files {
+            open: Vec::new(),
+            span: Vec::new(),
+        };
+        let mut heard = |frames: u64, at: u64| {
+            let list = placed_over(&path, frames, 1, 48_000.0, plain_cut(frames as f64, 1));
+            let read = PlacedRead::over(&list, 1, &mut headers, &counts).unwrap();
+            let mut out = Vec::new();
+            read.render(at, 4, 0, &mut out, &mut files);
+            out
+        };
+        assert_eq!(heard(64, 8), vec![0.5; 4]);
+        let other = wide_file("replacing", 48_000, 128, 1, |_, _| 0.25);
+        std::fs::rename(other, &path).unwrap();
+        assert_eq!(heard(128, 8), vec![0.25; 4]);
+        assert_eq!(heard(128, 100), vec![0.25; 4], "past the end it had");
         let _ = std::fs::remove_file(&path);
     }
 
@@ -1582,6 +1622,7 @@ mod tests {
                 channels: 1,
                 frames: 20_000,
                 rate: 44_100.0,
+                version: 0,
             },
         )]
         .into();

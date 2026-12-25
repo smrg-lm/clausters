@@ -375,6 +375,15 @@ impl FileHead {
     /// The bytes the head is: what a reader reads first.
     pub const BYTES: usize = 40;
 
+    /// **The head of the peaks file at `path`**.
+    pub fn at(path: impl AsRef<Path>) -> Result<Self, String> {
+        use std::io::Read;
+        let mut file = crate::platform::files::File::open(path).map_err(|e| e.to_string())?;
+        let mut bytes = [0; Self::BYTES];
+        file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+        Self::parse(&bytes)
+    }
+
     /// **Reads the head of a version-3 peaks file**: its magic, its version,
     /// its base bucket, its frames, its channels and its level count. The
     /// levels' sizes follow from those, as the writer lays them out.

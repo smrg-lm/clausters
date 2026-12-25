@@ -287,12 +287,10 @@ impl MultitrackEditor {
     /// **What each take is on disk**: the files the application reads the
     /// tracks' regions from, by source.
     pub fn set_takes(&mut self, takes: HashMap<SourceId, clausters_document::parts::TakeFile>) {
-        // a take is drawn from its file, named by its own id
-        for (id, file) in &takes {
-            self.doc.sources.insert(*id, id.0 as i64);
-            self.doc.lengths.insert(*id, file.frames);
+        self.doc.takes.clear();
+        for (id, file) in takes {
+            self.set_take(id, file);
         }
-        self.doc.takes = takes;
     }
 
     /// **The takes the window draws from their files**: each take's file and
@@ -317,6 +315,7 @@ impl MultitrackEditor {
                 channels: file.channels,
                 rate: file.rate,
                 render: false,
+                version: file.version,
             }
         };
         let files: crate::audio::editor::sources::Sources = self
@@ -425,8 +424,14 @@ impl MultitrackEditor {
         self.doc.listed.extend(sources);
     }
 
-    /// One take's file, resolved again (its peaks measured).
-    pub fn set_take(&mut self, source: SourceId, file: clausters_document::parts::TakeFile) {
+    /// One take's file, resolved again (its peaks measured, or the file
+    /// another now). One named before a step wrote it is told from what is put
+    /// at its path later by the version it has as it lands here.
+    pub fn set_take(&mut self, source: SourceId, mut file: clausters_document::parts::TakeFile) {
+        if file.version == 0 {
+            file.version = clausters_core::platform::files::version(&*file.path);
+        }
+        // a take is drawn from its file, named by its own id
         self.doc.sources.insert(source, source.0 as i64);
         self.doc.lengths.insert(source, file.frames);
         self.doc.takes.insert(source, file);

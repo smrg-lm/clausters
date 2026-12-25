@@ -235,7 +235,7 @@ pub use transport::TransportVerb;
 
 mod policy;
 mod region_verbs;
-pub use region_verbs::{Args as RegionArgs, VERBS as REGION_VERBS};
+pub use region_verbs::{Args as RegionArgs, MEASURING_VERBS, VERBS as REGION_VERBS};
 mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL, names as inspector_panel_names};
 mod effects_panel;
@@ -778,13 +778,12 @@ pub struct MultitrackEditor {
     /// The sources chosen in that list, which the inspector shows the
     /// first of.
     chosen: Vec<SourceId>,
-    /// **The statistics measured over each source**, with the file and
-    /// the length they read: a take written anew is measured again.
+    /// **The statistics measured over each source**, with the file they
+    /// read: a take written anew is measured again.
     statistics: HashMap<
         SourceId,
         (
-            std::sync::Arc<str>,
-            u64,
+            clausters_document::parts::TakeFile,
             clausters_core::analysis::statistics::Report,
         ),
     >,

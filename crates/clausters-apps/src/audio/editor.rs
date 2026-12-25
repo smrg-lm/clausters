@@ -1425,6 +1425,9 @@ impl AudioEditor {
         if file.rate != self.file.rate {
             self.file.rates.insert(id, file.rate);
         }
+        if file.version == 0 {
+            file.version = clausters_core::platform::files::version(&file.path);
+        }
         self.file.sources.entry(id).or_insert(file);
     }
 
@@ -1498,6 +1501,7 @@ impl AudioEditor {
             channels,
             rate,
             render: true,
+            version: 0,
         })
     }
 
@@ -2450,7 +2454,7 @@ pub(crate) mod sources;
 pub(crate) use door::call_value;
 pub(crate) use door::{FileAt, open_paths, reads_in_place, refusal, turns};
 pub use door::{call_json, new_json};
-pub(crate) use sources::{peaks_beside, peaks_for_opened};
+pub(crate) use sources::{peaks_beside, peaks_for_opened, spectra_beside};
 
 #[cfg(test)]
 mod tests;
@@ -2514,6 +2518,7 @@ mod layer_tests {
             channels: 1,
             rate: 48_000.0,
             render: true,
+            version: 0,
         });
         editor.file.contents.parts =
             parts::Tree::from_parts(&[part(render, 0, 1000)], &editor.rates_of()).unwrap();

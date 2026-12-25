@@ -154,6 +154,7 @@ impl AudioEditor {
             channels: self.edited_width(),
             rate: self.file.rate,
             render: true,
+            version: 0,
         };
         // **measured over the region's own time**: what sounds past its ends
         // is no part of how loud it is inside them

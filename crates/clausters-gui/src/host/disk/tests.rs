@@ -441,6 +441,54 @@ fn no_peaks_or_stale_ones_fall_back_to_the_samples() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **A file replaced at its path is answered as it is now**, once a list says
+/// it is another version: its peaks, its samples and what the lists' nodes came
+/// to are read again, however close the two were written, and a file put there
+/// by a rename is not read by the one that was open.
+#[test]
+fn a_file_replaced_is_answered_by_what_is_there_now() {
+    let dir = scratch("replaced");
+    let frames = 1 << 16;
+    let loud = noise(frames, 3);
+    let soft: Vec<f32> = loud.iter().map(|v| v * 0.1).collect();
+    let (path, peaks) = take(&dir, "a", &loud, 1, true);
+    let named = |version: u64| {
+        let mut part = part(&path, Some(&peaks), 0, frames, (1, frames));
+        part["version"] = json!(version);
+        list(1, vec![part])
+    };
+    let mut answerer = Answerer::default();
+    let mut io = Disk::default();
+    answerer.define(-7, named(1));
+    let peak = |stats: &[f32]| stats.chunks(3).map(|s| s[1]).fold(0.0f32, f32::max);
+    let was = peak(&summary(&mut answerer, &mut io, -7, 1 << 12, 1));
+    let sample = |answerer: &mut Answerer, io: &mut Disk| {
+        let args = [-7, 0, 100].map(OscType::Int).to_vec();
+        let reply = ask(answerer, io, "/buffer_getRange", args);
+        let blob = reply.args.iter().find_map(|arg| match arg {
+            OscType::Blob(blob) => clausters_core::wire::osc::blob_samples(blob).nth(50),
+            _ => None,
+        });
+        blob.expect("the samples")
+    };
+    assert_eq!(sample(&mut answerer, &mut io), loud[50]);
+
+    let (other, other_peaks) = take(&dir, "b", &soft, 1, true);
+    std::fs::rename(other, &path).unwrap();
+    std::fs::rename(other_peaks, &peaks).unwrap();
+    answerer.define(-7, named(1));
+    assert_eq!(
+        peak(&summary(&mut answerer, &mut io, -7, 1 << 12, 1)),
+        was,
+        "the same version is read once"
+    );
+    answerer.define(-7, named(2));
+    let now = peak(&summary(&mut answerer, &mut io, -7, 1 << 12, 1));
+    assert!((now - was * 0.1).abs() < 1e-6, "{now} of {was}");
+    assert_eq!(sample(&mut answerer, &mut io), soft[50]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **Peaks named before they were whole are looked at again**: a list named
 /// while the measure an open starts is still writing its peaks reads its
 /// samples, and once the peaks are whole it folds them -- where it held them

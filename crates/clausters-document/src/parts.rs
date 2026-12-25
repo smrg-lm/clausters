@@ -179,6 +179,10 @@ pub struct TakeFile {
     pub channels: u32,
     pub frames: u64,
     pub rate: f64,
+    /// **Which file is at the path** (`clausters_core::platform::files::version`),
+    /// 0 where nobody said: the path is the same after the file is written
+    /// anew, and what a reader keeps of it is of one version.
+    pub version: u64,
 }
 
 /// **A take as its readers read it**: its parts, shared, and the files they

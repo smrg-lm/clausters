@@ -18,6 +18,9 @@ use clausters_editing::conversation::Correction;
 
 use super::{MultitrackEditor, Outcome};
 
+/// The verbs that find what they do in the samples, off the takes' peaks.
+pub const MEASURING_VERBS: &[&str] = &["split_transients", "strip_silence", "normalize"];
+
 /// **The verbs over the boxes held**, by name: what a menu, a key and a
 /// client's member call. `repeat` and `strip_silence` ask their numbers in a
 /// form first.

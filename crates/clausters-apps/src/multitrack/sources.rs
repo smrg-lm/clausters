@@ -8,12 +8,15 @@
 //! folder movable; an absolute one is the user's own, which a multitrack never
 //! copies or rewrites. **The peaks of a take are kept in the multitrack's
 //! folder** (`peaks/`), never beside the user's file: opening a multitrack
-//! again reads them and reads no sample, and one that is missing is measured
-//! once, by a render, while the window is already open.
+//! again reads them and reads no sample, and one that is missing, or of the file
+//! as it was before something wrote it anew ([`made_of`]), is measured once, by
+//! a render, while the window is already open.
 
 use std::collections::HashMap;
 
+use clausters_core::analysis::peaks::FileHead;
 use clausters_core::formats::project::Project;
+use clausters_core::platform::files;
 use clausters_document::SourceId;
 use clausters_document::file::{Location, Part};
 use clausters_document::parts::TakeFile;
@@ -300,15 +303,26 @@ pub fn take(
     let peaks = place.peaks_for(path);
     let file = TakeFile {
         path: path.into(),
-        peaks: clausters_core::platform::files::exists(&peaks).then(|| peaks.as_str().into()),
+        peaks: made_of(&peaks, path, &info).then(|| peaks.as_str().into()),
         channels: info.channels,
         frames: info.frames,
         rate: info.rate,
+        version: files::version(path),
     };
     if file.peaks.is_some() {
         return Ok((file, None));
     }
     Ok((file, Some(measure(path, &info, place))))
+}
+
+/// **Whether the peaks at `peaks` are of the file at `path` as it is now**,
+/// whose header is `info`: measured since it was written or put there, and of
+/// its length and its channels.
+fn made_of(peaks: &str, path: &str, info: &Header) -> bool {
+    files::made_since(peaks, path)
+        && FileHead::at(peaks).is_ok_and(|head| {
+            head.frames as u64 == info.frames && head.channels == info.channels as usize
+        })
 }
 
 /// **The render that measures the peaks of the file at `path`**, whose
