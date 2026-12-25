@@ -322,6 +322,51 @@ fn a_split_at_instants_cuts_inside_only() {
     assert_eq!(starts, vec![1.0, 1.5, 2.0]);
 }
 
+/// **A cut leaves every box where it was in the stack**: the piece after it
+/// starts later than the box that was over it and is still under that one, in
+/// the picture and in the file; and a region's layer is what stacks it.
+#[test]
+fn a_cut_changes_nobodys_place_in_the_stack() {
+    let mut m = holding();
+    m.tracks[0].take_lanes[0].regions = vec![
+        region(10, 0.0, 8.0),
+        Region {
+            content: Content::window(Window {
+                source: source(2),
+                start: 0.0,
+                duration: 10.0,
+            }),
+            ..region(11, 1.0, 5.0)
+        },
+    ];
+    let drawn = |m: &Multitrack| -> Vec<u64> {
+        let boxes = crate::multitrack::picture::boxes(m);
+        (boxes.iter())
+            .filter(|b| b.position.0 < 3.0 && (b.position + b.length).0 > 3.0)
+            .map(|b| b.region.0)
+            .collect()
+    };
+    assert_eq!(drawn(&m), [10, 11]);
+    // by the verb a hand asks for, by the edit a script makes, by an area
+    let split = MultitrackIntent::SplitRegion {
+        region: NodeId(10),
+        at: Second(2.0),
+        left: NodeId(30),
+        right: NodeId(31),
+        left_content: None,
+        right_content: None,
+    };
+    for after in [
+        run(&m, split_at(&m, &ids(&[10]), &[Second(2.0)])),
+        run(&m, Ok(vec![split])),
+    ] {
+        let over = drawn(&after);
+        assert_eq!((over.len(), over[1]), (2, 11), "{over:?}");
+    }
+    m.tracks[0].take_lanes[0].regions[0].layer = 1;
+    assert_eq!(drawn(&m), [11, 10], "the layer is what is on top");
+}
+
 /// **Strip takes the silent spans out**, what is left reading what it read.
 #[test]
 fn strip_takes_the_silent_spans_out() {

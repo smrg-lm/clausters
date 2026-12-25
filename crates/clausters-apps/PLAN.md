@@ -3882,20 +3882,6 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **A box cut under another comes over it, and `layer` says what neither the
-  picture nor the sound does** *(2026-12-24, exploring the fades)*. Misleads;
-  what is heard does not change. Steps (scene `multitrack`): "loud" a beat over
-  "comp", "comp" held, the cursor at 3:2.5, `key e`: the second piece of "comp"
-  is drawn over "loud". A design error: the boxes of a lane are stacked by
-  where they start and `layer` only breaks a tie (`ordered`, `area.rs:345`;
-  `TakeLane::place`), while `Region::layer` says which one "draws and plays on
-  top", and the manual says that with Layer "the one on top" is the one
-  playing. Both play: a lane's regions are summed. **The question:** whether
-  Layer hides what is under a box, which is a rule of what is heard, or sums
-  it, and then the manual and the field's doc are what is wrong. In both the
-  picture stacks by `layer`, and a cut keeps it. Missing test: the lower of two
-  boxes that overlap is split, and the boxes over one instant keep their order.
-
 - ⬜ **A return deleted leaves its bus and the sends to it: the question**
   *(2026-12-24, exploring a track's output)*. Misleads. The track of a return
   deleted leaves the sends to its bus, with nothing playing it, and no verb of
@@ -3938,18 +3924,6 @@ reproduced by another from a fresh session; the scenes are those of the
   is one node; and what a note that says that control does over it. The entry on
   a curve's range comes before it.
 
-- ⬜ **A cut inside a note ends it, and two texts say a cut is not heard**
-  *(2026-12-24, exploring fades and tuplets together)*. Misleads. Steps (scene
-  `multitrack`): "keys" held, Region > Split at the Grid: every note is let go of
-  at the cut and the piece after it is empty, by the rule that a note that starts
-  before a box's window is neither drawn nor played (`docs/gui-protocol.md`; the
-  test `a_box_over_a_sequence_places_what_it_plays`). The manual and
-  `docs/app-behavior.md` say that a cut away from a fade is not heard. **The
-  question:** whether a piece that reads on from the one before carries its note
-  through, so a cut of notes is not heard either, or both texts say that a note
-  ends at the cut. Missing test, once it is settled: what plays before and after
-  a cut inside a note.
-
 - ⬜ **`Alt+R` closes the routing grid when it is behind the mixer**
   *(2026-12-24, exploring the mixer's strip whole)*. Steps: `Alt+M`, `Alt+R`, the
   Mixer's tab clicked, `Alt+R`: the grid's tab goes, and a second press shows it.
@@ -3971,21 +3945,6 @@ effect, templates, links and VCAs over a mix, the real window and a page.*
   sounds: the server's curve goes straight in the control's own unit, so on an
   exponential lane that segment is drawn bent, or is written with the
   exponential shape.
-- ⬜ **A muted box and its crossfade: the question** *(2026-12-24, fixing the
-  crossfades that outlived their overlap)*. A muted box crosses nobody
-  (`TakeLane::crossfaded`), so the box it crossed goes on fading into silence
-  after a mute, until the next edit of the track takes the crossfade away, and
-  then an unmute does not bring it back. **The question:** either a mute writes
-  no fades and no later edit does for it (the crossfade stays while the boxes
-  overlap, muted or not, and an unmute sounds as before), or a mute takes the
-  crossfade away at once and an unmute makes it again. The first loses nothing
-  and leaves the fade heard; the second is heard right and rewrites the fades'
-  shapes unless they are kept somewhere.
-- ⬜ **What a snapshot keeps of a send: the question** *(2026-12-24, fixing what
-  it kept of an instrument)*. A send's level, pan and mute are kept, and the
-  manual now says those three; its tap, a track's output and a meter's point are
-  not. **The question:** whether they are values of the mix, which a recall
-  would put back, or the routing, which it leaves as it is now.
 
 *What exploring the next two groups of widgets turned up, the panels and lists
 and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a

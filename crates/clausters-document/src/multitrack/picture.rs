@@ -230,9 +230,9 @@ pub fn alternate_boxes(multitrack: &Multitrack, tracks: &[NodeId]) -> Vec<Box> {
     out
 }
 
-/// The boxes of `lane`'s regions, on row `row`.
+/// The boxes of `lane`'s regions, on row `row`, back to front.
 fn lane_boxes(multitrack: &Multitrack, lane: &TakeLane, row: NodeId, out: &mut Vec<Box>) {
-    for region in &lane.regions {
+    for region in lane.stacked() {
         let (source, start, content, looping, _) = window_of(region);
         let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
         let (fade_in, fade_out) = (edge_in.length, edge_out.length);
@@ -975,16 +975,7 @@ fn cut_pieces(before: &Multitrack, after: &Multitrack) -> HashSet<NodeId> {
         let Some(was) = held.get(&lane.id) else {
             continue;
         };
-        for piece in lane.regions.iter().filter(|r| was.region(r.id).is_none()) {
-            let of = was.regions.iter().find(|r| {
-                r.position.0 <= piece.position.0 + 1e-9
-                    && piece.end().0 <= r.end().0 + 1e-9
-                    && r.reads_with(piece)
-            });
-            if let Some(of) = of {
-                out.extend([piece.id, of.id]);
-            }
-        }
+        out.extend((lane.pieces_of(was).into_iter()).flat_map(|(piece, of)| [piece, of]));
     }
     out
 }

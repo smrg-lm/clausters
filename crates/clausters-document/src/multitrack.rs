@@ -41,6 +41,8 @@
 //! *referenced* rather than copied. Six regions, one source, six identities: an
 //! intent naming one names one appearance.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -382,10 +384,13 @@ pub struct Region {
     /// show part of what it holds, and trimming moves this without touching the
     /// source.
     pub length: Second,
-    /// Which of the overlapping regions on this take lane draws and plays on top.
+    /// Which of the overlapping regions on this take lane is **drawn** on top,
+    /// and is the one a press takes. Every one of them sounds: a lane's regions
+    /// are summed.
     ///
     /// Overlap is legal and ordinary -- a crossfade *is* an overlap -- so the
-    /// stack needs an order that survives a save. Higher is nearer the front.
+    /// stack needs an order that survives a save. Higher is nearer the front,
+    /// and of two on one layer the later one is ([`TakeLane::stacked`]).
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub layer: u32,
     /// The fade in from the region's start. `None` is **the multitrack's
@@ -898,14 +903,70 @@ pub struct TakeLane {
     pub extra: Extra,
 }
 
+/// How far a neighbour reaches into a region's side, in seconds, and whether
+/// that overlap counts ([`TakeLane::reaches`]).
+type Reach = (f64, bool);
+
 impl TakeLane {
     /// **The edges `region` sounds and is drawn with on this lane**: its own
     /// fades as they are ([`Region::edges`]). A crossfade is not worked out
     /// here: the edit that made the overlap wrote it into the two regions'
     /// fades ([`TakeLane::crossfaded`]), so what an overlap sounds like is
     /// whatever its fades say, whether the switch is on or off now.
+    ///
+    /// **But a crossfade needs both of its regions heard.** Where every
+    /// neighbour on that side is silent, the edge is the default one: there is
+    /// nobody to fade into, and the crossfade written stays for when the
+    /// neighbour sounds again. A silent region's own edges are as they are.
     pub fn edges(&self, region: &Region, defaults: &Defaults) -> (Edge, Edge) {
-        region.edges(defaults)
+        let muted = |r: &Region| read::silenced(r);
+        if !region.crossfades() || muted(region) || !self.regions.iter().any(muted) {
+            return region.edges(defaults);
+        }
+        let (reach_in, reach_out) = self.reaches(region, &muted, &|_| true);
+        let mut heard = region.clone();
+        for (fade, reach) in [
+            (&mut heard.fade_in, reach_in),
+            (&mut heard.fade_out, reach_out),
+        ] {
+            if reach.is_none() && fade.as_ref().is_some_and(|fade| fade.crossfade) {
+                *fade = None;
+            }
+        }
+        heard.edges(defaults)
+    }
+
+    /// **How far a neighbour reaches into each side of `region`**, `(in, out)`
+    /// in seconds, by the rule of [`crossfaded`](Self::crossfaded), and
+    /// whether an overlap there is one that `counts`. The neighbours `apart`
+    /// says are left out.
+    fn reaches(
+        &self,
+        region: &Region,
+        apart: &dyn Fn(&Region) -> bool,
+        counts: &dyn Fn(NodeId) -> bool,
+    ) -> (Option<Reach>, Option<Reach>) {
+        let (start, end) = (region.position.get(), region.end().get());
+        let mut reach_in: Option<Reach> = None;
+        let mut reach_out: Option<Reach> = None;
+        let longest = |reach: &mut Option<Reach>, overlap: f64, counted: bool| {
+            let (was, any) = reach.unwrap_or((0.0, false));
+            *reach = Some((was.max(overlap), any || counted));
+        };
+        for other in &self.regions {
+            if other.id == region.id || apart(other) || !region.overlaps(other) {
+                continue;
+            }
+            let counted = counts(region.id) || counts(other.id);
+            let (o_start, o_end) = self.run_of(other, &|r| r.id == region.id || apart(r));
+            if o_start < start && o_end > start && o_end < end {
+                longest(&mut reach_in, o_end - start, counted);
+            }
+            if o_start > start && o_start < end && o_end > end {
+                longest(&mut reach_out, end - o_start, counted);
+            }
+        }
+        (reach_in, reach_out)
     }
 
     /// **The fades the automatic crossfade gives `region`** on this lane,
@@ -922,7 +983,10 @@ impl TakeLane {
     /// reaches it. A neighbour cut in pieces is still one neighbour. A region
     /// **inside** another, or two that start or end on the
     /// same instant, cross nowhere -- there is no side for one to fade out on
-    /// while the other fades in -- and a muted region crosses with nobody.
+    /// while the other fades in. **A mute changes none of it**: whether a
+    /// region is heard is no fact of where it is, so a crossfade is made and
+    /// kept over a muted one, and is heard once it sounds
+    /// ([`edges`](Self::edges)).
     ///
     /// **Only an edge that is the default's or the crossfade's own is
     /// written**: an edge the region states -- a hand drew it, a script set it
@@ -938,33 +1002,11 @@ impl TakeLane {
         defaults: &Defaults,
         counts: &dyn Fn(NodeId) -> bool,
     ) -> (Option<Fade>, Option<Fade>) {
-        let (start, end) = (region.position.get(), region.end().get());
         let base = defaults
             .fade
             .clone()
             .unwrap_or_else(|| Fade::of(Second(0.0)));
-        let mut reach_in: Option<(f64, bool)> = None;
-        let mut reach_out: Option<(f64, bool)> = None;
-        let longest = |reach: &mut Option<(f64, bool)>, overlap: f64, counted: bool| {
-            let (was, any) = reach.unwrap_or((0.0, false));
-            *reach = Some((was.max(overlap), any || counted));
-        };
-        for other in &self.regions {
-            if region.muted || other.id == region.id || other.muted {
-                continue;
-            }
-            if !region.overlaps(other) {
-                continue;
-            }
-            let counted = counts(region.id) || counts(other.id);
-            let (o_start, o_end) = self.run_of(other, region.id);
-            if o_start < start && o_end > start && o_end < end {
-                longest(&mut reach_in, o_end - start, counted);
-            }
-            if o_start > start && o_start < end && o_end > end {
-                longest(&mut reach_out, end - o_start, counted);
-            }
-        }
+        let (reach_in, reach_out) = self.reaches(region, &|_| false, counts);
         let side = |own: &Option<Fade>, reach: Option<(f64, bool)>| -> Option<Fade> {
             let auto = own.as_ref().is_some_and(|f| f.crossfade);
             if own.is_some() && !auto {
@@ -1009,10 +1051,10 @@ impl TakeLane {
 
     /// Where `region` starts and ends **with the pieces it was cut from still
     /// beside it**, reading on from each other: the span of all of them.
-    /// `apart` is no part of it, nor is a muted region.
-    fn run_of(&self, region: &Region, apart: NodeId) -> (f64, f64) {
+    /// What `apart` says is no part of it.
+    fn run_of(&self, region: &Region, apart: &dyn Fn(&Region) -> bool) -> (f64, f64) {
         let (mut first, mut last) = (region, region);
-        let pieces = || self.regions.iter().filter(|r| r.id != apart && !r.muted);
+        let pieces = || self.regions.iter().filter(|r| !apart(r));
         let meet = |a: &Region, b: &Region| {
             (a.end().0 - b.position.0).abs() < 1e-9 && b.length.0 > 0.0 && a.reads_with(b)
         };
@@ -1023,6 +1065,60 @@ impl TakeLane {
             last = after;
         }
         (first.position.get(), last.end().get())
+    }
+
+    /// **The regions back to front**: by their layer, and on one layer by where
+    /// they start.
+    pub fn stacked(&self) -> Vec<&Region> {
+        let mut out: Vec<&Region> = self.regions.iter().collect();
+        out.sort_by_key(|region| region.layer);
+        out
+    }
+
+    /// **The regions that are pieces of one `was` holds**, each with the one it
+    /// was cut from: new, over time that one covered and reading what it read
+    /// there. What is left of that one under its own id is not said.
+    pub(crate) fn pieces_of(&self, was: &TakeLane) -> Vec<(NodeId, NodeId)> {
+        let new = self.regions.iter().filter(|r| was.region(r.id).is_none());
+        new.filter_map(|piece| {
+            let of = was.regions.iter().find(|r| {
+                r.position.0 <= piece.position.0 + 1e-9
+                    && piece.end().0 <= r.end().0 + 1e-9
+                    && r.reads_with(piece)
+            });
+            of.map(|of| (piece.id, of.id))
+        })
+        .collect()
+    }
+
+    /// **A cut changes nobody's place in the stack**: a piece starts later than
+    /// the region it was cut from, so one that was over that region would come
+    /// under it. The layers of those are raised as far as it takes. `pieces`
+    /// says each with the region of `was` it was cut from.
+    pub(crate) fn keep_stack(&mut self, was: &TakeLane, pieces: &[(NodeId, NodeId)]) {
+        if pieces.is_empty() {
+            return;
+        }
+        let pieces: BTreeMap<NodeId, NodeId> = pieces.iter().copied().collect();
+        let before: BTreeMap<NodeId, usize> = (was.stacked().iter().enumerate())
+            .map(|(rank, region)| (region.id, rank))
+            .collect();
+        let rank = |region: &Region| before.get(pieces.get(&region.id).unwrap_or(&region.id));
+        let mut order: Vec<(usize, usize)> = (self.regions.iter().enumerate())
+            .filter_map(|(i, region)| Some((*rank(region)?, i)))
+            .collect();
+        order.sort_unstable();
+        for (at, &(over, i)) in order.iter().enumerate() {
+            for &(under, j) in &order[..at] {
+                let (above, below) = (&self.regions[i], &self.regions[j]);
+                if under == over || !above.overlaps(below) {
+                    continue;
+                }
+                let needs = below.layer + u32::from(i < j);
+                self.regions[i].layer = above.layer.max(needs);
+            }
+        }
+        area::ordered(&mut self.regions);
     }
 
     /// An empty take lane.
@@ -2337,7 +2433,7 @@ mod tests {
     }
 
     /// **The edge cases**: a region inside another crosses nowhere and nor
-    /// does the one around it; a muted region crosses with nobody; a fade a
+    /// does the one around it; a mute is no part of where a region is; a fade a
     /// region states is kept, longer or shorter; an overlap nobody touched is
     /// left alone; and the fades as they are is what a lane sounds.
     #[test]
@@ -2351,7 +2447,7 @@ mod tests {
         let mut lane = TakeLane::new(NodeId(9));
         lane.regions = vec![region(1, 0.0, 4.0), region(2, 3.0, 4.0)];
         lane.regions[1].muted = true;
-        assert_eq!(crossed(&lane, 0, &defaults).1, None, "muted: no crossfade");
+        assert_eq!(length(&crossed(&lane, 0, &defaults).1), Some(1.0), "muted");
 
         lane.regions[1].muted = false;
         assert_eq!(
@@ -2377,6 +2473,35 @@ mod tests {
             lane.regions[1].edges(&defaults),
             "what sounds is the fades as they are"
         );
+    }
+
+    /// **A crossfade needs both of its regions heard**: beside a muted one the
+    /// other has the default edge, with the crossfade kept for when it sounds
+    /// again, and a mute curve that says when it sounds is not a mute.
+    #[test]
+    fn a_crossfade_with_a_muted_region_is_not_heard() {
+        let defaults = Defaults::default();
+        let mut lane = TakeLane::new(NodeId(9));
+        lane.regions = vec![region(1, 0.0, 4.0), region(2, 3.0, 4.0)];
+        for i in 0..2 {
+            let (fade_in, fade_out) = crossed(&lane, i, &defaults);
+            lane.regions[i].fade_in = fade_in;
+            lane.regions[i].fade_out = fade_out;
+        }
+        let edges = |lane: &TakeLane, i: usize| {
+            let (a, b) = lane.edges(&lane.regions[i], &defaults);
+            (a.length, b.length)
+        };
+        let (heard, written) = (edges(&lane, 0), lane.regions.clone());
+        assert_eq!(heard.1, 1.0);
+        lane.regions[1].muted = true;
+        assert_eq!(edges(&lane, 0).1, DEFAULT_FADE, "nobody to fade into");
+        assert_eq!(edges(&lane, 1).0, 1.0, "the muted one as it is");
+        // an edit of the track meanwhile leaves the crossfade written
+        lane.follow_overlaps(&defaults);
+        lane.regions[1].muted = false;
+        assert_eq!(lane.regions, written);
+        assert_eq!(edges(&lane, 0), heard);
     }
 
     /// **The automatic crossfade can be turned off**, and the file says so --

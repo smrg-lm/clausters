@@ -123,8 +123,8 @@ another: choose it in **View → Grid** or in the toolbar, beside the magnet,
 which shows the one in force (`1/16`, and `1/8 T` for a triplet's).
 
 When a box is placed over another, **Edit → Overlap** says what happens:
-**Layer** keeps both, the one on top playing; **Crossfade** (the default)
-fades each box over the overlap; **Replace what is behind** cuts the box
+**Layer** keeps both as they are, and both are heard, whichever is drawn on
+top; **Crossfade** (the default) fades each box over the overlap; **Replace what is behind** cuts the box
 underneath away where the new one covers it. Layer and Crossfade are saved
 with the multitrack; Replace is the window's.
 
@@ -176,7 +176,9 @@ The Edit menu acts on the selected boxes:
 - **Split** (`E`) cuts the boxes under the position cursor in two. The cut is
   not heard, unless it falls inside a fade: then the piece the fade is on keeps
   it, shortened to what the piece has beside the cut, and the two edges of the
-  cut take the automatic fade.
+  cut take the automatic fade. In a box of notes, **a note the cut falls inside
+  of ends there**: a box plays the notes that start in it, and the piece after
+  the cut does not start it again. Joining the pieces gives it its length back.
 - **Join** (`J`) makes touching boxes one box again. A box read
   backwards, at another speed or around a loop is rendered first, as it
   plays, into the multitrack's folder, and the join lands once the render
@@ -858,7 +860,9 @@ each is one entry of the history.
 - **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
   widths, mutes, solos, the sends' levels, pans and mutes, the controls of
   the effects and of the instruments, and the master), *Recall the last
-  snapshot* puts them back.
+  snapshot* puts them back. Where the signal goes is not one of them: a
+  track's output, whether a send leaves before or after the fader and what a
+  meter reads stay as they are now.
 - **View → Arrange** shows a panel right of the tracks with four lists:
   the sections (*Copy to cursor*, *Delete*, *Add to chain* over the one
   chosen), the chain (*Clear*, *Flatten*), the snapshots (*Take*, *Recall*,

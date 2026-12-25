@@ -1088,7 +1088,7 @@ fn split_region(
     if at <= held.position || at >= held.end() {
         return Outcome::refused(stated, "the cut is not inside the region");
     }
-    let lane = lane.id;
+    let was = lane.clone();
     let source = held.clone();
     // **The second half's curves are curves of their own**: minted past
     // everything, the halves included, so a redo of this same intent over the
@@ -1103,10 +1103,11 @@ fn split_region(
     }
     take_region(multitrack, region);
     let held = multitrack
-        .take_lane_mut(lane)
+        .take_lane_mut(was.id)
         .expect("located a moment ago");
     held.place(first);
     held.place(second);
+    held.keep_stack(&was, &[(left, region), (right, region)]);
     Outcome::changed(stated)
 }
 

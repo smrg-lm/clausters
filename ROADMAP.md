@@ -220,18 +220,12 @@ partial redraw leaves) is said in the report, not taken as checked.
 entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
-1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`).
-   - ⬜ "A muted box and its crossfade: the question" and "What a snapshot keeps
-     of a send: the question".
-2. **What misleads**, each on its question.
-   - ⬜ Of the multitrack: "A box cut under another comes over it, and `layer`
-     says what neither the picture nor the sound does", "A return deleted leaves
+1. **What misleads**, each on its question.
+   - ⬜ Of the multitrack: "A return deleted leaves
      its bus and the sends to it: the question", "What the grid's Master cell
      takes away is said nowhere", "An instrument is inserted as an effect, and
      what says it is not heard has the wrong words" and "`Alt+R` closes the
      routing grid when it is behind the mixer".
-   - ⬜ Of the roll and the page: "A cut inside a note ends it, and two texts say a
-     cut is not heard".
    - ⬜ Of curves: "No curve over an instrument's control" and "A curve over an
      exponential control is drawn on a straight scale".
 

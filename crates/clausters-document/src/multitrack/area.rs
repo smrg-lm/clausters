@@ -934,6 +934,10 @@ pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> 
             continue;
         }
         let mut lane = lane.clone();
+        if let Some((_, was)) = before.take_lane(lane.id) {
+            let pieces = lane.pieces_of(was);
+            lane.keep_stack(was, &pieces);
+        }
         if was.is_none_or(|was| spans_of(was) != spans_of(&lane.regions)) {
             lane.follow_overlaps(&after.defaults);
         }

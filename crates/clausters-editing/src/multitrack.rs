@@ -2479,6 +2479,21 @@ mod tests {
                 .collect()
         };
         assert_eq!(notes(&placed), vec![(5.0, 6.0), (7.5, 8.0)]);
+
+        // **A cut inside a note ends it**: the piece before plays it up to the
+        // cut, and the piece after, which it does not start in, does not
+        let mut cut = multitrack.clone();
+        let whole = cut.tracks[0].take_lanes[0].regions[0].id;
+        let at = [clausters_document::Second(5.5)];
+        let edits = clausters_document::multitrack::regions::split_at(&cut, &[whole], &at);
+        for intent in edits.unwrap() {
+            let against = clausters_document::Against::unstated();
+            let rules = clausters_document::Rules::none();
+            clausters_document::multitrack::edit::apply(&mut cut, &intent, &against, &rules);
+        }
+        let mut pieces = notes(&placed_notes(&cut, &held));
+        pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(pieces, vec![(5.0, 5.5), (7.5, 8.0)]);
         assert_eq!(placed.events.len(), 3, "and the message between them");
 
         // **The box lets its sequence's pedal go where it ends**, down from

@@ -1204,11 +1204,19 @@ code that keeps it lives.
   and whichever verb moved an edge (a cut, a trim, a stretch, a delete of time),
   a crossfade whose overlap is gone goes with it: the policy says only whether
   new ones are made. One owner, `area::stated` and `area::settle`.
+- **A crossfade is heard between two boxes that sound.** With one of them muted
+  the other has the default edge there, drawn and heard, and nothing is written:
+  an unmute gives the crossfade back whatever was edited meanwhile, and an
+  overlap made over a muted box is crossfaded for when it sounds. One owner,
+  `TakeLane::edges`.
+- **A snapshot is of values and not of the routing.** A recall leaves an output,
+  a send's tap and a meter's point where they are.
 - **A cut inside a fade makes new ones.** The half the fade is on keeps it, as
   long as the half beside the edge of the cut and its own from there on; the two
   edges of the cut take the multitrack's default, whole; and the box that crossfaded with the one cut keeps its
   fade, since a cut moves nothing. Anywhere else the halves meet in butt edges
-  and the cut is not heard. One rule for every way of cutting
+  and the cut is not heard. A box of notes plays the notes that start in it, so
+  one the cut falls inside of ends at the cut. One rule for every way of cutting
   (`clausters_document::multitrack::edit::cut_fades`). *(Decided 2026-12-23.)*
 - **The automatic fades are the multitrack's default** (`Defaults::fade`), which
   Edit > Automatic fades turns off and on as an edit. The preference is what a

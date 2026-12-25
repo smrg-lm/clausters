@@ -214,6 +214,8 @@ impl Reach {
             // instrument's value says on every note
             notes: mute || effect == Some(INSTRUMENT),
             levels: region && strip,
+            // the fades of the one it crosses with
+            boxes: region && mute,
             properties: region && strip,
             points: rests || (region && strip),
             silent: mute,

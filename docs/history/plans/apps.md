@@ -9658,3 +9658,69 @@ spectrogram's settings or a roll's display were remade in each window.
   the original keeps every length, since a conversion is a copy. Saying it in a
   message would have left two pages that look the same and sound otherwise.
   Test: `a_page_converted_sounds_what_is_written_on_it`.
+- ✅ **A cut inside a note ends it, and two texts say a cut is not heard**
+  *(2026-12-24, exploring fades and tuplets together)*. Misleads. Steps (scene
+  `multitrack`): "keys" held, Region > Split at the Grid: every note is let go of
+  at the cut and the piece after it is empty, by the rule that a note that starts
+  before a box's window is neither drawn nor played (`docs/gui-protocol.md`; the
+  test `a_box_over_a_sequence_places_what_it_plays`). The manual and
+  `docs/app-behavior.md` say that a cut away from a fade is not heard. **The
+  question:** whether a piece that reads on from the one before carries its note
+  through, so a cut of notes is not heard either, or both texts say that a note
+  ends at the cut. Missing test, once it is settled: what plays before and after
+  a cut inside a note.
+  **Fixed 2026-12-25:** a note ends at the cut, and both texts say so. A box
+  plays the notes that start in it, whatever stands before it, and that is what
+  keeps a box moved away from its other half from playing a note that nobody
+  sees begin in it; carrying a note through would make what a box plays depend
+  on its neighbour. The pieces joined have the note whole. The test of what a
+  box places (`a_box_over_a_sequence_places_what_it_plays`) has the cut.
+- ✅ **A muted box and its crossfade: the question** *(2026-12-24, fixing the
+  crossfades that outlived their overlap)*. A muted box crosses nobody
+  (`TakeLane::crossfaded`), so the box it crossed goes on fading into silence
+  after a mute, until the next edit of the track takes the crossfade away, and
+  then an unmute does not bring it back. **The question:** either a mute writes
+  no fades and no later edit does for it (the crossfade stays while the boxes
+  overlap, muted or not, and an unmute sounds as before), or a mute takes the
+  crossfade away at once and an unmute makes it again. The first loses nothing
+  and leaves the fade heard; the second is heard right and rewrites the fades'
+  shapes unless they are kept somewhere.
+  **Fixed 2026-12-25:** neither: the crossfade stays written in the two boxes
+  and is heard only while both sound. The lane's edges, which the player, the
+  picture and the lists all read (`TakeLane::edges`), give the default one where
+  every neighbour on that side is muted, so a mute is heard right at once, an
+  unmute gives the crossfade back with its shape, and no edit in between takes
+  it away. An overlap made over a muted box is crossfaded as any other. A mute
+  draws its neighbours' fades again. Test:
+  `a_crossfade_with_a_muted_region_is_not_heard`.
+- ✅ **What a snapshot keeps of a send: the question** *(2026-12-24, fixing what
+  it kept of an instrument)*. A send's level, pan and mute are kept, and the
+  manual now says those three; its tap, a track's output and a meter's point are
+  not. **The question:** whether they are values of the mix, which a recall
+  would put back, or the routing, which it leaves as it is now.
+  **Fixed 2026-12-25:** they are the routing, and a recall leaves them as they
+  are now. A snapshot is for comparing two balances over one session, and one
+  that moved an output or a tap would change what the balance is of; a bus that
+  is gone could not be put back either. The manual and `docs/app-behavior.md`
+  say so. Nothing in the code changed.
+- ✅ **A box cut under another comes over it, and `layer` says what neither the
+  picture nor the sound does** *(2026-12-24, exploring the fades)*. Misleads;
+  what is heard does not change. Steps (scene `multitrack`): "loud" a beat over
+  "comp", "comp" held, the cursor at 3:2.5, `key e`: the second piece of "comp"
+  is drawn over "loud". A design error: the boxes of a lane are stacked by
+  where they start and `layer` only breaks a tie (`ordered`, `area.rs:345`;
+  `TakeLane::place`), while `Region::layer` says which one "draws and plays on
+  top", and the manual says that with Layer "the one on top" is the one
+  playing. Both play: a lane's regions are summed. **The question:** whether
+  Layer hides what is under a box, which is a rule of what is heard, or sums
+  it, and then the manual and the field's doc are what is wrong. In both the
+  picture stacks by `layer`, and a cut keeps it. Missing test: the lower of two
+  boxes that overlap is split, and the boxes over one instant keep their order.
+  **Fixed 2026-12-25:** Layer sums what is under a box, which is what was always
+  heard, and the manual and the field's doc now say so: hiding it would silence
+  takes in every session that has an overlap, and Replace is there for who wants
+  that. The boxes are drawn back to front by `layer`, and on one layer by where
+  they start (`TakeLane::stacked`), and a cut keeps the stack: the layers of the
+  boxes over the one cut are raised as far as its later piece takes
+  (`TakeLane::keep_stack`), whether a split, an area or a script made it. Test:
+  `a_cut_changes_nobodys_place_in_the_stack`.
