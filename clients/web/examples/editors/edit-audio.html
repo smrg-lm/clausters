@@ -315,7 +315,7 @@ behind the dialog; in its name field it undoes the typing.
               ? 0.2 * Math.sin(2 * Math.PI * 3000 * i / rate)
                 * Math.sin(Math.PI * (4 * i / frames - 1)) ** 2
               : 0));
-          whistled = await openApp(
+          whistled = await gui.openApp(
             await SoundFile.write("out/edit_audio_whistle.wav", mixed, 1, rate, { sampleFormat: "float" }),
             { title: "a whistle over a tone" },
           );

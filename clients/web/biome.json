@@ -30,6 +30,7 @@
             "preset": "none",
             "correctness": {
                 "preset": "recommended",
+                "noUndeclaredVariables": "error",
                 "noUnusedFunctionParameters": "off"
             },
             "suspicious": {
@@ -43,5 +44,13 @@
                 "noUnsafeDeclarationMerging": "off"
             }
         }
-    }
+    },
+    "overrides": [
+        {
+            "includes": ["src/engine/worklet.ts", "src/gui/apps-worklet.ts"],
+            "linter": {
+                "rules": { "correctness": { "noUndeclaredVariables": "off" } }
+            }
+        }
+    ]
 }

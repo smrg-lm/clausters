@@ -170,11 +170,11 @@ not an <code>OUT</code>.</div>
         // The canvas edits, onto the patch model.
         win.widget("patch").onEvent((tag, ...payload) => {
           if (tag === "wire" && payload.length >= 4) {
-            const [src, outlet, dst, inlet] = rest;
+            const [src, outlet, dst, inlet] = payload;
             p.connect(Number(src), outlet, Number(dst), inlet);
             log(`  wired ${src}.${outlet} -> ${dst}.${inlet} -- press render to hear it`);
           } else if (tag === "move" && payload.length >= 3) {
-            const [index, x, y] = rest;
+            const [index, x, y] = payload;
             placed[Number(index)] = [Number(x), Number(y)];
             log(`  moved box ${index} to (${Number(x).toFixed(0)}, ${Number(y).toFixed(0)})`);
           }
