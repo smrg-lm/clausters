@@ -4139,20 +4139,6 @@ build's. The gravest first.*
   (`tests/multitrack_playback.rs` there): a region played, its file replaced by a
   shorter one, played again: the new frames, and those a freeze gives.
 
-- ⬜ **An effect removed leaves its curve, which the next one may take**
-  *(2026-12-24, exploring the mix)*. **A wrong result.** Steps (scene
-  `multitrack_studio`): a compressor on a track, a curve over its amount, the
-  compressor removed: the lane stays, active, drives nothing and is saved. With
-  the chain emptied, the next effect inserted takes the same id, and the old curve
-  drives it. A design error: `set_effects`
-  (`crates/clausters-document/src/multitrack/edit.rs:1482`) looks at no curve, and
-  `mint` (`crates/clausters-document/src/multitrack/effects.rs:158`) gives a freed
-  id again. **The question:** whether the curve goes with its effect, in the same
-  entry, or stays and says that it drives nothing. An id given twice is a fault
-  either way. Missing tests, in the document: no curve is left owned by an effect
-  that is not there, or it is marked, with the undo bringing both back; an insert
-  after a removal takes no id a curve names.
-
 - ⬜ **The history's "saved" never leaves Start** *(2026-12-24, by most of the
   explorers)*. Misleads, in the four applications: after a save the title loses
   its star and the list goes on saying that the state saved is the first; after a

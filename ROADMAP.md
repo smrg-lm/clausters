@@ -253,8 +253,6 @@ where one is said.
    but for the last two).
    - ⬜ "A roll that lets its tune go empties the page beside it: the question".
    - ⬜ "A sound file that changed is drawn, and measured, as it was".
-   - ⬜ "An effect removed leaves its curve, which the next one may take", on its
-     question.
    - ⬜ "After a track is deleted the next one is drawn held, and Delete takes it",
      on its question.
 2. **What blocks a task.**

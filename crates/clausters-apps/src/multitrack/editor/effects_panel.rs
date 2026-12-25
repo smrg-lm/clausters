@@ -477,6 +477,20 @@ impl MultitrackEditor {
         reshapes: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        // an id a snapshot or a curve still names is not given again, and
+        // the effect chosen is the same one by the id it takes
+        let fresh = self
+            .multitrack()
+            .with_ids_of_its_own(owner, effects.clone());
+        if self.shown_chain().0 == owner
+            && let Some(at) = self.fx.selected.and_then(|id| {
+                let mut chain = effects.iter();
+                chain.position(|e| e.id == id)
+            })
+        {
+            self.fx.selected = Some(fresh[at].id);
+        }
+        let effects = fresh;
         // **a region's processes are a render** over what it read before
         // the first of them, which lands as its own entry
         if let ChainOwner::Processes(region) = owner {

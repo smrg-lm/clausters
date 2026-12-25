@@ -389,8 +389,9 @@ at its top among the master, the tracks and the box held.
   family (SynthDef, FaustDef, GraphDef or plugin) and its name. **Insert**,
   or a double click on a row, adds the one chosen at the end of the chain.
 - **The chain** lists its effects in the order they work. **Up** and
-  **Down** move the one chosen, **Remove** takes it out, and **Bypass**
-  lets what it is given through as it is, faded so it does not click; a
+  **Down** move the one chosen, **Remove** takes it out with the curves
+  over its controls (one undo brings them all back), and **Bypass** lets
+  what it is given through as it is, faded so it does not click; a
   bypassed effect costs nothing while it is. **Copy settings** and **Paste
   settings** carry one effect's values onto another of the same def.
 - **Sidechain**, for an effect whose def has one, says what the effect

@@ -8728,3 +8728,24 @@ spectrogram's settings or a roll's display were remade in each window.
   lane, is closed before anything else is asked of it, whatever took the box
   away (`Editing::left_by_their_boxes`, `App::close_left`). Test:
   `a_roll_closes_with_its_box`.
+- ✅ **An effect removed leaves its curve, which the next one may take**
+  *(2026-12-24, exploring the mix)*. **A wrong result.** Steps (scene
+  `multitrack_studio`): a compressor on a track, a curve over its amount, the
+  compressor removed: the lane stays, active, drives nothing and is saved. With
+  the chain emptied, the next effect inserted takes the same id, and the old curve
+  drives it. A design error: `set_effects`
+  (`crates/clausters-document/src/multitrack/edit.rs:1482`) looks at no curve, and
+  `mint` (`crates/clausters-document/src/multitrack/effects.rs:158`) gives a freed
+  id again. **The question:** whether the curve goes with its effect, in the same
+  entry, or stays and says that it drives nothing. An id given twice is a fault
+  either way. Missing tests, in the document: no curve is left owned by an effect
+  that is not there, or it is marked, with the undo bringing both back; an insert
+  after a removal takes no id a curve names.
+  **Fixed 2026-12-25:** the user's answer: the curve goes with its effect, in
+  the same entry. In the document, a chain stated without an effect a curve
+  drives is stated as the tracks or the master, whose landing drops the curve,
+  so an undo brings both back (`effects::restated`, `drop_curves_left`). An id a
+  mix snapshot or an older file's curve still names is not given to a new effect
+  (`Multitrack::with_ids_of_its_own`). Tests:
+  `an_effect_removed_takes_its_curves`, `a_new_effect_takes_no_id_still_named`
+  and, in the application, `an_effect_removed_takes_its_curve_in_one_entry`.

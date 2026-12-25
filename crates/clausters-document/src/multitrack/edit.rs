@@ -559,8 +559,8 @@ pub fn apply(
     against: &Against,
     rules: &Rules,
 ) -> Outcome<MultitrackIntent> {
-    // **What a mix link carries is of the edit** (`links::restated`)
-    let restated = super::links::restated(multitrack, intent);
+    // **What an edit takes along is of the edit** ([`restated`])
+    let restated = restated(multitrack, intent);
     let intent = restated.as_ref().unwrap_or(intent);
     if against.is_stated() && against.version != multitrack.version {
         let reason = if against.version < multitrack.version {
@@ -598,6 +598,14 @@ pub fn apply(
         multitrack.version += 1;
     }
     outcome
+}
+
+/// **`intent` stated with what it takes along**: the curves of an effect
+/// that goes ([`super::effects::restated`]) and what a mix link carries
+/// ([`super::links::restated`]). `None` for an edit stated as it is.
+fn restated(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<MultitrackIntent> {
+    super::effects::restated(multitrack, intent)
+        .or_else(|| super::links::restated(multitrack, intent))
 }
 
 fn edit(
@@ -858,9 +866,11 @@ fn take_lane_state(multitrack: &Multitrack, lane: NodeId) -> Option<MultitrackIn
 
 /// **The tracks, whole**, with each mix link carried
 /// ([`super::links::propagate`]): a member of a mix link moved moves the
-/// others in the same edit, and what is recorded is the tracks as they land.
+/// others in the same edit, and what is recorded is the tracks as they land,
+/// without the curves of an effect that went.
 fn set_tracks(multitrack: &mut Multitrack, tracks: &[Track]) -> Outcome<MultitrackIntent> {
-    let tracks = super::links::propagate(multitrack, tracks.to_vec());
+    let mut tracks = super::links::propagate(multitrack, tracks.to_vec());
+    super::effects::drop_tracks_curves_left(multitrack, &mut tracks);
     let tracks = tracks.as_slice();
     let stated = MultitrackIntent::SetTracks {
         tracks: tracks.to_vec(),
@@ -1597,6 +1607,13 @@ fn set_snapshots(
 }
 
 fn set_master(multitrack: &mut Multitrack, master: &super::Master) -> Outcome<MultitrackIntent> {
+    let mut master = master.clone();
+    super::effects::drop_curves_left(
+        &multitrack.master.effects,
+        &master.effects,
+        &mut master.automation,
+    );
+    let master = &master;
     let stated = MultitrackIntent::SetMaster {
         master: master.clone(),
     };
@@ -1756,7 +1773,7 @@ impl Editable for MultitrackEdit<'_> {
 
     fn current(&self, load: &Opaque) -> Option<Opaque> {
         let intent = intent_of(load)?;
-        let intent = super::links::restated(self.multitrack, &intent).unwrap_or(intent);
+        let intent = restated(self.multitrack, &intent).unwrap_or(intent);
         current(self.multitrack, &intent).map(|intent| payload(&intent))
     }
 

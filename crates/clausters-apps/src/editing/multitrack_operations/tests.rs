@@ -4161,6 +4161,59 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     assert_ne!(text.props["text"], "Curve");
 }
 
+/// **An effect removed takes its curve with it, in one entry**: the lane goes
+/// from the window with the row of the chain, and one undo brings both back.
+/// One put in where a curve of an older file still names an id takes another.
+#[test]
+fn an_effect_removed_takes_its_curve_in_one_entry() {
+    use clausters_document::multitrack::ChainOwner;
+    let mut f = Fixture::new();
+    let measured = f.open("effect removed", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": track.0});
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    f.gesture(39, 3, "show_effects", json!([{"owner": owner}]));
+    let insert = json!([{"owner": owner, "def": "verb"}]);
+    f.gesture(39, 4, "insert_effect", insert.clone());
+    let chain = |f: &Fixture| -> Vec<u64> {
+        let multitrack = f.editor().multitrack();
+        let chain = multitrack.chain(ChainOwner::Track(track)).unwrap();
+        chain.iter().map(|e| e.id).collect()
+    };
+    let effect = chain(&f)[0];
+    let over = json!([track.0.to_string(), format!("fx/{effect}/room"), 0.9]);
+    f.gesture(40, 5, "curve", over);
+    f.point_on_last_curve(6, 0.9);
+    let curves = |f: &Fixture| f.editor().multitrack().tracks[0].automation.clone();
+    let drawn = curves(&f);
+    assert_eq!(drawn.len(), 1);
+
+    let remove = json!([{"owner": owner, "effect": effect}]);
+    f.gesture(39, 7, "remove_effect", remove);
+    assert!(chain(&f).is_empty() && curves(&f).is_empty());
+    f.import(json!({"verb": "undo"}));
+    assert_eq!((chain(&f), curves(&f)), (vec![effect], drawn), "one entry");
+    let view = f.editor().clone().window(40, 41);
+    assert_eq!(
+        find(&view, &|n| n["id"] == ids["fx:chain"]).unwrap()["rows"]
+            .as_array()
+            .map(Vec::len),
+        Some(1),
+        "its row is back"
+    );
+
+    // a file written before, whose curve names an effect that is gone
+    f.editor().shared().lock().unwrap().tracks[0]
+        .effects
+        .clear();
+    f.gesture(39, 8, "insert_effect", insert);
+    assert_eq!(chain(&f), [effect + 1], "the curve drives no other effect");
+}
+
 /// A fixture holding two boxes, the first under curves over `ports` of its
 /// strip, its inspector shown and the first box held; with the widgets'
 /// ids.

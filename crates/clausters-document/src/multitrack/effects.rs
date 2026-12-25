@@ -12,7 +12,8 @@
 //!   given and each one after it what the one before made.
 //! - **A bypass is the effect's own state**, and is heard as a fade to what
 //!   it was given; a bypassed effect is paused and costs nothing.
-//! - **Removing one is a free**; what a reverb was ringing stops where it is.
+//! - **Removing one is a free**; what a reverb was ringing stops where it is,
+//!   and the curves over its controls go with it, in the same edit.
 //! - **Its latency is its def's**, and the server compensates it.
 //! - **Its controls are curve targets**: a curve's owner `fx/<id>` and its
 //!   port the control's name ([`super::target`]).
@@ -30,8 +31,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{Extra, Multitrack};
-use crate::NodeId;
+use super::edit::MultitrackIntent;
+use super::target::CurveTarget;
+use super::{Automation, Extra, Multitrack};
+use crate::{NodeId, Second};
 
 /// **One effect**: a def, the values of its controls, and whether it is
 /// bypassed. What it is is also its preset: the same fields with another id.
@@ -157,6 +160,76 @@ pub fn effect_of(owner: &str) -> Option<u64> {
 /// **The id an effect added to `chain` takes**: one past the highest there.
 pub fn mint(chain: &[Effect]) -> u64 {
     chain.iter().map(|e| e.id).max().map_or(1, |id| id + 1)
+}
+
+/// **`curves` without the ones over an effect that went**: one `held` has
+/// and `now` has not.
+pub(super) fn drop_curves_left(
+    held: &[Effect],
+    now: &[Effect],
+    curves: &mut Vec<Automation<Second>>,
+) {
+    let there = |chain: &[Effect], id: u64| chain.iter().any(|e| e.id == id);
+    curves.retain(|curve| match named_by(curve) {
+        Some(id) => !there(held, id) || there(now, id),
+        None => true,
+    });
+}
+
+/// The effect whose control `curve` drives, when it drives one.
+fn named_by(curve: &Automation<Second>) -> Option<u64> {
+    effect_of(CurveTarget::read(&curve.target)?.owner.as_deref()?)
+}
+
+/// **[`drop_curves_left`] over `tracks` as they are about to stand**, each
+/// track's chain and each region's against the one it has.
+pub(super) fn drop_tracks_curves_left(multitrack: &Multitrack, tracks: &mut [super::Track]) {
+    for track in tracks {
+        if let Some(held) = multitrack.track(track.id) {
+            drop_curves_left(&held.effects, &track.effects, &mut track.automation);
+        }
+        let regions = track.take_lanes.iter_mut().flat_map(|l| &mut l.regions);
+        for region in regions.filter(|r| r.automation.iter().any(|c| named_by(c).is_some())) {
+            if let Some((_, _, held)) = multitrack.locate(region.id) {
+                drop_curves_left(&held.effects, &region.effects, &mut region.automation);
+            }
+        }
+    }
+}
+
+/// **A chain that lets go of an effect a curve drives, stated as what holds
+/// both**: the tracks, or the master, whose landing takes the curve along
+/// ([`drop_curves_left`]), so an undo brings the two back. `None` for any
+/// other edit, which is stated as it is.
+pub fn restated(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<MultitrackIntent> {
+    let MultitrackIntent::SetEffects { owner, effects } = intent else {
+        return None;
+    };
+    let curves = match owner {
+        ChainOwner::Track(id) => &multitrack.track(*id)?.automation,
+        ChainOwner::Region(id) => &multitrack.locate(*id)?.2.automation,
+        ChainOwner::Master => &multitrack.master.automation,
+        ChainOwner::Processes(_) => return None,
+    };
+    let mut kept = curves.clone();
+    drop_curves_left(multitrack.chain(*owner)?, effects, &mut kept);
+    if kept.len() == curves.len() {
+        return None;
+    }
+    let mut next = Multitrack {
+        tracks: multitrack.tracks.clone(),
+        master: multitrack.master.clone(),
+        ..Multitrack::default()
+    };
+    next.chain_mut(*owner)?.clone_from(effects);
+    Some(match owner {
+        ChainOwner::Master => MultitrackIntent::SetMaster {
+            master: next.master,
+        },
+        _ => MultitrackIntent::SetTracks {
+            tracks: next.tracks,
+        },
+    })
 }
 
 /// **A chain read from outside, made whole**: an id held twice is given to
@@ -285,6 +358,55 @@ impl Multitrack {
         self.master.effects.iter_mut().chain(tracks)
     }
 
+    /// **`effects` as `owner`'s chain takes them**: an effect it has not yet
+    /// keeps its id unless something else still names it, a mix snapshot or a
+    /// curve, and takes one past them all then, so what named an effect that
+    /// is gone never comes to name another.
+    pub fn with_ids_of_its_own(&self, owner: ChainOwner, mut effects: Vec<Effect>) -> Vec<Effect> {
+        let held = self.chain(owner).map_or(&[][..], |chain| chain);
+        let (curves, stored): (
+            &[Automation<Second>],
+            Vec<&[super::snapshots::EffectValues]>,
+        ) = match owner {
+            ChainOwner::Track(id) => (
+                self.track(id).map_or(&[], |t| &t.automation),
+                self.snapshots
+                    .iter()
+                    .flat_map(|s| s.strips.iter().filter(|strip| strip.track == id))
+                    .map(|strip| &strip.effects[..])
+                    .collect(),
+            ),
+            ChainOwner::Region(id) => (
+                self.locate(id).map_or(&[], |(_, _, r)| &r.automation),
+                Vec::new(),
+            ),
+            ChainOwner::Master => (
+                &self.master.automation,
+                self.snapshots
+                    .iter()
+                    .map(|s| &s.master.effects[..])
+                    .collect(),
+            ),
+            ChainOwner::Processes(_) => return effects,
+        };
+        let named: std::collections::BTreeSet<u64> = curves
+            .iter()
+            .filter_map(named_by)
+            .chain(stored.into_iter().flatten().map(|e| e.id))
+            .collect();
+        let mut next = mint(&effects).max(named.last().map_or(1, |id| id + 1));
+        for effect in &mut effects {
+            if effect.id != INSTRUMENT
+                && named.contains(&effect.id)
+                && !held.iter().any(|e| e.id == effect.id)
+            {
+                effect.id = next;
+                next += 1;
+            }
+        }
+        effects
+    }
+
     /// The chain `owner` holds, to be edited: none for a region's
     /// processes, which a render sets.
     pub fn chain_mut(&mut self, owner: ChainOwner) -> Option<&mut Vec<Effect>> {
@@ -380,6 +502,101 @@ mod tests {
         assert_eq!(mint(&chain), 6);
         assert_eq!(effect_of(&chain[1].owner()), Some(5));
         assert_eq!(effect_of("send/0"), None);
+    }
+
+    /// A track (1) with a region (3), and a master, each with one effect (1)
+    /// and a curve over its `amount`, and the track with one over its gain.
+    fn driven() -> Multitrack {
+        let curve = |id: u64, target: Value| {
+            serde_json::from_value::<Automation<Second>>(serde_json::json!({
+                "id": id, "target": target, "points": [{"at": 0.0, "value": 0.5}]
+            }))
+            .unwrap()
+        };
+        let over = |id| curve(id, serde_json::json!({"owner": "fx/1", "port": "amount"}));
+        let mut track = super::super::Track::new(NodeId(1), NodeId(2));
+        track.effects = vec![Effect::new(1, "comp")];
+        track.automation = vec![over(20), curve(21, serde_json::json!({"port": "gain"}))];
+        // a fill of no kind this build knows: what a box reads is no matter
+        let content = serde_json::from_value(serde_json::json!({"fill": "none"})).unwrap();
+        let mut region = Region::new(NodeId(3), Second(0.0), Second(1.0), content);
+        region.effects = vec![Effect::new(1, "comp")];
+        region.automation = vec![over(22)];
+        track.take_lanes[0].regions = vec![region];
+        let mut multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        multitrack.master.effects = vec![Effect::new(1, "comp")];
+        multitrack.master.automation = vec![over(23)];
+        multitrack
+    }
+
+    /// **The curves of an effect removed go with it**, whichever chain it was
+    /// in and however the edit states it, the others stay, and an undo brings
+    /// both back; an effect that stays keeps its curves.
+    #[test]
+    fn an_effect_removed_takes_its_curves() {
+        use crate::intent::{Against, Rules};
+        use crate::multitrack::edit::{apply, current};
+        let curves = |m: &Multitrack| -> Vec<u64> {
+            let track = &m.tracks[0];
+            let region = &track.take_lanes[0].regions[0];
+            let all = track.automation.iter().chain(&region.automation);
+            all.chain(&m.master.automation).map(|c| c.id.0).collect()
+        };
+        for (owner, left) in [
+            (ChainOwner::Track(NodeId(1)), [21, 22, 23]),
+            (ChainOwner::Region(NodeId(3)), [20, 21, 23]),
+            (ChainOwner::Master, [20, 21, 22]),
+        ] {
+            let mut multitrack = driven();
+            let before = multitrack.clone();
+            let state = |effects| MultitrackIntent::SetEffects { owner, effects };
+            let more = state(vec![Effect::new(1, "comp"), Effect::new(2, "eq")]);
+            assert!(restated(&multitrack, &more).is_none(), "nothing goes");
+            let none = state(Vec::new());
+            let intent = restated(&multitrack, &none).expect("stated with its curves");
+            let inverse = current(&multitrack, &intent).unwrap();
+            let done = apply(&mut multitrack, &none, &Against::default(), &Rules::none());
+            assert!(done.applied, "{done:?}");
+            assert!(multitrack.chain(owner).unwrap().is_empty());
+            assert_eq!(curves(&multitrack), left, "{owner:?}");
+            let back = apply(
+                &mut multitrack,
+                &inverse,
+                &Against::default(),
+                &Rules::none(),
+            );
+            assert!(back.applied, "{back:?}");
+            assert_eq!(multitrack.tracks, before.tracks);
+            assert_eq!(multitrack.master, before.master);
+        }
+    }
+
+    /// **An id something still names is not given again**: a mix snapshot of
+    /// an effect that is gone, or a curve an older file left over one.
+    #[test]
+    fn a_new_effect_takes_no_id_still_named() {
+        let owner = ChainOwner::Track(NodeId(1));
+        let mut multitrack = driven();
+        let ids = |m: &Multitrack, chain: &[Effect]| -> Vec<u64> {
+            let chain = m.with_ids_of_its_own(owner, chain.to_vec());
+            chain.iter().map(|e| e.id).collect()
+        };
+        let held = [Effect::new(1, "comp"), Effect::new(2, "eq")];
+        assert_eq!(ids(&multitrack, &held), [1, 2], "the one it has stays");
+        multitrack.tracks[0].effects.clear();
+        assert_eq!(ids(&multitrack, &held[..1]), [2], "a curve names 1");
+        multitrack.tracks[0].automation.clear();
+        assert_eq!(ids(&multitrack, &held[..1]), [1]);
+        multitrack.snapshots = serde_json::from_value(serde_json::json!([{
+            "id": 50, "master": {"level": 1.0},
+            "strips": [{"track": 1, "level": 1.0,
+                        "effects": [{"id": 1, "def": "comp", "values": {}}]}]
+        }]))
+        .unwrap();
+        assert_eq!(ids(&multitrack, &held[..1]), [2], "a snapshot does");
     }
 
     #[test]
