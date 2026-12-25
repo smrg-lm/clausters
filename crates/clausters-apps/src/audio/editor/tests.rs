@@ -2248,13 +2248,98 @@ fn a_region_heard_alone_is_followed_as_it_is_let_go() {
     assert!(editor.follow_region() && !editor.follow_region());
     let sweep =
         |to: i64, let_go: bool| json!([13, 3, 0, "selection", 0, to, 1_000.0, 2_000.0, let_go]);
+    // what is heard stays while the next one is swept, though the press has
+    // nothing selected yet
+    let source = *editor.file.sources.keys().next().unwrap();
+    editor.hear_alone_as(source);
+    let press = json!([13, 3, 0, "selection", 0, 0]);
+    event(&mut editor, press.clone());
+    assert!(editor.heard_alone(&editor.file).is_some(), "swept");
     event(&mut editor, sweep(2_000, false));
+    assert!(editor.heard_alone(&editor.file).is_some(), "swept");
     assert!(!editor.follow_region());
+    // a click lets go of the region, and the take is heard
+    event(&mut editor, press);
+    event(&mut editor, json!([13, 3, 0, "locate", 0]));
+    assert!(editor.heard_alone(&editor.file).is_none(), "a click");
     event(&mut editor, sweep(4_000, true));
     assert!(editor.follow_region());
     event(&mut editor, json!([900, 4, 0, "hear_region"]));
     swept(&mut editor, 5);
     assert!(!editor.follow_region());
+}
+
+/// **The gain curve follows the time that moves under it**: a cut brings the
+/// points after it earlier and takes the ones in it, a paste takes them
+/// later, and an undo puts them back. A flat one stays as long as the take.
+#[test]
+fn the_gain_curve_follows_a_cut_and_a_paste() {
+    let mut editor = opened(1);
+    editor.ensure_envelope();
+    let rate = editor.file.rate;
+    let points = |editor: &AudioEditor| {
+        let quads = editor.envelope_quads(true);
+        let of = quads.chunks(4).map(|q| (q[0].round(), q[1]));
+        of.collect::<Vec<_>>()
+    };
+    let flat = points(&editor);
+    event(&mut editor, json!([12, 1, 0, "cut", 10, 20]));
+    assert_eq!(points(&editor), [(0.0, 1.0), (80.0, 1.0)], "from {flat:?}");
+
+    let mut editor = opened(1);
+    let end = 100.0 / rate;
+    let at = 60.0 / rate;
+    let mut out = Outcome::default();
+    editor.set_envelope(
+        &[
+            0.0, 1.0, 1.0, 0.0, at, 0.5, 1.0, 0.0, at, 0.25, 1.0, 0.0, end, 0.25, 1.0, 0.0,
+        ],
+        &mut out,
+    );
+    let drawn = points(&editor);
+    let cut = event(&mut editor, json!([12, 1, 1, "cut", 70, 10]));
+    assert_eq!(points(&editor).last(), Some(&(90.0, 0.25)));
+    assert!(editor.apply(&cut["record"]["legs"][0]["backward"]));
+    assert_eq!(points(&editor), drawn);
+    event(&mut editor, json!([12, 2, 1, "cut", 0, 20]));
+    let earlier = points(&editor);
+    assert!(
+        earlier.contains(&(40.0, 0.5)) && earlier.contains(&(40.0, 0.25)),
+        "{earlier:?}"
+    );
+    assert_eq!(earlier.last(), Some(&(80.0, 0.25)));
+    editor.curve_spliced(10, 10, 30);
+    assert!(
+        points(&editor).contains(&(70.0, 0.5)),
+        "{:?}",
+        points(&editor)
+    );
+}
+
+/// **A region carried through a file of its own is mixed back where it was**:
+/// a copy of what was pasted leads as the one pasted did, wherever in the
+/// file it stands by then, and a copy of another stretch does not.
+#[test]
+fn a_copy_of_a_paste_that_leads_leads_as_much() {
+    let mut editor = opened(1);
+    let copied = |editor: &mut AudioEditor, start: u64, len: u64| {
+        let mut out = Outcome::default();
+        let values = [json!(start), json!(len)];
+        editor.copy_span(&values, &mut out).unwrap();
+        serde_json::from_str::<Clipboard>(&out.clipboard.unwrap()).unwrap()
+    };
+    let copy = copied(&mut editor, 0, 20);
+    assert_eq!(copy.lead(), 0);
+    let copy = copy.leading(6).to_json();
+    let pasted = event(&mut editor, json!([12, 1, 0, "paste", 100, 0, copy]));
+    assert_eq!(copied(&mut editor, 100, 20).lead(), 6);
+    assert_eq!(copied(&mut editor, 101, 19).lead(), 0);
+    event(&mut editor, json!([12, 2, 1, "cut", 0, 30]));
+    assert_eq!(copied(&mut editor, 70, 20).lead(), 6);
+    event(&mut editor, json!([12, 3, 2, "cut", 72, 3]));
+    assert_eq!(copied(&mut editor, 70, 17).lead(), 0, "its start is cut");
+    assert!(editor.apply(&pasted["record"]["legs"][0]["forward"]["edit"]));
+    assert_eq!(copied(&mut editor, 100, 20).lead(), 6, "the paste again");
 }
 
 /// **A mix puts what a copy leads up to at the position**, and what would

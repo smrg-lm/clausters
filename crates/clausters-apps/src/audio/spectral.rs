@@ -174,12 +174,12 @@ impl Spectral {
 
     /// **What the panel shows**: the settings, and under them the edits of
     /// the region selected, each a button of its verb, whether it is `heard`
-    /// alone and what it `measured`. `None` when the caller numbered none of
+    /// alone and whether it can be, and what it `measured`. `None` when the caller numbered none of
     /// its widgets.
     pub fn contents(
         &self,
         ids: &crate::forms::Ids,
-        heard: bool,
+        heard: (bool, bool),
         measured: Vec<Value>,
     ) -> Option<Vec<Value>> {
         let words =
@@ -192,7 +192,7 @@ impl Spectral {
             out.push(json!({"type": "separator"}));
             out.push(
                 json!({"type": "toggle", "id": hear, "label": words("hear_region"),
-                "value": heard}),
+                "value": heard.0, "enabled": heard.1}),
             );
             out.push(button("measure_region"));
             out.push(crate::inspector::table(*table, MEASURED, measured));

@@ -100,7 +100,7 @@ impl AudioEditor {
                     "measure_region" if self.region().is_none() => {
                         state.refuse(super::region::NO_REGION);
                     }
-                    "hear_region" if !self.hearing_region() && self.region().is_none() => {
+                    "hear_region" if !self.hearable() => {
                         state.refuse(super::region::NO_REGION);
                     }
                     _ => {}

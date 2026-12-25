@@ -707,10 +707,19 @@ Decision: two methods, chosen by what the region holds, in
   Emiya, Chaux and Torresani (2021, local form 2022): the sound that departs
   least from the original outside the region and most nearly is what was asked
   inside it, with one weight between the two. The weight is not a parameter of
-  the command: it is found so that the energy left is the one asked for, or the
-  background's around the region. One Lanczos basis serves every weight tried,
+  the command: it is found so that the energy left is the one asked for or, in
+  an erasure, so that each cell is near its target. One Lanczos basis serves every weight tried,
   so the search transforms nothing. No region is taken further down than 60 dB,
   since past that point what is beside it gives way for nothing heard.
+- **An erasure's target is a cell's own**: what a Wiener filter estimates of the
+  background there, and a noise of the energy that estimate lacks, so the cell
+  has the background's energy whatever the event's. It was first a gain of 0
+  over the whole region with the weight that left the background's energy in it:
+  the sum was right and the region was a hole of 40 dB, with the energy at its
+  border. Scaling each cell down to the background instead keeps the event's
+  phases, which is the event, faint. A cell less than 3 dB over its background is
+  left as it is, so an erasure of plain noise changes its level by less than
+  1 dB.
 - **A fill** is the sparse, phase-aware inpainting of Balusik, Rajmic and Mokry
   (2026, U-PHAIN-TF), which listeners preferred to the autoregressive, the deep
   and the plainly sparse ones. Two things are added to it. The instantaneous
@@ -718,16 +727,22 @@ Decision: two methods, chosen by what the region holds, in
   of the gap, without which a gap longer than two windows stays empty; and noise
   shaped by the background is added where a sparse solution has none, without
   which a breath or a room's tone has a hole in it.
+- **A fill over every frequency is of samples and not of cells** (the prior's
+  first form, Tanaka, Yatabe and Oikawa, 2024, PHAIN). By its cells, a window
+  centered just outside the region was believed while it held half of the
+  click, so a gap selected at its edges stayed 20 dB down. In a band there is
+  no such choice, since the samples there are the sound's other bands too, and
+  the region is what the spectrogram shows.
 
 Measured at 48 kHz with a window of 2048, as the error against the sound that
 was never dirty:
 
 | Case | Multiplying the cells | This |
 |---|---|---|
-| An event 3x full scale over tones and noise, region tight on its body | 11.4 dB | erase 19.4 dB |
-| The same event, region loose around it | 27.8 dB | erase 27.6 dB |
-| A click over tones and noise, all the band | 4.5 dB | erase 7.4 dB, fill 26.3 dB |
-| One partial of two erased, the other partial | 77.8 dB | 56 dB |
+| An event 3x full scale over tones and noise, region tight on its body | 11.4 dB | erase 20.0 dB |
+| The same event, region loose around it | 27.8 dB | erase 29.3 dB |
+| A click of 4 ms over a tone and noise, selected at its edges | 14.8 dB | erase 25.1 dB, fill 40.7 dB |
+| One partial of two erased, the other partial | 77.8 dB | 55 dB |
 | A gap of 21, 50 and 200 ms in tones, filled | | 49, 46 and 40 dB |
 | The same gaps in tones over noise, filled | | 20 dB, level within 0.1 dB |
 
@@ -737,8 +752,8 @@ is further than a window from the region is the same to the bit.
 - **Multiplying is as good where the region is loose or the event faint**, and
   better by a margin nobody hears for a pure tone in silence. The weighted one
   is the method anyway: a region drawn by hand is seldom loose enough.
-- **Time**: an erasure of 1 s takes 0.08 s and of 8.3 s, 0.4 s, whatever the
-  length of the file; a fill takes 4.5 s for a second of a channel, which is
+- **Time**: an erasure of 1 s takes 0.07 s and of 8.3 s, 0.8 s, whatever the
+  length of the file; a fill takes 2.5 s for a second of a channel, which is
   why it is bounded at 512 columns.
 - **A region alone is what the fading takes out at 60 dB**, and not the take
   less the take with the region erased: an erasure leaves the background's

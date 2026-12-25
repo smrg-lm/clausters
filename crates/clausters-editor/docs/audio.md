@@ -118,11 +118,16 @@ The Process menu edits the region and leaves the rest of the sound as it is:
 
 - **Attenuate region** and **Boost region** make it quieter or louder.
 - **Erase region**, or `Delete`, takes it out down to the level of what is
-  around it: a whistle, a chair, a note of a chord. No time is removed.
+  around it: a whistle, a chair, a note of a chord. The room's noise stays in
+  its place, and what is no louder than it is left alone, so the region may be
+  drawn wider than what it is to take. No time is removed.
 - **Fill region from around it** forgets what the region held and carries on
   the sound on both sides of it: for a click, a cough or a dropout. It is the
   slowest of them, and is for short stretches; a longer one than it can do is
-  refused with the length it can.
+  refused with the length it can. On a time selection select what is damaged,
+  from edge to edge: nothing outside it changes. In a band, take in all that
+  the spectrogram shows of it. Where notes are held through it, choose a longer
+  window.
 
 Without a band, on a plain time selection, they act on every frequency.
 **Process → Spectral edit** opens a panel with the amount in decibels, the
@@ -147,7 +152,9 @@ window on each side, because the sound of its edges does.
 
 **Reverse** and the processes take whole stretches of time, so they are refused
 while a region is selected. To process a region alone, copy it into a new file,
-process it there and mix it back.
+process it there, copy it whole and mix it back with the cursor at the region's
+start: it lands where it was, since the block pasted remembers how much of it
+comes before the region, as long as its beginning is not cut.
 
 ### Markers
 
@@ -172,7 +179,8 @@ writes the markers back into the file as its cue points, each with its name
 Process → Gain envelope shows a gain curve over the take, puts it in your
 hand, and shows its panel beside the take; the same entry puts the curve and
 the panel away, and the hand edits the take again. A curve put away unapplied
-is the one shown the next time.
+is the one shown the next time. It follows what is cut and pasted, as the
+markers do: its points stay over the sound they were put on.
 
 | Gesture on the curve | What it does |
 |---|---|

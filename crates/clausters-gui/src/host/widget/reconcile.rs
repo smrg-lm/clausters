@@ -403,6 +403,13 @@ fn carry<'a>(
             }
         }
     }
+    // **A layer the def hid or showed is so**, whatever the child it is was
+    // carried from: the list is said of the container, and of it whole.
+    if let Some(names) = says.get("hidden").and_then(Value::as_str)
+        && let Some(mut layers) = crate::host::layers::Selection::of(fresh)
+    {
+        layers.set_hidden(names);
+    }
 }
 
 /// **Below a widget that matched nothing, the widgets that do.** A container

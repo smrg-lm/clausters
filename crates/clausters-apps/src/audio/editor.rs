@@ -2089,7 +2089,7 @@ impl AudioEditor {
             .showing(
                 (self.window_state.spectral_visible && open)
                     .then(|| {
-                        let heard = self.hearing_region();
+                        let heard = (self.hearing_region(), self.hearable());
                         let spectral = &self.window_state.spectral;
                         spectral.contents(ids, heard, self.region_rows())
                     })

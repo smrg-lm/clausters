@@ -42,11 +42,11 @@ fn region(start: usize, frames: usize, low: f64, high: f64) -> Region {
 fn multiplied(sound: &[f32], region: &Region, gain: f64, size: usize) -> Vec<f32> {
     let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
     let mut gabor = Gabor::new(size);
-    let level = Level::new(&mut gabor, sound, &cells, gain);
+    let level = Level::new(&mut gabor, sound, &cells, &Aim::Gain(gain));
     let mut out = sound.to_vec();
     let origin = cells.origin() as usize;
     for (o, p) in out[origin..].iter_mut().zip(&level.pushed) {
-        *o += ((gain - 1.0) * f64::from(*p)) as f32;
+        *o += p;
     }
     out
 }
@@ -59,7 +59,7 @@ fn level_of(sound: &[f32]) -> f64 {
 /// The energy a region has in a sound.
 fn held(sound: &[f32], region: &Region, size: usize) -> f64 {
     let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
-    Level::new(&mut Gabor::new(size), sound, &cells, 0.0).held
+    Level::new(&mut Gabor::new(size), sound, &cells, &Aim::Gain(0.0)).held
 }
 
 /// **Erasing a partial of two leaves the other as if it had been alone.**
@@ -143,6 +143,46 @@ fn an_event_is_erased_down_to_its_background() {
     assert!(left.abs() < 3.0, "{left} dB of the background's");
 }
 
+/// The median level of a region's cells, in decibels.
+fn median_of(sound: &[f32], region: &Region, size: usize) -> f64 {
+    let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
+    let mut gabor = Gabor::new(size);
+    let mut frame = vec![0.0; size];
+    let mut all = Vec::new();
+    for col in 0..cells.cols {
+        gabor.analyse(sound, cells.at(cells.first + col as i64), &mut frame);
+        all.extend((cells.low..=cells.high).map(|bin| power(&frame, bin)));
+    }
+    10.0 * median(all).unwrap().log10()
+}
+
+/// **An erase leaves no hole where the background should stay**: a tone in a
+/// box far wider than it leaves the noise there at its level, and so does an
+/// erase of noise with nothing in it to take away, over a short region and
+/// over one longer than what its weight is found on.
+#[test]
+fn an_erase_leaves_the_background_in_all_of_its_region() {
+    let bed = hiss(120_000, 0.02);
+    let tone = sines(120_000, &[(3_000.0, 0.3)]);
+    for frames in [30_000, 100_000] {
+        let r = region(9_000, frames, 2_650.0, 3_500.0);
+        let over: Vec<f32> = (0..120_000)
+            .map(|i| match (12_000..6_000 + frames).contains(&i) {
+                true => bed[i] + tone[i],
+                false => bed[i],
+            })
+            .collect();
+        for (name, sound) in [("tone", &over), ("noise", &bed)] {
+            let mut out = sound.clone();
+            edit(&mut out, RATE, &r, Edit::Erase, 1024).unwrap();
+            let off = median_of(&out, &r, 1024) - median_of(&bed, &r, 1024);
+            assert!(off.abs() < 3.0, "{name}, {frames}: {off} dB, the median");
+            let off = 10.0 * (held(&out, &r, 1024) / held(&bed, &r, 1024)).log10();
+            assert!(off.abs() < 3.0, "{name}, {frames}: {off} dB, the whole");
+        }
+    }
+}
+
 /// **A gap is filled with what goes on past it**: the partials in phase with
 /// both its sides, and the noise at its level.
 #[test]
@@ -163,6 +203,29 @@ fn a_gap_is_filled_from_its_two_sides() {
     let out = filled(&noise);
     let off = level_of(&out[gap.clone()]) - level_of(&noise[gap.clone()]);
     assert!(off.abs() < 2.5, "{off} dB");
+}
+
+/// **A gap selected at its edges is filled as well**, silence or a click in
+/// it, and the samples on its two sides are the ones they were.
+#[test]
+fn a_gap_no_wider_than_what_is_missing_is_filled() {
+    let tones = sines(24_000, &[(300.0, 0.2), (707.0, 0.1), (2_511.0, 0.05)]);
+    let room = mixed(&tones, &hiss(24_000, 0.05));
+    for (name, clean, lost, size) in [
+        ("a dropout of 40 ms", &room, vec![0.0; 1_920], 1_024),
+        ("a click of 10 ms", &room, hiss(480, 0.9), 1_024),
+        ("a dropout under tones", &tones, vec![0.0; 480], 1_024),
+    ] {
+        let gap = 12_000..12_000 + lost.len();
+        let mut out = clean.clone();
+        out[gap.clone()].copy_from_slice(&lost);
+        let r = region(gap.start, gap.len(), 0.0, 24_000.0);
+        edit(&mut out, RATE, &r, Edit::Fill, size).unwrap();
+        assert_eq!(out[..gap.start], clean[..gap.start], "{name}");
+        assert_eq!(out[gap.end..], clean[gap.end..], "{name}");
+        let off = level_of(&out[gap.clone()]) - level_of(&clean[gap.clone()]);
+        assert!(off.abs() < 3.0, "{name}: {off} dB");
+    }
 }
 
 /// A shape inside the box edits its cells alone, and a region shorter than a

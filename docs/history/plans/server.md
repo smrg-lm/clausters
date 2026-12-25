@@ -4817,3 +4817,32 @@ should confirm before the fix.
   integer depth, and holds the result to the integers there are, so only a
   sample of 1.0 or over is moved, by one step. -1.0 is written as the least
   integer, which it was not.
+- ✅ **An erase of a region leaves a hole where the background should stay**
+  *(2026-12-25, by every explorer of the spectrum)*. A wrong result, and the one use
+  of the verb: "down to the level the sound has around the region"
+  (`docs/schemas.md`; the audio editor's manual; `docs/decisions/engine.md`). A
+  whistle of 1.6 s at 2650 to 3500 Hz erased leaves its band at -102 dB, by the median
+  of its cells, with -63 dB above it, before it and after it; and plain room noise with
+  nothing in it to erase goes from -62 to -101 dB. The same with the key, the menu and
+  the brush, at any shape of region. Steps (scene `audio_noises`): `key s`, the
+  spectrogram zoomed to 0 to 6.5 kHz, `key 2`, a box round the whistle, Delete.
+  - A design error of `Edit::Erase` (`crates/clausters-core/src/dsp/spectral.rs:275`
+    and `Level::tuned`): it is a gain of 0 with one weight, found so that the energy
+    left in the whole region is the background's. With a gain of 0 what is inside goes
+    to nothing at any weight, and the energy that makes up the sum is left at the
+    region's border.
+  - `an_event_is_erased_down_to_its_background` passes since it asks the sum alone,
+    over a narrow box.
+
+  What it is to be is each cell brought down to the background's level there, and never
+  one that is at it already; the published methods are read again for it, as they were
+  for the gain and the fill. Missing tests: over noise with a tone, in a wide box, the
+  median cell inside is within 3 dB of the background; an erase of noise alone changes
+  its level by less than 3 dB.
+  **Fixed 2026-12-25:** each cell has a target of its own, the background's part
+  of it and a noise of the energy that part lacks, and the weight is the least
+  that brings the region near its targets. A tone erased in a wide box leaves
+  the median cell within 1 dB of the room's, and an erase of noise alone changes
+  its level by less than 1 dB. Tests:
+  `an_erase_leaves_the_background_in_all_of_its_region` and
+  `an_event_is_erased_down_to_its_background`.

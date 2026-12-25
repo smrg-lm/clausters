@@ -97,6 +97,19 @@ impl AudioEditor {
         })
     }
 
+    /// The region selected as if `source` were what it was rendered in.
+    #[cfg(test)]
+    pub(super) fn hear_alone_as(&mut self, source: SourceId) {
+        self.file.alone = self.alone_key().map(|key| Alone {
+            key,
+            first: 0,
+            frames: 1,
+            source,
+            report: None,
+            copied: false,
+        });
+    }
+
     /// The region selected, rendered alone as it is now.
     fn alone(&self) -> Option<&Alone> {
         let key = self.alone_key()?;
@@ -257,6 +270,12 @@ impl AudioEditor {
         (None, Vec::new())
     }
 
+    /// Whether the switch has something to act on: a region to hear, or
+    /// itself to be turned off.
+    pub(super) fn hearable(&self) -> bool {
+        self.window_state.alone || self.region().is_some()
+    }
+
     /// Whether the region selected is heard alone.
     pub(super) fn hearing_region(&self) -> bool {
         self.window_state.alone
@@ -280,9 +299,12 @@ impl AudioEditor {
     }
 
     /// **The region alone `file` is heard as**, while a region is selected in
-    /// it: the last one rendered, until the next one is.
+    /// it: the last one rendered, until the next one is. A hand that sweeps
+    /// the next has nothing selected for a moment, and what is heard waits for it to
+    /// let go.
     pub(super) fn heard_alone<'a>(&self, file: &'a AudioFileState) -> Option<&'a Alone> {
-        let on = self.window_state.alone && self.region_of(file).is_some();
+        let sweeping = self.window_state.sweeping && std::ptr::eq(file, &self.file);
+        let on = self.window_state.alone && (sweeping || self.region_of(file).is_some());
         let held = file.alone.as_ref().filter(|_| on)?;
         file.sources.contains_key(&held.source).then_some(held)
     }
@@ -333,12 +355,16 @@ impl AudioEditor {
             self.window_state.region_told = Value::Null;
             return Vec::new();
         }
-        let now = json!([self.hearing_region(), self.region_rows()]);
+        let now = json!([self.hearing_region(), self.region_rows(), self.hearable()]);
         if now == self.window_state.region_told {
             return Vec::new();
         }
         let ids = &self.window_state.dialogs.ids;
-        let told = [(HEAR, "value", &now[0]), (MEASURED, "rows", &now[1])];
+        let told = [
+            (HEAR, "value", &now[0]),
+            (MEASURED, "rows", &now[1]),
+            (HEAR, "enabled", &now[2]),
+        ];
         let corrections = told
             .into_iter()
             .filter_map(|(name, prop, value)| {

@@ -311,15 +311,6 @@ recorded on a track and into a roll, in "Found by use" of
 user.
 
 1. **What loses work or writes a wrong result.**
-   - ⬜ "An erase of a region leaves a hole where the background should stay"
-     (`crates/clausters-server/PLAN.md`) and "A fill of exactly what is missing does
-     nothing, and says it did".
-   - ⬜ "The whole take is heard as the next region is drawn, with Hear Region Alone on";
-     and on its question, "A region processed in a file of its own and mixed back lands a
-     window late".
-   - ⬜ "A gain curve stays drawn over another file, or is not drawn over its own"
-     (`crates/clausters-gui/PLAN.md`) and "A gain curve not applied does not follow a
-     cut or a paste".
    - ⬜ `crates/clausters-server/PLAN.md`: "The sustain pedal holds no voice of a
      GraphDef bound to MIDI", which no application reaches.
 2. **What misleads.**
@@ -330,9 +321,8 @@ user.
      "The clock is wrong over a file of another rate than the engine's", "The undo of a
      paste throws the view to the end of the take" and "The status bar's menu lists Server
      twice".
-   - ⬜ "The audio editor's history names some edits by their verb", "Edit > Edit Channel
-     does not say which channels are chosen" and "The panel's Hear Region Alone is not
-     dimmed with no region to hear".
+   - ⬜ "The audio editor's history names some edits by their verb" and "Edit > Edit
+     Channel does not say which channels are chosen".
 3. **On a question the user settles.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.

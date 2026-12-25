@@ -9367,3 +9367,86 @@ spectrogram's settings or a roll's display were remade in each window.
   form uses (`forms::meter`); a measure selected is selected again with the
   notes its new meter gives it, and an undo that counts the bars anew lets it
   go. Test: `a_meter_changed_leaves_the_bar_selected_with_its_notes`.
+- ✅ **A fill of exactly what is missing does nothing, and says it did**
+  *(2026-12-25, by two explorers)*. A wrong result. A dropout of 40 ms selected at
+  its edges is still some 20 dB below the sound beside it, and a click with 10 ms
+  round it keeps its whole height; the status names the command and there is a step
+  to undo. With some 10 ms more on each side the dropout is filled within 1 dB, at
+  the window of 1024 the panel starts with, and at 4096 it wants more. Steps (scene
+  `audio_noises`): a time selection from 29.699 to 29.741, Process > Fill Region From
+  Around It. A fill frees the columns centred in the region, and a window centred
+  just outside still holds the silence or the click and is taken as true (`Cells::of`,
+  `crates/clausters-core/src/dsp/spectral.rs`): the region has to take in half a
+  window more on each side, as `docs/schemas.md` says and the manual, which offers
+  the fill "for a click, a cough or a dropout", does not. A design error of the
+  application: `edit_region` (`src/audio/editor/region.rs`) has the span and the
+  window, and neither widens the one, shortens the other nor refuses. Missing test: a
+  gap selected exactly and filled is within 3 dB of its two sides. The manual is to
+  say as well that a cough over held notes wants a long window: with the one the
+  panel starts with their harmonics come back 17 dB lower, and with 4096 one or two.
+  **Fixed 2026-12-25:** in the core and not by widening the region in the
+  application: a fill over every frequency takes the samples of the stretch as
+  unknown, and those beside it stay as they were to the bit. Selected at its
+  edges, a dropout or a click of 10 or 40 ms is filled within 0.2 dB of what was
+  there. The manual says how much to take in and when a long window helps. Test:
+  `a_gap_no_wider_than_what_is_missing_is_filled`.
+- ✅ **The whole take is heard as the next region is drawn, with Hear Region Alone on**
+  *(2026-12-25, exploring a region heard alone)*. A wrong result, and a loud one: with a
+  region at some -36 dB playing alone, the press of the next box takes the meter to -16,
+  until there is a box again. Steps (scene `audio_noises`): `key s`, `key 2`, `drag 340 257
+  380 274`, Process > Hear Region Alone, `key l`, `key space`, `press 380 160`, `wait 0.7`,
+  `move 520 270`, `release 520 270`. Against "the one before heard until then"
+  (`docs/app-behavior.md`). A programming error: a press says a selection of no length,
+  which lets go of the region at once (`src/audio/editor/gestures.rs:846`), and
+  `heard_alone` (`src/audio/editor/alone.rs:283`) asks for a region selected and not
+  whether the hand is still sweeping one, as `follow_region` does. Missing test: with the
+  switch on and a region rendered, a selection of no length not let go changes nothing of
+  what is heard.
+  **Fixed 2026-12-25:** what is heard alone stays while the hand sweeps the next
+  region, and a click, which selects nothing, lets go of it as the button comes
+  up. Test: `a_region_heard_alone_is_followed_as_it_is_let_go`.
+- ✅ **The panel's Hear Region Alone is not dimmed with no region to hear** *(2026-12-25,
+  exploring a region heard alone)*. Cosmetic: its entry in the Process menu is dimmed and
+  the switch of Spectral edit is not, and refuses. A programming error: the toggle is made
+  with its value and no state (`src/audio/spectral.rs:191`). Missing test: the switch is
+  dimmed whenever its entry is.
+  **Fixed 2026-12-25:** the switch and its entry ask one thing (`hearable`), and
+  the panel is told when it moves.
+- ✅ **A gain curve not applied does not follow a cut or a paste** *(2026-12-25, checking
+  the audio editor whole)*. A wrong result: after a stretch before its points is
+  deleted, the curve stands at the same clock time, over other sound, with its last
+  point past the end of the take, and bending a segment then brings that point back and
+  changes another. Steps (scene `audio_studio`): Process > Gain Envelope, a point added
+  and drawn down, the entry again to put the curve away, a stretch before the point
+  selected, Delete, the curve shown. A design error: what moves the markers with the
+  time (`src/audio/editor/gestures.rs:225`) does not ask the curve, and no document says
+  what becomes of it. A paste does the same, by the code. Missing test: a cut before a
+  point brings it earlier, a paste takes it later, and an undo puts it back.
+  **Fixed 2026-12-25:** the curve is spliced with the time, by the function the
+  multitrack's automation uses, in the same entry; one still flat stays flat and
+  as long as the take. Test: `the_gain_curve_follows_a_cut_and_a_paste`.
+- ✅ **A region processed in a file of its own and mixed back lands a window late**
+  *(2026-12-25, exploring a region carried between files)*. A wrong result, with nothing
+  said, by the steps the manual gives ("copy it into a new file, process it there and mix
+  it back"). Measured in the files saved, with nothing processed: the region comes back
+  1024 frames late, 21.3 ms at 48 kHz, and its attacks are doubled; by the rule a window
+  of 4096 makes it 85. Steps (scene `audio_studio`): `key 2`, `key s`, `drag 625 255 640
+  289`, Edit > Cut, File > New, Edit > Paste, `key a ctrl`, Edit > Copy, the take again,
+  Edit > Paste Mixed. Cut and mixed with no file between, it is exact. A design error: how
+  many frames come before the region is of the clipboard alone (`copy_alone`,
+  `src/audio/editor/alone.rs:235`, and `leading`,
+  `crates/clausters-document/src/clipboard.rs:395`), and `paste`
+  (`src/audio/editor/gestures.rs:602`) lets go of it, so a copy made in the new file says
+  none. This route is also why a process over a region stays refused
+  (`docs/history/plans/apps.md`, "A region of the spectrum as a sound of its own"). **The
+  question:** whether the part pasted keeps the number, so that a copy of it says it
+  again, or a process is done over a region in its place; a marker or the cursor at the
+  region's start serves only who uses it. Missing test, beside the ones of `alone.rs`: a
+  region cut, pasted into a new file, selected whole, copied and mixed at its start gives
+  the take back.
+  **Fixed 2026-12-25:** the take keeps where a block that leads was pasted and
+  how much of it comes before what was copied (`parts::Lead`), and a copy from
+  its first frame on says it again. Over a process done in place it was
+  preferred since the sound between the two stays in the reader's hands and the
+  clipboard already says it. An edit that takes the block's beginning lets go of
+  it. Test: `a_copy_of_a_paste_that_leads_leads_as_much`.

@@ -2,7 +2,7 @@
 
 use super::*;
 use clausters_document::NodeId;
-use clausters_document::multitrack::{Automation, edit::MultitrackIntent};
+use clausters_document::multitrack::{Automation, edit::MultitrackIntent, nodes::splice_points};
 use clausters_document::timebase::Second;
 use clausters_editing::points;
 
@@ -33,6 +33,26 @@ impl AudioEditor {
             ];
             self.file.contents.automation.push(curve);
         }
+    }
+
+    /// **The curve follows the time that moved under it**, as the markers do:
+    /// the frames from `start` to `end` taken out of it and `frames` put in,
+    /// the value it had there held over them. A curve still flat stays flat, as
+    /// long as the take.
+    pub(super) fn curve_spliced(&mut self, start: u64, end: u64, frames: u64) {
+        let rate = self.file.rate.max(1.0);
+        let secs = |frame: u64| frame as f64 / rate;
+        let flat = flat(&self.file);
+        let Some(curve) = self.file.contents.automation.first_mut() else {
+            return;
+        };
+        if flat {
+            self.file.contents.automation.clear();
+            self.ensure_envelope();
+            return;
+        }
+        let (start, end, length) = (secs(start), secs(end), secs(frames));
+        curve.points = splice_points(&curve.points, start, end, &[], length);
     }
 
     pub(super) fn envelope_quads(&self, frames: bool) -> Vec<f64> {
@@ -350,8 +370,7 @@ impl AudioEditor {
             .collect();
         let frames = self.length();
         // **The whole take, through the curve**: a render of the list into a
-        // file of its own, which the list then is. A cut keeps curves on the
-        // take's origin, so a fade shortened by one keeps its shape.
+        // file of its own, which the list then is.
         let (list, output) = match self
             .edited_list(0, frames)
             .and_then(|list| Ok((list, self.render_output("gain", "apply_envelope")?)))

@@ -462,3 +462,28 @@ fn turning_a_resolved_buffer_into_another_picture_keeps_it() {
     );
     assert!(summary(&host), "the summary stands");
 }
+
+/// **A container defined again hides and shows the layers it says**, though
+/// each of them has an id of its own to be carried by, both ways; one that says
+/// nothing of them keeps what was set.
+#[test]
+fn a_pane_defined_again_hides_the_layers_it_says() {
+    let mut host = Host::new();
+    let pane = |hidden: &str| {
+        format!(
+            r#"{{"type":"window","children":[{{"type":"pane","id":5{hidden},"children":[
+                 {{"type":"curve","id":6,"points":[0.0,1.0,1.0,0.0]}}]}}]}}"#
+        )
+    };
+    let shown = |host: &Host| host.window_def(1).unwrap().find(6).unwrap().visible;
+    define(&mut host, &pane(r#","hidden":"points""#));
+    assert!(!shown(&host));
+    define(&mut host, &pane(r#","hidden":"""#));
+    assert!(shown(&host));
+    define(&mut host, &pane(""));
+    assert!(shown(&host), "nothing said");
+    define(&mut host, &pane(r#","hidden":"points""#));
+    assert!(!shown(&host));
+    define(&mut host, &pane(""));
+    assert!(!shown(&host), "nothing said");
+}

@@ -15271,3 +15271,20 @@ module of its own.
   **Fixed 2026-12-25:** one ladder, over the bars stated or the ones the grid
   implies, its labels `bar:beat` at every step. Test:
   `a_meter_stated_labels_the_ruler_as_one_unstated`.
+- ✅ **A gain curve stays drawn over another file, or is not drawn over its own**
+  *(2026-12-25, exploring the audio editor whole)*. A wrong result: the second way, the
+  panel is there with its Hear on, no curve is seen, and Apply writes it into the take.
+  Steps (scene `audio_studio`): a file made with New, back to the take, Process > Gain
+  Envelope, a press on the new file in the list: its row has the curve of the other. For
+  the second, with a point drawn down in the take: Gain Envelope taken and put away over
+  the new file, and the take again. The application is right, a curve and whether it is
+  shown being each file's, and says `hidden` of the pane
+  (`crates/clausters-apps/src/audio/editor/envelope.rs:82`). A programming error of the
+  host: `layers.rs:184` makes of it the curve's `visible`, and then `carry`
+  (`src/host/widget/reconcile.rs:353`) finds no `hidden` said of the curve itself and
+  gives it back the one it had. Missing tests: a pane defined again with another
+  `hidden` shows and hides a child that has an id, both ways; in
+  `host/audio_editor/tests.rs`, two files, the curve shown in one, and each in turn.
+  **Fixed 2026-12-25:** the list of layers a container says is applied after
+  what its children are carried from. Test:
+  `a_pane_defined_again_hides_the_layers_it_says`.

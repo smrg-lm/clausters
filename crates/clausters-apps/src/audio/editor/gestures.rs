@@ -237,11 +237,16 @@ impl AudioEditor {
                 let moved = match tag {
                     "cut" | "delete" if now < was => {
                         self.markers_closed(at, at + (was - now));
+                        self.curve_spliced(at, at + (was - now), 0);
+                        let lead = &mut self.file.contents.lead;
+                        *lead = lead.and_then(|l| l.spliced(at, at + (was - now), 0));
                         true
                     }
                     // a paste over chosen channels moves no time
                     "paste" if now > was && self.chosen().is_none() => {
                         self.markers_opened(at.min(was), now - was);
+                        self.curve_spliced(at.min(was), at.min(was), now - was);
+                        self.lead_pasted(at.min(was), now - was, values);
                         true
                     }
                     _ => false,
@@ -278,6 +283,7 @@ impl AudioEditor {
                 }
                 if moved {
                     corrections.extend(self.marker_corrections());
+                    corrections.extend(self.envelope_corrections());
                 }
                 (None, corrections)
             }
@@ -381,6 +387,10 @@ impl AudioEditor {
                 files,
             },
         );
+        // from the first frame of a block that leads, the copy leads too
+        let lead = self.file.contents.lead;
+        let lead = lead.filter(|lead| lead.at == start && lead.frames < len);
+        let clip = clip.leading(lead.map_or(0, |lead| lead.frames));
         out.clipboard = Some(clip.to_json());
         Ok(())
     }
@@ -625,6 +635,24 @@ impl AudioEditor {
         Ok(Some(("paste".into(), list, steps)))
     }
 
+    /// **A paste of a copy that leads is remembered**: where it was put in,
+    /// and how much of it comes before what was copied, at this take's rate.
+    /// A paste of any other moves the one there is, as the markers.
+    fn lead_pasted(&mut self, at: u64, frames: u64, values: &[Value]) {
+        let doc = values.get(2).map(text).unwrap_or_default();
+        let clip = serde_json::from_str::<Clipboard>(&doc).ok();
+        let lead = clip.filter(|clip| clip.lead() > 0).map(|clip| {
+            let rate = clip.sample_rate().unwrap_or(self.file.rate);
+            let frames = clip.lead() as f64 * self.file.rate / rate;
+            parts::Lead {
+                at,
+                frames: frames.round() as u64,
+            }
+        });
+        let held = self.file.contents.lead;
+        self.file.contents.lead = lead.or_else(|| held?.spliced(at, at, frames));
+    }
+
     /// **A mix adds what the clipboard carries onto the frames it lands
     /// on**: a render of those frames plus it, as long as the frames under
     /// it (a block that runs past the take is mixed as far as the take
@@ -840,6 +868,8 @@ impl AudioEditor {
                 let frame = number(&values[0]);
                 let cursor = frame.max(0.0).round() as u64;
                 self.file.presentation.cursor = cursor;
+                // a click selects nothing and is let go of with this
+                self.window_state.sweeping = false;
                 out.cue = Some(cursor);
                 out.locate = Some(self.secs_at(frame));
             }

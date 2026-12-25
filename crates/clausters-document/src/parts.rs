@@ -76,17 +76,53 @@ pub struct Take {
     /// ([`crate::marker::close`], [`crate::marker::open`]).
     #[serde(default)]
     pub markers: Vec<crate::marker::Marker>,
+    /// **Where a block pasted that leads begins**, one that sounds before
+    /// what it is a copy of ([`crate::clipboard::Clipboard::lead`]): a copy
+    /// from its first frame on leads by as much, so it is mixed back where it
+    /// was taken from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<Lead>,
+}
+
+/// A block of a take that leads: the frame it is at, and how many of its
+/// first ones come before what it is a copy of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Lead {
+    pub at: u64,
+    pub frames: u64,
+}
+
+impl Lead {
+    /// The same block once the frames from `start` to `end` are taken out and
+    /// `frames` put in: moved by what changed before it, and none when it was
+    /// its beginning.
+    #[must_use]
+    pub fn spliced(self, start: u64, end: u64, frames: u64) -> Option<Lead> {
+        let by = |at: u64| at - (end - start) + frames;
+        match () {
+            _ if end <= self.at => Some(Lead {
+                at: by(self.at),
+                ..self
+            }),
+            _ if start >= self.at + self.frames => Some(self),
+            _ => None,
+        }
+    }
 }
 
 impl Take {
     /// A snapshot in the existing parts vocabulary, including its curves.
     pub fn payload(&self) -> Opaque {
-        Opaque(json!({
+        let mut said = json!({
             "intent": PARTS,
             "parts": self.parts,
             "automation": self.automation,
             "markers": self.markers,
-        }))
+        });
+        if let Some(lead) = &self.lead {
+            said["lead"] = json!(lead);
+        }
+        Opaque(said)
     }
 
     /// Read a snapshot, its parts counted at `rates`; older parts-only
@@ -106,6 +142,7 @@ impl Take {
                 value.0.get("markers").cloned().unwrap_or_else(|| json!([])),
             )
             .ok()?,
+            lead: (value.0.get("lead").cloned()).and_then(|lead| serde_json::from_value(lead).ok()),
         })
     }
 
