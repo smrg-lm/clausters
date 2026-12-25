@@ -936,7 +936,7 @@ fn a_monitor_saved_in_a_file_waits_for_the_input() {
     rig.app.hold(&mut rig.editing);
     assert!(waiting(&rig));
     rig.held.lock().unwrap().set_inputs(2);
-    rig.verb("monitor", json!({}));
+    rig.verb("monitor", json!({"track": 1}));
     assert!(!waiting(&rig));
     let track = &rig.multitrack().tracks[0];
     assert!(track.monitor == clausters_document::multitrack::recording::Monitor::On);
