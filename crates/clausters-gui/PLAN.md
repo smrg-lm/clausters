@@ -1505,19 +1505,6 @@ by one agent and reproduced by another from a fresh session; the scenes are thos
 of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
 
-- ⬜ **After a track is deleted the next one is drawn held, and Delete takes it**
-  *(2026-12-24, exploring the list of the tracks)*. Misleads, and may lose work;
-  an undo brings it back. Steps (scene `multitrack_long`): View > Tracks, "bass"
-  held, `key Delete`: the header of "keys" is lit, the list shows nothing held, the
-  menu's Hide is greyed, and each further Delete takes one more track. A track let
-  go with `Ctrl` stays drawn held in the same way. A design error, two states for
-  one fact: with no track held the header under `self.track` is drawn as held
-  (`src/host/elements/multitrack/draw.rs:282`) and `remove_track` (`verbs.rs:106`)
-  falls back on it, while the owner is told only the names held. **The question:**
-  whether the next track is really held after a delete, and told, or none is, and
-  Delete then does nothing. Missing test: after a removal and after a let-go, the
-  tracks drawn held are those `tracks_marked` names.
-
 - ⬜ **Tracks folded or hidden leave the stack scrolled past its end**
   *(2026-12-24, exploring the list of the tracks)*. Misleads: the tracks seem
   lost. Steps (scene `multitrack_long`): the last track chosen in the list, then

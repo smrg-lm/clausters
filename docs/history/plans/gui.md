@@ -15228,3 +15228,21 @@ module of its own.
   (`ColumnAsks::forget`), and the lists changed are let go of before an answer
   is read. Tests: `a_late_answer_of_the_list_before_is_dropped` and the end of
   `a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown`.
+- ✅ **After a track is deleted the next one is drawn held, and Delete takes it**
+  *(2026-12-24, exploring the list of the tracks)*. Misleads, and may lose work;
+  an undo brings it back. Steps (scene `multitrack_long`): View > Tracks, "bass"
+  held, `key Delete`: the header of "keys" is lit, the list shows nothing held, the
+  menu's Hide is greyed, and each further Delete takes one more track. A track let
+  go with `Ctrl` stays drawn held in the same way. A design error, two states for
+  one fact: with no track held the header under `self.track` is drawn as held
+  (`src/host/elements/multitrack/draw.rs:282`) and `remove_track` (`verbs.rs:106`)
+  falls back on it, while the owner is told only the names held. **The question:**
+  whether the next track is really held after a delete, and told, or none is, and
+  Delete then does nothing. Missing test: after a removal and after a let-go, the
+  tracks drawn held are those `tracks_marked` names.
+  **Fixed 2026-12-25:** the user's answer: none is held after a delete, and
+  another Delete takes nothing until one is. The tracks held are the one state
+  the header's drawing and Delete read; the track a verb acts on is one of them,
+  so one let go with `Ctrl` is left too. Tests:
+  `a_track_let_go_is_neither_drawn_held_nor_deleted` and the end of the one of
+  the time range's verbs.

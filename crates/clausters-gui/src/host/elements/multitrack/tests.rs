@@ -4358,6 +4358,7 @@ fn with_no_box_held_the_verbs_ask_for_the_range() {
     };
     assert_eq!(key(&mut mt, Verb::Copy, None), None, "no range, no box");
     mt.track = Some(0);
+    mt.held_tracks = vec![mt.tracks[0].name.clone()];
     let tracks = mt.tracks.len();
     for (verb, tag) in [
         (Verb::Copy, "copy"),
@@ -4372,6 +4373,70 @@ fn with_no_box_held_the_verbs_ask_for_the_range() {
     assert_eq!(mt.tracks.len(), tracks, "the track held stays");
     key(&mut mt, Verb::Delete, None).expect("the track's");
     assert_eq!(mt.tracks.len(), tracks - 1);
+    // **and none is held after**, so another takes nothing
+    assert!(mt.held_track_names().is_empty() && mt.track.is_none());
+    assert_eq!(key(&mut mt, Verb::Delete, None), None);
+    assert_eq!(mt.tracks.len(), tracks - 1);
+}
+
+/// **A track let go with Ctrl is not in the hand**: its header is drawn as
+/// any other, Delete takes nothing, and the one a verb acts on is one still
+/// held.
+#[test]
+fn a_track_let_go_is_neither_drawn_held_nor_deleted() {
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let mut mt = multitrack();
+    let ctrl = Input {
+        mods: Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+        ..input(&m, rect, 1000.0)
+    };
+    let header = |mt: &Multitrack, i: usize| {
+        let at = mt.track_rects(rect, &m)[i];
+        (f64::from(at.x + 4.0), f64::from(at.y + 2.0))
+    };
+    let world = crate::host::world::World::default();
+    let drawn = |mt: &Multitrack| {
+        let theme = Theme::default();
+        let mut mesh = Mesh::new();
+        let ctx = Ctx {
+            world: &world,
+            metrics: &m,
+            rect,
+            indent: 120.0,
+            scale: 1.0,
+            time: None,
+            clip: None,
+            focused: false,
+            hovered: false,
+            clock: 0.0,
+            text_fit: 1.0,
+            header: None,
+        };
+        mt.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+        mesh.colors_by_y().collect::<Vec<_>>()
+    };
+    let click = |mt: &mut Multitrack, i: usize| {
+        let at = header(mt, i);
+        mt.press(at, &ctrl);
+        mt.release(at, true, &ctrl);
+    };
+    let plain = drawn(&mt);
+    click(&mut mt, 0);
+    assert_eq!(mt.track, Some(0));
+    assert_ne!(drawn(&mt), plain, "a track held is drawn so");
+    click(&mut mt, 1);
+    click(&mut mt, 1);
+    assert_eq!(mt.track, Some(0), "the one still held");
+    click(&mut mt, 0);
+    assert_eq!(mt.track, None);
+    assert_eq!(drawn(&mt), plain, "as before it was held");
+    assert!(mt.remove_track().is_none());
 }
 
 /// **A frozen track has its mark before its name** in its header, and no other

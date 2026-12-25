@@ -287,8 +287,7 @@ impl Multitrack {
                     &self.header(track, ctx.indent),
                     false,
                     ctx.indent,
-                    self.held_tracks.contains(&track.name)
-                        || (self.held_tracks.is_empty() && self.track == Some(i)),
+                    self.held_tracks.contains(&track.name),
                 );
             }
         }

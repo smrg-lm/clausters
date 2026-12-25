@@ -298,8 +298,9 @@ a box. A verb that finds nothing to change says so in the status bar.
 - A click on the space beside a header's controls holds the track, and lets
   go of the boxes held; `Ctrl` and a click adds a track to the ones held, or
   lets go of it. A click on a box lets go of the tracks. `Delete` with no box
-  held and no time range removes the tracks held, with everything on them;
-  **Delete** in the menu over a header removes them with a range there too.
+  held and no time range removes the tracks held, with everything on them,
+  and leaves none held; **Delete** in the menu over a header removes them
+  with a range there too.
 - A drag from that space carries the track up or down the stack, and lands
   it where it is let go, one step of the history.
 - A double click there holds the track and opens its name in a field over

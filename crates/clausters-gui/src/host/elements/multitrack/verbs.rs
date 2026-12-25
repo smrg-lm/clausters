@@ -101,23 +101,18 @@ impl Multitrack {
     /// sends one payload where a removal per box would send two and undo in
     /// two steps.
     ///
-    /// **The tracks held by their headers go together**, or the one the hand
-    /// last pointed at when none is held.
+    /// **The tracks held by their headers go together, and none is held
+    /// after**: the next one is not in the hand, so another Delete takes
+    /// nothing until a track is held.
     pub(super) fn remove_track(&mut self) -> Option<Events> {
-        let at = self.track?;
-        if at >= self.tracks.len() {
+        let names = self.held_track_names();
+        if names.is_empty() {
             return None;
         }
-        let mut names = self.held_track_names();
-        if names.is_empty() {
-            names.push(self.tracks[at].name.clone());
-        }
-        let first = self.tracks.iter().position(|t| names.contains(&t.name))?;
         self.tracks.retain(|t| !names.contains(&t.name));
         self.clips.retain(|c| !names.contains(&c.track));
         self.selected.clear();
-        self.held_tracks.clear();
-        self.track = (!self.tracks.is_empty()).then(|| first.min(self.tracks.len() - 1));
+        self.let_go_tracks();
         Some(self.tracks_event())
     }
 

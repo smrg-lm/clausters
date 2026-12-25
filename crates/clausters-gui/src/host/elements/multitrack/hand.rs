@@ -355,7 +355,13 @@ impl Multitrack {
                     self.held_tracks = group;
                     self.selected.clear();
                 }
-                self.track = Some(track);
+                // the one a verb acts on is one of those held
+                self.track = if self.held_tracks.contains(&name) {
+                    Some(track)
+                } else {
+                    let held = self.held_tracks.last().cloned();
+                    held.and_then(|name| self.track_named(&name))
+                };
                 if input.clicks == 2 {
                     // **a double click names it**: a field over its name
                     self.start_naming(track);
@@ -1227,11 +1233,11 @@ impl Multitrack {
             return Some(asked);
         }
         // **Delete acts on what is in hand, and a track can be in hand.** The
-        // header is what puts one there, so with a track selected and no range
+        // header is what puts one there, so with a track held and no range
         // Delete is the track's -- it and everything on it -- and with none it
         // is the held boxes', which is what it has always been. The ordinary
         // rule, and the reason the selected track is not merely decoration.
-        if verb == Verb::Delete && self.selected.is_empty() && self.track.is_some() {
+        if verb == Verb::Delete && self.selected.is_empty() && !self.held_track_names().is_empty() {
             return self.remove_track();
         }
         // **Every box, held**: the hand's state, so nothing is reported.
