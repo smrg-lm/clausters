@@ -1132,14 +1132,9 @@ fn midi_ump_plays_packets_now() {
     );
 }
 
-/// **A MIDI note on a GraphDef voice goes with its voice.** A gate-aware
-/// binding releases a graph voice through its `gate` port; the member's
-/// envelope then frees it, and the voice -- the slot group around it, which
-/// has nothing left to run -- goes too, whether or not the def marked the
-/// member `ends`.
-#[test]
-fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
-    let mut server = server();
+/// Binds MIDI channel 0 to a graph whose voice is gated, released in 10 ms,
+/// its voices in the governed group.
+fn bind_gated_graph(server: &mut ClaustersHeadless) {
     let gated = r#"{
         "name": "gated",
         "controls": [{"name": "level", "default": 0.5}, {"name": "gate", "default": 1.0}],
@@ -1156,7 +1151,7 @@ fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
         ]
     }"#;
     send(
-        &mut server,
+        server,
         "/def_send",
         vec![
             OscType::String("synth".into()),
@@ -1172,7 +1167,7 @@ fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
         }
     }"#;
     send(
-        &mut server,
+        server,
         "/def_send",
         vec![
             OscType::String("graph".into()),
@@ -1180,7 +1175,7 @@ fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
         ],
     );
     send(
-        &mut server,
+        server,
         "/midi_bind",
         vec![
             OscType::Int(0),
@@ -1190,6 +1185,17 @@ fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
             OscType::Int(1),
         ],
     );
+}
+
+/// **A MIDI note on a GraphDef voice goes with its voice.** A gate-aware
+/// binding releases a graph voice through its `gate` port; the member's
+/// envelope then frees it, and the voice -- the slot group around it, which
+/// has nothing left to run -- goes too, whether or not the def marked the
+/// member `ends`.
+#[test]
+fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
+    let mut server = server();
+    bind_gated_graph(&mut server);
     // The voices go into the governed group, which plays while the transport
     // rolls.
     play(&mut server);
@@ -1219,6 +1225,69 @@ fn a_midi_graph_voice_released_by_its_gate_leaves_no_slot() {
         nodes_before,
         "every voice went with its note"
     );
+}
+
+/// **The sustain pedal holds a graph's voices**, which end where the lane or
+/// the live input ends them: a note let go under it sounds until the pedal is,
+/// one struck again on its key ends the one held, and one let go with the pedal
+/// up ends there.
+#[test]
+fn the_pedal_holds_a_graphs_voices_live_and_from_a_lane() {
+    const DOWN: [u8; 3] = [0xb0, 64, 127];
+    const UP: [u8; 3] = [0xb0, 64, 0];
+    let near = |spans: Vec<(usize, usize)>, from: usize, to: usize| {
+        assert_eq!(spans.len(), 1, "{spans:?}");
+        let release = SR as usize / 100 + BLOCK_SIZE;
+        assert!(
+            spans[0].0.abs_diff(from) <= BLOCK_SIZE,
+            "{spans:?} from {from}"
+        );
+        assert!(
+            (to..to + release).contains(&spans[0].1),
+            "{spans:?} to {to}"
+        );
+    };
+    // from a lane: let go at 9600, and the pedal at 19200
+    let mut server = server();
+    bind_gated_graph(&mut server);
+    let note = [(4800, [0x90, 60, 100]), (9600, [0x80, 60, 0])];
+    set_midi(&mut server, &[note[0], (7200, DOWN), note[1], (19200, UP)]);
+    play(&mut server);
+    near(sounding(&pull(&mut server, 400)), 4800, 19200);
+    // the pedal up before the note is: the note's own end
+    let mut server = self::server();
+    bind_gated_graph(&mut server);
+    set_midi(&mut server, &[note[0], (5000, DOWN), (7200, UP), note[1]]);
+    play(&mut server);
+    near(sounding(&pull(&mut server, 400)), 4800, 9600);
+
+    // live
+    let mut server = self::server();
+    bind_gated_graph(&mut server);
+    play(&mut server);
+    pull(&mut server, 2);
+    let before = subtree(&mut server, GROUP);
+    let say = |server: &mut ClaustersHeadless, [a, b, c]: [u8; 3]| {
+        let word = 0x2000_0000 | (u32::from(a) << 16) | (u32::from(b) << 8) | u32::from(c);
+        send(server, "/midi_ump", vec![OscType::Int(word as i32)]);
+        // the release, and the turns that carry an end back
+        pull(server, 32);
+        pull(server, 4);
+    };
+    say(&mut server, DOWN);
+    say(&mut server, [0x90, 60, 100]);
+    let one = subtree(&mut server, GROUP);
+    assert!(one > before);
+    say(&mut server, [0x80, 60, 0]);
+    assert_eq!(subtree(&mut server, GROUP), one, "held by the pedal");
+    say(&mut server, [0x90, 60, 100]);
+    assert_eq!(subtree(&mut server, GROUP), one, "struck again, one voice");
+    say(&mut server, [0x80, 60, 0]);
+    say(&mut server, UP);
+    assert_eq!(subtree(&mut server, GROUP), before, "let go with the pedal");
+    say(&mut server, [0x90, 60, 100]);
+    say(&mut server, [0x80, 60, 0]);
+    assert_eq!(subtree(&mut server, GROUP), before, "the pedal is up");
 }
 
 /// How many nodes are under `group`, from `/group_queryTree`.

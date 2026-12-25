@@ -23,7 +23,7 @@
 //! MIDI 1.0 7/14-bit input is accepted and widened up to those (see
 //! [`parse_midi1`]), so the same `f32` zones are driven either way.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use clausters_core::wire::registry::Registry;
 use serde::{Deserialize, Serialize};
@@ -397,7 +397,29 @@ pub struct MidiBindings {
     /// On a routed zone, the master of each sounding note's zone, by the
     /// decoder's note id.
     pub zone_notes: HashMap<u32, u8>,
+    /// The sustain pedals down over a GraphDef's channel or zone, whose voices
+    /// nothing else would hold: a node that reads notes holds its own.
+    pub pedals: HashSet<Played>,
+    /// The graph voices a pedal holds, their notes ended.
+    pub pedalled: Vec<PedalledVoice>,
     ids: Registry,
+}
+
+/// What plays graph voices: a channel, or an MPE zone by its master.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Played {
+    Channel(u8),
+    Zone(u8),
+}
+
+/// A graph voice whose note ended under the pedal: sounding as held until the
+/// pedal is let go, and released then with the velocity its note was.
+#[derive(Debug, Clone, Copy)]
+pub struct PedalledVoice {
+    pub of: Played,
+    pub key: u8,
+    pub id: i32,
+    pub velocity: u16,
 }
 
 impl MidiBindings {
@@ -411,6 +433,8 @@ impl MidiBindings {
             decoder: clausters_midi::mpe::Decoder::new(),
             zone_voices: HashMap::new(),
             zone_notes: HashMap::new(),
+            pedals: HashSet::new(),
+            pedalled: Vec::new(),
             ids: Registry::new(base, capacity),
         }
     }
@@ -435,6 +459,7 @@ impl MidiBindings {
     /// Returns a dead voice's id to the range; ids outside it are ignored
     /// (they belong to another registry).
     pub fn release_id(&mut self, id: i64) {
+        self.pedalled.retain(|v| i64::from(v.id) != id);
         if self.ids.contains(id) {
             let _ = self.ids.release(id, 1);
         }
@@ -472,7 +497,26 @@ impl MidiBindings {
         for (k, _) in &ids {
             self.voices.remove(k);
         }
-        ids.into_iter().map(|(_, id)| id).collect()
+        let mut ids: Vec<i32> = ids.into_iter().map(|(_, id)| id).collect();
+        ids.extend(self.drain_pedal(Played::Channel(channel)));
+        ids
+    }
+
+    /// The pedal of `of` forgotten and the voices it held taken out, on an
+    /// unbind, returning their node IDs.
+    pub fn drain_pedal(&mut self, of: Played) -> Vec<i32> {
+        self.pedals.remove(&of);
+        self.lift(|v| v.of == of)
+            .into_iter()
+            .map(|v| v.id)
+            .collect()
+    }
+
+    /// The voices a pedal holds that `which` names, held no longer.
+    pub fn lift(&mut self, which: impl Fn(&PedalledVoice) -> bool) -> Vec<PedalledVoice> {
+        let (lifted, held) = self.pedalled.drain(..).partition(|v| which(v));
+        self.pedalled = held;
+        lifted
     }
 
     /// Node IDs of every live voice on a channel (for channel-wide messages).
@@ -481,6 +525,12 @@ impl MidiBindings {
             .iter()
             .filter(|((c, _), _)| *c == channel)
             .map(|(_, &id)| id)
+            .chain(
+                self.pedalled
+                    .iter()
+                    .filter(|v| v.of == Played::Channel(channel))
+                    .map(|v| v.id),
+            )
             .collect()
     }
 }

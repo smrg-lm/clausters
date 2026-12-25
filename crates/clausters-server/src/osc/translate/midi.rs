@@ -23,7 +23,7 @@ use clausters_core::wire::midi::Message;
 use clausters_midi::mpe::{MpeEvent, Side};
 
 use super::*;
-use crate::midi::{ZoneBinding, ZoneVoice, to_bus_event};
+use crate::midi::{PedalledVoice, Played, ZoneBinding, ZoneVoice, to_bus_event};
 use crate::osc::args::Args;
 
 /// Voices a binding's `Voices` node holds.
@@ -214,10 +214,11 @@ impl CmdTranslator {
             .filter(|(_, v)| v.master == master)
             .map(|(note, _)| *note)
             .collect();
-        let voices: Vec<i32> = notes
+        let mut voices: Vec<i32> = notes
             .iter()
             .filter_map(|n| self.midi.zone_voices.remove(n).map(|v| v.id))
             .collect();
+        voices.extend(self.midi.drain_pedal(Played::Zone(master)));
         self.unbind_resources(zone.binding, voices, cmds);
     }
 
@@ -644,6 +645,49 @@ impl CmdTranslator {
                 event.channel = -1;
             }
             cmds.push(Cmd::BusEvent { bus, event });
+        } else {
+            self.pedal(Played::Zone(master), msg, cmds);
+        }
+    }
+
+    /// **The sustain pedal over graph voices**, where `msg` is it: down, a note
+    /// that ends goes on sounding; up, every voice it held is released, each
+    /// with the velocity its note was. A voice of a graph is ended here, so
+    /// here the pedal is held; a node that reads notes holds its own.
+    fn pedal(&mut self, of: Played, msg: ChannelVoiceMessage, cmds: &mut Vec<Cmd>) {
+        let ChannelVoiceMessage::ControlChange {
+            controller: 64,
+            value,
+            ..
+        } = msg
+        else {
+            return;
+        };
+        if convert::cc2control(value) >= 0.5 {
+            self.midi.pedals.insert(of);
+        } else if self.midi.pedals.remove(&of) {
+            self.lift_voices(|v| v.of == of, cmds);
+        }
+    }
+
+    /// Releases the voices the pedal holds that `which` names.
+    fn lift_voices(&mut self, which: impl Fn(&PedalledVoice) -> bool, cmds: &mut Vec<Cmd>) {
+        for voice in self.midi.lift(which) {
+            match voice.of {
+                Played::Channel(channel) => {
+                    self.end_voice(channel, voice.id, voice.velocity, cmds);
+                }
+                Played::Zone(master) => {
+                    let zone = ZoneVoice {
+                        id: voice.id,
+                        key: voice.key,
+                        master,
+                    };
+                    for msg in self.zone_release(zone, voice.velocity) {
+                        let _ = self.translate(&msg, cmds);
+                    }
+                }
+            }
         }
     }
 
@@ -705,6 +749,9 @@ impl CmdTranslator {
                 ..
             } => {
                 let master = side.master();
+                // one the pedal holds on the key ends: a string struck again
+                let of = Played::Zone(master);
+                self.lift_voices(|v| v.of == of && v.key == key, cmds);
                 let id = self
                     .midi
                     .alloc_id()
@@ -725,6 +772,16 @@ impl CmdTranslator {
             }
             MpeEvent::NoteOff { note, velocity } => {
                 if let Some(voice) = self.midi.zone_voices.remove(&note) {
+                    let of = Played::Zone(voice.master);
+                    if self.midi.pedals.contains(&of) {
+                        self.midi.pedalled.push(PedalledVoice {
+                            of,
+                            key: voice.key,
+                            id: voice.id,
+                            velocity,
+                        });
+                        return Ok(());
+                    }
                     for msg in self.zone_release(voice, velocity) {
                         let _ = self.translate(&msg, cmds);
                     }
@@ -920,6 +977,7 @@ impl CmdTranslator {
             ChannelAftertouch { channel, .. }
             | ControlChange { channel, .. }
             | PitchBend { channel, .. } => {
+                self.pedal(Played::Channel(channel), msg, cmds);
                 if let Some((ctrl, value)) = self.midi_expression(msg) {
                     for id in self.midi.voice_ids(channel) {
                         self.midi_set(id, &ctrl, value, cmds);
@@ -940,9 +998,12 @@ impl CmdTranslator {
         velocity: u16,
         cmds: &mut Vec<Cmd>,
     ) -> Result<(), String> {
-        if self.midi.voices.contains_key(&(channel, note)) {
-            self.midi_note_off(channel, note, 0, cmds)?;
+        if let Some(id) = self.midi.voices.remove(&(channel, note)) {
+            self.end_voice(channel, id, 0, cmds);
         }
+        // and one the pedal holds on the key: a string struck again
+        let of = Played::Channel(channel);
+        self.lift_voices(|v| v.of == of && v.key == note, cmds);
         let id = self
             .midi
             .alloc_id()
@@ -959,8 +1020,8 @@ impl CmdTranslator {
         Ok(())
     }
 
-    /// Note off, on a GraphDef binding: the slot released, with the release
-    /// velocity on the `lift` control first when the binding maps one.
+    /// Note off, on a GraphDef binding: the slot released, or left sounding
+    /// under the pedal until it is let go.
     fn midi_note_off(
         &mut self,
         channel: u8,
@@ -971,6 +1032,23 @@ impl CmdTranslator {
         let Some(id) = self.midi.voices.remove(&(channel, note)) else {
             return Ok(());
         };
+        let of = Played::Channel(channel);
+        if self.midi.pedals.contains(&of) {
+            self.midi.pedalled.push(PedalledVoice {
+                of,
+                key: note,
+                id,
+                velocity,
+            });
+            return Ok(());
+        }
+        self.end_voice(channel, id, velocity, cmds);
+        Ok(())
+    }
+
+    /// Releases voice `id` of `channel`, with the release velocity on the
+    /// `lift` control first when the binding maps one.
+    fn end_voice(&mut self, channel: u8, id: i32, velocity: u16, cmds: &mut Vec<Cmd>) {
         if let Some(lift) = self
             .midi
             .channels
@@ -983,7 +1061,6 @@ impl CmdTranslator {
             // A freed voice may already be gone; an unknown control is a no-op.
             let _ = self.translate(&msg, cmds);
         }
-        Ok(())
     }
 
     /// The `/graph_newVoice` that starts voice `id` for a note on `channel`,

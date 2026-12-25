@@ -44,7 +44,7 @@ use clausters_midi::mpe::{Decoder, MpeEvent, Side};
 
 use super::*;
 use crate::midi::ump::{PerNote, UmpMessage, parse_ump};
-use crate::midi::{ChannelVoiceMessage, parse_midi1, to_bus_event};
+use crate::midi::{ChannelVoiceMessage, Played, convert, parse_midi1, to_bus_event};
 use crate::osc::translate::midi::{MidiRoute, message_channel, per_note_event, zone_events};
 use crate::server::engine::EventLaneTag;
 
@@ -82,7 +82,7 @@ enum EventLaneEvent {
         channel: u8,
         note: u8,
         velocity: u16,
-        length: u64,
+        length: Length,
         program: Option<u8>,
         voice: u32,
     },
@@ -102,7 +102,7 @@ enum EventLaneEvent {
         bend: f32,
         pressure: u32,
         timbre: u32,
-        length: u64,
+        length: Length,
         voice: u32,
     },
     /// A zone note's expression, on that note's `voice`.
@@ -122,6 +122,15 @@ enum EventLaneEvent {
     },
 }
 
+/// **How long a MIDI note of a lane sounds**, in samples: as it is written,
+/// for what reads the note and the pedal both, and as the sustain pedal has
+/// it, for a voice of a graph, which the lane ends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Length {
+    written: u64,
+    pedalled: u64,
+}
+
 /// A lane's MIDI as its data holds it: MIDI 1.0 bytes, or a MIDI 2.0 packet.
 enum Raw {
     Bytes(Vec<u8>),
@@ -133,6 +142,8 @@ enum Raw {
 /// resolution, or a MIDI 2.0 per-note message.
 enum Heard {
     Mpe(MpeEvent),
+    /// The sustain pedal of the zone of a master, its value.
+    ZonePedal(u8, u32),
     Voice(ChannelVoiceMessage),
     PerNote {
         channel: u8,
@@ -265,6 +276,9 @@ fn parse_events(json: &[u8], zones: Decoder) -> Result<Vec<(u64, EventLaneEvent)
 /// position order: a channel voice message as its MIDI 1.0 twin reads, at its
 /// own resolution, and a per-note message reaches the note sounding on its
 /// channel and key.
+///
+/// **A note has two lengths**: the one written, and the one the sustain pedal
+/// of its channel or its zone gives it, for a note the lane itself ends.
 fn midi_events(
     midi: Vec<EventLaneMidi>,
     ump: Vec<EventLaneUmp>,
@@ -277,19 +291,21 @@ fn midi_events(
         .chain(ump.into_iter().map(|p| (p.position, Raw::Packet(p.words))))
         .collect();
     raw.sort_by_key(|(position, _)| *position);
-    // Each zone note's slot in `out`, its start, key and master, while it sounds.
-    let mut zone_notes: HashMap<u32, (usize, u64, u8, u8)> = HashMap::new();
-    // Each note's slot in `out`, with its start, while it sounds.
-    let mut sounding: HashMap<(u8, u8), (usize, u64)> = HashMap::new();
-    let mut programs: HashMap<u8, u8> = HashMap::new();
-    let mut out: Vec<Option<(u64, EventLaneEvent)>> = Vec::new();
-    let mut voices = 0u32;
-    let voice_of = |out: &[Option<(u64, EventLaneEvent)>], slot: usize| match out[slot] {
-        Some((_, EventLaneEvent::MidiNote { voice, .. })) => Some(voice),
-        _ => None,
-    };
+    let last = raw.last().map_or(0, |(position, _)| *position);
     let mut decoded: Vec<(u64, Heard)> = Vec::new();
     let feed = |zones: &mut Decoder, decoded: &mut Vec<(u64, Heard)>, at: u64, bytes: &[u8]| {
+        // a zone's pedal is the zone's whether or not a note sounds, as live
+        for chunk in bytes.as_chunks::<3>().0 {
+            if let Some(ChannelVoiceMessage::ControlChange {
+                channel,
+                controller: 64,
+                value,
+            }) = parse_midi1(chunk[0], chunk[1], chunk[2])
+                && let Some(side) = zones.zone_of(channel)
+            {
+                decoded.push((at, Heard::ZonePedal(side.master(), value)));
+            }
+        }
         zones.feed(bytes);
         while let Some(event) = zones.poll() {
             decoded.push((at, Heard::Mpe(event)));
@@ -320,47 +336,125 @@ fn midi_events(
             }
         }
     }
+    let mut reading = Reading::default();
     for (at, heard) in decoded {
-        let event = match heard {
-            Heard::Mpe(event) => event,
-            Heard::Voice(message) => {
-                push_voice(
-                    &mut out,
-                    &mut sounding,
-                    &mut programs,
-                    &mut voices,
-                    at,
-                    message,
-                );
-                continue;
+        match heard {
+            Heard::Mpe(MpeEvent::Plain([status, d1, d2])) => {
+                if let Some(message) = parse_midi1(status, d1, d2) {
+                    reading.voice(at, message);
+                }
             }
+            Heard::Mpe(event) => reading.zone(at, event),
+            Heard::Voice(message) => reading.voice(at, message),
+            Heard::ZonePedal(master, value) => reading.pedal(Played::Zone(master), at, value),
             Heard::PerNote {
                 channel,
                 note,
                 message,
-            } => {
-                if let Some(voice) = sounding
-                    .get(&(channel, note))
-                    .and_then(|(slot, _)| voice_of(&out, *slot))
-                {
-                    out.push(Some((
-                        at,
-                        EventLaneEvent::PerNote {
-                            channel,
-                            note,
-                            message,
-                            voice,
-                        },
-                    )));
-                }
-                continue;
-            }
-        };
-        let message = match event {
-            MpeEvent::Plain([status, d1, d2]) => match parse_midi1(status, d1, d2) {
-                Some(message) => message,
-                None => continue,
-            },
+            } => reading.per_note(at, channel, note, message),
+        }
+    }
+    reading.ended(last)
+}
+
+/// A note of a lane while it is read: its slot in the events, and its start.
+#[derive(Debug, Clone, Copy)]
+struct Sounding {
+    slot: usize,
+    from: u64,
+}
+
+/// **A lane's MIDI as it is read**, in position order.
+#[derive(Default)]
+struct Reading {
+    /// The events so far, as `Option`s so an unended note can be dropped.
+    out: Vec<Option<(u64, EventLaneEvent)>>,
+    /// Each note of a channel, by the channel and the key, while it sounds.
+    sounding: HashMap<(u8, u8), Sounding>,
+    /// Each zone note while it sounds, with its key and its zone's master.
+    zone_notes: HashMap<u32, (Sounding, u8, u8)>,
+    /// The sustain pedals down.
+    pedals: HashSet<Played>,
+    /// The notes a pedal holds, with their keys.
+    pedalled: Vec<(Played, u8, Sounding)>,
+    programs: HashMap<u8, u8>,
+    voices: u32,
+}
+
+impl Reading {
+    /// The voice of the note at `slot`.
+    fn voice_of(&self, slot: usize) -> Option<u32> {
+        match self.out[slot] {
+            Some((
+                _,
+                EventLaneEvent::MidiNote { voice, .. } | EventLaneEvent::ZoneNote { voice, .. },
+            )) => Some(voice),
+            _ => None,
+        }
+    }
+
+    fn next_voice(&mut self) -> u32 {
+        let voice = self.voices;
+        self.voices = voice.wrapping_add(1);
+        voice
+    }
+
+    /// The note `note` ends at `at`, as it is written.
+    fn end(&mut self, note: Sounding, at: u64) {
+        if let Some((
+            _,
+            EventLaneEvent::MidiNote { length, .. } | EventLaneEvent::ZoneNote { length, .. },
+        )) = &mut self.out[note.slot]
+        {
+            length.written = at - note.from;
+        }
+        self.let_go(note, at);
+    }
+
+    /// The note `note` sounds up to `at` where the lane holds the pedal.
+    fn let_go(&mut self, note: Sounding, at: u64) {
+        if let Some((
+            _,
+            EventLaneEvent::MidiNote { length, .. } | EventLaneEvent::ZoneNote { length, .. },
+        )) = &mut self.out[note.slot]
+        {
+            length.pedalled = at - note.from;
+        }
+    }
+
+    /// The note `note` of `of` on `key` is turned off at `at`: ended, and held
+    /// on by the pedal where it is down.
+    fn off(&mut self, of: Played, key: u8, note: Sounding, at: u64) {
+        self.end(note, at);
+        if self.pedals.contains(&of) {
+            self.pedalled.push((of, key, note));
+        }
+    }
+
+    /// The notes the pedal holds that `which` names, let go at `at`.
+    fn lift(&mut self, at: u64, which: impl Fn(Played, u8) -> bool) {
+        let (lifted, held): (Vec<_>, Vec<_>) = self
+            .pedalled
+            .drain(..)
+            .partition(|(of, key, _)| which(*of, *key));
+        self.pedalled = held;
+        for (.., note) in lifted {
+            self.let_go(note, at);
+        }
+    }
+
+    /// The sustain pedal of `of` at `at`, pressed or let go.
+    fn pedal(&mut self, of: Played, at: u64, value: u32) {
+        if convert::cc2control(value) >= 0.5 {
+            self.pedals.insert(of);
+        } else if self.pedals.remove(&of) {
+            self.lift(at, |held, _| held == of);
+        }
+    }
+
+    /// A zone's per-note message.
+    fn zone(&mut self, at: u64, event: MpeEvent) {
+        let note = match event {
             MpeEvent::NoteOn {
                 note,
                 side,
@@ -371,148 +465,162 @@ fn midi_events(
                 timbre,
                 ..
             } => {
-                zone_notes.insert(note, (out.len(), at, key, side.master()));
-                out.push(Some((
+                let master = side.master();
+                self.lift(at, |of, held| of == Played::Zone(master) && held == key);
+                let slot = self.out.len();
+                self.zone_notes
+                    .insert(note, (Sounding { slot, from: at }, key, master));
+                let voice = self.next_voice();
+                self.out.push(Some((
                     at,
                     EventLaneEvent::ZoneNote {
-                        master: side.master(),
+                        master,
                         key,
                         velocity,
                         bend,
                         pressure,
                         timbre,
-                        length: u64::MAX,
-                        voice: voices,
+                        length: Length::default(),
+                        voice,
                     },
                 )));
-                voices = voices.wrapping_add(1);
-                continue;
+                return;
             }
             MpeEvent::NoteOff { note, .. } => {
-                if let Some((slot, from, _, _)) = zone_notes.remove(&note)
-                    && let Some((_, EventLaneEvent::ZoneNote { length, .. })) = out[slot].as_mut()
-                {
-                    *length = at - from;
+                if let Some((sounding, key, master)) = self.zone_notes.remove(&note) {
+                    self.off(Played::Zone(master), key, sounding, at);
                 }
-                continue;
+                return;
             }
-            expression => {
-                let note = match expression {
-                    MpeEvent::Bend { note, .. }
-                    | MpeEvent::Pressure { note, .. }
-                    | MpeEvent::Timbre { note, .. }
-                    | MpeEvent::Controller { note, .. } => note,
-                    _ => continue,
-                };
-                if let Some(&(slot, _, key, master)) = zone_notes.get(&note)
-                    && let Some((_, EventLaneEvent::ZoneNote { voice, .. })) = out[slot]
-                {
-                    out.push(Some((
-                        at,
-                        EventLaneEvent::ZoneSet {
-                            master,
-                            key,
-                            voice,
-                            event: expression,
-                        },
-                    )));
-                }
-                continue;
-            }
+            MpeEvent::Bend { note, .. }
+            | MpeEvent::Pressure { note, .. }
+            | MpeEvent::Timbre { note, .. }
+            | MpeEvent::Controller { note, .. } => note,
+            MpeEvent::Plain(_) => return,
         };
-        push_voice(
-            &mut out,
-            &mut sounding,
-            &mut programs,
-            &mut voices,
-            at,
-            message,
-        );
-    }
-    for (slot, _) in sounding.into_values() {
-        out[slot] = None;
-    }
-    for (slot, ..) in zone_notes.into_values() {
-        out[slot] = None;
-    }
-    out.into_iter().flatten().collect()
-}
-
-/// A lane's events so far, as `Option`s so an unended note can be dropped.
-type Slots = Vec<Option<(u64, EventLaneEvent)>>;
-
-/// **One channel voice message into a lane's events**, at `at`: a note-on
-/// starts a note (ending one already sounding on its key), a note-off ends
-/// it, a program change is remembered for the notes after it, and an
-/// expressive message reaches the notes it is for.
-fn push_voice(
-    out: &mut Slots,
-    sounding: &mut HashMap<(u8, u8), (usize, u64)>,
-    programs: &mut HashMap<u8, u8>,
-    voices: &mut u32,
-    at: u64,
-    message: ChannelVoiceMessage,
-) {
-    let end = |out: &mut Slots, slot: usize, at: u64, from: u64| {
-        if let Some((_, EventLaneEvent::MidiNote { length, .. })) = out[slot].as_mut() {
-            *length = at - from;
-        }
-    };
-    let voice_of = |out: &Slots, slot: usize| match out[slot] {
-        Some((_, EventLaneEvent::MidiNote { voice, .. })) => Some(voice),
-        _ => None,
-    };
-    match message {
-        ChannelVoiceMessage::NoteOn {
-            channel,
-            note,
-            velocity,
-        } => {
-            if let Some((slot, from)) = sounding.remove(&(channel, note)) {
-                end(out, slot, at, from);
-            }
-            sounding.insert((channel, note), (out.len(), at));
-            out.push(Some((
+        if let Some(&(sounding, key, master)) = self.zone_notes.get(&note)
+            && let Some(voice) = self.voice_of(sounding.slot)
+        {
+            self.out.push(Some((
                 at,
-                EventLaneEvent::MidiNote {
-                    channel,
-                    note,
-                    velocity,
-                    // Unset until its note-off, and dropped without one.
-                    length: u64::MAX,
-                    program: programs.get(&channel).copied(),
-                    voice: *voices,
+                EventLaneEvent::ZoneSet {
+                    master,
+                    key,
+                    voice,
+                    event,
                 },
             )));
-            *voices = voices.wrapping_add(1);
         }
-        ChannelVoiceMessage::NoteOff { channel, note, .. } => {
-            if let Some((slot, from)) = sounding.remove(&(channel, note)) {
-                end(out, slot, at, from);
+    }
+
+    /// A MIDI 2.0 per-note message, for the note sounding on its key.
+    fn per_note(&mut self, at: u64, channel: u8, note: u8, message: PerNote) {
+        if let Some(voice) = self
+            .sounding
+            .get(&(channel, note))
+            .and_then(|n| self.voice_of(n.slot))
+        {
+            self.out.push(Some((
+                at,
+                EventLaneEvent::PerNote {
+                    channel,
+                    note,
+                    message,
+                    voice,
+                },
+            )));
+        }
+    }
+
+    /// **One channel voice message**: a note-on starts a note (ending one
+    /// already sounding on its key), a note-off ends it, a program change is
+    /// remembered for the notes after it, and an expressive message reaches
+    /// the notes it is for, the ones the pedal holds too.
+    fn voice(&mut self, at: u64, message: ChannelVoiceMessage) {
+        match message {
+            ChannelVoiceMessage::NoteOn {
+                channel,
+                note,
+                velocity,
+            } => {
+                if let Some(before) = self.sounding.remove(&(channel, note)) {
+                    self.end(before, at);
+                }
+                self.lift(at, |of, key| of == Played::Channel(channel) && key == note);
+                let slot = self.out.len();
+                self.sounding
+                    .insert((channel, note), Sounding { slot, from: at });
+                let voice = self.next_voice();
+                self.out.push(Some((
+                    at,
+                    EventLaneEvent::MidiNote {
+                        channel,
+                        note,
+                        velocity,
+                        length: Length::default(),
+                        program: self.programs.get(&channel).copied(),
+                        voice,
+                    },
+                )));
+            }
+            ChannelVoiceMessage::NoteOff { channel, note, .. } => {
+                if let Some(sounding) = self.sounding.remove(&(channel, note)) {
+                    self.off(Played::Channel(channel), note, sounding, at);
+                }
+            }
+            ChannelVoiceMessage::ProgramChange { channel, program } => {
+                self.programs.insert(channel, program);
+            }
+            ChannelVoiceMessage::PolyAftertouch { channel, note, .. } => {
+                let voices = self
+                    .sounding
+                    .get(&(channel, note))
+                    .and_then(|n| self.voice_of(n.slot))
+                    .into_iter()
+                    .collect();
+                self.out
+                    .push(Some((at, EventLaneEvent::MidiSet { message, voices })));
+            }
+            ChannelVoiceMessage::ChannelAftertouch { channel, .. }
+            | ChannelVoiceMessage::ControlChange { channel, .. }
+            | ChannelVoiceMessage::PitchBend { channel, .. } => {
+                if let ChannelVoiceMessage::ControlChange {
+                    controller: 64,
+                    value,
+                    ..
+                } = message
+                {
+                    self.pedal(Played::Channel(channel), at, value);
+                }
+                let held = self
+                    .pedalled
+                    .iter()
+                    .filter(|(of, ..)| *of == Played::Channel(channel))
+                    .map(|(.., note)| note.slot);
+                let mut voices: Vec<u32> = self
+                    .sounding
+                    .iter()
+                    .filter(|((c, _), _)| *c == channel)
+                    .map(|(_, note)| note.slot)
+                    .chain(held)
+                    .filter_map(|slot| self.voice_of(slot))
+                    .collect();
+                voices.sort_unstable();
+                self.out
+                    .push(Some((at, EventLaneEvent::MidiSet { message, voices })));
             }
         }
-        ChannelVoiceMessage::ProgramChange { channel, program } => {
-            programs.insert(channel, program);
+    }
+
+    /// The events read: a note never turned off is dropped, and one under a
+    /// pedal never let go sounds up to `last`, where what is written ends.
+    fn ended(mut self, last: u64) -> Vec<(u64, EventLaneEvent)> {
+        self.lift(last, |_, _| true);
+        let zone = self.zone_notes.into_values().map(|(note, ..)| note);
+        for note in self.sounding.into_values().chain(zone) {
+            self.out[note.slot] = None;
         }
-        ChannelVoiceMessage::PolyAftertouch { channel, note, .. } => {
-            let voices = sounding
-                .get(&(channel, note))
-                .and_then(|(slot, _)| voice_of(out, *slot))
-                .into_iter()
-                .collect();
-            out.push(Some((at, EventLaneEvent::MidiSet { message, voices })));
-        }
-        ChannelVoiceMessage::ChannelAftertouch { channel, .. }
-        | ChannelVoiceMessage::ControlChange { channel, .. }
-        | ChannelVoiceMessage::PitchBend { channel, .. } => {
-            let mut voices: Vec<u32> = sounding
-                .iter()
-                .filter(|((c, _), _)| *c == channel)
-                .filter_map(|(_, (slot, _))| voice_of(out, *slot))
-                .collect();
-            voices.sort_unstable();
-            out.push(Some((at, EventLaneEvent::MidiSet { message, voices })));
-        }
+        self.out.into_iter().flatten().collect()
     }
 }
 
@@ -1054,7 +1162,7 @@ impl EventLanes {
                     };
                     start.push(Cmd::BusEvent { bus, event: on });
                     release.push(Cmd::BusEvent { bus, event: off });
-                    length = held;
+                    length = held.written;
                 }
                 Some(MidiRoute::Graph) => {
                     let Some(node) =
@@ -1065,7 +1173,7 @@ impl EventLanes {
                     if let Some(lane) = self.lanes.get_mut(&id) {
                         lane.voices.insert(voice, node);
                     }
-                    length = held;
+                    length = held.pedalled;
                 }
                 None => return Ok(None),
             },
@@ -1105,7 +1213,7 @@ impl EventLanes {
                     ) {
                         release.push(Cmd::BusEvent { bus, event });
                     }
-                    length = held;
+                    length = held.written;
                 }
                 Some(MidiRoute::Graph) => {
                     let Some(node) = t.lane_zone_note(
@@ -1124,7 +1232,7 @@ impl EventLanes {
                     if let Some(lane) = self.lanes.get_mut(&id) {
                         lane.voices.insert(voice, node);
                     }
-                    length = held;
+                    length = held.pedalled;
                 }
                 None => return Ok(None),
             },

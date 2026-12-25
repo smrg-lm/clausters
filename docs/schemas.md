@@ -1528,7 +1528,7 @@ Two things make a nested graph reusable rather than wired in place:
 
 The nesting is **of authoring, not of execution**. A port resolves, once at instantiation, to the controls of actual nodes however many levels down they were written, so `/node_set` costs what it always did and the audio thread sees groups and synths as it always has. Depth is capped at 8, which is also what refuses a graph that contains itself.
 
-A **GraphDef can be bound to MIDI**, its notes its voice slots rather than a `Voices` node's voices: `/midi_bind channel graphname [target addAction gate]` spawns the shared instance once at bind time and every note becomes a `/graph_newVoice` into it (note → `freq` port, velocity → `amp` port, note-off frees the voice or, for a gate-aware binding, sets its `gate` port to 0). The GraphDef must have per-voice members. `/midi_unbind` frees the shared instance (and all its voices).
+A **GraphDef can be bound to MIDI**, its notes its voice slots rather than a `Voices` node's voices: `/midi_bind channel graphname [target addAction gate]` spawns the shared instance once at bind time and every note becomes a `/graph_newVoice` into it (note → `freq` port, velocity → `amp` port, note-off frees the voice or, for a gate-aware binding, sets its `gate` port to 0). Controller 64 is the sustain pedal, as on a `Voices` node: a note let go under it keeps its voice until the pedal is let go or its key is struck again. The GraphDef must have per-voice members. `/midi_unbind` frees the shared instance (and all its voices).
 
 ## Event buses and the `Voices` node
 

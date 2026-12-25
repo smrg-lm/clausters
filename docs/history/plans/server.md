@@ -4881,3 +4881,22 @@ should confirm before the fix.
   and takes it now where the bus is written. Tests:
   `a_loop_of_buses_is_heard_and_so_is_what_is_left_of_it`,
   `feedback_cycles_keep_insertion_order`.
+- ✅ **The sustain pedal holds no voice of a GraphDef bound to MIDI**
+  *(2026-12-25, making the pedal hold the notes of a `Voices` node)*. By the code: a
+  channel or a zone bound to a GraphDef makes a voice slot per note, which its
+  note-off releases at once (`graph_midi`, `graph_mpe`,
+  `crates/clausters-server/src/osc/translate/midi.rs`), controller 64 or not, and a
+  lane's MIDI on such a channel is given each note's length as written
+  (`midi_events`, `crates/clausters-server/src/osc/server/lanes.rs`). No application
+  binds a graph. By `docs/decisions/time.md` ("The sustain pedal is held by whoever
+  ends the note") the translator holds them, live, and the lane as it reads its data.
+  Missing tests: a note-off under the pedal frees no slot until it is let go, live and
+  from a lane.
+  **Fixed 2026-12-25:** **The translator holds them, live**
+  (`MidiBindings::pedals`, a channel's or a zone's): a voice whose note ended
+  under the pedal is released when it is let go, with the velocity its note was,
+  and by its key struck again. **A lane's MIDI note has two lengths**, the one
+  written, which an instrument's node reads with the pedal, and the one the
+  pedal gives it, for a voice of a graph. Reading a lane's MIDI is a struct of
+  its own (`Reading`), since the notes, the zones, the programs and the pedals
+  went through it as separate arguments.

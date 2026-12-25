@@ -238,10 +238,7 @@ recorded on a track and into a roll, in "Found by use" of
 `crates/clausters-apps/PLAN.md` but where another plan is named, by what it does to a
 user.
 
-1. **What loses work or writes a wrong result.**
-   - ⬜ `crates/clausters-server/PLAN.md`: "The sustain pedal holds no voice of a
-     GraphDef bound to MIDI", which no application reaches.
-2. **On a question.**
+1. **On a question.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
 
