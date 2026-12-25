@@ -442,8 +442,9 @@ impl Host {
             // the same rule a dragged clip follows, for the same reason. And
             // once the take runs past the right edge, the axis pages forward to
             // where it is still being written.
+            let ended = self.timeline_nav(id).map_or(0, |(_, total)| total);
             self.sync_track_totals_keeping_view();
-            self.follow_timeline_end(id, effects);
+            self.follow_timeline_end(id, ended, effects);
         }
         if touches_source {
             self.sync_bus_watches();

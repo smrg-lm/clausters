@@ -15623,3 +15623,17 @@ module of its own.
   (`src/host/concerns/status.rs:450`). Missing test: the menu names each section once.
   **Fixed 2026-12-25:** **A section that is one of the host's own is listed with
   those**, once.
+- ✅ **The undo of a paste throws the view to the end of the take** *(2026-12-25, exploring
+  a region heard alone)*. Misleads: with 13 s of a take of 40 in view, a region pasted at
+  17 s and the paste undone, the view goes from 14 to 27 s to 27 to 40, and the cursor, put
+  back at 17, is out of it. Steps (scene `audio_noises`): the view zoomed to 5 to 18 s, a
+  box copied, 17 typed in Start, `key v ctrl`, `key z ctrl`. Against "An edit does not zoom"
+  (`docs/app-behavior.md`), by which a view that still fits does not move. The cause was not
+  found: the start it goes to is the last one there can be, so something asks for one past
+  it; `content_moved` (`src/host/concerns/timeline.rs`) is where to begin. A copy of time,
+  an undone cut and the waveform were not tried. Missing test: a paste and its undo in a
+  zoomed view leave its start where it was.
+  **Fixed 2026-12-25:** **A view follows what is written past its edge only
+  where the end was in sight** (`Host::follow_timeline_end`). The gain curve
+  over the take changes its length with an edit, and any change of a content's
+  length turned the pages to its end, one that made it shorter too.

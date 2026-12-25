@@ -1242,7 +1242,17 @@ impl Host {
     /// moves the window -- content arriving past the edge here, a cursor
     /// standing at it there -- and in the step, a whole window here so what
     /// is written holds still, a pace there so a hand can stop.
-    pub(crate) fn follow_timeline_end(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
+    ///
+    /// `ended` is where the content ended before the change. Only an end that
+    /// was in sight and went out of it is followed: content cut short, or
+    /// longer past what is being looked at (a step of the history, a paste in
+    /// the middle), leaves the window where it is.
+    pub(crate) fn follow_timeline_end(
+        &mut self,
+        id: i32,
+        ended: usize,
+        effects: &mut Vec<HostEffect>,
+    ) {
         let Some(key) = self.timeline_key(id) else {
             return;
         };
@@ -1256,7 +1266,8 @@ impl Host {
             return;
         };
         let (start, len, total) = (nav.start, nav.len, total as f64);
-        if len <= 0.0 || total <= start + len {
+        let edge = start + len;
+        if len <= 0.0 || total <= edge || ended as f64 > edge {
             return;
         }
         let pages = ((total - start - len) / len).ceil();
@@ -1923,6 +1934,31 @@ mod tests {
         let (nav, total) = host.timeline_nav(100).unwrap();
         assert_eq!(nav.start, 0.0, "the window stayed where it was left");
         assert_eq!(total, 424_000, "and the extent is registered all the same");
+    }
+
+    /// **Content that ends out of sight moves no window**: a curve over a
+    /// take made shorter by an undo, or longer by a paste in the middle, with
+    /// the view on another part of it, leaves the view there.
+    #[test]
+    fn content_that_ends_out_of_sight_moves_no_window() {
+        let mut host = Host::new();
+        host.handle_packet(
+            def_msg(
+                1,
+                r#"{"type":"window","margin":0,"children":[
+                {"id":100,"type":"curve","duration":48000,"min":0,"max":1,
+                 "points":[0,1,1,0,48000,1,1,0]}]}"#,
+            ),
+            from(),
+        );
+        host.set_timeline_view(100, Some(2_000.0), Some(20_000.0));
+        for duration in [52_000, 48_000] {
+            let set = [("duration", OscType::Int(duration))];
+            host.handle_packet(set_msg(100, &set), from());
+            let (nav, total) = host.timeline_nav(100).unwrap();
+            assert_eq!((nav.start, nav.len), (2_000.0, 20_000.0), "{duration}");
+            assert_eq!(total, duration as usize);
+        }
     }
 
     /// **A roll's range may run past its last note**, as a multitrack's runs

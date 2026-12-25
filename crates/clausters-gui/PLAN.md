@@ -1486,14 +1486,3 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   region of the spectrum. A sibling of "A number just pressed leaves its keys to the
   document: the question". **The question:** whether Enter lets go of the field, or the
   tools have other keys.
-
-- ⬜ **The undo of a paste throws the view to the end of the take** *(2026-12-25, exploring
-  a region heard alone)*. Misleads: with 13 s of a take of 40 in view, a region pasted at
-  17 s and the paste undone, the view goes from 14 to 27 s to 27 to 40, and the cursor, put
-  back at 17, is out of it. Steps (scene `audio_noises`): the view zoomed to 5 to 18 s, a
-  box copied, 17 typed in Start, `key v ctrl`, `key z ctrl`. Against "An edit does not zoom"
-  (`docs/app-behavior.md`), by which a view that still fits does not move. The cause was not
-  found: the start it goes to is the last one there can be, so something asks for one past
-  it; `content_moved` (`src/host/concerns/timeline.rs`) is where to begin. A copy of time,
-  an undone cut and the waveform were not tried. Missing test: a paste and its undo in a
-  zoomed view leave its start where it was.

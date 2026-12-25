@@ -228,8 +228,7 @@ by what it does to a user.
 in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
 named, by what it does to a user.
 
-1. **What misleads.**
-2. **On a question.**
+1. **On a question.**
    - ⬜ "A number just pressed leaves its keys to the document: the question"
      (`crates/clausters-gui/PLAN.md`).
    - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
@@ -244,10 +243,7 @@ user.
 1. **What loses work or writes a wrong result.**
    - ⬜ `crates/clausters-server/PLAN.md`: "The sustain pedal holds no voice of a
      GraphDef bound to MIDI", which no application reaches.
-2. **What misleads.**
-   - ⬜ `crates/clausters-gui/PLAN.md`: "The undo of a paste throws the view to the
-     end of the take".
-3. **On a question.**
+2. **On a question.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
    - ⬜ "After a time is entered, the keys of the spectrogram's tools go to its field: the
