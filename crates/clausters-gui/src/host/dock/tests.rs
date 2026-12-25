@@ -1421,6 +1421,152 @@ fn an_open_panel_keeps_a_least_height() {
     assert_eq!(heights(92, [0.9, 0.05, 0.05]), [30, 30, 30]);
 }
 
+/// A panel beside the work, `length` long across its side.
+fn beside(key: i32, side: super::Side, shown: bool) -> super::within::Leaf {
+    super::within::Leaf {
+        key,
+        name: Some(format!("p{key}")),
+        look: PaneLook {
+            fold: true,
+            ..PaneLook::default()
+        },
+        shown,
+        kind: super::within::Kind::Beside,
+        side,
+        length: Some(200.0),
+        content: None,
+        fills: false,
+        folded: false,
+    }
+}
+
+/// A dock of the work `1` and `panels`, in a window of 1200 by 800.
+fn beside_work(panels: Vec<super::within::Leaf>) -> Dock {
+    let mut d = Dock::within(metrics(1.0));
+    let mut all = vec![beside(1, Side::Left, true)];
+    all.extend(panels);
+    d.seed(all);
+    let area = PaneRect {
+        x: 0,
+        y: 0,
+        w: 1200,
+        h: 800,
+    };
+    d.fit(area, metrics(1.0));
+    d
+}
+
+/// How long panel `key` is each way, its bar with it, and whether it is folded.
+fn stands(d: &Dock, key: i32) -> (u32, u32, bool) {
+    let path = d.group_path(key).expect("shown");
+    let g = d.groups().iter().find(|g| g.path == path).unwrap();
+    (g.whole.w, g.whole.h, g.folded)
+}
+
+/// **Two panels shown in turn beside a third keep its place and their
+/// lengths**, as often as they change, whether the window is corrected or
+/// composed again: the third folded stays folded, and it is no longer than
+/// it was.
+#[test]
+fn two_panels_shown_in_turn_leave_a_third_as_it_was() {
+    let (gain, processes, history) = (2, 3, 4);
+    let side = Side::Right;
+    for folded in [false, true] {
+        for composed in [false, true] {
+            let mut d = beside_work(vec![
+                beside(gain, side, true),
+                beside(processes, side, false),
+                beside(history, side, true),
+            ]);
+            if folded {
+                let path = d.group_path(history).unwrap();
+                assert!(d.fold_at(&path, true));
+                d.arrange();
+            }
+            let turn = |d: &mut Dock, on: i32| {
+                let shown = |key| key == history || key == on;
+                if composed {
+                    let mut again = Dock::within(metrics(1.0));
+                    let mut all = vec![beside(1, Side::Left, true)];
+                    all.extend([gain, processes, history].map(|k| beside(k, side, shown(k))));
+                    again.seed(all);
+                    again.carry(d);
+                    *d = again;
+                } else {
+                    d.sync(&[gain, processes, history].map(|k| (k, shown(k), None)));
+                }
+                d.fit(
+                    PaneRect {
+                        x: 0,
+                        y: 0,
+                        w: 1200,
+                        h: 800,
+                    },
+                    metrics(1.0),
+                );
+            };
+            turn(&mut d, processes);
+            turn(&mut d, gain);
+            let was = [gain, history].map(|k| stands(&d, k));
+            assert_eq!(was[1].2, folded, "{was:?}");
+            for _ in 0..10 {
+                turn(&mut d, processes);
+                assert_eq!(stands(&d, history).2, folded);
+                turn(&mut d, gain);
+            }
+            let now = [gain, history].map(|k| stands(&d, k));
+            for (was, now) in was.iter().zip(&now) {
+                assert!(
+                    was.1.abs_diff(now.1) <= 2 && was.0.abs_diff(now.0) <= 2,
+                    "folded {folded}, composed {composed}: {was:?} -> {now:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A panel shown the first time takes its length from the work**, and the
+/// one across it stays as long as it was; and one folded while a third is
+/// first shown takes its old room when it is opened.
+#[test]
+fn a_panel_first_shown_takes_no_room_from_the_others() {
+    let mut d = beside_work(vec![
+        beside(2, Side::Left, false),
+        beside(3, Side::Right, true),
+    ]);
+    let was = stands(&d, 3);
+    let show = |d: &mut Dock, key: i32| {
+        d.show_leaf(key);
+        d.fit(
+            PaneRect {
+                x: 0,
+                y: 0,
+                w: 1200,
+                h: 800,
+            },
+            metrics(1.0),
+        );
+    };
+    show(&mut d, 2);
+    assert!(stands(&d, 3).0.abs_diff(was.0) <= 2, "{:?}", stands(&d, 3));
+    assert!(stands(&d, 2).0.abs_diff(200) <= 2, "{:?}", stands(&d, 2));
+
+    let side = Side::Right;
+    let mut d = beside_work(vec![
+        beside(2, side, true),
+        beside(3, side, false),
+        beside(4, side, true),
+    ]);
+    let path = d.group_path(4).unwrap();
+    assert!(d.fold_at(&path, true));
+    d.arrange();
+    show(&mut d, 3);
+    let path = d.group_path(4).unwrap();
+    assert!(d.fold_at(&path, false));
+    d.arrange();
+    assert!(stands(&d, 4).1 > 150, "{:?}", stands(&d, 4));
+}
+
 /// **A panel keeps the length a hand gave it while another comes and goes**:
 /// the room a panel leaves goes to the work, and it takes it back from
 /// there, whatever panel stands between the two; in a column with no work in

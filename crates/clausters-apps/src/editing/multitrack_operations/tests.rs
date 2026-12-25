@@ -4848,8 +4848,9 @@ fn a_track_feeds_a_sidechain_by_a_send_of_one_edit() {
         "no track is fed by it"
     );
 
+    // let go of, the bus and the send made for it go with it
     f.gesture(39, 5, "set_sidechain", args(json!({})));
-    assert_eq!(effect(&f.editor().multitrack()), None);
+    assert_eq!(held(&mut f), before);
     f.gesture(39, 6, "set_sidechain", args(json!({"track": kick.0})));
     assert_eq!(held(&mut f), fed, "the bus it is sent to already");
     f.gesture(39, 7, "set_sidechain", args(json!({"track": pad.0})));
@@ -4863,9 +4864,14 @@ fn a_track_feeds_a_sidechain_by_a_send_of_one_edit() {
     assert!(window.contains(listed), "{window}");
     f.gesture(ids["fx:sidechain"], 11, "0", json!([0]));
     assert_eq!(effect(&held(&mut f)), None);
-    f.gesture(ids["fx:sidechain"], 12, "2", json!([2]));
+    // the bus gone from the list, the track is the first after its own input
+    f.gesture(ids["fx:sidechain"], 12, "1", json!([1]));
     assert_eq!(held(&mut f), fed);
-    for _ in 0..5 {
+    // and so they do with the effect
+    f.gesture(39, 13, "remove_effect", args(json!({})));
+    let left = held(&mut f);
+    assert!(left.buses.is_empty() && left.track(kick).unwrap().sends.is_empty());
+    for _ in 0..6 {
         f.import(json!({"verb":"undo"}));
     }
     assert_eq!(held(&mut f), before, "one entry each");
@@ -5041,6 +5047,8 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert_eq!(tracks(&f)[0].output, Output::Bus(bus));
     f.gesture(ids["mx:r0:0"], 13, "1", json!([1]));
     assert_eq!(tracks(&f)[0].output, Output::Parent, "back to the master");
+    let sent: Vec<_> = tracks(&f)[0].sends.iter().map(|s| s.to).collect();
+    assert_eq!(sent, [bus], "and its cell is lit still, by a send");
     let refused = f.gesture(39, 13, "set_output", json!([{"track": a.0, "bus": 999}]));
     assert!(json!(refused.effects).to_string().contains("no bus 999"));
 

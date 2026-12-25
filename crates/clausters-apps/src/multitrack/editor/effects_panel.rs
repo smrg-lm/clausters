@@ -351,7 +351,7 @@ impl MultitrackEditor {
                 .map(crate::effects::called)
                 .collect();
             parts[1].1.push(crate::forms::help(&format!(
-                "Not heard: {} (no def of that name, or too wide for the bus).",
+                "Not heard: {} (no def of that name, an instrument, or too wide for the bus).",
                 names.join(", ")
             )));
         }
@@ -432,6 +432,7 @@ impl MultitrackEditor {
                 let reshapes = crate::effects::reshapes(&chain, &effects);
                 self.chain_edited(owner, effects, label, reshapes, out)
             }
+            Said::Refused(why) => (Some(why), Vec::new()),
             Said::Sidechain { effect, source } => self.sidechain_fed(owner, effect, source, out),
             Said::Editor { effect } => {
                 out.plugin_editor = Some((owner, effect));
@@ -526,12 +527,44 @@ impl MultitrackEditor {
         }
         // a quick link sharing inserts carries the chain, as a stored set does
         self.quick_mix(&mut payloads);
+        self.leave_unheard(&mut payloads);
         let (reason, mut corrections) = self.edited(payloads, label.into(), out);
         // a chain of other rows is a panel drawn again; a value set is
         // corrected in place
         out.restructure |= reshapes;
         corrections.extend(self.effects_corrections());
         (reason, corrections)
+    }
+
+    /// **What `payloads` leave with nothing listening to it goes with them**
+    /// ([`routing::leave_unheard`]): the bus an effect listened to, and the
+    /// send made for it.
+    fn leave_unheard(&self, payloads: &mut Vec<serde_json::Value>) {
+        use clausters_document::multitrack::{edit, routing};
+        let before = self.multitrack().clone();
+        let mut after = before.clone();
+        for payload in payloads.iter() {
+            let Ok(intent) = serde_json::from_value::<MultitrackIntent>(payload.clone()) else {
+                return;
+            };
+            edit::apply(
+                &mut after,
+                &intent,
+                &clausters_document::Against::unstated(),
+                &clausters_document::Rules::none(),
+            );
+        }
+        let (tracks, buses) = (after.tracks.clone(), after.buses.clone());
+        routing::leave_unheard(&before, &mut after);
+        if after.buses == buses {
+            return;
+        }
+        let buses = MultitrackIntent::SetBuses { buses: after.buses };
+        payloads.extend(serde_json::to_value(buses));
+        if after.tracks != tracks {
+            let tracks = after.tracks;
+            payloads.extend(serde_json::to_value(MultitrackIntent::SetTracks { tracks }));
+        }
     }
 
     /// **What may feed the sidechain of an effect of `owner`'s chain**: the
@@ -545,8 +578,17 @@ impl MultitrackEditor {
         let buses: Vec<(String, Source)> = {
             let multitrack = self.multitrack();
             let names = super::mixer_panel::bus_labels(&multitrack.buses);
-            let ids = multitrack.buses.iter().map(|bus| Source::Bus(bus.id));
-            names.into_iter().zip(ids).collect()
+            let fed: std::collections::BTreeSet<_> = (multitrack.tracks.iter())
+                .flat_map(|t| clausters_document::multitrack::routing::writes(&multitrack, t))
+                .collect();
+            let said = names.into_iter().zip(&multitrack.buses).map(|(name, bus)| {
+                let name = match fed.contains(&bus.id) {
+                    true => name,
+                    false => format!("{name} (nothing feeds it)"),
+                };
+                (name, Source::Bus(bus.id))
+            });
+            said.collect()
         };
         let tracks = self.chain_owners().into_iter().filter_map(|(name, of)| {
             let ChainOwner::Track(id) = of else {
@@ -637,6 +679,7 @@ impl MultitrackEditor {
         let set = MultitrackIntent::SetEffects { owner, effects };
         payloads.push(serde_json::to_value(set).unwrap_or_default());
         self.quick_mix(&mut payloads);
+        self.leave_unheard(&mut payloads);
         let (reason, mut corrections) = self.edited(payloads, "feed a sidechain".into(), out);
         out.restructure = true;
         corrections.extend(self.effects_corrections());
@@ -777,6 +820,9 @@ impl MultitrackEditor {
                 let Some(def) = args.def.as_deref() else {
                     return (Some("an insert names its def".into()), Vec::new());
                 };
+                if let Some(why) = self.fx.refuses(def) {
+                    return (Some(why), Vec::new());
+                }
                 let mut effects = self.fx.inserted(&chain, def);
                 if let Some(name) = &args.name
                     && let Some(last) = effects.last_mut()

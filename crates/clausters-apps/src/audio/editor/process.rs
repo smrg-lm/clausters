@@ -284,6 +284,7 @@ impl AudioEditor {
             crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
             crate::effects::Said::Chain(effects, _) => self.processes_edited(effects, out),
             crate::effects::Said::Keep(preset) => out.preset = Some(preset),
+            crate::effects::Said::Refused(why) => return Some((Some(why), Vec::new())),
             // a take has no bus to listen to, so the panel offers none
             crate::effects::Said::Sidechain { .. } => {}
             // over the node the effect is heard as

@@ -221,11 +221,6 @@ entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
 1. **What misleads**, each on its question.
-   - ⬜ Of the multitrack: "A return deleted leaves
-     its bus and the sends to it: the question", "What the grid's Master cell
-     takes away is said nowhere", "An instrument is inserted as an effect, and
-     what says it is not heard has the wrong words" and "`Alt+R` closes the
-     routing grid when it is behind the mixer".
    - ⬜ Of curves: "No curve over an instrument's control" and "A curve over an
      exponential control is drawn on a straight scale".
 
@@ -233,10 +228,7 @@ and the test it lacks, and they are taken by what they do to a user:
 by what it does to a user; no question stands before the first two lists but
 where one is said.
 
-1. **What blocks a task.**
-   - ⬜ "Panels hidden and shown beside others lose or take room"
-     (`crates/clausters-gui/PLAN.md`).
-2. **What misleads.**
+1. **What misleads.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "The history's "saved" never leaves
      Start", "With the effects' panel open, the menu of a box or a track does not open, and
      a track let go stays held", "An undo or a redo of a process drops the selection", "A track
@@ -253,9 +245,8 @@ where one is said.
      text over what was just done", "The track chosen in the list comes to rest
      under an open band", "A field of several lines cuts a long one" and "Small
      things the panels and lists show wrong".
-3. **On a question.**
-   - ⬜ `crates/clausters-apps/PLAN.md`: "A sidechain leaves its bus and its send
-     behind" (with the one on a return's bus), "What of a process in hand is in the
+2. **On a question.**
+   - ⬜ `crates/clausters-apps/PLAN.md`: "What of a process in hand is in the
      history: the question", "A file imported twice is two sources: the question",
      "A group's comment cannot be written by holding its header: the question",
      "Freeze over several tracks held freezes one: the question" and "Import says

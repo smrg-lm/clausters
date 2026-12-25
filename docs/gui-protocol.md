@@ -902,7 +902,10 @@ is freed. **`remember`** is the name a panel is known by: a window composed
 again (a `/gui_def` over the one shown) keeps the arrangement a hand left
 (where each panel stands, its tabs, its fold, the shares), matching its panels
 by that name, or else by id; a panel the new def adds stands on its side, and
-one it leaves out goes. A `layout` among the panels draws no title strip of its
+one it leaves out goes. The verbs `show_panel:<name>` and
+`toggle_panel:<name>` over a panel shown behind another's tab bring it to the
+front, which is the host's own to know, and its owner is told nothing. A
+`layout` among the panels draws no title strip of its
 own: its `title` is its panel's bar.
 
 ## The model: containers, axes and elements

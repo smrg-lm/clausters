@@ -3882,39 +3882,6 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **A return deleted leaves its bus and the sends to it: the question**
-  *(2026-12-24, exploring a track's output)*. Misleads. The track of a return
-  deleted leaves the sends to its bus, with nothing playing it, and no verb of
-  the window or of a client takes a bus away. A group deleted takes its own
-  with it unless something else uses it (`routing::sum_off`), which is no answer
-  for a return, whose sends are its reason to be. **The question:** when a
-  return is deleted, whether its bus and the sends to it go with it, or the bus
-  stays and has a delete of its own.
-
-- ⬜ **What the grid's Master cell takes away is said nowhere** *(2026-12-24,
-  exploring a track's output)*. Steps (scene `multitrack`): "bass" with its
-  output on a bus, its Master cell turned on in the routing grid: the bus's cell
-  goes dark and the status line says "bass to Master on", and the bus's cell
-  pressed again makes a send and not the output. It works as decided (a track
-  has one output, and a bus's cell turned on adds a send). **The question:** the
-  manual and the status line say that the output left the bus, or the bus stays
-  as a send.
-
-- ⬜ **An instrument is inserted as an effect, and what says it is not heard
-  has the wrong words** *(2026-12-24, exploring the master's loudness and a
-  track's instrument)*. Steps (scene `multitrack_sounds`): the effects of "bass"
-  or of the master, the browser at Instruments, a double click on "bell": the
-  strip has it as an effect and nothing refuses it. It works as the manual says,
-  which lists what is not heard under the chain, and that sentence, "no def of
-  that name, or too wide for the bus", is neither. It happens on a track of notes
-  too, under All kinds, since what decides between setting an instrument and
-  inserting an effect is the kind filtered by and not the def chosen
-  (`sets_instrument`, `src/effects.rs:314`). **The question:** whether the
-  browser offers a chain only what it can hold, a refusal says why, or the
-  sentence gains its case. Today the sentence cannot be read at all: see "A
-  column that scrolls loses its bar to a label of several lines"
-  (`crates/clausters-gui/PLAN.md`, Found by use).
-
 - ⬜ **No curve over an instrument's control** *(2026-12-24, exploring a track's
   instrument)*. A curve drives any control of an effect, the instrument is an
   effect in the document, and no menu offers its controls (`fx_ports`,
@@ -3923,14 +3890,6 @@ reproduced by another from a fresh session; the scenes are those of the
   the note starts, or a control mapped while it sounds), and to a plugin, which
   is one node; and what a note that says that control does over it. The entry on
   a curve's range comes before it.
-
-- ⬜ **`Alt+R` closes the routing grid when it is behind the mixer**
-  *(2026-12-24, exploring the mixer's strip whole)*. Steps: `Alt+M`, `Alt+R`, the
-  Mixer's tab clicked, `Alt+R`: the grid's tab goes, and a second press shows it.
-  The verb switches between shown and hidden (`Asked::of`, `src/panels.rs:124`),
-  and a tab behind another counts as shown; nothing decides it. **The
-  question:** whether the first press brings it to the front, and only one in
-  front is hidden, for which the application has to know what the dock knows.
 
 *What this exploration did not look at: the sound by ear (what is said to be
 heard was read from the meters), the wheel, a plugin as an instrument or an
@@ -3977,17 +3936,6 @@ build's. The gravest first.*
   composed again" (`docs/app-behavior.md`). Missing tests: the panel shown, tracks
   held and then a box: no window is published, or one that holds no track; and a
   menu opened by the press that changes the box held stays open.
-
-- ⬜ **A sidechain leaves its bus and its send behind** *(2026-12-24, exploring
-  the mix)*. Misleads. Steps (scene `multitrack_studio`): a compressor's Sidechain
-  put on a track, on another, on Its own input: both "Sidechain ..." buses stay,
-  each with its send, in the grid and in the file. With the track it listens to
-  deleted, the compressor goes on naming a bus nothing feeds, and nothing says so.
-  A design error: `sidechain_fed` (`src/multitrack/editor/effects_panel.rs`) makes
-  them and takes none away, as `routing::sum_off` does for a group. To settle with
-  "A return deleted leaves its bus and the sends to it: the question". Missing
-  test: a sidechain set, changed and taken off leaves the buses and sends it began
-  with.
 
 - ⬜ **An undo or a redo of a process drops the selection** *(2026-12-24,
   exploring the audio editor's processes)*. An extra step each time, in the round

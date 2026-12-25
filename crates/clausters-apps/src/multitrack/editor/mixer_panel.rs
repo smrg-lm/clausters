@@ -1346,7 +1346,10 @@ impl MultitrackEditor {
     /// by the track or not. Its output is turned to the master or to the group
     /// that sums it; any other bus is reached by a send after the fader. A
     /// cell turned off takes its sends there away, and its output where that
-    /// is what reaches it: the track is then heard by its sends alone.
+    /// is what reaches it: the track is then heard by its sends alone. **A
+    /// cell turns no other off**, but for the group's and the master's, which
+    /// are the two places a sum may be: a bus the output went to is reached
+    /// by a send once the output is turned to one of those.
     fn routed(
         &mut self,
         id: NodeId,
@@ -1366,16 +1369,23 @@ impl MultitrackEditor {
         }) else {
             return (Some("no such track".into()), Vec::new());
         };
+        let sent = |t: &mut Track, to: Output| {
+            if let Output::Bus(bus) = to
+                && !t.sends.iter().any(|s| s.to == bus)
+            {
+                let send = Send::new(mint_send(&t.sends), bus);
+                t.sends.push(send);
+            }
+        };
         let edit = self.tracks_with(id, |t| match (on, dest) {
             (true, _) if goes == dest => {}
-            (true, _) if dest == parent => t.output = Output::Parent,
-            (true, Output::Bus(bus)) => {
-                if !t.sends.iter().any(|s| s.to == bus) {
-                    let send = Send::new(mint_send(&t.sends), bus);
-                    t.sends.push(send);
+            (true, Output::Bus(_)) if dest != parent => sent(t, dest),
+            (true, _) => {
+                if goes != parent {
+                    sent(t, goes);
                 }
+                t.output = if dest == parent { Output::Parent } else { dest };
             }
-            (true, _) => t.output = dest,
             (false, _) => {
                 t.sends.retain(|s| Some(s.to) != dest.bus());
                 if goes == dest {
@@ -1648,12 +1658,16 @@ impl MultitrackEditor {
                 .iter()
                 .position(|t| t.id == folder)
                 .expect("found above");
-            let bus = tracks[at].feed.bus();
             tracks[at].route_children = false;
             tracks[at].feed = clausters_document::multitrack::Feed::Regions;
-            // the bus goes with the sum when nothing else uses it
-            let master = self.multitrack().master.effects.clone();
-            routing::sum_off(&tracks, &master, &mut buses, bus);
+            // the bus goes with the sum when nothing else listens to it
+            let before = self.multitrack().clone();
+            let mut after = clausters_document::multitrack::Multitrack {
+                tracks,
+                ..before.clone()
+            };
+            routing::leave_unheard(&before, &mut after);
+            (tracks, buses) = (after.tracks, after.buses);
         }
         let payloads = [
             serde_json::to_value(MultitrackIntent::SetBuses { buses }),

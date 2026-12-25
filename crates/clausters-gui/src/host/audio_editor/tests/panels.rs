@@ -329,6 +329,14 @@ fn the_multitrack_s_panels_and_band_by_hand() {
     app.verb(&mut host, "show_panel:routing", "routing", true);
     assert_eq!(app.panel(&host, "mixer"), None, "a tab behind the routing");
     assert_eq!(app.work(&host), tracks);
+    // the verb of the one behind brings it to the front, and hides it only
+    // from there
+    app.verb(&mut host, "toggle_panel:mixer", "mixer", true);
+    assert_eq!(app.panel(&host, "routing"), None, "behind");
+    assert_eq!(app.said(&mut host)["routing"], true, "and shown still");
+    app.verb(&mut host, "toggle_panel:mixer", "mixer", false);
+    app.verb(&mut host, "show_panel:mixer", "mixer", true);
+    app.verb(&mut host, "show_panel:routing", "routing", true);
     // a band goes nowhere but among its band's tabs
     let routing = app.panel(&host, "routing").unwrap();
     app.drag(

@@ -144,6 +144,24 @@ fn close(host: &mut Host, ctx: &GestureCtx, id: i32, pane: i32, out: &mut Vec<Ge
     out.push(GestureEffect::Redraw(ctx.def_id));
 }
 
+/// **A panel's verb over one that stands behind another**: `toggle_panel:` and
+/// `show_panel:` bring its tab to the front, and are done. Which tab is in
+/// front is the host's, so its owner, for whom the panel is shown, hears of
+/// neither. `None` for any other verb, and for a panel hidden or in front.
+pub(super) fn brought(host: &mut Host, ctx: &GestureCtx, verb: &str) -> Option<Vec<GestureEffect>> {
+    let asked = clausters_apps::panels::asked(verb).filter(|a| a.shown != Some(false))?;
+    let (id, key) = host.window_def(ctx.def_id)?.descendants().find_map(|w| {
+        let WidgetKind::Dock { dock } = &w.kind else {
+            return None;
+        };
+        Some((w.id?, within::of(dock.as_ref())?.behind(asked.name)?))
+    })?;
+    let mut out = Vec::new();
+    with(host, ctx, id, &mut out, |dock| dock.select(key));
+    out.push(GestureEffect::Redraw(ctx.def_id));
+    Some(out)
+}
+
 /// **The menu of panel `pane` of dock `id`**, in the window's popup layer.
 fn open_menu(
     host: &mut Host,

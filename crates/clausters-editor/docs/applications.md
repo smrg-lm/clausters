@@ -93,7 +93,9 @@ has the same bar along its top:
   Close) and its **close** mark.
 
 A closed panel is hidden, not lost: shown again, from the View menu or by a
-script, it comes back where it stood. A column of panels shares its height
+script, it comes back where it stood. The View entry of a panel behind
+another's tab, or its key, brings it to the front, and hides it from there. A
+column of panels shares its height
 among the ones open in it. The work itself is no panel: it has no bar, and
 it neither folds nor closes.
 

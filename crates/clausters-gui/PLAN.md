@@ -1514,30 +1514,6 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   tests: a selection of two with the upper one last asks about the upper; a close
   or an open answers the row's props at rest.
 
-- ⬜ **Panels hidden and shown beside others lose or take room** *(2026-12-24,
-  exploring the audio editor's processes and the effects between two
-  applications)*. The first **blocks a task**: in the audio editor, with History
-  beside them and folded once, Gain envelope and Processes shown in turn from the
-  menu shrink the first until Apply, Reset and Cancel are out of view, and no
-  further switch brings them back; History also unfolds by itself. A swap is
-  applied one panel at a time, so for a moment three share the column and the shares
-  kept are of that moment (`Dock::sync`, `stood_of` and `show_leaf`,
-  `src/host/dock/within.rs`; read and not traced). The second, in the multitrack: a
-  press on the bar of Effects and then Sources shown widens Effects from 300 to
-  about 445 pixels and leaves the tracks 75; it stays so. `fit_lengths`
-  (`within.rs:815`) gives back what is over to the work and to the panel in
-  proportion. Two programming errors of one family, against `docs/app-behavior.md`
-  on a panel's length. Missing tests, beside
-  `a_panel_keeps_its_length_as_another_is_hidden_and_shown`: two panels swapped ten
-  times beside a third, folded and not, leave the order and the shares; a left
-  panel shown leaves the right one's width.
-
-  *Found 2026-12-25, exploring the audio editor whole:* one more of the first. Spectral
-  edit and History shown, History folded, Spectrogram settings shown and folded, History
-  unfolded: it has one row until the divider is dragged. `fit_lengths` writes the lengths
-  drawn at that moment as shares, and a folded panel's is its bar's. Missing test: a panel
-  folded while a third is first shown takes its old share when it is unfolded.
-
 - ⬜ **A list drawn again does not bring its current row into view** *(2026-12-24,
   exploring the history as a list)*. Misleads. The history opened over more
   entries than fit shows Start, with the state the document is in out of view; so

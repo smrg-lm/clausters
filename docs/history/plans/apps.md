@@ -9724,3 +9724,78 @@ spectrogram's settings or a roll's display were remade in each window.
   boxes over the one cut are raised as far as its later piece takes
   (`TakeLane::keep_stack`), whether a split, an area or a script made it. Test:
   `a_cut_changes_nobodys_place_in_the_stack`.
+- ✅ **A return deleted leaves its bus and the sends to it: the question**
+  *(2026-12-24, exploring a track's output)*. Misleads. The track of a return
+  deleted leaves the sends to its bus, with nothing playing it, and no verb of
+  the window or of a client takes a bus away. A group deleted takes its own
+  with it unless something else uses it (`routing::sum_off`), which is no answer
+  for a return, whose sends are its reason to be. **The question:** when a
+  return is deleted, whether its bus and the sends to it go with it, or the bus
+  stays and has a delete of its own.
+  **Fixed 2026-12-25:** A bus goes with the last thing that listens to it, a
+  return's as a group's, and the sends to it go too: with nothing playing the
+  bus they were heard by nobody, and an undo gives all of it back. A track whose
+  output was the bus goes to its parent. One rule, `routing::leave_unheard`, in
+  place of the group's `sum_off`; a bus something else is fed by or listens to
+  stays. Test: `a_group_deleted_leaves_no_bus_that_nothing_uses`.
+- ✅ **A sidechain leaves its bus and its send behind** *(2026-12-24, exploring
+  the mix)*. Misleads. Steps (scene `multitrack_studio`): a compressor's Sidechain
+  put on a track, on another, on Its own input: both "Sidechain ..." buses stay,
+  each with its send, in the grid and in the file. With the track it listens to
+  deleted, the compressor goes on naming a bus nothing feeds, and nothing says so.
+  A design error: `sidechain_fed` (`src/multitrack/editor/effects_panel.rs`) makes
+  them and takes none away, as `routing::sum_off` does for a group. To settle with
+  "A return deleted leaves its bus and the sends to it: the question". Missing
+  test: a sidechain set, changed and taken off leaves the buses and sends it began
+  with.
+  **Fixed 2026-12-25:** The same rule (`routing::leave_unheard`), run over every
+  change of a chain: the bus goes with the effect that listened to it, but only
+  one made for that, which at most one send writes and before its fader; a bus
+  several tracks were sent to by hand is not the effect's to take. With the
+  track it listens to deleted the effect keeps its bus, since its own input
+  would be another sound, and the list says "nothing feeds it". Test:
+  `a_track_feeds_a_sidechain_by_a_send_of_one_edit`.
+- ✅ **What the grid's Master cell takes away is said nowhere** *(2026-12-24,
+  exploring a track's output)*. Steps (scene `multitrack`): "bass" with its
+  output on a bus, its Master cell turned on in the routing grid: the bus's cell
+  goes dark and the status line says "bass to Master on", and the bus's cell
+  pressed again makes a send and not the output. It works as decided (a track
+  has one output, and a bus's cell turned on adds a send). **The question:** the
+  manual and the status line say that the output left the bus, or the bus stays
+  as a send.
+  **Fixed 2026-12-25:** The bus stays, as a send at unity after the fader: in a
+  grid of cells a press on one that turns another off is what misled, and the
+  bus is still played what it was. The group's cell and the master's are still
+  one or the other, as decided, being the two places a track is summed. Test:
+  `the_routing_is_edited_by_the_mixer_and_by_a_script`.
+- ✅ **An instrument is inserted as an effect, and what says it is not heard
+  has the wrong words** *(2026-12-24, exploring the master's loudness and a
+  track's instrument)*. Steps (scene `multitrack_sounds`): the effects of "bass"
+  or of the master, the browser at Instruments, a double click on "bell": the
+  strip has it as an effect and nothing refuses it. It works as the manual says,
+  which lists what is not heard under the chain, and that sentence, "no def of
+  that name, or too wide for the bus", is neither. It happens on a track of notes
+  too, under All kinds, since what decides between setting an instrument and
+  inserting an effect is the kind filtered by and not the def chosen
+  (`sets_instrument`, `src/effects.rs:314`). **The question:** whether the
+  browser offers a chain only what it can hold, a refusal says why, or the
+  sentence gains its case. Today the sentence cannot be read at all: see "A
+  column that scrolls loses its bar to a label of several lines"
+  (`crates/clausters-gui/PLAN.md`, Found by use).
+  **Fixed 2026-12-25:** The kind of the def chosen decides, and not the filter:
+  over a track of notes an instrument is set, and any other chain refuses it and
+  says why, in the window and to a script (`Effects::refuses`). The sentence
+  under a chain that has one from before names the case. Test:
+  `an_instrument_is_set_or_refused_and_never_inserted`.
+- ✅ **`Alt+R` closes the routing grid when it is behind the mixer**
+  *(2026-12-24, exploring the mixer's strip whole)*. Steps: `Alt+M`, `Alt+R`, the
+  Mixer's tab clicked, `Alt+R`: the grid's tab goes, and a second press shows it.
+  The verb switches between shown and hidden (`Asked::of`, `src/panels.rs:124`),
+  and a tab behind another counts as shown; nothing decides it. **The
+  question:** whether the first press brings it to the front, and only one in
+  front is hidden, for which the application has to know what the dock knows.
+  **Fixed 2026-12-25:** The first press brings it to the front and only one in
+  front is hidden. The host does it (`gestures/dock.rs`, `brought`), since which
+  tab is in front is its own, for every application's panels and for a script's
+  `show_panel` too; the application, for whom the panel is shown either way,
+  hears nothing. Test: `the_multitrack_s_panels_and_band_by_hand`.

@@ -435,6 +435,11 @@ impl Gestures {
         if let Some(out) = nothing_held(host, ctx, name, clipboard) {
             return out;
         }
+        // **a panel behind another is brought to the front**, and hidden by the
+        // verb only from there
+        if let Some(out) = super::dock::brought(host, ctx, name) {
+            return out;
+        }
         let mut out = Vec::new();
         if super::popups::pick_verb(host, ctx, &mut out, name).is_none() {
             // **A name the window does not have is said, not passed on**: a

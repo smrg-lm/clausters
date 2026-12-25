@@ -140,6 +140,9 @@ pub(crate) struct Within {
     /// Whether the last open panel of a column folds too
     /// (`dock_fold_last`), the room under the bars left empty.
     pub fold_last: bool,
+    /// The panels a hand folded that are open because the one that had their
+    /// room was hidden: folded again as soon as another is shown.
+    pub to_fold: HashSet<i32>,
 }
 
 /// **Part `own` made `share` long**, the difference going to part `with`, or
@@ -323,10 +326,40 @@ impl Dock {
             self.within.stood.insert(key, stood);
         }
         self.give_share(key);
+        let folded = self.folded_panels();
         if self.tree.remove(key) {
+            let now = self.folded_panels();
+            let opened = folded.into_iter().filter(|p| !now.contains(p));
+            self.within.to_fold.extend(opened);
             self.arrange();
         }
         true
+    }
+
+    /// The panels each folded group shows.
+    fn folded_panels(&self) -> Vec<i32> {
+        let mut out = Vec::new();
+        self.tree.walk(&mut |_, group| {
+            if group.folded {
+                out.extend(group.shown());
+            }
+        });
+        out
+    }
+
+    /// **The panels hiding another opened are folded again**, now that one is
+    /// shown that takes their room.
+    fn fold_again(&mut self) {
+        for pane in std::mem::take(&mut self.within.to_fold) {
+            match self.group_path(pane).filter(|_| !self.is_hidden(pane)) {
+                Some(path) if self.foldable_at(&path) => {
+                    self.fold_at(&path, true);
+                }
+                _ => {
+                    self.within.to_fold.insert(pane);
+                }
+            }
+        }
     }
 
     /// The band holding `key`.
@@ -474,6 +507,8 @@ impl Dock {
                 stood.with = Some(key);
             }
         }
+        self.within.to_fold.remove(&key);
+        self.fold_again();
         self.arrange();
         true
     }
@@ -538,19 +573,29 @@ impl Dock {
     /// hidden as its `shown` says, and its bar's title. Answers whether the
     /// layout changed.
     pub fn sync(&mut self, leaves: &[(i32, bool, Option<String>)]) -> bool {
-        let mut changed = false;
-        for (key, shown, title) in leaves {
-            if !self.members.contains(key) {
-                continue;
-            }
-            changed |= if *shown {
-                self.show_leaf(*key)
-            } else {
-                self.hide_leaf(*key)
-            };
+        let known: Vec<_> = (leaves.iter())
+            .filter(|(key, ..)| self.members.contains(key))
+            .collect();
+        let shown: Vec<(i32, bool)> = known.iter().map(|(key, shown, _)| (*key, *shown)).collect();
+        let changed = self.turn(&shown);
+        for (key, _, title) in known {
             if let Some(title) = title {
                 self.set_title(*key, title.clone());
             }
+        }
+        changed
+    }
+
+    /// **Each panel shown or hidden as `shown` says**: those that go first,
+    /// so that one shown in another's place finds its room free, and no length
+    /// is kept of a moment both stood there. Answers whether any changed.
+    fn turn(&mut self, shown: &[(i32, bool)]) -> bool {
+        let mut changed = false;
+        for (key, _) in shown.iter().filter(|(_, shown)| !shown) {
+            changed |= self.hide_leaf(*key);
+        }
+        for (key, _) in shown.iter().filter(|(_, shown)| *shown) {
+            changed |= self.show_leaf(*key);
         }
         changed
     }
@@ -610,6 +655,7 @@ impl Dock {
         }
         self.within.stood = stood;
         self.within.to_size = was.within.to_size.iter().filter_map(|&p| to(p)).collect();
+        self.within.to_fold = was.within.to_fold.iter().filter_map(|&p| to(p)).collect();
         // the bands as a hand left them: their tabs, their fold, their length
         let mut bands: Vec<Band> = was
             .within
@@ -666,13 +712,8 @@ impl Dock {
             self.within.to_size.insert(p);
         }
         // each shown or hidden as this one says
-        for &p in &now {
-            if hidden_now.contains(&p) {
-                self.hide_leaf(p);
-            } else {
-                self.show_leaf(p);
-            }
-        }
+        let shown: Vec<(i32, bool)> = now.iter().map(|&p| (p, !hidden_now.contains(&p))).collect();
+        self.turn(&shown);
         self.origin = was.origin;
         self.size = was.size;
         self.metrics = was.metrics;
@@ -809,7 +850,9 @@ impl Dock {
     /// **The panels not laid out at a size yet take their length**: the part
     /// of each split that holds one, and not the work, as long across the
     /// split as the longest such panel asks, the other parts sharing the
-    /// rest as they did. A part with a panel laid out already keeps the
+    /// rest as they did, or the work alone giving the room where it stands in
+    /// the split, so that the other panels stay as long as they are. A part
+    /// with a panel laid out already keeps the
     /// length it has, a hand's perhaps, and the new one takes it. Outer splits first, since an inner one's length is
     /// what the outer gave it.
     pub(crate) fn fit_lengths(&mut self) {
@@ -859,22 +902,28 @@ impl Dock {
                 if wants.iter().all(Option::is_none) {
                     continue;
                 }
-                let fixed: f32 = wants.iter().flatten().sum();
-                let rest: f32 = d
-                    .lengths
+                // what each has is its share, and not how long it is drawn: a
+                // folded one is as long as its bar
+                let has: Vec<f32> = parts.iter().map(|(s, _)| *s).collect();
+                let at_work = parts
                     .iter()
-                    .zip(&wants)
-                    .filter(|(_, w)| w.is_none())
-                    .map(|(l, _)| *l)
+                    .position(|(_, p)| p.panes().iter().any(|q| work.contains(q)));
+                let fixed: f32 = wants.iter().flatten().sum::<f32>() / total;
+                let room = (1.0 - fixed).max(0.0);
+                let given = |i: usize| wants[i].is_none();
+                let others: f32 = (0..has.len())
+                    .filter(|&i| given(i) && Some(i) != at_work)
+                    .map(|i| has[i])
                     .sum();
-                let room = (total - fixed).max(0.0);
-                let shares: Vec<f32> = d
-                    .lengths
-                    .iter()
-                    .zip(&wants)
-                    .map(|(l, w)| match w {
-                        Some(w) => *w / total,
-                        None if rest > 0.0 => l * room / rest / total,
+                let rest = others + at_work.map_or(0.0, |i| has[i]);
+                // the work gives the room while it is left a tenth of it
+                let gives = at_work.filter(|_| room - others >= 0.1);
+                let shares: Vec<f32> = (wants.iter().enumerate())
+                    .map(|(i, want)| match want {
+                        Some(want) => *want / total,
+                        None if gives == Some(i) => room - others,
+                        None if gives.is_some() => has[i],
+                        None if rest > 0.0 => has[i] * room / rest,
                         None => 0.0,
                     })
                     .collect();
@@ -966,6 +1015,10 @@ impl Dock {
     /// **Folds the group at `path`, or opens it.** Answers whether that
     /// changed anything.
     pub(crate) fn fold_at(&mut self, path: &[usize], folded: bool) -> bool {
+        let panes = self.group_at(path).map(|g| g.panes.clone());
+        for pane in panes.unwrap_or_default() {
+            self.within.to_fold.remove(&pane);
+        }
         if let Some(i) = band_index(path) {
             return self.within.bands.get_mut(i).is_some_and(|b| {
                 let changed = b.group.folded != folded;
@@ -977,6 +1030,14 @@ impl Dock {
             return self.tree.set_folded(path, true);
         }
         self.tree.fold(path, folded)
+    }
+
+    /// The panel called `name`, where it is shown as a tab another stands in
+    /// front of.
+    pub(crate) fn behind(&self, name: &str) -> Option<i32> {
+        let (&key, _) = self.within.names.iter().find(|(_, n)| *n == name)?;
+        let group = self.group_at(&self.group_path(key)?)?;
+        (!self.is_hidden(key) && group.shown() != Some(key)).then_some(key)
     }
 
     /// **Shows leaf `key`** in its group. Answers whether that changed what

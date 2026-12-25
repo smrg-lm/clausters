@@ -39,7 +39,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
-use super::{Effect, Extra, Multitrack, Track};
+use super::{Extra, Multitrack, Track};
 use crate::NodeId;
 
 /// **A bus of the session**: what tracks' outputs and sends write and what
@@ -648,22 +648,41 @@ pub fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: N
     held.folder = true;
 }
 
-/// **The bus of a sum that is no more, gone from `buses`** when nothing of
-/// `tracks` reads or writes it and no effect of theirs or of the `master`'s
-/// listens to it: what a folder that stops summing and a group that is
-/// deleted leave behind.
-pub fn sum_off(tracks: &[Track], master: &[Effect], buses: &mut Vec<Bus>, bus: Option<NodeId>) {
-    let Some(bus) = bus else { return };
-    let of_master = master.iter().any(|e| e.sidechain == Some(bus));
-    let used = of_master
-        || tracks.iter().any(|t| {
-            keys(t).contains(&bus)
-                || t.feed.bus() == Some(bus)
-                || t.output == Output::Bus(bus)
-                || t.sends.iter().any(|s| s.to == bus)
-        });
-    if !used {
-        buses.retain(|b| b.id != bus);
+/// **A bus goes with the last thing that listens to it**: each one something
+/// of `before` listened to and nothing of `after` does -- no track is fed by
+/// it, no effect takes it for its sidechain -- is gone from `after`, with the
+/// sends to it, and a track whose output it was goes to its parent. A bus
+/// nothing listened to before is as it was: it is on its way to being used.
+///
+/// **Of one a sidechain alone listened to, only one made for that goes**, which
+/// is one that at most one send writes, before its fader: one that several
+/// tracks were sent to by hand is work of its own.
+pub fn leave_unheard(before: &Multitrack, after: &mut Multitrack) {
+    let heard = |m: &Multitrack| -> (BTreeSet<NodeId>, BTreeSet<NodeId>) {
+        let fed = m.tracks.iter().filter_map(|t| t.feed.bus()).collect();
+        let master = m.master.effects.iter().filter_map(|e| e.sidechain);
+        (fed, m.tracks.iter().flat_map(keys).chain(master).collect())
+    };
+    let (fed, keyed) = heard(before);
+    let (fed_now, keyed_now) = heard(after);
+    let made_for_it = |bus: NodeId, tracks: &[Track]| {
+        let mut sends = tracks.iter().flat_map(|t| &t.sends).filter(|s| s.to == bus);
+        sends.next().is_none_or(|send| send.tap == Tap::PreFader)
+            && sends.next().is_none()
+            && tracks.iter().all(|t| t.output != Output::Bus(bus))
+    };
+    for bus in fed.union(&keyed).copied() {
+        let kept = fed_now.contains(&bus) || keyed_now.contains(&bus);
+        if kept || !(fed.contains(&bus) || made_for_it(bus, &after.tracks)) {
+            continue;
+        }
+        after.buses.retain(|b| b.id != bus);
+        for track in &mut after.tracks {
+            track.sends.retain(|send| send.to != bus);
+            if track.output == Output::Bus(bus) {
+                track.output = Output::Parent;
+            }
+        }
     }
 }
 

@@ -404,7 +404,9 @@ at its top among the master, the tracks and the box held.
   fader, to a bus of its own (*Sidechain* and its name) that nothing plays,
   so its fader, its mute and a solo elsewhere change what is heard of it and
   not what the effect listens to; the send is one more of its strip and of
-  the routing grid, to be moved or turned down there. With **Its own input**
+  the routing grid, to be moved or turned down there, and goes with its bus
+  when the effect listens to something else or is removed. A bus no track
+  writes says so in the list (*nothing feeds it*). With **Its own input**
   the effect listens to what it is given, and a plugin with **None** does
   what it does with nothing connected. A stereo bus into a mono sidechain is
   listened to as the average of its sides. A freeze or a render of the track
@@ -459,9 +461,10 @@ at its top among the master, the tracks and the box held.
 **A track's instrument** is the first row of its chain, over the effects:
 what plays the notes of its boxes, those that name none of their own (or the
 *default*, which is the same). With
-**Instruments** chosen in the browser, **Set instrument** or a double click
-puts the one chosen there, and **Remove** goes back to the default. It is not
-moved nor bypassed. Its controls are the track's: a note that says one of
+an instrument chosen in the browser, **Set instrument** or a double click
+puts it there, and **Remove** goes back to the default. It is not
+moved nor bypassed, and a chain without that row refuses an instrument: it
+is no effect. Its controls are the track's: a note that says one of
 them keeps its own value, and pitch, level and length are always the note's.
 A plugin is one instrument for the whole track, with its own editor, and is
 heard through the track's effects and fader. What a box adds to its own sound
@@ -492,7 +495,9 @@ pan or a send's level puts it back at its default: unity, or the centre.
 
 - **Input**, at its top: what the track plays, its *Regions* or a **bus**.
   A track fed by a bus is the **bus's track** (a return): it plays whatever
-  the tracks sending to that bus give it.
+  the tracks sending to that bus give it. Deleted, it takes with it its bus
+  and the sends to it, unless another track or an effect's sidechain listens
+  to that bus, and a track whose output was that bus goes to its parent.
 - **Instrument**: what plays the track's notes; the button opens the effects
   panel over the track with the instruments to choose from
   ([Effects](#effects)). A track that holds only samples, and one fed by a
@@ -593,7 +598,8 @@ each bus, each named over its column; a cell is lit where the track
 reaches that destination, by its output or a send. Turning a bus's cell on adds a
 send after the fader; turning it off takes the send away. Turning off the
 cell its output lights, the master's or its group's, leaves the output at
-*None* and the sends as they are, and turning it on brings the output back.
+*None* and the sends as they are, and turning it on brings the output back:
+a bus the output went to until then stays lit, reached by a send.
 A cell that sends a track back to a bus it is fed by makes a loop, and what
 goes round it is heard again and again: turn a level in it under unity first,
 or it grows.

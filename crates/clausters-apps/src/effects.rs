@@ -208,6 +208,8 @@ pub enum Said {
     },
     /// The chain is now this.
     Chain(Vec<Effect>, &'static str),
+    /// What was asked is not done, and why.
+    Refused(String),
     /// **What an effect is set to, kept by name**, in the holder's data
     /// folder.
     Keep(Box<Preset>),
@@ -474,9 +476,19 @@ impl Effects {
         }
     }
 
-    /// Whether what the browser chooses is `chain`'s instrument.
-    fn sets_instrument(&self, chain: &[Effect]) -> bool {
-        self.kind == INSTRUMENTS && first_effect(chain) == 1
+    /// Whether the catalog says the def `def` is an instrument.
+    fn is_instrument(&self, def: &str) -> bool {
+        let named = self.catalog.iter().find(|row| row["name"] == def);
+        named.is_some_and(|row| row["kind"].as_str() == KINDS[INSTRUMENTS].1)
+    }
+
+    /// **Why the def `def` is not inserted as an effect**: an instrument is
+    /// given notes and no signal, so a chain would hold it and not play it.
+    #[must_use]
+    pub fn refuses(&self, def: &str) -> Option<String> {
+        self.is_instrument(def).then(|| {
+            format!("{def} is an instrument, which plays the notes of a track and no effect")
+        })
     }
 
     /// **The effect at `at` of `chain` chosen**, from the first page of its
@@ -497,14 +509,18 @@ impl Effects {
         at.unwrap_or(chain.len().saturating_sub(1))
     }
 
-    /// **`def` chosen in the browser**: the chain's instrument where that is
-    /// what it lists, else one more effect.
+    /// **`def` chosen in the browser**: an instrument is the chain's where it
+    /// has one, whatever the browser filters by, and refused where it has
+    /// not; anything else is one more effect.
     fn chosen_def(&mut self, chain: &[Effect], def: &str) -> Said {
-        if self.sets_instrument(chain) {
+        if self.is_instrument(def) && first_effect(chain) == 1 {
             let mut out = chain.to_vec();
             out[0] = self.instrument(def);
             self.choose(&out, 0);
             return Said::Chain(out, "set an instrument");
+        }
+        if let Some(why) = self.refuses(def) {
+            return Said::Refused(why);
         }
         let out = self.inserted(chain, def);
         self.choose(&out, chain.len());
@@ -784,6 +800,12 @@ impl Effects {
             .iter()
             .map(|row| json!([row["name"], family_name(&row["family"]), row["channels"]]))
             .collect();
+        // what the def chosen would be; with none, what the browser lists
+        let instrument = match self.chosen.and_then(|c| shown.get(c)) {
+            Some(row) => row["kind"].as_str() == KINDS[INSTRUMENTS].1,
+            None => self.kind == INSTRUMENTS,
+        };
+        let sets = instrument && first_effect(chain) == 1;
         let browser = vec![
             json!({"type": "choice", "id": id(KIND), "options": KINDS.map(|k| k.0),
                    "index": self.kind}),
@@ -799,7 +821,7 @@ impl Effects {
                    "rows": catalog_rows, "selected": self.chosen.into_iter().collect::<Vec<_>>(),
                    "h": ROWS * 22.0 + 24.0}),
             json!({"type": "button", "id": id(INSERT),
-                   "label": if self.sets_instrument(chain) { "Set instrument" } else { "Insert" },
+                   "label": if sets { "Set instrument" } else { "Insert" },
                    "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
         ];
         let chain_rows: Vec<Value> = chain
@@ -1407,6 +1429,35 @@ mod tests {
         fx.kind = 1;
         fx.text.clear();
         assert_eq!(names(&fx), ["lead"]);
+    }
+
+    /// **What the def chosen is decides what is done with it**, and not the
+    /// kind the browser filters by: an instrument is a track of notes' and is
+    /// refused by any other chain.
+    #[test]
+    fn an_instrument_is_set_or_refused_and_never_inserted() {
+        let mut fx = effects();
+        fx.kind = KINDS.len() - 1;
+        let row = fx.shown().iter().position(|r| r["name"] == "lead");
+        let row = json!([row.unwrap()]);
+        let choose = |fx: &mut Effects, chain: &[Effect]| {
+            fx.said(
+                "fx:catalog",
+                "activate",
+                std::slice::from_ref(&row),
+                chain,
+                &[],
+            )
+        };
+        let of_notes = [Effect::new(INSTRUMENT, "default")];
+        let Some(Said::Chain(set, _)) = choose(&mut fx, &of_notes) else {
+            panic!("set");
+        };
+        assert_eq!((set.len(), set[0].def.as_str()), (1, "lead"));
+        let Some(Said::Refused(why)) = choose(&mut fx, &[]) else {
+            panic!("refused");
+        };
+        assert!(why.starts_with("lead is an instrument"), "{why}");
     }
 
     /// **The chain's edits**: an insert at the end with a new id, a move, a

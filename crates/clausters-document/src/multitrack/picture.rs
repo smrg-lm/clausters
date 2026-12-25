@@ -708,14 +708,14 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
     if tracks == multitrack.tracks {
         return Vec::new();
     }
-    // **a group gone takes the bus it summed with it**, as one that stops
-    // summing does
-    let mut buses = multitrack.buses.clone();
-    let gone = |track: &&Track| track.sums() && tracks.iter().all(|t| t.id != track.id);
-    for group in multitrack.tracks.iter().filter(gone) {
-        let master = &multitrack.master.effects;
-        super::routing::sum_off(&tracks, master, &mut buses, group.feed.bus());
-    }
+    // **a track gone takes the bus it alone played with it**, a return's as a
+    // group's
+    let mut after = Multitrack {
+        tracks,
+        ..multitrack.clone()
+    };
+    super::routing::leave_unheard(multitrack, &mut after);
+    let (tracks, buses) = (after.tracks, after.buses);
     let mut out = vec![MultitrackIntent::SetTracks { tracks }];
     if buses != multitrack.buses {
         out.push(MultitrackIntent::SetBuses { buses });
@@ -2366,8 +2366,8 @@ mod tests {
         assert!(tracks.is_empty());
     }
 
-    /// **A group deleted takes the bus it summed with it**, and one something
-    /// else goes to stays; what the steps back give is what there was.
+    /// **A track deleted takes the bus it alone played with it**, and the sends
+    /// to it; one an effect listens to stays.
     #[test]
     fn a_group_deleted_leaves_no_bus_that_nothing_uses() {
         use crate::multitrack::routing::{Send, sum_on};
@@ -2395,8 +2395,16 @@ mod tests {
         assert!(matches!(&out[..], [MultitrackIntent::SetTracks { .. }]));
         let one = multitrack.tracks.iter_mut().find(|t| t.id == NodeId(1));
         one.expect("there").sends.push(Send::new(1, bus));
+        // and what sent to it sends nowhere: there is nothing to hear it by
         let out = read_rows(&multitrack, &left);
-        assert!(matches!(&out[..], [MultitrackIntent::SetTracks { .. }]));
+        let [
+            MultitrackIntent::SetTracks { tracks },
+            MultitrackIntent::SetBuses { buses },
+        ] = &out[..]
+        else {
+            panic!("the bus goes: {out:?}");
+        };
+        assert!(buses.is_empty() && tracks[0].sends.is_empty(), "{out:?}");
     }
 
     /// **A bus made is called by a number none is called by**, and one a script
