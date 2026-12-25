@@ -2903,7 +2903,7 @@ export function table(
         columns?: readonly ColumnSpec[];
         selected?: readonly number[];
         multiple?: boolean;
-        sort?: readonly [number, "up" | "down"];
+        sort?: readonly [number, "up" | "down"] | readonly [];
         label?: string;
         textSize?: number;
         fit?: boolean;

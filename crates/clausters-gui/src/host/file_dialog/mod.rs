@@ -645,9 +645,13 @@ impl Drawn {
         (!name.is_empty()).then(|| self.resolve(name))
     }
 
-    /// **What the name field holds is `name`** now, where the dialog has one.
+    /// **What the name field holds is `name`** now, where the dialog has one:
+    /// of a path in the folder shown, the name it has there, which is all the
+    /// field has room for and says the same file.
     fn name_is(&mut self, name: String, answer: &mut Answer) {
-        self.typed = name;
+        let (dir, short) = split(&name);
+        let here = !short.is_empty() && dir == self.dir && self.resolve(&short) == name;
+        self.typed = if here { short } else { name };
         if self.request.mode.chooses() {
             answer.push(self.at(NAME), json!({"value": self.typed}));
         }
@@ -702,7 +706,11 @@ impl Drawn {
 
     /// The name says the file chosen last.
     fn name_chosen(&mut self, answer: &mut Answer) {
-        if let Some(last) = self.chosen_last().filter(|last| **last != self.typed) {
+        let said = self.typed_path();
+        if let Some(last) = self
+            .chosen_last()
+            .filter(|last| Some(*last) != said.as_ref())
+        {
             let name = last.clone();
             self.name_is(name, answer);
         }
@@ -711,8 +719,11 @@ impl Drawn {
     /// Whether the name field holds what the chooser has selected, rather
     /// than a name typed or a save's.
     fn name_is_selected(&self) -> bool {
+        let said = self.typed_path();
         self.request.mode != Mode::Save
-            && (self.selected.contains(&self.typed) || self.entry.as_ref() == Some(&self.typed))
+            && said.is_some_and(|said| {
+                self.selected.contains(&said) || self.entry.as_ref() == Some(&said)
+            })
     }
 
     /// **Only what `stays` is still selected**, as the chooser has it, and a
@@ -746,10 +757,11 @@ impl Drawn {
     /// what the last one held is gone, and the bar and the way back say
     /// where it is.
     fn moved(&mut self, to: String, answer: &mut Answer) {
+        // let go of in the folder left, whose files the name says
+        self.let_go(|_| false, answer);
         self.dir = to.clone();
         self.last = Some(to);
         self.names = None;
-        self.let_go(|_| false, answer);
         self.says_where(answer);
         answer.push(
             self.at(PLACES),

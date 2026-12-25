@@ -217,11 +217,9 @@ partial redraw leaves) is said in the report, not taken as checked.
      (`crates/clausters-server/PLAN.md`, Future directions).
 
 **What exploring groups 3 and 4 turned up**, in "Found by use" of the plan named,
-by what it does to a user; no question stands before the first two lists but
-where one is said.
+by what it does to a user.
 
-1. **What misleads.**
-2. **On a question.**
+1. **On a question.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "What of a process in hand is in the
      history: the question", "A file imported twice is two sources: the question",
      "A group's comment cannot be written by holding its header: the question",

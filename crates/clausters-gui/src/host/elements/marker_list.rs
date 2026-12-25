@@ -23,8 +23,8 @@ use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, OnRuler, Shown, Shows, Verb,
-    refusal,
+    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, OnRuler, PointTip, Shown, Shows,
+    Verb, refusal,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::size::Natural;
@@ -373,6 +373,10 @@ impl Element for MarkerList {
 
     fn list(&mut self, markers: &[Marker]) {
         self.replace(markers.to_vec());
+    }
+
+    fn tip_at(&self, at: (f64, f64), input: &Input) -> Option<PointTip> {
+        self.rows.tip(at, input)
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {

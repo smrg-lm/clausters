@@ -17,7 +17,7 @@ use clausters_gui_draw::font::{self, symbol};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::metrics::line_box;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::Color;
+use clausters_gui_draw::theme::{Color, over, with_alpha};
 
 use super::controls::{self, ToggleView};
 
@@ -136,6 +136,9 @@ fn level_w(size: f32, m: &Metrics) -> f32 {
 fn swatch_w(size: f32) -> f32 {
     font::height(size) * 0.75
 }
+
+/// How much of its ink a dimmed row's text keeps over a fill.
+const DIM: f32 = 0.55;
 
 /// Where the parts of a placed list are.
 #[derive(Debug, Clone, PartialEq)]
@@ -412,6 +415,8 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
             mesh.rect(r, fill);
         }
         let ink = match fill {
+            // a row dimmed is dim selected too, in the ink its fill takes
+            Some(fill) if row.dim => over(with_alpha(theme.text_on(fill), DIM), fill),
             Some(fill) => theme.text_on(fill),
             None if row.dim => theme.text_dim,
             None => theme.text,

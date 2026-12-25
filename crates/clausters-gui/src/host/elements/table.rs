@@ -39,7 +39,7 @@ use crate::host::graphics::controls;
 use crate::host::graphics::table::{self, Column, Geometry, Look, Row};
 use crate::host::type_ahead::TypeAhead;
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, Proxy,
+    Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, PointTip, Proxy,
 };
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, label_strip};
@@ -442,6 +442,24 @@ impl Rows {
         let g = self.geometry(input.rect, input.scale, input.metrics);
         let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
         self.row_lit(&g, scroll, at)
+    }
+
+    /// **A cell cut by its column says its text whole**, under the pointer.
+    pub(crate) fn tip(&self, at: (f64, f64), input: &Input) -> Option<PointTip> {
+        let (m, size) = (input.metrics, self.text_size * input.scale);
+        let g = self.geometry(input.rect, input.scale, m);
+        let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
+        let k = g.row_at(self.shown.len(), scroll, at.0, at.1)?;
+        let i = self.shown[k];
+        let c = (g.columns.iter())
+            .position(|(x, w)| at.0 >= f64::from(*x) && at.0 < f64::from(*x + *w))?;
+        let text = self.rows[i].cells.get(c).filter(|text| !text.is_empty())?;
+        let (anchor, _) = self.cell(i, c, input.rect, input.scale, m)?;
+        let room = (anchor.w - 2.0 * m.pad).max(0.0);
+        (!clausters_gui_draw::font::fits(text, room, size)).then(|| PointTip {
+            text: text.clone(),
+            anchor,
+        })
     }
 
     fn row_lit(&self, g: &Geometry, scroll: f32, at: (f64, f64)) -> Option<usize> {
@@ -935,6 +953,10 @@ impl Element for Table {
         self.rows.draw(d, &inner, None, None, self.gap);
     }
 
+    fn tip_at(&self, at: (f64, f64), input: &Input) -> Option<PointTip> {
+        self.rows.tip(at, &self.placed(input))
+    }
+
     /// A surface: the rows are data, and data never sizes a widget -- but
     /// one told to `fit` is as tall as its label, its header and its rows.
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
@@ -1131,6 +1153,20 @@ mod tests {
             time: None,
             header: None,
         }
+    }
+
+    /// **A cell its column cuts is said whole under the pointer**, and one
+    /// that fits says nothing.
+    #[test]
+    fn a_cell_cut_by_its_column_says_its_text() {
+        let m = Metrics::default();
+        let long = "The Whole Name Of A Take That No Panel Has Room For, 24 bit.wav";
+        let t = table(&format!(r#"{{"rows":[["{long}"],["short"]]}}"#));
+        let row = f64::from(table::row_h(t.rows.text_size, &m));
+        let first = f64::from(t.rows.cell(0, 0, input(&m).rect, 1.0, &m).unwrap().0.y);
+        let tip = |y: f64| t.tip_at((20.0, y), &input(&m)).map(|tip| tip.text);
+        assert_eq!(tip(first + 1.0).as_deref(), Some(long));
+        assert_eq!(tip(first + row + 1.0), None);
     }
 
     fn table(json: &str) -> Table {

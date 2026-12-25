@@ -180,12 +180,13 @@ impl Parameter {
         self.stated = value;
     }
 
-    /// **Something drives it, or nothing does.** A bus it was not driven by
-    /// has no reading yet.
+    /// **Something drives it, or nothing does.** From one bus to another the
+    /// last reading is shown until the new one is read: what was heard, never
+    /// the stated value for a moment.
     pub fn drive(&mut self, bus: Option<i32>) {
         if self.bus != bus {
             self.bus = bus;
-            self.live = None;
+            self.live = self.live.take().filter(|_| bus.is_some());
             self.settle();
         }
     }
@@ -386,6 +387,21 @@ pub fn moot_json(queue: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **From one bus to another what was heard stays shown** until the new
+    /// one is read, and with no bus what is stated is.
+    #[test]
+    fn a_change_of_bus_keeps_the_last_reading() {
+        let mut p = Parameter::declared(Value::from(0.0), true);
+        p.drive(Some(4));
+        p.read(Value::from(0.5), 0.0, |_| true);
+        p.drive(Some(9));
+        assert_eq!(p.shown(), &Value::from(0.5));
+        p.read(Value::from(-0.5), 1.0, |_| true);
+        assert_eq!(p.shown(), &Value::from(-0.5));
+        p.drive(None);
+        assert_eq!(p.shown(), &Value::from(0.0));
+    }
     use clausters_core::math::rng::Rng;
     use serde_json::json;
     use std::collections::VecDeque;

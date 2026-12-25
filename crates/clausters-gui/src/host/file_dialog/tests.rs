@@ -226,7 +226,7 @@ fn several_files_selected_are_all_chosen() {
 fn it_opens_again_where_the_hand_went() {
     let mut d = drawn(json!({"path": "/takes"}));
     d.event(1001, "/takes/a.wav", &[]);
-    assert_eq!(d.typed, "/takes/a.wav");
+    assert_eq!(d.typed, "a.wav");
     let left = d.event(1001, "path", &[s("/takes/old")]);
     assert_eq!(set_on(&left, 1002)["value"], json!(""));
     assert_eq!(set_on(&left, 1000 + BAR)["path"], json!("/takes/old"));
@@ -272,7 +272,7 @@ fn a_folder_is_the_one_selected_or_typed_and_else_the_one_shown() {
     d.open();
     d.listed(1001, Ok(&listing("/docs", &[])));
     let on = select(&mut d, "/docs/sub");
-    assert_eq!(set_on(&on, 1002)["value"], json!("/docs/sub"));
+    assert_eq!(set_on(&on, 1002)["value"], json!("sub"));
     assert_eq!(chosen(&mut d), "/docs/sub");
 
     // let go of, gone into or left, it is not the one chosen
@@ -383,7 +383,7 @@ fn the_tools_ask_the_chooser_and_say_its_answer() {
     assert_eq!(set_on(&asked, 1001)["tool"], json!("rename"));
     // a file renamed is the one selected, and the name follows it
     let moved = d.event(1001, "select", &[s("/a/y.wav")]);
-    assert_eq!(set_on(&moved, 1002)["value"], json!("/a/y.wav"));
+    assert_eq!(set_on(&moved, 1002)["value"], json!("y.wav"));
     // why it was refused is said, until it is typed again
     let why = "x.wav: there is one already.";
     d.event(1001, "refused", &[s("rename"), s(why)]);
@@ -998,7 +998,7 @@ fn the_sound_row_is_of_the_file_chosen_last() {
     }
     let about = |path: &str| Listen::About(path.into());
     assert_eq!(asked, [about("/takes/b.wav"), about("/takes/a.wav")]);
-    assert_eq!(d.typed, "/takes/a.wav");
+    assert_eq!(d.typed, "a.wav");
     let gone = d.close();
     assert_eq!(set_on(&gone, d.at(SOUND_PLAY))["enabled"], false);
     assert_eq!(

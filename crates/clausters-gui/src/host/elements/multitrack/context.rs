@@ -490,13 +490,8 @@ impl Multitrack {
             .filter(|c| c.owner == owner)
             .map(|c| {
                 let shown = !self.is_hidden(&c.name);
-                let label = if c.label.is_empty() {
-                    &c.name
-                } else {
-                    &c.label
-                };
                 Entry::check(
-                    label,
+                    self.row_name(c),
                     &format!("{SHOW}:{}:{}", c.name, u8::from(!shown)),
                     shown,
                 )

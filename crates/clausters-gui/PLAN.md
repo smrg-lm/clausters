@@ -1469,27 +1469,6 @@ by one agent and reproduced by another from a fresh session; the scenes are thos
 of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
 
-- ⬜ **Small things the panels and lists show wrong** *(2026-12-24, by the
-  explorers)*. Cosmetic, each a programming error but for the first two and
-  the `L`:
-  - the file dialog's Name shows the whole path, cut before the file's name, for a
-    file selected in a deep folder (`src/host/file_dialog/mod.rs`, `said_by`);
-  - a name cut in a list is shown whole nowhere, as in the history and in Sources
-    at the panel's own width; the table has no tip;
-  - where two boxes cross, their names are drawn one over the other
-    (`draw_clip_label`, `src/host/graphics/track.rs:978`);
-  - a track's menu ticks its curves as "gain" and "pan" where their rows say
-    "Volume" and "Pan" (`curve_checks`,
-    `src/host/elements/multitrack/context.rs:487`);
-  - a row dimmed is not when it is selected (`src/host/graphics/table.rs`, about
-    414), so the tracks of a hidden group look as if they were in sight;
-  - the first take of a track adds the `L` to its header, which widens every header
-    and moves the time axis, while it plays too (`gutter`,
-    `src/host/elements/multitrack/mod.rs:1256`, which keeps the place of the meters
-    for that reason);
-  - the pan dial of a track shows its own value for a moment, and not its curve's,
-    as an undo brings back every box.
-
 - ⬜ **Whether the level a file is heard at is one for every dialog: the question**
   *(2026-12-24, exploring the files heard before they are opened)*. Each dialog
   keeps its own and a new one starts at full, so the first file heard in the audio

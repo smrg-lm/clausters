@@ -15482,3 +15482,32 @@ module of its own.
   so nothing is out of sight and nothing is counted in letters of one width. A
   click past a row's end stays on it, Up and Down walk the rows as drawn, and
   the hint is drawn while it holds no text.
+- ✅ **Small things the panels and lists show wrong** *(2026-12-24, by the
+  explorers)*. Cosmetic, each a programming error but for the first two and
+  the `L`:
+  - the file dialog's Name shows the whole path, cut before the file's name, for a
+    file selected in a deep folder (`src/host/file_dialog/mod.rs`, `said_by`);
+  - a name cut in a list is shown whole nowhere, as in the history and in Sources
+    at the panel's own width; the table has no tip;
+  - where two boxes cross, their names are drawn one over the other
+    (`draw_clip_label`, `src/host/graphics/track.rs:978`);
+  - a track's menu ticks its curves as "gain" and "pan" where their rows say
+    "Volume" and "Pan" (`curve_checks`,
+    `src/host/elements/multitrack/context.rs:487`);
+  - a row dimmed is not when it is selected (`src/host/graphics/table.rs`, about
+    414), so the tracks of a hidden group look as if they were in sight;
+  - the first take of a track adds the `L` to its header, which widens every header
+    and moves the time axis, while it plays too (`gutter`,
+    `src/host/elements/multitrack/mod.rs:1256`, which keeps the place of the meters
+    for that reason);
+  - the pan dial of a track shows its own value for a moment, and not its curve's,
+    as an undo brings back every box.
+  **Fixed 2026-12-25:** The file dialog's Name says a file of the folder shown
+  by the name it has there. A cell its column cuts is said whole by a tip
+  (`Rows::tip`), in a table, a chooser and the markers' list. Of two boxes that
+  cross, each name is on its own box: the one under ends where the one over
+  begins, or starts where that ends (`name_rooms`). A track's menu calls its
+  curves what their rows do. A dimmed row is dim selected too. The place of the
+  `L` is always held, as the meters' is, so the first take moves nothing. A
+  parameter that goes from one bus to another shows its last reading until the
+  new one is read, where it fell back on its own value (`Parameter::drive`).

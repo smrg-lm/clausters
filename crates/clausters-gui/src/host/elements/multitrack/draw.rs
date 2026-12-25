@@ -488,10 +488,9 @@ impl Multitrack {
     /// the views of the takes, which the frame draws after the boxes.
     pub(super) fn paint_over(&self, d: &mut Draw, ctx: &Ctx) {
         let nav = self.view(ctx.time);
-        for &(n, cr, _) in self
-            .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
-            .iter()
-        {
+        let boxes = self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time);
+        let named = name_rooms(&boxes);
+        for (&(n, cr, _), room) in boxes.iter().zip(named) {
             if !reaches(cr, ctx.clip) {
                 continue;
             }
@@ -512,7 +511,7 @@ impl Multitrack {
                 locked: self.locked.contains(&clip.name),
                 muted: self.silent.contains(&clip.name),
             };
-            track::draw_clip_label(d, cr, &label, marks);
+            track::draw_clip_label(d, room, &label, marks);
             if self.selected.contains(&n) {
                 track::draw_clip_held(d, cr);
             }
@@ -665,6 +664,38 @@ pub(crate) fn box_walks() -> usize {
     WALKS.with(std::cell::Cell::get)
 }
 
+/// **Where each of `boxes` has its name**: its own rect less what a box drawn
+/// over it covers, so where two cross each name is on the box it is of and
+/// none is drawn over another. One covered whole has no room.
+fn name_rooms(boxes: &[(usize, Rect, View)]) -> Vec<Rect> {
+    let mut rooms: Vec<Rect> = boxes.iter().map(|&(_, r, _)| r).collect();
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (rooms[a], rooms[b]);
+        a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x))
+    });
+    // only the boxes that begin before another ends are read against it
+    for (k, &a) in order.iter().enumerate() {
+        let ra = boxes[a].1;
+        for &b in &order[k + 1..] {
+            let rb = boxes[b].1;
+            if rb.y != ra.y || rb.x >= ra.x + ra.w {
+                break;
+            }
+            if b > a {
+                // the later one is over the end of this one, or over its middle
+                rooms[a].w = rooms[a].w.min((rb.x - rooms[a].x).max(0.0));
+            } else {
+                // this one is over the start of an earlier one
+                let from = rooms[b].x.max(ra.x + ra.w);
+                let to = rooms[b].x + rooms[b].w;
+                rooms[b] = Rect::new(from, rb.y, (to - from).max(0.0), rb.h);
+            }
+        }
+    }
+    rooms
+}
+
 /// **Whether what is drawn over `rect` reaches `clip`**: a box, its frame
 /// and its fringe, against the clip it is drawn within. What does not is
 /// not drawn at all, so a strip a scroll draws costs the boxes that meet it.
@@ -676,4 +707,35 @@ fn reaches(rect: Rect, clip: Option<Rect>) -> bool {
             && rect.y - FRINGE < c.y + c.h
             && c.y < rect.y + rect.h + FRINGE
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **Where boxes cross, each name is on its own**: the one under ends
+    /// where the one over begins, or starts where that ends, and one covered
+    /// whole says nothing.
+    #[test]
+    fn crossing_boxes_names_stand_apart() {
+        let at = |x: f32, y: f32, w: f32| (0, Rect::new(x, y, w, 40.0), View::full(1));
+        let room = |boxes: &[(usize, Rect, View)]| -> Vec<(f32, f32)> {
+            name_rooms(boxes).iter().map(|r| (r.x, r.w)).collect()
+        };
+        assert_eq!(
+            room(&[at(0.0, 0.0, 100.0), at(60.0, 0.0, 100.0)]),
+            [(0.0, 60.0), (60.0, 100.0)]
+        );
+        // the one drawn over is the one that begins first
+        assert_eq!(
+            room(&[at(60.0, 0.0, 100.0), at(0.0, 0.0, 100.0)]),
+            [(100.0, 60.0), (0.0, 100.0)]
+        );
+        assert_eq!(room(&[at(10.0, 0.0, 20.0), at(0.0, 0.0, 100.0)])[0].1, 0.0);
+        // on another track nothing crosses
+        assert_eq!(
+            room(&[at(0.0, 0.0, 100.0), at(60.0, 50.0, 100.0)]),
+            [(0.0, 100.0), (60.0, 100.0)]
+        );
+    }
 }

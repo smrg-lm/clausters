@@ -1258,7 +1258,8 @@ impl OnAxis for Multitrack {
         // drawn over the names rather than beside them. **Never narrower than
         // a track is unless it says otherwise**: a multitrack with no track,
         // or tracks not metered yet, keeps its axis where the first track
-        // will leave it.
+        // will leave it. The take lanes' toggle has its place whether a track
+        // holds a take or not, for the same reason.
         let widest = self
             .meters
             .values()
@@ -1283,7 +1284,7 @@ impl OnAxis for Multitrack {
             lanes: self
                 .lanes_shown
                 .as_ref()
-                .filter(|_| self.offers(headers::LANES) && !self.lanes.is_empty())
+                .filter(|_| self.offers(headers::LANES))
                 .map(|_| false),
             arm: self
                 .armed

@@ -95,8 +95,8 @@ use crate::host::files::{
 use crate::host::graphics::table::{Column, Row};
 use crate::host::menu::Entry;
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Swept, Verb,
-    refusal,
+    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, PointTip, Proxy,
+    Swept, Verb, refusal,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::size::Natural;
@@ -1052,6 +1052,10 @@ impl Element for Files {
     /// again.
     fn writes(&self, key: &str) -> bool {
         matches!(key, "change" | "tool" | "refresh")
+    }
+
+    fn tip_at(&self, at: (f64, f64), input: &Input) -> Option<PointTip> {
+        self.rows.tip(at, &self.placed(input))
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {

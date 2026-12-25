@@ -101,11 +101,12 @@ impl Port {
         }
     }
 
-    /// `bus` drives it from now on, or nothing does.
+    /// `bus` drives it from now on, or nothing does: from one bus to another
+    /// the last reading stays until the new one is read.
     pub fn drive(&mut self, bus: Option<i32>) {
         if self.bus != bus {
             self.bus = bus;
-            self.live = None;
+            self.live = self.live.filter(|_| bus.is_some());
         }
     }
 }
