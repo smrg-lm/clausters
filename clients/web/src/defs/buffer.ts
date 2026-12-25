@@ -620,11 +620,13 @@ export class Buffer {
      * by default), between `low` and `high` hertz (up to the top with none).
      *
      * `edit` is `"gain"`, the region's level changed by `db` decibels;
-     * `"erase"`, what stands out of the background there taken away; or
-     * `"fill"`, its contents replaced by what goes on around it. `window` is
-     * the size of the analysis, a power of two from 256 to 16384: a longer one
-     * tells closer partials apart and a shorter one follows faster events.
-     * Nothing further than a window from the region changes.
+     * `"erase"`, what stands out of the background there taken away; `"fill"`,
+     * its contents replaced by what goes on around it; or `"isolate"`, the
+     * region left alone and the rest of the buffer silent, which with the
+     * region 60 dB down is the sound again. `window` is the size of the
+     * analysis, a power of two from 256 to 16384: a longer one tells closer
+     * partials apart and a shorter one follows faster events. Nothing further
+     * than a window from the region changes, but for a region isolated.
      *
      * `mask` is a shape inside that box: rows of columns, the first row at
      * `low` and the first column at `start`, each cell true where the region
@@ -634,7 +636,7 @@ export class Buffer {
      * is of 512 columns at most (a quarter of a `window` each).
      */
     async spectral(
-        edit: "gain" | "erase" | "fill",
+        edit: "gain" | "erase" | "fill" | "isolate",
         start = 0,
         frames = -1,
         {

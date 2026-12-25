@@ -37,6 +37,17 @@
 //! solves it transforms the region's columns alone. The eigenvalues of `P`
 //! gather at 0 and 1, so a few steps are enough whatever the weight.
 //!
+//! # A region isolated: what the change takes out
+//!
+//! The region alone is the change itself, of the region taken down as far as
+//! one is ever taken: what is heard alone, copied or measured is then exactly
+//! what goes, and the two parts are the sound again. It is the estimate Le
+//! Roux and Vincent call consistent ("Consistent Wiener filtering for audio
+//! source separation", IEEE Signal Processing Letters 20(3), 2013), whose
+//! mask is this region: the cells of a loud event reach past what is drawn
+//! around it, and the region's cells alone transformed back leave that part
+//! behind.
+//!
 //! # A fill: a sparse phase-aware spectrum
 //!
 //! After Balusik, Rajmic and Mokry, "Inpainting in the time-frequency domain
@@ -246,11 +257,15 @@ pub enum Edit {
     Erase,
     /// Its contents replaced by what surrounds them.
     Fill,
+    /// It alone, the rest of the sound taken away: what taking the region
+    /// down as far as one is taken takes out of the sound.
+    Isolate,
 }
 
 /// **Edits `region` of the mono sound `samples`**, at `rate`, over an
 /// analysis of `size` samples a window: [`SIZES`], a power of two. What is
-/// further than a window from the region is left as it was, to the bit.
+/// further than a window from the region is left as it was, to the bit; of a
+/// region isolated, silent.
 pub fn edit(
     samples: &mut [f32],
     rate: f64,
@@ -277,6 +292,13 @@ pub fn edit(
             level(&mut gabor, samples, &cells, 0.0, Some(floor))
         }
         Edit::Fill => fill(&mut gabor, samples, &cells)?,
+        Edit::Isolate => {
+            let least = 10f64.powf(-LEAST_DB / 20.0);
+            let mut taken = level(&mut gabor, samples, &cells, least, None);
+            taken.iter_mut().for_each(|t| *t = -*t);
+            samples.fill(0.0);
+            taken
+        }
     };
     for (at, change) in (cells.origin()..).zip(change) {
         if let Some(sample) = usize::try_from(at).ok().and_then(|at| samples.get_mut(at)) {
@@ -513,7 +535,7 @@ const TUNED: usize = 192;
 /// The weights tried.
 const WEIGHTS: (f64, f64) = (1e-2, 1e3);
 /// How far down a region is ever taken, in decibels.
-const LEAST_DB: f64 = 60.0;
+pub const LEAST_DB: f64 = 60.0;
 /// The steps a change is solved in at most, and what is left of its error
 /// when it is said to be solved.
 const SOLVED: (usize, f64) = (32, 1e-5);

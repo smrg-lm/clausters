@@ -248,7 +248,8 @@ pub fn parse_buffer_msg(
                 "gain" => Edit::Gain(db),
                 "erase" => Edit::Erase,
                 "fill" => Edit::Fill,
-                other => return Err(format!("{other}: gain, erase or fill")),
+                "isolate" => Edit::Isolate,
+                other => return Err(format!("{other}: gain, erase, fill or isolate")),
             };
             let region = Region {
                 start,

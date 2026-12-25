@@ -1278,14 +1278,15 @@ What moves the frontier is a **writing UGen** (`RecordBuf`, `BufWr`): each publi
 | `gain` | its own contents, `db` decibels louder or, negative, quieter |
 | `erase` | what stands out of the background taken away, down to the level the sound has around the region |
 | `fill` | what goes on around it: the partials that cross it are continued at their pitch and in phase with both sides, and the noise at its level |
+| `isolate` | what it was, alone: the rest of the buffer is silence. It is what `gain` at -60 dB takes out, so the two are the sound again |
 
-`window` is the size of the analysis, a power of two from 256 to 16384, with four windows over each sample. A longer one tells closer partials apart, a shorter one follows faster events. Nothing further than a window from the region changes, not by a bit.
+`window` is the size of the analysis, a power of two from 256 to 16384, with four windows over each sample. A longer one tells closer partials apart, a shorter one follows faster events. Nothing further than a window from the region changes, not by a bit; `isolate` silences it.
 
 `cols rows mask` is a shape inside the box: a grid of `cols` columns over the span by `rows` rows over the band, as a blob of one bit a cell, row by row from `low` up, the lowest bit of each byte first. With no mask the region is the whole box.
 
 **Choose by what the region holds.** An event over a sound that goes on under it, in a band of its own (a whistle, a chair, a string's squeak), is erased or brought down; an event that covers what was there (a click, a dropout, a cough) is filled, and the region has to take in all of it, since a fill believes everything outside it. The methods are in `clausters_core::dsp::spectral`.
 
-It runs on the queue of the other buffer commands and answers `/done /buffer_spectral bufnum`, or `/fail` with nothing written. A change of level or an erasure takes a fraction of the time the sound lasts; a fill takes some seconds for each second of each channel, is of 512 columns at most (a quarter of a `window` each: 5.4 s with 2048 at 48 kHz), and holds the commands sent behind it.
+It runs on the queue of the other buffer commands and answers `/done /buffer_spectral bufnum`, or `/fail` with nothing written. A change of level, an erasure or a region isolated takes a fraction of the time the sound lasts; a fill takes some seconds for each second of each channel, is of 512 columns at most (a quarter of a `window` each: 5.4 s with 2048 at 48 kHz), and holds the commands sent behind it.
 
 ### Table generation and the wavetable format (`/buffer_gen`)
 

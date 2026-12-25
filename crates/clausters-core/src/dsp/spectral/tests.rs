@@ -231,3 +231,38 @@ fn a_shape_is_the_cells_it_covers() {
     let thin = Mask::of_stroke(&[(3.2, 4.1)], (0.0, 0.0), &xs, &ys);
     assert!(thin.count() == 1 && thin.get(3, 4) || thin.get(3, 3));
 }
+
+/// **A region isolated is what taking it down took out**: the two are the
+/// sound again, it is silent further than a window from the region, holds the
+/// energy the region has, and is nearer to the event the region is drawn
+/// around than its cells alone transformed back.
+#[test]
+fn a_region_isolated_is_what_was_taken_out() {
+    let bed = mixed(&sines(32_000, &[(300.0, 0.2)]), &hiss(32_000, 0.02));
+    let event: Vec<f32> = (0..32_000)
+        .map(|i| {
+            let t = (i as f64 - 10_000.0) / 9_600.0;
+            let shape = match (0.0..1.0).contains(&t) {
+                true => 3.0 * (1.0 - t).powi(2) * (t * 40.0).min(1.0),
+                false => 0.0,
+            };
+            (shape * (TURN * 1_500.0 * i as f64 / RATE).sin()) as f32
+        })
+        .collect();
+    let dirty = mixed(&bed, &event);
+    let r = region(9_800, 8_000, 1_420.0, 1_580.0);
+    let (mut alone, mut without) = (dirty.clone(), dirty.clone());
+    edit(&mut alone, RATE, &r, Edit::Isolate, 2048).unwrap();
+    edit(&mut without, RATE, &r, Edit::Gain(-60.0), 2048).unwrap();
+    let whole = below(&dirty, &mixed(&alone, &without));
+    assert!(whole > 100.0, "{whole} dB");
+    assert!(alone[..9_800 - 2_048].iter().all(|v| *v == 0.0));
+    assert!(alone[17_800 + 2_048..].iter().all(|v| *v == 0.0));
+
+    let energy = 10.0 * (dot(&alone, &alone) / held(&dirty, &r, 2048)).log10();
+    assert!(energy.abs() < 0.5, "{energy} dB");
+    let cells = multiplied(&dirty, &r, 0.0, 2048);
+    let plain: Vec<f32> = dirty.iter().zip(&cells).map(|(a, b)| a - b).collect();
+    let (ours, plain) = (below(&event, &alone), below(&event, &plain));
+    assert!(ours > plain + 6.0, "{ours} against {plain} dB");
+}

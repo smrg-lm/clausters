@@ -413,6 +413,14 @@ fn a_region_of_a_spectrum_is_edited_in_place() {
         (right - half).abs() < 2e-3,
         "the shape is above it: {right}"
     );
+    // one tone alone, the other of the first channel gone
+    write(&mut s);
+    send(&mut s, "/buffer_spectral", region("isolate", vec![]));
+    let (left, right) = levels(&mut s);
+    assert!(
+        (left - half).abs() < 2e-3 && (right - half).abs() < 2e-3,
+        "{left} {right}"
+    );
     assert_eq!(fails(&mut s), Vec::<String>::new());
     let before = read_back(&mut s, 0, 256);
     send(&mut s, "/buffer_spectral", region("polish", vec![]));

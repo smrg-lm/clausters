@@ -740,5 +740,18 @@ is further than a window from the region is the same to the bit.
 - **Time**: an erasure of 1 s takes 0.08 s and of 8.3 s, 0.4 s, whatever the
   length of the file; a fill takes 4.5 s for a second of a channel, which is
   why it is bounded at 512 columns.
+- **A region alone is what the fading takes out at 60 dB**, and not the take
+  less the take with the region erased: an erasure leaves the background's
+  level, so a region of steady noise would isolate to silence. Taken from a
+  sound that exists, it is a sound too, whose cells agree with each other
+  (Le Roux and Vincent, "Consistent Wiener filtering", 2013), and it and the
+  take with the region cut add up to the take. Against transforming the region's
+  cells back alone, an event 3x full scale is 31.3 dB from the true one and not
+  22.3 where the region is tight, 45.5 and not 44.0 where it is loose; one
+  partial of two is 49.4 dB and not 77.8, nothing anybody hears. The energy is
+  within 0.4 dB of the region's cells. Taken out by less, 30 dB, it is worse.
+- **A process over a region is not one act**: reverse and the processes stay
+  refused there. The region is copied to a file, processed and mixed back, which
+  is what one act would do, with the sound between the two in the reader's hands.
 - **A deep model was not taken**: it would be a dependency and a set of weights
   larger than the server, trained on material that is not the reader's.
