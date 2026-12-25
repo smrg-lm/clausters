@@ -7,7 +7,16 @@
 //! its own frames.
 
 use super::protocol::int_arg;
+use super::timeline::group_key;
 use super::*;
+
+/// The rate of the take `w` shows: a pane's axis', or a view's samples'.
+fn take_rate(w: &Widget) -> Option<f64> {
+    match &w.kind {
+        WidgetKind::Pane { editor, .. } => (editor.sample_rate > 0.0).then_some(editor.sample_rate),
+        kind => kind.as_samples().and_then(|samples| samples.samples_rate()),
+    }
+}
 
 impl Host {
     /// The counter a playhead is drawn from where no window or widget names
@@ -183,10 +192,18 @@ impl Host {
         // A pane owns its members' time axis and draws their play cursor, so
         // it reads the transport at its axis' rate, which is its take's.
         let rate_of = |w: &Widget| match &w.kind {
-            WidgetKind::Pane { editor, .. } => {
-                (editor.sample_rate > 0.0).then_some(editor.sample_rate)
+            // a ruler holds no samples and reads its axis, whose frames are
+            // those of the take on it: the clock in a toolbar reads its marks
+            WidgetKind::TimeRuler { editor } => {
+                let key = group_key(w.id?, editor.link);
+                self.window_defs.get(&def_id)?.descendants().find_map(|on| {
+                    let link = on.kind.editor()?.link;
+                    (group_key(on.id?, link) == key)
+                        .then(|| take_rate(on))
+                        .flatten()
+                })
             }
-            kind => kind.as_samples().and_then(|samples| samples.samples_rate()),
+            _ => take_rate(w),
         };
         let scale = |w: &Widget, head: HeadClock| match head {
             HeadClock::Transport(_) if engine > 0.0 => rate_of(w).map_or(1.0, |rate| rate / engine),

@@ -123,6 +123,7 @@ impl AudioEditor {
         let plan = if spectrogram { held.plan() } else { "select" };
         props.insert("gestures".into(), crate::view::catalogue::gestures(plan));
         props.insert("brush".into(), json!(held.brush));
+        props.insert("edit_window".into(), json!(held.window));
         props
     }
 

@@ -1471,43 +1471,11 @@ in `crates/clausters-apps/PLAN.md`.*
   takes the whole take and lets go of the region held, and in the toolbar's Start it
   takes nothing and the field loses the focus, so two numbers do not agree.
 
-- ⬜ **A submenu opened from a menu a key had scrolled sends the menu back**
-  *(2026-12-24, exploring tempo and recording together)*. Misleads, small: the
-  submenu stands beside another entry. Steps: the Track menu, `key Up`, which goes
-  to its end, and the pointer on *Timebase*. Scrolled by its bar, it stays. A
-  programming error: the scroll that brings a key's row into view is worked out as
-  the menu is laid out (`src/host/popup.rs:1551`) and never kept, and `Stack::point`
-  (line 225) lets go of what asked for it. Missing test: End, then the pointer on a
-  row in sight, leaves the scroll as it was.
-
 *What exploring an edit of some of a take's channels and a region of its spectrum
 turned up in the host (2026-12-25, a build of `c2208c5ee`, without a screen). Each was
 reported by one agent and reproduced by another from a fresh session; the scenes are
 those of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
-
-- ⬜ **A zoom in frequency is given to the waveform when both are shown** *(2026-12-25,
-  exploring a region of the spectrum)*. Misleads: the waveform looks empty, drawn
-  through the spectrogram's window, and the spectrogram is back at its whole range; the
-  next edit puts both right. Steps (scene `audio_noises`): `key s`, `key + alt`, `key
-  b`. A zoom of the waveform is lost the same way, going from W to S and then to B. A
-  programming error: `carry` keeps a window for each quantity, and then `lay_by_name`
-  (`src/host/widget/reconcile.rs:188`) puts back what the widget was remembered with, a
-  `y_start` and a `y_len` that do not say of what (`src/host/widget/kept.rs:70`). It is
-  older than the region. Against "Each view keeps its own vertical" (the manual) and
-  "The vertical axis" (`docs/app-behavior.md`). Missing test: a signal zoomed in hertz
-  and defined again as a waveform with a lane of spectrogram has the whole amplitude
-  and the lane the zoom.
-
-- ⬜ **The selection is drawn over the channels left out** *(2026-12-25, by two
-  explorers)*. Misleads: "The channels left out are dimmed and outside the selection",
-  and the band covers every row, in the waveform, in the spectrogram alone, with twelve
-  channels and with rows folded; the edits do keep to the channels chosen. A region with
-  a band is drawn right, and so is the spectrogram under a waveform. Steps (scene
-  `audio`): the left channel chosen by its ruler, a stretch swept. A programming error:
-  the pane draws a plain stretch itself, whole (`src/host/frame/draw.rs:1363`), and the
-  layer that knows the rows left out leaves it to the pane (line 297). Missing test, of
-  a frame: a pane whose take says `edited: [1]` has no band over its first row.
 
 - ⬜ **After a time is entered, the keys of the spectrogram's tools go to its field: the
   question** *(2026-12-25, exploring a region of the spectrum)*. Misleads: a time typed
@@ -1518,41 +1486,6 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   region of the spectrum. A sibling of "A number just pressed leaves its keys to the
   document: the question". **The question:** whether Enter lets go of the field, or the
   tools have other keys.
-
-- ⬜ **The status bar cuts what it says of a region of the spectrum, and the reason of a
-  refusal over it** *(2026-12-25, by most explorers of the spectrum)*. Misleads: at 1000
-  pixels it ends at "568 to 2771 Hz, windows...", where the manual promises how far the
-  windows at the edges reach, and Cut's refusal at "and this takes...", in the list a
-  press on it opens too. A design error: the reading has at most six tenths of what the
-  sections leave, whether or not the last action uses the others
-  (`src/host/status.rs:803`), and nothing shows a text that was cut. Missing test: at
-  1000 pixels a region's reading and a refusal are whole, or something shows them whole.
-
-  Since `642e4d49b` Cut is no longer refused over a region; the refusals of Reverse and of
-  the processes are, and those of Copy over the spectrogram, below.
-
-- ⬜ **The status bar says the reach of the picture's window and not of the edit's**
-  *(2026-12-25, checking the audio editor whole)*. Misleads, small: with a window of 8192
-  chosen in Spectral edit over a spectrogram of 1024 it says 21 ms on each side, where
-  the edit reaches 171. A programming error: the reach is the analysis' of the picture
-  (`src/host/frame/draw.rs:443`), and the host is never told the edit's. Missing test: an
-  edit of 8192 over a view of 1024 says the reach of 8192.
-
-- ⬜ **The status bar's menu lists Server twice** *(2026-12-25, checking the audio editor
-  whole)*. Cosmetic, and both are one check. A programming error: a section of the
-  host's is listed with the window's and again among its own
-  (`src/host/concerns/status.rs:450`). Missing test: the menu names each section once.
-
-- ⬜ **The clock is wrong over a file of another rate than the engine's** *(2026-12-25,
-  exploring a region copied between files)*. Misleads: a file of 44100 Hz over an engine at
-  48000 has its cursor at 4.028 in Start, in the ruler and in the status bar, and 4.385 in
-  the clock, stopped and playing. Steps (scene `audio_studio`): File > New at 44100, a
-  paste, `key 1`, a press on the take. A programming error: the clock reads the cursor by
-  the ruler's id (`marks_of`, `src/host/concerns/times.rs:21`), and `head_clocks`
-  (`src/host/clocks.rs:127`) turns the engine's samples into the take's frames for a pane or
-  a view with samples, which a ruler is not. It is as old as the clock. Missing test
-  (`gestures/tests/shown_times.rs`): an axis at 44100 over an engine at 48000, the transport
-  at 48000 samples, reads 1.000 s.
 
 - ⬜ **The undo of a paste throws the view to the end of the take** *(2026-12-25, exploring
   a region heard alone)*. Misleads: with 13 s of a take of 40 in view, a region pasted at

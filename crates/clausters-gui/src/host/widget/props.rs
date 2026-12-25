@@ -718,6 +718,9 @@ pub struct EditorProps {
     pub sel_mask: Option<Arc<Mask>>,
     /// How wide the brush of the `brush` step is, in logical pixels.
     pub brush: f64,
+    /// The analysis window an edit of the region selected is made with, in
+    /// samples, where it is not the picture's own; `0` where nothing says.
+    pub edit_window: f64,
     /// The line a lasso or a brush is drawing, while the hand holds it.
     pub drawn: Option<Arc<DrawnLine>>,
     pub x_start: f64,
@@ -858,6 +861,7 @@ impl EditorProps {
             sel_max: number_f64(props, "sel_max", 0.0),
             sel_mask: props.get("sel_mask").and_then(parse_mask).flatten(),
             brush: number_f64(props, "brush", BRUSH),
+            edit_window: number_f64(props, "edit_window", 0.0),
             drawn: None,
             x_start: number_f64(props, "view_start", 0.0),
             x_len: number_f64(props, "view_len", 1.0),
@@ -1129,6 +1133,7 @@ impl EditorProps {
             "sel_max" => set_f64(&mut self.sel_max, v),
             "sel_mask" => parse_mask(v).map(|mask| self.sel_mask = mask).is_some(),
             "brush" => set_f64(&mut self.brush, v),
+            "edit_window" => set_f64(&mut self.edit_window, v),
             "markers" => match parse_markers(v) {
                 Some(mut markers) => {
                     self.held_marker.adopt(&mut markers);

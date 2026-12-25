@@ -210,7 +210,7 @@ fn kept_by_name(widget: &Widget, another: bool, into: &mut HashMap<String, Map<S
 /// those names, as a set of their props.
 fn lay_by_name(widget: &mut Widget, kept: &HashMap<String, Map<String, Value>>) {
     if let Some(state) = widget.remember.as_ref().and_then(|r| kept.get(&r.name)) {
-        for (key, value) in state {
+        for (key, value) in widget.takes_kept(state) {
             super::apply_widget(widget, key, value);
         }
         // a divider a hand moved stays the hand's

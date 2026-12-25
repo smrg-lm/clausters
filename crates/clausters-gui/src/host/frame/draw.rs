@@ -289,12 +289,13 @@ pub(super) fn draw_editor_overlay(
     // where the selection holds a band of it.
     //
     // In a pane the plain stretch of time is the pane's, over every layer; a
-    // band is on one layer's axis, so that layer draws it and the pane does
-    // not ([`banded_layer`]).
+    // band is on one layer's axis and a channel left out is a row of one
+    // layer's, so that layer draws it and the pane does not
+    // ([`banded_layer`]).
     let d = &mut Draw::new(mesh, m, theme);
     let axis = sweep_axis(&item.editor, vertical, item.look.lanes);
     let range = item.editor.value_range();
-    if item.axis_owned || range.is_some() {
+    if item.axis_owned || range.is_some() || item.look.lanes.aside != 0 {
         match (chrome.selection(), range, item.editor.sel_mask.as_deref()) {
             // a shape says itself what the rectangle that bounds it holds
             (Some(span), Some(range), Some(mask)) => {
@@ -438,15 +439,18 @@ pub(super) fn draw_editor_overlay(
         let region = match (vertical, chrome.selection(), item.editor.value_range()) {
             (Vertical::Frequency(..), Some((start, len)), Some((low, high))) => {
                 let secs = |at: f64| ruler::readout(at.max(0.0), rate, time_unit(editor), per_px);
-                let reach = item.look.look.analysis.0 as f64;
+                // the window an edit is made with, else the picture's
+                let window = match editor.edit_window {
+                    w if w > 0.0 => w,
+                    _ => item.look.look.analysis.0 as f64,
+                };
                 format!(
-                    "  region {} to {}, {} to {} Hz, windows from {} to {}",
+                    "  region {} to {}, {} to {} Hz, windows {} ms past",
                     secs(start),
                     secs(start + len),
                     low.round() as i64,
                     high.round() as i64,
-                    secs(start - reach),
-                    secs(start + len + reach),
+                    (window / rate.max(1.0) * 1000.0).round() as i64,
                 )
             }
             _ => String::new(),
@@ -1455,14 +1459,16 @@ pub(super) fn draw_element_overlays(
     reading
 }
 
-/// **Whether a layer of pane `pane` holds a band**, which it draws on its own
-/// axis in the place of the pane's whole height.
+/// **Whether a layer of pane `pane` draws the selection itself**, in the place
+/// of the pane's whole height: one that holds a band, on its own axis, or one
+/// with channels an edit leaves out, which are outside it.
 fn banded_layer(placed: &[layout::Placed], pane: usize) -> bool {
     placed.iter().any(|p| {
-        p.widget
+        (p.widget
             .kind
             .editor()
             .is_some_and(|editor| editor.value_range().is_some())
+            || p.widget.kind.lanes(&p.metrics).aside != 0)
             && p.pane(placed)
                 .is_some_and(|(owner, _)| std::ptr::eq(owner, placed[pane].widget))
     })

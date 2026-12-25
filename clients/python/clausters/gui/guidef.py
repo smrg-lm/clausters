@@ -2974,7 +2974,7 @@ def spectrogram(*, autofit: bool | None = None,
                 beat_at: float | None = None, quant: float | None = None,
                 sel_start: float | None = None, sel_len: float | None = None,
                 sel_min: float | None = None, sel_max: float | None = None,
-                sel_mask=None, brush: float | None = None,
+                sel_mask=None, brush: float | None = None, edit_window: int | None = None,
                 playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
                 playhead_loop_start: float | None = None,
@@ -3023,7 +3023,9 @@ def spectrogram(*, autofit: bool | None = None,
     ``sel_min``/``sel_max`` restricting the selection to a band of the value
     axis, which here is a band of **frequencies**, in hertz, whole bins of the
     analysis; ``sel_mask`` a shape inside it, and ``brush`` how wide the
-    ``brush`` step paints, in pixels --
+    ``brush`` step paints, in pixels (``edit_window`` is the analysis window
+    an edit of the region is made with, where it is not the picture's: the
+    status bar says how far past the region it reaches) --
     including the vertical view window ``y_start``/``y_len``, which here
     slices the **frequency display axis** (normalized, ``0, 1`` = the full
     axis, whatever the ``freq_scale``): wheel over the Hz-ruler strip zooms,
@@ -3045,7 +3047,7 @@ def spectrogram(*, autofit: bool | None = None,
                        edited=_channel_list(edited), window_size=window_size, hop=hop,
                        db_floor=db_floor, db_ceil=db_ceil, freq_scale=freq_scale,
                        colormap=colormap, wintype=wintype, tuning=tuning,
-                       layers=layers, brush=brush, color=color)
+                       layers=layers, brush=brush, edit_window=edit_window, color=color)
     extra.update(_axes(axes, markers=_held(markers, _flat_markers), ruler=ruler, ruler_y=ruler_y, sample_rate=sample_rate,
                        tempo=tempo, tempo_map=_tempo_map(tempo_map),
                        beat_at=beat_at, quant=quant, autofit=autofit,

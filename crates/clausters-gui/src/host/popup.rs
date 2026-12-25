@@ -219,6 +219,17 @@ impl Stack {
         self.levels.len() != had
     }
 
+    /// **The scroll a key's row was brought into view with is the list's
+    /// own**, from `placed`, where the lists were drawn: what the pointer does
+    /// next lets go of the row, and the list stays where the eye has it.
+    pub fn settle(&mut self, placed: &[Placed]) {
+        for (level, at) in self.levels.iter_mut().zip(placed) {
+            if std::mem::take(&mut level.reveal) {
+                level.scroll = at.scroll;
+            }
+        }
+    }
+
     /// The pointer is over `row` of list `level` (or over none of that list):
     /// the hover moves, a submenu row opens its list, and a plain row closes
     /// the lists past its own. Answers whether the picture changed.
@@ -1921,6 +1932,25 @@ mod tests {
             {"label": "Export", "enabled": false},
             {"label": "Quit", "verb": "quit"},
         ]))
+    }
+
+    /// **A list a key scrolled stays where it is for the pointer**: the row the
+    /// key went to had it scrolled as it was laid out, and one pointed at next
+    /// leaves the scroll as the eye has it.
+    #[test]
+    fn a_list_a_key_scrolled_stays_under_the_pointer() {
+        let names: Vec<String> = (0..40).map(|n| format!("entry {n}")).collect();
+        let m = Metrics::default();
+        let work = Rect::new(0.0, 0.0, 400.0, 200.0);
+        let entries = menu::parse(&json!(names));
+        let mut stack = Stack::new(Owner::Context(1), entries, Anchor::At(0.0, 0.0), 13.0);
+        stack.key(Walk::Up);
+        let placed = layout(&stack, None, work, &m);
+        let at = placed[0].scroll;
+        assert!(at > 0.0, "scrolled to its end");
+        stack.settle(&placed);
+        assert!(stack.point(0, Some(36)));
+        assert_eq!(layout(&stack, None, work, &m)[0].scroll, at);
     }
 
     #[test]

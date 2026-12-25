@@ -253,7 +253,10 @@ fn a_take_at_another_rate_reads_the_transport_as_its_own_frames() {
             "axes":{"x":{"sample_rate":44100.0}}},
         {"id":11,"type":"signal","data":[0.0,0.0],
             "axes":{"x":{"sample_rate":48000.0}}},
-        {"id":12,"type":"knob"}
+        {"id":12,"type":"knob"},
+        {"id":13,"type":"pane","playhead_at":0,"axes":{"x":{"sample_rate":44100.0,"link":9}},"children":[]},
+        {"id":14,"type":"field","axes":{"x":{"unit":"time","link":9}}},
+        {"id":15,"type":"field","axes":{"x":{"unit":"time","link":8}}}
     ]}"#;
     let mut host = Host::new();
     host.handle_packet(def_msg(1, TAKES), from());
@@ -266,6 +269,11 @@ fn a_take_at_another_rate_reads_the_transport_as_its_own_frames() {
     assert_eq!(read.at(Some(10)), 44_100.0, "a second of the take");
     assert_eq!(read.at(Some(11)), 48_000.0, "the engine's rate");
     assert_eq!(read.at(Some(12)), 48_000.0, "no samples of its own");
+    assert_eq!(read.at(Some(13)), 44_100.0, "a pane, as its take");
+    assert_eq!(read.at(Some(14)), 44_100.0, "a ruler, as its axis");
+    assert_eq!(read.at(Some(15)), 48_000.0, "an axis with no take on it");
+    let clock = host.marks_of(14, &read).expect("the marks of its axis");
+    assert!((clock.head - 1.0).abs() < 1e-9, "a second: {}", clock.head);
 
     // A locate of frame 25_021 sent the nearest engine sample, 27_234,
     // which scales back to 25_021.24: the line stands on the frame.

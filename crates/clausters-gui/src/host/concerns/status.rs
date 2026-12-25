@@ -427,10 +427,27 @@ impl Host {
         }
         let parts = self.status_parts(def_id, fb_w, fb_h);
         let tip = parts.iter().find_map(|(part, rect)| {
-            let Part::Section(i) = part else { return None };
             if !rect.contains(x, y) {
                 return None;
             }
+            // the last thing done, where the bar has no room for all of it
+            if *part == Part::History {
+                let said = self.status.borrow();
+                let line = said.get(&self.status_voice(def_id))?.last()?;
+                let m = self.metrics_for(def_id);
+                let cut =
+                    clausters_gui_draw::font::width(&line.text, crate::host::status::text_size(m))
+                        > rect.w - m.pad;
+                return cut.then(|| crate::host::popup::Tip {
+                    widget: def_id,
+                    text: line.text.clone(),
+                    key: None,
+                    anchor: *rect,
+                    fill: None,
+                    at_once: false,
+                });
+            }
+            let Part::Section(i) = part else { return None };
             let (_, section) = self.status_sections(def_id).get(*i)?.clone();
             let key = section
                 .verb
@@ -454,12 +471,22 @@ impl Host {
 
     /// **The window's recent lines**, oldest first, as rows of a list that
     /// is read: what a press on the last thing done opens. A dock's
-    /// footer's are the pane's it speaks for.
+    /// footer's are the pane's it speaks for. A line longer than the widest
+    /// list goes on in the rows under it, so a refusal's reason is read whole.
     pub(crate) fn status_lines(&self, def_id: i32) -> Vec<Entry> {
+        let m = self.metrics_for(def_id);
+        let size = crate::host::popup::list_size(m);
+        let room = m.menu_max_w - 2.0 * (m.menu_inset + m.menu_item_x) - m.scrollbar_w;
+        let rows = |text: &str| clausters_gui_draw::font::wrap(text, room, size);
         self.status
             .borrow()
             .get(&self.status_voice(def_id))
-            .map(|s| s.lines().map(|l| Entry::note(&l.text, "")).collect())
+            .map(|s| {
+                s.lines()
+                    .flat_map(|l| rows(&l.text))
+                    .map(|row| Entry::note(&row, ""))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -473,7 +500,9 @@ impl Host {
         let mut entries: Vec<Entry> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for (_, section) in self.status_sections(def_id) {
-            if seen.insert(section.key.clone()) {
+            // the server's is one of the host's own, below
+            let own = OWN.iter().any(|(key, _)| *key == section.key);
+            if !own && seen.insert(section.key.clone()) {
                 entries.push(check(section.name(), &section.key));
             }
         }

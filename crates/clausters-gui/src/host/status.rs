@@ -834,7 +834,23 @@ pub fn row(row: &Row, band: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
         parts.push((Part::Section(*i), at(right, w)));
     }
     if let Some(reading) = row.reading.filter(|r| !r.is_empty() && row.shows(READING)) {
-        let room = ((right - start) * 0.6).max(0.0);
+        // what the sections at the left and the last thing done leave of
+        // the line, and six tenths of it where they would take more
+        let lefts: f32 = row
+            .sections
+            .iter()
+            .filter(|(_, s)| s.side == Side::Left && row.shows(&s.key))
+            .map(|(_, s)| section_w(s, m))
+            .sum();
+        let said = row
+            .status
+            .filter(|_| row.shows(HISTORY))
+            .and_then(Status::last)
+            .map_or(0.0, |line| {
+                font::width(&line.text, text_size(m)) + 1.5 * m.pad
+            });
+        let line = right - start;
+        let room = (line * 0.6).max(line - lefts - said).max(0.0);
         let w = (font::width(reading, text_size(m)) + 2.0 * m.pad).min(room);
         right -= w;
         parts.push((Part::Reading, at(right, w)));
@@ -1072,6 +1088,35 @@ mod tests {
         assert_eq!(none[5], "Average DSP load: no clock");
         assert_eq!(none[7], "Late blocks: no clock");
         assert!(ServerStatus::read(&[OscType::Int(1)]).is_none());
+    }
+
+    /// **The reading and the last thing done share the line**: a reading has
+    /// what the last thing done leaves, so both are whole where both fit, and
+    /// six tenths of the line where they do not.
+    #[test]
+    fn a_reading_takes_what_the_last_act_leaves() {
+        let m = Metrics::default();
+        let band = Rect::new(0.0, 0.0, 1000.0, 24.0);
+        let reading = "x".repeat(110);
+        let width = |said: &str| {
+            let mut status = Status::default();
+            status.say(Line::of_note("a", said.into()));
+            let row_of = Row {
+                sections: &[],
+                hidden: None,
+                status: Some(&status),
+                reading: Some(&reading),
+                progress: None,
+            };
+            let parts = row(&row_of, band, &m);
+            let at = |part: Part| parts.iter().find(|(p, _)| *p == part).unwrap().1.w;
+            (at(Part::Reading), at(Part::History))
+        };
+        let need = font::width(&reading, text_size(&m)) + 2.0 * m.pad;
+        assert!(need > 600.0 && need < 900.0, "{need}");
+        assert!((width("Copy").0 - need).abs() < 0.5, "whole");
+        let (shared, said) = width(&"y".repeat(200));
+        assert!(shared < need && said > 300.0, "{shared} {said}");
     }
 
     #[test]

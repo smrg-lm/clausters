@@ -220,6 +220,37 @@ fn a_takes_ruler_in_a_pane_zooms_and_pans_its_amplitude() {
     );
 }
 
+/// **A window kept by a name is laid over the quantity it is of**: a take
+/// that remembers its view, zoomed in frequency and defined again as a
+/// waveform, has its whole amplitude, and as a spectrogram again the zoom.
+#[test]
+fn a_remembered_zoom_is_laid_on_the_quantity_it_is_of() {
+    let json = |layers: &str| {
+        format!(
+            r#"{{"type":"window","margin":0,"children":[
+            {{"id":11,"type":"signal","remember":"take","data":[0.0,0.5,-0.5,1.0],
+              "base_bucket":2,"layers":[{layers}]}}]}}"#
+        )
+    };
+    let mut host = host_from(&json("\"spectrogram\""));
+    let mut effects = Vec::new();
+    let zoom = vec![
+        ("y_start".into(), 0.25.into()),
+        ("y_len".into(), 0.5.into()),
+    ];
+    host.set_props(11, zoom, &mut effects);
+    let seen = |host: &Host| {
+        let kind = &host.window_def(1).unwrap().find(11).unwrap().kind;
+        kind.editor().unwrap().y_view()
+    };
+    assert_eq!(seen(&host), (0.25, 0.5));
+    let define = |host: &mut Host, layers: &str| define_as(host, 1, &json(layers));
+    define(&mut host, "\"peak\"");
+    assert_eq!(seen(&host), (0.0, 1.0), "the amplitude, whole");
+    define(&mut host, "\"spectrogram\"");
+    assert_eq!(seen(&host), (0.25, 0.5), "and the frequency where it was");
+}
+
 /// **Each quantity keeps its own vertical.** A take zoomed out in amplitude
 /// and switched to a spectrogram is ruled in hertz over the whole of its
 /// frequency axis, and a wheel there opens no further than Nyquist; switched

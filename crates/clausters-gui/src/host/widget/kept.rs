@@ -14,7 +14,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{Widget, WidgetKind};
+use super::{Widget, WidgetKind, YMeasure};
 
 /// **Which layer a widget's state is kept with.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -69,6 +69,10 @@ pub fn parse(v: &Value) -> Option<Remember> {
 /// its group's, which the host reads in its place.
 const VIEW: [&str; 4] = ["view_start", "view_len", "y_start", "y_len"];
 
+/// The key that says a vertical window is one of frequencies (`"hertz"`): it
+/// is kept beside the window and is no prop. A window of values says nothing.
+const OF: &str = "y_of";
+
 impl Widget {
     /// **What of this widget's state is kept now**, by the props a
     /// `/gui_set` takes: what its element declares among what it reports,
@@ -106,8 +110,30 @@ impl Widget {
                     out.insert(key.into(), Value::from(value));
                 }
             }
+            if editor.y_measure == YMeasure::Frequency {
+                out.insert(OF.into(), Value::from("hertz"));
+            }
         }
         out
+    }
+
+    /// **What of `state`, kept of a widget by this one's name, is laid on
+    /// it**: all of it, but a vertical window kept of another quantity than
+    /// the one this widget measures now, which would name nothing over it.
+    pub(crate) fn takes_kept<'a>(
+        &self,
+        state: &'a Map<String, Value>,
+    ) -> impl Iterator<Item = (&'a String, &'a Value)> + use<'a> {
+        let hertz = state.get(OF).is_some_and(|of| of == "hertz");
+        let same = self
+            .kind
+            .editor()
+            .is_none_or(|e| (e.y_measure == YMeasure::Frequency) == hertz);
+        state.iter().filter(move |(key, _)| match key.as_str() {
+            OF => false,
+            "y_start" | "y_len" => same,
+            _ => true,
+        })
     }
 }
 

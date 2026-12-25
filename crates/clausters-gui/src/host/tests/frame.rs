@@ -2265,6 +2265,61 @@ fn a_value_ruler_beside_a_pane_draws_the_ticks_of_the_body_in_hand() {
     );
 }
 
+/// **The channels an edit leaves out are outside the selection's band**: a
+/// stretch of time over a pane whose take is edited on its second channel is
+/// drawn over that one's row and not over the first's.
+#[test]
+fn a_stretch_is_drawn_over_the_channels_an_edit_acts_on() {
+    let drawn = |edited: &str, selected: bool| {
+        let mut host = host_holding(&format!(
+            r#"{{"type":"window","margin":0,"children":[
+                {{"type":"pane","id":10,"weight":1,
+                  "axes":{{"x":{{"unit":"samples","strip":false}}}},
+                  "children":[
+                    {{"type":"signal","view":"trace","id":11,"channels":2,{edited}
+                      "data":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"base_bucket":2}}]}}]}}"#
+        ));
+        host.set_timeline_total(11, 8);
+        if selected {
+            host.set_timeline_selection(10, Some(2.0), Some(3.0));
+        }
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        let mut slots = HashMap::new();
+        let mut tree = host.window_def(1).expect("the window is defined").clone();
+        for (key, fill) in tree.find_mut(11).expect("a take").kind.fills() {
+            if let crate::host::widget::element::SlotFill::Geometry(data) = fill {
+                slots.insert((11, key), waveform_slot(data));
+            }
+        }
+        let tree = host.window_def(1).expect("the window is defined");
+        let of = |half: std::ops::Range<f32>| {
+            let picture = picture(
+                tree,
+                &inputs,
+                &host.theme,
+                &slots,
+                &HashMap::new(),
+                (800, 600),
+            );
+            let all = picture.base.positions().chain(picture.over.positions());
+            all.filter(|(_, y)| half.contains(y)).count()
+        };
+        (of(0.0..270.0), of(310.0..600.0))
+    };
+    for edited in [r#""edited":[1],"#, ""] {
+        let (bare, swept) = (drawn(edited, false), drawn(edited, true));
+        assert_eq!(swept.0 > bare.0, edited.is_empty(), "{edited}: the first");
+        assert!(swept.1 > bare.1, "{edited}: the second");
+    }
+}
+
 /// **The time under the pointer is written in the axis' unit**, over a pane's
 /// body too, whose axis is the pane's: a take in a pane ruled in samples says
 /// a sample, as the ruler over it does.

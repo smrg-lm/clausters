@@ -535,6 +535,7 @@ impl Gestures {
             match target {
                 Some((level, Some(row))) => {
                     let stack = host.popup_mut(def_id).expect("the stack is open");
+                    stack.settle(&placed);
                     if stack.levels[level].entries[row].submenu().is_some() {
                         stack.point(level, Some(row));
                     } else {
@@ -646,6 +647,9 @@ impl Gestures {
                     self.menu_path.1 = None;
                     false
                 };
+                if !hold {
+                    stack.settle(&placed);
+                }
                 if !hold && stack.point(level, row) {
                     out.push(GestureEffect::Redraw(def_id));
                 }
@@ -996,8 +1000,8 @@ impl Gestures {
                 else {
                     return;
                 };
-                let lines = host.status_lines(ctx.def_id);
                 let size = popup::list_size(host.metrics_for(ctx.def_id));
+                let lines = host.status_lines(ctx.def_id);
                 let mut stack = Stack::new(Owner::Status, lines, Anchor::Below(rect), size);
                 stack.min_w = rect.w.min(host.metrics_for(ctx.def_id).menu_w * 2.0);
                 stack.max_rows = Some(status::OPEN_ROWS);

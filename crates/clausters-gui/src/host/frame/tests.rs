@@ -249,6 +249,7 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         // not how far a hand may open the vertical.
         y_headroom: 1.0,
         y_measure: crate::host::widget::YMeasure::Value,
+        edit_window: 0.0,
         y_parked: None,
         ruler,
         ruler_strip: true,

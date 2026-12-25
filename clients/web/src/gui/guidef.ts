@@ -3847,6 +3847,12 @@ export function spectrogram(
     options: SourceOptions & SegmentsOptions & TimelineOptions & {
         /** How wide the `brush` step paints, in pixels (default 16). */
         brush?: number;
+        /**
+         * The analysis window an edit of the region is made with, in samples,
+         * where it is not the picture's: the status bar says how far past the
+         * region it reaches.
+         */
+        editWindow?: number;
         windowSize?: number;
         hop?: number;
         dbFloor?: number;
@@ -3883,7 +3889,7 @@ export function spectrogram(
     const {
         cache, path, buffer, segments, data, blob, channels, folded, edited, windowSize,
         hop, dbFloor, dbCeil, freqScale, logFreq, colormap, wintype, normalize,
-        interpolate, tuning, layers, rulerY, ...timeline
+        interpolate, tuning, layers, rulerY, editWindow, ...timeline
     } = options;
     return node("signal", {
         view: "spectrogram",
@@ -3894,6 +3900,7 @@ export function spectrogram(
             ["edited", edited === undefined ? undefined : [...edited]],
             ["window_size", windowSize],
             ["hop", hop],
+            ["edit_window", editWindow],
             ["db_floor", dbFloor],
             ["db_ceil", dbCeil],
             ["freq_scale", freqScale],

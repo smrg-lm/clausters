@@ -6,6 +6,7 @@
 use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
+use crate::host::widget::Widget;
 use crate::host::widget::kept::With;
 use crate::host::{Host, HostEffect};
 
@@ -81,7 +82,7 @@ impl Host {
                 let Value::Object(state) = kept.get(&remember.name)? else {
                     return None;
                 };
-                Some((widget.id?, state.clone().into_iter().collect()))
+                Some((widget.id?, laid(widget, state)))
             })
             .collect();
         for (widget, props) in sets {
@@ -155,7 +156,7 @@ impl Host {
                 let Value::Object(state) = kept.get(&remember.name)? else {
                     return None;
                 };
-                Some((widget.id?, state.clone().into_iter().collect()))
+                Some((widget.id?, laid(widget, state)))
             })
             .collect();
         for (widget, props) in sets {
@@ -163,6 +164,14 @@ impl Host {
         }
         self.told_kept.insert(window, kept);
     }
+}
+
+/// What of `state`, kept by `widget`'s name, is set on it, as props.
+fn laid(widget: &Widget, state: &Map<String, Value>) -> Vec<(String, Value)> {
+    widget
+        .takes_kept(state)
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 /// The verb a window tells its owner what it keeps with the document by.

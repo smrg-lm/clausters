@@ -432,6 +432,26 @@ fn a_file_dialog_s_own_widgets_say_nothing() {
     assert_eq!(host.statuses().get(&1).map_or(0, |s| s.len()), before + 1);
 }
 
+/// **What the bar has no room for is read whole somewhere**: a refusal longer
+/// than its place has a tip that says all of it, and its reason goes on in the
+/// rows of the list a press opens.
+#[test]
+fn a_line_cut_by_the_bar_is_read_whole() {
+    use crate::host::status::Part;
+    let host = sectioned_host();
+    let long = "Reverse: this acts on a stretch of time and what is selected is a \
+                region of the spectrum, so select a stretch of time across every \
+                frequency and ask for it again, or let go of the region selected";
+    host.say(1, crate::host::status::Line::of_note("one", long.into()));
+    let r = part_rect(&host, Part::History);
+    let (x, y) = ((r.x + 4.0) as f64, (r.y + r.h * 0.5) as f64);
+    let tip = host.status_tip(1, 800, 400, x, y).expect("on the bar");
+    assert_eq!(tip.map(|t| t.text), Some(long.to_string()));
+    let rows: Vec<String> = host.status_lines(1).into_iter().map(|e| e.label).collect();
+    assert!(rows.len() > 2, "in more rows than lines: {rows:?}");
+    assert_eq!(rows[2..].join(" "), long);
+}
+
 /// **A section says what it is under a resting pointer**, as a tool does:
 /// its tip, and the part of the bar that names none says nothing.
 #[test]

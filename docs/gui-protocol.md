@@ -1177,6 +1177,10 @@ when the hand lets go, as `"paint" start len low high mask`, in samples and
 hertz, and the owner does with them what its tool is for. `brush` is how wide it
 paints, in logical pixels (16 by default).
 
+**A region's edit fades over an analysis window past its edges**, and the status
+bar says how far that is while the pointer is over the view: the picture's own
+`window_size`, or `edit_window`, in samples, where the edit is made with another.
+
 **A plain drag stays a time span**, and that is a decision rather than a
 default waiting to be changed: a drag over a waveform means *this stretch of
 time* in every editor there has ever been, and what a band of amplitudes is

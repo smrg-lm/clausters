@@ -229,8 +229,6 @@ in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
 named, by what it does to a user.
 
 1. **What misleads.**
-   - ⬜ `crates/clausters-gui/PLAN.md`: "A submenu opened from a menu a key had
-     scrolled sends the menu back".
 2. **On a question.**
    - ⬜ "A number just pressed leaves its keys to the document: the question"
      (`crates/clausters-gui/PLAN.md`).
@@ -247,13 +245,8 @@ user.
    - ⬜ `crates/clausters-server/PLAN.md`: "The sustain pedal holds no voice of a
      GraphDef bound to MIDI", which no application reaches.
 2. **What misleads.**
-   - ⬜ `crates/clausters-gui/PLAN.md`: "A zoom in frequency is given to the waveform when
-     both are shown", "The selection is drawn over the channels left out", "The status bar
-     cuts what it says of a region of the spectrum, and the reason of a refusal over it",
-     "The status bar says the reach of the picture's window and not of the edit's",
-     "The clock is wrong over a file of another rate than the engine's", "The undo of a
-     paste throws the view to the end of the take" and "The status bar's menu lists Server
-     twice".
+   - ⬜ `crates/clausters-gui/PLAN.md`: "The undo of a paste throws the view to the
+     end of the take".
 3. **On a question.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
