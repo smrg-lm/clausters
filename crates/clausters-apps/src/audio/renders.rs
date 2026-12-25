@@ -411,15 +411,17 @@ pub fn mix_lists(onto: &List, added: &List, out: &Output) -> Step {
 pub fn over_channels(over: &List, chosen: &[u32], made: &List, frames: u64, out: &Output) -> Step {
     let mut def = Def::new();
     let reads = !over.parts.is_empty();
+    // each channel of a list has one reader, so a silent one is made of a
+    // channel already read
+    let put: Vec<usize> = (0..chosen.len())
+        .map(|i| def.list_channel(OTHER, i as u32))
+        .collect();
     let channels: Vec<usize> = (0..over.channels)
         .map(|c| match chosen.iter().position(|k| *k == c) {
-            Some(i) => def.list_channel(OTHER, i as u32),
+            Some(i) => put[i],
             None if reads => def.list_channel(LIST, c),
             // nothing is under a block put past the end
-            None => {
-                let any = def.list_channel(OTHER, 0);
-                def.scaled(any, 0.0)
-            }
+            None => def.scaled(put[0], 0.0),
         })
         .collect();
     let def = def.finish("ae.channels", &channels);

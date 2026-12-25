@@ -59,6 +59,9 @@ struct ColumnsAsk {
     /// The view asked for another analysis since: the answer on its way is
     /// dropped and nothing more is asked.
     abandoned: bool,
+    /// The list it was asked of is another now, under the same key: its
+    /// answer is on its way and is nobody's.
+    left: bool,
     /// **How far it has got**, `0..1`: the columns answered, or, while
     /// what it reads is being summarized, how far the summary is.
     progress: f32,
@@ -131,11 +134,9 @@ impl ColumnAsks {
         if span.columns == 0 {
             return None;
         }
-        if let Some(on_way) = self
-            .asks
-            .iter_mut()
-            .find(|a| a.def_id == def_id && a.widget_id == widget_id && a.picture == picture)
-        {
+        if let Some(on_way) = self.asks.iter_mut().find(|a| {
+            !a.left && a.def_id == def_id && a.widget_id == widget_id && a.picture == picture
+        }) {
             on_way.abandoned |= (on_way.window, on_way.analysis, on_way.wintype)
                 != (span.window, span.analysis, span.wintype);
             return None;
@@ -159,6 +160,7 @@ impl ColumnAsks {
             answered: 0,
             stalled: 0,
             abandoned: false,
+            left: false,
             progress: 0.0,
         };
         let msg = ask.request();
@@ -192,6 +194,10 @@ impl ColumnAsks {
         }) else {
             return (None, None);
         };
+        if self.asks[i].left {
+            self.asks.remove(i);
+            return (None, None);
+        }
         if self.asks[i].abandoned {
             let ask = self.asks.remove(i);
             return (
@@ -291,6 +297,7 @@ impl ColumnAsks {
     pub(crate) fn progress(&self) -> Vec<(i32, (i32, SlotKey), f32)> {
         self.asks
             .iter()
+            .filter(|a| !a.left)
             .map(|a| (a.def_id, (a.widget_id, a.picture), a.progress))
             .collect()
     }
@@ -304,9 +311,14 @@ impl ColumnAsks {
         self.asks.retain(|a| a.stalled < stalled_asks);
     }
 
-    /// Forgets the asks over take `key`, whose list changed.
+    /// **Lets go of the asks over take `key`, whose list changed.** The key
+    /// is the new list's from here on, and an answer names no more than its
+    /// key and its span, so the one still on its way is waited for and
+    /// dropped: taken for the new list's, it drew the old take over it.
     pub(crate) fn forget(&mut self, key: i32) {
-        self.asks.retain(|a| a.key != key);
+        for ask in self.asks.iter_mut().filter(|a| a.key == key) {
+            ask.left = true;
+        }
     }
 
     /// Forgets the asks of a closed window.
@@ -316,7 +328,7 @@ impl ColumnAsks {
 
     /// Whether anything is on its way.
     pub(crate) fn pending(&self) -> bool {
-        !self.asks.is_empty()
+        self.asks.iter().any(|a| !a.left)
     }
 }
 
@@ -425,6 +437,28 @@ mod tests {
         assert!(!asks.on_wait(&wait(900, 300)), "another ask's");
         asks.on_reply(&reply(500, 2, 1));
         assert_eq!(asks.progress()[0].2, 0.4, "two of five columns");
+    }
+
+    /// **A key given another list answers for it alone**: the answer to what
+    /// was asked of the list before is dropped, though it names the same key
+    /// and span, and the next one is the new list's.
+    #[test]
+    fn a_late_answer_of_the_list_before_is_dropped() {
+        let mut asks = ColumnAsks::default();
+        assert!(asks.want(-2, 1, (7, SlotKey::SELF), span(0, 1)).is_some());
+        asks.forget(-2);
+        assert!(!asks.pending() && asks.progress().is_empty());
+        assert!(asks.want(-2, 1, (7, SlotKey::SELF), span(0, 1)).is_some());
+        let (next, done) = asks.on_reply(&reply(0, 1, 255));
+        assert!(next.is_none() && done.is_none(), "the old list's");
+        let done = asks.on_reply(&reply(0, 1, 0)).1.expect("the new list's");
+        assert_eq!(done.stfts[0].column(0)[0], 0.0);
+        // one that never comes is waited for no longer than any
+        asks.want(-2, 1, (7, SlotKey::SELF), span(0, 1));
+        asks.forget(-2);
+        asks.tick(1);
+        asks.want(-2, 1, (7, SlotKey::SELF), span(0, 1));
+        assert!(asks.on_reply(&reply(0, 1, 0)).1.is_some());
     }
 
     #[test]

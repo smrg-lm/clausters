@@ -1280,6 +1280,63 @@ fn select_all_sweeps_the_take_in_every_view() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **A copy with the pointer over the spectrogram under the waveform is the
+/// take's**, as it is over the waveform: the lane is a picture beside it.
+#[test]
+fn a_copy_over_the_spectrogram_s_lane_is_asked_of_the_take() {
+    use crate::host::clipboard::Clip;
+    use crate::host::gestures::{GestureCtx, GestureEffect, Gestures};
+    let path = take("lane-copy", 24_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let widget = widget_of(&host, def_id);
+    let message = host.event_message(widget, 1, vec![OscType::String("view_both".into())]);
+    assert!(host.deliver(def_id, &message));
+    let is_lane = |h: &Host, id: i32| {
+        let widget = h.registry.get(id);
+        widget.is_some_and(|w| {
+            w.props.contains_key("link") && w.props.get("measure") == Some(&json!("spectrogram"))
+        })
+    };
+    until(&mut host, "the view never came", |h| {
+        h.registry.kinds().iter().any(|(id, _)| is_lane(h, *id))
+    });
+    let widget = widget_of(&host, def_id);
+    let ctx = GestureCtx::new(def_id, 1000, 520);
+    let placed = host.layout_window(def_id, 1000, 520).expect("laid out");
+    let lane = placed
+        .iter()
+        .find(|p| p.widget.id.is_some_and(|id| is_lane(&host, id)))
+        .expect("the lane")
+        .rect;
+    let at = (
+        f64::from(lane.x + lane.w * 0.6),
+        f64::from(lane.y + lane.h / 2.0),
+    );
+    host.select_timeline(widget, 1_000.0, 4_000.0);
+    let effects = Gestures::default()
+        .clipboard_key(
+            &mut host,
+            &ctx,
+            crate::host::gestures::ClipVerb::Copy,
+            at.0,
+            at.1,
+            &mut Clip::default(),
+        )
+        .expect("answered");
+    let said: Vec<_> = effects
+        .iter()
+        .filter_map(|e| match e {
+            GestureEffect::Emit {
+                widget_id, args, ..
+            } => Some((*widget_id, args[0].clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, [(widget, OscType::String("copy".into()))]);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **The letters are the window's shortcuts after a click in the list of
 /// files**: S shows the spectrogram with the list holding the keyboard.
 #[test]

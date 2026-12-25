@@ -264,7 +264,7 @@ mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL, names as sources_panel_names,
 };
-pub use timeline_verbs::TIMELINE_VERBS;
+pub use timeline_verbs::{SHOW_LANES_VERB, TIMELINE_VERBS};
 pub use tracks_panel::{TRACKS_PANEL, tracks_panel_names};
 
 turn::turned!(Outcome);

@@ -34,6 +34,16 @@ pub(super) struct Summary {
     pub(super) heard: bool,
 }
 
+/// **Where the `n`th of the `held` tracks of a folder stands on its row**, over
+/// the row's `body`: its band, and the strip its boxes are drawn as in it, each
+/// a top and a height.
+fn band_of(body: Rect, held: usize, n: usize) -> ((f32, f32), (f32, f32)) {
+    let band_h = (body.h - 4.0).max(0.0) / held.max(1) as f32;
+    let y = body.y + 2.0 + band_h * n as f32;
+    let h = (band_h * 0.6).clamp(1.0, 6.0);
+    ((y, band_h), (y + (band_h - h) / 2.0, h))
+}
+
 impl Multitrack {
     /// **Every box shown on a folder's row**, on screen: for each folder,
     /// each box of the tracks it holds, its band the slice of the row its
@@ -67,8 +77,6 @@ impl Multitrack {
             }
             let held = self.held_by(&track.name);
             let quiet = self.quiet_on(&track.name);
-            let inner = Rect::new(body.x, body.y + 2.0, body.w, (body.h - 4.0).max(0.0));
-            let band_h = inner.h / held.len().max(1) as f32;
             for (clip, c) in self.clips.iter().enumerate() {
                 let Some(n) = held.iter().position(|t| *t == c.track) else {
                     continue;
@@ -78,9 +86,9 @@ impl Multitrack {
                 else {
                     continue;
                 };
-                let band = Rect::new(x0, inner.y + band_h * n as f32, x1 - x0, band_h);
-                let h = (band_h * 0.6).clamp(1.0, 6.0);
-                let rect = Rect::new(x0, band.y + (band_h - h) / 2.0, x1 - x0, h);
+                let (band, strip) = band_of(body, held.len(), n);
+                let across = |(y, h): (f32, f32)| Rect::new(x0, y, x1 - x0, h);
+                let (band, rect) = (across(band), across(strip));
                 out.push(Summary {
                     clip,
                     row,
@@ -115,27 +123,33 @@ impl Multitrack {
             .map(|s| s.clip)
     }
 
-    /// **The boxes a sweep over the rows `r0..=r1` and the span `t0..t1`
-    /// takes through the folders' rows it crossed**: every box
-    /// shown on such a row that the span overlaps, one in `taken` left out.
+    /// **The boxes a rectangle swept over the folders' rows takes**, `times`
+    /// by the heights `ys`, in either order: every box whose strip it crosses,
+    /// one in `taken` left out.
     pub(super) fn summaries_swept(
         &self,
-        t0: f64,
-        t1: f64,
-        r0: f32,
-        r1: f32,
+        input: &Input,
+        times: (f64, f64),
+        ys: (f64, f64),
         taken: &[usize],
     ) -> Vec<usize> {
-        let (lo, hi) = (r0.min(r1).round() as usize, r0.max(r1).round() as usize);
+        let (t0, t1) = (times.0.min(times.1), times.0.max(times.1));
+        let (y0, y1) = (ys.0.min(ys.1) as f32, ys.0.max(ys.1) as f32);
+        let rects = self.track_rects(input.rect, input.metrics);
         let mut out: Vec<usize> = Vec::new();
-        for (row, track) in self.tracks.iter().enumerate() {
-            if row < lo || row > hi || !self.is_folder(&track.name) || self.shows_sum(&track.name) {
+        for (track, rect) in self.tracks.iter().zip(rects) {
+            if !self.is_folder(&track.name) || self.shows_sum(&track.name) || rect.h <= 0.0 {
                 continue;
             }
+            let body = track::track_body(rect, false, input.indent, input.metrics);
             let held = self.held_by(&track.name);
             for (i, clip) in self.clips.iter().enumerate() {
-                let over = clip.place.offset < t1 && clip.end() > t0;
-                if over && held.contains(&clip.track) && !taken.contains(&i) && !out.contains(&i) {
+                let Some(n) = held.iter().position(|t| *t == clip.track) else {
+                    continue;
+                };
+                let (_, (y, h)) = band_of(body, held.len(), n);
+                let over = clip.place.offset < t1 && clip.end() > t0 && y <= y1 && y + h >= y0;
+                if over && !taken.contains(&i) && !out.contains(&i) {
                     out.push(i);
                 }
             }

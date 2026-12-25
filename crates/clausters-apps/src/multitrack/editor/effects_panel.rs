@@ -262,7 +262,7 @@ impl MultitrackEditor {
 
     /// **The rows of `owner`'s chain**: its effects, under a track's
     /// instrument where it plays notes. `None` for a chain nothing holds.
-    fn rows_of(&self, owner: ChainOwner) -> Option<Vec<Effect>> {
+    pub(super) fn rows_of(&self, owner: ChainOwner) -> Option<Vec<Effect>> {
         let multitrack = self.multitrack();
         let chain = multitrack.chain(owner)?;
         let instrument = match owner {
@@ -282,8 +282,9 @@ impl MultitrackEditor {
     pub(super) fn chain_chosen(&mut self, owner: ChainOwner) {
         let rows = self.rows_of(owner).unwrap_or_default();
         self.fx_owner = owner;
-        self.fx.selected = crate::effects::first_effect(&rows).min(rows.len().saturating_sub(1));
-        self.fx.page = 0;
+        let first = crate::effects::first_effect(&rows);
+        self.fx
+            .choose(&rows, first.min(rows.len().saturating_sub(1)));
     }
 
     /// Whether `owner` is a track that is played from a render of itself, its
@@ -701,7 +702,7 @@ impl MultitrackEditor {
                     .ok_or_else(|| format!("the chain holds no effect {id}")),
                 None => {
                     // the row chosen in the panel, else an effect
-                    let row = self.fx.selected.min(chain.len().saturating_sub(1));
+                    let row = self.fx.place(chain);
                     let row = if shown { row } else { row.max(first) };
                     match chain.get(row) {
                         Some(effect) if !effect.def.is_empty() => Ok(row),

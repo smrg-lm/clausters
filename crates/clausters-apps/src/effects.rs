@@ -355,7 +355,8 @@ pub struct Effects {
     pub catalog: Vec<Value>,
     /// The presets kept, by def, read with the catalog.
     pub presets: ByDef,
-    /// The name a preset is to be kept by, as it is typed.
+    /// The name a preset is to be kept by, as it is typed: of the effect
+    /// chosen, and gone with it ([`Self::choose`]).
     pub preset_name: String,
     /// The kind shown, an index into [`KINDS`].
     pub kind: usize,
@@ -367,8 +368,10 @@ pub struct Effects {
     pub text: String,
     /// The row of the browser chosen.
     pub chosen: Option<usize>,
-    /// The effect of the chain chosen.
-    pub selected: usize,
+    /// The effect of the chain chosen, by its id: it goes on being the one
+    /// chosen wherever a move, or the undo of one, leaves it. One the chain
+    /// does not hold stands for its last ([`Self::place`]).
+    pub selected: Option<u64>,
     /// The page of its controls shown.
     pub page: usize,
     /// **An effect's settings, copied**: its def and its values, what
@@ -476,18 +479,36 @@ impl Effects {
         self.kind == INSTRUMENTS && first_effect(chain) == 1
     }
 
+    /// **The effect at `at` of `chain` chosen**, from the first page of its
+    /// controls. A name typed for a preset was of the one before.
+    pub fn choose(&mut self, chain: &[Effect], at: usize) {
+        self.selected = chain.get(at).map(|effect| effect.id);
+        self.page = 0;
+        self.preset_name.clear();
+    }
+
+    /// Where the effect chosen stands in `chain`: its first while none was.
+    #[must_use]
+    pub fn place(&self, chain: &[Effect]) -> usize {
+        let Some(id) = self.selected else {
+            return 0;
+        };
+        let at = chain.iter().position(|effect| effect.id == id);
+        at.unwrap_or(chain.len().saturating_sub(1))
+    }
+
     /// **`def` chosen in the browser**: the chain's instrument where that is
     /// what it lists, else one more effect.
     fn chosen_def(&mut self, chain: &[Effect], def: &str) -> Said {
-        self.page = 0;
         if self.sets_instrument(chain) {
-            self.selected = 0;
             let mut out = chain.to_vec();
             out[0] = self.instrument(def);
+            self.choose(&out, 0);
             return Said::Chain(out, "set an instrument");
         }
-        self.selected = chain.len();
-        Said::Chain(self.inserted(chain, def), "insert an effect")
+        let out = self.inserted(chain, def);
+        self.choose(&out, chain.len());
+        Said::Chain(out, "insert an effect")
     }
 
     /// **The controls of the def `def`**, as the catalog describes them;
@@ -739,7 +760,7 @@ impl Effects {
 
     /// The chosen effect of `chain`, if it has one.
     fn chosen_effect<'a>(&self, chain: &'a [Effect]) -> Option<&'a Effect> {
-        chain.get(self.selected.min(chain.len().saturating_sub(1)))
+        chain.get(self.place(chain))
     }
 
     /// **The panel's sections**, its widgets numbered by `ids`: the
@@ -787,7 +808,7 @@ impl Effects {
             .collect();
         let chosen = self.chosen_effect(chain);
         let has = chosen.is_some();
-        let at = self.selected.min(chain.len().saturating_sub(1));
+        let at = self.place(chain);
         let first = first_effect(chain);
         let mut chain_widgets = vec![
             json!({"type": "table", "id": id(CHAIN), "name": "effects chain",
@@ -979,7 +1000,7 @@ impl Effects {
         if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
             return None;
         }
-        if tag == "focus" {
+        if crate::turn::of_focus(tag, values) {
             return Some(Said::Shown { restructure: false });
         }
         let number = values
@@ -987,7 +1008,7 @@ impl Effects {
             .and_then(Value::as_f64)
             .or_else(|| tag.parse::<f64>().ok());
         let index = || number.map(|n| n.round().max(0.0) as usize);
-        let at = self.selected.min(chain.len().saturating_sub(1));
+        let at = self.place(chain);
         let first = first_effect(chain);
         let rows = |values: &[Value]| -> Option<usize> {
             values
@@ -1014,10 +1035,7 @@ impl Effects {
                 Said::Shown { restructure: true }
             }
             SEARCH => {
-                self.text = crate::turn::text(values.first().unwrap_or(&Value::Null));
-                if self.text.is_empty() && !tag.is_empty() && number.is_none() {
-                    self.text = tag.to_string();
-                }
+                self.text = crate::turn::typed(tag, values)?.to_string();
                 self.chosen = None;
                 Said::Shown { restructure: true }
             }
@@ -1042,8 +1060,7 @@ impl Effects {
                 self.chosen_def(chain, &def)
             }
             CHAIN => {
-                self.selected = rows(values)?;
-                self.page = 0;
+                self.choose(chain, rows(values)?);
                 Said::Shown { restructure: true }
             }
             BYPASS if at < first => Said::Shown { restructure: false },
@@ -1059,7 +1076,7 @@ impl Effects {
                     return Some(Said::Shown { restructure: false });
                 }
                 let left = removed(chain, at);
-                self.selected = at.min(left.len().saturating_sub(1));
+                self.choose(&left, at.min(left.len().saturating_sub(1)));
                 let label = if at < first {
                     "set an instrument"
                 } else {
@@ -1073,7 +1090,7 @@ impl Effects {
                 if at < first || to < first as isize || to as usize >= chain.len() {
                     return Some(Said::Shown { restructure: false });
                 }
-                self.selected = to as usize;
+                self.selected = chain.get(at).map(|effect| effect.id);
                 Said::Chain(moved(chain, at, to as usize), "move an effect")
             }
             COPY => {
@@ -1094,9 +1111,7 @@ impl Effects {
             PRESET_NAME => {
                 let def = chain.get(at)?.def.clone();
                 let was = (self.preset_name.trim().is_empty(), self.name_is_kept(&def));
-                // the field says its text where a value's tag is
-                let typed = values.first().map(crate::turn::text);
-                self.preset_name = typed.unwrap_or_else(|| tag.to_string());
+                self.preset_name = crate::turn::typed(tag, values)?.to_string();
                 // the button says what it would do of the name
                 let is = (self.preset_name.trim().is_empty(), self.name_is_kept(&def));
                 Said::Shown {
@@ -1404,7 +1419,7 @@ mod tests {
         assert_eq!(chain.iter().map(|e| e.id).collect::<Vec<_>>(), [1, 2]);
         let chain = moved(&chain, 1, 0);
         assert_eq!(chain[0].def, "eq");
-        fx.selected = 1;
+        fx.choose(&chain, 1);
         let Some(Said::Chain(chain, _)) = fx.said("fx:ctl:0", "0.75", &[json!(0.75)], &chain, &[])
         else {
             panic!("a control sets the effect");
@@ -1429,6 +1444,26 @@ mod tests {
             copied.iter().map(|e| e.id).collect::<Vec<_>>(),
             [2, 1, 3, 4]
         );
+    }
+
+    /// **The browser's name is a text typed**: what the field holds, as it
+    /// says it, whatever its letters spell, and none of it every def.
+    #[test]
+    fn the_browser_lists_what_the_name_typed_holds() {
+        let mut fx = Effects {
+            catalog: vec![
+                json!({"name": "comp", "kind": "effect"}),
+                json!({"name": "verb", "kind": "effect"}),
+            ],
+            ..Effects::default()
+        };
+        for (typed, listed) in [("comp", 1), ("focus", 0), ("12", 0), ("", 2)] {
+            assert!(fx.said(SEARCH, typed, &[], &[], &[]).is_some());
+            assert_eq!((fx.text.as_str(), fx.shown().len()), (typed, listed));
+        }
+        fx.said(SEARCH, "verb", &[], &[], &[]);
+        fx.said(SEARCH, "focus", &[json!(0)], &[], &[]);
+        assert_eq!(fx.text, "verb", "the focus gone is no text");
     }
 
     /// **An effect's presets are its def's**: kept with every control stated,

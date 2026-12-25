@@ -237,7 +237,9 @@ impl Multitrack {
             // **Show or hide this track's take lanes**: the window's state,
             // the owner's to keep, so the press says which track and the
             // owner answers with `lanes_shown`
-            track::HeaderPart::Lanes => self.asks_of(track, "lanes"),
+            track::HeaderPart::Lanes => {
+                self.asks_of(track, clausters_apps::multitrack::editor::SHOW_LANES_VERB)
+            }
             // **Arm this track, and the next way to monitor it**: the owner's
             // to keep too, answered with `armed` and `monitors`
             track::HeaderPart::Arm => self.asks_of(track, headers::ARM),
@@ -765,8 +767,8 @@ impl Multitrack {
             Some((r0, r1)) => {
                 let (r0, r1) = (r0 as f32, r1 as f32);
                 let taken = boxes::in_rect(self, t0, t1, r0, r1);
-                // **a group's or a folder's row crossed takes the boxes it shows**
-                let through = self.summaries_swept(t0.min(t1), t0.max(t1), r0, r1, &taken);
+                // **a folder's row crossed takes the boxes whose strips are**
+                let through = self.summaries_swept(input, (t0, t1), (from.1, to.1), &taken);
                 taken.into_iter().chain(through).collect()
             }
             None => Vec::new(),

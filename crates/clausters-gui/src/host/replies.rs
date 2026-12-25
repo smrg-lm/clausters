@@ -250,6 +250,7 @@ pub(crate) trait Front {
             // **A spectrogram's columns over the span one view of a list
             // shows**, collected until the span is covered and placed whole.
             "/buffer_spectrum.reply" => {
+                self.let_go_relisted();
                 let (next, done) = self.fetches().columns.on_reply(&msg.args);
                 if let Some(next) = next {
                     self.to_server(next);
@@ -1041,10 +1042,16 @@ pub(crate) trait Front {
         })
     }
 
-    fn ask_owed_spans(&mut self, defs: &[i32]) {
+    /// **What is on its way about a list that changed is let go of**, before
+    /// an answer is read and before anything more is asked.
+    fn let_go_relisted(&mut self) {
         for key in self.host_mut().take_relisted() {
             self.fetches().forget(key);
         }
+    }
+
+    fn ask_owed_spans(&mut self, defs: &[i32]) {
+        self.let_go_relisted();
         for msg in self.fetches().tick() {
             self.to_server(msg);
         }

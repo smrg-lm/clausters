@@ -737,7 +737,7 @@ impl Host {
     /// pane, or a sweep over its ruler, addresses the picture: a copy asked
     /// of the pane has nothing to read. Several views of samples on one axis
     /// leave `id` as it is, since which one is meant is not the axis's to say.
-    fn holding_samples(&self, def_id: i32, id: i32) -> i32 {
+    pub fn holding_samples(&self, def_id: i32, id: i32) -> i32 {
         let Some(tree) = self.window_def(def_id) else {
             return id;
         };

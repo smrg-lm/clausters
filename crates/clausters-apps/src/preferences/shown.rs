@@ -253,7 +253,7 @@ impl Shown {
         let Some(part) = self.part(widget) else {
             return Some(change);
         };
-        if tag == "focus" && values.first().is_some_and(Value::is_number) {
+        if crate::turn::of_focus(tag, values) {
             return Some(change);
         }
         // a control reports its value alone, which reads as the tag

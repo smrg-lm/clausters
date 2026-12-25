@@ -1574,6 +1574,62 @@ fn a_rolls_file_close_closes_it_and_lets_its_transport_go() {
     assert!(!f.editing.rolls.contains_key(&roll));
 }
 
+/// **A roll's history is its tune's**: a new one, a file opened or a close
+/// begins another, with nothing to undo and nothing listed but its start, so
+/// no step writes a note of the tune let go of into the next.
+#[test]
+fn a_roll_that_lets_its_tune_go_has_nothing_of_it_to_undo() {
+    use clausters_document::EventSequence;
+    use clausters_document::events::Event as SeqEvent;
+    use std::sync::{Arc, Mutex};
+    let mut f = Fixture::new();
+    let note = SeqEvent::new(0.0, json!({"midinote": 60, "sustain": 1.0, "amp": 0.1}));
+    let tune = EventSequence::new(vec![note]);
+    let path = f.folder.join("tune.clseq");
+    std::fs::write(&path, crate::notes::file::write(&tune).unwrap()).unwrap();
+    for next in [
+        json!({"verb": "new_file"}),
+        json!({"verb": "open_file", "path": path}),
+        json!({"verb": "close_file"}),
+    ] {
+        let sequence = Arc::new(Mutex::new(tune.clone()));
+        let opened: Value = serde_json::from_str(&f.editing.open_notes_at(
+            crate::editing::Place::Apart,
+            &next.to_string(),
+            sequence.clone(),
+            r#"{"rate": 100.0}"#,
+        ))
+        .unwrap();
+        let member = opened["member"].as_u64().unwrap() as MemberId;
+        for call in [
+            json!({"verb": "window", "widget": 80}),
+            json!({"verb": "sync", "window": 79}),
+        ] {
+            call_json(
+                &mut f.editing,
+                &json!({"verb": "member", "member": member, "call": call}).to_string(),
+            );
+        }
+        let moved = json!([80, 1, 0, "notes", 1, 50.0, 100.0, 67.0, 13.0, 0.0]);
+        let event = crate::turn::Event {
+            addr: "/gui_event".into(),
+            args: moved.as_array().unwrap().clone(),
+        };
+        f.editing.event(member, &event).unwrap();
+        f.editing.select(Some(member));
+        assert!(f.editing.can_undo(), "{next}: edited");
+        let done = f
+            .editing
+            .start(member, &next, None, &mut f.disk, &mut f.ids);
+        assert!(!matches!(done.end, Some(Err(_))), "{next}: {done:?}");
+        let after = sequence.lock().unwrap().clone();
+        f.editing.select(Some(member));
+        assert!(!f.editing.can_undo(), "{next}: nothing to undo");
+        f.editing.step(Direction::Undo);
+        assert_eq!(*sequence.lock().unwrap(), after, "{next}");
+    }
+}
+
 /// **A roll that saved a file and closed holds it no more**: its window
 /// is freed by the application, which no `/gui_closed` answers, so the
 /// close itself lets the file go and a later open of it is not refused as
@@ -4951,14 +5007,14 @@ fn a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script() {
     };
     f.gesture(39, 3, "toggle_panel:inspector", json!([]));
     assert_eq!(shown(&f)["enabled"], json!(false));
-    f.gesture(field, 4, "value", json!(["nobody's"]));
+    f.gesture(field, 4, "nobody's", json!([]));
     assert_eq!(comments(&f), [None, None]);
 
     // typed in one go, one entry, and the field is not told its own text
     f.gesture(40, 5, "tracks_marked", json!([tracks[0].to_string()]));
     assert_eq!(shown(&f)["enabled"], json!(true));
     for (seq, text) in (6..).zip(["m", "mi", "mic\n2"]) {
-        let told = f.gesture(field, seq, "value", json!([text]));
+        let told = f.gesture(field, seq, text, json!([]));
         let told = json!(told.effects).to_string();
         assert!(!told.contains("Comment: "), "{told}");
     }
@@ -4966,7 +5022,8 @@ fn a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script() {
     assert_eq!(shown(&f)["value"], json!("mic\n2"));
     // left, what comes next is another
     f.gesture(field, 9, "focus", json!([0]));
-    f.gesture(field, 10, "value", json!(["mic\n2, late"]));
+    f.gesture(field, 10, "focus", json!([]));
+    assert_eq!(comments(&f)[0].as_deref(), Some("focus"), "a text as any");
     f.gesture(39, 11, "undo", json!([]));
     assert_eq!(comments(&f), [Some("mic\n2".into()), None]);
     f.gesture(39, 12, "undo", json!([]));
@@ -6870,6 +6927,52 @@ fn an_undone_insert_takes_its_row_from_the_effects_panel() {
     );
     let redone = f.import(json!({"verb": "redo"}));
     assert!(redone.effects.iter().any(|e| e["kind"] == "publish"));
+}
+
+/// **The effect chosen is chosen by its id**: a move undone leaves it the one
+/// the panel shows, wherever it went back to; and **a name typed for a preset
+/// is of the effect it was typed over**: with another chosen, or another
+/// chain, there is no name and nothing to save.
+#[test]
+fn the_effect_chosen_and_its_preset_s_name_go_together() {
+    let mut f = Fixture::new();
+    let measured = f.open("chosen", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": track.0});
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    for (seq, owner) in [(3, &owner), (4, &owner), (5, &json!("master"))] {
+        let insert = json!([{"owner": owner, "def": "verb"}]);
+        f.gesture(39, seq, "insert_effect", insert);
+    }
+    f.gesture(39, 6, "show_effects", json!([{"owner": owner}]));
+    let widget = |f: &Fixture, name: &str| {
+        let window = f.editor().clone().window(40, 41);
+        find(&window, &|n| n["id"] == ids[name])
+            .expect("the panel's")
+            .clone()
+    };
+    let keeps = |f: &Fixture| widget(f, "fx:preset:keep")["enabled"] == true;
+
+    f.gesture(ids["fx:chain"], 7, "select", json!([0]));
+    f.gesture(ids["fx:preset:name"], 8, "Big", json!([]));
+    assert!(keeps(&f));
+    f.gesture(ids["fx:down"], 9, "click", json!([]));
+    assert_eq!(widget(&f, "fx:chain")["selected"], json!([1]));
+    assert!(keeps(&f), "the same effect, moved");
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(widget(&f, "fx:chain")["selected"], json!([0]));
+
+    f.gesture(ids["fx:chain"], 10, "select", json!([1]));
+    assert_eq!(widget(&f, "fx:preset:name")["value"], "");
+    assert!(!keeps(&f), "nothing is typed for this one");
+    f.gesture(ids["fx:preset:name"], 11, "Big", json!([]));
+    f.gesture(39, 12, "show_effects", json!([{"owner": "master"}]));
+    assert_eq!(widget(&f, "fx:preset:name")["value"], "");
+    assert!(!keeps(&f), "nor for another chain's");
 }
 
 /// **A track's menu makes a track, a group or a folder beside it, at its

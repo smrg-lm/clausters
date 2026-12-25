@@ -4721,7 +4721,7 @@ fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
     assert_eq!(
         take.events.into_messages()[0],
         vec![
-            OscType::String("lanes".into()),
+            OscType::String(clausters_apps::multitrack::editor::SHOW_LANES_VERB.into()),
             OscType::String("10".into())
         ]
     );
@@ -5142,11 +5142,20 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     assert!(mt.clips[2].place.offset < 600.0);
     assert!(mt.set("folded", &Value::from("")));
 
-    // a sweep along the folder's row takes the boxes it crosses
-    let from = xy(&mt, &m, rect, 150.0, len, 0);
-    let to = xy(&mt, &m, rect, 400.0, len, 0);
-    mt.select_in(from, to, &inp);
+    // a sweep across the folder's row takes the boxes whose strips it
+    // crosses: both bands', one band's, and none between the two
+    mt.select_in(band(150.0, 0), band(400.0, 1), &inp);
     assert_eq!(names(&mt), ["x", "y"]);
+    mt.select_in(band(150.0, 0), band(400.0, 0), &inp);
+    assert_eq!(names(&mt), ["x"]);
+    let between = (band(0.0, 0).1 + band(0.0, 1).1) / 2.0;
+    mt.select_in(
+        (band(150.0, 0).0, between),
+        (band(400.0, 0).0, between),
+        &inp,
+    );
+    assert!(names(&mt).is_empty(), "{:?}", names(&mt));
+    mt.select_in(band(150.0, 0), band(400.0, 1), &inp);
 
     // drawn: a strip held says so, and a group draws none (its boxes are
     // their samples, in the views' slots)
@@ -5196,7 +5205,10 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
         !matches!(mt.press(on_row, &inp), Claim::Take(_)) || mt.selected.is_empty(),
         "a press on a group's row holds no box"
     );
-    assert!(mt.summaries_swept(0.0, len, 0.0, 0.0, &[]).is_empty());
+    assert!(
+        mt.summaries_swept(&inp, (0.0, len), (0.0, 600.0), &[])
+            .is_empty()
+    );
 }
 
 /// **The nesting band says what holds each track**: a column per track with

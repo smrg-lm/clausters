@@ -8607,3 +8607,104 @@ spectrogram's settings or a roll's display were remade in each window.
   `a_paste_over_a_channel_leaves_time_where_it_was`,
   `an_edit_of_a_channel_leaves_the_others_as_they_were` and
   `effects_over_chosen_channels_leave_the_others_as_they_are`.
+
+- ✅ **A track's comment is lost as soon as its field is left** *(2026-12-24,
+  exploring the list of the tracks)*. **Loses work**, every time: no comment
+  typed by a hand is kept. Steps (scene `multitrack_long`): the inspector shown,
+  a track held, a text typed in Comment, another track held and the first again:
+  the field is empty, with no star and no entry of the history; `Ctrl+S` with the
+  caret in it empties it, and a close asks nothing. A programming error: a text
+  field reports what it holds as the event's tag, with no values
+  (`docs/gui-protocol.md`), and `comment_event`
+  (`src/multitrack/editor/comment.rs:81`) reads `values.first()`. Its test
+  (`a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script`) sends a
+  `value` tag no field sends. The same report takes a comment that says exactly
+  `focus` for the field's focus. Missing test: the text sent as a field sends it,
+  and one in the host that types into the field and reads the track's comment.
+  **Fixed 2026-12-25:** a text field's report is read in one place for every
+  panel (`turn::typed`), its text being the event's tag, and a field's focus
+  told from the word "focus" by the number that comes with it
+  (`turn::of_focus`). The test sends the text as a field does.
+- ✅ **The effects' browser turns a name typed into "null" and stays empty**
+  *(2026-12-24, exploring the mix)*. **Blocks a task**: nothing can be inserted
+  from that window any more. Steps (scene `multitrack_studio`): `key e alt`,
+  `click 848 389`, `key c`: the field says `null` and the list is empty, and no
+  letter, delete, kind, tag or reopening of the panel brings it back. The audio
+  editor's list of processes is the same. A programming error, and the one of the
+  comment: `SEARCH` (`src/effects.rs:1017`) reads `values.first()`, else `Null`,
+  whose text is "null", so the reading of the tag under it never runs. Missing
+  test: `said("fx:search", "comp", &[], ...)` leaves "comp" and lists the
+  compressor, and an empty tag brings every row back. Worth one reading of a
+  field's text for every panel, since each has its own today.
+  **Fixed 2026-12-25:** the search and the preset's name are read by the same
+  `turn::typed` as the comment. Test:
+  `the_browser_lists_what_the_name_typed_holds`.
+- ✅ **A preset's name stays for another effect, and one press writes over the
+  preset** *(2026-12-24, exploring the mix)*. **Loses work**: a preset is a file
+  and no undo brings it back. Steps (scene `multitrack_studio`): a compressor's
+  settings saved by a name, another track's chain chosen, a compressor inserted
+  there: the name is still in the field and "Replace preset" lit, with nothing
+  typed. A design error: `preset_name` is the panel's, and neither `chain_chosen`
+  (`src/multitrack/editor/effects_panel.rs`) nor a choice in the chain clears it.
+  Missing test: after another effect or chain is chosen the name is empty and the
+  button disabled.
+  **Fixed 2026-12-25:** choosing an effect, or another chain, goes through one
+  function (`Effects::choose`), which clears the name. Test:
+  `the_effect_chosen_and_its_preset_s_name_go_together`.
+- ✅ **An undone move in a chain leaves the other effect chosen** *(2026-12-24,
+  exploring the mix)*. Misleads: the next Remove or slider acts on the wrong
+  effect. Steps: two effects on a track, the first chosen, Down, `key z ctrl`. A
+  design error: `Effects::selected` (`src/effects.rs`) is a place in the chain,
+  where the document names an effect by its id. Missing test, beside
+  `an_undone_insert_takes_its_row_from_the_effects_panel`: the effect chosen after
+  the undo has the id it had.
+  **Fixed 2026-12-25:** the effect chosen is kept by its id and its place is
+  asked of the chain when it is needed (`Effects::place`). Test:
+  `the_effect_chosen_and_its_preset_s_name_go_together`.
+- ✅ **A roll keeps the history of the tune it let go of, and an undo writes it
+  into the next file** *(2026-12-24, exploring the history as a list)*. **Loses
+  work.** Steps (scene `notes`): File > Convert to MIDI 1.0, in its window a note
+  moved, `key n ctrl`, Don't save, `key z ctrl`: the note of the old tune is in
+  the new roll. With another file opened instead, its History lists the old
+  tune's edits, and an undo and a save wrote a note of the old tune into that
+  file. Close File is the same. A programming error: `object_id`
+  (`src/editing.rs:486`) names the object of the audio, multitrack and score
+  editors and answers 0 for the notes, whose `binding` starts at 1
+  (`src/notes/editor.rs:508`), so `file::close_order` closes an order that was
+  never made. It breaks "nothing walks back across the change"
+  (`docs/app-behavior.md`). Missing test: a roll edited, then a new, an open and
+  a close: nothing to undo, and the list holds only Start; the multitrack has
+  this test.
+  **Fixed 2026-12-25:** `object_id` answers for the notes editor too, so the
+  order closed is the one its window writes in. Test:
+  `a_roll_that_lets_its_tune_go_has_nothing_of_it_to_undo`. The design error
+  beside it is an entry of its own, "A roll that lets its tune go empties the
+  page beside it: the question".
+- ✅ **The `L` of a track's header answers nothing** *(2026-12-24, by two explorers
+  of the recording)*. Blocks what the manual gives it for; the entry of the menu
+  works. A programming error, two names for one message: the header sends `lanes`
+  (`crates/clausters-gui/src/host/elements/multitrack/hand.rs:240`) and the owner
+  waits for `show_lanes` (`src/multitrack/editor/gestures.rs:372`). Each side's test
+  has its own word. Missing test: a press on the header carried to the owner, or the
+  one constant both read, as the arming's.
+  **Fixed 2026-12-25:** both sides read one constant (`SHOW_LANES_VERB`), as the
+  arming's do.
+- ✅ **A paste past the end of the take, on a channel after the first, writes
+  silence** *(2026-12-25, checking the edits of one channel)*. Loses work: the
+  status says Paste, the take grows, the cursor moves, and what was pasted is not
+  there. Steps (scene `audio`): the right channel chosen by its ruler, a stretch
+  swept and copied, `key End`, `key v ctrl`; in the file saved the new seconds are
+  zero in both channels, where the same on the left has them, as has a paste on the
+  right that begins before the end. In a File > New it takes the second channel
+  brought in. A programming error: with nothing under the block, `over_channels`
+  (`src/audio/renders.rs:411`) makes a channel left out as the first of what is
+  pasted times zero, a second reader of a stream that has one ("The rings have one
+  reader at a time", `crates/clausters-server/src/dsp/fed.rs`), so it hits whenever a
+  channel left out comes before the first one chosen. Missing test
+  (`crates/clausters-app-engine/tests/renders.rs`, beside
+  `an_edit_of_a_channel_leaves_the_others_as_they_were`): an empty list under it and
+  the second channel chosen, asserting the samples; the application's own test reads
+  the length alone.
+  **Fixed 2026-12-25:** each channel left out has a reader of its own of what is
+  pasted. Test: `an_edit_of_a_channel_leaves_the_others_as_they_were`, with a
+  part past the end.

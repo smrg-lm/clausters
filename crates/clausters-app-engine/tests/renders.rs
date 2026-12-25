@@ -526,4 +526,12 @@ fn an_edit_of_a_channel_leaves_the_others_as_they_were() {
         };
         assert_eq!(*pair, [left, value(frame, 1)], "frame {frame}");
     }
+    // past the end there is nothing under it: the block, and silence beside
+    over.parts.clear();
+    let out = output(&dir, "past");
+    let samples = run(renders::over_channels(&over, &[1], &made, 500, &out));
+    assert_eq!(samples.len(), 1_000);
+    for (frame, pair) in samples.as_chunks::<2>().0.iter().enumerate() {
+        assert_eq!(*pair, [0.0, value(frame, 1)], "past the end, frame {frame}");
+    }
 }

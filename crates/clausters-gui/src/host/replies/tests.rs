@@ -950,6 +950,33 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             "the view alone: {shown:?}"
         );
     }
+
+    // **Columns that come after their view was given another list are let
+    // go**: they are another take's sound, though the key is the same.
+    let ask = probe
+        .fetches
+        .columns
+        .want(key, 1, (40, SlotKey::SELF), span)
+        .expect("asked again");
+    let other = format!(
+        r#"{{"type":"window","title":"w","children":[
+             {{"id":40,"type":"signal","view":"spectrogram","window_size":512,
+               "segments":{{"channels":1,"sample_rate":48000,"parts":[
+                 {{"path":"{b}","peaks":"{b_peaks}","start":0,"frames":{frames},
+                   "source_channels":1,"source_frames":{frames},"source_rate":48000}}]}}}}]}}"#
+    );
+    probe.host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![OscType::Int(1), OscType::String(other)],
+        }),
+        from(),
+    );
+    assert_eq!(probe.list_key(), key);
+    probe.textures.clear();
+    probe.to_server(ask);
+    assert!(probe.pump(&local) >= 1);
+    assert!(probe.textures.is_empty(), "drawn over the other take");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

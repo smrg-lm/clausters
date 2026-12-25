@@ -15134,3 +15134,97 @@ module of its own.
   **Fixed 2026-12-24:** an application tells the host of each file a window of
   it shows, the first time it does (`FromApp::Used`), however it was opened and
   wherever it was saved. Test: `a_file_opened_by_its_path_is_among_the_recent`.
+
+- ✅ **A sweep over a minimap holds boxes it did not cross** *(2026-12-24,
+  exploring the list of the tracks)*. **A wrong result**, since what comes next
+  moves or deletes them. Steps (scene `multitrack_long`): a group of three tracks
+  on its minimap, a sweep over the top band: the strips of the three are held, and
+  so by a sweep between two bands. The manual: "a sweep across the row holds the
+  boxes it crosses". A programming error: `summaries_swept`
+  (`src/host/elements/multitrack/summary.rs:121`) is given the time and not the
+  height, which a press reads. Missing test: one band swept holds one track's box,
+  and the gap none.
+  **Fixed 2026-12-25:** the sweep is given its height too and takes the boxes
+  whose strip it crosses, by the bands a press reads (`band_of`). Test:
+  `a_folder_s_row_shows_and_edits_what_its_tracks_hold`, which had held the
+  fault as right.
+- ✅ **A field drawn again loses its caret, and a name comes out in another
+  order** *(2026-12-24, exploring the mix)*. A wrong name is saved. Steps (scene
+  `multitrack_studio`): in the effects' panel, a preset's name typed letter by
+  letter: `p`, `u`, `m`, `p` gives "umpp", the caret going back to the start after
+  the first one; a word typed fast shows its first letter and saves the whole. The
+  first letter lights Save preset, so the window is composed again, and the new
+  field starts with its caret at 0 (`src/host/elements/text.rs:158`): it has no
+  `carry_view`, which the slider, the number, the table and the knob have. A
+  programming error. Missing test (`src/host/tests/reconcile.rs`): a focused field
+  defined again keeps its caret, and the next letter lands after it.
+  **Fixed 2026-12-25:** a field carries its caret, its undo and what is being
+  typed over a redefine (`carry_view`), and a value that is one of those it has
+  just reported does not put it back. Test:
+  `a_field_defined_again_keeps_what_is_being_typed`.
+- ✅ **A waveform shown after the spectrogram, and zoomed, asks for columns without
+  end** *(2026-12-25, by two explorers whose sessions became slow)*. Spends the machine
+  at rest: with the waveform alone in sight, the same 452 columns of the spectrogram
+  are asked, analyzed and thrown away some 125 times a second. A capture then waits its
+  whole limit of 10 s, and each arrival asks for the window to be drawn again
+  (`src/host/replies.rs:309`), so by the code a window on a screen draws without
+  stopping. Steps (scene `audio`): `key s`, `key w`, a short selection, `key r shift`;
+  `key s` ends it. A programming error in two places: the frame notes the columns a
+  spectrogram's slot owes with no such layer drawn (`src/host/frame/draw.rs:824`; the
+  waveform's branch above it asks), and the reply gives the request the picture's hop
+  and window only while the slot is a texture (`src/host/replies.rs:1174`), so what
+  comes never is what was asked. Missing test (`replies/tests.rs`): a view that showed
+  a spectrogram and now shows its waveform, zoomed, owes no columns.
+
+  *Found 2026-12-25, exploring a region copied between files:* a File > New made with the
+  spectrogram shown opens on its waveform and begins it with no zoom at all.
+  **Fixed 2026-12-25:** a slot owes columns only while a spectrogram is one of
+  the layers drawn. Test:
+  `a_waveform_owes_no_columns_of_the_spectrogram_it_showed`.
+- ✅ **Copy and Cut are refused with the pointer over the time ruler** *(2026-12-25,
+  checking the edits of one channel)*. Blocks a task, and the reason is false: "this
+  source has no samples the host can read". Steps (scene `audio`): a stretch swept, a
+  marker added with `Ctrl` and a click on the ruler, `key c ctrl`; with the pointer
+  taken over the take it copies. A programming error: `clipboard_key`
+  (`src/host/gestures/keys.rs:943`) gives the verb to whatever has a time axis under
+  the pointer, the ruler too, and does not ask whether it holds samples, as `sole_take`
+  does. Missing test: with the pointer on a pane's ruler and a selection held, Copy
+  reaches the take.
+  **Fixed 2026-12-25:** Copy and Cut go from whatever is under the pointer to
+  the view beside it that holds the samples (`Host::holding_samples`). Test:
+  `a_copy_over_the_ruler_reaches_the_take_beside_it`.
+- ✅ **Copy and Cut are refused with the pointer over a spectrogram under its waveform**
+  *(2026-12-25, exploring a region copied between files)*. Blocks a task, with a false
+  reason: "this source has no samples the host can read", over the region just drawn
+  there; and with something copied before, the next paste puts that in. The menu, the
+  toolbar, the waveform and the spectrogram alone do copy. Steps (scene `audio_studio`):
+  `key 2`, `drag 625 415 640 446`, `key c ctrl`. A programming error, by the same door as
+  "Copy and Cut are refused with the pointer over the time ruler" and with a cause of its
+  own: the take's view says that its owner copies
+  (`crates/clausters-apps/src/samples.rs:180`) and the lane of the spectrogram beside it
+  (line 204) does not, so `element_owner_copies` (`src/host/gestures/keys.rs:1294`) is
+  false and the host tries to read the samples. It is older than the region. A fix that
+  asks only whether the widget holds samples leaves this one, since the lane is a signal's
+  view too. Missing test (`gestures/tests/take.rs`): stacked views, the pointer on the
+  lane, and Copy is asked of the owner.
+  **Fixed 2026-12-25:** by the same step as over the ruler: the lane is a
+  picture beside the take, and the take's view is the one asked. Test:
+  `a_copy_over_the_spectrogram_s_lane_is_asked_of_the_take`.
+- ✅ **A file's spectrogram shows another file's sound at its beginning** *(2026-12-25, by
+  both explorers of a region alone)*. Misleads: what was pasted into a new file is drawn
+  over the first seconds of the one it was copied from, whose samples are as they were,
+  until the view is zoomed or changed. Steps (scene `audio_noises`): `key s`, `key 2`, `drag
+  340 257 380 274`, `key c ctrl`, `key n ctrl`, `key Enter`, `key v ctrl`, `click 60 163`.
+  A programming error, read and not traced: the new file's waveform goes on asking for
+  columns ("A waveform shown after the spectrogram, and zoomed, asks for columns without
+  end"), and `place_columns` (`src/host/replies.rs:290`) asks only whether the window is
+  open, and not whether the view still draws what they were asked of. Missing test
+  (`replies/tests.rs`): columns that come after their view was given another list are let
+  go.
+  **Fixed 2026-12-25:** the cause was another than the one read: a view given
+  another list keeps its key, and an answer names its key and its span alone, so
+  one still on its way for the list before was taken for the new list's. An ask
+  whose list changed is now waited for and its answer dropped
+  (`ColumnAsks::forget`), and the lists changed are let go of before an answer
+  is read. Tests: `a_late_answer_of_the_list_before_is_dropped` and the end of
+  `a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown`.

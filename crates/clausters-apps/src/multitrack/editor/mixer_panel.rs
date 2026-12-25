@@ -1203,7 +1203,8 @@ impl MultitrackEditor {
             // browser at what may take its place
             "instrument" => {
                 let shown = self.show_chain(ChainOwner::Track(id), INSTRUMENTS, out);
-                self.fx.selected = 0;
+                let rows = self.rows_of(ChainOwner::Track(id)).unwrap_or_default();
+                self.fx.choose(&rows, 0);
                 return Some(shown);
             }
             "input" => {

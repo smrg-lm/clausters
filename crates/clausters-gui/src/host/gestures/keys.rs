@@ -941,6 +941,11 @@ impl Gestures {
         // sweep to the first or last sample leaves it -- the window's most
         // recent selection does (`Host::selection_addressee`).
         let id = match hit(host, ctx, cx, cy).filter(|h| host.timeline_key(h.id).is_some()) {
+            // a view on the axis that holds no samples (its ruler, its pane)
+            // names the one that does, as a selection put on it would
+            Some(Hit { id, .. }) if matches!(verb, ClipVerb::Copy | ClipVerb::Cut) => {
+                host.holding_samples(ctx.def_id, id)
+            }
             Some(Hit { id, .. }) => id,
             None if matches!(verb, ClipVerb::Paste | ClipVerb::Mix) => host
                 .paste_addressee(ctx.def_id)

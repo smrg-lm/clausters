@@ -1474,6 +1474,48 @@ fn picture_of(host: &crate::host::Host, clock: f64, level: f32) -> Picture {
     )
 }
 
+/// **Only a view that draws its spectrogram owes columns.** One that shows
+/// its waveform again keeps the slot of the spectrogram it showed, and asks
+/// nothing for it at any zoom.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_waveform_owes_no_columns_of_the_spectrogram_it_showed() {
+    let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let renderers = Renderers::new(&gpu.device, gpu.target());
+    let data = vec!["0.5"; 4_000].join(",");
+    let owes = |layers: &str| {
+        let def = format!(
+            r#"{{"type":"window","children":[{{"id":40,"type":"signal","layers":"{layers}",
+                 "window_size":512,"channels":1,"sample_rate":48000,"data":[{data}]}}]}}"#
+        );
+        let host = host_holding(&def);
+        let at = (40, crate::host::widget::element::SlotKey::SELF);
+        let dark = dark_columns(512, 48_000.0, 4_000, 1);
+        let slot = spectrogram_slot(dark, &gpu, &renderers).expect("a slot");
+        let slots = HashMap::from([(at, slot)]);
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        let tree = host.window_def(1).expect("the window");
+        let none = HashMap::new();
+        picture(tree, &inputs, &host.theme, &none, &slots, (400, 300));
+        slots[&at].owed.get().is_some()
+    };
+    assert!(
+        owes("spectrogram"),
+        "the texture is too coarse for the view"
+    );
+    assert!(!owes("peak"), "nothing of it is drawn");
+}
+
 /// **The live layers drawn again are the live layers of a whole frame.**
 /// A tick finds each element by the way down to it and hands it the
 /// placement it was laid out in; what comes out is what a whole frame at

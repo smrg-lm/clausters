@@ -794,6 +794,12 @@ pub(super) fn draw_timeline_meshes(
             .unwrap_or_else(|| placed_nav(&nav, item.editor.offset));
         // a view that follows the playing cursor asks ahead of it
         let reach = super::Reach::of(inputs.world.timelines, group_key(item.id, item.editor.link));
+        // Only a texture that is drawn is owed columns: a view showing its
+        // waveform keeps the slot of the spectrogram it showed.
+        let textured = look
+            .layers
+            .drawn()
+            .any(|layer| matches!(layer.paint, Paint::Spectrogram));
         if let Some(slot) = wave {
             // **The picture says when it has stopped resolving.** A column
             // finer than the summary's bucket can only be drawn from something
@@ -807,10 +813,6 @@ pub(super) fn draw_timeline_meshes(
             // leaves nothing.
             // a texture over a summary asks its samples at any zoom: peaks
             // are no spectrum
-            let textured = look
-                .layers
-                .drawn()
-                .any(|layer| matches!(layer.paint, Paint::Spectrogram));
             slot.owed.set(
                 owed(&slot.view, &local, body.w as f64, item.written, reach).or_else(|| {
                     textured
@@ -822,13 +824,12 @@ pub(super) fn draw_timeline_meshes(
         // The same note for a texture of a span, which holds the columns of
         // what was last looked at.
         if let Some(slot) = spectro {
-            slot.owed.set(columns_owed(
-                slot,
-                &local,
-                body.w as f64,
-                look.look.analysis,
-                reach,
-            ));
+            let analysis = look.look.analysis;
+            slot.owed.set(
+                textured
+                    .then(|| columns_owed(slot, &local, body.w as f64, analysis, reach))
+                    .flatten(),
+            );
         }
         // **The stack, back to front.** Everything up to the texture goes into
         // the base mesh, everything after it into the overlay: the GPU pass

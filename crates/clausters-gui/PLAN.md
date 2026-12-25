@@ -1529,16 +1529,6 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   with fewer tracks: the last row's foot is the view's, or the scroll is 0. An undo
   that takes a track away does it too (2026-12-24): Track > Add Track, `key z ctrl`.
 
-- ⬜ **A sweep over a minimap holds boxes it did not cross** *(2026-12-24,
-  exploring the list of the tracks)*. **A wrong result**, since what comes next
-  moves or deletes them. Steps (scene `multitrack_long`): a group of three tracks
-  on its minimap, a sweep over the top band: the strips of the three are held, and
-  so by a sweep between two bands. The manual: "a sweep across the row holds the
-  boxes it crosses". A programming error: `summaries_swept`
-  (`src/host/elements/multitrack/summary.rs:121`) is given the time and not the
-  height, which a press reads. Missing test: one band swept holds one track's box,
-  and the gap none.
-
 - ⬜ **The sum added from the peaks leaves the pan out** *(2026-12-24, exploring
   the list of the tracks)*. A wrong picture. Steps (scene `multitrack_long`): a
   group of mono tracks, one panned hard left: the grey sum has one row, as before;
@@ -1562,17 +1552,6 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   (`mod.rs:1320`) resets the state and pushes no prop, and `open` neither. Missing
   tests: a selection of two with the upper one last asks about the upper; a close
   or an open answers the row's props at rest.
-
-- ⬜ **A field drawn again loses its caret, and a name comes out in another
-  order** *(2026-12-24, exploring the mix)*. A wrong name is saved. Steps (scene
-  `multitrack_studio`): in the effects' panel, a preset's name typed letter by
-  letter: `p`, `u`, `m`, `p` gives "umpp", the caret going back to the start after
-  the first one; a word typed fast shows its first letter and saves the whole. The
-  first letter lights Save preset, so the window is composed again, and the new
-  field starts with its caret at 0 (`src/host/elements/text.rs:158`): it has no
-  `carry_view`, which the slider, the number, the table and the knob have. A
-  programming error. Missing test (`src/host/tests/reconcile.rs`): a focused field
-  defined again keeps its caret, and the next letter lands after it.
 
 - ⬜ **Panels hidden and shown beside others lose or take room** *(2026-12-24,
   exploring the audio editor's processes and the effects between two
@@ -1730,33 +1709,6 @@ reported by one agent and reproduced by another from a fresh session; the scenes
 those of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
 
-- ⬜ **A waveform shown after the spectrogram, and zoomed, asks for columns without
-  end** *(2026-12-25, by two explorers whose sessions became slow)*. Spends the machine
-  at rest: with the waveform alone in sight, the same 452 columns of the spectrogram
-  are asked, analyzed and thrown away some 125 times a second. A capture then waits its
-  whole limit of 10 s, and each arrival asks for the window to be drawn again
-  (`src/host/replies.rs:309`), so by the code a window on a screen draws without
-  stopping. Steps (scene `audio`): `key s`, `key w`, a short selection, `key r shift`;
-  `key s` ends it. A programming error in two places: the frame notes the columns a
-  spectrogram's slot owes with no such layer drawn (`src/host/frame/draw.rs:824`; the
-  waveform's branch above it asks), and the reply gives the request the picture's hop
-  and window only while the slot is a texture (`src/host/replies.rs:1174`), so what
-  comes never is what was asked. Missing test (`replies/tests.rs`): a view that showed
-  a spectrogram and now shows its waveform, zoomed, owes no columns.
-
-  *Found 2026-12-25, exploring a region copied between files:* a File > New made with the
-  spectrogram shown opens on its waveform and begins it with no zoom at all.
-
-- ⬜ **Copy and Cut are refused with the pointer over the time ruler** *(2026-12-25,
-  checking the edits of one channel)*. Blocks a task, and the reason is false: "this
-  source has no samples the host can read". Steps (scene `audio`): a stretch swept, a
-  marker added with `Ctrl` and a click on the ruler, `key c ctrl`; with the pointer
-  taken over the take it copies. A programming error: `clipboard_key`
-  (`src/host/gestures/keys.rs:943`) gives the verb to whatever has a time axis under
-  the pointer, the ruler too, and does not ask whether it holds samples, as `sole_take`
-  does. Missing test: with the pointer on a pane's ruler and a selection held, Copy
-  reaches the take.
-
 - ⬜ **A zoom in frequency is given to the waveform when both are shown** *(2026-12-25,
   exploring a region of the spectrum)*. Misleads: the waveform looks empty, drawn
   through the spectrogram's window, and the spectrogram is back at its whole range; the
@@ -1829,21 +1781,6 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   host's is listed with the window's and again among its own
   (`src/host/concerns/status.rs:450`). Missing test: the menu names each section once.
 
-- ⬜ **Copy and Cut are refused with the pointer over a spectrogram under its waveform**
-  *(2026-12-25, exploring a region copied between files)*. Blocks a task, with a false
-  reason: "this source has no samples the host can read", over the region just drawn
-  there; and with something copied before, the next paste puts that in. The menu, the
-  toolbar, the waveform and the spectrogram alone do copy. Steps (scene `audio_studio`):
-  `key 2`, `drag 625 415 640 446`, `key c ctrl`. A programming error, by the same door as
-  "Copy and Cut are refused with the pointer over the time ruler" and with a cause of its
-  own: the take's view says that its owner copies
-  (`crates/clausters-apps/src/samples.rs:180`) and the lane of the spectrogram beside it
-  (line 204) does not, so `element_owner_copies` (`src/host/gestures/keys.rs:1294`) is
-  false and the host tries to read the samples. It is older than the region. A fix that
-  asks only whether the widget holds samples leaves this one, since the lane is a signal's
-  view too. Missing test (`gestures/tests/take.rs`): stacked views, the pointer on the
-  lane, and Copy is asked of the owner.
-
 - ⬜ **The clock is wrong over a file of another rate than the engine's** *(2026-12-25,
   exploring a region copied between files)*. Misleads: a file of 44100 Hz over an engine at
   48000 has its cursor at 4.028 in Start, in the ruler and in the status bar, and 4.385 in
@@ -1854,18 +1791,6 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   a view with samples, which a ruler is not. It is as old as the clock. Missing test
   (`gestures/tests/shown_times.rs`): an axis at 44100 over an engine at 48000, the transport
   at 48000 samples, reads 1.000 s.
-
-- ⬜ **A file's spectrogram shows another file's sound at its beginning** *(2026-12-25, by
-  both explorers of a region alone)*. Misleads: what was pasted into a new file is drawn
-  over the first seconds of the one it was copied from, whose samples are as they were,
-  until the view is zoomed or changed. Steps (scene `audio_noises`): `key s`, `key 2`, `drag
-  340 257 380 274`, `key c ctrl`, `key n ctrl`, `key Enter`, `key v ctrl`, `click 60 163`.
-  A programming error, read and not traced: the new file's waveform goes on asking for
-  columns ("A waveform shown after the spectrogram, and zoomed, asks for columns without
-  end"), and `place_columns` (`src/host/replies.rs:290`) asks only whether the window is
-  open, and not whether the view still draws what they were asked of. Missing test
-  (`replies/tests.rs`): columns that come after their view was given another list are let
-  go.
 
 - ⬜ **The undo of a paste throws the view to the end of the take** *(2026-12-25, exploring
   a region heard alone)*. Misleads: with 13 s of a take of 40 in view, a region pasted at

@@ -216,7 +216,7 @@ impl AudioEditor {
         let state = &self.window_state;
         let at = match request["effect"].as_u64() {
             Some(id) => state.processes.iter().position(|e| e.id == id),
-            None => Some(state.fx.selected.min(state.processes.len().max(1) - 1)),
+            None => Some(state.fx.place(&state.processes)),
         };
         let Some(at) = at else {
             let why = format!("the list holds no effect {}", request["effect"]);

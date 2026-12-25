@@ -583,7 +583,7 @@ fn texts(values: &[Value]) -> Vec<String> {
 /// its `OK` ([`Dialogs::read`] keeps the paths), and `"cancel"`.
 #[must_use]
 pub fn read<F: Spec>(form: F, name: &str, tag: &str, values: &[Value]) -> Option<Said> {
-    if tag == "focus" && values.first().is_some_and(Value::is_number) {
+    if crate::turn::of_focus(tag, values) {
         return None;
     }
     let prefix = form.prefix();

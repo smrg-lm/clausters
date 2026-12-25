@@ -77,6 +77,10 @@ pub struct Text {
     /// what an undo took back, for a redo. View state like the caret: a
     /// `/gui_set` of the value starts it over.
     history: Steps<Held>,
+    /// **The texts it has held since the focus came**, each reported as it was
+    /// typed: an owner that composes the window again states the one it had
+    /// heard by then, which is no text of its own ([`Element::carry_view`]).
+    heard: Vec<String>,
 }
 
 /// A step of a text field's history: a field's text is short, so a step is
@@ -158,6 +162,7 @@ fn from_props(props: &Map<String, Value>) -> Text {
         caret: Caret::default(),
         held: None,
         history: Steps::default(),
+        heard: Vec::new(),
     };
     if let Some(v) = props.get("select") {
         text.select(v);
@@ -460,6 +465,32 @@ impl Element for Text {
         }
     }
 
+    /// **A field defined again is the one being typed in**: its caret, what it
+    /// can undo, and its text, where what the def states is one it held while
+    /// this focus lasted. Any other text is its owner's, and starts it over.
+    fn carry_view(&mut self, from: &dyn Element) {
+        let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Text>()) else {
+            return;
+        };
+        self.caret = was.caret;
+        if self.value == was.value || was.heard.contains(&self.value) {
+            self.value.clone_from(&was.value);
+            self.held = was.held;
+            self.history = was.history.clone();
+            self.heard.clone_from(&was.heard);
+        }
+        textedit::clamp(&self.value, &mut self.caret);
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn blur(&mut self) -> Events {
+        self.heard.clear();
+        Events::none()
+    }
+
     /// A selection given is the hand's from then on, never a prop a
     /// redefinition gives again.
     fn writes(&self, key: &str) -> bool {
@@ -596,6 +627,10 @@ impl Element for Text {
         let changed = edit_key(&mut self.value, &mut self.caret, self.multiline, key, input)?;
         let typed = matches!(key, Key::Char(_)) && !input.mods.ctrl;
         if changed {
+            if self.heard.is_empty() {
+                self.heard.push(before.0.clone());
+            }
+            self.heard.push(self.value.clone());
             change(&mut self.history, before, typed);
         } else if !typed {
             // a caret moved: the next character starts a step of its own
@@ -724,6 +759,33 @@ mod tests {
         assert!(field.history.can_undo());
         assert!(field.set("value", &Value::from("b")));
         assert!(!field.history.can_undo());
+    }
+
+    /// **A field defined again under the hand goes on where it was**: the
+    /// caret, and the text typed since the one the def had heard; a text it
+    /// never held is its owner's, and so is any once the focus has gone.
+    #[test]
+    fn a_field_defined_again_keeps_what_is_being_typed() {
+        let mut field = from_props(&props("{}"));
+        let again = |field: &mut Text, value: &str| {
+            let def = serde_json::json!({ "value": value });
+            let mut now = from_props(def.as_object().unwrap());
+            now.carry_view(field);
+            *field = now;
+        };
+        for (c, heard) in [('p', "p"), ('u', "p"), ('m', "pu"), ('p', "pump")] {
+            type_keys(&mut field, Mods::default(), &[Key::Char(c)]);
+            again(&mut field, heard);
+        }
+        assert_eq!((field.value.as_str(), field.caret.pos), ("pump", 4));
+        assert!(field.history.can_undo());
+        again(&mut field, "hall");
+        assert_eq!(field.value, "hall", "another text is its owner's");
+        assert!(!field.history.can_undo());
+        type_keys(&mut field, Mods::default(), &[Key::Char('s')]);
+        field.blur();
+        again(&mut field, "hall");
+        assert_eq!(field.value, "hall");
     }
 
     #[test]

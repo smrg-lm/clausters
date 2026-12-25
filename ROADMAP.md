@@ -111,8 +111,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **A render leaves the notes out** *(`crates/clausters-apps/PLAN.md`)*: a
-  mixdown, a stem or a freeze of a track of notes is silent.
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
   picture before** *(`crates/clausters-gui/PLAN.md`)*.
@@ -253,21 +251,14 @@ where one is said.
 
 1. **What loses work or writes a wrong result** (`crates/clausters-apps/PLAN.md`,
    but for the last two).
-   - ⬜ "A roll keeps the history of the tune it let go of, and an undo writes it
-     into the next file"; its second half, a page beside the roll, on a question.
+   - ⬜ "A roll that lets its tune go empties the page beside it: the question".
    - ⬜ "A sound file that changed is drawn, and measured, as it was".
-   - ⬜ "A track's comment is lost as soon as its field is left".
-   - ⬜ "A preset's name stays for another effect, and one press writes over the
-     preset".
    - ⬜ "A box's roll outlives its box, and an edit in it drops the redo that
      brings the box back" and "An effect removed leaves its curve, which the next
      one may take", each on its question.
    - ⬜ "After a track is deleted the next one is drawn held, and Delete takes it",
-     on its question, and "A sweep over a minimap holds boxes it did not cross"
-     (`crates/clausters-gui/PLAN.md`).
+     on its question.
 2. **What blocks a task.**
-   - ⬜ "The effects' browser turns a name typed into "null" and stays empty"
-     (`crates/clausters-apps/PLAN.md`).
    - ⬜ "Panels hidden and shown beside others lose or take room"
      (`crates/clausters-gui/PLAN.md`).
 3. **What misleads.**
@@ -275,16 +266,15 @@ where one is said.
      Start", "A new roll's own file is said to hold more than the roll writes",
      "With the effects' panel open, the menu of a box or a track does not open, and
      a track let go stays held", "What an effect takes away stays on its meter
-     after a stop", "An undone move in a chain leaves the other effect chosen", "An
-     undo or a redo of a process drops the selection", "A track frozen says nothing
-     in the effects' panel until it is drawn again", ""Used" in Sources is not
+     after a stop", "An undo or a redo of a process drops the selection", "A track
+     frozen says nothing in the effects' panel until it is drawn again", ""Used" in
+     Sources is not
      counted again after an undo", "A page over a sequence offers a Save that is
      always refused", "The history's entries do not say what was done" and "The
      panel of a process: a button lit that refuses, and values cut".
    - ⬜ `crates/clausters-gui/PLAN.md`: "Tracks folded or hidden leave the stack
      scrolled past its end", "The sum added from the peaks leaves the pan out", "A
      sound dialog describes, and plays, another file than the one chosen last", "A
-     field drawn again loses its caret, and a name comes out in another order", "A
      list drawn again does not bring its current row into view", "A press on a
      list's header marks an order nobody makes", "The status line keeps an older
      text over what was just done", "The track chosen in the list comes to rest
@@ -328,7 +318,6 @@ named, by what it does to a user.
    - ⬜ "A mono track records two channels: the question".
    - ⬜ "Record Inputs takes what it cannot do".
 2. **What blocks a task.**
-   - ⬜ "The `L` of a track's header answers nothing".
    - ⬜ "The tempo's panel beside another loses its list and is drawn over it", and "A
      tempo widens the clock and pushes the window's side out of it"
      (`crates/clausters-gui/PLAN.md`).
@@ -362,8 +351,6 @@ recorded on a track and into a roll, in "Found by use" of
 user.
 
 1. **What loses work or writes a wrong result.**
-   - ⬜ "A paste past the end of the take, on a channel after the first, writes
-     silence".
    - ⬜ "An erase of a region leaves a hole where the background should stay"
      (`crates/clausters-server/PLAN.md`) and "A fill of exactly what is missing does
      nothing, and says it did".
@@ -383,12 +370,7 @@ user.
    - ⬜ Each on its question: "The sustain pedal holds no note of the server's
      instruments" and "A chord read from a performance has the dynamic of its first note"
      (`crates/clausters-document/PLAN.md`).
-2. **What blocks a task, or spends the machine at rest** (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "Copy and Cut are refused with the pointer over the time ruler" and "Copy and Cut
-     are refused with the pointer over a spectrogram under its waveform".
-   - ⬜ "A waveform shown after the spectrogram, and zoomed, asks for columns without
-     end", which makes "A file's spectrogram shows another file's sound at its beginning".
-3. **What misleads.**
+2. **What misleads.**
    - ⬜ `crates/clausters-gui/PLAN.md`: "A zoom in frequency is given to the waveform when
      both are shown", "The selection is drawn over the channels left out", "The status bar
      cuts what it says of a region of the spectrum, and the reason of a refusal over it",
@@ -402,7 +384,7 @@ user.
      verb", "Edit > Edit Channel does not say which channels are chosen", "The panel's Hear
      Region Alone is not dimmed with no region to hear" and "Small things the recording and
      the sources say wrong".
-4. **On a question the user settles.**
+3. **On a question the user settles.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
    - ⬜ "After a time is entered, the keys of the spectrogram's tools go to its field: the

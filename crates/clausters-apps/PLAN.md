@@ -4092,24 +4092,12 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **A roll keeps the history of the tune it let go of, and an undo writes it
-  into the next file** *(2026-12-24, exploring the history as a list)*. **Loses
-  work.** Steps (scene `notes`): File > Convert to MIDI 1.0, in its window a note
-  moved, `key n ctrl`, Don't save, `key z ctrl`: the note of the old tune is in
-  the new roll. With another file opened instead, its History lists the old
-  tune's edits, and an undo and a save wrote a note of the old tune into that
-  file. Close File is the same. A programming error: `object_id`
-  (`src/editing.rs:486`) names the object of the audio, multitrack and score
-  editors and answers 0 for the notes, whose `binding` starts at 1
-  (`src/notes/editor.rs:508`), so `file::close_order` closes an order that was
-  never made. It breaks "nothing walks back across the change"
-  (`docs/app-behavior.md`). Missing test: a roll edited, then a new, an open and
-  a close: nothing to undo, and the list holds only Start; the multitrack has
-  this test. **Beside it, a design error** that fixing that leaves, met only
-  where a script opens a roll and a page over one sequence: New, Open... and
-  Close File in the roll empty the sequence both hold, and the page goes on
-  drawing the tune. **The question there:** whether the roll takes a sequence of
-  its own and leaves the page's alone, or the page goes with it.
+- ⬜ **A roll that lets its tune go empties the page beside it: the question**
+  *(2026-12-24, exploring the history as a list)*. Met only where a script opens
+  a roll and a page over one sequence: New, Open... and Close File in the roll
+  empty the sequence both hold, and the page goes on drawing the tune. A design
+  error. **The question:** whether the roll takes a sequence of its own and
+  leaves the page's alone, or the page goes with it.
 
 - ⬜ **A sound file that changed is drawn, and measured, as it was**
   *(2026-12-24, exploring the effects between two applications)*. **A wrong
@@ -4151,32 +4139,6 @@ build's. The gravest first.*
   (`tests/multitrack_playback.rs` there): a region played, its file replaced by a
   shorter one, played again: the new frames, and those a freeze gives.
 
-- ⬜ **A track's comment is lost as soon as its field is left** *(2026-12-24,
-  exploring the list of the tracks)*. **Loses work**, every time: no comment
-  typed by a hand is kept. Steps (scene `multitrack_long`): the inspector shown,
-  a track held, a text typed in Comment, another track held and the first again:
-  the field is empty, with no star and no entry of the history; `Ctrl+S` with the
-  caret in it empties it, and a close asks nothing. A programming error: a text
-  field reports what it holds as the event's tag, with no values
-  (`docs/gui-protocol.md`), and `comment_event`
-  (`src/multitrack/editor/comment.rs:81`) reads `values.first()`. Its test
-  (`a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script`) sends a
-  `value` tag no field sends. The same report takes a comment that says exactly
-  `focus` for the field's focus. Missing test: the text sent as a field sends it,
-  and one in the host that types into the field and reads the track's comment.
-
-- ⬜ **The effects' browser turns a name typed into "null" and stays empty**
-  *(2026-12-24, exploring the mix)*. **Blocks a task**: nothing can be inserted
-  from that window any more. Steps (scene `multitrack_studio`): `key e alt`,
-  `click 848 389`, `key c`: the field says `null` and the list is empty, and no
-  letter, delete, kind, tag or reopening of the panel brings it back. The audio
-  editor's list of processes is the same. A programming error, and the one of the
-  comment: `SEARCH` (`src/effects.rs:1017`) reads `values.first()`, else `Null`,
-  whose text is "null", so the reading of the tag under it never runs. Missing
-  test: `said("fx:search", "comp", &[], ...)` leaves "comp" and lists the
-  compressor, and an empty tag brings every row back. Worth one reading of a
-  field's text for every panel, since each has its own today.
-
 - ⬜ **A box's roll outlives its box, and an edit in it drops the redo that
   brings the box back** *(2026-12-24, exploring the history as a list)*. **Loses
   work.** Steps (scene `multitrack`): a MIDI file imported, its box opened, in the
@@ -4192,16 +4154,6 @@ build's. The gravest first.*
   *Found 2026-12-25, exploring the notes recorded on a track:* a recording undone with
   its roll open is one more way in, and there an edit in the roll loses the
   performance, but for its file in `sequences/`.
-
-- ⬜ **A preset's name stays for another effect, and one press writes over the
-  preset** *(2026-12-24, exploring the mix)*. **Loses work**: a preset is a file
-  and no undo brings it back. Steps (scene `multitrack_studio`): a compressor's
-  settings saved by a name, another track's chain chosen, a compressor inserted
-  there: the name is still in the field and "Replace preset" lit, with nothing
-  typed. A design error: `preset_name` is the panel's, and neither `chain_chosen`
-  (`src/multitrack/editor/effects_panel.rs`) nor a choice in the chain clears it.
-  Missing test: after another effect or chain is chosen the name is empty and the
-  button disabled.
 
 - ⬜ **An effect removed leaves its curve, which the next one may take**
   *(2026-12-24, exploring the mix)*. **A wrong result.** Steps (scene
@@ -4272,14 +4224,6 @@ build's. The gravest first.*
   the reductions', and the audio editor's playback
   (`crates/clausters-editing/src/audio_playback.rs:514`) fills none. Missing test,
   in both: a stop and a pause fill the bus an effect says its reduction on.
-
-- ⬜ **An undone move in a chain leaves the other effect chosen** *(2026-12-24,
-  exploring the mix)*. Misleads: the next Remove or slider acts on the wrong
-  effect. Steps: two effects on a track, the first chosen, Down, `key z ctrl`. A
-  design error: `Effects::selected` (`src/effects.rs`) is a place in the chain,
-  where the document names an effect by its id. Missing test, beside
-  `an_undone_insert_takes_its_row_from_the_effects_panel`: the effect chosen after
-  the undo has the id it had.
 
 - ⬜ **A sidechain leaves its bus and its send behind** *(2026-12-24, exploring
   the mix)*. Misleads. Steps (scene `multitrack_studio`): a compressor's Sidechain
@@ -4578,14 +4522,6 @@ landed after it, and the causes were read again there.*
   changes. Missing test: two panels at the opening size, no widget past its panel
   and a row of the list in sight.
 
-- ⬜ **The `L` of a track's header answers nothing** *(2026-12-24, by two explorers
-  of the recording)*. Blocks what the manual gives it for; the entry of the menu
-  works. A programming error, two names for one message: the header sends `lanes`
-  (`crates/clausters-gui/src/host/elements/multitrack/hand.rs:240`) and the owner
-  waits for `show_lanes` (`src/multitrack/editor/gestures.rs:372`). Each side's test
-  has its own word. Missing test: a press on the header carried to the owner, or the
-  one constant both read, as the arming's.
-
 - ⬜ **A recording whose track is no longer armed is not ended by Record**
   *(2026-12-24, exploring the takes)*. Misleads: the track disarmed while it
   records, `Ctrl+R` is refused with "no track is armed", the round tool is dimmed
@@ -4773,23 +4709,6 @@ Each was reported by one agent and reproduced by another from a fresh session; t
 scenes are those of the `app-exploration` skill, and the lines cited are that
 build's. What is of the host, of the server and of the document is in their own
 plans.*
-
-- ⬜ **A paste past the end of the take, on a channel after the first, writes
-  silence** *(2026-12-25, checking the edits of one channel)*. Loses work: the
-  status says Paste, the take grows, the cursor moves, and what was pasted is not
-  there. Steps (scene `audio`): the right channel chosen by its ruler, a stretch
-  swept and copied, `key End`, `key v ctrl`; in the file saved the new seconds are
-  zero in both channels, where the same on the left has them, as has a paste on the
-  right that begins before the end. In a File > New it takes the second channel
-  brought in. A programming error: with nothing under the block, `over_channels`
-  (`src/audio/renders.rs:411`) makes a channel left out as the first of what is
-  pasted times zero, a second reader of a stream that has one ("The rings have one
-  reader at a time", `crates/clausters-server/src/dsp/fed.rs`), so it hits whenever a
-  channel left out comes before the first one chosen. Missing test
-  (`crates/clausters-app-engine/tests/renders.rs`, beside
-  `an_edit_of_a_channel_leaves_the_others_as_they_were`): an empty list under it and
-  the second channel chosen, asserting the samples; the application's own test reads
-  the length alone.
 
 - ⬜ **A fill of exactly what is missing does nothing, and says it did**
   *(2026-12-25, by two explorers)*. A wrong result. A dropout of 40 ms selected at

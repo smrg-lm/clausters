@@ -616,6 +616,42 @@ fn a_copy_goes_to_an_owner_that_copies() {
     assert_eq!(host.clipboard.doc().map(|d| d.kind()), Some("buffer"));
 }
 
+/// **A copy with the pointer over the take's ruler is the take's**: the ruler
+/// is on the axis and holds no samples, so it names the view that does, and
+/// nothing is refused for having none.
+#[test]
+fn a_copy_over_the_ruler_reaches_the_take_beside_it() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[
+            {"id":53,"type":"signal","view":"trace","bus":0,"rate":"audio",
+             "copies":"owner","weight":1.0},
+            {"id":54,"type":"timeruler","link":53}]}"#,
+    );
+    host.set_timeline_total(53, 1000);
+    let ctx = GestureCtx::new(1, 800, 300);
+    let placed = host.layout_window(1, 800, 300).expect("laid out");
+    let ruler = placed
+        .iter()
+        .find(|p| p.widget.id == Some(54))
+        .unwrap()
+        .rect;
+    let at = (
+        f64::from(ruler.x + ruler.w / 2.0),
+        f64::from(ruler.y + ruler.h / 2.0),
+    );
+    assert_eq!(hit(&host, &ctx, at.0, at.1).map(|h| h.id), Some(54));
+    host.select_timeline(53, 10.0, 40.0);
+    let mut clip = crate::host::clipboard::Clip::default();
+    for (verb, asked) in [(ClipVerb::Copy, "copy"), (ClipVerb::Cut, "cut")] {
+        let effects = Gestures::default()
+            .clipboard_key(&mut host, &ctx, verb, at.0, at.1, &mut clip)
+            .expect("answered");
+        let args = emitted_args(&effects, 53).expect("asked of the take");
+        assert_eq!(args[0], OscType::String(asked.into()));
+        assert!(emitted_args(&effects, 54).is_none());
+    }
+}
+
 #[test]
 fn wheel_zooms_the_time_axis_and_emits_the_view() {
     let mut host = host_from(

@@ -492,6 +492,7 @@ fn object_id(member: &Member) -> i64 {
         Member::Multitrack(editor) => editor.document_binding(),
         #[cfg(feature = "notation")]
         Member::Score(editor) => editor.binding(),
+        Member::Notes(editor) => crate::file::FileWindow::binding(&**editor),
         _ => 0,
     }
 }
@@ -1078,6 +1079,7 @@ impl Editing {
             Member::Multitrack(editor) if !editor.has_document() => return,
             #[cfg(feature = "notation")]
             Member::Score(editor) if !editor.has_document() => return,
+            Member::Notes(editor) if !crate::file::FileWindow::has_document(&**editor) => return,
             member => object_id(member),
         };
         let domain = seat.member.domain();

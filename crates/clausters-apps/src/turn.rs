@@ -91,6 +91,19 @@ pub(crate) fn spoken_number(tag: &str, values: &[Value]) -> Option<f64> {
         .or_else(|| tag.parse::<f64>().ok())
 }
 
+/// **Whether a report is of the focus**, moved onto the widget or off it:
+/// `"focus" 1|0`. The number is what tells it from a field whose text is the
+/// word `focus`, which reports it alone.
+pub(crate) fn of_focus(tag: &str, values: &[Value]) -> bool {
+    tag == "focus" && values.first().is_some_and(Value::is_number)
+}
+
+/// **The text a field holds**, as it reports it: the report's tag, with no
+/// values after it. `None` for a report of its focus.
+pub(crate) fn typed<'a>(tag: &'a str, values: &[Value]) -> Option<&'a str> {
+    (!of_focus(tag, values)).then_some(tag)
+}
+
 /// **A verb's named arguments**: the object a script handed it, or its
 /// JSON text, as the host's wire carries the subject of a context menu's
 /// entry (`{"span": 1}`); nothing when it was called with none (a menu, a

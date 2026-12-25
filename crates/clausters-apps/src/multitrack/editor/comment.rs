@@ -88,15 +88,15 @@ impl MultitrackEditor {
         if self.dialogs.name(widget)? != FIELD {
             return None;
         }
-        if tag == "focus" {
+        let Some(text) = crate::turn::typed(tag, values) else {
             self.comment_left();
             return Some((None, Vec::new()));
-        }
-        let (Some(text), Some(track)) = (values.first(), self.commented()) else {
+        };
+        let Some(track) = self.commented() else {
             return Some((None, Vec::new()));
         };
         let id = i32::try_from(widget).ok()?;
-        let payload = commented_on(track, &crate::turn::text(text));
+        let payload = commented_on(track, text);
         let (reason, mut corrections) =
             self.run(id, vec![payload], LABEL.into(), Drawn::Owner, None, out);
         // it holds what was typed, and may hold more by now
