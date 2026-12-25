@@ -266,7 +266,7 @@ fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
         2
     );
 
-    let intent = unfreeze(&after, NodeId(1)).unwrap();
+    let intent = unfreeze(&after, &[NodeId(1)]).unwrap();
     assert!(handle::apply(&mut after, &intent, true).applied);
     assert_eq!(after.tracks, multitrack.tracks);
 }
@@ -281,10 +281,10 @@ fn a_group_freezes_and_unfreezes_the_tracks_it_holds() {
     group.children = multitrack.tracks.iter().map(|t| t.id).collect();
     multitrack.tracks.insert(0, group);
     let held: Vec<NodeId> = multitrack.tracks[1..].iter().map(|t| t.id).collect();
-    assert_eq!(to_freeze(&multitrack, NodeId(960)).unwrap(), held);
-    assert_eq!(to_freeze(&multitrack, held[0]).unwrap(), [held[0]]);
+    assert_eq!(to_freeze(&multitrack, &[NodeId(960)]).unwrap(), held);
+    assert_eq!(to_freeze(&multitrack, &[held[0]]).unwrap(), [held[0]]);
     assert!(
-        unfreeze(&multitrack, NodeId(960)).is_err(),
+        unfreeze(&multitrack, &[NodeId(960)]).is_err(),
         "nothing frozen"
     );
 
@@ -297,9 +297,15 @@ fn a_group_freezes_and_unfreezes_the_tracks_it_holds() {
     let applied = handle::apply(&mut after, &intent, true);
     assert!(applied.applied, "{applied:?}");
     assert!(after.tracks[1..].iter().all(|t| t.frozen.is_some()));
-    assert!(to_freeze(&after, NodeId(960)).is_err(), "all frozen");
+    assert!(to_freeze(&after, &[NodeId(960)]).is_err(), "all frozen");
+    // several asked for at once, each once: a group beside a track it holds
+    assert_eq!(
+        to_freeze(&multitrack, &[NodeId(960), held[0]]).unwrap(),
+        held
+    );
+    assert!(to_freeze(&after, &[NodeId(960), held[0]]).is_err());
 
-    let intent = unfreeze(&after, NodeId(960)).unwrap();
+    let intent = unfreeze(&after, &[NodeId(960)]).unwrap();
     assert!(handle::apply(&mut after, &intent, true).applied);
     assert_eq!(after.tracks, multitrack.tracks);
 }

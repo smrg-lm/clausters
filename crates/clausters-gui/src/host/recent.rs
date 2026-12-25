@@ -125,6 +125,8 @@ pub struct Recent {
     project: Option<String>,
     /// The folder the hand used last in this run, in this project.
     here: Option<String>,
+    /// The level a file dialog's hand left, in this run ([`Recent::level`]).
+    level: Option<f64>,
 }
 
 impl std::fmt::Debug for Recent {
@@ -200,6 +202,19 @@ impl Recent {
     #[must_use]
     pub fn project(&self) -> Option<&str> {
         self.project.as_deref()
+    }
+
+    /// **The level a file is heard at**, one for every dialog: a hand that
+    /// turned it down in one is not surprised by the next. The file's own
+    /// until one moves it.
+    #[must_use]
+    pub fn level(&self) -> f64 {
+        self.level.unwrap_or(1.0)
+    }
+
+    /// The level a hand left.
+    pub fn set_level(&mut self, level: f64) {
+        self.level = Some(level);
     }
 
     /// **Where a dialog with nowhere else to start starts**: the folder the

@@ -534,10 +534,10 @@ impl Drawn {
             kind: 0,
             says: String::new(),
             last: None,
-            recent,
+            recent: recent.clone(),
             order: Order::default(),
             show_hidden: false,
-            sound: sound::Sound::default(),
+            sound: sound::Sound::new(recent),
         }
     }
 
@@ -1339,6 +1339,9 @@ impl Presenter for Drawn {
         self.usables(&mut answer);
         answer.push(self.id, json!({"title": self.request.title}));
         answer.push(self.at(ACCEPT), json!({"label": self.request.accept}));
+        if sound::in_dialog(&self.request) {
+            self.sound.open(self.sound_ids(), &mut answer);
+        }
         answer.push(self.id, json!({"open": 1}));
         answer.push(self.at(self.keys()), json!({"focus": 1}));
         answer

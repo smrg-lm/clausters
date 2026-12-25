@@ -47,7 +47,7 @@ pub fn panel(ids: &BTreeMap<String, i32>, shown: bool) -> Panel {
         .fixed()
         .showing(list.map(|id| {
             vec![
-                json!({"type": "table", "id": id, "name": PANEL, "weight": 1, "type_ahead": false,
+                json!({"type": "table", "id": id, "name": PANEL, "weight": 1,
                 "columns": columns(false), "rows": []}),
             ]
         }))

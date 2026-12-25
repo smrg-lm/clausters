@@ -12,7 +12,7 @@ use super::*;
 use crate::multitrack::rendering::Asked;
 use clausters_core::dsp::stretch::Tier;
 use clausters_document::NodeId;
-use clausters_document::multitrack::render::{Destination, Originals, Render, Scope, Tap};
+use clausters_document::multitrack::render::{self, Destination, Originals, Render, Scope, Tap};
 
 /// **The renders' verbs**, by name.
 pub const RENDER_VERBS: &[&str] = &[
@@ -61,22 +61,31 @@ pub(super) struct Pending {
 }
 
 impl MultitrackEditor {
-    /// **What a track's menu's Freeze or Unfreeze asks** of track `named`:
-    /// a freeze of it (or of what a group holds), or an unfreeze.
-    pub(super) fn freeze_asked(&self, named: &str, freeze: bool) -> Result<Asked, String> {
-        let track = named
-            .parse::<u64>()
-            .map(NodeId)
-            .map_err(|_| format!("no track is called {named:?}"))?;
+    /// **What a track's menu's Freeze or Unfreeze asks** of the tracks
+    /// `named`: a freeze of them (or of what a group of them holds), or an
+    /// unfreeze.
+    pub(super) fn freeze_asked(&self, named: &[String], freeze: bool) -> Result<Asked, String> {
+        let tracks = named
+            .iter()
+            .map(|name| {
+                let id = name.parse::<u64>().map(NodeId);
+                id.map_err(|_| format!("no track is called {name:?}"))
+            })
+            .collect::<Result<_, _>>()?;
+        self.freeze_of(tracks, freeze)
+    }
+
+    /// A freeze of `tracks`, or an unfreeze, refused where it would do
+    /// nothing.
+    pub(super) fn freeze_of(&self, tracks: Vec<NodeId>, freeze: bool) -> Result<Asked, String> {
         let multitrack = self.multitrack();
-        let held = multitrack.track(track).ok_or("there is no such track")?;
-        if !freeze {
-            return Ok(Asked::Unfreeze { track });
+        if freeze {
+            render::to_freeze(&multitrack, &tracks)?;
+            Ok(Asked::Freeze { tracks, tail: 0.0 })
+        } else {
+            render::unfreeze(&multitrack, &tracks)?;
+            Ok(Asked::Unfreeze { tracks })
         }
-        if held.frozen.is_some() {
-            return Err("the track is frozen".into());
-        }
-        Ok(Asked::Freeze { track, tail: 0.0 })
     }
 
     /// **A render's verb**, from the window's menu or a script's `verb`:
@@ -122,18 +131,13 @@ impl MultitrackEditor {
                 format: None,
             },
             "freeze" | "unfreeze" => {
-                let Some(track) = self.held_tracks().first().copied() else {
-                    return (Some("no box is held on a track".into()), Vec::new());
-                };
-                let frozen = self
-                    .multitrack()
-                    .track(track)
-                    .is_some_and(|t| t.frozen.is_some());
-                match (tag, frozen) {
-                    ("freeze", false) => Asked::Freeze { track, tail: 0.0 },
-                    ("unfreeze", true) => Asked::Unfreeze { track },
-                    ("freeze", true) => return (Some("the track is frozen".into()), Vec::new()),
-                    _ => return (Some("the track is not frozen".into()), Vec::new()),
+                let tracks = self.held_tracks();
+                if tracks.is_empty() {
+                    return (Some("no track is held".into()), Vec::new());
+                }
+                match self.freeze_of(tracks, tag == "freeze") {
+                    Ok(asked) => asked,
+                    Err(why) => return (Some(why), Vec::new()),
                 }
             }
             "clear_processes" => {

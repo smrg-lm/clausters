@@ -29,6 +29,20 @@ use clausters_editing::notes_playback::{self, Placement};
 use super::editor::Sequences;
 use super::sources::Place;
 
+/// Tracks off the wire: a list of ids, or one alone.
+fn one_or_several<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<NodeId>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Tracks {
+        One(NodeId),
+        Several(Vec<NodeId>),
+    }
+    Ok(match <Tracks as serde::Deserialize>::deserialize(from)? {
+        Tracks::One(track) => vec![track],
+        Tracks::Several(tracks) => tracks,
+    })
+}
+
 /// **What a render is asked to do.**
 #[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(tag = "verb", rename_all = "snake_case")]
@@ -45,11 +59,12 @@ pub enum Asked {
         #[serde(default)]
         format: Option<String>,
     },
-    /// A track rendered after its effects, and played from that render; a
+    /// Tracks rendered after their effects, and played from that render; a
     /// group or a folder freezes every track it holds that plays something
-    /// ([`render::to_freeze`]).
+    /// ([`render::to_freeze`]). A script names one, as `track`.
     Freeze {
-        track: NodeId,
+        #[serde(alias = "track", deserialize_with = "one_or_several")]
+        tracks: Vec<NodeId>,
         #[serde(default)]
         tail: f64,
     },
@@ -64,9 +79,12 @@ pub enum Asked {
         region: NodeId,
         processes: Vec<Effect>,
     },
-    /// A frozen track played from its regions and its effects again; a
+    /// Frozen tracks played from their regions and their effects again; a
     /// group or a folder unfreezes every frozen track it holds.
-    Unfreeze { track: NodeId },
+    Unfreeze {
+        #[serde(alias = "track", deserialize_with = "one_or_several")]
+        tracks: Vec<NodeId>,
+    },
     /// A region's processes forgotten: its render is what it reads, with
     /// nothing under it.
     ClearProcesses { region: NodeId },
@@ -171,7 +189,7 @@ pub fn prepare(
     let multitrack = &read::as_wide_as_played(multitrack, held.shapes);
     let jobs = match &asked {
         Asked::Render { render, .. } => render::plan(multitrack, render)?,
-        Asked::Freeze { track, tail } => render::to_freeze(multitrack, *track)?
+        Asked::Freeze { tracks, tail } => render::to_freeze(multitrack, tracks)?
             .into_iter()
             .map(|t| render::freeze(multitrack, t, *tail))
             .collect::<Result<_, _>>()?,
@@ -412,7 +430,7 @@ impl Rendering {
                 render::processed(multitrack, *region, processes.clone(), source).map(Some)
             }
             Asked::MeasureSum { .. } => Ok(None),
-            Asked::Unfreeze { track } => render::unfreeze(multitrack, *track).map(Some),
+            Asked::Unfreeze { tracks } => render::unfreeze(multitrack, tracks).map(Some),
             Asked::ClearProcesses { region } => {
                 render::clear_processes(multitrack, *region).map(Some)
             }

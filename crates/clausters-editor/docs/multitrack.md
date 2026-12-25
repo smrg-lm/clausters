@@ -796,14 +796,15 @@ they sound. What lands on the multitrack is one step of the history, its
 files in the multitrack's folder.
 
 **Freezing a track.** **Freeze** in a track's menu (or **Process → Freeze
-the track** for the track of the box held) renders the track after its
+the track** for the tracks held, or those of the boxes held) renders the track after its
 effects and plays it from that render: what it costs to play is one reader.
 Its boxes, its effects and its curves stay as they were, and **Unfreeze**
 plays them again. The fader, the pan and the sends after the render still
 work. A group's or a folder's **Freeze** freezes every track it holds that
 plays something and is not frozen yet, its own effects and fader staying
 live, and its **Unfreeze** unfreezes every frozen track it holds; the menu
-offers each only where there is something to do. A frozen track has a snowflake
+offers each only where there is something to do. Over one of several tracks
+held, it does it to all of them. A frozen track has a snowflake
 before its name, its strip in the mixer says *Frozen*, and so does its chain in
 the effects panel, which can still be changed: what is changed there is heard
 once the track is unfrozen.
@@ -974,7 +975,10 @@ loop, the punch and the count.
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for
 the files, then how to bring them in, and place them at the position cursor on
-the selected track. A sound file dropped on the tracks is placed where it was
+the selected track. In a multitrack with no file yet, a sound file is read where
+it is and placed without asking, since there is no folder to copy it into: save
+the multitrack first to choose, or drop the file on the list of sources to keep
+it on no track. A sound file brought in twice is one source. A sound file dropped on the tracks is placed where it was
 let go; one dropped on the list of sources is added to the sources only. Rows
 of the list dragged onto the tracks place their whole files there.
 

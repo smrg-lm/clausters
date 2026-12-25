@@ -2845,6 +2845,33 @@ fn an_import_of_referenced_files_is_one_entry_of_the_history() {
     assert_eq!(f.tracks().len(), 2);
 }
 
+/// **A file imported twice is one source**, in one import or in two, and a
+/// box over it each time.
+#[test]
+fn a_file_imported_again_is_the_source_it_was() {
+    let mut f = Fixture::new();
+    let measured = f.open("import-twice", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let import = |f: &mut Fixture, paths: Value| {
+        let mut ran = f.import(json!({"verb":"import", "kind":"audio", "paths": paths}));
+        while let Some(next) = ran.render.take() {
+            ran = f.land(next.run, Ok(()));
+        }
+        let answer = ran.end.expect("over").expect("imported");
+        serde_json::from_value::<Vec<SourceId>>(answer["sources"].clone()).unwrap()
+    };
+    let twice = import(&mut f, json!(["/music/kick.wav", "/music/kick.wav"]));
+    assert_eq!(twice[0], twice[1]);
+    let again = import(&mut f, json!(["/music/snare.wav", "/music/kick.wav"]));
+    assert_ne!(again[0], again[1]);
+    assert_eq!(again[1], twice[0]);
+    let kicks = (f.tracks().iter().flat_map(|(_, sources)| sources.clone()))
+        .filter(|source| *source == Some(twice[0]))
+        .count();
+    assert_eq!(kicks, 3);
+}
+
 /// A copy is made before anything is placed: the run waits on the copy,
 /// and only once it lands is the box there, reading the copy.
 #[test]
@@ -5406,6 +5433,15 @@ fn a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script() {
     let both: Vec<String> = tracks.iter().map(u64::to_string).collect();
     f.gesture(40, 15, "tracks_marked", json!(both));
     assert_eq!(shown(&f)["enabled"], json!(false));
+    // a group held with only what it holds is that group
+    f.gesture(39, 17, "make_group", json!([{"tracks": tracks}]));
+    let group = f.editor().multitrack().tracks[0].id.0;
+    let all: Vec<String> = [group].iter().chain(&tracks).map(u64::to_string).collect();
+    f.gesture(40, 18, "tracks_marked", json!(all));
+    f.gesture(field, 19, "the drums", json!([]));
+    assert_eq!(comments(&f)[0].as_deref(), Some("the drums"));
+    f.gesture(39, 20, "undo", json!([]));
+    f.gesture(39, 21, "undo", json!([]));
     f.gesture(39, 16, "comment_track", json!([{"track": tracks[1]}]));
     assert_eq!(comments(&f), [None, None]);
 }
@@ -6094,6 +6130,14 @@ fn the_menu_freezes_and_unfreezes_a_track_and_a_group() {
     };
     assert!(frozen(&f), "the track the group holds");
     f.gesture(40, 6, "unfreeze", json!([group.to_string()]));
+    assert!(!frozen(&f));
+    // several at once, a group beside what it holds: each track once
+    let several = json!([group.to_string(), track.to_string()]);
+    let pressed = f.gesture(40, 7, "freeze", several.clone());
+    let batch = pressed.render.expect("its render");
+    f.land(batch.run, Ok(()));
+    assert!(frozen(&f));
+    f.gesture(40, 8, "unfreeze", several);
     assert!(!frozen(&f));
 }
 

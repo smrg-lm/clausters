@@ -4527,6 +4527,16 @@ fn freeze_and_unfreeze_are_offered_by_a_track_s_menu() {
     assert_eq!(verbs(&mt, 1), ["freeze:10"]);
     assert_eq!(verbs(&mt, 2), ["unfreeze:11"]);
     assert_eq!(verbs(&mt, 0), ["freeze:g", "unfreeze:g"], "the group's");
+    // over one of the tracks held, of all of them, as Delete is
+    mt.held_tracks = ["10", "11"].map(String::from).into_iter().collect();
+    assert_eq!(verbs(&mt, 1), ["freeze:10,11", "unfreeze:10,11"]);
+    assert_eq!(verbs(&mt, 0), ["freeze:g", "unfreeze:g"], "not one held");
+    let picked = mt.commanded("freeze:10,11").expect("taken");
+    assert_eq!(
+        picked.into_messages()[0].len(),
+        3,
+        "the verb and each track"
+    );
     // the same words with no track are the window's, over the tracks held,
     // and so is every verb of the window's but the view's own
     let own = [

@@ -221,13 +221,7 @@ by what it does to a user.
 
 1. **On a question.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "What of a process in hand is in the
-     history: the question", "A file imported twice is two sources: the question",
-     "A group's comment cannot be written by holding its header: the question",
-     "Freeze over several tracks held freezes one: the question" and "Import says
-     nothing of how a file is brought in while the multitrack has no file".
-   - ⬜ `crates/clausters-gui/PLAN.md`: "Whether the level a file is heard at is
-     one for every dialog: the question", and "Whether a panel's list keeps the
-     letters: the question", which now asks it of `Home` and `End` too.
+     history: the question".
    - ⬜ Two that are missing and not wrong, in "Future directions" of
      `crates/clausters-apps/PLAN.md`: "A box of notes made from nothing" and "A
      gain that raises, among the audio editor's processes".

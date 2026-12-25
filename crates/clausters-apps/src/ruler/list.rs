@@ -49,7 +49,7 @@ mod tests {
         let list = serde_json::to_value(&shown.contents).unwrap();
         assert_eq!(
             list,
-            json!([{"type": "table", "id": 9, "ruler": 4, "shows": "markers", "weight": 1}])
+            json!([{"type": "table", "id": 9, "ruler": 4, "shows": "markers", "weight": 1, "type_ahead": false}])
         );
         for hidden in [
             panel(&ids, Some(4), false),

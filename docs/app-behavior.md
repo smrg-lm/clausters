@@ -1602,10 +1602,13 @@ code that keeps it lives.
 - **A choice in the file list is navigation.** It is never refused as stale,
   and the list keeps its widget across switches, so a hand clicking down it
   lands on the file it clicked last.
-- **The letters are the window's shortcuts in a list of files too.** The audio
-  editor's files, the multitrack's sources and a ruler's markers find no row by a name
-  typed over them; the arrows, Home, End and Enter are the list's. *(Decided 2026-12-23:
-  after a click in the list the views' and the loop's letters did nothing.)*
+- **A list beside the work leaves the window its letters, `Home` and `End`.**
+  Every list a panel shows, whatever it lists, finds no row by a name typed over
+  it: the arrows walk it and Enter acts on the row, and any other key does what
+  it does over the view (`panels::Panel::showing`). *(After a press in a list the
+  loop's and the views' letters did nothing, `Home` in the history went to its
+  first entry, and nothing on the screen said that the list had the keys.)* A
+  list in a dialog keeps them, since nothing behind it can be meant.
 - **An edit is in the history; a view state is not.** Cuts, pastes, strokes,
   curve points and Apply are history entries; which layer is shown, which
   channels are folded, which folders of a multitrack are folded, the scroll
@@ -2073,8 +2076,10 @@ code that keeps it lives.
   them.** View > Sources shows every take of its table, in the table's
   order, with how many regions read it (directly or through a join), its
   shape, and a mark for a file missing (`!`) or outside the multitrack's
-  folder (`*`). An import into the sources only keeps a file there, unplaced,
-  and a save keeps it. A row chosen is what the inspector under the list
+  folder (`*`). A sound file read where it is is one source, however many
+  times it is brought in; a copy is a file of its own. An import into the
+  sources only keeps a file there, unplaced, and so does one undone, for the
+  redo: a save writes the list as the window shows it. A row chosen is what the inspector under the list
   shows, as the audio editor's does; a choice is navigation, never refused
   as stale, and so is a drop. A double click opens the file in the audio
   editor.
@@ -2252,7 +2257,10 @@ code that keeps it lives.
   is drawn down the whole stack (`MultitrackEditor::area`). A delete, a cut
   and a copy act on the boxes held, then on the range, then (the delete) on
   the tracks held; one picked from the menu over a range or over a track is
-  that item's, whatever else is held. The audio
+  that item's, whatever else is held. A track's menu over one of several
+  tracks held acts on all of them where an act takes several (Delete, Freeze,
+  Unfreeze), and on that track where it is about one (its name, its curves,
+  its place). The audio
   editor, whose view holds samples and nothing placed, keeps its plain drag
   on the take for the range. *(Decided 2026-12-12: a range swept with Alt
   on the tracks covered the rows it crossed.)*

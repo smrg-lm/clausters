@@ -169,9 +169,10 @@ impl Importing {
 /// The folder a multitrack keeps the files it copies or decodes in.
 pub const AUDIO: &str = "audio";
 
-/// **Sound files, prepared**: each read through `header`, given a source by
-/// `fresh`, and read where it is, copied or decoded as `request` and its
-/// container say.
+/// **Sound files, prepared**: each read through `header`, and read where it is,
+/// copied or decoded as `request` and its container say. `source_of` gives
+/// each its source: the one that reads the path it is told, for a file read
+/// where it is, and a new one for a file still to be written.
 ///
 /// Refused, with the reason, for no files, for a file that cannot be read,
 /// and for a copy or a decode a multitrack with no folder has nowhere to put.
@@ -179,7 +180,7 @@ pub fn audio(
     request: &Request,
     folders: Folders<'_>,
     at: f64,
-    fresh: &mut dyn FnMut() -> SourceId,
+    source_of: &mut dyn FnMut(Option<&str>) -> SourceId,
     header: &mut dyn FnMut(&str) -> Result<Header, String>,
 ) -> Result<Importing, String> {
     if request.paths.is_empty() {
@@ -190,9 +191,12 @@ pub fn audio(
     for path in &request.paths {
         let info = header(path).map_err(|why| format!("{path}: {why}"))?;
         let in_place = crate::audio::editor::reads_in_place(Some(&info.codec));
-        let source = fresh();
+        // read where it is, it is the source that reads it already; a copy and
+        // a decode write a file of their own
+        let made = !in_place || request.copy;
+        let source = source_of((!made).then_some(path));
         let stem = stem(path);
-        let (take, makes, measure) = if !in_place || request.copy {
+        let (take, makes, measure) = if made {
             let place = folders.doc.ok_or_else(|| {
                 if in_place {
                     "the multitrack has no folder to copy into yet: save it first".to_string()
@@ -519,6 +523,12 @@ pub(crate) mod tests {
         }
     }
 
+    /// A source for every file, none of them known.
+    fn each_its_own() -> impl FnMut(Option<&str>) -> SourceId {
+        let mut next = counter();
+        move |_| next()
+    }
+
     static PLACE: std::sync::LazyLock<Place> =
         std::sync::LazyLock::new(|| Place::at("/nowhere-s", None));
     static WORK: std::sync::LazyLock<Place> =
@@ -546,7 +556,7 @@ pub(crate) mod tests {
             &request(&["/music/kick.wav"], false),
             titled(),
             1.5,
-            &mut counter(),
+            &mut each_its_own(),
             &mut wav,
         )
         .unwrap();
@@ -575,7 +585,7 @@ pub(crate) mod tests {
             &request(&["/a/take.wav", "/b/take.wav"], true),
             titled(),
             0.0,
-            &mut counter(),
+            &mut each_its_own(),
             &mut wav,
         )
         .unwrap();
@@ -602,7 +612,7 @@ pub(crate) mod tests {
             &request(&["/music/song.flac"], false),
             titled(),
             0.0,
-            &mut counter(),
+            &mut each_its_own(),
             &mut flac,
         )
         .unwrap();
@@ -621,7 +631,7 @@ pub(crate) mod tests {
             &request(&["/music/kick.wav"], false),
             untitled(),
             0.0,
-            &mut counter(),
+            &mut each_its_own(),
             &mut wav,
         )
         .unwrap();
@@ -637,7 +647,7 @@ pub(crate) mod tests {
             &request(&["/music/kick.wav"], true),
             untitled(),
             0.0,
-            &mut counter(),
+            &mut each_its_own(),
             &mut wav,
         );
         assert!(copy.unwrap_err().contains("save it first"));
@@ -645,7 +655,7 @@ pub(crate) mod tests {
             &request(&["/music/song.flac"], false),
             untitled(),
             0.0,
-            &mut counter(),
+            &mut each_its_own(),
             &mut flac,
         );
         assert!(decode.unwrap_err().contains("save it first"));
@@ -654,7 +664,7 @@ pub(crate) mod tests {
                 &request(&[], false),
                 untitled(),
                 0.0,
-                &mut counter(),
+                &mut each_its_own(),
                 &mut wav
             )
             .is_err()

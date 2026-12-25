@@ -108,7 +108,8 @@ pub(crate) struct Rows {
     /// by its cell in the first column with a title.
     typed: TypeAhead,
     /// **No name is typed over the rows** (`type_ahead` off): a letter is
-    /// left to the window, whose shortcut it may be.
+    /// left to the window, whose shortcut it may be, and so are `Home` and
+    /// `End`, which there go to the start and the end of what it plays.
     unsearched: bool,
 }
 
@@ -614,6 +615,7 @@ impl Rows {
         let target = match key {
             Key::Down => to(current.map_or(0, |k| k + 1)),
             Key::Up => to(current.map_or(0, |k| k.saturating_sub(1))),
+            Key::Home | Key::End if self.unsearched => return None,
             Key::Home => shown[0],
             Key::End => shown[shown.len() - 1],
             Key::Enter => {
@@ -1428,8 +1430,8 @@ mod tests {
     fn a_list_with_no_type_ahead_leaves_the_letters() {
         let mut t = table(r#"{"rows":[["one"],["two"]],"type_ahead":false}"#);
         let none = Mods::default();
-        for c in ['t', 'z'] {
-            assert_eq!(t.rows.key(&Key::Char(c), none, 0.0), None, "{c}");
+        for key in [Key::Char('t'), Key::Char('z'), Key::Home, Key::End] {
+            assert_eq!(t.rows.key(&key, none, 0.0), None, "{key:?}");
         }
         assert!(t.rows.selected.is_empty());
         assert!(t.rows.key(&Key::Down, none, 0.0).is_some());

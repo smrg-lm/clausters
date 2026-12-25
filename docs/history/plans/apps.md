@@ -9979,3 +9979,46 @@ spectrogram's settings or a roll's display were remade in each window.
   what a volume's curve does on the fader's scale, and what is drawn goes on
   being what is heard. A segment that is to run evenly over the octaves is given
   the exponential shape.
+- ✅ **A file imported twice is two sources: the question** *(2026-12-24,
+  exploring the files heard before they are opened)*. Steps (scene
+  `multitrack_new`): one file imported twice: two rows of the same name, each Used
+  1, and two sources over one path in the file saved. `fresh`
+  (`src/multitrack/import.rs:189`) looks for none. The sources of an import undone
+  stay for the redo, as decided, and a save writes them too, which nothing states.
+  **The question:** whether an import finds the source its path already has, and
+  whether a save leaves out what no box and no redo of a reopened file can use.
+  **Fixed 2026-12-25:** **Decided: one source**: an import reads a sound file
+  where it is through the source its path already has, in one import or in
+  several, and a copy stays a file of its own. A save writes the list of sources
+  as the window shows it, the ones an undo left on no track among them, which is
+  now said in `docs/app-behavior.md`.
+- ✅ **A group's comment cannot be written by holding its header: the question**
+  *(2026-12-24, exploring the list of the tracks)*. Two rules that meet: a press on
+  a group's header holds it with every track it holds, and the inspector's comment
+  takes one track. The group's row in the list holds it alone, and there the field
+  works. **The question:** whether a group held with only its own is read as that
+  group (`commented`, `src/multitrack/editor/comment.rs:28`).
+  **Fixed 2026-12-25:** **Decided: a group held with only what it holds is read
+  as that group** (`commented`), so the field is its own after a press on its
+  header.
+- ✅ **Freeze over several tracks held freezes one: the question** *(2026-12-24,
+  exploring the effects between two applications)*. Its entry in a track's menu
+  names the track under the pointer (`crates/clausters-gui/src/host/elements/multitrack/context.rs:394`),
+  while Delete in the same menu takes every track held. `docs/app-behavior.md` has
+  a rule for each. **The question:** which entries of that menu act on all that is
+  held.
+  **Fixed 2026-12-25:** **Decided: every track held**, as Delete, where the menu
+  is over one of them; the entries about one track (its name, its curves, its
+  place) stay that track's. The document's rules take several tracks
+  (`render::to_freeze`, `render::unfreeze`), each once, and the Process menu's
+  two entries act on all the hand holds too.
+- ✅ **Import says nothing of how a file is brought in while the multitrack has no
+  file** *(2026-12-24, exploring the files heard before they are opened)*. As
+  decided, an untitled multitrack skips the form and reads the files where they
+  are; the manual ("Bringing files in", `multitrack.md`) says that it always asks.
+  With it, *In the sources only* needs no folder and cannot be chosen there
+  (`import_answered`, `src/multitrack/editor/files.rs:250`). The manual is to say
+  it, or the form to open with what it can offer.
+  **Fixed 2026-12-25:** **Decided: the manual says it.** The form asks where the
+  files are kept, which has one answer with no folder, and what it could still
+  ask, a file on no track, is a drop on the list of sources.

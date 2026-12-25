@@ -256,14 +256,23 @@ impl Editing {
             taken.push(id);
             id
         };
+        // a file is one source, however many times it is brought in
+        let mut read: std::collections::HashMap<String, clausters_document::SourceId> = editor
+            .takes()
+            .map(|(id, file)| (file.path.to_string(), id))
+            .collect();
+        let mut source_of = |path: Option<&str>| match path {
+            Some(path) => *read.entry(path.to_string()).or_insert_with(&mut fresh),
+            None => fresh(),
+        };
         let folders = Folders {
             doc: place.as_ref(),
             work: &work,
         };
         let importing = match request.kind {
-            Kind::Audio => {
-                import::audio(request, folders, at, &mut fresh, &mut |p| caller.header(p))?
-            }
+            Kind::Audio => import::audio(request, folders, at, &mut source_of, &mut |p| {
+                caller.header(p)
+            })?,
             Kind::Midi => import::midi(request, at, empty, &mut fresh, &mut |path| {
                 clausters_core::platform::files::read(path).map_err(|e| e.to_string())
             })?,

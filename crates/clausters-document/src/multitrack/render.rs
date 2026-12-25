@@ -718,26 +718,48 @@ pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, 
     })
 }
 
-/// **The tracks a freeze of `track` renders**: the track itself, or for a
-/// group or a folder every track it holds, at any depth, that plays
-/// something and is not frozen yet -- a group is frozen by what it holds,
-/// its own effects and fader staying live.
-pub fn to_freeze(multitrack: &Multitrack, track: NodeId) -> Result<Vec<NodeId>, String> {
-    let held = multitrack.track(track).ok_or("there is no such track")?;
-    if !held.is_folder() {
-        return Ok(vec![track]);
-    }
+/// **The tracks a freeze of `asked` renders**: each of them not frozen yet,
+/// and for a group or a folder every track it holds, at any depth, that plays
+/// something and is not frozen yet -- a group is frozen by what it holds, its
+/// own effects and fader staying live. Each once, in the multitrack's order.
+pub fn to_freeze(multitrack: &Multitrack, asked: &[NodeId]) -> Result<Vec<NodeId>, String> {
+    let targets = named_or_held(multitrack, asked)?;
     let plays = |t: &Track| t.active_take_lane().is_some_and(|l| !l.regions.is_empty());
-    let tracks: Vec<NodeId> = super::routing::descendants(multitrack, track)
-        .into_iter()
-        .filter_map(|id| multitrack.track(id))
-        .filter(|t| !t.is_folder() && t.frozen.is_none() && plays(t))
+    let one = asked.len() == 1;
+    let tracks: Vec<NodeId> = multitrack
+        .tracks
+        .iter()
+        .filter(|t| targets.contains(&t.id) && t.frozen.is_none())
+        // the one track asked for says itself why it cannot be rendered
+        .filter(|t| plays(t) || (one && asked.contains(&t.id)))
         .map(|t| t.id)
         .collect();
     if tracks.is_empty() {
-        return Err("the group holds nothing to freeze".into());
+        let folder = |id: &NodeId| multitrack.track(*id).is_some_and(Track::is_folder);
+        return Err(match asked {
+            [one] if folder(one) => "the group holds nothing to freeze",
+            [_] => "the track is frozen",
+            _ => "there is nothing to freeze on the tracks held",
+        }
+        .into());
     }
     Ok(tracks)
+}
+
+/// The tracks `asked` names, those a group or a folder of them holds in its
+/// place.
+fn named_or_held(multitrack: &Multitrack, asked: &[NodeId]) -> Result<Vec<NodeId>, String> {
+    let mut out = Vec::new();
+    for &id in asked {
+        let track = multitrack.track(id).ok_or("there is no such track")?;
+        if track.is_folder() {
+            let held = super::routing::descendants(multitrack, id).into_iter();
+            out.extend(held.filter(|t| multitrack.track(*t).is_some_and(|t| !t.is_folder())));
+        } else {
+            out.push(id);
+        }
+    }
+    Ok(out)
 }
 
 /// **The job that measures what reaches `folder`**: the mix of what it
@@ -860,24 +882,21 @@ pub fn frozen(
 
 /// **`track` unfrozen**, or for a group or a folder every frozen track it
 /// holds: their regions and effects play again. One edit.
-pub fn unfreeze(multitrack: &Multitrack, track: NodeId) -> Result<MultitrackIntent, String> {
-    let named = multitrack.track(track).ok_or("there is no such track")?;
-    let targets = if named.is_folder() {
-        super::routing::descendants(multitrack, track)
-    } else {
-        vec![track]
-    };
+pub fn unfreeze(multitrack: &Multitrack, asked: &[NodeId]) -> Result<MultitrackIntent, String> {
+    let targets = named_or_held(multitrack, asked)?;
     let mut tracks = multitrack.tracks.clone();
     let mut any = false;
     for held in tracks.iter_mut().filter(|t| targets.contains(&t.id)) {
         any |= held.frozen.take().is_some();
     }
     if !any {
-        return Err(if named.is_folder() {
-            "the group holds no frozen track".into()
-        } else {
-            "the track is not frozen".into()
-        });
+        let folder = |id: &NodeId| multitrack.track(*id).is_some_and(Track::is_folder);
+        return Err(match asked {
+            [one] if folder(one) => "the group holds no frozen track",
+            [_] => "the track is not frozen",
+            _ => "none of the tracks held is frozen",
+        }
+        .into());
     }
     Ok(MultitrackIntent::SetTracks { tracks })
 }

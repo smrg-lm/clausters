@@ -1448,33 +1448,11 @@ finished work, where a pending item reads as done.
   grid.
 
 
-- ⬜ **Whether a panel's list keeps the letters: the question** *(2026-12-24)*.
-  Every list but those of files keeps a letter typed over it, to find a row by
-  its name, as decided on 2026-12-23. The effects' panel stands beside a
-  transport, and with its browser or its chain in hand `L` and `R` find a row
-  and do not reach the window. **The question:** whether the lists of a panel
-  leave the letters to the window, as those of files do, or keep them. The same
-  is asked of `Home` and `End`: with the history's list in hand `Home` goes to
-  Start, so every box leaves the window where the cursor was to go to the
-  beginning, and nothing on the screen says that the list has the keys; the
-  manual gives a list only the up and down arrows.
-
-  *Found 2026-12-25:* the list of events of the roll's inspector does it to `L`, and
-  by its explorer to `Q` and `J`, with nothing said, while Delete, the undo and Record
-  reach the window.
-
 *What exploring the panels and lists and the effects and processes turned up in
 the host (2026-12-24, a build of `3b25ca2ca`, without a screen). Each was reported
 by one agent and reproduced by another from a fresh session; the scenes are those
 of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
-
-- ⬜ **Whether the level a file is heard at is one for every dialog: the question**
-  *(2026-12-24, exploring the files heard before they are opened)*. Each dialog
-  keeps its own and a new one starts at full, so the first file heard in the audio
-  editor is loud after a hand had turned the multitrack's down
-  (`src/host/file_dialog/sound.rs`). The folders last chosen from are already
-  shared by the dialogs.
 
 *What exploring the tempo, the metronome and the recording turned up (2026-12-24, a
 build of `ec6a7e5f9`, without a screen), reproduced by a second agent. The rest is

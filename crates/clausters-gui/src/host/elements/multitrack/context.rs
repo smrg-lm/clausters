@@ -48,9 +48,9 @@ const MAKE_FOLDER: &str = "make_folder";
 /// owner: `beside:<verb>:<track>:<0|1>`, below with 1, reported as
 /// `<verb> <track> <0|1>`.
 const BESIDE: &str = "beside";
-/// A track, or what a group holds, frozen or unfrozen by the owner's
-/// render: `freeze:<track>` and `unfreeze:<track>`, reported as the verb
-/// and the track.
+/// Tracks, or what a group of them holds, frozen or unfrozen by the owner's
+/// render: `freeze:<track>[,<track>...]` and `unfreeze:` the same, reported
+/// as the verb and the tracks.
 const FREEZE: &str = "freeze";
 const UNFREEZE: &str = "unfreeze";
 /// Turns a curve on or off: `curve_enable:<curve>:<1|0>`, reported to the
@@ -389,21 +389,30 @@ impl Multitrack {
     }
 
     /// **Freeze and Unfreeze**, where the owner says which tracks are
-    /// frozen: Freeze where the track, or a track a group of it holds, plays
-    /// something and is not frozen, Unfreeze where one is frozen.
+    /// frozen: of every track held where this is one of them, as Delete is,
+    /// else of this one. Freeze where one of them, or a track a group of them
+    /// holds, plays something and is not frozen, Unfreeze where one is frozen.
     fn freeze_entries(&self, i: usize) -> Vec<Entry> {
         let Some(frozen) = &self.frozen else {
             return Vec::new();
         };
         let track = &self.tracks[i].name;
-        let targets: Vec<String> = if self.is_folder(track) {
-            self.held_by(track)
-                .into_iter()
-                .filter(|t| !self.is_folder(t))
-                .collect()
-        } else {
-            vec![track.clone()]
-        };
+        let mut named = self.held_track_names();
+        if !named.contains(track) {
+            named = vec![track.clone()];
+        }
+        let targets: Vec<String> = named
+            .iter()
+            .flat_map(|t| {
+                if self.is_folder(t) {
+                    self.held_by(t)
+                } else {
+                    vec![t.clone()]
+                }
+            })
+            .filter(|t| !self.is_folder(t))
+            .collect();
+        let track = named.join(",");
         let plays = |t: &String| self.clips.iter().any(|c| c.track == *t);
         let mut out = Vec::new();
         if targets.iter().any(|t| !frozen.contains(t) && plays(t)) {
@@ -650,10 +659,12 @@ impl Multitrack {
                 OscType::String(REMOVE.into()),
                 OscType::String(rest.to_string()),
             ])),
-            FREEZE | UNFREEZE => Some(Events::message(vec![
-                OscType::String(word.into()),
-                OscType::String(rest.to_string()),
-            ])),
+            FREEZE | UNFREEZE => {
+                let named = rest.split(',').map(|t| OscType::String(t.into()));
+                let mut said = vec![OscType::String(word.into())];
+                said.extend(named);
+                Some(Events::message(said))
+            }
             FOLDER_SUM | FOLDER_VIEW | MEASURE_SUM => Some(Events::message(vec![
                 OscType::String(word.into()),
                 OscType::String(rest.to_string()),

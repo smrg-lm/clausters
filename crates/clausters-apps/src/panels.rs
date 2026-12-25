@@ -283,6 +283,7 @@ impl Panel {
     #[must_use]
     pub fn showing(mut self, contents: Option<Vec<Value>>) -> Self {
         self.contents = contents.unwrap_or_default();
+        self.contents.iter_mut().for_each(beside_the_work);
         self.shown = !self.contents.is_empty();
         self
     }
@@ -334,6 +335,20 @@ impl Panel {
         node.insert("children".into(), Value::Array(self.contents.clone()));
         crate::chrome::remember(&mut node, self.name, crate::chrome::Kept::Application);
         Value::Object(node)
+    }
+}
+
+/// **What `node`, shown beside the work, leaves the window**: its lists take
+/// no names typed over them, so a letter, `Home` and `End` are the window's
+/// after a press on one, which says nowhere that it has the keys.
+fn beside_the_work(node: &mut Value) {
+    if node["type"] == "table"
+        && let Some(props) = node.as_object_mut()
+    {
+        props.entry("type_ahead").or_insert(json!(false));
+    }
+    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+        children.iter_mut().for_each(beside_the_work);
     }
 }
 
@@ -526,6 +541,18 @@ pub(crate) fn panel_in<'a>(tree: &'a Value, name: &str) -> Option<&'a Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A list a panel shows leaves the window its keys**, however deep in it
+    /// the list is.
+    #[test]
+    fn a_panel_s_lists_take_no_typed_names() {
+        let panel = Panel::beside("p", "P", Edge::Right, 100.0).showing(Some(vec![
+            json!({"type": "layout", "children": [{"type": "table"}, {"type": "text"}]}),
+        ]));
+        let inside = &panel.contents[0]["children"];
+        assert_eq!(inside[0]["type_ahead"], json!(false));
+        assert!(inside[1].get("type_ahead").is_none());
+    }
 
     /// **A panel of several parts**: each part headed and parted from the
     /// one above by a line, an empty part left out, a part titled `""` the

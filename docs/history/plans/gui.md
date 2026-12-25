@@ -15511,3 +15511,33 @@ module of its own.
   `L` is always held, as the meters' is, so the first take moves nothing. A
   parameter that goes from one bus to another shows its last reading until the
   new one is read, where it fell back on its own value (`Parameter::drive`).
+- ✅ **Whether the level a file is heard at is one for every dialog: the question**
+  *(2026-12-24, exploring the files heard before they are opened)*. Each dialog
+  keeps its own and a new one starts at full, so the first file heard in the audio
+  editor is loud after a hand had turned the multitrack's down
+  (`src/host/file_dialog/sound.rs`). The folders last chosen from are already
+  shared by the dialogs.
+  **Fixed 2026-12-25:** **Decided: one for every dialog**, as the folders are: a
+  hand that turned a file down means every file. It is held with what the
+  dialogs share (`Recent::level`), for the run and not kept on the disk, and a
+  dialog opens with its slider there.
+- ✅ **Whether a panel's list keeps the letters: the question** *(2026-12-24)*.
+  Every list but those of files keeps a letter typed over it, to find a row by
+  its name, as decided on 2026-12-23. The effects' panel stands beside a
+  transport, and with its browser or its chain in hand `L` and `R` find a row
+  and do not reach the window. **The question:** whether the lists of a panel
+  leave the letters to the window, as those of files do, or keep them. The same
+  is asked of `Home` and `End`: with the history's list in hand `Home` goes to
+  Start, so every box leaves the window where the cursor was to go to the
+  beginning, and nothing on the screen says that the list has the keys; the
+  manual gives a list only the up and down arrows.
+
+  *Found 2026-12-25:* the list of events of the roll's inspector does it to `L`, and
+  by its explorer to `Q` and `J`, with nothing said, while Delete, the undo and Record
+  reach the window.
+  **Fixed 2026-12-25:** **Decided: it leaves them, with `Home` and `End`**, and
+  one rule covers every list a panel shows (`panels::Panel::showing` turns
+  `type_ahead` off in it): a panel stands beside a transport and a view whose
+  keys are letters, a press on a row is most often a choice and not the start of
+  a search, and nothing says that the list has the keys. The arrows, Enter and
+  Delete stay the list's; a dialog's list keeps the names typed.

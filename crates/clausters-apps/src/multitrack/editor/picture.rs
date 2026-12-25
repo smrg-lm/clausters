@@ -76,34 +76,30 @@ impl MultitrackEditor {
             }
         }
         // **A render of what the hand holds needs a box held**, and a
-        // freeze a track that is not frozen, an unfreeze one that is
-        let held_track = self.held_tracks().first().copied();
-        let frozen = held_track.map(|t| {
-            self.multitrack()
-                .track(t)
-                .is_some_and(|t| t.frozen.is_some())
-        });
+        // freeze tracks with one that is not frozen, an unfreeze with one
+        // that is
+        for verb in ["freeze", "unfreeze"] {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
+            let tracks = self.held_tracks();
+            if tracks.is_empty() {
+                state.refuse_unheld("no track is held");
+            } else if let Err(why) = self.freeze_of(tracks, verb == "freeze") {
+                state.refuse(&why);
+            }
+        }
         let processed = self.held.first().is_some_and(|id| {
             self.multitrack()
                 .locate(*id)
                 .is_some_and(|(_, _, r)| r.processed.is_some())
         });
-        for verb in [
-            "glue",
-            "render_in_place",
-            "freeze",
-            "unfreeze",
-            "clear_processes",
-        ] {
+        for verb in ["glue", "render_in_place", "clear_processes"] {
             let Some(state) = actions.get_mut(verb) else {
                 continue;
             };
             if self.held.is_empty() {
                 state.refuse_unheld("no box is held");
-            } else if verb == "freeze" && frozen == Some(true) {
-                state.refuse("the track is frozen");
-            } else if verb == "unfreeze" && frozen != Some(true) {
-                state.refuse("the track is not frozen");
             } else if verb == "clear_processes" && !processed {
                 state.refuse("the box has no processes");
             }

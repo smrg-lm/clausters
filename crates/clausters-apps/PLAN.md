@@ -3891,22 +3891,6 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **A file imported twice is two sources: the question** *(2026-12-24,
-  exploring the files heard before they are opened)*. Steps (scene
-  `multitrack_new`): one file imported twice: two rows of the same name, each Used
-  1, and two sources over one path in the file saved. `fresh`
-  (`src/multitrack/import.rs:189`) looks for none. The sources of an import undone
-  stay for the redo, as decided, and a save writes them too, which nothing states.
-  **The question:** whether an import finds the source its path already has, and
-  whether a save leaves out what no box and no redo of a reopened file can use.
-
-- ⬜ **A group's comment cannot be written by holding its header: the question**
-  *(2026-12-24, exploring the list of the tracks)*. Two rules that meet: a press on
-  a group's header holds it with every track it holds, and the inspector's comment
-  takes one track. The group's row in the list holds it alone, and there the field
-  works. **The question:** whether a group held with only its own is read as that
-  group (`commented`, `src/multitrack/editor/comment.rs:28`).
-
 - ⬜ **What of a process in hand is in the history: the question** *(2026-12-24,
   exploring the audio editor's processes)*. The points of the gain curve are
   entries and the list of effects is in none, as decided ("The list is window
@@ -3921,21 +3905,6 @@ build's. The gravest first.*
 
   *Found 2026-12-25:* an undo after a Cancel of the curve does the same as after an
   Apply, and two explorers read "One undo brings the curve back" as seeing it.
-
-- ⬜ **Freeze over several tracks held freezes one: the question** *(2026-12-24,
-  exploring the effects between two applications)*. Its entry in a track's menu
-  names the track under the pointer (`crates/clausters-gui/src/host/elements/multitrack/context.rs:394`),
-  while Delete in the same menu takes every track held. `docs/app-behavior.md` has
-  a rule for each. **The question:** which entries of that menu act on all that is
-  held.
-
-- ⬜ **Import says nothing of how a file is brought in while the multitrack has no
-  file** *(2026-12-24, exploring the files heard before they are opened)*. As
-  decided, an untitled multitrack skips the form and reads the files where they
-  are; the manual ("Bringing files in", `multitrack.md`) says that it always asks.
-  With it, *In the sources only* needs no folder and cannot be chosen there
-  (`import_answered`, `src/multitrack/editor/files.rs:250`). The manual is to say
-  it, or the form to open with what it can offer.
 
 *What exploring the tempo, the metronome and the recording turned up (2026-12-24, a
 build of `ec6a7e5f9`, without a screen). Reported by one agent and reproduced by

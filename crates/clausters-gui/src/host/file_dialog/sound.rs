@@ -49,25 +49,14 @@ pub fn in_dialog(request: &Request) -> bool {
 }
 
 /// **What the row stands for**: the sound file selected, and how it is heard.
-/// The level is kept from one opening of the dialog to the next.
+/// The level is every dialog's ([`Recent::level`](crate::host::recent::Recent::level)).
 #[derive(Debug)]
 pub struct Sound {
+    recent: super::Recent,
     path: Option<String>,
     /// What the file is, once it is known.
     header: Option<Result<Header, String>>,
     playing: bool,
-    level: f64,
-}
-
-impl Default for Sound {
-    fn default() -> Sound {
-        Sound {
-            path: None,
-            header: None,
-            playing: false,
-            level: 1.0,
-        }
-    }
 }
 
 /// The ids of the row's widgets.
@@ -79,6 +68,25 @@ pub struct Ids {
 }
 
 impl Sound {
+    /// No file yet, in a dialog whose files are `recent`'s.
+    pub fn new(recent: super::Recent) -> Sound {
+        Sound {
+            recent,
+            path: None,
+            header: None,
+            playing: false,
+        }
+    }
+
+    fn level(&self) -> f64 {
+        self.recent.lock().map_or(1.0, |recent| recent.level())
+    }
+
+    /// The dialog opened: the level is where the last one left it.
+    pub fn open(&self, ids: Ids, answer: &mut Answer) {
+        answer.push(ids.level, json!({"value": self.level()}));
+    }
+
     /// Whether there is one to play: a file whose header was read.
     fn plays(&self) -> bool {
         matches!(self.header, Some(Ok(_)))
@@ -130,7 +138,7 @@ impl Sound {
             {"type": "label", "id": ids.says, "text": self.says(), "variant": "help",
                 "align": "left", "weight": 1},
             {"type": "slider", "id": ids.level, "w": LEVEL_W, "readout": 0, "tip": "Level",
-                "min": min, "max": max, "warp": "fader", "value": self.level},
+                "min": min, "max": max, "warp": "fader", "value": self.level()},
         ]})
     }
 
@@ -161,7 +169,7 @@ impl Sound {
             && let Some(path) = self.path.clone()
         {
             self.playing = true;
-            let level = self.level;
+            let level = self.level();
             answer.listen.push(Listen::Play { path, level });
         }
         answer.push(ids.play, self.button());
@@ -175,7 +183,9 @@ impl Sound {
             Some(OscType::Int(v)) => f64::from(*v),
             _ => return,
         };
-        self.level = level;
+        if let Ok(mut recent) = self.recent.lock() {
+            recent.set_level(level);
+        }
         answer.listen.push(Listen::Level(level));
     }
 
@@ -201,10 +211,7 @@ impl Sound {
     /// The dialog closed: nothing is selected, and nothing sounds, which the
     /// `row` says where the dialog has it.
     pub fn close(&mut self, row: Option<Ids>, answer: &mut Answer) {
-        *self = Sound {
-            level: self.level,
-            ..Sound::default()
-        };
+        *self = Sound::new(self.recent.clone());
         if let Some(ids) = row {
             self.shown(ids, answer);
         }

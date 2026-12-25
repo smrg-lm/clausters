@@ -406,7 +406,8 @@ it, greyed, until a new edit takes its place. The row the file was last saved
 at says so.
 
 **Click a row to go to its state**, however far back or ahead: the document
-goes there in one step. The up and down arrows go one row at a time.
+goes there in one step. The up and down arrows go one row at a time. As in
+every list of a panel, the letters, `Home` and `End` stay the window's.
 
 Two windows that share a history show the same list. Where it holds changes to
 several documents (a multitrack and the notes of its boxes), a column says

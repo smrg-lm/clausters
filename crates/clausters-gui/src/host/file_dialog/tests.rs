@@ -974,6 +974,10 @@ fn the_sound_selected_is_played_and_stopped() {
     );
     let failed = d.heard(&Heard::Stopped(Some("no engine".into())));
     assert_eq!(set_on(&failed, d.at(SAYS))["text"], "no engine");
+    // another dialog of the host opens at the level this one left
+    let mut other = Drawn::new(3, 2000, d.request.clone(), d.recent.clone());
+    let opened = other.open();
+    assert_eq!(set_on(&opened, other.at(SOUND_LEVEL))["value"], 0.5);
     // closed and opened again: nothing selected, the level kept
     d.close();
     d.open();
