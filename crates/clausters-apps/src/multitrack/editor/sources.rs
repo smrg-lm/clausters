@@ -86,6 +86,25 @@ impl MultitrackEditor {
         Sequences(self.doc.sequences.clone())
     }
 
+    /// **Where the last box over `sequence` stops playing it**, in seconds of
+    /// the sequence; `None` where no box reads it.
+    pub(crate) fn boxes_end(&self, sequence: &crate::notes::Shared) -> Option<f64> {
+        let multitrack = self.multitrack();
+        let ends = multitrack.regions().filter_map(|region| {
+            let clausters_document::multitrack::Content::Window { window, .. } = &region.content
+            else {
+                return None;
+            };
+            let read = self.doc.sequences.get(&window.source.source)?;
+            std::sync::Arc::ptr_eq(read, sequence).then(|| {
+                window
+                    .start
+                    .max(window.start + region.length.get() * region.rate())
+            })
+        });
+        ends.reduce(f64::max)
+    }
+
     /// **Which multitrack a copy of boxes is of**: this editor's, and the
     /// document it holds, since a region names its source by the
     /// multitrack's own id and a paste reads that table only in the same one.

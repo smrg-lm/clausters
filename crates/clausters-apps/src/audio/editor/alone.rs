@@ -13,7 +13,7 @@
 
 use clausters_core::analysis::statistics::{Report, db, db_aes17};
 
-use super::region::{How, NO_REGION, Region};
+use super::region::{How, NO_REGION, NOTHING_TO_MEASURE, Region};
 use super::*;
 use crate::audio::spectral::{HEAR, MEASURED};
 use crate::inspector::decibels;
@@ -87,10 +87,11 @@ pub(super) struct Isolated {
 }
 
 impl AudioEditor {
-    /// What the region selected would be rendered alone as, if one is.
+    /// What the region selected would be rendered alone as, if one is; a
+    /// stretch of time, every frequency of it.
     fn alone_key(&self) -> Option<Key> {
         Some(Key {
-            region: self.region()?.clone(),
+            region: self.region_or_time()?,
             revision: self.file.revision,
             chosen: self.chosen(),
             window: self.window_of(&self.window_state.spectral),
@@ -120,7 +121,7 @@ impl AudioEditor {
     /// **The steps that render the region selected alone**, for `used`; none
     /// when it is rendered already.
     pub(super) fn isolate(&self, used: Use, seq: i64) -> Result<(Vec<Step>, Isolated), String> {
-        let key = self.alone_key().ok_or(NO_REGION)?;
+        let key = self.alone_key().ok_or(NOTHING_TO_MEASURE)?;
         if let Some(alone) = self.alone() {
             let isolated = Isolated {
                 alone: alone.clone(),
@@ -289,7 +290,9 @@ impl AudioEditor {
         if !self.window_state.alone || self.window_state.sweeping || !self.open_files.open {
             return false;
         }
-        let Some(key) = self.alone_key().filter(|_| self.alone().is_none()) else {
+        // a stretch of time is heard as it is
+        let wanted = self.region().is_some() && self.alone().is_none();
+        let Some(key) = self.alone_key().filter(|_| wanted) else {
             return false;
         };
         if self.file.alone_asked.as_ref() == Some(&key) {

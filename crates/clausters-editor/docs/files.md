@@ -93,13 +93,18 @@ in the application's own form.
 ## Saving
 
 - **A window with unsaved changes says so**: its title starts with `*`, and in
-  the code editor its tab shows a dot. Saving, or undoing back to what was
+  the code editor its tab shows a dot. The audio editor's title is of all its
+  files, and in its list the name of each one with unsaved changes starts with
+  `*` too. Saving, or undoing back to what was
   saved, takes the mark away.
 - **A save leaves a whole file or the one it found.** What is written goes
   beside the file and takes its place only once it is complete, so a full disk,
   an error or a program that dies in the middle leaves the old file as it was.
 - **A file open in another window is not saved over**: Save As refuses it, and
   says so.
+- **A sound file of integers holds nothing past full scale.** What is louder is
+  cut at it, and the status line says by how much; a depth of floating point
+  keeps it.
 - **A document is saved in its own format.** A score read from MusicXML or ABC
   is written as MEI, so its first Save opens Save As with the name ending in
   `.mei`. A sequence is saved as its format's file: MEI for notation, a

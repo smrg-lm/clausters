@@ -117,6 +117,8 @@ enum Change {
         /// The files a save over one moved, each with where it was: every
         /// list names them where they are now.
         moved: Vec<Moved>,
+        /// What the save cut, for the status bar.
+        notice: Option<String>,
     },
     /// A write of the take elsewhere: the document is as it was, and the
     /// operation answers where it wrote.
@@ -212,8 +214,11 @@ impl AudioEditor {
             return Some(Command::Analyze);
         }
         // **a region is rendered alone to be measured or copied**: with none
-        // selected a measure is refused and a copy is of the stretch of time
-        if let Some(used) = super::alone::Use::of(tag).filter(|_| self.region().is_some()) {
+        // selected both are of the stretch of time, which a copy takes as
+        // the take's parts
+        let banded = self.region().is_some();
+        let measures = tag == "measure_region" && self.region_or_time().is_some();
+        if let Some(used) = super::alone::Use::of(tag).filter(|_| banded || measures) {
             return Some(Command::Isolate(used));
         }
         match tag {
@@ -341,6 +346,7 @@ impl Application for AudioEditor {
                 {
                     return Err(crate::on_disk::refused(&why));
                 }
+                let notice = draft.cut_by(&format);
                 let (steps, moved) = draft.save_steps(destination, &format)?;
                 // The take is read from files that never change, so an
                 // edit need not wait for a save -- unless the save takes the
@@ -368,6 +374,7 @@ impl Application for AudioEditor {
                     channels: self.file.channels,
                     rate: self.file.rate,
                     moved,
+                    notice,
                 }
             }
             Command::Write {
@@ -744,7 +751,9 @@ impl Application for AudioEditor {
                         channels,
                         rate,
                         moved,
+                        notice,
                     } => {
+                        delta.outcome.notice = notice;
                         for (id, from, source) in moved {
                             editor.window_state.shared.moved(id, &from, &source);
                             if let Some(own) = editor.file.sources.get_mut(&id) {

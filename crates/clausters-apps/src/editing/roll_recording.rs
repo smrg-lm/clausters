@@ -33,7 +33,27 @@ fn say(ran: &mut Ran, reason: impl Into<String>) {
         .push(effect("say", json!({ "reason": reason.into() })));
 }
 
+/// What is said of notes recorded where no box plays them.
+const PAST_THE_BOX: &str =
+    "some of the notes are past the end of the box, which does not play them: lengthen it";
+
+/// How many notes of `sequence` start `end` seconds into it or later.
+fn past(sequence: &clausters_document::events::EventSequence, end: f64) -> usize {
+    let placed = clausters_editing::notes_playback::placed(sequence);
+    placed.events.iter().filter(|e| e.start >= end).count()
+}
+
 impl Editing {
+    /// **Where the last box over the sequence `shared` stops playing it**, in
+    /// seconds of the sequence, over every multitrack open here.
+    fn boxes_end(&self, shared: &crate::notes::Shared) -> Option<f64> {
+        let editors = self.seats.iter().filter_map(|seat| match &seat.member {
+            Member::Multitrack(editor) => editor.boxes_end(shared),
+            _ => None,
+        });
+        editors.reduce(f64::max)
+    }
+
     /// **The record tool of a roll**: a recording begun from where it stands,
     /// or the one under way ended with the transport left rolling.
     pub(super) fn roll_record_asked(
@@ -124,9 +144,14 @@ impl Editing {
             Err(why) => return say(ran, format!("nothing was recorded: {why}")),
         };
         let passes = time.passes(lasted, 0, None, roll.rate);
+        let boxes = self.boxes_end(&shared);
+        let mut unheard = false;
         let change = {
             let mut sequence = shared.lock().unwrap_or_else(|e| e.into_inner());
             let laid = crate::notes::recorded::laid(&sequence, &take, &passes);
+            if let Some(end) = boxes {
+                unheard = past(&laid, end) > past(&sequence, end);
+            }
             let sequence_now = Box::new(laid);
             sequence.edit(clausters_document::events::EventsIntent::Restore {
                 sequence: sequence_now,
@@ -147,6 +172,9 @@ impl Editing {
                     self.moved();
                 }
                 self.handle_told(member, roll, &shared, ids, ran);
+                if unheard {
+                    say(ran, PAST_THE_BOX);
+                }
             }
             Ok(_) => say(ran, "nothing was played"),
             Err(why) => say(ran, format!("nothing was recorded: {why}")),
@@ -240,5 +268,27 @@ impl Editing {
         });
         // an id space run out leaves it unheard
         let _ = roll.playback.hear(player, ids);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clausters_document::EventSequence;
+    use clausters_document::events::Event;
+
+    /// Two beats a second: a note on beat 3 starts at a second and a half.
+    #[test]
+    fn a_note_is_past_a_box_by_where_it_starts() {
+        let note = |beat: f64| Event::new(beat, json!({"midinote": 60, "sustain": 2.0}));
+        let sequence = EventSequence::new(vec![note(0.0), note(1.0), note(3.0)]);
+        let starts: Vec<f64> = clausters_editing::notes_playback::placed(&sequence)
+            .events
+            .iter()
+            .map(|e| e.start)
+            .collect();
+        assert_eq!(past(&sequence, starts[2]), 1);
+        assert_eq!(past(&sequence, starts[1]), 2);
+        assert_eq!(past(&sequence, starts[2] + 0.1), 0);
     }
 }

@@ -222,6 +222,9 @@ impl Session {
         if outcome.clipboard_cut.is_none() {
             tasks.push(effect("echo", json!({"answer": outcome.answer})));
         }
+        if let Some(said) = &outcome.notice {
+            tasks.push(effect("say", json!({ "reason": said })));
+        }
         if outcome.focus_changed {
             tasks.push(Task::ShowTransport);
         }

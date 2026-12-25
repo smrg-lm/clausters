@@ -29,7 +29,12 @@ const BANDED: &str = "a region of the spectrum is selected, and this takes whole
      time: sweep one over the waveform or the ruler";
 
 /// Why what acts on a region alone is refused with none selected.
-pub(super) const NO_REGION: &str = "select a region of the spectrogram";
+pub(super) const NO_REGION: &str =
+    "select a region of the spectrogram: a stretch of time is heard as it is";
+
+/// Why a measure is refused with nothing selected.
+pub(super) const NOTHING_TO_MEASURE: &str =
+    "select a region of the spectrogram, or a stretch of time";
 
 /// Whether `verb` takes the whole of a stretch of time, never a band of it.
 pub(super) fn takes_time(verb: &str) -> bool {
@@ -93,6 +98,19 @@ impl AudioEditor {
         let view = &file.presentation;
         let region = view.region.as_ref();
         region.filter(|region| shown && Some(region.span) == view.selection)
+    }
+
+    /// **The region selected, or the stretch of time as one**: every
+    /// frequency of it, where no band was swept.
+    pub(super) fn region_or_time(&self) -> Option<Region> {
+        self.region().cloned().or_else(|| {
+            let (from, to) = self.file.presentation.selection?;
+            (to > from).then(|| Region {
+                span: (from, to),
+                band: Band::new(0.0, self.file.rate / 2.0),
+                mask: None,
+            })
+        })
     }
 
     /// Why `verb` is refused over the region selected, if it is.
@@ -388,15 +406,9 @@ impl AudioEditor {
             .iter()
             .find(|(name, ..)| *name == verb)
             .ok_or_else(|| format!("{verb} is no edit of a region"))?;
-        let whole = Band::new(0.0, self.file.rate / 2.0);
         let region = painted
-            .or_else(|| self.region().cloned())
-            .or_else(|| {
-                let span = self.file.presentation.selection?;
-                let (band, mask) = (whole, None);
-                Some(Region { span, band, mask })
-            })
-            .ok_or("select a region of the spectrogram, or a stretch of time")?;
+            .or_else(|| self.region_or_time())
+            .ok_or(NOTHING_TO_MEASURE)?;
         let mut how = self.window_state.spectral.clone();
         if options.is_object() {
             how.set(options)?;

@@ -232,16 +232,6 @@ named, by what it does to a user.
    - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
      is recorded, in sight".
 
-**What exploring group 6 and the notes recorded turned up**, an edit on some of a
-take's channels, a region of its spectrum edited, heard alone and copied, and notes
-recorded on a track and into a roll, in "Found by use" of
-`crates/clausters-apps/PLAN.md` but where another plan is named, by what it does to a
-user.
-
-1. **On a question.**
-   - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
-     wrote: the questions", with what the manual is to say.
-
 ### The near work
 
 - ⬜ **A file is edited in one format and written back by rules: the sequence is

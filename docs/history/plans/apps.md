@@ -10043,3 +10043,80 @@ spectrogram's settings or a roll's display were remade in each window.
   the gain curve shows it**, as the process in hand, its panel with it: the undo
   of an Apply, of a Reset or a Cancel, and of a point, which used to change what
   nobody saw; the Apply done again puts it away (`AudioEditor::curve_walked`).
+- ✅ **Edit > Edit Channel does not say which channels are chosen** *(2026-12-25, by
+  two explorers)*. Misleads, small: no entry is checked, with twelve channels the one
+  chosen may be out of sight, and with the gain curve in hand the menu is the one way
+  to choose, since the curve's scale stands where the rulers are, which the manual
+  does not say. Fold Channel does not say which are folded either. A design error:
+  `channel_entries` (`src/chrome.rs:1163`) makes its entries with no state. Missing
+  test: with the second channel chosen its entry is checked and the first's is not.
+  **Fixed 2026-12-25:** **Each entry that names a channel has a state**
+  (`AudioEditor::channel_actions`): checked where it is chosen, folded or the
+  one shown, and Edit All Channels where none is chosen. The manual says that
+  the menu is the way while the curve's scale stands where the rulers are.
+- ✅ **What an edit of some channels, a region and notes recorded do in the cases
+  nobody wrote: the questions** *(2026-12-25, by their explorers)*. Each does what
+  the code or a rule says and surprised somebody:
+  - *the pencil over a channel left out* draws on it, as `docs/app-behavior.md` says
+    ("the pencil draws on the channel it is over"), and so does a sample moved by
+    hand, where the manual says that every edit leaves the others as they are; and
+    *the brush, the box and the lasso* over a dimmed row act on the row chosen. One
+    rule for the four: refused over a dimmed row, or on the row the hand is over;
+  - *Paste Mixed* leaves the position cursor where it was, and a paste takes it to
+    the end of what it put in, as written of the paste alone, so a second mix adds
+    the same over the first (`src/audio/editor/gestures.rs:256`);
+  - *Boost Region* raises by 12 dB at first, which the panel shows and the manual does
+    not say, and *a save in a depth of integers* cuts what is past full scale and says
+    nothing: 14005 samples in the case tried. Whether the save says how many;
+  - *a region held while only the waveform is shown* is a selection of time, and
+    Delete takes the time away, where a moment before it erased the region
+    (`src/audio/editor/region.rs`, by its comment);
+  - *notes recorded in a box's roll past the end of the box* are in the sequence and
+    outside the box, which does not grow nor say so.
+
+  And the manual is to say four things: that a recording of a wheel takes the place of
+  the older points from its first movement up to where the recording stops, and not to
+  its last movement; that the tail of an echo applied is cut at the end of the
+  selection; that in a file of MIDI a note inside another of the same pitch, which
+  playing over a tune makes, comes back with its length and the other's changed about
+  (0.8 and 0.6 read as 0.754 and 0.646), since a note's end does not say of which it
+  is; and what a window shows while it is armed.
+
+  *Found 2026-12-25, exploring a region heard alone and copied* (a build of `642e4d49b`;
+  each seen by its explorer and checked in the code and the documents, not run again):
+  - *a time selected with no band* is attenuated, boosted, erased and filled over every
+    frequency, and Hear Region Alone and Measure Region refuse it ("select a region of
+    the spectrogram"), so a cough or a click needs a box of the whole height to be
+    measured. Nothing says why the two are not as the four;
+  - *Hear Region Alone stays on with the whole take heard*, as written ("With no region
+    selected the take is heard as it is"), when the spectrogram is put away, a time is
+    selected or the take is pressed; its check does not say that it has nothing to act
+    on;
+  - *a mix near the end of the take* drops what does not fit and says only "Paste Mixed"
+    (`src/audio/editor/gestures.rs:628`): 2 s of 24.8 were mixed. A paste over chosen
+    channels makes the take longer. Whether the mix does, or says what it left out;
+  - *an undo of an edit of a region* lets go of the region, as of any selection, and
+    `docs/app-behavior.md` says it of a paste alone; a line drawn by hand is to be drawn
+    again;
+  - *the title's asterisk* is the window's, beside the name of the file shown, which may
+    be a saved one, and the list of files marks none. `files.md` does not say so.
+  **Fixed 2026-12-25:** Decided one by one: - *a channel left out*: what a hand
+  writes lands under it, so the pencil and a sample moved are refused there; a
+  selection, a region's or the brush's, says when and at which frequencies, and
+  the channels chosen say where, whichever row it is drawn on; - *Paste Mixed*
+  leaves the cursor at the end of what it put in, as a paste, and makes the take
+  longer where it runs past its end; - *a save in a depth of integers* says by
+  how much the take passes full scale, read off the peaks the window draws and
+  not counted, which would read the whole take again; - *a region with only the
+  waveform shown* stays a selection of time: what is seen is what an edit acts
+  on. The manual says it, and the 12 dB of Boost Region; - *notes recorded past
+  the end of the box* stay in the sequence, the box as it was, and the status
+  line says so: a box that grew would cover what is after it; - *a time with no
+  band* is measured over every frequency, as it is edited; hearing it alone is
+  still refused, with the reason, since a time is heard as it is; - *Hear Region
+  Alone* stays on with nothing to act on, being the window's switch, and the
+  manual says that the take is then heard whole; - *an undo of an edit of a
+  region* keeps the region since a step of the history puts back the selection
+  its edit was made over; - *the list of files* marks each one with unsaved work
+  as the title marks the window. The manual says the four things of recording,
+  of the tail of an echo and of a note inside another in a file of MIDI.

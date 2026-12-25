@@ -533,8 +533,9 @@ impl AudioEditor {
     }
 
     /// **The list's rows and the row in focus**: each open file's name, the
-    /// one a pass is playing marked with the transport's play sign.
-    fn file_rows(&self) -> (Vec<crate::file_list::Row>, Vec<usize>) {
+    /// one a pass is playing marked with the transport's play sign, and one that
+    /// holds unsaved work named as a window's title is.
+    pub(super) fn file_rows(&self) -> (Vec<crate::file_list::Row>, Vec<usize>) {
         let selected = self
             .open_files
             .rows
@@ -542,11 +543,15 @@ impl AudioEditor {
             .position(|f| f["id"].as_i64() == Some(self.file.id.0))
             .into_iter()
             .collect();
+        let unsaved: Vec<i64> = self.unsaved_files().into_iter().map(|(id, _)| id).collect();
+        let asks = crate::turn::Converse::asks_to_close(self);
         let rows = self
             .open_files
             .rows
             .iter()
             .map(|f| {
+                let name = f["label"].as_str().unwrap_or_default();
+                let holds = f["id"].as_i64().is_some_and(|id| unsaved.contains(&id));
                 let mark = if f["id"].as_i64().is_some()
                     && f["id"].as_i64() == self.window_state.playing
                 {
@@ -557,7 +562,7 @@ impl AudioEditor {
                 crate::file_list::Row {
                     key: f["id"].clone(),
                     mark: mark.into(),
-                    name: f["label"].as_str().unwrap_or_default().into(),
+                    name: crate::closing::shown_title(name, asks, holds),
                     used: None,
                     shape: None,
                     item: Value::Null,

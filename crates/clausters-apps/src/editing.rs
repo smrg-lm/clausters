@@ -860,7 +860,18 @@ impl Editing {
                             server: seat.server,
                         });
                 let playing = self.audio_plays(member, editor.focused_file());
-                json!(editor.actions(member, seat.server, can_undo, can_redo, pending, playing))
+                let mut states = json!(editor.actions(
+                    member,
+                    seat.server,
+                    can_undo,
+                    can_redo,
+                    pending,
+                    playing
+                ));
+                for (name, state) in editor.channel_actions(member) {
+                    states[name] = json!(state);
+                }
+                states
             }
             Member::Multitrack(editor) => {
                 let stops = self

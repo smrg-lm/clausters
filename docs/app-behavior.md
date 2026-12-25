@@ -1338,8 +1338,9 @@ code that keeps it lives.
   loudness) without editing it, so it is no history entry; the numbers stand
   while the take is the revision measured, and an edit leaves the panel
   without them until it is measured again.
-- **A paste lands at the position cursor, and a cut or a paste leaves
-  nothing selected.** The cursor is the line a click puts down, or the start
+- **A paste lands at the position cursor, and a cut, a paste or a mix leaves
+  nothing selected.** A mix, like a paste, leaves the cursor at the end of what
+  it put in, and one that runs past the end of a take makes it longer. The cursor is the line a click puts down, or the start
   of a selection once it is let go. After a cut or a paste the frames a
   selection named have moved, so the selection is cleared and the cursor
   stands where the edit landed. A score's measures are selected by their
@@ -2285,10 +2286,13 @@ code that keeps it lives.
   menu's Edit channel), a copy is as wide as they are, a cut and a delete
   leave silence in them, a paste goes over what they hold, and a process, a
   reverse, a mix and the gain curve act on them alone, heard as they will
-  sound. The take keeps its length unless a paste runs past its end, its
-  markers stay, and the channels left out are dimmed and outside the
-  selection's band. Which are chosen is the window's and no edit; the pencil
-  draws on the channel it is over.
+  sound. The take keeps its length unless a paste or a mix runs past its end,
+  its markers stay, and the channels left out are dimmed and outside the
+  selection's band. Which are chosen is the window's and no edit, and the menu
+  checks them. What a hand writes lands under it, so the pencil and a sample
+  moved are refused over a channel left out; a selection, a region's or a
+  brush's, says when and at which frequencies, over whichever row it is drawn,
+  and the channels chosen say where.
 
 - **A region of the spectrum is the selection's second axis, and belongs to the
   view it was swept in.** The tool in hand (the keys 1 to 4, the toolbar, View >
@@ -2309,7 +2313,9 @@ code that keeps it lives.
   window's switch and no edit: the transport, the loop and the cursor do what
   they do over the take, the rest of which is silent, and a region selected while
   it is on is rendered as the hand lets go, the one before heard until then. With
-  no region selected the take is heard as it is. Copy puts it on the clipboard,
+  no region selected the take is heard as it is. A stretch of time with no band
+  is edited and measured over every frequency; it is not heard alone, since it
+  is heard as it is. Copy puts it on the clipboard,
   and Cut takes it out too and no time with it; mixed at the region's start it
   lands where it was, and a paste puts all of it at the cursor. Measured, its
   level and its energy are over the region's own time. What it measures is of that region and

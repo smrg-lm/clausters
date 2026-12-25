@@ -195,6 +195,19 @@ fn a_region_over_a_bound_sequence_follows_the_roll() {
         "the picture carries the notes: {text}"
     );
 
+    // where the box stops playing it, which a recording past it is told by
+    let Member::Multitrack(editor) = editing.member(multitrack).unwrap() else {
+        panic!("the multitrack");
+    };
+    let length = {
+        let held = editor.multitrack();
+        let (_, _, region) = held.locate(clausters_document::NodeId(12)).unwrap();
+        region.length.get()
+    };
+    assert_eq!(editor.boxes_end(&sequence), Some(length));
+    let other = Arc::new(Mutex::new(EventSequence::new(Vec::new())));
+    assert_eq!(editor.boxes_end(&other), None);
+
     let opened: Value =
         serde_json::from_str(&editing.open_notes("seq", sequence.clone(), r#"{"rate": 100.0}"#))
             .unwrap();

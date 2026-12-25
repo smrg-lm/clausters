@@ -251,6 +251,9 @@ pub struct Outcome {
     /// Whether confirmation focused another file.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub focus_changed: bool,
+    /// **What the status bar is to say of what was done**, which was done.
+    #[serde(skip)]
+    pub notice: Option<String>,
     /// Destination and shape of the successfully written snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved: Option<Value>,
@@ -711,7 +714,7 @@ impl Converse for AudioEditor {
         // with no region to measure
         let regional = match message.tag.as_str() {
             "hear_region" => Some(self.hear_region(None)),
-            "measure_region" => Some((Some(region::NO_REGION.into()), Vec::new())),
+            "measure_region" => Some((Some(region::NOTHING_TO_MEASURE.into()), Vec::new())),
             _ => None,
         };
         if let Some(asked) = regional.or_else(|| self.in_hand_act(&message.tag, None, out)) {
@@ -1868,6 +1871,37 @@ impl AudioEditor {
         };
         self.file.target = path;
         Ok((steps, moved))
+    }
+
+    /// **What a save in `format` cuts**, in the words the status bar says: a
+    /// depth of integers holds nothing past full scale, so what is louder is
+    /// written at it. Read off the peaks the window draws, and nothing for a
+    /// format of floats.
+    fn cut_by(&self, format: &str) -> Option<String> {
+        use clausters_core::analysis::{envelope::Envelope, peaks::MultiPyramid};
+        if !format.starts_with("int") {
+            return None;
+        }
+        let list = self.render_list(0, self.length()).ok()?;
+        let mut held = std::collections::HashMap::new();
+        let loudest = list.parts.iter().fold(0.0f32, |loudest, part| {
+            let peaks = held.entry(part.path.as_str()).or_insert_with(|| {
+                let source = self.file.sources.values().find(|s| s.path == part.path)?;
+                MultiPyramid::read_cache(&source.peaks).ok()?
+            });
+            let from = part.start as f64;
+            let to = from + part.frames as f64 * part.source_rate / list.rate;
+            let peak = peaks.as_ref().map(|p| Envelope::of(p, from, to).peak());
+            loudest.max(peak.unwrap_or(0.0))
+        });
+        (loudest > 1.0).then(|| {
+            let over = clausters_core::analysis::statistics::db(f64::from(loudest));
+            let depth = crate::kinds::FORMATS.iter().find(|(_, f)| *f == format);
+            format!(
+                "saved: what passed full scale (by {over:.1} dB) was cut at it, as {} holds no more",
+                depth.map_or(format, |(name, _)| *name)
+            )
+        })
     }
 
     /// **The step that writes the take's markers into the file at `path`**

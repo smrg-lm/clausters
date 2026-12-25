@@ -64,7 +64,8 @@ is drawn as a dot; otherwise the status line says to zoom in.
 The Edit menu works on the selection: **Cut**, **Copy**, **Paste**, **Paste
 mixed** (`Ctrl+Shift+V`, which adds what was copied to what is there),
 **Delete** and **Select all**. A paste goes in at the position cursor, and the
-cursor goes to the end of what was pasted. A paste needs the same number of
+cursor goes to the end of what was pasted or mixed, so the same again follows
+it. A mix that runs past the end of the take makes it longer. A paste needs the same number of
 channels; a mix also needs the same sample rate. What was copied stays
 available in every audio editor of the program, even after its window closed.
 
@@ -76,7 +77,9 @@ list can be edited meanwhile. Its markers are the exception.
 An edit acts on every channel of the take until some are chosen. A click on a
 channel's value ruler chooses that one, `Ctrl` and a click takes another
 beside it or leaves it out, and a click on the only one chosen chooses them
-all again; **Edit → Edit channel** does the same from the menu, and **Edit all
+all again; **Edit → Edit channel** does the same from the menu, where the ones
+chosen are checked (the only way while the gain curve is over the take, since
+its own scale stands where the rulers are), and **Edit all
 channels** chooses them all. The channels left out are dimmed and outside the
 selection.
 
@@ -93,6 +96,10 @@ are:
 - **Paste mixed**, the processes, **Reverse** and the gain curve act on them
   alone, and a process or a curve heard before it is applied is heard on them
   alone.
+- **The pencil and a sample moved by hand** write on the channel under them, so
+  over one left out they are refused. A box, a lasso or the brush over the
+  spectrogram says when and at which frequencies, and may be drawn over any
+  row: the channels chosen say where.
 
 Which channels are chosen is no step of the history, and is not saved.
 
@@ -116,7 +123,8 @@ around it.
 
 The Process menu edits the region and leaves the rest of the sound as it is:
 
-- **Attenuate region** and **Boost region** make it quieter or louder.
+- **Attenuate region** and **Boost region** make it quieter or louder, by 12 dB
+  until the **Spectral edit** panel says another amount.
 - **Erase region**, or `Delete`, takes it out down to the level of what is
   around it: a whistle, a chair, a note of a chord. The room's noise stays in
   its place, and what is no louder than it is left alone, so the region may be
@@ -129,7 +137,9 @@ The Process menu edits the region and leaves the rest of the sound as it is:
   the spectrogram shows of it. Where notes are held through it, choose a longer
   window.
 
-Without a band, on a plain time selection, they act on every frequency.
+Without a band, on a plain time selection, they act on every frequency. With
+only the waveform shown a region cannot be seen, and what is selected is its
+time: `Delete` then takes the time out.
 **Process → Spectral edit** opens a panel with the amount in decibels, the
 window the edit is made with (as shown, or another: a longer one separates
 frequencies better, a shorter one instants), and what the brush does and its
@@ -138,13 +148,15 @@ width. Each edit is one step of the history, on the channels chosen.
 A region is also a sound of its own:
 
 - **Hear region alone** plays the take with everything else silent. It stays on
-  until you turn it off, and each region you select is heard in its turn. The
+  until you turn it off, and each region you select is heard in its turn; with
+  no region selected, the switch still on, the take is heard whole. The
   play button, the loop and the cursor work as always.
 - **Copy** puts it on the clipboard, and **Cut** takes it out of the take as
   well, with no time removed. **Paste mixed** with the cursor at the region's
   start puts it back exactly where it was; **Paste** puts it in at the cursor,
   in this take, in another or in a new file.
-- **Measure region** says its peak and its RMS over the region's time, in the
+- **Measure region** says its peak and its RMS over the region's time, or those
+  of a plain time selection, in the
   **Spectral edit** panel, and its RMS in the status bar.
 
 What you hear and copy reaches a little past the region, up to one analysis
@@ -220,7 +232,7 @@ panel, and the Process menu, have the same four:
 | Button | What it does |
 |---|---|
 | **Hear** | plays the take through the process, with nothing written, from the moment the panel is shown; off, you hear the take as it is |
-| **Apply** | renders the process into the take, as one undo step |
+| **Apply** | renders the process into the take, as one undo step; what an echo or a reverb goes on sounding past the end of the selection is cut there |
 | **Reset** | a flat curve, or an empty list; the panel stays |
 | **Cancel** | the same, and the panel is put away |
 

@@ -97,8 +97,8 @@ impl AudioEditor {
                     {
                         state.refuse(super::in_hand::NONE);
                     }
-                    "measure_region" if self.region().is_none() => {
-                        state.refuse(super::region::NO_REGION);
+                    "measure_region" if self.region_or_time().is_none() => {
+                        state.refuse(super::region::NOTHING_TO_MEASURE);
                     }
                     "hear_region" if !self.hearable() => {
                         state.refuse(super::region::NO_REGION);
@@ -155,6 +155,42 @@ impl AudioEditor {
                 }
                 (name, state)
             })
+            .collect()
+    }
+
+    /// **The entries that name a channel, as they read now** (`fold_channel:2`),
+    /// beside [`actions`](Self::actions): checked where the channel is chosen
+    /// for the edits, folded, or the one shown.
+    pub(crate) fn channel_actions(&self, member: u32) -> BTreeMap<String, ActionState> {
+        let channels = self.file.channels;
+        let verb = verbs::find(verbs::AUDIO, "edit_all_channels");
+        let Some(verb) = verb.filter(|_| self.open_files.open && channels > 1) else {
+            return BTreeMap::new();
+        };
+        let folded = &self.file.presentation.folded;
+        let chosen = self.chosen();
+        let state = |checked: bool| ActionState {
+            kind: verbs::ActionKind::Toggle,
+            checked: Some(checked),
+            ..ActionState::new(
+                &verb,
+                ActionTarget::Document {
+                    member,
+                    object: self.focused_file(),
+                },
+            )
+        };
+        (0..channels)
+            .flat_map(|c| {
+                let edited = chosen.as_ref().is_some_and(|chosen| chosen.contains(&c));
+                let alone = !folded.contains(&c) && folded.len() as u32 == channels - 1;
+                [
+                    (format!("edit_channel:{c}"), state(edited)),
+                    (format!("fold_channel:{c}"), state(folded.contains(&c))),
+                    (format!("solo_channel:{c}"), state(alone)),
+                ]
+            })
+            .chain([("edit_all_channels".to_string(), state(chosen.is_none()))])
             .collect()
     }
 }

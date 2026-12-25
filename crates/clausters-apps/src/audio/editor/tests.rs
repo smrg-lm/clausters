@@ -583,13 +583,13 @@ fn a_mix_is_a_new_take_over_the_frames_the_block_lands_on() {
         json!([12, 1, 0, "mix", 98.0, "samples", doc, [0.1, 0.2, 0.3]]),
     );
     let steps = &out["steps"];
-    assert_eq!(walk(steps), ["render"]);
-    // two frames: the block runs past the end of the take and is mixed as
-    // far as it goes
-    assert_eq!(
-        spans(&mut editor),
-        [span("take3", 0, 98), span("1-2-mixed", 0, 2)]
-    );
+    // the block is a file, of which two frames are mixed and the one past the
+    // end of the take makes it longer
+    assert_eq!(walk(steps), ["render", "render"]);
+    let left = spans(&mut editor);
+    assert_eq!(left[..2], [span("take3", 0, 98), span("1-2-mixed", 0, 2)]);
+    assert_eq!((left.len(), left[2].1, left[2].2), (3, 2, 3));
+    assert_eq!(editor.file.presentation.cursor, 101, "at the block's end");
     assert_eq!(out["record"]["label"], "paste mixed");
 }
 
@@ -1351,7 +1351,12 @@ fn a_copy_mixes_into_a_span_a_rate_mismatch_refuses_and_a_width_is_fitted() {
     assert_eq!(walk(&mixed["steps"]), ["render"]);
     assert_eq!(
         spans(&mut editor),
-        [span("take3", 0, 90), span("1-2-mixed", 0, 10)]
+        [
+            span("take3", 0, 90),
+            span("1-2-mixed", 0, 10),
+            span("take3", 10, 20)
+        ],
+        "what runs past the take makes it longer"
     );
     let mut invalid: Value = serde_json::from_str(doc).unwrap();
     invalid["content"]["sample_rate"] = json!(48000);
@@ -1988,7 +1993,7 @@ fn an_edit_of_a_chosen_channel_goes_over_it_alone() {
     // one that runs past the end makes the take longer
     let (_, longer, _) = e.paste(&at(length - 5), &mut landing).unwrap().unwrap();
     assert_eq!(longer.frames(), length + 15);
-    let (_, mixed, steps) = e.mix(&at(40)).unwrap().unwrap();
+    let (_, mixed, steps) = e.mix(&at(40), &mut landing).unwrap().unwrap();
     assert_eq!((mixed.frames(), steps.len()), (length, 2));
     let (_, turned, _) = e.reverse(&[json!(0), json!(30)]).unwrap().unwrap();
     assert_eq!(turned.frames(), length);
@@ -2200,8 +2205,8 @@ fn asked(editor: &AudioEditor, args: Value) -> Option<operations::Command> {
 }
 
 /// **A region is rendered alone to be copied or measured, and with none
-/// selected a copy is of the stretch of time**; a measure is refused then,
-/// and so is hearing it.
+/// selected a copy is of the stretch of time**, which a measure takes whole
+/// and which is heard as it is; with nothing selected both are refused.
 #[test]
 fn a_region_alone_is_what_a_copy_over_it_is_of() {
     use operations::Command;
@@ -2213,12 +2218,22 @@ fn a_region_alone_is_what_a_copy_over_it_is_of() {
     ));
     let measure = json!([900, 2, 0, "measure_region"]);
     assert!(asked(&editor, measure.clone()).is_none());
-    for verb in ["measure_region", "hear_region"] {
+    for (verb, why) in [
+        ("measure_region", region::NOTHING_TO_MEASURE),
+        ("hear_region", region::NO_REGION),
+    ] {
         let refused = event(&mut editor, json!([900, 3, 0, verb]));
-        assert_eq!(refused["answer"]["reason"], region::NO_REGION, "{verb}");
+        assert_eq!(refused["answer"]["reason"], why, "{verb}");
         let states = editor.actions(0, Default::default(), false, false, false, false);
         assert!(!states[verb].enabled, "{verb}");
     }
+    editor.file.presentation.selection = Some((48_000, 52_800));
+    assert!(matches!(
+        asked(&editor, measure.clone()),
+        Some(Command::Isolate(_))
+    ));
+    let states = editor.actions(0, Default::default(), false, false, false, false);
+    assert!(states["measure_region"].enabled && !states["hear_region"].enabled);
     swept(&mut editor, 4);
     let isolates = |asked, used| matches!(asked, Some(Command::Isolate(u)) if u == used);
     assert!(isolates(asked(&editor, copy), Use::Copy));
@@ -2353,7 +2368,7 @@ fn a_copy_that_leads_is_mixed_from_before_the_position() {
     let mixed = |editor: &mut AudioEditor, at: u64, lead: u64| {
         let copy = copy.clone().leading(lead).to_json();
         let (_, list, _) = editor
-            .mix(&[json!(at), json!(0), json!(copy)])
+            .mix(&[json!(at), json!(0), json!(copy)], &mut None)
             .unwrap()
             .unwrap();
         let mut from = 0;
@@ -2373,4 +2388,75 @@ fn a_copy_that_leads_is_mixed_from_before_the_position() {
     assert_eq!(mixed(&mut editor, 40, 0), (40, 60));
     assert_eq!(mixed(&mut editor, 40, 5), (35, 55));
     assert_eq!(mixed(&mut editor, 3, 5), (0, 18));
+}
+
+/// **The channels' entries say what they are of**: chosen, folded, or shown
+/// alone.
+#[test]
+fn a_channels_entries_are_checked_as_it_is() {
+    let mut e = opened(3);
+    let on = |e: &AudioEditor| -> Vec<String> {
+        let states = e.channel_actions(0).into_iter();
+        let on = states.filter(|(_, state)| state.checked == Some(true));
+        on.map(|(name, _)| name).collect()
+    };
+    assert_eq!(on(&e), ["edit_all_channels"]);
+    e.edit_channels(&json!([1]));
+    e.fold_channel(Some(0));
+    assert_eq!(on(&e), ["edit_channel:1", "fold_channel:0"]);
+    e.fold_channel(Some(1));
+    assert!(on(&e).contains(&"solo_channel:2".to_string()));
+    assert!(opened(1).channel_actions(0).is_empty());
+}
+
+/// **A hand writes nothing on a channel left out of the edits**, and draws on
+/// one chosen.
+#[test]
+fn a_stroke_over_a_channel_left_out_is_refused() {
+    let mut e = opened(2);
+    e.edit_channels(&json!([1]));
+    let refused = event(&mut e, json!([12, 1, 0, "draw", 0, 40, [0.5], [0.0]]));
+    let why = refused["answer"]["reason"].as_str().unwrap();
+    assert!(why.starts_with("channel 1 is left out"), "{why}");
+    let drawn = event(&mut e, json!([12, 2, 0, "draw", 1, 40, [0.5], [0.0]]));
+    assert_eq!(drawn["changed"], true);
+}
+
+/// **A save in a depth of integers says what it cuts**, and one of floats,
+/// which holds it, says nothing.
+#[test]
+fn a_save_says_what_passes_full_scale() {
+    use clausters_core::analysis::peaks::MultiPyramid;
+    let folder = std::env::temp_dir().join(format!("clausters-over-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("over.peaks");
+    let mut e = opened(1);
+    let mut samples = vec![0.5f32; 100];
+    samples[50] = -2.0;
+    MultiPyramid::build_interleaved(&samples, 1, 16)
+        .write_cache(&path)
+        .unwrap();
+    for source in e.file.sources.values_mut() {
+        source.peaks = path.to_string_lossy().into_owned();
+    }
+    let said = e.cut_by("int16").expect("6 dB over");
+    assert!(said.contains("6.0 dB") && said.contains("16-bit"), "{said}");
+    assert_eq!(e.cut_by("float"), None);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_dir(&folder).unwrap();
+}
+
+/// **The list of files marks the ones that hold unsaved work**, as the title
+/// marks the window.
+#[test]
+fn the_list_marks_a_file_with_unsaved_work() {
+    let mut e = opened(1);
+    e.window_state.asks = true;
+    let name = |e: &mut AudioEditor| {
+        e.refresh_files();
+        e.file_rows().0[0].name.clone()
+    };
+    assert_eq!(name(&mut e), "take3.wav");
+    event(&mut e, json!([12, 1, 0, "cut", 10.0, 20.0]));
+    assert_eq!(name(&mut e), "*take3.wav");
 }

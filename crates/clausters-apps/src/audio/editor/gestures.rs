@@ -202,7 +202,7 @@ impl AudioEditor {
             }
             "cut" | "delete" => self.cut(tag, values),
             "paste" => self.paste(values, &mut landing),
-            "mix" => self.mix(values),
+            "mix" => self.mix(values, &mut landing),
             "reverse" => self.reverse(values),
             _ => return (None, Vec::new()),
         };
@@ -363,6 +363,17 @@ impl AudioEditor {
         let total = self.length();
         if start >= total || channel >= self.file.channels {
             return Err("the stroke is outside the take".into());
+        }
+        // **what a hand writes lands under it**, so over a channel left out
+        // of the edit it writes nothing
+        if self
+            .chosen()
+            .is_some_and(|chosen| !chosen.contains(&channel))
+        {
+            return Err(format!(
+                "channel {} is left out of the edits: choose it to draw on it",
+                channel + 1
+            ));
         }
         drawn.truncate((total - start) as usize);
         let frames = drawn.len() as u64;
@@ -678,19 +689,22 @@ impl AudioEditor {
     }
 
     /// **A mix adds what the clipboard carries onto the frames it lands
-    /// on**: a render of those frames plus it, as long as the frames under
-    /// it (a block that runs past the take is mixed as far as the take
-    /// goes), spliced over them. A sum is taken sample for sample, so the
-    /// block has to be at the take's rate.
+    /// on**: a render of those frames plus it, spliced over them. What runs
+    /// past the take has nothing under it and makes the take longer, as a
+    /// paste over chosen channels does, and `landing` says where the block
+    /// ends. A sum is taken sample for sample, so the block has to be at the
+    /// take's rate.
     ///
     /// **A copy that leads** (a region of a spectrum's, which sounds before
     /// its own start) puts that start at the position.
-    pub(super) fn mix(&mut self, values: &[Value]) -> Result<Edited, String> {
-        let position = values.first().map_or(0.0, number).round().max(0.0) as u64;
+    pub(super) fn mix(
+        &mut self,
+        values: &[Value],
+        landing: &mut Landing,
+    ) -> Result<Edited, String> {
         let total = self.length();
-        if position >= total {
-            return Err("the mix lands past the end of the take".into());
-        }
+        let position = values.first().map_or(0.0, number).round().max(0.0) as u64;
+        let position = position.min(total);
         let doc = values.get(2).map(text).unwrap_or_default();
         let clip = serde_json::from_str::<Clipboard>(&doc)
             .map_err(|_| "the clipboard did not travel with the mix".to_string())?;
@@ -706,43 +720,53 @@ impl AudioEditor {
         let skipped = lead.saturating_sub(position);
         let position = position.saturating_sub(lead);
         let out = self.render_output("mixed", "mix")?;
-        let (frames, made) = if let Content::Samples { .. } = clip.content {
-            let (_, mut block, _) = self.block(values)?;
-            let width = u64::from(self.edited_width());
-            let frames = (block.len() as u64 / width).min(total - position);
-            block.truncate((frames * width) as usize);
+        let held = match clip.content {
+            Content::Samples { frames, .. } => frames <= total - position,
+            _ => false,
+        };
+        let (mut made, mixed) = if held {
+            let (_, block, _) = self.block(values)?;
+            let frames = block.len() as u64 / u64::from(self.edited_width());
             if frames == 0 {
                 return Ok(None);
             }
             let onto = self.edited_list(position, position + frames)?;
-            (frames, vec![renders::mix_block(&onto, &block, &out)])
+            let made = vec![renders::mix_block(&onto, &block, &out)];
+            let id = self.rendered_as(&out, frames, self.file.rate, self.edited_width());
+            (made, self.tree_of(&[part(id, 0, frames)]))
         } else {
             let Some((carried, mut made)) = self.carried(values)? else {
                 return Ok(None);
             };
             let rates = self.rates_of();
-            let frames = carried
-                .frames()
-                .saturating_sub(skipped)
-                .min(total - position);
+            let carried = carried.span(skipped, carried.frames().max(skipped), &rates)?;
+            let frames = carried.frames();
             if frames == 0 {
                 return Ok(None);
             }
-            let added = sources::list(
-                &carried.span(skipped, skipped + frames, &rates)?.to_vec(),
-                &self.file.sources,
-                self.edited_width(),
-                self.file.rate,
-            );
-            let onto = self.edited_list(position, position + frames)?;
-            // what the block needed made goes first
-            made.push(renders::mix_lists(&onto, &added, &out));
-            (frames, made)
+            let under = frames.min(total - position);
+            // what is past the end, as it is
+            let past = carried.span(under, frames, &rates)?;
+            if under == 0 {
+                (made, past)
+            } else {
+                let added = sources::list(
+                    &carried.span(0, under, &rates)?.to_vec(),
+                    &self.file.sources,
+                    self.edited_width(),
+                    self.file.rate,
+                );
+                let onto = self.edited_list(position, position + under)?;
+                // what the block needed made goes first
+                made.push(renders::mix_lists(&onto, &added, &out));
+                let id = self.rendered_as(&out, under, self.file.rate, self.edited_width());
+                let mixed = self.tree_of(&[part(id, 0, under)]);
+                (made, mixed.insert(under, &past, &self.rates_of())?)
+            }
         };
-        let mut made = made;
-        let id = self.rendered_as(&out, frames, self.file.rate, self.edited_width());
-        let mixed = self.tree_of(&[part(id, 0, frames)]);
+        let frames = mixed.frames();
         let list = self.put_over(position, frames, mixed, "mix", &mut made)?;
+        *landing = Some(position + frames);
         Ok(Some((said("mix"), list, made)))
     }
 

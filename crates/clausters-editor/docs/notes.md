@@ -224,13 +224,21 @@ it asks for.
 anything else that moves the transport, ends it too. Pressed while the
 transport plays, `Ctrl+R` begins there. With the **loop** on, each pass adds to
 the ones before. A sustain pedal, a wheel or a pressure is written over the
-curve of its lane, as the last pass that moved it did. A pedal still down as the
+curve of its lane, as the last pass that moved it did: from its first movement
+to where the recording ends, the points that were there go. A pedal still down as the
 recording ends is let go there, or goes back to what its curve had. The
-recording is one step of the history.
+recording is one step of the history. In the roll of a box of the multitrack,
+notes recorded past the end of the box are kept and not played by it, and the
+status line says so.
+
+A note played inside another of the same pitch, as playing over a tune makes,
+is kept with its own length. A MIDI file does not say which of the two a note
+off ends, so once saved and opened again the two may have each other's.
 
 **Arm** (`Alt+A`, Transport menu) sounds what is played with nothing recorded,
 through what the sequence's last note plays. A recording arms the roll by
-itself, and it stays armed until `Alt+A` again.
+itself, and it stays armed until `Alt+A` again; **Arm** is checked in the menu
+meanwhile.
 
 A sequence written as notation is not recorded into: convert a copy of it to
 MIDI.
