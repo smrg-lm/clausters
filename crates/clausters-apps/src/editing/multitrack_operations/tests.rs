@@ -3669,6 +3669,44 @@ fn an_import_into_the_sources_only_places_nothing() {
     assert_eq!(f.tracks().len(), 1);
 }
 
+/// **The list of sources counts the boxes after any edit**: a box deleted,
+/// put back by an undo or duplicated is said there, and an edit that changes no
+/// count says nothing of the list.
+#[test]
+fn a_source_s_boxes_are_counted_after_every_edit() {
+    let mut f = Fixture::new();
+    let measured = f.open("counted", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:sources", json!([]));
+    f.editor().clone().window(40, 41);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(2, "sources", items, json!({"at": 0.0, "track": null}));
+    // the count the window's list is told, by the answer or by the whole
+    // window told again
+    let said = |f: &mut Fixture, ran: &Ran| {
+        let mut told = json!(ran.effects);
+        let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) else {
+            panic!("a multitrack")
+        };
+        if ran.effects.iter().any(|e| e["kind"] == "resync") {
+            told = serde_json::to_value(editor.resync_all(0)).unwrap();
+        }
+        let list = json!(ids["sources"]);
+        find(&told, &|n| n["widget"] == list)
+            .and_then(|n| n["props"]["rows"][0].as_array()?.get(2).cloned())
+    };
+    let tracks = f.editor().multitrack().tracks.clone();
+    let mut emptied = tracks.clone();
+    emptied[0].take_lanes[0].regions.clear();
+    let same = edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    assert_eq!(said(&mut f, &same), None, "no count moved");
+    let deleted = edit(&mut f, json!({"intent": "settracks", "tracks": emptied}));
+    assert_eq!(said(&mut f, &deleted), Some(json!("0")));
+    let undone = f.import(json!({"verb": "undo"}));
+    assert_eq!(said(&mut f, &undone), Some(json!("1")));
+}
+
 /// **Sound files let go over the list of sources are imported into the
 /// sources only**, on no track; a MIDI file is not taken there.
 #[test]
@@ -5903,9 +5941,14 @@ fn a_frozen_track_unfreezes_at_once() {
     assert_eq!(said(&f), [false, false]);
     let ran = f.import(json!({"verb":"freeze", "track": track}));
     let batch = ran.render.expect("its render");
-    f.land(batch.run, Ok(()));
+    let landed = f.land(batch.run, Ok(()));
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
     assert_eq!(said(&f), [true, true]);
+    assert!(
+        landed.effects.iter().any(|e| e["kind"] == "publish"),
+        "the window says it once it has landed: {:?}",
+        landed.effects
+    );
     let ran = f.import(json!({"verb":"unfreeze", "track": track}));
     assert_eq!(said(&f), [false, false]);
     assert!(ran.render.is_none(), "nothing is written");
@@ -7193,6 +7236,54 @@ fn the_next_alternate_replaces_the_box_held() {
         Some("take 2"),
         "one entry"
     );
+}
+
+/// **What the hand holds publishes no window**: with the effects' and the
+/// arrangement's panels shown, tracks held and then a box correct the panels
+/// that show them (the chains offered, the take lanes listed), so the menu the
+/// press opens stays and the tracks are let go of with it.
+#[test]
+fn a_box_held_corrects_the_panels_that_follow_it() {
+    let mut f = Fixture::new();
+    let measured = f.open("held follows", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    f.gesture(39, 3, "toggle_panel:arrange", json!([]));
+    let (track, held) = {
+        let multitrack = f.editor().multitrack();
+        let track = &multitrack.tracks[0];
+        (track.id, track.take_lanes[0].regions[0].id)
+    };
+    let told = |ran: &Ran, name: &str| {
+        assert!(
+            !ran.effects.iter().any(|e| e["kind"] == "publish"),
+            "{name}: {:?}",
+            ran.effects
+        );
+        let id = json!(ids[name]);
+        let said = json!(ran.effects);
+        find(&said, &|n| n["widget"] == id).unwrap_or_else(|| panic!("{name}: {said}"))["props"]
+            .clone()
+    };
+    let tracks = f.gesture(40, 4, "tracks_marked", json!([track.0.to_string()]));
+    let lanes = told(&tracks, "arrange:lanes");
+    assert_eq!(lanes["rows"].as_array().map(Vec::len), Some(1));
+    let boxed = f.gesture(40, 5, "marked", json!([held.0.to_string()]));
+    let chains = told(&boxed, "fx:owner");
+    let offered = chains["options"].to_string();
+    assert!(offered.contains("Box "), "{offered}");
+    let let_go = f.gesture(40, 6, "tracks_marked", json!([]));
+    told(&let_go, "arrange:lanes");
+    let none = f.gesture(40, 7, "marked", json!([]));
+    assert!(
+        !told(&none, "fx:owner")["options"]
+            .to_string()
+            .contains("Box ")
+    );
+    assert_eq!(told(&none, "arrange:lanes")["rows"], json!([]));
 }
 
 /// **An undo that changes the chain shown composes the effects' panel

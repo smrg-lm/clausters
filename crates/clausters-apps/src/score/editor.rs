@@ -472,7 +472,9 @@ impl ScoreEditor {
                     return (verb.name, state);
                 }
                 match verb.name {
-                    "new_file" | "open_file" | "close_file" if self.over.is_some() => {
+                    "new_file" | "open_file" | "save" | "save_as" | "close_file"
+                        if self.over.is_some() =>
+                    {
                         state.refuse(OVER_NO_FILE);
                     }
                     "open_file" | "save_as" if !dialogs => {
@@ -2300,6 +2302,10 @@ impl ScoreEditor {
                 self.stretch = true;
                 out.selected = Some(self.selection.clone());
             }
+            // a page over a sequence has no file to ask for
+            menu::Pick::Dialog(dialogs::Form::File(
+                dialogs::File::Open | dialogs::File::SaveAs,
+            )) if self.over.is_some() => reason = Some(OVER_NO_FILE.into()),
             menu::Pick::Dialog(form) => {
                 let (why, corrections) = self.open_form(form);
                 reason = why;

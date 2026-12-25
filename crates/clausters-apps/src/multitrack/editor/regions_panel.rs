@@ -644,6 +644,8 @@ impl MultitrackEditor {
         let mut corrections = self.parameters_moved(&before, fields);
         corrections.extend(self.inspector_corrections());
         corrections.extend(self.crossing_held());
+        corrections.extend(self.chains_choice());
+        corrections.extend(self.lanes_corrections());
         corrections
     }
 

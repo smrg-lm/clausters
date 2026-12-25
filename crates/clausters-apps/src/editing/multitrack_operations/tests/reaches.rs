@@ -743,7 +743,8 @@ fn an_edit_of_a_sequence_tells_who_shows_it() {
                 let said = serde_json::from_value::<Vec<Correction>>(said).unwrap_or_default();
                 for correction in &said {
                     assert!(correction.widget < 379, "{at}: {correction:?}");
-                    if correction.widget < 179 {
+                    // the multitrack's picture is told its notes alone
+                    if correction.widget == 40 {
                         let props = correction.props.as_object().unwrap();
                         assert!(props.keys().eq(["notes"]), "{at}: {props:?}");
                     }

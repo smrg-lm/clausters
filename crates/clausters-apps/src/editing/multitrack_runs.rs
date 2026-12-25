@@ -243,11 +243,7 @@ impl Editing {
                 None => return refused("runtime", "the multitrack has no engine"),
             },
         };
-        let layout = |editing: &Self| match editing.member(member) {
-            Some(Member::Multitrack(editor)) => editor.panels_layout(),
-            _ => None,
-        };
-        let composed = layout(self);
+        let composed = self.panels_of(member);
         let mut ran = self.multitrack_run(member, &mut tracks, action, caller, ids);
         self.tell_take(member, &tracks);
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
@@ -255,13 +251,29 @@ impl Editing {
         }
         self.hear(member, &mut tracks, ids);
         self.tracks.insert(member, tracks);
-        // **a panel whose rows moved is composed again**, whatever moved
-        // them (a hand, a script's edit, an undo): a strip, a send, a
-        // group, a section or a take lane is a widget no correction adds
-        if layout(self) != composed && !ran.effects.iter().any(|e| e["kind"] == "publish") {
+        self.compose_moved(member, &composed, &mut ran);
+        ran
+    }
+
+    /// What the panels of `member`'s window are composed of
+    /// ([`MultitrackEditor::panels_layout`](crate::multitrack::editor::MultitrackEditor::panels_layout)).
+    pub(super) fn panels_of(&self, member: MemberId) -> Option<String> {
+        match self.member(member) {
+            Some(Member::Multitrack(editor)) => editor.panels_layout(),
+            _ => None,
+        }
+    }
+
+    /// **A panel whose rows moved from `composed` is composed again**, whatever
+    /// moved them (a hand, a script's edit, an undo, a render landed): a strip,
+    /// a send, a group, a section or the notice over a chain is a widget no
+    /// correction adds.
+    pub(super) fn compose_moved(&self, member: MemberId, composed: &Option<String>, ran: &mut Ran) {
+        if self.panels_of(member) != *composed
+            && !ran.effects.iter().any(|e| e["kind"] == "publish")
+        {
             ran.effects.push(effect("publish", json!({})));
         }
-        ran
     }
 
     /// **A multitrack opened over member `member`**: read from `path` through

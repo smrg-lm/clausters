@@ -93,24 +93,16 @@ impl MultitrackEditor {
     }
 
     /// **What the panel's rows depend on**, when it is shown: an edit that
-    /// moves it has the window composed again.
+    /// moves it has the window composed again. The take lanes follow the track
+    /// held, so they are corrected ([`Self::lanes_corrections`]).
     #[must_use]
     pub(super) fn arrange_layout(&self) -> Option<String> {
         if !self.arrange_panel {
             return None;
         }
-        let track = self.lanes_track();
         let m = self.multitrack();
-        let lanes = track.and_then(|t| m.track(t)).map(|t| {
-            let names: Vec<_> = t
-                .take_lanes
-                .iter()
-                .map(|l| (&l.name, l.regions.len()))
-                .collect();
-            format!("{} {names:?}", t.active)
-        });
         Some(format!(
-            "{:?} {:?} {:?} {lanes:?} {:?}",
+            "{:?} {:?} {:?} {:?}",
             m.sections,
             m.chain,
             m.snapshots.iter().map(|s| &s.name).collect::<Vec<_>>(),
@@ -130,8 +122,7 @@ impl MultitrackEditor {
             return None;
         }
         // read before the multitrack is held, which each of them reads
-        let track_id = self.lanes_track();
-        let spans = self.range.is_some_and(|(s, e)| e > s);
+        let takes = self.takes_of_held();
         let ids = &self.dialogs.ids;
         let id = |name: &str| ids.get(name);
         let m = self.multitrack();
@@ -209,6 +200,24 @@ impl MultitrackEditor {
                 button(REMOVE, "Remove", has_snapshot),
             ]),
         ];
+        crate::panels::parted(vec![
+            ("Sections", sections),
+            ("Chain", chain),
+            ("Snapshots", snapshots),
+            ("Takes of the track held", takes),
+        ])
+    }
+
+    /// **The take lanes of the track held**, and what is done to the one
+    /// chosen: the panel's part that follows the hand.
+    fn takes_of_held(&self) -> Vec<Value> {
+        // read before the multitrack is held, which it reads
+        let track_id = self.lanes_track();
+        let spans = self.range.is_some_and(|(s, e)| e > s);
+        let id = |name: &str| self.dialogs.ids.get(name);
+        let button = |name: &str, label: &str, enabled: bool| json!({"type": "button", "id": id(name), "label": label, "enabled": enabled});
+        let m = self.multitrack();
+        let chosen = self.arrange;
         let track = track_id.and_then(|t| m.track(t));
         let lane_rows: Vec<Value> = track
             .map(|t| {
@@ -230,7 +239,7 @@ impl MultitrackEditor {
         let lanes_of = track.map_or(0, |t| t.take_lanes.len());
         let has_lane = chosen.lane < lanes_of;
         let other = track.is_some_and(|t| has_lane && chosen.lane != t.active);
-        let takes = vec![
+        vec![
             table(
                 id(LANES),
                 "take lanes",
@@ -246,18 +255,36 @@ impl MultitrackEditor {
                 button(EXPLODE, "Explode", lanes_of > 1),
                 button(CROP, "Crop to comp", lanes_of > 1),
             ]),
-        ];
-        let takes_title = if track.is_some() {
-            "Takes of the track held"
-        } else {
-            "Takes (hold a box)"
-        };
-        crate::panels::parted(vec![
-            ("Sections", sections),
-            ("Chain", chain),
-            ("Snapshots", snapshots),
-            (takes_title, takes),
-        ])
+        ]
+    }
+
+    /// **The take lanes told to the panel**, while it is shown: other lanes
+    /// where another track is held, and the rows an edit changed.
+    pub(super) fn lanes_corrections(&self) -> Vec<Correction> {
+        if !self.arrange_panel || !self.has_document() || !self.dialogs.ids.contains_key(SECTIONS) {
+            return Vec::new();
+        }
+        let parts = self.takes_of_held();
+        let mut said = Vec::new();
+        for part in &parts {
+            let inside = part["children"].as_array().map(Vec::as_slice);
+            for widget in inside.unwrap_or(std::slice::from_ref(part)) {
+                let Some(id) = widget["id"].as_i64() else {
+                    continue;
+                };
+                let mut props = serde_json::Map::new();
+                for key in ["h", "rows", "selected", "enabled"] {
+                    if let Some(value) = widget.get(key) {
+                        props.insert(key.into(), value.clone());
+                    }
+                }
+                said.push(Correction {
+                    widget: id,
+                    props: Value::Object(props),
+                });
+            }
+        }
+        said
     }
 
     /// **A widget of the panel spoke**: `None` for a widget that is not the

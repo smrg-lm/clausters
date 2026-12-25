@@ -65,21 +65,22 @@ fn columns(several: bool) -> Value {
 }
 
 /// **What the list shows of `history`**: a row for the state it starts from
-/// and one per entry, the state it is in selected. `name` says what a
+/// and one per entry, the state it is in selected and the one the window's
+/// file holds marked (`saved`). `name` says what a
 /// structure is, read only where the order is over more than one.
 #[must_use]
-pub fn props(history: &History, name: &dyn Fn(StructureId) -> String) -> Value {
+pub fn props(
+    history: &History,
+    saved: Option<usize>,
+    name: &dyn Fn(StructureId) -> String,
+) -> Value {
     let entries = history.entries();
     let mut over: Vec<StructureId> = entries.iter().flat_map(Entry::structures).collect();
     over.sort_unstable();
     over.dedup();
     let several = over.len() > 1;
     let row = |state: usize, label: &str, over: String| {
-        let saved = if history.saved_at() == Some(state) {
-            SAVED
-        } else {
-            ""
-        };
+        let saved = if saved == Some(state) { SAVED } else { "" };
         let cells = if several {
             json!([label, over, saved])
         } else {
@@ -113,11 +114,11 @@ fn sentence(label: &str) -> String {
 
 /// **The history as a client reads it**: `entries` (each its label), the
 /// `state` it is in -- how many of them are done -- and the state the file
-/// was last saved at, `null` where none is reachable.
+/// holds (`saved`), `null` where none is reachable or there is no file.
 #[must_use]
-pub fn read(history: &History) -> Value {
+pub fn read(history: &History, saved: Option<usize>) -> Value {
     let entries: Vec<&str> = history.entries().iter().map(|e| e.label.as_str()).collect();
-    json!({"entries": entries, "state": history.position(), "saved": history.saved_at()})
+    json!({"entries": entries, "state": history.position(), "saved": saved})
 }
 
 /// **The verb a report of the list asks**: the state of the row chosen.
@@ -156,7 +157,7 @@ mod tests {
         history.step(Direction::To(1));
         let name = |_| -> String { unreachable!("one structure is named by nothing") };
         assert_eq!(
-            props(&history, &name),
+            props(&history, history.saved_at(), &name),
             json!({
                 "columns": ["Entry", {"title": "", "w": 60.0}],
                 "rows": [
@@ -169,7 +170,7 @@ mod tests {
             })
         );
         assert_eq!(
-            read(&history),
+            read(&history, history.saved_at()),
             json!({"entries": ["move region", "split", "delete region"], "state": 1, "saved": 1})
         );
     }
@@ -181,7 +182,7 @@ mod tests {
         let (track, notes) = (history.register("multitrack"), history.register("notes"));
         history.record(edit(track, "move region"));
         history.record(edit(notes, "add note"));
-        let shown = props(&history, &|s| {
+        let shown = props(&history, Some(0), &|s| {
             if s == track { "Song" } else { "keys" }.to_string()
         });
         assert_eq!(shown["columns"][1], "In");

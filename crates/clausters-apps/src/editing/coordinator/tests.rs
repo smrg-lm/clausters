@@ -741,6 +741,48 @@ fn an_edit_during_a_save_stays_dirty_and_its_undo_is_clean() {
     assert_eq!(back["dirty"], false, "the saved revision again");
 }
 
+/// **A step keeps what its edit was made over selected**, where the edit moved
+/// no frames: a stretch reversed, undone and redone is still the one selected,
+/// and one selected since gives way to it. A cut's frames moved, so its undo
+/// selects nothing.
+#[test]
+fn a_step_over_an_edit_that_moves_nothing_keeps_the_selection() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let act = |client: &mut Client, editing: &mut Editing, values: Value| {
+        let step = matches!(values[0].as_str(), Some("undo" | "redo"));
+        let widget = if step { 900 } else { 12 };
+        let mut args = vec![json!(widget), json!(1), json!(editing.version())];
+        args.extend(values.as_array().unwrap().iter().cloned());
+        let ran = client.begin(
+            editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args}),
+        );
+        client.finish(editing, member, ran);
+        let Some(Member::Audio(editor)) = editing.member(member) else {
+            panic!("an audio editor")
+        };
+        let pass = editor.space();
+        json!([pass.back, pass.pass])
+    };
+    let select = json!(["selection", 10.0, 20.0, true]);
+    let selected = act(&mut client, &mut editing, select.clone());
+    let reverse = json!(["reverse", 10.0, 20.0]);
+    assert_eq!(act(&mut client, &mut editing, reverse), selected);
+    act(
+        &mut client,
+        &mut editing,
+        json!(["selection", 50.0, 5.0, true]),
+    );
+    assert_eq!(act(&mut client, &mut editing, json!(["undo"])), selected);
+    assert_eq!(act(&mut client, &mut editing, json!(["redo"])), selected);
+    let cut = json!(["cut", 10.0, 20.0]);
+    assert_ne!(act(&mut client, &mut editing, cut), selected);
+    assert_ne!(act(&mut client, &mut editing, json!(["undo"])), selected);
+}
+
 /// **A read writes the take elsewhere and changes nothing of the
 /// document**: its file, its dirty mark and its undo stay as they were, the
 /// answer says where it wrote and at which version, and a file the take
@@ -1371,6 +1413,24 @@ fn saves_of_different_applications_land_each_on_its_own() {
     }
     assert_eq!(binding(&mut editing, audio)["dirty"], true);
     assert_eq!(state(&mut client, &mut editing, multitrack), true);
+    // and says the state its own file holds: the one it was written at, where
+    // the history stands now or not
+    let saved = |client: &mut Client, editing: &mut Editing, member: MemberId| {
+        client.call(editing, json!({"verb": "state", "member": member}))["saved"].clone()
+    };
+    assert_eq!(saved(&mut client, &mut editing, audio), 1);
+    assert_eq!(saved(&mut client, &mut editing, multitrack), 1);
+    #[cfg(feature = "notation")]
+    {
+        client.run(&mut editing, score, json!({"verb": "redo"}));
+        let out = client.begin(
+            &mut editing,
+            score,
+            json!({"verb": "save", "path": score_at}),
+        );
+        client.answer(&mut editing, score, &out, json!({}));
+        assert_eq!(saved(&mut client, &mut editing, score), 1);
+    }
     std::fs::remove_dir_all(&folder).unwrap();
 }
 

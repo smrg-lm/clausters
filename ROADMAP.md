@@ -229,14 +229,9 @@ by what it does to a user; no question stands before the first two lists but
 where one is said.
 
 1. **What misleads.**
-   - ⬜ `crates/clausters-apps/PLAN.md`: "The history's "saved" never leaves
-     Start", "With the effects' panel open, the menu of a box or a track does not open, and
-     a track let go stays held", "An undo or a redo of a process drops the selection", "A track
-     frozen says nothing in the effects' panel until it is drawn again", ""Used" in
-     Sources is not
-     counted again after an undo", "A page over a sequence offers a Save that is
-     always refused", "The history's entries do not say what was done" and "The
-     panel of a process: a button lit that refuses, and values cut".
+   - ⬜ `crates/clausters-apps/PLAN.md`: "The history's entries do not say what was
+     done" and "The panel of a process: a button lit that refuses, and values
+     cut".
    - ⬜ `crates/clausters-gui/PLAN.md`: "Tracks folded or hidden leave the stack
      scrolled past its end", "The sum added from the peaks leaves the pan out", "A
      sound dialog describes, and plays, another file than the one chosen last", "A

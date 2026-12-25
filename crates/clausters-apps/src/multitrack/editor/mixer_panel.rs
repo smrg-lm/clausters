@@ -1793,7 +1793,7 @@ impl MultitrackEditor {
                 if let Some(id) = self.unknown_track(&tracks) {
                     return (Some(format!("no track {}", id.0)), Vec::new());
                 }
-                return (None, self.hold_tracks(tracks, out));
+                return (None, self.hold_tracks(tracks));
             }
             MOVE_TRACKS_VERB => {
                 let tracks = named(&args).unwrap_or_else(|| self.held_tracks());

@@ -73,6 +73,17 @@ fn stem(path: &str) -> String {
         .to_string()
 }
 
+/// How many regions read each source: none where a source is not there.
+type Uses = std::collections::BTreeMap<SourceId, usize>;
+
+/// What an edit moves of the list: how many regions read each source, and how
+/// long each sequence sounds.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Told {
+    uses: Uses,
+    lengths: Vec<Option<f64>>,
+}
+
 impl MultitrackEditor {
     /// **The takes and the sequences of the table, in its order.**
     fn listed(&self) -> Vec<SourceId> {
@@ -82,20 +93,21 @@ impl MultitrackEditor {
         sources
     }
 
-    /// How many regions read `source`, directly or through a join of it.
-    fn used(&self, source: SourceId) -> usize {
-        self.multitrack()
-            .regions()
-            .filter_map(|region| region.content.source())
-            .filter(|read| {
-                *read == source
-                    || self
-                        .doc
-                        .segments
-                        .get(read)
-                        .is_some_and(|parts| parts.iter().any(|p| p.source.source == source))
-            })
-            .count()
+    /// How many regions read each source, directly or through a join of it.
+    fn uses(&self) -> Uses {
+        let mut uses = Uses::new();
+        for read in (self.multitrack().regions()).filter_map(|region| region.content.source()) {
+            let mut of = vec![read];
+            for part in self.doc.segments.get(&read).into_iter().flatten() {
+                if !of.contains(&part.source.source) {
+                    of.push(part.source.source);
+                }
+            }
+            for source in of {
+                *uses.entry(source).or_default() += 1;
+            }
+        }
+        uses
     }
 
     /// How long the sequence `source` is sounds, in seconds, where it is one.
@@ -135,6 +147,8 @@ impl MultitrackEditor {
     #[must_use]
     pub fn source_rows(&self) -> Vec<Row> {
         let place = self.place();
+        let uses = self.uses();
+        self.sources_told.replace(Some(self.sources_moved()));
         let marked = |path: &str| {
             if !clausters_core::platform::files::exists(path) {
                 MISSING
@@ -153,7 +167,7 @@ impl MultitrackEditor {
                         key: json!(source.0),
                         mark: mark.to_string(),
                         name: self.sequence_name(source),
-                        used: Some(self.used(source)),
+                        used: Some(uses.get(&source).copied().unwrap_or(0)),
                         shape: None,
                         item: json!({"source": source.0, "seconds": seconds}),
                     });
@@ -170,7 +184,7 @@ impl MultitrackEditor {
                     key: json!(source.0),
                     mark: mark.to_string(),
                     name: stem(path),
-                    used: Some(self.used(source)),
+                    used: Some(uses.get(&source).copied().unwrap_or(0)),
                     shape: Some(Shape {
                         rate: take.rate,
                         format: None,
@@ -298,6 +312,28 @@ impl MultitrackEditor {
             },
         ));
         corrections
+    }
+
+    /// What an edit moves of the list, as it stands.
+    fn sources_moved(&self) -> Told {
+        Told {
+            uses: self.uses(),
+            lengths: (self.doc.sequences.keys())
+                .map(|source| self.sequence_seconds(*source))
+                .collect(),
+        }
+    }
+
+    /// [`Self::sources_corrections`] where an edit moved what the list says:
+    /// the boxes that read a source, or how long a sequence is.
+    pub(super) fn sources_followed(&self) -> Vec<Correction> {
+        if !self.sources_panel
+            || !self.has_document()
+            || self.sources_told.borrow().as_ref() == Some(&self.sources_moved())
+        {
+            return Vec::new();
+        }
+        self.sources_corrections()
     }
 
     /// **The sources placed as regions**: each a window onto its whole take

@@ -670,6 +670,9 @@ pub struct History {
     /// Where the cursor stood when the work was last saved, or `None` when that
     /// state is no longer reachable from here.
     saved: Option<usize>,
+    /// The same for each structure kept in a file of its own, once it is
+    /// written: an order over several files has a mark for each.
+    marks: HashMap<StructureId, Option<usize>>,
     budget: usize,
     spill_above: usize,
     spill: Box<dyn Spill>,
@@ -707,6 +710,7 @@ impl History {
             entries: Vec::new(),
             cursor: 0,
             saved: Some(0),
+            marks: HashMap::new(),
             budget: DEFAULT_BUDGET,
             spill_above: DEFAULT_SPILL_ABOVE,
             spill,
@@ -776,6 +780,7 @@ impl History {
     /// *undoing a deletion returns the data, not its history*. A history is
     /// transient and history is not data.
     pub fn forget(&mut self, structure: StructureId) -> bool {
+        self.marks.remove(&structure);
         if self.structures.remove(&structure).is_none() {
             return !self.names(structure);
         }
@@ -960,6 +965,34 @@ impl History {
         self.saved = Some(self.cursor);
     }
 
+    /// **The file of `structure` was written**: with the state the pile stands
+    /// at when `current`, else with one it has left since, which no walk is
+    /// known to reach. The pile's own mark says the same, of whatever was
+    /// written last.
+    pub fn mark_saved_of(&mut self, structure: StructureId, current: bool) {
+        self.saved = current.then_some(self.cursor);
+        self.marks.insert(structure, self.saved);
+    }
+
+    /// The state the file of `structure` holds, once it was written over this
+    /// pile ([`mark_saved_of`](Self::mark_saved_of)); `None` before, and
+    /// `Some(None)` where no walk reaches it.
+    pub fn saved_of(&self, structure: StructureId) -> Option<Option<usize>> {
+        self.marks.get(&structure).copied()
+    }
+
+    /// Whether some structure's own file was written over this pile.
+    pub fn has_marks(&self) -> bool {
+        !self.marks.is_empty()
+    }
+
+    /// Every mark moved by `to`.
+    fn move_marks(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        for mark in self.marks.values_mut().chain([&mut self.saved]) {
+            *mark = mark.and_then(&to);
+        }
+    }
+
     /// Whether the work differs from what was last saved.
     ///
     /// Crossing the mark **backwards** is allowed, and this is the
@@ -1002,7 +1035,8 @@ impl History {
         }
         // an entry the file was saved at is never written over: the work
         // would read as saved with an edit the file does not hold
-        let saved = self.saved == Some(self.cursor);
+        let here = Some(self.cursor);
+        let saved = self.saved == here || self.marks.values().any(|mark| *mark == here);
         if entry.coalesce && !saved && self.merge(&entry) {
             return true;
         }
@@ -1432,6 +1466,7 @@ impl History {
         // Nothing is left to walk, so the mark is where the cursor is: an empty
         // history is at the state it holds, whatever that is.
         self.saved = Some(0);
+        self.marks.clear();
         // The forgotten stay forgotten, and clearing is exactly what makes them
         // releasable: nothing names them any more. Dropping them here would
         // lose the one report the caller frees on.
@@ -1483,9 +1518,8 @@ impl History {
         // by walking, which is the third case the save mark exists to say out
         // loud -- undo past the mark, then edit, and the file's state is no
         // longer anywhere in this history.
-        if self.saved.is_some_and(|at| at > self.cursor) {
-            self.saved = None;
-        }
+        let cursor = self.cursor;
+        self.move_marks(|at| (at <= cursor).then_some(at));
         let dropped: Vec<Entry> = self.entries.drain(self.cursor..).collect();
         for entry in dropped {
             self.release(&entry);
@@ -1504,10 +1538,7 @@ impl History {
         self.cursor = self.cursor.saturating_sub(1);
         // The mark falls off with the entry it stood behind: past that point
         // the history can no longer walk back to what was saved.
-        self.saved = match self.saved {
-            Some(0) | None => None,
-            Some(at) => Some(at - 1),
-        };
+        self.move_marks(|at| at.checked_sub(1));
     }
 
     fn drop_farthest_redo(&mut self) {
@@ -1515,9 +1546,8 @@ impl History {
             return;
         };
         self.release(&last);
-        if self.saved.is_some_and(|at| at > self.entries.len()) {
-            self.saved = None;
-        }
+        let len = self.entries.len();
+        self.move_marks(|at| (at <= len).then_some(at));
     }
 
     fn release(&mut self, entry: &Entry) {

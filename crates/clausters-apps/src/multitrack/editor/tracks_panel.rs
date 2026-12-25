@@ -180,7 +180,7 @@ impl MultitrackEditor {
         Some(match (tag, at(numbers.first())) {
             ("select", _) => {
                 let chosen = numbers.iter().filter_map(|row| at(Some(row))).collect();
-                (None, self.hold_tracks(chosen, out))
+                (None, self.hold_tracks(chosen))
             }
             ("open", Some(folder)) => {
                 if on {
@@ -215,12 +215,7 @@ impl MultitrackEditor {
 
     /// **`tracks` held by their headers and brought into view**, the boxes
     /// held let go and the folders folded over them unfolded. No edit.
-    pub(super) fn hold_tracks(
-        &mut self,
-        tracks: Vec<NodeId>,
-        out: &mut Outcome,
-    ) -> Vec<Correction> {
-        let before = self.arrange_panel.then(|| self.lanes_track());
+    pub(super) fn hold_tracks(&mut self, tracks: Vec<NodeId>) -> Vec<Correction> {
         let over: Vec<NodeId> = {
             let multitrack = self.multitrack();
             self.folded
@@ -260,9 +255,7 @@ impl MultitrackEditor {
         }
         corrections.extend(self.comment_follows());
         corrections.extend(self.tracks_choice());
-        if before.is_some_and(|t| t != self.lanes_track()) {
-            out.restructure = true;
-        }
+        corrections.extend(self.lanes_corrections());
         corrections
     }
 

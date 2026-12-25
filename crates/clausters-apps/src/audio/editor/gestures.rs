@@ -31,7 +31,10 @@ fn take_payload(take: u64, revision: u64) -> Value {
 /// left it. A cursor is no part of the take, so it rides beside the take
 /// in each half of the entry; a half that names none (one written before
 /// the cursor was always somewhere) leaves the cursor where it is.
-fn placed(record: &mut Record, before: u64, after: u64) {
+///
+/// The stretch `selected` goes with it, where the edit moved no frames and
+/// left it selected: a process undone is a stretch to try the next one on.
+fn placed(record: &mut Record, before: u64, after: u64, selected: Option<(u64, u64)>) {
     for leg in &mut record.legs {
         for (half, cursor) in [(&mut leg.backward, before), (&mut leg.forward, after)] {
             let half = match half.get_mut("edit") {
@@ -40,6 +43,9 @@ fn placed(record: &mut Record, before: u64, after: u64) {
             };
             if let Some(fields) = half.as_object_mut() {
                 fields.insert("cursor".into(), json!(cursor));
+                if let Some((start, end)) = selected {
+                    fields.insert("selection".into(), json!([start, end]));
+                }
             }
         }
     }
@@ -228,6 +234,7 @@ impl AudioEditor {
             Ok(Some((label, list, steps))) => {
                 let before = self.file.contents.clone();
                 let cursor_before = self.file.presentation.cursor;
+                let selected = self.file.presentation.selection;
                 self.file.contents.parts = list;
                 // **the markers follow the time that moved under them**: what
                 // a cut took out goes with it and what is after it comes
@@ -279,7 +286,12 @@ impl AudioEditor {
                     }
                 }
                 if let Some(record) = out.record.as_mut() {
-                    placed(record, cursor_before, self.file.presentation.cursor);
+                    let now = &self.file.presentation;
+                    let kept = (was == self.file.contents.parts.frames()
+                        && now.selection == selected)
+                        .then_some(selected)
+                        .flatten();
+                    placed(record, cursor_before, now.cursor, kept);
                 }
                 if moved {
                     corrections.extend(self.marker_corrections());

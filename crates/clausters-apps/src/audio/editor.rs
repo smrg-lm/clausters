@@ -2321,8 +2321,8 @@ impl AudioEditor {
         self.file.dirty = self.file.revision != self.file.saved_revision;
         // the cursor goes where the half says
         if let Some(at) = self.step_cursor(payload) {
-            self.file.presentation.cursor = at;
-            self.file.presentation.selection = None;
+            let selected = self.step_selection(payload);
+            self.stand_at(at, selected);
         }
         self.ensure_envelope();
         true
@@ -2336,6 +2336,25 @@ impl AudioEditor {
         half.get("cursor")
             .and_then(Value::as_u64)
             .map(|at| at.min(self.length()))
+    }
+
+    /// **The stretch a step's half leaves selected**, on the take as it
+    /// stands: the one its edit was made over, where it moved no frames.
+    pub fn step_selection(&self, payload: &Value) -> Option<(u64, u64)> {
+        let half = payload.get("edit").unwrap_or(payload);
+        let edge = |i: usize| Some(half["selection"][i].as_u64()?.min(self.length()));
+        Some((edge(0)?, edge(1)?)).filter(|(start, end)| end > start)
+    }
+
+    /// The position cursor at `at` with `selected` selected: the band of a
+    /// spectral selection stays with a stretch that does.
+    pub(super) fn stand_at(&mut self, at: u64, selected: Option<(u64, u64)>) {
+        let presentation = &mut self.file.presentation;
+        presentation.cursor = at;
+        if presentation.selection != selected {
+            presentation.selection = selected;
+            presentation.region = None;
+        }
     }
 
     /// **One message from the host**, read and answered ([`turn::turn`]).

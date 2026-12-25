@@ -533,7 +533,7 @@ fn file_menu(state: &State<'_>) -> Value {
     );
     let mut file = crate::chrome::file_menu(&crate::chrome::File {
         files: !state.over,
-        saves: true,
+        saves: !state.over,
         recent: Some(super::dialogs::SCORES),
         own: vec![
             page_forms(state.dialogs)

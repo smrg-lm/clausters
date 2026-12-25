@@ -298,23 +298,44 @@ impl MultitrackEditor {
     }
 
     /// **What the effects' panel's composition depends on**, while it is
-    /// shown: the chains it offers, the effects of the one it shows (a row
-    /// each) and the ones that are not heard. A value is a correction; a
-    /// row is a widget, so a chain an undo changed is a panel composed
-    /// again ([`Self::panels_layout`]).
+    /// shown: the chain it shows, its effects (a row each) and the ones that
+    /// are not heard. A value is a correction, and so are the chains it offers
+    /// ([`Self::chains_choice`]); a row is a widget, so a chain an undo changed
+    /// is a panel composed again ([`Self::panels_layout`]).
     pub(super) fn effects_layout(&self) -> Option<String> {
         if !self.effects_panel || !self.has_document() {
             return None;
         }
         let (owner, _, chain) = self.shown_chain();
-        let owners: Vec<String> = self.chain_owners().into_iter().map(|(n, _)| n).collect();
         let rows: Vec<_> = chain.iter().map(crate::effects::row_of).collect();
         let frozen = self.plays_a_render(owner);
         let sources = self.sidechain_sources(owner);
         Some(format!(
-            "{owner:?} {owners:?} {rows:?} {frozen} {:?} {sources:?}",
+            "{owner:?} {rows:?} {frozen} {:?} {sources:?}",
             self.fx_unplayed
         ))
+    }
+
+    /// The chains the panel offers, as its choice's props.
+    fn chains_offered(&self) -> Value {
+        let (owner, _, _) = self.shown_chain();
+        let owners = self.chain_owners();
+        let index = owners.iter().position(|(_, o)| *o == owner).unwrap_or(0);
+        let names: Vec<String> = owners.into_iter().map(|(name, _)| name).collect();
+        json!({"options": names, "index": index})
+    }
+
+    /// **The panel's choice told the chains there are**, while it is shown:
+    /// the box held is one of them, so it follows the hand, and the window is
+    /// not composed again for what the hand holds.
+    pub(super) fn chains_choice(&self) -> Option<Correction> {
+        if !self.effects_panel || !self.has_document() {
+            return None;
+        }
+        Some(Correction {
+            widget: i64::from(*self.dialogs.ids.get(OWNER)?),
+            props: self.chains_offered(),
+        })
     }
 
     /// **The effects' panel's section**, or `None` when it is hidden or
@@ -324,11 +345,9 @@ impl MultitrackEditor {
             return None;
         }
         let (owner, name, chain) = self.shown_chain();
-        let owners = self.chain_owners();
-        let index = owners.iter().position(|(_, o)| *o == owner).unwrap_or(0);
-        let choice = json!({"type": "choice", "id": self.dialogs.ids.get(OWNER),
-            "options": owners.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
-            "index": index});
+        let mut choice = self.chains_offered();
+        choice["type"] = json!("choice");
+        choice["id"] = json!(self.dialogs.ids.get(OWNER));
         let holder = owner_path(owner);
         let unheard: Vec<u64> = self
             .fx_unplayed
@@ -376,7 +395,9 @@ impl MultitrackEditor {
         let shown = self
             .fx
             .corrections(&self.dialogs.ids, &chain, &sources, &view);
-        crate::parameters::stated_apart(shown)
+        let mut corrections = crate::parameters::stated_apart(shown);
+        corrections.extend(self.chains_choice());
+        corrections
     }
 
     /// **The parameters the effects' panel shows**, while it is: the controls

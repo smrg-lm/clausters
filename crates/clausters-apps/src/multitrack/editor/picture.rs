@@ -319,6 +319,7 @@ impl MultitrackEditor {
         if self.has_document() && !self.observes_document() {
             return Answer::Silent;
         }
+        self.sources_told.replace(None);
         // the parameters first: the views after them name them
         let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
         for widget in [self.widget, self.ruler].into_iter().flatten() {
@@ -356,6 +357,8 @@ impl MultitrackEditor {
         let mut corrections = vec![notes];
         // a measured sum was rendered from what the boxes played before
         corrections.extend(self.sums_corrections());
+        // and the list of the sources says how long the sequence is
+        corrections.extend(self.sources_followed());
         Some(conversation::answer(0, version, None, corrections))
     }
 

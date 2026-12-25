@@ -86,6 +86,7 @@ impl Editing {
             },
             self.version,
         );
+        let composed = self.panels_of(member);
         let landed = self.drive_multitrack_operation(dispatch, caller, ids, &mut ran);
         if let Some(Landed::Render(rendering)) = landed {
             let mut tracks = self.tracks.remove(&member);
@@ -103,6 +104,7 @@ impl Editing {
                     message: why,
                 }
             }));
+            self.compose_moved(member, &composed, &mut ran);
         } else if let Some(Landed::Import(importing)) = landed {
             let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
             let mut tracks = self.tracks.remove(&member);
@@ -236,6 +238,9 @@ impl Editing {
                     file.save_to = None;
                 }
                 moved = editor.unsaved_contents();
+                let object = object_id(&self.seats[member as usize].member);
+                let object = Object { member, id: object };
+                self.services.histories.mark_saved(object, !moved);
             }
             ran.end = Some(Ok(json!({"destination":saved.path})));
             // **what waited for the save is done only over what it

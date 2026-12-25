@@ -89,7 +89,8 @@ struct Contents {
     sources: super::Sources,
     rates: BTreeMap<SourceId, f64>,
     opened: Option<SourceId>,
-    landing: Option<u64>,
+    // Where the position cursor lands, and the stretch selected there.
+    landing: Option<(u64, Option<(u64, u64)>)>,
     // The view the change leaves, where it opened it out (a paste shown
     // whole).
     viewport: Option<(f64, f64)>,
@@ -447,6 +448,8 @@ impl Application for AudioEditor {
                 Change::Isolated(Box::new(isolated))
             }
             command => {
+                // what a step of the history leaves selected
+                let mut selected = None;
                 let steps = match command {
                     Command::AddFile(_) => unreachable!(),
                     Command::Open => draft.open_steps()?,
@@ -540,13 +543,14 @@ impl Application for AudioEditor {
                         // **a history step puts the cursor where its half
                         // says**, and the music with it: back where it
                         // stood before the edit, or where the edit left it
-                        let half = payload.0.get("edit").unwrap_or(&payload.0);
-                        if let Some(at) = half.get("cursor").and_then(Value::as_u64) {
-                            let at = at.min(draft.length());
-                            let secs = draft.secs_at(at as f64);
+                        if let Some(at) = draft.step_cursor(&payload.0) {
+                            selected = draft.step_selection(&payload.0);
                             outcome.cue = Some(at);
-                            outcome.locate = Some(secs);
-                            outcome.selection = Some(json!({ "start": secs, "len": 0.0 }));
+                            outcome.locate = Some(draft.secs_at(at as f64));
+                            let (from, to) = selected.unwrap_or((at, at));
+                            let from = draft.secs_at(from as f64);
+                            let len = draft.secs_at(to as f64) - from;
+                            outcome.selection = Some(json!({ "start": from, "len": len }));
                         }
                         outcome.changed = true;
                         Vec::new()
@@ -573,7 +577,7 @@ impl Application for AudioEditor {
                     sources: draft.file.sources.clone(),
                     rates: draft.file.rates.clone(),
                     opened: draft.file.opened,
-                    landing: outcome.cue,
+                    landing: outcome.cue.map(|at| (at, selected)),
                     viewport: draft.file.presentation.viewport,
                     put_away: outcome.put_away,
                     processed: outcome.processed.take(),
@@ -706,9 +710,8 @@ impl Application for AudioEditor {
                         editor.file.rates.extend(contents.rates);
                         editor.file.opened = contents.opened;
                         editor.file.silence = false;
-                        if let Some(at) = contents.landing {
-                            editor.file.presentation.cursor = at;
-                            editor.file.presentation.selection = None;
+                        if let Some((at, selected)) = contents.landing {
+                            editor.stand_at(at, selected);
                         }
                         if contents.viewport.is_some() {
                             editor.file.presentation.viewport = contents.viewport;
@@ -757,6 +760,11 @@ impl Application for AudioEditor {
                         editor.file.target = target;
                         editor.file.written_format = Some(format);
                         editor.file.saved_revision = revision;
+                        let object = Object {
+                            member: delta.target.member,
+                            id: delta.target.object,
+                        };
+                        (services.histories).mark_saved(object, editor.file.revision == revision);
                     }
                     Change::Written {
                         target,

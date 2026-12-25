@@ -937,7 +937,11 @@ impl Editing {
         } else {
             self.services.histories.selected_history()
         };
-        let mut state = crate::history_list::read(history);
+        let saved = match member {
+            Some(member) if !bare => self.saved_state(member, history),
+            _ => history.saved_at(),
+        };
+        let mut state = crate::history_list::read(history, saved);
         state["version"] = json!(self.version);
         state["canUndo"] = json!(history.can_undo());
         state["canRedo"] = json!(history.can_redo());
@@ -965,7 +969,7 @@ impl Editing {
         if self.member(member)?.is_without_document() {
             return Some((
                 list,
-                crate::history_list::props(&History::new(), &|_| String::new()),
+                crate::history_list::props(&History::new(), None, &|_| String::new()),
             ));
         }
         self.select_member(member);
@@ -979,7 +983,25 @@ impl Editing {
                 .map(|(title, ..)| title);
             title.unwrap_or_else(|| history.domain(structure).unwrap_or_default().to_string())
         };
-        Some((list, crate::history_list::props(history, &name)))
+        let saved = self.saved_state(member, history);
+        Some((list, crate::history_list::props(history, saved, &name)))
+    }
+
+    /// **The state of `history` the file of `member`'s window holds**: where
+    /// it was last written, else where it was opened. `None` where there is no
+    /// file, where no walk reaches it, and where the order is over several
+    /// files and only another's was written. A view of what another window
+    /// keeps (a roll over a box of a multitrack) reads that one's.
+    fn saved_state(&self, member: MemberId, history: &History) -> Option<usize> {
+        if self.document_path(member).is_none() {
+            let owns = self.work_of(member).is_some_and(|(_, asks, _)| asks);
+            return history.saved_at().filter(|_| !owns);
+        }
+        match self.structure(member).and_then(|s| history.saved_of(s)) {
+            Some(mark) => mark,
+            None if history.has_marks() => None,
+            None => history.saved_at(),
+        }
     }
 
     /// The structure `member` is in the order: the identity every member with

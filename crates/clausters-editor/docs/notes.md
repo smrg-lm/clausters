@@ -201,8 +201,9 @@ replaced and the rest of what the file held stays. Its tempo only steps, so a
 ramp is written as a step where it starts. An MEI file keeps the tempo as
 marks with no text, each on the note or the rest nearest to the change, and a
 ramp as a step too. A `.clseq` file keeps all of it as it is. A roll over a
-multitrack's box, or opened beside another window over the same sequence, is a
-view of that document and has no file verbs.
+multitrack's box is a view of the multitrack's document and has no file verbs;
+nor has the second of two windows over one sequence, a roll or its page, which
+is a view of what the first one opened: that one keeps its file and saves it.
 
 The roll plays on the engine the applications share, each note on the def its
 `instrument` names (`default` when none). The defs are looked up when a play

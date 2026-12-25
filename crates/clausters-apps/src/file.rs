@@ -368,6 +368,11 @@ pub fn commit<W: FileWindow>(
     match delta.change {
         Command::Save(saved) => {
             window.confirm_saved(&saved);
+            let object = crate::application::histories::Object {
+                member: delta.target.member,
+                id: delta.target.object,
+            };
+            (services.histories).mark_saved(object, !window.unsaved());
             *window.disk_mut() = Some(crate::on_disk::OnDisk::whole(&saved.path, &saved.contents));
             outcome.set_saved(*saved);
         }

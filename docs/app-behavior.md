@@ -292,7 +292,9 @@ code that keeps it lives.
   the owner as they change (the tracks at the press that changed them, ahead
   of any edit the gesture makes), and the owner states them back with every
   window it composes, so opening a panel or reordering the tracks keeps them
-  held. *(Found 2026-12-10: the tracks held by their headers were let go of
+  held. What the hand holds is itself no reason to compose one: a panel that
+  shows the thing held is corrected, since a window composed again closes the
+  menu the press opens. *(Found 2026-12-10: the tracks held by their headers were let go of
   when the mixer opened, and a group made then had no tracks; 2026-12-23: the
   roll told its marks only while its inspector was shown, so opening the
   inspector over the notes marked let go of them.)*
@@ -839,7 +841,9 @@ code that keeps it lives.
   new end, and the window is told so with the restored list.
 - **An undo puts the cursor back where the edit found it, and a redo where
   the edit left it.** The position cursor, and the play cursor with it, is no
-  part of the take, so each half of a history entry carries where it stood:
+  part of the take, so each half of a history entry carries where it stood,
+  and the stretch selected where the edit moved no frames (a process undone is
+  a stretch to try the next one on; found 2026-12-24):
   undoing a paste puts it at the paste's position and redoing it at the
   paste's end, with nothing selected, and the music goes there as it does for
   a placed cursor. Undo after undo never leaves it where an edit already

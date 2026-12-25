@@ -446,6 +446,10 @@ impl MultitrackEditor {
         if reach.effects {
             corrections.extend(self.effects_corrections());
         }
+        // a box trimmed onto another source
+        if reach.boxes {
+            corrections.extend(self.sources_followed());
+        }
         corrections
     }
 
@@ -455,6 +459,8 @@ impl MultitrackEditor {
         let mut corrections = self.inspector_corrections();
         corrections.extend(self.tracks_corrections());
         corrections.extend(self.effects_corrections());
+        corrections.extend(self.lanes_corrections());
+        corrections.extend(self.sources_followed());
         corrections.extend(self.mixer_corrections());
         corrections.extend(self.crossfade_corrections());
         corrections.extend(self.tempo_corrections());

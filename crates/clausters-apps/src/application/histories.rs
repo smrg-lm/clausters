@@ -239,6 +239,16 @@ impl Histories {
         structure
     }
 
+    /// **The file of `object` was written**, with the state its order stands at
+    /// when `current` ([`History::mark_saved_of`]).
+    pub fn mark_saved(&mut self, object: Object, current: bool) {
+        if let Some(binding) = self.objects.get(&object)
+            && let Some(order) = self.orders.get_mut(&binding.scope)
+        {
+            order.history.mark_saved_of(binding.structure, current);
+        }
+    }
+
     /// Forget an observer; the last observer removes its structure and order.
     pub fn close(&mut self, object: Object) {
         let Some(binding) = self.objects.remove(&object) else {

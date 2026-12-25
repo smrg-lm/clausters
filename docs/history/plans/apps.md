@@ -9799,3 +9799,88 @@ spectrogram's settings or a roll's display were remade in each window.
   tab is in front is its own, for every application's panels and for a script's
   `show_panel` too; the application, for whom the panel is shown either way,
   hears nothing. Test: `the_multitrack_s_panels_and_band_by_hand`.
+- ✅ **The history's "saved" never leaves Start** *(2026-12-24, by most of the
+  explorers)*. Misleads, in the four applications: after a save the title loses
+  its star and the list goes on saying that the state saved is the first; after a
+  Save As a row that says "saved" has the star. `history_state` tells a script the
+  same. Steps (scene `audio`): a Reverse, `key s ctrl`, View > History. A
+  programming error: no application calls `History::mark_saved`
+  (`crates/clausters-document/src/history.rs:959`), and a history is made saved at
+  0; the test of `src/history_list.rs` calls it by itself. To settle in the fix:
+  an order over several documents has one mark and cannot say which was saved.
+  Missing test: in each application, an edit and a save, and the row that says it.
+  **Fixed 2026-12-25:** Marked where each application confirms that its file was
+  written, with the state the order stands at then, and with none when an edit
+  was made meanwhile, since the file holds a state nobody counted. An order over
+  several documents keeps a mark for each that is kept in a file of its own
+  (`History::mark_saved_of`), so a window says of its own file and not of the
+  one saved last; a document with no file says no state, where it said Start.
+  Test: `saves_of_different_applications_land_each_on_its_own`.
+- ✅ **With the effects' panel open, the menu of a box or a track does not open,
+  and a track let go stays held** *(2026-12-24, exploring the mix)*. Misleads.
+  Steps (scene `multitrack_studio`): `key e alt`, `click 320 440`,
+  `context 130 240`: no menu, and the second press opens it. `context 130 240`,
+  `key Escape`, `click 320 440`: the track's header and the box are both drawn
+  held, and Delete takes the box. With the panel closed both are right. One design
+  error: the box held is a row of the panel's list of chains (`chain_owners`,
+  `src/multitrack/editor/effects_panel.rs:224`), so holding another publishes the
+  window again, which closes the menu just opened
+  (`crates/clausters-gui/src/host/define.rs:170`), and does it between the two
+  halves of one report (`marked`, then `tracks_marked`), so the tracks are stated
+  as they were before the press. It breaks "What the hand holds outlives a window
+  composed again" (`docs/app-behavior.md`). Missing tests: the panel shown, tracks
+  held and then a box: no window is published, or one that holds no track; and a
+  menu opened by the press that changes the box held stays open.
+  **Fixed 2026-12-25:** What the hand holds corrects the panels that show it and
+  composes no window: the effects' panel's choice is told the chains there are,
+  and the arrangement's panel, which had the same error over the track held, is
+  told its take lanes. Test: `a_box_held_corrects_the_panels_that_follow_it`.
+- ✅ **An undo or a redo of a process drops the selection** *(2026-12-24,
+  exploring the audio editor's processes)*. An extra step each time, in the round
+  a process is tried by: apply, undo, adjust, apply. Steps (scene `audio`): a
+  range, Reverse, `key z ctrl`: the length goes to 0. A design error: an entry
+  keeps the cursor and no selection (`placed`, `src/audio/editor/gestures.rs:31`),
+  and the step clears it. The rule (`docs/app-behavior.md`, "An undo puts the
+  cursor back") is written of a paste, which moves the frames; a process moves
+  none, and an applied gain curve keeps the selection. Missing test: select,
+  reverse, undo, redo, and the selection is the same; a cut still leaves none.
+  **Fixed 2026-12-25:** Each half of an entry says the stretch selected beside
+  the cursor, where the edit moved no frames and left it selected, and a step
+  puts both back. A mix and a gain curve are the same; a cut and a paste say
+  none. Test: `a_step_over_an_edit_that_moves_nothing_keeps_the_selection`.
+- ✅ **A track frozen says nothing in the effects' panel until it is drawn again**
+  *(2026-12-24, exploring the effects between two applications)*. Misleads; the
+  manual says its chain says *Frozen*. Steps (scene `multitrack_studio`): the
+  panel on "tone" with an echo, Freeze from its menu. A programming error: the
+  notice is added when the panel is composed, and a render that lands
+  (`src/editing/multitrack_renders.rs`, about 195) composes nothing. Missing test:
+  `a_frozen_track_unfreezes_at_once` composes the window itself, and should ask it
+  of what the landing answers.
+  **Fixed 2026-12-25:** A render landed is held to the rule every other turn is:
+  a panel whose rows moved is composed again (`compose_moved`), which the
+  landing alone skipped. Test: `a_frozen_track_unfreezes_at_once` asks it of the
+  landing.
+- ✅ **"Used" in Sources is not counted again after an undo** *(2026-12-24, found
+  by a verifier)*. A wrong figure. Steps (scene `multitrack_new`): two files
+  imported, Sources shown, `key z ctrl`: no box is left and the row says 1. A
+  programming error: `sources_said` is called after an import, a placement, a
+  measure and a render, and after no other edit; a box deleted or duplicated
+  should be the same, from the source. Missing test: the effects of the undo set
+  the list with 0.
+  **Fixed 2026-12-25:** The list is among the panels an edit corrects, whichever
+  edit it was, and is told where what it says moved: the boxes that read a
+  source, and how long a sequence is, which an edit in its roll did not say
+  either. Test: `a_source_s_boxes_are_counted_after_every_edit`.
+- ✅ **A page over a sequence offers a Save that is always refused** *(2026-12-24,
+  exploring the history as a list)*. Misleads: Save As refuses after a name was
+  chosen. Steps (scene `notes`): `window 1049809`, `key s ctrl+shift`, a path,
+  `key Return`. A programming error: the menu leaves out New, Open... and Close
+  File for such a page and keeps the saves (`src/score/menu.rs`, about 520), and
+  the editor asks `no_file` for the first ones only (`src/score/editor.rs:475`).
+  Missing test: the menu has neither save, and `save_as` opens no form. With it, a
+  sentence of the manual (`notes.md`): a roll "opened beside another window over
+  the same sequence" has no file verbs is said of the window opened second.
+  **Fixed 2026-12-25:** The menu of such a page has neither save, its keys are
+  refused with why and Save As puts up no form. The manual says whose the file
+  is: the first of two windows over one sequence keeps it, and the second is a
+  view. Test: `an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence`.

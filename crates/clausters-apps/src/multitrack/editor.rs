@@ -775,6 +775,9 @@ pub struct MultitrackEditor {
     /// differ, rather than setting one value on each: on unless its switch
     /// turned it off.
     relative: bool,
+    /// What the list of the sources last said that an edit moves; `None` has it
+    /// said whatever it is.
+    sources_told: std::cell::RefCell<Option<sources_panel::Told>>,
     /// The sources chosen in that list, which the inspector shows the
     /// first of.
     chosen: Vec<SourceId>,
@@ -909,6 +912,7 @@ impl MultitrackEditor {
             under_way: None,
             input_closed: false,
             samples_view: WAVE,
+            sources_told: Default::default(),
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
             overview: true,

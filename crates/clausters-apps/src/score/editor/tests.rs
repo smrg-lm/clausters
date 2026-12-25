@@ -3141,16 +3141,27 @@ fn an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence() {
     )
     .expect("reads");
     let window = editor.window(IDS, Chrome::default());
-    // it is another window's document: it opens none in its place, from its
-    // menu or by a key, which is refused before a dialog asks for a path
+    // it is another window's document: it opens none in its place and writes
+    // no file, from its menu or by a key, which is refused before a dialog
+    // asks for a path
     let file = window["menu"][0]["menu"].to_string();
     assert!(!file.contains("open_file") && !file.contains("open_recent"));
-    assert!(file.contains("save_as"), "{file}");
+    assert!(
+        !file.contains("\"save\"") && !file.contains("save_as"),
+        "{file}"
+    );
     let actions = editor.actions(false, false);
-    for verb in ["new_file", "open_file", "close_file"] {
+    for verb in ["new_file", "open_file", "save", "save_as", "close_file"] {
         let reason = actions[verb].reason.as_deref();
         assert_eq!(reason, Some(super::OVER_NO_FILE), "{verb}");
     }
+    call_json(&mut editor, r#"{"verb": "sync", "window": 1}"#);
+    let asked = editor.event(&key("save_as"), 1);
+    let said = format!("{asked:?}");
+    assert!(
+        said.contains(super::OVER_NO_FILE),
+        "no form is put up: {said}"
+    );
     // the page is the take, read: four quarters, and the take as it was
     assert_eq!(
         editor.held().sheet().unwrap().staves[0].voices[0]

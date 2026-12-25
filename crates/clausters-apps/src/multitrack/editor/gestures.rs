@@ -469,28 +469,21 @@ impl MultitrackEditor {
         }
         // the tracks the hand holds by their headers
         if tag == "tracks_marked" && self.widget.map(i64::from) == Some(widget) {
-            let before = self.arrange_panel.then(|| self.lanes_track());
             self.held_by_header = values
                 .iter()
                 .filter_map(|v| turn::text(v).parse::<u64>().ok())
                 .map(clausters_document::NodeId)
                 .collect();
-            if before.is_some_and(|t| t != self.lanes_track()) {
-                out.restructure = true;
-            }
             let mut corrections = self.comment_follows();
             corrections.extend(self.tracks_choice());
+            corrections.extend(self.lanes_corrections());
             return (None, corrections);
         }
-        // what the hand holds: the inspector follows
+        // what the hand holds: the panels that show it follow, by corrections
+        // alone, since a window composed again would close the menu this press
+        // opens and state the tracks held as they were before it
         if tag == "marked" && self.widget.map(i64::from) == Some(widget) {
-            // the arrangement's panel lists the take lanes of the track held
-            let before = self.arrange_panel.then(|| self.lanes_track());
-            let answered = self.marked(values);
-            if before.is_some_and(|t| t != self.lanes_track()) {
-                out.restructure = true;
-            }
-            return answered;
+            return self.marked(values);
         }
         if NOT_AN_EDIT.contains(&tag) {
             self.observe(tag, values, out);
