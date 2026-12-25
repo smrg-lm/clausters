@@ -1744,6 +1744,9 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   comes never is what was asked. Missing test (`replies/tests.rs`): a view that showed
   a spectrogram and now shows its waveform, zoomed, owes no columns.
 
+  *Found 2026-12-25, exploring a region copied between files:* a File > New made with the
+  spectrogram shown opens on its waveform and begins it with no zoom at all.
+
 - ⬜ **Copy and Cut are refused with the pointer over the time ruler** *(2026-12-25,
   checking the edits of one channel)*. Blocks a task, and the reason is false: "this
   source has no samples the host can read". Steps (scene `audio`): a stretch swept, a
@@ -1811,6 +1814,9 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   (`src/host/status.rs:803`), and nothing shows a text that was cut. Missing test: at
   1000 pixels a region's reading and a refusal are whole, or something shows them whole.
 
+  Since `642e4d49b` Cut is no longer refused over a region; the refusals of Reverse and of
+  the processes are, and those of Copy over the spectrogram, below.
+
 - ⬜ **The status bar says the reach of the picture's window and not of the edit's**
   *(2026-12-25, checking the audio editor whole)*. Misleads, small: with a window of 8192
   chosen in Spectral edit over a spectrogram of 1024 it says 21 ms on each side, where
@@ -1822,3 +1828,52 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   whole)*. Cosmetic, and both are one check. A programming error: a section of the
   host's is listed with the window's and again among its own
   (`src/host/concerns/status.rs:450`). Missing test: the menu names each section once.
+
+- ⬜ **Copy and Cut are refused with the pointer over a spectrogram under its waveform**
+  *(2026-12-25, exploring a region copied between files)*. Blocks a task, with a false
+  reason: "this source has no samples the host can read", over the region just drawn
+  there; and with something copied before, the next paste puts that in. The menu, the
+  toolbar, the waveform and the spectrogram alone do copy. Steps (scene `audio_studio`):
+  `key 2`, `drag 625 415 640 446`, `key c ctrl`. A programming error, by the same door as
+  "Copy and Cut are refused with the pointer over the time ruler" and with a cause of its
+  own: the take's view says that its owner copies
+  (`crates/clausters-apps/src/samples.rs:180`) and the lane of the spectrogram beside it
+  (line 204) does not, so `element_owner_copies` (`src/host/gestures/keys.rs:1294`) is
+  false and the host tries to read the samples. It is older than the region. A fix that
+  asks only whether the widget holds samples leaves this one, since the lane is a signal's
+  view too. Missing test (`gestures/tests/take.rs`): stacked views, the pointer on the
+  lane, and Copy is asked of the owner.
+
+- ⬜ **The clock is wrong over a file of another rate than the engine's** *(2026-12-25,
+  exploring a region copied between files)*. Misleads: a file of 44100 Hz over an engine at
+  48000 has its cursor at 4.028 in Start, in the ruler and in the status bar, and 4.385 in
+  the clock, stopped and playing. Steps (scene `audio_studio`): File > New at 44100, a
+  paste, `key 1`, a press on the take. A programming error: the clock reads the cursor by
+  the ruler's id (`marks_of`, `src/host/concerns/times.rs:21`), and `head_clocks`
+  (`src/host/clocks.rs:127`) turns the engine's samples into the take's frames for a pane or
+  a view with samples, which a ruler is not. It is as old as the clock. Missing test
+  (`gestures/tests/shown_times.rs`): an axis at 44100 over an engine at 48000, the transport
+  at 48000 samples, reads 1.000 s.
+
+- ⬜ **A file's spectrogram shows another file's sound at its beginning** *(2026-12-25, by
+  both explorers of a region alone)*. Misleads: what was pasted into a new file is drawn
+  over the first seconds of the one it was copied from, whose samples are as they were,
+  until the view is zoomed or changed. Steps (scene `audio_noises`): `key s`, `key 2`, `drag
+  340 257 380 274`, `key c ctrl`, `key n ctrl`, `key Enter`, `key v ctrl`, `click 60 163`.
+  A programming error, read and not traced: the new file's waveform goes on asking for
+  columns ("A waveform shown after the spectrogram, and zoomed, asks for columns without
+  end"), and `place_columns` (`src/host/replies.rs:290`) asks only whether the window is
+  open, and not whether the view still draws what they were asked of. Missing test
+  (`replies/tests.rs`): columns that come after their view was given another list are let
+  go.
+
+- ⬜ **The undo of a paste throws the view to the end of the take** *(2026-12-25, exploring
+  a region heard alone)*. Misleads: with 13 s of a take of 40 in view, a region pasted at
+  17 s and the paste undone, the view goes from 14 to 27 s to 27 to 40, and the cursor, put
+  back at 17, is out of it. Steps (scene `audio_noises`): the view zoomed to 5 to 18 s, a
+  box copied, 17 typed in Start, `key v ctrl`, `key z ctrl`. Against "An edit does not zoom"
+  (`docs/app-behavior.md`), by which a view that still fits does not move. The cause was not
+  found: the start it goes to is the last one there can be, so something asks for one past
+  it; `content_moved` (`src/host/concerns/timeline.rs`) is where to begin. A copy of time,
+  an undone cut and the waveform were not tried. Missing test: a paste and its undo in a
+  zoomed view leave its start where it was.

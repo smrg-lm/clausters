@@ -130,13 +130,14 @@ result, what blocks a task, what misleads, what is only seen.
   over several tracks; a recording in a page, and one along a plugin that is late;
   notes recorded from a keyboard of MPE or MIDI 2.0, and with the pressure of a key
   or a bend but for one try; an effect that is a plugin, with its programs, its
-  editor and its meter; a curve over a switch or a list of an effect; files of
-  another rate or format, and files dropped from the desktop; the history past its
-  256 entries; the roll's curves, channels and notation mode; a score opened from
-  its own file; long work cancelled by a hand; the server, the clients' own surface,
-  the pages in a browser, what is heard, the wheel, which `/gui_pointer` does not
-  send, and what a partial redraw leaves behind, which a capture cannot show since
-  it draws the window whole.
+  editor and its meter; a curve over a switch or a list of an effect; a region of
+  the spectrum heard alone with a process in hand or over a long stretch, and one
+  copied between two windows; files of another rate or format, and files dropped
+  from the desktop; the history past its 256 entries; the roll's curves, channels
+  and notation mode; a score opened from its own file; long work cancelled by a
+  hand; the server, the clients' own surface, the pages in a browser, what is heard,
+  the wheel, which `/gui_pointer` does not send, and what a partial redraw leaves
+  behind, which a capture cannot show since it draws the window whole.
 
 ## Milestones left hanging
 
@@ -355,9 +356,10 @@ named, by what it does to a user.
      is recorded, in sight".
 
 **What exploring group 6 and the notes recorded turned up**, an edit on some of a
-take's channels, a region of its spectrum, and notes recorded on a track and into a
-roll, in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
-named, by what it does to a user.
+take's channels, a region of its spectrum edited, heard alone and copied, and notes
+recorded on a track and into a roll, in "Found by use" of
+`crates/clausters-apps/PLAN.md` but where another plan is named, by what it does to a
+user.
 
 1. **What loses work or writes a wrong result.**
    - ⬜ "A paste past the end of the take, on a channel after the first, writes
@@ -365,6 +367,9 @@ named, by what it does to a user.
    - ⬜ "An erase of a region leaves a hole where the background should stay"
      (`crates/clausters-server/PLAN.md`) and "A fill of exactly what is missing does
      nothing, and says it did".
+   - ⬜ "The whole take is heard as the next region is drawn, with Hear Region Alone on";
+     and on its question, "A region processed in a file of its own and mixed back lands a
+     window late".
    - ⬜ "A controller read from MIDI goes to its next value a point early"
      (`crates/clausters-document/PLAN.md`), of every MIDI file and every recording.
    - ⬜ "A gain curve stays drawn over another file, or is not drawn over its own"
@@ -379,32 +384,29 @@ named, by what it does to a user.
      instruments" and "A chord read from a performance has the dynamic of its first note"
      (`crates/clausters-document/PLAN.md`).
 2. **What blocks a task, or spends the machine at rest** (`crates/clausters-gui/PLAN.md`).
-   - ⬜ "Copy and Cut are refused with the pointer over the time ruler".
+   - ⬜ "Copy and Cut are refused with the pointer over the time ruler" and "Copy and Cut
+     are refused with the pointer over a spectrogram under its waveform".
    - ⬜ "A waveform shown after the spectrogram, and zoomed, asks for columns without
-     end".
+     end", which makes "A file's spectrogram shows another file's sound at its beginning".
 3. **What misleads.**
    - ⬜ `crates/clausters-gui/PLAN.md`: "A zoom in frequency is given to the waveform when
      both are shown", "The selection is drawn over the channels left out", "The status bar
      cuts what it says of a region of the spectrum, and the reason of a refusal over it",
-     "The status bar says the reach of the picture's window and not of the edit's" and
-     "The status bar's menu lists Server twice".
+     "The status bar says the reach of the picture's window and not of the edit's",
+     "The clock is wrong over a file of another rate than the engine's", "The undo of a
+     paste throws the view to the end of the take" and "The status bar's menu lists Server
+     twice".
    - ⬜ "A roll closed while it is armed leaves the MIDI input open", "Arm is not in the
      roll's Transport menu, and nothing shows a roll armed", "A press on the take that
      plays promotes it again", "The audio editor's history names some edits by their
-     verb", "Edit > Edit Channel does not say which channels are chosen" and "Small things
-     the recording and the sources say wrong".
+     verb", "Edit > Edit Channel does not say which channels are chosen", "The panel's Hear
+     Region Alone is not dimmed with no region to hear" and "Small things the recording and
+     the sources say wrong".
 4. **On a question the user settles.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
    - ⬜ "After a time is entered, the keys of the spectrogram's tools go to its field: the
      question" (`crates/clausters-gui/PLAN.md`), with the one of a number just pressed.
-
-**Landed and not explored yet** with the `app-exploration` skill. Each was tried
-from a script and by no explorer; the commit says what landed. A line goes when
-its exploration is done.
-
-- ⬜ Of group 6, a region of the spectrum heard alone, copied, cut and measured (the
-  commit "Audio editor: a region of the spectrum heard alone, copied and measured").
 
 ### The near work
 

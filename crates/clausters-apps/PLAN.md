@@ -4970,3 +4970,61 @@ plans.*
   playing over a tune makes, comes back with its length and the other's changed about
   (0.8 and 0.6 read as 0.754 and 0.646), since a note's end does not say of which it
   is; and what a window shows while it is armed.
+
+  *Found 2026-12-25, exploring a region heard alone and copied* (a build of `642e4d49b`;
+  each seen by its explorer and checked in the code and the documents, not run again):
+  - *a time selected with no band* is attenuated, boosted, erased and filled over every
+    frequency, and Hear Region Alone and Measure Region refuse it ("select a region of
+    the spectrogram"), so a cough or a click needs a box of the whole height to be
+    measured. Nothing says why the two are not as the four;
+  - *Hear Region Alone stays on with the whole take heard*, as written ("With no region
+    selected the take is heard as it is"), when the spectrogram is put away, a time is
+    selected or the take is pressed; its check does not say that it has nothing to act
+    on;
+  - *a mix near the end of the take* drops what does not fit and says only "Paste Mixed"
+    (`src/audio/editor/gestures.rs:628`): 2 s of 24.8 were mixed. A paste over chosen
+    channels makes the take longer. Whether the mix does, or says what it left out;
+  - *an undo of an edit of a region* lets go of the region, as of any selection, and
+    `docs/app-behavior.md` says it of a paste alone; a line drawn by hand is to be drawn
+    again;
+  - *the title's asterisk* is the window's, beside the name of the file shown, which may
+    be a saved one, and the list of files marks none. `files.md` does not say so.
+
+- ⬜ **A region processed in a file of its own and mixed back lands a window late**
+  *(2026-12-25, exploring a region carried between files)*. A wrong result, with nothing
+  said, by the steps the manual gives ("copy it into a new file, process it there and mix
+  it back"). Measured in the files saved, with nothing processed: the region comes back
+  1024 frames late, 21.3 ms at 48 kHz, and its attacks are doubled; by the rule a window
+  of 4096 makes it 85. Steps (scene `audio_studio`): `key 2`, `key s`, `drag 625 255 640
+  289`, Edit > Cut, File > New, Edit > Paste, `key a ctrl`, Edit > Copy, the take again,
+  Edit > Paste Mixed. Cut and mixed with no file between, it is exact. A design error: how
+  many frames come before the region is of the clipboard alone (`copy_alone`,
+  `src/audio/editor/alone.rs:235`, and `leading`,
+  `crates/clausters-document/src/clipboard.rs:395`), and `paste`
+  (`src/audio/editor/gestures.rs:602`) lets go of it, so a copy made in the new file says
+  none. This route is also why a process over a region stays refused
+  (`docs/history/plans/apps.md`, "A region of the spectrum as a sound of its own"). **The
+  question:** whether the part pasted keeps the number, so that a copy of it says it
+  again, or a process is done over a region in its place; a marker or the cursor at the
+  region's start serves only who uses it. Missing test, beside the ones of `alone.rs`: a
+  region cut, pasted into a new file, selected whole, copied and mixed at its start gives
+  the take back.
+
+- ⬜ **The whole take is heard as the next region is drawn, with Hear Region Alone on**
+  *(2026-12-25, exploring a region heard alone)*. A wrong result, and a loud one: with a
+  region at some -36 dB playing alone, the press of the next box takes the meter to -16,
+  until there is a box again. Steps (scene `audio_noises`): `key s`, `key 2`, `drag 340 257
+  380 274`, Process > Hear Region Alone, `key l`, `key space`, `press 380 160`, `wait 0.7`,
+  `move 520 270`, `release 520 270`. Against "the one before heard until then"
+  (`docs/app-behavior.md`). A programming error: a press says a selection of no length,
+  which lets go of the region at once (`src/audio/editor/gestures.rs:846`), and
+  `heard_alone` (`src/audio/editor/alone.rs:283`) asks for a region selected and not
+  whether the hand is still sweeping one, as `follow_region` does. Missing test: with the
+  switch on and a region rendered, a selection of no length not let go changes nothing of
+  what is heard.
+
+- ⬜ **The panel's Hear Region Alone is not dimmed with no region to hear** *(2026-12-25,
+  exploring a region heard alone)*. Cosmetic: its entry in the Process menu is dimmed and
+  the switch of Spectral edit is not, and refuses. A programming error: the toggle is made
+  with its value and no state (`src/audio/spectral.rs:191`). Missing test: the switch is
+  dimmed whenever its entry is.
