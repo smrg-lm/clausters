@@ -111,7 +111,8 @@ pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence,
         let read = clausters_midi::read_smf(bytes)?;
         let tempo: Vec<(u32, u32)> = read.tempo.iter().map(|m| (m.tick, m.micros)).collect();
         let mut sequence = EventSequence::from_midi(read.ppq, &read.events, &tempo)?;
-        sequence.read_midi_markers(read.ppq, &read.markers);
+        sequence.read_midi_markers(read.ppq, &read.marks.markers);
+        sequence.read_midi_meters(read.ppq, &meters_of(&read));
         return Ok(sequence);
     }
     if is_sequence(bytes) {
@@ -121,6 +122,30 @@ pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence,
     let scores = scores
         .ok_or("not a MIDI file, and this application holds no engraver, so it reads no score")?;
     scores(text)
+}
+
+/// A file's meters as a sequence reads them.
+pub(crate) fn meters_of(read: &clausters_midi::ReadSmf) -> Vec<(u32, u32, u32)> {
+    (read.marks.meters.iter())
+        .map(|m| (m.tick, m.count.into(), m.unit.into()))
+        .collect()
+}
+
+/// What `sequence` marks along a file of `ppq` ticks a beat: its markers and
+/// its meters. One of more beats to a bar than a file counts is left out.
+fn marks_of(sequence: &EventSequence, ppq: u16) -> clausters_midi::Marks {
+    clausters_midi::Marks {
+        markers: sequence.midi_markers(ppq),
+        meters: (sequence.midi_meters(ppq).into_iter())
+            .filter_map(|(tick, count, unit)| {
+                Some(clausters_midi::MeterMark {
+                    tick,
+                    count: count.try_into().ok()?,
+                    unit: unit.try_into().ok()?,
+                })
+            })
+            .collect(),
+    }
 }
 
 /// **`sequence` as the file of its format** ([`extension`] says which).
@@ -221,8 +246,9 @@ fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, Stri
     };
     let marks = |read: &ReadSmf| {
         let mut was = EventSequence::default();
-        was.read_midi_markers(read.ppq, &read.markers);
-        was.midi_markers(read.ppq)
+        was.read_midi_markers(read.ppq, &read.marks.markers);
+        was.read_midi_meters(read.ppq, &meters_of(read));
+        marks_of(&was, read.ppq)
     };
     let mut read = read_smf(original)?;
     let mut base = std::borrow::Cow::Borrowed(original);
@@ -236,23 +262,23 @@ fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, Stri
     }
     let (before, tempo) = says(&read)?;
     let (after, now) = sequence.to_midi_over(read.ppq, &read.events);
-    let (named, naming) = (marks(&read), sequence.midi_markers(read.ppq));
+    let (named, naming) = (marks(&read), marks_of(sequence, read.ppq));
     let merged = merge::merge_smf(
         &base,
         merge::Played {
             events: &before,
             tempo: &tempo_marks(&tempo),
-            markers: &named,
+            marks: &named,
         },
         merge::Played {
             events: &after,
             tempo: &tempo_marks(&now),
-            markers: &naming,
+            marks: &naming,
         },
     )?;
     let reread = read_smf(&merged)?;
     if marks(&reread) != naming {
-        return Err("its markers do not read back as they are".into());
+        return Err("its markers or its meters do not read back as they are".into());
     }
     let (held, tempo) = says(&reread)?;
     // the bend range the sequence sets is the file's, once it is read
@@ -335,20 +361,22 @@ pub fn midi_file(sequence: &EventSequence, clip: bool) -> Vec<u8> {
         .into_iter()
         .map(|(tick, micros)| clausters_midi::TempoMark { tick, micros })
         .collect();
-    clausters_midi::write_smf_with_tempo(&events, PPQ, &tempo, &sequence.midi_markers(PPQ))
+    clausters_midi::write_smf_with_tempo(&events, PPQ, &tempo, &marks_of(sequence, PPQ))
 }
 
 /// **A page as MEI**: the sequence read into its score as the score editor
-/// over it reads one, and the score written.
+/// over it reads one, with the tempo the sequence has, and the score written.
 #[cfg(feature = "notation")]
 fn page(sequence: &EventSequence) -> Result<Vec<u8>, String> {
     use clausters_document::events::reading::Transcription;
-    let read = clausters_document::events::transcription::read(
-        sequence,
-        &Transcription::of(sequence),
-        &clausters_notation::default_interpretation(),
-    )?;
-    clausters_notation::sheet_to_mei(&read.sheet).map(String::into_bytes)
+    let mut interp = clausters_notation::default_interpretation();
+    let how = Transcription::of(sequence);
+    let read = clausters_document::events::transcription::read(sequence, &how, &interp)?;
+    let mut sheet = read.sheet;
+    interp.beat_unit = how.beat_unit;
+    let tempo = sequence.tempo_played();
+    clausters_document::events::score::tempo_written(&mut sheet, &interp, &tempo)?;
+    clausters_notation::sheet_to_mei(&sheet).map(String::into_bytes)
 }
 
 /// Without the notation layer there is no page to write.
@@ -464,5 +492,24 @@ mod tests {
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.contains("<mei"), "{text}");
         assert_eq!(extension(page.format()), "mei");
+    }
+
+    /// **A page's tempo is in its file**, though no mark on it says one, and a
+    /// change of it where it is.
+    #[cfg(feature = "notation")]
+    #[test]
+    fn a_pages_tempo_is_kept_in_its_file() {
+        use clausters_core::timing::tempomap::TempoMap;
+        let mut page = two_notes(None).notated(None, None, None).unwrap();
+        let mut tempo = TempoMap::new(92.0 / 60.0);
+        tempo.push(1.0, 1.0).unwrap();
+        page.tempo_map = Some(tempo);
+        let text = String::from_utf8(write(&page).unwrap()).unwrap();
+        let sheet = clausters_notation::mei_to_sheet(&text).unwrap();
+        let interp = clausters_notation::default_interpretation();
+        let played = clausters_notation::performance(sheet, &interp).unwrap();
+        assert_eq!(played.tempo, [(0.0, 92.0), (1.0, 60.0)]);
+        // and it is said once, however many times it is saved
+        assert_eq!(text.matches("<tempo").count(), 2, "{text}");
     }
 }

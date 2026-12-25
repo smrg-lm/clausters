@@ -1107,10 +1107,13 @@ impl NotesEditor {
                 return (None, forms::corrections(self.dialogs.hide()));
             }
             Said::Accept => match open.form {
-                Form::Notation => match dialogs::conversion(&open) {
-                    Ok((reading, writing)) => self.convert(reading, writing, out),
-                    Err(why) => Some(why),
-                },
+                Form::Notation => {
+                    let how = dialogs::conversion(&open, &self.held());
+                    match how {
+                        Ok((reading, writing)) => self.convert(reading, writing, out),
+                        Err(why) => Some(why),
+                    }
+                }
                 Form::Open => self.open_chosen(open.paths(), out),
                 Form::SaveAs(_) => {
                     let path = open.path().unwrap_or_default();

@@ -710,7 +710,7 @@ put the same pattern on the same channels from a page and from a script.
 |---|---|---|
 | — | `midi_write_smf` | `idiom` — `clausters-midi`'s `clausters_midi_write_smf`, not `clausters-ffi`'s, so this table's left column cannot name it. Same flat arguments (n ticks, 3n bytes, ppq); C returns a malloc'd buffer freed by `clausters_midi_free`, wasm returns the bytes and JS sees it as `midiWriteSmf` |
 | — | `midi_write_clip` | `idiom` — `clausters_midi_write_clip` on the same terms, `midiWriteClip` in JS |
-| — | `midi_write_smf_tempo` | `idiom` — `clausters_midi_write_smf_tempo`: the writer with the file's tempo marks, as two flat arrays (ticks, microseconds per quarter), and its markers as JSON (`[[tick, "text"], ...]`, which C takes as bytes and a length and wasm as a string); `midiWriteSmfTempo` in JS |
+| — | `midi_write_smf_tempo` | `idiom` — `clausters_midi_write_smf_tempo`: the writer with the file's tempo marks, as two flat arrays (ticks, microseconds per quarter), and its markers and meters as JSON (`[tick, "text"]` and `[tick, count, unit]`, which C takes as bytes and a length and wasm as a string); `midiWriteSmfTempo` in JS |
 | — | `midi_read_smf` | `idiom` — `clausters_midi_read_smf`: a file read back as JSON, which C hands over in a malloc'd buffer and wasm as a string; `midiReadSmf` in JS |
 | — | `midi_write_clip_ump` | `idiom` — `clausters_midi_write_clip_ump`: a MIDI 2.0 clip from UMP packets, flat as ticks, sizes and words; `midiWriteClipUmp` in JS |
 | — | `midi_read_clip` | `idiom` — `clausters_midi_read_clip`: a clip read back as JSON, on the terms of the row above's reader; `midiReadClip` in JS |

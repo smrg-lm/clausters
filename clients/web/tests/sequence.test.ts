@@ -221,6 +221,9 @@ test("a sequence is counted by its meters", () => {
     assert.deepEqual(seq.meters, []);
     seq.meters = [[2, 7, 8], [0, 3, 4]];
     assert.deepEqual(seq.meters, [[0, 3, 4], [2, 7, 8]]);
+    // and a file of it has them
+    assert.deepEqual(EventSequence.fromSmf(seq.toSmf()).meters, seq.meters);
+    assert.deepEqual(EventSequence.fromClip(seq.toClip()).meters, seq.meters);
     assert.throws(() => { seq.meters = [[0, 4, 5]]; }, /note value/);
     seq.meters = [];
     assert.deepEqual(seq.meters, []);

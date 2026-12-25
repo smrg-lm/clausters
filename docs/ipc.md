@@ -139,6 +139,7 @@ JavaScript reaches the same surface through Node/Deno FFI; in a browser there is
 - **v4** — MPE: the decoder (`clausters_mpe_decoder_new`/`set_zone`/`feed`/`poll`/`free`, a 12-byte record per polled message) and the channel assigner (`clausters_mpe_assigner_new`/`note_on`/`note_off`/`free`) as opaque handles, and the zone and bend messages (`clausters_mpe_zone_messages`, `clausters_mpe_bend_message`); v3 unchanged. Why a handle and not a state block is in `docs/decisions.md`.
 - **v5** — MIDI 2.0 clips of any message: `clausters_midi_write_clip_ump` writes a clip from UMP packets (each a tick and its words, flat as ticks, sizes and words) and `clausters_midi_read_clip` reads one back as JSON (`{"ppq", "events": [[tick, [words]]]}`); `clausters_midi_write_clip` (notes only, from MIDI 1.0 bytes) and v4 unchanged.
 - **v6** — markers in a Standard MIDI File: `clausters_midi_write_smf_tempo` takes two more arguments, the file's markers as JSON bytes and their length (`[[tick, "text"], ...]`, null with a length of 0 for none), and `clausters_midi_read_smf` gives them back under `"markers"`. A caller built for v5 passes too few arguments, which is why the counter moves; every other symbol is v5's.
+- **v7** — meters in a Standard MIDI File: the JSON `clausters_midi_write_smf_tempo` takes says a meter too, `[tick, count, unit]` beside a marker's `[tick, "text"]`, and `clausters_midi_read_smf` gives them back under `"meters"`. No signature changes; the counter moves because a v6 library leaves the meters out and says nothing.
 
 ## Synchronous calls
 

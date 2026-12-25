@@ -45,9 +45,10 @@ pub fn midi_write_smf(ticks: &[u32], msgs: &[u8], ppq: u16) -> Result<Vec<u8>, J
     Ok(clausters_midi::write_smf(&midi_events(ticks, msgs)?, ppq))
 }
 
-/// [`midi_write_smf`] with the file's tempo and markers: tempo marks at
+/// [`midi_write_smf`] with the file's tempo and its marks: tempo marks at
 /// `tempo_ticks`, each `tempo_micros` microseconds per quarter note, and the
-/// markers as JSON, `[[tick, "text"], ...]`.
+/// marks as JSON, a marker as `[tick, "text"]` and a meter as `[tick, count,
+/// unit]`.
 ///
 /// JS face: `midiWriteSmfTempo(Uint32Array, Uint8Array, ppq, Uint32Array,
 /// Uint32Array, string) -> Uint8Array`.
@@ -59,7 +60,7 @@ pub fn midi_write_smf_tempo(
     ppq: u16,
     tempo_ticks: &[u32],
     tempo_micros: &[u32],
-    markers: &str,
+    marks: &str,
 ) -> Result<Vec<u8>, JsError> {
     let tempo: Vec<clausters_midi::TempoMark> = tempo_ticks
         .iter()
@@ -70,12 +71,13 @@ pub fn midi_write_smf_tempo(
         &midi_events(ticks, msgs)?,
         ppq,
         &tempo,
-        &clausters_midi::markers_from_json(markers.as_bytes()),
+        &clausters_midi::marks_from_json(marks.as_bytes()),
     ))
 }
 
 /// A Standard MIDI File as JSON: `{"ppq", "events": [[tick, [bytes]]],
-/// "tempo": [[tick, micros]], "markers": [[tick, text]]}` or `{"error"}`.
+/// "tempo": [[tick, micros]], "markers": [[tick, text]], "meters": [[tick,
+/// count, unit]]}` or `{"error"}`.
 ///
 /// JS face: `midiReadSmf(Uint8Array) -> string`.
 #[cfg(target_arch = "wasm32")]

@@ -255,10 +255,7 @@ pub fn notation_of(sequence: &EventSequence) -> BTreeMap<String, String> {
         })
         .map_or(WRITINGS[0].0, |(name, ..)| *name);
     [
-        (
-            "meter",
-            reading.meter.clone().unwrap_or_else(|| "4/4".into()),
-        ),
+        ("meter", meter_of(sequence).unwrap_or_else(|| "4/4".into())),
         ("division", division.to_string()),
         ("tuplets", tuplets_of(sequence, &reading).to_string()),
         ("writing", written.to_string()),
@@ -268,12 +265,19 @@ pub fn notation_of(sequence: &EventSequence) -> BTreeMap<String, String> {
     .collect()
 }
 
-/// **The reading and the writing the form holds**, as the conversion takes
-/// them, or why the meter is not one.
+/// The meter `sequence` starts in, as the form writes one.
+fn meter_of(sequence: &EventSequence) -> Option<String> {
+    let first = sequence.meters().first().copied()?;
+    Some(format!("{}/{}", first.count, first.unit))
+}
+
+/// **The reading and the writing the form holds**, as the conversion of
+/// `sequence` takes them, or why the meter is not one. A meter left as the
+/// sequence's own names none, so the page is counted by every meter it has.
 ///
 /// # Errors
 /// When the meter is not written as `3/4`.
-pub fn conversion(form: &Open) -> Result<(Value, Writing), String> {
+pub fn conversion(form: &Open, sequence: &EventSequence) -> Result<(Value, Writing), String> {
     let typed = form.value("meter").trim();
     let meter = typed
         .split_once('/')
@@ -292,12 +296,14 @@ pub fn conversion(form: &Open) -> Result<(Value, Writing), String> {
         .iter()
         .find(|(name, ..)| *name == form.value("writing"))
         .map_or((Polyphony::Voices, 2), |(_, p, v)| (*p, *v));
+    let mut reading = json!({"division": division, "tuplets": tuplets});
+    let meter = format!("{}/{}", meter.0, meter.1);
+    let grid = (sequence.notation.as_ref()).and_then(|n| n.pointer("/grid/meters"));
+    if grid.is_none() || meter_of(sequence).as_ref() != Some(&meter) {
+        reading["meter"] = json!(meter);
+    }
     Ok((
-        json!({
-            "meter": format!("{}/{}", meter.0, meter.1),
-            "division": division,
-            "tuplets": tuplets,
-        }),
+        reading,
         Writing {
             polyphony,
             voices_per_staff,
@@ -349,6 +355,27 @@ mod tests {
             (held["meter"].as_str(), held["division"].as_str()),
             ("3/4", "Eighth")
         );
+    }
+
+    /// **The form opens on the meter the roll is counted by**, and accepted as
+    /// it opened it names none, so every meter of the sequence stays; another
+    /// one typed is the page's.
+    #[test]
+    fn the_form_keeps_the_meters_it_opens_on() {
+        let mut sequence = EventSequence::default();
+        sequence.read_midi_meters(4, &[(0, 3, 4), (24, 7, 8)]);
+        let mut d = dialogs();
+        d.open(Form::Notation, notation_of(&sequence));
+        let open = d.up().unwrap();
+        assert_eq!(open.value("meter"), "3/4");
+        let (reading, writing) = conversion(open, &sequence).unwrap();
+        assert!(reading.get("meter").is_none(), "{reading}");
+        let page = sequence.notated(Some(reading), Some(writing), None);
+        assert_eq!(page.unwrap().meters(), sequence.meters());
+        let mut typed = open.clone();
+        typed.values.insert("meter".into(), "4/4".into());
+        let (reading, _) = conversion(&typed, &sequence).unwrap();
+        assert_eq!(reading["meter"], "4/4");
     }
 
     /// **The form offers the tuplets the notes were written on**: a grid's, the
@@ -411,21 +438,21 @@ mod tests {
         );
         assert_eq!(d.read("notation:writing", "9", &[]), None);
         d.read("notation:meter", "6/8", &[]);
-        let (reading, writing) = conversion(d.up().unwrap()).unwrap();
+        let (reading, writing) = conversion(d.up().unwrap(), &EventSequence::default()).unwrap();
         assert_eq!(
             reading,
             json!({"meter": "6/8", "division": 16, "tuplets": []})
         );
         d.read("notation:tuplets", "1", &[]);
-        let (reading, _) = conversion(d.up().unwrap()).unwrap();
+        let (reading, _) = conversion(d.up().unwrap(), &EventSequence::default()).unwrap();
         assert_eq!(reading["tuplets"], json!([3, 6]));
         assert_eq!(
             (writing.polyphony, writing.voices_per_staff),
             (Polyphony::Ties, 1)
         );
         d.read("notation:meter", "six", &[]);
-        assert!(conversion(d.up().unwrap()).is_err());
+        assert!(conversion(d.up().unwrap(), &EventSequence::default()).is_err());
         d.read("notation:meter", "3/5", &[]);
-        assert!(conversion(d.up().unwrap()).is_err());
+        assert!(conversion(d.up().unwrap(), &EventSequence::default()).is_err());
     }
 }

@@ -257,8 +257,7 @@ where one is said.
      (`crates/clausters-gui/PLAN.md`).
 3. **What misleads.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "The history's "saved" never leaves
-     Start", "A new roll's own file is said to hold more than the roll writes",
-     "With the effects' panel open, the menu of a box or a track does not open, and
+     Start", "With the effects' panel open, the menu of a box or a track does not open, and
      a track let go stays held", "What an effect takes away stays on its meter
      after a stop", "An undo or a redo of a process drops the selection", "A track
      frozen says nothing in the effects' panel until it is drawn again", ""Used" in
@@ -297,9 +296,6 @@ named, by what it does to a user.
      with "A recording dropped with its file leaves its red span, in another
      multitrack too", the other half of the same letting go.
    - ⬜ "A recording with a pre-roll, or begun from a pause, lands too long and late".
-   - ⬜ "The tempo and the meters of a sequence are lost by its files and its
-     conversions", with what was found of a file with no tempo in "A new roll's own
-     file is said to hold more than the roll writes".
    - ⬜ "A note written where a tempo mark stands takes the mark away".
    - ⬜ "A tempo change moved by its place lands on another bar", "A meter lands a bar
      early with the cursor on a bar, or the panel is left on another change" and

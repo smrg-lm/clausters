@@ -182,11 +182,14 @@ Save and Save As... Save writes the format's file: MEI for notation, a
 Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0, and a
 `.clseq` file for a sequence of events, whose notes name the def they play and
 every key they give it, which no MIDI file says. A Standard MIDI File opened
-brings its markers, and one saved writes the sequence's as its Marker events;
-saved over the file it was opened from, the markers are replaced and the
-rest of what the file held stays. A `.clseq` file keeps them too. A roll over
-a multitrack's box, or opened beside another window over the same sequence, is
-a view of that document and has no file verbs.
+brings its tempo, its meters and its markers, and one saved writes the
+sequence's; saved over the file it was opened from, what changed of them is
+replaced and the rest of what the file held stays. Its tempo only steps, so a
+ramp is written as a step where it starts. An MEI file keeps the tempo as
+marks with no text, each on the note or the rest nearest to the change, and a
+ramp as a step too. A `.clseq` file keeps all of it as it is. A roll over a
+multitrack's box, or opened beside another window over the same sequence, is a
+view of that document and has no file verbs.
 
 The roll plays on the engine the applications share, each note on the def its
 `instrument` names (`default` when none). The defs are looked up when a play

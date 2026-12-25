@@ -253,7 +253,7 @@ fn written(events: &[(f64, [u8; 3])], tempo: &TempoMap) -> Result<Vec<u8>, Strin
         &events,
         PPQ,
         &marks,
-        &[],
+        &clausters_midi::Marks::default(),
     ))
 }
 

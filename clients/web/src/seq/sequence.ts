@@ -746,16 +746,18 @@ export class EventSequence {
      * message -- its automation as its channels' messages and its notes' as
      * theirs, as its {@link EventSequence.midi} spec says them (MIDI 1.0
      * when it names none; a 2.0 sequence as MPE), and the tempo map as the
-     * file's tempo. An `"osc"` event has no MIDI spelling and is left out, as
+     * file's tempo, a beat a second when it has none. An `"osc"` event has no MIDI spelling and is left out, as
      * is a curve the spec cannot say; a ramp is sampled where the MIDI value
      * changes, and a tempo ramp is written as the step at its breakpoint,
-     * since a file's tempo only steps. Its markers are the file's markers.
+     * since a file's tempo only steps. Its markers are the file's markers, and
+     * its {@link EventSequence.meters} its time signatures.
      */
     toSmf(ppq = 480): Uint8Array {
         const written = this.call("midi", { ppq }) as {
             events: [number, number[]][];
             tempo: [number, number][];
-            markers?: [number, string][];
+            markers: [number, string][];
+            meters: [number, number, number][];
         };
         const ticks = Uint32Array.from(written.events, ([tick]) => tick);
         const msgs = new Uint8Array(3 * written.events.length);
@@ -766,7 +768,7 @@ export class EventSequence {
             ppq,
             Uint32Array.from(written.tempo, ([tick]) => tick),
             Uint32Array.from(written.tempo, ([, micros]) => micros),
-            JSON.stringify(written.markers ?? []),
+            JSON.stringify([...written.markers, ...written.meters]),
         );
     }
 
@@ -831,7 +833,8 @@ export class EventSequence {
      * pressure as the sequence's automation; poly pressure, and an MPE zone's
      * member channels, as the notes'), its other messages as `"midi"` events, in beats,
      * with the file's tempo as the tempo map (its default 120 quarter notes a
-     * minute when it states none), and its markers as its markers. Its
+     * minute when it states none), its markers as its markers and its time
+     * signatures as its {@link EventSequence.meters}. Its
      * {@link EventSequence.midi} spec is MPE when the file declares a zone,
      * else MIDI 1.0.
      */
@@ -839,7 +842,13 @@ export class EventSequence {
         const read = JSON.parse(midiReadSmf(data));
         if (read.error) throw new Error(read.error);
         const sequence = new EventSequence();
-        sequence.call("loadmidi", { ppq: read.ppq, events: read.events, tempo: read.tempo, markers: read.markers ?? [] });
+        sequence.call("loadmidi", {
+            ppq: read.ppq,
+            events: read.events,
+            tempo: read.tempo,
+            markers: read.markers,
+            meters: read.meters,
+        });
         return sequence;
     }
 
@@ -848,8 +857,8 @@ export class EventSequence {
      * beat: its notes at 16-bit velocity, its automation as 32-bit channel
      * messages, its notes' as per-note ones -- per-note pitch bend,
      * poly pressure, the registered per-note controller 74 for timbre and an
-     * assignable one for a CC -- and its tempo map as Set Tempo messages. What
-     * its {@link EventSequence.midi} spec cannot say of one note is left out.
+     * assignable one for a CC --, its tempo map as Set Tempo messages and its
+     * {@link EventSequence.meters} as Set Time Signature ones. What its {@link EventSequence.midi} spec cannot say of one note is left out.
      */
     toClip(ppq = 480): Uint8Array {
         const written = this.call("ump", { ppq }) as { events: [number, number[]][] };
@@ -865,7 +874,8 @@ export class EventSequence {
      * The sequence a MIDI 2.0 Clip File holds: its notes, its channels'
      * messages as its automation and its per-note messages as the notes',
      * its Set Tempo messages as the tempo map (120 quarter notes a minute when
-     * it has none), and `"2.0"` as its {@link EventSequence.midi} spec.
+     * it has none), its Set Time Signature ones as its
+     * {@link EventSequence.meters}, and `"2.0"` as its {@link EventSequence.midi} spec.
      */
     static fromClip(data: Uint8Array): EventSequence {
         const read = JSON.parse(midiReadClip(data));

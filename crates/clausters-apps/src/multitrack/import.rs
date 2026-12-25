@@ -334,8 +334,9 @@ pub fn midi(
             for (n, (name, track)) in tracks.into_iter().enumerate() {
                 let marks: Vec<(u32, u32)> =
                     track.tempo.iter().map(|m| (m.tick, m.micros)).collect();
-                let sequence = EventSequence::from_midi(track.ppq, &track.events, &marks)
+                let mut sequence = EventSequence::from_midi(track.ppq, &track.events, &marks)
                     .map_err(|why| format!("{path}: {why}"))?;
+                sequence.read_midi_meters(track.ppq, &crate::notes::file::meters_of(&track));
                 let name = name.unwrap_or_else(|| format!("{stem} {}", n + 1));
                 parts.push((name, sequence, None));
             }

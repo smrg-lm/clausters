@@ -8805,3 +8805,65 @@ spectrogram's settings or a roll's display were remade in each window.
   **Fixed 2026-12-25:** a note's curves go through the seconds as its start and
   its length do, and end with its pass. Test:
   `a_keys_pressure_is_laid_at_its_time`.
+- ✅ **A new roll's own file is said to hold more than the roll writes**
+  *(2026-12-24, exploring the history as a list)*. Misleads, on every save. Steps:
+  in a roll of its own `key n ctrl`, a note, Save As, another note, `key s ctrl`:
+  the alert says that the save loses the file's tracks and all that is not a note.
+  A programming error: `notes::blank` (`src/notes.rs:54`) has no tempo, so its file
+  states none; `EventSequence::from_midi` reads that as 120, and `merged_smf`
+  (`src/notes/file.rs:260`) compares the two and gives up the merge. Missing test
+  (`src/notes/file/over_tests.rs`): a blank sequence written and written over loses
+  nothing.
+
+  *Found 2026-12-24, exploring tempo and recording together:* a wrong result with
+  the same root, which `blank` alone would not mend. A roll that plays at the 60 it
+  has by default (the box "keys" of the scene `multitrack`, converted to MIDI 1.0
+  and saved) opens again at 120, twice as fast. The owner of both is
+  `to_midi_over` (`crates/clausters-document/src/events.rs:609`), which writes no
+  tempo where the sequence states none, and `from_midi` (line 641), which reads
+  none as 120; the writer of MIDI 2.0 does the same (line 716). Missing test: a
+  sequence with no tempo, written and read back, lasts the same seconds, in both.
+  **Fixed 2026-12-25:** a sequence that states no tempo is written with the one
+  it plays at, a beat a second (`EventSequence::tempo_played`), in a MIDI 1.0
+  file and in a 2.0 one, so a roll at its default 60 opens again at 60 and a new
+  roll's own file is written over whole. Tests:
+  `a_new_rolls_own_file_is_written_over_whole` and, in
+  `crates/clausters-document`,
+  `a_sequence_with_no_tempo_is_written_with_the_one_it_plays_at`.
+- ✅ **The tempo and the meters of a sequence are lost by its files and its
+  conversions** *(2026-12-24, exploring the tempo of a roll)*. Loses work, with
+  nothing said, since both are edited by hand in the roll now:
+  - *saved as `.mei`*, the tempo: 92 in a roll of notation opens at 120. `page`
+    (`src/notes/file.rs:344`) writes the score read from the sequence, which has no
+    place for a tempo no mark says. A design error;
+  - *saved as `.mid`*, the meters: `write_smf_with_tempo`
+    (`crates/clausters-midi/src/lib.rs:99`) takes none and `midi_file`
+    (`src/notes/file.rs:320`) gives none, the score's Export MIDI included. That
+    they are not read either is already in "A file is edited in one format and
+    written back by rules" (Future directions), whose list of what a save should say
+    it drops is to have the tempo too;
+  - *converted to MIDI or to events*, the meters: `performed`
+    (`crates/clausters-document/src/events/format.rs:203`) drops the whole notation
+    of the sequence, where the meters live. A design error;
+  - *converted to notation*, the meters: the form opens on 4/4 over a sequence in
+    3/4, since it reads `reading.meter` (`src/notes/dialogs.rs:260`) and the panel
+    writes the grid, and its one meter then replaces them all. A programming error.
+
+  A ramp written as a step in a MIDI file is the rule, which the manual does not
+  say. Missing tests: 3/4, 7/8 and 3/4 come back at their bars from a MIDI file and
+  after each conversion; the form opens on the panel's meter, and accepted untouched
+  keeps several; a page with a tempo keeps it in its file, or the save says what it
+  lost.
+  **Fixed 2026-12-25:** a Standard MIDI File is written with its meters as Time
+  Signatures and read with them, and so is a Clip File (`midi_meters` and
+  `read_midi_meters`, `crates/clausters-document/src/events/counted.rs`), from
+  both clients too; a meter that comes inside a bar cuts it short, and a merge
+  over a file changes them there when they changed. A conversion keeps the
+  meters, the bars of another length and the beat. The form opens on the first
+  meter of the sequence, and accepted with it keeps them all. An MEI file has
+  the tempo as marks with no text at the note or rest nearest to each change
+  (`tempo_written`, `src/events/score.rs` there), which the manual says, with
+  the ramp that is written as a step. Tests:
+  `meters_go_through_files_and_conversions`,
+  `the_form_keeps_the_meters_it_opens_on`, `a_pages_tempo_is_kept_in_its_file`,
+  `markers_are_written_read_and_merged`.

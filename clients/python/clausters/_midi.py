@@ -21,7 +21,7 @@ from array import array
 
 from . import _libpath
 
-MIDI_ABI_VERSION = 6
+MIDI_ABI_VERSION = 7
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _MIDI_NAMES = ("libclausters_midi.so", "libclausters_midi.dylib", "clausters_midi.dll")
@@ -161,12 +161,13 @@ def _taken(ptr, out_len) -> bytes:
         lib().clausters_midi_free(ptr, out_len.value)
 
 
-def write_smf_tempo(events, ppq: int, tempo, markers=()) -> bytes:
+def write_smf_tempo(events, ppq: int, tempo, markers=(), meters=()) -> bytes:
     """Standard MIDI File bytes from timed channel-voice events, the file's
-    tempo -- ``(tick, microseconds per quarter note)`` marks -- and its
-    markers, ``(tick, text)`` pairs."""
+    tempo -- ``(tick, microseconds per quarter note)`` marks --, its
+    markers, ``(tick, text)`` pairs, and its meters, ``(tick, count, unit)``."""
     events, tempo = list(events), list(tempo)
-    marks = json.dumps([[int(t), str(text)] for t, text in markers]).encode()
+    marks = json.dumps([[int(t), str(text)] for t, text in markers]
+                       + [[int(n) for n in meter] for meter in meters]).encode()
     ticks = array("I", (int(t) & 0xFFFFFFFF for t, _ in events))
     msgs = bytearray(3 * len(events))
     for i, (_, message) in enumerate(events):
@@ -193,7 +194,8 @@ def write_smf_tempo(events, ppq: int, tempo, markers=()) -> bytes:
 
 def read_smf(data: bytes) -> dict:
     """A Standard MIDI File as plain data: ``{"ppq", "events": [[tick,
-    [bytes]]], "tempo": [[tick, micros]], "markers": [[tick, text]]}``.
+    [bytes]]], "tempo": [[tick, micros]], "markers": [[tick, text]],
+    "meters": [[tick, count, unit]]}``.
     `ValueError` for bytes that are not one."""
     data = bytes(data)
     u8p = ctypes.POINTER(ctypes.c_uint8)

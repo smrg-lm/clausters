@@ -1923,3 +1923,52 @@ fn a_sequences_markers_are_set_whole_and_cross_midi() {
         [crate::marker::Said(Beat(1.0), Some("intro".into()), None)]
     );
 }
+
+/// **The meters come back at their bars from a file**, a MIDI 1.0 and a 2.0
+/// one, and stay in every conversion; one that comes inside a bar cuts it.
+#[cfg(feature = "notation")]
+#[test]
+fn meters_go_through_files_and_conversions() {
+    let mut s = EventSequence::new(vec![Event::new(0.0, json!({"midinote": 60}))]);
+    s.midi = Some(MidiSpec::Midi1);
+    // two bars of 3/4, two of 7/8, and 3/4 again
+    let marks = [(0, 3, 4), (24, 7, 8), (52, 3, 4)];
+    s.read_midi_meters(4, &marks);
+    let bars: Vec<usize> = s.meters().iter().map(|m| m.measure).collect();
+    assert_eq!(bars, [0, 2, 4]);
+    assert_eq!(s.midi_meters(4), marks);
+    let clip = EventSequence::from_ump(4, &s.to_ump(4)).unwrap();
+    assert_eq!(clip.midi_meters(4), marks);
+    let page = s.notated(None, None, None).unwrap();
+    let copies = [
+        s.as_events(),
+        s.as_midi(MidiSpec::Midi2).unwrap(),
+        page.as_events(),
+        page,
+    ];
+    for copy in copies {
+        assert_eq!(copy.midi_meters(4), marks, "{:?}", copy.format());
+    }
+
+    let mut cut = EventSequence::default();
+    cut.read_midi_meters(4, &[(0, 4, 4), (20, 3, 4)]);
+    assert_eq!(
+        super::counted::bars(&cut),
+        [0.0, 4.0, 1.0, 4.0, 1.0, 2.0, 5.0, 3.0, 3.0]
+    );
+    // the bar cut short is one of its own length in the file
+    assert_eq!(cut.midi_meters(4), [(0, 4, 4), (16, 1, 4), (20, 3, 4)]);
+}
+
+/// **A sequence with no tempo is written with the one it plays at**, a beat a
+/// second, so its file lasts what it lasted.
+#[test]
+fn a_sequence_with_no_tempo_is_written_with_the_one_it_plays_at() {
+    let s = EventSequence::new(vec![Event::new(1.0, json!({"midinote": 60}))]);
+    let (events, tempo) = s.to_midi(4);
+    assert_eq!(tempo, [(0, 1_000_000)]);
+    let back = EventSequence::from_midi(4, &events, &tempo).unwrap();
+    assert_eq!(back.tempo_played().secs_at(1.0), 1.0);
+    let back = EventSequence::from_ump(4, &s.to_ump(4)).unwrap();
+    assert_eq!(back.tempo_played().secs_at(1.0), 1.0);
+}

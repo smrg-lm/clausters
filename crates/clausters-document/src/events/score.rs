@@ -69,6 +69,7 @@ use serde_json::{Map, Value, json};
 
 use clausters_core::math::envshape::SHAPE_HOLD;
 use clausters_core::math::ratio::Ratio;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_notation::{
     DynamicsAs, Interpretation, Item, Pitch, Sheet, heard_beats, levels, performance,
 };
@@ -76,6 +77,55 @@ use clausters_notation::{
 use super::{Event, EventSequence};
 use crate::multitrack::Automation;
 use crate::timebase::Beat;
+
+/// **`sheet` with the tempo `map` says**, in tempo marks at the items it changes
+/// on: a mark there has its speed changed, and one that is not there is written
+/// with no text, which is heard and not seen. A mark whose speed `map` does not
+/// have keeps its text alone. A change that falls on no item is written at the
+/// nearest, and a ramp as the step at its start, which is what a mark says.
+///
+/// # Errors
+/// As [`performance`].
+pub fn tempo_written(
+    sheet: &mut Sheet,
+    interp: &Interpretation,
+    map: &TempoMap,
+) -> Result<(), String> {
+    sheet.assign_ids();
+    let played = performance(sheet.clone(), interp)?;
+    let speed = |per_second: f64| {
+        let quarters = per_second * 60.0 * 4.0 / interp.beat_unit.max(1) as f64;
+        (quarters * 1e6).round() / 1e6
+    };
+    let said: Vec<(f64, f64)> = (map.breakpoints().iter())
+        .map(|point| (point.beats, speed(point.tempo)))
+        .collect();
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let same = |(a, b): (&(f64, f64), &(f64, f64))| near(a.0, b.0) && near(a.1, b.1);
+    if said.len() == played.tempo.len() && said.iter().zip(&played.tempo).all(same) {
+        return Ok(());
+    }
+    for mark in &mut sheet.controls {
+        mark.bpm = mark.bpm.filter(|_| mark.kind != "tempo");
+    }
+    for (beat, bpm) in said {
+        let away = |heard: &(u64, f64)| (heard.1 - beat).abs();
+        let on = (played.heard.iter()).min_by(|a, b| away(a).total_cmp(&away(b)));
+        let Some(on) = on else { continue };
+        let mut marks = sheet.controls.iter_mut();
+        match marks.find(|c| c.kind == "tempo" && c.on == on.0) {
+            Some(mark) => mark.bpm = Some(bpm),
+            None => sheet.controls.push(clausters_notation::Control {
+                kind: "tempo".into(),
+                on: on.0,
+                text: String::new(),
+                bpm: Some(bpm),
+            }),
+        }
+    }
+    (sheet.controls).retain(|c| c.kind != "tempo" || c.bpm.is_some() || !c.text.is_empty());
+    Ok(())
+}
 
 /// The channel each voice renders on: `(staff, voice)` to its channel, counted
 /// from the top staff's first voice.

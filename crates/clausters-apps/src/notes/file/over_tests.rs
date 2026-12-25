@@ -211,6 +211,21 @@ fn a_file_nobody_edited_is_written_byte_for_byte() {
     assert!(over.contents == file);
 }
 
+/// **What a new roll writes loses nothing as it is written over**, and a meter
+/// changed in it is changed in the file.
+#[test]
+fn a_new_rolls_own_file_is_written_over_whole() {
+    let mut sequence = crate::notes::blank();
+    let file = write(&sequence).unwrap();
+    let over = write_over(&file, &sequence).unwrap();
+    assert_eq!((over.lost, over.contents == file), (None, true));
+    sequence.read_midi_meters(4, &[(0, 3, 4)]);
+    let over = write_over(&file, &sequence).unwrap();
+    assert_eq!(over.lost, None);
+    let read = read(&over.contents, None).unwrap();
+    assert_eq!(read.meters(), sequence.meters());
+}
+
 /// **A note transposed is the one thing that changes in its track**, and every
 /// other track and chunk is the same bytes.
 #[test]

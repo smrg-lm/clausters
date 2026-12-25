@@ -629,6 +629,24 @@ pub(super) fn tempo_of(packet: &[u32]) -> Option<u32> {
     (head >> 28 == 0xD && head & 0xFFFF == 0).then(|| packet.get(1).copied().unwrap_or(0) / 100)
 }
 
+/// A Set Time Signature message (Flex Data, to the whole group), or `None` for
+/// a meter it has no room for: `count` notes of value `unit`, a power of two.
+pub(super) fn set_meter(count: u32, unit: u32) -> Option<Vec<u32>> {
+    let count = u8::try_from(count).ok()?;
+    unit.is_power_of_two().then(|| {
+        let said = (u32::from(count) << 24) | (unit.trailing_zeros() << 16) | (8 << 8);
+        vec![(0xD << 28) | (0b01 << 20) | 1, said, 0, 0]
+    })
+}
+
+/// A Set Time Signature message's count and unit, if it is one.
+pub(super) fn meter_of(packet: &[u32]) -> Option<(u32, u32)> {
+    let head = *packet.first()?;
+    let said = *packet.get(1)?;
+    let unit = 1u32.checked_shl((said >> 16) & 0xFF)?;
+    (head >> 28 == 0xD && head & 0xFFFF == 1).then_some((said >> 24, unit))
+}
+
 /// The message a curve's value is in MIDI 2.0 -- over a channel, or over the
 /// note `key` of `channel` (a per-note message).
 fn packet(kind: CurveKind, channel: u8, key: Option<u8>, value: f64) -> Option<Vec<u32>> {

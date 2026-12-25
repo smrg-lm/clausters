@@ -191,6 +191,9 @@ def test_a_sequence_is_counted_by_its_meters():
     assert seq.meters == []
     seq.meters = [(2, 7, 8), (0, 3, 4)]
     assert seq.meters == [(0, 3, 4), (2, 7, 8)]
+    # and a file of it has them
+    assert EventSequence.from_smf(seq.to_smf()).meters == seq.meters
+    assert EventSequence.from_clip(seq.to_clip()).meters == seq.meters
     with pytest.raises(ValueError, match="note value"):
         seq.meters = [(0, 4, 5)]
     seq.meters = []

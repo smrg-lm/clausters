@@ -4143,25 +4143,6 @@ build's. The gravest first.*
   an order over several documents has one mark and cannot say which was saved.
   Missing test: in each application, an edit and a save, and the row that says it.
 
-- ⬜ **A new roll's own file is said to hold more than the roll writes**
-  *(2026-12-24, exploring the history as a list)*. Misleads, on every save. Steps:
-  in a roll of its own `key n ctrl`, a note, Save As, another note, `key s ctrl`:
-  the alert says that the save loses the file's tracks and all that is not a note.
-  A programming error: `notes::blank` (`src/notes.rs:54`) has no tempo, so its file
-  states none; `EventSequence::from_midi` reads that as 120, and `merged_smf`
-  (`src/notes/file.rs:260`) compares the two and gives up the merge. Missing test
-  (`src/notes/file/over_tests.rs`): a blank sequence written and written over loses
-  nothing.
-
-  *Found 2026-12-24, exploring tempo and recording together:* a wrong result with
-  the same root, which `blank` alone would not mend. A roll that plays at the 60 it
-  has by default (the box "keys" of the scene `multitrack`, converted to MIDI 1.0
-  and saved) opens again at 120, twice as fast. The owner of both is
-  `to_midi_over` (`crates/clausters-document/src/events.rs:609`), which writes no
-  tempo where the sequence states none, and `from_midi` (line 641), which reads
-  none as 120; the writer of MIDI 2.0 does the same (line 716). Missing test: a
-  sequence with no tempo, written and read back, lasts the same seconds, in both.
-
 - ⬜ **With the effects' panel open, the menu of a box or a track does not open,
   and a track let go stays held** *(2026-12-24, exploring the mix)*. Misleads.
   Steps (scene `multitrack_studio`): `key e alt`, `click 320 440`,
@@ -4427,31 +4408,6 @@ landed after it, and the causes were read again there.*
   sample is read as a beat. Missing test: at 92, the cursor on the sample of each
   bar from 2 to 9, in both editors: the meter lands on that bar, and is the one
   chosen.
-
-- ⬜ **The tempo and the meters of a sequence are lost by its files and its
-  conversions** *(2026-12-24, exploring the tempo of a roll)*. Loses work, with
-  nothing said, since both are edited by hand in the roll now:
-  - *saved as `.mei`*, the tempo: 92 in a roll of notation opens at 120. `page`
-    (`src/notes/file.rs:344`) writes the score read from the sequence, which has no
-    place for a tempo no mark says. A design error;
-  - *saved as `.mid`*, the meters: `write_smf_with_tempo`
-    (`crates/clausters-midi/src/lib.rs:99`) takes none and `midi_file`
-    (`src/notes/file.rs:320`) gives none, the score's Export MIDI included. That
-    they are not read either is already in "A file is edited in one format and
-    written back by rules" (Future directions), whose list of what a save should say
-    it drops is to have the tempo too;
-  - *converted to MIDI or to events*, the meters: `performed`
-    (`crates/clausters-document/src/events/format.rs:203`) drops the whole notation
-    of the sequence, where the meters live. A design error;
-  - *converted to notation*, the meters: the form opens on 4/4 over a sequence in
-    3/4, since it reads `reading.meter` (`src/notes/dialogs.rs:260`) and the panel
-    writes the grid, and its one meter then replaces them all. A programming error.
-
-  A ramp written as a step in a MIDI file is the rule, which the manual does not
-  say. Missing tests: 3/4, 7/8 and 3/4 come back at their bars from a MIDI file and
-  after each conversion; the form opens on the panel's meter, and accepted untouched
-  keeps several; a page with a tempo keeps it in its file, or the save says what it
-  lost.
 
 - ⬜ **A note written where a tempo mark stands takes the mark away** *(2026-12-24,
   exploring the tempo of a score)*. Loses the mark and the tempo of the score, which

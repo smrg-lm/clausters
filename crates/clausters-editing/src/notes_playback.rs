@@ -398,10 +398,7 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLa
 
 /// Which second each beat of `sequence` is: its own map, or a beat a second.
 pub fn map(sequence: &EventSequence) -> TempoMap {
-    sequence
-        .tempo_map
-        .clone()
-        .unwrap_or_else(|| TempoMap::new(1.0))
+    sequence.tempo_played().into_owned()
 }
 
 /// **The notes editor, as it is playing**, carrying its ops out in `M`: a

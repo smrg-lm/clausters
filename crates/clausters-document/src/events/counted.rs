@@ -35,6 +35,9 @@ const PAGE_METERS: &str =
 /// Two places nearer than this are one.
 const SAME: f64 = 1e-6;
 
+/// The finest note value a bar of another length is counted in.
+const FINEST: u32 = 64;
+
 /// **Where a sequence's bars fall**, in its beats: flat `beat length number`
 /// triples, each a run of bars `length` beats long from `beat` until the next
 /// run, the last one going on -- the first of them numbered `number`, as a
@@ -207,6 +210,104 @@ impl EventSequence {
     #[must_use]
     pub fn meter_beat(&self, meter: &Meter) -> f64 {
         beat_of(self, meter.measure)
+    }
+
+    /// **Its meters as a file says them**, at `ppq` ticks per beat: each a
+    /// tick, the count and the unit, where its bars change. A bar of another
+    /// length than its meter's, an anacrusis, is a meter of its own.
+    #[must_use]
+    pub fn midi_meters(&self, ppq: u16) -> Vec<(u32, u32, u32)> {
+        let bars = bars(self);
+        let runs = bars.as_chunks::<3>().0;
+        let (Some(first), meters) = (runs.first(), self.meters()) else {
+            return Vec::new();
+        };
+        let whole = super::reading::Transcription::of(self).beat_unit.max(1) as f64;
+        let mut starts: Vec<f64> = (runs.iter().map(|run| run[0]))
+            .chain(meters.iter().map(|m| self.meter_beat(m)))
+            .collect();
+        starts.sort_by(f64::total_cmp);
+        starts.dedup_by(|a, b| (*a - *b).abs() < SAME);
+        let mut out: Vec<(u32, u32, u32)> = Vec::new();
+        for at in starts {
+            let run = runs.iter().rfind(|run| run[0] <= at + SAME);
+            let run = run.unwrap_or(first);
+            let measure = (run[2] - first[2] + ((at - run[0]) / run[1]).round()) as usize;
+            let Some(meter) = meters.iter().rfind(|m| m.measure <= measure) else {
+                continue;
+            };
+            // the bar's own length, in the coarsest unit that counts it
+            let said = std::iter::successors(Some(meter.unit), |unit| Some(unit * 2))
+                .take_while(|unit| *unit <= FINEST.max(meter.unit))
+                .find_map(|unit| {
+                    let count = run[1] / whole * f64::from(unit);
+                    let exact = count >= 1.0 - SAME && (count - count.round()).abs() < SAME;
+                    exact.then(|| (count.round() as u32, unit))
+                });
+            let (count, unit) = said.unwrap_or((meter.count, meter.unit));
+            if out.last().is_none_or(|(_, c, u)| (*c, *u) != (count, unit)) {
+                let tick = (at * f64::from(ppq.max(1))).round().max(0.0) as u32;
+                out.push((tick, count, unit));
+            }
+        }
+        out
+    }
+
+    /// **The meters a file states**, at `ppq` ticks per beat, as its own: each
+    /// from the bar it starts. One that comes inside a bar cuts it short, and
+    /// one a sequence cannot be counted by is left out.
+    pub fn read_midi_meters(&mut self, ppq: u16, marks: &[(u32, u32, u32)]) {
+        let whole = super::reading::Transcription::of(self).beat_unit.max(1) as u64;
+        let whole = whole * u64::from(ppq.max(1));
+        let mut said: Vec<_> = (marks.iter())
+            .filter(|(_, count, unit)| meter_checked(*count, *unit).is_ok())
+            .copied()
+            .collect();
+        said.sort_by_key(|(tick, ..)| *tick);
+        if said.is_empty() {
+            return;
+        }
+        let mut meters: Vec<Meter> = Vec::new();
+        let mut short: Vec<Value> = Vec::new();
+        let (mut measure, mut from) = (0, 0u64);
+        let (mut count, mut unit) = DEFAULT_METER;
+        for (tick, next, of) in said {
+            let bar = (whole * u64::from(count) / u64::from(unit)).max(1);
+            let past = u64::from(tick) - from;
+            measure += (past / bar) as usize;
+            let rest = past % bar;
+            if rest > 0 {
+                short.push(json!([measure, [rest, whole]]));
+                measure += 1;
+            }
+            (count, unit, from) = (next, of, u64::from(tick));
+            meters.retain(|m| m.measure != measure);
+            if (meters.last()).is_none_or(|m| (m.count, m.unit) != (count, unit)) {
+                meters.push(Meter {
+                    measure,
+                    count,
+                    unit,
+                });
+            }
+        }
+        self.count_by(meters, short);
+    }
+
+    /// Puts `meters` and the bars of another length in place of what its grid
+    /// said.
+    pub(super) fn count_by(&mut self, meters: Vec<Meter>, irregular: Vec<Value>) {
+        let page = std::mem::replace(&mut self.page, false);
+        // checked by whoever read them, and no page's
+        let _ = self.set_meters(meters);
+        self.page = page;
+        if let Some(Value::Object(section)) = &mut self.notation
+            && let Some(Value::Object(grid)) = section.get_mut("grid")
+        {
+            grid.remove("irregular");
+            if !irregular.is_empty() {
+                grid.insert("irregular".into(), Value::Array(irregular));
+            }
+        }
     }
 
     /// Writes `meters` into the `notation` section's grid, the first of them

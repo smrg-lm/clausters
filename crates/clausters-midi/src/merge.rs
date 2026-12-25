@@ -33,7 +33,7 @@ use clausters_core::wire::midi::{Message as Voice, data_len};
 use midly::live::LiveEvent;
 use midly::{Format, Header, MetaMessage, Smf, Timing, TrackEvent, TrackEventKind};
 
-use crate::{TempoMark, ump_words};
+use crate::{Marks, MeterMark, TempoMark, ump_words};
 
 /// What a message is to a merge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -51,6 +51,8 @@ enum Class {
     Once(u8),
     /// The tempo, from here on.
     Tempo,
+    /// The meter, from here on.
+    Meter,
 }
 
 impl Class {
@@ -61,7 +63,7 @@ impl Class {
             | Class::Stream(c, _)
             | Class::Parameter(c)
             | Class::Once(c) => Some(c),
-            Class::Tempo => None,
+            Class::Tempo | Class::Meter => None,
         }
     }
 }
@@ -371,7 +373,9 @@ fn difference<M: Said>(
         let mut out: Vec<(Class, Vec<(u32, M)>)> = Vec::new();
         for (tick, message) in list {
             let class = match message.class() {
-                Some(class @ (Class::Stream(..) | Class::Parameter(_) | Class::Tempo)) => class,
+                Some(
+                    class @ (Class::Stream(..) | Class::Parameter(_) | Class::Tempo | Class::Meter),
+                ) => class,
                 _ => continue,
             };
             match out.iter_mut().find(|(c, _)| *c == class) {
@@ -472,14 +476,18 @@ fn whole<M: Said>(
     before: &[(u32, M)],
     after: &[(u32, M)],
 ) -> Result<Vec<Patch<M>>, String> {
-    let tempo = |list: &[(u32, M)]| -> Vec<(u32, M)> {
-        let is = |m: &M| m.class() == Some(Class::Tempo);
-        list.iter().filter(|(_, m)| is(m)).cloned().collect()
+    let changed = |class: Class| {
+        let of = |list: &[(u32, M)]| -> Vec<(u32, M)> {
+            let is = |m: &M| m.class() == Some(class);
+            list.iter().filter(|(_, m)| is(m)).cloned().collect()
+        };
+        of(before) != of(after)
     };
-    let tempo = tempo(before) != tempo(after);
-    let plays = |m: &M| {
-        m.class()
-            .is_some_and(|class| class != Class::Tempo || tempo)
+    let (tempo, meter) = (changed(Class::Tempo), changed(Class::Meter));
+    let plays = |m: &M| match m.class() {
+        Some(Class::Tempo) => tempo,
+        Some(Class::Meter) => meter,
+        class => class.is_some(),
     };
     let said = file.iter().flatten().filter_map(|(_, m)| m.as_ref());
     if !only_read_parameters(said, None) {
@@ -505,7 +513,7 @@ fn whole<M: Said>(
     let first = places.all.first().map_or(0, |(.., track)| *track);
     for ((tick, message), home) in after.iter().zip(home).filter(|((_, m), _)| plays(m)) {
         let (track, late) = match message.class() {
-            Some(Class::Tempo) => (0, false),
+            Some(Class::Tempo | Class::Meter) => (0, false),
             _ => home.unwrap_or((first, false)),
         };
         patches[track].put(*tick, message.clone(), late);
@@ -543,7 +551,7 @@ fn patched<M: Said, T>(
         let mut here: [Vec<&M>; 5] = Default::default();
         while let Some(come) = comes.next_if(|come| come.tick == tick) {
             let order = match come.message.class() {
-                Some(Class::Tempo) => 0,
+                Some(Class::Tempo | Class::Meter) => 0,
                 Some(Class::Off(..)) if come.late => 4,
                 Some(Class::Off(..)) => 1,
                 Some(Class::On(..)) => 3,
@@ -584,6 +592,7 @@ fn patched<M: Said, T>(
 enum SmfSaid {
     Voice(Vec<u8>),
     Tempo(u32),
+    Meter(MeterMark),
 }
 
 /// The controllers that select a parameter and carry its value.
@@ -591,8 +600,10 @@ const PARAMETER_CCS: [u8; 6] = [6, 38, 98, 99, 100, 101];
 
 impl Said for SmfSaid {
     fn class(&self) -> Option<Class> {
-        let SmfSaid::Voice(bytes) = self else {
-            return Some(Class::Tempo);
+        let bytes = match self {
+            SmfSaid::Voice(bytes) => bytes,
+            SmfSaid::Tempo(_) => return Some(Class::Tempo),
+            SmfSaid::Meter(_) => return Some(Class::Meter),
         };
         Some(match Voice::parse(bytes)?.played() {
             Voice::NoteOn { channel, key, .. } => Class::On(channel, key),
@@ -637,20 +648,21 @@ impl Said for SmfSaid {
 }
 
 /// **What a Standard MIDI File plays**, as a sequence writes it: the
-/// channel-voice messages at their ticks, in order, the tempo, and the
-/// markers it names (each a tick and its text).
+/// channel-voice messages at their ticks, in order, the tempo, and its markers
+/// and its meters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Played<'a> {
     pub events: &'a [(u32, Vec<u8>)],
     pub tempo: &'a [TempoMark],
-    pub markers: &'a [(u32, String)],
+    pub marks: &'a Marks,
 }
 
 impl Played<'_> {
     fn said(&self) -> Vec<(u32, SmfSaid)> {
         let tempo = (self.tempo.iter()).map(|m| (m.tick, SmfSaid::Tempo(m.micros)));
+        let meters = (self.marks.meters.iter()).map(|m| (m.tick, SmfSaid::Meter(*m)));
         let events = (self.events.iter()).map(|(t, b)| (*t, SmfSaid::Voice(b.clone())));
-        let mut said: Vec<_> = tempo.chain(events).collect();
+        let mut said: Vec<_> = tempo.chain(meters).chain(events).collect();
         said.sort_by_key(|(tick, _)| *tick);
         said
     }
@@ -771,6 +783,9 @@ pub fn merge_smf(original: &[u8], before: Played, after: Played) -> Result<Vec<u
                         TrackEventKind::Meta(MetaMessage::Tempo(micros)) => {
                             Some(SmfSaid::Tempo(micros.as_int()))
                         }
+                        TrackEventKind::Meta(MetaMessage::TimeSignature(count, power, ..)) => {
+                            MeterMark::of(tick, count, power).map(SmfSaid::Meter)
+                        }
                         _ => None,
                     };
                     (tick, said)
@@ -796,8 +811,8 @@ pub fn merge_smf(original: &[u8], before: Played, after: Played) -> Result<Vec<u
         }
         at = body.end;
     }
-    if before.markers != after.markers {
-        return remarked(&out, after.markers);
+    if before.marks.markers != after.marks.markers {
+        return remarked(&out, &after.marks.markers);
     }
     Ok(out)
 }
@@ -877,6 +892,7 @@ fn written(
     let holds = |come: &Comes<SmfSaid>| match &come.message {
         SmfSaid::Voice(bytes) => voice(bytes).is_some(),
         SmfSaid::Tempo(_) => true,
+        SmfSaid::Meter(meter) => meter.event().is_some(),
     };
     if !patch.comes.iter().all(holds) {
         return Err("a message no track holds".into());
@@ -889,6 +905,7 @@ fn written(
             SmfSaid::Tempo(micros) => Some(TrackEventKind::Meta(MetaMessage::Tempo(
                 (*micros).clamp(1, 0x00FF_FFFF).into(),
             ))),
+            SmfSaid::Meter(meter) => meter.event(),
             SmfSaid::Voice(bytes) => voice(bytes),
         },
     );
@@ -927,6 +944,9 @@ impl Said for Vec<u32> {
         let head = *self.first()?;
         if head >> 28 == 0xD && head & 0xFFFF == 0 {
             return Some(Class::Tempo);
+        }
+        if head >> 28 == 0xD && head & 0xFFFF == 1 {
+            return Some(Class::Meter);
         }
         if head >> 28 != 0x4 {
             return None;

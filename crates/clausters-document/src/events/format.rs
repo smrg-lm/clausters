@@ -181,8 +181,9 @@ impl EventSequence {
         }
     }
 
-    /// A copy with every notation key and the `notation` section left out, a
-    /// note that sounded its written pitch stating it as a `midinote`.
+    /// A copy with every notation key and the `notation` section left out, but
+    /// for the meters it is counted by, a note that sounded its written pitch
+    /// stating it as a `midinote`.
     fn performed(&self) -> Self {
         let notation = clausters_core::events::event::notation::names();
         let mut copy = self.clone();
@@ -201,6 +202,15 @@ impl EventSequence {
             keys.retain(|key, _| !notation.contains(&key.as_str()));
         }
         copy.notation = None;
+        let said = |path: &str| self.notation.as_ref()?.pointer(path).cloned();
+        if let Some(unit) = said("/reading/beat_unit") {
+            copy.notation = Some(serde_json::json!({"reading": {"beat_unit": unit}}));
+        }
+        let meters = self.meters();
+        if !meters.is_empty() {
+            let irregular = said("/grid/irregular").and_then(|v| v.as_array().cloned());
+            copy.count_by(meters, irregular.unwrap_or_default());
+        }
         copy
     }
 }

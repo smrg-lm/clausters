@@ -576,7 +576,7 @@ impl EventSequence {
     /// event says otherwise), its automation as its channels' messages and
     /// its notes' as theirs -- as its [`MidiSpec`] says them (see
     /// `midi`), MIDI 1.0 when it names none -- and the tempo as Set Tempo
-    /// marks. An OSC event has no MIDI spelling and is left out, as is a curve
+    /// marks, a beat a second where it states none. An OSC event has no MIDI spelling and is left out, as is a curve
     /// the spec cannot say. A tempo ramp is written as the step at its
     /// breakpoint -- a file's tempo only steps.
     pub fn to_midi(&self, ppq: u16) -> Midi {
@@ -588,6 +588,16 @@ impl EventSequence {
     /// was read from it is said with the messages it has, whoever wrote it.
     pub fn to_midi_over(&self, ppq: u16, events: &[(u32, Vec<u8>)]) -> Midi {
         self.midi_within(ppq, &midi::bend_ranges(events))
+    }
+
+    /// **The tempo it plays at**: its map's, or a beat a second where it states
+    /// none.
+    #[must_use]
+    pub fn tempo_played(&self) -> std::borrow::Cow<'_, TempoMap> {
+        self.tempo_map.as_ref().map_or_else(
+            || std::borrow::Cow::Owned(TempoMap::new(1.0)),
+            std::borrow::Cow::Borrowed,
+        )
     }
 
     /// The sequence with its levels as a MIDI file says them: a page's as
@@ -607,16 +617,9 @@ impl EventSequence {
             .into_iter()
             .map(|(at, bytes)| (tick(at), bytes))
             .collect();
-        let tempo = self
-            .tempo_map
-            .as_ref()
-            .map(|map| {
-                map.breakpoints()
-                    .iter()
-                    .map(|b| (tick(b.beats), (1e6 / b.tempo).round() as u32))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let tempo = (self.tempo_played().breakpoints().iter())
+            .map(|b| (tick(b.beats), (1e6 / b.tempo).round() as u32))
+            .collect();
         (events, tempo)
     }
 
@@ -709,25 +712,20 @@ impl EventSequence {
     /// **The sequence as the packets a MIDI 2.0 clip of it holds**, at `ppq`
     /// ticks per beat: its notes at 16-bit velocity, its automation as 32-bit
     /// channel messages and its notes' as per-note messages (see
-    /// `midi`), and its tempo as Set Tempo messages -- each packet its UMP
-    /// words, at its tick.
+    /// `midi`), its tempo as Set Tempo messages and its meters as Set Time
+    /// Signature ones -- each packet its UMP words, at its tick.
     pub fn to_ump(&self, ppq: u16) -> Vec<(u32, Vec<u32>)> {
         let tick = |beat: f64| (beat * f64::from(ppq)).round().max(0.0) as u32;
-        let mut packets: Vec<(u32, Vec<u32>)> = self
-            .tempo_map
-            .as_ref()
-            .map(|map| {
-                map.breakpoints()
-                    .iter()
-                    .map(|b| {
-                        (
-                            tick(b.beats),
-                            midi::set_tempo((1e6 / b.tempo).round() as u32),
-                        )
-                    })
-                    .collect()
+        let mut packets: Vec<(u32, Vec<u32>)> = (self.tempo_played().breakpoints().iter())
+            .map(|b| {
+                let micros = (1e6 / b.tempo).round() as u32;
+                (tick(b.beats), midi::set_tempo(micros))
             })
-            .unwrap_or_default();
+            .collect();
+        packets.extend(
+            (self.midi_meters(ppq).into_iter())
+                .filter_map(|(at, count, unit)| Some((at, midi::set_meter(count, unit)?))),
+        );
         packets.extend(
             midi::write_ump(&self.said_struck())
                 .into_iter()
@@ -741,8 +739,8 @@ impl EventSequence {
     /// **The sequence a MIDI 2.0 clip holds**, at `ppq` ticks per beat: its
     /// notes, its channels' messages as its automation and its per-note
     /// messages as the notes' (see `midi`), its Set Tempo messages as the tempo
-    /// map -- 120 quarter notes a minute when it has none -- and MIDI 2.0 as
-    /// its spec.
+    /// map -- 120 quarter notes a minute when it has none --, its Set Time
+    /// Signature ones as its meters, and MIDI 2.0 as its spec.
     ///
     /// # Errors
     /// A tempo the tempo map refuses.
@@ -780,6 +778,13 @@ impl EventSequence {
             tempo_map: Some(tempo_map),
             ..Self::default()
         };
+        let meters: Vec<(u32, u32, u32)> = (packets.iter())
+            .filter_map(|(at, words)| {
+                let (count, unit) = midi::meter_of(words)?;
+                Some((*at, count, unit))
+            })
+            .collect();
+        sequence.read_midi_meters(ppq, &meters);
         sequence.hold();
         Ok(sequence)
     }
@@ -1753,12 +1758,13 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 /// - `"meters"`: `{"meters": [{"measure", "count", "unit"}]}`, the meters it
 ///   is counted by, none where it states none.
 /// - `"midi"` with `ppq`: `{"events": [[tick, [bytes]]], "tempo": [[tick,
-///   micros]], "markers": [[tick, text]]}` -- what a file writer takes
-///   ([`EventSequence::to_midi`], [`EventSequence::midi_markers`]).
-/// - `"loadmidi"` with `ppq`, `events`, `tempo` and `markers` as a reader
-///   gives them: the sequence becomes the one the file holds
-///   ([`EventSequence::from_midi`], [`EventSequence::read_midi_markers`]),
-///   answering `{"len": n}`.
+///   micros]], "markers": [[tick, text]], "meters": [[tick, count, unit]]}`
+///   -- what a file writer takes ([`EventSequence::to_midi`],
+///   [`EventSequence::midi_markers`], [`EventSequence::midi_meters`]).
+/// - `"loadmidi"` with `ppq`, `events`, `tempo`, `markers` and `meters` as a
+///   reader gives them: the sequence becomes the one the file holds
+///   ([`EventSequence::from_midi`], [`EventSequence::read_midi_markers`],
+///   [`EventSequence::read_midi_meters`]), answering `{"len": n}`.
 /// - `"ump"` with `ppq`: `{"events": [[tick, [words]]]}` -- the packets a
 ///   MIDI 2.0 clip writer takes ([`EventSequence::to_ump`]).
 /// - `"loadump"` with `ppq` and `events` as a clip reader gives them: the
@@ -1823,6 +1829,7 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
                 "events": events.iter().map(|(t, b)| json!([t, b])).collect::<Vec<_>>(),
                 "tempo": tempo,
                 "markers": sequence.midi_markers(ppq),
+                "meters": sequence.midi_meters(ppq),
             })
         }
         Some("loadmidi") => {
@@ -1856,9 +1863,17 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
                 .iter()
                 .filter_map(|m| Some((m.get(0)?.as_u64()? as u32, m.get(1)?.as_str()?.into())))
                 .collect();
+            let meters: Vec<(u32, u32, u32)> = pairs("meters")
+                .iter()
+                .filter_map(|m| {
+                    let number = |i: usize| m.get(i)?.as_u64().map(|n| n as u32);
+                    Some((number(0)?, number(1)?, number(2)?))
+                })
+                .collect();
             match EventSequence::from_midi(ppq, &events, &tempo) {
                 Ok(mut read) => {
                     read.read_midi_markers(ppq, &marks);
+                    read.read_midi_meters(ppq, &meters);
                     *sequence = read;
                     json!({"len": sequence.events.len()})
                 }

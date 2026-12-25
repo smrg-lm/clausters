@@ -581,16 +581,16 @@ class EventSequence:
         event as its message -- its automation as its channels' messages and
         its notes' as theirs, as its `midi` spec says them (MIDI 1.0
         when it names none; a 2.0 sequence as MPE), and the tempo map as the
-        file's tempo. An ``"osc"`` event has no MIDI spelling and is left out,
+        file's tempo, a beat a second when it has none. An ``"osc"`` event has no MIDI spelling and is left out,
         as is a curve the spec cannot say; a ramp is sampled where the MIDI
         value changes, and a tempo ramp is written as the step at its
         breakpoint, since a file's tempo only steps. Its `markers` are the
-        file's markers."""
+        file's markers, and its `meters` its time signatures."""
         from .. import _midi
 
         written = self._seq.call("midi", ppq=int(ppq))
         return _midi.write_smf_tempo(written["events"], ppq, written["tempo"],
-                                     written.get("markers") or ())
+                                     written["markers"], written["meters"])
 
     @classmethod
     def from_smf(cls, data: bytes) -> "EventSequence":
@@ -599,15 +599,16 @@ class EventSequence:
         CC, bend and pressure as the sequence's automation; poly pressure, and
         an MPE zone's member channels, as the notes'), its other messages as
         ``"midi"`` events, in beats, with the file's tempo as the tempo map
-        (its default 120 quarter notes a minute when it states none), and its
-        markers as its `markers`. Its `midi` spec is MPE when the file
+        (its default 120 quarter notes a minute when it states none), its
+        markers as its `markers` and its time signatures as its `meters`. Its `midi` spec is MPE when the file
         declares a zone, else MIDI 1.0."""
         from .. import _midi
 
         read = _midi.read_smf(data)
         sequence = cls()
         sequence._seq.call("loadmidi", ppq=read["ppq"], events=read["events"],
-                           tempo=read["tempo"], markers=read.get("markers") or [])
+                           tempo=read["tempo"], markers=read["markers"],
+                           meters=read["meters"])
         return sequence
 
     def to_clip(self, ppq: int = 480) -> bytes:
@@ -615,8 +616,8 @@ class EventSequence:
         per beat: its notes at 16-bit velocity, its automation as 32-bit
         channel messages, its notes' as per-note ones -- per-note pitch
         bend, poly pressure, the registered per-note controller 74 for timbre
-        and an assignable one for a CC -- and its tempo map as Set Tempo
-        messages. What its `midi` spec cannot say of one note is left out."""
+        and an assignable one for a CC --, its tempo map as Set Tempo messages
+        and its `meters` as Set Time Signature ones. What its `midi` spec cannot say of one note is left out."""
         from .. import _midi
 
         written = self._seq.call("ump", ppq=int(ppq))
@@ -627,7 +628,7 @@ class EventSequence:
         """The sequence a MIDI 2.0 Clip File holds: its notes, its channels'
         messages as its automation and its per-note messages as the notes',
         its Set Tempo messages as the tempo map (120 quarter notes a minute
-        when it has none), and ``"2.0"`` as its `midi` spec."""
+        when it has none), its Set Time Signature ones as its `meters`, and ``"2.0"`` as its `midi` spec."""
         from .. import _midi
 
         read = _midi.read_clip(data)
