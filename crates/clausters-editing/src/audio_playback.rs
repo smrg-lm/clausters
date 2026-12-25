@@ -564,10 +564,22 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// **Pauses where it stands**: the stop rolls out its ramp, the output's
     /// declick falls to zero and the readers freeze with their state, so a
     /// resume continues. The meter falls on its own, since the output is not
-    /// frozen.
+    /// frozen; what an effect says it takes away does not, and is zeroed.
     pub fn pause(&mut self) -> Vec<Step> {
-        let ops = self.passes.pause(self.transport.get());
+        let mut ops = self.passes.pause(self.transport.get());
+        ops.extend(self.zeroed());
         self.apply_plain(ops)
+    }
+
+    /// What every effect of the files says it takes away, zeroed: they freeze
+    /// as they are.
+    fn zeroed(&self) -> Vec<Op> {
+        let holders = self.files.keys().map(|file| play_handle(*file));
+        holders
+            .flat_map(|holder| self.chains.chain_readings(&holder))
+            .filter_map(|(_, _, reduction)| Some(reduction?.0))
+            .map(|handle| Op::FillBus { handle, value: 0.0 })
+            .collect()
     }
 
     /// **Stops and goes back to `back`**, a frame of the file in focus: the
@@ -575,7 +587,8 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// ended.
     pub fn stop(&mut self, back: u64) -> Vec<Step> {
         let at = self.focused_frames();
-        let ops = self.passes.stop(self.transport.get(), back, &at);
+        let mut ops = self.passes.stop(self.transport.get(), back, &at);
+        ops.extend(self.zeroed());
         self.apply_plain(ops)
     }
 
@@ -1122,6 +1135,39 @@ mod tests {
             "the reader's window is the take: {:?}",
             slot.args
         );
+    }
+
+    /// **A pause and a stop zero what an effect says it takes away**, which
+    /// freezes with it.
+    #[test]
+    fn a_pause_and_a_stop_zero_the_reduction_an_effect_says() {
+        let mut playback = AudioEditorPlayback::new(Endpoint::default());
+        let mut ids = spaces();
+        playback
+            .sync(7, 12, 2, 48_000, 48_000.0, 48_000.0, &mut ids)
+            .unwrap();
+        let chain = [PlannedEffect {
+            id: 1,
+            def: "comp".into(),
+            ports: Vec::new(),
+            defaults: Default::default(),
+            bypass: false,
+            channels: 2,
+            key: None,
+            sidechain: None,
+            reduction: 2,
+        }];
+        playback.set_chain(7, &chain, &[], None, &mut ids).unwrap();
+        let bus = playback.effect_readings()[0]
+            .reduction
+            .expect("a reduction")
+            .0;
+        for steps in [playback.pause(), playback.stop(0)] {
+            let zeroed = sent(&steps, "/bus_fill")
+                .iter()
+                .any(|m| m.args[0] == OscType::Int(bus));
+            assert!(zeroed, "{:?}", addrs(&steps));
+        }
     }
 
     /// **An edit reaches the readers already there**: a new join is a new

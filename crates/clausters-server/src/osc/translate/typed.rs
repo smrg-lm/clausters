@@ -154,8 +154,14 @@ impl CmdTranslator {
     /// **Frees node `id`**, and what was under it: `/node_free`, typed.
     pub fn free_node(&mut self, id: i32, cmds: &mut Vec<Cmd>) {
         cmds.push(Cmd::FreeNode { id });
-        // Removals keep any topological order valid: no re-sort.
+        // An order stays valid without a node, but for one that closed a
+        // cycle, whose order was what the sort met it in: only what both
+        // reads and writes can have.
+        let usage = self.mirror.usage_of(id);
+        let cycled = usage.reads_and_writes();
+        let parent = self.mirror.parent(id).filter(|_| cycled);
         self.mirror.remove(id);
+        self.resort_from(parent, cmds);
         // Freeing a GraphDef voice or instance group drops its translator
         // state and reclaims its private buses (a no-op for ordinary nodes).
         self.free_graph_node(id);

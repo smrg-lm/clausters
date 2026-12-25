@@ -1206,8 +1206,62 @@ fn sends_outputs_a_group_and_a_solo_are_heard() {
     );
 }
 
+/// **A loop of buses is heard around it**, a block late a turn, and once it is
+/// broken what is left is what the same routing made anew sounds.
+#[test]
+fn a_loop_of_buses_is_heard_and_so_is_what_is_left_of_it() {
+    use clausters_document::multitrack::{Bus, Feed, Output, Send};
+
+    let (mut s, long) = routed_session(2, 1, 0.1);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let fed = |id: u64, bus: u64| {
+        let mut track = Track::new(NodeId(id), NodeId(id + 1));
+        track.channels = 2;
+        track.feed = Feed::Bus(NodeId(bus));
+        track
+    };
+    let mut multitrack = Multitrack {
+        channels: 2,
+        buses: vec![Bus::new(NodeId(50), 2), Bus::new(NodeId(51), 2)],
+        tracks: vec![source_track(10, 2, long), fed(20, 50), fed(30, 51)],
+        ..Multitrack::default()
+    };
+    multitrack.tracks[0].output = Output::Bus(NodeId(51));
+    multitrack.tracks[2].output = Output::Bus(NodeId(50));
+    let mut half = Send::new(1, NodeId(51));
+    half.level = 0.5;
+    multitrack.tracks[1].sends = vec![half];
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let mut heard = |s: &mut NrtSession, multitrack: &Multitrack, plays: bool| {
+        let steps = playback
+            .sync(multitrack, SR, &sources, 1.0, &mut ids)
+            .unwrap();
+        run(s, steps);
+        if plays {
+            run(s, playback.play(false, View::default()));
+        }
+        let out = s.run_to_vec((200 * BLOCK) as u64).expect("the render ran");
+        out.last().copied().expect("a frame")
+    };
+    let once = 0.1 / 2f32.sqrt();
+    // half of what goes round comes back each turn
+    let looped = heard(&mut s, &multitrack, true);
+    assert!((looped - 2.0 * once).abs() < 0.005, "{looped} of {once}");
+    multitrack.tracks[1].sends.clear();
+    let left = heard(&mut s, &multitrack, false);
+    assert!((left - once).abs() < 0.005, "{left} of {once}");
+}
+
 /// **A master of four channels** takes a stereo track on its first two and
-/// a mono one on every channel.
+/// a mono one on them too, by its pan, and nothing of either past them.
 #[test]
 fn a_master_of_four_channels_plays_a_stereo_and_a_mono_track() {
     let (mut s, long) = routed_session(4, 1, 0.5);
@@ -1239,8 +1293,8 @@ fn a_master_of_four_channels_plays_a_stereo_and_a_mono_track() {
     let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
     let frame = out.as_chunks::<4>().0.last().copied().expect("a frame");
     // the stereo track pans the mono take into its two sides, -3 dB each;
-    // the mono track is on every channel at its level
-    let both = 0.5 / 2f32.sqrt() + 0.5;
+    // the mono track is panned over the same two
+    let both = 2.0 * 0.5 / 2f32.sqrt();
     assert!(
         (frame[0] - both).abs() < 0.01,
         "both on the first: {frame:?}"
@@ -1249,20 +1303,18 @@ fn a_master_of_four_channels_plays_a_stereo_and_a_mono_track() {
         (frame[1] - both).abs() < 0.01,
         "both on the second: {frame:?}"
     );
-    assert!(
-        (frame[2] - 0.5).abs() < 0.01,
-        "the mono one past them: {frame:?}"
-    );
-    assert!((frame[3] - 0.5).abs() < 0.01, "on each: {frame:?}");
+    assert_eq!(frame[2..], [0.0, 0.0], "past them: {frame:?}");
 }
 
 /// **A master wider than the outputs is heard through them** *(2026-12-11)*:
-/// a mono track on a six-channel master is on all six, of which two
-/// outputs play their own two as they are, and every one by the standard
-/// table once the playback is told it plays through two.
+/// a six-channel master with a level on all six is on the two outputs the
+/// playback is told it plays through, by the standard table.
 #[test]
 fn a_master_wider_than_the_outputs_is_folded_down_to_them() {
-    let heard = |outputs: Option<usize>| {
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::EffectDef;
+
+    let heard = || {
         let (mut s, long) = routed_session(2, 1, 0.5);
         let sources = HashMap::from([(
             SourceId(1),
@@ -1272,18 +1324,52 @@ fn a_master_wider_than_the_outputs_is_folded_down_to_them() {
                 duration: Some(long),
             },
         )]);
-        let multitrack = Multitrack {
+        // an effect of the master's writes the six
+        // the first bus as the control it is, which is what orders the def
+        let first = |k: usize| match k {
+            0 => serde_json::json!({"control": 0}),
+            _ => serde_json::json!({"ugen": 4 * k}),
+        };
+        let write = |k: usize| {
+            serde_json::json!([
+                {"kind": "BinaryOpUGen", "op": "add",
+                 "inputs": [{"control": 0}, {"const": k as f32}]},
+                {"kind": "In", "inputs": [first(k)]},
+                {"kind": "BinaryOpUGen", "op": "max",
+                 "inputs": [{"ugen": 4 * k + 1}, {"const": 0.5}]},
+                {"kind": "ReplaceOut", "inputs": [first(k), {"ugen": 4 * k + 2}]}
+            ])
+        };
+        let ugens: Vec<_> = (0..6)
+            .flat_map(|k| write(k).as_array().unwrap().clone())
+            .collect();
+        let controls =
+            serde_json::json!([{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}]);
+        let full =
+            serde_json::json!({"name": "full", "controls": controls, "ugens": ugens}).to_string();
+        let args = vec![OscType::String("synth".into()), OscType::String(full)];
+        send(&mut s, "/def_send", args);
+        s.settle_for(4);
+        let mut multitrack = Multitrack {
             channels: 6,
             tracks: vec![source_track(10, 1, long)],
             ..Multitrack::default()
         };
+        multitrack.master.effects = vec![Effect::new(1, "full")];
         let shape = ServerShape {
             outputs: 2,
             ..ServerShape::DEFAULT
         };
         let mut ids = IdSpaces::new(shape, IdShare::WHOLE);
         let mut playback = MultitrackPlayback::new(Endpoint::default());
-        playback.set_outputs(outputs);
+        playback.set_outputs(Some(2));
+        let def = EffectDef {
+            inputs: 6,
+            outputs: 6,
+            controls: vec!["in".into(), "out".into()],
+            ..Default::default()
+        };
+        playback.set_effect_defs(HashMap::from([("full".to_string(), def)]));
         let steps = playback
             .sync(&multitrack, SR, &sources, 1.0, &mut ids)
             .unwrap();
@@ -1292,15 +1378,10 @@ fn a_master_wider_than_the_outputs_is_folded_down_to_them() {
         let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
         out.as_chunks::<2>().0.last().copied().expect("a frame")
     };
-    let unfolded = heard(None);
-    assert!(
-        unfolded.iter().all(|v| (v - 0.5).abs() < 0.01),
-        "the first two of six, as they are: {unfolded:?}"
-    );
     let mut table = [0.0f32; 2];
     clausters_core::dsp::channel_matrix::ChannelMatrix::downmix(6, 2).apply(&[0.5; 6], &mut table);
     assert!(table[0] > 0.6, "the table adds the rest: {table:?}");
-    let folded = heard(Some(2));
+    let folded = heard();
     assert!(
         folded.iter().zip(table).all(|(v, t)| (v - t).abs() < 0.01),
         "all six by the standard table: {folded:?} against {table:?}"

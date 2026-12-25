@@ -1408,6 +1408,13 @@ code that keeps it lives.
   own included; a pause stays where it stands and a play after it goes on
   from there; stop goes back to the position cursor and lets the pause go.
   The space bar stays play or stop.
+- **A pass begins from silence, and one resumed goes on.** Before a play that
+  is not the end of a pause, what the transport governs starts again on its own
+  memory (`Op::TransportReset`), so the tail an effect had where the last pass
+  stopped, however it stopped, is not in this one; a plugin is asked the same.
+  The master's integrated loudness and its range follow the same rule, and
+  measure only while the transport rolls. A stop and a pause empty the meters
+  and what each effect says it takes away.
 - **Where a pass can roll on past its contents, the transport has an end
   switch.** The multitrack, the roll and the score have `stop_at_end`
   (Shift+L) beside the loop switch, in the toolbar and in the Transport menu:

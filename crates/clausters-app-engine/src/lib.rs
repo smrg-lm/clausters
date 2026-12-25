@@ -1772,6 +1772,12 @@ impl EngineMedium {
                 });
                 Ok(())
             }
+            Op::TransportReset { transport } => {
+                cmds.push(Cmd::TransportReset {
+                    transport: transport as usize,
+                });
+                Ok(())
+            }
             Op::FillBus { handle, value } => {
                 if let Some((first, channels)) = self.handles.bus(&handle) {
                     cmds.extend((0..channels).map(|offset| Cmd::SetControlBus {

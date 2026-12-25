@@ -194,12 +194,13 @@ impl UGen for TruePeak {
     }
 }
 
-/// The inputs of a [`Lufs`] before its channels: the reading and the reset.
-const LUFS_HEAD: usize = 2;
+/// The inputs of a [`Lufs`] before its channels: the reading, the reset and
+/// the gate.
+const LUFS_HEAD: usize = 3;
 
 /// **The loudness of a signal of any width**, as ITU-R BS.1770 and EBU R 128
-/// define it. Inputs: 0 the reading, 1 a reset, then the channels in the
-/// field's order, weighted as a layout of that many is
+/// define it. Inputs: 0 the reading, 1 a reset, 2 a gate, then the channels in
+/// the field's order, weighted as a layout of that many is
 /// ([`clausters_core::analysis::loudness::channel_weight`]: a surround at
 /// 1.41, an LFE left out).
 ///
@@ -207,7 +208,9 @@ const LUFS_HEAD: usize = 2;
 /// short-term one (the last 3 s), `2` the **integrated** one and `3` the
 /// **range**, both over everything since the last reset: a rising edge of
 /// input 1, or a transport's play over a governed node ([`UGen::resume`]).
-/// All are in LUFS but the range, in LU.
+/// All are in LUFS but the range, in LU. **With the gate at or under zero
+/// the meter takes nothing and every reading holds**, and what comes after it
+/// is measured as though it followed what came before.
 ///
 /// The K-weighting, the windows, the gates and the readings are
 /// [`clausters_core::analysis::loudness::LoudnessMeter`]'s, which the
@@ -289,11 +292,15 @@ impl UGen for Lufs {
             }
             self.prev_reset = reset;
         }
+        let gate = inputs[2];
         let channels = &inputs[LUFS_HEAD..];
         // the input's samples, as `Meter` reads them: a `kr` reading is one
         // number a block over the whole block
         let frames = channels.iter().map(|c| c.len()).max().unwrap_or(0);
         for n in 0..frames {
+            if gate.get(n).copied().unwrap_or_else(|| at(gate, 0)) <= 0.0 {
+                continue;
+            }
             for (slot, channel) in self.frame.iter_mut().zip(channels) {
                 *slot = channel.get(n).copied().unwrap_or_else(|| at(channel, 0));
             }

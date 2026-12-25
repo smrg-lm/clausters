@@ -221,15 +221,10 @@ partial redraw leaves) is said in the report, not taken as checked.
 entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
-1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
+1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`).
    - ⬜ "A muted box and its crossfade: the question" and "What a snapshot keeps
      of a send: the question".
-   - ⬜ "A mono track fills every channel of a surround master, and its pan does
-     nothing", "What an effect still had to sound is heard in the next play" and
-     "The loudness range goes on after a stop", each on its question.
-   - ⬜ "A loop of buses carries nothing, and once broken it leaves a route
-     silent" (`crates/clausters-server/PLAN.md`), on its question.
-2. **What misleads**, each on its question, which the user settles.
+2. **What misleads**, each on its question.
    - ⬜ Of the multitrack: "A box cut under another comes over it, and `layer`
      says what neither the picture nor the sound does", "A return deleted leaves
      its bus and the sends to it: the question", "What the grid's Master cell
@@ -258,8 +253,7 @@ where one is said.
 3. **What misleads.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "The history's "saved" never leaves
      Start", "With the effects' panel open, the menu of a box or a track does not open, and
-     a track let go stays held", "What an effect takes away stays on its meter
-     after a stop", "An undo or a redo of a process drops the selection", "A track
+     a track let go stays held", "An undo or a redo of a process drops the selection", "A track
      frozen says nothing in the effects' panel until it is drawn again", ""Used" in
      Sources is not
      counted again after an undo", "A page over a sequence offers a Save that is

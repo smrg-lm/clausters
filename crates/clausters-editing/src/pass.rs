@@ -200,6 +200,9 @@ impl Passes {
     /// **A pass ready to roll from `start`**, all of [`Self::play`] but the
     /// roll: something else rolls the transport, a count before it
     /// ([`crate::metronome`]), and the pass counts as playing from here.
+    /// What an effect was still sounding where the last one stopped is
+    /// forgotten: a pass begins from silence, and only one that is resumed
+    /// goes on with it.
     pub fn stand(
         &mut self,
         transport: Option<i32>,
@@ -213,7 +216,8 @@ impl Passes {
         let Some(transport) = transport else {
             return Vec::new();
         };
-        let mut ops = pass_ops(transport, pass, at);
+        let mut ops = vec![Op::TransportReset { transport }];
+        ops.extend(pass_ops(transport, pass, at));
         ops.push(Op::TransportLocate {
             transport,
             sample: at(start),

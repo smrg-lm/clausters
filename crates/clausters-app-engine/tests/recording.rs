@@ -520,6 +520,45 @@ fn a_recording_counts_what_the_effects_add() {
     rig.clear();
 }
 
+/// An effect that gives what it is given 0.3 s later, and says nothing of it.
+const ECHO: &str = r#"{
+    "name": "echo",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "DelayN", "inputs": [{"ugen": 0}, {"const": 0.3}], "max_delay": 0.5},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+    ]
+}"#;
+
+/// **What an effect still had to sound is of the pass it was in**: a play
+/// begins from silence wherever the last one stopped, and a pass that was
+/// paused goes on with it.
+#[test]
+fn a_tail_is_heard_after_a_pause_and_not_in_the_next_play() {
+    let mut multitrack = Multitrack::new();
+    (multitrack.tracks).push(Track::new(NodeId(1), NodeId(2)));
+    multitrack.tracks[0].effects = vec![clausters_document::multitrack::Effect::new(1, "echo")];
+    let mut rig = Rig::over("tail", multitrack, &[ECHO]);
+    // a ramp that starts at nothing is heard once it has grown
+    rig.blocks(blocks_of(1.0));
+    rig.recorded(0.25);
+    rig.stop();
+    let from = |rig: &mut Rig, at: f64| {
+        rig.act(json!({"verb": "play", "range": [at, at + 1.0], "looping": false}));
+    };
+    from(&mut rig, 0.0);
+    assert!(rig.blocks(blocks_of(0.27)) < 1e-4, "the echo is late");
+    rig.act(json!({"verb": "pause"}));
+    rig.blocks(40);
+    rig.act(json!({"verb": "play", "range": null, "looping": false}));
+    assert!(rig.blocks(blocks_of(0.1)) > 1e-3, "a pause keeps the tail");
+    rig.stop();
+    from(&mut rig, 4.0);
+    assert!(rig.blocks(blocks_of(0.5)) < 1e-4, "a play begins silent");
+    rig.clear();
+}
+
 #[test]
 fn a_punch_over_a_loop_keeps_each_pass() {
     let mut rig = Rig::new("punch");

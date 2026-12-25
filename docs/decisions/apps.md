@@ -2940,10 +2940,12 @@ begins.
   way, and a layout stated beside a width would be a second answer to one
   question. The seventh and eighth channels are a 7.1's rears, at 1.
 - **A programme is a pass**: the integrated reading and the range start again
-  when the transport starts, by a reset the def takes from the transport's
-  declick, and hold through the stop, since silence is under the gate. No
-  hand resets them and no window asks for them at the end: they are read as
-  they go, like the rest.
+  as a play begins one, by a trigger the play sends before it rolls, and a pass
+  resumed after a pause goes on with them. They take only what sounds while the
+  transport's declick is above zero: the three seconds after a stop are windows
+  of part audio and part silence, over the absolute gate, and took the range
+  from 1.5 to 5.9 LU with nothing playing. No hand resets them and no window
+  asks for them at the end: they are read as they go, like the rest.
 - **One UGen, one reading each** (`Lufs`, its channels a list): the four are
   four meters over one signal rather than one node with four outputs, which
   no UGen has. The two that walk a histogram do it once per 100 ms.
@@ -3366,3 +3368,38 @@ edit, and undoing one does not change it.
 **Effects are heard on them alone by the order of the channels.** The slot an
 effect goes in reads the first channels of the take's bus, so the chosen ones
 are read onto those and sent back out where they were, while they are heard.
+
+## A track of one or two channels is on the front pair of a wider master (2026-12-25)
+
+**Context.** A mono track went into a master past stereo through the implicit
+conversion, which copies one channel onto all: the same signal on the centre,
+the surrounds and the LFE, 7.6 LU louder than in stereo, and its pan moved
+nothing. A stereo track was on the first two channels.
+
+**Decision.** A mono track is panned over the front pair by the pan law, as in
+a stereo master, and the other channels are silent, for its way out, its sends
+and its output to a bus. The centre was the other candidate: it would sound
+from one speaker what a stereo mix has between two, and moving to a stereo
+master would change the mix. A place of its own in the field needs a control
+the strip does not have, and is a feature and not this rule. A strip of more
+than two channels keeps no image, so its pan is dimmed.
+
+## A play forgets the tails of the last pass, and a pause keeps them (2026-12-25)
+
+**Context.** A stop is a pause and a locate, and a pause freezes every effect
+as it was, so the echo of the bar where one stopped was heard at the start of
+the next play, however long the stop lasted.
+
+**Decision.** A pass begins from silence: before a play that is not the end of
+a pause, everything the transport governs starts again on its own memory.
+
+- **At the play and not at the stop**, since a pass also ends on its end mark
+  and a pause also ends by moving the cursor, and all three are followed by a
+  play.
+- **The tail does not ring out after the stop.** The effects are where the
+  transport freezes them, with the readers that feed them; one that rang out
+  would have to run on beside a stopped timeline, and a loop's or a take's
+  punch would mean something else by it.
+- **An engine's command and no message**, as the cue is: only an application's
+  playback asks it. A plugin gets its format's reset, on its audio thread; a
+  format with none is told that processing stops and starts.

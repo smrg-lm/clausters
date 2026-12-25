@@ -1225,32 +1225,3 @@ finished work, where a pending item reads as done.
     per platform with the measurement above.
   A port that has not passed these ships no workers by default, and
   `--workers` is the opt-in.
-
-- ⬜ **A loop of buses carries nothing, and once broken it leaves a route
-  silent** *(2026-12-24, exploring a track's output in the multitrack without a
-  screen)*. **A wrong result, heard.** Steps (scene `multitrack` of the
-  `app-exploration` skill): Track > Add a Bus twice, two tracks more, Track 1
-  fed by Bus 1 and Track 2 by Bus 2; in the routing grid "bass" to Bus 2, Track
-  1 to Bus 2 and Track 2 to Bus 1. The cell that closes the loop is lit and
-  carries nothing. Then Track 1 to Bus 2 is turned off: what is left has no
-  loop, "bass" to Track 2 to Track 1, and Track 1 stays silent until a cell is
-  turned off and on again. Two causes.
-  - A programming error: a node freed sorts nothing again, on the claim that a
-    removal keeps any order valid (`src/osc/translate/typed.rs:142` and the doc
-    of `resort_from`, `src/osc/translate/mod.rs:885`), which is false of the
-    order a cycle had; `docs/auto-order.md` says a node added or removed sorts
-    again.
-  - A design error: `docs/auto-order.md` and
-    `crates/clausters-document/src/multitrack/routing.rs` promise a loop heard
-    one block late, and a bus track reads its bus with `In`
-    (`crates/clausters-core/src/graphs/mixer.rs:1008`), which gives silence for
-    a bus not written yet in that block, where `InFeedback` reads the one
-    before. **The question:** whether a loop in the mixer is a feedback, which
-    is then heard and can grow without a limit, or is refused or marked in the
-    grid.
-
-  Missing tests: in `tests/auto_order.rs`, a node of a cycle freed, and the
-  order left is a topological one (`feedback_cycles_keep_insertion_order` reads
-  the order and not the signal); in
-  `crates/clausters-app-engine/tests/multitrack_playback.rs`, a loop broken
-  sounds as the same routing made anew, and a loop is heard as decided.

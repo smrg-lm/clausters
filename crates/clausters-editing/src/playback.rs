@@ -561,9 +561,11 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.view = Some(view);
         self.pass = Some(pass);
         self.passed = true;
-        let ops = self
-            .passes
-            .play(self.transport.get(), start, pass, &samples);
+        let mut ops: Vec<Op> = self.instance.loudness_again().into_iter().collect();
+        ops.extend(
+            self.passes
+                .play(self.transport.get(), start, pass, &samples),
+        );
         self.plain(ops)
     }
 
@@ -583,7 +585,8 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.view = None;
         self.pass = Some(pass);
         self.passed = true;
-        let ops = self.passes.stand(Some(transport), start, pass, &samples);
+        let mut ops: Vec<Op> = self.instance.loudness_again().into_iter().collect();
+        ops.extend(self.passes.stand(Some(transport), start, pass, &samples));
         let mut steps = self.plain(ops);
         steps.extend(self.write(start, takes, ids)?);
         if bars == 0 {
@@ -803,12 +806,15 @@ impl<M: Medium> MultitrackPlayback<M> {
         }
     }
 
-    /// The meters zeroed, as a pause leaves them.
+    /// The meters zeroed, as a pause leaves them, and what each effect says
+    /// it takes away.
     fn zeroed(&self) -> Vec<Op> {
-        self.instance
-            .meters()
-            .into_iter()
-            .map(|(_, handle, _)| Op::FillBus { handle, value: 0.0 })
+        let meters = self.instance.meters().into_iter().map(|(_, bus, _)| bus);
+        let readings = self.instance.effect_readings().into_iter();
+        let taken = readings.filter_map(|(_, (_, _, reduction))| Some(reduction?.0));
+        meters
+            .chain(taken)
+            .map(|handle| Op::FillBus { handle, value: 0.0 })
             .collect()
     }
 
@@ -1172,6 +1178,41 @@ mod tests {
         View {
             selection: None,
             cursor: (cursor * 48_000.0) as u64,
+        }
+    }
+
+    /// **A pause and a stop zero what an effect says it takes away**, which
+    /// freezes with it.
+    #[test]
+    fn a_pause_and_a_stop_zero_the_reduction_an_effect_says() {
+        use clausters_document::multitrack::Effect;
+
+        let mut multitrack = multitrack();
+        multitrack.tracks[0].channels = 2;
+        multitrack.tracks[0].effects = vec![Effect::new(1, "comp")];
+        let comp = nodes::EffectDef {
+            inputs: 2,
+            outputs: 2,
+            controls: vec!["in".into(), "out".into()],
+            reduction: 2,
+            ..Default::default()
+        };
+        let mut playback = MultitrackPlayback::new(Endpoint::default());
+        playback.set_effect_defs(HashMap::from([("comp".into(), comp)]));
+        playback
+            .sync(&multitrack, 48_000.0, &HashMap::new(), 1.0, &mut spaces())
+            .unwrap();
+        let bus = playback.effect_readings()[0]
+            .1
+            .reduction
+            .expect("a reduction")
+            .0;
+        for steps in [playback.pause(), playback.stop(0)] {
+            let zeroed = steps.iter().any(|step| match step {
+                Step::Send(m) => m.addr == "/bus_fill" && m.args[0] == OscType::Int(bus),
+                _ => false,
+            });
+            assert!(zeroed, "{:?}", addrs(&steps));
         }
     }
 

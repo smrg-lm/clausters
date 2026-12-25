@@ -128,6 +128,8 @@ pub(super) struct TransportState {
     pub(super) tells_next: bool,
     /// A cue in progress ([`Cmd::TransportCue`]), and the blocks it has waited.
     pub(super) cue: Option<u32>,
+    /// What it governs starts again as it freezes ([`Cmd::TransportReset`]).
+    pub(super) reset: bool,
     /// **A loop change waiting for its readers** (`/transport_loop` while it
     /// rolls over disk readers): the span asked for, and the blocks it has
     /// waited. The transport keeps the loop it has until every reader holds
@@ -238,6 +240,7 @@ impl TransportState {
             ran: None,
             tells_next: false,
             cue: None,
+            reset: false,
             loop_cue: None,
         }
     }
@@ -379,10 +382,16 @@ impl TransportState {
     }
 
     /// **A play**: a stopping phase is called off and the level rises from
-    /// where it had fallen to; a stopped transport rolls and ramps up from
+    /// where it had fallen to, at the position a locate asked for meanwhile; a stopped transport rolls and ramps up from
     /// zero. Returns whether it thawed.
     pub(super) fn play(&mut self, device: u64) -> bool {
-        if self.stopping.take().is_some() {
+        if let Some(stopping) = self.stopping.take() {
+            self.reset = false;
+            // where it was sent while it stopped is where it goes on from
+            if let Some(back) = stopping.back {
+                self.position =
+                    PositionAnchor::located(TransportPosition::new(back), self.at(device));
+            }
             let level = self.fade.at(device);
             let len = ((1.0 - level as f64) * self.fade_len as f64).round() as u64;
             self.fade = self.fade.toward(device, 1.0, len);
@@ -648,6 +657,9 @@ impl Engine {
             if let Some(group) = t.group {
                 self.tree.release_notes(Some(group), None, offset);
                 self.tree.set_paused(group, true);
+                if std::mem::take(&mut t.reset) {
+                    self.tree.reset_subtree(group);
+                }
             }
             if t.frozen_from.is_none() {
                 t.frozen_from = Some(offset);

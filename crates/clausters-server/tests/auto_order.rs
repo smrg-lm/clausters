@@ -783,6 +783,41 @@ fn feedback_cycles_keep_insertion_order() {
     // The source feeds the loop, so it sorts first; the cycle pair keeps
     // its insertion order (one block of feedback delay, by design).
     server.wait_for_order(100, &[1003, 1001, 1002]);
+
+    // **a node of the cycle freed, what is left is sorted again**: the reader
+    // of 17 was before its writer, which only the cycle allowed
+    server.d_recv(&json!({
+        "name": "xc",
+        "ugens": [
+            {"kind": "In", "inputs": [{"const": 17.0}]},
+            {"kind": "Out", "inputs": [{"const": 18.0}, {"ugen": 0}]}
+        ]
+    }));
+    server.d_recv(&json!({
+        "name": "xd",
+        "ugens": [
+            {"kind": "In", "inputs": [{"const": 18.0}]},
+            {"kind": "Out", "inputs": [{"const": 16.0}, {"ugen": 0}]}
+        ]
+    }));
+    for id in [1001, 1002] {
+        server.send("/node_free", vec![OscType::Int(id)]);
+    }
+    server.wait_for_order(100, &[1003]);
+    for (name, id) in [("xc", 1004), ("xd", 1005), ("xa", 1006)] {
+        server.send(
+            "/synth_new",
+            vec![
+                OscType::String(name.into()),
+                OscType::Int(id),
+                OscType::Int(1),
+                OscType::Int(100),
+            ],
+        );
+    }
+    server.wait_for_order(100, &[1003, 1004, 1005, 1006]);
+    server.send("/node_free", vec![OscType::Int(1005)]);
+    server.wait_for_order(100, &[1003, 1006, 1004]);
     server.quit();
 }
 

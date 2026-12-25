@@ -595,6 +595,12 @@ impl BusUsage {
             || bits_overlap(&self.control_writes, &other.control_reads)
     }
 
+    /// Whether it reads some bus and writes some: what a node on a cycle does.
+    pub fn reads_and_writes(&self) -> bool {
+        (self.reads().next().is_some() || self.control_reads().next().is_some())
+            && (self.writes().next().is_some() || self.control_writes().next().is_some())
+    }
+
     /// Everything both of them touch: a group's usage is its children's.
     pub fn union_with(&mut self, other: &Self) {
         bits_union(&mut self.reads, &other.reads);
@@ -873,7 +879,11 @@ impl Buses {
     #[inline]
     pub fn audio_feedback(&self, bus: usize) -> &[f32; BLOCK_SIZE] {
         if let Some((parent, _)) = self.view {
-            return unsafe { (*parent).audio_feedback(bus) };
+            // written, it is delayed as any read of it is
+            return match unsafe { (*parent).audio_written(bus) } {
+                true => self.audio(bus),
+                false => unsafe { (*parent).audio_feedback(bus) },
+            };
         }
         let bus = bus.min(self.audio.len() - 1);
         if self.audio_written[bus].load(Ordering::Relaxed) {

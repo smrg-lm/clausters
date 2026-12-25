@@ -276,6 +276,35 @@ fn the_position_advances_with_the_transport_and_holds_when_it_stops() {
     );
 }
 
+/// **A play while a stop fades goes on from where it was sent meanwhile**: a
+/// stop, a locate and a play in one turn are a play from the locate.
+#[test]
+fn a_play_that_calls_off_a_stop_keeps_the_locate() {
+    let (mut engine, mut handle) = engine_pair(48_000.0, 2);
+    let run = |rolling| Cmd::TransportRun {
+        transport: 0,
+        rolling,
+    };
+    let fade = Cmd::TransportFade {
+        transport: 0,
+        samples: 480,
+    };
+    for cmd in [fade, run(true)] {
+        handle.send(cmd).ok().unwrap();
+    }
+    run_blocks(&mut engine, 100);
+    let locate = Cmd::TransportLocate {
+        transport: 0,
+        position: 96_000,
+    };
+    for cmd in [run(false), locate, run(true)] {
+        handle.send(cmd).ok().unwrap();
+    }
+    run_blocks(&mut engine, 10);
+    let at = handle.current_transport_position(0);
+    assert_eq!(at, 96_000 + 10 * BLOCK_SIZE as u64);
+}
+
 /// The distinction the two quantities exist for: a locate moves the transport and
 /// leaves both clocks exactly where they are.
 #[test]

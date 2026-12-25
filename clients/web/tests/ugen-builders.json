@@ -356,7 +356,7 @@
     "Line": "`done_action` is a `DoneAction`",
     "Linen": "`done_action` is a `DoneAction`",
     "LocalBuf": "the frames lead, as in every other buffer's shape, where the channels lead on the wire",
-    "Lufs": "the channel list leads, and the reading and the reset are options",
+    "Lufs": "the channel list leads, and the reading, the reset and the gate are options",
     "MFCC": "one node a coefficient: the builder returns `numcoeff` of them",
     "MidSide": "built once per output channel, filling `chan`",
     "OffsetOut": "a channel list is written over consecutive buses",

@@ -267,7 +267,7 @@ fn lufs(input: &[f32], reading: f32, channels: usize) -> Vec<f32> {
     render_with_input(
         &format!(
             r#"{{"kind": "Lufs", "rate": "kr", "inputs": [{{"const": {reading}}},
-               {{"const": 0}}{wired}]}}"#
+               {{"const": 0}}, {{"const": 1}}{wired}]}}"#
         ),
         input,
     )

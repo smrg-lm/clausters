@@ -411,6 +411,40 @@ fn a_mono_track_is_one_channel_until_it_meets_the_master() {
     );
 }
 
+/// **A mono track in a surround master is on the front pair**, by the law its
+/// pan is, and on no other channel: the centre, the LFE and the surrounds say
+/// nothing of a signal that says nothing of them.
+#[test]
+fn a_mono_track_is_panned_over_the_front_pair_of_a_surround_master() {
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 6,
+        ..Default::default()
+    })
+    .expect("open");
+    send_defs(&mut s, &[(1, 1)], 6);
+    dc(&mut s, 0, 480_000, 1.0);
+    let (_multitrack, track, ..) = one_box_on(&mut s, 6, 1, 480_000.0, 0.0);
+    send(&mut s, "/transport_play", vec![OscType::Int(0)]);
+    for pan in [0.0f32, -1.0, 0.5] {
+        let port = OscType::String(mixer::PAN.into());
+        send(
+            &mut s,
+            "/node_set",
+            vec![OscType::Int(track), port, OscType::Float(pan)],
+        );
+        s.settle_for(2);
+        let out = s.run_to_vec(4_096).expect("the render ran");
+        let frame = out.as_chunks::<6>().0.last().expect("a frame");
+        let angle = (pan + 1.0) * std::f32::consts::FRAC_PI_4;
+        let law = [angle.cos(), angle.sin()];
+        for (heard, said) in frame.iter().zip(law) {
+            assert!((heard - said).abs() < 0.01, "at {pan}: {frame:?}");
+        }
+        assert_eq!(frame[2..], [0.0; 4], "at {pan}");
+    }
+}
+
 /// **A stereo track in a mono multitrack keeps its two sides to its meter and
 /// is summed on its way out.** The other direction of the same rule.
 #[test]
@@ -1296,7 +1330,16 @@ fn the_masters_integrated_loudness_starts_again_with_each_play() {
     let play = |s: &mut NrtSession| {
         send(
             s,
-            "/transport_locate",
+            "/node_set",
+            vec![
+                OscType::Int(980),
+                OscType::String(mixer::LOUDNESS_RESET.into()),
+                OscType::Float(1.0),
+            ],
+        );
+        send(
+            s,
+            "/transport_locateSample",
             vec![OscType::Int(0), OscType::Long(0)],
         );
         send(s, "/transport_play", vec![OscType::Int(0)]);
@@ -1319,8 +1362,20 @@ fn the_masters_integrated_loudness_starts_again_with_each_play() {
     s.settle_for(2);
     seconds(&mut s, 4);
     assert_eq!(bus_value(&mut s, 140), -70.0);
-    let held = bus_value(&mut s, 142);
-    assert!((held - first).abs() < 0.3, "{held} after {first}");
+    // the seconds after a stop, part tone and part silence, are not measured
+    let held = (bus_value(&mut s, 142), bus_value(&mut s, 143));
+    assert!((held.0 - first).abs() < 0.01, "{held:?} after {first}");
+    assert!(held.1 < 0.2, "{held:?}");
+
+    // resumed, the pass goes on being the one measured
+    send(&mut s, "/transport_play", vec![OscType::Int(0)]);
+    s.settle_for(2);
+    seconds(&mut s, 1);
+    send(&mut s, "/transport_stop", vec![OscType::Int(0)]);
+    s.settle_for(2);
+    let resumed = (bus_value(&mut s, 142), bus_value(&mut s, 143));
+    assert!((resumed.0 - first).abs() < 0.05, "{resumed:?}");
+    assert!(resumed.1 < 0.2, "{resumed:?}");
 
     // a tone 12 dB under, played from the start, reads 12 under and not a
     // mean of the two passes

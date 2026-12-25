@@ -4036,6 +4036,10 @@
         {
           "name": "reset",
           "default": 0.0
+        },
+        {
+          "name": "gate",
+          "default": 1.0
         }
       ]
     },

@@ -847,6 +847,9 @@ impl FormatProcessor for Audio {
     fn pause(&mut self) {
         self.processor.ensure_processing_stopped();
     }
+    fn reset(&mut self) {
+        self.processor.reset();
+    }
     fn stop(mut self: Box<Self>) -> Box<dyn Any + Send> {
         self.pause();
         Box::new(self.processor.into_stopped())

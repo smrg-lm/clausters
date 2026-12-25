@@ -542,13 +542,21 @@ pan or a send's level puts it back at its default: unity, or the centre.
   range** over the same time, in LU, how far apart its soft and its loud
   parts are. They are not the left and the right: each measures every
   channel together, and M follows every hit while S moves slowly, or stands
-  still over a steady rhythm. I and LRA start again each time you play, and
-  after a stop they keep what the pass read, so playing a song from its
-  start to its end reads the song. The colour is low under -23 LUFS, the
+  still over a steady rhythm. I and LRA start again each time you play from
+  the cursor, go on where they were after a pause, and stand still while
+  nothing plays, so playing a song from its start to its end reads the
+  song. The colour is low under -23 LUFS, the
   programme loudness EBU R 128 aims at, and high from 5 LU over it. Silence
   reads -70, the least the measure counts, and adds nothing to I.
   A master past stereo is measured by its layout: a surround counts for more
   than a front channel, and the LFE does not count.
+
+**In a surround master a mono or a stereo track is on the front pair**, the
+left and the right, where its pan puts it, and on no other channel. A track or a
+master of more than two channels has no pan: its dial in the mixer is dimmed.
+
+**A pass begins from silence.** What an echo or a reverb was still sounding
+where you stopped is not heard when you play again; after a pause it goes on.
 
 **A parameter is one value wherever it is shown.** A track's volume is
 its header's dial, its strip's fader and the curve in its lane, and all
@@ -584,6 +592,9 @@ reaches that destination, by its output or a send. Turning a bus's cell on adds 
 send after the fader; turning it off takes the send away. Turning off the
 cell its output lights, the master's or its group's, leaves the output at
 *None* and the sends as they are, and turning it on brings the output back.
+A cell that sends a track back to a bus it is fed by makes a loop, and what
+goes round it is heard again and again: turn a level in it under unity first,
+or it grows.
 
 **Links.** A link is tracks that share what is done to one of them; it
 carries no signal, which is a bus track's. **Track → Link the held tracks**

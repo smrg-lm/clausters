@@ -9450,3 +9450,78 @@ spectrogram's settings or a roll's display were remade in each window.
   preferred since the sound between the two stays in the reader's hands and the
   clipboard already says it. An edit that takes the block's beginning lets go of
   it. Test: `a_copy_of_a_paste_that_leads_leads_as_much`.
+- ✅ **A mono track fills every channel of a surround master, and its pan does
+  nothing** *(2026-12-24, exploring the master's loudness)*. **A wrong
+  result**, the LFE with it. Steps (scene `multitrack`): the master at 5.1 from
+  the start, and played: "tone", panned right, is the same on the six meters.
+  The song reads 7.6 LU more than in stereo (-5.6 and 2.0), which is what a mono
+  signal copied at unity to those channels weighs, so the readings are right and
+  the mix is not. A design error that nothing decided: past stereo a track goes
+  out through `route_def`
+  (`crates/clausters-core/src/graphs/mixer.rs:1360`), which duplicates a mono one
+  on every output, and `track_graph` (`:1817`) puts the pan on the way out only
+  where the master is stereo or less. A mono track's send to a wide bus does the
+  same, and the master's own Pan moves nothing past stereo, from the source.
+  The rule nearest to it (`crates/clausters-core/src/dsp/channel_matrix.rs`:
+  a pan is the strip's) says the front pair, by the pan law, and nothing in the
+  others, which is what a stereo track gets. **The question:** whether that is
+  the rule, or a mono track has a place of its own in the field, which the strip
+  has no control for. Missing test: in
+  `crates/clausters-server/tests/offline/mixer_graph.rs`, a mono track into six
+  channels at three pans is heard on the first two by the law, on no other, and
+  its loudness is the stereo master's.
+  **Fixed 2026-12-25:** it is panned over the front pair by the law, and nothing
+  is on the others; the pan of a strip past stereo is dimmed
+  (`docs/decisions/apps.md`). Tests:
+  `a_mono_track_is_panned_over_the_front_pair_of_a_surround_master`,
+  `a_master_of_four_channels_plays_a_stereo_and_a_mono_track`.
+- ✅ **The loudness range goes on after a stop** *(2026-12-24, exploring the
+  master's loudness)*. **A wrong figure.** Steps (scene `multitrack`): `key m
+  alt`, `key space`, `wait 9`, `key space`, `wait 7`: LRA goes from 1.5 to 5.9
+  with nothing playing (from 1.6 to 16 once), and I moves by up to 0.2. A design
+  error, since `ec907be62`: the meter is fed through the stop, on the premise
+  that silence is under the gate ("The master's loudness is measured by its
+  width, and a pass at a time", `docs/decisions/apps.md`), and for three seconds
+  the short-term windows are part music and part silence, over the gate, and
+  enter the range (`crates/clausters-core/src/analysis/loudness.rs:612`). The
+  measuring has to stop where the transport's declick reaches zero. **The
+  question, to settle with it:** a play after a pause starts both again, as the
+  manual says, while everywhere else it goes on with the same pass
+  (`MultitrackPlayback::resume`), so a song paused halfway cannot be read whole.
+  Missing test: `the_masters_integrated_loudness_starts_again_with_each_play`
+  allows I 0.3 and does not read LRA; both are the same four seconds after the
+  stop.
+  **Fixed 2026-12-25:** the integrated reading and the range take only what
+  sounds while the transport rolls (`Lufs` has a `gate`), a play starts them
+  again and a pass resumed goes on with them. Test:
+  `the_masters_integrated_loudness_starts_again_with_each_play`.
+- ✅ **What an effect still had to sound is heard in the next play**
+  *(2026-12-24, exploring a track's instrument)*. **A wrong result, heard.**
+  Steps (scene `multitrack_sounds`): "keys" with "echo", played from 4:1 for a
+  second, Stop, Home, play: its meter is high at the first measure, where the
+  track is empty, however long the stop lasted. A design error: a stop is a pause
+  and a locate (`Passes::stop`, `crates/clausters-editing/src/pass.rs:282`), and
+  a pause keeps every node as it was, which is right for a pause and nothing
+  decides for a stop. For the notes the same crate does
+  (`notes_playback.rs:21`: one frozen would sound again on the next play). The
+  server resets only voices (`crates/clausters-server/src/node/mod.rs:140`).
+  **The question:** after a stop, whether the tail rings out, as a note's release
+  does, or is cut and forgotten; and what is asked of a plugin. Missing test: in
+  `crates/clausters-app-engine/tests/multitrack_playback.rs`, an echo played,
+  stopped and played from an empty place is silent, and a paused one goes on.
+  **Fixed 2026-12-25:** a play that is not the end of a pause resets what the
+  transport governs, a plugin included (`Cmd::TransportReset`;
+  `docs/decisions/apps.md`). Tests:
+  `a_tail_is_heard_after_a_pause_and_not_in_the_next_play`,
+  `a_plugin_reset_while_frozen_is_silent_when_it_goes_on`.
+- ✅ **What an effect takes away stays on its meter after a stop** *(2026-12-24,
+  exploring the mix and the audio editor's processes)*. Misleads: it reads -20.3 dB
+  over silence, on a track of the multitrack and in the audio editor. Steps (scene
+  `multitrack_studio`): a compressor on "tone", play over "comp", stop. A
+  programming error in two places: `MultitrackPlayback::zeroed`
+  (`crates/clausters-editing/src/playback.rs:624`) fills the meters' buses and not
+  the reductions', and the audio editor's playback
+  (`crates/clausters-editing/src/audio_playback.rs:514`) fills none. Missing test,
+  in both: a stop and a pause fill the bus an effect says its reduction on.
+  **Fixed 2026-12-25:** a stop and a pause zero the buses the effects say their
+  reduction on, in the multitrack and in the audio editor.

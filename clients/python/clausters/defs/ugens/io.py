@@ -178,7 +178,7 @@ def send_peak_rms(*signals, reply_rate=20.0, peak_lag=3.0, cmd="/reply", reply_i
 _LOUDNESS = {"momentary": 0.0, "short_term": 1.0, "integrated": 2.0, "range": 3.0}
 
 
-def lufs(*channels, reading="momentary", reset=0.0) -> Ugen:
+def lufs(*channels, reading="momentary", reset=0.0, gate=1.0) -> Ugen:
     """The **loudness** of a signal of any width, as ITU-R BS.1770 and EBU
     R 128 define it: the K-weighted energy of ``channels``, given in the
     field's order (L, R, C, LFE, Ls, Rs for six) and weighted as that layout
@@ -187,13 +187,14 @@ def lufs(*channels, reading="momentary", reset=0.0) -> Ugen:
     ``reading`` is ``"momentary"`` (the last 400 ms), ``"short_term"`` (the
     last 3 s), ``"integrated"`` or ``"range"``, the last two over everything
     since ``reset`` last rose above zero. A stereo tone at -23 dBFS reads
-    -23 LUFS.
+    -23 LUFS. With ``gate`` at or under zero the meter takes nothing and every
+    reading holds, so what is measured can be one part of what sounds.
 
     One number a block, in LUFS (the range in LU), a loudness floored at the
     absolute gate, -70 LUFS, so silence reads the floor. Hand it to a control
     bus and a ``meter`` widget at ``rate="control"`` with a plain scale in
     LUFS."""
-    return Ugen("Lufs", [_LOUDNESS[reading], reset, *channels])
+    return Ugen("Lufs", [_LOUDNESS[reading], reset, gate, *channels])
 
 
 from ._generated import io as _wire  # noqa: E402 -- its list, read below

@@ -897,7 +897,7 @@ fn cases() -> Vec<Case> {
         .source("sine"),
         Case::new(
             "lufs",
-            json!([input(), {"kind": "Lufs", "inputs": [c(0.0), c(0.0), u(0), u(0)]}, out(1)]),
+            json!([input(), {"kind": "Lufs", "inputs": [c(0.0), c(0.0), c(1.0), u(0), u(0)]}, out(1)]),
         )
         .source("sine"),
         Case::new(

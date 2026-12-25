@@ -894,8 +894,9 @@ impl CmdTranslator {
     }
 
     /// Re-sorts every auto group on the ancestor chain starting at `group`,
-    /// appending the move commands (and updating the mirror). Removals never
-    /// invalidate a topological order, so callers skip this on frees.
+    /// appending the move commands (and updating the mirror). A removal
+    /// invalidates no topological order, so a free asks for it only where the
+    /// node freed may have been on a cycle.
     fn resort_from(&mut self, group: Option<i32>, cmds: &mut Vec<Cmd>) {
         let Some(mut group) = group else { return };
         loop {

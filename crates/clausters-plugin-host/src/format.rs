@@ -89,6 +89,9 @@ pub trait FormatProcessor: Send {
     fn start(&mut self) -> Result<(), String>;
     /// Pause processing on audio, retaining DSP and deferred-event state.
     fn pause(&mut self);
+    /// Forget what it is still sounding -- its lines, its voices, its filters
+    /// -- and keep its parameters.
+    fn reset(&mut self);
     /// Flush editor feedback without advancing DSP, including frozen spans.
     fn editor_events(&mut self, _result: &mut EventList) -> Result<(), String> {
         Ok(())

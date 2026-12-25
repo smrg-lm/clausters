@@ -12,7 +12,7 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// Plugin segment ABI, checked independently of the embed and core C ABIs.
-pub const PLUGIN_ABI_VERSION: u32 = 2;
+pub const PLUGIN_ABI_VERSION: u32 = 3;
 /// Engine frames per published job.
 pub const FRAMES: usize = 64;
 /// Fixed slot count: no reuse while a helper owns a slot. It bounds the
@@ -190,6 +190,9 @@ impl EventList {
                 .all(|event| list.push(*event))
     }
 }
+/// The bit of [`Span::active`] that has the DSP start afresh at the span.
+pub const SPAN_CLEARS: u32 = 2;
+
 /// A contiguous span carries both processing validity and governing transport.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -198,7 +201,8 @@ pub struct Span {
     pub offset: u32,
     /// Number of samples; spans cover the block exactly once.
     pub frames: u32,
-    /// 1 to process; 0 to freeze DSP and emit silence.
+    /// 1 to process; 0 to freeze DSP and emit silence; [`SPAN_CLEARS`] with
+    /// either to forget first what it was still sounding.
     pub active: u32,
     /// 1 if transport is playing, 0 if stopped.
     pub playing: u32,
@@ -223,6 +227,12 @@ pub struct Job {
     pub spans: [Span; SPANS],
     /// Sorted input events with original block offsets.
     pub events: EventList,
+}
+impl Span {
+    /// Whether the DSP runs over it.
+    pub fn runs(&self) -> bool {
+        self.active & 1 != 0
+    }
 }
 impl Job {
     /// A single active full block, without events.
@@ -255,7 +265,7 @@ impl Job {
             if span.offset != offset
                 || span.frames == 0
                 || span.frames > FRAMES as u32
-                || span.active > 1
+                || span.active > 1 | SPAN_CLEARS
                 || span.playing > 1
                 || !span.tempo.is_finite()
                 || span.tempo <= 0.0

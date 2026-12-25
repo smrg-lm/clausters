@@ -8,7 +8,7 @@ use crate::mapping::Mapping;
 use crate::protocol::{self, Handshake, Request, Response};
 use clausters_core::wire::plugin_shm::{Config, Failure, Producer};
 #[cfg(any(feature = "clap", feature = "vst3"))]
-use clausters_core::wire::plugin_shm::{EventList, FRAMES};
+use clausters_core::wire::plugin_shm::{EventList, FRAMES, SPAN_CLEARS};
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -951,15 +951,18 @@ fn audio_worker(
                         .err()
                         .map(|_| Failure::Process);
                     for span in job.spans.iter().take(job.span_count as usize).copied() {
+                        if span.active & SPAN_CLEARS != 0 {
+                            processor.reset();
+                        }
                         let mut events = EventList::default();
-                        if span.active != 0 {
+                        if span.runs() {
                             events = pending;
                             pending.count = 0;
                             for e in events.values.iter_mut().take(events.count as usize) {
                                 e.offset = 0;
                             }
                         }
-                        let destination = if span.active != 0 {
+                        let destination = if span.runs() {
                             &mut events
                         } else {
                             &mut pending
@@ -975,7 +978,7 @@ fn audio_worker(
                                 e.offset -= span.offset;
                                 // Frozen spans preserve ordering across blocks even when their
                                 // local offsets restart. They are rebased to zero at resume.
-                                if span.active == 0 {
+                                if !span.runs() {
                                     e.offset = 0;
                                 }
                                 if !destination.push(e) {
@@ -987,7 +990,7 @@ fn audio_worker(
                         if failed.is_some() {
                             break;
                         }
-                        if span.active != 0
+                        if span.runs()
                             && processor
                                 .process(
                                     span,

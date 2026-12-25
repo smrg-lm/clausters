@@ -12,6 +12,7 @@ use crate::dsp::events::{BusEvent, Kind};
 use crate::dsp::{BusUsage, ProcessCtx, ReplyKind, ReplyMsg};
 use crate::node::{ControlMap, SynthNode};
 use clausters_core::wire::midi::Message;
+use clausters_core::wire::plugin_shm::SPAN_CLEARS;
 use clausters_core::wire::plugin_shm::{
     Config, Event, EventKind, EventList, FRAMES, Failure, Job, MAX_DEPTH, SPANS, Span,
 };
@@ -389,6 +390,8 @@ pub struct PluginSynth {
     tempo: f64,
     ended: [i32; clausters_core::wire::plugin_shm::EVENTS],
     ended_count: usize,
+    /// The plugin starts afresh at its next span ([`SynthNode::reset`]).
+    clears: bool,
     control_events: EventList,
     deferred: [Event; HELD_NOTES],
     deferred_count: usize,
@@ -488,6 +491,7 @@ impl PluginSynth {
             tempo: 120.0,
             ended: [0; clausters_core::wire::plugin_shm::EVENTS],
             ended_count: 0,
+            clears: false,
             control_events: EventList::default(),
             deferred: [Event::default(); HELD_NOTES],
             deferred_count: 0,
@@ -1188,7 +1192,11 @@ impl SynthNode for PluginSynth {
         self.job.spans[n] = Span {
             offset: ctx.offset as u32,
             frames: ctx.frames as u32,
-            active: u32::from(active),
+            active: u32::from(active)
+                | match std::mem::take(&mut self.clears) {
+                    true => SPAN_CLEARS,
+                    false => 0,
+                },
             playing: u32::from(ctx.transport.rolling),
             position: ctx.transport.position.min(i64::MAX as u64) as i64,
             tempo: self.tempo,
@@ -1321,6 +1329,16 @@ impl SynthNode for PluginSynth {
         }
         if let Some(m) = self.maps.get_mut(index as usize) {
             *m = ControlMap { bus, audio };
+        }
+    }
+    /// The plugin is asked at the next span, and the notes it held are over.
+    fn reset(&mut self) {
+        self.clears = true;
+        for note in self.notes.iter_mut().filter_map(Option::take) {
+            if note.id < -1 && self.ended_count < self.ended.len() {
+                self.ended[self.ended_count] = note.id;
+                self.ended_count += 1;
+            }
         }
     }
     fn plugin_tempo(&mut self, bpm: f64) {
@@ -1583,6 +1601,41 @@ mod offline_tests {
             if !starves {
                 assert_eq!(synth.fault, 0);
             }
+        }
+    }
+
+    /// **A plugin reset while it is frozen forgets what it was sounding**: a
+    /// note held is over, and what it plays next is another.
+    #[test]
+    fn a_plugin_reset_while_frozen_is_silent_when_it_goes_on() {
+        let mut synth = PluginSynth::offline(instrument("reset"), 48000.0).unwrap();
+        let buses = Buses::new(ControlBuses::new(16), 16);
+        let mut block = |synth: &mut PluginSynth, active: bool| {
+            let mut ctx = context(&buses, 0, FRAMES);
+            ctx.transport.rolling = active;
+            synth.prepare_slice(&ctx, active);
+            synth.finish_block();
+            assert_eq!(synth.fault, 0);
+            synth.output.iter().any(|sample| *sample != 0.0)
+        };
+        let note = Event {
+            kind: EventKind::NoteOn as u32,
+            key: 60,
+            note_id: 1,
+            value: 0.5,
+            ..Default::default()
+        };
+        block(&mut synth, true);
+        synth.plugin_event(1, note);
+        assert!((0..8).any(|_| block(&mut synth, true)), "the note");
+        for resets in [false, true] {
+            block(&mut synth, false);
+            if resets {
+                synth.reset();
+            }
+            (0..8).for_each(|_| _ = block(&mut synth, false));
+            let heard = (0..8).any(|_| block(&mut synth, true));
+            assert_eq!(heard, !resets);
         }
     }
 

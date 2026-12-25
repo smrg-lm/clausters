@@ -368,6 +368,9 @@ pub const LOUDNESS_PORTS: [&str; 4] = [
     "loudness/out2",
     "loudness/out3",
 ];
+/// The port of the loudness meter that starts it again, a trigger: what a play
+/// sets before it rolls.
+pub const LOUDNESS_RESET: &str = "loudness/reset";
 
 /// The widths a strip is written for. Past stereo is a downmix table and a
 /// decision about which one, and it is refused rather than guessed.
@@ -893,10 +896,12 @@ fn meter_spec_gated(name: &str, channels: usize, slots: usize, gated: bool) -> V
 /// ITU-R BS.1770 measures a signal of that many channels, a surround and an
 /// LFE by their weights.
 ///
-/// The master runs outside what the transport governs, so nothing resets it
-/// as a pass starts: the integrated reading and the range start again as the
-/// transport's declick leaves zero, and hold what the last pass read while it
-/// is stopped, since silence is under the gate.
+/// The integrated reading and the range take only what sounds while the
+/// transport rolls, its declick above zero, so a stop leaves them where they
+/// were: the seconds after it are part audio and part silence, over the
+/// absolute gate, and no reading of the programme. The master runs outside what
+/// the transport governs, so nothing resets it as a pass starts, and
+/// [`LOUDNESS_RESET`] does; a pass resumed goes on with what it read.
 pub fn loudness_def(channels: usize) -> Result<Value, String> {
     check_track(channels, "loudness")?;
     let inputs = channels.max(MAX_CHANNELS);
@@ -904,12 +909,23 @@ pub fn loudness_def(channels: usize) -> Result<Value, String> {
         .map(|channel| control(&format!("in{channel}"), 0.0))
         .collect();
     controls.extend((0..LOUDNESS_PORTS.len()).map(|n| control(&format!("out{n}"), 0.0)));
+    let reset = controls.len();
+    controls.push(json!({"name": "reset", "default": 0.0, "rate": "tr"}));
     let mut ugens: Vec<Value> = (0..channels)
         .map(|channel| json!({"kind": "In", "inputs": [{"control": channel}]}))
         .collect();
     ugens.push(json!({"kind": "TransportFade", "rate": "kr", "inputs": []}));
     for reading in 0..LOUDNESS_PORTS.len() {
-        let mut wired = vec![json!({"const": reading as f32}), json!({"ugen": channels})];
+        // what falls goes on being read, and what is summed does not
+        let gate = match reading {
+            0 | 1 => json!({"const": 1.0}),
+            _ => json!({"ugen": channels}),
+        };
+        let mut wired = vec![
+            json!({"const": reading as f32}),
+            json!({"control": reset}),
+            gate,
+        ];
         wired.extend((0..channels).map(|channel| json!({"ugen": channel})));
         let at = ugens.len();
         ugens.push(json!({"kind": "Lufs", "rate": "kr", "inputs": wired}));
@@ -1005,7 +1021,13 @@ pub fn dry_name(channels: usize) -> String {
 /// (`in0..`) copied onto the bus its blend reads it back from (`out0..`),
 /// before the effect replaces it.
 pub fn dry_def(channels: usize) -> Result<Value, String> {
-    check_track(channels, "dry")?;
+    copy_def(channels, dry_name(channels), "In")
+}
+
+/// A copy of `channels` buses, `in0..` onto `out0..`, each read by the UGen
+/// `reads`.
+fn copy_def(channels: usize, name: String, reads: &str) -> Result<Value, String> {
+    check_track(channels, "copy")?;
     let mut controls = Vec::new();
     for kind in ["in", "out"] {
         for channel in 0..channels {
@@ -1015,11 +1037,11 @@ pub fn dry_def(channels: usize) -> Result<Value, String> {
     let mut ugens = Vec::new();
     for channel in 0..channels as u32 {
         let read = ugens.len() as u32;
-        ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
+        ugens.push(json!({"kind": reads, "inputs": [{"control": channel}]}));
         ugens.push(json!({"kind": "Out", "inputs": [
             {"control": channels as u32 + channel}, {"ugen": read}]}));
     }
-    Ok(json!({ "name": dry_name(channels), "controls": controls, "ugens": ugens }))
+    Ok(json!({ "name": name, "controls": controls, "ugens": ugens }))
 }
 
 /// **How an effect is heard, and bypassed without a click**: what the
@@ -1230,18 +1252,26 @@ pub fn fx_members(
 /// [`PAN`]) -- so a mono take on a stereo track is centred at -3 dB a side,
 /// which is what every mixer does and what naming one channel would not.
 ///
+/// Onto more than two channels a mono or a stereo input keeps that image on
+/// the front pair, the first two of every layout, and leaves the others
+/// silent: a mono signal on all of them would be on the LFE too, and
+/// 7.6 LU louder.
+///
 /// Each channel is its own `Out`, because a UGen has one output; the bus
 /// indices come in as separate controls (`out0`, `out1`), which is what
 /// `"mix:1"` in a GraphDef exists to fill.
 pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     check_track(inputs, "strip inputs")?;
     check_track(outputs, "strip outputs")?;
-    if inputs > MAX_CHANNELS || outputs > MAX_CHANNELS {
+    if inputs > MAX_CHANNELS {
         return Ok(wide_strip_def(inputs, outputs));
     }
+    // Past stereo the image is on the front pair, and the others are silent.
+    let outs = outputs.max(MAX_CHANNELS);
     let mut controls = vec![control("in0", 0.0), control("in1", 0.0)];
-    controls.push(control("out0", 0.0));
-    controls.push(control("out1", 0.0));
+    for channel in 0..outs {
+        controls.push(control(&format!("out{channel}"), 0.0));
+    }
     controls.push(lagged(GAIN, 1.0));
     controls.push(lagged(MUTE, 0.0));
     controls.push(lagged(PAN, 0.0));
@@ -1253,12 +1283,8 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     const IN1: u32 = 1;
     const OUT0: u32 = 2;
     const OUT1: u32 = 3;
-    const GAIN_C: u32 = 4;
-    const MUTE_C: u32 = 5;
-    const PAN_C: u32 = 6;
-    const WIDTH_C: u32 = 7;
-    const SOLO_C: u32 = 8;
-    const VCA_C: u32 = 9;
+    let first = 2 + outs as u32;
+    let [gain_c, mute_c, pan_c, width_c, solo_c, vca_c] = [0, 1, 2, 3, 4, 5].map(|n| first + n);
 
     let mut ugens: Vec<Value> = Vec::new();
     let push = |u: Value, ugens: &mut Vec<Value>| -> u32 {
@@ -1270,12 +1296,12 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     // other and rides the same lag, and a solo's mute beside it.
     let unmuted = push(
         json!({"kind": "BinaryOpUGen", "op": "sub",
-               "inputs": [{"const": 1.0}, {"control": MUTE_C}]}),
+               "inputs": [{"const": 1.0}, {"control": mute_c}]}),
         &mut ugens,
     );
     let unsoloed = push(
         json!({"kind": "BinaryOpUGen", "op": "sub",
-               "inputs": [{"const": 1.0}, {"control": SOLO_C}]}),
+               "inputs": [{"const": 1.0}, {"control": solo_c}]}),
         &mut ugens,
     );
     let open = push(
@@ -1283,12 +1309,12 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
         &mut ugens,
     );
     let faded = push(
-        json!({"kind": "Mul", "inputs": [{"ugen": open}, {"control": GAIN_C}]}),
+        json!({"kind": "Mul", "inputs": [{"ugen": open}, {"control": gain_c}]}),
         &mut ugens,
     );
     // and the VCAs' gain beside the fader's
     let level = push(
-        json!({"kind": "Mul", "inputs": [{"ugen": faded}, {"control": VCA_C}]}),
+        json!({"kind": "Mul", "inputs": [{"ugen": faded}, {"control": vca_c}]}),
         &mut ugens,
     );
 
@@ -1317,15 +1343,15 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
         // Mono in, stereo out: a **pan**, with the law. Not the same signal
         // twice -- that is 3 dB too loud in the middle and is the mistake this
         // names on purpose.
-        (1, 2, _) => {
+        (1, 2.., _) => {
             let l = push(
                 json!({"kind": "Pan2", "inputs": [
-                    {"ugen": left_in}, {"control": PAN_C}, {"const": 1.0}, {"const": 0.0}]}),
+                    {"ugen": left_in}, {"control": pan_c}, {"const": 1.0}, {"const": 0.0}]}),
                 &mut ugens,
             );
             let r = push(
                 json!({"kind": "Pan2", "inputs": [
-                    {"ugen": left_in}, {"control": PAN_C}, {"const": 1.0}, {"const": 1.0}]}),
+                    {"ugen": left_in}, {"control": pan_c}, {"const": 1.0}, {"const": 1.0}]}),
                 &mut ugens,
             );
             (l, Some(r))
@@ -1338,10 +1364,10 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
         // in series -- clip, track, master -- take 9 dB off a mix for
         // nothing. So the law is written here: `min(1, 1 -/+ pan)`, unity at the
         // centre and silence at the far end.
-        (2, 2, Some(right_in)) => {
+        (2, 2.., Some(right_in)) => {
             let lg = push(
                 json!({"kind": "BinaryOpUGen", "op": "sub",
-                       "inputs": [{"const": 1.0}, {"control": PAN_C}]}),
+                       "inputs": [{"const": 1.0}, {"control": pan_c}]}),
                 &mut ugens,
             );
             let lg = push(
@@ -1350,7 +1376,7 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
                 &mut ugens,
             );
             let rg = push(
-                json!({"kind": "Add", "inputs": [{"const": 1.0}, {"control": PAN_C}]}),
+                json!({"kind": "Add", "inputs": [{"const": 1.0}, {"control": pan_c}]}),
                 &mut ugens,
             );
             let rg = push(
@@ -1368,12 +1394,12 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
             );
             let wl = push(
                 json!({"kind": "StereoWidth", "inputs": [
-                    {"ugen": bl}, {"ugen": br}, {"control": WIDTH_C}, {"const": 0.0}]}),
+                    {"ugen": bl}, {"ugen": br}, {"control": width_c}, {"const": 0.0}]}),
                 &mut ugens,
             );
             let wr = push(
                 json!({"kind": "StereoWidth", "inputs": [
-                    {"ugen": bl}, {"ugen": br}, {"control": WIDTH_C}, {"const": 1.0}]}),
+                    {"ugen": bl}, {"ugen": br}, {"control": width_c}, {"const": 1.0}]}),
                 &mut ugens,
             );
             (wl, Some(wr))
@@ -1393,17 +1419,16 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     };
 
     ugens.push(json!({"kind": "Out", "inputs": [{"control": OUT0}, {"ugen": left}]}));
-    if outputs == 2 {
-        let right = right.expect("a stereo output has a right channel");
+    if let Some(right) = right {
         ugens.push(json!({"kind": "Out", "inputs": [{"control": OUT1}, {"ugen": right}]}));
     }
 
     Ok(json!({ "name": strip_name(inputs, outputs), "controls": controls, "ugens": ugens }))
 }
 
-/// **A strip past stereo**: `inputs` channels in through the implicit matrix
-/// (mono on every output, a wider width channel by channel), each at the gain
-/// and the mute, onto `outputs` channels out. It has no image: a pan and a
+/// **A strip of an input past stereo**: `inputs` channels in through the
+/// implicit matrix, each at the gain and the mute, onto `outputs` channels
+/// out. It has no image: a pan and a
 /// balance are laws over one and two channels, so `pan` and `width` are
 /// declared, for a surface every strip shares, and move nothing.
 fn wide_strip_def(inputs: usize, outputs: usize) -> Value {
@@ -1825,8 +1850,8 @@ pub fn voices_graph(outputs: usize) -> Result<Value, String> {
 /// wide as the master, and that is the node in between:
 ///
 /// - **the same width**: the send, a wire with a gain;
-/// - **mono into stereo**: a pan, with the law -- the strip written for one
-///   channel in and two out. The track's `pan` drives *this* one, because one
+/// - **mono into stereo or wider**: a pan, with the law, on the front pair
+///   -- the strip written for one channel in. The track's `pan` drives *this* one, because one
 ///   channel has no image to balance before it;
 /// - **stereo into mono**: the sum, after the track's own balance and width.
 ///
@@ -1899,7 +1924,7 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     for (member, slot) in &before {
         meter_surface(&mut surface, *member, slot, channels);
     }
-    if channels < master && master <= MAX_CHANNELS {
+    if channels == 1 && master > 1 {
         surface[PAN] = json!([{"member": 1, "control": PAN}]);
     }
     for channel in 0..way_out_ports(channels, master) {
@@ -1927,12 +1952,12 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
 
 /// **The def a track `channels` wide leaves by into a destination
 /// `outputs` wide**: a send at one width, a strip (a pan, a balance, the
-/// stereo sum) between stereo widths, and the routing matrix past them,
-/// which downmixes by the standard table ([`route_def`]).
+/// stereo sum) from one or into one channel, and the routing matrix past
+/// them, which downmixes by the standard table ([`route_def`]).
 pub fn way_out(channels: usize, outputs: usize) -> String {
     if channels == outputs && outputs <= MAX_CHANNELS {
         send_name(channels)
-    } else if channels <= MAX_CHANNELS && outputs <= MAX_CHANNELS {
+    } else if channels == 1 || channels.max(outputs) <= MAX_CHANNELS {
         strip_name(channels, outputs)
     } else {
         route_name(channels, outputs)
@@ -1947,9 +1972,17 @@ pub fn routing_def(channels: usize, outputs: usize) -> String {
 }
 
 /// **The def a track fed by a bus `channels` wide reads it through**: a
-/// copy onto its own bus.
+/// copy onto its own bus ([`bus_input_def`]).
 pub fn input_def_name(channels: usize) -> String {
-    dry_name(channels)
+    format!("{PREFIX}.busin.{channels}")
+}
+
+/// **What a track reads its bus through**: a copy that takes what the bus
+/// held a block ago where nothing has written it in this one, so tracks whose
+/// buses make a loop are heard around it, one block late, and any other as it
+/// is.
+pub fn bus_input_def(channels: usize) -> Result<Value, String> {
+    copy_def(channels, input_def_name(channels), "InFeedback")
 }
 
 /// The `out` half of a copy's wiring onto `to`, `channels` wide: what a
@@ -2078,6 +2111,10 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
             json!([{"member": member, "control": format!("out{n}")}]),
         );
     }
+    surface.insert(
+        LOUDNESS_RESET.to_string(),
+        json!([{"member": member, "control": "reset"}]),
+    );
     with_effects(&mut multitrack, MIX_BUS, channels);
     Ok(multitrack)
 }
@@ -2109,6 +2146,7 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
     // with a chain has.
     for channels in 1..=MAX_TRACK_CHANNELS {
         synth.push(dry_def(channels)?);
+        synth.push(bus_input_def(channels)?);
         synth.push(blend_def(channels)?);
     }
     // Every strip: a clip's (source into track), a track's own, a track's way
@@ -2140,8 +2178,12 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
         synth.push(track_meter_def(channels)?);
         graph.push(voices_graph(channels)?);
     }
+    // A mono track's way into a master past stereo is a pan.
+    if master > MAX_CHANNELS {
+        synth.push(strip_def(1, master)?);
+    }
     // Every track's way into the master that is a routing matrix: a track
-    // past stereo, or any track into a master past it.
+    // past stereo, or a stereo one into a master past it.
     for channels in 1..=MAX_TRACK_CHANNELS {
         if way_out(channels, master) == route_name(channels, master) {
             synth.push(route_def(channels, master)?);
@@ -2238,6 +2280,12 @@ mod tests {
         );
         assert!(multitrack_graph(6).is_ok());
         assert_eq!(way_out(2, 6), route_name(2, 6));
+        assert_eq!(way_out(1, 6), strip_name(1, 6), "a pan");
+        let track = track_graph(1, 6).unwrap();
+        assert_eq!(
+            track["surface"][PAN],
+            json!([{"member": 1, "control": PAN}])
+        );
         assert!(defs_for(&[(2, 2)], 4).is_ok(), "a quad master");
         // **where each of the master's channels goes is a port of its graph**
         let graph = multitrack_graph(6).unwrap();

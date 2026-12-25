@@ -165,6 +165,8 @@ export interface LufsOptions {
     reading?: keyof typeof LOUDNESS;
     /** Starts the integrated loudness and the range again as it rises above zero. */
     reset?: Channel;
+    /** At or under zero the meter takes nothing and every reading holds. */
+    gate?: Channel;
 }
 
 /**
@@ -175,7 +177,9 @@ export interface LufsOptions {
  *
  * `reading` is `"momentary"` (the last 400 ms), `"short_term"` (the last 3 s),
  * `"integrated"` or `"range"`, the last two over everything since `reset` last
- * rose above zero. A stereo tone at -23 dBFS reads -23 LUFS.
+ * rose above zero. A stereo tone at -23 dBFS reads -23 LUFS. With `gate` at or
+ * under zero the meter takes nothing and every reading holds, so what is
+ * measured can be one part of what sounds.
  *
  * One number a block, in LUFS (the range in LU), a loudness floored at the
  * absolute gate, -70 LUFS, so silence reads the floor. Hand it to a control bus
@@ -183,8 +187,8 @@ export interface LufsOptions {
  */
 export const lufs = (
     channels: readonly Channel[],
-    { reading = "momentary", reset = 0.0 }: LufsOptions = {},
-): Ugen => new Ugen("Lufs", [LOUDNESS[reading], reset, ...channels]);
+    { reading = "momentary", reset = 0.0, gate = 1.0 }: LufsOptions = {},
+): Ugen => new Ugen("Lufs", [LOUDNESS[reading], reset, gate, ...channels]);
 
 /** The options of {@link sendPeakRms}. */
 export interface SendPeakRmsOptions {

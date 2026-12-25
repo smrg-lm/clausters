@@ -346,7 +346,7 @@ _WIRE_ORDER_FORCED = {
     "Klank": "the partials' lists come after the input in Python, their triples last on the wire",
     "SendReply": "reply_id follows trig on the wire, but must be keyword-only here",
     "SendPeakRMS": "the signals lead in Python; the rate, lag and id lead on the wire",
-    "Lufs": "the channels lead in Python; the reading and the reset lead on the wire",
+    "Lufs": "the channels lead in Python; the reading, the reset and the gate lead on the wire",
     "Dseq": "repeats leads on the wire; the value list is the leading argument here",
     "Drand": "repeats leads on the wire; the value list is the leading argument here",
     "Dxrand": "repeats leads on the wire; the value list is the leading argument here",

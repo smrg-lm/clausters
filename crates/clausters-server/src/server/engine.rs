@@ -176,6 +176,14 @@ pub enum Cmd {
     TransportCue {
         transport: usize,
     },
+    /// **What transport `transport` governs starts again on its own memory**
+    /// ([`SynthNode::reset`]), an application's before a pass: an effect's
+    /// tail is of the pass it was playing. Of a transport that stands, or as
+    /// it freezes at the end of a stop's ramp; one that rolls is left alone,
+    /// since what sounds goes on.
+    TransportReset {
+        transport: usize,
+    },
     /// `/transport_locate`: moves the transport's position, leaving both clocks
     /// alone. One store of the anchor -- see `server::clock_axis`.
     TransportLocate {
@@ -464,6 +472,7 @@ pub(crate) fn cmd_target_nodes(cmd: &Cmd) -> [Option<i32>; 2] {
         | Cmd::TransportGroup { .. }
         | Cmd::TransportFollow { .. }
         | Cmd::TransportCue { .. }
+        | Cmd::TransportReset { .. }
         | Cmd::TransportLocate { .. }
         | Cmd::TransportLoop { .. }
         | Cmd::TransportEnd { .. }
@@ -1643,6 +1652,14 @@ impl Engine {
                     // runs it.
                     if let Some(t) = self.transports.get_mut(transport) {
                         t.cue = Some(0);
+                    }
+                }
+                Cmd::TransportReset { transport } => {
+                    if let Some(t) = self.transports.get_mut(transport) {
+                        t.reset = t.stopping.is_some();
+                        if let (false, Some(group)) = (t.rolling, t.group) {
+                            self.tree.reset_subtree(group);
+                        }
                     }
                 }
                 Cmd::TransportLocate {

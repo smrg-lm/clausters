@@ -172,7 +172,7 @@ why = "the path and its format are static fields"
 
 [[hand]]
 kind = "Lufs"
-why = "the channel list leads, and the reading and the reset are options"
+why = "the channel list leads, and the reading, the reset and the gate are options"
 
 [[hand]]
 kind = "SendPeakRMS"

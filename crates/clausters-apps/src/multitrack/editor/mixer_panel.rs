@@ -19,7 +19,7 @@ use super::tracks_panel::{
 };
 use super::*;
 use crate::effects::{EFFECTS, INSTRUMENTS};
-use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, ports::strip_port};
+use clausters_core::graphs::mixer::{GAIN, MAX_CHANNELS, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::picture::{self, bus_label};
@@ -638,6 +638,11 @@ impl MultitrackEditor {
                     "value",
                     self.shows_port(Parameter::strip(ChainOwner::Master, PAN)),
                 ),
+                // past stereo a strip has no image to move
+                (
+                    "enabled",
+                    json!(self.multitrack().channels.max(1) <= MAX_CHANNELS),
+                ),
             ]),
         ));
         out.push((
@@ -806,6 +811,10 @@ impl MultitrackEditor {
                     (
                         "value",
                         self.shows_port(Parameter::strip(ChainOwner::Track(track.id), PAN)),
+                    ),
+                    (
+                        "enabled",
+                        json!(self.meter_of(track.id.0).1 <= MAX_CHANNELS),
                     ),
                 ]),
             ));

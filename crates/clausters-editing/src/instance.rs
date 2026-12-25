@@ -406,6 +406,14 @@ pub enum Op {
         /// The transport.
         transport: i32,
     },
+    /// **What transport `transport` governs starts again on its own memory**
+    /// before a pass, so the tail an effect was sounding where the last one
+    /// stopped is not heard in the next: carried out only in an engine an
+    /// application holds, and by one that rolls not at all.
+    TransportReset {
+        /// The transport.
+        transport: i32,
+    },
     /// **Fill the control bus run a handle became** with `value`
     /// (`/bus_fill`): a meter zeroed as its transport pauses.
     FillBus {
@@ -980,6 +988,16 @@ impl Instance {
     /// it is up.
     pub fn loudness_bus(&self) -> Option<Handle> {
         self.loudness.then(|| LOUDNESS_BUS.to_string())
+    }
+
+    /// The master's loudness started again, as a pass is about to: its
+    /// integrated reading and its range are of one pass.
+    pub(crate) fn loudness_again(&self) -> Option<Op> {
+        let port = (mixer::LOUDNESS_RESET.to_string(), Port::Number(1.0));
+        self.loudness.then(|| Op::Set {
+            handle: LOUDNESS.into(),
+            ports: BTreeMap::from([port]),
+        })
     }
 
     fn master_channels(&self) -> usize {
@@ -1914,7 +1932,7 @@ impl Instance {
                         handle: return_handle(id),
                         target: MULTITRACK.into(),
                         slot: mixer::RETURN_SLOT.into(),
-                        def: mixer::input_def_name(master),
+                        def: mixer::dry_name(master),
                         ports: (0..master)
                             .map(|k| {
                                 (

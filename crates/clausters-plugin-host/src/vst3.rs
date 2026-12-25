@@ -1479,6 +1479,12 @@ impl FormatProcessor for Processor {
             self.running = false;
         }
     }
+    /// The format has no reset of its own: a processor clears what it holds
+    /// as it is told that it stops processing.
+    fn reset(&mut self) {
+        self.pause();
+        let _ = self.start();
+    }
     fn stop(mut self: Box<Self>) -> Box<dyn Any + Send> {
         self.pause();
         self

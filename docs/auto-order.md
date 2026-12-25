@@ -29,7 +29,7 @@ A node that writes a bus another reads must run first; that is the whole DAG. `R
 
 Two things the sort deliberately does **not** do:
 
-- **Cycles are not "solved".** Legitimate feedback (read-before-write across two nodes) keeps the nodes' current relative order, which means one block (64 samples) of feedback delay — exactly like a return send in a multitrack editor. Chained insert fx on one bus are a cycle by this definition too, and they correctly keep their insertion order.
+- **Cycles are not "solved".** Legitimate feedback (read-before-write across two nodes) keeps the nodes' current relative order, which means one block (64 samples) of feedback delay — exactly like a return send in a multitrack editor. The reader has to be `InFeedback`, which takes the last block's samples where the bus is not written yet; an `In` reads silence there. A node freed that both read and wrote a bus sorts its group again, since it may have been what closed the cycle. Chained insert fx on one bus are a cycle by this definition too, and they correctly keep their insertion order.
 - **Nothing crosses a dynamic barrier**, even when the static part of the graph would want to. If you need dynamic bus routing *and* auto-sorting, isolate the dynamic node in its own (manual) group.
 
 Sorting is per group, treating each child as a unit: a child *group* counts as the union of its whole subtree's reads/writes. Nested auto groups sort themselves independently.

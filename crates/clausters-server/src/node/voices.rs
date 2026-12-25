@@ -598,6 +598,9 @@ impl SynthNode for VoicesNode {
         }
     }
 
+    // A voice starts again as a note takes it, so nothing is reset between
+    // two notes: `SynthNode::reset` stays the default.
+
     fn set_node_id(&mut self, id: i32) {
         for voice in &mut self.voices {
             voice.synth.set_node_id(id);

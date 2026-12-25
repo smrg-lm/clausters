@@ -383,6 +383,8 @@ quoted title lands here, on the link to the entry.
 - [A recording is lane messages at one sample, and lands by what the device states (2026-12-24)](decisions/apps.md#a-recording-is-lane-messages-at-one-sample-and-lands-by-what-the-device-states-2026-12-24)
 - [A recording into a roll is an edit of its sequence (2026-12-24)](decisions/apps.md#a-recording-into-a-roll-is-an-edit-of-its-sequence-2026-12-24)
 - [An edit of some channels is a render of the span, not a list per channel (2026-12-24)](decisions/apps.md#an-edit-of-some-channels-is-a-render-of-the-span-not-a-list-per-channel-2026-12-24)
+- [A track of one or two channels is on the front pair of a wider master (2026-12-25)](decisions/apps.md#a-track-of-one-or-two-channels-is-on-the-front-pair-of-a-wider-master-2026-12-25)
+- [A play forgets the tails of the last pass, and a pause keeps them (2026-12-25)](decisions/apps.md#a-play-forgets-the-tails-of-the-last-pass-and-a-pause-keeps-them-2026-12-25)
 
 ## [Notation](decisions/notation.md)
 

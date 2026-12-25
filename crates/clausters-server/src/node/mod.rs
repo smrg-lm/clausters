@@ -135,8 +135,8 @@ pub trait SynthNode: Send {
     /// back to where a fresh instance's first block finds it (each UGen's
     /// [`reset`](crate::dsp::UGen::reset), Faust's `instanceClear`), while
     /// its controls and their bus maps stay as set. Runs on the audio thread
-    /// -- allocation-free. Default: nothing to reset (a native plugin is one
-    /// instance that is never a voice).
+    /// -- allocation-free. A native plugin is asked to clear its own on its
+    /// thread. Default: nothing to reset.
     fn reset(&mut self) {}
 
     /// Tells the synth its node id, once, when the engine inserts it into the
@@ -1105,6 +1105,20 @@ impl NodeTree {
     /// stack, so it is RT-safe: it visits nodes and changes nothing about the
     /// tree.
     pub fn resume_subtree(&mut self, group_id: i32) -> bool {
+        self.each_synth(group_id, |node| node.resume())
+    }
+
+    /// Calls [`SynthNode::reset`] on every synth at or under `group_id`, a
+    /// clone kept by what it sounded included, and silences what the
+    /// compensation of its paths holds. RT-safe, by the same walk.
+    pub fn reset_subtree(&mut self, group_id: i32) -> bool {
+        self.silence_compensation(group_id);
+        self.each_synth(group_id, |node| node.reset())
+    }
+
+    /// Calls `act` on every synth at or under group `group_id`; whether it is
+    /// a group.
+    fn each_synth(&mut self, group_id: i32, act: impl Fn(&mut dyn SynthNode)) -> bool {
         let Some(idx) = self.find(group_id) else {
             return false;
         };
@@ -1119,7 +1133,7 @@ impl NodeTree {
             while let Some(&child) = self.group_of(gidx).unwrap().children.get(i) {
                 i += 1;
                 match self.slot_mut(child).map(|s| &mut s.kind) {
-                    Some(NodeKind::Synth { node, .. }) => node.resume(),
+                    Some(NodeKind::Synth { node, .. }) => act(node.as_mut()),
                     Some(NodeKind::Group(_)) => self.dfs_stack.push(child),
                     None => {}
                 }

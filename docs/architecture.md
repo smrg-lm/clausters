@@ -2815,7 +2815,7 @@ instance retirement is an administrative operation, never an audio operation.
 
 The control handshake (version `4`) requires an exact match of the audio ABI,
 frames, slots, event and span capacities. The independent
-`PLUGIN_ABI_VERSION = 2` identifies the segment boundary; it changes neither
+`PLUGIN_ABI_VERSION = 3` identifies the segment boundary; it changes neither
 the existing embed IPC ABI nor the core C ABI. An attach checks magic, version,
 byte length, structure sizes, alignment, configuration and generation before
 payload access. The shared header and slots are `repr(C)` and aligned to 64

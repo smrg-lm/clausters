@@ -42,12 +42,12 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         |_, _| Box::new(crate::dsp::measure::TruePeak::new()),
     ),
     // --- the loudness of a signal of any width, as ITU-R BS.1770 measures
-    //     it (`dsp::measure`). Variadic: the reading and the reset lead, the
-    //     channels follow. ---
+    //     it (`dsp::measure`). Variadic: the reading, the reset and the gate
+    //     lead, the channels follow. ---
     desc(
         "Lufs",
         Variadic,
-        &[inp("reading", 0.0), inp("reset", 0.0)],
+        &[inp("reading", 0.0), inp("reset", 0.0), inp("gate", 1.0)],
         Kr,
         R_KR_AR,
         Normal,
