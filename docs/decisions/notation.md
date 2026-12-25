@@ -1252,6 +1252,14 @@ either, a page's edit written back to a note that states a velocity, and the
 velocity a roll shows of a page. `velocity / 127` stays what it was everywhere
 else, a performance's events and the server's own MIDI among them.
 
+**What starts together is read at its loudest note's level** *(the user,
+2026-12-25)*. A dynamic is the staff's, so a melody at 110 over a bass at 60 has
+one, and reading it from the first note of the sequence gave the level of
+whichever key came down a few milliseconds sooner. The loudest is what the lane
+of velocities already takes. The highest note would be wrong wherever the melody
+is not on top, and the mean is the level of no note. The accompaniment sounds
+louder on the page than it was played.
+
 ## A page over a sequence is read again after each of its own edits (2026-12-23)
 
 A page over a sequence kept what was typed on it and was read again only when

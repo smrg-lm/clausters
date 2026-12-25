@@ -46,7 +46,8 @@
 //!   controller, where it is made of steps and straight ramps -- a step a
 //!   dynamic, a ramp a hairpin -- and otherwise the levels of the notes, a
 //!   dynamic where the level changes: a line at one level is written with
-//!   none. A level stated as a velocity, and a controller's, is read on the
+//!   none, and what starts together on a staff has the level of its loudest
+//!   note. A level stated as a velocity, and a controller's, is read on the
 //!   velocities' scale (`clausters_core::events::event::dynamics`). A level the interpreter gives a note by where it is in the bar or
 //!   by its articulations is no dynamic: it is the one it was stressed from. A
 //!   curve of any other shape was drawn by hand and is no hairpin: it
@@ -1501,23 +1502,33 @@ fn levels_read(
                     }
                     written_level(interp, amp, stress_of(note))
                 };
-                let named: BTreeSet<&str> = on
+                // what starts together has one level, its loudest note's: a
+                // dynamic is the whole staff's, whatever key came down first
+                let starts: BTreeMap<u64, Ratio> = placed
                     .iter()
-                    .filter_map(|note| dynamic_near(interp, level(note)))
+                    .filter(|(s, ..)| *s == staff)
+                    .map(|(_, _, start, id)| (*id, *start))
+                    .collect();
+                let first: BTreeMap<Ratio, u64> = line.iter().copied().collect();
+                let mut together: BTreeMap<Ratio, (f64, u64)> = BTreeMap::new();
+                for note in &on {
+                    let Some(id) = items_of.get(&note.event) else {
+                        continue;
+                    };
+                    let start = starts.get(id).copied().unwrap_or(note.start);
+                    let id = first.get(&start).copied().unwrap_or(*id);
+                    let held = together.entry(start).or_insert((0.0, id));
+                    held.0 = held.0.max(level(note));
+                }
+                let named: BTreeSet<&str> = together
+                    .values()
+                    .filter_map(|(amp, _)| dynamic_near(interp, *amp))
                     .collect();
                 if named.len() < 2 {
                     continue;
                 }
                 let mut current: Option<(String, f64)> = None;
-                let mut said: BTreeSet<u64> = BTreeSet::new();
-                for note in &on {
-                    let Some(id) = items_of.get(&note.event) else {
-                        continue;
-                    };
-                    if !said.insert(*id) {
-                        continue;
-                    }
-                    let amp = level(note);
+                for (amp, id) in together.into_values() {
                     let Some(name) = dynamic_near(interp, amp) else {
                         continue;
                     };
@@ -1532,7 +1543,7 @@ fn levels_read(
                         let level = interp.dynamics.get(name).copied().unwrap_or(amp);
                         current = Some((name.to_string(), level));
                         let name = name.to_string();
-                        with_marks(sheet, *id, |marks| marks.dynamic = Some(name));
+                        with_marks(sheet, id, |marks| marks.dynamic = Some(name));
                     }
                 }
             }
@@ -1840,6 +1851,40 @@ mod tests {
         // drawn by hand, it is no hairpin
         seq.automation[0].points[0].data = crate::Opaque(json!({"shape": 5, "curve": 3.0}));
         assert!(read_plain(&seq, json!({})).sheet.spanners.is_empty());
+    }
+
+    /// **A chord has the dynamic of its loudest note**, whichever key came
+    /// down first, and so do two voices that start together: one mark, the
+    /// staff's.
+    #[test]
+    fn what_starts_together_has_the_dynamic_of_its_loudest_note() {
+        let note = |at: f64, key: i32, dur: f64, velocity: i32| json!({"at": at, "data": {"midinote": key, "dur": dur, "velocity": velocity}});
+        let quiet = note(0.0, 60, 1.0, 50);
+        let said = |events: Vec<Value>| -> Vec<Option<String>> {
+            let got = read_plain(&sequence(Value::Array(events)), json!({}));
+            (got.sheet.staves[0].voices.iter())
+                .flat_map(|voice| &voice.items)
+                .filter_map(|item| item.marks().map(|m| m.dynamic.clone()))
+                .collect()
+        };
+        let chord = [note(1.0, 48, 1.0, 50), note(1.0, 72, 1.0, 110)];
+        let low = said(vec![quiet.clone(), chord[0].clone(), chord[1].clone()]);
+        let high = said(vec![quiet.clone(), chord[1].clone(), chord[0].clone()]);
+        assert_eq!(low, high);
+        assert!(low[1].is_some() && low[0] != low[1], "{low:?}");
+        // a long bass under two notes of a melody, struck with the first
+        let voices = said(vec![
+            quiet,
+            note(1.0, 48, 2.0, 50),
+            note(1.0, 72, 1.0, 110),
+            note(2.0, 74, 1.0, 110),
+        ]);
+        let marks: Vec<_> = voices.iter().flatten().collect();
+        assert_eq!(
+            marks.len(),
+            2,
+            "one at the start, one as it changes: {voices:?}"
+        );
     }
 
     /// **A line played at one level is written with no dynamic**, whatever

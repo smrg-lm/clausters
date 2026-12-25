@@ -2248,3 +2248,21 @@ one before made.
   no such value, a volume, holds its first one from the start as before. A
   sequence kept in a file of ours before this keeps the shape it has. Test:
   `a_value_read_from_midi_holds_until_the_next`.
+- ✅ **A chord read from a performance has the dynamic of its first note** *(2026-12-25,
+  exploring the recording into a roll)*. A wrong result, and heard: a melody at 110 over
+  a bass at 60 is `mp` whole when the bass is first in the sequence, and `ff` whole the
+  other way about, and which is first is, in a recording, the key that came down
+  sooner. Two voices do not keep them apart: each has its mark and both sound at the
+  last one's, since a level is a staff's. Steps: File > New in a roll, `key r ctrl`,
+  `play 72@1.5:0.9:110 48@1.5:0.9:60` among others, File > Convert to Notation. A
+  design error: `levels_read` (`src/events/transcription.rs:1512`) reads the first note
+  of an item and lets the others go, and no document says which a chord has. **The
+  question:** the loudest, the highest or the mean. Missing test: the same chord with
+  its notes in either order is read the same.
+  **Fixed 2026-12-25:** the loudest, as the user decided, which is what the lane
+  of velocities takes where notes start together. `levels_read` gives each
+  instant of a staff one level, over its chords and its voices alike, and writes
+  one mark there, on the first voice's item as a curve's is; a page whose
+  instants are all at one level is written with no dynamic, whatever is under
+  the loudest. In `docs/decisions/notation.md` ("A dynamic has a velocity and an
+  amplitude, and one is not the other over 127").

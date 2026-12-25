@@ -1395,15 +1395,3 @@ finished work, where a pending item reads as done.
   controls, its release are messages, its identity and its pairing are not),
   and so whether a sequence read back from one is the one that was written;
   `O38`'s answers for ids and for writing are the starting point.
-
-- ⬜ **A chord read from a performance has the dynamic of its first note** *(2026-12-25,
-  exploring the recording into a roll)*. A wrong result, and heard: a melody at 110 over
-  a bass at 60 is `mp` whole when the bass is first in the sequence, and `ff` whole the
-  other way about, and which is first is, in a recording, the key that came down
-  sooner. Two voices do not keep them apart: each has its mark and both sound at the
-  last one's, since a level is a staff's. Steps: File > New in a roll, `key r ctrl`,
-  `play 72@1.5:0.9:110 48@1.5:0.9:60` among others, File > Convert to Notation. A
-  design error: `levels_read` (`src/events/transcription.rs:1512`) reads the first note
-  of an item and lets the others go, and no document says which a chord has. **The
-  question:** the loudest, the highest or the mean. Missing test: the same chord with
-  its notes in either order is read the same.
