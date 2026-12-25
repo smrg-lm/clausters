@@ -198,11 +198,15 @@ impl Sound {
         why
     }
 
-    /// The dialog closed: nothing is selected, and nothing sounds.
-    pub fn close(&mut self) {
+    /// The dialog closed: nothing is selected, and nothing sounds, which the
+    /// `row` says where the dialog has it.
+    pub fn close(&mut self, row: Option<Ids>, answer: &mut Answer) {
         *self = Sound {
             level: self.level,
             ..Sound::default()
         };
+        if let Some(ids) = row {
+            self.shown(ids, answer);
+        }
     }
 }

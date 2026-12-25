@@ -89,6 +89,10 @@ pub(crate) struct Rows {
     pub selected: Vec<usize>,
     pub multiple: bool,
     pub sort: Option<(usize, bool)>,
+    /// **Whether its owner orders the rows by a column** (`sort` given, with a
+    /// column or with none yet): else a header is a title and a press on it
+    /// does nothing, since a mark would say an order nobody made.
+    orders: bool,
     pub text_size: f32,
     /// How far the list is scrolled, in pixels. A `Cell` because it is
     /// settled where the list's height is known -- at the draw -- the way an
@@ -219,6 +223,7 @@ impl Rows {
                 .and_then(parse::truthy)
                 .unwrap_or(false),
             sort: props.get("sort").and_then(sort_of),
+            orders: props.contains_key("sort"),
             text_size: parse::text_size(props),
             unsearched: props.get("type_ahead").and_then(parse::truthy) == Some(false),
             ..Rows::default()
@@ -227,6 +232,7 @@ impl Rows {
         table::warn_past_the_wire(rows.rows.len());
         if let Some(v) = props.get("selected") {
             rows.set_selected(v);
+            rows.reveal.set(rows.selected.first().copied());
         }
         rows
     }
@@ -241,13 +247,16 @@ impl Rows {
         self.rows.get(i).map(|row| row.cells.as_slice())
     }
 
-    /// Replaces the rows, and with them which are showing.
     /// **What a hand made of the view of `was`, carried**: how far it is
-    /// scrolled.
+    /// scrolled, and past that only for a row selected since.
     pub(crate) fn carry(&mut self, was: &Rows) {
         self.scroll.set(was.scroll.get());
+        if self.selected == was.selected {
+            self.reveal.set(was.reveal.get());
+        }
     }
 
+    /// Replaces the rows, and with them which are showing.
     pub(crate) fn replace_rows(&mut self, rows: Vec<Row>) {
         self.rows = rows;
         self.shown = table::visible(&self.rows);
@@ -293,6 +302,7 @@ impl Rows {
             "type_ahead" => parse::truthy(v).map(|b| self.unsearched = !b).is_some(),
             "sort" => {
                 self.sort = sort_of(v);
+                self.orders = true;
                 true
             }
             "text_size" => parse::set_size(&mut self.text_size, v),
@@ -972,6 +982,8 @@ impl Element for Table {
             return Claim::take();
         }
         let changed = match self.rows.hit(at, &placed) {
+            // a list its owner puts in no order offers none
+            Some(Hit::Header(_)) if !self.rows.orders => return Claim::take(),
             Some(Hit::Header(c)) => {
                 // The owner orders the rows; the host moves the mark and asks.
                 let up = !matches!(self.rows.sort, Some((sc, true)) if sc == c);
@@ -1259,6 +1271,28 @@ mod tests {
         assert_eq!(t.rows.selected, vec![0]);
     }
 
+    /// **A list built with a row selected shows it**, and one made again in its
+    /// place stays where it was scrolled unless another row is selected.
+    #[test]
+    fn a_list_made_again_shows_the_row_selected_since() {
+        let list = |at: usize| {
+            let rows: Vec<Value> = (0..50)
+                .map(|i| serde_json::json!([i.to_string()]))
+                .collect();
+            table(&serde_json::json!({"rows": rows, "selected": [at]}).to_string()).rows
+        };
+        let first = list(49);
+        assert_eq!(first.reveal.get(), Some(49));
+        first.reveal.set(None);
+        first.scroll.set(40.0);
+        let mut same = list(49);
+        same.carry(&first);
+        assert_eq!((same.reveal.get(), same.scroll.get()), (None, 40.0));
+        let mut other = list(3);
+        other.carry(&first);
+        assert_eq!(other.reveal.get(), Some(3));
+    }
+
     #[test]
     fn a_header_press_moves_the_mark_and_asks_the_owner_to_order_the_rows() {
         let m = Metrics::default();
@@ -1266,6 +1300,10 @@ mod tests {
         let g = t.rows.geometry(input(&m).rect, 1.0, &m);
         let (x, w) = g.columns[1];
         let at = ((x + w * 0.5) as f64, (g.header.y + 2.0) as f64);
+        // a list nobody orders keeps no mark and asks nothing
+        assert_eq!(t.press(at, &input(&m)), Claim::take());
+        assert_eq!(t.rows.sort, None);
+        assert!(t.rows.set("sort", &serde_json::json!([])));
         let sort = |dir: &str| {
             Claim::events(Events::message(vec![
                 OscType::String("sort".into()),

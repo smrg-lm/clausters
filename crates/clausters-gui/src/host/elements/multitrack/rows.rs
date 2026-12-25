@@ -33,7 +33,7 @@ impl Multitrack {
     /// The track a pointer is **on**, or `None` off the stack -- the *press*'
     /// question, over the same bands the drawing used.
     pub(super) fn track_at(&self, rect: Rect, m: &Metrics, y: f64) -> Option<usize> {
-        self.stack(m).track_at(rect, self.scrolled(m), y)
+        self.stack(m).track_at(rect, self.scrolled(rect, m), y)
     }
 
     /// **The vertical axis**: the tracks and the automation rows under them, in
@@ -129,7 +129,7 @@ impl Multitrack {
     /// Where each **take lane** lands, by lane index.
     pub(super) fn lane_rects(&self, rect: Rect, m: &Metrics) -> Vec<Rect> {
         self.stack(m)
-            .lane_rects(rect, self.scrolled(m), self.lanes.len())
+            .lane_rects(rect, self.scrolled(rect, m), self.lanes.len())
     }
 
     /// **Track `i` drawn `height` tall**, and every track that shares its
@@ -260,9 +260,16 @@ impl Multitrack {
         row.h > 0.0 && row.y + row.h >= rect.y && row.y <= rect.y + rect.h
     }
 
-    /// The vertical scroll in device pixels, as the stack at `m` reads it.
-    pub(super) fn scrolled(&self, m: &Metrics) -> f32 {
-        self.scroll * m.ui_scale
+    /// **The vertical scroll in device pixels**, as the stack seen in `rect` at
+    /// `m` reads it: never past its last row, whatever a track folded, hidden
+    /// or taken away left it at.
+    pub(super) fn scrolled(&self, rect: Rect, m: &Metrics) -> f32 {
+        self.clamped_scroll(rect, m, self.scroll) * m.ui_scale
+    }
+
+    /// How much of `height` device pixels of the view no panel covers.
+    pub(super) fn uncovered(&self, height: f32, m: &Metrics) -> f32 {
+        (height - self.covered.get() * m.ui_scale).max(0.0)
     }
 
     /// **How far down the stack the middle of the row in hand is**, logical:
@@ -290,7 +297,7 @@ impl Multitrack {
     /// Where each **track** lands, by track index.
     pub(super) fn track_rects(&self, rect: Rect, m: &Metrics) -> Vec<Rect> {
         self.stack(m)
-            .track_rects(rect, self.scrolled(m), self.tracks.len())
+            .track_rects(rect, self.scrolled(rect, m), self.tracks.len())
     }
 
     /// The tracks a rectangle swept from `y0` to `y1` crosses, first and last
@@ -302,7 +309,8 @@ impl Multitrack {
         y0: f64,
         y1: f64,
     ) -> Option<(usize, usize)> {
-        self.stack(m).tracks_crossed(rect, self.scrolled(m), y0, y1)
+        self.stack(m)
+            .tracks_crossed(rect, self.scrolled(rect, m), y0, y1)
     }
 
     /// The track a hand **is heading for**, always -- the *drag*'s question.
@@ -310,7 +318,7 @@ impl Multitrack {
     /// either end, which is the whole of why a dragged clip neither jumps nor
     /// oscillates.
     pub(super) fn track_toward(&self, rect: Rect, m: &Metrics, y: f64) -> usize {
-        self.stack(m).track_toward(rect, self.scrolled(m), y)
+        self.stack(m).track_toward(rect, self.scrolled(rect, m), y)
     }
 
     /// The time a pointer x names on the shared axis.
@@ -525,12 +533,13 @@ impl Multitrack {
     /// the window, and pinned at the top when the whole thing fits.
     ///
     /// The floor is zero and the ceiling is how much of the stack is off the
-    /// bottom, so the last row can always be brought into view and never past
-    /// it. A stack shorter than its window has a ceiling of zero, which is the
+    /// bottom, or under a panel shown over it, so the last row can always be
+    /// brought into view and never past it. A stack shorter than its window has a ceiling of zero, which is the
     /// same statement: there is nothing to scroll to.
     /// Logical, as the scroll is kept.
     pub(super) fn clamped_scroll(&self, rect: Rect, m: &Metrics, want: f32) -> f32 {
-        let over = (self.stack_in(rect.h, m).content_height() - rect.h).max(0.0) / m.ui_scale;
+        let foot = self.stack_in(rect.h, m).content_height();
+        let over = (foot - self.uncovered(rect.h, m)).max(0.0) / m.ui_scale;
         want.clamp(0.0, over)
     }
 
@@ -539,7 +548,7 @@ impl Multitrack {
     /// made is not left past an edge.
     /// A stack never drawn stays at its top.
     pub(super) fn reveal_tracks(&mut self, names: &[String]) {
-        let seen = self.drawn_h.get();
+        let seen = self.drawn_h.get() - self.covered.get();
         if seen <= 0.0 {
             return;
         }
@@ -552,7 +561,7 @@ impl Multitrack {
             .iter()
             .zip(stack.track_rects(top, 0.0, self.tracks.len()))
             .filter(|(track, rect)| rect.h > 0.0 && names.contains(&track.name))
-            .map(|(_, rect)| span.reveal(self.scroll, rect.y, rect.h, 0.0))
+            .map(|(_, rect)| span.reveal(span.clamp(self.scroll), rect.y, rect.h, 0.0))
             .min_by(|a, b| (a - self.scroll).abs().total_cmp(&(b - self.scroll).abs()));
         if let Some(to) = to {
             self.scroll = to;
@@ -563,7 +572,7 @@ impl Multitrack {
     /// at all past either end of the stack.
     pub(super) fn row_kind(&self, input: &Input, y: f64) -> Option<stack::Row> {
         let stack = self.stack(input.metrics);
-        stack.row(stack.row_at(input.rect, self.scrolled(input.metrics), y)?)
+        stack.row(stack.row_at(input.rect, self.scrolled(input.rect, input.metrics), y)?)
     }
 
     /// **How far a snap reaches**, in the axis' own units: a few device pixels
@@ -709,7 +718,7 @@ impl Multitrack {
             return Some(Sizes::Headers);
         }
         let stack = self.stack(input.metrics);
-        let scroll = self.scrolled(input.metrics);
+        let scroll = self.scrolled(input.rect, input.metrics);
         let gap = f64::from(self.gap * input.metrics.ui_scale);
         let j = stack.rects(rect, scroll).iter().position(|row| {
             let edge = f64::from(row.y + row.h);

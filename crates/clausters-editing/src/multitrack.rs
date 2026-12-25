@@ -715,6 +715,16 @@ pub fn levels(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
+/// **The boxes panned**, as flat `name pan` pairs, `-1` to `1`: what the sum of
+/// a group is added with, since a box's own samples are drawn as recorded.
+pub fn pans(multitrack: &Multitrack) -> Vec<Value> {
+    (multitrack.tracks.iter())
+        .flat_map(|t| t.take_lanes.iter().flat_map(|l| l.regions.iter()))
+        .filter(|region| region.pan != 0.0)
+        .flat_map(|region| [json!(region.id.0.to_string()), json!(region.pan)])
+        .collect()
+}
+
 /// **The tracks played from a render of themselves**, by name, space
 /// separated: the `frozen` prop, which also offers every header its freeze
 /// toggle.
@@ -1108,6 +1118,7 @@ const PROPS: &[&str] = &[
     "rates",
     "routes",
     "levels",
+    "pans",
     "silent",
     "locked",
     "snaps",
@@ -1136,6 +1147,7 @@ const OF_BOXES: &[&str] = &[
     "rates",
     "routes",
     "levels",
+    "pans",
     "locked",
     "snaps",
     "colors",
@@ -1217,6 +1229,7 @@ impl<'a> Drawing<'a> {
             "rates" => rates_of(self.boxes(), look).into(),
             "routes" => routes(multitrack).into(),
             "levels" => levels(multitrack).into(),
+            "pans" => pans(multitrack).into(),
             "silent" => silent(multitrack).into(),
             "locked" => locked(multitrack).into(),
             "snaps" => snaps(multitrack, look).into(),
@@ -1269,6 +1282,7 @@ pub fn reached(reach: Reach) -> Vec<&'static str> {
     let values = [
         ("points", reach.points),
         ("levels", reach.levels),
+        ("pans", reach.levels),
         ("silent", reach.silent),
         ("reaching", reach.sends),
     ];

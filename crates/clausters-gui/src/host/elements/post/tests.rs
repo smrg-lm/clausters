@@ -191,6 +191,7 @@ fn ten_thousand_lines_at_once_measure_only_the_rows_seen() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let mut mesh = Mesh::new();

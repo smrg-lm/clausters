@@ -665,7 +665,7 @@ impl Multitrack {
             ])),
             RESET_HEIGHTS => {
                 self.reset_heights();
-                Some(Events::none())
+                Some(Events::performed())
             }
             // **a control back at its default**, as a double click on it
             PORT_RESET => {
@@ -683,7 +683,7 @@ impl Multitrack {
             }
             COMPACT => {
                 self.compact_heights();
-                Some(Events::none())
+                Some(Events::performed())
             }
             // **An import lands on the track the hand holds**: the verb
             // goes on to the owner with the track's name, or none

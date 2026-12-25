@@ -848,6 +848,21 @@ fn an_entry_picked_is_said_by_its_own_words() {
     assert_eq!(said(&host), "Put in Group: Drums");
 }
 
+/// **A verb that changes only the window is said too**, over a refusal: it
+/// reports nothing, and is no less the last thing done.
+#[test]
+fn a_verb_with_nothing_to_report_is_said() {
+    let def = r#"{"type":"window","w":800,"h":300,"menu":[
+        {"label":"View","menu":[{"label":"Compact Tracks","verb":"compact_tracks"}]}],
+        "main": 60, "children":[{"id":60,"type":"multitrack","tracks":["a","A",100,1]}]}"#;
+    let mut host = host_from(def);
+    host.say(1, crate::host::status::Line::of_reason(None, "no"));
+    let ctx = GestureCtx::new(1, 800, 300);
+    Gestures::default().command(&mut host, &ctx, "compact_tracks");
+    let last = |host: &Host| host.statuses().get(&1)?.last().map(|l| l.text.clone());
+    assert_eq!(last(&host).as_deref(), Some("Compact Tracks"));
+}
+
 /// **A marker's verb is said by the name its menu gives it**, from the
 /// ruler's strip and from the list of its markers.
 #[test]

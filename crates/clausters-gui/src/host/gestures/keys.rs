@@ -556,6 +556,14 @@ impl Gestures {
         let events =
             element::with(host, ctx, at, |el, _| el.command(name, &mut input)).flatten()?;
         let mut out = Vec::new();
+        if events.is_performed()
+            && let Some(verb) = host.performing()
+        {
+            let none = serde_json::Map::new();
+            let props = host.registry.get(ctx.def_id).map_or(&none, |w| &w.props);
+            let line = crate::host::status::Line::of_verb(id, &verb, props);
+            host.say(ctx.def_id, line);
+        }
         element::report(host, &mut out, ctx, id, events);
         host.sync_track_totals_keeping_view();
         out.push(GestureEffect::Redraw(ctx.def_id));

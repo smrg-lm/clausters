@@ -78,6 +78,10 @@ struct Space {
     zooms: f32,
     /// The size table at [`Space::unit`].
     metrics: Metrics,
+    /// **Where a panel shown over the work begins under this space**, in the
+    /// window's pixels: past every rectangle where none is, and inside a
+    /// workspace, which moves what it holds from under it.
+    foot: f32,
 }
 
 impl Space {
@@ -87,6 +91,7 @@ impl Space {
             unit: metrics.ui_scale,
             zooms: 1.0,
             metrics: *metrics,
+            foot: f32::INFINITY,
         }
     }
 
@@ -98,6 +103,7 @@ impl Space {
             unit: 1.0,
             zooms: self.zooms,
             metrics: self.metrics.at(1.0),
+            foot: f32::INFINITY,
         }
     }
 
@@ -110,6 +116,7 @@ impl Space {
             unit: zooms,
             zooms,
             metrics: self.metrics.at(zooms),
+            foot: f32::INFINITY,
         }
     }
 
@@ -157,6 +164,10 @@ pub struct Placed<'a> {
     /// for every other placement ([`symbol_fit`]): what a lone symbol's text
     /// size is multiplied by, so a fixed grid of them shrinks together.
     pub text_fit: f32,
+    /// **How much of its foot a panel shown over the work covers**, in pixels:
+    /// a band takes no room from what it stands over, and what scrolls down
+    /// scrolls on by this much, so its last row is seen beside it.
+    pub covered: f32,
     pub widget: &'a Widget,
 }
 
@@ -480,6 +491,7 @@ fn place<'a>(
         indent: indent.unwrap_or_else(|| ctx.indent(widget)),
         parent,
         text_fit: 1.0,
+        covered: (area.y + area.h - space.foot).clamp(0.0, area.h.max(0.0)),
         widget,
     });
     let (layout, flow, strip) = match &widget.kind {
@@ -523,6 +535,10 @@ fn place<'a>(
                     .enumerate()
                     .find(|(at, c)| super::widget::docked::leaf_key(c.id, *at) == key);
                 if let Some((_, child)) = child {
+                    let mut space = space;
+                    if let Some(w) = within.filter(|w| w.y + w.h < rect.y + rect.h) {
+                        space.foot = space.foot.min(w.y + w.h);
+                    }
                     let clip = match (clip, within) {
                         (Some(c), Some(w)) => Some(c.intersect(w)),
                         (c, w) => c.or(w),

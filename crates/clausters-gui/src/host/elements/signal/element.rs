@@ -1069,6 +1069,7 @@ mod tests {
             hovered: false,
             clock: 0.0,
             text_fit: 1.0,
+            covered: 0.0,
             header: None,
         };
         let draw = |time| {

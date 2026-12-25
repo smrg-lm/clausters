@@ -820,9 +820,11 @@ impl Multitrack {
             let to = self
                 .track_toward(input.rect, input.metrics, at.1)
                 .min(self.tracks.len().saturating_sub(1));
-            let under =
-                self.stack(input.metrics)
-                    .is_under(input.rect, self.scrolled(input.metrics), at.1);
+            let under = self.stack(input.metrics).is_under(
+                input.rect,
+                self.scrolled(input.rect, input.metrics),
+                at.1,
+            );
             if let Some(c) = &mut self.carrying {
                 c.under = under;
             }
@@ -1181,7 +1183,8 @@ impl Multitrack {
             self.scroll = self.clamped_scroll(
                 input.rect,
                 input.metrics,
-                self.scroll - steps as f32 * WHEEL_ROWS,
+                self.clamped_scroll(input.rect, input.metrics, self.scroll)
+                    - steps as f32 * WHEEL_ROWS,
             );
             return Some(Events::none());
         }

@@ -2136,10 +2136,11 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     ``("activate", i)`` on a double click or Enter; ``("open", i, 1|0)`` when a
     branch folds or unfolds and ``("check", i, 1|0)`` when a row's check is
     pressed, each drawn at once; and ``("sort", column, "up"|"down")`` when a
-    header is pressed. **Ordering the rows is yours** --
+    header is pressed of a table given ``sort``. **Ordering the rows is yours** --
     the host moves the mark and asks; send the rows back in the new order.
-    ``selected`` and ``sort`` (``[column, "up"|"down"]``) set what is selected
-    and which column carries the mark. With the focus, the arrows walk the
+    ``selected`` and ``sort`` (``[column, "up"|"down"]``, or ``[]`` for no order
+    yet) set what is selected and which column carries the mark; without
+    ``sort`` the headers are titles and a press on one does nothing. With the focus, the arrows walk the
     rows, Left and Right fold and unfold, Enter activates, and a name typed
     selects the first row whose cell in the first titled column starts with
     it; with ``type_ahead`` off a letter is left to the window's shortcuts.

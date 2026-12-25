@@ -1368,26 +1368,65 @@ pub fn field_with(
             return;
         }
         let hstart = textedit::h_scroll(textedit::line_col(value, lay.pos).1, cols);
-        draw_line(d, value, 0, text_x, ty, hstart, cols, text_w, size, caret);
+        let shown = visible_line(first, hstart, cols, text_w, size);
+        let here = shown.start <= lay.pos && lay.pos <= shown.end;
+        draw_line(d, value, shown, text_x, ty, size, caret, here);
         return;
     }
 
-    // Multiline: a top-aligned block of rows, scrolled (when focused) to the
-    // caret's line/column so it stays visible; from the top-left otherwise.
-    let hstart = textedit::h_scroll(textedit::line_col(value, lay.pos).1, cols);
-    let row_h = font::line_advance(size);
-    let rows = (((body.h - 2.0 * area_top(m)) / row_h) as usize).max(1);
-    let row_start = textedit::h_scroll(textedit::line_col(value, lay.pos).0, rows);
-    let mut byte = 0usize; // running byte offset of each line's start
-    for (i, line) in value.split('\n').enumerate() {
-        if i >= row_start && i < row_start + rows {
-            let ty = body.y + area_top(m) + (i - row_start) as f32 * row_h;
-            draw_line(
-                d, value, byte, text_x, ty, hstart, cols, text_w, size, caret,
-            );
-        }
-        byte += line.len() + 1; // + the '\n'
+    // Several lines: a top-aligned block of rows, each line broken where the
+    // field's width ends, scrolled (when focused) to the caret's row.
+    let rows = field_rows(value, text_w, size);
+    let (first, seen) = rows_seen(&rows, lay.pos, body, size, m);
+    if let (true, Some(words)) = (value.is_empty(), look.placeholder) {
+        let y = body.y + area_top(m);
+        font::text_ellipsis(d.mesh, words, text_x, y, text_w, size, d.theme.text_dim);
     }
+    let at = row_of(&rows, lay.pos);
+    for (i, row) in rows.iter().enumerate().skip(first).take(seen) {
+        let y = body.y + area_top(m) + (i - first) as f32 * font::line_advance(size);
+        draw_line(d, value, row.clone(), text_x, y, size, caret, i == at);
+    }
+}
+
+/// **The rows a field of several lines shows `value` in**, as the bytes of it
+/// each holds: a line broken after the last space that fits `text_w`, by the
+/// rule the post window breaks its own ([`rows`](super::post::rows)), its
+/// break in none.
+pub fn field_rows(value: &str, text_w: f32, size: f32) -> Vec<std::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    for line in value.split('\n') {
+        let starts = super::post::rows(line, text_w, |g| font::width(g, size));
+        let ends = starts.iter().skip(1).copied().chain([line.len()]);
+        out.extend(starts.iter().zip(ends).map(|(a, b)| from + a..from + b));
+        from += line.len() + 1;
+    }
+    out
+}
+
+/// The row of `rows` byte `pos` is on: where one row ends and the next begins
+/// is the next one's.
+pub fn row_of(rows: &[std::ops::Range<usize>], pos: usize) -> usize {
+    rows.iter().rposition(|r| r.start <= pos).unwrap_or(0)
+}
+
+/// The first of `rows` a field shows with its caret at `pos`, and how many.
+fn rows_seen(
+    rows: &[std::ops::Range<usize>],
+    pos: usize,
+    body: Rect,
+    size: f32,
+    m: &Metrics,
+) -> (usize, usize) {
+    let seen = ((body.h - 2.0 * area_top(m)) / font::line_advance(size)) as usize;
+    let seen = seen.max(1);
+    (textedit::h_scroll(row_of(rows, pos), seen), seen)
+}
+
+/// The width the text of a field in `rect` breaks at.
+pub fn field_text_w(rect: Rect, has_label: bool, size: f32, m: &Metrics) -> f32 {
+    field_text(field_box(rect, has_label, size, m), m, 0.0).1
 }
 
 /// **The part of `line` a field shows**, as the byte range of `line` it
@@ -1423,33 +1462,23 @@ fn visible_line(
     start..end
 }
 
-/// Draws one line of a field: its visible glyphs (scrolled by `hstart`
-/// clusters, clipped to the body), and -- only when `caret` is `Some`
-/// (focused) -- the selection highlight over the spans its selected part
-/// covers on the line, and the caret, drawn where its logical position stands
-/// when it falls on this line. `line_byte` is the byte offset of the line's
-/// start in `value`.
-#[allow(clippy::too_many_arguments)] // the line and its window, past the context
+/// Draws one line of a field: the glyphs of `shown`, its part of `value`, and
+/// -- only when `caret` is `Some` (focused) -- the selection highlight over
+/// the spans its selected part covers on the line, and the caret, drawn where
+/// its logical position stands when it is on this line (`here`).
+#[allow(clippy::too_many_arguments)] // the line and its place, past the context
 fn draw_line(
     d: &mut Draw,
     value: &str,
-    line_byte: usize,
+    shown: std::ops::Range<usize>,
     x: f32,
     y: f32,
-    hstart: usize,
-    cols: usize,
-    text_w: f32,
     size: f32,
     caret: Option<textedit::Caret>,
+    here: bool,
 ) {
     let (mesh, _m, theme) = d.parts();
-    let end_byte = value[line_byte..]
-        .find('\n')
-        .map_or(value.len(), |i| line_byte + i);
-    let line = &value[line_byte..end_byte];
-    let shown = visible_line(line, hstart, cols, text_w, size);
-    // the visible part, in bytes of `value`
-    let (from, to) = (line_byte + shown.start, line_byte + shown.end);
+    let (from, to) = (shown.start, shown.end);
     let visible = &value[from..to];
 
     // The band a selection and the caret cover: the line's whole ink, its
@@ -1476,9 +1505,7 @@ fn draw_line(
     // window, at the visual place of its logical position.
     if let Some(caret) = caret
         && crate::host::blink::shown()
-        && (from..=to).contains(&caret.pos)
-        && textedit::line_col(value, caret.pos).0
-            == value[..line_byte].bytes().filter(|&b| b == b'\n').count()
+        && here
     {
         let cx = x + font::caret_x(visible, caret.pos - from, size);
         mesh.rect(Rect::new(cx, top, size.max(1.0), tall), theme.text);
@@ -1512,34 +1539,32 @@ pub fn caret_at(
 ) -> usize {
     let body = field_box(rect, has_label, size, m);
     let (text_x, text_w) = field_text(body, m, 0.0);
-    let cols = font::fit_chars(text_w, size);
-    let caret_col = textedit::line_col(value, current.pos).1;
-    let hstart = textedit::h_scroll(caret_col, cols);
     // The position a click lands on is **measured against the glyphs actually
-    // shown**, the same part of the line `draw_line` drew, as drawn -- so a
+    // shown**, the same part of the value that was drawn, as drawn -- so a
     // click lands on the letter it points at, in a right-to-left run too.
-    let at_in = |line_byte: usize| {
-        let end = value[line_byte..]
-            .find('\n')
-            .map_or(value.len(), |i| line_byte + i);
-        let line = &value[line_byte..end];
-        let shown = visible_line(line, hstart, cols, text_w, size);
-        let visible = &line[shown.clone()];
-        line_byte + shown.start + font::byte_at(visible, x as f32 - text_x, size)
+    let at_in = |shown: std::ops::Range<usize>| {
+        let visible = &value[shown.clone()];
+        shown.start + font::byte_at(visible, x as f32 - text_x, size)
     };
 
     if !multiline {
-        return at_in(0);
+        let cols = font::fit_chars(text_w, size);
+        let hstart = textedit::h_scroll(textedit::line_col(value, current.pos).1, cols);
+        let line = value.split('\n').next().unwrap_or("");
+        return at_in(visible_line(line, hstart, cols, text_w, size));
     }
 
-    let caret_line = textedit::line_col(value, current.pos).0;
-    let row_h = font::line_advance(size);
-    let rows = (((body.h - 2.0 * area_top(m)) / row_h) as usize).max(1);
-    let row_start = textedit::h_scroll(caret_line, rows);
-    let n_lines = value.split('\n').count();
-    let rel = ((y as f32 - (body.y + area_top(m))) / row_h).max(0.0) as usize;
-    let line = (row_start + rel).min(n_lines.saturating_sub(1));
-    at_in(textedit::offset_of(value, line, 0))
+    let rows = field_rows(value, text_w, size);
+    let (first, _) = rows_seen(&rows, current.pos, body, size, m);
+    let rel = ((y as f32 - (body.y + area_top(m))) / font::line_advance(size)).max(0.0);
+    let row = (first + rel as usize).min(rows.len().saturating_sub(1));
+    let at = at_in(rows[row].clone());
+    // past the end of a row broken in the middle of a line is still that row
+    if row_of(&rows, at) == row {
+        at
+    } else {
+        textedit::before(value, at)
+    }
 }
 
 /// A value read-out at the bottom-right of a body. **A body narrower than

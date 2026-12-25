@@ -1422,16 +1422,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **The last tracks stay under an open band** *(2026-12-23, exploring the
-  bars without a screen)*. With the mixer open over the tracks' foot, scrolling
-  to the end leaves the last tracks under it, and the bar's own end too, so
-  they are seen only by closing it. Steps (scene `multitrack_long`):
-  `key m alt`, then the bar dragged to its end. That a band takes no room from
-  the work is decided (`docs/app-behavior.md`, "A band stands over the work"),
-  and this follows from it. **The question:** whether the rows may be scrolled
-  on by as much as the band covers, which moves nothing when it opens and shows
-  every track beside it.
-
 - ⬜ **Nothing says which channel a row of a take is** *(2026-12-23, exploring
   the bars without a screen)*. A take of twelve channels scrolled to its middle
   shows five equal rows, and only counting from the top names one. To settle: a
@@ -1478,93 +1468,6 @@ the host (2026-12-24, a build of `3b25ca2ca`, without a screen). Each was report
 by one agent and reproduced by another from a fresh session; the scenes are those
 of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
-
-- ⬜ **Tracks folded or hidden leave the stack scrolled past its end**
-  *(2026-12-24, exploring the list of the tracks)*. Misleads: the tracks seem
-  lost. Steps (scene `multitrack_long`): the last track chosen in the list, then
-  all but the first ones hidden by their checks: the area is empty, with no scroll
-  bar. A row pressed in the list brings the stack back. A programming error: the
-  drawing and the hits read `scrolled()` (`src/host/elements/multitrack/rows.rs:264`)
-  raw and the bar reads `clamped_scroll` (`mod.rs:797`); the bounded value belongs
-  in the first, for every reader. Missing test: scrolled to the end, then folded or
-  with fewer tracks: the last row's foot is the view's, or the scroll is 0. An undo
-  that takes a track away does it too (2026-12-24): Track > Add Track, `key z ctrl`.
-
-- ⬜ **The sum added from the peaks leaves the pan out** *(2026-12-24, exploring
-  the list of the tracks)*. A wrong picture. Steps (scene `multitrack_long`): a
-  group of mono tracks, one panned hard left: the grey sum has one row, as before;
-  Measure the Sum draws two, with that track in the upper one alone. The manual and
-  `docs/app-behavior.md` say a row for each channel of the group, with what is sent
-  to it. A design error: a `SumPart` has one level for all its channels
-  (`sum_parts`, `src/host/elements/multitrack/views.rs`, about 510), and the rows
-  are the widest part's and not the bus's (`src/host/graphics/signal/sum.rs:98`).
-  Missing test: a mono track hard left into a stereo group gives two channels, the
-  second silent.
-
-- ⬜ **A sound dialog describes, and plays, another file than the one chosen
-  last** *(2026-12-24, exploring the files heard before they are opened)*.
-  Misleads, and is heard. Steps (scene `multitrack_new`, File > Import):
-  `click 300 225`, `click 300 203 ctrl`: the row says the lower file of the two. A
-  programming error: `sound_follows` (`src/host/file_dialog/mod.rs:555`) takes the
-  last of a selection told in the list's order; the `entry` report beside it says
-  which was chosen last. **And the row is stale when the dialog opens again** after
-  it closed while a file was heard: nothing is selected, and the row describes the
-  old file with its stop lit. The sound does stop, from the source. `Drawn::close`
-  (`mod.rs:1320`) resets the state and pushes no prop, and `open` neither. Missing
-  tests: a selection of two with the upper one last asks about the upper; a close
-  or an open answers the row's props at rest.
-
-- ⬜ **A list drawn again does not bring its current row into view** *(2026-12-24,
-  exploring the history as a list)*. Misleads. The history opened over more
-  entries than fit shows Start, with the state the document is in out of view; so
-  it is after an Apply Process and after an undo that composes the window again,
-  while an edit that only sets the list brings its row in. A programming error:
-  `Rows::from_props` (`src/host/elements/table.rs:228`) sets what is selected and
-  asks for no reveal, and `carry` (`:247`) keeps the old scroll. Missing test: a
-  table of 50 rows built with the last selected draws it, and so after a carry from
-  one whose selection was another.
-
-- ⬜ **A press on a list's header marks an order nobody makes** *(2026-12-24,
-  exploring the history as a list)*. Misleads. Steps (scene `multitrack`): the
-  history or Sources shown, a header pressed twice: the arrow turns and no row
-  moves. The table moves the mark and reports `sort` for its owner to act on
-  (`src/host/elements/table.rs:974`), and no application handles it; only the file
-  dialog sorts. A design error: a table does not say whether it is ordered by a
-  header. A history's order is its meaning and should offer none; Sources, by name
-  or by use, might. Missing test: a table not said to sort keeps no mark and
-  reports nothing.
-
-- ⬜ **The status line keeps an older text over what was just done** *(2026-12-24,
-  by most of the explorers)*. Misleads, and most where the old text is a refusal in
-  red. "The status line says the last thing done", and these say nothing: a track
-  moved or hidden from the list, a row of the history, an effect inserted by a
-  double click, a point of an equalizer's curve, View > Compact Tracks, and an
-  import accepted in its dialog. Two causes in `src/host/status.rs`: `EDITS` lacks
-  the equalizer's `band`, a programming error, as `COMPACT` is in returning no
-  event (`src/host/elements/multitrack/context.rs:684`); and the reports of a table
-  and of a dialog are no edit by themselves, so only their owner knows what they
-  did, and it has no way to say it. The history has the words. Missing tests: each
-  of those acts leaves a line of its own, and a refusal goes with the next one.
-
-  *Found 2026-12-25:* a stroke of the spectrogram's brush is one more, reported as
-  `paint`, which `EDITS` lacks.
-
-- ⬜ **The track chosen in the list comes to rest under an open band**
-  *(2026-12-24, exploring the list of the tracks)*. Misleads. Beside "The last
-  tracks stay under an open band", whose question this does not wait on: a track of
-  the middle, which has room to be shown, is left behind the band too. Steps (scene
-  `multitrack_long`): View > Tracks, View > Crossfade, the row of "low". `reveal_tracks`
-  (`src/host/elements/multitrack/rows.rs:528`) takes the element's whole height as
-  what is seen. Missing test: with a band open, a track revealed is above it.
-
-- ⬜ **A field of several lines cuts a long one** *(2026-12-24, exploring the list
-  of the tracks)*. Misleads: past 27 letters a track's comment loses its first
-  ones from view, with room to the right, and seems to have lost them. The branch
-  of several lines (`src/host/graphics/controls.rs`, about 1375) counts letters of
-  one width, where the face has many, a programming error; it never breaks a line,
-  a design one, for a text the manual says is "of as many lines as it takes"; and
-  its hint ("Hold one track") is not drawn. Missing test: a line of forty letters
-  fills the field's width, or goes on in the next line.
 
 - ⬜ **Small things the panels and lists show wrong** *(2026-12-24, by the
   explorers)*. Cosmetic, each a programming error but for the first two and

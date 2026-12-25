@@ -43,7 +43,7 @@ pub struct Reach {
     /// The curves' points, the resting lines and the fades' envelopes among
     /// them.
     pub points: bool,
-    /// The levels the boxes are drawn at.
+    /// The levels the boxes are drawn at, and the pans a sum adds them with.
     pub levels: bool,
     /// Which tracks and boxes are silent.
     pub silent: bool,

@@ -550,13 +550,20 @@ impl Drawn {
         }
     }
 
-    /// **The row follows what is selected**: the last file of the selection,
-    /// where the dialog has the row and is up.
+    /// **The file of the selection chosen last**, which the name and the sound
+    /// row say; the selection itself is told in the list's order.
+    fn chosen_last(&self) -> Option<&String> {
+        let last = self.entry.as_ref().filter(|e| self.selected.contains(e));
+        last.or(self.selected.last())
+    }
+
+    /// **The row follows what is selected**: the file chosen last, where the
+    /// dialog has the row and is up.
     fn sound_follows(&mut self, answer: &mut Answer) {
         if self.up && sound::in_dialog(&self.request) {
             let ids = self.sound_ids();
-            let selected = self.selected.last().map(String::as_str);
-            self.sound.select(selected, ids, answer);
+            let selected = self.chosen_last().cloned();
+            self.sound.select(selected.as_deref(), ids, answer);
         }
     }
 
@@ -690,6 +697,14 @@ impl Drawn {
                     .or_else(|| places::start(&self.recent))
                     .unwrap_or_else(|| START.into());
             }
+        }
+    }
+
+    /// The name says the file chosen last.
+    fn name_chosen(&mut self, answer: &mut Answer) {
+        if let Some(last) = self.chosen_last().filter(|last| **last != self.typed) {
+            let name = last.clone();
+            self.name_is(name, answer);
         }
     }
 
@@ -1322,8 +1337,9 @@ impl Presenter for Drawn {
         self.selected.clear();
         self.editing = false;
         self.pending = false;
-        self.sound.close();
         let mut answer = Answer::default();
+        let row = sound::in_dialog(&self.request).then(|| self.sound_ids());
+        self.sound.close(row, &mut answer);
         if self.asking.take().is_some() {
             answer.push(self.at(QUESTION), json!({"open": 0}));
         }
@@ -1434,12 +1450,7 @@ impl Drawn {
                     let mut answer = Answer::default();
                     // the name follows a file selected by its value, and one
                     // renamed here
-                    if let Some(last) = self.selected.last()
-                        && *last != self.typed
-                    {
-                        let name = last.clone();
-                        self.name_is(name, &mut answer);
-                    }
+                    self.name_chosen(&mut answer);
                     self.usables(&mut answer);
                     answer
                 }
@@ -1453,6 +1464,9 @@ impl Drawn {
                     // and goes with a selection that went
                     match (self.request.mode, self.entry.clone()) {
                         (Mode::Folder, Some(folder)) => self.name_is(folder, &mut answer),
+                        (_, Some(last)) if self.selected.contains(&last) => {
+                            self.name_chosen(&mut answer);
+                        }
                         _ if followed && !self.name_is_selected() => {
                             self.name_is(String::new(), &mut answer);
                         }

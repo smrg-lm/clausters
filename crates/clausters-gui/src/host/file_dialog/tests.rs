@@ -981,3 +981,28 @@ fn the_sound_selected_is_played_and_stopped() {
     assert_eq!(find(&row, level).unwrap()["value"], 0.5);
     assert_eq!(find(&row, play).unwrap()["enabled"], false);
 }
+
+/// **Of several files, the row is of the one chosen last**, wherever the list
+/// has it, and so is the name; a dialog closed leaves its row at rest.
+#[test]
+fn the_sound_row_is_of_the_file_chosen_last() {
+    let mut d = drawn(json!({"kinds": [["WAV", ["wav"]]], "multiple": true, "path": "/takes"}));
+    let mut asked = Vec::new();
+    for (selected, last) in [
+        (vec!["/takes/b.wav"], "/takes/b.wav"),
+        (vec!["/takes/a.wav", "/takes/b.wav"], "/takes/a.wav"),
+    ] {
+        let paths: Vec<OscType> = selected.iter().map(|f| s(f)).collect();
+        asked.extend(d.event(1001, "select", &paths).listen);
+        asked.extend(d.event(1001, "entry", &[s(last)]).listen);
+    }
+    let about = |path: &str| Listen::About(path.into());
+    assert_eq!(asked, [about("/takes/b.wav"), about("/takes/a.wav")]);
+    assert_eq!(d.typed, "/takes/a.wav");
+    let gone = d.close();
+    assert_eq!(set_on(&gone, d.at(SOUND_PLAY))["enabled"], false);
+    assert_eq!(
+        set_on(&gone, d.at(SOUND_SAYS))["text"],
+        "Select a sound file to hear it"
+    );
+}

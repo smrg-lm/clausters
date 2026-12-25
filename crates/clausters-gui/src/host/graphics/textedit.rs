@@ -7,7 +7,7 @@
 //! perceived character, however many code points write it, so an arrow never
 //! leaves a mark without its base or splits a Devanagari syllable's vowel sign
 //! from its consonant, and a backspace takes back what one key wrote. A
-//! column ([`line_col`], [`offset_of`]) counts clusters too. Positions are
+//! column ([`line_col`]) counts clusters too. Positions are
 //! **logical** -- the order the text is stored and typed in -- and where one
 //! is drawn, in a line that mixes directions, is the drawing's question
 //! (`font::caret_x`). The operations mutate the string in place
@@ -458,6 +458,39 @@ pub fn move_down(value: &str, caret: &mut Caret, select: bool) {
     caret.pos = col_to_byte(value, next_start, next_end, col);
 }
 
+/// Moves the caret up or down a **row as drawn**, of the `rows` its text is
+/// broken in ([`field_rows`](super::controls::field_rows)), keeping its
+/// column; past the first or the last, to the text's own end.
+pub fn move_row(
+    value: &str,
+    caret: &mut Caret,
+    rows: &[std::ops::Range<usize>],
+    down: bool,
+    select: bool,
+) {
+    begin_move_extend(caret, select);
+    let at = super::controls::row_of(rows, caret.pos);
+    let to = if down {
+        Some(at + 1)
+    } else {
+        at.checked_sub(1)
+    };
+    let Some(row) = to.and_then(|to| rows.get(to)) else {
+        caret.pos = if down { value.len() } else { 0 };
+        return;
+    };
+    let col = clusters(&value[rows[at].start..caret.pos]);
+    let pos = col_to_byte(value, row.start, row.end, col);
+    // the end of a row that goes on is the next one's start
+    let goes_on = rows.iter().any(|r| r.start == row.end) && pos == row.end && !row.is_empty();
+    caret.pos = if goes_on { before(value, pos) } else { pos };
+}
+
+/// The boundary before byte `pos`.
+pub fn before(value: &str, pos: usize) -> usize {
+    prev_boundary(value, pos)
+}
+
 /// The byte offset of column `col` within the line `[start, end)` (clamped to
 /// the line's cluster count).
 fn col_to_byte(value: &str, start: usize, end: usize, col: usize) -> usize {
@@ -482,23 +515,6 @@ pub fn line_col(value: &str, pos: usize) -> (usize, usize) {
     let line = value[..pos].bytes().filter(|&b| b == b'\n').count();
     let col = clusters(&value[line_start(value, pos)..pos]);
     (line, col)
-}
-
-/// The byte offset of `(line, col)`, each clamped into range -- the inverse of
-/// [`line_col`], used to turn a click's row/column into a caret position.
-pub fn offset_of(value: &str, line: usize, col: usize) -> usize {
-    let mut start = 0;
-    for _ in 0..line {
-        match value[start..].find('\n') {
-            Some(i) => start += i + 1,
-            None => {
-                // Past the last line: clamp to the end.
-                return value.len();
-            }
-        }
-    }
-    let end = line_end(value, start);
-    col_to_byte(value, start, end, col)
 }
 
 /// The first visible column so a caret at `caret_col` stays within a `cols`-wide
@@ -823,14 +839,9 @@ mod tests {
     }
 
     #[test]
-    fn line_col_and_offset_round_trip() {
+    fn a_byte_is_on_a_line_and_a_column() {
         let s = "ab\ncde\nf";
         assert_eq!(line_col(s, 5), (1, 2)); // "cd|e"
-        assert_eq!(offset_of(s, 1, 2), 5);
-        // A column past a line's end clamps to the line end.
-        assert_eq!(offset_of(s, 0, 9), 2);
-        // A line past the last clamps to the string end.
-        assert_eq!(offset_of(s, 9, 0), s.len());
     }
 
     #[test]

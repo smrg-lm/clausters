@@ -548,7 +548,9 @@ const DERIVED: [&str; 13] = [
 fn narrow(drawn: Drawn, reach: Reach) -> Vec<&'static str> {
     let mut names = projection::reached(reach);
     if drawn == Drawn::Hand && reach.boxes {
-        names.retain(|name| DERIVED.contains(name) || (*name == "levels" && reach.levels));
+        names.retain(|name| {
+            DERIVED.contains(name) || (["levels", "pans"].contains(name) && reach.levels)
+        });
     }
     names
 }

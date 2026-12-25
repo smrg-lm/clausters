@@ -494,6 +494,9 @@ struct Window {
     /// **What its list of the history was last told to show**, while the
     /// list is shown.
     told_history: Option<Value>,
+    /// **Where its history stood** when its last turn ended, which says what
+    /// the next one did.
+    stood: Option<clausters_apps::history_list::Stands>,
     /// Whether it opened over no file.
     empty: bool,
 }
@@ -1335,6 +1338,7 @@ impl App {
                 used: Default::default(),
                 told_status: None,
                 told_history: None,
+                stood: None,
                 empty: path.is_none(),
             },
         );
@@ -1404,6 +1408,7 @@ impl App {
                 used: Default::default(),
                 told_status: None,
                 told_history: None,
+                stood: None,
                 empty: false,
             },
         );
@@ -1531,6 +1536,7 @@ impl App {
                 used: Default::default(),
                 told_status: None,
                 told_history: None,
+                stood: None,
                 empty: false,
             },
         );
@@ -1674,6 +1680,7 @@ impl App {
                 used: Default::default(),
                 told_status: None,
                 told_history: None,
+                stood: None,
                 empty: false,
             },
         );
@@ -1749,6 +1756,7 @@ impl App {
                 used: Default::default(),
                 told_status: None,
                 told_history: None,
+                stood: None,
                 empty: false,
             },
         );
@@ -2356,6 +2364,9 @@ impl App {
                 "props": {"status_items": items}}));
         }
         effects.extend(self.history(def_id));
+        if let Some(did) = self.did(def_id) {
+            effects.push(json!({"kind": "did", "text": did}));
+        }
         let actions = self.actions(def_id);
         self.out.send(
             self.editing.said(),
@@ -2430,6 +2441,13 @@ impl App {
             && fill(&mut tree, list, &props)
         {
             window.told_history = Some(props);
+        }
+        // where its history stands before the first turn
+        let stands = self.editing.stands(member);
+        if let Some(window) = self.windows.get_mut(&def_id)
+            && window.stood.is_none()
+        {
+            window.stood = stands;
         }
         // **whether it asks before a close loses its work**, read the one
         // way for every application ([`clausters_apps::closing::window_asks`]):
@@ -2552,6 +2570,18 @@ impl App {
         Some(items)
     }
 
+    /// **What the turn of window `def_id` that ends did to its history**, in
+    /// the entry's words: what its status bar says where the hand's report
+    /// said nothing of it.
+    fn did(&mut self, def_id: i32) -> Option<String> {
+        let member = self.windows.get(&def_id)?.member;
+        let stands = self.editing.stands(member)?;
+        let window = self.windows.get_mut(&def_id)?;
+        let did = (window.stood.as_ref()).and_then(|was| stands.since(was));
+        window.stood = Some(stands);
+        did
+    }
+
     /// **What window `def_id`'s list of the history shows, when it moved**
     /// ([`Editing::window_history`]): the effect that sets it, or nothing
     /// when it reads as it was last set or is hidden.
@@ -2595,6 +2625,8 @@ impl App {
     fn say_actions(&mut self, def_id: i32) {
         let mut effects: Vec<Value> = self.retitled(def_id).into_iter().collect();
         effects.extend(self.history(def_id));
+        // another window's edit is that window's to say
+        self.did(def_id);
         let actions = self.actions(def_id);
         if !effects.is_empty() || actions.is_some() {
             self.out.send(

@@ -382,7 +382,10 @@ code that keeps it lives.
   a hand leaves it shorter than what it shows, so nothing it holds is out of
   reach; its inner edge is a divider a drag moves, kept with the layout and
   while it is hidden. *(Found 2026-12-23: in a low window the foot of the
-  mixer's strips could not be reached.)* A band that fills itself with what
+  mixer's strips could not be reached.)* **What the work scrolls down
+  scrolls on by as much as the band covers**, so its last row can be brought
+  above it and a row revealed is not left behind it; opening it moves
+  nothing (`Placed::covered`). A band that fills itself with what
   it shows, and so has nothing to scroll (the crossfade's), covers half the
   work at most until a hand sizes it, so what it is about stays in sight.
   It is hidden by its close
@@ -393,6 +396,13 @@ code that keeps it lives.
   every strip, and pages side by side read as one panel. The band took its
   height from the work above it, which gave way to it, until 2026-12-13:
   the user said the work should never have given way.)*
+- **The status line says the last thing done, whoever knows what it was.** A
+  report that names its edit is said by the host; one that only says what was
+  pressed (a row of a list, a dialog accepted) is said by its owner once it
+  answers, in the words of its history's entry, so a refusal never stands over
+  something done after it. A verb that changes only the window and reports
+  nothing is said by its label (`Events::performed`). Navigation, what is held
+  and what is folded leave no line, since the picture says them.
 - **The pointer says what a press will do, before the press.** Over text
   a press puts a caret in or selects, the I-beam (a field, the code, the
   post window's lines, a documentation page's text, a sweep over samples);

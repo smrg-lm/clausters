@@ -731,13 +731,13 @@ the ones held. The view is the window's, as a fold is: it is no edit and
 changes nothing of what is heard.
 
 **The sum** is what reaches the group, drawn in grey, a row for each of its
-channels, each the sum of what is sent to that channel, at its level and
-fader: the tracks and the groups whose output is the group, and the sends to
+channels, each the sum of what is sent to that channel, at its level, its pan
+and its fader: the tracks and the groups whose output is the group, and the sends to
 it, whether the group holds them or not. A track it holds whose output is
 elsewhere is no part of it. It shows no boxes and none is
 edited there; they are edited on their own tracks. It is drawn from the peaks
-of the boxes, so an effect and a curve over a fader or a mute do not
-show in it, and in the spectral view the row draws no samples, since spectra
+of the boxes, so an effect, a width and a curve over a fader, a pan or a mute
+do not show in it, and in the spectral view the row draws no samples, since spectra
 do not add.
 
 **Track → Measure the Sum** renders what reaches the group, with all of that

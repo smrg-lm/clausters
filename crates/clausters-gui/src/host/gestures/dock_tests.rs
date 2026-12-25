@@ -499,6 +499,16 @@ fn a_band_stands_over_the_work_and_takes_no_room() {
         clipped.y + clipped.h <= mixer.y,
         "{clipped:?} over {mixer:?}"
     );
+    // which the work is told, for what it scrolls to be seen beside it
+    let covered = |host: &Host| {
+        let placed = host.layout_window(1, 800, 500).unwrap();
+        placed
+            .iter()
+            .find(|p| p.widget.id == Some(10))
+            .unwrap()
+            .covered
+    };
+    assert_eq!(covered(&host), work.y + work.h - clipped.y - clipped.h);
     send(
         &mut host,
         GUI_SET,
@@ -515,6 +525,7 @@ fn a_band_stands_over_the_work_and_takes_no_room() {
         "the work's rectangle is its own"
     );
     assert_eq!(clip(&host, 10), None, "and nothing of it is covered");
+    assert_eq!(covered(&host), 0.0);
 }
 
 /// **A band that fills itself with what it shows leaves half the work in

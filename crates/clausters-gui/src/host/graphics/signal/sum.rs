@@ -84,6 +84,9 @@ pub struct SumPart {
     /// What reaches the group of it: its track's fader, and those of the
     /// groups between.
     pub level: f32,
+    /// **What the pans it passes leave of it on each of the row's two
+    /// channels**; none where no pan is said.
+    pub image: Option<[f32; 2]>,
     pub gain: Option<Gain>,
     pub route: Option<Vec<i32>>,
     /// **How many of the row's channels it reaches**: its route's, its
@@ -120,6 +123,12 @@ impl SumDef {
 }
 
 impl SumPart {
+    /// Its level on the row's channel `ch`.
+    pub fn level_on(&self, ch: usize) -> f32 {
+        let side = self.image.and_then(|image| image.get(ch).copied());
+        self.level * side.unwrap_or(1.0)
+    }
+
     /// The source frame the row's frame `x` reads.
     pub fn source_at(&self, x: f64) -> f64 {
         self.origin + (x - self.from) * self.rate
@@ -471,7 +480,7 @@ impl<'a> Sum<'a> {
             if l > h {
                 continue;
             }
-            let g = part.def.level
+            let g = part.def.level_on(ch)
                 * part.def.gain.as_ref().map_or(1.0, |g| {
                     let (fade, amp) = g.factors(a, b);
                     fade * amp
@@ -664,7 +673,7 @@ impl<'a> Sum<'a> {
                 continue;
             };
             let at = part.def.source_at(s);
-            let g = part.def.level * part.def.gain.as_ref().map_or(1.0, |g| g.at(at));
+            let g = part.def.level_on(ch) * part.def.gain.as_ref().map_or(1.0, |g| g.at(at));
             sum += part.trace.at(c, at) * g;
         }
         sum
@@ -704,7 +713,8 @@ fn part_hash(part: &Part) -> u64 {
     for v in [def.from, def.to, def.origin, def.rate] {
         v.to_bits().hash(&mut h);
     }
-    (def.level.to_bits(), &def.route, def.channels).hash(&mut h);
+    let image = def.image.map(|sides| sides.map(f32::to_bits));
+    (def.level.to_bits(), image, &def.route, def.channels).hash(&mut h);
     if let Some(gain) = &def.gain {
         let env = &gain.envelope;
         for v in [gain.origin, gain.per_frame, env.dur] {
@@ -740,6 +750,7 @@ mod tests {
             origin: 0.0,
             rate: 1.0,
             level: 1.0,
+            image: None,
             gain: None,
             route: None,
             channels: 1,

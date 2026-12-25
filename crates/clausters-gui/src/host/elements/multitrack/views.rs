@@ -468,7 +468,7 @@ impl Multitrack {
         let name = &self.tracks[group].name;
         let quiet = self.quiet_on(name);
         match self.sum_of(name) {
-            Some(sum) => self.box_parts(sum, 1.0, holdings.gains, &mut parts),
+            Some(sum) => self.box_parts(sum, 1.0, None, holdings.gains, &mut parts),
             None => self.sum_parts(name, 1.0, quiet, &mut parts, holdings, depth),
         }
         let def = Arc::new(SumDef {
@@ -514,11 +514,17 @@ impl Multitrack {
                 .filter(|_| after_fader)
                 .map_or(1.0, |gain| gain.value);
             let level = level * carried * fader;
+            // what is read before the fader is read before the pan too
+            let pan = track
+                .port(clausters_core::graphs::mixer::PAN)
+                .filter(|_| after_fader)
+                .map(|pan| f64::from(pan.value));
             if !self.is_folder(&track.name) {
                 let boxes = holdings.boxes.get(track.name.as_str()).cloned();
                 for clip in boxes.into_iter().flatten() {
                     if !self.silent.contains(&clip.name) {
-                        self.box_parts(clip, level, holdings.gains, parts);
+                        let image = self.image_of(clip, holder, pan);
+                        self.box_parts(clip, level, image, holdings.gains, parts);
                     }
                 }
             } else {
@@ -534,6 +540,9 @@ impl Multitrack {
                     origin: 0.0,
                     rate: 1.0,
                     level,
+                    image: pan
+                        .filter(|_| channels == 2)
+                        .map(|pan| strip_image(channels, pan)),
                     gain: None,
                     route: None,
                     channels,
@@ -542,12 +551,39 @@ impl Multitrack {
         }
     }
 
+    /// **What box `clip` is worth on each side of `holder`'s two channels**:
+    /// its own strip's pan, a law over one channel and a balance over two,
+    /// then its track's (`pan`, none where the track is read before its strip).
+    /// `None` where either has another width, which has no image, or where
+    /// the owner says none of either.
+    pub(super) fn image_of(&self, clip: &Clip, holder: &str, pan: Option<f64>) -> Option<[f32; 2]> {
+        let wide = |track: &str| self.meters.get(track).map(|m| m.channels);
+        let own = wide(&clip.track)?;
+        if wide(holder)? != 2 || own > 2 {
+            return None;
+        }
+        let source = match self.routes.get(&clip.name).cloned().flatten() {
+            Some(route) => route.len(),
+            None => self.views.get(&clip.name)?.body.channels(),
+        };
+        let boxed = match (source, own) {
+            (1 | 2, 2) => {
+                let pan = self.pans.get(&clip.name).copied().unwrap_or(0.0);
+                strip_image(source, pan)
+            }
+            _ => [1.0; 2],
+        };
+        let track = pan.map_or([1.0; 2], |pan| strip_image(own, pan));
+        Some([boxed[0] * track[0], boxed[1] * track[1]])
+    }
+
     /// **Box `clip`'s parts of a sum**: one per run of it over its take, at
-    /// its envelope and `level`.
+    /// its envelope and `level`, and on each side by its `image`.
     fn box_parts(
         &self,
         clip: &Clip,
         level: f32,
+        image: Option<[f32; 2]>,
         gains: &HashMap<&str, &str>,
         parts: &mut Vec<SumPart>,
     ) {
@@ -570,6 +606,13 @@ impl Multitrack {
         let channels = route
             .as_ref()
             .map_or_else(|| view.body.channels(), Vec::len);
+        // one channel panned reaches both sides
+        let channels = image.map_or(channels, |_| 2);
+        // and a route of one channel is read by both
+        let route = route.map(|route| match (image, route.as_slice()) {
+            (Some(_), &[one]) => vec![one; 2],
+            _ => route,
+        });
         for (from, to, source) in window.runs(0.0, clip.place.dur, clip.place.dur, frames) {
             parts.push(SumPart {
                 source: SumSource::Take(view.key.0),
@@ -578,6 +621,7 @@ impl Multitrack {
                 origin: source,
                 rate,
                 level,
+                image,
                 gain: envelope.as_ref().map(|e| run_gain(e, from, source, rate)),
                 route: route.clone(),
                 channels,
@@ -709,6 +753,13 @@ impl Multitrack {
     }
 }
 
+/// **What a strip gives each of its two channels** of a source `inputs` wide at
+/// `pan`: the strip's own law, which the core keeps.
+fn strip_image(inputs: usize, pan: f64) -> [f32; 2] {
+    let (left, right) = clausters_core::graphs::recorder::levels(inputs, 2, 1.0, pan);
+    [left as f32, right as f32]
+}
+
 /// **One track that reaches a sum**: its row, the level it is carried at and
 /// whether after its fader and mute.
 #[derive(Debug, Clone, Copy)]
@@ -782,6 +833,7 @@ fn inside<'a>(ctx: &Ctx<'a>, rect: Rect) -> Ctx<'a> {
         hovered: false,
         clock: ctx.clock,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     }
 }

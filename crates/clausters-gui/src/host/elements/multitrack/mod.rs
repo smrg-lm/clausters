@@ -175,6 +175,8 @@ pub struct Multitrack {
     /// How tall the stack was last drawn, in logical pixels: what of it is
     /// seen, which a track brought into view is measured against.
     pub(super) drawn_h: std::cell::Cell<f32>,
+    /// How much of that a panel shown over the tracks covers at its foot.
+    pub(super) covered: std::cell::Cell<f32>,
     /// The tracks the owner last asked to be brought into view (`reveal`).
     pub(super) revealed: Vec<String>,
     /// **The height it was last drawn in, and the scale**: what fitting its
@@ -377,6 +379,9 @@ pub struct Multitrack {
     /// `levels` prop, a linear gain. A box not named plays at one. Its
     /// samples are drawn at it ([`views`]).
     pub(super) levels: HashMap<String, f64>,
+    /// **The boxes panned**, by name: the `pans` prop, `-1` to `1`, which a
+    /// group's sum adds them with.
+    pub(super) pans: HashMap<String, f64>,
     /// **How a box's channels read its take's**, by box name -- the
     /// `routes` prop: the take's channel each of the box's rows draws (`-1`
     /// for a row silent), or `None` for a matrix that mixes, which is drawn
@@ -556,6 +561,7 @@ impl Default for Multitrack {
             tracks: Vec::new(),
             drawn_px: std::cell::Cell::new(0.0),
             drawn_h: std::cell::Cell::new(0.0),
+            covered: std::cell::Cell::new(0.0),
             revealed: Vec::new(),
             seen: std::cell::Cell::new((0.0, 1.0)),
             clips: Vec::new(),
@@ -594,6 +600,7 @@ impl Default for Multitrack {
             params: HashMap::new(),
             rates: HashMap::new(),
             levels: HashMap::new(),
+            pans: HashMap::new(),
             routes: HashMap::new(),
             snaps: HashMap::new(),
             colors: HashMap::new(),
@@ -775,6 +782,7 @@ impl Element for Multitrack {
         self.zoom_rows();
         self.scroll = was.scroll;
         self.drawn_h.set(was.drawn_h.get());
+        self.covered.set(was.covered.get());
         // what the owner asked to be seen since is, and once
         if self.revealed != was.revealed {
             self.reveal_tracks(&self.revealed.clone());
@@ -823,10 +831,11 @@ impl Element for Multitrack {
     }
 
     fn stack_seen(&self, rect: Rect, _indent: f32, m: &Metrics) -> Option<StackSeen> {
+        let seen = self.uncovered(rect.h, m);
         Some(StackSeen {
-            body: rect,
-            span: crate::host::scroll::Span::new(self.stack_in(rect.h, m).content_height(), rect.h),
-            at: self.clamped_scroll(rect, m, self.scroll) * m.ui_scale,
+            body: Rect::new(rect.x, rect.y, rect.w, seen),
+            span: crate::host::scroll::Span::new(self.stack_in(rect.h, m).content_height(), seen),
+            at: self.scrolled(rect, m),
         })
     }
 
@@ -834,8 +843,10 @@ impl Element for Multitrack {
     /// track of the box held, where it is in view, and otherwise the middle
     /// of the view.
     fn zoom_rows(&mut self, factor: f32, m: &Metrics) -> bool {
-        let seen = self.drawn_h.get();
+        let seen = self.drawn_h.get() - self.covered.get();
         let was = self.stack(m).content_height();
+        let all = Rect::new(0.0, 0.0, 1.0, self.drawn_h.get() * m.ui_scale);
+        self.scroll = self.clamped_scroll(all, m, self.scroll);
         let held = self.held_row(m).filter(|at| {
             let at = at - self.scroll;
             (0.0..=seen).contains(&at)
@@ -873,6 +884,7 @@ impl Element for Multitrack {
         // has none, so it is noted here.
         self.note_width((ctx.rect.w - ctx.indent).max(0.0));
         self.drawn_h.set(ctx.rect.h / ctx.metrics.ui_scale);
+        self.covered.set(ctx.covered / ctx.metrics.ui_scale);
         within(d, ctx.rect, |d| self.paint(d, ctx));
     }
     fn draw_over(&self, d: &mut Draw, ctx: &Ctx) {

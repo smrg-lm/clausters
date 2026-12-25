@@ -170,6 +170,9 @@ pub struct Ctx<'a> {
     /// what such an element multiplies its text size by, and never goes
     /// under the host's text size for.
     pub text_fit: f32,
+    /// How much of this element's foot a panel shown over the work covers, in
+    /// pixels (`layout::Placed::covered`): what is under it is not seen.
+    pub covered: f32,
     /// **Where this element draws its strip, when its window took that strip
     /// as its header** ([`Element::strip`]): the middle of the header band
     /// along the window's top, outside the element's own rect -- in a dock,
@@ -1437,6 +1440,8 @@ pub struct Events {
     let_go_range: bool,
     /// See [`Events::at_once`].
     at_once: bool,
+    /// See [`Events::performed`].
+    performed: bool,
     /// Boxed, as the carry is: an `Events` rides in every press's claim.
     popup: Option<Box<PopupRequest>>,
     command: Option<String>,
@@ -1646,6 +1651,20 @@ impl Events {
     /// Nothing to report -- the default.
     pub fn none() -> Self {
         Self::default()
+    }
+
+    /// **A verb performed that has nothing to report**: what it changed is the
+    /// window's, and the window's status bar says the verb by its label.
+    pub fn performed() -> Self {
+        Self {
+            performed: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether it is [`Self::performed`].
+    pub(crate) fn is_performed(&self) -> bool {
+        self.performed
     }
 
     /// The widget's value, the one-argument case every control uses.

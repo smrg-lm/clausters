@@ -69,9 +69,7 @@ fn emit_as(
         .performing()
         .and_then(|verb| status::Line::of_edit(widget_id, &verb, window, &args))
         .or_else(|| status::Line::of_event(widget_id, kind, props, &args, written));
-    if let Some(line) = line {
-        host.say(def_id, line);
-    }
+    host.say_report(def_id, line, &args);
     // a parameter's report is answered whatever becomes of the window
     let seq = host.stamp(if name == widget_id { def_id } else { name }, name);
     out.push(GestureEffect::Emit {

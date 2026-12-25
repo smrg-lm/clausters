@@ -263,7 +263,6 @@ impl Line {
         props: &serde_json::Map<String, serde_json::Value>,
         args: &[OscType],
     ) -> Option<Line> {
-        const NO_EDIT: &[&str] = &["refused", "menu", "marked", "tracks_marked", "focus"];
         let tag = args.first().and_then(|a| match a {
             OscType::String(s) => Some(s.as_str()),
             _ => None,
@@ -271,13 +270,40 @@ impl Line {
         if NO_EDIT.contains(&tag) {
             return None;
         }
+        Some(Self::of_verb(widget, performing, props))
+    }
+
+    /// **The verb `performing` performed by widget `widget`**, whether or not
+    /// it had anything to report.
+    pub fn of_verb(
+        widget: i32,
+        performing: &Performing,
+        props: &serde_json::Map<String, serde_json::Value>,
+    ) -> Line {
         let Performing { verb, picked } = performing;
-        Some(Line {
+        Line {
             kind: Kind::Did,
             widget: Some(widget),
             verb: verb.clone(),
             text: picked.clone().unwrap_or_else(|| verb_label(verb, props)),
-        })
+        }
+    }
+
+    /// **What the window's owner did**, in its history's words.
+    pub fn of_owner(what: &str) -> Line {
+        Line {
+            kind: Kind::Did,
+            widget: None,
+            verb: what.to_string(),
+            text: what.to_string(),
+        }
+    }
+
+    /// **Whether a report says what is held or where the focus is**, which is
+    /// nothing done.
+    pub fn holds(args: &[OscType]) -> bool {
+        matches!(args.first(), Some(OscType::String(tag))
+            if ["marked", "tracks_marked", "focus"].contains(&tag.as_str()))
     }
 
     /// **Verb `verb` not performed, for `why`**, called as its entry in the
@@ -345,6 +371,9 @@ impl Line {
     }
 }
 
+/// The reports that say no edit was made.
+const NO_EDIT: &[&str] = &["refused", "menu", "marked", "tracks_marked", "focus"];
+
 /// What the edit reported as `tag` is called ([`EDITS`]).
 fn edit_said(tag: &str) -> Option<&'static str> {
     EDITS.iter().find(|(t, _)| *t == tag).map(|(_, said)| *said)
@@ -363,6 +392,8 @@ const EDITS: &[(&str, &str)] = &[
     ("points", "Curve edited"),
     ("draw", "Samples drawn"),
     ("sample", "Sample moved"),
+    ("paint", "Spectrum painted"),
+    ("band", "Band edited"),
     ("enter", "Note written"),
     ("transpose", "Note moved"),
     ("text", "Text written"),
@@ -480,6 +511,9 @@ fn trim_zeros(s: &str) -> String {
 #[derive(Debug, Default)]
 pub struct Status {
     lines: VecDeque<Line>,
+    /// **The hand's last report left no line**, so what its owner did with it
+    /// is still to be said.
+    pub(super) unsaid: bool,
 }
 
 impl Status {

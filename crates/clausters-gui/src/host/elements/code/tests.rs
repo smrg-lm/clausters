@@ -164,6 +164,7 @@ fn a_frame_draws_the_rows_in_view() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let started = std::time::Instant::now();
@@ -214,6 +215,7 @@ fn a_key_and_its_frame_in_five_thousand_lines_of_python() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let frame = |v: &CodeView| {
@@ -336,6 +338,7 @@ fn frame(v: &CodeView, focused: bool) -> Mesh {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let mut mesh = Mesh::new();

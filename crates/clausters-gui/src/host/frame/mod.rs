@@ -697,6 +697,8 @@ pub(crate) struct LivePlace {
     /// ([`Ctx::text_fit`]): a control that draws on its live layer keeps the
     /// caption it has in the picture.
     pub(crate) text_fit: f32,
+    /// How much of its foot is covered ([`Ctx::covered`]).
+    pub(crate) covered: f32,
 }
 
 /// The placements of `placed[range]` that have a live layer, or `None` when
@@ -736,6 +738,7 @@ fn live_places(
             indent: p.indent,
             ink: ink_of(p),
             text_fit: p.text_fit,
+            covered: p.covered,
         });
     }
     Some(out)
@@ -749,7 +752,7 @@ fn element_ctx<'a>(
     widget: &Widget,
     metrics: &'a Metrics,
     (rect, indent, scale, clip): (Rect, f32, f32, Option<Rect>),
-    text_fit: f32,
+    (text_fit, covered): (f32, f32),
 ) -> Ctx<'a> {
     Ctx {
         world: &inputs.world,
@@ -768,6 +771,7 @@ fn element_ctx<'a>(
         hovered: widget.id.is_some() && widget.id == inputs.popups.and_then(|o| o.hover),
         clock: inputs.world.clocks.at(widget.id),
         text_fit,
+        covered,
         header: inputs
             .header
             .filter(|h| widget.id == Some(h.id))
@@ -810,7 +814,7 @@ fn in_hand_at(p: &layout::Placed, inputs: &FrameInputs) -> Vec<Rect> {
         p.widget,
         &p.metrics,
         (p.rect, p.indent, p.scale, p.clip),
-        p.text_fit,
+        (p.text_fit, p.covered),
     );
     el.in_hand(&ctx)
 }
@@ -836,7 +840,7 @@ fn reached_at(
                 p.widget,
                 &p.metrics,
                 (p.rect, p.indent, p.scale, p.clip),
-                p.text_fit,
+                (p.text_fit, p.covered),
             );
             el.reached(&ctx, was)
         }
@@ -885,7 +889,7 @@ pub(crate) fn draw_live_places(
             widget,
             m,
             (place.rect, place.indent, place.scale, place.clip),
-            place.text_fit,
+            (place.text_fit, place.covered),
         );
         el.draw_live(&mut Draw::new(mesh, m, th), &ctx);
         // **The focus ring stays over what moves.** It is drawn with the

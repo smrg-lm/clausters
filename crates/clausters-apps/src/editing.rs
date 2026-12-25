@@ -979,6 +979,18 @@ impl Editing {
         Some((list, crate::history_list::props(history, saved, &name)))
     }
 
+    /// **Where the history `member`'s window walks stands**
+    /// ([`crate::history_list::Stands`]); `None` for a window with no
+    /// document.
+    pub fn stands(&mut self, member: MemberId) -> Option<crate::history_list::Stands> {
+        if self.member(member)?.is_without_document() {
+            return None;
+        }
+        self.select_member(member);
+        let history = self.services.histories.selected_history();
+        Some(crate::history_list::Stands::of(history))
+    }
+
     /// **What the history calls the structure an entry changed**: the document
     /// a window keeps by its name; notes a multitrack's boxes read by what the
     /// multitrack calls them; else its domain.

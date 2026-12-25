@@ -85,7 +85,7 @@ impl Multitrack {
         let stack = self.stack(m);
         type Span = Option<(f32, f32)>;
         let mut spans: Vec<(Span, Span)> = vec![(None, None); self.tracks.len()];
-        for (j, row) in stack.rects(rect, self.scrolled(m)).iter().enumerate() {
+        for (j, row) in stack.rects(rect, self.scrolled(rect, m)).iter().enumerate() {
             let owner = match stack.row(j) {
                 Some(stack::Row::TrackRow(n)) => self.tracks.get(n).map(|t| t.name.as_str()),
                 Some(stack::Row::Curve(n)) => self.curves.get(n).map(|c| c.owner.as_str()),

@@ -162,9 +162,8 @@ impl Host {
         args: Vec<OscType>,
         effects: &mut Vec<HostEffect>,
     ) {
-        if let Some(line) = Line::of_event(id, "", &serde_json::Map::new(), &args, None) {
-            self.say(def_id, line);
-        }
+        let line = Line::of_event(id, "", &serde_json::Map::new(), &args, None);
+        self.say_report(def_id, line, &args);
         let seq = self.stamp(def_id, id);
         self.send_to_owner(def_id, id, seq, args, effects);
     }

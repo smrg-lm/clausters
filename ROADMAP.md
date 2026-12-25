@@ -221,14 +221,6 @@ by what it does to a user; no question stands before the first two lists but
 where one is said.
 
 1. **What misleads.**
-   - ⬜ `crates/clausters-gui/PLAN.md`: "Tracks folded or hidden leave the stack
-     scrolled past its end", "The sum added from the peaks leaves the pan out", "A
-     sound dialog describes, and plays, another file than the one chosen last", "A
-     list drawn again does not bring its current row into view", "A press on a
-     list's header marks an order nobody makes", "The status line keeps an older
-     text over what was just done", "The track chosen in the list comes to rest
-     under an open band", "A field of several lines cuts a long one" and "Small
-     things the panels and lists show wrong".
 2. **On a question.**
    - ⬜ `crates/clausters-apps/PLAN.md`: "What of a process in hand is in the
      history: the question", "A file imported twice is two sources: the question",

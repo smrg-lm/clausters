@@ -1372,6 +1372,10 @@ impl Host {
                     let why = effect["reason"].as_str().unwrap_or_default();
                     self.say(def_id, status::Line::of_reason(None, why));
                 }
+                "did" => {
+                    let what = effect["text"].as_str().unwrap_or_default();
+                    self.say_did(def_id, what);
+                }
                 "clipboard" => {
                     let doc = effect["document"].as_str().unwrap_or_default();
                     match serde_json::from_str(doc) {

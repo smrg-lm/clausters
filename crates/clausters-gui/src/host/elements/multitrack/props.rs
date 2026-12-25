@@ -96,6 +96,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         tracks: parse_tracks(props),
         drawn_px: std::cell::Cell::new(0.0),
         drawn_h: std::cell::Cell::new(0.0),
+        covered: std::cell::Cell::new(0.0),
         revealed: Vec::new(),
         seen: std::cell::Cell::new((0.0, 1.0)),
         clips: parse_clips(props),
@@ -121,6 +122,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         params: parse_params(props),
         rates: parse_rates(props),
         levels: parse_levels(props),
+        pans: parse_pairs(props, "pans", |_| true),
         routes: props.get("routes").map(parse_routes).unwrap_or_default(),
         snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
@@ -1004,6 +1006,10 @@ impl Multitrack {
                 let hand = self.stretched.iter();
                 self.rates
                     .extend(hand.map(|(name, (_, rate))| (name.clone(), *rate)));
+                true
+            }
+            "pans" => {
+                self.pans = parse_pairs(&parse::as_array_props("pans", v), "pans", |_| true);
                 true
             }
             "levels" => {

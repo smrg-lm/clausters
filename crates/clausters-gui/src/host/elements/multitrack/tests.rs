@@ -164,6 +164,7 @@ fn a_metered_track_declares_its_buses_and_reads_them() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let live = mt.live_header(&mt.tracks[0], &ctx);
@@ -295,6 +296,7 @@ fn a_spectral_box_is_its_views_spectrogram() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     assert!(
@@ -360,6 +362,7 @@ fn a_routed_box_hands_its_view_its_route() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     mt.bulk_of(
@@ -2843,6 +2846,7 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let frames = |mt: &mut Multitrack| {
@@ -2971,6 +2975,7 @@ fn a_measured_sum_is_drawn_in_the_place_of_the_added_one() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let rows = mt.track_rects(ctx.rect, &metrics);
@@ -3067,6 +3072,7 @@ fn a_group_sums_what_sounds_and_a_folder_greys_what_does_not() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let summed = |mt: &Multitrack| {
@@ -3209,6 +3215,7 @@ fn each_box_is_its_own_view_of_its_take_drawn_at_its_window() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let placed: Vec<(SlotKey, f32, View)> = mt
@@ -3757,6 +3764,7 @@ fn a_scrolled_stack_paints_inside_its_own_rect() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let mut mesh = Mesh::new();
@@ -3819,6 +3827,7 @@ fn the_notes_behind_a_box_that_crosses_them_are_drawn() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     // the note of "a" lies in the crossing, where "b" fades in over it
@@ -3948,6 +3957,7 @@ fn a_box_paints_its_fades_and_none_under_a_pixel() {
             hovered: false,
             clock: 0.0,
             text_fit: 1.0,
+            covered: 0.0,
             header: None,
         };
         let mut mesh = Mesh::new();
@@ -4054,6 +4064,7 @@ fn a_scrolled_stacks_meters_paint_inside_its_own_rect() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let mut mesh = Mesh::new();
@@ -4186,6 +4197,7 @@ fn a_moved_box_is_the_one_box_drawn_again() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let clips = |second: i64| {
@@ -4420,6 +4432,7 @@ fn a_track_let_go_is_neither_drawn_held_nor_deleted() {
             hovered: false,
             clock: 0.0,
             text_fit: 1.0,
+            covered: 0.0,
             header: None,
         };
         mt.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
@@ -4902,6 +4915,7 @@ fn a_held_box_is_framed_over_its_contents() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let edge = |mt: &Multitrack| {
@@ -5268,6 +5282,7 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     let theme = Theme::default();
@@ -6217,4 +6232,97 @@ fn a_click_on_a_box_s_line_is_a_click_on_the_box() {
     let said = mt.release(to, true, &with(none)).into_messages();
     assert_eq!(said[0][0], OscType::String("points".into()));
     assert_eq!(mt.selected, [1], "a drag selects nothing");
+}
+
+/// **The stack is never left past its last row**: scrolled to its end and then
+/// with fewer tracks shown, the last row's foot is the view's, or the first is
+/// at the top where they all fit.
+#[test]
+fn a_stack_that_shrinks_is_not_scrolled_past_its_end() {
+    let mut mt = multitrack();
+    for _ in 0..8 {
+        mt.commanded("add_track").expect("added");
+    }
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 400.0, 200.0);
+    mt.drawn_h.set(200.0);
+    mt.scroll = mt.clamped_scroll(rect, &m, f32::MAX);
+    assert!(mt.scroll > 0.0);
+    let foot = |mt: &Multitrack| {
+        let last = *mt.track_rects(rect, &m).last().unwrap();
+        last.y + last.h
+    };
+    let end = foot(&mt);
+    let height = mt.tracks[0].height;
+    mt.tracks.truncate(5);
+    assert!(5.0 * height > 200.0, "they do not fit yet");
+    assert!((foot(&mt) - end).abs() < 0.5, "{} at {end}", foot(&mt));
+    mt.tracks.truncate(1);
+    assert_eq!(mt.track_rects(rect, &m)[0].y, 0.0, "all of it is seen");
+}
+
+/// **A panel shown over the tracks covers their foot, and the rows scroll on by
+/// as much**: the last one is brought above it, a track revealed is above it,
+/// the bar ends where it begins, and nothing moves as it opens.
+#[test]
+fn the_rows_scroll_on_by_what_a_panel_covers() {
+    let mut mt = multitrack();
+    for _ in 0..8 {
+        mt.commanded("add_track").expect("added");
+    }
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 400.0, 300.0);
+    mt.drawn_h.set(300.0);
+    let last = mt.tracks.len() - 1;
+    let foot = |mt: &Multitrack, i: usize| {
+        let row = mt.track_rects(rect, &m)[i];
+        row.y + row.h
+    };
+    let stood = foot(&mt, last);
+    mt.covered.set(120.0);
+    assert_eq!(foot(&mt, last), stood, "opened over them, nothing moves");
+    let named = mt.tracks[last].name.clone();
+    mt.reveal_tracks(&[named]);
+    assert!(foot(&mt, last) <= 180.5, "{}", foot(&mt, last));
+    let seen = mt.stack_seen(rect, 0.0, &m).unwrap();
+    assert_eq!((seen.body.h, seen.span.seen), (180.0, 180.0));
+    assert_eq!(seen.at, seen.span.most());
+    mt.covered.set(0.0);
+    assert!((foot(&mt, last) - 300.0).abs() < 0.5, "closed, it ends it");
+}
+
+/// **A group's sum has the pan of what reaches it**: a mono box on a track hard
+/// left gives two channels, the second silent; a box of its own pan and the
+/// track's are the two strips one after the other.
+#[test]
+fn a_group_s_sum_is_panned_as_it_is_heard() {
+    let image = |pan: f64, of_box: f64| {
+        let mut mt = from_props(&props(&format!(
+            r#"{{"tracks": ["g", "", 100, 1, "one", "", 100, 1],
+                "ports": ["one", "pan", {pan}],
+                "clips": ["a", "one", 0, 400, 0, "", 1],
+                "pans": ["a", {of_box}],
+                "folders": ["one", "g"], "folder_sums": ["g", 1], "folded": "",
+                "meters": ["g", 10, 12, 2, "one", 20, 22, 2],
+                "lists": {{"1": {{"channels": 1, "sample_rate": 48000.0, "parts": [
+                    {{"path": "/take.wav", "start": 0, "frames": 1000,
+                     "source_channels": 1, "source_frames": 1000,
+                     "source_rate": 48000.0}}]}}}}}}"#
+        )));
+        mt.sync_views();
+        let clip = mt.clips[0].clone();
+        mt.image_of(&clip, "g", Some(pan))
+            .expect("both are two wide")
+    };
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    let near = |a: [f32; 2], b: [f32; 2]| {
+        assert!(
+            (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6,
+            "{a:?}"
+        );
+    };
+    near(image(0.0, 0.0), [half, half]);
+    near(image(-1.0, 0.0), [half, 0.0]);
+    near(image(0.0, -1.0), [1.0, 0.0]);
+    near(image(0.5, 1.0), [0.0, 1.0]);
 }

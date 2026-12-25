@@ -81,6 +81,9 @@ pub struct Text {
     /// typed: an owner that composes the window again states the one it had
     /// heard by then, which is no text of its own ([`Element::carry_view`]).
     heard: Vec<String>,
+    /// **The width its text was last drawn in, and its size**, which is where
+    /// a line of several rows breaks: what the arrows walk by.
+    drawn: std::cell::Cell<(f32, f32)>,
 }
 
 /// A step of a text field's history: a field's text is short, so a step is
@@ -163,6 +166,7 @@ fn from_props(props: &Map<String, Value>) -> Text {
         held: None,
         history: Steps::default(),
         heard: Vec::new(),
+        drawn: std::cell::Cell::default(),
     };
     if let Some(v) = props.get("select") {
         text.select(v);
@@ -251,6 +255,9 @@ impl Text {
     /// and the selection only while it is `focused`, since unfocused the
     /// value is text like any other.
     pub(super) fn draw_in(&self, d: &mut Draw, rect: Rect, scale: f32, focused: bool) {
+        let size = self.text_size * scale;
+        let width = controls::field_text_w(rect, self.label.is_some(), size, d.m);
+        self.drawn.set((width, size));
         controls::field_with(
             d,
             &self.value,
@@ -623,6 +630,15 @@ impl Element for Text {
             let redo = input.mods.shift || c.eq_ignore_ascii_case(&'y');
             return Some(self.step(redo));
         }
+        // the arrows walk the rows a field of several lines is drawn in
+        let (width, size) = self.drawn.get();
+        if self.multiline && width > 0.0 && matches!(key, Key::Up | Key::Down) {
+            let rows = controls::field_rows(&self.value, width, size);
+            let (down, select) = (*key == Key::Down, input.mods.shift);
+            textedit::move_row(&self.value, &mut self.caret, &rows, down, select);
+            self.history.end_run();
+            return Some(Events::none());
+        }
         let before = (self.value.clone(), self.caret);
         let changed = edit_key(&mut self.value, &mut self.caret, self.multiline, key, input)?;
         let typed = matches!(key, Key::Char(_)) && !input.mods.ctrl;
@@ -818,6 +834,45 @@ mod tests {
         assert_eq!(field.caret.pos, 1);
         assert!(!field.set("select", &serde_json::json!("all")));
         assert!(field.writes("select"));
+    }
+
+    /// **A long line of a field of several goes on in the next row**, none of
+    /// it out of sight: broken at a space, a click past a row's end stays on
+    /// it, and the arrows walk the rows.
+    #[test]
+    fn a_long_line_goes_on_in_the_next_row() {
+        let words = "the quick brown fox jumps over the lazy dog and goes on running";
+        let mut field = from_props(&props(r#"{"value":"","multiline":true}"#));
+        field.value = format!("{words}\nend");
+        let rows = controls::field_rows(&field.value, 100.0, 1.0);
+        assert!(rows.len() > 3, "{rows:?}");
+        let shown: Vec<&str> = rows.iter().map(|r| &field.value[r.clone()]).collect();
+        assert_eq!(
+            shown[..shown.len() - 1].concat(),
+            words,
+            "all of it is shown"
+        );
+        assert_eq!(*shown.last().unwrap(), "end");
+        for row in &rows {
+            let text = field.value[row.clone()].trim_end();
+            assert!(clausters_gui_draw::font::width(text, 1.0) <= 100.0);
+        }
+        field.drawn.set((100.0, 1.0));
+        let row_after = |field: &mut Text, key: Key| {
+            type_keys(field, Mods::default(), &[key]);
+            controls::row_of(&rows, field.caret.pos)
+        };
+        assert_eq!(row_after(&mut field, Key::Down), 1);
+        assert_eq!(row_after(&mut field, Key::Down), 2);
+        assert_eq!(row_after(&mut field, Key::Up), 1);
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 120.0, 200.0);
+        let size = 1.0;
+        let caret = Caret::default();
+        let past = controls::caret_at(rect, &field.value, false, size, true, caret, 119.0, 6.0, &m);
+        let wide = controls::field_text_w(rect, false, size, &m);
+        let first = controls::field_rows(&field.value, wide, size)[0].clone();
+        assert_eq!(past, first.end - 1, "the end of the first row");
     }
 
     /// Enter is a newline in a multiline field and nothing at all in a

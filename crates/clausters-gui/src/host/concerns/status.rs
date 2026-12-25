@@ -35,6 +35,39 @@ impl Host {
             .say(line);
     }
 
+    /// **Says what `args`, reported to the owner of window `def_id`, did**: its
+    /// `line`, or, where a report says none, what its owner did with it, once
+    /// it answers ([`Self::say_did`]).
+    pub(crate) fn say_report(
+        &self,
+        def_id: i32,
+        line: Option<Line>,
+        args: &[clausters_core::wire::osc::OscType],
+    ) {
+        if line.is_some() || !Line::holds(args) {
+            self.unsaid(def_id, line.is_none());
+        }
+        if let Some(line) = line {
+            self.say(def_id, line);
+        }
+    }
+
+    fn unsaid(&self, def_id: i32, unsaid: bool) {
+        let mut status = self.status.borrow_mut();
+        status.entry(def_id).or_default().unsaid = unsaid;
+    }
+
+    /// **What the owner of window `def_id` did with the last report**, said
+    /// where the report itself said nothing: a list or a dialog reports what
+    /// was pressed, and only its owner knows what that did.
+    pub(crate) fn say_did(&self, def_id: i32, what: &str) {
+        let waits = (self.status.borrow().get(&def_id)).is_some_and(|s| s.unsaid);
+        if waits {
+            self.unsaid(def_id, false);
+            self.say(def_id, Line::of_owner(what));
+        }
+    }
+
     /// **Says on window `def_id`'s bar that verb `verb` was not performed**,
     /// and why.
     pub(crate) fn refuse_verb(&self, def_id: i32, verb: &str, why: &str) {

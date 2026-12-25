@@ -596,15 +596,23 @@ fn the_list_of_the_history_follows_it_and_goes_to_the_row_chosen() {
     let (id, ..) = list(&host).unwrap();
     let choose = |host: &mut Host, row: i32| {
         let said = vec![OscType::String("select".into()), OscType::Int(row)];
+        host.say_report(def_id, None, &said);
         let message = host.event_message(id, 5, said);
         assert!(host.deliver(def_id, &message));
     };
     choose(&mut host, 0);
     shows(&mut host, 4, 0);
     assert_eq!(name(&mut host), "a", "three entries back, at once");
+    // a list's report says nothing, so its owner says what it did, over
+    // whatever was said before; what a script does is no hand's
+    let last = |host: &Host| host.statuses().get(&def_id)?.last().map(|l| l.text.clone());
+    assert_eq!(last(&host).as_deref(), Some("History: Start"));
+    let refused = crate::host::status::Line::of_reason(None, "no");
+    host.say(def_id, refused);
     choose(&mut host, 2);
     shows(&mut host, 4, 2);
     assert_eq!(name(&mut host), "c");
+    assert_eq!(last(&host).as_deref(), Some("History: Edit"));
     assert_eq!(
         ask(
             &mut host,

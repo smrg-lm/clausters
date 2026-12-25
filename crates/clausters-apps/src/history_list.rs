@@ -104,6 +104,47 @@ pub fn props(
     json!({"columns": columns(several), "rows": rows, "selected": [history.position()]})
 }
 
+/// **Where a history stands**, kept from one turn to the next to say what a turn
+/// did to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stands {
+    at: usize,
+    of: usize,
+    /// The last entry done, and the one a redo would do.
+    done: Option<String>,
+    next: Option<String>,
+}
+
+impl Stands {
+    #[must_use]
+    pub fn of(history: &History) -> Stands {
+        let at = history.position();
+        let label = |i: Option<usize>| Some(history.entries().get(i?)?.label.clone());
+        Stands {
+            at,
+            of: history.entries().len(),
+            done: label(at.checked_sub(1)),
+            next: label(Some(at)),
+        }
+    }
+
+    /// **What was done since it stood at `was`**, in the entry's words: the edit
+    /// recorded, or the state gone to in the list. `None` where it stands as it
+    /// did.
+    #[must_use]
+    pub fn since(&self, was: &Stands) -> Option<String> {
+        if (self.at, self.of, &self.done) == (was.at, was.of, &was.done) {
+            return None;
+        }
+        let redone = self.at != was.at + 1 || self.done == was.next;
+        if self.of == was.of && self.at != was.at && redone {
+            let state = self.done.as_deref().map_or(START.into(), sentence);
+            return Some(format!("{TITLE}: {state}"));
+        }
+        self.done.as_deref().map(sentence)
+    }
+}
+
 /// An entry's label as a row says it: its first letter a capital.
 fn sentence(label: &str) -> String {
     let mut letters = label.chars();
@@ -199,5 +240,31 @@ mod tests {
         );
         assert_eq!(verb("select", &[]), None);
         assert_eq!(verb("activate", &[json!(3)]), None);
+    }
+
+    /// **What a turn did is said in the entry's words**, a step by the state it
+    /// left, and a turn that did nothing says nothing.
+    #[test]
+    fn what_a_turn_did_is_said_by_its_entry() {
+        let mut history = History::new();
+        let structure = history.register("text");
+        let mut was = Stands::of(&history);
+        let mut said = |history: &History| {
+            let now = Stands::of(history);
+            let said = now.since(&was);
+            was = now;
+            said
+        };
+        assert_eq!(said(&history), None);
+        for label in ["cut", "paste"] {
+            history.record(edit(structure, label));
+        }
+        assert_eq!(said(&history).as_deref(), Some("Paste"));
+        assert_eq!(said(&history), None);
+        history.step(Direction::To(1));
+        assert_eq!(said(&history).as_deref(), Some("History: Cut"));
+        // an edit over what was undone is the edit
+        history.record(edit(structure, "join"));
+        assert_eq!(said(&history).as_deref(), Some("Join"));
     }
 }

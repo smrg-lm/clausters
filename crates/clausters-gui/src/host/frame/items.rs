@@ -374,6 +374,7 @@ pub(super) fn collect_widgets(
                         && p.widget.id == inputs.popups.and_then(|o| o.hover),
                     clock: inputs.world.clocks.at(p.widget.id),
                     text_fit: p.text_fit,
+                    covered: p.covered,
                     header: inputs
                         .header
                         .filter(|h| p.widget.id == Some(h.id))

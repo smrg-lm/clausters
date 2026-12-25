@@ -103,7 +103,7 @@ impl Multitrack {
     ) -> Vec<(&str, Rect, TimeSpace)> {
         let nav = self.view(time);
         let stack = self.stack(metrics);
-        let rows = stack.rects(rect, self.scrolled(metrics));
+        let rows = stack.rects(rect, self.scrolled(rect, metrics));
         let shown = |r: Rect| Self::on_screen(r, rect);
         let span = model::extent(&self.clips).max(nav.start + nav.len);
         let mut out = Vec::new();
@@ -296,7 +296,7 @@ impl Multitrack {
         // track does, so it is a row and not a layer.
         let stack = self.stack(ctx.metrics);
         for (i, row) in stack
-            .rects(ctx.rect, self.scrolled(ctx.metrics))
+            .rects(ctx.rect, self.scrolled(ctx.rect, ctx.metrics))
             .iter()
             .enumerate()
         {
@@ -349,7 +349,7 @@ impl Multitrack {
         // named in its header and with no controls: what is on it is drawn
         // with the boxes below.
         for (i, row) in stack
-            .rects(ctx.rect, self.scrolled(ctx.metrics))
+            .rects(ctx.rect, self.scrolled(ctx.rect, ctx.metrics))
             .iter()
             .enumerate()
         {

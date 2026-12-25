@@ -164,6 +164,7 @@ fn finding_in_the_page_and_everywhere() {
         hovered: false,
         clock: 0.0,
         text_fit: 1.0,
+        covered: 0.0,
         header: None,
     };
     v.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
@@ -634,6 +635,7 @@ fn a_tool_of_the_strip_is_drawn_held() {
             hovered: false,
             clock: 0.0,
             text_fit: 1.0,
+            covered: 0.0,
             header: None,
         };
         v.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
