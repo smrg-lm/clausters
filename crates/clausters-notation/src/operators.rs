@@ -216,6 +216,9 @@ pub fn concat(mut a: Sheet, b: &Sheet) -> Result<Sheet, String> {
         for (m, len) in &b.grid.irregular {
             a.grid.irregular.push((m + measure, *len));
         }
+        for (m, groups) in &b.grid.beam_groups {
+            a.grid.beam_groups.push((m + measure, groups.clone()));
+        }
     } else {
         let plain = b.grid.irregular.is_empty()
             && b.grid.meters.len() == 1
@@ -383,6 +386,10 @@ pub fn repeat(mut sheet: Sheet, count: usize, span: &Span) -> Result<Sheet, Stri
                 .map(|(_, len)| (m, *len))
         })
         .collect();
+    let beamed: Vec<(usize, Vec<Ratio>)> = (sheet.grid.beam_groups.iter())
+        .filter(|(m, _)| (first..=last).contains(m))
+        .cloned()
+        .collect();
     shift_grid(&mut sheet.grid, last + 1, added as isize);
     for copy in 1..count {
         let base = last + 1 + repeated * (copy - 1);
@@ -394,6 +401,10 @@ pub fn repeat(mut sheet: Sheet, count: usize, span: &Span) -> Result<Sheet, Stri
         }
         for (m, len) in &irregular {
             sheet.grid.irregular.push((base + (m - first), *len));
+        }
+        for (m, groups) in &beamed {
+            let at = base + (m - first);
+            sheet.grid.beam_groups.push((at, groups.clone()));
         }
     }
     tidy(&mut sheet.grid);
@@ -533,6 +544,11 @@ pub fn set_meter(mut sheet: Sheet, measure: usize, count: i64, unit: i64) -> Res
         return Err(format!("{count}/{unit} is not a meter"));
     }
     let at = measure - 1;
+    // the groups said there were of the other meter
+    let was = sheet.grid.meter_at(at);
+    if (was.count, was.unit) != (count, unit) {
+        sheet.grid.beam_groups.retain(|(m, _)| *m != at);
+    }
     sheet.grid.meters.retain(|m| m.measure != at);
     sheet.grid.meters.push(Meter {
         measure: at,
@@ -830,6 +846,11 @@ pub fn insert_measures(mut sheet: Sheet, at: usize, count: usize) -> Result<Shee
                 m.measure = 0;
             }
         }
+        for (m, _) in &mut sheet.grid.beam_groups {
+            if *m == count {
+                *m = 0;
+            }
+        }
     }
     for staff in &mut sheet.staves {
         for (t, _) in &mut staff.clefs {
@@ -898,6 +919,15 @@ pub fn remove_measures(mut sheet: Sheet, first: usize, last: usize) -> Result<Sh
         .retain(|(m, _)| *m < first - 1 || *m > last - 1);
     let gone = |m: usize| m + 1 >= first && m < last;
     let grid = &mut sheet.grid;
+    // the groups the first measure left was beamed by, said at one that goes
+    let beamed = (!grid.beam_groups.iter().any(|(m, _)| *m == last))
+        .then(|| grid.beam_groups_said(last).map(<[Ratio]>::to_vec))
+        .flatten();
+    let said = grid.beam_groups.len();
+    grid.beam_groups.retain(|(m, _)| !gone(*m));
+    if let Some(groups) = beamed.filter(|_| grid.beam_groups.len() < said) {
+        grid.beam_groups.push((last, groups));
+    }
     grid.barlines.retain(|(m, _)| !gone(*m));
     grid.breaks.retain(|(m, _)| !gone(*m));
     grid.keys.retain(|(m, _)| !gone(*m));
@@ -949,6 +979,9 @@ fn shift_grid(grid: &mut Grid, from: usize, by: isize) {
     for m in &mut grid.repeats {
         *m = moved(*m);
     }
+    for (m, _) in &mut grid.beam_groups {
+        *m = moved(*m);
+    }
     for (a, b, _) in &mut grid.endings {
         *a = moved(*a);
         *b = moved(*b);
@@ -980,6 +1013,8 @@ fn tidy(grid: &mut Grid) {
     grid.meters = kept;
     grid.irregular.sort_by_key(|(m, _)| *m);
     grid.irregular.dedup_by_key(|(m, _)| *m);
+    grid.beam_groups.sort_by_key(|(m, _)| *m);
+    grid.beam_groups.dedup_by_key(|(m, _)| *m);
 }
 
 /// Run `f` over every item whose onset falls inside `bounds`.

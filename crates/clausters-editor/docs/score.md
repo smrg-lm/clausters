@@ -151,6 +151,32 @@ Every tuplet follows one rule, whatever its number:
 - **Click on its number or its bracket and press `Delete` to take it away**:
   its first note has the whole length again.
 
+## Beams
+
+Notes shorter than a quarter are beamed as they are written, by **the groups of
+their measure**: a quarter each in 2/4, 3/4 or 4/4, a dotted quarter in 6/8, 9/8
+or 12/8, and 3 and 2 eighths in a 5/8. A rest or a longer note ends a beam.
+
+Measures → Beam Groups... says others, from the first measure selected until the
+next that says others or changes the meter: `2+3` in a 5/8, `2+2` in a 4/4 for a
+beam to each half, `3+3+2/8` for lengths counted in eighths. `none` leaves every
+note with its flag, as vocal music is often written, and `meter` goes back to
+what the meter gives.
+
+Notation → Beam, and the palette of lines, beam the notes selected by hand:
+
+| Entry | What it does |
+|---|---|
+| Join | one beam from the first note selected to the last, over any group; with one note, to the next |
+| Break Before | ends the beam before the note selected, and starts another at it |
+| None | takes the notes selected out of their beam |
+| By the Meter | gives the groups of the notes selected their measure's beams again |
+
+What is beamed by hand stays so while the rest of the measure is written. The
+document holds every beam there is, so a file opened from somewhere else has the
+beams it was written with, and none where it says none: select the notes and
+choose By the Meter to beam them.
+
 ## Copying and pasting
 
 `Ctrl+C` copies the notes selected and `Ctrl+X` copies them and leaves silence.
@@ -185,8 +211,8 @@ staves keeps them. In note entry the cursor goes on past what was pasted.
 | View | Page or Continuous |
 | Transport | the transport, Stop at end and the metronome |
 | Notes | note entry, the value, a step or an octave, the length, a tie, a tuplet, the other voice |
-| Notation | slur, crescendo, diminuendo, dynamics, articulations, ornaments |
-| Measures | insert and remove, the meter (**Other...** takes any, such as 7/8), the barline, a system or page break |
+| Notation | slur, crescendo, diminuendo, beams, dynamics, articulations, ornaments |
+| Measures | insert and remove, the meter (**Other...** takes any, such as 7/8), the beam groups, the barline, a system or page break |
 | Transform | transpose by an octave or a fifth, invert, retrograde, augment, diminish, repeat; Transpose..., Stretch... and Repeat... ask how much |
 
 An entry that ends in `...` opens a dialog: the page's text (title, subtitle,

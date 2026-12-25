@@ -111,7 +111,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
   picture before** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Nothing says which channel a row of a take is**

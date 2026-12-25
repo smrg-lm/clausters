@@ -226,6 +226,7 @@ third column is empty is a concept with one implementation.
 | The command line | `clausters_core::formats::config::cli` (the shared flags and the one parse, over `clap`) | |
 | The log of a program that opens the host's windows (its level, what it mutes, where it writes) | `clausters_gui::logging` (the server's own is `clausters::logging`, reloaded live by `/server_verbosity`) | |
 | A tuplet: what the tuplets of a voice are, how a value is distributed over what follows, what writing over a stretch of a voice leaves, one made and taken away | `clausters_notation::tuplet` (`spans`, `spread`, `overwrite`, `divide`, `dissolve`): note entry, a paste (`clausters_notation::passage`), an item given another value and one moved to another voice all write through its `overwrite`, and the MEI is written and read by its units | |
+| Which notes are under a beam: the groups a meter gives a measure or the score says, the beams they give, and what of them a hand wrote | `clausters_notation::beams` (`by_hand` before an edit and `settle` after it, in `ops::apply_all`; a sequence's section keeps the first, and a page read from a sequence ends with the second) | |
 | A key signature and its tonic | `clausters_core::events::event::notation` (`TONICS`, `fifths_of`, `key_of`); its MEI spelling `clausters_notation::mei::key_sig` | |
 | The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
 | A slice's input read, a value folded into a range | `clausters_core::math::builtins` (`at`, `fold`) | |

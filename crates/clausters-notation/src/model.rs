@@ -583,6 +583,13 @@ pub struct Grid {
     /// as a part shows them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub multirests: bool,
+    /// **The groups the notes of a measure are beamed by**, as `(measure,
+    /// lengths)`, from that measure until the next one here or the next change
+    /// of meter: over again where they do not fill the measure, and none for
+    /// every note loose. Where nothing is said they are the meter's
+    /// (`beams::default_groups`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beam_groups: Vec<(usize, Vec<Ratio>)>,
 }
 
 impl Default for Grid {
@@ -601,6 +608,7 @@ impl Default for Grid {
             marks: Vec::new(),
             repeats: Vec::new(),
             multirests: false,
+            beam_groups: Vec::new(),
         }
     }
 }
@@ -623,6 +631,7 @@ impl Grid {
             marks: Vec::new(),
             repeats: Vec::new(),
             multirests: false,
+            beam_groups: Vec::new(),
         }
     }
 
@@ -699,11 +708,10 @@ impl Grid {
 /// crescendo, a beam.
 ///
 /// A **beam** belongs here, which looks like a category error and is not. It
-/// has two ends and joins items exactly as a slur does, and a beam somebody
-/// *chose* -- one that crosses a beat to group the rhythm a particular way -- is
-/// a statement about the music. What the engraver beams when nobody said
-/// anything stays the engraver's, and is not in the model at all: the same line
-/// [`Marks::stem`] draws.
+/// has two ends and joins items exactly as a slur does. **Every beam of the
+/// page is here**, the ones the meter gives its groups as well as the ones a
+/// hand chose, since the engraver draws what the document says and lays out
+/// none (`beams`).
 ///
 /// It cannot live on an item, because it has two ends -- which is the whole
 /// reason the sheet carries a list of them beside the staves rather than the

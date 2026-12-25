@@ -214,6 +214,7 @@ note entry `insert_measures` adds them at the cursor's:
 ```python
 editor.insert_measures(2, after=True)
 editor.set_meter(3, 4)
+editor.set_beam_groups([1, 2])      # a beam to the first quarter and one to the rest
 editor.set_key("D")
 editor.set_barline("end")
 editor.set_ending("1")
@@ -224,6 +225,7 @@ editor.transform("transpose", semitones=12)   # everything, with nothing selecte
 ```javascript
 await editor.insertMeasures(2, { after: true });
 await editor.setMeter(3, 4);
+await editor.setBeamGroups([1, 2]);      // a beam to the first quarter and one to the rest
 await editor.setKey("D");
 await editor.setBarline("end");
 await editor.setEnding("1");
@@ -303,8 +305,8 @@ JavaScript:
 | `score`, `selected`, `select(items)`, `refused` | what the window edits, what is selected, and why the last verb was refused |
 | `entry`, `value`, `dotted`, `rest`, `next_accidental`, `write`, `chord`, `enter_rest`, `entry_voice` | note entry |
 | `cursor_left`, `cursor_right`, `bar_left`, `bar_right`, `staff_up`, `staff_down`, `select_left`, `select_right` | the cursor and the selection's moves |
-| `move`, `scale`, `change_value`, `change_dot`, `articulation`, `dynamic`, `ornament`, `grace`, `accidental`, `clear_marks`, `tie`, `silence`, `delete`, `voice`, `mark`, `lyric`, `beat_repeat`, `control`, `set_clef`, `spanner` | over the selection |
-| `insert_measures`, `remove_measures`, `set_barline`, `set_break`, `set_meter`, `set_key`, `set_ending`, `navigation`, `measure_repeat`, `multirests` | over the measures |
+| `move`, `scale`, `change_value`, `change_dot`, `articulation`, `dynamic`, `ornament`, `grace`, `accidental`, `clear_marks`, `tie`, `silence`, `delete`, `voice`, `mark`, `lyric`, `beat_repeat`, `control`, `set_clef`, `spanner`, `beam` | over the selection |
+| `insert_measures`, `remove_measures`, `set_barline`, `set_break`, `set_meter`, `set_beam_groups`, `set_key`, `set_ending`, `navigation`, `measure_repeat`, `multirests` | over the measures |
 | `set_staff`, `group` | over the staves |
 | `transform(name, ...)`, `operate(op)` | a transformation, and any operation of the model |
 | `set_page`, `page`, `layout`, `set_text` | the page |

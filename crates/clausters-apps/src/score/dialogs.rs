@@ -98,6 +98,8 @@ pub enum Param {
     Tuplet,
     /// The meter from a measure on.
     Meter,
+    /// The groups the measures are beamed by from one on.
+    BeamGroups,
 }
 
 impl Param {
@@ -118,6 +120,7 @@ impl Param {
             Param::Ending => "Passes",
             Param::Tuplet => "Values (7, or 7:4 in the time of 4)",
             Param::Meter => "Meter",
+            Param::BeamGroups => "Groups (3+2, 3+3+2/8, meter or none)",
         }
     }
 
@@ -139,6 +142,7 @@ impl Param {
             Param::Ending => "1",
             Param::Tuplet => "7:4",
             Param::Meter => "7/8",
+            Param::BeamGroups => "3+2",
         }
     }
 
@@ -206,6 +210,31 @@ impl Param {
             Param::Ending => Ok(json!({"action": "ending", "label": typed})),
             Param::Meter => crate::forms::meter(typed)
                 .map(|(count, unit)| json!({"action": "meter", "count": count, "unit": unit})),
+            // counted in the meter's values, or in those after the slash
+            Param::BeamGroups => match typed {
+                "meter" => Ok(json!({"action": "beam_groups"})),
+                "none" => Ok(json!({"action": "beam_groups", "groups": []})),
+                _ => {
+                    let count = |text: &str| text.trim().parse::<i64>().ok().filter(|n| *n > 0);
+                    let (groups, unit) = match typed.split_once('/') {
+                        Some((groups, unit)) => (groups, Some(count(unit))),
+                        None => (typed, None),
+                    };
+                    let groups: Option<Vec<i64>> = groups.split('+').map(count).collect();
+                    match (groups, unit) {
+                        (Some(groups), None) => {
+                            Ok(json!({"action": "beam_groups", "groups": groups}))
+                        }
+                        (Some(groups), Some(Some(unit))) => {
+                            Ok(json!({"action": "beam_groups", "groups": groups, "unit": unit}))
+                        }
+                        _ => Err(format!(
+                            "beam groups are lengths such as 3+2 or 3+3+2/8, meter or none, \
+                             not {typed:?}"
+                        )),
+                    }
+                }
+            },
             Param::Tuplet => {
                 let (num, base) = match typed.split_once(':') {
                     Some((num, base)) => (num, Some(base)),
@@ -250,6 +279,7 @@ impl Form {
             "ending" => Form::Param(Param::Ending),
             "tuplet" => Form::Param(Param::Tuplet),
             "meter" => Form::Param(Param::Meter),
+            "beam_groups" => Form::Param(Param::BeamGroups),
             _ => return None,
         })
     }
@@ -337,6 +367,7 @@ impl Spec for Form {
             Form::Param(Param::Ending) => "Ending",
             Form::Param(Param::Tuplet) => "Tuplet",
             Form::Param(Param::Meter) => "Meter",
+            Form::Param(Param::BeamGroups) => "Beam groups",
             Form::Page => "Page setup",
             Form::File(File::Open) => "Open",
             Form::File(File::SaveAs) => "Save as",
@@ -672,6 +703,20 @@ mod tests {
         );
         for no in ["7", "7/9", "0/4", "x/4"] {
             assert!(Param::Meter.action(no).is_err(), "{no}");
+        }
+        for (typed, groups) in [
+            ("3+2", json!({"action": "beam_groups", "groups": [3, 2]})),
+            (
+                "3 + 3 + 2 / 8",
+                json!({"action": "beam_groups", "groups": [3, 3, 2], "unit": 8}),
+            ),
+            ("meter", json!({"action": "beam_groups"})),
+            ("none", json!({"action": "beam_groups", "groups": []})),
+        ] {
+            assert_eq!(Param::BeamGroups.action(typed).unwrap(), groups);
+        }
+        for no in ["", "3+", "0+2", "3/0", "a"] {
+            assert!(Param::BeamGroups.action(no).is_err(), "{no}");
         }
         assert!(Param::Transpose.action("a fifth").is_err());
     }

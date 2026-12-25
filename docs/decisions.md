@@ -421,6 +421,7 @@ quoted title lands here, on the link to the entry.
 - [A paste into a score replaces, and room is made with measures (2026-12-22)](decisions/notation.md#a-paste-into-a-score-replaces-and-room-is-made-with-measures-2026-12-22)
 - [A dynamic has a velocity and an amplitude, and one is not the other over 127 (2026-12-23)](decisions/notation.md#a-dynamic-has-a-velocity-and-an-amplitude-and-one-is-not-the-other-over-127-2026-12-23)
 - [A page over a sequence is read again after each of its own edits (2026-12-23)](decisions/notation.md#a-page-over-a-sequence-is-read-again-after-each-of-its-own-edits-2026-12-23)
+- [Every beam is in the document, and a hand's is told by what it differs in (2026-12-25)](decisions/notation.md#every-beam-is-in-the-document-and-a-hands-is-told-by-what-it-differs-in-2026-12-25)
 
 ## [Build, release and the project's conventions](decisions/project.md)
 

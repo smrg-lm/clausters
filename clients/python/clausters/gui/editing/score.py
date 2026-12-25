@@ -549,6 +549,30 @@ class ScoreEditor(SequenceHandler):
             call["join"] = bool(join)
         return self._act(call)
 
+    def beam(self, how: str = "join") -> bool:
+        """Beam the selected notes otherwise than their measure does:
+        ``join``, one beam from the first to the last (one note selected, to
+        the next); ``break``, a beam that ends before the first of them;
+        ``none``, each with its flag; ``meter``, as the measure gives them
+        again. Every other edit writes the beams the measure gives, and leaves
+        what this wrote."""
+        return self._act({"action": "beam", "how": str(how)})
+
+    def set_beam_groups(self, groups: "list[int] | None" = None,
+                        unit: "int | None" = None) -> bool:
+        """Say the groups the measures are beamed by from the first selected
+        one on: their lengths in order, counted in the meter's values or in
+        ``unit`` (``set_beam_groups([2, 3])`` in a 5/8, ``([3, 3, 2], 8)`` in a
+        4/4), an empty list for every note loose, and ``None`` for what the
+        meter gives. Until the next measure that says others or changes the
+        meter."""
+        call: dict = {"action": "beam_groups"}
+        if groups is not None:
+            call["groups"] = [int(n) for n in groups]
+        if unit is not None:
+            call["unit"] = int(unit)
+        return self._act(call)
+
     def mark(self, name: str, value=True) -> bool:
         """A mark on the selected notes, by its name: ``tremolo`` (strokes, 1
         to 3), ``arpeggio`` (``up``, ``down``), ``breath`` (``breath``,

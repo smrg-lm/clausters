@@ -2736,6 +2736,57 @@ fn the_new_marks_and_signs_are_verbs_over_the_selection() {
     );
 }
 
+/// **Notes written in a score are beamed as their measure says**, a hand's
+/// beam stays through what is written after it, a save and a reading, and the
+/// groups said for the measures are what the rest follow.
+#[test]
+fn notes_written_are_beamed_and_a_hands_beam_stays() {
+    let mut editor = with_dialogs();
+    let mei = editor.blank_document().unwrap();
+    editor.replace_document(mei.as_bytes(), None).unwrap();
+    let beams = |sheet: &clausters_notation::Sheet| -> Vec<(usize, usize)> {
+        let at = |id| sheet.locate(id).unwrap().2;
+        let mut out: Vec<_> = (sheet.spanners.iter())
+            .filter(|s| s.kind == "beam")
+            .map(|s| (at(s.from), at(s.to)))
+            .collect();
+        out.sort_unstable();
+        out
+    };
+    let write = |editor: &mut ScoreEditor, eighth: i64| {
+        let op = json!({"op": "enter", "at": [eighth, 8], "dur": [1, 8], "pitches": [
+            {"step": "c", "alter": 0, "octave": 5}]});
+        let out = editor.act(&json!({"action": "op", "op": op}), eighth);
+        assert!(out.changed, "{:?}", out.answer);
+    };
+    let sheet = |editor: &ScoreEditor| editor.held().sheet().unwrap().clone();
+    (0..6).for_each(|k| write(&mut editor, k));
+    assert_eq!(beams(&sheet(&editor)), [(0, 1), (2, 3), (4, 5)]);
+
+    let id = |editor: &ScoreEditor, k: usize| sheet(editor).staves[0].voices[0].items[k].id();
+    let second = json!({"verb": "select", "items": [id(&editor, 1)]});
+    call_json(&mut editor, &second.to_string());
+    let out = editor.act(&json!({"action": "beam", "how": "none"}), 11);
+    assert!(out.changed, "{:?}", out.answer);
+    assert_eq!(beams(&sheet(&editor)), [(2, 3), (4, 5)]);
+    editor.act(
+        &json!({"action": "beam_groups", "groups": [1, 1], "unit": 2}),
+        12,
+    );
+    assert_eq!(
+        beams(&sheet(&editor)),
+        [(4, 5)],
+        "the hand's group is a half now"
+    );
+    (6..8).for_each(|k| write(&mut editor, k));
+    assert_eq!(beams(&sheet(&editor)), [(4, 7)]);
+    let saved = clausters_notation::sheet_to_mei(&sheet(&editor)).unwrap();
+    let back = clausters_notation::mei_to_sheet(&saved).unwrap();
+    assert_eq!(beams(&back), [(4, 7)]);
+    editor.act(&json!({"action": "beam", "how": "meter"}), 13);
+    assert_eq!(beams(&sheet(&editor)), [(0, 3), (4, 7)]);
+}
+
 #[test]
 fn a_new_document_is_one_staff_and_four_empty_bars() {
     let editor = with_dialogs();

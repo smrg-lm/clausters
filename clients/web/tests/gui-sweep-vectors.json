@@ -1719,6 +1719,15 @@
  },
  {
   "builder": "number",
+  "option": "exact",
+  "value": true,
+  "tree": {
+   "type": "number",
+   "exact": 1
+  }
+ },
+ {
+  "builder": "number",
   "option": "text_size",
   "value": 3.5,
   "tree": {

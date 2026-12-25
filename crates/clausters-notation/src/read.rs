@@ -15,8 +15,7 @@
 //! **What it must not do is lose what it cannot hold.** The model grew where a
 //! document is musical -- the header, the barlines, the breaks and the beams a
 //! writer chose -- so what is left outside it is what the engraver recomputes
-//! when nobody chose: automatic beaming, the line breaks that merely fit, the
-//! staff geometry. Those are not read and are not loss. Anything else a
+//! when nobody chose: the line breaks that merely fit, the staff geometry. Those are not read and are not loss. Anything else a
 //! document carries and this cannot represent is a **gap to write down**, and
 //! the plan says so rather than the reader swallowing it.
 //!
@@ -72,6 +71,7 @@ pub fn mei_to_sheet(mei: &str) -> Result<Sheet, String> {
                 if let Some(meter) = read_meter(child, reader.measure) {
                     reader.meters.push(meter);
                 }
+                reader.beam_groups(child);
             }
             "section" => {
                 if child.attribute("type") == Some("multirests") {
@@ -139,6 +139,7 @@ impl Reader {
                 if let Some(meter) = read_meter(node, self.measure) {
                     self.meters.push(meter);
                 }
+                self.beam_groups(node);
                 if let Some(key) = read_key_change(node) {
                     if self.measure == 0 {
                         self.sheet.key = key.clone();
@@ -309,6 +310,18 @@ impl Reader {
             });
         }
         self.measure = last + 1;
+    }
+
+    /// The groups a score definition says the measures from here are beamed by.
+    fn beam_groups(&mut self, score_def: Node) {
+        if let Some(groups) = score_def
+            .attribute("beam.group")
+            .and_then(super::beams::groups_read)
+        {
+            let at = self.measure;
+            self.sheet.grid.beam_groups.retain(|(m, _)| *m != at);
+            self.sheet.grid.beam_groups.push((at, groups));
+        }
     }
 
     /// A repeat that opens at `measure`, once.

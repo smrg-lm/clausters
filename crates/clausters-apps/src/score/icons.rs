@@ -71,6 +71,14 @@ pub const PHRASE: &str = "100010";
 pub const BRACKET: &str = "100011";
 /// A beam across a barline.
 pub const BEAM_SPAN: &str = "100012";
+/// Two notes under one beam.
+pub const BEAM_JOIN: &str = "100029";
+/// Two pairs of notes, each under its beam.
+pub const BEAM_BREAK: &str = "10002A";
+/// Two notes, each with its flag.
+pub const BEAM_NONE: &str = "10002B";
+/// Four notes in two beams over a measure's divisions.
+pub const BEAM_METER: &str = "10002C";
 /// Two notes alternating: two notes joined by tremolo strokes.
 pub const TWO_NOTE_TREMOLO: &str = "100013";
 /// A rehearsal mark: a letter in a box.
@@ -184,6 +192,10 @@ pub fn complete(outlines: &mut Outlines) {
         (PHRASE, Some(phrase())),
         (BRACKET, Some(bracket())),
         (BEAM_SPAN, Some(beam_span())),
+        (BEAM_JOIN, Some(beamed(&[(0, 1)], false))),
+        (BEAM_BREAK, Some(beamed(&[(0, 1), (2, 3)], false))),
+        (BEAM_NONE, Some(flagged())),
+        (BEAM_METER, Some(beamed(&[(0, 1), (2, 3)], true))),
         (TWO_NOTE_TREMOLO, Some(two_note_tremolo())),
         (REHEARSAL, Some(rehearsal())),
         (ENDING, Some(ending())),
@@ -751,6 +763,48 @@ fn beam_span() -> String {
         (180.0, 600.0),
     ]);
     pen.rect(420.0, 0.0, LINE, 700.0);
+    pen.done()
+}
+
+/// Notes under beams, each given by the first and the last note it covers, and
+/// the measure's divisions marked under them where asked.
+fn beamed(beams: &[(usize, usize)], divisions: bool) -> String {
+    let mut pen = Pen::new();
+    let notes = beams.last().map_or(0, |(_, last)| last + 1);
+    let step = if notes > 2 { 220.0 } else { 440.0 };
+    let head = if notes > 2 {
+        (70.0, 55.0)
+    } else {
+        (110.0, 75.0)
+    };
+    let stem = |k: usize| 60.0 + k as f64 * step + head.0;
+    for k in 0..notes {
+        pen.ellipse((60.0 + k as f64 * step, 60.0), head.0, head.1, 0.35);
+        pen.rect(stem(k) - LINE, 60.0, LINE, 500.0);
+    }
+    for &(a, b) in beams {
+        pen.rect(stem(a) - LINE, 480.0, stem(b) - stem(a) + LINE, 90.0);
+        if divisions {
+            pen.rect(stem(a) - LINE, 640.0, stem(b) - stem(a) + LINE, LINE);
+        }
+    }
+    pen.done()
+}
+
+/// Two notes, each with its flag.
+fn flagged() -> String {
+    let mut pen = Pen::new();
+    for x in [60.0, 500.0] {
+        pen.ellipse((x, 60.0), 110.0, 75.0, 0.35);
+        let stem = x + 110.0;
+        pen.rect(stem - LINE, 60.0, LINE, 520.0);
+        pen.polygon(&[
+            (stem, 580.0),
+            (stem + 150.0, 400.0),
+            (stem + 150.0, 300.0),
+            (stem, 470.0),
+        ]);
+    }
     pen.done()
 }
 

@@ -295,7 +295,7 @@ pub fn voice_to_sheet(voice: &[Slot], meter: &str, clef: &str, key: &str) -> She
             }
         })
         .collect();
-    Sheet {
+    let mut sheet = Sheet {
         next_id: voice.len() as u64 + 1,
         grid: Grid::uniform(num as i64, den as i64),
         key: key.to_string(),
@@ -306,7 +306,9 @@ pub fn voice_to_sheet(voice: &[Slot], meter: &str, clef: &str, key: &str) -> She
             ..Staff::default()
         }],
         ..Sheet::default()
-    }
+    };
+    super::beams::settle(&mut sheet);
+    sheet
 }
 
 /// Write a [`Sheet`] out as a minimal MEI document: project the flat content
@@ -431,8 +433,10 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
         let mut per_voice = Vec::new();
         for (v, voice) in voices.into_iter().enumerate() {
             let clefs: &[(Ratio, String)] = if v == 0 { &staff.clefs } else { &[] };
-            let mut cells = project(
+            let beams = beams_over(voice, sheet)?;
+            let cells = project(
                 voice,
+                &beams,
                 &sheet.spanners,
                 grid,
                 count,
@@ -442,7 +446,6 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
                 &ftrem,
                 &words,
             )?;
-            beam(&mut cells, voice, sheet)?;
             per_voice.push(cells);
         }
         projected.push(per_voice);
@@ -472,6 +475,7 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
             && !grid.breaks.iter().any(|(b, _)| *b == m)
             && !grid.meters.iter().any(|meter| meter.measure == m)
             && !grid.keys.iter().any(|(k, _)| *k == m)
+            && !grid.beam_groups.iter().any(|(b, _)| *b == m)
             && !grid.endings.iter().any(|(a, b, _)| (*a..=*b).contains(&m))
             && grid.bar_len(m) == grid.bar_len(m - 1)
     };
@@ -546,6 +550,9 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
             let meter = grid.meter_at(first);
             let (num, den) = (meter.count, meter.unit);
             let (keysig, _) = key_signature(sheet.key_at(first));
+            let beamed = (grid.beam_groups_said(first))
+                .map(beam_group_attr)
+                .unwrap_or_default();
             // the run's measures, the endings wrapped around theirs
             let mut body: Vec<String> = Vec::new();
             for &(at, k) in pieces.iter().filter(|(at, _)| (first..end).contains(at)) {
@@ -569,7 +576,7 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
                  \x20<meiHead><fileDesc><titleStmt>{head}</titleStmt>\
                  <pubStmt/></fileDesc></meiHead>\n\
                  \x20<music><body><mdiv><score>\n\
-                 \x20\x20<scoreDef meter.count=\"{num}\" meter.unit=\"{den}\" key.sig=\"{keysig}\"{page}>\n\
+                 \x20\x20<scoreDef meter.count=\"{num}\" meter.unit=\"{den}\" key.sig=\"{keysig}\"{beamed}{page}>\n\
                  \x20\x20\x20{groups}{running}\n\
                  \x20\x20</scoreDef>\n\
                  \x20\x20<section{section}>\n{body}\n\x20\x20</section>\n\
@@ -646,7 +653,12 @@ fn staff_groups(sheet: &Sheet, staves: &[&Staff]) -> String {
     format!("<staffGrp>{out}</staffGrp>")
 }
 
-/// What changes at `measure` -- the meter, the key -- as a score definition
+/// The `@beam.group` of a score definition.
+fn beam_group_attr(groups: &[Ratio]) -> String {
+    format!(" beam.group=\"{}\"", super::beams::groups_text(groups))
+}
+
+/// What changes at `measure` -- the meter, the key, the beam groups -- as a score definition
 /// standing before it, or nothing.
 fn change_xml(sheet: &Sheet, measure: usize) -> String {
     let mut attrs = String::new();
@@ -659,6 +671,9 @@ fn change_xml(sheet: &Sheet, measure: usize) -> String {
     if sheet.grid.keys.iter().any(|(m, _)| *m == measure) {
         let (keysig, _) = key_signature(sheet.key_at(measure));
         attrs.push_str(&format!(" key.sig=\"{keysig}\""));
+    }
+    if let Some((_, groups)) = sheet.grid.beam_groups.iter().find(|(m, _)| *m == measure) {
+        attrs.push_str(&beam_group_attr(groups));
     }
     if attrs.is_empty() {
         String::new()
@@ -757,75 +772,87 @@ fn page_attrs(page: &super::PageSetup) -> String {
     )
 }
 
-/// Wrap each written beam around the elements it covers.
-///
-/// It runs **after** the projection rather than inside it because a beam is a
-/// fact about items and the projection is about measures, and the two do not
-/// line up: an item can be split across a barline, and a beam cannot cross one
-/// -- a beam is a visual group within a bar, so a run that spans a barline is
-/// beamed on each side of it rather than refused. Matching is by the `xml:id`
-/// each element already carries, which is exactly what those ids were put there
-/// for.
+/// The beams written over `voice`, by its items: the first and the last each
+/// covers, in order.
 ///
 /// # Errors
 /// When a beam names an item that is not in this score -- the same refusal every
 /// other spanner makes.
-fn beam(cells: &mut [Vec<String>], voice: &Voice, sheet: &Sheet) -> Result<(), String> {
+fn beams_over(voice: &Voice, sheet: &Sheet) -> Result<Vec<(usize, usize)>, String> {
+    let mut out = Vec::new();
     for spanner in sheet.spanners.iter().filter(|s| s.kind == "beam") {
-        let (from, to) = (spanner.from, spanner.to);
-        if sheet.locate(from).is_none() || sheet.locate(to).is_none() {
-            let missing = if sheet.locate(from).is_none() {
-                from
-            } else {
-                to
-            };
-            return Err(format!(
-                "the beam is written to an item ({missing}) that is not on this sheet"
-            ));
-        }
-        let (Some(a), Some(b)) = (index_of(voice, from), index_of(voice, to)) else {
-            continue; // the beam belongs to another voice
-        };
-        let covered: Vec<u64> = voice.items[a.min(b)..=a.max(b)]
-            .iter()
-            .map(Item::id)
-            .collect();
-        for measure in cells.iter_mut() {
-            let run: Vec<usize> = measure
-                .iter()
-                .enumerate()
-                .filter(|(_, cell)| covered.iter().any(|id| cell_is(cell, *id)))
-                .map(|(i, _)| i)
-                .collect();
-            // Two notes at least: one note under a beam is a flag, and MEI
-            // reads a one-element `<beam>` as an error rather than as nothing.
-            if run.len() < 2 {
-                continue;
+        match (index_of(voice, spanner.from), index_of(voice, spanner.to)) {
+            (Some(a), Some(b)) => out.push((a.min(b), a.max(b))),
+            // the beam belongs to another voice
+            _ => {
+                for id in [spanner.from, spanner.to] {
+                    if sheet.locate(id).is_none() {
+                        return Err(format!(
+                            "the beam is written to an item ({id}) that is not on this sheet"
+                        ));
+                    }
+                }
             }
-            let (first, last) = (run[0], run[run.len() - 1]);
-            measure[first].insert_str(0, "<beam>");
-            measure[last].push_str("</beam>");
         }
     }
-    Ok(())
+    // one around another before it
+    out.sort_unstable_by_key(|&(a, b)| (a, std::cmp::Reverse(b)));
+    Ok(out)
+}
+
+/// What is written in one place of a layer, or of a tuplet: an element, with
+/// the first and the last item it is of, where it is of any.
+struct Cell {
+    of: Option<(usize, usize)>,
+    xml: String,
+}
+
+impl Cell {
+    /// The element of the items `first..=last`.
+    fn of(first: usize, last: usize, xml: String) -> Cell {
+        Cell {
+            of: Some((first, last)),
+            xml,
+        }
+    }
+
+    /// What is of no item: a clef, the silence a voice is completed with.
+    fn bare(xml: String) -> Cell {
+        Cell { of: None, xml }
+    }
+}
+
+/// **The cells of one measure, or of one tuplet in it, with each beam around
+/// those it covers.**
+///
+/// An item can be split across a barline and a beam cannot cross one -- a beam
+/// is a visual group within a bar, so a run that spans a barline is beamed on
+/// each side of it rather than refused. Two elements at least: one note under a
+/// beam is a flag, and MEI reads a one-element `<beam>` as an error rather than
+/// as nothing. A tuplet is one element, whole under a beam or not in it: the
+/// beam of some of its notes is written inside it.
+fn beamed(mut cells: Vec<Cell>, beams: &[(usize, usize)]) -> Vec<String> {
+    let mut items = cells.iter().filter_map(|cell| cell.of);
+    let Some((lo, mut hi)) = items.next() else {
+        return cells.into_iter().map(|cell| cell.xml).collect();
+    };
+    hi = items.next_back().map_or(hi, |(_, last)| last);
+    // those that start in it, and the one that comes into it over a barline
+    let from = beams.partition_point(|(a, _)| *a < lo).saturating_sub(1);
+    for &(a, b) in beams[from..].iter().take_while(|(a, _)| *a <= hi) {
+        let covered = |cell: &Cell| cell.of.is_some_and(|(first, last)| a <= first && last <= b);
+        let run: Vec<usize> = (0..cells.len()).filter(|&i| covered(&cells[i])).collect();
+        if let [first, .., last] = run[..] {
+            cells[first].xml.insert_str(0, "<beam>");
+            cells[last].xml.push_str("</beam>");
+        }
+    }
+    cells.into_iter().map(|cell| cell.xml).collect()
 }
 
 /// Where `id` sits in `voice`, if it is in this one at all.
 fn index_of(voice: &Voice, id: u64) -> Option<usize> {
     voice.items.iter().position(|i| i.id() == id)
-}
-
-/// Whether this rendered element is `id`'s -- its own `xml:id`, or one of the
-/// suffixed ids a split part of it carries.
-fn cell_is(cell: &str, id: u64) -> bool {
-    let stem = format!("xml:id=\"n{id}");
-    match cell.find(&stem) {
-        None => false,
-        Some(at) => matches!(
-            cell[at + stem.len()..].chars().next(),
-            Some('"') | Some('-')
-        ),
-    }
 }
 
 /// What is written above the music, as MEI's `<titleStmt>` children.
@@ -895,6 +922,7 @@ fn measure_count(sheet: &Sheet) -> Result<usize, String> {
 #[allow(clippy::too_many_arguments)]
 fn project(
     voice: &Voice,
+    beams: &[(usize, usize)],
     spanners: &[super::model::Spanner],
     grid: &Grid,
     count: usize,
@@ -904,7 +932,7 @@ fn project(
     ftrem: &std::collections::HashSet<u64>,
     words: &Words,
 ) -> Result<Vec<Vec<String>>, String> {
-    let mut measures: Vec<Vec<String>> = vec![Vec::new(); count.max(1)];
+    let mut measures: Vec<Vec<Cell>> = (0..count.max(1)).map(|_| Vec::new()).collect();
     let mut measure = 0;
     let mut pos = 0; // ticks into the current measure
     let mut bar = bar_ticks(grid, 0)?;
@@ -940,7 +968,9 @@ fn project(
         // a change of clef stands before the item it starts at
         if let Some((_, clef)) = clefs.iter().find(|(at, _)| *at == starts) {
             let (shape, line) = parse_clef(clef);
-            measures[measure].push(format!("<clef shape=\"{shape}\" line=\"{line}\"/>"));
+            measures[measure].push(Cell::bare(format!(
+                "<clef shape=\"{shape}\" line=\"{line}\"/>"
+            )));
         }
         // **A two-note tremolo** is written around its two notes, each with
         // the value of the two together -- MEI's spelling of an alternation.
@@ -956,7 +986,8 @@ fn project(
             if let (Some((value, dots)), true) = (single_value(total), total <= bar - pos) {
                 let a = element(item, value, dots, &[], None, printed, words)?;
                 let b = element(next, value, dots, &[], None, printed, words)?;
-                measures[measure].push(format!("<fTrem unitdur=\"16\">{a}{b}</fTrem>"));
+                let xml = format!("<fTrem unitdur=\"16\">{a}{b}</fTrem>");
+                measures[measure].push(Cell::of(*at, *at + 1, xml));
                 pos += total;
                 onset = onset + next.dur();
                 skip = Some(next.id());
@@ -970,6 +1001,7 @@ fn project(
                 let total = filled(group, lasts)?;
                 let mut inside = Inside {
                     items,
+                    beams,
                     grid,
                     opens: (measure, value_ticks(pos)),
                     first: group.first,
@@ -983,7 +1015,7 @@ fn project(
                 // that is what is written here and the cut goes.
                 loop {
                     if let Some(side) = inside.tuplet(group, Ratio::ONE, measure)? {
-                        measures[measure].push(side);
+                        measures[measure].push(Cell::of(first, last, side));
                     }
                     if pos <= bar {
                         break;
@@ -1024,11 +1056,11 @@ fn project(
                     if pos == 0 && take == bar {
                         part += 1;
                         let id = element_id(item.id(), (part > 1).then_some(part));
-                        measures[measure].push(format!("<mRest{id}/>"));
+                        measures[measure].push(Cell::of(*at, *at, format!("<mRest{id}/>")));
                     } else {
                         for (value, dots) in parts(take) {
                             part += 1;
-                            measures[measure].push(element(
+                            let xml = element(
                                 item,
                                 value,
                                 dots,
@@ -1036,7 +1068,8 @@ fn project(
                                 (part > 1).then_some(part),
                                 printed,
                                 words,
-                            )?);
+                            )?;
+                            measures[measure].push(Cell::of(*at, *at, xml));
                         }
                     }
                     pos += take;
@@ -1070,7 +1103,7 @@ fn project(
                 let n = specs.len();
                 for (idx, (value, dots, m)) in specs.iter().copied().enumerate() {
                     let suffix = (idx > 0).then_some(idx + 1);
-                    measures[m].push(element(
+                    let xml = element(
                         item,
                         value,
                         dots,
@@ -1078,7 +1111,8 @@ fn project(
                         suffix,
                         printed,
                         words,
-                    )?);
+                    )?;
+                    measures[m].push(Cell::of(*at, *at, xml));
                 }
                 tied_in = held_into(item, next);
             }
@@ -1100,22 +1134,26 @@ fn project(
             continue;
         }
         if pos == 0 && place.1 > 0 {
-            measures[measure].push("<mSpace/>".to_string());
+            measures[measure].push(Cell::bare("<mSpace/>".to_string()));
         } else if pos == 0 {
             // the same rule for the emitter's own filler: a whole measure of
             // silence is one centred `<mRest/>`
-            measures[measure].push(format!("<mRest{}/>", padding_id(place, measure, 0)));
+            let id = padding_id(place, measure, 0);
+            measures[measure].push(Cell::bare(format!("<mRest{id}/>")));
         } else {
             for (value, dots) in parts(bar - pos) {
                 let id = padding_id(place, measure, pos);
                 let d = if dots != 0 { " dots=\"1\"" } else { "" };
-                measures[measure].push(format!("<rest{id} dur=\"{value}\"{d}/>"));
+                measures[measure].push(Cell::bare(format!("<rest{id} dur=\"{value}\"{d}/>")));
                 pos += part_ticks(value, dots);
             }
         }
         pos = bar;
     }
-    Ok(measures)
+    Ok(measures
+        .into_iter()
+        .map(|cells| beamed(cells, beams))
+        .collect())
 }
 
 /// How many ticks a tuplet lasts where it is written, `lasts` being what its
@@ -1134,6 +1172,8 @@ fn filled(group: &Group, lasts: Ratio) -> Result<i32, String> {
 /// [`element`] reads.
 struct Inside<'a> {
     items: &'a [Item],
+    /// The voice's beams, by its items.
+    beams: &'a [(usize, usize)],
     grid: &'a Grid,
     /// Where the outermost tuplet starts: its measure, and how far into it.
     opens: (usize, Ratio),
@@ -1190,7 +1230,7 @@ impl Inside<'_> {
         // press on its bracket names it
         let (from, to) = (self.items[group.first].id(), self.items[group.last].id());
         let name = spanner_id(TUPLET, from, to);
-        let mut inner = String::new();
+        let mut inner: Vec<Cell> = Vec::new();
         for unit in &group.units {
             match unit {
                 Unit::Tuplet(nested) => {
@@ -1199,7 +1239,7 @@ impl Inside<'_> {
                         .fold(Ratio::ZERO, |sum, item| sum + item.dur());
                     filled(nested, lasts / scale)?;
                     if let Some(side) = self.tuplet(nested, scale, measure)? {
-                        inner.push_str(&side);
+                        inner.push(Cell::of(nested.first, nested.last, side));
                     }
                 }
                 Unit::Item(at) => {
@@ -1220,7 +1260,7 @@ impl Inside<'_> {
                             self.printed,
                             self.words,
                         )?;
-                        inner.push_str(&match part.of {
+                        let xml = match part.of {
                             None => drawn,
                             // named after the tuplet it is in, being none of
                             // the score's
@@ -1230,7 +1270,8 @@ impl Inside<'_> {
                                 item.id(),
                                 k + 1
                             ),
-                        });
+                        };
+                        inner.push(Cell::of(*at, *at, xml));
                         if last {
                             *self.tied_in = held_into(item, next);
                         }
@@ -1241,6 +1282,12 @@ impl Inside<'_> {
         if inner.is_empty() {
             return Ok(None);
         }
+        // the beams of its own notes; one that goes past it is around it
+        let own: Vec<(usize, usize)> = (self.beams.iter())
+            .filter(|(a, b)| group.first <= *a && *b <= group.last)
+            .copied()
+            .collect();
+        let inner = beamed(inner, &own).concat();
         // which side of its barlines this is, from one
         let opens = self.opens_in(group.first);
         let side = match measure - opens {

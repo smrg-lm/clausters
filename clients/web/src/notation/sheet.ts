@@ -243,7 +243,7 @@ export function toMei(sheet: Sheet): string {
  * covered.
  *
  * What the model does not hold is **what the engraver recomputes when nobody
- * chose it** -- automatic beaming, the line breaks that merely fit, the staff
+ * chose it** -- the line breaks that merely fit, the staff
  * geometry -- so it is not read and is not loss. What a writer chose is held:
  * the header, the barlines, the breaks, the beams. Ids written by this layer
  * come back; a document from anywhere else gets fresh ones.
@@ -1091,6 +1091,32 @@ export function setMark(sheet: Sheet, measure: number, kind: string): Sheet {
  */
 export function setRepeat(sheet: Sheet, measure: number, on = true): Sheet {
     return apply(sheet, { op: "set_repeat", measure, on });
+}
+
+/**
+ * Beam the notes `ids` otherwise than their measure does: `"join"`, one beam
+ * from the first to the last; `"break"`, a beam that starts at each; `"none"`,
+ * each with its flag; `"meter"`, as the measure gives them again.
+ *
+ * Every edit writes the beams the groups of a measure give
+ * ({@link setBeamGroups}) and leaves a group where this wrote others as it is.
+ */
+export function beam(sheet: Sheet, ids: number[], how = "join"): Sheet {
+    return apply(sheet, { op: "beam", ids: [...ids], how });
+}
+
+/**
+ * Say the groups the measures are beamed by from `measure` (1-based) on, until
+ * the next that says others or changes the meter: their lengths in order, each
+ * a fraction of a whole note (`[3, 8]`), over again where they do not fill the
+ * measure; an empty list for every note loose; `null` for what the meter gives,
+ * which is a quarter each, or threes and then twos in a meter counted in
+ * eighths.
+ */
+export function setBeamGroups(sheet: Sheet, measure: number, groups: Ratio[] | null = null): Sheet {
+    const op: Op = { op: "set_beam_groups", measure };
+    if (groups !== null) op.groups = groups;
+    return apply(sheet, op);
 }
 
 /**

@@ -1287,3 +1287,34 @@ the page shows the music written out at once rather than after the next undo.
 
 An item that stands where one did before the reading keeps its number, so a
 selection holds and the engraver is not handed a new page for nothing.
+
+## Every beam is in the document, and a hand's is told by what it differs in (2026-12-25)
+
+The engraver lays out no beam for a document that states none, so the beams are
+the application's to write. They are written by the groups of the measure, which
+the meter gives and the score may say otherwise (`Grid::beam_groups`, MEI's
+`@beam.group`), and they are in the document like any other line, with nothing
+that says who wrote them.
+
+**An edit has to know which it may write again**, since a beam broken by hand
+stands. It is had from the page itself: a group whose beams are not the ones its
+notes and its measure give is a hand's. Before an edit those are taken aside
+(`beams::by_hand`) and the rest dropped, and after it the groups with nothing of a
+hand's are beamed again (`beams::settle`). A flag on each beam was the other way,
+and it would have had to be kept true through every operation and every file.
+
+**A sequence keeps what a hand wrote and no more.** The rest is had from the notes
+wherever the page is made, so a note moved in the roll is beamed where it lands.
+A note a hand left loose has nothing under it to say so, and is written in the
+section as a line of the kind `loose` from the note to itself, which every edit
+of a sequence already carries as it does a slur.
+
+**A page read from elsewhere is as it was written.** One with no beams has its
+notes loose by a hand's choice as far as anybody can tell, so an edit leaves them,
+and "By the Meter" beams them when asked. That holds for the scores saved before
+there were beams.
+
+The groups of a meter counted in eighths are threes and then twos, as few twos as
+fill it (5/8 is 3 and 2, 7/8 is 3, 2 and 2), and a rest ends a beam. Both are
+conventions with others beside them, which is what the setting and the hand are
+for.

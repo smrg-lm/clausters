@@ -34,6 +34,7 @@
 
 mod admits;
 mod any;
+mod beams;
 mod cursors;
 mod edit;
 mod interp;
@@ -53,6 +54,9 @@ mod tuplet;
 
 pub use admits::{Admits, Part, admits};
 pub use any::AnyEngraver;
+pub use beams::{
+    BEAM, HOWS as BEAM_HOWS, LOOSE, beam, by_hand, default_groups, set_beam_groups, settle,
+};
 pub use cursors::{Cursor, TimemapEntry, cursor_track};
 pub use edit::{
     At, CLEFS, add_control, add_spanner, add_to_chord, delete, enter, insert, move_steps, onset,

@@ -31,7 +31,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::model::{Header, Item, Marks, Pitch, Sheet, Step};
-use super::{edit, operators};
+use super::{beams, edit, operators};
 use clausters_core::math::ratio::Ratio;
 
 /// What part of the score an operation applies to.
@@ -369,7 +369,8 @@ pub enum Op {
     /// Write a slur, a hairpin or a beam between two notes -- or, for a slur
     /// already there, say again whether it joins its notes.
     AddSpanner {
-        /// `slur`, `crescendo`, `diminuendo` or `beam`.
+        /// `slur`, `crescendo`, `diminuendo`, or `beam`, which is
+        /// [`Op::Beam`]'s `join` from one item to the other.
         kind: String,
         /// The item it starts on.
         from: u64,
@@ -387,6 +388,28 @@ pub enum Op {
         from: u64,
         /// Its end.
         to: u64,
+    },
+    /// **Beam notes otherwise than their measure's groups do**, or as they do
+    /// again. Every edit writes the beams the groups give, and leaves a group
+    /// where a hand wrote others as it is.
+    Beam {
+        /// The notes.
+        ids: Vec<u64>,
+        /// `join`, one beam from the first to the last; `break`, a beam that
+        /// starts at each; `none`, each with its flag; `meter`, as the groups
+        /// give.
+        how: String,
+    },
+    /// Say the groups the measures are beamed by from one on, until the next
+    /// that says others or changes the meter.
+    SetBeamGroups {
+        /// Which measure, 1-based.
+        measure: usize,
+        /// Their lengths in order, `[1, 2]` a half: over again where they do
+        /// not fill the measure, none for every note loose, and left out for
+        /// what the meter gives.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups: Option<Vec<Ratio>>,
     },
     /// Move items to another voice on their staff, leaving rests behind.
     ToVoice {
@@ -544,11 +567,34 @@ pub fn apply(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
 /// # Errors
 /// As [`apply`], for the first of them that is refused.
 pub fn apply_all(sheet: Sheet, ops: &[Op]) -> Result<Sheet, String> {
+    // the beams the groups give are written once, after all of them
+    let mut sheet = sheet;
+    beams::by_hand(&mut sheet);
     let mut sheet = ops.iter().try_fold(sheet, applied)?;
     // an edit that parts two tied notes, or moves one of them off the
     // other's pitch, leaves no tie between them
     edit::settle_ties(&mut sheet);
+    beams::settle(&mut sheet);
     Ok(sheet)
+}
+
+/// An edit of the beams themselves, over the ones there are and not only a
+/// hand's.
+fn beamed(
+    mut sheet: Sheet,
+    edit: impl FnOnce(Sheet) -> Result<Sheet, String>,
+) -> Result<Sheet, String> {
+    beams::settle(&mut sheet);
+    let mut sheet = edit(sheet)?;
+    beams::by_hand(&mut sheet);
+    Ok(sheet)
+}
+
+/// A score put into another, with what a hand wrote of its beams.
+fn hand_beamed(sheet: &Sheet) -> Sheet {
+    let mut sheet = sheet.clone();
+    beams::by_hand(&mut sheet);
+    sheet
 }
 
 /// The operation itself, before what every edit leaves true is settled.
@@ -559,11 +605,11 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
             steps,
             span,
         } => transpose(sheet, *semitones, *steps, span),
-        Op::Concat { sheet: other } => operators::concat(sheet, other),
+        Op::Concat { sheet: other } => operators::concat(sheet, &hand_beamed(other)),
         Op::Stack {
             sheet: other,
             as_staff,
-        } => operators::stack(sheet, other, *as_staff),
+        } => operators::stack(sheet, &hand_beamed(other), *as_staff),
         Op::Repeat { count, span } => operators::repeat(sheet, *count, span),
         Op::Retrograde { span } => operators::retrograde(sheet, span),
         Op::Invert { axis, span } => operators::invert(sheet, *axis, span),
@@ -638,7 +684,7 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
             voice,
         } => {
             let at = placed_at(&sheet, *at, *item)?;
-            super::passage::paste(sheet, passage, at, *staff, *voice)
+            super::passage::paste(sheet, &hand_beamed(passage), at, *staff, *voice)
         }
         Op::Delete { id } => edit::delete(sheet, *id),
         Op::Silence { id } => edit::silence(sheet, *id),
@@ -653,6 +699,9 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
         Op::SetBarline { measure, kind } => edit::set_barline(sheet, *measure, kind),
         Op::SetBreak { measure, kind } => edit::set_break(sheet, *measure, kind),
         Op::Tuplet { id, num, numbase } => super::tuplet::divide(sheet, *id, *num, *numbase),
+        Op::AddSpanner { kind, from, to, .. } if kind == beams::BEAM => {
+            beamed(sheet, |sheet| beams::beam(sheet, &[*from, *to], "join"))
+        }
         Op::AddSpanner {
             kind,
             from,
@@ -662,6 +711,13 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
             Some(join) => edit::join_slur(sheet, *from, *to, Some(*join)),
             None => Ok(sheet),
         }),
+        Op::RemoveSpanner { kind, from, to } if kind == beams::BEAM => {
+            beamed(sheet, |sheet| edit::remove_spanner(sheet, kind, *from, *to))
+        }
+        Op::Beam { ids, how } => beamed(sheet, |sheet| beams::beam(sheet, ids, how)),
+        Op::SetBeamGroups { measure, groups } => {
+            beams::set_beam_groups(sheet, *measure, groups.as_deref())
+        }
         Op::RemoveSpanner { kind, from, to } => edit::remove_spanner(sheet, kind, *from, *to),
         Op::ToVoice { ids, voice } => edit::to_voice(sheet, ids, *voice),
         Op::SetKey { measure, key } => operators::set_key(sheet, *measure, key),
@@ -899,6 +955,16 @@ pub fn catalog() -> &'static [OpSpec] {
             op: "remove_spanner",
             required: &["kind", "from", "to"],
             optional: &[],
+        },
+        OpSpec {
+            op: "beam",
+            required: &["ids", "how"],
+            optional: &[],
+        },
+        OpSpec {
+            op: "set_beam_groups",
+            required: &["measure"],
+            optional: &["groups"],
         },
         OpSpec {
             op: "to_voice",

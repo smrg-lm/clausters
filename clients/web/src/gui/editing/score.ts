@@ -666,6 +666,31 @@ export class ScoreEditor extends SequenceHandler {
     }
 
     /**
+     * Beam the selected notes otherwise than their measure does: `join`, one
+     * beam from the first to the last (one note selected, to the next);
+     * `break`, a beam that ends before the first of them; `none`, each with its
+     * flag; `meter`, as the measure gives them again. Every other edit writes
+     * the beams the measure gives, and leaves what this wrote.
+     */
+    beam(how = "join"): Promise<boolean> {
+        return this.#act({ action: "beam", how: String(how) });
+    }
+
+    /**
+     * Say the groups the measures are beamed by from the first selected one on:
+     * their lengths in order, counted in the meter's values or in `unit`
+     * (`setBeamGroups([2, 3])` in a 5/8, `([3, 3, 2], 8)` in a 4/4), an empty
+     * list for every note loose, and `null` for what the meter gives. Until the
+     * next measure that says others or changes the meter.
+     */
+    setBeamGroups(groups: number[] | null = null, unit?: number): Promise<boolean> {
+        const call: Record<string, unknown> = { action: "beam_groups" };
+        if (groups !== null) call.groups = groups.map((n) => Math.trunc(n));
+        if (unit !== undefined) call.unit = Math.trunc(unit);
+        return this.#act(call);
+    }
+
+    /**
      * A `slur`, a `crescendo` or a `diminuendo` from the first selected item to
      * the last, in time. A slur says whether it `join`s its notes into one line
      * with no new attack: attacked unless it says so, and drawing it again with

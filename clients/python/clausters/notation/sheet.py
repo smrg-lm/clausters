@@ -137,7 +137,7 @@ def from_mei(mei: str) -> dict:
     is covered.
 
     What the model does not hold is **what the engraver recomputes when nobody
-    chose it** -- automatic beaming, the line breaks that merely fit, the staff
+    chose it** -- the line breaks that merely fit, the staff
     geometry -- so it is not read and is not loss. What a writer chose is held:
     the header, the barlines, the breaks, the beams. Ids written by this layer
     come back, so an item edited before a save is the same item after it; a
@@ -847,6 +847,30 @@ def set_repeat(sheet: dict, measure: int, on: bool = True) -> dict:
     holds is written into it again and it is drawn as the measure-repeat sign.
     Off, it keeps what it holds and is drawn as itself."""
     return apply(sheet, {"op": "set_repeat", "measure": measure, "on": on})
+
+
+def beam(sheet: dict, ids: list, how: str = "join") -> dict:
+    """Beam the notes ``ids`` otherwise than their measure does: ``"join"``, one
+    beam from the first to the last; ``"break"``, a beam that starts at each;
+    ``"none"``, each with its flag; ``"meter"``, as the measure gives them again.
+
+    Every edit writes the beams the groups of a measure give (`set_beam_groups`)
+    and leaves a group where this wrote others as it is.
+    """
+    return apply(sheet, {"op": "beam", "ids": list(ids), "how": how})
+
+
+def set_beam_groups(sheet: dict, measure: int, groups: "list | None" = None) -> dict:
+    """Say the groups the measures are beamed by from ``measure`` (1-based) on,
+    until the next that says others or changes the meter: their lengths in
+    order, each a fraction of a whole note (``[3, 8]``), over again where they do
+    not fill the measure; an empty list for every note loose; ``None`` for what
+    the meter gives, which is a quarter each, or threes and then twos in a meter
+    counted in eighths."""
+    op: dict = {"op": "set_beam_groups", "measure": measure}
+    if groups is not None:
+        op["groups"] = [list(group) for group in groups]
+    return apply(sheet, op)
 
 
 def set_multirests(sheet: dict, on: bool = True) -> dict:

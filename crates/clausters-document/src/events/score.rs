@@ -201,7 +201,8 @@ pub fn played(sheet: &Sheet) -> Result<EventSequence, String> {
 /// refuses it.
 pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, String> {
     let mut sheet = sheet.clone();
-    sheet.assign_ids();
+    // the beams the measures' groups give are had again from the notes
+    clausters_notation::by_hand(&mut sheet);
     let channel_of = channels(&sheet);
     let played = performance(sheet.clone(), interp)?;
     let notes = &played.notes;

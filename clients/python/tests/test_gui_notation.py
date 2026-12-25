@@ -1073,6 +1073,25 @@ def test_the_page_carries_which_ids_are_sounding_elements():
     assert dl["elements"][:2] == ["n1", "n2"]
 
 
+def _beams(sheet):
+    at = {item["id"]: k for k, item in enumerate(_items(sheet))}
+    return sorted((at[s["from"]], at[s["to"]]) for s in sheet.get("spanners", [])
+                  if s["kind"] == "beam")
+
+
+def test_notes_are_beamed_by_the_groups_of_their_measure_and_by_hand():
+    sheet = notation.sheet_from_voice([{"midis": [60], "ticks": 4}] * 8)
+    ids = [item["id"] for item in _items(sheet)]
+    assert _beams(sheet) == [(0, 1), (2, 3), (4, 5), (6, 7)]
+    halves = notation.set_beam_groups(sheet, 1, [[1, 2]])
+    assert _beams(halves) == [(0, 3), (4, 7)]
+    assert _beams(notation.beam(halves, [ids[2]], "break")) == [(0, 1), (2, 3), (4, 7)]
+    assert _beams(notation.beam(sheet, ids[1:3])) == [(1, 2), (4, 5), (6, 7)]
+    assert _beams(notation.set_beam_groups(halves, 1, [])) == []
+    assert _beams(notation.set_beam_groups(halves, 1)) == _beams(sheet)
+    assert notation.to_mei(sheet).count("<beam>") == 4
+
+
 def test_the_signs_the_staves_and_the_marks_at_a_point_are_the_models():
     eight = notation.sheet_from_voice([{"midis": [60], "ticks": 8}] * 8)
     first = _items(eight)[0]["id"]

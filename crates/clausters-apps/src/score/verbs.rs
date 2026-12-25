@@ -108,6 +108,21 @@ pub enum Action {
         #[serde(default)]
         join: Option<bool>,
     },
+    /// **Beam the selected notes** otherwise than their measure does: `join`,
+    /// one beam from the first to the last; `break`, a beam that ends before
+    /// the first of them; `none`, each with its flag; `meter`, as the measure
+    /// gives them again.
+    Beam { how: String },
+    /// Say the groups the measures are beamed by from the first selected one
+    /// on: `groups` their lengths in order, counted in `unit`s of a whole note
+    /// (the meter's own, left out), none of them for every note loose, and
+    /// left out for what the meter gives.
+    BeamGroups {
+        #[serde(default)]
+        groups: Option<Vec<i64>>,
+        #[serde(default)]
+        unit: Option<i64>,
+    },
     /// A model operation, whole -- the escape hatch for what has no verb here.
     Op { op: Box<Op> },
     /// **Lay the score out on another page**: a `paper` by name (turned with
@@ -278,6 +293,8 @@ impl Action {
             Action::Grace { .. } => "grace note".into(),
             Action::Open { .. } => "open".into(),
             Action::Spanner { kind, .. } => kind.clone(),
+            Action::Beam { .. } => "beam".into(),
+            Action::BeamGroups { .. } => "beam groups".into(),
             Action::Transform { name, .. } => name.clone(),
             Action::Page { .. } => "page setup".into(),
             Action::Measures { edit, .. } if edit == "remove" => "remove measures".into(),
@@ -661,6 +678,20 @@ pub fn ops_over(
                 unit: *unit,
             }]);
         }
+        Action::BeamGroups { groups, unit } => {
+            let unit = unit.unwrap_or_else(|| sheet.grid.meter_at(first - 1).unit);
+            let bad = groups.iter().flatten().any(|n| *n < 1);
+            if bad || unit < 1 {
+                return Err("a beam group is counted in values, from one".into());
+            }
+            let groups = groups
+                .as_ref()
+                .map(|groups| groups.iter().map(|n| Ratio::new(*n, unit)).collect());
+            return Ok(vec![Op::SetBeamGroups {
+                measure: first,
+                groups,
+            }]);
+        }
         Action::Key { key } => {
             return Ok(vec![Op::SetKey {
                 measure: first,
@@ -1024,6 +1055,23 @@ pub fn ops_over(
                 join,
             }]
         }
+        Action::Beam { how } => {
+            need_notes("a beam")?;
+            let ids = match (how.as_str(), notes.as_slice()) {
+                // one note selected, the beam goes to the next in its voice
+                ("join", &[id]) => {
+                    let next = next_in_voice(sheet, id)
+                        .ok_or("a beam joins two notes, and nothing follows this one")?;
+                    vec![id, next]
+                }
+                ("break", &[first, ..]) => vec![first],
+                _ => notes.clone(),
+            };
+            vec![Op::Beam {
+                ids,
+                how: how.clone(),
+            }]
+        }
         Action::Mark { mark, value } => {
             need_notes("a mark")?;
             let notes = if mark == "arpeggio" {
@@ -1132,6 +1180,7 @@ pub fn ops_over(
         | Action::Barline { .. }
         | Action::Break { .. }
         | Action::Meter { .. }
+        | Action::BeamGroups { .. }
         | Action::Key { .. }
         | Action::Clef { .. }
         | Action::Ending { .. }

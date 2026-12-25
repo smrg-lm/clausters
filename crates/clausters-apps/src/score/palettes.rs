@@ -112,6 +112,10 @@ fn groups() -> Vec<Group> {
             json!({"action": "accidental", "alter": alter}),
         )
     };
+    let beam = |name: &'static str, text: &'static str, code: &'static str, tip, how: &str| {
+        let action = json!({"action": "beam", "how": how});
+        entry(name, text, Some(code), tip, action)
+    };
     let ornament = |name: &'static str| of(name, json!({"action": "ornament", "name": name}));
     let dynamic = |name: &'static str| of(name, json!({"action": "dynamic", "name": name}));
     let barline = |name: &'static str, text: &'static str, code: Option<&'static str>, tip| {
@@ -445,6 +449,34 @@ fn groups() -> Vec<Group> {
                     Some(icons::BRACKET),
                     "Bracket over a stretch of notes",
                 ),
+                beam(
+                    "beam_join",
+                    "join",
+                    icons::BEAM_JOIN,
+                    "Beam: the selected notes under one beam",
+                    "join",
+                ),
+                beam(
+                    "beam_break",
+                    "break",
+                    icons::BEAM_BREAK,
+                    "Beam broken: the one before ends, and one starts at the selected note",
+                    "break",
+                ),
+                beam(
+                    "beam_none",
+                    "loose",
+                    icons::BEAM_NONE,
+                    "No beam: each selected note with its flag",
+                    "none",
+                ),
+                beam(
+                    "beam_meter",
+                    "meter",
+                    icons::BEAM_METER,
+                    "Beams by the meter: the groups of the selected notes as the measure gives them",
+                    "meter",
+                ),
                 line(
                     "beamspan",
                     "beam",
@@ -550,6 +582,13 @@ fn groups() -> Vec<Group> {
                     None,
                     "Meter: any, such as 7/8, from the first selected measure on",
                     "meter",
+                ),
+                dialog(
+                    "beam_groups",
+                    "3+2",
+                    None,
+                    "Beam groups: what the notes of a measure are beamed by, from the first selected measure on",
+                    "beam_groups",
                 ),
                 barline(
                     "single",

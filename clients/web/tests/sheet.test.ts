@@ -837,6 +837,28 @@ test("a page can ask for note entry and says so on the wire", () => {
     assert.equal(kids(scoreView(page, { name: "s", entry: true }))[0].entry, true);
 });
 
+test("notes are beamed by the groups of their measure, and by hand", () => {
+    const eight = sheetFromVoice(Array.from({ length: 8 }, () => ({ midis: [60], ticks: 4 })));
+    const items = (s: Sheet) =>
+        (s.staves[0] as { voices: { items: Record<string, any>[] }[] }).voices[0].items;
+    const beams = (s: Sheet) => {
+        const at = new Map(items(s).map((item, k) => [item.id, k]));
+        return ((s as unknown as Record<string, any>).spanners ?? [])
+            .filter((line: Record<string, any>) => line.kind === "beam")
+            .map((line: Record<string, any>) => [at.get(line.from), at.get(line.to)] as [number, number])
+            .sort((a: number[], b: number[]) => a[0] - b[0]);
+    };
+    const ids = items(eight).map((item) => item.id as number);
+    assert.deepEqual(beams(eight), [[0, 1], [2, 3], [4, 5], [6, 7]]);
+    const halves = notation.setBeamGroups(eight, 1, [[1, 2]]);
+    assert.deepEqual(beams(halves), [[0, 3], [4, 7]]);
+    assert.deepEqual(beams(notation.beam(halves, [ids[2]], "break")), [[0, 1], [2, 3], [4, 7]]);
+    assert.deepEqual(beams(notation.beam(eight, ids.slice(1, 3))), [[1, 2], [4, 5], [6, 7]]);
+    assert.deepEqual(beams(notation.setBeamGroups(halves, 1, [])), []);
+    assert.deepEqual(beams(notation.setBeamGroups(halves, 1)), beams(eight));
+    assert.equal(notation.toMei(eight).split("<beam>").length - 1, 4);
+});
+
 test("the signs, the staves and the marks at a point are the model's", () => {
     const eight = sheetFromVoice(Array.from({ length: 8 }, () => ({ midis: [60], ticks: 8 })));
     const items = (s: Sheet) =>

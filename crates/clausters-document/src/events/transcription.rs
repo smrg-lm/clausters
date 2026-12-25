@@ -950,6 +950,7 @@ pub fn read(
         );
     }
     sheet.next_id = next_id;
+    clausters_notation::settle(&mut sheet);
     let items = sequence
         .events
         .iter()
@@ -2222,6 +2223,52 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A page made from events has its beams**, by the groups of its
+    /// measures, and one that had a hand's keeps them in the sequence: a beam
+    /// broken, a note left loose. What the groups give is not said there, so a
+    /// note moved in a roll is beamed where it lands.
+    #[test]
+    fn a_page_has_the_beams_its_groups_give_and_keeps_a_hands() {
+        use clausters_notation::{Op, apply};
+        let beams = |sheet: &Sheet| -> Vec<(usize, usize)> {
+            let at = |id| sheet.locate(id).unwrap().2;
+            let mut out: Vec<_> = (sheet.spanners.iter())
+                .filter(|s| s.kind == "beam")
+                .map(|s| (at(s.from), at(s.to)))
+                .collect();
+            out.sort_unstable();
+            out
+        };
+        let events: Vec<Value> = (0..8)
+            .map(|k| {
+                json!({"id": k + 1, "at": k as f64 * 0.5, "data": {
+                "midinote": 60 + k, "dur": 0.5, "sustain": 0.5}})
+            })
+            .collect();
+        let page = read_plain(&sequence(json!(events)), json!({})).sheet;
+        assert_eq!(beams(&page), [(0, 1), (2, 3), (4, 5), (6, 7)]);
+
+        let id = |k: usize| page.staves[0].voices[0].items[k].id();
+        let how = |ids: &[usize], how: &str| Op::Beam {
+            ids: ids.iter().map(|&k| id(k)).collect(),
+            how: how.into(),
+        };
+        let mut hand = page.clone();
+        for op in [how(&[1, 2], "join"), how(&[4], "none")] {
+            hand = apply(hand, &op).unwrap();
+        }
+        assert_eq!(beams(&hand), [(1, 2), (6, 7)]);
+        let interp = clausters_notation::default_interpretation();
+        let rendered = super::super::score::render(&hand, &interp).unwrap();
+        let said = rendered.notation.as_ref().unwrap()["spanners"]
+            .as_array()
+            .unwrap();
+        assert_eq!(said.iter().filter(|s| s["kind"] == "beam").count(), 1);
+        let back = read_plain(&rendered, json!({})).sheet;
+        assert_eq!(beams(&back), beams(&hand));
+        assert!(back.spanners.iter().all(|s| s.kind == "beam"));
     }
 
     /// **The empty measures of a page come back**, after its music and with no

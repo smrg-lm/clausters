@@ -192,6 +192,7 @@ fn measure_verbs(dialogs: bool) -> Vec<Value> {
             meters.push(form("Other...", "meter", dialogs));
             meters
         }),
+        form("Beam Groups...", "beam_groups", dialogs),
         sub(
             "Barline",
             [
@@ -232,6 +233,18 @@ fn notation_verbs() -> Vec<Value> {
         act(
             "Diminuendo",
             json!({"action": "spanner", "kind": "diminuendo"}),
+        ),
+        sub(
+            "Beam",
+            [
+                ("Join", "join"),
+                ("Break Before", "break"),
+                ("None", "none"),
+                ("By the Meter", "meter"),
+            ]
+            .iter()
+            .map(|(label, how)| act(label, json!({"action": "beam", "how": how})))
+            .collect(),
         ),
         sep(),
         sub(

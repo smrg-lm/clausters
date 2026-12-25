@@ -2156,6 +2156,10 @@ code that keeps it lives.
   format the sequence has
   is refused. What the notation mode shows (the system, a part, a staff) and
   the voice it edits are the window's.
+- **A page's beams are written, never left to whoever draws it.** An edit ends
+  with the beams the groups of each measure give, in the document like any other
+  line, and leaves the groups a hand beamed otherwise and the ones a file was
+  written with.
 - **An edit on a page over a sequence is written in the sequence's format, and
   does not change it either.** A note written there takes both its lengths in a
   sequence of events and what it sounds alone in MIDI, and a curve MIDI has no
