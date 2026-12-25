@@ -1144,15 +1144,15 @@ fn the_block_keys_quantize_delete_and_travel_through_the_clipboard() {
     assert!(
         r.verb(
             Verb::Paste,
-            &mut at_cursor(&mut clipboard, true, Some(400.0))
+            &mut at_cursor(&mut clipboard, true, Some(409.0))
         )
         .is_some()
     );
     assert_eq!(r.notes.len(), 2);
     assert_eq!(r.notes[1].pitch, 60.0);
     assert_eq!(
-        r.notes[1].start, 400.0,
-        "at the cursor, snapped to the grid"
+        r.notes[1].start, 409.0,
+        "at the cursor, whatever the grid is"
     );
     assert_eq!(r.selected, vec![1], "the pasted block is selected");
     // A roll on no axis keeps step entry's own position as the anchor,

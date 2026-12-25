@@ -45,8 +45,8 @@ use crate::host::diag;
 use crate::host::widget::size;
 use clausters_core::analysis::spectra;
 use dialog_layer::{DialogLayer, FloatDialog};
-pub(crate) use draw::StatusReadings;
 use draw::*;
+pub(crate) use draw::{StatusReadings, channel_name};
 pub(crate) use draw::{
     draw_spans, draw_stack, draw_time_ruler, draw_tip, ruler_pinned, ruler_strip, ruler_strip_body,
     span_lane,

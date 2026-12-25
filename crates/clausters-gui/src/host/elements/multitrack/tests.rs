@@ -2225,6 +2225,29 @@ fn a_clip_splits_at_the_cursor_and_joins_back() {
     assert_eq!(mt.clips.len(), 3, "and the picture waits for the answer");
 }
 
+/// **A split and a paste land where the cursor is seen**, between two lines of
+/// the grid too: the snap is a drag's.
+#[test]
+fn a_split_and_a_paste_read_the_cursor_as_it_stands() {
+    let mut mt = multitrack();
+    assert!(mt.set("snap", &Value::from(100.0)));
+    let mut clipboard = regions_block(&[0], 0);
+    let mut at = |mt: &mut Multitrack, verb: Verb| {
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: Some(130.0),
+            range: None,
+            now_ms: 0.0,
+        };
+        mt.verb(verb, &mut input).expect("reported").into_messages()
+    };
+    mt.selected = vec![0];
+    at(&mut mt, Verb::Split);
+    assert_eq!(mt.clips[0].place.dur, 130.0);
+    assert_eq!(at(&mut mt, Verb::Paste)[0][1], OscType::Double(130.0));
+}
+
 /// **A correction does not empty the hand.** The client answers a name the
 /// host minted with the whole picture, so a `clips` payload arrives right
 /// after a split -- between the cut and the `j` that would put it back.

@@ -15,7 +15,7 @@ list of open files, and shows one at a time.
   peak, true peak, DC offset and RMS of each channel, and the EBU R128
   loudness. Measuring is not an edit.
 - **The take**, in the middle, with the time ruler under it. Each channel is a
-  row, and a folded channel is a thin strip: a press on its name, in the value
+  row with its number in the corner, and a folded channel is a thin strip: a press on its name, in the value
   ruler on the right, unfolds it, and View → Show all channels unfolds them
   all. A click on a channel's value ruler chooses that channel for editing
   ([Editing some of the channels](#editing-some-of-the-channels)).

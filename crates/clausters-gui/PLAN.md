@@ -1422,31 +1422,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **Nothing says which channel a row of a take is** *(2026-12-23, exploring
-  the bars without a screen)*. A take of twelve channels scrolled to its middle
-  shows five equal rows, and only counting from the top names one. To settle: a
-  number at the start of each row, where the vertical ruler or the rows
-  themselves have room for it, and whether it is what a press folds a channel
-  by.
-
-- ⬜ **Split and Paste land on the grid and not at the cursor** *(2026-12-23,
-  exploring the grid without a screen)*. With the snap on and the cursor
-  between two lines, both take the line nearest the cursor, in the multitrack
-  and in the roll. Where that line is outside the box, Split is refused with
-  "the cursor is not inside a held box" while the cursor is seen inside it.
-  Steps (scene `multitrack`): `click 612 57`, `click 660 127` (the half note),
-  `click 365 163`, `click 400 440`, `key e`. Cause: the cursor is snapped before
-  it is read (`src/host/elements/multitrack/hand.rs`, about 1174 and 1220;
-  `src/host/elements/notes.rs`, about 1884 and 1945). A design error, two
-  records that disagree: `docs/gui-protocol.md` says of the roll that a cut and
-  a paste fall on the cursor snapped, and `docs/app-behavior.md` lists the paste
-  with the spot, the trim and the align, which read the cursor as it stands; the
-  manual says "at the position cursor" of both. **The question:** whether the
-  verbs at the cursor go by the grid. If they do not, Split and Paste stop
-  snapping; if they do, the other three snap too and the refusal names the line.
-  Missing tests: a split and a paste in each element with the cursor off the
-  grid.
-
 
 *What exploring the panels and lists and the effects and processes turned up in
 the host (2026-12-24, a build of `3b25ca2ca`, without a screen). Each was reported

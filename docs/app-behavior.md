@@ -1685,7 +1685,8 @@ code that keeps it lives.
   editors hold it as a place, never as "none": a file opens with it at the
   start, a click, a selection let go, a locate or an edit landing moves it,
   and a verb at the cursor (a spot, a trim or an align to the cursor, a
-  snap point, a paste) and a stop's return read it as it stands
+  snap point, a split, a paste) and a stop's return read it as it stands,
+  with the snap on too: the grid is a drag's
   (`a_multitrack_opens_with_its_cursor_at_the_start`,
   `a_take_opens_with_its_cursor_on_the_first_frame`). A script that names
   its instant reads it instead.

@@ -1259,8 +1259,9 @@ impl Multitrack {
             Verb::Quantize => Some(Events::message(vec![OscType::String("quantize".into())])),
             // **At the window's cursor**: a key gesture has no pointer to read a
             // position from, and the window has one cursor for exactly that.
+            // Where it is seen, whatever the grid is: the snap is a drag's.
             Verb::Split => {
-                let at = self.grid().snap(input.cursor.unwrap_or(0.0)).max(0.0);
+                let at = input.cursor.unwrap_or(0.0).max(0.0);
                 Some(if self.split_held(at) {
                     self.clips_event()
                 } else {
@@ -1306,7 +1307,7 @@ impl Multitrack {
                 // **At the cursor**, keeping the block's own shape: its
                 // earliest box lands there and the rest keep their distances,
                 // which is what makes a pasted block the same block.
-                let at = self.grid().snap(input.cursor.unwrap_or(0.0)).max(0.0);
+                let at = input.cursor.unwrap_or(0.0).max(0.0);
                 // **A paste needs two coordinates**, and the second is the
                 // selected track: the cursor says *when* and the header says
                 // *where*. In rows the anchor is the block's **topmost** row,

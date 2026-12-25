@@ -540,9 +540,13 @@ impl SignalElement {
         }
         let (body, _) = OnAxis::axis_body(self, ctx.rect, ctx.indent, ctx.metrics)?;
         let bottom = ctx.rect.y + ctx.rect.h;
+        let m = ctx.metrics;
+        // the names of its rows stay at its left as it moves
+        let last = crate::host::frame::channel_name(self.rows(self.channels()));
+        let names = clausters_gui_draw::font::width(&last, m.caption_scale) + 2.0 * m.pad;
         Some(Scrolls {
             body: Rect::new(body.x, body.y, body.w, (bottom - body.y).max(0.0)),
-            margin: crate::host::frame::ruler_pinned(ctx.metrics),
+            margin: crate::host::frame::ruler_pinned(m).max(names),
         })
     }
 }

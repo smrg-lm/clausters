@@ -15668,3 +15668,34 @@ module of its own.
   for every number that is not in a dialog (`Element::gives_the_keys_back`),
   rather than other keys for the tools: the figure given is given, and the
   letters, the space and the delete went to the window already.
+- ✅ **Nothing says which channel a row of a take is** *(2026-12-23, exploring
+  the bars without a screen)*. A take of twelve channels scrolled to its middle
+  shows five equal rows, and only counting from the top names one. To settle: a
+  number at the start of each row, where the vertical ruler or the rows
+  themselves have room for it, and whether it is what a press folds a channel
+  by.
+  **Fixed 2026-12-25:** Each open row of a view that rules its vertical is named
+  (`Ch 5`) in the top left corner of what is seen of it, so one scrolled part
+  way out keeps its name. In the body and not in the ruler, whose figures fill
+  it; a folded row keeps its name in the ruler's place, which is what a press
+  unfolds it by.
+- ✅ **Split and Paste land on the grid and not at the cursor** *(2026-12-23,
+  exploring the grid without a screen)*. With the snap on and the cursor
+  between two lines, both take the line nearest the cursor, in the multitrack
+  and in the roll. Where that line is outside the box, Split is refused with
+  "the cursor is not inside a held box" while the cursor is seen inside it.
+  Steps (scene `multitrack`): `click 612 57`, `click 660 127` (the half note),
+  `click 365 163`, `click 400 440`, `key e`. Cause: the cursor is snapped before
+  it is read (`src/host/elements/multitrack/hand.rs`, about 1174 and 1220;
+  `src/host/elements/notes.rs`, about 1884 and 1945). A design error, two
+  records that disagree: `docs/gui-protocol.md` says of the roll that a cut and
+  a paste fall on the cursor snapped, and `docs/app-behavior.md` lists the paste
+  with the spot, the trim and the align, which read the cursor as it stands; the
+  manual says "at the position cursor" of both. **The question:** whether the
+  verbs at the cursor go by the grid. If they do not, Split and Paste stop
+  snapping; if they do, the other three snap too and the refusal names the line.
+  Missing tests: a split and a paste in each element with the cursor off the
+  grid.
+  **Fixed 2026-12-25:** Chosen: the verbs at the cursor read it as it stands, as
+  the spot, the trim and the align already did. The cursor is what is seen, and
+  the refusal contradicted it; the snap is a drag's.

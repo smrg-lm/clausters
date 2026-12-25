@@ -1894,7 +1894,7 @@ impl Element for Notes {
             // It is also the sane reading on its own -- splitting every note in
             // the roll is not something anyone asks for by leaning on a key.
             Verb::Split if !self.selected.is_empty() => {
-                let at = self.grid().snap(self.anchor(input)).max(0.0);
+                let at = self.anchor(input).max(0.0);
                 Some(self.split_at(at))
             }
             Verb::Join if !self.selected.is_empty() => {
@@ -1955,7 +1955,7 @@ impl Element for Notes {
                 // **At the cursor**: what is pasted starts where the window's
                 // cursor is, playing or not -- a paste has no pointer, and the
                 // cursor is the one position the window keeps.
-                let at = self.grid().snap(self.anchor(input)).max(0.0);
+                let at = self.anchor(input).max(0.0);
                 self.selected = notes::paste_notes(&mut self.notes, &block, at);
                 Some(self.notes_event())
             }

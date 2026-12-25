@@ -749,7 +749,7 @@ pub(super) fn draw_timeline_meshes(
                 // A folded row is a strip with the channel's name where its
                 // ruler would be, which is also what a press unfolds it by.
                 if look.lanes.is_folded(ch) {
-                    let name = format!("Ch {}", ch + 1);
+                    let name = channel_name(ch);
                     let h = clausters_gui_draw::font::height(m.caption_scale);
                     clausters_gui_draw::font::text_ellipsis(
                         mesh,
@@ -995,6 +995,30 @@ pub(super) fn draw_timeline_meshes(
                 th.channel_divider,
             );
         }
+        // **Which channel each open row is**, where the view rules its
+        // vertical; a folded one is named in the ruler's place
+        if own && item.rules_y && strip.is_some() && rows > 1 {
+            let scroll = look.lanes.overflow(rows, body.h) > 0.0;
+            let kept = over.clip();
+            if scroll {
+                over.set_clip(Some(super::rows_clip(item.clip, item.rect, body)));
+            }
+            for ch in (0..rows).filter(|ch| !look.lanes.is_folded(*ch)) {
+                let row = look.lanes.rect(body, rows, ch);
+                if let Some((x, y)) = name_corner(body, row, m) {
+                    crate::host::graphics::plate_text(
+                        &mut Draw::new(over, m, th),
+                        &channel_name(ch),
+                        x,
+                        y,
+                        body.w - 2.0 * m.pad,
+                        m.caption_scale,
+                        th.text,
+                    );
+                }
+            }
+            over.set_clip(kept);
+        }
         // **What is on its way, over a picture with nothing to show yet**:
         // the bar of its columns at the middle of the body, so an analysis
         // being made reads as one, and not as a take with nothing in it.
@@ -1059,6 +1083,21 @@ pub(super) fn draw_timeline_meshes(
         }
     }
     (empty, reading)
+}
+
+/// What the channel of row `ch` is called.
+pub(crate) fn channel_name(ch: usize) -> String {
+    format!("Ch {}", ch + 1)
+}
+
+/// **Where row `row` of `body` is named**: the top left corner of what is seen
+/// of it, so a row scrolled part way out keeps its name; `None` where too
+/// little of it is seen to hold the name.
+fn name_corner(body: Rect, row: Rect, m: &Metrics) -> Option<(f32, f32)> {
+    let top = row.y.max(body.y);
+    let bottom = (row.y + row.h).min(body.y + body.h);
+    let h = clausters_gui_draw::font::height(m.caption_scale) + 2.0 * m.pad;
+    (bottom - top >= h).then_some((body.x + m.pad, top + m.pad))
 }
 
 /// **One layer that displays a take**, drawn by `draw` into the two meshes.
