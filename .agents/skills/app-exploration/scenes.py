@@ -95,7 +95,7 @@ def _studio(host):
     compressor with a sidechain and a meter of what it takes, an equalizer
     whose bands draw a curve, and a filter and an echo beside them."""
     from clausters import Session
-    from clausters.defs import SynthDef, out
+    from clausters.defs import SynthDef
     from clausters.defs.ugens import (amplitude, b_hi_shelf, b_low_shelf, b_peak_eq, comb_c, control,
                                       in_, lpf, out_ctl, replace_out)
     session = Session.live(engine=host)
