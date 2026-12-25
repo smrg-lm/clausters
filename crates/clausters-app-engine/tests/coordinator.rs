@@ -967,10 +967,9 @@ fn a_region_heard_alone_is_rendered_as_it_is_selected() {
         )
         .unwrap();
     assert!(rendered(&mut client));
-    // an undo leaves nothing selected, and the same region is rendered again
+    // an undo puts back the region the edit was made over, rendered again
     client.verb(1, "undo").unwrap();
-    assert!(client.member(json!({"verb": "region"}))["region"].is_null());
-    run(&mut client, select(0.2));
+    assert!(!client.member(json!({"verb": "region"}))["region"].is_null());
     assert!(rendered(&mut client));
     run(&mut client, hear(false));
     run(&mut client, select(0.3));
