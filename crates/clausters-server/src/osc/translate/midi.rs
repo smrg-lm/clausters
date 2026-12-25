@@ -23,7 +23,7 @@ use clausters_core::wire::midi::Message;
 use clausters_midi::mpe::{MpeEvent, Side};
 
 use super::*;
-use crate::midi::{PedalledVoice, Played, ZoneBinding, ZoneVoice, to_bus_event};
+use crate::midi::{PedalledVoice, Played, ZoneBinding, ZoneStart, ZoneVoice, to_bus_event};
 use crate::osc::args::Args;
 
 /// Voices a binding's `Voices` node holds.
@@ -738,36 +738,19 @@ impl CmdTranslator {
     /// expression as the voice's controls.
     fn graph_mpe(&mut self, event: MpeEvent, cmds: &mut Vec<Cmd>) -> Result<(), String> {
         match event {
-            MpeEvent::NoteOn {
-                note,
-                side,
-                key,
-                velocity,
-                bend,
-                pressure,
-                timbre,
-                ..
-            } => {
-                let master = side.master();
+            MpeEvent::NoteOn { note, .. } => {
+                let Some(start) = ZoneStart::of(&event) else {
+                    return Ok(());
+                };
+                let (master, key) = (start.master, start.key);
                 // one the pedal holds on the key ends: a string struck again
                 let of = Played::Zone(master);
                 self.lift_voices(|v| v.of == of && v.key == key, cmds);
-                let id = self
-                    .midi
-                    .alloc_id()
-                    .ok_or("out of MIDI voice ids: ids recycle when their nodes end")?;
-                let Some(msg) = self.zone_voice(master, key, velocity, bend, pressure, timbre, id)
-                else {
-                    self.midi.release_id(id as i64);
-                    return Ok(());
-                };
-                if let Err(e) = self.translate(&msg, cmds) {
-                    self.midi.release_id(id as i64);
-                    return Err(e);
+                if let Some(id) = self.start_zone_voice(start, cmds)? {
+                    self.midi
+                        .zone_voices
+                        .insert(note, ZoneVoice { id, key, master });
                 }
-                self.midi
-                    .zone_voices
-                    .insert(note, ZoneVoice { id, key, master });
                 Ok(())
             }
             MpeEvent::NoteOff { note, velocity } => {
@@ -807,20 +790,40 @@ impl CmdTranslator {
         }
     }
 
+    /// Starts a graph voice for a zone's note, into `cmds`. Returns its id, or
+    /// `None` where the zone plays no graph.
+    fn start_zone_voice(
+        &mut self,
+        note: ZoneStart,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<Option<i32>, String> {
+        let id = self
+            .midi
+            .alloc_id()
+            .ok_or("out of MIDI voice ids: ids recycle when their nodes end")?;
+        let Some(msg) = self.zone_voice(note, id) else {
+            self.midi.release_id(id as i64);
+            return Ok(None);
+        };
+        if let Err(e) = self.translate(&msg, cmds) {
+            self.midi.release_id(id as i64);
+            return Err(e);
+        }
+        Ok(Some(id))
+    }
+
     /// The message that starts graph voice `id` of the zone on `master`:
     /// `freq` at `key + bend` semitones, `amp` from the velocity, and the
     /// pressure and timbre controls the note starts with.
-    #[allow(clippy::too_many_arguments)] // one note's whole state, as the decoder hands it
-    fn zone_voice(
-        &self,
-        master: u8,
-        key: u8,
-        velocity: u16,
-        bend: f32,
-        pressure: u32,
-        timbre: u32,
-        id: i32,
-    ) -> Option<rosc::OscMessage> {
+    fn zone_voice(&self, note: ZoneStart, id: i32) -> Option<rosc::OscMessage> {
+        let ZoneStart {
+            master,
+            key,
+            velocity,
+            bend,
+            pressure,
+            timbre,
+        } = note;
         let b = &self.midi.zones.get(&master)?.binding;
         let instance = b.graph_instance?;
         let mut args = vec![
@@ -1164,33 +1167,19 @@ impl CmdTranslator {
 
     /// **A lane's note in a zone bound to a GraphDef**, into `start` and
     /// `release`. Returns the voice id, or `None` when there is no such zone.
-    #[allow(clippy::too_many_arguments)] // one note's whole state, as the decoder hands it
     pub fn lane_zone_note(
         &mut self,
-        master: u8,
-        key: u8,
-        velocity: u16,
-        bend: f32,
-        pressure: u32,
-        timbre: u32,
+        note: ZoneStart,
         start: &mut Vec<Cmd>,
         release: &mut Vec<Cmd>,
     ) -> Result<Option<i32>, String> {
+        let ZoneStart { master, key, .. } = note;
         if self.zone_route(master) != Some(MidiRoute::Graph) {
             return Ok(None);
         }
-        let id = self
-            .midi
-            .alloc_id()
-            .ok_or("out of MIDI voice ids: ids recycle when their nodes end")?;
-        let Some(msg) = self.zone_voice(master, key, velocity, bend, pressure, timbre, id) else {
-            self.midi.release_id(id as i64);
+        let Some(id) = self.start_zone_voice(note, start)? else {
             return Ok(None);
         };
-        if let Err(e) = self.translate(&msg, start) {
-            self.midi.release_id(id as i64);
-            return Err(e);
-        }
         for msg in self.zone_release(ZoneVoice { id, key, master }, 0) {
             self.translate(&msg, release)?;
         }

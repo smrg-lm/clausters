@@ -60,6 +60,7 @@ impl Host {
     /// **What the owner of window `def_id` did with the last report**, said
     /// where the report itself said nothing: a list or a dialog reports what
     /// was pressed, and only its owner knows what that did.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(crate) fn say_did(&self, def_id: i32, what: &str) {
         let waits = (self.status.borrow().get(&def_id)).is_some_and(|s| s.unsaid);
         if waits {

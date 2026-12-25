@@ -513,7 +513,7 @@ pub struct Status {
     lines: VecDeque<Line>,
     /// **The hand's last report left no line**, so what its owner did with it
     /// is still to be said.
-    pub(super) unsaid: bool,
+    pub unsaid: bool,
 }
 
 impl Status {

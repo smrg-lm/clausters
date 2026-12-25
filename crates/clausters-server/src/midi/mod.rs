@@ -274,6 +274,43 @@ pub struct ZoneVoice {
     pub master: u8,
 }
 
+/// A zone's note as it starts, the state its channel was in included.
+#[derive(Clone, Copy, Debug)]
+pub struct ZoneStart {
+    pub master: u8,
+    pub key: u8,
+    pub velocity: u16,
+    pub bend: f32,
+    pub pressure: u32,
+    pub timbre: u32,
+}
+
+impl ZoneStart {
+    /// The note `event` starts, where it starts one.
+    pub fn of(event: &clausters_midi::mpe::MpeEvent) -> Option<Self> {
+        let clausters_midi::mpe::MpeEvent::NoteOn {
+            side,
+            key,
+            velocity,
+            bend,
+            pressure,
+            timbre,
+            ..
+        } = *event
+        else {
+            return None;
+        };
+        Some(Self {
+            master: side.master(),
+            key,
+            velocity,
+            bend,
+            pressure,
+            timbre,
+        })
+    }
+}
+
 impl MidiBinding {
     pub fn new(instrument: String, target: i32, action: i32, gate: bool) -> Self {
         Self {

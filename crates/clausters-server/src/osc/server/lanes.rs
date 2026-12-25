@@ -44,7 +44,7 @@ use clausters_midi::mpe::{Decoder, MpeEvent, Side};
 
 use super::*;
 use crate::midi::ump::{PerNote, UmpMessage, parse_ump};
-use crate::midi::{ChannelVoiceMessage, Played, convert, parse_midi1, to_bus_event};
+use crate::midi::{ChannelVoiceMessage, Played, ZoneStart, convert, parse_midi1, to_bus_event};
 use crate::osc::translate::midi::{MidiRoute, message_channel, per_note_event, zone_events};
 use crate::server::engine::EventLaneTag;
 
@@ -455,17 +455,11 @@ impl Reading {
     /// A zone's per-note message.
     fn zone(&mut self, at: u64, event: MpeEvent) {
         let note = match event {
-            MpeEvent::NoteOn {
-                note,
-                side,
-                key,
-                velocity,
-                bend,
-                pressure,
-                timbre,
-                ..
-            } => {
-                let master = side.master();
+            MpeEvent::NoteOn { note, .. } => {
+                let Some(start) = ZoneStart::of(&event) else {
+                    return;
+                };
+                let (master, key) = (start.master, start.key);
                 self.lift(at, |of, held| of == Played::Zone(master) && held == key);
                 let slot = self.out.len();
                 self.zone_notes
@@ -476,10 +470,10 @@ impl Reading {
                     EventLaneEvent::ZoneNote {
                         master,
                         key,
-                        velocity,
-                        bend,
-                        pressure,
-                        timbre,
+                        velocity: start.velocity,
+                        bend: start.bend,
+                        pressure: start.pressure,
+                        timbre: start.timbre,
                         length: Length::default(),
                         voice,
                     },
@@ -1217,12 +1211,14 @@ impl EventLanes {
                 }
                 Some(MidiRoute::Graph) => {
                     let Some(node) = t.lane_zone_note(
-                        master,
-                        key,
-                        velocity,
-                        bend,
-                        pressure,
-                        timbre,
+                        ZoneStart {
+                            master,
+                            key,
+                            velocity,
+                            bend,
+                            pressure,
+                            timbre,
+                        },
                         &mut start,
                         &mut release,
                     )?
