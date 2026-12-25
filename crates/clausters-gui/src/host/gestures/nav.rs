@@ -6,6 +6,9 @@
 //! Split from the machine itself so the state machine reads as press -> drag ->
 //! release, with the geometry it consults kept beside the effects it emits.
 
+use std::sync::Arc;
+
+use clausters_core::dsp::spectral::Mask;
 use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
@@ -13,7 +16,7 @@ use super::super::held::{Hold, Thing};
 use super::super::interact::{self, Hit};
 use super::super::protocol::frames_arg;
 use super::super::widget::element::{FreqAxis, Shown, Shows, ValueAxis};
-use super::super::widget::{ScrollView, Widget, WidgetKind};
+use super::super::widget::{DrawnLine, ScrollView, Widget, WidgetKind};
 use super::effects::{emit, emit_view, parts_all, redraw_all, report};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
@@ -226,6 +229,7 @@ pub(super) fn set_selection(
     // The cleared case is the empty pair the reader already means by "no
     // restriction", so there is one convention rather than a second flag.
     restrict(host, def_id, id, value.unwrap_or((0.0, 0.0)));
+    alone(host, id);
     parts_all(out, &roots);
     let mut args = vec![
         OscType::String("selection".into()),
@@ -248,14 +252,126 @@ fn restrict(host: &mut Host, def_id: i32, id: i32, band: (f64, f64)) {
     let was = host
         .widget_kind(def_id, id)
         .and_then(|k| k.editor())
-        .map(|e| (e.sel_min, e.sel_max));
-    if was.is_some_and(|was| was != band)
+        .map(|e| ((e.sel_min, e.sel_max), e.sel_mask.is_some()));
+    if was.is_some_and(|was| was != (band, false))
         && let Some(editor) = host
             .widget_mut(def_id, id)
             .and_then(|w| w.kind.editor_mut())
     {
         (editor.sel_min, editor.sel_max) = band;
+        editor.sel_mask = None;
     }
+}
+
+/// **A selection made in view `id` restricts no other view of its group**: the
+/// span is the group's and replaced whole, so a band another member was swept
+/// in goes with the span it was swept with.
+fn alone(host: &mut Host, id: i32) {
+    let members = host.timeline_members();
+    let Some(key) = members.iter().find(|m| m.id == id).map(|m| m.key) else {
+        return;
+    };
+    for other in members.iter().filter(|m| m.key == key && m.id != id) {
+        restrict(host, other.root, other.id, (0.0, 0.0));
+    }
+}
+
+/// **The line a lasso or a brush is drawing over view `id`**, or none.
+pub(super) fn set_trail(host: &mut Host, def_id: i32, id: i32, trail: Option<DrawnLine>) {
+    if let Some(editor) = host
+        .widget_mut(def_id, id)
+        .and_then(|w| w.kind.editor_mut())
+    {
+        editor.drawn = trail.map(Arc::new);
+    }
+}
+
+/// The most cells a drawn shape keeps on each axis.
+const CELLS: f64 = 256.0;
+
+/// A shape drawn over a view: its samples `(start, len)`, its band
+/// `(low, high)`, and the cells of the two that are in it.
+pub(super) type Shape = ((f64, f64), (f64, f64), Mask);
+
+/// **What a line drawn over a view covers**: its samples `(start, len)`, its
+/// band, and the cells of the two that are in it. The cells are those of the
+/// analysis on a time-frequency picture, up to [`CELLS`] an axis; `per_px` is
+/// what a pixel is, in samples and in the display units of `axis`. `None` for
+/// a line that covers none.
+pub(super) fn drawn_shape(
+    axis: &ValueAxis,
+    per_px: (f64, f64),
+    trail: &DrawnLine,
+    far: f64,
+) -> Option<Shape> {
+    let points: Vec<(f64, f64)> = trail
+        .points
+        .iter()
+        .map(|(at, value)| (*at, axis.display_of(*value)))
+        .collect();
+    let radius = trail.radius.unwrap_or(0.0);
+    let radius = (radius * per_px.0, radius * per_px.1);
+    let ends = |of: &dyn Fn(&(f64, f64)) -> f64| {
+        points
+            .iter()
+            .map(of)
+            .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+    };
+    let (from, to) = ends(&|p| p.0);
+    let (low, high) = ends(&|p| p.1);
+    let (start, len) = super::super::timeline::snap_selection(
+        (from - radius.0).clamp(0.0, far),
+        (to + radius.0).clamp(0.0, far),
+    );
+    let len = len.min(far - start);
+    let (min, max) = axis.band(
+        axis.value_of(low - radius.1),
+        axis.value_of(high + radius.1),
+    );
+    if len <= 0.0 || max <= min {
+        return None;
+    }
+    let (across, up) = match axis.hertz {
+        Some(hz) => (len / hz.hop.max(1) as f64, (max - min) / hz.bin()),
+        None => (CELLS, CELLS),
+    };
+    let centers = |from: f64, long: f64, cells: f64| {
+        let n = cells.ceil().clamp(1.0, CELLS);
+        (0..n as usize).map(move |i| from + (i as f64 + 0.5) * long / n)
+    };
+    let xs: Vec<f64> = centers(start, len, across).collect();
+    let ys: Vec<f64> = centers(min, max - min, up)
+        .map(|value| axis.display_of(value))
+        .collect();
+    let mask = match trail.radius {
+        Some(_) => Mask::of_stroke(&points, radius, &xs, &ys),
+        None => Mask::of_line(&points, &xs, &ys),
+    };
+    (!mask.is_empty()).then_some(((start, len), (min, max), mask))
+}
+
+/// **A lasso let go**: the selection is the rectangle that bounds the shape,
+/// with the shape inside it.
+pub(super) fn set_shape(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    shape: Shape,
+) {
+    let ((start, len), band, mask) = shape;
+    if host.select_timeline(id, start, start + len - 1.0).is_none() {
+        return;
+    }
+    restrict(host, def_id, id, band);
+    alone(host, id);
+    if let Some(editor) = host
+        .widget_mut(def_id, id)
+        .and_then(|w| w.kind.editor_mut())
+    {
+        editor.sel_mask = Some(Arc::new(mask));
+    }
+    let_go_selection(host, out, def_id, id);
 }
 
 /// **The time range over view `id` goes, if there is one**, told as a selection
@@ -322,6 +438,11 @@ pub(super) fn let_go_selection(
         .filter(|axis| axis.sel_max > axis.sel_min)
     {
         args.extend([OscType::Double(axis.sel_min), OscType::Double(axis.sel_max)]);
+        // the shape rides as its document, as a paste's clipboard does
+        if let Some(mask) = axis.sel_mask.as_deref() {
+            let said = serde_json::to_string(mask).unwrap_or_default();
+            args.push(OscType::String(said));
+        }
     }
     args.push(OscType::Bool(true));
     report(host, out, def_id, id, args);

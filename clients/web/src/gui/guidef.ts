@@ -766,7 +766,10 @@ export interface WidgetOptions {
      * a view always pans that axis whatever the table says. The steps are
      * `element`, `pan`, `select` (the time span), `select_box` (the same sweep
      * restricted to the band of values it covered, declining where the picture
-     * measures only time), `locate` and `none`.
+     * measures only time), `lasso` (a line drawn free-hand that selects the
+     * cells inside it), `brush` (a stroke over a time-frequency picture, which
+     * reports the cells it passed over and selects nothing), `locate` and
+     * `none`.
      */
     gestures?: Record<string, string>;
     /**
@@ -969,6 +972,13 @@ export interface TimelineOptions extends WidgetOptions {
      */
     selMin?: number;
     selMax?: number;
+    /**
+     * A **shape** inside the rectangle of `selStart`/`selLen` by
+     * `selMin`/`selMax`, as the `lasso` step draws one: a grid of cells whose
+     * `bits` run along each row, the first the lowest, eight to a byte from the
+     * least significant. `""` is none.
+     */
+    selMask?: { cols: number; rows: number; bits: number[] } | string;
     /**
      * **The position cursor** (negative = none): where a playback starts and
      * where a paste lands, in the axis' own units.
@@ -3824,6 +3834,8 @@ export function waveform(
  */
 export function spectrogram(
     options: SourceOptions & SegmentsOptions & TimelineOptions & {
+        /** How wide the `brush` step paints, in pixels (default 16). */
+        brush?: number;
         windowSize?: number;
         hop?: number;
         dbFloor?: number;
@@ -4791,7 +4803,7 @@ function tempoMapProp(map: TempoMap | string | undefined): string | undefined {
 function timelineProps(options: TimelineOptions, y: Props = {}, x: Props = {}): Props {
     const {
         ruler, sampleRate, tempo, tempoMap, beatAt, quant, selStart, selLen,
-        selMin, selMax, markers, cursor,
+        selMin, selMax, selMask, markers, cursor,
         playheadAt, playhead, playheadLoopStart, playheadLoopLen,
         yStart, yLen, link, autofit, axes: pair, ...rest
     } = options;
@@ -4825,6 +4837,7 @@ function timelineProps(options: TimelineOptions, y: Props = {}, x: Props = {}): 
                     ["len", yLen],
                     ["sel_min", selMin],
                     ["sel_max", selMax],
+                    ["sel_mask", typeof selMask === "object" ? JSON.stringify(selMask) : selMask],
                 ]),
                 ...y,
             },

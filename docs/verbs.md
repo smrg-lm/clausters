@@ -113,6 +113,15 @@ The verdict is one of three:
 | `audio` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
 | `audio` | `toggle_panel:files` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("files")`, the file list beside the editing view |
 | `audio` | `toggle_panel:spectrogram_settings` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("spectrogram_settings")`, the spectrogram's settings beside the take; the settings themselves are `AudioEditor.spectrogram` and `set_spectrogram` (`spectrogram()`, `setSpectrogram`) |
+| `audio` | `toggle_panel:spectral_edit` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("spectral_edit")`, how a region of the spectrum is edited, beside the take; the settings themselves are `AudioEditor.spectral` and `set_spectral` (`setSpectral`) |
+| `audio` | `tool_time` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="time")`; on the web `setSpectral({ tool: "time" })` |
+| `audio` | `tool_box` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="box")`; what it selects is `region`, and `select_region` (`selectRegion`) selects one |
+| `audio` | `tool_lasso` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="lasso")` |
+| `audio` | `tool_brush` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="brush")`; what it does is `paint`, `brush` and `db` |
+| `audio` | `spectral_attenuate` | `AudioEditor.spectral_attenuate` | `AudioEditor.spectralAttenuate` | **api** — over the region selected, `db` and `window` said or the settings' |
+| `audio` | `spectral_boost` | `AudioEditor.spectral_boost` | `AudioEditor.spectralBoost` | **api** |
+| `audio` | `spectral_erase` | `AudioEditor.spectral_erase` | `AudioEditor.spectralErase` | **api** — what `delete` does over a region |
+| `audio` | `spectral_fill` | `AudioEditor.spectral_fill` | `AudioEditor.spectralFill` | **api** |
 | `audio` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `AudioEditor.set_markers` (`setMarkers`) |
 | `audio` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `audio` | `show_all_channels` | `AudioEditor.show_all_channels` | `AudioEditor.showAllChannels` | **api** — beside `fold_channel` and `solo_channel`, which the menu reaches per channel |

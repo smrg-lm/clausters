@@ -31,7 +31,8 @@ from pathlib import Path
 # edit tools (the roll's, which its pointer is drawn from too:
 # mouse-pointer-2, pencil, eraser, scissors, unfold-horizontal; the snap
 # switch, magnet; the audio editor's clipboard, scissors, copy,
-# clipboard-paste, trash; the views' zoom, zoom-in and zoom-out over the
+# clipboard-paste, trash, and what a drag selects over its spectrogram,
+# text-cursor, square-dashed, lasso and brush; the views' zoom, zoom-in and zoom-out over the
 # time, unfold-vertical and fold-vertical over the rows; the file dialog's
 # tools, folder-plus, pencil, trash, upload, folder-up and download, and a
 # tree's new file,
@@ -40,16 +41,16 @@ from pathlib import Path
 # locked box's mark, lock, and a frozen track's, snowflake).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
-    "audio-waveform", "brackets",
+    "audio-waveform", "brackets", "brush",
     "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
     "circle", "circle-dot", "clipboard-paste", "copy", "download", "ellipsis-vertical",
     "eraser", "eye", "eye-off", "file-plus", "file-text",
     "fold-vertical", "folder", "folder-open", "folder-plus", "folder-up",
     "grip-vertical", "house",
-    "keyboard-music", "layers", "list-video", "lock", "magnet", "menu", "metronome", "minus",
+    "keyboard-music", "lasso", "layers", "list-video", "lock", "magnet", "menu", "metronome", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rewind", "rotate-ccw", "scissors", "search", "skip-back",
-    "skip-forward", "snowflake", "square", "sun-moon", "timer", "trash", "unfold-horizontal",
+    "skip-forward", "snowflake", "square", "square-dashed", "sun-moon", "text-cursor", "timer", "trash", "unfold-horizontal",
     "unfold-vertical", "upload", "x", "zoom-in", "zoom-out",
 ]
 

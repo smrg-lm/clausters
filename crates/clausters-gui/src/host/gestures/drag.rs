@@ -13,6 +13,7 @@
 
 use super::super::Host;
 use super::super::interact::{self};
+use super::super::protocol::frames_arg;
 use super::super::timeline;
 use super::super::widget::WidgetKind;
 use super::effects::*;
@@ -336,12 +337,10 @@ impl Gestures {
                 // reads as the empty range it is: a horizontal drag restricts
                 // nothing, and only a rectangle reports a band.
                 let range = value.and_then(|(axis, from)| {
-                    let (min, max) = timeline::value_span(
-                        from,
-                        axis.value_at(cy),
-                        (axis.domain.0 as f64, axis.domain.1 as f64),
-                    );
-                    (max > min && !axis.is_whole(min, max)).then_some((min, max))
+                    let (min, max) = axis.band(from, axis.value_at(cy));
+                    // a hand that stayed at its height swept a stretch of time
+                    let held = (cy - origin_y).abs() <= slop;
+                    (!held && max > min && !axis.is_whole(min, max)).then_some((min, max))
                 });
                 // **What the element under the sweep caught**, and the band it
                 // caught it in: a roll answers in semitones, which is the same
@@ -369,6 +368,43 @@ impl Gestures {
                 // the locate at the press is not repeated here.
                 let (a, b) = timeline::snap_selection(anchor, cur);
                 transport_follows_selection(host, def_id, id, a, b, false);
+            }
+            Drag::Shape {
+                id,
+                axis,
+                body,
+                nav_start,
+                nav_len,
+                row,
+                from,
+                mut trail,
+            } => {
+                let px = cx;
+                let (start, len) =
+                    group_view(host, id).map_or((nav_start, nav_len), |(s, l, _)| (s, l));
+                let cx = cx.clamp(body.x as f64, (body.x + body.w) as f64);
+                let at = interact::sample_at(start, len, body.x as f64, body.w as f64, cx);
+                let now = (at, axis.value_in(row, cy));
+                // a line that comes back to where it began is no click
+                let slop = f64::from(host.metrics_for(def_id).hit_slop);
+                if (px - from.0).abs() > slop || (cy - from.1).abs() > slop {
+                    self.click = None;
+                }
+                if trail.points.last() != Some(&now) {
+                    trail.points.push(now);
+                    set_trail(host, def_id, id, Some(trail.clone()));
+                    out.push(GestureEffect::Parts(def_id));
+                }
+                self.drag = Some(Drag::Shape {
+                    id,
+                    axis,
+                    body,
+                    nav_start: start,
+                    nav_len: len,
+                    row,
+                    from,
+                    trail,
+                });
             }
             Drag::Sample {
                 id,
@@ -739,6 +775,51 @@ impl Gestures {
         }
         if let Some(Drag::Select { id, .. }) = self.drag {
             let_go_selection(host, &mut out, def_id, id);
+        }
+        // **A shape leaves whole, once**: a lasso as the selection it closed
+        // on, a brush's as the paint the owner does something with.
+        if let Some(Drag::Shape {
+            id,
+            axis,
+            body,
+            nav_len,
+            row,
+            trail,
+            ..
+        }) = self.drag.clone()
+        {
+            self.drag = None;
+            set_trail(host, def_id, id, None);
+            out.push(GestureEffect::Parts(def_id));
+            let px = f64::from(host.metrics_for(def_id).ui_scale);
+            let high = axis.lanes.rect(axis.body, axis.rows.max(1), row).h;
+            let per_px = (
+                px * nav_len / f64::from(body.w.max(1.0)),
+                px * axis.y.1 / f64::from(high.max(1.0)),
+            );
+            let far = match host.timeline_key(id) {
+                Some(key) => host.timeline_far(key),
+                None => return out,
+            };
+            let shape = drawn_shape(&axis, per_px, &trail, far);
+            match (shape, trail.radius) {
+                (Some(shape), None) => set_shape(host, &mut out, def_id, id, shape),
+                (Some(((start, len), (low, high), mask)), Some(_)) => {
+                    let args = vec![
+                        OscType::String("paint".into()),
+                        frames_arg(start),
+                        frames_arg(len),
+                        OscType::Double(low),
+                        OscType::Double(high),
+                        OscType::String(serde_json::to_string(&mask).unwrap_or_default()),
+                    ];
+                    emit(host, &mut out, def_id, id, args);
+                }
+                // a lasso closed on nothing lets go of what was selected
+                (None, None) => let_go_range(host, &mut out, def_id, id),
+                (None, Some(_)) => {}
+            }
+            return out;
         }
         if let Some(Drag::Element { at, .. }) = self.drag.take() {
             // **Was the pointer still on it?** The machine's own hit test, the

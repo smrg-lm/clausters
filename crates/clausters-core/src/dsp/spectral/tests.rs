@@ -207,3 +207,27 @@ fn what_cannot_be_edited_says_why() {
     let refused = edit(&mut long, RATE, &r, Edit::Fill, 256).unwrap_err();
     assert!(refused.contains("at most"), "{refused}");
 }
+
+/// **A line drawn by hand is the cells inside it, and a brush the cells it
+/// passed over**, each read on the axis it was drawn on.
+#[test]
+fn a_shape_is_the_cells_it_covers() {
+    let centers = |n: usize| (0..n).map(|i| i as f64 + 0.5).collect::<Vec<_>>();
+    let (xs, ys) = (centers(8), centers(6));
+    // a triangle under the diagonal
+    let mask = Mask::of_line(&[(0.0, 0.0), (6.0, 0.0), (0.0, 6.0)], &xs, &ys);
+    for (col, row) in (0..8).flat_map(|c| (0..6).map(move |r| (c, r))) {
+        assert_eq!(mask.get(col, row), col + row + 1 < 6, "{col} {row}");
+    }
+    // one that crosses itself leaves out what it goes around twice
+    let bow = [(0.0, 0.0), (8.0, 6.0), (8.0, 0.0), (0.0, 6.0)];
+    let mask = Mask::of_line(&bow, &xs, &ys);
+    assert!(mask.get(0, 2) && mask.get(7, 2) && !mask.get(4, 0));
+    assert!(Mask::of_line(&[(1.0, 1.0)], &xs, &ys).is_empty());
+
+    let mask = Mask::of_stroke(&[(1.0, 2.5), (6.0, 2.5)], (1.0, 1.0), &xs, &ys);
+    assert!((1..6).all(|col| mask.get(col, 2)) && mask.get(3, 1) && mask.get(3, 3));
+    assert!(!mask.get(3, 4) && !mask.get(7, 2));
+    let thin = Mask::of_stroke(&[(3.2, 4.1)], (0.0, 0.0), &xs, &ys);
+    assert!(thin.count() == 1 && thin.get(3, 4) || thin.get(3, 3));
+}

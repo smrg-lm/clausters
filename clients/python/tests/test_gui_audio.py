@@ -259,6 +259,22 @@ def test_the_channels_an_edit_acts_on_are_the_windows():
     assert host.calls[-1][2]["do"]["call"]["channels"] == []
 
 
+def test_a_region_is_selected_and_edited():
+    region = {"start": 1.0, "end": 2.0, "low": 300.0, "high": 600.0, "mask": None}
+    editor, host = opened(region={"region": region}, spectral={"spectral": {"tool": "box"}},
+                          verb={}, act={"changed": True})
+    editor.set_spectral(tool="box", db=6)
+    assert host.calls[-1][2]["do"]["call"]["tool"] == "box"
+    assert editor.spectral == {"tool": "box"}
+    editor.select_region(1, 2, 300, 600, mask=[[1, 0]])
+    said = host.calls[-1][2]["do"]["call"]
+    assert (said["low"], said["high"], said["mask"]) == (300.0, 600.0, [[True, False]])
+    assert editor.region == region
+    assert editor.spectral_attenuate(db=20) is True
+    said = host.calls[-1][2]["do"]["call"]
+    assert (said["verb"], said["db"]) == ("spectral_attenuate", 20)
+
+
 def test_the_envelope_is_one_action():
     editor, host = opened(act={"changed": True})
     assert editor.set_envelope([0, 1, 1, 0]) is True

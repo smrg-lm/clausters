@@ -43,7 +43,7 @@ use crate::host::graphics::signal::{layers, plot, trace};
 use crate::spectrogram::FreqScale;
 use crate::waveform::WaveformData;
 
-use crate::host::widget::element::{SampleBlock, ValueAxis};
+use crate::host::widget::element::{Hertz, SampleBlock, ValueAxis};
 use crate::host::widget::{EditorProps, Rate, Ruler, RulerY};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -748,10 +748,10 @@ impl SignalElement {
     /// second measuring axis a marquee restricts a selection on -- or `None`
     /// where its vertical is not a value.
     ///
-    /// Only a **navigable trace** answers. A time-frequency picture's vertical
-    /// measures frequency, whose selection is a band of bins and a field of its
-    /// own in the document's `Selection`; a live view has no selection to
-    /// restrict, since there is nothing behind it to hand a range of. The body
+    /// Only a **navigable** view answers: a trace in its values, and a
+    /// time-frequency picture in hertz, in the bins of the analysis it draws.
+    /// A live view has no selection to restrict, since there is nothing behind
+    /// it to hand a range of. The body
     /// is `timeline_body`, the same rectangle `slot` states and the renderer
     /// draws through, so the value a sweep reads is the value the cursor
     /// readout named at that height.
@@ -762,7 +762,22 @@ impl SignalElement {
         m: &Metrics,
         uploaded: usize,
     ) -> Option<ValueAxis> {
-        if !self.caps.navigable || self.presentation != Presentation::Signal || self.is_live() {
+        let hertz = (self.axis_domain() == layers::Domain::Frequency).then(|| {
+            let (nyquist, f_lo) = crate::host::graphics::signal::spectrum::axis_geometry(
+                self.editor.sample_rate,
+                self.spectral.freq_scale,
+                self.spectral.tuning,
+            );
+            Hertz {
+                nyquist,
+                scale: self.spectral.freq_scale,
+                f_lo,
+                window: self.spectral.fft_size,
+                hop: self.spectral.hop,
+            }
+        });
+        let measured = hertz.is_some() || self.presentation == Presentation::Signal;
+        if !self.caps.navigable || !measured || self.is_live() {
             return None;
         }
         let body = crate::host::layout::timeline_body(
@@ -781,6 +796,7 @@ impl SignalElement {
             y: self.editor.y_view(),
             rows: self.rows(uploaded),
             lanes: self.lanes(m),
+            hertz,
         })
     }
 

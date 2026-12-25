@@ -50,6 +50,7 @@ impl AudioEditor {
                 let mut state = ActionState::new(verb, target);
                 state.value = match verb.group {
                     Some("views") => Some(views.into()),
+                    Some("tool") => Some(self.spectral().verb().into()),
                     _ => None,
                 };
                 state.checked = match name {
@@ -115,7 +116,8 @@ impl AudioEditor {
                         | "reset_process"
                         | "cancel_process"
                         | "reverse"
-                ) {
+                ) || name.starts_with("spectral_")
+                {
                     state.pending = pending;
                     if pending {
                         state.refuse("the file has pending work");
@@ -127,7 +129,11 @@ impl AudioEditor {
                 }
                 // Last: an empty selection is the one objection a host reads
                 // for itself, so it must not hide another.
+                if let Some(why) = self.banded(name) {
+                    state.refuse(why);
+                }
                 let over_a_selection = matches!(name, "cut" | "copy" | "delete" | "reverse")
+                    || name.starts_with("spectral_")
                     || (name == "apply" && self.in_hand() == Some(InHand::Effects));
                 if over_a_selection && !selected {
                     state.refuse_unselected();

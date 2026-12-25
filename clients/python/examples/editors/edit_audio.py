@@ -296,6 +296,33 @@ def one_channel(wide):
 
 
 # %% [markdown]
+# ## A region of the spectrum
+#
+# Over the spectrogram a drag can select frequencies too: the keys 1 to 4 take
+# the time, the box, the lasso and the brush, and the Process menu makes the
+# region selected quieter or louder, erases it or fills it from around it.
+# Process -> Spectral edit is its panel. ``region()`` opens a tone with a
+# whistle over it and selects the whistle: Delete takes it out and leaves the
+# tone, and undo brings it back. Draw around it with the lasso, or pass the
+# brush over it.
+
+# %%
+def region():
+    """Open a tone with a whistle over it, and erase the whistle."""
+    mixed = [0.3 * math.sin(2 * math.pi * 660.0 * i / rate)
+             + (0.2 * math.sin(2 * math.pi * 3000.0 * i / rate)
+                * math.sin(math.pi * (4 * i / frames - 1)) ** 2 if 1 < 4 * i / frames < 3 else 0.0)
+             for i in range(frames)]
+    whistled = open_app(SoundFile.write(OUT / "edit_audio_whistle.wav", mixed, 1, rate,
+                                        sample_format="float"), title="a whistle over a tone")
+    whistled.set_spectral(tool="box")
+    seconds = frames / rate
+    whistled.select_region(seconds / 4, 3 * seconds / 4, 2700, 3300)
+    whistled.spectral_erase()
+    return whistled
+
+
+# %% [markdown]
 # ## A file not written yet
 #
 # A new file has no samples: its channels and its rate, in 32-bit float,

@@ -1903,6 +1903,7 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
         [
             "files",
             "spectrogram_settings",
+            "spectral_edit",
             "processes",
             "gain_envelope",
             "markers",
@@ -2012,4 +2013,162 @@ fn a_paste_over_a_channel_leaves_time_where_it_was() {
     assert_eq!(e.file.presentation.cursor, 50);
     let half = &pasted["record"]["legs"][0]["forward"]["edit"];
     assert_eq!(half["cursor"], 50);
+}
+
+/// An editor of a take of two seconds with both its views up, the spectrogram
+/// in widget 13.
+fn over_both(channels: u32) -> AudioEditor {
+    let mut editor = new_json(
+        &json!({"path":"/in/take3.wav","workspace":"/work", "frames": 96_000,
+            "channels": channels, "rate": 48_000})
+        .to_string(),
+    )
+    .unwrap();
+    call(
+        &mut editor,
+        json!({"verb": "window", "widget": 12, "lane": 13}),
+    );
+    call(&mut editor, json!({"verb": "sync", "window": 900}));
+    call(&mut editor, json!({"verb": "view_both"}));
+    editor
+}
+
+/// Whether a render of `steps` sends `word`: a score is its bytes in hex.
+fn sends(steps: &Value, word: &str) -> bool {
+    let hex: String = word.bytes().map(|b| format!("{b:02x}")).collect();
+    renders(steps)
+        .iter()
+        .any(|r| r["score"].as_str().is_some_and(|s| s.contains(&hex)))
+}
+
+/// The props an outcome corrects `widget` with, together.
+fn told(out: &Value, widget: i64) -> serde_json::Map<String, Value> {
+    let corrections = out["answer"]["corrections"].as_array().unwrap();
+    let mut props = serde_json::Map::new();
+    for told in corrections.iter().filter(|c| c["widget"] == widget) {
+        props.extend(told["props"].as_object().unwrap().clone());
+    }
+    props
+}
+
+/// **A tool is a drag of the spectrogram's alone**: the waveform sweeps time
+/// whichever is in hand, and one taken with no spectrogram up shows it.
+#[test]
+fn a_tool_is_the_spectrogram_s_drag_and_never_the_waveform_s() {
+    let mut editor = over_both(1);
+    let out = event(&mut editor, json!([900, 1, 0, "tool_lasso"]));
+    assert_eq!(told(&out, 13)["gestures"]["drag"], "lasso");
+    assert_eq!(told(&out, 12)["gestures"]["drag"], "select");
+    call(&mut editor, json!({"verb": "view_wave"}));
+    let out = call(&mut editor, json!({"verb": "set_spectral", "tool": "box"}));
+    assert_eq!(editor.file.presentation.views, Views::Stacked);
+    assert_eq!(out["restructure"], true, "{out}");
+    let refused = call(
+        &mut editor,
+        json!({"verb": "set_spectral", "tool": "hammer"}),
+    );
+    assert!(refused["answer"]["reason"].is_string(), "{refused}");
+    assert_eq!(editor.spectral().tool, "box");
+}
+
+/// **A region is the selection's second axis**: an edit of it renders the
+/// stretch with its context, changes nothing past a window from it, and a cut
+/// is refused over it; a selection made since is another's.
+#[test]
+fn an_edit_of_a_region_is_a_render_around_it() {
+    let mut editor = over_both(1);
+    event(
+        &mut editor,
+        json!([13, 1, 0, "selection", 48_000, 4_800, 1_000.0, 2_000.0, true]),
+    );
+    let said = call(&mut editor, json!({"verb": "region"}));
+    assert_eq!(said["region"]["low"], 1_000.0, "{said}");
+    assert_eq!(said["region"]["start"], 1.0);
+
+    let refused = event(&mut editor, json!([12, 2, 0, "cut", 48_000, 4_800]));
+    assert!(refused["answer"]["reason"].is_string(), "{refused}");
+
+    let out = event(&mut editor, json!([900, 3, 0, "spectral_attenuate"]));
+    assert_eq!(out["changed"], true, "{out}");
+    let window = editor.window_state.settings.window as u64;
+    assert!(sends(&out["steps"], "/buffer_spectral"));
+    assert_eq!(
+        renders(&out["steps"]).len(),
+        2,
+        "its context, then the edit"
+    );
+    let spans = spans(&mut editor);
+    assert_eq!((spans[0].1, spans[0].2), (0, 48_000 - window));
+    assert_eq!(spans[1].2 - spans[1].1, 4_800 + 2 * window);
+    assert_eq!((spans[2].1, spans[2].2), (52_800 + window, 96_000));
+    assert_eq!(editor.length(), 96_000);
+    assert!(editor.region().is_some(), "it can be edited again");
+
+    // Delete takes the region out of the sound, and no time with it
+    event(&mut editor, json!([12, 4, 0, "delete", 48_000, 4_800]));
+    assert_eq!(editor.length(), 96_000);
+    // a stretch of time swept over the waveform has no band
+    event(
+        &mut editor,
+        json!([12, 5, 0, "selection", 48_000, 4_800, true]),
+    );
+    assert!(editor.region().is_none());
+    event(&mut editor, json!([12, 6, 0, "delete", 48_000, 4_800]));
+    assert_eq!(editor.length(), 96_000 - 4_800);
+}
+
+/// **A brush edits what it passed over, and selects nothing**; a fill longer
+/// than its window reaches is refused, saying how long one may be.
+#[test]
+fn a_brush_edits_where_it_passed() {
+    let mut editor = over_both(2);
+    call(
+        &mut editor,
+        json!({"verb": "set_spectral", "tool": "brush", "paint": "erase"}),
+    );
+    let mask = json!({"cols": 2, "rows": 1, "bits": [1]}).to_string();
+    let out = event(
+        &mut editor,
+        json!([13, 1, 0, "paint", 10_000, 2_000, 500.0, 900.0, mask]),
+    );
+    assert_eq!(out["changed"], true, "{out}");
+    assert!(sends(&out["steps"], "erase"));
+    assert!(editor.file.presentation.selection.is_none());
+    call(
+        &mut editor,
+        json!({"verb": "set_spectral", "paint": "fill"}),
+    );
+    let refused = event(
+        &mut editor,
+        json!([13, 2, 0, "paint", 0, 96_000 * 2, 500.0, 900.0]),
+    );
+    let long =
+        clausters_core::dsp::spectral::FILL_COLUMNS * editor.window_state.settings.window / 4;
+    match long >= 96_000 {
+        true => assert_eq!(refused["changed"], true, "{refused}"),
+        false => assert!(refused["answer"]["reason"].is_string(), "{refused}"),
+    }
+}
+
+/// **A script selects a region as a hand does**, and reads it back.
+#[test]
+fn a_script_selects_a_region() {
+    let mut editor = over_both(1);
+    let out = call(
+        &mut editor,
+        json!({"verb": "select_region", "start": 0.5, "end": 1.0, "low": 300.0, "high": 600.0,
+            "mask": [[true, false], [true, true]]}),
+    );
+    assert_eq!(told(&out, 13)["sel_min"], 300.0, "{out}");
+    assert_eq!(told(&out, 13)["sel_start"], 24_000);
+    assert_eq!(told(&out, 12)["sel_len"], 24_000);
+    let said = call(&mut editor, json!({"verb": "region"}));
+    assert_eq!(said["region"]["mask"], json!([[true, false], [true, true]]));
+    let refused = call(
+        &mut editor,
+        json!({"verb": "select_region", "start": 1.0, "end": 1.0}),
+    );
+    assert!(refused["answer"]["reason"].is_string(), "{refused}");
+    let none = call(&mut editor, json!({"verb": "region"}));
+    assert!(none["region"].is_null());
 }

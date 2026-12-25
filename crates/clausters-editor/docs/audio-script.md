@@ -115,6 +115,39 @@ needs the same number of channels, and a mix the same sample rate too.
 `selected` reads the selection as a `Segment` over the file (its `start` a
 frame), and `select(segment)` sets it.
 
+## Editing a region of the spectrum
+
+A region is a stretch of time by a band of frequencies, in seconds and hertz,
+with a shape inside it where one is given. What the box and the lasso select
+over the spectrogram, a script selects by its figures:
+
+```python
+editor.select_region(1.0, 2.5, 4000, 6000)
+editor.spectral_attenuate(db=12)
+editor.spectral_erase()
+editor.undo()
+editor.select_region(3.10, 3.12)        # every frequency: a click
+editor.spectral_fill()
+editor.set_spectral(tool="brush", paint="erase", brush=24)   # for the hand
+print(editor.region, editor.spectral)
+```
+
+```javascript
+await editor.selectRegion(1.0, 2.5, { low: 4000, high: 6000 });
+await editor.spectralAttenuate({ db: 12 });
+await editor.spectralErase();
+await editor.undo();
+await editor.selectRegion(3.10, 3.12);  // every frequency: a click
+await editor.spectralFill();
+await editor.setSpectral({ tool: "brush", paint: "erase", brush: 24 });   // for the hand
+console.log(await editor.region(), await editor.spectral());
+```
+
+Undo leaves nothing selected, so a region is selected again before the next
+edit. `mask` is a shape inside the region: rows of cells, true or false, from
+the lowest frequency up. `db` and `window` are the panel's where a call does
+not say them.
+
 ## Drawing, and putting a file in
 
 What a hand draws, a script draws too, and each is the same edit and one
@@ -334,6 +367,9 @@ Beside the members every application shares
 | `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
+| `region`, `select_region(start, end, low, high, mask)` | `region()`, `selectRegion(start, end, { low, high, mask })` | the region of the spectrum selected |
+| `spectral_attenuate(db, window)`, `spectral_boost(db, window)`, `spectral_erase(window)`, `spectral_fill(window)` | `spectralAttenuate({ db, window })`, ... | the region edited alone |
+| `spectral`, `set_spectral(...)` | `spectral()`, `setSpectral({ ... })` | the tool over the spectrogram, the brush, and how a region is edited |
 | `draw(points, channel)`, `move_sample(frame, value, channel)`, `insert(segment, at)` | `draw`, `moveSample`, `insert` | what a hand draws, and a span of a file put in |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
 | `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
@@ -343,7 +379,7 @@ Beside the members every application shares
 | `hear_process(on)`, `apply()`, `reset_process()`, `cancel_process()` | `hearProcess(on)`, `apply()`, ... | Hear, Apply, Reset and Cancel |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
-| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope`, `markers` |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `spectral_edit`, `processes`, `gain_envelope`, `markers` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |
 | `edited_channels`, `edit_channels(channels)` | `editedChannels()`, `editChannels(channels)` | the channels an edit acts on, every one with none given |
 | `layers`, `show_layer`, `hide_layer`, `solo_layer`, `layer_alpha` | `layers()`, `setLayers`, ... | what the picture measures |

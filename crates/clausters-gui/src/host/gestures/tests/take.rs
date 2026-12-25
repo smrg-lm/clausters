@@ -1,6 +1,8 @@
 //! A take under the hand: the sweep, the marquee, copy and paste, and its two axes under the wheel.
 
 use super::*;
+use crate::host::widget::{GestureMap, GestureStep};
+use clausters_core::dsp::spectral::Mask;
 
 /// **A selection an hour into a take names the frames it holds.** A float
 /// keeps a whole frame only up to 2^24 of them -- under six minutes at 48 kHz
@@ -192,29 +194,159 @@ fn the_amplitude_axis_zooms_about_its_centre_whatever_lane_is_under_the_cursor()
     );
 }
 
-/// **`select_box` declines where the picture has one measured axis**, so a plan
-/// may name both steps and get a rectangle where there is one to draw and the
-/// plain span where there is not -- the mixed stack an editor actually has.
+/// A spectrogram over a second of silence, whose drag is `plan`, under a
+/// waveform of the same axis.
+fn spectral(plan: &str) -> Host {
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","children":[
+            {{"id":50,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0],"link":7,
+              "gestures":{{"drag":"select"}}}},
+            {{"id":51,"type":"signal","view":"spectrogram","data":[0.0,0.5,-0.5,1.0],"link":7,
+              "fft_size":512,"freq_scale":"linear","hop":128,"sample_rate":48000,"brush":20,
+              "gestures":{{"drag":"{plan}"}}}}]}}"#
+    ));
+    host.set_timeline_total(51, 48_000);
+    host
+}
+
+/// The span and the band an event says, after its tag.
+fn said_region(args: &[OscType]) -> ((i64, i64), (f64, f64)) {
+    let whole = |a: &OscType| match a {
+        OscType::Long(n) => *n,
+        other => panic!("a count of samples: {other:?}"),
+    };
+    let real = |a: &OscType| match a {
+        OscType::Double(v) => *v,
+        OscType::Float(v) => f64::from(*v),
+        other => panic!("a frequency: {other:?}"),
+    };
+    (
+        (whole(&args[1]), whole(&args[2])),
+        (real(&args[3]), real(&args[4])),
+    )
+}
+
+/// The mask an event carries as its document.
+fn said_mask(arg: &OscType) -> Mask {
+    let OscType::String(said) = arg else {
+        panic!("a mask is said as text: {arg:?}")
+    };
+    serde_json::from_str(said).expect("a mask")
+}
+
+/// **`select_box` over a spectrogram sweeps a band in hertz**, on the edges of
+/// the bins the hand passed over, and a sweep of another view of the axis
+/// leaves nothing of it.
 #[test]
-fn the_box_step_falls_through_to_the_plain_sweep() {
-    let mut host = host_from(
-        r#"{"type":"window","children":[
-            {"id":51,"type":"signal","view":"spectrogram","data":[0.0,0.5,-0.5,1.0],
-             "fft_size":4,"gestures":{"drag":"select_box select"}}]}"#,
-    );
-    host.set_timeline_total(51, 1000);
+fn the_box_step_sweeps_a_band_of_whole_bins_over_a_spectrogram() {
+    let mut host = spectral("select_box select");
     let mut g = Gestures::default();
-    let ctx = GestureCtx::new(1, 800, 300);
-    g.press(&mut host, &ctx, 400.0, 80.0);
-    let effects = g.drag_to(&mut host, &ctx, 600.0, 200.0);
+    let ctx = GestureCtx::new(1, 800, 600);
+    g.press(&mut host, &ctx, 400.0, 400.0);
+    let effects = g.drag_to(&mut host, &ctx, 600.0, 500.0);
     let args = emitted_args(&effects, 51).expect("the sweep reports");
-    assert_eq!(
-        args.len(),
-        3,
-        "the box step declined, the span ran: {args:?}"
+    let ((_, len), (low, high)) = said_region(&args);
+    assert!(len > 0 && high > low && high < 24_000.0, "{args:?}");
+    let bin = 48_000.0 / 512.0;
+    for edge in [low, high] {
+        let at = edge / bin - 0.5;
+        assert!((at - at.round()).abs() < 1e-3, "{edge} is no bin's edge");
+    }
+    g.release(&mut host, &ctx, 600.0, 500.0);
+    let band = |host: &Host| {
+        host.widget_kind(1, 51)
+            .unwrap()
+            .editor()
+            .unwrap()
+            .value_range()
+    };
+    assert!(band(&host).is_some());
+    // a hand that keeps its height sweeps the plain stretch of time
+    g.press(&mut host, &ctx, 300.0, 400.0);
+    let effects = g.drag_to(&mut host, &ctx, 500.0, 401.0);
+    assert_eq!(emitted_args(&effects, 51).unwrap().len(), 3);
+    g.release(&mut host, &ctx, 500.0, 401.0);
+    g.press(&mut host, &ctx, 400.0, 400.0);
+    g.drag_to(&mut host, &ctx, 600.0, 500.0);
+    g.release(&mut host, &ctx, 600.0, 500.0);
+    assert!(band(&host).is_some());
+    g.press(&mut host, &ctx, 100.0, 100.0);
+    g.drag_to(&mut host, &ctx, 200.0, 100.0);
+    assert_eq!(band(&host), None, "the waveform's sweep replaced it whole");
+}
+
+/// **A lasso selects the cells inside its line**, in the rectangle that bounds
+/// them, said once and drawn until another selection.
+#[test]
+fn a_lasso_selects_the_cells_inside_its_line() {
+    let mut host = spectral("lasso");
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 600);
+    g.press(&mut host, &ctx, 300.0, 380.0);
+    let line = |host: &Host| {
+        host.widget_kind(1, 51)
+            .unwrap()
+            .editor()
+            .unwrap()
+            .drawn
+            .clone()
+    };
+    for (x, y) in [(600.0, 380.0), (300.0, 520.0)] {
+        let effects = g.drag_to(&mut host, &ctx, x, y);
+        assert!(emitted_args(&effects, 51).is_none(), "nothing is said yet");
+    }
+    assert_eq!(line(&host).expect("it is drawn").points.len(), 3);
+    let effects = g.release(&mut host, &ctx, 300.0, 520.0);
+    assert!(line(&host).is_none());
+    let args = emitted_args(&effects, 51).expect("the lasso reports");
+    assert_eq!(args.last(), Some(&OscType::Bool(true)));
+    let ((_, len), (low, high)) = said_region(&args);
+    assert!(len > 1_000 && high > low);
+    let mask = said_mask(&args[5]);
+    let (cols, rows) = (mask.cols, mask.rows);
+    // the triangle has its corner at the top left
+    assert!(mask.get(1, rows - 2) && mask.get(cols / 4, rows * 3 / 4));
+    assert!(!mask.get(cols - 2, 1) && !mask.get(cols * 3 / 4, rows / 4));
+    let half = mask.count() as f64 / f64::from(cols * rows);
+    assert!((half - 0.5).abs() < 0.05, "{half} of the rectangle");
+    let editor = host.widget_kind(1, 51).unwrap().editor().unwrap();
+    assert_eq!(editor.sel_mask.as_deref(), Some(&mask));
+    // a click lets go of it
+    g.press(&mut host, &ctx, 500.0, 450.0);
+    g.release(&mut host, &ctx, 500.0, 450.0);
+    let editor = host.widget_kind(1, 51).unwrap().editor().unwrap();
+    assert!(editor.sel_mask.is_none() && editor.value_range().is_none());
+}
+
+/// **A brush says the cells it passed over, once**, and selects nothing; over
+/// a waveform there is nothing to paint.
+#[test]
+fn a_brush_says_what_it_passed_over() {
+    let mut host = spectral("brush");
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 600);
+    g.press(&mut host, &ctx, 300.0, 450.0);
+    g.drag_to(&mut host, &ctx, 500.0, 450.0);
+    let effects = g.release(&mut host, &ctx, 500.0, 450.0);
+    let args = emitted_args(&effects, 51).expect("the brush reports");
+    assert_eq!(args[0], OscType::String("paint".into()));
+    let ((_, len), (low, high)) = said_region(&args);
+    let mask = said_mask(&args[5]);
+    assert!(len > 0 && high > low && mask.count() > 0);
+    // round at its ends, whole along its middle
+    assert!(!mask.get(0, 0) && (1..mask.cols - 1).all(|c| mask.get(c, mask.rows / 2)));
+    let editor = host.widget_kind(1, 51).unwrap().editor().unwrap();
+    assert!(editor.value_range().is_none() && editor.drawn.is_none());
+
+    let mut host = spectral("select");
+    host.widget_mut(1, 50).unwrap().gestures =
+        Some(GestureMap::of_plans(&[GestureStep::Brush], &[], &[], &[]));
+    g.press(&mut host, &ctx, 300.0, 100.0);
+    g.drag_to(&mut host, &ctx, 500.0, 100.0);
+    let effects = g.release(&mut host, &ctx, 500.0, 100.0);
+    assert!(
+        emitted_args(&effects, 50).is_none_or(|args| args[0] != OscType::String("paint".into()))
     );
-    let key = host.timeline_key(51).unwrap();
-    assert!(host.timelines().state(key).unwrap().sel_len > 0.0);
 }
 
 /// **A plain drag over a waveform is the time span it has always been**, and

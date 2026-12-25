@@ -236,6 +236,8 @@ impl AudioEditor {
             "show_all_channels" => self.show_all_channels(),
             "edit_channels" => self.edit_channels(&request["channels"]),
             "set_spectrogram" => self.set_spectrogram(request),
+            "set_spectral" => self.set_spectral(request, &mut out),
+            "select_region" => self.select_region(request, &mut out),
             "set_processes" => (self.set_processes(request, &mut out), Vec::new()),
             "save_preset" | "load_preset" => {
                 self.preset_act(request["verb"].as_str().unwrap_or(""), request, &mut out)

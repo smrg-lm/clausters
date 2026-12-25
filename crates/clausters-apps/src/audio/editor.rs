@@ -143,7 +143,10 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
             | "draw"
             | "apply"
             | "reverse"
-    )
+            | "paint"
+    ) || crate::audio::spectral::EDITS
+        .iter()
+        .any(|(name, ..)| *name == verb)
 }
 
 /// **The file in focus, as its playback sounds it**: its identity, its
@@ -603,6 +606,10 @@ impl Converse for AudioEditor {
                 let value = values.first().cloned().unwrap_or_else(|| json!(tag));
                 return self.settings_event(&name, &value);
             }
+            if name.starts_with(crate::audio::spectral::PREFIX) {
+                let value = values.first().cloned().unwrap_or_else(|| json!(tag));
+                return self.spectral_event(&name, &value);
+            }
             if let Some(said) = self.processes_event(&name, tag, values, out) {
                 return said;
             }
@@ -797,7 +804,9 @@ impl Converse for AudioEditor {
                 | "reverse"
                 | "show_all_channels"
                 | "edit_all_channels"
-        ) {
+        ) || message.tag.starts_with("spectral_")
+            || message.tag.starts_with("tool_")
+        {
             out.turn = Kind::Route;
             let (reason, corrections) = self.gesture(message.widget, &message.tag, &[], out);
             out.answer = Some(conversation::answer(
@@ -941,6 +950,7 @@ const WINDOW_PANELS: &[&str] = &[FILES_PANEL, SETTINGS_PANEL];
 const PANELS: &[&str] = &[
     FILES_PANEL,
     SETTINGS_PANEL,
+    SPECTRAL_PANEL,
     PROCESSES_PANEL,
     ENVELOPE_PANEL,
     crate::ruler::list::PANEL,
@@ -951,6 +961,8 @@ const PANELS: &[&str] = &[
 pub const FILES_PANEL: &str = "files";
 /// The spectrogram's settings beside the take.
 pub const SETTINGS_PANEL: &str = "spectrogram_settings";
+/// How an edit of a region of the spectrum is made, beside the take.
+pub const SPECTRAL_PANEL: &str = "spectral_edit";
 /// The processes' panel beside the take.
 pub const PROCESSES_PANEL: &str = "processes";
 /// The gain curve's panel, shown with the curve over the take.
@@ -965,6 +977,7 @@ impl crate::panels::Panels for AudioEditor {
         vec![
             (FILES_PANEL, self.window_state.files_visible),
             (SETTINGS_PANEL, self.window_state.settings_visible),
+            (SPECTRAL_PANEL, self.window_state.spectral_visible),
             (PROCESSES_PANEL, self.processes_panel()),
             (ENVELOPE_PANEL, self.envelope_panel()),
             (crate::ruler::list::PANEL, self.window_state.markers_visible),
@@ -984,6 +997,7 @@ impl crate::panels::Panels for AudioEditor {
         match name {
             FILES_PANEL => self.window_state.files_visible = shown,
             SETTINGS_PANEL => self.window_state.settings_visible = shown,
+            SPECTRAL_PANEL => self.window_state.spectral_visible = shown,
             PROCESSES_PANEL => {
                 self.set_processes_shown(shown);
                 out.restructure = true;
@@ -1019,6 +1033,7 @@ const EMPTY_VERBS: &[&str] = &[
     "close_file",
     "spectrogram",
     "set_spectrogram",
+    "spectral",
     "panels",
     "playing",
     "props",
@@ -1107,6 +1122,8 @@ struct AudioFileViewState {
     /// first frame when a file opens, as in any audio editor.
     cursor: u64,
     selection: Option<(u64, u64)>,
+    /// The region of the spectrum the selection was swept with.
+    region: Option<region::Region>,
     viewport: Option<(f64, f64)>,
     vertical: BTreeMap<String, (f64, f64)>,
     folded: BTreeSet<u32>,
@@ -1186,6 +1203,10 @@ struct AudioWindowState {
     /// which go with them ([`sources::FileSource::files`]).
     analyses: Vec<clausters_core::analysis::spectra::Analysis>,
     settings_visible: bool,
+    /// **The tool over the spectrogram and how its edits are made**, and
+    /// whether their panel stands beside the take.
+    spectral: crate::audio::spectral::Spectral,
+    spectral_visible: bool,
     /// **The list of effects** the processes' panel edits and *Apply*
     /// renders while it is in hand, the panel's
     /// browser and chain, whether it stands beside the take, and whether
@@ -1264,6 +1285,7 @@ impl AudioEditor {
                     edit_layer: "take".into(),
                     cursor: 0,
                     selection: None,
+                    region: None,
                     viewport: None,
                     vertical: BTreeMap::new(),
                     folded: BTreeSet::new(),
@@ -1322,6 +1344,8 @@ impl AudioEditor {
                 settings: settings::Settings::default(),
                 analyses: vec![settings::Settings::default().analysis()],
                 settings_visible: false,
+                spectral: Default::default(),
+                spectral_visible: false,
                 processes: Vec::new(),
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
@@ -1613,6 +1637,18 @@ impl AudioEditor {
             .map(|widget| Correction {
                 widget: i64::from(widget),
                 props: json!({"layers": self.file.presentation.layers.to_wire()}),
+            })
+            .chain(self.picture_corrections())
+            .collect()
+    }
+
+    /// What every picture of the take is told of the tool in hand and of the
+    /// region selected ([`Self::tooled`]).
+    fn picture_corrections(&self) -> Vec<Correction> {
+        self.pictures()
+            .map(|widget| Correction {
+                widget: i64::from(widget),
+                props: Value::Object(self.tooled(widget)),
             })
             .collect()
     }
@@ -1951,6 +1987,8 @@ impl AudioEditor {
         self.window_state.meter_widget = meter.map(|m| m.widget);
         let segments = self.segments();
         let spectrogram = self.window_state.settings.props();
+        let tooled = |widget: Option<i32>| widget.map(|w| self.tooled(w)).unwrap_or_default();
+        let hands = (tooled(Some(widget)), tooled(self.window_state.lane));
         let mut tree = window(&Window {
             channels: self.file.channels,
             layers: &self.file.presentation.layers,
@@ -1974,6 +2012,7 @@ impl AudioEditor {
             empty: !self.open_files.open,
             segments: &segments,
             spectrogram: Some(&spectrogram),
+            hands: (&hands.0, &hands.1),
             ruler: self.window_state.ruler,
             unit: self.window_state.ruler_unit,
             follow: self.window_state.follow,
@@ -2019,6 +2058,17 @@ impl AudioEditor {
                 .fixed()
                 .showing(self.files_contents()),
             Panel::beside(SETTINGS_PANEL, settings::TITLE, Edge::Right, width).showing(settings),
+            Panel::beside(
+                SPECTRAL_PANEL,
+                crate::audio::spectral::TITLE,
+                Edge::Right,
+                width,
+            )
+            .showing(
+                (self.window_state.spectral_visible && open)
+                    .then(|| self.window_state.spectral.contents(ids))
+                    .flatten(),
+            ),
             Panel::beside(PROCESSES_PANEL, "Processes", Edge::Right, width)
                 .showing(self.processes_contents()),
             Panel::beside(ENVELOPE_PANEL, envelope::PANEL, Edge::Right, width)
@@ -2363,6 +2413,7 @@ mod gestures;
 mod markers;
 pub mod preferences;
 pub mod process;
+mod region;
 
 mod files;
 /// Typed two-phase audio operations.

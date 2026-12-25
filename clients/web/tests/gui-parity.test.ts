@@ -162,6 +162,8 @@ const trees: Record<string, () => GuiNode> = {
                 sampleRate: 48000.0, dbFloor: -90.0, dbCeil: 0.0,
                 freqScale: "note", colormap: 1, wintype: 4, normalize: true,
                 interpolate: true, tuning: 432.0, ruler: "time", rulerY: "hz", link: 7,
+                selMin: 400.0, selMax: 800.0, selMask: { cols: 2, rows: 1, bits: [1] },
+                brush: 24.0, gestures: { drag: "lasso" },
             }),
             plot({
                 id: 3, data: [0.0, 0.5, -0.5, 1.0], view: "spectrum",

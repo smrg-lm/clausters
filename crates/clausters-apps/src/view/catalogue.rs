@@ -41,6 +41,16 @@ use serde_json::{Map, Value, json};
 pub const SAMPLE_GESTURES: [(&str, &str); 3] =
     [("drag", "select"), ("alt", "draw"), ("ctrl", "sample")];
 
+/// [`SAMPLE_GESTURES`] as a view's `gestures`, its plain drag `drag`.
+pub fn gestures(drag: &str) -> Value {
+    let mut plans: Map<String, Value> = SAMPLE_GESTURES
+        .iter()
+        .map(|(key, verb)| ((*key).into(), json!(verb)))
+        .collect();
+    plans.insert("drag".into(), json!(drag));
+    Value::Object(plans)
+}
+
 /// The pitch window a roll falls back to when it has no notes to fit, and the
 /// margin it leaves around the ones it has.
 pub const PITCH_FLOOR: f64 = 48.0;
@@ -99,11 +109,7 @@ pub fn waveform(take: &Waveform) -> Map<String, Value> {
     if let Some(height) = take.height {
         props.insert("h".into(), json!(height));
     }
-    let mut gestures = Map::new();
-    for (key, verb) in SAMPLE_GESTURES {
-        gestures.insert(key.into(), json!(verb));
-    }
-    props.insert("gestures".into(), Value::Object(gestures));
+    props.insert("gestures".into(), gestures("select"));
 
     let mut x = Map::new();
     if !take.ruler.is_empty() {

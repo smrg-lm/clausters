@@ -2191,6 +2191,18 @@ code that keeps it lives.
   selection's band. Which are chosen is the window's and no edit; the pencil
   draws on the channel it is over.
 
+- **A region of the spectrum is the selection's second axis, and belongs to the
+  view it was swept in.** The tool in hand (the keys 1 to 4, the toolbar, View >
+  Spectrogram tool; a client's `spectral`) is a drag over the spectrogram and
+  never over the waveform, which always sweeps time. A band goes with the span
+  it was swept with: any other selection, in either view or from a script, has
+  none. An edit of the region changes nothing further than one analysis window
+  from it, nor any channel left out; Delete over it erases it and removes no
+  time, and what takes whole stretches of time (cut, copy, reverse, a process)
+  is refused with the reason rather than done over every frequency. A brush
+  selects nothing. In a pane the layer whose axis the band is on draws it, and
+  the pane draws no span of its own.
+
 - **A plain press on the roll is its tool's, and the modifiers are every
   tool's.** The window's tool (the keys 1 to 5, the toolbar's icons, the
   Edit menu's Tool; a client's `tool`) says what a press with no modifier

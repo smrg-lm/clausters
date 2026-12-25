@@ -502,6 +502,67 @@ pub fn convert(list: &List, matrix: &ChannelMatrix, out: &Output) -> Step {
     )
 }
 
+/// **An edit of a region of a spectrum**, as `/buffer_spectral` takes it: a
+/// stretch of the file it reads, in frames, by a band in hertz.
+pub struct Spectral<'a> {
+    pub edit: &'a str,
+    pub start: u64,
+    pub frames: u64,
+    pub band: (f64, f64),
+    pub db: f64,
+    pub window: usize,
+    pub mask: Option<&'a clausters_document::selection::Mask>,
+}
+
+/// **A region of the spectrum of file `path` edited**, `list` consolidated:
+/// the file read into a buffer whole, the region edited in it, and the
+/// `written` frames of it (the first and how many) played out.
+pub fn spectral(
+    path: &str,
+    list: &List,
+    over: &Spectral,
+    (skip, frames): (u64, u64),
+    out: &Output,
+) -> Step {
+    let mut edit = vec![
+        OscType::Int(BLOCK),
+        OscType::String(over.edit.into()),
+        count_arg(over.start),
+        count_arg(over.frames),
+        OscType::Double(over.band.0),
+        OscType::Double(over.band.1),
+        OscType::Float(over.db as f32),
+        OscType::Int(over.window as i32),
+    ];
+    if let Some(mask) = over.mask {
+        edit.extend([
+            OscType::Int(mask.cols as i32),
+            OscType::Int(mask.rows as i32),
+            OscType::Blob(mask.bits.clone()),
+        ]);
+    }
+    let mut def = Def::new();
+    let read: Vec<usize> = (0..list.channels)
+        .map(|c| def.block_channel(BLOCK, c, 1.0, skip as f64))
+        .collect();
+    let def = def.finish("ae.spectral", &read);
+    render(
+        vec![
+            msg(
+                "/buffer_allocRead",
+                vec![OscType::Int(BLOCK), OscType::String(path.into())],
+            ),
+            msg("/buffer_spectral", edit),
+        ],
+        Vec::new(),
+        def,
+        frames,
+        list.rate,
+        list.channels,
+        out,
+    )
+}
+
 /// **A block of samples, as a file**: what a paste of a block the host
 /// carried is, at the block's own rate and width.
 pub fn block_file(samples: &[f32], channels: u32, rate: f64, out: &Output) -> Step {

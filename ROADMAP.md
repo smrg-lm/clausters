@@ -212,11 +212,7 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-6. **What a hand selects in a take.**
-   - ⬜ `D5`, the spectral selection, then `D6`, the lasso, and `D7`, spectral
-     drawing and resynthesis (GUI, "D track"). `D7` is experimental, kept or
-     dropped on what it sounds like.
-7. **Waiting on the server.**
+6. **Waiting on the server.**
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
 
@@ -287,6 +283,14 @@ what landed. A line goes when its exploration is done.
     metronome in the multitrack, the roll and the score");
   - recording into the multitrack, with its count-in, its pre-roll and its
     punch (the commit "Multitrack: recording");
+  - the group whole.
+- ⬜ Group 6, **what a hand selects in a take**:
+  - an edit on the channels chosen alone (the commit "Audio editor: an edit
+    acts on the channels chosen");
+  - a region of the spectrum selected with a box or a lasso, made quieter or
+    louder, erased or filled, and the brush that does the same (the commits
+    "Server: a region of a spectrum is edited in place" and "Audio editor: a
+    region of the spectrum, selected and edited");
   - the group whole.
 
 ### The near work

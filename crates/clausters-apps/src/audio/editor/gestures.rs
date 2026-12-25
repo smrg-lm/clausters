@@ -2,6 +2,7 @@
 //! a cut, a paste, a mix and a reverse, each a list of parts and the renders
 //! that make the files it reads; and what a hand does that is not an edit.
 
+use super::region::Region;
 use super::*;
 use clausters_core::dsp::channel_matrix::ChannelMatrix;
 
@@ -72,6 +73,12 @@ impl AudioEditor {
         }
         if tag == "markers" {
             return self.markers_event(values, out);
+        }
+        if let Some(taken) = self.take_tool(tag, out) {
+            return taken;
+        }
+        if let Some(why) = self.banded(tag) {
+            return (Some(why.into()), Vec::new());
         }
         let channel = values.first().and_then(Value::as_u64);
         match tag {
@@ -148,8 +155,29 @@ impl AudioEditor {
             };
         }
         let mut landing = None;
+        let none = Value::Null;
         let edited = match tag {
             "draw" | "sample" => self.stroke(tag, values),
+            // **Delete over a region erases it**: no time is taken out
+            "delete" if self.region().is_some() => {
+                let edited = self.edit_region("spectral_erase", None, &none);
+                return self.land_edited("spectral_erase", values, edited, out);
+            }
+            "paint" => {
+                let at = |i: usize| values.get(i).map_or(0.0, number).round().max(0.0) as u64;
+                let span = (at(0), at(0) + at(1));
+                let painted = values.get(2..).and_then(|said| Region::said(span, said));
+                match painted {
+                    Some(painted) => {
+                        let verb = self.window_state.spectral.painted();
+                        self.edit_region(&verb, Some(painted), &none)
+                    }
+                    None => Err("a brush paints over a spectrogram".into()),
+                }
+            }
+            verb if verb.starts_with("spectral_") => {
+                self.edit_region(verb, None, values.first().unwrap_or(&none))
+            }
             "cut" | "delete" => self.cut(tag, values),
             "paste" => self.paste(values, &mut landing),
             "mix" => self.mix(values),
@@ -804,6 +832,10 @@ impl AudioEditor {
                 let (from, len) = (frame(0), frame(1));
                 self.file.presentation.selection =
                     (len > 0.0).then(|| (from.round() as u64, (from + len).round() as u64));
+                let presentation = &mut self.file.presentation;
+                presentation.region = presentation
+                    .selection
+                    .and_then(|span| Region::said(span, values.get(2..)?));
                 let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
                 out.selection = Some(json!({ "start": at(0), "len": at(1) }));
                 let released = values.last().and_then(Value::as_bool).unwrap_or(false);
@@ -837,7 +869,8 @@ impl AudioEditor {
         against: i64,
     ) -> Option<Result<Event, String>> {
         let verb = request.get("verb").and_then(Value::as_str)?;
-        if !matches!(verb, "draw" | "sample" | "insert") {
+        let regional = verb.starts_with("spectral_");
+        if !regional && !matches!(verb, "draw" | "sample" | "insert") {
             return None;
         }
         let Some(widget) = self.window_state.widget else {
@@ -846,6 +879,14 @@ impl AudioEditor {
         let channel = request.get("channel").map_or(0.0, number).round().max(0.0);
         let frame = |v: &Value| number(v).round().max(0.0) as u64;
         let values = match verb {
+            // how it is made, of what the settings say otherwise
+            _ if regional => {
+                let said = ["db", "window"]
+                    .into_iter()
+                    .filter_map(|key| Some((key.into(), request.get(key)?.clone())))
+                    .filter(|(_, value)| !value.is_null());
+                vec![Value::Object(said.collect())]
+            }
             "draw" => {
                 let points: Vec<(u64, f32)> = request
                     .get("points")

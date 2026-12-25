@@ -40,6 +40,9 @@ impl AudioEditor {
         if process.processes.is_empty() {
             return Err("a process names its effects".into());
         }
+        if let Some(why) = self.banded("apply") {
+            return Err(why.into());
+        }
         let (start, end) = match self.file.presentation.selection {
             Some((a, b)) if b > a => (a, b),
             _ => return Err("select the span to process".into()),

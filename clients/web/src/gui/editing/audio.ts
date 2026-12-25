@@ -143,6 +143,34 @@ export class AudioTransport {
     }
 }
 
+/** **The tool over the spectrogram and how a region of it is edited** ({@link AudioEditor.spectral}). */
+export interface SpectralSettings {
+    /** What a drag over the spectrogram is. */
+    tool: "time" | "box" | "lasso" | "brush";
+    /** What the brush does to what it passes over. */
+    paint: "attenuate" | "boost" | "erase" | "fill";
+    /** The brush's width, 2 to 200 pixels. */
+    brush: number;
+    /** How much an attenuation takes and a boost adds, 0 to 60 decibels. */
+    db: number;
+    /** The analysis an edit is made over, 256 to 16384 frames, or 0 for the spectrogram's own. */
+    window: number;
+}
+
+/** **A region of the spectrum selected** ({@link AudioEditor.region}). */
+export interface SpectralRegion {
+    /** Where it starts, in seconds. */
+    start: number;
+    /** Where it ends, in seconds. */
+    end: number;
+    /** The bottom of its band, in hertz. */
+    low: number;
+    /** The top of its band, in hertz. */
+    high: number;
+    /** The shape inside it as rows of cells from `low` up, or `null` for the whole of it. */
+    mask: boolean[][] | null;
+}
+
 /** **How the audio editor's spectrogram analyzes and draws the take**: see {@link AudioEditor.spectrogram}. */
 export interface SpectrogramSettings {
     /** The window, in frames: 256, 512, 1024, 2048 or 4096. */
@@ -546,6 +574,81 @@ export class AudioEditor extends HostedEditor {
         const result = await this.view("set_spectrogram", { ...settings });
         const reason = result !== null && typeof result === "object" ? result.reason : null;
         if (reason) throw new RangeError(String(reason));
+    }
+
+    // ---- a region of the spectrum ----
+
+    /**
+     * **The tool over the spectrogram and how a region of it is edited**: a
+     * view state, outside the history.
+     */
+    async spectral(): Promise<SpectralSettings> {
+        return { ...((await this.coreCall("spectral")).spectral as SpectralSettings) };
+    }
+
+    /**
+     * Change the settings named ({@link spectral}), the others kept. A tool
+     * over the spectrogram shows one where the window has none. Rejects with a
+     * `RangeError` naming a value none of them takes, and then nothing changes.
+     */
+    async setSpectral(settings: Partial<SpectralSettings>): Promise<void> {
+        await this.channels("set_spectral", { ...settings });
+    }
+
+    /** **The region of the spectrum selected**, or `null`. */
+    async region(): Promise<SpectralRegion | null> {
+        const said = (await this.coreCall("region")).region as SpectralRegion | null;
+        return said === null ? null : { ...said };
+    }
+
+    /**
+     * Select the band from `low` to `high` hertz (0 and the top of the
+     * spectrum where they are not given) from `start` to `end` seconds, as a
+     * box swept over the spectrogram does. `mask` is a shape inside it: rows of
+     * cells, true or false, from `low` up, each from `start` on.
+     */
+    async selectRegion(
+        start: number,
+        end: number,
+        { low = 0, high, mask }: { low?: number; high?: number; mask?: readonly (readonly boolean[])[] } = {},
+    ): Promise<void> {
+        await this.channels("select_region", {
+            start: Number(start), end: Number(end), low: Number(low),
+            high: high === undefined ? null : Number(high),
+            mask: mask === undefined ? null : mask.map((row) => row.map(Boolean)),
+        });
+    }
+
+    /**
+     * Make the region selected `db` decibels quieter, as one undoable edit;
+     * `db` and `window` are those of {@link spectral} where they are not given.
+     * A stretch of time selected with no band is its whole spectrum. Resolves
+     * whether the take changed.
+     */
+    spectralAttenuate({ db, window }: { db?: number; window?: number } = {}): Promise<boolean> {
+        return this.editAct("spectral_attenuate", { db: db ?? null, window: window ?? null });
+    }
+
+    /** Make the region selected `db` decibels louder, as {@link spectralAttenuate} makes it quieter. */
+    spectralBoost({ db, window }: { db?: number; window?: number } = {}): Promise<boolean> {
+        return this.editAct("spectral_boost", { db: db ?? null, window: window ?? null });
+    }
+
+    /**
+     * Take the region selected out of the sound, what is around it kept: what
+     * Delete does over a region.
+     */
+    spectralErase({ window }: { window?: number } = {}): Promise<boolean> {
+        return this.editAct("spectral_erase", { window: window ?? null });
+    }
+
+    /**
+     * Put in the region selected what the sound around it goes on as: a click,
+     * a cough or a dropout gone. A stretch longer than the window reaches is
+     * refused with a `RangeError` that says how long one may be.
+     */
+    spectralFill({ window }: { window?: number } = {}): Promise<boolean> {
+        return this.editAct("spectral_fill", { window: window ?? null });
     }
 
     /**

@@ -81,6 +81,15 @@ const COPY: &str = "copy";
 const PASTE: &str = "clipboard-paste";
 const DELETE: &str = "trash";
 
+/// **What a drag over the audio editor's spectrogram is**: each tool's verb
+/// with its icon.
+const SPECTROGRAM_TOOLS: [(&str, &str); 4] = [
+    ("tool_time", "text-cursor"),
+    ("tool_box", "square-dashed"),
+    ("tool_lasso", "lasso"),
+    ("tool_brush", "brush"),
+];
+
 /// **The views' zoom, on every application's bar**: each verb with its icon,
 /// the time's and the vertical's.
 const ZOOM: [(&str, &str); 4] = [
@@ -653,11 +662,18 @@ fn selection_verbs(app: App) -> Vec<Value> {
 }
 
 /// **The audio editor's Process menu**: what renders into new samples --
-/// the selection reversed; the gain curve and the processes' list, each a
+/// the selection reversed; the region of the spectrum selected made quieter,
+/// louder, erased or filled, and how; the gain curve and the processes' list, each a
 /// panel beside the take; and what is done with the one in hand.
 fn process_verbs(app: App) -> Vec<Value> {
     vec![
         entry(app, "reverse"),
+        sep(),
+        entry(app, "spectral_attenuate"),
+        entry(app, "spectral_boost"),
+        entry(app, "spectral_erase"),
+        entry(app, "spectral_fill"),
+        entry(app, "toggle_panel:spectral_edit"),
         sep(),
         entry(app, "envelope"),
         entry(app, "toggle_panel:processes"),
@@ -847,6 +863,13 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "view_spectrogram"),
             entry(app, "view_both"),
             entry(app, "view_rms"),
+            sub(
+                "Spectrogram tool",
+                SPECTROGRAM_TOOLS
+                    .iter()
+                    .map(|(verb, _)| entry(app, verb))
+                    .collect(),
+            ),
             entry(app, "toggle_panel:files"),
             entry(app, "toggle_panel:spectrogram_settings"),
             entry(app, "toggle_panel:markers"),
@@ -1033,20 +1056,23 @@ fn transport(app: App) -> Vec<Value> {
 }
 
 /// **The edit tools** an application has beside the menu's: the audio
-/// editor's clipboard, and where there is a grid the switch a hand's edits
+/// editor's over its spectrogram and its clipboard, and where there is a grid the switch a hand's edits
 /// snap to it by. What has a key and a menu entry and no state to show
 /// (`split`, `join`, `quantize`) stays there.
 fn edits(app: App) -> Vec<Value> {
     match app {
-        App::Audio => [
-            ("cut", CUT),
-            ("copy", COPY),
-            ("paste", PASTE),
-            ("delete", DELETE),
-        ]
-        .iter()
-        .map(|(verb, icon)| icon_tool(app, verb, icon))
-        .collect(),
+        // what a drag over the spectrogram is, then the clipboard
+        App::Audio => SPECTROGRAM_TOOLS
+            .iter()
+            .copied()
+            .chain([
+                ("cut", CUT),
+                ("copy", COPY),
+                ("paste", PASTE),
+                ("delete", DELETE),
+            ])
+            .map(|(verb, icon)| icon_tool(app, verb, icon))
+            .collect(),
         App::Multitrack => vec![icon_tool(app, "snap", SNAP), crate::grid::tool(scope(app))],
         // the roll's tools, then its snap switch and the grid it snaps to
         App::Notes => [
@@ -1436,6 +1462,11 @@ pub(crate) mod tests {
             processes,
             [
                 "reverse",
+                "spectral_attenuate",
+                "spectral_boost",
+                "spectral_erase",
+                "spectral_fill",
+                "toggle_panel:spectral_edit",
                 "envelope",
                 "toggle_panel:processes",
                 "hear_process",

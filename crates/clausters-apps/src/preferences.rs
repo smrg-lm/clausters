@@ -61,6 +61,43 @@ pub fn default_button() -> [Value; 2] {
     ]
 }
 
+/// The widgets of a panel of settings named under `prefix`, one a row.
+pub(crate) fn names(prefix: &str, groups: &[Group]) -> Vec<String> {
+    let rows = groups.iter().flat_map(|group| &group.rows);
+    rows.map(|row| format!("{prefix}:{}", row.key)).collect()
+}
+
+/// **What a report from widget `name` of such a panel changes**, as a request
+/// of its one key: a choice reports the index of what was chosen, a field its
+/// figure and a switch its state. `None` for a report that is not a value.
+pub(crate) fn reported(prefix: &str, groups: &[Group], name: &str, value: &Value) -> Option<Value> {
+    let part = name.strip_prefix(prefix)?.strip_prefix(':')?;
+    let mut rows = groups.iter().flat_map(|group| &group.rows);
+    let row = rows.find(|row| row.key == part)?;
+    Some(json!({ part: row.read(value)? }))
+}
+
+/// **What such a panel shows**, a part a group, its widgets showing `held`;
+/// `None` when the caller numbered none of them.
+pub(crate) fn contents(
+    prefix: &str,
+    groups: &[Group],
+    ids: &crate::forms::Ids,
+    held: &Value,
+) -> Option<Vec<Value>> {
+    let parts = groups
+        .iter()
+        .map(|group| {
+            let widgets = group.rows.iter().filter_map(|row| {
+                let id = *ids.get(&format!("{prefix}:{}", row.key))?;
+                Some(row.widget(id, &held[&row.key], true))
+            });
+            (group.title.as_str(), widgets.collect())
+        })
+        .collect();
+    crate::panels::parted(parts)
+}
+
 /// The settings of a panel (`held`, by key) as the preferences of `app`
 /// they are, of those its `sections` declare under `prefix`:
 /// [`Preferences::under`], the other way.

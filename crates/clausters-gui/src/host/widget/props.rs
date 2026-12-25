@@ -21,6 +21,7 @@ use crate::host::held::{Hold, Thing};
 use std::sync::Arc;
 
 use clausters_core::analysis::measure::amplitude_of_db;
+use clausters_core::dsp::spectral::Mask;
 use clausters_core::timing::counting::TimeUnit;
 use clausters_core::timing::tempomap::TempoMap;
 use serde_json::Value;
@@ -327,6 +328,32 @@ pub(crate) fn parse_markers(v: &Value) -> Option<Vec<Marker>> {
             })
             .collect(),
     )
+}
+
+/// How wide a brush is where nothing says, in logical pixels.
+pub const BRUSH: f64 = 16.0;
+
+/// **What a hand is drawing over a picture with two measured axes**: the
+/// places the pointer passed, each a time in the view's samples and a value of
+/// its second axis, and the brush's radius in logical pixels -- `None` for a
+/// lasso, whose line closes on itself.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DrawnLine {
+    pub points: Vec<(f64, f64)>,
+    pub radius: Option<f64>,
+}
+
+/// Parses a `sel_mask`: `{cols, rows, bits}`, the bits as bytes row by row
+/// from the low edge, or its JSON string; an empty string is no mask. `None`
+/// is a value that is not one.
+fn parse_mask(v: &Value) -> Option<Option<Arc<Mask>>> {
+    let mask: Mask = match v {
+        Value::Null => return Some(None),
+        Value::String(s) if s.is_empty() => return Some(None),
+        Value::String(s) => serde_json::from_str(s).ok()?,
+        v => serde_json::from_value(v.clone()).ok()?,
+    };
+    mask.is_well_formed().then(|| Some(Arc::new(mask)))
 }
 
 /// **A labelled span on the time axis** -- a section of a timeline: where it
@@ -686,6 +713,13 @@ pub struct EditorProps {
     /// spectrogram in hertz by a waveform's amplitudes.
     pub sel_min: f64,
     pub sel_max: f64,
+    /// **The shape inside that rectangle**, where a lasso drew one: a grid of
+    /// cells over the span and the range, the first row at `sel_min`.
+    pub sel_mask: Option<Arc<Mask>>,
+    /// How wide the brush of the `brush` step is, in logical pixels.
+    pub brush: f64,
+    /// The line a lasso or a brush is drawing, while the hand holds it.
+    pub drawn: Option<Arc<DrawnLine>>,
     pub x_start: f64,
     pub x_len: f64,
     pub link: Option<i32>,
@@ -822,6 +856,9 @@ impl EditorProps {
             y_parked: None,
             sel_min: number_f64(props, "sel_min", 0.0),
             sel_max: number_f64(props, "sel_max", 0.0),
+            sel_mask: props.get("sel_mask").and_then(parse_mask).flatten(),
+            brush: number_f64(props, "brush", BRUSH),
+            drawn: None,
             x_start: number_f64(props, "view_start", 0.0),
             x_len: number_f64(props, "view_len", 1.0),
             link: props
@@ -1090,6 +1127,8 @@ impl EditorProps {
             "y_len" => set_f64(&mut self.y_len, v),
             "sel_min" => set_f64(&mut self.sel_min, v),
             "sel_max" => set_f64(&mut self.sel_max, v),
+            "sel_mask" => parse_mask(v).map(|mask| self.sel_mask = mask).is_some(),
+            "brush" => set_f64(&mut self.brush, v),
             "markers" => match parse_markers(v) {
                 Some(mut markers) => {
                     self.held_marker.adopt(&mut markers);
@@ -1462,6 +1501,16 @@ pub enum GestureStep {
     /// `"select_box select"` is the honest plan for a mixed stack: a rectangle
     /// where the picture has two axes, the plain span where it has one.
     SelectBox,
+    /// Draw a selection **free-hand** over the container's two axes: the cells
+    /// inside the closed line, which the selection keeps as a mask in the
+    /// rectangle that bounds them. It declines where [`GestureStep::SelectBox`]
+    /// does.
+    Lasso,
+    /// **Paint** over a time-frequency picture: the cells a brush as wide as
+    /// the view's `brush` passed over leave as one intent on release
+    /// (`"paint"`), and what is done to them is the owner's. It declines over
+    /// any other picture.
+    Brush,
     /// Grab the **sample** under the pointer and drag it vertically -- the
     /// smallest destructive edit there is, and the one that proves the whole
     /// route (gesture to intent to owner to redraw).
@@ -1504,6 +1553,8 @@ impl GestureStep {
             "range" => GestureStep::Range,
             "marquee" => GestureStep::Marquee,
             "select_box" => GestureStep::SelectBox,
+            "lasso" => GestureStep::Lasso,
+            "brush" => GestureStep::Brush,
             "sample" => GestureStep::Sample,
             "draw" => GestureStep::Draw,
             "marker" => GestureStep::Marker,

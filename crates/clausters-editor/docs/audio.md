@@ -96,6 +96,44 @@ are:
 
 Which channels are chosen is no step of the history, and is not saved.
 
+### Editing a region of the spectrum
+
+Over the spectrogram a drag can select frequencies too. The four tools at the
+start of the toolbar, also in **View → Spectrogram tool**, say what it does
+there; over the waveform a drag always selects time.
+
+| Tool | Key | A drag over the spectrogram |
+|---|---|---|
+| Time selection | `1` | selects a time range, across every frequency |
+| Box selection | `2` | selects a time range by a band of frequencies |
+| Lasso selection | `3` | selects what is inside the line you draw |
+| Brush | `4` | edits what it passes over, as you let go |
+
+Taking a tool with only the waveform shown opens the spectrogram under it. With
+a region selected, the status bar says its time, its band, and how far the
+analysis windows at its edges reach: that is where the edit fades into what is
+around it.
+
+The Process menu edits the region and leaves the rest of the sound as it is:
+
+- **Attenuate region** and **Boost region** make it quieter or louder.
+- **Erase region**, or `Delete`, takes it out down to the level of what is
+  around it: a whistle, a chair, a note of a chord. No time is removed.
+- **Fill region from around it** forgets what the region held and carries on
+  the sound on both sides of it: for a click, a cough or a dropout. It is the
+  slowest of them, and is for short stretches; a longer one than it can do is
+  refused with the length it can.
+
+Without a band, on a plain time selection, they act on every frequency.
+**Process → Spectral edit** opens a panel with the amount in decibels, the
+window the edit is made with (as shown, or another: a longer one separates
+frequencies better, a shorter one instants), and what the brush does and its
+width. Each edit is one step of the history, on the channels chosen.
+
+**Cut**, **Copy**, **Reverse** and the processes take whole stretches of time,
+so they are refused while a region is selected: select time first, over the
+waveform or with the time tool.
+
 ### Markers
 
 The time ruler shows the take's **markers** in a lane of their own under
@@ -190,9 +228,10 @@ the take's markers into the file as its cue points.
 | `Home`, `End` | go to start, go to end |
 | `R` | zoom to fit |
 | `W`, `S`, `B` | waveform, spectrogram, both |
+| `1`, `2`, `3`, `4` | time, box, lasso and brush over the spectrogram |
 | `Ctrl+X`, `Ctrl+C`, `Ctrl+V` | cut, copy, paste |
 | `Ctrl+Shift+V` | paste mixed |
-| `Delete`, `Backspace` | delete |
+| `Delete`, `Backspace` | delete, or erase the region of the spectrum selected |
 | `Ctrl+A` | select all |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo, redo |
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | new, open, save, save as |

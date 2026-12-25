@@ -98,7 +98,7 @@ use super::{Widget, WidgetKind};
 /// Every one is written by the host itself -- a drag, a wheel, a marquee -- and
 /// reported by nothing, which is what makes them the host's to keep. The list is
 /// short on purpose: keeping too much is worse than the defect it replaces.
-const HOST_OWNED: [&str; 8] = [
+const HOST_OWNED: [&str; 9] = [
     "view_start",
     "view_len",
     "y_start",
@@ -107,6 +107,7 @@ const HOST_OWNED: [&str; 8] = [
     "sel_len",
     "sel_min",
     "sel_max",
+    "sel_mask",
 ];
 
 /// What the def said about each widget it named: the props it stated, and the
@@ -270,6 +271,7 @@ fn carry<'a>(
                 "sel_len" => now.sel_len = was.sel_len,
                 "sel_min" => now.sel_min = was.sel_min,
                 "sel_max" => now.sel_max = was.sel_max,
+                "sel_mask" => now.sel_mask = was.sel_mask.clone(),
                 _ => {}
             }
         }

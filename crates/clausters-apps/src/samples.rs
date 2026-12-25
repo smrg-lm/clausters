@@ -102,6 +102,9 @@ pub struct Window<'a> {
     /// **The spectrogram's props**: how it analyzes and draws the take,
     /// given to every picture of it.
     pub spectrogram: Option<&'a Value>,
+    /// **What a hand does over each picture**, the take's and the lane's: its
+    /// drag and the region of the spectrum selected in it.
+    pub hands: (&'a Map<String, Value>, &'a Map<String, Value>),
     /// **The window's time ruler** ([`crate::ruler`]), under the take, when
     /// the caller numbered it: the views over it draw no strip of their own.
     pub ruler: Option<i32>,
@@ -193,6 +196,7 @@ pub fn window(w: &Window<'_>) -> Value {
         }
     };
     spectrogram(&mut picture);
+    picture.extend(w.hands.0.clone());
     // **The spectrogram's lane**, stacked under the take's: another view of the
     // same samples, a member of the take's axis (its selection, its cursor,
     // its play cursor) with a vertical of its own. It carries the time ruler,
@@ -221,6 +225,7 @@ pub fn window(w: &Window<'_>) -> Value {
             lane.insert("edited".into(), json!(w.edited));
         }
         spectrogram(&mut lane);
+        lane.extend(w.hands.1.clone());
         Value::Object(lane)
     });
     // **The window's time ruler, under the take** and drawn as the mirror of
@@ -492,6 +497,7 @@ mod tests {
             empty: false,
             segments: &json!({"shared": 1}),
             spectrogram: None,
+            hands: (&Map::new(), &Map::new()),
             ruler: None,
             unit: crate::ruler::Unit::Time,
             follow: crate::follow::Follow::Off,
@@ -532,6 +538,7 @@ mod tests {
             empty: false,
             segments: &json!({"shared": 1}),
             spectrogram: None,
+            hands: (&Map::new(), &Map::new()),
             ruler: Some(11),
             markers: &[],
             unit: crate::ruler::Unit::Time,

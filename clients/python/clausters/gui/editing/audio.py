@@ -444,6 +444,71 @@ class AudioEditor(HostedEditor):
         if reason:
             raise ValueError(reason)
 
+    # ---- a region of the spectrum ----
+
+    @property
+    def spectral(self) -> dict:
+        """**The tool over the spectrogram and how a region of it is edited**:
+        ``tool`` (what a drag over the spectrogram is: ``"time"``, ``"box"``,
+        ``"lasso"`` or ``"brush"``), ``paint`` (what the brush does to what it
+        passes over: ``"attenuate"``, ``"boost"``, ``"erase"`` or ``"fill"``),
+        ``brush`` (its width, 2 to 200 pixels), ``db`` (how much an
+        attenuation takes and a boost adds, 0 to 60) and ``window`` (the
+        analysis an edit is made over, 256 to 16384 frames, or 0 for the
+        spectrogram's own). A view state, outside the history."""
+        return dict(self._call("spectral")["spectral"])
+
+    def set_spectral(self, **settings) -> None:
+        """Change the settings named (`spectral`), the others kept. A tool
+        over the spectrogram shows one where the window has none.
+        ``ValueError`` names a value none of them takes, and then nothing
+        changes."""
+        self._channels("set_spectral", **settings)
+
+    @property
+    def region(self) -> "dict | None":
+        """**The region of the spectrum selected**, or ``None``: ``start`` and
+        ``end`` in seconds, ``low`` and ``high`` in hertz, and ``mask``, the
+        shape a lasso drew inside them as rows of cells from ``low`` up, or
+        ``None`` for the whole of it."""
+        said = self._call("region")["region"]
+        return None if said is None else dict(said)
+
+    def select_region(self, start: float, end: float, low: float = 0.0,
+                      high: "float | None" = None, mask=None) -> None:
+        """Select the band from ``low`` to ``high`` hertz (the top of the
+        spectrum without ``high``) from ``start`` to ``end`` seconds, as a box
+        swept over the spectrogram does. ``mask`` is a shape inside it: rows
+        of cells, true or false, from ``low`` up, each from ``start`` on."""
+        rows = None if mask is None else [[bool(cell) for cell in row] for row in mask]
+        self._channels("select_region", start=float(start), end=float(end), low=float(low),
+                       high=None if high is None else float(high), mask=rows)
+
+    def spectral_attenuate(self, db: "float | None" = None,
+                           window: "int | None" = None) -> bool:
+        """Make the region selected ``db`` decibels quieter, as one undoable
+        edit; ``db`` and ``window`` are those of `spectral` where they are not
+        given. A stretch of time selected with no band is its whole spectrum.
+        Answers whether the take changed."""
+        return self._edit("spectral_attenuate", db=db, window=window)
+
+    def spectral_boost(self, db: "float | None" = None, window: "int | None" = None) -> bool:
+        """Make the region selected ``db`` decibels louder, as
+        `spectral_attenuate` makes it quieter."""
+        return self._edit("spectral_boost", db=db, window=window)
+
+    def spectral_erase(self, window: "int | None" = None) -> bool:
+        """Take the region selected out of the sound, what is around it kept:
+        what Delete does over a region."""
+        return self._edit("spectral_erase", window=window)
+
+    def spectral_fill(self, window: "int | None" = None) -> bool:
+        """Put in the region selected what the sound around it goes on as: a
+        click, a cough or a dropout gone. A stretch longer than the window
+        reaches is refused with a ``ValueError`` that says how long one may
+        be."""
+        return self._edit("spectral_fill", window=window)
+
     def retry_pending(self) -> None:
         """Retry failed repairs of this editor's files without repeating edits.
 

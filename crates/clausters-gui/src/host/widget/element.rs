@@ -370,9 +370,66 @@ pub struct ValueAxis {
     pub rows: usize,
     /// How the rows are laid out: folded strips, a floor and a scroll.
     pub lanes: crate::host::bands::Lanes,
+    /// What a time-frequency picture's vertical measures instead of a value,
+    /// `None` where it is a value.
+    pub hertz: Option<Hertz>,
+}
+
+/// **The frequency axis of a time-frequency picture**: the geometry its shader
+/// maps through, and the cells of the analysis it draws.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hertz {
+    /// The top of the axis.
+    pub nyquist: f64,
+    pub scale: crate::spectrogram::FreqScale,
+    /// The normalized floor of a logarithmic axis.
+    pub f_lo: f64,
+    /// The size of the analysis, in samples.
+    pub window: usize,
+    /// How far apart its columns are, in samples.
+    pub hop: usize,
+}
+
+impl Hertz {
+    /// The hertz a bin of the analysis covers.
+    pub fn bin(&self) -> f64 {
+        2.0 * self.nyquist / self.window.max(1) as f64
+    }
 }
 
 impl ValueAxis {
+    /// The display coordinate (`0` the bottom of the domain, `1` its top) of a
+    /// value of this axis.
+    pub fn display_of(&self, value: f64) -> f64 {
+        match self.hertz {
+            Some(hz) => crate::host::ruler::hz_to_display(value, hz.nyquist, hz.scale, hz.f_lo),
+            None => crate::waveform::value_to_display(value as f32, self.domain.0, self.domain.1),
+        }
+    }
+
+    /// The ends of the domain, in order.
+    fn ends(&self) -> (f64, f64) {
+        match self.hertz {
+            Some(hz) => (0.0, hz.nyquist),
+            None => (
+                f64::from(self.domain.0.min(self.domain.1)),
+                f64::from(self.domain.0.max(self.domain.1)),
+            ),
+        }
+    }
+
+    /// **The band a sweep from `a` to `b` covers**: the two values, in order
+    /// and inside the domain; on a frequency axis, the bins they passed over,
+    /// from the edge of the lowest to the edge of the highest.
+    pub fn band(&self, a: f64, b: f64) -> (f64, f64) {
+        let (min, max) = crate::host::timeline::value_span(a, b, self.ends());
+        let Some(hz) = self.hertz.filter(|_| max > min) else {
+            return (min, max);
+        };
+        let bin = hz.bin();
+        let edge = |k: f64| ((k - 0.5) * bin).clamp(0.0, hz.nyquist);
+        ((edge((min / bin).round())), edge((max / bin).round() + 1.0))
+    }
     /// The row a y pixel is over, clamped to the stack.
     pub fn row_at(&self, cy: f64) -> usize {
         self.lanes.at(self.body, self.rows.max(1), cy as f32)
@@ -405,12 +462,17 @@ impl ValueAxis {
         let rows = self.rows.max(1);
         let row = self.lanes.rect(self.body, rows, row.min(rows - 1));
         let rel = ((cy - row.y as f64) / row.h.max(1.0) as f64).clamp(0.0, 1.0);
-        let display = self.y.0 + (1.0 - rel) * self.y.1;
-        let v = crate::waveform::display_to_value(display, self.domain.0, self.domain.1) as f64;
-        let (lo, hi) = (
-            self.domain.0.min(self.domain.1) as f64,
-            self.domain.0.max(self.domain.1) as f64,
-        );
+        self.value_of(self.y.0 + (1.0 - rel) * self.y.1)
+    }
+
+    /// The value at a display coordinate, inside the domain: what
+    /// [`Self::display_of`] undoes.
+    pub fn value_of(&self, display: f64) -> f64 {
+        let v = match self.hertz {
+            Some(hz) => crate::host::ruler::display_to_hz(display, hz.nyquist, hz.scale, hz.f_lo),
+            None => crate::waveform::display_to_value(display, self.domain.0, self.domain.1) as f64,
+        };
+        let (lo, hi) = self.ends();
         v.clamp(lo, hi)
     }
 
@@ -418,10 +480,7 @@ impl ValueAxis {
     /// all of it is not restricted at all, and travels as the plain span the
     /// wire has always carried.
     pub fn is_whole(&self, min: f64, max: f64) -> bool {
-        let (lo, hi) = (
-            self.domain.0.min(self.domain.1) as f64,
-            self.domain.0.max(self.domain.1) as f64,
-        );
+        let (lo, hi) = self.ends();
         min <= lo && max >= hi
     }
 }

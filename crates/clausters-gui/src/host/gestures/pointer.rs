@@ -203,7 +203,10 @@ fn step_pointer(
         // a stretch of the axis swept, as text is
         GestureStep::Select | GestureStep::Range => Some(Pointer::Text),
         // a rectangle of time and value: placed precisely
-        GestureStep::SelectBox => on_values().then_some(Pointer::Crosshair),
+        GestureStep::SelectBox | GestureStep::Lasso => on_values().then_some(Pointer::Crosshair),
+        GestureStep::Brush => value_axis(host, ctx, frame, found)
+            .is_some_and(|v| v.hertz.is_some() && v.body.contains(x, y))
+            .then_some(Pointer::Crosshair),
         // a sample is there to grab where the trace draws it, and the step
         // declines where it does not
         GestureStep::Sample => {

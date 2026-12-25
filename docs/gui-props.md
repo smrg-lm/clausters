@@ -86,6 +86,7 @@ measured, so a row that becomes half-true fails rather than rotting.
 | `field` | `sel_len` | host web | **idiom** — as above |
 | `field` | `sel_min` | host web | **idiom** — as above |
 | `field` | `sel_max` | host web | **idiom** — as above |
+| `field` | `sel_mask` | host web | **idiom** — as above |
 | `field` | `y_start` | host web | **idiom** — as above |
 | `field` | `y_len` | host web | **idiom** — as above |
 | `field` | `playhead` | host web | **idiom** — as above: a ruler labels the axis its group shows and draws no head of its own, so the four `playhead` keys are inert members of the same bundle |
@@ -120,6 +121,7 @@ now said about the two builders it is actually about.
 | `timeruler` | `sel_len` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `sel_min` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `sel_max` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
+| `timeruler` | `sel_mask` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `y_start` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `y_len` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `playhead` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |

@@ -215,7 +215,8 @@ impl AudioEditor {
             _ if is_window && super::in_hand::VERBS.contains(&tag) => self.in_hand_command(tag),
             "paste" | "mix" => Some(Command::Paste(event.clone())),
             "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse" | "points"
-            | "markers" => Some(Command::Edit(event.clone())),
+            | "markers" | "paint" => Some(Command::Edit(event.clone())),
+            _ if tag.starts_with("spectral_") => Some(Command::Edit(event.clone())),
             _ => None,
         }
     }

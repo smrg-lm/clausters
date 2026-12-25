@@ -428,6 +428,17 @@ pub const AUDIO: &[Verb] = &[
     verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
+    // what a drag over the spectrogram is: the window's tool
+    choice("tool", "tool_time", &["1"], "Time selection"),
+    choice("tool", "tool_box", &["2"], "Box selection"),
+    choice("tool", "tool_lasso", &["3"], "Lasso selection"),
+    choice("tool", "tool_brush", &["4"], "Brush"),
+    // the region of the spectrum selected, edited alone
+    verb("spectral_attenuate", &[], "Attenuate region"),
+    verb("spectral_boost", &[], "Boost region"),
+    verb("spectral_erase", &[], "Erase region"),
+    verb("spectral_fill", &[], "Fill region from around it"),
+    toggle("toggle_panel:spectral_edit", &[], "Spectral edit"),
     // the level inside the waveform's peaks
     toggle("view_rms", &[], "RMS level"),
     toggle("toggle_panel:files", &[], "Files"),

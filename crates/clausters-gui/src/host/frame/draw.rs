@@ -287,16 +287,26 @@ pub(super) fn draw_editor_overlay(
     // restricted in value it is the rectangle the hand drew and not a
     // full-height wash, or the picture would say the whole signal is selected
     // where the selection holds a band of it.
-    if item.axis_owned {
-        selection::draw_span(
-            &mut Draw::new(mesh, m, theme),
-            body,
-            nav,
-            chrome.selection(),
-            channels,
-            item.editor.value_range(),
-            sweep_axis(&item.editor, vertical, item.look.lanes),
-        );
+    //
+    // In a pane the plain stretch of time is the pane's, over every layer; a
+    // band is on one layer's axis, so that layer draws it and the pane does
+    // not ([`banded_layer`]).
+    let d = &mut Draw::new(mesh, m, theme);
+    let axis = sweep_axis(&item.editor, vertical, item.look.lanes);
+    let range = item.editor.value_range();
+    if item.axis_owned || range.is_some() {
+        match (chrome.selection(), range, item.editor.sel_mask.as_deref()) {
+            // a shape says itself what the rectangle that bounds it holds
+            (Some(span), Some(range), Some(mask)) => {
+                selection::draw_shape(d, body, nav, span, channels, range, mask, axis);
+            }
+            (span, range, _) => {
+                selection::draw_span(d, body, nav, span, channels, range, axis);
+            }
+        }
+    }
+    if let Some(trail) = item.editor.drawn.as_deref() {
+        selection::draw_trail(d, body, nav, channels, &trail.points, trail.radius, axis);
     }
     // **The edit the hand is making, drawn over the picture and marked as
     // pending.** The samples under it has not changed -- the host owns no data
@@ -423,7 +433,25 @@ pub(super) fn draw_editor_overlay(
                 format!("{time}  {value}")
             }
         };
-        return Some(text);
+        // a region of the spectrum, whole: its span and its band, and how far
+        // the windows its edges fall in reach on each side
+        let region = match (vertical, chrome.selection(), item.editor.value_range()) {
+            (Vertical::Frequency(..), Some((start, len)), Some((low, high))) => {
+                let secs = |at: f64| ruler::readout(at.max(0.0), rate, time_unit(editor), per_px);
+                let reach = item.look.look.analysis.0 as f64;
+                format!(
+                    "  region {} to {}, {} to {} Hz, windows from {} to {}",
+                    secs(start),
+                    secs(start + len),
+                    low.round() as i64,
+                    high.round() as i64,
+                    secs(start - reach),
+                    secs(start + len + reach),
+                )
+            }
+            _ => String::new(),
+        };
+        return Some(text + &region);
     }
     None
 }
@@ -1320,7 +1348,7 @@ pub(super) fn draw_element_overlays(
         let th = p.widget.theme.as_deref().unwrap_or(theme);
         selection::draw_rect(&mut Draw::new(over, m, th), rect);
     }
-    for p in placed.iter().filter(|p| !cut_away(p)) {
+    for (i, p) in placed.iter().enumerate().filter(|(_, p)| !cut_away(p)) {
         let WidgetKind::Pane { editor, label } = &p.widget.kind else {
             continue;
         };
@@ -1336,7 +1364,7 @@ pub(super) fn draw_element_overlays(
             &mut Draw::new(over, &p.metrics, th),
             body,
             &chrome.nav,
-            chrome.selection(),
+            chrome.selection().filter(|_| !banded_layer(placed, i)),
             1,
             None,
             selection::Vertical::Whole,
@@ -1423,6 +1451,19 @@ pub(super) fn draw_element_overlays(
     draw_marker_lines(over, placed, inputs, theme);
     over.set_clip(None);
     reading
+}
+
+/// **Whether a layer of pane `pane` holds a band**, which it draws on its own
+/// axis in the place of the pane's whole height.
+fn banded_layer(placed: &[layout::Placed], pane: usize) -> bool {
+    placed.iter().any(|p| {
+        p.widget
+            .kind
+            .editor()
+            .is_some_and(|editor| editor.value_range().is_some())
+            && p.pane(placed)
+                .is_some_and(|(owner, _)| std::ptr::eq(owner, placed[pane].widget))
+    })
 }
 
 /// **The overview at placement `i`**: all the view it names holds, a pane's

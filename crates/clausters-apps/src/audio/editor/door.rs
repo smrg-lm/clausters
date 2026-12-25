@@ -305,6 +305,12 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 ///   panel shown or hidden ([`crate::panels::turn`]): `files`, the list of
 ///   the open files; `spectrogram_settings`; `processes`; `gain_envelope`.
 ///   `panels` reads each with whether it is shown.
+/// - `spectral`: the tool over the spectrogram and how an edit of a region of
+///   it is made; `set_spectral` changes them (`tool`, `paint`, `brush`, `db`,
+///   `window`). `select_region` selects a region -- `start` and `end` in
+///   seconds, `low` and `high` in hertz, `mask` as rows of cells -- and
+///   `region` reads it. `spectral_attenuate`, `spectral_boost`,
+///   `spectral_erase` and `spectral_fill` edit it, with `db` and `window`.
 /// - `spectrogram`: the spectrogram's settings. `set_spectrogram`: the
 ///   settings a request names (`window`, `shape`, `overlap`, `scale`,
 ///   `tuning`, `colormap`, `range`, `gain`, `interpolate`, `normalize`), as
@@ -421,6 +427,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
         "dialogs" => {
             let mut names = dialogs::names();
             names.extend(crate::audio::settings::names());
+            names.extend(crate::audio::spectral::names());
             names.extend(crate::effects::names());
             names.extend(super::in_hand::names());
             names.extend(crate::inspector::names());
@@ -431,6 +438,8 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             json!({"dialogs": names})
         }
         "spectrogram" => json!({"spectrogram": editor.spectrogram()}),
+        "spectral" => json!({"spectral": editor.spectral()}),
+        "region" => json!({"region": editor.region_said()}),
         crate::panels::READ => crate::panels::read(editor),
         "folded" => json!({"folded": editor.folded()}),
         "edited_channels" => json!({"channels": editor.edited_channels()}),
@@ -609,6 +618,8 @@ const TURN_VERBS: &[&str] = &[
     "show_all_channels",
     "edit_channels",
     "set_spectrogram",
+    "set_spectral",
+    "select_region",
     "event",
 ];
 
@@ -696,9 +707,8 @@ impl AudioEditor {
             "show_envelope" | "setautomation" | "setmarkers" | "apply_envelope"
             | "set_processes" | "save_preset" | "load_preset" | "hear_process" | "apply"
             | "reset_process" | "cancel_process" | "fold_channel" | "solo_channel"
-            | "show_all_channels" | "edit_channels" | "set_spectrogram" => {
-                Ok(self.act(request, version))
-            }
+            | "show_all_channels" | "edit_channels" | "set_spectrogram" | "set_spectral"
+            | "select_region" => Ok(self.act(request, version)),
             "event" => {
                 let event = serde_json::from_value::<Event>(request.clone()).unwrap_or_default();
                 Ok(self.event(&event, version))

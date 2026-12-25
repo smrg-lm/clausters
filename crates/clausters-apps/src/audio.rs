@@ -32,3 +32,4 @@ pub mod editor;
 pub mod renders;
 pub mod settings;
 pub mod shared;
+pub mod spectral;

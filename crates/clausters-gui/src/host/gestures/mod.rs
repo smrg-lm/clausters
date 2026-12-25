@@ -41,8 +41,8 @@ use std::collections::HashMap;
 
 use clausters_core::wire::osc::OscType;
 
-use super::widget::WidgetKind;
 use super::widget::element::ValueAxis;
+use super::widget::{DrawnLine, WidgetKind};
 use clausters_gui_draw::rect::Rect;
 
 /// What a gesture asks of the front: everything the machine cannot do itself
@@ -303,6 +303,19 @@ enum Drag {
         channel: usize,
         frame: usize,
         previous: f32,
+    },
+    /// Drawing a shape over the two axes of view `id`, a lasso's or a brush's.
+    /// The line itself is the view's, where the drawing finds it.
+    Shape {
+        id: i32,
+        axis: ValueAxis,
+        body: Rect,
+        nav_start: f64,
+        nav_len: f64,
+        row: usize,
+        /// Where the press landed, in window pixels.
+        from: (f64, f64),
+        trail: DrawnLine,
     },
     /// Drawing over the contents: a stroke that writes every sample it passes.
     ///

@@ -215,7 +215,10 @@ values it covered -- a rectangle, which declines where the picture measures only
 time), ``sample`` (grab the sample under the pointer and drag it vertically,
 declining below the zoom that draws each one as a disc), ``draw`` (write the
 value under the pointer over every sample a stroke passes, refused out loud
-until the samples are drawn one by one), ``locate``, ``none``::
+until the samples are drawn one by one), ``lasso`` (a line drawn free-hand
+that selects the cells inside it), ``brush`` (a stroke over a time-frequency
+picture, which reports the cells it passed over and selects nothing),
+``locate``, ``none``::
 
     waveform(data=take, gestures={"drag": "pan", "shift": "select"})
     waveform(data=take, gestures={"drag": "select", "ctrl": "select_box select"})
@@ -2795,6 +2798,7 @@ def waveform(*, autofit: bool | None = None,
              beat_at: float | None = None, quant: float | None = None,
              sel_start: float | None = None, sel_len: float | None = None,
              sel_min: float | None = None, sel_max: float | None = None,
+             sel_mask=None,
              playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
              playhead_loop_start: float | None = None, playhead_loop_len: float | None = None,
@@ -2879,6 +2883,10 @@ def waveform(*, autofit: bool | None = None,
     (``"selection" start len min max``) and draws the band as the rectangle it
     is, while a sweep along one height reports the two numbers it always did.
     An empty or inverted pair is no restriction, which is the default.
+    ``sel_mask`` is a **shape** inside that rectangle, as the ``lasso`` step
+    draws one: ``{"cols", "rows", "bits"}``, a grid of cells whose bits run
+    along each row, the first the lowest, eight to a byte from the least
+    significant. ``""`` is none.
     ``playhead_at`` draws a playhead tracking the engine sample clock: pass the
     ``/clock_query`` sample value that corresponds to buffer position 0 (negative or
     omitted = no playhead). ``playhead`` is the **static** counterpart -- a
@@ -2933,7 +2941,7 @@ def waveform(*, autofit: bool | None = None,
                        sample_rate=sample_rate, tempo=tempo,
                        tempo_map=_tempo_map(tempo_map), beat_at=beat_at,
                        quant=quant, sel_start=sel_start, sel_len=sel_len,
-                       sel_min=sel_min, sel_max=sel_max,
+                       sel_min=sel_min, sel_max=sel_max, sel_mask=_mask_arg(sel_mask),
                        playhead_at=playhead_at, playhead=playhead, cursor=cursor,
                        playhead_loop_start=playhead_loop_start,
                        playhead_loop_len=playhead_loop_len,
@@ -2960,6 +2968,7 @@ def spectrogram(*, autofit: bool | None = None,
                 beat_at: float | None = None, quant: float | None = None,
                 sel_start: float | None = None, sel_len: float | None = None,
                 sel_min: float | None = None, sel_max: float | None = None,
+                sel_mask=None, brush: float | None = None,
                 playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
                 playhead_loop_start: float | None = None,
@@ -3006,7 +3015,9 @@ def spectrogram(*, autofit: bool | None = None,
     ``playhead_loop_start``/``playhead_loop_len`` region, drag-to-select /
     Shift+drag pan / wheel zoom) also works exactly as on the `waveform` --
     ``sel_min``/``sel_max`` restricting the selection to a band of the value
-    axis, which here is a band of **frequencies** --
+    axis, which here is a band of **frequencies**, in hertz, whole bins of the
+    analysis; ``sel_mask`` a shape inside it, and ``brush`` how wide the
+    ``brush`` step paints, in pixels --
     including the vertical view window ``y_start``/``y_len``, which here
     slices the **frequency display axis** (normalized, ``0, 1`` = the full
     axis, whatever the ``freq_scale``): wheel over the Hz-ruler strip zooms,
@@ -3028,12 +3039,12 @@ def spectrogram(*, autofit: bool | None = None,
                        edited=_channel_list(edited), window_size=window_size, hop=hop,
                        db_floor=db_floor, db_ceil=db_ceil, freq_scale=freq_scale,
                        colormap=colormap, wintype=wintype, tuning=tuning,
-                       layers=layers, color=color)
+                       layers=layers, brush=brush, color=color)
     extra.update(_axes(axes, markers=_held(markers, _flat_markers), ruler=ruler, ruler_y=ruler_y, sample_rate=sample_rate,
                        tempo=tempo, tempo_map=_tempo_map(tempo_map),
                        beat_at=beat_at, quant=quant, autofit=autofit,
                        sel_start=sel_start, sel_len=sel_len,
-                       sel_min=sel_min, sel_max=sel_max,
+                       sel_min=sel_min, sel_max=sel_max, sel_mask=_mask_arg(sel_mask),
                        playhead_at=playhead_at, playhead=playhead, cursor=cursor,
                        playhead_loop_start=playhead_loop_start,
                        playhead_loop_len=playhead_loop_len,
@@ -4251,8 +4262,14 @@ _X_AXIS = {
 _Y_AXIS = {
     "ruler_y": "unit", "y_start": "start", "y_len": "len",
     "min": "min", "max": "max", "bit_depth": "bit_depth",
-    "sel_min": "sel_min", "sel_max": "sel_max",
+    "sel_min": "sel_min", "sel_max": "sel_max", "sel_mask": "sel_mask",
 }
+
+
+def _mask_arg(mask):
+    """A ``sel_mask`` keyword as the wire carries it: the JSON text of its
+    ``{"cols", "rows", "bits"}``, which a string already is."""
+    return json.dumps(mask) if isinstance(mask, dict) else mask
 
 
 def _tempo_map(value):

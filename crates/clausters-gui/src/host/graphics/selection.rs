@@ -23,6 +23,7 @@
 
 use crate::host::bands::Lanes;
 use crate::viewport::View;
+use clausters_core::dsp::spectral::Mask;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::with_alpha;
@@ -65,6 +66,42 @@ pub enum Vertical {
     /// A roll's pitch axis: the window its rows -- or its line -- are drawn
     /// over.
     Pitch(crate::host::graphics::pianoroll::Pitches),
+}
+
+impl Vertical {
+    /// **The height a value has in one channel's `row`**: value to display to
+    /// pixels, the inverse of the read a sweep makes. `None` on an axis whose
+    /// rows are not channels.
+    fn y_in(&self, row: Rect, value: f64) -> Option<f32> {
+        let (at, window) = match *self {
+            Vertical::Value { domain, window, .. } => (
+                crate::waveform::value_to_display(value as f32, domain.0, domain.1),
+                window,
+            ),
+            Vertical::Frequency {
+                axis: (nyquist, scale, f_lo),
+                window,
+                ..
+            } => (
+                crate::host::ruler::hz_to_display(value, nyquist, scale, f_lo),
+                window,
+            ),
+            Vertical::Whole | Vertical::Pitch(_) => return None,
+        };
+        let rel = 1.0 - (at - window.0) / window.1.max(f64::MIN_POSITIVE);
+        Some(row.y + rel as f32 * row.h)
+    }
+
+    /// The rows of `channels` an edit acts on.
+    fn rows(&self, body: Rect, channels: usize) -> Vec<Rect> {
+        match self {
+            Vertical::Value { lanes, .. } | Vertical::Frequency { lanes, .. } => (0..channels)
+                .filter(|ch| !lanes.is_aside(*ch))
+                .map(|ch| lanes.rect(body, channels, ch))
+                .collect(),
+            Vertical::Whole | Vertical::Pitch(_) => vec![body],
+        }
+    }
 }
 
 /// The x range a sample span covers in `body`, or `None` when it covers no
@@ -111,9 +148,9 @@ pub fn bands(
     // the hand did, which is what decides the edges below.
     let whole = vec![(body.y, body.h)];
     let restriction = restriction.filter(|(a, b)| b > a);
-    // The slice of each row an edit acts on, from the display values the
-    // restriction's two ends have on the axis.
-    let rows = |lanes: Lanes, window: (f64, f64), to_display: &dyn Fn(f64) -> f64| {
+    // The slice of each row an edit acts on, from the heights the
+    // restriction's two ends have in it.
+    let rows = |lanes: Lanes| {
         if restriction.is_none() && !(0..channels).any(|ch| lanes.is_aside(ch)) {
             return whole.clone();
         }
@@ -124,12 +161,7 @@ pub fn bands(
                 out.extend(clipped(body, row.y, row.y + row.h));
                 continue;
             };
-            // Value -> display -> the row's own height, the inverse of the
-            // read the sweep made.
-            let y_of = |v: f64| {
-                let rel = 1.0 - ((to_display(v) - window.0) / window.1.max(f64::MIN_POSITIVE));
-                row.y + (rel as f32) * row.h
-            };
+            let y_of = |v: f64| vertical.y_in(row, v).unwrap_or(row.y);
             out.extend(clipped(row, y_of(max), y_of(min)));
         }
         out
@@ -150,20 +182,7 @@ pub fn bands(
                 .map(|band| vec![band])
                 .unwrap_or_default()
         }
-        Vertical::Value {
-            domain,
-            window,
-            lanes,
-        } => rows(lanes, window, &|v| {
-            crate::waveform::value_to_display(v as f32, domain.0, domain.1)
-        }),
-        Vertical::Frequency {
-            axis: (nyquist, scale, f_lo),
-            window,
-            lanes,
-        } => rows(lanes, window, &|hz| {
-            crate::host::ruler::hz_to_display(hz, nyquist, scale, f_lo)
-        }),
+        Vertical::Value { lanes, .. } | Vertical::Frequency { lanes, .. } => rows(lanes),
     }
 }
 
@@ -221,6 +240,115 @@ pub fn draw_span(
     };
     let bands = bands(body, channels, restriction, vertical);
     draw(d, x0, x1, &bands, (body.y, body.h));
+}
+
+/// **A shape drawn free-hand**, where a selection has one: the cells of `mask`
+/// over the span `sel` and the band `range`, washed as a sweep is and edged
+/// where a cell that is in meets one that is not.
+#[allow(clippy::too_many_arguments)] // the span's arguments, and its shape
+pub fn draw_shape(
+    d: &mut Draw,
+    body: Rect,
+    nav: &View,
+    (start, len): (f64, f64),
+    channels: usize,
+    range: (f64, f64),
+    mask: &Mask,
+    vertical: Vertical,
+) {
+    let (mesh, m, theme) = d.parts();
+    let (fill, edge) = (
+        with_alpha(theme.selection, FILL),
+        with_alpha(theme.selection, EDGE),
+    );
+    let w = m.divider_w;
+    let (cols, rows) = (mask.cols, mask.rows);
+    let x_of = |col: u32| {
+        let at = start - 0.5 + len * f64::from(col) / f64::from(cols.max(1));
+        let x = body.x as f64 + (at - nav.start) / nav.len.max(f64::MIN_POSITIVE) * body.w as f64;
+        (x as f32).clamp(body.x, body.x + body.w)
+    };
+    let value_of =
+        |row: u32| range.0 + (range.1 - range.0) * f64::from(row) / f64::from(rows.max(1));
+    // the stretches of columns a rule holds over
+    let runs = |of: &dyn Fn(u32) -> bool| {
+        let mut out: Vec<(u32, u32)> = Vec::new();
+        for col in (0..cols).filter(|col| of(*col)) {
+            match out.last_mut() {
+                Some(run) if run.1 == col => run.1 = col + 1,
+                _ => out.push((col, col + 1)),
+            }
+        }
+        out
+    };
+    for row in 0..rows {
+        let inside = runs(&|col| mask.get(col, row));
+        if inside.is_empty() {
+            continue;
+        }
+        let above = runs(&|col| mask.get(col, row) && !mask.get(col, row + 1));
+        let below = runs(&|col| mask.get(col, row) && (row == 0 || !mask.get(col, row - 1)));
+        let band = Some((value_of(row), value_of(row + 1)));
+        for (y, h) in bands(body, channels, band, vertical) {
+            for (x0, x1) in inside.iter().map(|(a, b)| (x_of(*a), x_of(*b))) {
+                mesh.rect(Rect::new(x0, y, x1 - x0, h), fill);
+                mesh.rect(Rect::new(x0, y, w, h), edge);
+                mesh.rect(Rect::new(x1 - w, y, w, h), edge);
+            }
+            for (x0, x1) in above.iter().map(|(a, b)| (x_of(*a), x_of(*b))) {
+                mesh.rect(Rect::new(x0, y, x1 - x0, w), edge);
+            }
+            for (x0, x1) in below.iter().map(|(a, b)| (x_of(*a), x_of(*b))) {
+                mesh.rect(Rect::new(x0, y + h - w, x1 - x0, w), edge);
+            }
+        }
+    }
+}
+
+/// **The line a hand is drawing**, over every row an edit acts on: a lasso's
+/// as a line closed by a fainter one, a brush's as wide as the brush.
+pub fn draw_trail(
+    d: &mut Draw,
+    body: Rect,
+    nav: &View,
+    channels: usize,
+    points: &[(f64, f64)],
+    radius: Option<f64>,
+    vertical: Vertical,
+) {
+    let (mesh, m, theme) = d.parts();
+    let x_of = |at: f64| {
+        (body.x as f64 + (at - nav.start) / nav.len.max(f64::MIN_POSITIVE) * body.w as f64) as f32
+    };
+    let wash = with_alpha(theme.selection, 2.0 * FILL);
+    let line = with_alpha(theme.selection, EDGE);
+    for row in vertical.rows(body, channels.max(1)) {
+        let at = |(time, value): &(f64, f64)| {
+            let y = vertical.y_in(row, *value)?;
+            let x = x_of(*time).clamp(body.x, body.x + body.w);
+            Some([x, y.clamp(row.y, row.y + row.h)])
+        };
+        let points: Vec<[f32; 2]> = points.iter().filter_map(at).collect();
+        match radius {
+            Some(radius) => {
+                let radius = m.px(radius as f32);
+                for pair in points.windows(2) {
+                    mesh.line(pair[0], pair[1], 2.0 * radius, wash);
+                }
+                if let Some(p) = points.last() {
+                    mesh.disc(p[0], p[1], radius, wash);
+                }
+            }
+            None => {
+                for pair in points.windows(2) {
+                    mesh.line(pair[0], pair[1], m.trace_w, line);
+                }
+                if let (Some(a), Some(b)) = (points.first(), points.last()) {
+                    mesh.line(*a, *b, m.divider_w, wash);
+                }
+            }
+        }
+    }
 }
 
 /// The sweep over a **plane** -- a patcher's canvas, where the rectangle is the

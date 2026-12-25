@@ -97,6 +97,81 @@ impl Mask {
         }
     }
 
+    /// **The cells inside the closed line through `points`**, by the even-odd
+    /// rule: cell `(col, row)` is in where its center, `xs[col]` by
+    /// `ys[row]`, is, in the units the points are in. `ys` need not be evenly
+    /// spaced, so a line drawn over a logarithmic axis is read as drawn.
+    pub fn of_line(points: &[(f64, f64)], xs: &[f64], ys: &[f64]) -> Self {
+        let mut mask = Mask::new(xs.len() as u32, ys.len() as u32);
+        let next = points.iter().cycle().skip(1);
+        let sides: Vec<_> = points.iter().zip(next).collect();
+        let mut crossed: Vec<f64> = Vec::new();
+        for (row, y) in ys.iter().enumerate() {
+            crossed.clear();
+            crossed.extend(
+                sides
+                    .iter()
+                    .filter(|(a, b)| (a.1 <= *y) != (b.1 <= *y))
+                    .map(|(a, b)| a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0)),
+            );
+            crossed.sort_by(f64::total_cmp);
+            for [from, to] in crossed.as_chunks::<2>().0 {
+                let first = xs.partition_point(|x| x < from);
+                let last = xs.partition_point(|x| x < to);
+                for col in first..last {
+                    mask.set(col as u32, row as u32, true);
+                }
+            }
+        }
+        mask
+    }
+
+    /// **The cells a brush passed over**: those whose center is within
+    /// `radius` (one number an axis) of the line through `points`, and those
+    /// nearest each point, so a brush thinner than a cell still paints it.
+    pub fn of_stroke(points: &[(f64, f64)], radius: (f64, f64), xs: &[f64], ys: &[f64]) -> Self {
+        let mut mask = Mask::new(xs.len() as u32, ys.len() as u32);
+        let nearest = |at: f64, of: &[f64]| {
+            let after = of.partition_point(|v| *v < at);
+            match after {
+                0 => 0,
+                n if n == of.len() => n - 1,
+                n if at - of[n - 1] < of[n] - at => n - 1,
+                n => n,
+            }
+        };
+        let (rx, ry) = (
+            radius.0.max(f64::MIN_POSITIVE),
+            radius.1.max(f64::MIN_POSITIVE),
+        );
+        if xs.is_empty() || ys.is_empty() {
+            return mask;
+        }
+        for (i, b) in points.iter().enumerate() {
+            let a = points[i.saturating_sub(1)];
+            mask.set(nearest(b.0, xs) as u32, nearest(b.1, ys) as u32, true);
+            let cols = xs.partition_point(|x| *x < a.0.min(b.0) - rx)
+                ..xs.partition_point(|x| *x <= a.0.max(b.0) + rx);
+            let rows = ys.partition_point(|y| *y < a.1.min(b.1) - ry)
+                ..ys.partition_point(|y| *y <= a.1.max(b.1) + ry);
+            // the distance to the segment, where the brush is a unit circle
+            let along = ((b.0 - a.0) / rx, (b.1 - a.1) / ry);
+            let long = along.0 * along.0 + along.1 * along.1;
+            for (row, col) in rows.flat_map(|row| cols.clone().map(move |col| (row, col))) {
+                let to = ((xs[col] - a.0) / rx, (ys[row] - a.1) / ry);
+                let at = match long > 0.0 {
+                    true => ((to.0 * along.0 + to.1 * along.1) / long).clamp(0.0, 1.0),
+                    false => 0.0,
+                };
+                let off = (to.0 - at * along.0, to.1 - at * along.1);
+                if off.0 * off.0 + off.1 * off.1 <= 1.0 {
+                    mask.set(col as u32, row as u32, true);
+                }
+            }
+        }
+        mask
+    }
+
     /// Whether this cell is in. Out of range reads as out, so a mask that
     /// arrived short or oversized answers rather than panicking.
     pub fn get(&self, col: u32, row: u32) -> bool {

@@ -17,7 +17,7 @@ use super::super::Host;
 use super::super::graphics::signal::trace;
 use super::super::interact::{self, Hit};
 use super::super::widget::element::PendingEdit;
-use super::super::widget::{Claim, GestureStep, WidgetKind};
+use super::super::widget::{BRUSH, Claim, DrawnLine, GestureStep, WidgetKind};
 use super::effects::*;
 use super::nav::*;
 use super::under::{self, Density, Strip, Under};
@@ -585,6 +585,48 @@ impl Gestures {
                 super::nav::set_markers(host, out, def_id, id, markers);
                 true
             }
+            (step @ (GestureStep::Lasso | GestureStep::Brush), interact::Coords::Time(axis)) => {
+                let brush = step == GestureStep::Brush;
+                let Some(value) = value_axis(host, ctx, frame, hit)
+                    .filter(|v| v.body.contains(cx, cy) && (v.hertz.is_some() || !brush))
+                    .filter(|_| axis.spans(cx))
+                else {
+                    return false;
+                };
+                let at = interact::sample_at(
+                    axis.nav.start,
+                    axis.nav.len,
+                    axis.body.x as f64,
+                    axis.body.w as f64,
+                    cx,
+                );
+                let row = value.row_at(cy);
+                let wide = host
+                    .widget_kind(def_id, id)
+                    .and_then(|kind| kind.editor())
+                    .map_or(BRUSH, |editor| editor.brush);
+                let trail = DrawnLine {
+                    points: vec![(at, value.value_in(row, cy))],
+                    radius: brush.then_some(wide.max(1.0) / 2.0),
+                };
+                // a brush paints where it is pressed: no click places a cursor
+                if brush {
+                    self.click = None;
+                }
+                set_trail(host, def_id, id, Some(trail.clone()));
+                self.drag = Some(Drag::Shape {
+                    id,
+                    axis: value,
+                    body: axis.body,
+                    nav_start: axis.nav.start,
+                    nav_len: axis.nav.len,
+                    row,
+                    from: (cx, cy),
+                    trail,
+                });
+                out.push(GestureEffect::Parts(def_id));
+                true
+            }
             (GestureStep::Sample, interact::Coords::Time(axis)) => {
                 // **Outside the surface this arm acts on: not mine.** These two
                 // are the only declines left in the arm -- past them the press
@@ -593,8 +635,8 @@ impl Gestures {
                 if !axis.spans(cx) {
                     return false;
                 }
-                let Some(value) =
-                    value_axis(host, ctx, frame, hit).filter(|v| v.body.contains(cx, cy))
+                let Some(value) = value_axis(host, ctx, frame, hit)
+                    .filter(|v| v.body.contains(cx, cy) && v.hertz.is_none())
                 else {
                     return false;
                 };
@@ -661,8 +703,8 @@ impl Gestures {
                 if !axis.spans(cx) {
                     return false;
                 }
-                let Some(value) =
-                    value_axis(host, ctx, frame, hit).filter(|v| v.body.contains(cx, cy))
+                let Some(value) = value_axis(host, ctx, frame, hit)
+                    .filter(|v| v.body.contains(cx, cy) && v.hertz.is_none())
                 else {
                     return false;
                 };

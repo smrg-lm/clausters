@@ -4034,6 +4034,16 @@
  },
  {
   "builder": "spectrogram",
+  "option": "brush",
+  "value": 3.5,
+  "tree": {
+   "type": "signal",
+   "view": "spectrogram",
+   "brush": 3.5
+  }
+ },
+ {
+  "builder": "spectrogram",
   "option": "playhead_at",
   "value": 3.5,
   "tree": {

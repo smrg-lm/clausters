@@ -239,6 +239,7 @@
           "colormap": 1,
           "wintype": 4,
           "tuning": 432.0,
+          "brush": 24.0,
           "axes": {
             "x": {
               "unit": "time",
@@ -246,11 +247,17 @@
               "link": 7
             },
             "y": {
-              "unit": "hz"
+              "unit": "hz",
+              "sel_min": 400.0,
+              "sel_max": 800.0,
+              "sel_mask": "{\"cols\":2,\"rows\":1,\"bits\":[1]}"
             }
           },
           "normalize": 1,
-          "interpolate": 1
+          "interpolate": 1,
+          "gestures": {
+            "drag": "lasso"
+          }
         },
         {
           "type": "signal",

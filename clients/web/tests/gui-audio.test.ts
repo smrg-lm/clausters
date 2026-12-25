@@ -251,6 +251,22 @@ test("the channels an edit acts on are the window's", async () => {
     assert.deepEqual((host.last() as { do: { call: { channels: number[] } } }).do.call.channels, []);
 });
 
+test("a region is selected and edited", async () => {
+    const region = { start: 1, end: 2, low: 300, high: 600, mask: null };
+    const [editor, host] = await opened({
+        region: { region }, spectral: { spectral: { tool: "box" } }, verb: {}, act: { changed: true },
+    });
+    const said = () => (host.last() as { do: { call: Record<string, unknown> } }).do.call;
+    await editor.setSpectral({ tool: "box", db: 6 });
+    assert.equal(said().tool, "box");
+    assert.deepEqual(await editor.spectral(), { tool: "box" });
+    await editor.selectRegion(1, 2, { low: 300, high: 600, mask: [[true, false]] });
+    assert.deepEqual([said().low, said().high, said().mask], [300, 600, [[true, false]]]);
+    assert.deepEqual(await editor.region(), region);
+    assert.equal(await editor.spectralAttenuate({ db: 20 }), true);
+    assert.deepEqual([said().verb, said().db], ["spectral_attenuate", 20]);
+});
+
 test("the envelope is one action", async () => {
     const [editor, host] = await opened({ act: { changed: true } });
     assert.equal(await editor.setEnvelope([0, 1, 1, 0]), true);

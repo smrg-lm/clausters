@@ -162,11 +162,7 @@ pub fn groups() -> Vec<Group> {
 
 /// The widgets of the panel, by name.
 pub fn names() -> Vec<String> {
-    groups()
-        .iter()
-        .flat_map(|g| &g.rows)
-        .map(|row| format!("{PREFIX}:{}", row.key))
-        .collect()
+    crate::preferences::names(PREFIX, &groups())
 }
 
 /// The caller's widget id for each widget of the panel it numbered.
@@ -287,37 +283,18 @@ impl Settings {
     /// chosen, a field its figure and a switch its state. `None` for a report
     /// that is not a value.
     pub fn read(name: &str, value: &Value) -> Option<Value> {
-        let part = name.strip_prefix(PREFIX)?.strip_prefix(':')?;
-        let groups = groups();
-        let row = groups
-            .iter()
-            .flat_map(|g| &g.rows)
-            .find(|r| r.key == part)?;
-        Some(json!({ part: row.read(value)? }))
+        crate::preferences::reported(PREFIX, &groups(), name, value)
     }
 
     /// **What the settings' panel shows**, its widgets showing these
     /// settings; `None` when the caller numbered none of them.
     pub fn contents(&self, ids: &Ids) -> Option<Vec<Value>> {
-        let held = json!(self);
-        let groups = groups();
-        // one panel of two parts, what is measured and how it is drawn
-        let parts = groups
-            .iter()
-            .map(|group| {
-                let widgets = group.rows.iter().filter_map(|row| {
-                    let id = *ids.get(&format!("{PREFIX}:{}", row.key))?;
-                    Some(row.widget(id, &held[&row.key], true))
-                });
-                (group.title.as_str(), widgets.collect())
-            })
-            .collect();
-        crate::panels::parted(parts)
+        crate::preferences::contents(PREFIX, &groups(), ids, &json!(self))
     }
 }
 
 /// `value` as one of `names`, or why it is none of them.
-fn named<'a>(
+pub(super) fn named<'a>(
     value: &Value,
     mut names: impl Iterator<Item = &'a str>,
     what: &str,

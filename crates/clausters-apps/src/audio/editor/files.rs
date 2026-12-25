@@ -464,13 +464,22 @@ impl AudioEditor {
         ]
         .into_iter()
         .flatten()
-        .map(|id| Correction {
-            widget: i64::from(id),
-            props: json!({
+        .map(|id| {
+            let mut props = json!({
                 "cursor": cursor,
                 "sel_start": if end > start { start } else { cursor },
                 "sel_len": end.saturating_sub(start),
-            }),
+            });
+            // the band is the spectrogram's alone
+            if let Some(props) = props.as_object_mut()
+                && self.spectrogram_picture() == Some(id)
+            {
+                props.extend(self.region_props(id));
+            }
+            Correction {
+                widget: i64::from(id),
+                props,
+            }
         })
         .collect()
     }
