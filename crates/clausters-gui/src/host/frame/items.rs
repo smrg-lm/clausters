@@ -306,7 +306,7 @@ pub(super) fn collect_widgets(
                         body.w,
                         (p.rect.y + p.rect.h - body.y).max(0.0),
                     ),
-                    None => ruler_strip(p.rect, ruler_strip_body(p.rect, p.indent)),
+                    None => ruler_strip(p.rect, layout::ruler_strip_body(p.rect, p.indent)),
                 };
                 if portion == Portion::Whole {
                     moving.push((

@@ -43,7 +43,7 @@ pub fn sections() -> Vec<Section> {
                 Row::switch("rms", "RMS level in the waveform", true)
                     .helped("The level the signal held, drawn inside its peaks."),
                 preferences::ruler(Unit::Time, false),
-                preferences::overview(),
+                preferences::overview(true),
             ],
         ),
         Section::new("spectrogram", "Spectrogram", spectrogram),

@@ -830,7 +830,19 @@ code that keeps it lives.
   view shows itself: a take shown only as a spectrogram is still its envelope
   there. An edge of the rectangle can be held where the strip ends too,
   beside a panel's divider. View > Overview shows it or hides it, the
-  window's own; a window with no chrome or no file has none.
+  window's own: shown at first over a take, and hidden over a multitrack and a
+  roll. A window with no chrome or no file has none.
+- **The overview stands over the view's body, as a scroll bar does**, and never
+  over the headers of the tracks or a roll's keys, so with everything in view
+  what it draws is right over what the view draws (`layout::overview_at`). The
+  wheel over it is the view's own zoom, about the place of the strip under the
+  pointer (`Overview::aim`); off the rectangle the view goes there first, as a
+  press does. **Near an end of the strip the view is held against that end**,
+  both ways, so no sliver is left out that a hand cannot point at: zooming in
+  it is the pointer that is near it, zooming out the rectangle's edge. A
+  multitrack and a roll go on past their contents, and there the strip is as
+  long as the view: while the pointer is on it its scale stays
+  (`timeline::Reach`), or each notch would move what is under the pointer.
 - **An edit does not zoom.** A take's first picture fits its view; a take
   that changes length under a view already drawn (a paste, a cut, an undo)
   keeps the window's length, as a drag does, and only re-clamps it

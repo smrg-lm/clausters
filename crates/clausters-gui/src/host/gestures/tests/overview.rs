@@ -7,7 +7,7 @@ use super::*;
 const OVER: &str = r#"{"type":"window","margin":0,"gap":0,"children":[
     {"id":62,"type":"field","axes":{"x":{"overviews":61}}},
     {"id":61,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0],"base_bucket":2,
-     "weight":1}]}"#;
+     "axes":{"y":{"strip":false}},"weight":1}]}"#;
 
 fn opened() -> (Host, Rect) {
     let mut host = host_from(OVER);
@@ -52,16 +52,98 @@ fn the_window_of_an_overview_scrolls_and_zooms_its_view() {
     assert_eq!(shown(&host), (0.0, 400.0));
 }
 
+/// **The wheel over an overview is the wheel over its view**: with the whole
+/// axis in view, every notch at one place leaves the same window, away from
+/// the ends of the strip, which hold it.
 #[test]
-fn the_wheel_over_an_overview_zooms_about_the_middle_of_the_window() {
-    let (mut host, strip) = opened();
-    let y = f64::from(strip.y + strip.h * 0.5);
+fn the_wheel_over_an_overview_zooms_as_over_its_view() {
     let ctx = GestureCtx::new(1, 1000, 300);
+    for x in [200.0, 500.0, 800.0] {
+        let zoomed = |id: i32| {
+            let (mut host, _) = opened();
+            host.set_timeline_view(61, Some(0.0), Some(1000.0));
+            let r = placed_rect(&host, &ctx, id);
+            let y = f64::from(r.y + r.h * 0.5);
+            let mut g = Gestures::default();
+            [2.0, 3.0, -1.0].map(|steps| {
+                g.wheel(&mut host, &ctx, x, y, steps);
+                shown(&host)
+            })
+        };
+        assert!(zoomed(62)[1].1 < 500.0);
+        assert_eq!(zoomed(62), zoomed(61));
+    }
+}
+
+/// **An axis nothing bounds keeps its scale under the hand**: zoomed in from
+/// far past the last note, what is under the pointer on the strip stays
+/// there, in the view too, until the pointer leaves the strip.
+#[test]
+fn the_wheel_from_past_the_end_keeps_what_is_under_the_pointer() {
+    let ctx = GestureCtx::new(1, 1000, 300);
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"gap":0,"children":[
+        {"id":62,"type":"field","h":36,"axes":{"x":{"overviews":61}}},
+        {"id":61,"type":"notes","weight":1,"sample_rate":1000,"autofit":false,
+         "notes":[0,20000,60,100,0]}]}"#,
+    );
+    host.set_timeline_view(61, Some(0.0), Some(60_000.0));
+    let over = |host: &Host| {
+        let placed = host.layout_window(1, 1000, 300).expect("laid out");
+        let i = placed.iter().position(|p| p.widget.id == Some(62));
+        let over = crate::host::layout::overview_at(&placed, host.timelines(), i.unwrap());
+        over.expect("an overview").1
+    };
+    let whole = over(&host);
+    assert_eq!(whole.total, 60_000.0);
+    let (x, y) = (
+        f64::from(whole.x_of(12_000.0)),
+        f64::from(whole.strip.y + 10.0),
+    );
     let mut g = Gestures::default();
-    g.wheel(&mut host, &ctx, 50.0, y, 2.0);
-    let (start, len) = shown(&host);
-    assert!(len < 200.0);
-    assert!((start + len * 0.5 - 500.0).abs() <= 1.0, "{start} {len}");
+    for _ in 0..12 {
+        g.wheel(&mut host, &ctx, x, y, 1.0);
+        g.hover(&mut host, &ctx, Some((x, y)));
+        let now = over(&host);
+        assert_eq!(now.total, 60_000.0, "its scale stays");
+        assert!((now.start + now.len * 0.2 - 12_000.0).abs() < 2.0);
+    }
+    g.hover(&mut host, &ctx, Some((x, y + 100.0)));
+    assert_eq!(over(&host).total, 20_000.0, "and then shows what there is");
+}
+
+/// **The strip stands over the view's body and nothing beside it**: over a
+/// roll's keys there is no strip, neither for a press nor for the wheel, and
+/// a place of the roll is under the same place of the strip.
+#[test]
+fn an_overview_stands_over_the_body_of_its_view() {
+    let ctx = GestureCtx::new(1, 1000, 300);
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"gap":0,"children":[
+        {"id":62,"type":"field","h":36,"axes":{"x":{"overviews":61}}},
+        {"id":61,"type":"notes","weight":1,"sample_rate":1000,"autofit":false,
+         "notes":[0,1000,60,100,0],"view_start":0,"view_len":1000}]}"#,
+    );
+    host.set_timeline_total(61, 1000);
+    host.set_timeline_view(61, Some(0.0), Some(1000.0));
+    let roll = placed_rect(&host, &ctx, 61);
+    let over = f64::from(roll.y + roll.h * 0.3);
+    let hit = interact::hit(&host, 1, 1000, 300, 600.0, over, &|_, _| 1).expect("the roll");
+    let body = interact::time_of(&hit.chain).expect("its axis").1.body;
+    let placed = host.layout_window(1, 1000, 300).expect("laid out");
+    let i = placed.iter().position(|p| p.widget.id == Some(62));
+    let (_, on) = crate::host::layout::overview_at(&placed, host.timelines(), i.unwrap())
+        .expect("an overview");
+    assert!(body.x > roll.x, "the keys are beside it");
+    assert_eq!((on.strip.x, on.strip.w), (body.x, body.w));
+    let y = f64::from(on.strip.y + on.strip.h * 0.5);
+    let keys = f64::from(body.x) - 5.0;
+    drop(placed);
+    let mut g = Gestures::default();
+    g.wheel(&mut host, &ctx, keys, y, 2.0);
+    g.press(&mut host, &ctx, keys, y);
+    g.release(&mut host, &ctx, keys, y);
+    assert_eq!(shown(&host), (0.0, 1000.0), "nothing is over the keys");
 }
 
 /// **The edge of the window is held where the strip ends, beside a panel**:
@@ -74,8 +156,8 @@ fn an_edge_beside_a_docks_divider_is_the_overviews() {
         {"id":5,"type":"dock","children":[
           {"id":6,"type":"layout","direction":"col","margin":0,"spacing":0,"children":[
             {"id":60,"type":"field","h":36,"axes":{"x":{"overviews":61}}},
-            {"id":61,"type":"notes","weight":1,"sample_rate":1000,"autofit":false,
-             "notes":[0,1000,60,100,0],"view_start":0,"view_len":1000}]},
+            {"id":61,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0],
+             "base_bucket":2,"axes":{"y":{"strip":false}},"weight":1}]},
           {"id":13,"type":"layout","title":"Files","side":"left","w":140,
            "children":[{"id":23,"type":"label","text":"a"}]}]}]}"#,
     );

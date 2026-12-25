@@ -366,12 +366,13 @@ notes. The rectangle on it is the part the views show, and it is held:
 - drag its middle to scroll, and either edge to zoom, the other edge staying
   where it is;
 - press anywhere else on the strip to go there, and keep dragging to go on;
-- turn the wheel over it to zoom around the middle of what is shown, and with
-  `Shift` to scroll.
+- turn the wheel over it to zoom on what is under the pointer, as over the
+  view, and with `Shift` to scroll. Near either end of the strip the view stays
+  against that end.
 
-None of it moves a cursor or changes the document. **View → Overview** hides
-the strip and shows it again, and **Preferences** says whether windows open
-with it.
+None of it moves a cursor or changes the document. **View → Overview** shows
+the strip and hides it. The audio editor opens with it, the multitrack and the
+roll without it, and **Preferences** says so for each.
 
 **The menu over what a view holds.** The secondary button opens what can be
 done to what is under it, held as a click holds it:

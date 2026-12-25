@@ -46,7 +46,7 @@ pub fn sections() -> Vec<Section> {
             titles::DISPLAY,
             [
                 preferences::ruler(Unit::Beats, true),
-                preferences::overview(),
+                preferences::overview(false),
             ]
             .into_iter()
             .chain(display)

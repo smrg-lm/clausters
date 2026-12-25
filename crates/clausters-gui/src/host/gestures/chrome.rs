@@ -92,9 +92,41 @@ pub(super) fn overview_under(
             p.widget.live && p.rect.contains(x, y) && p.clip.is_none_or(|clip| clip.contains(x, y));
         let (view, over) = on
             .then(|| crate::host::layout::overview_at(placed, host.timelines(), i))
-            .flatten()?;
+            .flatten()
+            .filter(|(_, over)| over.strip.contains(x, y))?;
         Some((placed[view].widget.id?, over))
     })
+}
+
+/// **The overview of `view` keeps reaching as far as `whole`** while the hand
+/// that moved the view is on it, so what is under the pointer stays there.
+pub(super) fn hold_reach(host: &mut Host, view: i32, whole: f64) {
+    host.timelines.reach = host.timeline_key(view).and_then(|key| {
+        let nav = host.timelines.nav(key)?;
+        Some(crate::host::timeline::Reach { key, nav, whole })
+    });
+}
+
+/// **The hand is at `at`, or off the window**: an overview it is no longer
+/// on goes back to showing what there is.
+pub(super) fn let_go_reach(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    at: Option<(f64, f64)>,
+    out: &mut Vec<GestureEffect>,
+) {
+    let Some(reach) = host.timelines.reach else {
+        return;
+    };
+    let on = at.and_then(|at| {
+        let placed = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)?;
+        let from = chrome::modal_start(&placed).unwrap_or(0);
+        overview_under(host, &placed, from, at)
+    });
+    if on.is_none_or(|(view, _)| host.timeline_key(view) != Some(reach.key)) {
+        host.timelines.reach = None;
+        out.push(GestureEffect::Redraw(ctx.def_id));
+    }
 }
 
 /// **What a container shows of itself, under the pointer**: with everything a
@@ -418,6 +450,7 @@ impl Gestures {
     ) {
         let (start, len) = held.grip.drag(x, 1.0);
         super::nav::set_timeline(host, out, ctx.def_id, held.view, start, len);
+        hold_reach(host, held.view, held.grip.from.total);
     }
 
     /// One step of a scroll-bar drag: the view follows the pointer absolutely

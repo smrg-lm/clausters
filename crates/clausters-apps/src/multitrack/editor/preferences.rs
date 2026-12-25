@@ -57,7 +57,7 @@ pub fn sections() -> Vec<Section> {
                     WAVE,
                 ),
                 preferences::ruler(Unit::Beats, true),
-                preferences::overview(),
+                preferences::overview(false),
             ]
             .into_iter()
             .chain(CONTROLS.iter().map(|(name, verb, label)| {

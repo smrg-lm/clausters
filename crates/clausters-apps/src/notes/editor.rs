@@ -536,7 +536,7 @@ impl NotesEditor {
             display_lanes: None,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
-            overview: true,
+            overview: false,
             told: std::cell::RefCell::default(),
             sequence,
         }

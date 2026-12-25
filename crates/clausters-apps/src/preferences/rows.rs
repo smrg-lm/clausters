@@ -63,10 +63,11 @@ pub fn ruler(factory: crate::ruler::Unit, beats: bool) -> Row {
     Row::choice("ruler", "Time ruler", &units, factory.prop())
 }
 
-/// **Whether a window shows its overview** ([`crate::overview`]).
+/// **Whether a window shows its overview** ([`crate::overview`]), `on` until
+/// chosen.
 #[must_use]
-pub fn overview() -> Row {
-    Row::switch(crate::overview::VERB, "Overview", true)
+pub fn overview(on: bool) -> Row {
+    Row::switch(crate::overview::VERB, "Overview", on)
         .helped("The strip over the views with everything on the time axis.")
 }
 

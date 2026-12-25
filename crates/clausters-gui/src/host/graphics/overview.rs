@@ -106,6 +106,35 @@ impl Overview {
         }
     }
 
+    /// **What the wheel at pixel `x` zooms about**: where the view starts and
+    /// the fraction of it that stays, which the view's own zoom takes. It is
+    /// the place under the pointer, the rectangle brought there first as a
+    /// press brings it ([`press`](Self::press)).
+    ///
+    /// **An end of the strip nearer than a hand can point is the end**: the
+    /// view is held against it, so no sliver of the axis is left out. Zooming
+    /// in (`closer`) it is the pointer that is near it, and zooming out the
+    /// rectangle's edge.
+    pub fn aim(&self, x: f64, closer: bool, m: &Metrics) -> (f64, f64) {
+        let from = self.press(x, m).from;
+        let w = f64::from(self.strip.w.max(1.0));
+        let near = f64::from(m.grip_w * 2.0).min(w * 0.125) / w * self.total;
+        let end = from.start + from.len;
+        let (before, after) = if closer {
+            (self.at(x), self.total - self.at(x))
+        } else {
+            (from.start, self.total - end)
+        };
+        if before < near {
+            (0.0, 0.0)
+        } else if after < near && (closer || end < self.total) {
+            (self.total - from.len, 1.0)
+        } else {
+            let along = (self.at(x) - from.start) / from.len.max(f64::MIN_POSITIVE);
+            (from.start, along.clamp(0.0, 1.0))
+        }
+    }
+
     /// Draws the rectangle over whatever the strip shows, and the strip's
     /// frame.
     pub fn draw(&self, d: &mut Draw) {
@@ -183,6 +212,43 @@ mod tests {
         assert_eq!(right.drag(140.0, 1.0), (400.0, 300.0));
         assert_eq!(right.drag(900.0, 1.0), (400.0, 600.0));
         assert_eq!(right.drag(0.0, 10.0), (400.0, 10.0));
+    }
+
+    /// **The wheel is about the place under the pointer**, and off the
+    /// rectangle the view goes there as a press does.
+    #[test]
+    fn the_wheel_is_about_the_place_under_the_pointer() {
+        let m = Metrics::default();
+        for closer in [true, false] {
+            assert_eq!(over().aim(90.0, closer, &m), (400.0, 0.25));
+            assert_eq!(over().aim(60.0, closer, &m), (200.0, 0.5));
+        }
+    }
+
+    /// **Near an end the view is held against it**, both ways: zooming in,
+    /// where the pointer is near it, and zooming out, where the rectangle is.
+    #[test]
+    fn the_wheel_near_an_end_is_held_against_it() {
+        let m = Metrics::default();
+        let whole = Overview {
+            start: 0.0,
+            len: 1000.0,
+            ..over()
+        };
+        assert_eq!(whole.aim(5.0, true, &m), (0.0, 0.0));
+        assert_eq!(whole.aim(195.0, true, &m), (0.0, 1.0));
+        assert_eq!(over().aim(5.0, true, &m), (0.0, 0.0));
+        assert_eq!(over().aim(195.0, true, &m), (800.0, 1.0));
+        let near = |start: f64| Overview {
+            start,
+            len: 100.0,
+            ..over()
+        };
+        assert_eq!(near(850.0).aim(174.0, false, &m), (900.0, 1.0));
+        assert_eq!(near(50.0).aim(26.0, false, &m), (0.0, 0.0));
+        // a view that ends where the strip does is not short of it: where
+        // nothing bounds the axis it opens past it, about the pointer
+        assert_eq!(near(900.0).aim(185.0, false, &m), (900.0, 0.25));
     }
 
     #[test]

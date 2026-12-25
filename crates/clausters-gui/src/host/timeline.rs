@@ -335,6 +335,20 @@ pub struct TimelineGroups {
     /// view that follows continuously is held to whole pixels of, so that a
     /// scroll moves the picture by whole pixels.
     pub(crate) px: std::sync::Mutex<HashMap<GroupKey, f32>>,
+    /// **How far the overview under the hand reaches** ([`Reach`]).
+    pub(crate) reach: Option<Reach>,
+}
+
+/// **How far an overview reaches while a hand is on it.** The strip of an
+/// axis nothing bounds is as long as its view where that goes past the
+/// contents, so a hand that moves the view on it would change the strip's
+/// scale and what is under the pointer with it. It holds for the window the
+/// hand left the view at: a view moved any other way is shown as it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reach {
+    pub(crate) key: GroupKey,
+    pub(crate) nav: View,
+    pub(crate) whole: f64,
 }
 
 /// **How a group's view follows the playing cursor**: the field's three
@@ -438,6 +452,22 @@ impl TimelineGroups {
     /// The navigation window of group `key`, if it exists.
     pub fn nav(&self, key: GroupKey) -> Option<View> {
         self.state(key).map(|s| s.nav)
+    }
+
+    /// **How long the overview of group `key` is**: what the group holds, as
+    /// far as its view reaches where that is further, and no shorter than it
+    /// was as the hand on it took it.
+    pub(crate) fn whole(&self, key: GroupKey) -> Option<f64> {
+        let state = self.state(key)?;
+        let held = self
+            .reach
+            .filter(|r| r.key == key && r.nav == state.nav)
+            .map_or(0.0, |r| r.whole);
+        Some(
+            (state.total as f64)
+                .max(state.nav.start + state.nav.len)
+                .max(held),
+        )
     }
 
     /// The registered data extent of widget `id` (0 when none loaded yet).

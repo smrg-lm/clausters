@@ -915,7 +915,7 @@ impl MultitrackEditor {
             sources_told: Default::default(),
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
-            overview: true,
+            overview: false,
             sources_panel: false,
             tracks_panel: false,
             tracks_shut: std::collections::BTreeSet::new(),

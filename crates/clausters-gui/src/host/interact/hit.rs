@@ -346,26 +346,7 @@ fn time_axis(
     y_strip: Option<Rect>,
 ) -> Option<TimeAxis> {
     let metrics = host.metrics_for(def_id);
-    let _ruler_on = p.widget.kind.editor()?.ruler != super::super::widget::Ruler::Off;
-    // The body samples map onto, and whether the axis has a vertical gesture
-    // surface beside it.
-    let (body, y_surface) = match &p.widget.kind {
-        WidgetKind::TimeRuler { .. } => {
-            (super::super::frame::ruler_strip_body(p.rect, indent), false)
-        }
-        WidgetKind::Pane { editor, label } => (
-            super::super::layout::timeline_body(p.rect, editor, label.is_some(), indent, metrics),
-            false,
-        ),
-        // Every other member answers for itself: where the axis lies inside
-        // its rect and whether it offers a vertical surface beside it. Only a
-        // leaf whose picture is not "the rect minus its chrome" overrides the
-        // generic body -- a roll's grid, with its strips stacked under it.
-        kind => kind.axis_body(p.rect, indent, metrics).unwrap_or((
-            super::super::layout::timeline_body(p.rect, kind.editor()?, false, indent, metrics),
-            kind.editor()?.y_strip(),
-        )),
-    };
+    let (body, y_surface) = layout::axis_body(p, indent, metrics)?;
     let (start, len) = p.widget.kind.editor()?.y_view();
     Some(TimeAxis {
         body,

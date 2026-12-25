@@ -1808,10 +1808,10 @@ fn the_roll_s_tool_is_the_window_s_and_reaches_the_roll() {
     assert!(refused.contains("refused"), "{refused}");
 }
 
-/// **The overview stands over the ruler until the window hides it**, the
+/// **The overview stands over the ruler once the window shows it**, the
 /// window's own and no edit.
 #[test]
-fn the_overview_stands_over_the_roll_s_ruler_until_it_is_hidden() {
+fn the_overview_stands_over_the_roll_s_ruler_once_it_is_shown() {
     let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
     let ids = |e: &mut NotesEditor| {
         let window: Value = serde_json::from_str(&call_json(
@@ -1823,12 +1823,12 @@ fn the_overview_stands_over_the_roll_s_ruler_until_it_is_hidden() {
         let work = work.as_array().unwrap().iter();
         work.map(|c| c["id"].as_i64().unwrap()).collect::<Vec<_>>()
     };
-    assert_eq!(ids(&mut e), [50, 41, 40]);
+    assert_eq!(ids(&mut e), [41, 40]);
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
     let out = e.event(&window_verb("overview"), 1);
     assert!(out.restructure && out.record.is_none(), "no edit");
-    assert_eq!(ids(&mut e), [41, 40]);
-    assert_eq!(e.actions(false, false)["overview"].checked, Some(false));
+    assert_eq!(ids(&mut e), [50, 41, 40]);
+    assert_eq!(e.actions(false, false)["overview"].checked, Some(true));
 }
 
 /// **The roll's time ruler is the window's, over the roll**: composed where

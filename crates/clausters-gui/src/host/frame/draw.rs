@@ -152,16 +152,6 @@ pub(crate) fn ruler_pinned(m: &Metrics) -> f32 {
     16.0 * font::height(m.caption_scale)
 }
 
-/// The pixel domain a free-standing `timeruler` labels: its own rect, indented
-/// on the left by its **group's** gutter so the ticks line up with the bodies
-/// of whatever it is stacked with -- a lane's clips, a roll's grid, a heavy
-/// view's trace. Zero height, so [`draw_time_ruler`] lays the strip over the
-/// widget's whole box.
-pub(crate) fn ruler_strip_body(rect: Rect, indent: f32) -> Rect {
-    let hw = indent.min(rect.w);
-    Rect::new(rect.x + hw, rect.y, (rect.w - hw).max(0.0), 0.0)
-}
-
 /// The ticks of a trace's vertical strip, over the value domain its geometry
 /// was built through and the visible window `(y0, y_len)`.
 ///
@@ -1269,7 +1259,7 @@ pub(super) fn draw_static_meshes(
         // The strip is indented by its **group's** gutter, so its ticks stand
         // over the samples they label whatever it is stacked with -- the whole
         // point of a ruler that is not inside one.
-        let body = ruler_strip_body(item.rect, item.indent);
+        let body = layout::ruler_strip_body(item.rect, item.indent);
         draw_time_ruler(
             &mut Draw::new(mesh, m, th),
             item.rect,
@@ -1515,7 +1505,8 @@ fn banded_layer(placed: &[layout::Placed], pane: usize) -> bool {
 
 /// **The overview at placement `i`**: all the view it names holds, a pane's
 /// every body one over the other, and the window over it
-/// ([`layout::overview_at`]).
+/// ([`layout::overview_at`]). What of its rect is beside the view's body is
+/// left as the window's.
 pub(super) fn draw_overview(
     mesh: &mut Mesh,
     placed: &[layout::Placed],
@@ -1525,10 +1516,10 @@ pub(super) fn draw_overview(
 ) {
     let p = &placed[i];
     let d = &mut Draw::new(mesh, &p.metrics, theme);
-    d.mesh.rect(p.rect, theme.key_overview);
     let Some((view, over)) = layout::overview_at(placed, inputs.world.timelines, i) else {
         return;
     };
+    d.mesh.rect(over.strip, theme.key_overview);
     for (n, q) in placed.iter().enumerate() {
         let WidgetKind::Custom(el) = &q.widget.kind else {
             continue;

@@ -23,9 +23,10 @@ reached from its menu bar or its toolbar:
 - the **time ruler** over the roll, the window's, as the multitrack's is
   over its tracks: View > Ruler (``editor.ruler``) counts it in bars and
   beats, minutes and seconds or samples;
-- the **overview** over the ruler, every note from the start to the end:
-  drag its rectangle to scroll and an edge of it to zoom, or press where you
-  want to go; View > Overview (``editor.overview = False``) hides it;
+- the **overview** over the ruler, which View > Overview
+  (``editor.overview = True``) shows: every note from the start to the end.
+  Drag its rectangle to scroll and an edge of it to zoom, turn the wheel over
+  a place to zoom there, or press where you want to go;
 - the **roll** itself: the keyboard on the left, the grid of notes, under
   it **one lane** -- the velocities, or a curve -- with the **tabs that
   choose it right over it**, and the strip of OSC markers;

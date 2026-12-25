@@ -239,14 +239,41 @@ pub(crate) fn value_ruler_of(placed: &[Placed<'_>], i: usize) -> Option<(Rect, R
     })
 }
 
+/// **The body the samples of a placed timeline view map onto**, and whether
+/// its axis has a vertical gesture surface beside it: `None` where the widget
+/// is on no time axis. What stands over a view and lines up with it (its
+/// overview) reads the same body its gestures do.
+pub(crate) fn axis_body(p: &Placed<'_>, indent: f32, metrics: &Metrics) -> Option<(Rect, bool)> {
+    let editor = p.widget.kind.editor()?;
+    Some(match &p.widget.kind {
+        WidgetKind::TimeRuler { .. } => (ruler_strip_body(p.rect, indent), false),
+        WidgetKind::Pane { label, .. } => (
+            timeline_body(p.rect, editor, label.is_some(), indent, metrics),
+            false,
+        ),
+        // Every other member answers for itself: where the axis lies inside
+        // its rect and whether it offers a vertical surface beside it. Only a
+        // leaf whose picture is not "the rect minus its chrome" overrides the
+        // generic body -- a roll's grid, with its strips stacked under it.
+        kind => kind.axis_body(p.rect, indent, metrics).unwrap_or((
+            timeline_body(p.rect, editor, false, indent, metrics),
+            editor.y_strip(),
+        )),
+    })
+}
+
 /// **The view the overview at placement `i` shows**, as a placement, and the
 /// window over its axis: `None` where `i` is no overview, or its view is not
 /// in the window or on no axis yet.
 ///
 /// The axis is what the view's group holds, or as far as the view reaches
 /// where it was opened past that (into the empty time after a multitrack's
-/// last box), so the window is always on the strip. The drawing and the
-/// hit-test both read it.
+/// last box), so the window is always on the strip; while a hand is on it
+/// its scale stays ([`Reach`](super::timeline::Reach)). **The strip is as wide as
+/// the view's body and stands over it**, as a scroll bar does: nothing of it
+/// is over the headers of the tracks or a roll's keys, and with all of the
+/// axis in view what it draws is over what the view draws. The drawing and
+/// the hit-test both read it.
 pub(crate) fn overview_at(
     placed: &[Placed<'_>],
     timelines: &super::timeline::TimelineGroups,
@@ -258,12 +285,15 @@ pub(crate) fn overview_at(
     let shows = el.overviews()?;
     let view = placed.iter().position(|p| p.widget.id == Some(shows))?;
     let link = placed[view].widget.kind.editor()?.link;
-    let state = timelines.state(group_key(shows, link))?;
+    let key = group_key(shows, link);
+    let state = timelines.state(key)?;
+    let (body, _) = axis_body(&placed[view], placed[view].indent, &placed[view].metrics)?;
+    let own = placed[i].rect;
     Some((
         view,
         crate::host::graphics::overview::Overview {
-            strip: placed[i].rect,
-            total: (state.total as f64).max(state.nav.start + state.nav.len),
+            strip: Rect::new(body.x, own.y, body.w, own.h),
+            total: timelines.whole(key)?,
             start: state.nav.start,
             len: state.nav.len,
         },
@@ -1211,6 +1241,16 @@ pub(crate) fn timeline_body(
     x += indent;
     w = (w - indent).max(0.0);
     Rect::new(x, y, w, h)
+}
+
+/// The pixel domain a free-standing `timeruler` labels: its own rect, indented
+/// on the left by its **group's** gutter so the ticks line up with the bodies
+/// of whatever it is stacked with -- a lane's clips, a roll's grid, a heavy
+/// view's trace. Zero height, so `frame::draw_time_ruler` lays the strip over the
+/// widget's whole box.
+pub(crate) fn ruler_strip_body(rect: Rect, indent: f32) -> Rect {
+    let hw = indent.min(rect.w);
+    Rect::new(rect.x + hw, rect.y, (rect.w - hw).max(0.0), 0.0)
 }
 
 #[cfg(test)]

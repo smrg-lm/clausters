@@ -179,8 +179,9 @@ impl Gestures {
             scroll_vertical(host, &mut out, def_id, id, shown.area, f64::from(to));
             return out;
         }
-        // **Over an overview the wheel is its view's**: it zooms about the
-        // middle of the window, and Shift scrolls it, as over the view.
+        // **Over an overview the wheel is its view's**: the strip stands over
+        // the view's body, so the wheel zooms on what is under the pointer
+        // and Shift scrolls, as they do at that place of the view.
         let over = host
             .layout_window(def_id, ctx.fb_w, ctx.fb_h)
             .and_then(|placed| {
@@ -191,11 +192,11 @@ impl Gestures {
             if ctx.shift {
                 pan_timeline(host, &mut out, def_id, view, over.start, steps * 0.1);
             } else {
-                let strip = over.strip;
-                let middle = f64::from(strip.x + strip.w * 0.5);
-                let factor = wheel_zoom(steps);
-                zoom_timeline(host, &mut out, def_id, view, strip, middle, factor);
+                let (start, anchor) = over.aim(cx, steps > 0.0, host.metrics_for(def_id));
+                set_timeline(host, &mut out, def_id, view, start, over.len);
+                zoom_group(host, &mut out, def_id, view, wheel_zoom(steps), anchor);
             }
+            super::chrome::hold_reach(host, view, over.total);
             return out;
         }
         let Some(found) = hit(host, ctx, cx, cy) else {

@@ -1085,8 +1085,10 @@ that view's axis to its end, in which the view draws all it holds in small — a
 take its envelope, a multitrack its boxes, a row per track, a roll its notes, a
 pane every body it has — with a rectangle over the part in view. To the hand
 the rectangle **is** the view's window: its middle scrolls, an edge zooms, a
-press off it goes there, the wheel zooms about its middle and Shift turns the
-wheel into a scroll. What moves is the view's navigation group, and the view
+press off it goes there, the wheel zooms about the place under the pointer
+(held against an end of the strip near it) and Shift turns the wheel into a
+scroll. It stands over the view's body, as wide as it: beside it, over the
+headers of the tracks or a roll's keys, nothing is drawn or pressed. What moves is the view's navigation group, and the view
 reports it (`"view" start len`), never the overview. It asks for no data: it is
 drawn from what the view holds, and drawn again only when that or the window
 changes. It is two rows of a ruler tall unless it says `h`.

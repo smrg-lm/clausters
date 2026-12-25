@@ -633,8 +633,9 @@ class HostedEditor(WindowVerbs):
         """**Whether the window shows its overview**: the strip over the views
         with everything on their time axis in small and a rectangle over the
         part they show, which a hand drags to scroll and stretches by an edge
-        to zoom. It is the View menu's Overview, the window's own and no edit,
-        on until it is turned off: ``editor.overview = False``. A window with
+        to zoom. It is the View menu's Overview, the window's own and no edit:
+        on at first in the audio editor, and off in the multitrack and the
+        roll until it is turned on, ``editor.overview = True``. A window with
         no chrome has none."""
         return bool((self.actions.get("overview") or {}).get("checked"))
 

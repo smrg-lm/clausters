@@ -702,8 +702,9 @@ export abstract class HostedEditor extends WindowVerbs {
      * **Whether the window shows its overview**: the strip over the views with
      * everything on their time axis in small and a rectangle over the part
      * they show, which a hand drags to scroll and stretches by an edge to
-     * zoom. It is the View menu's Overview, the window's own and no edit, on
-     * until it is turned off. A window with no chrome has none.
+     * zoom. It is the View menu's Overview, the window's own and no edit: on
+     * at first in the audio editor, and off in the multitrack and the roll
+     * until it is turned on. A window with no chrome has none.
      */
     async overview(): Promise<boolean> {
         return Boolean((await this.actions()).overview?.checked);

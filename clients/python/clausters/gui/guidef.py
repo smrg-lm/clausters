@@ -3906,12 +3906,13 @@ def overview(overviews: int, *, h: float | None = None, theme: dict | None = Non
 
     **The rectangle is the view's window to the hand**: dragging it scrolls,
     dragging an edge of it zooms, a press outside it goes there, and the wheel
-    zooms about its middle (with Shift it scrolls). Everything on the view's
+    zooms about the place under the pointer (with Shift it scrolls). Everything on the view's
     ``link`` moves with it, and the view reports it as its own ``"view" start
     len``.
 
-    It is two rows of a ruler tall unless ``h`` says otherwise, and as wide as
-    it is given::
+    It is two rows of a ruler tall unless ``h`` says otherwise, and stands
+    over the view's body, as wide as it: nothing of it is over the headers of
+    the tracks or a roll's keys::
 
         panel(overview(3),
               waveform(data=take, id=3, weight=1))
