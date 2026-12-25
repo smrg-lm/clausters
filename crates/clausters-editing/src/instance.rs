@@ -2000,7 +2000,7 @@ impl Instance {
             self.curves(&track_handle(id), false, id, 0, &strip, ops);
             self.curves_on(&track_handle(id), false, id, 0, &track.shown, false, ops);
             self.route(track, &track.curves, ops);
-            self.instrument(track, ops);
+            self.instrument(track, &effects, ops);
             self.clips((id, channels), &track.clips, &clips, ops);
             self.feed_on(
                 &track_handle(id),
@@ -2037,7 +2037,24 @@ impl Instance {
     /// read by the track through a strip in the slot a bus is read by. A
     /// track made again keeps the node and its state, and only the strip is
     /// made with it.
-    fn instrument(&mut self, track: &PlannedTrack, ops: &mut Vec<Op>) {
+    ///
+    /// A curve over one of its controls (among `curves`) drives the node's; of
+    /// an instrument made for each note it is only read here, for the views of
+    /// the control: its notes play through it ([`crate::multitrack::placed_notes`]).
+    fn instrument(&mut self, track: &PlannedTrack, curves: &[PlannedCurve], ops: &mut Vec<Op>) {
+        let node = instrument_handle(track.track.0);
+        let over: Vec<PlannedCurve> = (curves.iter())
+            .filter(|c| c.effect == Some(INSTRUMENT))
+            .cloned()
+            .collect();
+        self.instrument_node(track, &over, ops);
+        let making = self.chain_makings.get(&node).copied().unwrap_or(0);
+        let maps = self.instruments.contains_key(&track.track.0);
+        self.curves_on(&node, false, track.track.0, making, &over, maps, ops);
+    }
+
+    /// The node of [`Self::instrument`], told what no curve of `over` drives.
+    fn instrument_node(&mut self, track: &PlannedTrack, over: &[PlannedCurve], ops: &mut Vec<Op>) {
         let id = track.track.0;
         let held = self.instruments.get(&id);
         let Some(planned) = &track.instrument else {
@@ -2049,12 +2066,15 @@ impl Instance {
         if held.is_some_and(|h| h.def != planned.def || h.channels != planned.channels) {
             self.free_instrument(id, ops);
         }
+        let hand = |port: &str| !over.iter().any(|c| c.port == port);
         let ports: Ports = planned
             .ports
             .iter()
+            .filter(|(port, _)| hand(port))
             .map(|(port, value)| (port.clone(), Port::from(*value)))
             .collect();
-        let worth = over_defaults(&planned.defaults, &ports);
+        let mut worth = over_defaults(&planned.defaults, &ports);
+        worth.retain(|port, _| hand(port));
         let bus = |offset: usize| Port::Bus {
             bus: instrument_bus_handle(id),
             offset,
@@ -2084,6 +2104,7 @@ impl Instance {
                     target: VOICES.into(),
                     ports: all,
                 });
+                *(self.chain_makings.entry(instrument_handle(id))).or_default() += 1;
             }
         }
         let width = track.channels.max(1);
@@ -2758,6 +2779,9 @@ impl Instance {
                     .get(&track)
                     .is_some_and(|r| r.sends.contains_key(&curve.owner_id)),
                 (None, None) if curve.master => self.multitrack,
+                (None, None) if curve.owner == instrument_handle(curve.owner_id) => {
+                    self.instruments.contains_key(&curve.owner_id)
+                }
                 (None, None) if curve.owner_is_clip => self.clips.contains_key(&curve.owner_id),
                 (None, None) => self.tracks.contains_key(&curve.owner_id),
             };
@@ -4159,6 +4183,35 @@ mod chain_tests {
         let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
         assert_eq!(ops.len(), 1, "a set alone: {ops:?}");
         assert!(matches!(&ops[0], Op::Set { handle, .. } if *handle == node));
+
+        // a curve over a control drives the node's, and leaves it to the hand
+        // when it goes
+        let mut driven = multitrack.clone();
+        let target = json!({"owner": "fx/0", "port": "param:6"});
+        let mut curve = Automation::new(NodeId(70), Opaque(target));
+        curve.points = vec![Point {
+            at: Second(0.0),
+            value: 0.9,
+            data: Opaque::none(),
+        }];
+        driven.tracks[0].automation.push(curve);
+        let ops = instance.reconcile(&planned(&driven), 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Map { handle, port, .. }
+                    if *handle == node && port == "param:6"))
+        );
+        assert!(
+            !ops.iter()
+                .any(|op| matches!(op, Op::Set { handle, .. } if *handle == node))
+        );
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Unmap { handle, .. } if *handle == node))
+        );
+        assert!(ops.iter().any(|op| matches!(op, Op::Set { handle, ports }
+            if *handle == node && ports["param:6"] == Port::from(0.8f32))));
 
         // a track of another width is made again, and its instrument is not
         multitrack.tracks[0].channels = 1;

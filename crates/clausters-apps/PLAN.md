@@ -3882,28 +3882,9 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **No curve over an instrument's control** *(2026-12-24, exploring a track's
-  instrument)*. A curve drives any control of an effect, the instrument is an
-  effect in the document, and no menu offers its controls (`fx_ports`,
-  `src/multitrack/editor/effects_panel.rs:109`, walks the chain alone). **To
-  settle:** what a curve does to a synth's def, made for each note (the value as
-  the note starts, or a control mapped while it sounds), and to a plugin, which
-  is one node; and what a note that says that control does over it. The entry on
-  a curve's range comes before it.
-
 *What this exploration did not look at: the sound by ear (what is said to be
 heard was read from the meters), the wheel, a plugin as an instrument or an
 effect, templates, links and VCAs over a mix, the real window and a page.*
-
-- ⬜ **A curve over an exponential control is drawn on a straight scale**
-  *(2026-12-24, giving a curve its control's range)*. The panel's slider of a
-  frequency turns exponentially, and the lane of a curve over it runs straight
-  from 100 to 10000, so the octaves a hand works in are the lowest tenth of the
-  lane. The `bpf` view has an exponential display scale and the multitrack's
-  lanes have none. What is to be decided with it is how a straight segment
-  sounds: the server's curve goes straight in the control's own unit, so on an
-  exponential lane that segment is drawn bent, or is written with the
-  exponential shape.
 
 *What exploring the next two groups of widgets turned up, the panels and lists
 and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a

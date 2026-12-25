@@ -653,7 +653,10 @@ impl Multitrack {
     /// **Every curve is edited and drawn as the port it drives is**, by the
     /// strip's table: a toggle's or a stepped port's (a mute's) as steps, and
     /// a level's by the fader's law, so its point stands where the dial and
-    /// the fader of the same value do.
+    /// the fader of the same value do; an effect's control as its curve says
+    /// (`warps`), so an octave of a frequency is as tall wherever it is. A
+    /// segment goes straight in the control's own unit, as it sounds, and is
+    /// drawn bent where the lane is.
     pub(super) fn mark_ports(&mut self) {
         for (name, body) in &mut self.bodies {
             let port = self
@@ -665,7 +668,8 @@ impl Multitrack {
             });
             let level = port.is_some_and(|port| port.is_level());
             body.set("steps", &Value::from(steps));
-            body.set("warp", &Value::from(if level { "fader" } else { "linear" }));
+            let warp = self.warps.get(name).map_or("linear", String::as_str);
+            body.set("warp", &Value::from(if level { "fader" } else { warp }));
         }
     }
 

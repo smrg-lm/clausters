@@ -216,14 +216,6 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
 
-**What exploring groups 1 and 2 turned up comes before the next group.** The
-entries are in "Found by use" of the plan named, each with its steps, its cause
-and the test it lacks, and they are taken by what they do to a user:
-
-1. **What misleads**, each on its question.
-   - ⬜ Of curves: "No curve over an instrument's control" and "A curve over an
-     exponential control is drawn on a straight scale".
-
 **What exploring groups 3 and 4 turned up**, in "Found by use" of the plan named,
 by what it does to a user; no question stands before the first two lists but
 where one is said.

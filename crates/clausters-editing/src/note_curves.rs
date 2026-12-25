@@ -52,6 +52,12 @@ pub fn curve_control(target: &Value) -> Option<String> {
         .map(|(_, control)| control.to_string())
 }
 
+/// The def a curve's target keeps to (`{"control", "instrument"}`): the notes
+/// of its scope that play another are not reached. `None` for every note.
+fn curve_instrument(target: &Value) -> Option<&str> {
+    target.get("instrument")?.as_str()
+}
+
 /// The channel a sequence curve's target names, or `None` for every channel.
 pub fn curve_channel(target: &Value) -> Option<i64> {
     target
@@ -181,6 +187,8 @@ fn table(
 pub fn plan(placement: &Placement, rate: f64) -> CurvePlan {
     struct Channel {
         curves: Vec<(String, Table)>,
+        /// The def each of them keeps to.
+        of: Vec<Option<String>>,
         shapes: Vec<Shape>,
     }
     let mut channels: BTreeMap<String, Channel> = BTreeMap::new();
@@ -206,6 +214,9 @@ pub fn plan(placement: &Placement, rate: f64) -> CurvePlan {
                 curve.scope == event.scope
                     && curve_channel(&curve.target).is_none_or(|c| c == channel)
             }));
+            let of = (curves.iter())
+                .map(|(_, curve)| curve_instrument(&curve.target).map(str::to_string))
+                .collect();
             let curves = curves
                 .into_iter()
                 .map(|(control, curve)| {
@@ -220,6 +231,7 @@ pub fn plan(placement: &Placement, rate: f64) -> CurvePlan {
                 key.clone(),
                 Channel {
                     curves,
+                    of,
                     shapes: Vec::new(),
                 },
             );
@@ -234,11 +246,18 @@ pub fn plan(placement: &Placement, rate: f64) -> CurvePlan {
         let mut names: Vec<String> = controls.into_iter().map(|(name, _)| name).collect();
         names.sort();
         names.dedup();
+        let reaching: Vec<String> = (entry.curves.iter().zip(&entry.of))
+            .filter(|(_, of)| of.as_ref().is_none_or(|of| *of == def))
+            .map(|((control, _), _)| control.clone())
+            .collect();
+        if own.is_empty() && reaching.is_empty() {
+            continue;
+        }
         let shape = Shape {
             def,
             controls: names,
             own: own.iter().map(|(c, _)| c.clone()).collect(),
-            channel: entry.curves.iter().map(|(c, _)| c.clone()).collect(),
+            channel: reaching,
         };
         let slot = match entry.shapes.iter().position(|s| *s == shape) {
             Some(slot) => slot,

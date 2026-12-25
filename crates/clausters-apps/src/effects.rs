@@ -311,6 +311,9 @@ pub struct View {
     pub shows: Option<Value>,
     /// Whether a curve drives it.
     pub driven: bool,
+    /// Whether a hand on it would be heard nowhere while the curve does: it
+    /// follows the curve and is disabled.
+    pub follows: bool,
     /// The first bus it is read from and how many channels, for what the
     /// effect says or is given rather than takes
     /// ([`plugin_catalog::REDUCTION`], [`GIVEN`]), while it sounds.
@@ -361,6 +364,7 @@ fn drawn(control: &Control, value: f64, view: &View) -> (Value, String) {
         }
         text = DRIVEN.to_string();
     }
+    widget["enabled"] = json!(!view.follows);
     (widget, text)
 }
 
@@ -1010,7 +1014,7 @@ impl Effects {
             let (widget, text) = drawn(control, value, &view(effect.id, &control.name));
             if let Some(id) = ids.get(&control_name(n)) {
                 let mut props = Map::new();
-                for key in ["value", "index", "readout"] {
+                for key in ["value", "index", "readout", "enabled"] {
                     if let Some(v) = widget.get(key) {
                         props.insert(key.into(), v.clone());
                     }

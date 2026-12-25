@@ -293,11 +293,7 @@ fn of_instrument(target: &CurveTarget) -> bool {
 /// The value `target` holds on `track`, as [`Multitrack::value_of`] reads it.
 fn value_on(track: &Track, target: &CurveTarget) -> Option<f64> {
     let Some(send) = target.owner.as_deref().and_then(send_of) else {
-        let effects = if of_instrument(target) {
-            track.instrument.as_slice()
-        } else {
-            &track.effects
-        };
+        let effects = super::effects::named_among(track, target);
         return target::resting(target, |p| target::track_value(track, p), effects);
     };
     let send = track.sends.iter().find(|s| s.id == send)?;

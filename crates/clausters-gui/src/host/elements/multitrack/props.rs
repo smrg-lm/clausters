@@ -125,6 +125,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
+        warps: parse_name_pairs("warps", props.get("warps")),
         folders: parse_folders(props.get("folders")),
         folder_sums: parse_folder_sums(props.get("folder_sums")),
         reaching: props.get("reaching").map(parse_reaching),
@@ -1023,6 +1024,11 @@ impl Multitrack {
             }
             "targets" => {
                 self.targets = parse_targets(Some(v));
+                self.mark_ports();
+                true
+            }
+            "warps" => {
+                self.warps = parse_name_pairs("warps", Some(v));
                 self.mark_ports();
                 true
             }

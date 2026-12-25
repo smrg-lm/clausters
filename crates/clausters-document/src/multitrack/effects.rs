@@ -192,6 +192,11 @@ pub(super) fn drop_tracks_curves_left(multitrack: &Multitrack, tracks: &mut [sup
     for track in tracks {
         if let Some(held) = multitrack.track(track.id) {
             drop_curves_left(&held.effects, &track.effects, &mut track.automation);
+            // another instrument's controls are others, whatever their names
+            let plays = |track: &super::Track| track.instrument.as_ref().map(|i| i.def.clone());
+            if plays(held) != plays(track) {
+                (track.automation).retain(|curve| named_by(curve) != Some(INSTRUMENT));
+            }
         }
         let regions = track.take_lanes.iter_mut().flat_map(|l| &mut l.regions);
         for region in regions.filter(|r| r.automation.iter().any(|c| named_by(c).is_some())) {
@@ -275,6 +280,15 @@ impl ChainOwner {
             Self::Track(id) | Self::Region(id) | Self::Processes(id) => Some(id),
             Self::Master => None,
         }
+    }
+}
+
+/// **The effects `target` names one of**, on `track`: its instrument alone
+/// for a control of it, else its chain.
+pub(super) fn named_among<'a>(track: &'a super::Track, target: &CurveTarget) -> &'a [Effect] {
+    match target.owner.as_deref().and_then(effect_of) {
+        Some(INSTRUMENT) => track.instrument.as_slice(),
+        _ => &track.effects,
     }
 }
 

@@ -140,10 +140,15 @@ impl Reach {
                 let of_region = multitrack
                     .regions()
                     .any(|region| region.automation.iter().any(|c| c.id == *automation));
+                // one over the instrument is what its notes play through
+                let of_instrument = (multitrack.automation(*automation))
+                    .and_then(|curve| CurveTarget::read(&curve.target))
+                    .and_then(|target| effect_of(target.owner.as_deref()?))
+                    == Some(INSTRUMENT);
                 Self {
                     regions: of_region,
                     // a box's curve is its strip's, after its notes
-                    notes: false,
+                    notes: of_instrument,
                     chains: false,
                     timeline: false,
                     ..Self::ALL

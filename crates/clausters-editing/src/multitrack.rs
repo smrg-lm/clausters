@@ -859,6 +859,21 @@ pub fn targets(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **How each curve's range is drawn where it is not straight**, as flat
+/// `curve warp` pairs, rows and layers alike: what its target states beside
+/// the range (`exp`, a frequency's). A strip's level says its own by its port.
+pub fn warps(multitrack: &Multitrack) -> Vec<Value> {
+    picture::curves(multitrack)
+        .iter()
+        .chain(&picture::layers(multitrack))
+        .filter_map(|curve| {
+            let warp = curve.target.0.get("warp")?.as_str()?;
+            Some([json!(curve.automation.0.to_string()), json!(warp)])
+        })
+        .flatten()
+        .collect()
+}
+
 /// **Which folder holds each track**, as flat `track folder` pairs by id:
 /// the document's containment ([`Track::children`]), which the view folds.
 /// A track no folder holds is not here.
@@ -1098,6 +1113,7 @@ const PROPS: &[&str] = &[
     "snaps",
     "colors",
     "targets",
+    "warps",
     "notes",
 ];
 
@@ -1124,6 +1140,7 @@ const OF_BOXES: &[&str] = &[
     "snaps",
     "colors",
     "targets",
+    "warps",
     "notes",
     "lane_clips",
 ];
@@ -1205,6 +1222,7 @@ impl<'a> Drawing<'a> {
             "snaps" => snaps(multitrack, look).into(),
             "colors" => colors(multitrack, self.boxes()).into(),
             "targets" => targets(multitrack).into(),
+            "warps" => warps(multitrack).into(),
             "notes" => notes_of(self.boxes(), look).into(),
             "lanes_shown" => {
                 let names: Vec<String> = self.shown.iter().map(|t| t.0.to_string()).collect();
@@ -1359,6 +1377,13 @@ pub const TRACK: &str = "track";
 /// the sequence's automation, placed as the box places the sequence. Each box is a
 /// scope of its own, so a curve reaches the notes of its box and no other --
 /// two boxes over one sequence are two passes over its channels.
+///
+/// **A track's curve over its instrument's control goes with each box too**,
+/// where a def made for each note plays them: every note the instrument plays
+/// follows it while it sounds, whatever value the note or the instrument says
+/// of that control, as an effect's control does under a curve. A curve of the
+/// box's own sequence, or of the note, over the same control is nearer to it
+/// and wins. The one node a hosted plugin is has the curve mapped on it.
 pub fn placed_notes(
     multitrack: &Multitrack,
     sources: &dyn Buffers,
@@ -1378,6 +1403,12 @@ pub fn placed_notes(
         let instrument = track.and_then(|t| Some((t.id, t.instrument.as_ref()?)));
         let Some(placement) = box_.source.and_then(|s| sources.placed(s)) else {
             continue;
+        };
+        let over = match (track, instrument) {
+            (Some(track), Some((_, held))) if held.plugin.is_none() => {
+                instrument_curves(track, &held.def)
+            }
+            _ => Vec::new(),
         };
         // a box of notes plays its notes forwards: what a reverse turns is a
         // window onto samples
@@ -1455,9 +1486,48 @@ pub fn placed_notes(
                 target: curve.target,
             });
         }
+        // after the sequence's own, which win over them
+        for (target, points) in over {
+            let control = target["control"].as_str().unwrap_or_default();
+            out.curves.push(PlacedCurve {
+                id: format!("{scope}:instrument:{control}"),
+                scope: scope.clone(),
+                points: scaled(
+                    nodes::span_points(&points, position, position + length),
+                    position,
+                    1.0,
+                ),
+                target,
+            });
+        }
     }
     out.events.sort_by(|a, b| a.start.total_cmp(&b.start));
     out
+}
+
+/// **The curves over the controls of `track`'s instrument**, the def `def` made
+/// for each note, on the multitrack's axis: each as its target among a box's
+/// notes and its points, a trim folded in.
+fn instrument_curves(
+    track: &clausters_document::multitrack::Track,
+    def: &str,
+) -> Vec<(Value, Vec<clausters_document::Point<Second>>)> {
+    use clausters_document::multitrack::effects::{INSTRUMENT, effect_of};
+    use clausters_document::multitrack::target::CurveTarget;
+    let of = |target: &CurveTarget| target.owner.as_deref().and_then(effect_of) == Some(INSTRUMENT);
+    let over: Vec<_> = (track.automation.iter())
+        .filter(|curve| CurveTarget::read(&curve.target).is_some_and(|t| of(&t)))
+        .cloned()
+        .collect();
+    let played = clausters_document::multitrack::trims::played(&over, &|_| 0.0);
+    (played.iter())
+        .filter(|curve| curve.enabled && !curve.points.is_empty())
+        .filter_map(|curve| {
+            let control = CurveTarget::read(&curve.target)?.port;
+            let target = json!({"control": control, "instrument": def});
+            Some((target, curve.points.clone()))
+        })
+        .collect()
 }
 
 /// Points with every `at` taken to `origin + at * scale`.
@@ -2624,6 +2694,37 @@ mod tests {
         assert_eq!(note["cutoff"], json!(800.0));
         assert_ne!(note.get("amp"), Some(&json!(0.9)));
 
+        // **A curve over one of its controls goes with the box**, over the
+        // span the box is, and reaches the notes the instrument plays
+        let mut driven = multitrack.clone();
+        let target = Opaque(json!({"owner": "fx/0", "port": "cutoff"}));
+        let mut curve = Automation::new(clausters_document::NodeId(90), target);
+        curve.points = [(0.0, 0.0), (10.0, 1000.0)]
+            .map(|(at, value)| Point {
+                at: Second(at),
+                value,
+                data: Opaque::none(),
+            })
+            .into();
+        driven.tracks[0].automation.push(curve);
+        let under = placed_notes(&driven, &held);
+        let over = &under.curves[0];
+        assert_eq!(
+            (over.points[0].at.get(), over.points[0].value),
+            (4.0, 400.0)
+        );
+        let last = over.points.last().unwrap();
+        assert_eq!((last.at.get(), last.value), (8.0, 800.0));
+        assert_eq!(over.scope, under.events[0].scope);
+        let reached = crate::note_curves::plan(&under, 48_000.0).notes;
+        assert_eq!(reached.iter().flatten().count(), 2, "both notes");
+        let mut other = under.clone();
+        other.events[0]
+            .keys
+            .insert("instrument".into(), json!("pluck"));
+        let reached = crate::note_curves::plan(&other, 48_000.0).notes;
+        assert!(reached[0].is_none(), "another def is not the instrument");
+
         // **A hosted plugin is one node of the track's**, which the notes
         // name the track by; a muted box gives it none
         multitrack.tracks[0].instrument.as_mut().unwrap().plugin =
@@ -2865,6 +2966,10 @@ mod tests {
         let drawn = curves(&multitrack);
         assert_eq!(drawn[3..5], [json!(-1.0), json!(1.0)]);
         assert_eq!(drawn[5], json!(CURVE_H), "and it has a row of its own");
+        assert!(warps(&multitrack).is_empty(), "drawn straight");
+        multitrack.tracks[0].automation[0].target =
+            Opaque(json!({"min": 100.0, "max": 1e4, "warp": "exp"}));
+        assert_eq!(warps(&multitrack)[1], "exp");
         assert_eq!(layers(&multitrack).len(), 5, "a layer has no height");
     }
 

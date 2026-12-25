@@ -172,6 +172,7 @@ impl MultitrackEditor {
             }
         };
         for track in &multitrack.tracks {
+            add(track.id, track.instrument.as_slice());
             add(track.id, &track.effects);
             for region in track.take_lanes.iter().flat_map(|lane| &lane.regions) {
                 add(region.id, &region.effects);
@@ -193,11 +194,12 @@ impl MultitrackEditor {
             .or_else(|| multitrack.effect(ChainOwner::Region(owner), effect))?;
         let controls = self.fx.controls_of(&effect.def);
         let control = controls.iter().find(|c| c.name == control)?;
-        let (min, max, _) = control.range();
+        let (min, max, exp) = control.range();
         let name = effect.name.as_deref().unwrap_or(&effect.def);
         Some(ControlFacts {
             value: control.default,
             range: Some((min, max)),
+            exp,
             name: Some(format!("{name} {}", control.label())),
         })
     }
@@ -486,6 +488,7 @@ impl MultitrackEditor {
         View {
             reads: None,
             driven: self.driven(&parameter),
+            follows: self.in_every_note(&parameter),
             shows: Some(self.shows_port(parameter)),
         }
     }

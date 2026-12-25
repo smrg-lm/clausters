@@ -36,7 +36,7 @@ use clausters_core::graphs::mixer::ports::Domain;
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, WIDTH};
 use clausters_core::graphs::node_editor;
 use clausters_document::NodeId;
-use clausters_document::multitrack::effects::{ChainOwner, effect_of};
+use clausters_document::multitrack::effects::{ChainOwner, INSTRUMENT, effect_of};
 use clausters_document::multitrack::parameters::{self as document, Parameter, Values};
 
 /// The port a track's solo is declared under: the mixer's rule and no strip's.
@@ -221,6 +221,16 @@ impl MultitrackEditor {
     /// than editing it.
     pub(super) fn driven(&self, parameter: &Parameter) -> bool {
         self.multitrack().curve_of(parameter).is_some()
+    }
+
+    /// **Whether a curve drives `parameter` note by note**: a control of an
+    /// instrument made for each, whose notes read the curve themselves, so a
+    /// hand on the curve's bus would be heard nowhere.
+    pub(super) fn in_every_note(&self, parameter: &Parameter) -> bool {
+        parameter.target.owner.as_deref().and_then(effect_of) == Some(INSTRUMENT)
+            && self.driven(parameter)
+            && (self.multitrack().effect(parameter.holder, INSTRUMENT))
+                .is_some_and(|held| held.plugin.is_none())
     }
 
     /// **The bus every view of `parameter` reads**: its curve's, while the
@@ -490,7 +500,9 @@ impl MultitrackEditor {
     /// **What a gesture on `named` is**, as things stand.
     fn decided(&self, named: &Named) -> What {
         const BY_CURVE: &str = "a curve of the box sets it: edit the curve";
+        const IN_NOTES: &str = "a curve sets it in every note: edit the curve";
         match named {
+            Named::Port(parameter) if self.in_every_note(parameter) => What::Refused(IN_NOTES),
             Named::Port(parameter) if self.driven(parameter) => {
                 let moves = match self.control_of(parameter) {
                     Some(control) => crate::effects::holds(&control),

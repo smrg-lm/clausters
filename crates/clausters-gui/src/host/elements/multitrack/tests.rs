@@ -3576,6 +3576,10 @@ fn a_gain_curve_is_read_by_the_fader_s_law() {
     );
     assert!(rows::dial_fraction("gain", 1.0) > 0.8, "unity near the top");
     assert_eq!(mt.bodies["6"].law(), crate::host::values::Warp::Curve);
+    // and an effect's frequency as its curve says it turns
+    assert!(mt.set("warps", &serde_json::json!(["6", "exp"])));
+    assert_eq!(mt.bodies["6"].law(), crate::host::values::Warp::Ratios);
+    assert!(mt.set("warps", &serde_json::json!([])));
     // and the pointer reads it in decibels, by the header's name for it
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);

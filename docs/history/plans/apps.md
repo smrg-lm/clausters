@@ -9946,3 +9946,36 @@ spectrogram's settings or a roll's display were remade in each window.
   range at values a hand lands on, in the range and in its octaves, at the width
   a character takes. The chain's list is as tall as its rows (`fit`), two at
   least.
+- ✅ **No curve over an instrument's control** *(2026-12-24, exploring a track's
+  instrument)*. A curve drives any control of an effect, the instrument is an
+  effect in the document, and no menu offers its controls (`fx_ports`,
+  `src/multitrack/editor/effects_panel.rs:109`, walks the chain alone). **To
+  settle:** what a curve does to a synth's def, made for each note (the value as
+  the note starts, or a control mapped while it sounds), and to a plugin, which
+  is one node; and what a note that says that control does over it. The entry on
+  a curve's range comes before it.
+  **Fixed 2026-12-25:** The menu offers the controls of the track's instrument
+  beside its effects'. A plugin is one node, so the curve is mapped on it as on
+  an effect. A def made for each note has the curve go with each box, as a curve
+  of the box's own sequence does, and reach the notes the instrument plays while
+  they sound: a value read as the note starts would leave a long note standing
+  under a curve that moves. A note that says the control follows the curve too,
+  since under a curve nobody else's value is heard; a curve of the note or of
+  its sequence is nearer and wins. The panel's control follows the curve and is
+  disabled, a hand being heard in no note. Another instrument takes the old
+  one's curves away with it.
+- ✅ **A curve over an exponential control is drawn on a straight scale**
+  *(2026-12-24, giving a curve its control's range)*. The panel's slider of a
+  frequency turns exponentially, and the lane of a curve over it runs straight
+  from 100 to 10000, so the octaves a hand works in are the lowest tenth of the
+  lane. The `bpf` view has an exponential display scale and the multitrack's
+  lanes have none. What is to be decided with it is how a straight segment
+  sounds: the server's curve goes straight in the control's own unit, so on an
+  exponential lane that segment is drawn bent, or is written with the
+  exponential shape.
+  **Fixed 2026-12-25:** A curve keeps beside its range that it turns
+  exponentially, and its lane is drawn so (`warps`). A segment stays straight in
+  the control's own unit, as it sounds, and is drawn bent on such a lane: it is
+  what a volume's curve does on the fader's scale, and what is drawn goes on
+  being what is heard. A segment that is to run evenly over the octaves is given
+  the exponential shape.

@@ -329,8 +329,8 @@ a box. A verb that finds nothing to change says so in the status bar.
   at the top over a track, it shows or hides each of its curves, one at a
   time, and adds a curve over each control it has none over (**Add Volume
   Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
-  one per control of each of its effects, named by the effect and the
-  control, starting at the control's value); over a track it also makes a
+  one per control of its instrument and of each of its effects, named by the
+  instrument or the effect and the control, starting at the control's value); over a track it also makes a
   **New Track**, a **New Group** or a **New Folder** **Above** or **Below**
   it, at its level (below a group, after what the group holds; below a
   group's last track, still in the group), and puts the track in a group or
@@ -363,15 +363,22 @@ time sideways. Over the headers it scrolls the tracks up and down; with
 `Shift` every row at once, in proportion.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
-or mute, or a control of one of its effects), drawn in a row under it, or over
+or mute, or a control of its instrument or of one of its effects), drawn in a row under it, or over
 one control of a box, drawn inside the box, from the lowest value the control
-takes to the highest. Its points are edited as any curve's ([Curves](curves.md)). A mute's
+takes to the highest: a frequency's row has as much room for each octave, as
+its slider turns. Its points are edited as any curve's ([Curves](curves.md)). A mute's
 curve only steps: a point lands on off or on, and holds until the next one.
 Every control a curve moves follows the curve while it plays: the header's
 dials and its mute, the strip's fader, pan and mute, a send's level, an
 effect's controls and the inspector's pan and mute of a box. Holding the control
 takes over while you hold it, and letting go gives it back to the curve.
 Holding a control writes nothing.
+
+A curve over a control of the track's **instrument** moves it in every note
+the instrument plays, while the note sounds, whatever value the note says of
+it; a curve in the box's own notes over the same control wins over it. In the
+panel the control follows the curve and is not held by hand, except in a
+plugin, which is one instrument for all its notes.
 
 A curve **turned off** stays where it is, drawn in quieter colours with
 *(off)* after its name, and is edited as any other, but it moves nothing:

@@ -2359,6 +2359,45 @@ fn a_track_made_is_brought_into_view() {
     assert!(corrections[0].props.get("tracks").is_some());
 }
 
+/// **A control of a track's instrument takes a curve as an effect's does**: the
+/// menu offers it, and under the curve it follows and is no hand's, since every
+/// note reads the curve itself.
+#[test]
+fn an_instrument_s_control_takes_a_curve() {
+    use clausters_document::multitrack::effects::{ChainOwner, INSTRUMENT};
+    use clausters_document::multitrack::parameters::Parameter;
+    let mut editor = editor();
+    let track = editor.multitrack().tracks[0].id;
+    let mut lead = clausters_document::multitrack::Effect::new(INSTRUMENT, "lead");
+    lead.values.insert("cutoff".into(), 800.0);
+    editor.multitrack().tracks[0].instrument = Some(lead);
+    editor.fx.catalog = vec![json!({"name": "lead", "family": "synth",
+        "kind": "instrument", "controls": [
+            {"name": "cutoff", "default": 500.0, "min": 20.0, "max": 20000.0, "warp": "exp"},
+            {"name": "freq", "default": 440.0, "min": 20.0, "max": 20000.0}]})];
+    let ports = editor.fx_ports().to_string();
+    assert!(
+        ports.contains("fx/0/cutoff") && !ports.contains("fx/0/freq"),
+        "{ports}"
+    );
+    let facts = editor.control_facts(track, "fx/0/cutoff").expect("known");
+    assert!(facts.exp);
+    let target = json!({"owner": "fx/0", "port": "cutoff"});
+    let mut curve = clausters_document::Automation::new(
+        clausters_document::NodeId(9_100),
+        clausters_document::Opaque(target),
+    );
+    curve.points = vec![clausters_document::Point {
+        at: clausters_document::Second(0.0),
+        value: 900.0,
+        data: clausters_document::Opaque::none(),
+    }];
+    let parameter = Parameter::effect(ChainOwner::Track(track), INSTRUMENT, "cutoff");
+    assert!(!editor.in_every_note(&parameter));
+    editor.multitrack().tracks[0].automation.push(curve);
+    assert!(editor.in_every_note(&parameter));
+}
+
 /// **A meter written with the cursor on a bar is of that bar**, at a tempo
 /// whose bars fall between samples.
 #[test]

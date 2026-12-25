@@ -1238,12 +1238,17 @@ fn an_applied_envelope_leaves_the_window_editing_the_take() {
         &mut host,
         json!({"verb": "setautomation", "points": [0, 0, 1, 0, 0.5, 1, 1, 0]}),
     );
-    // the panel's Apply, clicked: the curve rendered into a file the take
-    // then reads
+    // the panel's Apply, the verb of the menu's: the curve rendered into a
+    // file the take then reads
+    let tool = button(&host).unwrap();
+    assert_eq!(host.registry.get(tool).unwrap().props["verb"], "apply");
     let click = host.event_message(
-        button(&host).unwrap(),
+        def_id,
         7,
-        vec![OscType::String("click".into())],
+        vec![
+            OscType::String("menu".into()),
+            OscType::String("apply".into()),
+        ],
     );
     assert!(host.deliver(def_id, &click));
     until(&mut host, "the window never went back to the take", |h| {

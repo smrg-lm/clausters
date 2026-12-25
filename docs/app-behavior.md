@@ -348,7 +348,8 @@ code that keeps it lives.
   parameter is**: a curve the engine sounds without a port to drive (a
   box's mute, played in its take's reading) still writes its bus for its
   views. A view a hand would be heard nowhere on follows the curve and
-  edits nothing: the inspector's mute of a box, and any of its fields over
+  edits nothing: the inspector's mute of a box, a control of an instrument
+  made for each note (every note reads the curve itself), and any of its fields over
   several boxes of which one is under a curve, where it cannot read one.
   Its label says *curve* and it is disabled; a value that reaches it
   anyway is refused with the reason. **A curve that does not replace a

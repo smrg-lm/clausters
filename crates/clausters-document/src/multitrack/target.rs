@@ -195,6 +195,10 @@ pub struct ControlFacts {
     /// its target, so its lane needs no catalog to draw it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<(f64, f64)>,
+    /// **Whether that range turns exponentially**, a frequency's: the curve
+    /// keeps it beside the range, and its lane is drawn as its control turns.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exp: bool,
     /// What a person reads for it, its effect's name with it: two effects
     /// may both have a `freq`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,6 +212,7 @@ impl ControlFacts {
             Some(value) => Some(Self {
                 value,
                 range: None,
+                exp: false,
                 name: None,
             }),
             None => serde_json::from_value(said.clone()).ok(),
@@ -219,6 +224,9 @@ impl ControlFacts {
         if let (Some((min, max)), Some(target)) = (self.range, made.target.0.as_object_mut()) {
             target.insert("min".into(), Value::from(min));
             target.insert("max".into(), Value::from(max));
+            if self.exp {
+                target.insert("warp".into(), Value::from("exp"));
+            }
         }
         if self.name.is_some() {
             made.name.clone_from(&self.name);
@@ -334,7 +342,11 @@ pub fn track_points(
         return None;
     }
     let target = CurveTarget::read(&curve.target)?;
-    let value = resting(&target, |port| track_value(track, port), &track.effects)?;
+    let value = resting(
+        &target,
+        |port| track_value(track, port),
+        super::effects::named_among(track, &target),
+    )?;
     Some(resting_line(&target, value, track_span(multitrack)))
 }
 
@@ -459,7 +471,11 @@ fn add_effect_curve(
         }
         let mut tracks = multitrack.tracks.clone();
         let made = tracks.iter_mut().find(|t| t.id == owner)?;
-        valued(&mut made.effects)?;
+        valued(if effect == super::effects::INSTRUMENT {
+            made.instrument.as_mut_slice()
+        } else {
+            &mut made.effects
+        })?;
         made.automation.push(curve);
         return Some(MultitrackIntent::SetTracks { tracks });
     }
@@ -840,6 +856,7 @@ mod tests {
         let mut facts = ControlFacts {
             value: 0.7,
             range: Some((0.1, 10.0)),
+            exp: true,
             name: Some("darken q".into()),
         };
         let intent = add_curve(&multitrack, NodeId(1), "fx/2/q", Some(&facts)).expect("a curve");
@@ -855,6 +872,21 @@ mod tests {
         facts.range = None;
         assert!(drawn(&multitrack, q).points.iter().all(|p| p.value == 0.7));
         assert!(add_curve(&multitrack, NodeId(1), "fx/9/q", Some(&facts)).is_none());
+
+        // the track's instrument is one more, and goes with its curves
+        assert!(add_curve(&multitrack, NodeId(1), "fx/0/cutoff", Some(&facts)).is_none());
+        let lead = crate::multitrack::Effect::new(0, "lead");
+        multitrack.tracks[0].instrument = Some(lead);
+        let intent = add_curve(&multitrack, NodeId(1), "fx/0/cutoff", Some(&facts));
+        assert!(set(&mut multitrack, intent.expect("a curve")).applied);
+        let cutoff = multitrack.tracks[0].automation.last().expect("added").id;
+        let line = drawn(&multitrack, cutoff).points;
+        assert!(line.iter().all(|p| p.value == 0.7));
+        let mut tracks = multitrack.tracks.clone();
+        tracks[0].instrument = Some(crate::multitrack::Effect::new(0, "pad"));
+        assert!(set(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
+        assert!(multitrack.automation(cutoff).is_none());
+        assert!(multitrack.automation(q).is_some(), "the effect's stays");
     }
 
     /// A ramp an older build wrote is not this edit's: the other tracks'
