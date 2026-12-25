@@ -622,6 +622,12 @@ impl NotesEditor {
         self.set_saved(saved);
     }
 
+    /// **The window holds `sequence` from now on**, one of its own: whoever
+    /// else shows the one it held, a page beside it, goes on over that one.
+    fn leave_sequence(&mut self, sequence: EventSequence) {
+        self.sequence = std::sync::Arc::new(std::sync::Mutex::new(sequence));
+    }
+
     /// **A file verb of the window** (File > New, Open..., Save, Save as...,
     /// Close file), for a roll that has a file: what it asks of the turn, or
     /// the form it opens. `None` for a verb that is no file verb.
@@ -2769,7 +2775,7 @@ impl crate::file::FileWindow for NotesEditor {
 
     fn replace_document(&mut self, contents: &[u8], path: Option<String>) -> Option<Value> {
         let left = self.left();
-        *self.held() = serde_json::from_slice(contents).unwrap_or_default();
+        self.leave_sequence(serde_json::from_slice(contents).unwrap_or_default());
         self.document = true;
         self.path = path;
         self.start_over();
@@ -2778,7 +2784,7 @@ impl crate::file::FileWindow for NotesEditor {
 
     fn let_go(&mut self) -> Option<Value> {
         let left = self.left();
-        *self.held() = EventSequence::default();
+        self.leave_sequence(EventSequence::default());
         self.document = false;
         self.path = None;
         self.start_over();

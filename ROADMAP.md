@@ -251,7 +251,6 @@ where one is said.
 
 1. **What loses work or writes a wrong result** (`crates/clausters-apps/PLAN.md`,
    but for the last two).
-   - ⬜ "A roll that lets its tune go empties the page beside it: the question".
    - ⬜ "A sound file that changed is drawn, and measured, as it was".
 2. **What blocks a task.**
    - ⬜ "Panels hidden and shown beside others lose or take room"

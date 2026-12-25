@@ -9,6 +9,9 @@ use clausters_document::history::{Direction, Entry, History, StructureId, Undone
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ScopeId(pub u64);
 
+/// The order of a window that holds nothing: always empty, and nobody's.
+const NOTHING: ScopeId = ScopeId(u64::MAX);
+
 /// An object observed by a member. Its number is independent of server ids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Object {
@@ -41,6 +44,8 @@ pub struct Histories {
     orders: HashMap<ScopeId, Order>,
     objects: HashMap<Object, Binding>,
     released: BTreeSet<SourceId>,
+    /// What is read and walked while [`NOTHING`] is selected.
+    nothing: History,
 }
 
 impl Default for Histories {
@@ -58,6 +63,7 @@ impl Histories {
             next: 0,
             objects: HashMap::new(),
             released: BTreeSet::new(),
+            nothing: History::default(),
         }
     }
 
@@ -68,16 +74,16 @@ impl Histories {
 
     /// Read the explicitly selected order. This never routes a recorded entry.
     pub fn selected_history(&self) -> &History {
-        &self.orders[&self.selected].history
+        self.orders
+            .get(&self.selected)
+            .map_or(&self.nothing, |order| &order.history)
     }
 
     /// Mutate the explicitly selected order, for a history walk or external applier.
     pub fn selected_history_mut(&mut self) -> &mut History {
-        &mut self
-            .orders
+        self.orders
             .get_mut(&self.selected)
-            .expect("selected order")
-            .history
+            .map_or(&mut self.nothing, |order| &mut order.history)
     }
 
     /// Record in the order bound to the entry's structures, regardless of focus.
@@ -155,6 +161,12 @@ impl Histories {
         } else {
             ScopeId(0)
         };
+    }
+
+    /// **Select no order**, for a window that holds nothing: there is nothing
+    /// to walk, whatever order another window left selected.
+    pub fn select_nothing(&mut self) {
+        self.selected = NOTHING;
     }
 
     /// Join the context under a key; a second observer shares its structure.

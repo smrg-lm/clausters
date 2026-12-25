@@ -4092,13 +4092,6 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **A roll that lets its tune go empties the page beside it: the question**
-  *(2026-12-24, exploring the history as a list)*. Met only where a script opens
-  a roll and a page over one sequence: New, Open... and Close File in the roll
-  empty the sequence both hold, and the page goes on drawing the tune. A design
-  error. **The question:** whether the roll takes a sequence of its own and
-  leaves the page's alone, or the page goes with it.
-
 - ⬜ **A sound file that changed is drawn, and measured, as it was**
   *(2026-12-24, exploring the effects between two applications)*. **A wrong
   result, written in the document.** Steps (scene `multitrack_studio`): a source

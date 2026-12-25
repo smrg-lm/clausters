@@ -108,6 +108,10 @@ code that keeps it lives.
   any take lane, whether an edit took it away or a step of the history did, the
   roll and a page over it close: an edit there would enter the multitrack's
   history unseen and drop the redo that brings the box back.
+  **A window lets go of its document alone.** New, Open... and Close File in a
+  roll give it a sequence of its own: a page or another roll a script opened
+  over the one it held keeps it, with its edits and its history, and the two
+  are independent from there. A window with nothing open walks no history.
   **An undo and a redo do what their edits do, and no more**, whichever
   window asks: a level put back is told as that value and heard as it, with
   the boxes, the curves and the takes left as they are, and a window over

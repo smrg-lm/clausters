@@ -8749,3 +8749,16 @@ spectrogram's settings or a roll's display were remade in each window.
   (`Multitrack::with_ids_of_its_own`). Tests:
   `an_effect_removed_takes_its_curves`, `a_new_effect_takes_no_id_still_named`
   and, in the application, `an_effect_removed_takes_its_curve_in_one_entry`.
+- ✅ **A roll that lets its tune go empties the page beside it: the question**
+  *(2026-12-24, exploring the history as a list)*. Met only where a script opens
+  a roll and a page over one sequence: New, Open... and Close File in the roll
+  empty the sequence both hold, and the page goes on drawing the tune. A design
+  error. **The question:** whether the roll takes a sequence of its own and
+  leaves the page's alone, or the page goes with it.
+  **Fixed 2026-12-25:** the user chose that the page keeps the tune. The roll
+  takes a sequence of its own (`leave_sequence`, `src/notes/editor.rs`), and
+  only its own window leaves the order of the history (`leave_order`,
+  `src/file.rs`), so the page goes on undoing what it holds. A window with
+  nothing open walked the order another window had left selected: it selects
+  none now (`Histories::select_nothing`), and no step of what it held reaches
+  it. Test: `a_view_beside_a_roll_keeps_the_tune_it_lets_go_of`.

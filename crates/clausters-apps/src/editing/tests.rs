@@ -1460,7 +1460,7 @@ fn closing_the_opened_file_forgets_its_edits_and_keeps_the_context_order() {
     assert_eq!(closed["empty"], true, "the editor stays, with no file");
     assert!(closed["binding"].is_null());
     assert_eq!(editing.services.histories.orders_len(), 1);
-    assert_eq!(editing.services.histories.selected(), ScopeId(0));
+    assert!(!editing.can_undo(), "a window with no file walks nothing");
 }
 
 /// **File > Close file closes the file in focus and no other**: with a

@@ -1630,6 +1630,72 @@ fn a_roll_that_lets_its_tune_go_has_nothing_of_it_to_undo() {
     }
 }
 
+/// **A window beside a roll keeps the tune the roll lets go of**, with its
+/// edits: the roll goes on over a sequence of its own, and from there neither
+/// edits, nor walks back, what the other holds.
+#[test]
+fn a_view_beside_a_roll_keeps_the_tune_it_lets_go_of() {
+    use crate::editing::Place;
+    use clausters_document::EventSequence;
+    use clausters_document::events::Event as SeqEvent;
+    use std::sync::{Arc, Mutex};
+    for next in ["new_file", "close_file"] {
+        let mut f = Fixture::new();
+        let note = SeqEvent::new(0.0, json!({"midinote": 60, "sustain": 1.0, "amp": 0.1}));
+        let tune: crate::notes::Shared = Arc::new(Mutex::new(EventSequence::new(vec![note])));
+        let open = |f: &mut Fixture, place, widget: i32| -> MemberId {
+            let opened: Value = serde_json::from_str(&f.editing.open_notes_at(
+                place,
+                "tune",
+                tune.clone(),
+                r#"{"rate": 100.0}"#,
+            ))
+            .unwrap();
+            let member = opened["member"].as_u64().unwrap() as MemberId;
+            for call in [
+                json!({"verb": "window", "widget": widget}),
+                json!({"verb": "sync", "window": widget - 1}),
+            ] {
+                let call = json!({"verb": "member", "member": member, "call": call});
+                call_json(&mut f.editing, &call.to_string());
+            }
+            member
+        };
+        let roll = open(&mut f, Place::Apart, 80);
+        let beside = open(&mut f, Place::Beside(roll), 90);
+        let edit = |f: &mut Fixture, member: MemberId, widget: i32, pitch: f64| {
+            let version = f.editing.version();
+            let moved = json!([
+                widget, version, 0, "notes", 1, 50.0, 100.0, pitch, 13.0, 0.0
+            ]);
+            let event = crate::turn::Event {
+                addr: "/gui_event".into(),
+                args: moved.as_array().unwrap().clone(),
+            };
+            f.editing.event(member, &event).unwrap();
+        };
+        let pitch = || tune.lock().unwrap().events[0].keys()["midinote"].clone();
+        edit(&mut f, roll, 80, 67.0);
+        assert_eq!(pitch(), 67.0);
+
+        let verb = json!({"verb": next});
+        let done = f.editing.start(roll, &verb, None, &mut f.disk, &mut f.ids);
+        assert!(!matches!(done.end, Some(Err(_))), "{next}: {done:?}");
+        assert_eq!(pitch(), 67.0, "{next}: the tune is as it was");
+        f.editing.select(Some(roll));
+        assert!(!f.editing.can_undo(), "{next}: nothing of it in the roll");
+        f.editing.step(Direction::Undo);
+        assert_eq!(pitch(), 67.0, "{next}");
+
+        f.editing.select(Some(beside));
+        assert!(f.editing.can_undo(), "{next}: the other keeps its history");
+        f.editing.step(Direction::Undo);
+        assert_eq!(pitch(), 60, "{next}: and walks the tune");
+        edit(&mut f, beside, 90, 72.0);
+        assert_eq!(pitch(), 72.0, "{next}");
+    }
+}
+
 /// **A roll that saved a file and closed holds it no more**: its window
 /// is freed by the application, which no `/gui_closed` answers, so the
 /// close itself lets the file go and a later open of it is not refused as

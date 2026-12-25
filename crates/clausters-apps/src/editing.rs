@@ -125,6 +125,8 @@ impl Member {
             Member::Multitrack(editor) => !editor.has_document(),
             #[cfg(feature = "notation")]
             Member::Score(editor) => !editor.has_document(),
+            Member::Audio(editor) => !editor.has_file(),
+            Member::Notes(editor) => !crate::file::FileWindow::has_document(&**editor),
             _ => false,
         }
     }
@@ -144,6 +146,9 @@ impl Member {
         }
     }
 }
+
+/// The structure of a member with nothing open: none that an entry names.
+const NO_STRUCTURE: StructureId = StructureId(0);
 
 /// One member, and the structure it is in the order.
 #[derive(Clone, Debug)]
@@ -1073,15 +1078,14 @@ impl Editing {
             return;
         };
         // Domain adapters supply object identity; order membership is generic.
-        let object = match &seat.member {
-            // an editor with no file open has no order to focus
-            Member::Audio(editor) if !editor.has_file() => return,
-            Member::Multitrack(editor) if !editor.has_document() => return,
-            #[cfg(feature = "notation")]
-            Member::Score(editor) if !editor.has_document() => return,
-            Member::Notes(editor) if !crate::file::FileWindow::has_document(&**editor) => return,
-            member => object_id(member),
-        };
+        // An editor with nothing open has no order, and another window's is not
+        // left for it to walk; nor does a step of what it held, which another
+        // window may go on with, reach it.
+        if seat.member.is_without_document() {
+            self.seats[member as usize].structure = NO_STRUCTURE;
+            return self.services.histories.select_nothing();
+        }
+        let object = object_id(&seat.member);
         let domain = seat.member.domain();
         let structure = self
             .services

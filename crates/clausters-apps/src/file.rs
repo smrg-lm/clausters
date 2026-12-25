@@ -385,12 +385,12 @@ pub fn commit<W: FileWindow>(
                 let more = disk.bytes().and_then(|bytes| window.more_in(bytes));
                 disk.holding(more)
             });
-            close_order(services, &delta.target);
+            leave_order(services, &delta.target);
         }
         Command::Unbind => {
             *window.disk_mut() = None;
             outcome.set_left(window.let_go());
-            close_order(services, &delta.target);
+            leave_order(services, &delta.target);
         }
     }
     Completion {
@@ -451,10 +451,11 @@ macro_rules! application {
 }
 pub(crate) use application;
 
-/// A document let go of takes its order with it: nothing walks what nobody
-/// holds, and nothing walks back across the change.
-fn close_order(services: &mut Services, target: &Target) {
-    services.histories.close_order(Object {
+/// A document let go of is walked by this window no more, and nothing walks
+/// back across the change. Its order goes with it, unless another window still
+/// shows the document: that one keeps the order it edits it in.
+fn leave_order(services: &mut Services, target: &Target) {
+    services.histories.close(Object {
         member: target.member,
         id: target.object,
     });
