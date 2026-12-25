@@ -452,7 +452,7 @@ fn limits(name: &str) -> (f64, f64) {
 }
 
 /// **The roll's report with the field `name` at `value`, as its field shows it
-/// ([`worths`]), over every note of `marked`**: the `notes` sextuples the
+/// (`worths`), over every note of `marked`**: the `notes` sextuples the
 /// roll's reading takes, every other note as it is drawn. With `moved`, how
 /// far the field had moved them, it is a change, and they go together
 /// ([`fields::written`]); what the change is then is answered beside it.

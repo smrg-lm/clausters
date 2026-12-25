@@ -1001,7 +1001,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// **What each sounding effect says of its gain**, by its chain and its id
     /// there: the first audio bus of what it is given with how many channels,
     /// and the first control bus of its reduction with how many
-    /// ([`Instance::effect_readings`]).
+    /// (`Instance::effect_readings`).
     pub fn effect_readings(&self) -> Vec<(ChainOwner, EffectReading)> {
         let readings = self.instance.effect_readings().into_iter();
         readings

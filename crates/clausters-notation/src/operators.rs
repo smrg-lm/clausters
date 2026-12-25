@@ -535,7 +535,7 @@ pub fn stretch(mut sheet: Sheet, factor: Ratio, span: &Span) -> Result<Sheet, St
 /// afterwards, which is what changing the meter of a score means. Setting the
 /// meter a measure already carries replaces it rather than stacking a second.
 /// **Silence is no music that crosses a barline**, so a measure left with
-/// nothing but rests is one rest again ([`rebar_silence`]).
+/// nothing but rests is one rest again (`rebar_silence`).
 pub fn set_meter(mut sheet: Sheet, measure: usize, count: i64, unit: i64) -> Result<Sheet, String> {
     if measure == 0 {
         return Err("measures are numbered from 1, so there is no measure 0".into());

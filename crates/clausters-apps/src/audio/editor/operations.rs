@@ -35,7 +35,7 @@ pub enum Command {
     /// statistics, which the inspector shows; the document is as it was.
     Analyze,
     /// **The region of the spectrum selected, rendered alone** and put to one
-    /// use ([`super::alone`]); the document is as it was.
+    /// use (`super::alone`); the document is as it was.
     Isolate(super::alone::Use),
     /// A sample edit in the existing host gesture vocabulary.
     Edit(Event),

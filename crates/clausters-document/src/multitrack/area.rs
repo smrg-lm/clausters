@@ -923,7 +923,7 @@ fn spans_of(regions: &[Region]) -> Vec<(NodeId, Second, Second)> {
 /// answers, so what it did is the edits that undo it.
 ///
 /// **A lane whose regions changed place is stated with its crossfades
-/// following** ([`TakeLane::follow_overlaps`]): each as long as the overlap
+/// following** (`TakeLane::follow_overlaps`): each as long as the overlap
 /// left, and none where there is no overlap, so no verb leaves a crossfade
 /// behind.
 pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> {

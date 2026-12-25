@@ -209,7 +209,7 @@ pub(super) fn drop_tracks_curves_left(multitrack: &Multitrack, tracks: &mut [sup
 
 /// **A chain that lets go of an effect a curve drives, stated as what holds
 /// both**: the tracks, or the master, whose landing takes the curve along
-/// ([`drop_curves_left`]), so an undo brings the two back. `None` for any
+/// (`drop_curves_left`), so an undo brings the two back. `None` for any
 /// other edit, which is stated as it is.
 pub fn restated(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<MultitrackIntent> {
     let MultitrackIntent::SetEffects { owner, effects } = intent else {

@@ -12,7 +12,7 @@
 //! **The ruler over the work shows the same changes**, in a lane of its own
 //! ([`Counted::changes`]), each in the place the list has it: a hand there
 //! chooses one, opens the panel on it, carries it elsewhere or takes it away
-//! ([`TempoPanel::on_ruler`]), by the same verbs.
+//! (`TempoPanel::on_ruler`), by the same verbs.
 //!
 //! **A tempo is shown in beats a minute** and said, as everywhere else, in
 //! beats a second.

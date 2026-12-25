@@ -636,7 +636,7 @@ pub fn parent_of(multitrack: &Multitrack, track: &Track) -> Output {
 
 /// **`folder` made to sum**: a bus named for it, `bus`, feeds it, and the
 /// tracks it holds whose output is their parent go to it
-/// ([`routing::output_of`]).
+/// ([`output_of`]).
 pub fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: NodeId) {
     let Some(held) = tracks.iter_mut().find(|t| t.id == folder) else {
         return;

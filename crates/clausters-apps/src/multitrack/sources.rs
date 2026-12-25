@@ -9,7 +9,7 @@
 //! copies or rewrites. **The peaks of a take are kept in the multitrack's
 //! folder** (`peaks/`), never beside the user's file: opening a multitrack
 //! again reads them and reads no sample, and one that is missing, or of the file
-//! as it was before something wrote it anew ([`made_of`]), is measured once, by
+//! as it was before something wrote it anew (`made_of`), is measured once, by
 //! a render, while the window is already open.
 
 use std::collections::HashMap;

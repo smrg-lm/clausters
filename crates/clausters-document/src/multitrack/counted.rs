@@ -13,7 +13,7 @@
 //! bars before them are longer or shorter now, so their beats are others. A
 //! change a script put inside a bar cuts that bar short and goes on doing so.
 //!
-//! [`SetMeterMap`]: super::MultitrackIntent::SetMeterMap
+//! [`SetMeterMap`]: crate::MultitrackIntent::SetMeterMap
 
 use clausters_core::timing::tempomap::TempoMap;
 

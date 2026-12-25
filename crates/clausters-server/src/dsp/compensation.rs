@@ -4,7 +4,7 @@
 //! bus. Input delays align every input of an opaque processor, including its
 //! sidechains. Musical delays are absent from SynthNode::latency().
 //!
-//! **A bus is as many sums as it is overwritten times** ([`sums`]): an insert
+//! **A bus is as many sums as it is overwritten times** (`sums`): an insert
 //! that reads a bus and replaces it reads one and writes the next, so a chain
 //! of them on one bus is a path like any other.
 //!

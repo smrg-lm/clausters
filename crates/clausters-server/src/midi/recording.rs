@@ -5,7 +5,7 @@
 //! **It is recorded on the axis a sound file is.** A `DiskOut` in the group a
 //! transport governs writes a frame for every sample the transport rolls,
 //! through its loops and past its locates; a message here is stamped by the
-//! same clock ([`Turn::clock`]), so a file of notes and one of sound begun at
+//! same clock ([`Turn`]), so a file of notes and one of sound begun at
 //! one position and recorded in one pass say the same instant by the same
 //! second.
 //!

@@ -6,7 +6,7 @@
 //! decibel less room the further down it is, and ends in silence, which no
 //! scale of decibels reaches.
 //!
-//! The law is a line through a few marks ([`MARKS`]), each with the room it
+//! The law is a line through a few marks (`MARKS`), each with the room it
 //! has from the foot, so a decibel takes the same travel all the way from -10
 //! dB up to the top, whatever the top is. Under the last mark the travel is
 //! linear in the gain itself, which is what brings it to silence. The two
