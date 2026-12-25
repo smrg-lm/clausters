@@ -1949,7 +1949,7 @@ impl ScoreEditor {
                     .flatten()
                     .collect();
                 let reason = planned
-                    .and_then(|ops| self.edit(&ops, &action.label(), out))
+                    .and_then(|ops| self.edit(&ops, &action.done(&ops), out))
                     .err();
                 if reason.is_none() && !revalued.is_empty() {
                     self.select_written(&revalued, &known, out);

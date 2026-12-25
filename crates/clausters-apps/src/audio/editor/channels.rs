@@ -49,6 +49,19 @@ impl AudioEditor {
         self.file.chosen()
     }
 
+    /// What the history adds to the name of an edit of the channels chosen;
+    /// nothing where the edit is of every one.
+    pub(super) fn on_channels(&self) -> String {
+        match self.chosen().as_deref() {
+            None => String::new(),
+            Some([one]) => format!(" on channel {}", one + 1),
+            Some(many) => {
+                let many: Vec<String> = many.iter().map(|c| (c + 1).to_string()).collect();
+                format!(" on channels {}", many.join(", "))
+            }
+        }
+    }
+
     /// **The channels an edit acts on**, every one of them when none was
     /// chosen.
     pub fn edited_channels(&self) -> Vec<u32> {

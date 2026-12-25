@@ -490,12 +490,13 @@ impl MultitrackEditor {
         }
     }
 
-    /// **Chain `owner` is `effects` now**: one edit, labelled `label`.
+    /// **Chain `owner` is `effects` now**: one edit, labelled `label`, or by
+    /// what it changed ([`crate::effects::done`]).
     fn chain_edited(
         &mut self,
         owner: ChainOwner,
         effects: Vec<Effect>,
-        label: &str,
+        label: Option<&str>,
         reshapes: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
@@ -523,6 +524,7 @@ impl MultitrackEditor {
             return (None, Vec::new());
         }
         let held = self.rows_of(owner).unwrap_or_default();
+        let label = label.map_or_else(|| crate::effects::done(&held, &effects), str::to_string);
         out.states_given = crate::effects::states_given(&held, &effects)
             .into_iter()
             .flat_map(|(_, states)| states)
@@ -549,7 +551,7 @@ impl MultitrackEditor {
         // a quick link sharing inserts carries the chain, as a stored set does
         self.quick_mix(&mut payloads);
         self.leave_unheard(&mut payloads);
-        let (reason, mut corrections) = self.edited(payloads, label.into(), out);
+        let (reason, mut corrections) = self.edited(payloads, label, out);
         // a chain of other rows is a panel drawn again; a value set is
         // corrected in place
         out.restructure |= reshapes;
@@ -733,7 +735,7 @@ impl MultitrackEditor {
             None => Effect::new(INSTRUMENT, ""),
         }];
         rows.extend(effects);
-        self.chain_edited(owner, rows, "set an instrument", true, out)
+        self.chain_edited(owner, rows, Some("set an instrument"), true, out)
     }
 
     /// **An effects' verb**, from the window or a script.
@@ -835,7 +837,7 @@ impl MultitrackEditor {
         let edited = match tag {
             "load_preset" => at(&chain).and_then(|i| {
                 let name = args.preset.as_deref().unwrap_or_default();
-                Ok((self.fx.loaded(&chain, i, name)?, "load a preset"))
+                Ok((self.fx.loaded(&chain, i, name)?, Some("load a preset")))
             }),
             "insert_effect" => {
                 let Some(def) = args.def.as_deref() else {
@@ -854,29 +856,21 @@ impl MultitrackEditor {
                     let last = effects.len() - 1;
                     effects = crate::effects::moved(&effects, last, first + to);
                 }
-                Ok((effects, "insert an effect"))
+                Ok((effects, None))
             }
-            "remove_effect" => {
-                at(&chain).map(|i| (crate::effects::removed(&chain, i), "remove an effect"))
-            }
+            "remove_effect" => at(&chain).map(|i| (crate::effects::removed(&chain, i), None)),
             "move_effect" => effect_at(&chain).map(|i| {
                 let to = args.to.map_or(i, |to| first + to);
-                (crate::effects::moved(&chain, i, to), "move an effect")
+                (crate::effects::moved(&chain, i, to), None)
             }),
             "bypass_effect" => effect_at(&chain).map(|i| {
                 let bypass = args.bypass.unwrap_or(!chain[i].bypass);
-                (
-                    crate::effects::bypassed(&chain, i, bypass),
-                    "bypass an effect",
-                )
+                (crate::effects::bypassed(&chain, i, bypass), None)
             }),
             "set_effect" => match (args.control.as_deref(), args.value) {
-                (Some(control), Some(value)) => at(&chain).map(|i| {
-                    (
-                        crate::effects::set(&chain, i, control, value),
-                        "set an effect",
-                    )
-                }),
+                (Some(control), Some(value)) => {
+                    at(&chain).map(|i| (crate::effects::set(&chain, i, control, value), None))
+                }
                 _ => Err("a set names its control and its value".into()),
             },
             "copy_effects" => {
@@ -890,7 +884,7 @@ impl MultitrackEditor {
                     return (Some("no such chain".into()), Vec::new());
                 };
                 let effects = crate::effects::appended(&to, &chain);
-                return self.chain_edited(into, effects, "copy the effects", true, out);
+                return self.chain_edited(into, effects, Some("copy the effects"), true, out);
             }
             _ => return (None, Vec::new()),
         };

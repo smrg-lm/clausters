@@ -138,19 +138,24 @@ pub fn item_named(sheet: &Sheet, id: u64) -> String {
     said(sheet, &format!("n{id}"), "").unwrap_or_else(|| "a note that is gone".into())
 }
 
+/// **An articulation in words**, by its name in MEI.
+pub fn articulation_said(name: &str) -> &str {
+    match name {
+        "stacc" => "staccato",
+        "acc" => "accent",
+        "ten" => "tenuto",
+        "marc" => "marcato",
+        other => other,
+    }
+}
+
 /// **What a note carries, in words**, a phrase each: the marks written on it
 /// and what is written over and under it.
 pub fn marks_said(marks: &Marks) -> Vec<String> {
     let mut out: Vec<String> = marks
         .articulations
         .iter()
-        .map(|name| match name.as_str() {
-            "stacc" => "staccato".into(),
-            "acc" => "accent".into(),
-            "ten" => "tenuto".into(),
-            "marc" => "marcato".into(),
-            other => other.to_string(),
-        })
+        .map(|name| articulation_said(name).to_string())
         .collect();
     out.extend(marks.dynamic.clone());
     out.extend(marks.ornament.clone());

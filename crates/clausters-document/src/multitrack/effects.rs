@@ -80,6 +80,11 @@ pub struct Effect {
 }
 
 impl Effect {
+    /// What it is called: its own name, or its def's.
+    pub fn called(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.def)
+    }
+
     /// An effect of `def`, at its defaults, with id `id`.
     pub fn new(id: u64, def: impl Into<String>) -> Self {
         Self {

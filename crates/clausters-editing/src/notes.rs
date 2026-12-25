@@ -1225,7 +1225,7 @@ fn transpose(
     };
     Intake::edit(
         serde_json::to_value(&intent).unwrap_or(Value::Null),
-        "transpose",
+        tag.replace('_', " "),
     )
 }
 

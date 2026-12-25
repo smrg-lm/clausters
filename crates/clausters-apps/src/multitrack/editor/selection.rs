@@ -44,7 +44,7 @@ impl MultitrackEditor {
                 Ok(pasted) => {
                     let payloads = to_payloads(&pasted.intents);
                     let (reason, corrections) =
-                        self.edited(payloads, "paste the clips".into(), out);
+                        self.edited(payloads, "paste the boxes".into(), out);
                     // a curve row with nowhere to land is said, never written
                     // onto another port
                     let note = (!pasted.dropped.is_empty()).then(|| pasted.dropped.join("; "));
@@ -113,7 +113,7 @@ impl MultitrackEditor {
             .iter()
             .map(|intent| serde_json::to_value(intent).unwrap_or_default())
             .collect();
-        self.edited(payloads, "cut the clips".into(), out)
+        self.edited(payloads, "cut the boxes".into(), out)
     }
 
     /// **A verb over the area a sweep left**: delete time (the gap closed,

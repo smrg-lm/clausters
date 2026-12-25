@@ -117,6 +117,13 @@ impl MultitrackEditor {
         Some(crate::multitrack::import::sounding(&held))
     }
 
+    /// What `sequence` is called, where a source of the multitrack is that one.
+    pub(crate) fn called(&self, sequence: &crate::notes::Shared) -> Option<String> {
+        let mut held = self.doc.sequences.iter();
+        held.find(|(_, one)| std::sync::Arc::ptr_eq(one, sequence))
+            .map(|(source, _)| self.sequence_name(*source))
+    }
+
     /// What the sequence `source` is called: its file's name, or, where it has
     /// none yet, that of the first box that reads it.
     fn sequence_name(&self, source: SourceId) -> String {

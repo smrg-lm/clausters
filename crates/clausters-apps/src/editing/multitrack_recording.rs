@@ -812,7 +812,7 @@ impl Editing {
             files,
             at: secs(recording.time.start),
             track: None,
-            label: "record",
+            label: "record".into(),
             tempo: None,
             place: !recorded.is_empty() && kept,
             recorded,

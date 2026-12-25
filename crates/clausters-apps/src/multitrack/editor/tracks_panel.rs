@@ -308,7 +308,14 @@ impl MultitrackEditor {
         }
         let mut rows = self.multitrack().tracks.clone();
         match routing::move_before(&mut rows, tracks, before) {
-            Ok(()) => self.tracks_edited(rows, "move tracks", out),
+            Ok(()) => {
+                let moved = MultitrackIntent::SetTracks { tracks: rows };
+                let label = projection::named(&self.multitrack(), std::slice::from_ref(&moved));
+                let MultitrackIntent::SetTracks { tracks } = moved else {
+                    unreachable!("the rows it was given");
+                };
+                self.tracks_edited(tracks, &label, out)
+            }
             Err(why) => (Some(why), Vec::new()),
         }
     }

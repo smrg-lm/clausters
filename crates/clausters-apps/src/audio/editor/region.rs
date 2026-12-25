@@ -370,7 +370,7 @@ impl AudioEditor {
         let id = self.rendered_as(&out, made.frames, rate, width);
         let tree = self.tree_of(&[part(id, 0, made.frames)]);
         let list = self.put_over(made.first, made.frames, tree, verb, &mut steps)?;
-        Ok(Some((verb.into(), list, steps)))
+        Ok(Some((super::gestures::said(verb), list, steps)))
     }
 
     /// **An edit of a region of the spectrum**: `verb`, one of [`EDITS`], over

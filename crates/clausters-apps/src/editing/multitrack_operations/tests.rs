@@ -1993,6 +1993,34 @@ fn two_rolls_share_edits_and_history_and_keep_their_conversations() {
     );
 }
 
+/// **The notes of two boxes have two names in the history**: what the
+/// multitrack calls each, and not what notes are.
+#[test]
+fn the_history_names_the_notes_of_a_box_by_the_box() {
+    let mut f = Fixture::new();
+    let first = f.member;
+    let names: Vec<String> = [5, 6]
+        .into_iter()
+        .map(|source| {
+            let sequence: crate::notes::Shared = Default::default();
+            f.editing
+                .bind_sequence(first, SourceId(source), sequence.clone());
+            let opened: Value = serde_json::from_str(&f.editing.open_notes_in(
+                first,
+                &format!("sequence:{source}"),
+                sequence,
+                r#"{"rate": 100.0}"#,
+            ))
+            .unwrap();
+            let roll = opened["member"].as_u64().unwrap() as MemberId;
+            let structure = f.editing.structure(roll).unwrap();
+            let history = f.editing.services.histories.selected_history();
+            f.editing.structure_name(structure, history)
+        })
+        .collect();
+    assert_eq!(names, ["sequence 5", "sequence 6"]);
+}
+
 /// **A roll closed and opened again is the same member over the same
 /// object**, and its entries are still walked.
 #[test]

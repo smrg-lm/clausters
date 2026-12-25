@@ -51,6 +51,15 @@ fn placed(record: &mut Record, before: u64, after: u64, selected: Option<(u64, u
     }
 }
 
+/// **What the history calls the edit `verb` is**: the menu's words.
+pub(super) fn said(verb: &str) -> String {
+    let label = clausters_editing::verbs::label(clausters_editing::verbs::AUDIO, verb);
+    let mut letters = label.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_lowercase().chain(letters).collect()
+    })
+}
+
 /// The cursor a redo of `record` leaves is `at`.
 fn left_at(record: &mut Record, at: u64) {
     for leg in &mut record.legs {
@@ -232,6 +241,7 @@ impl AudioEditor {
     ) -> (Option<String>, Vec<Correction>) {
         match edited {
             Ok(Some((label, list, steps))) => {
+                let label = label + &self.on_channels();
                 let before = self.file.contents.clone();
                 let cursor_before = self.file.presentation.cursor;
                 let selected = self.file.presentation.selection;
@@ -733,7 +743,7 @@ impl AudioEditor {
         let id = self.rendered_as(&out, frames, self.file.rate, self.edited_width());
         let mixed = self.tree_of(&[part(id, 0, frames)]);
         let list = self.put_over(position, frames, mixed, "mix", &mut made)?;
-        Ok(Some(("mix".into(), list, made)))
+        Ok(Some((said("mix"), list, made)))
     }
 
     /// **A span reversed**: a render of the frames played backwards, over

@@ -1308,8 +1308,12 @@ code that keeps it lives.
   one picture, one change of what sounds), forward or back, over every
   document the order holds; refused, it leaves the history where it was and
   the list says so. The entries undone stand after it until an edit takes
-  their place. An entry is named by what was done (*delete a clip*), never by
-  the structure it wrote (*edit the clips*), wherever that can be read.
+  their place. An entry is named by what was done (*delete a box*), never by
+  the structure it wrote (*edit the boxes*), wherever that can be read, in the
+  words the menus and the manual use: what is put on and what is taken off are
+  two names (*mute a track*, *unmute a track*), an effect's control is said with
+  the effect, and an edit of some of a file's channels says which. The column
+  *In* names the document, and a box's notes by the box.
 - **Each open audio file keeps its own state and history.** Switching files
   restores its cursor, selection, gain curve and view settings. Undo/redo
   steps only the focused file. The independent file list is on the left and

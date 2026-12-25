@@ -590,7 +590,7 @@ fn a_mix_is_a_new_take_over_the_frames_the_block_lands_on() {
         spans(&mut editor),
         [span("take3", 0, 98), span("1-2-mixed", 0, 2)]
     );
-    assert_eq!(out["record"]["label"], "mix");
+    assert_eq!(out["record"]["label"], "paste mixed");
 }
 
 /// **A save renders the take over its file**, and a file the list reads is

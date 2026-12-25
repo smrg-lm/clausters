@@ -274,22 +274,62 @@ impl Action {
         matches!(self, Action::Measures { edit, .. } if edit != "remove")
     }
 
-    /// What an undo menu calls it.
+    /// **What an undo menu calls it, done by `ops`**: [`Self::label`], or what
+    /// it took away, for a mark that is written and taken off by one verb.
+    pub fn done(&self, ops: &[Op]) -> String {
+        let written = |has: &dyn Fn(&Marks) -> bool| {
+            ops.iter().any(|op| match op {
+                Op::SetMarks { marks, .. } => has(marks),
+                _ => false,
+            })
+        };
+        let off = match self {
+            Action::Articulation { name } => !written(&|m| m.articulations.contains(name)),
+            Action::Ornament { name: Some(name) } if name == "fermata" => {
+                !written(&|m| m.fermata || m.ornament.as_deref() == Some("fermata"))
+            }
+            Action::Ornament { name: Some(name) } => {
+                !written(&|m| m.ornament.as_ref() == Some(name))
+            }
+            Action::Tie => !(ops.iter()).any(|op| matches!(op, Op::Tie { tied: true, .. })),
+            Action::Ornament { name: None } | Action::Dynamic { name: None } => true,
+            Action::Mark { value, .. } => value.is_null(),
+            _ => false,
+        };
+        if off {
+            format!("remove the {}", self.label())
+        } else {
+            self.label()
+        }
+    }
+
+    /// What an undo menu calls what it writes.
     pub fn label(&self) -> String {
         match self {
             Action::Move { steps } if *steps > 0 => "move up".into(),
             Action::Move { .. } => "move down".into(),
             Action::Scale { .. } | Action::Value { .. } | Action::Dot => "change the length".into(),
             Action::Tuplet { .. } => "tuplet".into(),
-            Action::Articulation { name } => format!("articulation {name}"),
-            Action::Dynamic { .. } => "dynamic".into(),
-            Action::Ornament { .. } => "ornament".into(),
+            Action::Articulation { name } => super::selection::articulation_said(name).into(),
+            Action::Dynamic { name } => match name {
+                Some(name) => format!("dynamic {name}"),
+                None => "dynamic".into(),
+            },
+            Action::Ornament { name } => name.clone().unwrap_or_else(|| "ornament".into()),
             Action::ClearMarks => "clear the marks".into(),
             Action::Tie => "tie".into(),
             Action::Silence => "silence".into(),
             Action::Delete => "delete".into(),
             Action::Voice { .. } => "move to the other voice".into(),
-            Action::Accidental { .. } => "accidental".into(),
+            Action::Accidental { alter } => match alter {
+                -2 => "double flat",
+                -1 => "flat",
+                0 => "natural",
+                1 => "sharp",
+                2 => "double sharp",
+                _ => "accidental",
+            }
+            .into(),
             Action::Grace { .. } => "grace note".into(),
             Action::Open { .. } => "open".into(),
             Action::Spanner { kind, .. } => kind.clone(),

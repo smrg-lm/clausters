@@ -1078,7 +1078,7 @@ impl TakeLane {
     /// **The regions that are pieces of one `was` holds**, each with the one it
     /// was cut from: new, over time that one covered and reading what it read
     /// there. What is left of that one under its own id is not said.
-    pub(crate) fn pieces_of(&self, was: &TakeLane) -> Vec<(NodeId, NodeId)> {
+    pub fn pieces_of(&self, was: &TakeLane) -> Vec<(NodeId, NodeId)> {
         let new = self.regions.iter().filter(|r| was.region(r.id).is_none());
         new.filter_map(|piece| {
             let of = was.regions.iter().find(|r| {

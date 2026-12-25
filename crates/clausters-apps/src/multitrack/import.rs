@@ -146,7 +146,7 @@ pub struct Importing {
     /// The track the first lands on.
     pub track: Option<NodeId>,
     /// What the history calls it.
-    pub label: &'static str,
+    pub label: String,
     /// **The tempo map the multitrack takes** with the import, in the same
     /// entry of the history: a MIDI file's, where the import asked for it.
     pub tempo: Option<Vec<clausters_document::multitrack::Tempo>>,
@@ -278,14 +278,30 @@ pub fn audio(
         });
     }
     Ok(Importing {
+        label: imported(&files, "audio files"),
         files,
         at,
         track: request.track.map(NodeId),
-        label: "import audio files",
         tempo: None,
         place: request.place,
         recorded: Vec::new(),
     })
+}
+
+/// What the history calls the import of `files`, which are `kind`: the one it
+/// brings in by its name, or how many.
+fn imported(files: &[File], kind: &str) -> String {
+    match files {
+        [
+            File {
+                placed: Imported {
+                    name: Some(name), ..
+                },
+                ..
+            },
+        ] => format!("import {name}"),
+        files => format!("import {} {kind}", files.len()),
+    }
 }
 
 /// **Files of notes, prepared**, a MIDI file or a sequence's own: each read through `read` as the roll's Open
@@ -371,10 +387,10 @@ pub fn midi(
         }
     }
     Ok(Importing {
+        label: imported(&files, "MIDI files"),
         files,
         at,
         track: request.track.map(NodeId),
-        label: "import MIDI files",
         tempo,
         place: true,
         recorded: Vec::new(),

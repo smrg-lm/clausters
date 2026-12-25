@@ -111,7 +111,12 @@ impl AudioEditor {
         let made = self.tree_of(&[part(id, 0, frames)]);
         let mut steps = vec![step];
         let replaced = self.put_over(start, frames, made, "process", &mut steps)?;
-        Ok(Some(("process".into(), replaced, steps)))
+        let names: Vec<&str> = process.processes.iter().map(Effect::called).collect();
+        Ok(Some((
+            format!("apply {}", names.join(", ")),
+            replaced,
+            steps,
+        )))
     }
 
     /// **The processes' panel shown or put away**: when shown, the
@@ -435,7 +440,7 @@ mod tests {
         let mut e = editor();
         e.file.presentation.selection = Some((12_000, 24_000));
         let (label, list, steps) = e.process(&halving()).unwrap().unwrap();
-        assert_eq!(label, "process");
+        assert_eq!(label, "apply mono_halve");
         assert_eq!(list.frames(), 48_000, "the take keeps its length");
         let wire = clausters_editing::apply::steps_json(&steps).to_string();
         assert!(wire.contains("processed.w64"), "{wire}");

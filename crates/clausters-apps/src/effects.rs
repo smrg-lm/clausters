@@ -207,7 +207,7 @@ pub enum Said {
         restructure: bool,
     },
     /// The chain is now this.
-    Chain(Vec<Effect>, &'static str),
+    Chain(Vec<Effect>, Option<&'static str>),
     /// What was asked is not done, and why.
     Refused(String),
     /// **What an effect is set to, kept by name**, in the holder's data
@@ -517,14 +517,14 @@ impl Effects {
             let mut out = chain.to_vec();
             out[0] = self.instrument(def);
             self.choose(&out, 0);
-            return Said::Chain(out, "set an instrument");
+            return Said::Chain(out, Some("set an instrument"));
         }
         if let Some(why) = self.refuses(def) {
             return Said::Refused(why);
         }
         let out = self.inserted(chain, def);
         self.choose(&out, chain.len());
-        Said::Chain(out, "insert an effect")
+        Said::Chain(out, None)
     }
 
     /// **The controls of the def `def`**, as the catalog describes them;
@@ -1086,7 +1086,7 @@ impl Effects {
                 Said::Shown { restructure: true }
             }
             BYPASS if at < first => Said::Shown { restructure: false },
-            BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), "bypass an effect"),
+            BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), None),
             REMOVE | UP | DOWN | COPY | PASTE | KEEP | EDITOR if !crate::panels::clicked(tag) => {
                 Said::Shown { restructure: false }
             }
@@ -1099,11 +1099,7 @@ impl Effects {
                 }
                 let left = removed(chain, at);
                 self.choose(&left, at.min(left.len().saturating_sub(1)));
-                let label = if at < first {
-                    "set an instrument"
-                } else {
-                    "remove an effect"
-                };
+                let label = (at < first).then_some("set an instrument");
                 Said::Chain(left, label)
             }
             UP | DOWN => {
@@ -1113,7 +1109,7 @@ impl Effects {
                     return Some(Said::Shown { restructure: false });
                 }
                 self.selected = chain.get(at).map(|effect| effect.id);
-                Said::Chain(moved(chain, at, to as usize), "move an effect")
+                Said::Chain(moved(chain, at, to as usize), None)
             }
             COPY => {
                 self.copied = chain.get(at).cloned();
@@ -1121,14 +1117,14 @@ impl Effects {
             }
             PASTE => {
                 let from = self.copied.clone()?;
-                Said::Chain(pasted(chain, at, &from), "paste an effect's settings")
+                Said::Chain(pasted(chain, at, &from), Some("paste an effect's settings"))
             }
             PRESET => {
                 // the settings of no name are chosen by setting something
                 let Some(index) = index()?.checked_sub(1) else {
                     return Some(Said::Shown { restructure: true });
                 };
-                Said::Chain(self.loaded_at(chain, at, index), "load a preset")
+                Said::Chain(self.loaded_at(chain, at, index), Some("load a preset"))
             }
             PRESET_NAME => {
                 let def = chain.get(at)?.def.clone();
@@ -1158,7 +1154,7 @@ impl Effects {
                     let control = &controls[band.control(part.as_str()?)?];
                     effects = set(&effects, at, &control.name, value.as_f64()?);
                 }
-                Said::Chain(effects, "move a band")
+                Said::Chain(effects, Some("move a band"))
             }
             PAGE_CHOICE => {
                 self.page = index()?;
@@ -1169,7 +1165,7 @@ impl Effects {
                 let effect = chain.get(at)?;
                 let (page, _) = self.page_of(effect);
                 let control = page.get(n)?;
-                Said::Chain(set(chain, at, &control.name, number?), "set an effect")
+                Said::Chain(set(chain, at, &control.name, number?), None)
             }
         };
         Some(said)
@@ -1316,6 +1312,47 @@ pub fn bypassed(chain: &[Effect], at: usize, bypass: bool) -> Vec<Effect> {
         effect.bypass = bypass;
     }
     out
+}
+
+/// **What the history calls a chain that was `was` and is `now`**: the effect
+/// and what was done to it, by the names the panel shows them by.
+#[must_use]
+pub fn done(was: &[Effect], now: &[Effect]) -> String {
+    let held = |chain: &[Effect], id: u64| chain.iter().any(|e| e.id == id);
+    let new: Vec<&Effect> = now.iter().filter(|e| !held(was, e.id)).collect();
+    let gone: Vec<&Effect> = was.iter().filter(|e| !held(now, e.id)).collect();
+    match (&new[..], &gone[..]) {
+        ([one], []) => return format!("insert {}", one.called()),
+        ([], [one]) => return format!("remove {}", one.called()),
+        ([], []) => {}
+        _ => return "edit the effects".into(),
+    }
+    let ids = |chain: &[Effect]| -> Vec<u64> { chain.iter().map(|e| e.id).collect() };
+    let (before, after) = (ids(was), ids(now));
+    if before != after {
+        let others = |ids: &[u64], one: u64| -> Vec<u64> {
+            ids.iter().copied().filter(|id| *id != one).collect()
+        };
+        return (now.iter())
+            .find(|e| others(&before, e.id) == others(&after, e.id))
+            .map_or_else(
+                || "move the effects".into(),
+                |e| format!("move {}", e.called()),
+            );
+    }
+    let Some((before, after)) = was.iter().zip(now).find(|(a, b)| a != b) else {
+        return "edit the effects".into();
+    };
+    let name = after.called();
+    if before.bypass != after.bypass {
+        let done = if after.bypass { "bypass" } else { "turn on" };
+        return format!("{done} {name}");
+    }
+    let mut set = (after.values.iter()).filter(|(k, v)| before.values.get(*k) != Some(*v));
+    match (set.next(), set.next()) {
+        (Some((control, _)), None) => format!("set {name} {}", control.replace('_', " ")),
+        _ => format!("set {name}"),
+    }
 }
 
 /// **`chain` with control `name` of its effect `at` set to `value`.**
@@ -1634,6 +1671,24 @@ mod tests {
         let plain = [Effect::new(1, "eq")];
         let told = fx.corrections(&ids, &plain, &[], &sounding);
         assert!(told.iter().all(|(id, _)| *id != ids[REDUCTION]));
+    }
+
+    /// **An entry says which effect and what was done to it.**
+    #[test]
+    fn a_chain_edited_is_named_by_what_changed() {
+        let mut echo = Effect::new(1, "echo");
+        echo.name = Some("Tape".into());
+        let was = vec![echo, Effect::new(2, "verb"), Effect::new(3, "eq")];
+        assert_eq!(done(&was, &removed(&was, 1)), "remove verb");
+        assert_eq!(done(&removed(&was, 1), &was), "insert verb");
+        assert_eq!(done(&was, &moved(&was, 0, 2)), "move Tape");
+        let off = bypassed(&was, 1, true);
+        assert_eq!(done(&was, &off), "bypass verb");
+        assert_eq!(done(&off, &was), "turn on verb");
+        assert_eq!(
+            done(&was, &set(&was, 0, "delay_time", 0.2)),
+            "set Tape delay time"
+        );
     }
 
     /// **An equalizer has its bands over what it is given**, each part under

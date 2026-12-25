@@ -974,17 +974,34 @@ impl Editing {
         }
         self.select_member(member);
         let history = self.services.histories.selected_history();
-        let name = |structure: StructureId| {
-            let title = self
-                .seats
-                .iter()
-                .position(|seat| seat.structure == structure)
-                .and_then(|seat| self.work_of(seat as MemberId))
-                .map(|(title, ..)| title);
-            title.unwrap_or_else(|| history.domain(structure).unwrap_or_default().to_string())
-        };
+        let name = |structure: StructureId| self.structure_name(structure, history);
         let saved = self.saved_state(member, history);
         Some((list, crate::history_list::props(history, saved, &name)))
+    }
+
+    /// **What the history calls the structure an entry changed**: the document
+    /// a window keeps by its name; notes a multitrack's boxes read by what the
+    /// multitrack calls them; else its domain.
+    fn structure_name(&self, structure: StructureId, history: &History) -> String {
+        let seats = || {
+            let seats = self.seats.iter().enumerate();
+            seats.filter(|(_, seat)| seat.structure == structure)
+        };
+        let title = seats().find_map(|(at, _)| Some(self.work_of(at as MemberId)?.0));
+        let boxes = || {
+            let sequence = seats().find_map(|(_, seat)| match &seat.member {
+                Member::Notes(editor) => Some(editor.sequence()),
+                #[cfg(feature = "notation")]
+                Member::Score(editor) => editor.sequence(),
+                _ => None,
+            })?;
+            self.seats.iter().find_map(|seat| match &seat.member {
+                Member::Multitrack(editor) => editor.called(sequence),
+                _ => None,
+            })
+        };
+        let domain = || history.domain(structure).unwrap_or_default().to_string();
+        title.or_else(boxes).unwrap_or_else(domain)
     }
 
     /// **The state of `history` the file of `member`'s window holds**: where

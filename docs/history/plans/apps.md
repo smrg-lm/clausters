@@ -9884,3 +9884,49 @@ spectrogram's settings or a roll's display were remade in each window.
   refused with why and Save As puts up no form. The manual says whose the file
   is: the first of two windows over one sequence keeps it, and the second is a
   view. Test: `an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence`.
+- ✅ **The history's entries do not say what was done** *(2026-12-24, by most of
+  the explorers)*. Misleads where a state is looked for by its row. The rule is
+  that an entry is named by what was done and never by the structure it wrote
+  (`docs/app-behavior.md`), and these are not:
+  - the audio editor's "Set gain envelope", for a point added, moved, taken off
+    and for a Reset, and "Process", whatever its effects
+    (`src/audio/editor/envelope.rs:319`, `process.rs:114`);
+  - "Articulation stacc" and "Dynamic" on the page, the same words when one is
+    taken off (`src/score/verbs.rs:262`), where the menu says Staccato and names
+    the dynamic; "Transpose" for the roll's Step Up;
+  - "Import audio files", which names no file (`src/multitrack/import.rs:279`), and
+    "Set an effect", which names neither effect nor control (`parameter_label`,
+    `crates/clausters-editing/src/multitrack.rs:1664`);
+  - "Move tracks" from the list and "Move the tracks" from a header, one action
+    (`src/multitrack/editor/tracks_panel.rs:318`);
+  - the column *In*, which says "events" for the notes of every box
+    (`window_history`, `src/editing.rs:960`), so two boxes cannot be told apart;
+  - "Trim a clip" for a split, named by the first edit it makes, and "Draw a curve"
+    for a fade (`named`, `crates/clausters-editing/src/multitrack.rs:1732` and 1706).
+
+  Programming errors but for one word, **a question:** the history says "clip",
+  the rule's own example, and the manual says "box" everywhere. Missing tests: the
+  labels of each application's menu against its entries, on and off apart; two
+  boxes' rolls edited have two names in *In*.
+  **Fixed 2026-12-25:** Each application names an entry by   what was done, in
+  its menus' words. The multitrack's `named` reads a split from   the pieces its
+  take lane gains, a fade before the curve said beside it, one track   moved
+  from several, and says a mute or a bypass put on and taken off apart; an
+  effect's entry says the effect and the control (`effects::done`), a field of
+  the   boxes held says the field, an import the file. The gain curve says a
+  point added,   moved, removed or bent and a reset; the page says what a mark's
+  verb took off, from   the operations it planned. *In* names a box's notes as
+  the multitrack does. The   word is "box", the manual's, in every entry and in
+  the rule's example: one thing   has one name on the screen.
+- ✅ **The audio editor's history names some edits by their verb** *(2026-12-25, by
+  two explorers)*. Cosmetic: "Spectral_attenuate", "Spectral_boost",
+  "Spectral_erase" and "Spectral_fill", the brush's strokes among them, "Mix" for
+  Paste Mixed and "Process" for Apply Process. A programming error: the entry's label
+  is the verb's id (`src/audio/editor/region.rs:315`, `gestures.rs:678`,
+  `process.rs:114`) and `src/history_list.rs:107` makes its first letter a capital,
+  where `verbs::label` has the menu's words. An edit of some channels does not say
+  which, which is of "The history's entries do not say what was done". Missing test:
+  no label an audio verb records has an underscore, and each is its verb's.
+  **Fixed 2026-12-25:** An audio entry takes its   verb's words from the verb
+  table (`gestures::said`), Apply Process says its effects,   and an edit of the
+  channels chosen says which.

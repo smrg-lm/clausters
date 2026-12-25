@@ -20,6 +20,26 @@ pub(super) fn flat(file: &AudioFileState) -> bool {
     curve.is_none_or(|curve| !curve.enabled || curve.points.iter().all(|p| p.value == 1.0))
 }
 
+/// What the history calls a gain curve that was `was` and is `now`.
+fn curve_said(
+    was: &[clausters_document::Point<Second>],
+    now: &[clausters_document::Point<Second>],
+) -> &'static str {
+    let flat = |points: &[clausters_document::Point<Second>]| {
+        points.len() == 2 && points.iter().all(|p| (p.value - 1.0).abs() < 1e-9)
+    };
+    let stand = |points: &[clausters_document::Point<Second>]| -> Vec<(f64, f64)> {
+        points.iter().map(|p| (p.at.0, p.value)).collect()
+    };
+    match now.len().cmp(&was.len()) {
+        _ if flat(now) => "reset the gain curve",
+        std::cmp::Ordering::Greater => "add a point to the gain curve",
+        std::cmp::Ordering::Less => "remove a point of the gain curve",
+        std::cmp::Ordering::Equal if stand(was) == stand(now) => "bend the gain curve",
+        std::cmp::Ordering::Equal => "move a point of the gain curve",
+    }
+}
+
 impl AudioEditor {
     pub(super) fn ensure_envelope(&mut self) {
         if self.file.contents.automation.is_empty() {
@@ -333,6 +353,7 @@ impl AudioEditor {
             return (None, self.envelope_corrections());
         }
         let before = self.file.contents.clone();
+        let label = curve_said(&before.automation[0].points, &points);
         self.file
             .contents
             .set_automation(&MultitrackIntent::SetAutomation {
@@ -340,7 +361,7 @@ impl AudioEditor {
                 points,
             })
             .unwrap();
-        out.record = Some(self.record("set gain envelope", &before));
+        out.record = Some(self.record(label, &before));
         out.changed = true;
         out.version += 1;
         (None, self.envelope_corrections())
@@ -390,7 +411,7 @@ impl AudioEditor {
             points::point(Second(0.0), 1.0, 1.0, 0.0),
             points::point(Second(frames as f64 / self.file.rate), 1.0, 1.0, 0.0),
         ];
-        out.record = Some(self.record("apply gain envelope", &before));
+        out.record = Some(self.record("apply the gain curve", &before));
         out.put_away = true;
         // the curve goes, and its panel with it
         out.restructure = true;
@@ -527,6 +548,42 @@ mod tests {
         assert_eq!(e.envelope_quads(false), jump);
     }
 
+    /// **An entry says what was done to the curve**, and an edit of some of the
+    /// channels which ones.
+    #[test]
+    fn the_curves_entries_say_what_was_done() {
+        let mut e = editor();
+        let flat = [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let named = |e: &mut AudioEditor, quads: &[f64]| {
+            let mut out = Outcome::default();
+            e.set_envelope(quads, &mut out);
+            out.record.expect("an entry").label
+        };
+        let mut three = flat[..4].to_vec();
+        three.extend([0.5, 0.5, 1.0, 0.0]);
+        three.extend(&flat[4..]);
+        assert_eq!(named(&mut e, &three), "add a point to the gain curve");
+        three[5] = 0.25;
+        assert_eq!(named(&mut e, &three), "move a point of the gain curve");
+        three[6] = 2.0;
+        assert_eq!(named(&mut e, &three), "bend the gain curve");
+        let mut two = three[..8].to_vec();
+        assert_eq!(named(&mut e, &two), "remove a point of the gain curve");
+        two = flat.to_vec();
+        assert_eq!(named(&mut e, &two), "reset the gain curve");
+
+        assert_eq!(e.on_channels(), "");
+        e.file.presentation.edited = [1].into();
+        assert_eq!(e.on_channels(), " on channel 2");
+        for verb in ["mix", "spectral_erase", "spectral_attenuate", "reverse"] {
+            let said = super::super::gestures::said(verb);
+            assert!(
+                !said.contains('_') && said.starts_with(char::is_lowercase),
+                "{said}"
+            );
+        }
+    }
+
     #[test]
     fn edits_apply_and_undo_walk_one_order_without_samples_in_history() {
         let mut editing = Editing::default();
@@ -555,7 +612,7 @@ mod tests {
             .as_u64()
             .unwrap();
         assert!(!editing.shared().take(before).unwrap().automation.is_empty());
-        assert_eq!(editing.undo_label(), Some("apply gain envelope".into()));
+        assert_eq!(editing.undo_label(), Some("apply the gain curve".into()));
         assert!(editing.step(Direction::Undo).stepped);
         let Some(Member::Audio(e)) = editing.member(id) else {
             panic!("audio");

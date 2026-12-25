@@ -1678,27 +1678,38 @@ fn strips(values: &[Value]) -> Vec<picture::Strip> {
         .collect()
 }
 
-/// **What an undo menu calls a parameter moved**, by what it is of.
-pub fn parameter_label(parameter: &Parameter) -> &'static str {
+/// **What an undo menu calls a parameter set to `value`**, by what it is of: a
+/// mute put on and one taken off are two things done.
+pub fn parameter_label(
+    multitrack: &Multitrack,
+    parameter: &Parameter,
+    value: Option<f64>,
+) -> String {
     let port = parameter.target.port.as_str();
     if let Some(owner) = &parameter.target.owner {
-        return if owner.starts_with("fx/") {
-            "set an effect"
-        } else {
-            "set a send"
+        let id = owner.strip_prefix("fx/").and_then(|id| id.parse().ok());
+        let chain = multitrack.chain(parameter.holder).into_iter().flatten();
+        return match id.and_then(|id: u64| chain.into_iter().find(|e| e.id == id)) {
+            Some(effect) => format!("set {} {}", effect.called(), port.replace('_', " ")),
+            None if owner.starts_with("fx/") => "set an effect".into(),
+            None => "set a send".into(),
         };
     }
+    let on = value.is_none_or(|v| v != 0.0);
     match (parameter.holder, port) {
         (ChainOwner::Track(_), mixer::GAIN) => "set a track's level",
         (ChainOwner::Track(_), mixer::PAN) => "pan a track",
         (ChainOwner::Track(_), mixer::WIDTH) => "set a track's width",
-        (ChainOwner::Track(_), mixer::MUTE) => "mute a track",
-        (ChainOwner::Region(_), mixer::GAIN) => "set a clip's level",
-        (ChainOwner::Region(_), mixer::PAN) => "pan a clip",
-        (ChainOwner::Region(_), mixer::MUTE) => "mute a clip",
+        (ChainOwner::Track(_), mixer::MUTE) if on => "mute a track",
+        (ChainOwner::Track(_), mixer::MUTE) => "unmute a track",
+        (ChainOwner::Region(_), mixer::GAIN) => "set a box's level",
+        (ChainOwner::Region(_), mixer::PAN) => "pan a box",
+        (ChainOwner::Region(_), mixer::MUTE) if on => "mute a box",
+        (ChainOwner::Region(_), mixer::MUTE) => "unmute a box",
         (ChainOwner::Master, _) => "set the master",
         _ => "set a value",
     }
+    .into()
 }
 
 /// **What an undo menu calls each of the multitrack's verbs.**
@@ -1706,19 +1717,24 @@ pub fn parameter_label(parameter: &Parameter) -> &'static str {
 /// One table, because a menu entry a hand reads is part of what an edit *is* to
 /// the person who made it -- and a verb named two ways in two clients is the same
 /// divergence as a verb applied two ways, only quieter.
-pub fn label(intent: &MultitrackIntent) -> &'static str {
+///
+/// `multitrack` is what the edit is made to.
+pub fn label(multitrack: &Multitrack, intent: &MultitrackIntent) -> String {
     match intent {
-        MultitrackIntent::PlaceRegion { .. } => "move a clip",
-        MultitrackIntent::TrimRegion { .. } => "trim a clip",
-        MultitrackIntent::SetTakeLane { .. } => "edit the clips",
+        MultitrackIntent::SetParameters { values } => {
+            return values.iter().next().map_or_else(
+                || "set a value".into(),
+                |(parameter, value)| parameter_label(multitrack, parameter, *value),
+            );
+        }
+        MultitrackIntent::PlaceRegion { .. } => "move a box",
+        MultitrackIntent::TrimRegion { .. } => "trim a box",
+        MultitrackIntent::SetTakeLane { .. } => "edit the boxes",
         MultitrackIntent::SetTracks { .. } => "edit the tracks",
         MultitrackIntent::SetActiveTakeLane { .. } => "choose a take lane",
-        MultitrackIntent::FadeRegion { .. } => "fade a clip",
-        MultitrackIntent::SplitRegion { .. } => "split a clip",
-        MultitrackIntent::JoinRegions { .. } => "join the clips",
-        MultitrackIntent::SetParameters { values } => {
-            values.keys().next().map_or("set a value", parameter_label)
-        }
+        MultitrackIntent::FadeRegion { .. } => "fade a box",
+        MultitrackIntent::SplitRegion { .. } => "split a box",
+        MultitrackIntent::JoinRegions { .. } => "join the boxes",
         MultitrackIntent::SetAutomation { .. } => "draw a curve",
         MultitrackIntent::ShowAutomation { visible: true, .. } => "show a curve",
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",
@@ -1737,15 +1753,29 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::SetMaster { .. } => "edit the master",
         MultitrackIntent::SetChannels { .. } => "set the channels",
     }
+    .into()
 }
 
 /// **What an undo menu calls `intents` over `multitrack`**, one act of a hand:
 /// the first one's [`label`], and for one that states a list whole -- a take
 /// lane's regions, the tracks -- what was done to the list, read against what
-/// it was: a history of them says which one deleted a clip.
-pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static str {
+/// it was: a history of them says which one deleted a box.
+///
+/// The edits that go with another do not name it: a box split is a trim and a
+/// new box, and a fade is one whatever curve is said beside it.
+pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> String {
     let Some(first) = intents.first() else {
-        return "edit the multitrack";
+        return "edit the multitrack".into();
+    };
+    if splits(multitrack, intents) {
+        return "split a box".into();
+    }
+    let first = match first {
+        MultitrackIntent::SetAutomation { .. } => intents
+            .iter()
+            .find(|i| matches!(i, MultitrackIntent::FadeRegion { .. }))
+            .unwrap_or(first),
+        _ => first,
     };
     let done = match first {
         MultitrackIntent::SetTakeLane { .. } => {
@@ -1759,11 +1789,11 @@ pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static 
                 }
             }
             match Listed::of(&was, &now) {
-                Listed::Added(1) => Some("add a clip"),
-                Listed::Added(_) => Some("add clips"),
-                Listed::Removed(1) => Some("delete a clip"),
-                Listed::Removed(_) => Some("delete clips"),
-                Listed::Moved => Some("move the clips"),
+                Listed::Added(1) => Some("add a box"),
+                Listed::Added(_) => Some("add boxes"),
+                Listed::Removed(1) => Some("delete a box"),
+                Listed::Removed(_) => Some("delete boxes"),
+                Listed::Moved => Some("move the boxes"),
                 Listed::Other => None,
             }
         }
@@ -1775,6 +1805,7 @@ pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static 
                 Listed::Added(_) => Some("add tracks"),
                 Listed::Removed(1) => Some("delete a track"),
                 Listed::Removed(_) => Some("delete tracks"),
+                Listed::Moved if moved_one(&was, &now) => Some("move a track"),
                 Listed::Moved => Some("move the tracks"),
                 Listed::Other => {
                     let names = |tracks: &[Track]| -> Vec<Option<String>> {
@@ -1801,7 +1832,43 @@ pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static 
         }
         _ => None,
     };
-    done.unwrap_or_else(|| label(first))
+    done.map_or_else(|| label(multitrack, first), str::to_string)
+}
+
+/// Whether `intents` cut a box of `multitrack` in pieces: a split said, or a
+/// take lane with new boxes that read where one it holds did.
+fn splits(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> bool {
+    if (intents.iter()).any(|i| matches!(i, MultitrackIntent::SplitRegion { .. })) {
+        return true;
+    }
+    let lanes = || multitrack.tracks.iter().flat_map(|t| &t.take_lanes);
+    let grows = intents.iter().any(|i| match i {
+        MultitrackIntent::SetTakeLane { take_lane, regions } => {
+            lanes().any(|l| l.id == *take_lane && l.regions.len() < regions.len())
+        }
+        _ => false,
+    });
+    if !grows {
+        return false;
+    }
+    let mut after = multitrack.clone();
+    let payloads: Vec<clausters_document::Opaque> = (intents.iter())
+        .filter_map(|i| serde_json::to_value(i).ok().map(clausters_document::Opaque))
+        .collect();
+    clausters_document::domain::land_multitrack(&mut after, &payloads);
+    let now = after.tracks.iter().flat_map(|t| &t.take_lanes);
+    now.into_iter()
+        .any(|lane| lanes().any(|was| was.id == lane.id && !lane.pieces_of(was).is_empty()))
+}
+
+/// Whether `now` is `was` with one thing somewhere else.
+fn moved_one(was: &[NodeId], now: &[NodeId]) -> bool {
+    was.iter().any(|one| {
+        let others = |list: &[NodeId]| -> Vec<NodeId> {
+            list.iter().copied().filter(|id| id != one).collect()
+        };
+        others(was) == others(now)
+    })
 }
 
 /// What became of a list of things with an identity each.
@@ -2069,7 +2136,7 @@ pub fn intake(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look<
     // A curve asked for is one edit of the tracks or of a take lane, and
     // what the hand did is add a curve.
     let named = if tag == "curve" {
-        "add a curve"
+        "add a curve".into()
     } else {
         named(multitrack, &reading.intents)
     };
@@ -2830,14 +2897,31 @@ mod tests {
         let mut new = held[0].clone();
         new.id = NodeId(9_001);
         let more: Vec<_> = held.iter().cloned().chain([new.clone()]).collect();
-        assert_eq!(named(&multitrack, &lane(more)), "add a clip");
+        assert_eq!(named(&multitrack, &lane(more)), "add a box");
         assert_eq!(
             named(&multitrack, &lane(held[1..].to_vec())),
-            "delete a clip"
+            "delete a box"
         );
         let mut swapped = held.clone();
         swapped[0] = new;
-        assert_eq!(named(&multitrack, &lane(swapped)), "edit the clips");
+        assert_eq!(named(&multitrack, &lane(swapped)), "edit the boxes");
+        // a box cut in two, as a hand's report says it: a trim and a new box
+        let window = |start: f64| {
+            let window = json!({"source": {"source": 1, "lifetime": "session", "generation": 0},
+                "start": start, "duration": 2.0});
+            Content::window(serde_json::from_value(window).unwrap())
+        };
+        let mut sampled = multitrack.clone();
+        let whole = &mut sampled.tracks[0].take_lanes[0].regions[0];
+        whole.content = window(0.0);
+        let mut both = vec![whole.clone(), whole.clone()];
+        both[0].length = Second(2.0);
+        both[1].length = Second(2.0);
+        both[1].id = NodeId(9_003);
+        both[1].automation.clear();
+        both[1].position = Second(6.0);
+        both[1].content = window(2.0);
+        assert_eq!(named(&sampled, &lane(both)), "split a box");
 
         let tracks = |tracks| [MultitrackIntent::SetTracks { tracks }];
         let mut renamed = multitrack.tracks.clone();
@@ -2861,6 +2945,13 @@ mod tests {
         assert_eq!(named(&multitrack, &tracks(more)), "add a track");
         let same = multitrack.tracks.clone();
         assert_eq!(named(&multitrack, &tracks(same)), "edit the tracks");
+        let mute = |value| {
+            let of = ChainOwner::Track(multitrack.tracks[0].id);
+            let values = [(Parameter::strip(of, mixer::MUTE), Some(value))].into();
+            named(&multitrack, &[MultitrackIntent::SetParameters { values }])
+        };
+        assert_eq!(mute(1.0), "mute a track");
+        assert_eq!(mute(0.0), "unmute a track");
     }
 
     /// **A gesture goes out and comes back on the same axis.** The props are
@@ -2877,7 +2968,7 @@ mod tests {
 
         let taken = intake(&multitrack, "clips", &drawn, &look);
         assert_eq!(taken.payloads.len(), 1);
-        assert_eq!(taken.label, "move a clip");
+        assert_eq!(taken.label, "move a box");
         let moved = &taken.payloads[0];
         assert_eq!(moved["intent"], json!("placeregion"));
         assert_eq!(

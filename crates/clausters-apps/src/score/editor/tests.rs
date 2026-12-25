@@ -259,6 +259,27 @@ fn a_refused_verb_carries_its_reason() {
     );
 }
 
+/// **An entry is named by what was done**: a mark in the menu's words, and one
+/// the same verb takes off as taken off.
+#[test]
+fn a_mark_written_and_one_taken_off_are_two_names() {
+    let mut editor = opened();
+    editor.event(&gesture("element", &[json!("n1")]), 1);
+    let mut named = |action: Value| {
+        let out = editor.act(&action, 1);
+        out.record.expect("an entry").label
+    };
+    let staccato = json!({"action": "articulation", "name": "stacc"});
+    assert_eq!(named(staccato.clone()), "staccato");
+    assert_eq!(named(staccato), "remove the staccato");
+    let trill = json!({"action": "ornament", "name": "trill"});
+    assert_eq!(named(trill.clone()), "trill");
+    assert_eq!(named(trill), "remove the trill");
+    let dynamic = json!({"action": "dynamic", "name": "mf"});
+    assert_eq!(named(dynamic), "dynamic mf");
+    assert_eq!(named(json!({"action": "dynamic"})), "remove the dynamic");
+}
+
 #[test]
 fn a_verb_over_the_selection_is_one_entry_and_puts_back() {
     let mut editor = opened();
@@ -273,7 +294,7 @@ fn a_verb_over_the_selection_is_one_entry_and_puts_back() {
         vec!["stacc".to_string()]
     );
     let record = out.record.expect("an entry");
-    assert_eq!(record.label, "articulation stacc");
+    assert_eq!(record.label, "staccato");
     assert_eq!(record.legs.len(), 1);
     assert_eq!(record.legs[0].backward, json!({"mei": before}));
     // the history walks it back through the editor, by the MEI it names
@@ -1596,7 +1617,7 @@ fn the_window_carries_the_menu_bar_and_a_pick_is_the_verb_it_wrote() {
     let verb = json!({"action": "articulation", "name": "stacc"}).to_string();
     let out = editor.event(&pick(&verb, None), 1);
     assert!(out.changed, "{:?}", out.answer);
-    assert_eq!(out.record.expect("an entry").label, "articulation stacc");
+    assert_eq!(out.record.expect("an entry").label, "staccato");
     assert_eq!(
         first_marks(&editor).articulations,
         vec!["stacc".to_string()]
@@ -1805,7 +1826,7 @@ fn an_accidental_is_the_selections_or_armed_for_the_next_note() {
     );
     // the note written is selected, so a flat now is its own
     let out = editor.event(&stamped(tool("accidental", json!(2)), 2), 2);
-    assert_eq!(out.record.expect("an entry").label, "accidental");
+    assert_eq!(out.record.expect("an entry").label, "flat");
     assert_eq!(alter_of(&editor, 4), -1);
     assert!(call_json(&mut editor, r#"{"verb": "input"}"#).contains(r#""accidental":null"#));
 }
@@ -1911,7 +1932,7 @@ fn a_tool_that_acts_is_a_verb_over_the_selection() {
     let out = editor.event(&tool("stacc", json!(1)), 1);
     assert!(!out.changed);
     let out = editor.event(&tool("stacc", json!("click")), 1);
-    assert_eq!(out.record.expect("an entry").label, "articulation stacc");
+    assert_eq!(out.record.expect("an entry").label, "staccato");
     assert_eq!(
         first_marks(&editor).articulations,
         vec!["stacc".to_string()]
@@ -2260,7 +2281,7 @@ fn the_palettes_stand_beside_the_page_and_an_entry_is_a_verb_over_the_selection(
     let out = editor.event(&press("articulations:ten", "1"), 1);
     assert!(!out.changed);
     let out = editor.event(&press("articulations:ten", "click"), 1);
-    assert_eq!(out.record.expect("an entry").label, "articulation ten");
+    assert_eq!(out.record.expect("an entry").label, "tenuto");
     assert_eq!(first_marks(&editor).articulations, vec!["ten".to_string()]);
     let out = editor.event(&press("notes:unacc", "click"), 2);
     assert_eq!(out.record.expect("an entry").label, "grace note");

@@ -151,12 +151,15 @@ impl Editing {
         let placed = editor.placed(&placing.sources)?;
         let at = placing.at.unwrap_or(editor.cursor()).max(0.0);
         let track = placing.track.map(clausters_document::NodeId);
-        let label = if placed.len() == 1 {
-            "place a source"
-        } else {
-            "place sources"
+        let label = match &placed[..] {
+            [
+                clausters_document::multitrack::import::Imported {
+                    name: Some(name), ..
+                },
+            ] => format!("place {name}"),
+            placed => format!("place {} sources", placed.len()),
         };
-        let Some(made) = self.place(member, Second(at), track, &placed, None, label, ran) else {
+        let Some(made) = self.place(member, Second(at), track, &placed, None, &label, ran) else {
             return Err("the sources were not placed".into());
         };
         self.sound(
@@ -275,7 +278,7 @@ impl Editing {
                 track,
                 &placed,
             )?;
-            recorded(&mut multitrack.clone(), &[landed], importing.label)?;
+            recorded(&mut multitrack.clone(), &[landed], &importing.label)?;
         }
         // what a copy or a decode writes -- the file, and a decode's peaks
         // too -- goes into folders that are there
@@ -332,11 +335,11 @@ impl Editing {
                     importing.track,
                     &placed,
                     importing.tempo.clone(),
-                    importing.label,
+                    &importing.label,
                     ran,
                 )
             } else {
-                self.landed_as(member, importing.label, ran, &|multitrack| {
+                self.landed_as(member, &importing.label, ran, &|multitrack| {
                     let landed = clausters_document::multitrack::recording::land(
                         multitrack,
                         &importing.recorded,

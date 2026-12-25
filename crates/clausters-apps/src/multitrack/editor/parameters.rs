@@ -112,15 +112,26 @@ impl Field {
         self.port().filter(|port| *port != GAIN)
     }
 
-    /// What the history calls an edit of it.
-    fn label(self) -> &'static str {
+    /// What the history calls it set to `value` on the boxes held.
+    fn label(self, value: f64) -> &'static str {
+        let on = value != 0.0;
         match self {
-            Field::Mute => "mute the clips",
-            Field::KeepPitch => "keep the pitch",
-            Field::Formants => "keep the formants",
-            Field::Color => "color the clips",
-            Field::FadeInShape | Field::FadeOutShape => "shape the fade",
-            _ => "set the clips",
+            Field::Position => "move the boxes",
+            Field::Length => "set the boxes' length",
+            Field::Level => "set the boxes' level",
+            Field::Pan => "pan the boxes",
+            Field::FadeIn => "fade the boxes in",
+            Field::FadeOut => "fade the boxes out",
+            Field::FadeInShape => "shape the boxes' fade in",
+            Field::FadeOutShape => "shape the boxes' fade out",
+            Field::Pitch => "transpose the boxes",
+            Field::Mute if on => "mute the boxes",
+            Field::Mute => "unmute the boxes",
+            Field::KeepPitch if on => "keep the boxes' pitch",
+            Field::KeepPitch => "let the boxes' pitch follow their length",
+            Field::Formants if on => "keep the boxes' formants",
+            Field::Formants => "let the boxes' formants follow their pitch",
+            Field::Color => "color the boxes",
         }
     }
 }
@@ -580,10 +591,17 @@ impl MultitrackEditor {
             && let (ChainOwner::Track(track), None) = (parameter.holder, &parameter.target.owner)
         {
             let tracks = match parameter.target.port.as_str() {
-                SOLO => Some((self.soloed(track, on), "solo a track")),
+                SOLO => Some((
+                    self.soloed(track, on),
+                    if on { "solo a track" } else { "unsolo a track" },
+                )),
                 SAFE => Some((
                     self.tracks_with(track, |t| t.solo_safe = on),
-                    "make a track solo safe",
+                    if on {
+                        "make a track solo safe"
+                    } else {
+                        "take a track off solo safe"
+                    },
                 )),
                 _ => None,
             };
@@ -624,8 +642,10 @@ impl MultitrackEditor {
             return (None, Vec::new());
         }
         let label = match named {
-            Named::Held(field) => field.label(),
-            Named::Port(parameter) => projection::parameter_label(parameter),
+            Named::Held(field) => field.label(value).into(),
+            Named::Port(parameter) => {
+                projection::parameter_label(&self.multitrack(), parameter, Some(value))
+            }
         };
         let drawn = match named {
             // the box's own picture follows it, which the hand does not draw
@@ -638,7 +658,7 @@ impl MultitrackEditor {
         let payload =
             serde_json::to_value(MultitrackIntent::SetParameters { values }).unwrap_or_default();
         let moved = self.moved_by(named, value, &start);
-        self.run(id, vec![payload], label.into(), drawn, moved, out)
+        self.run(id, vec![payload], label, drawn, moved, out)
     }
 
     /// **A field of the regions themselves set to `value`** on every box held, by
@@ -674,7 +694,7 @@ impl MultitrackEditor {
             return (None, Vec::new());
         }
         let moved = self.moved_by(&Named::Held(field), value, start);
-        let label = field.label().into();
+        let label = field.label(value).into();
         self.run(id, payloads, label, Drawn::Owner, moved, out)
     }
 

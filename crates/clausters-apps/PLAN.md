@@ -3910,31 +3910,6 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **The history's entries do not say what was done** *(2026-12-24, by most of
-  the explorers)*. Misleads where a state is looked for by its row. The rule is
-  that an entry is named by what was done and never by the structure it wrote
-  (`docs/app-behavior.md`), and these are not:
-  - the audio editor's "Set gain envelope", for a point added, moved, taken off
-    and for a Reset, and "Process", whatever its effects
-    (`src/audio/editor/envelope.rs:319`, `process.rs:114`);
-  - "Articulation stacc" and "Dynamic" on the page, the same words when one is
-    taken off (`src/score/verbs.rs:262`), where the menu says Staccato and names
-    the dynamic; "Transpose" for the roll's Step Up;
-  - "Import audio files", which names no file (`src/multitrack/import.rs:279`), and
-    "Set an effect", which names neither effect nor control (`parameter_label`,
-    `crates/clausters-editing/src/multitrack.rs:1664`);
-  - "Move tracks" from the list and "Move the tracks" from a header, one action
-    (`src/multitrack/editor/tracks_panel.rs:318`);
-  - the column *In*, which says "events" for the notes of every box
-    (`window_history`, `src/editing.rs:960`), so two boxes cannot be told apart;
-  - "Trim a clip" for a split, named by the first edit it makes, and "Draw a curve"
-    for a fade (`named`, `crates/clausters-editing/src/multitrack.rs:1732` and 1706).
-
-  Programming errors but for one word, **a question:** the history says "clip",
-  the rule's own example, and the manual says "box" everywhere. Missing tests: the
-  labels of each application's menu against its entries, on and off apart; two
-  boxes' rolls edited have two names in *In*.
-
 - ⬜ **The panel of a process: a button lit that refuses, and values cut**
   *(2026-12-24, exploring the audio editor's processes and the mix)*. Cosmetic.
   Apply is drawn as available with an empty list or a flat curve, which the menu
@@ -4004,16 +3979,6 @@ Each was reported by one agent and reproduced by another from a fresh session; t
 scenes are those of the `app-exploration` skill, and the lines cited are that
 build's. What is of the host, of the server and of the document is in their own
 plans.*
-
-- ⬜ **The audio editor's history names some edits by their verb** *(2026-12-25, by
-  two explorers)*. Cosmetic: "Spectral_attenuate", "Spectral_boost",
-  "Spectral_erase" and "Spectral_fill", the brush's strokes among them, "Mix" for
-  Paste Mixed and "Process" for Apply Process. A programming error: the entry's label
-  is the verb's id (`src/audio/editor/region.rs:315`, `gestures.rs:678`,
-  `process.rs:114`) and `src/history_list.rs:107` makes its first letter a capital,
-  where `verbs::label` has the menu's words. An edit of some channels does not say
-  which, which is of "The history's entries do not say what was done". Missing test:
-  no label an audio verb records has an underscore, and each is its verb's.
 
 - ⬜ **Edit > Edit Channel does not say which channels are chosen** *(2026-12-25, by
   two explorers)*. Misleads, small: no entry is checked, with twelve channels the one

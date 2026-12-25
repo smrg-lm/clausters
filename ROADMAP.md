@@ -229,9 +229,6 @@ by what it does to a user; no question stands before the first two lists but
 where one is said.
 
 1. **What misleads.**
-   - ⬜ `crates/clausters-apps/PLAN.md`: "The history's entries do not say what was
-     done" and "The panel of a process: a button lit that refuses, and values
-     cut".
    - ⬜ `crates/clausters-gui/PLAN.md`: "Tracks folded or hidden leave the stack
      scrolled past its end", "The sum added from the peaks leaves the pan out", "A
      sound dialog describes, and plays, another file than the one chosen last", "A
@@ -283,8 +280,6 @@ user.
      "The clock is wrong over a file of another rate than the engine's", "The undo of a
      paste throws the view to the end of the take" and "The status bar's menu lists Server
      twice".
-   - ⬜ "The audio editor's history names some edits by their verb" and "Edit > Edit
-     Channel does not say which channels are chosen".
 3. **On a question.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.
