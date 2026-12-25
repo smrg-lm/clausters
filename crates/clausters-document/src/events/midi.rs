@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value, json};
 
 use clausters_core::events::event::render;
-use clausters_core::math::envshape::SHAPE_STEP;
+use clausters_core::math::envshape::SHAPE_HOLD;
 use clausters_core::wire::midi::Message;
 
 use super::{CurveKind, Event, EventSequence, MidiSpec};
@@ -54,8 +54,48 @@ fn step(at: f64, value: f64) -> Point<Beat> {
     Point {
         at: Beat(at),
         value,
-        data: Opaque(json!({"shape": SHAPE_STEP, "curve": 0.0})),
+        data: Opaque(json!({"shape": SHAPE_HOLD, "curve": 0.0})),
     }
+}
+
+/// The key of a point no message said ([`rested`]).
+const UNSAID: &str = "unsaid";
+
+/// **What a stream says before its first message**, where MIDI defines it: the
+/// value a reset leaves it at (RP-015: the bend centered, no pressure, the
+/// modulation and the pedals at 0, the expression at its top), and an MPE
+/// timbre at its middle. `None` for a controller a reset leaves as it was,
+/// whose value nothing says.
+pub(super) fn resting(kind: CurveKind) -> Option<f64> {
+    match kind {
+        CurveKind::Bend | CurveKind::Pressure | CurveKind::Cc(1 | 64..=67) => Some(0.0),
+        CurveKind::Cc(11) => Some(127.0),
+        CurveKind::Timbre => Some(64.0 / 127.0),
+        _ => None,
+    }
+}
+
+/// **`points` from their start**: a stream whose first message comes later
+/// begins with a point at its resting value, or that first value would hold
+/// from the beginning, a pedal down before its press. The point is marked as
+/// one no message said, so writing the curve does not say it.
+pub(super) fn rested(target: &Value, mut points: Vec<Point<Beat>>) -> Vec<Point<Beat>> {
+    if let Some(first) = points.first()
+        && first.at.0 > 0.0
+        && let Some(rest) = resting(CurveKind::of(target))
+        && first.value != rest
+    {
+        let mut point = step(0.0, rest);
+        point.data.0[UNSAID] = json!(true);
+        points.insert(0, point);
+    }
+    points
+}
+
+/// Whether `point`, of a stream that rests at `rest`, is one no message said:
+/// put there by [`rested`], and not moved since.
+pub(super) fn is_unsaid(point: &Point<Beat>, rest: Option<f64>) -> bool {
+    point.data.0.get(UNSAID).is_some_and(|u| *u == json!(true)) && Some(point.value) == rest
 }
 
 /// The member channels of an MPE zone.
@@ -256,7 +296,7 @@ pub(super) fn read(messages: &[(f64, Vec<u8>)]) -> (Vec<Event>, Vec<Automation<B
     }
     for (note, target, points) in notes {
         let mut curve = Automation::new(NodeId(0), Opaque(target));
-        curve.points = points;
+        curve.points = rested(&curve.target.0, points);
         events[note].automation.push(curve);
     }
     let events = events
@@ -272,7 +312,7 @@ pub(super) fn read(messages: &[(f64, Vec<u8>)]) -> (Vec<Event>, Vec<Automation<B
         .into_iter()
         .map(|(target, points)| {
             let mut curve = Automation::new(NodeId(0), Opaque(target));
-            curve.points = points;
+            curve.points = rested(&curve.target.0, points);
             curve
         })
         .collect();
@@ -324,6 +364,7 @@ fn message(
 /// message it samples to changes.
 fn sampled<T: PartialEq>(
     points: &[Point<Beat>],
+    rest: Option<f64>,
     from: f64,
     to: f64,
     origin: f64,
@@ -342,17 +383,17 @@ fn sampled<T: PartialEq>(
         if at > to {
             break;
         }
-        emit(at.max(from), say(point.value));
-        let steps = point
-            .data
-            .0
-            .get("shape")
+        let said = |key: &str| point.data.0.get(key);
+        if !is_unsaid(point, rest) {
+            emit(at.max(from), say(point.value));
+        }
+        let holds = said("shape")
             .and_then(Value::as_f64)
-            .is_some_and(|s| s as i32 == SHAPE_STEP);
+            .is_some_and(|s| s as i32 == SHAPE_HOLD);
         let Some(next) = points.get(i + 1) else {
             continue;
         };
-        if steps {
+        if holds {
             continue;
         }
         let end = (origin + next.at.0).min(to);
@@ -468,7 +509,7 @@ pub(super) fn write(sequence: &EventSequence, ranges: &HashMap<u8, f64>) -> Vec<
                 _ => continue,
             };
             let range = MEMBER_BEND;
-            let said = sampled(&curve.points, at, at + reach, at, |v| {
+            let said = sampled(&curve.points, resting(kind), at, at + reach, at, |v| {
                 message(kind, on, key, v, range)
             });
             for (t, bytes) in said {
@@ -521,7 +562,7 @@ pub(super) fn write(sequence: &EventSequence, ranges: &HashMap<u8, f64>) -> Vec<
                 CurveKind::Bend => bends.get(&channel).copied().unwrap_or(CHANNEL_BEND),
                 _ => CHANNEL_BEND,
             };
-            let said = sampled(&curve.points, 0.0, last.max(end), 0.0, |v| {
+            let said = sampled(&curve.points, resting(kind), 0.0, last.max(end), 0.0, |v| {
                 message(kind, channel, None, v, range)
             });
             out.extend(said.into_iter().map(|(t, bytes)| (t, Order::After, bytes)));
@@ -711,7 +752,7 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
             if !per_note(kind) {
                 continue;
             }
-            let said = sampled(&curve.points, at, at + reach, at, |v| {
+            let said = sampled(&curve.points, resting(kind), at, at + reach, at, |v| {
                 packet(kind, channel, key, v)
             });
             for (t, words) in said {
@@ -734,7 +775,7 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
         };
         let last = curve.points.last().map_or(0.0, |p| p.at.0);
         for channel in channels {
-            let said = sampled(&curve.points, 0.0, last.max(end), 0.0, |v| {
+            let said = sampled(&curve.points, resting(kind), 0.0, last.max(end), 0.0, |v| {
                 packet(kind, channel, None, v)
             });
             out.extend(said.into_iter().map(|(t, words)| (t, Order::After, words)));
@@ -885,14 +926,14 @@ pub(super) fn read_ump(packets: &[(f64, Vec<u32>)]) -> (Vec<Event>, Vec<Automati
     }
     for (note, target, points) in notes {
         let mut curve = Automation::new(NodeId(0), Opaque(target));
-        curve.points = points;
+        curve.points = rested(&curve.target.0, points);
         events[note].automation.push(curve);
     }
     let channel_curves = channel_curves
         .into_iter()
         .map(|(target, points)| {
             let mut curve = Automation::new(NodeId(0), Opaque(target));
-            curve.points = points;
+            curve.points = rested(&curve.target.0, points);
             curve
         })
         .collect();

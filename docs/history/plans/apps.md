@@ -8762,3 +8762,46 @@ spectrogram's settings or a roll's display were remade in each window.
   nothing open walked the order another window had left selected: it selects
   none now (`Histories::select_nothing`), and no step of what it held reaches
   it. Test: `a_view_beside_a_roll_keeps_the_tune_it_lets_go_of`.
+- ✅ **A wheel moved in an earlier pass of the loop is lost** *(2026-12-25, exploring
+  the recording into a roll)*. Loses work. Steps (scene `notes_vel`): a range swept on
+  the ruler, `key l`, `key r ctrl`, `play c1=20@0.2 c1=40@0.6 84@0.1:0.2`, `wait 3`,
+  `key r ctrl` in the second pass: the note is there and no lane of the wheel. With
+  the wheel alone the recording is refused with "nothing was played", which is false.
+  A design error: `laid` (`src/notes/recorded.rs:101`) takes the pass the recording
+  ends in, even when nothing moved in it, where the manual ("where the last pass
+  moved it") and `docs/decisions/apps.md` read as well as the last pass that moved
+  it, which loses nothing. A track of notes keeps each pass in a lane, by the code.
+  Missing test: two passes with the wheel in the first alone, and the lane has it.
+  **Fixed 2026-12-25:** each curve is taken from the last pass that moved it
+  (`laid`, `src/notes/recorded.rs`). Test:
+  `the_last_pass_that_moved_a_wheel_is_kept`.
+- ✅ **A wheel recorded over a curve drawn by hand makes a second lane of the same
+  name** *(2026-12-25, exploring the recording into a roll)*. A wrong result: both
+  are written, mixed on one channel of the file, and both play. Steps: File > New,
+  some notes, Edit > Curves > Add Modulation Curve, `key Home`, `key r ctrl`, `play
+  c1=100@0.4 c1=20@1.2 72@0.1:0.3`, `wait 2.2`, `key r ctrl`: two tabs "CC 1 ch 1". A
+  programming error: `write_over` (`src/notes/recorded.rs:121`) finds the lane by the
+  equality of its target's JSON, and the menu writes the channel as `0.0`
+  (`crates/clausters-editing/src/notes/lanes.rs:114`) where the reader of MIDI writes
+  `0` (`crates/clausters-document/src/events/midi.rs:253`); `lanes.rs` compares the
+  kind and the channel, which is the test to use. A script's curve that names no
+  channel, which is every one in use, gets a second lane too. Missing test: `laid`
+  over a sequence whose curve is `{"cc": 1, "channel": 0.0}`, and over `{"cc": 1}`,
+  leaves one lane.
+  **Fixed 2026-12-25:** whether a stream is a curve's is asked in one place
+  (`Automation::is_over`, `crates/clausters-document/src/events.rs`), by the
+  function and the channel as a number, and a curve that names no channel is
+  every channel's; the menu that adds a curve asks the same. Test:
+  `a_wheel_is_written_over_the_curve_drawn_for_it`.
+- ✅ **The pressure of one key is recorded at another time** *(2026-12-25, checking
+  the recording into a roll)*. A wrong result: in a sequence at 60 beats a minute a
+  poly pressure sent 0.3 and 0.6 s into a note is at 0.6 and 1.2, after its end. A
+  channel's bend and pressure are right. A programming error: `laid`
+  (`src/notes/recorded.rs:75`) carries a note's start and length through the seconds
+  and copies its curves as they are in the file the recording is read from, which has
+  two beats a second. Missing test: the pressure of a key in a take laid into a
+  sequence at one beat a second; the one of the recording runs at two, where the
+  fault does not show.
+  **Fixed 2026-12-25:** a note's curves go through the seconds as its start and
+  its length do, and end with its pass. Test:
+  `a_keys_pressure_is_laid_at_its_time`.

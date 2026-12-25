@@ -207,7 +207,7 @@ it asks for.
 anything else that moves the transport, ends it too. Pressed while the
 transport plays, `Ctrl+R` begins there. With the **loop** on, each pass adds to
 the ones before. A sustain pedal, a wheel or a pressure is written over the
-curve of its lane, where the last pass moved it. The recording is one step of
+curve of its lane, as the last pass that moved it did. The recording is one step of
 the history.
 
 **Arm** (`Alt+A`, Transport menu) sounds what is played with nothing recorded,

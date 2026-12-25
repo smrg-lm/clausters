@@ -1396,25 +1396,6 @@ finished work, where a pending item reads as done.
   and so whether a sequence read back from one is the one that was written;
   `O38`'s answers for ids and for writing are the starting point.
 
-- ⬜ **A controller read from MIDI goes to its next value a point early**
-  *(2026-12-25, by two explorers of the notes recorded)*. A wrong result, of every
-  MIDI file opened or imported and of every recording: a pedal pressed at 0.35 s and
-  let go at 2.85 is down before the press and up while it is held, in the lane, in the
-  read-out and as it plays. A bend up at beat 1 and back at beat 3 gives 70 before beat
-  1 and 69 after, where 69, 70 and 69 were written, so bends, pressures and timbre
-  sound wrong; a file saved again comes out right, which hid it. Steps (scene
-  `multitrack_sounds`): the keys armed, `key r ctrl`, `play c64=127@0.3 60@0.6:.2
-  c64=0@2.8`, `wait 3.6`, `key space`, the box opened, its tab CC 64. A programming
-  error: `step` (`src/events/midi.rs:53`), "a point that holds until the next one",
-  writes `SHAPE_STEP`, which jumps to the next value at once, and what holds is
-  `SHAPE_HOLD`, as the score's pedal is written (`src/events/score.rs`). The writer
-  asks for the same shape (`src/events/midi.rs:351`) and moves with it, and the
-  sequences already saved keep the wrong one. Apart from it, a value before the first
-  point is that point's, so a file's first bend holds from the start. Missing test
-  (`src/events/tests.rs`, where `a_files_streams_are_sequence_curves` reads the points
-  and no value between them): bends at beats 1 and 3, and the value at beat 2 is the
-  first one's; the same of a controller and of a key's pressure.
-
 - ⬜ **A chord read from a performance has the dynamic of its first note** *(2026-12-25,
   exploring the recording into a roll)*. A wrong result, and heard: a melody at 110 over
   a bass at 60 is `mp` whole when the bass is first in the sequence, and `ff` whole the

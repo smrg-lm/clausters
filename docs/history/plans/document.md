@@ -2223,3 +2223,28 @@ one before made.
   applications are written once in `crates/clausters-apps` over this crate's
   document, and none of them came to need a document of its own, so the
   question stopped describing anything the project builds.
+- ✅ **A controller read from MIDI goes to its next value a point early**
+  *(2026-12-25, by two explorers of the notes recorded)*. A wrong result, of every
+  MIDI file opened or imported and of every recording: a pedal pressed at 0.35 s and
+  let go at 2.85 is down before the press and up while it is held, in the lane, in the
+  read-out and as it plays. A bend up at beat 1 and back at beat 3 gives 70 before beat
+  1 and 69 after, where 69, 70 and 69 were written, so bends, pressures and timbre
+  sound wrong; a file saved again comes out right, which hid it. Steps (scene
+  `multitrack_sounds`): the keys armed, `key r ctrl`, `play c64=127@0.3 60@0.6:.2
+  c64=0@2.8`, `wait 3.6`, `key space`, the box opened, its tab CC 64. A programming
+  error: `step` (`src/events/midi.rs:53`), "a point that holds until the next one",
+  writes `SHAPE_STEP`, which jumps to the next value at once, and what holds is
+  `SHAPE_HOLD`, as the score's pedal is written (`src/events/score.rs`). The writer
+  asks for the same shape (`src/events/midi.rs:351`) and moves with it, and the
+  sequences already saved keep the wrong one. Apart from it, a value before the first
+  point is that point's, so a file's first bend holds from the start. Missing test
+  (`src/events/tests.rs`, where `a_files_streams_are_sequence_curves` reads the points
+  and no value between them): bends at beats 1 and 3, and the value at beat 2 is the
+  first one's; the same of a controller and of a key's pressure.
+  **Fixed 2026-12-25:** what is read holds (`SHAPE_HOLD`), and so does the
+  writer read it. A stream whose first message comes after its start begins at
+  the value MIDI rests it at (RP-015: the bend centered, no pressure, the modulation at 0, the pedals up, the expression at its top), in a point marked as
+  one no message said, which a file written again leaves out; a controller with
+  no such value, a volume, holds its first one from the start as before. A
+  sequence kept in a file of ours before this keeps the shape it has. Test:
+  `a_value_read_from_midi_holds_until_the_next`.

@@ -483,11 +483,11 @@ fn a_files_streams_are_sequence_curves_and_a_notes_pressure_its_own() {
     assert_eq!(points, [(0.0, 100.0), (1.0, 50.0)]);
     // 0x60 << 7 is 12288, a half of the way up: 6 of the channel's 12.
     assert_eq!(
-        curve(json!({"bend": true, "channel": 2})).points[0].value,
+        curve(json!({"bend": true, "channel": 2})).points[1].value,
         6.0
     );
     assert_eq!(
-        curve(json!({"pressure": true, "channel": 2})).points[0].value,
+        curve(json!({"pressure": true, "channel": 2})).points[1].value,
         1.0
     );
     let note = s
@@ -497,7 +497,7 @@ fn a_files_streams_are_sequence_curves_and_a_notes_pressure_its_own() {
         .unwrap();
     assert_eq!(note.automation[0].target.0, json!({"pressure": true}));
     assert_eq!(
-        note.automation[0].points[0].at.0, 0.5,
+        note.automation[0].points[1].at.0, 0.5,
         "from the note's start"
     );
     let kept: Vec<String> = s
@@ -517,6 +517,47 @@ fn a_files_streams_are_sequence_curves_and_a_notes_pressure_its_own() {
             .chain(&note.automation)
             .all(|c| c.id.0 != 0)
     );
+}
+
+/// **A value read from MIDI holds until the next one**, and before a stream's
+/// first message it is where MIDI rests: a bend centered, a pedal up, a key
+/// with no pressure. What was put there is no message, so the file written
+/// again says what the one read said.
+#[test]
+fn a_value_read_from_midi_holds_until_the_next() {
+    let file = ticks(&[
+        (0.0, vec![0x90, 60, 100]),
+        (1.0, vec![0xE0, 0x00, 0x60]),
+        (1.0, vec![0xB0, 64, 127]),
+        (1.0, vec![0xB0, 7, 100]),
+        (1.0, vec![0xA0, 60, 127]),
+        (3.0, vec![0xE0, 0x00, 0x40]),
+        (3.0, vec![0xB0, 64, 0]),
+        (3.0, vec![0xB0, 7, 50]),
+        (3.0, vec![0xA0, 60, 0]),
+        (4.0, vec![0x80, 60, 0]),
+    ]);
+    let s = EventSequence::from_midi(4, &file, &[]).unwrap();
+    let note = s.events.iter().find(|e| !e.automation.is_empty()).unwrap();
+    let said = |target: Value| {
+        let mut curves = s.automation.iter().chain(&note.automation);
+        let points = &curves.find(|l| l.target.0 == target).unwrap().points;
+        [0.5, 2.0, 3.5].map(|at| crate::multitrack::nodes::value_at(points, Beat(at)))
+    };
+    assert_eq!(said(json!({"bend": true, "channel": 0})), [0.0, 1.0, 0.0]);
+    assert_eq!(said(json!({"cc": 64, "channel": 0})), [0.0, 127.0, 0.0]);
+    assert_eq!(said(json!({"pressure": true})), [0.0, 1.0, 0.0]);
+    // nothing says where a volume was before its first message
+    assert_eq!(said(json!({"cc": 7, "channel": 0})), [100.0, 100.0, 50.0]);
+    let streams = |events: &[(u32, Vec<u8>)]| -> Vec<(u32, Vec<u8>)> {
+        let mut kept: Vec<_> = (events.iter())
+            .filter(|(_, bytes)| !matches!(bytes[0] & 0xF0, 0x80 | 0x90))
+            .cloned()
+            .collect();
+        kept.sort();
+        kept
+    };
+    assert_eq!(streams(&s.to_midi(4).0), streams(&file));
 }
 
 /// **An MPE zone's member channels are its notes'**: the configuration

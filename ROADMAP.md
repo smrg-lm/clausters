@@ -351,16 +351,10 @@ user.
    - ⬜ "The whole take is heard as the next region is drawn, with Hear Region Alone on";
      and on its question, "A region processed in a file of its own and mixed back lands a
      window late".
-   - ⬜ "A controller read from MIDI goes to its next value a point early"
-     (`crates/clausters-document/PLAN.md`), of every MIDI file and every recording.
    - ⬜ "A gain curve stays drawn over another file, or is not drawn over its own"
      (`crates/clausters-gui/PLAN.md`) and "A gain curve not applied does not follow a
      cut or a paste".
-   - ⬜ Of what a wheel, a key or a pedal does as it is recorded into a roll: "A wheel
-     moved in an earlier pass of the loop is lost", "A wheel recorded over a curve drawn
-     by hand makes a second lane of the same name" and "The pressure of one key is
-     recorded at another time"; and on a question, "A pedal held as the recording ends is
-     never let go".
+   - ⬜ On a question, "A pedal held as the recording ends is never let go".
    - ⬜ Each on its question: "The sustain pedal holds no note of the server's
      instruments" and "A chord read from a performance has the dynamic of its first note"
      (`crates/clausters-document/PLAN.md`).

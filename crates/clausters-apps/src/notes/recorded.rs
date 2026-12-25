@@ -60,7 +60,7 @@ fn as_written(take: &EventSequence, sequence: &EventSequence) -> EventSequence {
 /// **`sequence` with the notes of `take` where they were played**: each note
 /// at the second of the pass it began in, held no longer than the pass, over
 /// the notes that were there. What a controller, a bend or a pressure did is
-/// written over the same lane's curve, where the last pass played it. What it
+/// written over the same lane's curve, where the last pass that moved it did. What it
 /// adds has no id: the sequence gives it one as it takes it in.
 #[must_use]
 pub fn laid(sequence: &EventSequence, take: &EventSequence, passes: &[Pass]) -> EventSequence {
@@ -78,10 +78,15 @@ pub fn laid(sequence: &EventSequence, take: &EventSequence, passes: &[Pass]) -> 
             let off = of.secs_at(event.at.0 + event.sustain()).min(ends);
             let mut placed = event.clone();
             placed.id = 0;
+            placed.at = Beat(beat(at));
             for curve in &mut placed.automation {
                 curve.id = NodeId(0);
+                let secs = |p: &Point<Beat>| of.secs_at(event.at.0 + p.at.0);
+                curve.points.retain(|p| secs(p) < ends);
+                for point in &mut curve.points {
+                    point.at = Beat(beat(secs(point)) - placed.at.0);
+                }
             }
-            placed.at = Beat(beat(at));
             if let Some(keys) = placed.data.0.as_object_mut()
                 && render::Type::of(keys) == render::Type::Note
             {
@@ -90,16 +95,20 @@ pub fn laid(sequence: &EventSequence, take: &EventSequence, passes: &[Pass]) -> 
             out.events.push(placed);
         }
     }
-    if let Some(last) = passes.last() {
-        let ends = last.read + last.span.end.0 - last.span.start.0;
-        for curve in &take.automation {
-            let mut points: Vec<_> = curve.points.clone();
-            points.retain(|p| (last.read - SAME..ends).contains(&of.secs_at(p.at.0)));
+    for curve in &take.automation {
+        // the last pass that moved it: one it stood still in says nothing
+        let moved = passes.iter().rev().find_map(|pass| {
+            let ends = pass.read + pass.span.end.0 - pass.span.start.0;
+            let mut points: Vec<_> = curve.said().cloned().collect();
+            points.retain(|p| (pass.read - SAME..ends).contains(&of.secs_at(p.at.0)));
             for point in &mut points {
-                let secs = last.span.start.0 + of.secs_at(point.at.0) - last.read;
+                let secs = pass.span.start.0 + of.secs_at(point.at.0) - pass.read;
                 point.at = Beat(on.beats_at(secs).max(0.0));
             }
-            write_over(&mut out, curve, points, on.beats_at(last.span.end.0));
+            (!points.is_empty()).then(|| (points, on.beats_at(pass.span.end.0)))
+        });
+        if let Some((points, to)) = moved {
+            write_over(&mut out, curve, points, to);
         }
     }
     out.events.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
@@ -118,17 +127,20 @@ fn write_over(
     let Some(first) = points.first().map(|p| p.at.0) else {
         return;
     };
-    match out.automation.iter_mut().find(|c| c.target == curve.target) {
+    match (out.automation.iter_mut()).find(|c| c.is_over(&curve.target.0)) {
         Some(held) => {
             held.points.retain(|p| p.at.0 < first || p.at.0 >= to);
             held.points.extend(points);
             held.points.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
         }
-        None => out.automation.push(Automation {
-            id: NodeId(0),
-            points,
-            ..curve.clone()
-        }),
+        None => {
+            let laid = Automation {
+                id: NodeId(0),
+                points,
+                ..curve.clone()
+            };
+            out.automation.push(laid.from_rest());
+        }
     }
 }
 
@@ -138,6 +150,7 @@ mod tests {
     use clausters_document::events::EventsIntent;
     use clausters_document::multitrack::Span;
     use clausters_document::timebase::Second;
+    use serde_json::json;
 
     /// A MIDI file at two beats a second of `messages`, each at its second.
     fn played(messages: &[(f64, [u8; 3])]) -> EventSequence {
@@ -217,6 +230,61 @@ mod tests {
         assert_eq!(laid.automation.len(), 1);
         let beats: Vec<f64> = laid.automation[0].points.iter().map(|p| p.at.0).collect();
         assert_eq!(beats, [0.0, 2.0, 5.0, 7.0, 10.0]);
+    }
+
+    /// **What a pass left still takes nothing from the one before it**: the
+    /// wheel moved in the first pass alone is the lane's.
+    #[test]
+    fn the_last_pass_that_moved_a_wheel_is_kept() {
+        let wheel = |at: f64, value: u8| (at, [0xB0, 1, value]);
+        let take = played(&[wheel(0.5, 20), wheel(1.0, 40), (2.5, [0x90, 84, 90])]);
+        let passes = [pass(4.0, 6.0, 0.0), pass(4.0, 6.0, 2.0)];
+        let laid = laid(&EventSequence::default(), &take, &passes);
+        let points: Vec<_> = (laid.automation[0].points.iter())
+            .map(|p| (p.at.0, p.value))
+            .collect();
+        // at rest until it is moved
+        assert_eq!(points, [(0.0, 0.0), (4.5, 20.0), (5.0, 40.0)]);
+    }
+
+    /// **One function of one channel is one lane**, however its curve writes
+    /// the channel, and one that names none is every channel's. What was drawn
+    /// before the wheel moved stays.
+    #[test]
+    fn a_wheel_is_written_over_the_curve_drawn_for_it() {
+        let wheel = |at: f64, value: u8| (at, [0xB0, 1, value]);
+        let take = played(&[wheel(1.0, 100), wheel(1.5, 20)]);
+        for target in [json!({"cc": 1, "channel": 0.0}), json!({"cc": 1})] {
+            let mut sequence = played(&[(0.0, [0x90, 60, 90])]);
+            sequence.automation = serde_json::from_value(json!([
+                {"id": 7, "target": target, "points": [{"at": 1.0, "value": 64.0}]}
+            ]))
+            .unwrap();
+            let laid = laid(&sequence, &take, &[pass(0.0, 4.0, 0.0)]);
+            assert_eq!(laid.automation.len(), 1, "{target}");
+            let beats: Vec<f64> = laid.automation[0].points.iter().map(|p| p.at.0).collect();
+            assert_eq!(beats, [1.0, 2.0, 3.0], "{target}");
+        }
+    }
+
+    /// **A key's pressure is where it was pressed**, whatever the tempo of the
+    /// sequence it is laid into.
+    #[test]
+    fn a_keys_pressure_is_laid_at_its_time() {
+        let mut sequence = played(&[(0.0, [0x90, 40, 90])]);
+        sequence.tempo_map = Some(TempoMap::new(1.0));
+        let take = played(&[
+            (1.0, [0x90, 60, 90]),
+            (1.3, [0xA0, 60, 64]),
+            (1.6, [0xA0, 60, 127]),
+            (2.0, [0x80, 60, 0]),
+        ]);
+        let laid = laid(&sequence, &take, &[pass(0.0, 4.0, 0.0)]);
+        let note = laid.events.iter().find(|e| !e.automation.is_empty());
+        let beats: Vec<f64> = (note.unwrap().automation[0].points.iter())
+            .map(|p| (p.at.0 * 1e3).round() / 1e3)
+            .collect();
+        assert_eq!(beats, [0.0, 0.3, 0.6]);
     }
 
     #[test]

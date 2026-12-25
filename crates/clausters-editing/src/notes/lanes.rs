@@ -112,12 +112,7 @@ pub fn intake(sequence: &EventSequence, tag: &str, values: &[Value], editing: &E
         );
         let mut target = target;
         target["channel"] = json!(channel);
-        let kind = CurveKind::of(&target);
-        let held = sequence.automation.iter().any(|c| {
-            CurveKind::of(&c.target.0) == kind
-                && c.target.0.get("channel").and_then(Value::as_f64) == Some(channel)
-        });
-        if held {
+        if sequence.automation.iter().any(|c| c.is_over(&target)) {
             return Intake::refused("the channel has that curve already");
         }
         let intent = EventsIntent::Automation {

@@ -51,6 +51,7 @@ use clausters_core::timing::tempomap::TempoMap;
 
 use crate::NodeId;
 use crate::Opaque;
+use crate::Point;
 use crate::history::{Applied, Editable};
 use crate::multitrack::{Automation, Extra};
 use crate::timebase::Beat;
@@ -1508,6 +1509,38 @@ impl CurveKind {
         } else {
             CurveKind::Control
         }
+    }
+}
+
+impl Automation<Beat> {
+    /// **Whether a stream over `target` is this curve's**: the same function of
+    /// the same channel, however its number is written. A curve that names no
+    /// channel is every channel's. What drives a control is the same curve only
+    /// with the same target.
+    pub fn is_over(&self, target: &Value) -> bool {
+        let kind = CurveKind::of(target);
+        let channel = |target: &Value| target.get("channel").and_then(Value::as_f64);
+        let held = channel(&self.target.0);
+        CurveKind::of(&self.target.0) == kind
+            && (held.is_none() || held == channel(target))
+            && (kind != CurveKind::Control || self.target.0 == *target)
+    }
+
+    /// The points a stream's messages said, without the one that says where it
+    /// rested before the first of them.
+    pub fn said(&self) -> impl Iterator<Item = &Point<Beat>> {
+        let rest = midi::resting(CurveKind::of(&self.target.0));
+        self.points
+            .iter()
+            .filter(move |p| !midi::is_unsaid(p, rest))
+    }
+
+    /// The curve, with a point where its stream rests before the first message
+    /// when that comes later than its start and MIDI says where that is.
+    #[must_use]
+    pub fn from_rest(mut self) -> Self {
+        self.points = midi::rested(&self.target.0, self.points);
+        self
     }
 }
 
