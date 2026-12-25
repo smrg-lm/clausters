@@ -1425,17 +1425,22 @@ pub fn placed_notes(
             });
         }
         for curve in placement.curves {
+            let mut points: Vec<_> = curve
+                .points
+                .into_iter()
+                .map(|p| clausters_document::Point {
+                    at: Second(position + (p.at.get() - box_.start) / rate),
+                    ..p
+                })
+                .collect();
+            // what a box holds ends with it, the pedal's notes too
+            if crate::pedal::is_pedal(&curve.target) {
+                points = crate::pedal::windowed(&points, position, position + length);
+            }
             out.curves.push(PlacedCurve {
                 id: format!("{scope}:{}", curve.id),
                 scope: scope.clone(),
-                points: curve
-                    .points
-                    .into_iter()
-                    .map(|p| clausters_document::Point {
-                        at: Second(position + (p.at.get() - box_.start) / rate),
-                        ..p
-                    })
-                    .collect(),
+                points,
                 target: curve.target,
             });
         }
@@ -2464,6 +2469,23 @@ mod tests {
         };
         assert_eq!(notes(&placed), vec![(5.0, 6.0), (7.5, 8.0)]);
         assert_eq!(placed.events.len(), 3, "and the message between them");
+
+        // **The box lets its sequence's pedal go where it ends**, down from
+        // the press inside its window
+        let mut pedalled = held.1.clone();
+        let curve = json!({"id": 9, "target": {"cc": 64}, "points": [
+            {"at": 0.0, "value": 0.0, "data": {"shape": 8}},
+            {"at": 2.5, "value": 127.0, "data": {"shape": 8}},
+        ]});
+        pedalled
+            .automation
+            .push(serde_json::from_value(curve).unwrap());
+        let under = placed_notes(&multitrack, &One(source, pedalled));
+        let up = under.curves[0].points.last().unwrap();
+        assert_eq!((up.at.get(), up.value), (8.0, 0.0));
+        // held to the key struck again, and to the end of the box
+        let ends = crate::pedal::ends(&under);
+        assert_eq!((ends[0], ends[2]), (7.5, 8.0));
 
         // **A muted track still places its notes**: they sound into the
         // track, whose strip is what silences them. A MIDI message goes where

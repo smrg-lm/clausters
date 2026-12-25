@@ -8867,3 +8867,29 @@ spectrogram's settings or a roll's display were remade in each window.
   `meters_go_through_files_and_conversions`,
   `the_form_keeps_the_meters_it_opens_on`, `a_pages_tempo_is_kept_in_its_file`,
   `markers_are_written_read_and_merged`.
+- ✅ **The sustain pedal holds no note of the server's instruments** *(2026-12-25,
+  exploring the notes recorded on a track)*. A wrong result, by the meter: a note let
+  go under the pedal dies at its release, played live and played back. By the code a
+  hosted plugin hears the pedal live (`crates/clausters-server/src/plugin.rs:683`)
+  and not as what was recorded is played, since a bare controller is given to no
+  lane (`curve_control`, `crates/clausters-editing/src/note_curves.rs:46`). A design
+  error: the rule that a bare controller drives nothing on a synth was written for a
+  modulation, and the pedal is the length of a note; `score.md` says that "the pedal
+  holds" and `docs/app-behavior.md` that one written in a roll "is heard at once".
+  **The question:** who owns it, the node of voices, which keeps its gates open under
+  controller 64, with the player sending it as it plays, or the player, which
+  lengthens the notes. Missing tests: a node of voices keeps the gate of a note let
+  go under the pedal and closes it with the pedal; a note under a pedal ends with it
+  as it is played back; a plugin is given the controller.
+  **Fixed 2026-12-25:** each owner of a note's end holds its own, as the user
+  decided. A `Voices` node keeps open the gate of a note let go under controller
+  64, by its writer's source and channel, until the pedal is let go, the key is
+  struck again or a stop releases it. What is played back is written by
+  `clausters_editing::pedal`: a note that is a synth or a slot ends where the
+  pedal ends it, and a node that holds its own notes, a plugin's, is sent the
+  controller, which a lane's `/node_event` now says as the lane's own. A stop
+  also tells a plugin that takes MIDI that the pedal is up, or it would have
+  held every note after. A box lets the pedal go where it ends, the pass of a
+  roll lasts as long as the pedal does, and a page's pedal lane begins let go,
+  where its first press held everything before it. A channel bound to a GraphDef
+  is still without a pedal, an entry of `crates/clausters-server/PLAN.md`.

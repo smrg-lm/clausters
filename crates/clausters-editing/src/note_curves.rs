@@ -40,7 +40,7 @@ use crate::notes_playback::{PlacedCurve, Placement, SlotNote, Voice, voice_of};
 /// it, and wins; `{"bend": ...}` is the pitch ([`BEND`]); `{"pressure": ...}`
 /// and `{"timbre": ...}` are `press` and `slide`, the controls an MPE zone
 /// drives (and the built-in `default` declares). A bare `{"cc": n}` drives
-/// nothing on a synth.
+/// nothing on a synth, and controller 64 is a note's length (`crate::pedal`).
 pub fn curve_control(target: &Value) -> Option<String> {
     let target = target.as_object()?;
     if let Some(name) = target.get("control").and_then(Value::as_str) {

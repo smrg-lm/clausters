@@ -4647,21 +4647,6 @@ plans.*
   say as well that a cough over held notes wants a long window: with the one the
   panel starts with their harmonics come back 17 dB lower, and with 4096 one or two.
 
-- ⬜ **The sustain pedal holds no note of the server's instruments** *(2026-12-25,
-  exploring the notes recorded on a track)*. A wrong result, by the meter: a note let
-  go under the pedal dies at its release, played live and played back. By the code a
-  hosted plugin hears the pedal live (`crates/clausters-server/src/plugin.rs:683`)
-  and not as what was recorded is played, since a bare controller is given to no
-  lane (`curve_control`, `crates/clausters-editing/src/note_curves.rs:46`). A design
-  error: the rule that a bare controller drives nothing on a synth was written for a
-  modulation, and the pedal is the length of a note; `score.md` says that "the pedal
-  holds" and `docs/app-behavior.md` that one written in a roll "is heard at once".
-  **The question:** who owns it, the node of voices, which keeps its gates open under
-  controller 64, with the player sending it as it plays, or the player, which
-  lengthens the notes. Missing tests: a node of voices keeps the gate of a note let
-  go under the pedal and closes it with the pedal; a note under a pedal ends with it
-  as it is played back; a plugin is given the controller.
-
 - ⬜ **A pedal held as the recording ends is never let go** *(2026-12-25, checking the
   recording into a roll)*. A wrong result: the lane is one point at 127, a file saved
   ends with the pedal down, and over a lane that had points the pedal holds until the

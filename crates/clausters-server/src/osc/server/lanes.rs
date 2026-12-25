@@ -548,6 +548,23 @@ fn ahead(
     }
 }
 
+/// **What a lane's `/node_event` says of a channel is the lane's**: a
+/// controller, a bend, a pressure or a program reaches the notes the lane
+/// plays on that node, and is let go with them. An event that names a note
+/// keeps the source it was written with, whose notes those are.
+fn of_the_lane(cmds: &mut [Cmd], source: u128) {
+    for cmd in cmds {
+        if let Cmd::NodeEvent { event, .. } = cmd
+            && matches!(
+                event.kind,
+                Kind::Controller | Kind::Bend | Kind::Pressure | Kind::Program
+            )
+        {
+            event.source = source;
+        }
+    }
+}
+
 /// A node note's events and the controls it names.
 type NodeNote = (Vec<BusEvent>, Vec<(String, f64)>);
 
@@ -992,12 +1009,16 @@ impl EventLanes {
                     t.plugin_event_scoped(&message, Some(source), &mut start)?;
                 } else {
                     t.translate(&message, &mut start)?;
+                    of_the_lane(&mut start, source);
                 }
                 #[cfg(not(all(
                     any(feature = "plugin-clap", feature = "plugin-vst3"),
                     target_os = "linux"
                 )))]
-                t.translate(&message, &mut start)?;
+                {
+                    t.translate(&message, &mut start)?;
+                    of_the_lane(&mut start, source);
+                }
             }
             EventLaneEvent::MidiNote {
                 channel,

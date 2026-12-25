@@ -48,6 +48,7 @@ pub mod notes;
 pub mod notes_playback;
 pub mod parameter;
 pub mod pass;
+pub mod pedal;
 pub mod playback;
 pub mod points;
 pub mod recorder;

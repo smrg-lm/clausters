@@ -342,7 +342,7 @@ fn the_time_a_note_let_go_of_takes() {
             std::hint::black_box(note_curves::plan(&placement, 48_000.0));
         });
         say("its lane's data", &mut || {
-            std::hint::black_box(plays::data(&placement.events, 48_000.0, &[]).to_text());
+            std::hint::black_box(plays::data(&placement, 48_000.0, &[]).to_text());
         });
         println!("  put back by {} bytes", left.len());
         let shared = f.editor().sequence(SourceId(2)).expect("held").clone();

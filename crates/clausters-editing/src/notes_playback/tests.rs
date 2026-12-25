@@ -69,7 +69,7 @@ fn lane_data(steps: &[Step]) -> Option<Value> {
 /// as its message.
 #[test]
 fn a_sequence_becomes_lane_data_in_samples() {
-    let data = json!(data(&placed(&sequence()).events, SR, &[]));
+    let data = json!(data(&placed(&sequence()), SR, &[]));
     // Two beats a second at 100 samples a second: beat 2 is sample 100.
     let notes = data["notes"].as_array().unwrap();
     assert_eq!(notes.len(), 2);
@@ -103,7 +103,7 @@ fn a_midi_event_becomes_a_lane_midi_message() {
         ),
     ]);
     seq.tempo_map = Some(TempoMap::new(2.0));
-    let data = json!(data(&placed(&seq).events, SR, &[]));
+    let data = json!(data(&placed(&seq), SR, &[]));
     assert_eq!(
         data["midi"],
         json!([[50, 0x90, 60, 100], [100, 0xB2, 7, 64]])
@@ -478,4 +478,26 @@ fn the_loop_switch_changes_the_pass_in_progress() {
     );
     playback.set_rolling(false);
     assert!(playback.set_loop(&sequence(), None, true, SR).is_empty());
+}
+
+/// **A pass lasts as long as the pedal holds its last note**, and the lane is
+/// given that note's end.
+#[test]
+fn a_pass_ends_where_the_pedal_lets_go() {
+    let mut seq = sequence();
+    let curve = json!({"id": 9, "target": {"cc": 64, "channel": 0}, "points": [
+        {"at": 0.0, "value": 0.0, "data": {"shape": 8}},
+        {"at": 2.5, "value": 127.0, "data": {"shape": 8}},
+        {"at": 6.0, "value": 0.0, "data": {"shape": 8}},
+    ]});
+    seq.automation.push(serde_json::from_value(curve).unwrap());
+    let mut playback = NotesPlayback::new().ending(End::Contents);
+    let steps = playback.play(&seq, 0.0, SR, &mut ids()).unwrap();
+    // Two beats a second at 100 samples a second: beat 6 is sample 300.
+    assert_eq!(lane_data(&steps).unwrap()["notes"][1][1], json!(300));
+    let end = steps.iter().rev().find_map(|step| match step {
+        Step::Send(m) if m.addr == "/transport_end" => m.args.get(1).cloned(),
+        _ => None,
+    });
+    assert_eq!(end, Some(OscType::Long(300)), "{:?}", addrs(&steps));
 }

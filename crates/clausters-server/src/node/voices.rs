@@ -7,8 +7,8 @@
 //! ([`SynthNode::reset`]) and starts it with the note's controls; a voice
 //! whose def frees itself (a done action) is free again; a free voice is not
 //! processed, so it costs nothing; and when every voice is busy the note
-//! takes the oldest released one, else the oldest held. In the tree it is one
-//! node like any other.
+//! takes the oldest released one, else the oldest the pedal holds, else the
+//! oldest held. In the tree it is one node like any other.
 //!
 //! **Its controls are its def's**, and a `set` on the node reaches every
 //! voice, as do its `in` and `out`; `notes` is the event bus it reads. What
@@ -19,7 +19,8 @@
 //! timbre, release velocity and controllers each to the control it names. A
 //! channel's controller, bend and pressure are the node's, set like `set`
 //! on every voice and kept for the voices to come; a note's own expression
-//! is that voice's.
+//! is that voice's. **Controller 64 is the sustain pedal** besides: a note
+//! that ends under it keeps its gate open until the pedal is let go.
 
 use crate::dsp::event_bus::Expression;
 use crate::dsp::events::{BusEvent, Kind};
@@ -118,14 +119,24 @@ impl VoiceSlot {
 }
 
 /// Where a voice is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     /// Waiting for a note; not processed.
     Free,
     /// Sounding its note.
     Held,
+    /// Its note ended under the sustain pedal, with this release velocity:
+    /// sounding as held until the pedal is let go.
+    Sustained(f64),
     /// Its note ended; sounding its release until its def frees it.
     Released,
+}
+
+impl State {
+    /// Whether its gate is open: its note held, or the pedal holding it.
+    fn gated(self) -> bool {
+        matches!(self, Self::Held | Self::Sustained(_))
+    }
 }
 
 /// One voice: its synth and the note it plays.
@@ -155,10 +166,19 @@ pub struct VoicesNode {
     /// as `(source, channel, key)`: their writer's late note-off is theirs.
     orphans: [Option<(u128, i16, i16)>; ORPHANS],
     next_orphan: usize,
+    /// The sustain pedals down, as `(source, channel)`; channel -1 is every
+    /// channel of its source, which is a zone's.
+    pedals: [Option<(u128, i16)>; PEDALS],
 }
 
 /// Ended notes whose late note-off is remembered.
 const ORPHANS: usize = 64;
+
+/// Sustain pedals held down at once; one more is not heard.
+const PEDALS: usize = 64;
+
+/// The controller that is the sustain pedal.
+const PEDAL: u32 = 64;
 
 impl VoicesNode {
     /// A node over `voices`, all of one def whose controls start at
@@ -183,10 +203,11 @@ impl VoicesNode {
             clock: 0,
             orphans: [None; ORPHANS],
             next_orphan: 0,
+            pedals: [None; PEDALS],
         }
     }
 
-    /// How many voices are sounding (held or releasing).
+    /// How many voices are sounding (held, sustained or releasing).
     pub fn sounding(&self) -> usize {
         self.voices
             .iter()
@@ -200,20 +221,22 @@ impl VoicesNode {
     }
 
     /// The voice a new note takes: a free one, else the oldest released,
-    /// else the oldest held.
+    /// else the oldest the pedal holds, else the oldest held.
     fn take(&self) -> Option<usize> {
         if let Some(i) = self.voices.iter().position(|v| v.state == State::Free) {
             return Some(i);
         }
-        let oldest = |state| {
+        let oldest = |is: fn(State) -> bool| {
             self.voices
                 .iter()
                 .enumerate()
-                .filter(|(_, v)| v.state == state)
+                .filter(|(_, v)| is(v.state))
                 .min_by_key(|(_, v)| v.since)
                 .map(|(i, _)| i)
         };
-        oldest(State::Released).or_else(|| oldest(State::Held))
+        oldest(|s| s == State::Released)
+            .or_else(|| oldest(|s| matches!(s, State::Sustained(_))))
+            .or_else(|| oldest(|s| s == State::Held))
     }
 
     fn set(&mut self, i: usize, control: Option<u32>, value: f32) {
@@ -252,7 +275,7 @@ impl VoicesNode {
     /// Ends voice `i`'s note: its release velocity, then the gate closed, or
     /// the voice freed when the def has no gate.
     fn release(&mut self, i: usize, velocity: f64) {
-        if self.voices[i].state != State::Held {
+        if !self.voices[i].state.gated() {
             return;
         }
         self.set(i, self.map.lift, velocity as f32);
@@ -261,6 +284,42 @@ impl VoicesNode {
             self.voices[i].state = State::Released;
         } else {
             self.voices[i].state = State::Free;
+        }
+    }
+
+    /// **Whether a pedal of `source` holds `channel`.**
+    fn pedalled(&self, source: u128, channel: i16) -> bool {
+        self.pedals
+            .iter()
+            .flatten()
+            .any(|(s, c)| *s == source && (*c == -1 || *c == channel))
+    }
+
+    /// **The sustain pedal of a channel, pressed or let go.** Down, a note
+    /// that ends goes on sounding; up, every note it was holding is released,
+    /// each with the velocity it was let go at.
+    fn pedal(&mut self, e: &BusEvent) {
+        let named = Some((e.source, e.channel));
+        let held = self.pedals.iter().position(|p| *p == named);
+        if e.value >= 0.5 {
+            if held.is_none()
+                && let Some(slot) = self.pedals.iter_mut().find(|p| p.is_none())
+            {
+                *slot = named;
+            }
+            return;
+        }
+        if let Some(i) = held {
+            self.pedals[i] = None;
+        }
+        for i in 0..self.voices.len() {
+            let Voice { state, note, .. } = self.voices[i];
+            if let State::Sustained(velocity) = state
+                && note.source == e.source
+                && !self.pedalled(note.source, note.channel)
+            {
+                self.release(i, velocity);
+            }
         }
     }
 
@@ -321,9 +380,15 @@ impl VoicesNode {
                     key: if e.note_id >= 0 { -1 } else { e.key },
                     ..*e
                 };
+                // So does one the pedal holds on the same key, however either
+                // is named: a string struck again.
+                let struck = BusEvent { note_id: -1, ..*e };
                 for i in 0..self.voices.len() {
-                    if self.voices[i].state == State::Held && self.voices[i].note.named_by(&clash) {
-                        self.release(i, 0.0);
+                    let Voice { state, note, .. } = self.voices[i];
+                    match state {
+                        State::Held if note.named_by(&clash) => self.release(i, 0.0),
+                        State::Sustained(v) if note.named_by(&struck) => self.release(i, v),
+                        _ => {}
                     }
                 }
                 if let Some(i) = self.take() {
@@ -351,7 +416,11 @@ impl VoicesNode {
                     }
                 }
                 if let Some(i) = ends {
-                    self.release(i, e.value);
+                    if self.pedalled(e.source, self.voices[i].note.channel) {
+                        self.voices[i].state = State::Sustained(e.value);
+                    } else {
+                        self.release(i, e.value);
+                    }
                 }
             }
             Kind::Choke => {
@@ -363,7 +432,7 @@ impl VoicesNode {
             }
             Kind::Expression => {
                 for i in 0..self.voices.len() {
-                    if self.voices[i].state != State::Held || !self.voices[i].note.named_by(e) {
+                    if !self.voices[i].state.gated() || !self.voices[i].note.named_by(e) {
                         continue;
                     }
                     match Expression::from_u32(e.index) {
@@ -387,6 +456,9 @@ impl VoicesNode {
                 }
             }
             Kind::Controller => {
+                if e.index == PEDAL {
+                    self.pedal(e);
+                }
                 if let Some(index) = self.map.cc[e.index as usize & 127] {
                     self.set_shared(index, e.value as f32);
                 }
@@ -416,12 +488,19 @@ impl VoicesNode {
         }
     }
 
-    /// Releases every held voice whose source `released` selects.
+    /// Releases every held voice whose source `released` selects, and lets
+    /// its pedals go.
     fn release_where(&mut self, released: impl Fn(u128) -> bool) {
+        for pedal in &mut self.pedals {
+            if pedal.is_some_and(|(source, _)| released(source)) {
+                *pedal = None;
+            }
+        }
         for i in 0..self.voices.len() {
-            if self.voices[i].state == State::Held && released(self.voices[i].note.source) {
-                let note = self.voices[i].note;
-                if note.note_id < 0 {
+            let Voice { state, note, .. } = self.voices[i];
+            if state.gated() && released(note.source) {
+                // One the pedal held has had its note-off.
+                if note.note_id < 0 && state == State::Held {
                     self.orphans[self.next_orphan] = Some((note.source, note.channel, note.key));
                     self.next_orphan = (self.next_orphan + 1) % ORPHANS;
                 }

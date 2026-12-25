@@ -351,7 +351,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             .ops(&plan, parent, std::mem::take(&mut self.passed));
         steps.extend(self.applier.apply(ops, ids)?);
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = crate::notes_playback::data(&routed.events, self.rate, &slots).to_text();
+        let data = crate::notes_playback::data(&routed, self.rate, &slots).to_text();
         steps.extend(self.plain(vec![Op::LaneSet { lane: group, data }]));
         Ok(steps)
     }

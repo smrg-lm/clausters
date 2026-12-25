@@ -309,6 +309,39 @@ fn a_joined_note_keeps_its_voice() {
     assert_eq!(last(&blocks(&mut engine, &mut handle, 8)), 0.0);
 }
 
+/// A channel's sustain pedal, at `value`.
+fn pedal(value: f64) -> Value {
+    json!({"kind": "controller", "channel": 0, "controller": 64, "value": value})
+}
+
+/// **A note let go under the sustain pedal keeps its gate open** until the
+/// pedal is let go; one still held then goes on, and a key struck again under
+/// the pedal ends the note it had left.
+#[test]
+fn the_pedal_holds_the_notes_let_go_under_it() {
+    let (mut t, mut engine, mut handle) = setup();
+    send(&mut handle, voices(&mut t, 4));
+    let mut play = |events: Value, count: usize| {
+        send(&mut handle, translate(&mut t, bus_event(events)));
+        last(&blocks(&mut engine, &mut handle, count))
+    };
+    play(json!([on(60, 1, 0.25), on(64, 2, 0.5), pedal(1.0)]), 2);
+    assert!(close(play(json!([off(1)]), 8), 0.75), "held by the pedal");
+    // The same key again: one voice of it sounds, not two.
+    assert!(close(play(json!([on(60, 3, 0.125)]), 8), 0.625));
+    assert!(close(play(json!([off(3)]), 8), 0.625));
+    assert!(
+        close(play(json!([pedal(0.0)]), 8), 0.5),
+        "note 2 is held yet"
+    );
+    assert_eq!(play(json!([off(2)]), 8), 0.0, "and the pedal is up");
+    // Another channel's pedal holds nothing here.
+    let mut other = pedal(1.0);
+    other["channel"] = json!(1);
+    play(json!([on(60, 4, 0.25), other]), 2);
+    assert_eq!(play(json!([off(4)]), 8), 0.0);
+}
+
 #[test]
 fn a_voices_node_is_refused_what_cannot_be_a_voice() {
     let (mut t, _, _) = setup();

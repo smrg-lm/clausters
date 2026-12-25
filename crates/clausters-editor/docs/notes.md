@@ -159,6 +159,11 @@ is selected), and a drag across the lane draws a ramp; with the pencil it
 draws freehand. **View → Display settings** draws the velocities as a bar for
 each note instead.
 
+A sustain pedal (controller 64) is heard as one: a note that ends while it is
+down, at 64 or more, sounds until it is let go or its key is struck again. The
+note keeps the length it is drawn with. Any other controller is heard only
+where it names a control of the instrument.
+
 The divider over the lane is dragged to make it taller or shorter, as a
 panel's is, and the lane keeps that height as the window is resized.
 

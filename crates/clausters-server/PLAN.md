@@ -1181,6 +1181,18 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **The sustain pedal holds no voice of a GraphDef bound to MIDI**
+  *(2026-12-25, making the pedal hold the notes of a `Voices` node)*. By the code: a
+  channel or a zone bound to a GraphDef makes a voice slot per note, which its
+  note-off releases at once (`graph_midi`, `graph_mpe`,
+  `crates/clausters-server/src/osc/translate/midi.rs`), controller 64 or not, and a
+  lane's MIDI on such a channel is given each note's length as written
+  (`midi_events`, `crates/clausters-server/src/osc/server/lanes.rs`). No application
+  binds a graph. By `docs/decisions/time.md` ("The sustain pedal is held by whoever
+  ends the note") the translator holds them, live, and the lane as it reads its data.
+  Missing tests: a note-off under the pedal frees no slot until it is let go, live and
+  from a lane.
+
 - ⬜ **The parallel workers' timing is measured on Linux and x86 alone**
   *(2026-12-18, the user, after the pool came to fork by the load)*. What a
   parallel group computes is the same everywhere (bit-identical to

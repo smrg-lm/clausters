@@ -61,6 +61,7 @@ use crate::instance::Op;
 use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::pass::{self, Held, Pass, Passes, View, samples};
+use crate::pedal;
 use crate::playback::End;
 use crate::recorder::{Input, Player, Recorder};
 
@@ -286,10 +287,16 @@ pub struct SlotNote {
 /// lane, so a line sounds the same from a pattern and from a sequence. A MIDI
 /// event is the message the core spells it as, which the server plays as
 /// though it had reached its MIDI input; an OSC event is a message the server
-/// runs as written. A rest sounds nothing.
-pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLaneData {
+/// runs as written. A rest sounds nothing. **The sustain pedal** lengthens the
+/// notes that are synths and slots, and is sent to the nodes that hold their
+/// own (`crate::pedal`).
+pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> EventLaneData {
     let sample = |secs: f64| (secs.max(0.0) * rate).round() as u64;
-    let mut data = EventLaneData::default();
+    let mut data = EventLaneData {
+        messages: pedal::messages(placement, rate),
+        ..EventLaneData::default()
+    };
+    let ends = pedal::ends(placement);
     // Each note's index in the lane, by its event's id, for the joins.
     let mut by_id: std::collections::HashMap<String, usize> = Default::default();
     let joined = |keys: &Map<String, Value>, by_id: &std::collections::HashMap<String, usize>| {
@@ -297,7 +304,7 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLa
             .and_then(Value::as_i64)
             .and_then(|id| by_id.get(&id.to_string()).copied())
     };
-    for (i, event) in placed.iter().enumerate() {
+    for (i, event) in placement.events.iter().enumerate() {
         match Type::of(&event.keys) {
             Type::Note if render::node_note_of(&event.keys).is_some() => {
                 let Some(note) = render::node_note_of(&event.keys) else {
@@ -318,7 +325,7 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLa
                 }
                 data.notes.push(EventLaneNote {
                     start: sample(event.start),
-                    end: sample(event.end.max(event.start)),
+                    end: sample(ends[i].max(event.start)),
                     destination: EventLaneDestination::Node(note.node),
                     controls,
                     release: Release::Free,
@@ -350,7 +357,7 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLa
                 }
                 data.notes.push(EventLaneNote {
                     start: sample(event.start),
-                    end: sample(event.end.max(event.start)),
+                    end: sample(ends[i].max(event.start)),
                     destination,
                     controls,
                     release,
@@ -641,7 +648,7 @@ impl<M: Medium> NotesPlayback<M> {
         let ops = self.curves.ops(&plan, EDITOR, pass);
         let mut steps = self.applier.apply(ops, ids)?;
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = data(&placement.events, rate, &slots).to_text();
+        let data = data(&placement, rate, &slots).to_text();
         steps.extend(self.plain(vec![Op::LaneSet { lane, data }]));
         Ok(steps)
     }
@@ -649,18 +656,31 @@ impl<M: Medium> NotesPlayback<M> {
     /// **Where a pass of `sequence` ends, in samples**, as the rule is handed
     /// it ([`pass::space`]): where [`End`] says for a pass that stops, and for
     /// a loop over no range every note. The notes end where the last does --
-    /// its onset and its length, the latest of them -- and a note's release
+    /// its onset and its length, the latest of them, or where the pedal lets
+    /// it go -- and a note's release
     /// rings out past it, since a stop releases the notes and does not freeze
     /// them. Contents that last longer than their notes
     /// ([`Self::set_length`]) end where they do.
     fn end_of(&self, sequence: &EventSequence, rate: f64, looping: bool) -> Option<u64> {
         let contents = || {
             let map = map(sequence);
-            let notes = sequence.events.iter();
-            let notes = notes.filter(|e| render::Type::of(e.keys()) == Type::Note);
-            let ends = notes.map(|e| map.secs_at(e.at.0 + render::sustain_of(e.keys()).max(0.0)));
             let written = self.length.map_or(0.0, |beat| map.secs_at(beat));
-            Some(ends.fold(written, f64::max)).filter(|end| *end > 0.0)
+            let curves = &sequence.automation;
+            let last = if curves.iter().any(|c| pedal::is_pedal(&c.target.0)) {
+                let placement = placed(sequence);
+                let ends = pedal::ends(&placement).into_iter();
+                let notes = ends.zip(&placement.events);
+                notes
+                    .filter(|(_, e)| Type::of(&e.keys) == Type::Note)
+                    .fold(written, |last, (end, _)| last.max(end))
+            } else {
+                let notes = sequence.events.iter();
+                let notes = notes.filter(|e| Type::of(e.keys()) == Type::Note);
+                notes
+                    .map(|e| map.secs_at(e.at.0 + render::sustain_of(e.keys()).max(0.0)))
+                    .fold(written, f64::max)
+            };
+            Some(last).filter(|end| *end > 0.0)
         };
         let secs = match (looping, self.end) {
             (true, _) | (false, End::Contents) => contents(),

@@ -1422,6 +1422,12 @@ code that keeps it lives.
   boxes of notes and the metronome by as much, bypassed too, so a bypass moves
   nothing. What comes in at an input is heard at once, and a render has none of
   it: its first sample is the first of what was asked for.
+- **The sustain pedal holds what it is down over**, played live and played
+  back, whatever the instrument: a note let go under it sounds until the pedal
+  is let go or its key is struck again, and one that ends as the pedal is
+  pressed is not held. The note's written length does not change. A box lets
+  its pedal go where it ends, a stop lets go of every one, and a pedal never
+  let go holds to the end of what is played.
 - **A recording is one edit, placed where it was played.** What a file holds is
   late by the device's round trip and by what the effects that play add to
   it, and by nothing a person sees: the region

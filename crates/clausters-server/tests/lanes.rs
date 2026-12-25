@@ -1426,6 +1426,82 @@ fn a_joined_line_on_a_node_is_the_same_from_a_lane_and_from_events() {
     assert_eq!(lane, events, "a lane's line is the pattern's line");
 }
 
+/// **A pedal a lane tells a node holds the lane's notes there**, and nobody
+/// else's: let go on its sample, or by the stop that releases the notes, after
+/// which a note played is not held.
+#[test]
+fn a_lanes_pedal_holds_its_own_notes_on_a_node() {
+    const VOICES: i32 = 2000;
+    let block = BLOCK_SIZE as u64;
+    let mut server = server();
+    let level = r#"{
+        "name": "level",
+        "controls": [{"name": "amp", "default": 0.0}, {"name": "gate", "default": 0.0}],
+        "ugens": [
+            {"kind": "Mul", "inputs": [{"control": 0}, {"control": 1}]},
+            {"kind": "Out", "inputs": [{"const": 0.0}, {"ugen": 0}]}
+        ]
+    }"#;
+    send(
+        &mut server,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::Blob(level.as_bytes().to_vec()),
+        ],
+    );
+    send(
+        &mut server,
+        "/voices_new",
+        vec![
+            OscType::String("level".into()),
+            OscType::Int(VOICES),
+            OscType::Int(0),
+            OscType::Int(0),
+            OscType::Int(4),
+        ],
+    );
+    let pedal = |at: u64, value: f64| {
+        let event = serde_json::json!({"kind": "controller", "controller": 64, "value": value});
+        serde_json::json!([at, "/node_event", VOICES, event.to_string()])
+    };
+    let lane = serde_json::json!({
+        "notes": [[0, 8 * block, {"node": VOICES}, {"key": 60, "velocity": 0.5}, "gate"],
+                  [48 * block, 56 * block, {"node": VOICES}, {"key": 62, "velocity": 0.5}, "gate"]],
+        "messages": [pedal(4 * block, 1.0), pedal(24 * block, 0.0), pedal(50 * block, 1.0)],
+    });
+    send(
+        &mut server,
+        "/lane_set",
+        vec![OscType::Int(LANE), OscType::String(lane.to_string())],
+    );
+    play(&mut server);
+    let heard = pull(&mut server, 72);
+    assert_eq!(
+        sounding(&heard),
+        vec![
+            (0, 24 * block as usize),
+            (48 * block as usize, 72 * block as usize)
+        ],
+        "the first to where the pedal is let go, the second under it"
+    );
+    send(&mut server, "/transport_stop", vec![OscType::Int(0)]);
+    pull(&mut server, 4);
+    assert!(sounding(&pull(&mut server, 4)).is_empty());
+    let note = |server: &mut ClaustersHeadless, event: &str| {
+        send(
+            server,
+            "/node_event",
+            vec![OscType::Int(VOICES), OscType::String(event.into())],
+        );
+        sounding(&pull(server, 4)).len()
+    };
+    let on = r#"{"kind": "note_on", "key": 64, "note_id": 1}"#;
+    assert_eq!(note(&mut server, on), 1);
+    let off = r#"{"kind": "note_off", "note_id": 1}"#;
+    assert_eq!(note(&mut server, off), 0, "no pedal was left down");
+}
+
 /// **A score plays its lanes as the live server does**: on the exact sample,
 /// from where a locate in the middle of a block lands, and once per pass of a
 /// loop, with a lane of more notes than one block reaches.

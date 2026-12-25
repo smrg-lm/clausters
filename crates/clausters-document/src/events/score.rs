@@ -544,7 +544,9 @@ fn pedals(
                 "points": points,
                 "visible": true,
             });
-            lanes.push(serde_json::from_value(lane).map_err(|why| why.to_string())?);
+            let lane: Automation<Beat> =
+                serde_json::from_value(lane).map_err(|why| why.to_string())?;
+            lanes.push(lane.from_rest());
         }
     }
     Ok(lanes)
@@ -632,7 +634,12 @@ mod tests {
             .iter()
             .find(|lane| lane.target.0["cc"] == 64)
             .expect("a pedal lane");
-        assert_eq!(pedal.points.len(), 2);
+        let said: Vec<f64> = pedal.points.iter().map(|p| p.value).collect();
+        assert_eq!(
+            said,
+            [0.0, 127.0, 0.0],
+            "nothing before its first press is under it"
+        );
         let gliss = sequence
             .events
             .iter()

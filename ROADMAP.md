@@ -351,9 +351,10 @@ user.
      (`crates/clausters-gui/PLAN.md`) and "A gain curve not applied does not follow a
      cut or a paste".
    - ⬜ On a question, "A pedal held as the recording ends is never let go".
-   - ⬜ Each on its question: "The sustain pedal holds no note of the server's
-     instruments" and "A chord read from a performance has the dynamic of its first note"
-     (`crates/clausters-document/PLAN.md`).
+   - ⬜ On its question, "A chord read from a performance has the dynamic of its first
+     note" (`crates/clausters-document/PLAN.md`).
+   - ⬜ `crates/clausters-server/PLAN.md`: "The sustain pedal holds no voice of a
+     GraphDef bound to MIDI", which no application reaches.
 2. **What misleads.**
    - ⬜ `crates/clausters-gui/PLAN.md`: "A zoom in frequency is given to the waveform when
      both are shown", "The selection is drawn over the channels left out", "The status bar

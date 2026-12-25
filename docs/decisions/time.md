@@ -750,3 +750,27 @@ its first tick, and what is down at the end is let go there.
 what was heard of it. The time a message spends reaching the server is not
 known to it, and is not guessed. A per-note message of MIDI 2.0 has no place in
 a Standard MIDI File and is left out.
+
+## The sustain pedal is held by whoever ends the note (2026-12-25)
+
+**Context.** A controller that names no control drives nothing on a synth, a
+rule written for modulations: a mapping is the instrument's to say. Controller
+64 went with the others, so a note let go under the pedal died at its release
+on every instrument of the server, live and played back. The pedal is no
+modulation: it says when a note ends, and two kinds of owner end notes. A node
+that reads notes ends its own; a note that is a synth, or a slot of a graph, is
+ended by the lane that made it.
+
+**Decision** (the user's). Each holds its own. A `Voices` node keeps its gates
+open under the pedal, as a plugin's node already did; a lane is written with
+each synth's end where the pedal ends it (`clausters_editing::pedal`), and
+sends the controller to the nodes that hold their notes. Only the node would
+have left a roll and a page without a pedal, and only the player would have
+left the keyboard without one.
+
+**Consequence.** The length written does not change: what is longer is what is
+played. The lane says the controller again as each note starts, since a locate
+or a loop jumps over a press or a release and nothing chases it. A press is
+said a sample late, so that a note ending on it ends whichever of the two the
+engine takes first. A channel's messages written in a lane with `/node_event`
+come from the lane's own source, or the pedal would hold nobody's notes.

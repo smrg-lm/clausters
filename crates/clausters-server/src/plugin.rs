@@ -352,6 +352,8 @@ struct Pedal {
     source: u128,
     port: i16,
     channel: i16,
+    /// The channel its message named, which a pedal of every channel has too.
+    named: u8,
     down: bool,
 }
 /// Maximum concurrently owned native notes in one persistent instance.
@@ -527,7 +529,14 @@ impl PluginSynth {
             || (event.kind == EventKind::Midi as u32
                 && matches!(
                     Message::parse(&event.id.to_le_bytes()),
-                    Some(Message::NoteOff { .. })
+                    Some(
+                        Message::NoteOff { .. }
+                            | Message::Control {
+                                controller: 64,
+                                value: 0,
+                                ..
+                            }
+                    )
                 ));
         if (release || self.spreading) && self.deferred_count < self.deferred.len() {
             self.deferred[self.deferred_count] = Event { offset: 0, ..event };
@@ -704,6 +713,7 @@ impl PluginSynth {
                         source,
                         port: event.port,
                         channel,
+                        named: (event.id & 15) as u8,
                         down,
                     })
                 } else {
@@ -786,12 +796,15 @@ impl PluginSynth {
     }
     /// Choke every held note `released` selects. Bounded scan over the fixed
     /// note table; no allocation.
-    fn release_where(&mut self, offset: usize, released: impl Fn(&HeldNote) -> bool) {
+    /// Ends every note whose source `released` selects and lets its pedals
+    /// go, saying so to a plugin that was told they were down: one left
+    /// down there would hold every note after it.
+    fn release_where(&mut self, offset: usize, released: impl Fn(u128) -> bool) {
         for i in 0..self.notes.len() {
             let Some(note) = self.notes[i] else {
                 continue;
             };
-            if !released(&note) {
+            if !released(note.source) {
                 continue;
             }
             if note.id == -1 {
@@ -809,6 +822,22 @@ impl PluginSynth {
                 key: note.key,
                 ..Event::default()
             });
+        }
+        for i in 0..self.pedals.len() {
+            let Some(pedal) = self.pedals[i].filter(|p| released(p.source)) else {
+                continue;
+            };
+            self.pedals[i] = None;
+            if self.dialects[pedal.port as usize] & 6 != 0 {
+                self.emit(Event {
+                    offset: offset as u32,
+                    kind: EventKind::Midi as u32,
+                    id: 0xb0 | u32::from(pedal.named) | (64 << 8),
+                    port: pedal.port,
+                    channel: pedal.channel,
+                    ..Event::default()
+                });
+            }
         }
     }
     fn parameter(&mut self, index: usize, offset: usize) {
@@ -1315,23 +1344,13 @@ impl SynthNode for PluginSynth {
                 source >> 96 == 1 && ((source >> 32) & 0xffff_ffff) == lane as u32 as u128
             })
         };
-        self.release_where(offset, |note| from_lane(note.source));
-        for pedal in &mut self.pedals {
-            if pedal.is_some_and(|p| from_lane(p.source)) {
-                *pedal = None;
-            }
-        }
+        self.release_where(offset, from_lane);
     }
     fn release_transport_notes(&mut self, transport: usize, offset: usize) {
         let governed = |source: u128| {
             source >> 96 == 1 && ((source >> 64) & u32::MAX as u128) == transport as u128
         };
-        self.release_where(offset, |note| governed(note.source));
-        for pedal in &mut self.pedals {
-            if pedal.is_some_and(|p| governed(p.source)) {
-                *pedal = None;
-            }
-        }
+        self.release_where(offset, governed);
     }
     fn incarnation(&self) -> u64 {
         self.audio.generation()
@@ -1472,6 +1491,33 @@ mod offline_tests {
         }
         assert_eq!(synth.deferred_count, 0);
         assert!(synth.notes.iter().all(Option::is_none));
+    }
+
+    /// A plugin that is told the pedal in MIDI is told it is up when the
+    /// notes it holds are released, or it would hold every note after.
+    #[test]
+    fn releasing_the_notes_lets_go_of_a_pedal_the_plugin_was_told() {
+        let mut synth = PluginSynth::new(instrument("pedal"), 48000.0, 0).unwrap();
+        synth.dialects.iter_mut().for_each(|d| *d |= 2);
+        let buses = Buses::new(ControlBuses::new(16), 16);
+        synth.prepare_slice(&context(&buses, 0, FRAMES), true);
+        let pedal = |value: u32| 0xb3 | (64 << 8) | (value << 16);
+        synth.plugin_event(
+            1,
+            Event {
+                kind: EventKind::Midi as u32,
+                id: pedal(127),
+                ..Default::default()
+            },
+        );
+        synth.release_notes(None, 0);
+        let events = synth.job.events;
+        let told: Vec<u32> = events.values[..events.count as usize]
+            .iter()
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(told, [pedal(127), pedal(0)]);
+        assert!(synth.pedals.iter().all(Option::is_none));
     }
 
     /// `/synth_new` takes the def's spare -- the very instance, already
