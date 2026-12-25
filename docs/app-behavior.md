@@ -2135,7 +2135,7 @@ code that keeps it lives.
   editor move the markers, the points of a gain curve not applied and where a
   pasted region begins with the sound they are on, in the same entry; over
   chosen channels no time moves, and nothing does.
-- **An applied curve is put away.** Apply renders the gain curve into the take and leaves it at unity, which shows nothing: once the render lands the curve is hidden and the hand is back on the take. An undo brings the points back and leaves the curve hidden, since which body is shown is the view's. What a confirmation tells the window is the whole pane as the editor holds it (its label, the body in hand, whether the curve is shown), never part of it.
+- **An applied curve is put away.** Apply renders the gain curve into the take and leaves it at unity, which shows nothing: once the render lands the curve is hidden and the hand is back on the take. A step of the history over the curve shows it, with its panel: an undo of the Apply, of a Reset or a Cancel, or of a point, changes what only the curve shows, and in a window without it would pass for one that did nothing; the Apply done again puts it away again (`AudioEditor::curve_walked`). A step over the samples that moves the curve with them leaves it as the hand has it. What a confirmation tells the window is the whole pane as the editor holds it (its label, the body in hand, whether the curve is shown), never part of it.
 
 - **A roll edits monophonically or not, and the switch is the window's.**
   Monophonic is an option of whoever edits, like snap: the sequence holds

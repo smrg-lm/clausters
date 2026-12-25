@@ -220,8 +220,6 @@ partial redraw leaves) is said in the report, not taken as checked.
 by what it does to a user.
 
 1. **On a question.**
-   - ⬜ `crates/clausters-apps/PLAN.md`: "What of a process in hand is in the
-     history: the question".
    - ⬜ Two that are missing and not wrong, in "Future directions" of
      `crates/clausters-apps/PLAN.md`: "A box of notes made from nothing" and "A
      gain that raises, among the audio editor's processes".

@@ -783,6 +783,43 @@ fn a_step_over_an_edit_that_moves_nothing_keeps_the_selection() {
     assert_ne!(act(&mut client, &mut editing, json!(["undo"])), selected);
 }
 
+/// **A step over the gain curve shows it**: an Apply undone has the curve in
+/// hand again, its panel with it, and one done again puts it away; a point
+/// taken back while it is hidden brings it into sight.
+#[test]
+fn a_step_over_the_gain_curve_shows_it() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let act = |client: &mut Client, editing: &mut Editing, verb: &str| {
+        let args = json!([900, 1, editing.version(), verb]);
+        let ran = client.begin(
+            editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args}),
+        );
+        client.finish(editing, member, ran);
+        let Some(Member::Audio(editor)) = editing.member(member) else {
+            panic!("an audio editor")
+        };
+        editor.envelope_panel()
+    };
+    client.call(
+        &mut editing,
+        json!({"verb": "member", "member": member,
+            "call": {"verb": "window", "widget": 12, "pane": 15, "envelope": 16}}),
+    );
+    assert!(act(&mut client, &mut editing, "envelope"));
+    let points = json!({"verb":"setautomation", "points":[0, 0.5, 1, 0, 1, 1, 1, 0]});
+    editing.act(member, &points).unwrap();
+    assert!(!act(&mut client, &mut editing, "apply"), "applied");
+    assert!(act(&mut client, &mut editing, "undo"), "in hand again");
+    assert!(!act(&mut client, &mut editing, "redo"), "applied again");
+    assert!(act(&mut client, &mut editing, "undo"));
+    assert!(!act(&mut client, &mut editing, "envelope"), "put away");
+    assert!(act(&mut client, &mut editing, "undo"), "a point taken back");
+}
+
 /// **A read writes the take elsewhere and changes nothing of the
 /// document**: its file, its dirty mark and its undo stay as they were, the
 /// answer says where it wrote and at which version, and a file the take

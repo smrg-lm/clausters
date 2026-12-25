@@ -1231,6 +1231,9 @@ struct AudioWindowState {
     processes: Vec<clausters_document::multitrack::Effect>,
     fx: crate::effects::Effects,
     processes_visible: bool,
+    /// Whether the last step of the history asks for the gain curve to be
+    /// shown, or put away ([`AudioEditor::curve_walked`]).
+    curve_walked: Option<bool>,
     /// Whether the process in hand is heard as the take plays
     /// ([`Self::in_hand`](AudioEditor::in_hand)).
     hearing: bool,
@@ -1371,6 +1374,7 @@ impl AudioEditor {
                 processes: Vec::new(),
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
+                curve_walked: None,
                 hearing: true,
                 heard_nodes: Vec::new(),
                 heard_readings: Vec::new(),
@@ -2311,7 +2315,8 @@ impl AudioEditor {
             return false;
         };
         self.keep_visibility(&mut next);
-        self.file.contents = next;
+        let was = std::mem::replace(&mut self.file.contents, next);
+        self.window_state.curve_walked = self.curve_walked(&was);
         if let Some(revision) = payload["contentRevision"].as_u64() {
             self.file.revision = revision;
         } else {

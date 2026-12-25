@@ -97,6 +97,8 @@ struct Contents {
     // The change applied the gain curve: what is left of it is unity, so it
     // is put away and the hand edits the samples again.
     put_away: bool,
+    /// Whether they are a step of the history's, and no edit.
+    restored: bool,
     /// The list of effects the change rendered.
     processed: Option<Vec<clausters_document::multitrack::Effect>>,
 }
@@ -443,6 +445,7 @@ impl Application for AudioEditor {
             command => {
                 // what a step of the history leaves selected
                 let mut selected = None;
+                let mut restored = false;
                 let steps = match command {
                     Command::AddFile(_) => unreachable!(),
                     Command::Open => draft.open_steps()?,
@@ -546,6 +549,7 @@ impl Application for AudioEditor {
                             outcome.selection = Some(json!({ "start": from, "len": len }));
                         }
                         outcome.changed = true;
+                        restored = true;
                         Vec::new()
                     }
                     Command::Save { .. }
@@ -573,6 +577,7 @@ impl Application for AudioEditor {
                     landing: outcome.cue.map(|at| (at, selected)),
                     viewport: draft.file.presentation.viewport,
                     put_away: outcome.put_away,
+                    restored,
                     processed: outcome.processed.take(),
                 })
             }
@@ -627,6 +632,7 @@ impl Application for AudioEditor {
                     landing: None,
                     viewport: None,
                     put_away: false,
+                    restored: false,
                     processed: None,
                 }),
             ) else {
@@ -695,7 +701,11 @@ impl Application for AudioEditor {
                     Change::AddFile(_) => unreachable!(),
                     Change::Contents(mut contents) => {
                         editor.keep_visibility(&mut contents.contents);
-                        editor.file.contents = contents.contents;
+                        let was = std::mem::replace(&mut editor.file.contents, contents.contents);
+                        editor.window_state.curve_walked = contents
+                            .restored
+                            .then(|| editor.curve_walked(&was))
+                            .flatten();
                         editor.file.revision = contents.revision;
                         editor.file.next_revision = contents.next_revision;
                         // the renders the change wrote join what was there

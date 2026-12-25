@@ -10022,3 +10022,24 @@ spectrogram's settings or a roll's display were remade in each window.
   **Fixed 2026-12-25:** **Decided: the manual says it.** The form asks where the
   files are kept, which has one answer with no folder, and what it could still
   ask, a file on no track, is a drop on the list of sources.
+- ✅ **What of a process in hand is in the history: the question** *(2026-12-24,
+  exploring the audio editor's processes)*. The points of the gain curve are
+  entries and the list of effects is in none, as decided ("The list is window
+  state", `docs/history/plans/apps.md`), while the manual says that both are worked
+  the same way. So `Ctrl+Z` after an effect is inserted takes back the last edit of
+  the sound, in silence, and a Reset of the list cannot be undone. And an applied
+  curve undone comes back hidden (`docs/app-behavior.md`), so the undos after it
+  take off points nobody sees; that was decided before a process was in hand.
+  **The question:** whether the list's changes are entries as the curve's are, and
+  whether the undo of an Apply puts the process in hand again. If neither, the
+  manual says both things.
+
+  *Found 2026-12-25:* an undo after a Cancel of the curve does the same as after an
+  Apply, and two explorers read "One undo brings the curve back" as seeing it.
+  **Fixed 2026-12-25:** **Decided: the list of effects stays the window's**,
+  since it is a tool applied to one selection after another and in any file,
+  where the curve is of one file's timeline; the manual now says that the two
+  differ there, and the status line names what an undo took back. **A step over
+  the gain curve shows it**, as the process in hand, its panel with it: the undo
+  of an Apply, of a Reset or a Cancel, and of a point, which used to change what
+  nobody saw; the Apply done again puts it away (`AudioEditor::curve_walked`).

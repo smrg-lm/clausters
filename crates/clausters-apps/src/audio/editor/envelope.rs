@@ -16,7 +16,12 @@ pub(super) const PANEL: &str = "Gain envelope";
 
 /// **Whether `file`'s curve changes nothing**: unity all along, or no curve.
 pub(super) fn flat(file: &AudioFileState) -> bool {
-    let curve = file.contents.automation.first();
+    flat_in(&file.contents)
+}
+
+/// The same of the take `take`.
+fn flat_in(take: &parts::Take) -> bool {
+    let curve = take.automation.first();
     curve.is_none_or(|curve| !curve.enabled || curve.points.iter().all(|p| p.value == 1.0))
 }
 
@@ -185,6 +190,42 @@ impl AudioEditor {
             props: json!({"hidden":""}),
         });
         (None, corrections)
+    }
+
+    /// **What a step of the history from `was` asks of the gain curve**: a
+    /// step over the curve shows it, since an undo that changed what nobody
+    /// sees would pass for one that did nothing -- one that puts a point back,
+    /// takes back a Reset or a Cancel, or brings the curve back out of the
+    /// take it was applied to; and an Apply done again puts it away, as it
+    /// did. Any other leaves it as the hand has it.
+    pub(super) fn curve_walked(&self, was: &parts::Take) -> Option<bool> {
+        let now = &self.file.contents;
+        let points = |take: &parts::Take| take.automation.first().map(|a| a.points.clone());
+        if points(was) == points(now) {
+            return None;
+        }
+        let same_sound = was.parts == now.parts;
+        let (was_flat, now_flat) = (flat_in(was), flat_in(now));
+        match (was_flat, now_flat) {
+            _ if same_sound => Some(true),
+            (true, false) => Some(true),
+            (false, true) => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The last step's word on the gain curve, carried out in this window;
+    /// whether the window is to be drawn again.
+    pub(crate) fn follow_curve(&mut self) -> bool {
+        let Some(shown) = self.window_state.curve_walked.take() else {
+            return false;
+        };
+        if shown == self.envelope_panel() {
+            return false;
+        }
+        let mut out = Outcome::default();
+        let (refused, _) = self.show_envelope(shown, &mut out);
+        refused.is_none() && out.restructure
     }
 
     /// **What the gain envelope's panel shows**, while the curve is shown
@@ -639,8 +680,8 @@ mod tests {
 
     /// **An applied curve is put away**: it is in the take now and what is
     /// left of it is unity, so the hand goes back to the samples and the
-    /// pane hides the curve. An undo brings the curve's points back and
-    /// leaves it hidden: which body is shown is the view's, not history.
+    /// pane hides the curve. An undo brings the curve's points back; the
+    /// window that asked for it shows it, and the context alone does not.
     #[test]
     fn an_applied_envelope_goes_back_to_editing_the_take() {
         let mut editing = Editing::default();

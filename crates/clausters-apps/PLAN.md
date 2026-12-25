@@ -3891,21 +3891,6 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **What of a process in hand is in the history: the question** *(2026-12-24,
-  exploring the audio editor's processes)*. The points of the gain curve are
-  entries and the list of effects is in none, as decided ("The list is window
-  state", `docs/history/plans/apps.md`), while the manual says that both are worked
-  the same way. So `Ctrl+Z` after an effect is inserted takes back the last edit of
-  the sound, in silence, and a Reset of the list cannot be undone. And an applied
-  curve undone comes back hidden (`docs/app-behavior.md`), so the undos after it
-  take off points nobody sees; that was decided before a process was in hand.
-  **The question:** whether the list's changes are entries as the curve's are, and
-  whether the undo of an Apply puts the process in hand again. If neither, the
-  manual says both things.
-
-  *Found 2026-12-25:* an undo after a Cancel of the curve does the same as after an
-  Apply, and two explorers read "One undo brings the curve back" as seeing it.
-
 *What exploring the tempo, the metronome and the recording turned up (2026-12-24, a
 build of `ec6a7e5f9`, without a screen). Reported by one agent and reproduced by
 another from a fresh session; the scenes are those of the `app-exploration` skill,

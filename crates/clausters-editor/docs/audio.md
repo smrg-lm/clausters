@@ -192,7 +192,8 @@ markers do: its points stay over the sound they were put on.
 The curve is a process in your hand ([below](#a-process-in-hand)): you hear it
 as the take plays, and it changes nothing until it is applied, over the whole
 take. Applied, it is written into the samples and the curve goes back to
-unity, hidden, its panel with it. One undo brings the curve back.
+unity, hidden, its panel with it. One undo brings the curve back, shown and in
+your hand; so does the undo of a point, of a Reset or of a Cancel.
 
 ## Processes
 
@@ -227,6 +228,12 @@ What you hear is what Apply writes. You can move the curve's points and the
 effects' controls while the take plays; stop it to apply. Once a list is
 applied Hear goes off, since the take has it now. Hiding the panel by its
 entry or its close mark keeps what you set for the next time.
+
+The two differ in the history. The curve is the file's, and each change of it is
+a step. The list is the window's, kept to be applied to one selection after
+another and in any file: inserting an effect, moving a control and Reset are no
+steps, so `Ctrl+Z` after them takes back the last edit of the file, which the
+status line names. Save a preset of a setting you want back.
 
 ## New files and saving
 

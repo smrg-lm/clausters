@@ -13,6 +13,7 @@
 
 use super::run::{Await, Came, End, Failure, Said, Wanted};
 use super::*;
+use crate::audio::editor::AudioEditor;
 use crate::editing::{Caller, Raised, Ran, Render, Stepped};
 
 impl Editing {
@@ -197,10 +198,16 @@ impl Editing {
         if !stepped.stepped {
             return false;
         }
-        let _ = member;
         let freed = self.carry_step(stepped, caller, ids, ran);
         for freed in freed {
             caller.delete(&freed.files);
+        }
+        // a step over the gain curve shows it, its panel with it
+        if self
+            .audio_mut(member)
+            .is_some_and(AudioEditor::follow_curve)
+        {
+            ran.effects.push(json!({"kind": "publish"}));
         }
         ran.effects.push(json!({"kind": "resync"}));
         true
