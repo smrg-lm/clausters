@@ -23,7 +23,8 @@ Steps: `look`, `click X Y [MODS]`, `double X Y`, `context X Y` (secondary button
 `hover X Y`, `drag X0 Y0 X1 Y1 [MODS]`, `press X Y`, `move X Y`, `release X Y`,
 `key KEY [MODS]` (`key e`, `key z ctrl`, `key Delete`, `key space`, `key Escape`),
 `type TEXT`, `wait SECONDS`, `window ID` (which window the next steps act on).
-X and Y are pixels of the picture. MODS is `shift`, `ctrl`, `alt`, joined by `+`.
+`path X Y X Y ... [MODS]` is one drag through every point given, for a line drawn
+by hand. X and Y are pixels of the picture. MODS is `shift`, `ctrl`, `alt`, joined by `+`.
 Open a picture with the Read tool. A detail too small to judge: crop and enlarge
 it with `target/explore/venv/bin/python` and Pillow into your session's folder.
 
@@ -31,6 +32,14 @@ What the sound card hears: on input 1 somebody plucks a string once a second,
 without following your tempo; into input 2 a cable brings back the left side of
 what the program itself plays. The picture taken after each step takes a moment,
 so a recording runs a little longer than your `wait`.
+
+You have a MIDI keyboard, routed by itself into the program's input while that is
+open: `play 60@0:0.5 64@0.5:0.4:90 c64=127@0 c64=0@1` plays note 60 now for half a
+second, note 64 half a second later for 0.4 s with a velocity of 90, and holds the
+pedal (controller 64) for a second. The seconds count from the step. It comes back
+at once and goes on playing, so give the next step a `wait` that covers it; you
+play in seconds, not on the beat, and a note comes some tenths of a second after
+you ask, the time of a picture.
 
 A very faint line at the foot that names a widget by its number ("... widget 12
 did not take it") is a note of the build you use, not the program's: ignore it.

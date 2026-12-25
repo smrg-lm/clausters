@@ -276,6 +276,54 @@ def audio_channels(host, files):
     return host.open_app("audio", {"path": str(path)})
 
 
+def audio_noises(host, files):
+    """A stereo take of forty seconds, a phrase with what does not belong in it:
+    a whistle over two notes, a chair that slides, a cough on the right channel
+    alone, a click, a dropout, and a phone's tones in a silence."""
+    import wave
+    import numpy
+    path, rate = files / "noises.wav", 48000
+    if not path.exists():
+        rng = numpy.random.default_rng(11)
+        n = 40 * rate
+        take = rng.normal(0.0, 0.0008, (n, 2))
+
+        def put(at, sound, left=1.0, right=1.0):
+            i = int(at * rate)
+            take[i:i + len(sound)] += sound[:, None] * [left, right]
+
+        def seconds(length):
+            return numpy.arange(int(length * rate)) / rate
+
+        def swell(length):
+            return numpy.sin(numpy.pi * seconds(length) / length) ** 0.3
+
+        for k in range(60):
+            if 24 <= k < 32:  # a silence from 14 to 18 s
+                continue
+            t, f = seconds(1.2), 220.0 * 2 ** ((0, 3, 7, 10, 12, 7, 3, 5)[k % 8] / 12)
+            note = sum(numpy.sin(2 * numpy.pi * f * h * t) * numpy.exp(-t * 2.5 * h) / h for h in range(1, 6))
+            put(2.0 + 0.5 * k, 0.22 * note, 0.9, 0.7)
+        t = seconds(1.6)
+        put(6.2, 0.08 * swell(1.6) * numpy.sin(2 * numpy.pi * (3100.0 * t + 6.0 * numpy.sin(9.0 * t))))
+        t = seconds(0.9)
+        put(10.4, 0.10 * swell(0.9) * numpy.sin(2 * numpy.pi * (900.0 * t + 700.0 * t * t)), 0.5, 1.0)
+        for k in range(3):
+            t = seconds(0.25)
+            tones = numpy.sin(2 * numpy.pi * 1477.0 * t) + numpy.sin(2 * numpy.pi * 852.0 * t)
+            put(15.0 + 0.5 * k, 0.09 * swell(0.25) * tones)
+        t = seconds(0.35)
+        put(21.3, 0.5 * rng.normal(0.0, 0.5, len(t)) * numpy.exp(-t * 14.0), 0.0, 1.0)
+        put(26.1, 0.7 * numpy.hanning(30))
+        take[int(29.70 * rate):int(29.74 * rate)] = 0.0
+        with wave.open(str(path), "wb") as out:
+            out.setnchannels(2)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes((take.clip(-1, 1) * 32767).astype("<i2").tobytes())
+    return host.open_app("audio", {"path": str(path)})
+
+
 def _record(path, minutes=4, rate=48000):
     """A take with what a take needs cleaned: five plucked phrases with room
     noise between them, a hum under all of it, clicks, one passage too quiet,

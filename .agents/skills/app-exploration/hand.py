@@ -17,6 +17,10 @@ Steps (coordinates are pixels of the picture of the window acted on):
     hover X Y
     drag X0 Y0 X1 Y1 [MODS]
     press X Y [MODS] / move X Y [MODS] / release X Y [MODS]   a drag by parts
+    path X Y X Y ... [MODS]     one drag through every point, in a line drawn by hand
+    play NOTE@AT:LENGTH:VELOCITY ...   a MIDI keyboard, from now: 60@0:0.5 64@0.5:0.4:90 ;
+                                cNUMBER=VALUE@AT a controller: c64=127@0 presses the pedal.
+                                Comes back at once, while it goes on playing
     key KEY [MODS]              key E ; key z ctrl ; key Delete ; key space
     type TEXT
     wait SECONDS
@@ -29,6 +33,7 @@ session's journal.jsonl with its pictures.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -69,6 +74,52 @@ def free_port() -> int:
             return port
         except OSError:
             continue
+
+
+def phrase(words: list) -> bytes:
+    """What `play` says, as a MIDI file of a millisecond a tick."""
+    events = []
+    for word in words:
+        what, _, when = word.partition("@")
+        at, length, velocity = ([*when.split(":")] + ["", "", ""])[:3]
+        start = round(float(at or 0.0) * 1000)
+        if what.startswith("c"):
+            number, value = what[1:].split("=")
+            events.append((start, bytes([0xB0, int(number), int(value)])))
+        else:
+            events.append((start, bytes([0x90, int(what), int(velocity or 90)])))
+            events.append((start + round(float(length or 0.4) * 1000), bytes([0x80, int(what), 0])))
+
+    def ticks(n: int) -> bytes:
+        out = [n & 0x7F]
+        while n := n >> 7:
+            out.insert(0, 0x80 | n & 0x7F)
+        return bytes(out)
+
+    track, now = b"\x00\xff\x51\x03" + (500000).to_bytes(3, "big"), 0
+    for at, message in sorted(events):
+        track += ticks(at - now) + message
+        now = at
+    track += b"\x00\xff\x2f\x00"
+    return (b"MThd" + (6).to_bytes(4, "big") + bytes([0, 0, 0, 1]) + (500).to_bytes(2, "big")
+            + b"MTrk" + len(track).to_bytes(4, "big") + track)
+
+
+def keyboard_port(pid: int) -> str:
+    """The MIDI input of this session's host and of no other, as CLIENT:PORT."""
+    listed = subprocess.run(["aconnect", "-l"], capture_output=True, text=True,
+                            env=OUTSIDE).stdout
+    client, mine = "", False
+    for line in listed.splitlines():
+        if line[:1] not in (" ", "\t"):
+            client, mine = line.split(":")[0].split()[-1], f"pid={pid}]" in line
+        elif mine and "clausters-gui" in line:
+            return f"{client}:{line.split()[0]}"
+    raise RuntimeError("no MIDI input is open: nothing in the program is armed or monitored")
+
+
+#: The environment before a session's own, for the programs of the machine.
+OUTSIDE = dict(os.environ)
 
 
 def warm(files: Path) -> None:
@@ -133,6 +184,23 @@ class Hand:
                 host.pointer(w, "move", x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, mods)
                 time.sleep(0.01)
             host.pointer(w, "release", x1, y1, mods)
+        elif verb == "path":
+            if len(a) % 2:
+                mods = a.pop()
+            points = [(float(x), float(y)) for x, y in zip(a[::2], a[1::2])]
+            host.pointer(w, "press", *points[0], mods)
+            for (x0, y0), (x1, y1) in zip(points, points[1:]):
+                for i in range(1, 9):
+                    host.pointer(w, "move", x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8, mods)
+                    time.sleep(0.005)
+            host.pointer(w, "release", *points[-1], mods)
+        elif verb == "play":
+            port = keyboard_port(host._process.proc.pid)
+            self.phrases = getattr(self, "phrases", 0) + 1
+            file = self.work / f"phrase-{self.phrases}.mid"
+            file.write_bytes(phrase(a))
+            subprocess.Popen(["aplaymidi", "-p", port, str(file)], env=OUTSIDE,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif verb in ("press", "move", "release"):
             host.pointer(w, verb, float(a[0]), float(a[1]), a[2] if len(a) > 2 else "")
         elif verb == "key":
