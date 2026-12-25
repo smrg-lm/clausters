@@ -267,6 +267,19 @@ test("a region is selected and edited", async () => {
     assert.deepEqual([said().verb, said().db], ["spectral_attenuate", 20]);
 });
 
+test("a region is heard alone and measured", async () => {
+    const statistics = { channels: [{ channel: 0, peak: 0.25, rms: 0.1, energy: 0.01 }] };
+    const [editor, host] = await opened({
+        hearing_region: { on: true }, verb: {}, measureRegion: { destination: { statistics } },
+    });
+    const said = () => (host.last() as { do: { call: Record<string, unknown> } }).do.call;
+    await editor.hearRegion(true);
+    assert.deepEqual([said().verb, said().on], ["hear_region", true]);
+    assert.equal(await editor.hearingRegion(), true);
+    assert.deepEqual(await editor.measureRegion(), statistics);
+    assert.deepEqual(host.last(), { do: { verb: "measureRegion" } });
+});
+
 test("the envelope is one action", async () => {
     const [editor, host] = await opened({ act: { changed: true } });
     assert.equal(await editor.setEnvelope([0, 1, 1, 0]), true);

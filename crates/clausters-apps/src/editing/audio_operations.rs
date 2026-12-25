@@ -48,6 +48,10 @@ pub(crate) enum AudioCommand {
         format: String,
     },
     Analyze,
+    /// The region selected rendered alone, to be heard.
+    HearRegion,
+    /// The region selected measured alone.
+    MeasureRegion,
     Edit {
         event: Event,
     },
@@ -770,6 +774,8 @@ impl Editing {
                         format,
                     },
                     AudioCommand::Analyze => Command::Analyze,
+                    AudioCommand::HearRegion => Command::Isolate(audio::Use::Hear),
+                    AudioCommand::MeasureRegion => Command::Isolate(audio::Use::Measure),
                     AudioCommand::Edit { event } => match self.decode_audio_event(member, &event) {
                         Some(command) => command,
                         None => return Operated::error("the event is not a sample operation"),

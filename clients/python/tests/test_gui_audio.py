@@ -275,6 +275,18 @@ def test_a_region_is_selected_and_edited():
     assert (said["verb"], said["db"]) == ("spectral_attenuate", 20)
 
 
+def test_a_region_is_heard_alone_and_measured():
+    statistics = {"channels": [{"channel": 0, "peak": 0.25, "rms": 0.1, "energy": 0.01}]}
+    editor, host = opened(hearing_region={"on": True}, verb={},
+                          measureRegion={"destination": {"statistics": statistics}})
+    editor.hear_region(True)
+    assert host.calls[-1][2]["do"]["call"]["verb"] == "hear_region"
+    assert host.calls[-1][2]["do"]["call"]["on"] is True
+    assert editor.hearing_region is True
+    assert editor.measure_region() == statistics
+    assert host.calls[-1][2] == {"do": {"verb": "measureRegion"}}
+
+
 def test_the_envelope_is_one_action():
     editor, host = opened(act={"changed": True})
     assert editor.set_envelope([0, 1, 1, 0]) is True

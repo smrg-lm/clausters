@@ -62,6 +62,7 @@ impl AudioEditor {
                     crate::overview::VERB => Some(self.window_state.overview),
                     "envelope" => Some(self.envelope_panel()),
                     "hear_process" => Some(self.hearing()),
+                    "hear_region" => Some(self.hearing_region()),
                     _ if crate::follow::Follow::of_verb(name).is_some() => {
                         self.window_state.follow.chosen_by(name)
                     }
@@ -95,6 +96,12 @@ impl AudioEditor {
                         if self.in_hand().is_none() =>
                     {
                         state.refuse(super::in_hand::NONE);
+                    }
+                    "measure_region" if self.region().is_none() => {
+                        state.refuse(super::region::NO_REGION);
+                    }
+                    "hear_region" if !self.hearing_region() && self.region().is_none() => {
+                        state.refuse(super::region::NO_REGION);
                     }
                     _ => {}
                 }

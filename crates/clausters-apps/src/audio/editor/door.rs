@@ -311,6 +311,9 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 ///   seconds, `low` and `high` in hertz, `mask` as rows of cells -- and
 ///   `region` reads it. `spectral_attenuate`, `spectral_boost`,
 ///   `spectral_erase` and `spectral_fill` edit it, with `db` and `window`.
+///   `hear_region` (`on`, the other way with none) hears it alone, which
+///   `hearing_region` reads; once it was rendered alone, to be heard, copied
+///   or measured, `region` says its `statistics`.
 /// - `spectrogram`: the spectrogram's settings. `set_spectrogram`: the
 ///   settings a request names (`window`, `shape`, `overlap`, `scale`,
 ///   `tuning`, `colormap`, `range`, `gain`, `interpolate`, `normalize`), as
@@ -440,6 +443,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
         "spectrogram" => json!({"spectrogram": editor.spectrogram()}),
         "spectral" => json!({"spectral": editor.spectral()}),
         "region" => json!({"region": editor.region_said()}),
+        "hearing_region" => json!({"on": editor.hearing_region()}),
         crate::panels::READ => crate::panels::read(editor),
         "folded" => json!({"folded": editor.folded()}),
         "edited_channels" => json!({"channels": editor.edited_channels()}),
@@ -610,6 +614,7 @@ const TURN_VERBS: &[&str] = &[
     "save_preset",
     "load_preset",
     "hear_process",
+    "hear_region",
     "apply",
     "reset_process",
     "cancel_process",
@@ -708,7 +713,7 @@ impl AudioEditor {
             | "set_processes" | "save_preset" | "load_preset" | "hear_process" | "apply"
             | "reset_process" | "cancel_process" | "fold_channel" | "solo_channel"
             | "show_all_channels" | "edit_channels" | "set_spectrogram" | "set_spectral"
-            | "select_region" => Ok(self.act(request, version)),
+            | "select_region" | "hear_region" => Ok(self.act(request, version)),
             "event" => {
                 let event = serde_json::from_value::<Event>(request.clone()).unwrap_or_default();
                 Ok(self.event(&event, version))

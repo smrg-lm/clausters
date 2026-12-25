@@ -19,6 +19,7 @@ impl Session {
         self.next += 1;
         let mut run = Run {
             window,
+            follows: !matches!(action, AudioAction::Operation { .. }),
             ..Default::default()
         };
         if action.transport() && file_id(editing, member).is_none() {
@@ -140,15 +141,8 @@ impl Session {
                 Task::TakeCompleted,
                 Task::Destination,
             ],
-            AudioAction::Analyze => vec![
-                Task::Operation {
-                    command: Some(AudioCommand::Analyze),
-                    prepared: None,
-                    repairing: false,
-                },
-                Task::TakeCompleted,
-                Task::Destination,
-            ],
+            AudioAction::Analyze => measured(AudioCommand::Analyze),
+            AudioAction::MeasureRegion => measured(AudioCommand::MeasureRegion),
             AudioAction::Operation {
                 command,
                 prepared,
@@ -510,4 +504,18 @@ fn band(editing: &mut Editing, member: MemberId) -> Vec<Task> {
         .into_iter()
         .map(|c| effect("set", json!({"widget": c.widget, "props": c.props})))
         .collect()
+}
+
+/// **A measure of the take, or of a region of it**: its operation, and the
+/// statistics it answers.
+fn measured(command: AudioCommand) -> Vec<Task> {
+    vec![
+        Task::Operation {
+            command: Some(command),
+            prepared: None,
+            repairing: false,
+        },
+        Task::TakeCompleted,
+        Task::Destination,
+    ]
 }

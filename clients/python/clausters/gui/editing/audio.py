@@ -470,7 +470,9 @@ class AudioEditor(HostedEditor):
         """**The region of the spectrum selected**, or ``None``: ``start`` and
         ``end`` in seconds, ``low`` and ``high`` in hertz, and ``mask``, the
         shape a lasso drew inside them as rows of cells from ``low`` up, or
-        ``None`` for the whole of it."""
+        ``None`` for the whole of it. ``statistics`` is what `measure_region`
+        answers, ``None`` until the region was rendered alone: measured, heard
+        (`hear_region`) or copied."""
         said = self._call("region")["region"]
         return None if said is None else dict(said)
 
@@ -508,6 +510,29 @@ class AudioEditor(HostedEditor):
         reaches is refused with a ``ValueError`` that says how long one may
         be."""
         return self._edit("spectral_fill", window=window)
+
+    @property
+    def hearing_region(self) -> bool:
+        """Whether the region selected is heard alone as the take plays."""
+        return bool(self._call("hearing_region")["on"])
+
+    def hear_region(self, on: "bool | None" = None) -> None:
+        """**Hear the region selected alone** as the take plays, the rest of
+        it silent, or the take as it is; the other way with no argument. While
+        it is on, every region selected is rendered alone as it is selected,
+        and this returns once the one selected now is. The document is left as
+        it was. Raises `ValueError` with no region selected."""
+        self._channels("hear_region", on=on)
+
+    def measure_region(self) -> dict:
+        """**What the region selected measures alone**, the rest of the sound
+        taken away: ``channels``, one a channel an edit acts on, each with
+        its ``channel``, its ``peak`` and its ``rms``, both linear, and its
+        ``energy``, the integral of its square in seconds (``10 * log10`` of
+        it is decibels), all over the region's own time. The document is left as it
+        was: a measure is no edit. Raises `ValueError` with no region
+        selected."""
+        return dict(self._do("measureRegion")["destination"]["statistics"])
 
     def retry_pending(self) -> None:
         """Retry failed repairs of this editor's files without repeating edits.

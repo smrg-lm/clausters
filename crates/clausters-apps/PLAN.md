@@ -3804,17 +3804,6 @@ holds what is open.
   with no edit is the page it was; and the manual's chapter says what each kind
   of file opens as and is saved as.
 
-- ⬜ **A region of the spectrum as a sound of its own** *(2026-12-24, with the
-  spectral selection)*. A region is edited where it is and nothing else: cut,
-  copy, a process and a play take whole stretches of time, and the first three
-  are refused over one. What is missing is one thing, the region **isolated**
-  as samples (the take less the take with the region erased, which the same
-  render gives), and three uses of it: heard alone as the take plays, copied to
-  the clipboard as samples to be mixed elsewhere, and measured, its level and
-  its energy in the read-out. To settle: whether a paste of one lands at the
-  position cursor as any other does, and whether a process over a region is the
-  isolated sound processed and mixed back.
-
 - ⬜ **A box of notes made from nothing** *(2026-12-24, exploring the history as
   a list)*. A hand has no way to begin a part in the multitrack: a box of notes
   comes only from File > Import > MIDI File..., and a script places a sequence of

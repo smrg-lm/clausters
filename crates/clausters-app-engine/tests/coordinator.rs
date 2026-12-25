@@ -40,6 +40,8 @@ struct Client {
     take: String,
     work: std::path::PathBuf,
     member: MemberId,
+    /// How long the take is.
+    frames: usize,
     /// The clipboard document the host would hold.
     clipboard: Option<String>,
     next_token: u64,
@@ -49,8 +51,13 @@ struct Client {
 
 impl Client {
     fn new(directory: &std::path::Path) -> Client {
+        Client::over(directory, &(0..FRAMES).map(ramp).collect::<Vec<_>>())
+    }
+
+    /// The same, over a take of `samples`.
+    fn over(directory: &std::path::Path, samples: &[f32]) -> Client {
         let take = directory.join("ramp.wav").to_string_lossy().into_owned();
-        write(&take, &(0..FRAMES).map(ramp).collect::<Vec<_>>());
+        write(&take, samples);
         let work = directory.join("work");
         std::fs::create_dir(&work).unwrap();
         let (engine, _processed) = AppEngine::detached(SR as f32, 2);
@@ -63,6 +70,7 @@ impl Client {
             take,
             work,
             member: 0,
+            frames: samples.len(),
             clipboard: None,
             next_token: 1,
             ended: Default::default(),
@@ -82,7 +90,7 @@ impl Client {
     fn open(&mut self) {
         let (take, work) = (self.take.clone(), self.work.to_str().unwrap().to_string());
         let opened = self.call(json!({"verb": "openAudio", "key": take, "path": take,
-            "workspace": work, "frames": FRAMES, "channels": 1, "rate": SR}));
+            "workspace": work, "frames": self.frames, "channels": 1, "rate": SR}));
         self.member = opened["member"].as_u64().expect("opened") as MemberId;
         self.member(json!({"verb": "sync", "window": WINDOW}));
         self.member(json!({"verb": "attach_view"}));
@@ -837,4 +845,135 @@ fn analyze_measures_the_take_as_it_is() {
     stroke(&mut client, 1, 0.5);
     let info = client.member(json!({"verb": "file_info"}));
     assert!(info["statistics"].is_null(), "of what the take was: {info}");
+}
+
+/// **A region of the spectrum is a sound of its own**: measured it is the
+/// tone it holds, cut it leaves the other and no time goes with it, and its
+/// copy mixed back where it was leaves the take as it was. Its file goes when
+/// another region is rendered over it, unless a copy names it.
+#[test]
+fn a_region_of_a_spectrum_is_measured_cut_and_mixed_back() {
+    let directory = scratch("region");
+    let tone = |i: usize, hz: f64| (std::f64::consts::TAU * hz * i as f64 / SR).sin();
+    let take: Vec<f32> = (0..48_000)
+        .map(|i| (0.5 * tone(i, 1_000.0) + 0.25 * tone(i, 5_000.0)) as f32)
+        .collect();
+    let mut client = Client::over(&directory, &take);
+    client.open();
+    let version = client.editing.version();
+    let select = |client: &mut Client, from: f64, to: f64| {
+        let call = json!({"verb": "select_region", "start": from, "end": to,
+            "low": 4_000.0, "high": 6_000.0});
+        client
+            .run(json!({"verb": "verb", "call": call}), None)
+            .unwrap();
+    };
+    let alone = |client: &Client| {
+        let files = std::fs::read_dir(&client.work).unwrap();
+        let names = files.map(|f| f.unwrap().file_name().to_string_lossy().into_owned());
+        let (mut alone, mut left) = (0, 0);
+        for name in names {
+            alone += usize::from(name.contains("-alone-") && name.ends_with(".w64"));
+            left += usize::from(name.contains("-context-") || name.ends_with(".json"));
+        }
+        assert_eq!(left, 0, "what only the render reads goes with it");
+        alone
+    };
+    let measure = |client: &mut Client| {
+        let measured = client.run(json!({"verb": "measureRegion"}), None);
+        measured.map(|m| m["destination"]["statistics"]["channels"][0].clone())
+    };
+    assert!(
+        measure(&mut client).is_err(),
+        "there is no region to measure"
+    );
+
+    select(&mut client, 0.3, 0.7);
+    let read = measure(&mut client).unwrap();
+    let decibels = |value: &Value, of: f64| 20.0 * (value.as_f64().unwrap() / of).log10();
+    let level = decibels(&read["rms"], 0.25 / 2f64.sqrt());
+    assert!(level.abs() < 0.3, "the tone is {level} dB from its level");
+    let energy = decibels(&read["energy"], 0.25 * 0.25 / 2.0 * 0.4) / 2.0;
+    assert!(energy.abs() < 0.3, "and {energy} dB from its energy");
+    assert_eq!(client.editing.version(), version, "a measure is no edit");
+    let said = client.member(json!({"verb": "region"}));
+    assert_eq!(said["region"]["statistics"]["channels"][0], read);
+    // another region has none until it is measured, and takes the file's place
+    select(&mut client, 0.4, 0.6);
+    let said = client.member(json!({"verb": "region"}));
+    assert!(said["region"]["statistics"].is_null(), "{said}");
+    measure(&mut client).unwrap();
+    assert_eq!(alone(&client), 1);
+
+    let (from, frames) = (json!(19_200.0), json!(9_600.0));
+    client.gesture(1, "copy_cut", &[from, frames]).unwrap();
+    let cut = client.heard();
+    assert_eq!(cut.len(), take.len(), "no time goes with it");
+    let middle = 20_000..28_000;
+    let left = middle.clone().map(|i| {
+        let off = f64::from(cut[i]) - 0.5 * tone(i, 1_000.0);
+        off.abs()
+    });
+    let left = left.fold(0.0, f64::max);
+    assert!(left < 0.002, "the other tone is left alone: {left}");
+    client.paste(2, "mix", 19_200.0).unwrap();
+    let whole = client.heard();
+    let off = whole.iter().zip(&take).map(|(a, b)| (a - b).abs());
+    let off = off.fold(0.0, f32::max);
+    assert!(off < 1e-4, "the two add up to the take: {off}");
+    client.verb(3, "undo").unwrap();
+    client.verb(4, "undo").unwrap();
+    assert_close(&client.heard(), &take, "undone");
+    select(&mut client, 0.1, 0.2);
+    measure(&mut client).unwrap();
+    assert_eq!(alone(&client), 2, "the copy's file is still named");
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// **A region heard alone is rendered as it is selected**, by the run that
+/// selects it or edits it; turned off, the next one selected is not
+/// rendered.
+#[test]
+fn a_region_heard_alone_is_rendered_as_it_is_selected() {
+    let directory = scratch("hear");
+    let take: Vec<f32> = (0..24_000).map(|i| ((i * 7) % 97) as f32 / 970.0).collect();
+    let mut client = Client::over(&directory, &take);
+    client.open();
+    let run = |client: &mut Client, call: Value| {
+        let ran = client.run(json!({"verb": "verb", "call": call}), None);
+        ran.unwrap()["reason"].clone()
+    };
+    let rendered = |client: &mut Client| {
+        let said = client.member(json!({"verb": "region"}));
+        !said["region"]["statistics"].is_null()
+    };
+    let hear = |on: bool| json!({"verb": "hear_region", "on": on});
+    assert!(run(&mut client, hear(true)).is_string(), "no region");
+    let select = |from: f64| {
+        json!({"verb": "select_region", "start": from, "end": from + 0.1,
+        "low": 1_000.0, "high": 3_000.0})
+    };
+    run(&mut client, select(0.1));
+    assert!(!rendered(&mut client));
+    assert!(run(&mut client, hear(true)).is_null());
+    assert!(rendered(&mut client));
+    run(&mut client, select(0.2));
+    assert!(rendered(&mut client));
+    // an edit under it is another sound
+    client
+        .run(
+            json!({"verb": "act", "call": {"verb": "spectral_attenuate", "db": 6}}),
+            None,
+        )
+        .unwrap();
+    assert!(rendered(&mut client));
+    // an undo leaves nothing selected, and the same region is rendered again
+    client.verb(1, "undo").unwrap();
+    assert!(client.member(json!({"verb": "region"}))["region"].is_null());
+    run(&mut client, select(0.2));
+    assert!(rendered(&mut client));
+    run(&mut client, hear(false));
+    run(&mut client, select(0.3));
+    assert!(!rendered(&mut client));
+    std::fs::remove_dir_all(directory).unwrap();
 }

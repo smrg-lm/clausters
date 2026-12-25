@@ -169,6 +169,21 @@ export interface SpectralRegion {
     high: number;
     /** The shape inside it as rows of cells from `low` up, or `null` for the whole of it. */
     mask: boolean[][] | null;
+    /**
+     * What {@link AudioEditor.measureRegion} resolves to; `null` until the
+     * region was rendered alone: measured, heard or copied.
+     */
+    statistics: RegionStatistics | null;
+}
+
+/** **What a region of the spectrum measures alone** ({@link AudioEditor.measureRegion}). */
+export interface RegionStatistics {
+    /**
+     * One a channel an edit acts on: its `channel`, its `peak` and its `rms`,
+     * both linear, and its `energy`, the integral of its square in seconds
+     * (`10 * log10` of it is decibels), all over the region's own time.
+     */
+    channels: { channel: number; peak: number; rms: number; energy: number }[];
 }
 
 /** **How the audio editor's spectrogram analyzes and draws the take**: see {@link AudioEditor.spectrogram}. */
@@ -649,6 +664,31 @@ export class AudioEditor extends HostedEditor {
      */
     spectralFill({ window }: { window?: number } = {}): Promise<boolean> {
         return this.editAct("spectral_fill", { window: window ?? null });
+    }
+
+    /** Whether the region selected is heard alone as the take plays. */
+    async hearingRegion(): Promise<boolean> {
+        return Boolean((await this.coreCall("hearing_region")).on);
+    }
+
+    /**
+     * **Hear the region selected alone** as the take plays, the rest of it
+     * silent, or the take as it is; the other way with no argument. While it
+     * is on, every region selected is rendered alone as it is selected, and
+     * this resolves once the one selected now is. The document is left as it
+     * was. Rejects with a `RangeError` with no region selected.
+     */
+    async hearRegion(on?: boolean): Promise<void> {
+        await this.channels("hear_region", { on: on ?? null });
+    }
+
+    /**
+     * **What the region selected measures alone**, the rest of the sound taken
+     * away. The document is left as it was: a measure is no edit. Rejects with
+     * a `RangeError` with no region selected.
+     */
+    async measureRegion(): Promise<RegionStatistics> {
+        return { ...(await this.act("measureRegion")).destination.statistics };
     }
 
     /**

@@ -61,7 +61,7 @@ export { ScoreEditor } from "./score.ts";
 export type {
     PageInfo, PageOptions, PageSetup, ScoreEditorOptions, TextOptions,
 } from "./score.ts";
-export type { AudioEditorOptions, SpectralRegion, SpectralSettings, SpectrogramSettings } from "./audio.ts";
+export type { AudioEditorOptions, RegionStatistics, SpectralRegion, SpectralSettings, SpectrogramSettings } from "./audio.ts";
 export type { Drawing } from "./application.ts";
 export { Domain } from "./domain.ts";
 export { NodeEditor } from "./controls.ts";

@@ -136,6 +136,7 @@ behind the dialog; in its name field it undoes the typing.
         <button id="many-channels" disabled>many channels</button>
         <button id="one-channel" disabled>one channel over another</button>
         <button id="region" disabled>a region of the spectrum</button>
+        <button id="take-out" disabled>take the region out</button>
         <button id="new-file" disabled>new file</button>
         <button id="open-files" disabled>open two files</button>
         <button id="focus-first" disabled>first file</button>
@@ -299,9 +300,13 @@ behind the dialog; in its name field it undoes the typing.
         // to 4 take the time, the box, the lasso and the brush, and the
         // Process menu makes the region selected quieter or louder, erases it
         // or fills it from around it. Process -> Spectral edit is its panel.
-        // This opens a tone with a whistle over it and erases the whistle; the
-        // tone stays, and undo brings the whistle back. Draw around it with
-        // the lasso, or pass the brush over it.
+        // This opens a tone with a whistle over it, selects the whistle, says
+        // its level and plays it alone: Process -> Hear region alone is that
+        // switch. "take the region out" hears the take again and cuts the
+        // whistle, which leaves the tone and puts the whistle on the clipboard:
+        // Ctrl+Shift+V at the region's start mixes it back where it was. Draw
+        // around it with the lasso, or pass the brush over it.
+        let whistled = null;
         $("region").disabled = false;
         $("region").onclick = async () => {
           const mixed = Float32Array.from({ length: frames }, (_, i) =>
@@ -310,14 +315,23 @@ behind the dialog; in its name field it undoes the typing.
               ? 0.2 * Math.sin(2 * Math.PI * 3000 * i / rate)
                 * Math.sin(Math.PI * (4 * i / frames - 1)) ** 2
               : 0));
-          const whistled = await openApp(
+          whistled = await openApp(
             await SoundFile.write("out/edit_audio_whistle.wav", mixed, 1, rate, { sampleFormat: "float" }),
             { title: "a whistle over a tone" },
           );
           await whistled.setSpectral({ tool: "box" });
           const seconds = frames / rate;
           await whistled.selectRegion(seconds / 4, 3 * seconds / 4, { low: 2700, high: 3300 });
-          await whistled.spectralErase();
+          log(`the whistle's RMS: ${(await whistled.measureRegion()).channels[0].rms}`);
+          await whistled.hearRegion(true);
+          await whistled.transport.play();
+          $("take-out").disabled = false;
+        };
+
+        $("take-out").onclick = async () => {
+          await whistled.transport.stop();
+          await whistled.hearRegion(false);
+          await whistled.cut();
         };
 
         // A new file has no samples: its channels and its rate, in 32-bit

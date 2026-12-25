@@ -2198,10 +2198,23 @@ code that keeps it lives.
   it was swept with: any other selection, in either view or from a script, has
   none. An edit of the region changes nothing further than one analysis window
   from it, nor any channel left out; Delete over it erases it and removes no
-  time, and what takes whole stretches of time (cut, copy, reverse, a process)
-  is refused with the reason rather than done over every frequency. A brush
-  selects nothing. In a pane the layer whose axis the band is on draws it, and
+  time, and what takes whole stretches of time (reverse, a process) is refused
+  with the reason rather than done over every frequency. A brush selects
+  nothing. In a pane the layer whose axis the band is on draws it, and
   the pane draws no span of its own.
+
+- **A region alone is one sound, whatever is done with it.** It is what a cut of
+  the region takes out, rendered into a file: the take with the region cut and
+  the region alone add up to the take. It sounds up to one analysis window past
+  the region on each side. Hearing it alone (Process > Hear region alone) is the
+  window's switch and no edit: the transport, the loop and the cursor do what
+  they do over the take, the rest of which is silent, and a region selected while
+  it is on is rendered as the hand lets go, the one before heard until then. With
+  no region selected the take is heard as it is. Copy puts it on the clipboard,
+  and Cut takes it out too and no time with it; mixed at the region's start it
+  lands where it was, and a paste puts all of it at the cursor. Measured, its
+  level and its energy are over the region's own time. What it measures is of that region and
+  that take: another selection or an edit clears it.
 
 - **A plain press on the roll is its tool's, and the modifiers are every
   tool's.** The window's tool (the keys 1 to 5, the toolbar's icons, the

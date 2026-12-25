@@ -707,7 +707,14 @@ impl Converse for AudioEditor {
             ));
             return true;
         }
-        if let Some(asked) = self.in_hand_act(&message.tag, None, out) {
+        // measured by its operation ([`Self::command_for`]), and refused here
+        // with no region to measure
+        let regional = match message.tag.as_str() {
+            "hear_region" => Some(self.hear_region(None)),
+            "measure_region" => Some((Some(region::NO_REGION.into()), Vec::new())),
+            _ => None,
+        };
+        if let Some(asked) = regional.or_else(|| self.in_hand_act(&message.tag, None, out)) {
             out.turn = Kind::Route;
             out.answer = Some(conversation::answer(
                 message.seq,
@@ -1105,6 +1112,10 @@ pub(crate) struct AudioFileState {
     /// **Its statistics, as a measure left them**, with the revision of the
     /// take they were measured over: shown while the take is still that.
     statistics: Option<(u64, clausters_core::analysis::statistics::Report)>,
+    /// **The region selected rendered alone** ([`alone`]), and the one a
+    /// render was asked for last, so one that failed is not asked again.
+    alone: Option<alone::Alone>,
+    alone_asked: Option<alone::Key>,
 }
 
 #[derive(Clone, Debug)]
@@ -1207,6 +1218,12 @@ struct AudioWindowState {
     /// whether their panel stands beside the take.
     spectral: crate::audio::spectral::Spectral,
     spectral_visible: bool,
+    /// Whether the region selected is heard alone, whether a hand is still
+    /// sweeping a selection, and what the panel was last told of the region
+    /// ([`alone`]).
+    alone: bool,
+    sweeping: bool,
+    region_told: Value,
     /// **The list of effects** the processes' panel edits and *Apply*
     /// renders while it is in hand, the panel's
     /// browser and chain, whether it stands beside the take, and whether
@@ -1311,6 +1328,8 @@ impl AudioEditor {
                 disk: None,
                 said: Default::default(),
                 statistics: None,
+                alone: None,
+                alone_asked: None,
             },
             window_state: AudioWindowState {
                 active: true,
@@ -1346,6 +1365,9 @@ impl AudioEditor {
                 settings_visible: false,
                 spectral: Default::default(),
                 spectral_visible: false,
+                alone: false,
+                sweeping: false,
+                region_told: Value::Null,
                 processes: Vec::new(),
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
@@ -2066,7 +2088,11 @@ impl AudioEditor {
             )
             .showing(
                 (self.window_state.spectral_visible && open)
-                    .then(|| self.window_state.spectral.contents(ids))
+                    .then(|| {
+                        let heard = self.hearing_region();
+                        let spectral = &self.window_state.spectral;
+                        spectral.contents(ids, heard, self.region_rows())
+                    })
                     .flatten(),
             ),
             Panel::beside(PROCESSES_PANEL, "Processes", Edge::Right, width)
@@ -2404,10 +2430,12 @@ fn resync(widget: i64) -> Vec<Correction> {
 pub const DOMAIN: &str = PARTS;
 
 mod actions;
+mod alone;
 mod channels;
 mod door;
 mod envelope;
 mod in_hand;
+pub use alone::Use;
 pub use in_hand::InHand;
 mod gestures;
 mod markers;

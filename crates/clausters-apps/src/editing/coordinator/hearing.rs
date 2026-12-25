@@ -32,9 +32,39 @@ impl Session {
         self.hear(editing, member, ids);
         let readings = self.playback.effect_readings();
         let editor = editing.audio_mut(member);
-        let told = editor.map(|editor| editor.set_heard_readings(readings));
+        let told = editor.map(|editor| {
+            let mut told = editor.set_heard_readings(readings);
+            told.extend(editor.region_told());
+            told
+        });
         let told = told.into_iter().flatten();
         told.map(super::step::set).collect()
+    }
+
+    /// **The region heard alone, rendered once what a run did left another
+    /// one selected or another take under it**: answers whether the run goes
+    /// on to do it. The run ends as it was going to.
+    pub(super) fn follow_region(
+        &mut self,
+        editing: &mut Editing,
+        member: MemberId,
+        id: u64,
+    ) -> bool {
+        let Some(run) = self.runs.get(&id).filter(|run| run.follows) else {
+            return false;
+        };
+        let result = run.result.clone();
+        let editor = editing.audio_mut(member);
+        if !editor.is_some_and(AudioEditor::follow_region) {
+            return false;
+        }
+        let render = Task::Operation {
+            command: Some(AudioCommand::HearRegion),
+            prepared: None,
+            repairing: false,
+        };
+        self.push(id, vec![render, Task::TakeCompleted, Task::Answer(result)]);
+        true
     }
 
     /// The list in hand on the file that plays, or on the one in focus while

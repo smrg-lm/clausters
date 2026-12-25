@@ -130,6 +130,12 @@ editor.select_region(3.10, 3.12)        # every frequency: a click
 editor.spectral_fill()
 editor.set_spectral(tool="brush", paint="erase", brush=24)   # for the hand
 print(editor.region, editor.spectral)
+
+editor.select_region(1.0, 2.5, 4000, 6000)
+print(editor.measure_region()["channels"][0]["rms"])
+editor.hear_region(True)                # alone, as the take plays
+editor.transport.play()
+editor.cut()                            # out of the take, on the clipboard
 ```
 
 ```javascript
@@ -141,12 +147,20 @@ await editor.selectRegion(3.10, 3.12);  // every frequency: a click
 await editor.spectralFill();
 await editor.setSpectral({ tool: "brush", paint: "erase", brush: 24 });   // for the hand
 console.log(await editor.region(), await editor.spectral());
+
+await editor.selectRegion(1.0, 2.5, { low: 4000, high: 6000 });
+console.log((await editor.measureRegion()).channels[0].rms);
+await editor.hearRegion(true);          // alone, as the take plays
+await editor.transport.play();
+await editor.cut();                     // out of the take, on the clipboard
 ```
 
 Undo leaves nothing selected, so a region is selected again before the next
 edit. `mask` is a shape inside the region: rows of cells, true or false, from
 the lowest frequency up. `db` and `window` are the panel's where a call does
-not say them.
+not say them. `measure_region` answers, for each channel an edit acts on, its
+`peak`, its `rms` and its `energy` over the region's time, all linear, and
+`region["statistics"]` is that again while the region and the take are the same.
 
 ## Drawing, and putting a file in
 
@@ -369,6 +383,7 @@ Beside the members every application shares
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `region`, `select_region(start, end, low, high, mask)` | `region()`, `selectRegion(start, end, { low, high, mask })` | the region of the spectrum selected |
 | `spectral_attenuate(db, window)`, `spectral_boost(db, window)`, `spectral_erase(window)`, `spectral_fill(window)` | `spectralAttenuate({ db, window })`, ... | the region edited alone |
+| `hear_region(on)`, `hearing_region`, `measure_region()` | `hearRegion(on)`, `hearingRegion()`, `measureRegion()` | the region heard alone, and measured |
 | `spectral`, `set_spectral(...)` | `spectral()`, `setSpectral({ ... })` | the tool over the spectrogram, the brush, and how a region is edited |
 | `draw(points, channel)`, `move_sample(frame, value, channel)`, `insert(segment, at)` | `draw`, `moveSample`, `insert` | what a hand draws, and a span of a file put in |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |

@@ -156,9 +156,14 @@ impl AudioEditor {
         }
         std::iter::once(&self.file)
             .chain(self.open_files.parked.values())
-            .map(|file| (file, self.heard_gain(file)))
-            .filter(|(file, gain)| wanted(file.id.0 as u64, file.heard_revision(gain.is_some())))
-            .map(|(file, gain)| file.held_take(rate, gain))
+            .map(|file| (file, self.heard_gain(file), self.heard_alone(file)))
+            .filter(|(file, gain, alone)| {
+                wanted(
+                    file.id.0 as u64,
+                    file.heard_revision(gain.is_some(), *alone),
+                )
+            })
+            .map(|(file, gain, alone)| file.held_take(rate, gain, alone))
             .collect()
     }
 
@@ -368,6 +373,8 @@ impl AudioEditor {
                 &crate::inspector::container_name(&container),
             ));
         }
+        // the region selected, once it was rendered alone
+        items.extend(self.region_fact());
         Value::Array(items)
     }
 
@@ -1170,20 +1177,20 @@ impl AudioFileState {
             .clone()
             .unwrap_or_else(|| dialogs::saved_format(self.sample_format.as_deref()).into())
     }
-    /// **The revision an engine reads the take at**: its contents', and
-    /// whether it is heard through its gain curve, which moves with the
-    /// window's switch and changes nothing the file holds.
     /// **What the engine holds this take as**: another number wherever what
-    /// it would read differs -- the list, or the gain curve over it and the
-    /// channels that is heard on.
-    fn heard_revision(&self, through_gain: bool) -> u64 {
+    /// it would read differs -- the list, the gain curve over it and the
+    /// channels that is heard on, or the region heard `alone` in its place.
+    /// The last two move with the window's switches and change nothing the
+    /// file holds.
+    fn heard_revision(&self, through_gain: bool, alone: Option<&super::alone::Alone>) -> u64 {
         use std::hash::{Hash, Hasher};
-        if !through_gain {
+        if !through_gain && alone.is_none() {
             return self.revision * 2;
         }
-        let mut chosen = std::hash::DefaultHasher::new();
-        self.presentation.edited.hash(&mut chosen);
-        (chosen.finish() ^ (self.revision << 1)) | 1
+        let mut heard = std::hash::DefaultHasher::new();
+        (through_gain.then_some(&self.presentation.edited)).hash(&mut heard);
+        (alone.map(super::alone::Alone::source)).hash(&mut heard);
+        (heard.finish() ^ (self.revision << 1)) | 1
     }
 
     /// The channels an edit acts on, in order, or `None` for every one.
@@ -1191,17 +1198,19 @@ impl AudioFileState {
         let edited = &self.presentation.edited;
         (!edited.is_empty()).then(|| edited.iter().copied().collect())
     }
-    fn held_take(&self, rate: f64, gain: Option<&[Point<Second>]>) -> crate::takes::HeldTake {
+    fn held_take(
+        &self,
+        rate: f64,
+        gain: Option<&[Point<Second>]>,
+        alone: Option<&super::alone::Alone>,
+    ) -> crate::takes::HeldTake {
         let rate = if rate > 0.0 { rate } else { self.rate };
-        let list = sources::file_list(
-            &self.contents.parts,
-            &self.sources,
-            self.channels,
-            self.rate,
-        );
+        let region = alone.map(|alone| alone.list(self));
+        let parts = region.as_ref().unwrap_or(&self.contents.parts);
+        let list = sources::file_list(parts, &self.sources, self.channels, self.rate);
         crate::takes::HeldTake {
             reader: self.id.0 as u64,
-            revision: self.heard_revision(gain.is_some()),
+            revision: self.heard_revision(gain.is_some(), alone),
             list: crate::takes::HeldList::Parts(list),
             channels: self.channels,
             rate,
@@ -1217,8 +1226,8 @@ impl AudioFileState {
     fn description(&self) -> Value {
         json!({"id": self.id, "label": crate::samples::label(self.take_name().as_deref()), "file": self.file()})
     }
-    /// The files this one cannot let go of: the one it was opened from, and
-    /// every file its list reads now.
+    /// The files this one cannot let go of: the one it was opened from, every
+    /// file its list reads now, and the region rendered alone.
     pub(super) fn rooted(&self) -> Vec<SourceId> {
         let mut roots = self.contents.parts.sources().to_vec();
         if let Some(opened) = self.opened
@@ -1226,6 +1235,7 @@ impl AudioFileState {
         {
             roots.push(opened);
         }
+        roots.extend(self.alone.as_ref().map(super::alone::Alone::source));
         roots
     }
 }

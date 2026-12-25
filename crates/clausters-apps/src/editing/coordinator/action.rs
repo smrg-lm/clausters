@@ -43,6 +43,9 @@ pub(crate) enum AudioAction {
     /// **The statistics of what the file in focus holds now**, measured
     /// and shown in the inspector, the document left as it was.
     Analyze,
+    /// **What the region of the spectrum selected measures alone**, the
+    /// document left as it was.
+    MeasureRegion,
     /// An operation: from its command, or as a history step prepared it.
     Operation {
         command: Option<AudioCommand>,
@@ -167,6 +170,7 @@ impl AudioAction {
                 repairing: action["repairing"] == true,
             },
             "analyze" => AudioAction::Analyze,
+            "measureRegion" => AudioAction::MeasureRegion,
             "retry" => AudioAction::Retry,
             "openFile" => AudioAction::OpenFile {
                 request: action.clone(),

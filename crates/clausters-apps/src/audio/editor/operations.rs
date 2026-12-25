@@ -34,6 +34,9 @@ pub enum Command {
     /// read as a write reads it, written nowhere, and folded into its
     /// statistics, which the inspector shows; the document is as it was.
     Analyze,
+    /// **The region of the spectrum selected, rendered alone** and put to one
+    /// use ([`super::alone`]); the document is as it was.
+    Isolate(super::alone::Use),
     /// A sample edit in the existing host gesture vocabulary.
     Edit(Event),
     /// Paste or mix what the clipboard carries; host offsets are decoded by
@@ -125,6 +128,8 @@ enum Change {
         to: String,
         revision: u64,
     },
+    /// A region rendered alone, for the use it was asked for.
+    Isolated(Box<super::alone::Isolated>),
 }
 
 /// Unpublished change for one file, with no previous composition snapshot.
@@ -202,6 +207,11 @@ impl AudioEditor {
         let analyze = self.dialog_name(widget).as_deref() == Some(crate::inspector::ANALYZE);
         if (analyze && tag == "click") || (is_window && tag == "analyze") {
             return Some(Command::Analyze);
+        }
+        // **a region is rendered alone to be measured or copied**: with none
+        // selected a measure is refused and a copy is of the stretch of time
+        if let Some(used) = super::alone::Use::of(tag).filter(|_| self.region().is_some()) {
+            return Some(Command::Isolate(used));
         }
         // the process in hand, applied or reset by its panel or the menu
         if tag == "click"
@@ -424,6 +434,18 @@ impl Application for AudioEditor {
                     revision: self.file.revision,
                 }
             }
+            Command::Isolate(used) => {
+                let (steps, isolated) = draft.isolate(used, request.seq)?;
+                access = Access::Snapshot(0);
+                if !steps.is_empty() {
+                    batches.push(Batch {
+                        member: request.member,
+                        server: request.server,
+                        steps,
+                    });
+                }
+                Change::Isolated(Box::new(isolated))
+            }
             command => {
                 let steps = match command {
                     Command::AddFile(_) => unreachable!(),
@@ -532,6 +554,7 @@ impl Application for AudioEditor {
                     Command::Save { .. }
                     | Command::Write { .. }
                     | Command::Analyze
+                    | Command::Isolate(_)
                     | Command::WindowSave(_) => {
                         unreachable!()
                     }
@@ -644,7 +667,10 @@ impl Application for AudioEditor {
         if current.is_none()
             || (!matches!(
                 delta.change,
-                Change::Save { .. } | Change::Written { .. } | Change::Analyzed { .. }
+                Change::Save { .. }
+                    | Change::Written { .. }
+                    | Change::Analyzed { .. }
+                    | Change::Isolated(_)
             ) && current != Some(delta.expected_revision))
         {
             return self.abort(
@@ -660,7 +686,10 @@ impl Application for AudioEditor {
             .over_file(delta.target.object, |editor| {
                 if !matches!(
                     delta.change,
-                    Change::Save { .. } | Change::Written { .. } | Change::Analyzed { .. }
+                    Change::Save { .. }
+                        | Change::Written { .. }
+                        | Change::Analyzed { .. }
+                        | Change::Isolated(_)
                 ) && editor.file.revision != delta.expected_revision
                 {
                     return false;
@@ -757,6 +786,15 @@ impl Application for AudioEditor {
                             delta.outcome.version,
                             reason,
                             editor.inspector_corrections(),
+                        ));
+                    }
+                    Change::Isolated(isolated) => {
+                        let reason = editor.land_alone(*isolated, &mut delta.outcome).err();
+                        delta.outcome.answer = Some(conversation::answer(
+                            0,
+                            delta.outcome.version,
+                            reason,
+                            Vec::new(),
                         ));
                     }
                 }

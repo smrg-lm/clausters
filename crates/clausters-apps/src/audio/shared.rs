@@ -104,6 +104,12 @@ impl Shared {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A number nothing else of the context has: what tells apart two files
+    /// one revision of a take writes.
+    pub(crate) fn number(&self) -> u64 {
+        self.held().number()
+    }
+
     /// **The id of the file at `path`**: the path's own, unless a save moved
     /// the file that had it, which kept it.
     pub(crate) fn id_of(&self, path: &str) -> SourceId {

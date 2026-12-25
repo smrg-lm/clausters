@@ -28,9 +28,28 @@ const CONTEXT: u64 = 6;
 const BANDED: &str = "a region of the spectrum is selected, and this takes whole stretches of \
      time: sweep one over the waveform or the ruler";
 
+/// Why what acts on a region alone is refused with none selected.
+pub(super) const NO_REGION: &str = "select a region of the spectrogram";
+
 /// Whether `verb` takes the whole of a stretch of time, never a band of it.
 pub(super) fn takes_time(verb: &str) -> bool {
-    matches!(verb, "cut" | "copy" | "copy_cut" | "reverse" | "apply")
+    matches!(verb, "reverse" | "apply")
+}
+
+/// **How a render over a region is made**: what `/buffer_spectral` does
+/// there, by how many decibels, and over which analysis.
+pub(super) struct How {
+    pub edit: &'static str,
+    pub db: f64,
+    pub window: usize,
+}
+
+/// **A render over a region**: its steps, and the stretch of the take that
+/// what it writes stands for.
+pub(super) struct Rendered {
+    pub steps: Vec<Step>,
+    pub first: u64,
+    pub frames: u64,
 }
 
 impl Region {
@@ -45,18 +64,35 @@ impl Region {
         })
         .filter(|region| region.band.high > region.band.low)
     }
+
+    /// The region as an event says it: its first frame, its length, and what
+    /// [`Self::said`] reads.
+    pub(super) fn values(&self) -> Vec<Value> {
+        let mask = self.mask.as_ref();
+        let mask = mask.map(|mask| serde_json::to_string(mask).unwrap_or_default());
+        vec![
+            json!(self.span.0),
+            json!(self.span.1 - self.span.0),
+            json!(self.band.low),
+            json!(self.band.high),
+            json!(mask.unwrap_or_default()),
+        ]
+    }
 }
 
 impl AudioEditor {
     /// **The region selected**, while the selection is the one it was swept
     /// with and the window shows a spectrogram it can be seen on.
     pub(super) fn region(&self) -> Option<&Region> {
-        let shown = self.window_state.widget.is_none() || self.spectrogram_picture().is_some();
-        self.file
-            .presentation
-            .region
-            .as_ref()
-            .filter(|region| shown && Some(region.span) == self.file.presentation.selection)
+        self.region_of(&self.file)
+    }
+
+    /// [`Self::region`], of the open file `file`.
+    pub(super) fn region_of<'a>(&self, file: &'a AudioFileState) -> Option<&'a Region> {
+        let shown = self.window_state.widget.is_none() || self.spectrogram_of(file).is_some();
+        let view = &file.presentation;
+        let region = view.region.as_ref();
+        region.filter(|region| shown && Some(region.span) == view.selection)
     }
 
     /// Why `verb` is refused over the region selected, if it is.
@@ -66,7 +102,11 @@ impl AudioEditor {
 
     /// The widget whose picture is the take's spectrogram, if one is shown.
     pub(super) fn spectrogram_picture(&self) -> Option<i32> {
-        match self.file.presentation.views {
+        self.spectrogram_of(&self.file)
+    }
+
+    fn spectrogram_of(&self, file: &AudioFileState) -> Option<i32> {
+        match file.presentation.views {
             Views::Waveform => None,
             Views::Spectrogram => self.window_state.widget,
             Views::Stacked => self.window_state.lane,
@@ -140,6 +180,9 @@ impl AudioEditor {
         name: &str,
         value: &Value,
     ) -> (Option<String>, Vec<Correction>) {
+        if name == crate::audio::spectral::HEAR {
+            return self.hear_region(Some(number(value) != 0.0));
+        }
         let Some(request) = crate::audio::spectral::Spectral::read(name, value) else {
             return (None, Vec::new());
         };
@@ -206,6 +249,7 @@ impl AudioEditor {
             }
             mask
         });
+        self.window_state.sweeping = false;
         self.file.presentation.region = Some(Region {
             span: (from, from + frames),
             band,
@@ -237,7 +281,96 @@ impl AudioEditor {
             "low": region.band.low,
             "high": region.band.high,
             "mask": rows,
+            "statistics": self.region_statistics(),
         })
+    }
+
+    /// The analysis an edit is made over, in frames: the settings' own, or
+    /// the one the spectrogram shows.
+    pub(super) fn window_of(&self, how: &crate::audio::spectral::Spectral) -> usize {
+        match how.window {
+            0 => self.window_state.settings.window,
+            window => window,
+        }
+    }
+
+    /// **What `how` makes of `region`, rendered into `out`**: the stretch and
+    /// its context read into the file `read` names, the region edited there,
+    /// and what it may have changed written, a window past it on each side.
+    /// `None` for a region past the end of the take.
+    pub(super) fn render_region(
+        &self,
+        region: &Region,
+        how: &How,
+        read: &renders::Output,
+        out: &renders::Output,
+    ) -> Result<Option<Rendered>, String> {
+        let length = self.length();
+        let (start, end) = (region.span.0.min(length), region.span.1.min(length));
+        if end <= start {
+            return Ok(None);
+        }
+        let size = how.window as u64;
+        let reach = |from: u64, windows: u64| from.saturating_sub(windows * size);
+        let (from, to) = (reach(start, CONTEXT), (end + CONTEXT * size).min(length));
+        let (first, last) = (reach(start, 1), (end + size).min(length));
+        let context = self.edited_list(from, to)?;
+        let over = renders::Spectral {
+            edit: how.edit,
+            start: start - from,
+            frames: end - start,
+            band: (region.band.low, region.band.high),
+            db: how.db,
+            window: how.window,
+            mask: region.mask.as_ref(),
+        };
+        let written = (first - from, last - first);
+        Ok(Some(Rendered {
+            steps: vec![
+                renders::consolidate(&context, read),
+                renders::spectral(&read.path, &context, &over, written, out),
+            ],
+            first,
+            frames: last - first,
+        }))
+    }
+
+    /// **The region a cut of `values` takes out**: the one they name, which
+    /// its copy was of, or else the one selected.
+    pub(super) fn region_cut(&self, values: &[Value]) -> Option<Region> {
+        let at = |i: usize| values.get(i).map_or(0.0, number).round().max(0.0) as u64;
+        values
+            .get(2..)
+            .and_then(|said| Region::said((at(0), at(0) + at(1)), said))
+            .or_else(|| self.region().cloned())
+    }
+
+    /// **A cut of `region` takes out what its copy put on the clipboard**,
+    /// all of it, so the copy mixed back where it was leaves the take as it
+    /// was. No time goes with it.
+    pub(super) fn cut_region(&mut self, region: &Region) -> Result<Edited, String> {
+        let how = How {
+            edit: "gain",
+            db: -clausters_core::dsp::spectral::LEAST_DB,
+            window: self.window_of(&self.window_state.spectral),
+        };
+        self.put_region("cut", region, &how)
+    }
+
+    /// `how` over `region`, put over the channels an edit acts on.
+    fn put_region(&mut self, verb: &str, region: &Region, how: &How) -> Result<Edited, String> {
+        let read = self.render_output("context", verb)?;
+        let out = self.render_output("spectral", verb)?;
+        let Some(made) = self.render_region(region, how, &read, &out)? else {
+            return Ok(None);
+        };
+        let (mut steps, rate, width) = (made.steps, self.file.rate, self.edited_width());
+        // the context goes with the file's other renders
+        self.rendered_as(&read, made.frames, rate, width);
+        let id = self.rendered_as(&out, made.frames, rate, width);
+        let tree = self.tree_of(&[part(id, 0, made.frames)]);
+        let list = self.put_over(made.first, made.frames, tree, verb, &mut steps)?;
+        Ok(Some((verb.into(), list, steps)))
     }
 
     /// **An edit of a region of the spectrum**: `verb`, one of [`EDITS`], over
@@ -267,51 +400,21 @@ impl AudioEditor {
         if options.is_object() {
             how.set(options)?;
         }
-        let window = match how.window {
-            0 => self.window_state.settings.window,
-            window => window,
-        };
-        let length = self.length();
-        let (start, end) = (region.span.0.min(length), region.span.1.min(length));
-        if end <= start {
-            return Ok(None);
-        }
-        let size = window as u64;
-        let longest = clausters_core::dsp::spectral::FILL_COLUMNS as u64 * size / 4;
-        if *edit == "fill" && end - start > longest {
+        let window = self.window_of(&how);
+        let frames = region
+            .span
+            .1
+            .min(self.length())
+            .saturating_sub(region.span.0);
+        let longest = clausters_core::dsp::spectral::FILL_COLUMNS as u64 * window as u64 / 4;
+        if *edit == "fill" && frames > longest {
             return Err(format!(
                 "a fill is of {:.1} s at most with a window of {window}: a longer window fills \
                  more",
                 longest as f64 / self.file.rate
             ));
         }
-        // what the edit reads, and within it what it changes: nothing past a
-        // window from the region
-        let reach = |from: u64, windows: u64| from.saturating_sub(windows * size);
-        let (from, to) = (reach(start, CONTEXT), (end + CONTEXT * size).min(length));
-        let (first, last) = (reach(start, 1), (end + size).min(length));
-        let context = self.edited_list(from, to)?;
-        let read = self.render_output("context", verb)?;
-        let mut steps = vec![renders::consolidate(&context, &read)];
-        let (rate, width) = (self.file.rate, self.edited_width());
-        self.rendered_as(&read, to - from, rate, width);
-        let out = self.render_output("spectral", verb)?;
-        let over = renders::Spectral {
-            edit,
-            start: start - from,
-            frames: end - start,
-            band: (region.band.low, region.band.high),
-            db: sign * how.db,
-            window,
-            mask: region.mask.as_ref(),
-        };
-        let written = (first - from, last - first);
-        steps.push(renders::spectral(
-            &read.path, &context, &over, written, &out,
-        ));
-        let id = self.rendered_as(&out, last - first, rate, width);
-        let made = self.tree_of(&[part(id, 0, last - first)]);
-        let list = self.put_over(first, last - first, made, verb, &mut steps)?;
-        Ok(Some((verb.into(), list, steps)))
+        let db = sign * how.db;
+        self.put_region(verb, &region, &How { edit, db, window })
     }
 }

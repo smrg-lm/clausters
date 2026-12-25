@@ -156,6 +156,13 @@ impl AudioEditor {
         }
         let mut landing = None;
         let none = Value::Null;
+        // **a cut over a region takes it out of the sound**, and no time
+        if tag == "cut"
+            && let Some(region) = self.region_cut(values)
+        {
+            let edited = self.cut_region(&region);
+            return self.land_edited("spectral_cut", values, edited, out);
+        }
         let edited = match tag {
             "draw" | "sample" => self.stroke(tag, values),
             // **Delete over a region erases it**: no time is taken out
@@ -623,6 +630,9 @@ impl AudioEditor {
     /// it (a block that runs past the take is mixed as far as the take
     /// goes), spliced over them. A sum is taken sample for sample, so the
     /// block has to be at the take's rate.
+    ///
+    /// **A copy that leads** (a region of a spectrum's, which sounds before
+    /// its own start) puts that start at the position.
     pub(super) fn mix(&mut self, values: &[Value]) -> Result<Edited, String> {
         let position = values.first().map_or(0.0, number).round().max(0.0) as u64;
         let total = self.length();
@@ -640,6 +650,9 @@ impl AudioEditor {
                 self.file.rate
             ));
         }
+        let lead = clip.lead();
+        let skipped = lead.saturating_sub(position);
+        let position = position.saturating_sub(lead);
         let out = self.render_output("mixed", "mix")?;
         let (frames, made) = if let Content::Samples { .. } = clip.content {
             let (_, mut block, _) = self.block(values)?;
@@ -656,12 +669,15 @@ impl AudioEditor {
                 return Ok(None);
             };
             let rates = self.rates_of();
-            let frames = carried.frames().min(total - position);
+            let frames = carried
+                .frames()
+                .saturating_sub(skipped)
+                .min(total - position);
             if frames == 0 {
                 return Ok(None);
             }
             let added = sources::list(
-                &carried.span(0, frames, &rates)?.to_vec(),
+                &carried.span(skipped, skipped + frames, &rates)?.to_vec(),
                 &self.file.sources,
                 self.edited_width(),
                 self.file.rate,
@@ -839,6 +855,7 @@ impl AudioEditor {
                 let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
                 out.selection = Some(json!({ "start": at(0), "len": at(1) }));
                 let released = values.last().and_then(Value::as_bool).unwrap_or(false);
+                self.window_state.sweeping = !released;
                 // **A selection let go puts the cursor at its start**, and the
                 // music with it, whether it plays or not; a loop in progress
                 // repeats over the new span.

@@ -240,7 +240,7 @@ fn bytes(size: u64) -> String {
 }
 
 /// A level in dB, two decimals; minus infinity as such.
-fn decibels(value: f64, unit: &str) -> String {
+pub(crate) fn decibels(value: f64, unit: &str) -> String {
     if value.is_finite() {
         format!("{value:.2} {unit}")
     } else {
@@ -305,6 +305,12 @@ fn columns() -> Value {
     json!([{"title": "", "w": FIELD_W}, ""])
 }
 
+/// A table of fields and their values, as tall as its rows.
+pub(crate) fn table(id: i32, name: &str, rows: Vec<Value>) -> Value {
+    json!({"type": "table", "id": id, "name": name, "fit": true,
+        "columns": columns(), "rows": rows})
+}
+
 /// **What the inspector shows**: a file, and its statistics when a measure
 /// ran over it as it is.
 #[derive(Clone, Copy, Debug, Default)]
@@ -319,10 +325,6 @@ pub struct Shown<'a> {
 /// the caller numbered none.
 pub fn panel(ids: &crate::forms::Ids, shown: Shown<'_>) -> Option<Value> {
     let (file, statistics, analyze) = (*ids.get(FILE)?, *ids.get(STATISTICS)?, *ids.get(ANALYZE)?);
-    let table = |id: i32, name: &str, rows: Vec<Value>| {
-        json!({"type": "table", "id": id, "name": name, "fit": true,
-            "columns": columns(), "rows": rows})
-    };
     let file_rows = shown.file.map(Inspected::rows).unwrap_or_default();
     let button = json!({"type": "button", "id": analyze, "name": ANALYZE,
         "label": "Analyze statistics", "enabled": shown.file.is_some()});

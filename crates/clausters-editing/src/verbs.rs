@@ -439,6 +439,9 @@ pub const AUDIO: &[Verb] = &[
     verb("spectral_erase", &[], "Erase region"),
     verb("spectral_fill", &[], "Fill region from around it"),
     toggle("toggle_panel:spectral_edit", &[], "Spectral edit"),
+    // the region alone: heard as the take plays, and measured
+    toggle("hear_region", &[], "Hear region alone"),
+    verb("measure_region", &[], "Measure region"),
     // the level inside the waveform's peaks
     toggle("view_rms", &[], "RMS level"),
     toggle("toggle_panel:files", &[], "Files"),

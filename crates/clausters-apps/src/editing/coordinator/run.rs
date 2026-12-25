@@ -283,6 +283,10 @@ pub(super) struct Run {
     /// Whether the window is open on a host.
     pub(super) window: bool,
     pub(super) result: Value,
+    /// Whether a region heard alone is rendered again as it ends, where what
+    /// it did left another one: every run but an operation's own, which may
+    /// be a step inside another run.
+    pub(super) follows: bool,
 }
 
 impl Session {
@@ -382,6 +386,9 @@ impl Session {
         let mut effects = Vec::new();
         loop {
             let Some(task) = self.runs.get_mut(&id).and_then(|run| run.tasks.pop_front()) else {
+                if self.follow_region(editing, member, id) {
+                    continue;
+                }
                 effects.extend(self.sounded(editing, member, ids));
                 let run = self.runs.remove(&id).unwrap_or_default();
                 return Answer {

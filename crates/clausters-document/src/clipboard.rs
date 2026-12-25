@@ -214,6 +214,12 @@ pub enum Content {
         /// a paste in that application reads them from where they are kept.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         held: Option<HeldCopy>,
+        /// **How many of its first frames come before what was copied**: the
+        /// sound a region of a spectrum has before its own start. A mix puts
+        /// that start at the position, so a region mixed where it was taken
+        /// from lies on itself.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        lead: u64,
     },
     /// **A block a server holds**, named rather than carried: what an editor
     /// copies when its samples are the server's (a take of minutes, drawn
@@ -367,6 +373,7 @@ impl Clipboard {
             sample_rate,
             parts,
             held: None,
+            lead: 0,
         })
     }
 
@@ -379,7 +386,25 @@ impl Clipboard {
             sample_rate,
             parts: Vec::new(),
             held: Some(held),
+            lead: 0,
         })
+    }
+
+    /// The same copy of segments, its first `frames` before what was copied.
+    #[must_use]
+    pub fn leading(mut self, frames: u64) -> Self {
+        if let Content::Segments { lead, .. } = &mut self.content {
+            *lead = frames;
+        }
+        self
+    }
+
+    /// How many of its first frames come before what was copied.
+    pub fn lead(&self) -> u64 {
+        match &self.content {
+            Content::Segments { lead, .. } => *lead,
+            _ => 0,
+        }
     }
 
     /// The files a clipboard of segments names, each once: a root that keeps

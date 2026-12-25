@@ -302,13 +302,15 @@ def one_channel(wide):
 # the time, the box, the lasso and the brush, and the Process menu makes the
 # region selected quieter or louder, erases it or fills it from around it.
 # Process -> Spectral edit is its panel. ``region()`` opens a tone with a
-# whistle over it and selects the whistle: Delete takes it out and leaves the
-# tone, and undo brings it back. Draw around it with the lasso, or pass the
-# brush over it.
+# whistle over it, selects the whistle, says its level and plays it alone:
+# Process -> Hear region alone is that switch. ``take_out(whistled)`` hears the
+# take again and cuts the whistle, which leaves the tone and puts the whistle on
+# the clipboard: Ctrl+Shift+V at the region's start mixes it back where it was.
+# Draw around it with the lasso, or pass the brush over it.
 
 # %%
 def region():
-    """Open a tone with a whistle over it, and erase the whistle."""
+    """Open a tone with a whistle over it, and hear the whistle alone."""
     mixed = [0.3 * math.sin(2 * math.pi * 660.0 * i / rate)
              + (0.2 * math.sin(2 * math.pi * 3000.0 * i / rate)
                 * math.sin(math.pi * (4 * i / frames - 1)) ** 2 if 1 < 4 * i / frames < 3 else 0.0)
@@ -318,8 +320,17 @@ def region():
     whistled.set_spectral(tool="box")
     seconds = frames / rate
     whistled.select_region(seconds / 4, 3 * seconds / 4, 2700, 3300)
-    whistled.spectral_erase()
+    print("the whistle's RMS:", whistled.measure_region()["channels"][0]["rms"])
+    whistled.hear_region(True)
+    whistled.transport.play()
     return whistled
+
+
+def take_out(whistled):
+    """Hear the take again, and cut the whistle out of it."""
+    whistled.transport.stop()
+    whistled.hear_region(False)
+    whistled.cut()
 
 
 # %% [markdown]

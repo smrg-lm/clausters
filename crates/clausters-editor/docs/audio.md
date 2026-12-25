@@ -130,9 +130,26 @@ window the edit is made with (as shown, or another: a longer one separates
 frequencies better, a shorter one instants), and what the brush does and its
 width. Each edit is one step of the history, on the channels chosen.
 
-**Cut**, **Copy**, **Reverse** and the processes take whole stretches of time,
-so they are refused while a region is selected: select time first, over the
-waveform or with the time tool.
+A region is also a sound of its own:
+
+- **Hear region alone** plays the take with everything else silent. It stays on
+  until you turn it off, and each region you select is heard in its turn. The
+  play button, the loop and the cursor work as always.
+- **Copy** puts it on the clipboard, and **Cut** takes it out of the take as
+  well, with no time removed. **Paste mixed** with the cursor at the region's
+  start puts it back exactly where it was; **Paste** puts it in at the cursor,
+  in this take, in another or in a new file.
+- **Measure region** says its peak, its RMS and its energy over the
+  region's time, in the **Spectral edit** panel, and its level and energy in the
+  status bar. The energy is in decibels, 0 dB being a full scale sine held
+  for a second.
+
+What you hear and copy reaches a little past the region, up to one analysis
+window on each side, because the sound of its edges does.
+
+**Reverse** and the processes take whole stretches of time, so they are refused
+while a region is selected. To process a region alone, copy it into a new file,
+process it there and mix it back.
 
 ### Markers
 

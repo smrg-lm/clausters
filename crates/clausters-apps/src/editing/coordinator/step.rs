@@ -82,10 +82,7 @@ impl Session {
             } => {
                 let mut tasks = Vec::new();
                 // a closed file's renders: its history went with it
-                let deleted = editing.let_go_of(std::mem::take(&mut outcome.delete_files));
-                if !deleted.is_empty() {
-                    tasks.push(Task::Effect(Said::Delete(deleted)));
-                }
+                tasks.extend(deleted(editing, &mut outcome));
                 if close_file {
                     tasks.push(Task::RetainPlayback);
                 }
@@ -113,8 +110,10 @@ impl Session {
                 self.push(id, tasks);
                 Flow::Next
             }
-            Task::TakeRest { outcome, lease } => {
-                let tasks = self.take_rest(id, outcome, lease, window);
+            Task::TakeRest { mut outcome, lease } => {
+                // a region rendered alone, and what its render alone read
+                let mut tasks: Vec<Task> = deleted(editing, &mut outcome).into_iter().collect();
+                tasks.extend(self.take_rest(id, outcome, lease, window));
                 self.push(id, tasks);
                 Flow::Next
             }
@@ -481,4 +480,11 @@ pub(super) fn set(correction: clausters_editing::conversation::Correction) -> Sa
         "set",
         json!({"widget": correction.widget, "props": correction.props}),
     ))
+}
+
+/// **The files an outcome lets go of**, deleted where nothing else reads
+/// them.
+fn deleted(editing: &mut Editing, outcome: &mut Outcome) -> Option<Task> {
+    let deleted = editing.let_go_of(std::mem::take(&mut outcome.delete_files));
+    (!deleted.is_empty()).then_some(Task::Effect(Said::Delete(deleted)))
 }

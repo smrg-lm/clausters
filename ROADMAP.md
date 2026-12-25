@@ -366,6 +366,8 @@ its exploration is done.
     louder, erased or filled, and the brush that does the same (the commits
     "Server: a region of a spectrum is edited in place" and "Audio editor: a
     region of the spectrum, selected and edited");
+  - that region heard alone, copied, cut and measured (the commit "Audio
+    editor: a region of the spectrum heard alone, copied and measured");
   - the group whole.
 
 ### The near work

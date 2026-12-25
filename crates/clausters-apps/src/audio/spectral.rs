@@ -20,6 +20,11 @@ pub const TITLE: &str = "Spectral edit";
 /// The prefix the panel's widgets are named under.
 pub const PREFIX: &str = "spectral";
 
+/// The panel's switch that hears the region selected alone, and the table of
+/// what it measures.
+pub const HEAR: &str = "spectral:hear";
+pub const MEASURED: &str = "spectral:measured";
+
 /// **The tools**, by name: the verb that takes each, and the plan of a drag
 /// over the spectrogram.
 pub const TOOLS: &[(&str, &str, &str)] = &[
@@ -115,7 +120,9 @@ fn groups() -> Vec<Group> {
 
 /// The widgets of the panel, by name.
 pub fn names() -> Vec<String> {
-    crate::preferences::names(PREFIX, &groups())
+    let mut names = crate::preferences::names(PREFIX, &groups());
+    names.extend([HEAR, MEASURED].map(String::from));
+    names
 }
 
 impl Spectral {
@@ -166,15 +173,30 @@ impl Spectral {
     }
 
     /// **What the panel shows**: the settings, and under them the edits of
-    /// the region selected, each a button of its verb. `None` when the caller
-    /// numbered none of its widgets.
-    pub fn contents(&self, ids: &crate::forms::Ids) -> Option<Vec<Value>> {
+    /// the region selected, each a button of its verb, whether it is `heard`
+    /// alone and what it `measured`. `None` when the caller numbered none of
+    /// its widgets.
+    pub fn contents(
+        &self,
+        ids: &crate::forms::Ids,
+        heard: bool,
+        measured: Vec<Value>,
+    ) -> Option<Vec<Value>> {
+        let words =
+            |verb: &str| clausters_editing::verbs::label(clausters_editing::verbs::AUDIO, verb);
+        let button = |verb: &str| json!({"type": "button", "variant": "outline", "verb": verb, "label": words(verb)});
         let mut out = crate::preferences::contents(PREFIX, &groups(), ids, &json!(self))?;
         out.push(json!({"type": "separator"}));
-        out.extend(EDITS.iter().map(|(verb, ..)| {
-            let words = clausters_editing::verbs::label(clausters_editing::verbs::AUDIO, verb);
-            json!({"type": "button", "variant": "outline", "verb": verb, "label": words})
-        }));
+        out.extend(EDITS.iter().map(|(verb, ..)| button(verb)));
+        if let (Some(hear), Some(table)) = (ids.get(HEAR), ids.get(MEASURED)) {
+            out.push(json!({"type": "separator"}));
+            out.push(
+                json!({"type": "toggle", "id": hear, "label": words("hear_region"),
+                "value": heard}),
+            );
+            out.push(button("measure_region"));
+            out.push(crate::inspector::table(*table, MEASURED, measured));
+        }
         Some(out)
     }
 }

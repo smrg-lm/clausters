@@ -4002,6 +4002,42 @@ spectrogram's settings or a roll's display were remade in each window.
   lands by what the device states". Left open: "A recording does not count
   what the plugins add", and a box of notes, with `X3.10`.
 
+- ✅ **A region of the spectrum as a sound of its own** *(2026-12-24, with the
+  spectral selection; done 2026-12-25)*. A region was edited where it is and
+  nothing else: cut, copy, a process and a play took whole stretches of time, and
+  the first three were refused over one. What was missing was one thing, the
+  region **isolated** as samples, and three uses of it: heard alone as the take
+  plays, copied to the clipboard, and measured, its level and its energy.
+
+  **What it said and was not so.** The energy was left out of the spectral
+  selection because, it was written then, "the host holds no samples of a
+  summarized take". It is the *view* that holds none past its summary: the
+  samples are in the files the take reads, which the host reads (`host::disk`)
+  and every edit renders from. The energy was left out for its extent and not
+  because it could not be had. And the region was to be the take less the take
+  with the region erased; an erasure leaves the background's level, so a region
+  of steady noise would have isolated to silence.
+
+  **What shipped.** `/buffer_spectral` takes `isolate`, what a cut of the region
+  takes out (`docs/decisions/engine.md`, "A spectral edit is an optimization over
+  the sound, not a product over its cells"), and the audio editor renders it once
+  into a file for the three uses (`src/audio/editor/alone.rs`): Process > Hear
+  region alone, Copy and Cut, and Process > Measure region, in the Spectral edit
+  panel and the status bar; `hear_region`, `measure_region` and
+  `region["statistics"]` in both clients. The rules are in `docs/app-behavior.md`,
+  "A region alone is one sound, whatever is done with it".
+
+  **What was to settle.** A paste lands at the position cursor as any other does,
+  the sound before the region's own start included; a mix puts that start at the
+  cursor, so a region mixed where it was taken from is the take again. And a
+  process over a region stays refused: it is copied into a file, processed and
+  mixed back, each step in the reader's hands.
+
+  **Measured in the application**, over tones of 1 and 5 kHz: the region's RMS is
+  within 0.01 dB of its tone's; heard alone the output's peak goes from 0.150 to
+  0.050, the 5 kHz tone's own; and the region cut and mixed back leaves the take
+  within 6e-9 of what it was.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

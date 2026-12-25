@@ -122,6 +122,8 @@ The verdict is one of three:
 | `audio` | `spectral_boost` | `AudioEditor.spectral_boost` | `AudioEditor.spectralBoost` | **api** |
 | `audio` | `spectral_erase` | `AudioEditor.spectral_erase` | `AudioEditor.spectralErase` | **api** — what `delete` does over a region |
 | `audio` | `spectral_fill` | `AudioEditor.spectral_fill` | `AudioEditor.spectralFill` | **api** |
+| `audio` | `hear_region` | `AudioEditor.hear_region` | `AudioEditor.hearRegion` | **api** — `hear_region(on)`, the other way with no argument; `hearing_region` reads it |
+| `audio` | `measure_region` | `AudioEditor.measure_region` | `AudioEditor.measureRegion` | **api** — the region selected alone, which `region` then says too |
 | `audio` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `AudioEditor.set_markers` (`setMarkers`) |
 | `audio` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `audio` | `show_all_channels` | `AudioEditor.show_all_channels` | `AudioEditor.showAllChannels` | **api** — beside `fold_channel` and `solo_channel`, which the menu reaches per channel |

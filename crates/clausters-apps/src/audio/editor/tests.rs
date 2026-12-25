@@ -2073,7 +2073,7 @@ fn a_tool_is_the_spectrogram_s_drag_and_never_the_waveform_s() {
 
 /// **A region is the selection's second axis**: an edit of it renders the
 /// stretch with its context, changes nothing past a window from it, and a cut
-/// is refused over it; a selection made since is another's.
+/// over it takes no time out; a selection made since is another's.
 #[test]
 fn an_edit_of_a_region_is_a_render_around_it() {
     let mut editor = over_both(1);
@@ -2085,7 +2085,7 @@ fn an_edit_of_a_region_is_a_render_around_it() {
     assert_eq!(said["region"]["low"], 1_000.0, "{said}");
     assert_eq!(said["region"]["start"], 1.0);
 
-    let refused = event(&mut editor, json!([12, 2, 0, "cut", 48_000, 4_800]));
+    let refused = event(&mut editor, json!([12, 2, 0, "reverse", 48_000, 4_800]));
     assert!(refused["answer"]["reason"].is_string(), "{refused}");
 
     let out = event(&mut editor, json!([900, 3, 0, "spectral_attenuate"]));
@@ -2171,4 +2171,121 @@ fn a_script_selects_a_region() {
     assert!(refused["answer"]["reason"].is_string(), "{refused}");
     let none = call(&mut editor, json!({"verb": "region"}));
     assert!(none["region"].is_null());
+}
+
+/// The region of `editor`'s take from 1 s for a tenth, between 1 and 2 kHz.
+fn swept(editor: &mut AudioEditor, seq: i64) {
+    event(
+        editor,
+        json!([
+            13,
+            seq,
+            0,
+            "selection",
+            48_000,
+            4_800,
+            1_000.0,
+            2_000.0,
+            true
+        ]),
+    );
+}
+
+/// What `tag` over `editor`'s window is prepared as.
+fn asked(editor: &AudioEditor, args: Value) -> Option<operations::Command> {
+    editor.command_for(&Event {
+        addr: "/gui_event".into(),
+        args: args.as_array().unwrap().clone(),
+    })
+}
+
+/// **A region is rendered alone to be copied or measured, and with none
+/// selected a copy is of the stretch of time**; a measure is refused then,
+/// and so is hearing it.
+#[test]
+fn a_region_alone_is_what_a_copy_over_it_is_of() {
+    use operations::Command;
+    let mut editor = over_both(1);
+    let copy = json!([12, 1, 0, "copy", 48_000, 4_800]);
+    assert!(matches!(
+        asked(&editor, copy.clone()),
+        Some(Command::Edit(_))
+    ));
+    let measure = json!([900, 2, 0, "measure_region"]);
+    assert!(asked(&editor, measure.clone()).is_none());
+    for verb in ["measure_region", "hear_region"] {
+        let refused = event(&mut editor, json!([900, 3, 0, verb]));
+        assert_eq!(refused["answer"]["reason"], region::NO_REGION, "{verb}");
+        let states = editor.actions(0, Default::default(), false, false, false, false);
+        assert!(!states[verb].enabled, "{verb}");
+    }
+    swept(&mut editor, 4);
+    let isolates = |asked, used| matches!(asked, Some(Command::Isolate(u)) if u == used);
+    assert!(isolates(asked(&editor, copy), Use::Copy));
+    assert!(isolates(asked(&editor, measure), Use::Measure));
+    let cut = json!([12, 5, 0, "copy_cut", 48_000, 4_800]);
+    assert!(isolates(asked(&editor, cut), Use::Cut));
+
+    let (steps, _) = editor.isolate(Use::Hear, 0).unwrap();
+    assert!(sends(&steps_json(&steps), "isolate"));
+    let paths = |steps: &[Step]| {
+        let steps = steps_json(steps);
+        let out = renders(&steps).into_iter().map(|r| r["path"].clone());
+        out.collect::<Vec<_>>()
+    };
+    let (again, _) = editor.isolate(Use::Hear, 0).unwrap();
+    assert_ne!(paths(&steps), paths(&again), "a file is written once");
+}
+
+/// **A region heard alone is rendered once for each region**, once the hand
+/// lets go of it, and never while another is swept.
+#[test]
+fn a_region_heard_alone_is_followed_as_it_is_let_go() {
+    let mut editor = over_both(1);
+    swept(&mut editor, 1);
+    assert!(!editor.follow_region(), "it is not heard");
+    event(&mut editor, json!([900, 2, 0, "hear_region"]));
+    assert!(editor.follow_region() && !editor.follow_region());
+    let sweep =
+        |to: i64, let_go: bool| json!([13, 3, 0, "selection", 0, to, 1_000.0, 2_000.0, let_go]);
+    event(&mut editor, sweep(2_000, false));
+    assert!(!editor.follow_region());
+    event(&mut editor, sweep(4_000, true));
+    assert!(editor.follow_region());
+    event(&mut editor, json!([900, 4, 0, "hear_region"]));
+    swept(&mut editor, 5);
+    assert!(!editor.follow_region());
+}
+
+/// **A mix puts what a copy leads up to at the position**, and what would
+/// come before the take is left out.
+#[test]
+fn a_copy_that_leads_is_mixed_from_before_the_position() {
+    let mut editor = opened(1);
+    let mut out = Outcome::default();
+    editor.copy_span(&[json!(0), json!(20)], &mut out).unwrap();
+    let copy: Clipboard = serde_json::from_str(&out.clipboard.unwrap()).unwrap();
+    let mixed = |editor: &mut AudioEditor, at: u64, lead: u64| {
+        let copy = copy.clone().leading(lead).to_json();
+        let (_, list, _) = editor
+            .mix(&[json!(at), json!(0), json!(copy)])
+            .unwrap()
+            .unwrap();
+        let mut from = 0;
+        for part in list.to_vec() {
+            let range = part.source.range.unwrap();
+            let to = from + range.end - range.start;
+            if editor.file.sources[&part.source.source]
+                .path
+                .contains("mixed")
+            {
+                return (from, to);
+            }
+            from = to;
+        }
+        panic!("nothing was mixed");
+    };
+    assert_eq!(mixed(&mut editor, 40, 0), (40, 60));
+    assert_eq!(mixed(&mut editor, 40, 5), (35, 55));
+    assert_eq!(mixed(&mut editor, 3, 5), (0, 18));
 }

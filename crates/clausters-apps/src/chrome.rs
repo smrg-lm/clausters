@@ -663,7 +663,7 @@ fn selection_verbs(app: App) -> Vec<Value> {
 
 /// **The audio editor's Process menu**: what renders into new samples --
 /// the selection reversed; the region of the spectrum selected made quieter,
-/// louder, erased or filled, and how; the gain curve and the processes' list, each a
+/// louder, erased or filled, heard alone or measured, and how; the gain curve and the processes' list, each a
 /// panel beside the take; and what is done with the one in hand.
 fn process_verbs(app: App) -> Vec<Value> {
     vec![
@@ -673,6 +673,8 @@ fn process_verbs(app: App) -> Vec<Value> {
         entry(app, "spectral_boost"),
         entry(app, "spectral_erase"),
         entry(app, "spectral_fill"),
+        entry(app, "hear_region"),
+        entry(app, "measure_region"),
         entry(app, "toggle_panel:spectral_edit"),
         sep(),
         entry(app, "envelope"),
@@ -1466,6 +1468,8 @@ pub(crate) mod tests {
                 "spectral_boost",
                 "spectral_erase",
                 "spectral_fill",
+                "hear_region",
+                "measure_region",
                 "toggle_panel:spectral_edit",
                 "envelope",
                 "toggle_panel:processes",
