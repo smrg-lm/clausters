@@ -1764,15 +1764,19 @@ code that keeps it lives.
   else moves them, an undo included, and the field says so at once. *(Found
   2026-12-23: a step of the pitch of several notes gave all of them the first
   one's.)*
-- **A number being typed keeps the editing verbs.** From the first figure
-  until Enter, Escape or the focus going elsewhere, Ctrl+Z gives the figure
-  up, and a letter, a select all, a cut and a delete reach nothing behind the
-  field. The same holds of a time while one of its parts is in hand, where a
-  cut and a delete empty that part. With neither, they are the document's.
-  **A time of the axis' own marks** (the clock, a selection's start, end and
-  length) is given with Enter, which lets go of the part too: from there a
-  copy, a paste, a cut, a delete and the ends are the window's, over the very
-  selection just typed.
+- **A number pressed is selected, and keeps the editing verbs.** A press (or a
+  Tab) shows the value selected, or the part of a time under the pointer: the
+  figure typed next takes its place, a cut and a delete empty it, and a select
+  all takes the whole of it. While it is typed Ctrl+Z gives the figure up, and
+  a letter reaches nothing behind the field. A number turned by a drag or an
+  arrow is not selected, and with nothing selected and nothing typed the verbs
+  are the document's.
+- **A number given with Enter gives the keys back to the window**, out of a
+  dialog: a figure pressed next is a tool's, `Home` is the axis', and a copy, a
+  paste, a cut and a delete act on what is selected behind it, which after a
+  time of the axis' own marks (the clock, a selection's start, end and length)
+  is the very selection just typed. In a dialog the keys are the form's, and
+  Enter accepts it.
   What was typed is a gesture of its own, one step of the history however
   soon the next follows.
 - **What a dialog refuses stays in it.** A dialog accepted with values that

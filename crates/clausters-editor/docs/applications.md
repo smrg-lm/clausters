@@ -261,7 +261,8 @@ A place is counted from bar 1, beat 1, and a length from zero. Where the tempo
 changes, a length's bars and beats are the ones it covers where it lies: a fade
 in from the start of its box, a fade out up to its end.
 
-- **The whole time**: `Tab` to the field and type it, in full (`3:2.5`) or only
+- **The whole time**: `Tab` to the field, or `Ctrl+A` with a part marked, and
+  type it, in full (`3:2.5`) or only
   its first part (`3`, the start of bar 3); in minutes and seconds, `62.5` is
   `1:02.500`. `Enter`, or a click elsewhere, sets it, and in a card `Enter` is
   also its `OK`. What is not a time, or falls before the start, sets nothing.
@@ -301,9 +302,12 @@ dragged, and moves what it reads:
 
 A time in the clock is a click on the ruler: it lets go of the time selected. A
 sound file's selection stops at the end of the file, a place before the start is
-no time and sets nothing, and a place out of sight is brought into view. Once a
-time is set with `Enter`, `Delete`, copy, cut and paste act on what is selected
-in the window again.
+no time and sets nothing, and a place out of sight is brought into view.
+
+A number is worked the same way: a click selects it, and what is typed takes its
+place, or `Delete` empties it. Once a time or a number is set with `Enter`, out of
+a dialog, the keys are the window's again: the tools' (`1`, `2`), `Space`, `Home`,
+and `Delete`, copy, cut and paste, which act on what is selected there.
 
 ### Several things at once
 

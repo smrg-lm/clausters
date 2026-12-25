@@ -749,13 +749,15 @@ fn a_figure_typed_is_a_gesture_of_its_own() {
             {{"id":10,"type":"number","value":{{"param":50}}}}]}}"#
     ));
     let mut g = Gestures::default();
-    host.focus(ctx().def_id, 10);
     let mut press = |host: &mut Host, key| g.press_key(host, &ctx(), key, None).unwrap_or_default();
     for figure in ['1', '0'] {
+        host.focus(ctx().def_id, 10);
         press(&mut host, Key::Char(figure));
         let out = press(&mut host, Key::Enter);
         assert_eq!(words(&out, 50), ["begin", "value", "end"]);
+        assert_eq!(host.focused(), None, "the keys are the window's again");
     }
+    host.focus(ctx().def_id, 10);
     let out = press(&mut host, Key::Up);
     assert_eq!(words(&out, 50), ["value"]);
 }

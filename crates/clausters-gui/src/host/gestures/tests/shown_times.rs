@@ -185,6 +185,8 @@ fn a_time_given_leaves_the_keys_to_the_window() {
     };
     type_in(&mut host, 61, "8");
     assert_eq!(takes(&host), [false; 3]);
+    assert_eq!(host.focused(), None, "a figure is a tool's key");
+    host.focus(1, 61);
     let left = key(&g, &mut host, &ctx, Key::Left);
     assert!(left.is_some(), "a part in hand");
     assert_eq!(takes(&host), [true; 3]);

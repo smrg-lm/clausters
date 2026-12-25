@@ -15637,3 +15637,34 @@ module of its own.
   where the end was in sight** (`Host::follow_timeline_end`). The gain curve
   over the take changes its length with an edit, and any change of a content's
   length turned the pages to its end, one that made it shorter too.
+- ✅ **A number just pressed leaves its keys to the document: the question**
+  *(2026-12-24, by both explorers of the tempo)*. *Beats a minute* pressed, `Ctrl+A`
+  and `Delete`, to empty it, take every box of the multitrack, or the notes held of
+  the roll; one undo brings them back. As written ("A number being typed keeps the
+  editing verbs", `docs/app-behavior.md`): the keys are the field's from the first
+  figure on. The field shows a focus and nothing says so, and `Home` is the field's:
+  right after a figure is entered it sets the least value. **The question:** whether
+  a number with the focus has the select all and the delete from the press on.
+
+  *Found 2026-12-25:* in the amount of the audio editor's Spectral edit the select all
+  takes the whole take and lets go of the region held, and in the toolbar's Start it
+  takes nothing and the field loses the focus, so two numbers do not agree.
+  **Fixed 2026-12-25:** **Decided: a press selects the value**, whole or the
+  part of a time under the pointer, and shows it selected, so a select all, a
+  cut and a delete are the field's from the press on, and Backspace empties it;
+  the same in every number, a time's included, whose select all left the delete
+  to the document. One turned by a drag is not selected, since what follows it
+  is a key of the window's.
+- ✅ **After a time is entered, the keys of the spectrogram's tools go to its field: the
+  question** *(2026-12-25, exploring a region of the spectrum)*. Misleads: a time typed
+  in End and Enter, then `2`, to take the box, opens the field again with a 2 in it,
+  and the next press moves the end of the selection. The letters, the space and Delete
+  go to the window after Enter ("A number being typed keeps the editing verbs",
+  `docs/app-behavior.md`), and nothing is said of the figures, which are tools since the
+  region of the spectrum. A sibling of "A number just pressed leaves its keys to the
+  document: the question". **The question:** whether Enter lets go of the field, or the
+  tools have other keys.
+  **Fixed 2026-12-25:** **Decided: Enter gives the keys back to the window**,
+  for every number that is not in a dialog (`Element::gives_the_keys_back`),
+  rather than other keys for the tools: the figure given is given, and the
+  letters, the space and the delete went to the window already.

@@ -71,6 +71,9 @@ pub struct Number {
     /// The figure being typed, until Enter or the focus going elsewhere
     /// sets it.
     typed: Option<String>,
+    /// Whether the value is selected whole, as a press or a Tab leaves it:
+    /// what is typed next takes its place, and a cut and a delete empty it.
+    whole: bool,
     /// The time it is, for one that names a ruler (the `ruler` prop): its
     /// value is then here and not in `range`.
     time: Option<Time>,
@@ -95,6 +98,7 @@ fn from_props(props: &Map<String, Value>) -> Number {
         exact: time::flag(props, "exact"),
         drag: Scrub::default(),
         typed: None,
+        whole: false,
         time: Time::from_props(props),
     }
 }
@@ -152,6 +156,7 @@ impl Number {
     /// value; for a time, with the part in hand marked.
     fn figure(&self) -> Figure<'_> {
         let typed = self.typed.as_deref();
+        let whole = |text: &str| self.whole.then_some(0..text.len());
         match (&self.time, typed) {
             (Some(time), Some(typed)) => {
                 let (text, over) = time.with(typed);
@@ -164,17 +169,21 @@ impl Number {
             (Some(time), None) => Figure {
                 text: time.text().into(),
                 caret: None,
-                hand: time.in_hand(),
+                hand: time.in_hand().or_else(|| whole(time.text())),
             },
             (None, Some(typed)) => Figure {
                 text: typed.into(),
                 caret: Some(typed.len()),
                 hand: None,
             },
-            (None, None) => Figure {
-                text: self.reading().into(),
-                ..Figure::default()
-            },
+            (None, None) => {
+                let text = self.reading();
+                Figure {
+                    hand: whole(&text),
+                    text: text.into(),
+                    caret: None,
+                }
+            }
         }
     }
 
@@ -198,9 +207,11 @@ impl Number {
         self.typed.is_some() || self.time.as_ref().is_some_and(Time::drafted)
     }
 
-    /// Whether a part of a time is in hand, and nothing typed over it.
+    /// Whether the value is selected, whole or a part of a time, and nothing
+    /// typed over it.
     fn marked(&self) -> bool {
-        self.typed.is_none() && self.time.as_ref().is_some_and(|t| t.in_hand().is_some())
+        self.typed.is_none()
+            && (self.whole || self.time.as_ref().is_some_and(|t| t.in_hand().is_some()))
     }
 
     /// **Whether a copy and a paste are the window's while it has the keys**:
@@ -239,6 +250,51 @@ impl Number {
         })
     }
 
+    /// A key over a number that is no time.
+    fn figure_key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
+        match key {
+            Key::Char(c)
+                if c.is_ascii_digit()
+                    || matches!(c, '.' | ',' | '-')
+                    || (self.range.law() == Warp::Fader
+                        && c.is_ascii()
+                        && "infINF".contains(*c))
+                    || (*c == '+' && self.change) =>
+            {
+                let c = if *c == ',' { '.' } else { *c };
+                self.typed.get_or_insert_with(String::new).push(c);
+                Some(Events::none())
+            }
+            // no letter is the window's while a figure is being typed
+            Key::Char(c) => {
+                (time::is_letter(*c, input.mods) && self.typed.is_some()).then(Events::none)
+            }
+            Key::Backspace => {
+                let shown = if self.mixed {
+                    String::new()
+                } else {
+                    self.reading()
+                };
+                let typed = self.typed.get_or_insert(shown);
+                typed.pop();
+                Some(Events::none())
+            }
+            Key::Enter => Some(self.commit()),
+            Key::Up | Key::Down if self.mixed => Some(Events::none()),
+            Key::Escape if self.typed.is_some() => {
+                self.typed = None;
+                Some(Events::none())
+            }
+            _ => {
+                let stepped = control::key(&mut self.range, key, input.mods);
+                if stepped.is_some() {
+                    self.typed = None;
+                }
+                stepped
+            }
+        }
+    }
+
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         controls::number(
@@ -268,6 +324,7 @@ impl Number {
     /// the pointer in hand. What was being typed is set first.
     fn press_time(&mut self, at: (f64, f64), input: &Input) -> Claim {
         let step = self.step_at(at, input);
+        self.whole = false;
         let typed = self.commit();
         let back = match &self.time {
             Some(time) => self.part_at(time, at.0, input),
@@ -491,6 +548,7 @@ impl Element for Number {
         if self.time.is_some() {
             return self.press_time(at, input);
         }
+        self.whole = true;
         if self.shows_none() {
             // it has no value to drag: the press is the focus, to type one
             return Claim::events(Events::none());
@@ -501,6 +559,7 @@ impl Element for Number {
         // An arrow of the stepper is a step, by the same rule the keys step
         // it; the rest of the field is the drag it always was.
         if let Some(key) = self.step_at(at, input) {
+            self.whole = false;
             return Claim::events(
                 control::key(&mut self.range, &key, input.mods).unwrap_or_default(),
             );
@@ -512,7 +571,10 @@ impl Element for Number {
         if let Some(time) = &mut self.time {
             return time.drag(at.1, input.scale, input.mods);
         }
-        self.drag.drag(&mut self.range, at, input.scale, input.mods)
+        let moved = self.drag.drag(&mut self.range, at, input.scale, input.mods);
+        // turned, it is no longer about to be typed over
+        self.whole &= moved.is_empty();
+        moved
     }
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
@@ -564,53 +626,30 @@ impl Element for Number {
                 _ => None,
             };
         }
+        if self.whole && *key == Key::Backspace {
+            self.whole = false;
+            self.typed = Some(String::new());
+            return Some(Events::none());
+        }
         if let Some(time) = &mut self.time {
-            return time.key(key, &mut self.typed, input.mods);
+            let taken = time.key(key, &mut self.typed, input.mods);
+            self.whole &= taken.is_none();
+            return taken;
         }
-        match key {
-            Key::Char(c)
-                if c.is_ascii_digit()
-                    || matches!(c, '.' | ',' | '-')
-                    || (self.range.law() == Warp::Fader
-                        && c.is_ascii()
-                        && "infINF".contains(*c))
-                    || (*c == '+' && self.change) =>
-            {
-                let c = if *c == ',' { '.' } else { *c };
-                self.typed.get_or_insert_with(String::new).push(c);
-                Some(Events::none())
-            }
-            // no letter is the window's while a figure is being typed
-            Key::Char(c) => {
-                (time::is_letter(*c, input.mods) && self.typed.is_some()).then(Events::none)
-            }
-            Key::Backspace => {
-                let shown = if self.mixed {
-                    String::new()
-                } else {
-                    self.reading()
-                };
-                let typed = self.typed.get_or_insert(shown);
-                typed.pop();
-                Some(Events::none())
-            }
-            Key::Enter => Some(self.commit()),
-            Key::Up | Key::Down if self.mixed => Some(Events::none()),
-            Key::Escape if self.typed.is_some() => {
-                self.typed = None;
-                Some(Events::none())
-            }
-            _ => {
-                let stepped = control::key(&mut self.range, key, input.mods);
-                if stepped.is_some() {
-                    self.typed = None;
-                }
-                stepped
-            }
-        }
+        let taken = self.figure_key(key, input);
+        self.whole &= taken.is_none();
+        taken
     }
 
+    fn focused_by_keys(&mut self) {
+        self.whole = true;
+    }
+
+    fn gives_the_keys_back(&self) -> bool {
+        true
+    }
     fn blur(&mut self) -> Events {
+        self.whole = false;
         let events = self.commit();
         if let Some(time) = &mut self.time {
             time.let_go();
@@ -693,6 +732,7 @@ impl Element for Number {
         };
         if let (Some(events), Verb::Paste) = (&done, verb) {
             self.typed = None;
+            self.whole = false;
             self.mixed &= events.is_refusal();
         }
         if done.is_some() || !matches!(verb, Verb::Cut | Verb::Delete | Verb::SelectAll) {
@@ -703,6 +743,17 @@ impl Element for Number {
             Some(time) if verb == Verb::SelectAll && time.in_hand().is_some() => {
                 // what is typed next is the whole time
                 time.let_go();
+                self.whole = self.typed.is_none();
+            }
+            _ if self.typed.is_none() && self.whole => {
+                if verb == Verb::SelectAll {
+                    return Some(Events::none());
+                }
+                if verb == Verb::Cut {
+                    input.clipboard.set_text(&self.figure().text);
+                }
+                self.whole = false;
+                self.typed = Some(String::new());
             }
             Some(time) if self.typed.is_none() && time.in_hand().is_some() => {
                 if verb == Verb::Cut {
@@ -811,6 +862,61 @@ mod tests {
         assert!(n.command("undo", &mut input).is_some());
         assert_eq!((n.typed.as_deref(), n.range.value), (None, 5.0));
         assert!(n.command("undo", &mut input).is_none(), "the document's");
+    }
+
+    /// **A press selects the value whole**: a select all, a delete and a cut
+    /// are the field's from then on, a figure takes its place, and one dragged
+    /// is not about to be typed over.
+    #[test]
+    fn a_press_selects_the_value() {
+        let m = Metrics::default();
+        let mut clipboard = Clip::default();
+        let at = Input {
+            metrics: &m,
+            indent: 0.0,
+            rect: Rect::new(0.0, 0.0, 80.0, 24.0),
+            scale: 1.0,
+            mods: Mods::default(),
+            viewport: (400.0, 300.0),
+            clicks: 1,
+            time: None,
+            header: None,
+        };
+        let mut n = from_props(&props(r#"{"min":0,"max":100,"step":1,"value":50}"#));
+        let enabled = |n: &Number, name: &str| {
+            let verb = clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, name)
+                .expect("a verb of the window");
+            let state = n.action_state(&verb, ActionTarget::Window, &Clip::default());
+            state.map(|s| s.enabled)
+        };
+        n.press((10.0, 12.0), &at);
+        n.release((10.0, 12.0), true, &at);
+        assert_eq!(
+            n.figure().hand,
+            Some(0..n.reading().len()),
+            "and it is seen"
+        );
+        for name in ["select_all", "delete", "cut"] {
+            assert_eq!(enabled(&n, name), Some(true), "{name}");
+        }
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            range: None,
+            now_ms: 0.0,
+        };
+        assert!(n.verb(Verb::SelectAll, &mut input).is_some());
+        assert!(n.verb(Verb::Delete, &mut input).is_some());
+        assert_eq!(n.typed.as_deref(), Some(""), "emptied, to be typed");
+        n.key(&Key::Char('7'), &mut input);
+        n.key(&Key::Enter, &mut input);
+        assert_eq!(n.range.value, 7.0);
+        assert_eq!(enabled(&n, "delete"), None, "the document's again");
+
+        n.press((10.0, 12.0), &at);
+        n.drag((10.0, 2.0), &at);
+        assert_eq!(enabled(&n, "delete"), None, "turned, and not selected");
     }
 
     /// **A field drags a step a pixel**: ten pixels up take a tuning a

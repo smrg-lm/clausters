@@ -2909,6 +2909,14 @@ pub trait Element: fmt::Debug {
     /// script moves nothing. Nothing by default.
     fn focused_by_keys(&mut self) {}
 
+    /// **Whether Enter gives the keys back to the window**, once what was typed
+    /// is set: a number's is, so a figure or a letter pressed next is a tool's
+    /// or a verb's and not typed over the value just given. In a dialog the
+    /// keys stay, which is the form's.
+    fn gives_the_keys_back(&self) -> bool {
+        false
+    }
+
     /// **The name typed in place over this element**, while one is open
     /// ([`InPlace`]): a field over a label the element draws, which the
     /// element opens, draws where the label stands (and does not draw the

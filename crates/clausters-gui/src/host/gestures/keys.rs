@@ -172,6 +172,13 @@ impl Gestures {
         // what was typed is committed
         if key == Key::Enter && submits {
             super::effects::let_go(host, &mut out, ctx.def_id, id);
+            let gives = host
+                .widget_kind(ctx.def_id, id)
+                .and_then(|kind| kind.as_element())
+                .is_some_and(|el| el.gives_the_keys_back());
+            if gives && host.focused_in_dialog(ctx.def_id).is_none() {
+                super::focus::set(host, &mut out, ctx, None);
+            }
         }
         out.push(GestureEffect::Redraw(ctx.def_id));
         Some(out)

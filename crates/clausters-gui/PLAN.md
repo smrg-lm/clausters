@@ -1458,31 +1458,8 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
 build of `ec6a7e5f9`, without a screen), reproduced by a second agent. The rest is
 in `crates/clausters-apps/PLAN.md`.*
 
-- ⬜ **A number just pressed leaves its keys to the document: the question**
-  *(2026-12-24, by both explorers of the tempo)*. *Beats a minute* pressed, `Ctrl+A`
-  and `Delete`, to empty it, take every box of the multitrack, or the notes held of
-  the roll; one undo brings them back. As written ("A number being typed keeps the
-  editing verbs", `docs/app-behavior.md`): the keys are the field's from the first
-  figure on. The field shows a focus and nothing says so, and `Home` is the field's:
-  right after a figure is entered it sets the least value. **The question:** whether
-  a number with the focus has the select all and the delete from the press on.
-
-  *Found 2026-12-25:* in the amount of the audio editor's Spectral edit the select all
-  takes the whole take and lets go of the region held, and in the toolbar's Start it
-  takes nothing and the field loses the focus, so two numbers do not agree.
-
 *What exploring an edit of some of a take's channels and a region of its spectrum
 turned up in the host (2026-12-25, a build of `c2208c5ee`, without a screen). Each was
 reported by one agent and reproduced by another from a fresh session; the scenes are
 those of the `app-exploration` skill, and the lines cited are that build's. The
 applications' own are in `crates/clausters-apps/PLAN.md`.*
-
-- ⬜ **After a time is entered, the keys of the spectrogram's tools go to its field: the
-  question** *(2026-12-25, exploring a region of the spectrum)*. Misleads: a time typed
-  in End and Enter, then `2`, to take the box, opens the field again with a 2 in it,
-  and the next press moves the end of the selection. The letters, the space and Delete
-  go to the window after Enter ("A number being typed keeps the editing verbs",
-  `docs/app-behavior.md`), and nothing is said of the figures, which are tools since the
-  region of the spectrum. A sibling of "A number just pressed leaves its keys to the
-  document: the question". **The question:** whether Enter lets go of the field, or the
-  tools have other keys.
