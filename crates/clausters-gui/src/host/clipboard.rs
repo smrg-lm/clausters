@@ -36,6 +36,7 @@
 //! has one -- rides the same trait, and the host keeps its own beside it, so a
 //! front with none (a page) still pastes the last selection made inside it.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use clausters_document::clipboard::{Clipboard, Content, decode_samples, encode_samples};
@@ -102,6 +103,9 @@ pub struct Clip {
     /// **A paste waiting on the platform's text**: the window and the verb,
     /// performed again once the front has read it.
     asked: Option<(i32, String)>,
+    /// **The windows whose paste is not made yet**, its text on the way, and
+    /// whether a script's step waits for it ([`Self::holds_step`]).
+    waiting: HashMap<i32, bool>,
 }
 
 impl Clip {
@@ -126,6 +130,23 @@ impl Clip {
     /// ([`mark_fresh`](Self::mark_fresh)) and performs the verb again.
     pub fn ask_read(&mut self, window: i32, verb: &str) {
         self.asked = Some((window, verb.to_string()));
+        self.waiting.entry(window).or_default();
+    }
+
+    /// **Whether the step a script has out on `window` is a paste still to be
+    /// made**: it is done once [`Self::landed`] says so, and not when the
+    /// front asked for the text.
+    pub fn holds_step(&mut self, window: i32) -> bool {
+        self.waiting.get_mut(&window).is_some_and(|held| {
+            *held = true;
+            true
+        })
+    }
+
+    /// The paste `window` waited for is made: whether a script's step waited
+    /// with it.
+    pub fn landed(&mut self, window: i32) -> bool {
+        self.waiting.remove(&window).unwrap_or_default()
     }
 
     /// The paste waiting on the platform's text, taken.

@@ -409,6 +409,23 @@ impl Host {
         }
     }
 
+    /// **The front performed the step out on `window`**. A paste that waits
+    /// for the platform's text is not made yet, and its step is done once it
+    /// is ([`Self::paste_landed`]).
+    pub fn performed(&mut self, window: i32) {
+        if !self.clipboard.holds_step(window) {
+            self.step_performed(window);
+        }
+    }
+
+    /// **The paste `window` waited on the platform's text for was performed**,
+    /// and with it the script's step that asked for it, if one did.
+    pub fn paste_landed(&mut self, window: i32) {
+        if self.clipboard.landed(window) {
+            self.step_performed(window);
+        }
+    }
+
     /// **The verb out on `window` is done**: its asker answered
     /// [`GUI_PERFORMED`], with the refusal the window said meanwhile.
     pub(super) fn verb_answered(&mut self, window: i32) {

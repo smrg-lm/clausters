@@ -135,7 +135,7 @@ impl super::Host {
     }
 
     /// Nothing waits here: a verb performed is answered now.
-    pub fn performed(&mut self, window: i32) {
+    pub(super) fn step_performed(&mut self, window: i32) {
         self.verb_answered(window);
     }
 }

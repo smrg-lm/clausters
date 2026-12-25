@@ -1377,7 +1377,10 @@ impl WebApp {
                 }
             }
             WebEvent::PasteKeyLate { def_id } => self.on_paste_key_late(def_id),
-            WebEvent::ClipboardRead { def_id, verb, text } => self.on_pasted(def_id, &verb, text),
+            WebEvent::ClipboardRead { def_id, verb, text } => {
+                self.on_pasted(def_id, &verb, text);
+                self.host.paste_landed(def_id);
+            }
             WebEvent::Captured { of, path, result } => match of {
                 capture::CaptureOf::Window(def_id, to) => {
                     self.queue_to(to, super::captured(def_id, &path, result.err().as_deref()))

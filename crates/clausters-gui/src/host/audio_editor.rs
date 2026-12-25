@@ -1490,10 +1490,10 @@ impl Host {
         }
     }
 
-    /// **The front performed the step of `window`'s script that was out**:
-    /// what it asked of the application is on its way there, and the host
+    /// **The step of `window`'s script that was out was carried out**: what it
+    /// asked of the application is on its way there, and the host
     /// asks to hear back behind it; the next step waits for that word.
-    pub fn performed(&mut self, window: i32) {
+    pub(super) fn step_performed(&mut self, window: i32) {
         if !self.scripted.busy(window) {
             // a client's window: a verb is done once the host performed it
             return self.verb_answered(window);

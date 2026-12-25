@@ -523,6 +523,55 @@ fn a_box_dragged_past_the_end_lengthens_the_axis() {
     assert!(host.timelines().total_of(70) > before);
 }
 
+/// **A paste asked for by a verb is answered once it is made**: where the
+/// platform gives its text later (a page), the front performs the verb twice,
+/// and the asker hears after the second. A paste no script asked for answers
+/// nobody.
+#[test]
+fn a_verb_whose_paste_waits_for_the_platforms_text_is_answered_when_it_is_made() {
+    use super::super::HostEffect;
+    struct Later;
+    impl crate::host::clipboard::SystemClipboard for Later {
+        fn read_text(&mut self) -> Option<String> {
+            Some("text".into())
+        }
+        fn write_text(&mut self, _: &str) {}
+        fn reads_later(&mut self) -> bool {
+            true
+        }
+    }
+    let mut host = host_from(ROLL);
+    host.clipboard.attach(Box::new(Later));
+    let from = ClientId::Web(0);
+    let answers = |host: &mut Host| {
+        let sent = std::mem::take(&mut host.pending_effects);
+        let performed = |effect: &HostEffect| matches!(effect, HostEffect::Send { msg, .. } if msg.addr == crate::host::GUI_PERFORMED);
+        sent.iter().filter(|effect| performed(effect)).count()
+    };
+    let perform = |host: &mut Host| {
+        Gestures::default().command(host, &ctx(), "paste");
+    };
+    host.hear(1, "paste", from);
+    perform(&mut host);
+    host.performed(1);
+    assert_eq!(answers(&mut host), 0, "its text is on the way");
+    assert_eq!(host.clipboard.take_ask(), Some((1, "paste".into())));
+    host.clipboard.mark_fresh();
+    perform(&mut host);
+    host.paste_landed(1);
+    assert_eq!(answers(&mut host), 1, "made, and said once");
+
+    // a hand's paste waits the same way, and holds no script's answer
+    perform(&mut host);
+    host.clipboard.mark_fresh();
+    perform(&mut host);
+    host.hear(1, "select_all", from);
+    host.paste_landed(1);
+    assert_eq!(answers(&mut host), 0, "another step's answer is its own");
+    host.performed(1);
+    assert_eq!(answers(&mut host), 1);
+}
+
 /// **A client's `/gui_verb` is the tool's verb with no tool**: the host checks
 /// the window and hands the verb to the front, and the front performs it
 /// through the same dispatch -- here, every note of the `main` roll held, as
