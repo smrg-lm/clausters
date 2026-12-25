@@ -3811,6 +3811,10 @@ holds what is open.
   how long the box is. `X9.1`, the clone, makes one from another and not from
   nothing.
 
+  *Found 2026-12-25, exploring the notes recorded:* a track of notes to record into has
+  no verb either. A new track records the sound card until an instrument is put on it
+  from the effects' panel, and neither a menu nor the manual's "Recording" says so.
+
 - ⬜ **A gain that raises, among the audio editor's processes** *(2026-12-24,
   exploring the audio editor's processes)*. The gain curve goes from 0 to 1, by
   decision ("it attenuates and never boosts", `src/audio/editor/envelope.rs`), so a
@@ -4185,6 +4189,10 @@ build's. The gravest first.*
   sequence again. Missing test: import, open the roll, undo, edit in the roll: the
   edit is refused or the roll closed, and the redo is still there.
 
+  *Found 2026-12-25, exploring the notes recorded on a track:* a recording undone with
+  its roll open is one more way in, and there an edit in the roll loses the
+  performance, but for its file in `sequences/`.
+
 - ⬜ **A preset's name stays for another effect, and one press writes over the
   preset** *(2026-12-24, exploring the mix)*. **Loses work**: a preset is a file
   and no undo brings it back. Steps (scene `multitrack_studio`): a compressor's
@@ -4384,6 +4392,9 @@ build's. The gravest first.*
   **The question:** whether the list's changes are entries as the curve's are, and
   whether the undo of an Apply puts the process in hand again. If neither, the
   manual says both things.
+
+  *Found 2026-12-25:* an undo after a Cancel of the curve does the same as after an
+  Apply, and two explorers read "One undo brings the curve back" as seeing it.
 
 - ⬜ **Freeze over several tracks held freezes one: the question** *(2026-12-24,
   exploring the effects between two applications)*. Its entry in a track's menu
@@ -4629,6 +4640,9 @@ landed after it, and the causes were read again there.*
   no bus. A programming error. Missing test: an input no longer wanted leaves its
   meter's bus at 0.
 
+  *Found 2026-12-25:* a track armed that is given an instrument, which makes it one of
+  notes, does it too; what it records from then on is notes, as it should.
+
 - ⬜ **Nothing says which timebase a track has, or that it is armed or record safe**
   *(2026-12-24, exploring the tempo and the recording)*. Misleads: the entries of
   Timebase, of a track and of a box, *Arm for Recording* and *Record Safe* have no
@@ -4748,3 +4762,211 @@ landed after it, and the causes were read again there.*
   says so", `docs/app-behavior.md`), where `files.md` and `applications.md` say that
   every window asks; and that a press on the ruler puts the cursor where it falls,
   snap or not.
+
+  *Found 2026-12-25, exploring the notes recorded on a track:* three more recordings,
+  in two sessions, took the pre-roll for dead, since a press on a bar line lands some
+  hundredths past it; the same is so of a track of sound.
+
+*What exploring an edit of some of a take's channels, a region of its spectrum and
+the notes recorded turned up (2026-12-25, a build of `c2208c5ee`, without a screen).
+Each was reported by one agent and reproduced by another from a fresh session; the
+scenes are those of the `app-exploration` skill, and the lines cited are that
+build's. What is of the host, of the server and of the document is in their own
+plans.*
+
+- ⬜ **A paste past the end of the take, on a channel after the first, writes
+  silence** *(2026-12-25, checking the edits of one channel)*. Loses work: the
+  status says Paste, the take grows, the cursor moves, and what was pasted is not
+  there. Steps (scene `audio`): the right channel chosen by its ruler, a stretch
+  swept and copied, `key End`, `key v ctrl`; in the file saved the new seconds are
+  zero in both channels, where the same on the left has them, as has a paste on the
+  right that begins before the end. In a File > New it takes the second channel
+  brought in. A programming error: with nothing under the block, `over_channels`
+  (`src/audio/renders.rs:411`) makes a channel left out as the first of what is
+  pasted times zero, a second reader of a stream that has one ("The rings have one
+  reader at a time", `crates/clausters-server/src/dsp/fed.rs`), so it hits whenever a
+  channel left out comes before the first one chosen. Missing test
+  (`crates/clausters-app-engine/tests/renders.rs`, beside
+  `an_edit_of_a_channel_leaves_the_others_as_they_were`): an empty list under it and
+  the second channel chosen, asserting the samples; the application's own test reads
+  the length alone.
+
+- ⬜ **A fill of exactly what is missing does nothing, and says it did**
+  *(2026-12-25, by two explorers)*. A wrong result. A dropout of 40 ms selected at
+  its edges is still some 20 dB below the sound beside it, and a click with 10 ms
+  round it keeps its whole height; the status names the command and there is a step
+  to undo. With some 10 ms more on each side the dropout is filled within 1 dB, at
+  the window of 1024 the panel starts with, and at 4096 it wants more. Steps (scene
+  `audio_noises`): a time selection from 29.699 to 29.741, Process > Fill Region From
+  Around It. A fill frees the columns centred in the region, and a window centred
+  just outside still holds the silence or the click and is taken as true (`Cells::of`,
+  `crates/clausters-core/src/dsp/spectral.rs`): the region has to take in half a
+  window more on each side, as `docs/schemas.md` says and the manual, which offers
+  the fill "for a click, a cough or a dropout", does not. A design error of the
+  application: `edit_region` (`src/audio/editor/region.rs`) has the span and the
+  window, and neither widens the one, shortens the other nor refuses. Missing test: a
+  gap selected exactly and filled is within 3 dB of its two sides. The manual is to
+  say as well that a cough over held notes wants a long window: with the one the
+  panel starts with their harmonics come back 17 dB lower, and with 4096 one or two.
+
+- ⬜ **A wheel moved in an earlier pass of the loop is lost** *(2026-12-25, exploring
+  the recording into a roll)*. Loses work. Steps (scene `notes_vel`): a range swept on
+  the ruler, `key l`, `key r ctrl`, `play c1=20@0.2 c1=40@0.6 84@0.1:0.2`, `wait 3`,
+  `key r ctrl` in the second pass: the note is there and no lane of the wheel. With
+  the wheel alone the recording is refused with "nothing was played", which is false.
+  A design error: `laid` (`src/notes/recorded.rs:101`) takes the pass the recording
+  ends in, even when nothing moved in it, where the manual ("where the last pass
+  moved it") and `docs/decisions/apps.md` read as well as the last pass that moved
+  it, which loses nothing. A track of notes keeps each pass in a lane, by the code.
+  Missing test: two passes with the wheel in the first alone, and the lane has it.
+
+- ⬜ **A wheel recorded over a curve drawn by hand makes a second lane of the same
+  name** *(2026-12-25, exploring the recording into a roll)*. A wrong result: both
+  are written, mixed on one channel of the file, and both play. Steps: File > New,
+  some notes, Edit > Curves > Add Modulation Curve, `key Home`, `key r ctrl`, `play
+  c1=100@0.4 c1=20@1.2 72@0.1:0.3`, `wait 2.2`, `key r ctrl`: two tabs "CC 1 ch 1". A
+  programming error: `write_over` (`src/notes/recorded.rs:121`) finds the lane by the
+  equality of its target's JSON, and the menu writes the channel as `0.0`
+  (`crates/clausters-editing/src/notes/lanes.rs:114`) where the reader of MIDI writes
+  `0` (`crates/clausters-document/src/events/midi.rs:253`); `lanes.rs` compares the
+  kind and the channel, which is the test to use. A script's curve that names no
+  channel, which is every one in use, gets a second lane too. Missing test: `laid`
+  over a sequence whose curve is `{"cc": 1, "channel": 0.0}`, and over `{"cc": 1}`,
+  leaves one lane.
+
+- ⬜ **The pressure of one key is recorded at another time** *(2026-12-25, checking
+  the recording into a roll)*. A wrong result: in a sequence at 60 beats a minute a
+  poly pressure sent 0.3 and 0.6 s into a note is at 0.6 and 1.2, after its end. A
+  channel's bend and pressure are right. A programming error: `laid`
+  (`src/notes/recorded.rs:75`) carries a note's start and length through the seconds
+  and copies its curves as they are in the file the recording is read from, which has
+  two beats a second. Missing test: the pressure of a key in a take laid into a
+  sequence at one beat a second; the one of the recording runs at two, where the
+  fault does not show.
+
+- ⬜ **The sustain pedal holds no note of the server's instruments** *(2026-12-25,
+  exploring the notes recorded on a track)*. A wrong result, by the meter: a note let
+  go under the pedal dies at its release, played live and played back. By the code a
+  hosted plugin hears the pedal live (`crates/clausters-server/src/plugin.rs:683`)
+  and not as what was recorded is played, since a bare controller is given to no
+  lane (`curve_control`, `crates/clausters-editing/src/note_curves.rs:46`). A design
+  error: the rule that a bare controller drives nothing on a synth was written for a
+  modulation, and the pedal is the length of a note; `score.md` says that "the pedal
+  holds" and `docs/app-behavior.md` that one written in a roll "is heard at once".
+  **The question:** who owns it, the node of voices, which keeps its gates open under
+  controller 64, with the player sending it as it plays, or the player, which
+  lengthens the notes. Missing tests: a node of voices keeps the gate of a note let
+  go under the pedal and closes it with the pedal; a note under a pedal ends with it
+  as it is played back; a plugin is given the controller.
+
+- ⬜ **A pedal held as the recording ends is never let go** *(2026-12-25, checking the
+  recording into a roll)*. A wrong result: the lane is one point at 127, a file saved
+  ends with the pedal down, and over a lane that had points the pedal holds until the
+  next of them, notes played with it up among them. Steps (scene `notes_vel`): `key r
+  ctrl`, `play c64=127@0.3 60@0.5:0.5`, stopped with it down. `Recording::file`
+  (`crates/clausters-server/src/midi/recording.rs`) lets go the keys still down and
+  no controller, and the decision of `docs/decisions/time.md` ("What is held is part
+  of the take") names the keys alone. **The question:** whether the pedal alone is
+  let go at the end, a wheel staying where it is, and whether in a roll the lane goes
+  back to the value it had there. Missing test: a take ended with controller 64
+  down, over a lane with later points.
+
+- ⬜ **A roll closed while it is armed leaves the MIDI input open** *(2026-12-25,
+  checking the recording into a roll)*. Misleads: nothing of the program is armed and
+  the desktop shows its port. Steps: `key r ctrl` in a roll, which arms it, a stop,
+  File > Close; `Alt+A` before the close lets the port go. A programming error:
+  `forget_roll` (`src/editing/roll_runs.rs:855`) keeps the member for the history,
+  still armed, and `takes_midi` (`src/editing/multitrack_recording.rs:720`) asks
+  every member. Against "The MIDI input is held ... by a track of notes or a roll
+  armed or heard" (`docs/app-behavior.md`). Missing test: a roll armed and closed,
+  and `takes_midi` is false.
+
+- ⬜ **Arm is not in the roll's Transport menu, and nothing shows a roll armed**
+  *(2026-12-25, exploring the recording into a roll)*. Misleads: the manual says
+  "`Alt+A`, Transport menu", the status line says "Arm" for both ways, and a recording
+  leaves the roll armed. A programming error: `transport::entries`
+  (`src/transport.rs:161`) lists `record` and not `arm`, whose check
+  `src/notes/editor.rs:796` already answers. Where the window shows it (the round
+  tool, the title) is to be decided with "Nothing says which timebase a track has, or
+  that it is armed or record safe". Missing test: every verb with a key is in a menu
+  of its application.
+
+- ⬜ **A press on the take that plays promotes it again** *(2026-12-25, exploring the
+  notes recorded on a track)*. Misleads: with the lanes shown, a click on the box of a
+  take that already plays there adds "Promote a take" to the history and marks the
+  file as changed, and a double click, made to open its roll, adds two and opens
+  nothing. A programming error: `promote`
+  (`crates/clausters-document/src/multitrack/comping.rs:45`) writes the lane again
+  with new ids and never asks whether it reads that take there already, as
+  `play_lane` does (`src/multitrack/timeline_verbs.rs:700`), against "A verb that
+  changes nothing says so" (`docs/app-behavior.md`). Missing test, beside
+  `a_promoted_span_is_what_the_comp_reads`: the same span promoted again is no edit;
+  in the application no entry, and the reason said.
+
+- ⬜ **The audio editor's history names some edits by their verb** *(2026-12-25, by
+  two explorers)*. Cosmetic: "Spectral_attenuate", "Spectral_boost",
+  "Spectral_erase" and "Spectral_fill", the brush's strokes among them, "Mix" for
+  Paste Mixed and "Process" for Apply Process. A programming error: the entry's label
+  is the verb's id (`src/audio/editor/region.rs:315`, `gestures.rs:678`,
+  `process.rs:114`) and `src/history_list.rs:107` makes its first letter a capital,
+  where `verbs::label` has the menu's words. An edit of some channels does not say
+  which, which is of "The history's entries do not say what was done". Missing test:
+  no label an audio verb records has an underscore, and each is its verb's.
+
+- ⬜ **Edit > Edit Channel does not say which channels are chosen** *(2026-12-25, by
+  two explorers)*. Misleads, small: no entry is checked, with twelve channels the one
+  chosen may be out of sight, and with the gain curve in hand the menu is the one way
+  to choose, since the curve's scale stands where the rulers are, which the manual
+  does not say. Fold Channel does not say which are folded either. A design error:
+  `channel_entries` (`src/chrome.rs:1163`) makes its entries with no state. Missing
+  test: with the second channel chosen its entry is checked and the first's is not.
+
+- ⬜ **A gain curve not applied does not follow a cut or a paste** *(2026-12-25, checking
+  the audio editor whole)*. A wrong result: after a stretch before its points is
+  deleted, the curve stands at the same clock time, over other sound, with its last
+  point past the end of the take, and bending a segment then brings that point back and
+  changes another. Steps (scene `audio_studio`): Process > Gain Envelope, a point added
+  and drawn down, the entry again to put the curve away, a stretch before the point
+  selected, Delete, the curve shown. A design error: what moves the markers with the
+  time (`src/audio/editor/gestures.rs:225`) does not ask the curve, and no document says
+  what becomes of it. A paste does the same, by the code. Missing test: a cut before a
+  point brings it earlier, a paste takes it later, and an undo puts it back.
+
+- ⬜ **Small things the recording and the sources say wrong** *(2026-12-25, by the
+  explorers)*. Misleads, little:
+  - with no file open, Record is refused with "no track is armed" and not with "no file
+    is open": the first reason given to a verb stands, and that one is asked before
+    (`src/multitrack/editor/picture.rs:102` and `:211`). A programming error;
+  - Sources lists no file of notes, one recorded among them, where the manual says "every
+    file the multitrack holds": its rows are the takes' alone (`listed`,
+    `src/multitrack/editor/sources_panel.rs:78`). A design error, or a sentence of the
+    manual. Missing tests: the reason of Record in a multitrack closed; the rows of one
+    that holds a sequence, as decided.
+
+- ⬜ **What an edit of some channels, a region and notes recorded do in the cases
+  nobody wrote: the questions** *(2026-12-25, by their explorers)*. Each does what
+  the code or a rule says and surprised somebody:
+  - *the pencil over a channel left out* draws on it, as `docs/app-behavior.md` says
+    ("the pencil draws on the channel it is over"), and so does a sample moved by
+    hand, where the manual says that every edit leaves the others as they are; and
+    *the brush, the box and the lasso* over a dimmed row act on the row chosen. One
+    rule for the four: refused over a dimmed row, or on the row the hand is over;
+  - *Paste Mixed* leaves the position cursor where it was, and a paste takes it to
+    the end of what it put in, as written of the paste alone, so a second mix adds
+    the same over the first (`src/audio/editor/gestures.rs:256`);
+  - *Boost Region* raises by 12 dB at first, which the panel shows and the manual does
+    not say, and *a save in a depth of integers* cuts what is past full scale and says
+    nothing: 14005 samples in the case tried. Whether the save says how many;
+  - *a region held while only the waveform is shown* is a selection of time, and
+    Delete takes the time away, where a moment before it erased the region
+    (`src/audio/editor/region.rs`, by its comment);
+  - *notes recorded in a box's roll past the end of the box* are in the sequence and
+    outside the box, which does not grow nor say so.
+
+  And the manual is to say four things: that a recording of a wheel takes the place of
+  the older points from its first movement up to where the recording stops, and not to
+  its last movement; that the tail of an echo applied is cut at the end of the
+  selection; that in a file of MIDI a note inside another of the same pitch, which
+  playing over a tune makes, comes back with its length and the other's changed about
+  (0.8 and 0.6 read as 0.754 and 0.646), since a note's end does not say of which it
+  is; and what a window shows while it is armed.

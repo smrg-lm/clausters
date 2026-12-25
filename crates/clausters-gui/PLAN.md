@@ -1495,6 +1495,10 @@ finished work, where a pending item reads as done.
   beginning, and nothing on the screen says that the list has the keys; the
   manual gives a list only the up and down arrows.
 
+  *Found 2026-12-25:* the list of events of the roll's inspector does it to `L`, and
+  by its explorer to `Q` and `J`, with nothing said, while Delete, the undo and Record
+  reach the window.
+
 *What exploring the panels and lists and the effects and processes turned up in
 the host (2026-12-24, a build of `3b25ca2ca`, without a screen). Each was reported
 by one agent and reproduced by another from a fresh session; the scenes are those
@@ -1588,6 +1592,12 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   times beside a third, folded and not, leave the order and the shares; a left
   panel shown leaves the right one's width.
 
+  *Found 2026-12-25, exploring the audio editor whole:* one more of the first. Spectral
+  edit and History shown, History folded, Spectrogram settings shown and folded, History
+  unfolded: it has one row until the divider is dragged. `fit_lengths` writes the lengths
+  drawn at that moment as shares, and a folded panel's is its bar's. Missing test: a panel
+  folded while a third is first shown takes its old share when it is unfolded.
+
 - ⬜ **A list drawn again does not bring its current row into view** *(2026-12-24,
   exploring the history as a list)*. Misleads. The history opened over more
   entries than fit shows Start, with the state the document is in out of view; so
@@ -1619,6 +1629,9 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   and of a dialog are no edit by themselves, so only their owner knows what they
   did, and it has no way to say it. The history has the words. Missing tests: each
   of those acts leaves a line of its own, and a refusal goes with the next one.
+
+  *Found 2026-12-25:* a stroke of the spectrogram's brush is one more, reported as
+  `paint`, which `EDITS` lacks.
 
 - ⬜ **The track chosen in the list comes to rest under an open band**
   *(2026-12-24, exploring the list of the tracks)*. Misleads. Beside "The last
@@ -1698,6 +1711,10 @@ in `crates/clausters-apps/PLAN.md`.*
   right after a figure is entered it sets the least value. **The question:** whether
   a number with the focus has the select all and the delete from the press on.
 
+  *Found 2026-12-25:* in the amount of the audio editor's Spectral edit the select all
+  takes the whole take and lets go of the region held, and in the toolbar's Start it
+  takes nothing and the field loses the focus, so two numbers do not agree.
+
 - ⬜ **A submenu opened from a menu a key had scrolled sends the menu back**
   *(2026-12-24, exploring tempo and recording together)*. Misleads, small: the
   submenu stands beside another entry. Steps: the Track menu, `key Up`, which goes
@@ -1706,3 +1723,102 @@ in `crates/clausters-apps/PLAN.md`.*
   the menu is laid out (`src/host/popup.rs:1551`) and never kept, and `Stack::point`
   (line 225) lets go of what asked for it. Missing test: End, then the pointer on a
   row in sight, leaves the scroll as it was.
+
+*What exploring an edit of some of a take's channels and a region of its spectrum
+turned up in the host (2026-12-25, a build of `c2208c5ee`, without a screen). Each was
+reported by one agent and reproduced by another from a fresh session; the scenes are
+those of the `app-exploration` skill, and the lines cited are that build's. The
+applications' own are in `crates/clausters-apps/PLAN.md`.*
+
+- ⬜ **A waveform shown after the spectrogram, and zoomed, asks for columns without
+  end** *(2026-12-25, by two explorers whose sessions became slow)*. Spends the machine
+  at rest: with the waveform alone in sight, the same 452 columns of the spectrogram
+  are asked, analyzed and thrown away some 125 times a second. A capture then waits its
+  whole limit of 10 s, and each arrival asks for the window to be drawn again
+  (`src/host/replies.rs:309`), so by the code a window on a screen draws without
+  stopping. Steps (scene `audio`): `key s`, `key w`, a short selection, `key r shift`;
+  `key s` ends it. A programming error in two places: the frame notes the columns a
+  spectrogram's slot owes with no such layer drawn (`src/host/frame/draw.rs:824`; the
+  waveform's branch above it asks), and the reply gives the request the picture's hop
+  and window only while the slot is a texture (`src/host/replies.rs:1174`), so what
+  comes never is what was asked. Missing test (`replies/tests.rs`): a view that showed
+  a spectrogram and now shows its waveform, zoomed, owes no columns.
+
+- ⬜ **Copy and Cut are refused with the pointer over the time ruler** *(2026-12-25,
+  checking the edits of one channel)*. Blocks a task, and the reason is false: "this
+  source has no samples the host can read". Steps (scene `audio`): a stretch swept, a
+  marker added with `Ctrl` and a click on the ruler, `key c ctrl`; with the pointer
+  taken over the take it copies. A programming error: `clipboard_key`
+  (`src/host/gestures/keys.rs:943`) gives the verb to whatever has a time axis under
+  the pointer, the ruler too, and does not ask whether it holds samples, as `sole_take`
+  does. Missing test: with the pointer on a pane's ruler and a selection held, Copy
+  reaches the take.
+
+- ⬜ **A zoom in frequency is given to the waveform when both are shown** *(2026-12-25,
+  exploring a region of the spectrum)*. Misleads: the waveform looks empty, drawn
+  through the spectrogram's window, and the spectrogram is back at its whole range; the
+  next edit puts both right. Steps (scene `audio_noises`): `key s`, `key + alt`, `key
+  b`. A zoom of the waveform is lost the same way, going from W to S and then to B. A
+  programming error: `carry` keeps a window for each quantity, and then `lay_by_name`
+  (`src/host/widget/reconcile.rs:188`) puts back what the widget was remembered with, a
+  `y_start` and a `y_len` that do not say of what (`src/host/widget/kept.rs:70`). It is
+  older than the region. Against "Each view keeps its own vertical" (the manual) and
+  "The vertical axis" (`docs/app-behavior.md`). Missing test: a signal zoomed in hertz
+  and defined again as a waveform with a lane of spectrogram has the whole amplitude
+  and the lane the zoom.
+
+- ⬜ **The selection is drawn over the channels left out** *(2026-12-25, by two
+  explorers)*. Misleads: "The channels left out are dimmed and outside the selection",
+  and the band covers every row, in the waveform, in the spectrogram alone, with twelve
+  channels and with rows folded; the edits do keep to the channels chosen. A region with
+  a band is drawn right, and so is the spectrogram under a waveform. Steps (scene
+  `audio`): the left channel chosen by its ruler, a stretch swept. A programming error:
+  the pane draws a plain stretch itself, whole (`src/host/frame/draw.rs:1363`), and the
+  layer that knows the rows left out leaves it to the pane (line 297). Missing test, of
+  a frame: a pane whose take says `edited: [1]` has no band over its first row.
+
+- ⬜ **After a time is entered, the keys of the spectrogram's tools go to its field: the
+  question** *(2026-12-25, exploring a region of the spectrum)*. Misleads: a time typed
+  in End and Enter, then `2`, to take the box, opens the field again with a 2 in it,
+  and the next press moves the end of the selection. The letters, the space and Delete
+  go to the window after Enter ("A number being typed keeps the editing verbs",
+  `docs/app-behavior.md`), and nothing is said of the figures, which are tools since the
+  region of the spectrum. A sibling of "A number just pressed leaves its keys to the
+  document: the question". **The question:** whether Enter lets go of the field, or the
+  tools have other keys.
+
+- ⬜ **A gain curve stays drawn over another file, or is not drawn over its own**
+  *(2026-12-25, exploring the audio editor whole)*. A wrong result: the second way, the
+  panel is there with its Hear on, no curve is seen, and Apply writes it into the take.
+  Steps (scene `audio_studio`): a file made with New, back to the take, Process > Gain
+  Envelope, a press on the new file in the list: its row has the curve of the other. For
+  the second, with a point drawn down in the take: Gain Envelope taken and put away over
+  the new file, and the take again. The application is right, a curve and whether it is
+  shown being each file's, and says `hidden` of the pane
+  (`crates/clausters-apps/src/audio/editor/envelope.rs:82`). A programming error of the
+  host: `layers.rs:184` makes of it the curve's `visible`, and then `carry`
+  (`src/host/widget/reconcile.rs:353`) finds no `hidden` said of the curve itself and
+  gives it back the one it had. Missing tests: a pane defined again with another
+  `hidden` shows and hides a child that has an id, both ways; in
+  `host/audio_editor/tests.rs`, two files, the curve shown in one, and each in turn.
+
+- ⬜ **The status bar cuts what it says of a region of the spectrum, and the reason of a
+  refusal over it** *(2026-12-25, by most explorers of the spectrum)*. Misleads: at 1000
+  pixels it ends at "568 to 2771 Hz, windows...", where the manual promises how far the
+  windows at the edges reach, and Cut's refusal at "and this takes...", in the list a
+  press on it opens too. A design error: the reading has at most six tenths of what the
+  sections leave, whether or not the last action uses the others
+  (`src/host/status.rs:803`), and nothing shows a text that was cut. Missing test: at
+  1000 pixels a region's reading and a refusal are whole, or something shows them whole.
+
+- ⬜ **The status bar says the reach of the picture's window and not of the edit's**
+  *(2026-12-25, checking the audio editor whole)*. Misleads, small: with a window of 8192
+  chosen in Spectral edit over a spectrogram of 1024 it says 21 ms on each side, where
+  the edit reaches 171. A programming error: the reach is the analysis' of the picture
+  (`src/host/frame/draw.rs:443`), and the host is never told the edit's. Missing test: an
+  edit of 8192 over a view of 1024 says the reach of 8192.
+
+- ⬜ **The status bar's menu lists Server twice** *(2026-12-25, checking the audio editor
+  whole)*. Cosmetic, and both are one check. A programming error: a section of the
+  host's is listed with the window's and again among its own
+  (`src/host/concerns/status.rs:450`). Missing test: the menu names each section once.
