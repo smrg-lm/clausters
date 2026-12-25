@@ -4027,6 +4027,13 @@ spectrogram's settings or a roll's display were remade in each window.
   `region["statistics"]` in both clients. The rules are in `docs/app-behavior.md`,
   "A region alone is one sound, whatever is done with it".
 
+  **Measured when asked, by decision.** D5 put the energy beside the region's
+  time and band as it is selected. A selection says its time and its band and no
+  more: a measure is read at a moment, to compare one region with another or to
+  see how far it may be raised, and nothing is read from it while the hand
+  sweeps. The window shows the peak and the RMS; the energy, which is the RMS
+  and the length together, is `measure_region`'s and a script's.
+
   **What was to settle.** A paste lands at the position cursor as any other does,
   the sound before the region's own start included; a mix puts that start at the
   cursor, so a region mixed where it was taken from is the take again. And a

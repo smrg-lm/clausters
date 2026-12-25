@@ -294,8 +294,8 @@ impl AudioEditor {
             .map_or(Value::Null, |alone| alone.measured(self.file.rate))
     }
 
-    /// The rows the panel shows of it, its level and its energy counted from a
-    /// full scale sine's, held for a second for the energy.
+    /// The rows the panel shows of it, its peak and its level, the level counted
+    /// from a full scale sine's.
     pub(super) fn region_rows(&self) -> Vec<Value> {
         let Some(alone) = self.alone() else {
             return Vec::new();
@@ -311,29 +311,19 @@ impl AudioEditor {
                 [
                     json!([name("Peak", r.channel), decibels(db(r.peak), "dBFS")]),
                     json!([name("RMS", r.channel), decibels(db_aes17(r.rms), "dB")]),
-                    json!([
-                        name("Energy", r.channel),
-                        decibels(db_aes17(r.energy.sqrt()), "dB")
-                    ]),
                 ]
             })
             .collect()
     }
 
-    /// **What the status bar says of the region alone**: its level and its
-    /// energy, its channels together.
+    /// **What the status bar says of the region alone**: its level, its
+    /// channels together.
     pub(super) fn region_fact(&self) -> Option<Value> {
         let read = self.alone()?.readings(self.file.rate);
         let count = read.len().max(1) as f64;
         let square: f64 = read.iter().map(|r| r.rms * r.rms).sum();
-        let energy: f64 = read.iter().map(|r| r.energy).sum();
-        let text = format!(
-            "{}, energy {}",
-            decibels(db_aes17((square / count).sqrt()), "dB RMS"),
-            decibels(db_aes17((energy / count).sqrt()), "dB")
-        );
-        let tip = "Region alone: level and energy";
-        Some(crate::chrome::fact("region", tip, &text))
+        let text = decibels(db_aes17((square / count).sqrt()), "dB RMS");
+        Some(crate::chrome::fact("region", "Region alone: level", &text))
     }
 
     /// **What the panel is corrected with** where what it shows of the

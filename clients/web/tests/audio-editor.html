@@ -15,7 +15,8 @@
       own, its engine in an AudioWorklet over the same memory, its renders on
       threads that read and write the page's storage. The calls are the
       example's (examples/editors/edit-audio.html): a take written, `edit`,
-      an edit that renders, a save, and the history walked back.
+      an edit that renders, a save, the history walked back, and a region of
+      the spectrum measured, heard alone, cut and mixed back.
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
@@ -179,11 +180,73 @@
           `${output.levels[0].toFixed(3)} with no frame missing, and a locate, on the ` +
           `editor's engine; the page's own engine at ${beside.toFixed(3)} beside it`);
 
+        // **A region of the spectrum is a sound of its own**: of two tones,
+        // one selected is measured, heard alone, cut with no time removed
+        // and mixed back where it was. The renders read and write the page's
+        // storage, on a thread, as every edit's do.
+        const tones = new Float32Array(frames);
+        for (let i = 0; i < frames; i += 1) {
+          const turn = (2 * Math.PI * i) / rate;
+          tones[i] = 0.1 * Math.sin(1000 * turn) + 0.05 * Math.sin(5000 * turn);
+        }
+        const two = await SoundFile.write("out/audio_editor_page_tones.wav", tones, 1, rate, {
+          sampleFormat: "float",
+        });
+        await editor.openFile(two.path);
+        await until(async () => (await editor.parts())[0]?.path === two.path &&
+          (await editor.actions()).reverse.pending === false, "the tones to open");
+        const read = async (path) => (await SoundFile.open(await editor.save({ path }))).read();
+        const peakOf = (x, from, to) => {
+          let peak = 0;
+          for (let i = Math.trunc(from * rate); i < to * rate; i += 1) peak = Math.max(peak, Math.abs(x[i]));
+          return peak;
+        };
+        const select = () => editor.selectRegion(0.2, 0.8, { low: 4000, high: 6000 });
+        await select();
+        const measured = (await editor.measureRegion()).channels[0];
+        if (Math.abs(20 * Math.log10(measured.rms / (0.05 / Math.SQRT2))) > 0.1) {
+          throw new Error(`the 5 kHz tone alone measures ${JSON.stringify(measured)}`);
+        }
+        await editor.hearRegion(true);
+        // over the region's own time: a loop given a span selects it, and the
+        // region is let go of
+        await editor.transport.loop();
+        await editor.transport.play(0.4);
+        await until(() => editor.transport.playing(), "the region to play");
+        const levelNear = async (want, what) => {
+          let level = 0;
+          await until(async () => {
+            level = (await editor.query("output")).levels?.[0] ?? 0;
+            return Math.abs(level - want) < 0.01;
+          }, () => `${what} at ${want}, not ${level}`);
+        };
+        await levelNear(0.05, "the region alone");
+        await editor.hearRegion(false);
+        await levelNear(0.15, "the whole take");
+        await editor.transport.stop();
+        await editor.transport.unloop();
+        await editor.cut();
+        const cut = await read("out/audio_editor_page_cut.wav");
+        if (cut.length !== frames) throw new Error(`the cut left ${cut.length} frames of ${frames}`);
+        const left = peakOf(cut, 0.4, 0.6);
+        if (Math.abs(left - 0.1) > 0.002) throw new Error(`the cut left a peak of ${left}, not 0.1`);
+        await editor.transport.locate(0.2);
+        // a verb is done when it resolves, its render landed: the save after
+        // it finds no work under way
+        await editor.mix();
+        const mixed = await read("out/audio_editor_page_mixed.wav");
+        let far = 0;
+        for (let i = 0; i < frames; i += 1) far = Math.max(far, Math.abs(mixed[i] - tones[i]));
+        if (far > 1e-5) throw new Error(`mixed back, the take is ${far} from what it was`);
+        log(`a region: ${measured.rms.toFixed(4)} RMS, heard alone and off again, cut to a peak ` +
+          `of ${left.toFixed(4)}, and mixed back within ${far.toExponential(1)}`);
+
         verdict("PASS: the audio editor opened a take in a page, rendered an edit on a " +
           "thread into its working folder, saved it into the page's storage, walked its " +
           "history back, and played, looped across the seams of three files with no frame " +
           "missing and located on an engine of its own while the page's engine played on " +
-          "beside it");
+          "beside it; and a region of the spectrum was measured, heard alone, cut and " +
+          "mixed back where it was");
         await editor.close();
       } catch (error) {
         verdict(`FAIL: ${error?.message ?? error}`);

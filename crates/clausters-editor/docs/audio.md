@@ -139,10 +139,8 @@ A region is also a sound of its own:
   well, with no time removed. **Paste mixed** with the cursor at the region's
   start puts it back exactly where it was; **Paste** puts it in at the cursor,
   in this take, in another or in a new file.
-- **Measure region** says its peak, its RMS and its energy over the
-  region's time, in the **Spectral edit** panel, and its level and energy in the
-  status bar. The energy is in decibels, 0 dB being a full scale sine held
-  for a second.
+- **Measure region** says its peak and its RMS over the region's time, in the
+  **Spectral edit** panel, and its RMS in the status bar.
 
 What you hear and copy reaches a little past the region, up to one analysis
 window on each side, because the sound of its edges does.
