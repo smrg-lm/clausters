@@ -402,6 +402,8 @@ const EDITS: &[(&str, &str)] = &[
     ("join", "Join"),
     ("markers", "Markers edited"),
     ("spans", "Sections edited"),
+    ("change", "Tempo or meter moved"),
+    ("change_remove", "Tempo or meter removed"),
 ];
 
 /// **What `verb` is called**: by its entry in the window's `props`, else by

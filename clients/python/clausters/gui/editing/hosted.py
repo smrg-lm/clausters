@@ -645,6 +645,21 @@ class HostedEditor(WindowVerbs):
             self.verb("overview")
 
     @property
+    def grid_lines(self) -> bool:
+        """**Whether the grid's lines are drawn** down the multitrack's tracks
+        or the roll: one where each bar starts and a fainter one at each step
+        of the grid, fewer of them the farther out the view is. It is the View
+        menu's Grid lines, the window's own and no edit; on at first,
+        ``editor.grid_lines = False`` to hide them. A window with no grid
+        refuses it."""
+        return bool((self.actions.get("grid_lines") or {}).get("checked"))
+
+    @grid_lines.setter
+    def grid_lines(self, on: bool) -> None:
+        if bool(on) != self.grid_lines:
+            self.verb("grid_lines")
+
+    @property
     def actions(self) -> dict:
         """**The window's actions as they read now**, by verb: what each
         addresses (``target``), whether it can be taken (``enabled``, and

@@ -162,6 +162,8 @@ pub struct Window<'a> {
     pub snap: bool,
     /// Whether a box moves by whole steps of it, rather than onto its lines.
     pub grid_relative: bool,
+    /// Whether the grid's lines are drawn down the tracks.
+    pub grid_lines: bool,
     /// Which controls the tracks' headers show.
     pub headers: &'a crate::track_headers::Shown,
     /// What the tracks show of recording: `armed`, `monitors`, `recording`.
@@ -191,6 +193,12 @@ impl Window<'_> {
     /// spelled otherwise.
     fn tempo_map(&self) -> String {
         serde_json::to_string(self.tempo).unwrap_or_default()
+    }
+
+    /// The changes of its tempo and its meter, which the ruler shows in a lane.
+    fn changes(&self) -> Value {
+        let counted = crate::tempo_panel::Counted::of(self.multitrack, true);
+        Value::Array(counted.changes(self.look.rate))
     }
 
     /// **How its time is counted in bars and beats**: the tempo map and the
@@ -310,6 +318,7 @@ pub fn props(w: &Window<'_>, widget: i32) -> Map<String, Value> {
             "spans".into(),
             Value::Array(projection::spans(w.multitrack, w.look)),
         );
+        out.insert("changes".into(), w.changes());
         return out;
     }
     if widget != w.widget {
@@ -366,6 +375,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     props.insert("grid".into(), json!(w.grid));
     props.insert("grid_snap".into(), json!(w.snap));
     props.insert("grid_relative".into(), json!(w.grid_relative));
+    props.insert("grid_lines".into(), json!(w.grid_lines));
     props.insert("header_controls".into(), json!(w.headers.names().join(" ")));
     props.extend(w.recording.clone());
     props.insert("cursor".into(), json!(w.cursor_units()));
@@ -384,12 +394,13 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
     // `/gui_set` ever swept it.
     axis.insert("playhead_at".into(), json!(0.0));
     axis.insert("cursor".into(), json!(w.cursor_units()));
-    // **what the multitrack names on its timeline**: its sections, and its
-    // markers, drawn by the strip that rules it
+    // **what the multitrack names on its timeline**: its sections, the
+    // changes of its tempo and its meter, and its markers, drawn by the strip that rules it
     axis.insert(
         "spans".into(),
         Value::Array(projection::spans(w.multitrack, w.look)),
     );
+    axis.insert("changes".into(), w.changes());
     let mut ruler = crate::ruler::TimeRuler {
         id: w.ruler,
         unit: w.unit,
@@ -510,6 +521,7 @@ mod tests {
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_relative: false,
+            grid_lines: true,
             headers: &crate::track_headers::Shown::default(),
             recording: &Map::new(),
             lanes: &[],
@@ -673,10 +685,11 @@ mod tests {
         assert_eq!(
             Value::Object(ruler),
             json!({"cursor": 0.0, "ruler": "beats", "follow": "off", "markers": [], "spans": [],
+                   "changes": [0.0, "120", "fixed", 0, 0.0, "4/4", "implied", 0],
                    "tempo_map": props["tempo_map"], "bars": [], "meter_map": []}),
             "the ruler's state is its cursor, the top as a multitrack opens, its unit, \
-             how the views follow the cursor, how its time is counted, and the markers \
-             and sections it names"
+             how the views follow the cursor, how its time is counted and where that \
+             changes, and the markers and sections it names"
         );
     }
 }

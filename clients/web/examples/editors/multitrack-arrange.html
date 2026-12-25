@@ -38,7 +38,10 @@ one reaches the other. <b>Automation modes</b>: in <i>Touch</i>, <i>Latch</i>,
 while the transport rolls. <b>Snapshots</b> keep the strips' values and recall
 them, whole or one attribute; a <b>template</b> is a track saved without its
 regions. <b>Tempo and recording</b>: the multitrack's tempo and meter are
-changed in a panel (<b>View &gt; Tempo and Meter</b>), a <b>metronome</b> clicks
+changed in a panel (<b>View &gt; Tempo and Meter</b>) or by their tags on the
+ruler, which a hand drags and a double click opens; the second one here
+<b>ramps</b> down to the third, a wedge on its tag, and the bar lines down the
+tracks spread with it (<b>View &gt; Grid lines</b>). A <b>metronome</b> clicks
 their beats, and an <b>armed</b> track records the microphone, or a track of
 notes what is played at the MIDI input, counted in, and kept to a span by the
 <b>punch</b>. The master's strip in the <b>mixer</b> shows its <b>loudness</b> in
@@ -189,13 +192,17 @@ back each.</div>
         await editor.automationMode("touch", [track]);
 
         // ---- tempo, and two tracks ready to record ----
-        // Two beats a second in 3/4; a track that records the first input,
-        // kept from 1 s to 3 s, with a bar counted before; the metronome on.
+        // Two beats a second in 3/4, slowing from beat 12 to one and a half at
+        // beat 24, where the meter is 4/4: the change it ramps to is written
+        // first. A track that records the first input, kept from 1 s to 3 s, with a bar counted before; the metronome on.
         // A second one, with an instrument, records notes, heard while they
         // are played. Both are left for a hand to arm, which is what asks for
         // the microphone, or for the MIDI devices.
         await editor.setTempo(2.0, 0.0);
         await editor.setMeter(3, 4, 0.0);
+        await editor.setTempo(1.5, 24.0);
+        await editor.setTempo(2.0, 12.0, { ramp: true });
+        await editor.setMeter(4, 4, 24.0);
         await editor.metronome();
         const voice = multitrack.tracks.add("voice");
         await editor.recordInputs(voice, [0]);

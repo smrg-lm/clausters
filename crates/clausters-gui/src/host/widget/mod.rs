@@ -69,9 +69,9 @@ mod tests;
 pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
 pub use element::{Claim, Element, Held, Needs};
 pub use props::{
-    Align, Anchor, Axis, BRUSH, DockEdge, DrawnLine, EditorProps, Flow, GestureMap, GesturePlan,
-    GestureStep, Group, Layout, Marker, MenuShown, Place, Range, Rate, Ruler, RulerDir, RulerY,
-    ScrollView, SourceWindow, Span, TimeCount, Warp, YMeasure, markers_json,
+    Align, Anchor, Axis, BRUSH, Change, DockEdge, DrawnLine, EditorProps, Flow, GestureMap,
+    GesturePlan, GestureStep, Group, Layout, Marker, MenuShown, Place, Range, Rate, Ruler,
+    RulerDir, RulerY, ScrollView, SourceWindow, Span, TimeCount, Warp, YMeasure, markers_json,
 };
 pub use section::{Section, Side, sections_of};
 pub use size::Natural;

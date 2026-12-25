@@ -882,6 +882,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         // the snap-to-grid switch: a take has no grid
         view.push(entry(app, "snap"));
         view.push(sub("Grid", crate::grid::entries(scope(app))));
+        view.push(entry(app, crate::grid::LINES));
     }
     if app == App::Multitrack {
         // whether a box moves by whole steps of that grid

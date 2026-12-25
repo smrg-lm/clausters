@@ -185,7 +185,7 @@ impl PointsEditor {
                             "a curve's points are drawn by hand: they have no clipboard",
                         );
                     }
-                    "snap" | "quantize" | "split" | "join" => {
+                    "snap" | crate::grid::LINES | "quantize" | "split" | "join" => {
                         state.refuse_absent("a curve has no grid");
                     }
                     _ if crate::grid::of_verb(verb.name).is_some() => {

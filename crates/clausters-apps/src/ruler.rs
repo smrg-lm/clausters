@@ -44,9 +44,17 @@ pub const MARKER_LANE: f64 = 20.0;
 /// for them along its far edge, a caption tall with a divider on each side.
 pub const SPAN_LANE: f64 = 14.0;
 
+/// How much taller the strip is for the **changes** of its tempo and its
+/// meter: a lane as a span's.
+pub const CHANGE_LANE: f64 = 14.0;
+
 /// The keys of an axis the host keeps a lane for, stated even as an empty
 /// list, and how tall each lane is.
-const LANES: [(&str, f64); 2] = [("markers", MARKER_LANE), ("spans", SPAN_LANE)];
+const LANES: [(&str, f64); 3] = [
+    ("markers", MARKER_LANE),
+    ("changes", CHANGE_LANE),
+    ("spans", SPAN_LANE),
+];
 
 /// **What the ruler counts in.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -261,7 +269,7 @@ impl TimeRuler {
     }
 
     /// **How tall the strip is**: the row of its ticks and a lane for each
-    /// kind its axis states, markers or spans, even with none of them yet,
+    /// kind its axis states, markers, changes or spans, even with none of them yet,
     /// so the first one added moves nothing, and a slot beside the strip
     /// that keeps its rows in line is as tall.
     #[must_use]

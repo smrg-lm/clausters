@@ -715,6 +715,22 @@ export abstract class HostedEditor extends WindowVerbs {
         if (Boolean(on) !== (await this.overview())) await this.verb("overview");
     }
 
+    /**
+     * **Whether the grid's lines are drawn** down the multitrack's tracks or
+     * the roll: one where each bar starts and a fainter one at each step of
+     * the grid, fewer of them the farther out the view is. It is the View
+     * menu's Grid lines, the window's own and no edit; on at first. A window
+     * with no grid refuses it.
+     */
+    async gridLines(): Promise<boolean> {
+        return Boolean((await this.actions()).grid_lines?.checked);
+    }
+
+    /** Sets whether the grid's lines are drawn: no edit. */
+    async setGridLines(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.gridLines())) await this.verb("grid_lines");
+    }
+
     /** Nothing to bring in step: what a page changes is the window's already, and every window over it is redrawn when it does. */
     adopt(): void {}
 

@@ -446,6 +446,7 @@ editor.snap_to_grid = True
 editor.ruler = "time"           # or "beats", "samples"
 editor.follow = "page"          # or "continuous", "off": the views and the cursor
 editor.overview = True          # the strip with the whole multitrack, shown
+editor.grid_lines = False       # the grid's lines down the tracks, hidden
 editor.view_spectrogram()       # boxes of samples as spectrograms
 editor.compact_tracks()         # every track as low as it goes
 ```
@@ -456,6 +457,7 @@ await editor.setSnapToGrid(true);
 await editor.setRuler("time");  // or "beats", "samples"
 await editor.setFollow("page"); // or "continuous", "off": the views and the cursor
 await editor.setOverview(true);  // the strip with the whole multitrack, shown
+await editor.setGridLines(false); // the grid's lines down the tracks, hidden
 await editor.viewSpectrogram(); // boxes of samples as spectrograms
 await editor.compactTracks();   // every track as low as it goes
 ```
@@ -844,7 +846,7 @@ Beside the members every application shares
 | `paste_attributes`, `propagate`, `replace_source` | `pasteAttributes`, ... | the Region menu: from one box to others |
 | `group`, `ungroup`, `regroup`, `link`, `unique`, `timebase` | the same | the Region menu: relations, and the timebase |
 | `nudge_value` | `nudgeValue()`, `setNudgeValue(seconds)` | how far a nudge and a slip move |
-| `grid`, `snap_to_grid`, `ruler`, `follow`, `overview` | `grid()`, `setGrid`, ... | the grid, in beats, the ruler, how the views follow the cursor, and the strip with everything |
+| `grid`, `snap_to_grid`, `grid_lines`, `ruler`, `follow`, `overview` | `grid()`, `setGrid`, ... | the grid, in beats, and whether its lines are drawn, the ruler, how the views follow the cursor, and the strip with everything |
 | `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |

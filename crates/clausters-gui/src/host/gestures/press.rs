@@ -310,21 +310,24 @@ impl Gestures {
             }),
             _ => None,
         });
-        // **A marker's tag or a span's edge, carried**: a press on one with no
+        // **A marker's tag, a change's or a span's edge, carried**: a press on one with no
         // modifier holds it, and a drag moves it along the axis; short of the
         // hit slop it stays a click (its moment, or a double click's card).
         if !(ctx.shift || ctx.ctrl || ctx.alt)
             && let Some(c) = self.click.as_ref()
             && let Some(strip) = c.ruler
             && let Some((start, len, _)) = super::nav::group_view(host, c.id)
-            && let Some(grip) = super::nav::grip_taken(host, ctx.def_id, c.id, strip, (cx, cy))
+            && let Some((grip, time)) =
+                super::nav::grip_taken(host, ctx.def_id, c.id, strip, (cx, cy))
         {
+            let x = (cx - f64::from(strip.x)) / f64::from(strip.w).max(1.0);
             self.drag = Some(Drag::Grip {
                 id: c.id,
                 grip,
                 strip,
                 nav: (start, len),
                 origin_x: cx,
+                off: start + len * x - time,
                 moved: false,
             });
             return out;

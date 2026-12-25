@@ -228,52 +228,6 @@ impl Notes {
         mesh.set_clip(kept);
     }
 
-    /// **The barlines down the plane, wherever the ruler counts bars**: the
-    /// page's, where the axis has them, else one every `quant` beats on a
-    /// ruler in beats -- the bar a `bar:beat` label counts. A line at each
-    /// bar's start, through the tempo map as the ruler places them, so the
-    /// plane is barred where its ruler is and nowhere else.
-    pub(super) fn draw_bars(&self, d: &mut Draw, grid: Rect, nav: &View, rate: f64) {
-        let editor = &self.editor;
-        let every = [[0.0, editor.quant, 1.0]];
-        let runs: &[[f64; 3]] = if !editor.bars.is_empty() {
-            &editor.bars
-        } else if editor.ruler == Ruler::Beats && editor.quant > 0.0 {
-            &every
-        } else {
-            return;
-        };
-        if rate <= 0.0 || nav.len <= 0.0 {
-            return;
-        }
-        let units = |beat: f64| match editor.tempo_map.as_deref() {
-            Some(map) => map.secs_at(beat) * rate,
-            None => (beat - editor.beat_at) / editor.tempo.max(1e-9) * rate,
-        };
-        let beat = |units: f64| match editor.tempo_map.as_deref() {
-            Some(map) => map.beats_at(units / rate),
-            None => editor.beat_at + units / rate * editor.tempo,
-        };
-        let (b0, b1) = (beat(nav.start), beat(nav.start + nav.len));
-        let (mesh, m, theme) = d.parts();
-        let bars = clausters_core::timing::counting::bars_in(runs, b0, b1);
-        // a line where they stand far enough apart to read as bars
-        let x_of = |b: f64| grid.x as f64 + (units(b) - nav.start) / nav.len * grid.w as f64;
-        let narrowest = bars
-            .windows(2)
-            .map(|pair| x_of(pair[1].0) - x_of(pair[0].0))
-            .fold(f64::INFINITY, f64::min);
-        if narrowest < f64::from(m.tick_gap) {
-            return;
-        }
-        for (at, _, _) in bars {
-            let x = x_of(at) as f32;
-            if x >= grid.x && x <= grid.x + grid.w {
-                mesh.rect(Rect::new(x, grid.y, m.divider_w, grid.h), theme.frame);
-            }
-        }
-    }
-
     pub(super) fn draw_axis_chrome(&self, d: &mut Draw, ctx: &Ctx, grid: Rect, nav: &View) {
         let Some(time) = ctx.time else {
             return;

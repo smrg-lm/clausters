@@ -47,6 +47,7 @@ pub fn sections() -> Vec<Section> {
             [
                 preferences::ruler(Unit::Beats, true),
                 preferences::overview(false),
+                preferences::grid_lines(),
             ]
             .into_iter()
             .chain(display)
@@ -93,6 +94,7 @@ impl NotesEditor {
             self.ruler_unit = unit;
         }
         self.overview = chosen.on(NOTES, crate::overview::VERB);
+        self.grid_lines = chosen.on(NOTES, crate::grid::LINES);
         if let Some(follow) = Follow::named(&chosen.word(NOTES, "follow")) {
             self.follow = follow;
         }

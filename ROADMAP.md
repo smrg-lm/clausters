@@ -215,6 +215,9 @@ named, by what it does to a user.
 1. **On a question.**
    - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
      is recorded, in sight".
+2. **Wrong, and small.**
+   - ⬜ "The multitrack's position cursor stays on its second when the tempo
+     changes".
 
 ### The near work
 

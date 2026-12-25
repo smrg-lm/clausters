@@ -20,7 +20,10 @@ multitrack's time, and **View > Arrange** lists what it makes:
 - **Snapshots** keep the strips' values and recall them, whole or one
   attribute; a **template** is a track saved without its regions.
 - **Tempo and recording**: the multitrack's tempo and meter are changed in a
-  panel (**View > Tempo and Meter**), a **metronome** clicks their beats, and
+  panel (**View > Tempo and Meter**) or by their tags on the ruler, which a
+  hand drags and a double click opens; the second one here **ramps** down to
+  the third, a wedge on its tag, and the bar lines down the tracks spread with
+  it (**View > Grid lines**). A **metronome** clicks their beats, and
   an **armed** track records the device's inputs, or a track of notes what is
   played at the MIDI input, counted in, and kept to a span by the **punch**.
 - The master's strip in the **mixer** shows its **loudness** in LUFS beside
@@ -164,7 +167,8 @@ editor.automation_mode("touch", [track])
 
 # %% [markdown]
 # ## Tempo, and two tracks ready to record
-# Two beats a second in 3/4; a track that records the first input, kept from
+# Two beats a second in 3/4, slowing from beat 12 to one and a half at beat 24,
+# where the meter is 4/4: the change it ramps to is written first. A track that records the first input, kept from
 # 1 s to 3 s, with a bar counted before; the metronome on. A second one, with
 # an instrument, records notes, heard while they are played. Both are left for
 # a hand to arm, which is what opens the device's input, or the MIDI one.
@@ -172,6 +176,9 @@ editor.automation_mode("touch", [track])
 # %%
 editor.set_tempo(2.0, 0.0)
 editor.set_meter(3, 4, 0.0)
+editor.set_tempo(1.5, 24.0)
+editor.set_tempo(2.0, 12.0, ramp=True)
+editor.set_meter(4, 4, 24.0)
 editor.metronome()
 voice = multitrack.tracks.add("voice")
 editor.record_inputs(voice, [0])

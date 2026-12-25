@@ -575,6 +575,47 @@ pub(super) enum Grip {
     SpanStart,
     /// Its end.
     SpanEnd,
+    /// A change of the tempo or the meter.
+    Change,
+}
+
+/// **The change under `(cx, cy)`** in the changes' lane of the ruler strip
+/// widget `id` draws: its place in the list, and the change.
+pub(super) fn change_under(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+    (cx, cy): (f64, f64),
+) -> Option<(usize, crate::host::widget::Change)> {
+    let editor = host.widget_kind(def_id, id)?.editor()?;
+    let changes = editor.changes.as_deref()?;
+    let m = host.metrics_for(def_id);
+    let lane = editor
+        .split_strip(strip, m)
+        .lane(crate::host::ruler::lanes::Lane::Changes)?;
+    if !lane.contains(cx, cy) {
+        return None;
+    }
+    let (start, len, _) = group_view(host, id)?;
+    let nav = crate::viewport::View { start, len };
+    let i = crate::host::changes::at(lane, &nav, changes, cx, m)?;
+    Some((i, changes[i].clone()))
+}
+
+/// **What a hand did to the `i`th change of ruler `id`**, told to its owner
+/// (`crate::host::changes`): `tag`, the change, and `time` where it was carried.
+pub(super) fn tell_change(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    (def_id, id): (i32, i32),
+    tag: &str,
+    i: usize,
+    time: Option<f64>,
+) {
+    let mut args = vec![OscType::String(tag.into()), OscType::Int(i as i32)];
+    args.extend(time.map(OscType::Double));
+    emit(host, out, def_id, id, args);
 }
 
 /// **The spans' lane of the ruler strip widget `id` draws**, as it is
@@ -625,43 +666,60 @@ pub(super) fn span_under(
 }
 
 /// **What a press at `(cx, cy)` on ruler strip widget `id` takes**: a marker's
-/// tag, or a span's edge. The ruler keeps the marker or the span itself
-/// ([`crate::host::held`]), since its owner may state them again under the
-/// hand.
+/// tag, a change's that may be moved, or a span's edge, and the time it is at.
+/// The ruler keeps the thing itself ([`crate::host::held`]), since its owner
+/// may state them again under the hand.
 pub(super) fn grip_taken(
     host: &mut Host,
     def_id: i32,
     id: i32,
     strip: Rect,
     at: (f64, f64),
-) -> Option<Grip> {
+) -> Option<(Grip, f64)> {
     let (grip, index) = match marker_under(host, def_id, id, strip, at) {
         Some(i) => (Grip::Marker, i),
-        None => match span_under(host, def_id, id, strip, at)? {
-            (i, Some(true)) => (Grip::SpanStart, i),
-            (i, Some(false)) => (Grip::SpanEnd, i),
-            (_, None) => return None,
+        None => match change_under(host, def_id, id, strip, at) {
+            Some((i, change)) if change.moves => (Grip::Change, i),
+            Some(_) => return None,
+            None => match span_under(host, def_id, id, strip, at)? {
+                (i, Some(true)) => (Grip::SpanStart, i),
+                (i, Some(false)) => (Grip::SpanEnd, i),
+                (_, None) => return None,
+            },
         },
     };
     let editor = host
         .tree_unmarked(def_id)
         .and_then(|t| t.find_mut(id))
         .and_then(|w| w.kind.editor_mut())?;
-    match grip {
+    let time = match grip {
         Grip::Marker => {
             let markers = editor.markers.as_deref().unwrap_or_default();
             editor.held_marker.take(markers, &[index]);
+            markers[index].time
         }
         Grip::SpanStart | Grip::SpanEnd => {
             let spans = editor.spans.as_deref().unwrap_or_default();
             editor.held_span.take(spans, &[index]);
+            let span = &spans[index];
+            if grip == Grip::SpanStart {
+                span.start
+            } else {
+                span.end
+            }
         }
-    }
-    Some(grip)
+        Grip::Change => {
+            let changes = editor.changes.as_deref().unwrap_or_default();
+            editor.held_change.take(changes, &[index]);
+            changes[index].time
+        }
+    };
+    Some((grip, time))
 }
 
 /// **`grip` of widget `id` carried to `time`**, on the axis' own samples:
-/// a marker moved there, or a span's edge, kept on its side of the other.
+/// a marker or a change moved there, or a span's edge, kept on its side of the
+/// other.
 /// Drawn at once and reported only when the hand lets go ([`report_grip`]).
 /// `false` where what the hand had is no longer there.
 pub(super) fn carry_grip(host: &mut Host, def_id: i32, id: i32, grip: Grip, time: f64) -> bool {
@@ -700,6 +758,9 @@ pub(super) fn carry_grip(host: &mut Host, def_id: i32, id: i32, grip: Grip, time
         Grip::SpanEnd => carried(&mut editor.held_span, editor.spans.as_mut(), |s| {
             s.end = time.max(s.start + 1.0);
         }),
+        Grip::Change => carried(&mut editor.held_change, editor.changes.as_mut(), |c| {
+            c.time = time;
+        }),
     }
 }
 
@@ -720,6 +781,7 @@ pub(super) fn grip_gone(
     else {
         return;
     };
+    let mut change = None;
     let (lost, what, why) = match grip {
         Grip::Marker => {
             let lost = editor.held_marker.lost();
@@ -731,12 +793,29 @@ pub(super) fn grip_gone(
             editor.held_span.let_go(moved);
             (lost, "spans", "the section in the hand is no longer there")
         }
+        Grip::Change => {
+            let lost = editor.held_change.lost();
+            // told by its place, which is the one it has in the list now
+            let changes = editor.changes.as_deref().unwrap_or_default();
+            let at = editor.held_change.at(changes);
+            change = at.and_then(|held| held.first().map(|(i, _)| (*i, changes[*i].time)));
+            editor.held_change.let_go(moved);
+            let why = "the change in the hand is no longer there";
+            (lost, crate::host::changes::CARRIED, why)
+        }
     };
     if lost {
         let said = crate::host::widget::element::refusal(what, why);
         emit(host, out, def_id, id, said);
     } else if moved {
-        report_grip(host, out, def_id, id, grip);
+        match change {
+            Some((i, time)) => {
+                let tag = crate::host::changes::CARRIED;
+                tell_change(host, out, (def_id, id), tag, i, Some(time));
+                out.push(GestureEffect::Redraw(def_id));
+            }
+            None => report_grip(host, out, def_id, id, grip),
+        }
         if !host.answers(id) {
             host.hand_answered(def_id, id);
         }
@@ -759,6 +838,8 @@ fn report_grip(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i
             let spans = editor.spans.clone().unwrap_or_default();
             set_spans(host, out, def_id, id, spans);
         }
+        // told alone, as it was let go
+        Grip::Change => {}
     }
 }
 

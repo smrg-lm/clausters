@@ -102,7 +102,8 @@ A note made is selected. With **Snap to grid** on (`G`) a note drawn or moved
 lands on the grid. The grid is a note's length, a sixteenth unless
 **Preferences** says another: choose it in **View → Grid** or in the toolbar,
 beside the magnet, which shows the one in force (`1/16`, and `1/8 T` for a
-triplet's).
+triplet's). Its lines are drawn down the roll, and **View → Grid lines** hides
+them.
 
 The ruler shows the sequence's **markers** in a lane of their own over its
 ticks: each a numbered tag of its own colour pointing at its time, a line
@@ -117,7 +118,8 @@ changes. **View → Markers** lists
 them all ([The markers as a list](applications.md#the-markers-as-a-list)).
 
 **View → Tempo and Meter** shows the changes of the tempo and the meter and
-edits them ([The tempo and the meter](applications.md#the-tempo-and-the-meter)):
+edits them, as their tags on the ruler do
+([The tempo and the meter](applications.md#the-tempo-and-the-meter)):
 how fast the notes play, and where the bars of the ruler and the grid fall.
 The notes stay on their beats. The meters are the ones a page written from the
 sequence has. In a sequence written as notation the meter is part of its page

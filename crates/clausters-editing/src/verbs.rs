@@ -386,6 +386,8 @@ pub const WINDOW: &[Verb] = &[
     choice("follow", "follow_continuous", &[], "Continuously"),
     // the strip with everything on the time axis, the window's own
     toggle("overview", &[], "Overview"),
+    // the lines of the grid down the views, the window's own
+    toggle("grid_lines", &[], "Grid lines"),
 ];
 
 /// The audio window's key scope.

@@ -117,6 +117,8 @@ pub mod look;
 
 // Geometry and navigation: where a widget lands, and the axes several of them
 // share.
+pub mod changes;
+pub(crate) mod grid;
 pub mod layout;
 pub mod markers;
 pub mod ruler;

@@ -267,6 +267,7 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         grid: 0.0,
         grid_snap: true,
         grid_relative: false,
+        grid_lines: true,
         autofit: true,
         sel_start: 0.0,
         sel_len: 0.0,
@@ -288,8 +289,10 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         offset: 0.0,
         markers: None,
         spans: None,
+        changes: None,
         held_marker: Default::default(),
         held_span: Default::default(),
+        held_change: Default::default(),
         ruler_menu: Vec::new(),
         span_menu: Vec::new(),
     }

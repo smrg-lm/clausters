@@ -38,6 +38,7 @@
 
 use std::sync::Arc;
 
+use clausters_core::timing::counting::BeatGrid;
 use clausters_core::timing::tempomap::TempoMap;
 
 /// Which part of a box a press grabbed: its body (move) or one of its edges
@@ -253,13 +254,21 @@ pub enum Grid {
     None,
     /// A fixed step of units (a `snap` prop).
     Units(f64),
-    /// A step of `step` beats, through `map`, on an axis of `rate` units a
-    /// second whose unit 0 is second 0.
+    /// A step of `step` beats counted from each bar (`bars`, else every
+    /// `quant` beats: [`BeatGrid`]), through `map`, on an axis of `rate` units
+    /// a second whose unit 0 is second 0.
     Beats {
         step: f64,
         map: Arc<TempoMap>,
+        bars: Arc<Vec<[f64; 3]>>,
+        quant: f64,
         rate: f64,
     },
+}
+
+/// The lines of a grid of `step` beats.
+fn lines(step: f64, quant: f64, runs: &[[f64; 3]]) -> BeatGrid<'_> {
+    BeatGrid { step, quant, runs }
 }
 
 impl Grid {
@@ -272,11 +281,23 @@ impl Grid {
         }
     }
 
-    /// A grid of `step` beats through `map` at `rate` units a second, or none
-    /// when `step` or `rate` is not positive.
-    pub fn beats(step: f64, map: Arc<TempoMap>, rate: f64) -> Self {
+    /// A grid of `step` beats in `bars`, else in bars of `quant`, through
+    /// `map` at `rate` units a second, or none when `step` or `rate` is not
+    /// positive.
+    pub fn beats(
+        step: f64,
+        (bars, quant): (Arc<Vec<[f64; 3]>>, f64),
+        map: Arc<TempoMap>,
+        rate: f64,
+    ) -> Self {
         if step > 0.0 && rate > 0.0 {
-            Grid::Beats { step, map, rate }
+            Grid::Beats {
+                step,
+                map,
+                bars,
+                quant,
+                rate,
+            }
         } else {
             Grid::None
         }
@@ -293,7 +314,16 @@ impl Grid {
         match self {
             Grid::None => v.round(),
             Grid::Units(step) => snap(v, *step),
-            Grid::Beats { step, map, rate } => map.snap_secs(v / rate, *step) * rate,
+            Grid::Beats {
+                step,
+                map,
+                bars,
+                quant,
+                rate,
+            } => {
+                let grid = lines(*step, *quant, bars);
+                grid.snap_secs(map, v / rate) * rate
+            }
         }
     }
 
@@ -305,7 +335,9 @@ impl Grid {
         match self {
             Grid::None => origin + (v - origin).round(),
             Grid::Units(step) => origin + snap(v - origin, *step),
-            Grid::Beats { step, map, rate } => {
+            Grid::Beats {
+                step, map, rate, ..
+            } => {
                 let from = map.beats_at(origin / rate);
                 let steps = ((map.beats_at(v / rate) - from) / step).round();
                 map.secs_at(from + steps * step) * rate
@@ -319,9 +351,16 @@ impl Grid {
         match self {
             Grid::None => 0.0,
             Grid::Units(step) => *step,
-            Grid::Beats { step, map, rate } => {
-                let b = TempoMap::snap_beats(map.beats_at(v / rate), *step);
-                map.span_secs(b, b + step) * rate
+            Grid::Beats {
+                step,
+                map,
+                bars,
+                quant,
+                rate,
+            } => {
+                let grid = lines(*step, *quant, bars);
+                let b = grid.snap(map.beats_at(v / rate));
+                map.span_secs(b, grid.next(b)) * rate
             }
         }
     }
@@ -1110,7 +1149,7 @@ mod tests {
         assert_eq!(Grid::units(10.0).snap(27.0), 30.0);
         // two beats a second: a beat is 500 units at 1000 a second
         let map = Arc::new(TempoMap::new(2.0));
-        let beats = Grid::beats(1.0, map, 1000.0);
+        let beats = Grid::beats(1.0, Default::default(), map, 1000.0);
         assert!((beats.snap_from(100.0, 1180.0) - 1100.0).abs() < 1e-9);
     }
 }

@@ -1005,19 +1005,6 @@ impl TempoMap {
             Self::settle_beat(beat)
         }
     }
-
-    /// **The second nearest `s` that falls on a grid of `step` beats**: `s`
-    /// read as a beat through the map, snapped ([`Self::snap_beats`]), and
-    /// back. A grid line is a beat, so under a changing tempo the lines
-    /// crowd and spread with it, and a note snapped through an accelerando
-    /// lands where the beat ruler draws the line.
-    pub fn snap_secs(&self, s: f64, step: f64) -> f64 {
-        if step > 0.0 && s.is_finite() {
-            self.secs_at(Self::snap_beats(self.beats_at(s), step))
-        } else {
-            s
-        }
-    }
 }
 
 /// `T > 0` and finite: the condition that makes the map invertible.
@@ -1155,19 +1142,11 @@ mod tests {
         assert_eq!(coarse.beat_on_sample(133.0, 100.0), 1.33, "no line there");
     }
 
-    /// A beat grid read through the map: under one tempo it is a fixed
-    /// length, and through a change the lines move with the beats.
+    /// A beat is rounded to its step, and left alone with none.
     #[test]
-    fn a_beat_grid_moves_with_the_tempo() {
+    fn a_beat_is_snapped_to_its_step() {
         assert_eq!(TempoMap::snap_beats(0.93, 0.25), 1.0);
         assert_eq!(TempoMap::snap_beats(0.93, 0.0), 0.93, "no grid, no snap");
-        let steady = TempoMap::new(2.0); // two beats a second
-        assert_eq!(steady.snap_secs(0.13, 0.25), 0.125);
-        let mut changing = TempoMap::new(1.0);
-        changing.push(4.0, 2.0).unwrap(); // twice as fast from beat 4
-        // beat 5 is at 4.5 seconds: 4 at one beat a second, one more at two
-        assert!((changing.snap_secs(4.48, 1.0) - 4.5).abs() < 1e-12);
-        assert!((changing.snap_secs(3.6, 1.0) - 4.0).abs() < 1e-12);
     }
 
     /// A beat that went through seconds and back is settled on the line it

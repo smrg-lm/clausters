@@ -375,6 +375,15 @@ impl Multitrack {
                 );
             }
         }
+        // **The grid down every row**, under the boxes and the curves: from
+        // the first row to the last one in sight
+        let rows = stack.rects(ctx.rect, self.scrolled(ctx.rect, ctx.metrics));
+        if let (Some(first), Some(last)) = (rows.first(), rows.last()) {
+            let all = Rect::new(first.x, first.y, first.w, last.y + last.h - first.y);
+            let body = track::track_body(all, false, ctx.indent, ctx.metrics).intersect(ctx.rect);
+            let rate = self.editor.sample_rate;
+            crate::host::grid::draw(d, body, &self.view(ctx.time), rate, &self.editor);
+        }
         // **One pass over the clips, each onto the track it names.** A clip
         // whose track is gone draws nowhere and is still held, which is what
         // lets it come back in a report to be re-homed.

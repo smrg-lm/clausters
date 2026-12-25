@@ -9,6 +9,11 @@
 //! a widget asks for ([`TempoPanel::said`]); the application carries it out
 //! on its structure. Which change is chosen is the window's.
 //!
+//! **The ruler over the work shows the same changes**, in a lane of its own
+//! ([`Counted::changes`]), each in the place the list has it: a hand there
+//! chooses one, opens the panel on it, carries it elsewhere or takes it away
+//! ([`TempoPanel::on_ruler`]), by the same verbs.
+//!
 //! **A tempo is shown in beats a minute** and said, as everywhere else, in
 //! beats a second.
 
@@ -35,6 +40,13 @@ pub const REMOVE_TEMPO: &str = "remove_tempo";
 pub const SET_METER: &str = "set_meter";
 /// Takes a meter change away.
 pub const REMOVE_METER: &str = "remove_meter";
+/// What the ruler reports of a change, by its place in the list: carried to a
+/// time, pressed, to be opened, to be taken away.
+const CARRIED: &str = "change";
+const SELECT: &str = "change_select";
+const EDIT: &str = "change_edit";
+const TAKE_AWAY: &str = "change_remove";
+
 /// The verbs, by name.
 pub const VERBS: [&str; 4] = [SET_TEMPO, REMOVE_TEMPO, SET_METER, REMOVE_METER];
 
@@ -205,7 +217,75 @@ fn bpm(tempo: f64) -> f64 {
     (tempo * 60_000.0).round() / 1000.0
 }
 
+/// **What a hand on the ruler's changes comes to** ([`TempoPanel::on_ruler`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum OnRuler {
+    /// Another change is chosen, and nothing asked of the structure; `opened`,
+    /// the panel is shown on it, and was not.
+    Chosen { opened: bool },
+    /// The change was let go where it stood.
+    Stays,
+    /// A verb.
+    Asked(Said),
+}
+
 impl Counted {
+    /// What `multitrack` is counted by.
+    #[must_use]
+    pub fn of(multitrack: &clausters_document::multitrack::Multitrack, in_beats: bool) -> Self {
+        use clausters_editing::multitrack as projection;
+        Counted {
+            tempo: multitrack.tempo.clone(),
+            map: projection::tempo_map(multitrack),
+            meters: multitrack
+                .meter
+                .iter()
+                .map(|m| (m.at.0, m.beats, m.unit))
+                .collect(),
+            bars: projection::bars(multitrack),
+            metered: true,
+            in_beats,
+        }
+    }
+
+    /// **The changes as the ruler is told them**, on an axis of `rate` samples
+    /// a second: the axis' `changes`, flat `time label state ramp`, one for
+    /// each row of the panel's list and in its order.
+    #[must_use]
+    pub fn changes(&self, rate: f64) -> Vec<Value> {
+        let rows = self.rows();
+        rows.iter()
+            .flat_map(|row| {
+                let Place { meter, beat } = row.place;
+                let state = match (row.stated, beat > SAME && (!meter || self.metered)) {
+                    (false, _) => "implied",
+                    (true, true) => "moves",
+                    (true, false) => "fixed",
+                };
+                let tempo = (!meter)
+                    .then(|| self.tempo.iter().position(|t| t.at.0 == beat))
+                    .flatten();
+                let label = match tempo {
+                    Some(i) => bpm(self.tempo[i].tempo).to_string(),
+                    None if meter => row.says.clone(),
+                    None => bpm(self.map.tempo_at(beat)).to_string(),
+                };
+                let ramp = tempo.filter(|i| self.tempo[*i].ramp).map_or(0, |i| {
+                    let next = self.tempo.get(i + 1).map(|t| t.tempo);
+                    next.map_or(0, |to| {
+                        i32::from(to > self.tempo[i].tempo) - i32::from(to < self.tempo[i].tempo)
+                    })
+                });
+                [
+                    json!(self.map.secs_at(beat) * rate),
+                    json!(label),
+                    json!(state),
+                    json!(ramp),
+                ]
+            })
+            .collect()
+    }
+
     fn in_force(&self, meter: bool, beat: f64) -> Option<usize> {
         if meter {
             self.meters.iter().rposition(|m| m.0 <= beat + SAME)
@@ -578,14 +658,84 @@ impl TempoPanel {
         })
     }
 
+    /// **What a hand did to a change on the ruler**, an axis of `rate` samples a
+    /// second: `None` for a report of anything else. One let go somewhere goes
+    /// to the nearest line of the window's `grid` in beats, where it snaps to
+    /// one, and a meter to the nearest bar.
+    pub(crate) fn on_ruler(
+        &mut self,
+        tag: &str,
+        values: &[Value],
+        counted: &Counted,
+        grid: Option<f64>,
+        rate: f64,
+    ) -> Option<OnRuler> {
+        let verbs = [CARRIED, SELECT, EDIT, TAKE_AWAY];
+        let tag = verbs.into_iter().find(|verb| *verb == tag)?;
+        let rows = counted.rows();
+        let row = values.first().and_then(Value::as_u64).map(|i| i as usize);
+        let Some(place) = row.and_then(|i| rows.get(i)).map(|row| row.place) else {
+            return Some(OnRuler::Stays);
+        };
+        self.chosen = Some(place);
+        let ask = |verb, to| {
+            OnRuler::Asked(Said {
+                verb,
+                asked: Asked {
+                    beat: Some(place.beat),
+                    to,
+                    ..Asked::default()
+                },
+                field: false,
+            })
+        };
+        let of = |tempo, meter| if place.meter { meter } else { tempo };
+        Some(match tag {
+            SELECT => OnRuler::Chosen { opened: false },
+            EDIT => {
+                let opened = !self.shown;
+                self.shown = true;
+                OnRuler::Chosen { opened }
+            }
+            TAKE_AWAY => ask(of(REMOVE_TEMPO, REMOVE_METER), None),
+            _ => {
+                let secs = values.get(1).and_then(Value::as_f64).unwrap_or(0.0) / rate.max(1.0);
+                let lines = |step| {
+                    let beat = Self::beat_there(secs, counted, place);
+                    crate::grid::of(step, &counted.bars).snap(beat)
+                };
+                let to = if place.meter {
+                    // a step no bar holds has the bars alone
+                    lines(f64::MAX)
+                } else {
+                    lines(grid.unwrap_or(0.0))
+                };
+                if (to - place.beat).abs() < SAME {
+                    OnRuler::Stays
+                } else {
+                    ask(of(SET_TEMPO, SET_METER), Some(to))
+                }
+            }
+        })
+    }
+
     /// **The beat the change at `place` is asked for by the field's `secs`**: the
     /// bar and beat typed, where the ruler counts them, which the field read
     /// through the map as it is; and otherwise the beat that is at that time
     /// once the change is there, since a tempo moved moves what a time is.
     fn beat_at(&self, secs: f64, counted: &Counted, place: Place) -> f64 {
+        if counted.in_beats {
+            return TempoMap::settle_beat(counted.map.beats_at(secs));
+        }
+        Self::beat_there(secs, counted, place)
+    }
+
+    /// The beat that is at `secs` once the change at `place` is there: a meter
+    /// moves no beat.
+    fn beat_there(secs: f64, counted: &Counted, place: Place) -> f64 {
         use clausters_document::multitrack::counted;
         let as_it_is = TempoMap::settle_beat(counted.map.beats_at(secs));
-        if place.meter || counted.in_beats {
+        if place.meter {
             return as_it_is;
         }
         // where the change would stand in time, put at `beat`
@@ -682,6 +832,57 @@ mod tests {
         let said = panel.said(BEATS, "3", &[], &none, 3.0).unwrap().unwrap();
         assert_eq!((said.verb, said.asked.beats), (SET_METER, Some(3)));
         assert!(panel.said("another", "1", &[], &none, 0.0).is_none());
+    }
+
+    /// **The ruler has the list's changes**, in its order, and a hand on one
+    /// there asks what the panel's widgets ask: let go near a line of the grid
+    /// it goes to it, and a meter to a bar.
+    #[test]
+    fn the_ruler_shows_the_changes_and_a_hand_moves_them() {
+        let mut held = vec![Tempo::at(Beat(0.0), 2.0), Tempo::at(Beat(8.0), 1.0)];
+        held[0].ramp = true;
+        let mut counted = counted(held, vec![(8.0, 3, 4)]);
+        counted.bars = vec![0.0, 4.0, 1.0, 8.0, 3.0, 3.0];
+        let at = counted.map.secs_at(8.0) * 100.0;
+        let told = json!([
+            0.0, "120", "fixed", -1, 0.0, "4/4", "implied", 0, at, "60", "moves", 0, at, "3/4",
+            "moves", 0
+        ]);
+        assert_eq!(Value::Array(counted.changes(100.0)), told);
+        let mut panel = TempoPanel::default();
+        let mut on = |tag: &str, values: Value, grid| {
+            let values = values.as_array().unwrap().clone();
+            panel.on_ruler(tag, &values, &counted, grid, 100.0)
+        };
+        assert_eq!(on("markers", json!([]), None), None, "not of the changes");
+        assert_eq!(
+            on("change_select", json!([2]), None),
+            Some(OnRuler::Chosen { opened: false })
+        );
+        assert_eq!(
+            on("change_edit", json!([3]), None),
+            Some(OnRuler::Chosen { opened: true })
+        );
+        assert_eq!(on("change", json!([9, 0.0]), None), Some(OnRuler::Stays));
+        assert_eq!(
+            on("change", json!([3, at + 20.0]), None),
+            Some(OnRuler::Stays)
+        );
+        let asks = |on: Option<OnRuler>| match on {
+            Some(OnRuler::Asked(said)) => (said.verb, said.asked.beat, said.asked.to),
+            other => panic!("{other:?}"),
+        };
+        let bar = asks(on("change", json!([3, at + 260.0]), None));
+        assert_eq!(bar, (SET_METER, Some(8.0), Some(11.0)), "the next bar");
+        assert_eq!(
+            asks(on("change_remove", json!([2]), None)),
+            (REMOVE_TEMPO, Some(8.0), None)
+        );
+        // the ramp goes on to where the change is let go: the beat there is
+        // counted with it there, and it lands on the line
+        let (verb, _, to) = asks(on("change", json!([2, at + 70.0]), Some(1.0)));
+        assert_eq!((verb, to), (SET_TEMPO, Some(9.0)));
+        assert_eq!(panel.chosen.unwrap().beat, 8.0);
     }
 
     /// The buttons write at the cursor and choose what they write, and a

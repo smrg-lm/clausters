@@ -394,6 +394,78 @@ impl Thing for Span {
     }
 }
 
+/// **A change of what the axis counts by**: a tempo or a meter from here on,
+/// in timeline sample units, as its owner writes it. The ruler draws it in a
+/// lane of its own (`host::changes`) and tells its owner what a hand does to
+/// it; what counts the axis is its tempo map and its bars.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    /// Where it starts.
+    pub time: f64,
+    /// What it says.
+    pub label: String,
+    /// Whether a hand may carry it elsewhere.
+    pub moves: bool,
+    /// Whether the owner states it, or it is what stands with none.
+    pub stated: bool,
+    /// Whether it goes gradually to the next one, rising (`1`) or falling
+    /// (`-1`); `0` where it holds.
+    pub ramp: i8,
+}
+
+/// A change is the one at its time that says what it says.
+impl Thing for Change {
+    type Name<'a> = ();
+
+    fn name(&self) -> Option<()> {
+        None
+    }
+
+    fn stands_with(&self, other: &Self) -> bool {
+        (self.time - other.time).abs() < 1.0 && self.label == other.label
+    }
+
+    fn put_as(&mut self, hand: &Self) {
+        self.time = hand.time;
+    }
+}
+
+/// Parses the `changes` prop: a flat `[time, label, state, ramp, ...]` list,
+/// as [`parse_markers`] reads its triples. The state is `"moves"`, `"fixed"`,
+/// or `"implied"` for one nobody stated.
+pub(crate) fn parse_changes(v: &Value) -> Option<Vec<Change>> {
+    let carried;
+    let items = match v {
+        Value::Array(items) => items,
+        Value::String(s) => match serde_json::from_str::<Value>(s) {
+            Ok(Value::Array(a)) => {
+                carried = a;
+                &carried
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(
+        items
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter_map(|c| {
+                Some(Change {
+                    time: c[0].as_f64()?.max(0.0),
+                    label: c[1].as_str().unwrap_or_default().to_string(),
+                    moves: c[2] == "moves",
+                    stated: c[2] != "implied",
+                    ramp: c[3]
+                        .as_f64()
+                        .map_or(0, |r| r.signum() as i8 * i8::from(r != 0.0)),
+                })
+            })
+            .collect(),
+    )
+}
+
 /// Parses the `spans` prop: a flat `[start, end, label, color, ...]` list,
 /// as [`parse_markers`] reads its triples. A span that ends before it starts
 /// is dropped.
@@ -655,6 +727,9 @@ pub struct EditorProps {
     /// than landing on a grid line: the relative grid. What a box off the
     /// grid keeps: its distance from the line before it.
     pub grid_relative: bool,
+    /// **Whether the grid is drawn**: a line at each bar and at each step down
+    /// a view that has one (`host::grid`), true unless told.
+    pub grid_lines: bool,
     pub sel_start: f64,
     pub sel_len: f64,
     pub playhead_at: f64,
@@ -750,11 +825,16 @@ pub struct EditorProps {
     /// states none: a ruler given them, even an empty list, keeps a lane for
     /// them, so a span added or taken away moves nothing else on the strip.
     pub spans: Option<Vec<Span>>,
+    /// **The changes of its tempo and its meter** ([`Change`]), `None` when the
+    /// axis states none: a ruler given them keeps a lane for them.
+    pub changes: Option<Vec<Change>>,
     /// **The marker a hand carries along the ruler**, and the one it left there
     /// until it is answered.
     pub held_marker: Hold<Marker>,
     /// The span an edge of which it moves, the same way.
     pub held_span: Hold<Span>,
+    /// The change it carries, the same way.
+    pub held_change: Hold<Change>,
     /// **The owner's list a ruler's secondary button opens**, after the
     /// ruler's own entries (`gestures::ruler_menu`): the bar's View > Ruler,
     /// performed as from the bar. The `ruler_menu` prop.
@@ -769,6 +849,7 @@ impl EditorProps {
     pub(crate) fn answered(&mut self) {
         self.held_marker.answered();
         self.held_span.answered();
+        self.held_change.answered();
     }
 
     /// **The markers on this axis**, none where it states none.
@@ -797,6 +878,7 @@ impl EditorProps {
         use crate::host::ruler::lanes::{self, Lane};
         lanes::of(|lane| match lane {
             Lane::Markers => self.markers.is_some(),
+            Lane::Changes => self.changes.is_some(),
             Lane::Spans => self.spans.is_some(),
         })
     }
@@ -845,6 +927,7 @@ impl EditorProps {
             grid: number_f64(props, "grid", 0.0).max(0.0),
             grid_snap: props.get("grid_snap").and_then(truthy).unwrap_or(true),
             grid_relative: props.get("grid_relative").and_then(truthy).unwrap_or(false),
+            grid_lines: props.get("grid_lines").and_then(truthy).unwrap_or(true),
             sel_start: number_f64(props, "sel_start", 0.0),
             sel_len: number_f64(props, "sel_len", 0.0),
             playhead_at: number_f64(props, "playhead_at", -1.0),
@@ -874,8 +957,10 @@ impl EditorProps {
             autofit: props.get("autofit").and_then(truthy).unwrap_or(true),
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
+            changes: props.get("changes").and_then(parse_changes),
             held_marker: Hold::default(),
             held_span: Hold::default(),
+            held_change: Hold::default(),
             ruler_menu: props
                 .get("ruler_menu")
                 .map(crate::host::menu::parse)
@@ -910,7 +995,7 @@ impl EditorProps {
                     .unwrap_or_else(|_| TempoMap::new(1.0)),
             )
         });
-        Grid::beats(self.grid, map, rate)
+        Grid::beats(self.grid, (self.bars.clone(), self.quant), map, rate)
     }
 
     /// The chrome of a **clip body**: none of it. A body is drawn against the
@@ -1119,6 +1204,7 @@ impl EditorProps {
             "grid" => v.as_f64().map(|g| self.grid = g.max(0.0)).is_some(),
             "grid_snap" => truthy(v).map(|on| self.grid_snap = on).is_some(),
             "grid_relative" => truthy(v).map(|on| self.grid_relative = on).is_some(),
+            "grid_lines" => truthy(v).map(|on| self.grid_lines = on).is_some(),
             "autofit" => truthy(v).map(|b| self.autofit = b).is_some(),
             "sel_start" => set_f64(&mut self.sel_start, v),
             "sel_len" => set_f64(&mut self.sel_len, v),
@@ -1146,6 +1232,14 @@ impl EditorProps {
                 Some(mut spans) => {
                     self.held_span.adopt(&mut spans);
                     self.spans = Some(spans);
+                    true
+                }
+                None => false,
+            },
+            "changes" => match parse_changes(v) {
+                Some(mut changes) => {
+                    self.held_change.adopt(&mut changes);
+                    self.changes = Some(changes);
                     true
                 }
                 None => false,

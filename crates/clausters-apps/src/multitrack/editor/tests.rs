@@ -1607,6 +1607,11 @@ fn a_locate_places_the_cursor_and_edits_nothing() {
         assert!(ruler.remove(counted).is_some(), "{counted}");
     }
     assert_eq!(
+        ruler.remove("changes"),
+        Some(json!([0.0, "60", "implied", 0, 0.0, "4/4", "implied", 0])),
+        "what it counts by with nothing stated"
+    );
+    assert_eq!(
         Value::Object(ruler),
         json!({ "cursor": 4.0 * SR, "ruler": "beats", "follow": "off", "markers": [], "spans": [] }),
         "the ruler reports the editor's own copy, and what the multitrack names"
@@ -2417,4 +2422,36 @@ fn a_meter_lands_on_the_bar_of_the_cursor() {
         let written: Vec<_> = meter.iter().map(|m| (m.at.0, m.beats)).collect();
         assert_eq!(written, [(beat, 3)], "bar {bar}");
     }
+}
+
+/// **A tempo carried on the ruler is one edit**, on the line of the grid it was
+/// let go near, and the ruler is told its changes again, a refused one's too:
+/// it had drawn the tag where the hand left it.
+#[test]
+fn a_tempo_carried_on_the_ruler_lands_on_the_grid_and_a_refused_one_goes_back() {
+    let mut ed = editor();
+    for (seq, beat) in [(2, 0.0), (3, 8.0), (4, 12.0)] {
+        let asked = json!({"tempo": if beat == 8.0 { 1.0 } else { 2.0 }, "beat": beat});
+        let out = ed.event(&event(39, seq, 1, "set_tempo", vec![asked]), 1);
+        assert!(out.changed);
+    }
+    let changes = |ed: &mut MultitrackEditor| ed.props(41)["changes"].clone();
+    let stood = changes(&mut ed);
+    assert_eq!(stood[9], json!("60"), "{stood}");
+    let corrected = |out: &Outcome| told(out, 41).expect("the ruler is told")["changes"].clone();
+    // a little past beat 9, where the tempo before it goes on to
+    let out = ed.event(
+        &event(41, 5, 1, "change", vec![json!(2), json!(4.52 * SR)]),
+        1,
+    );
+    assert!(out.changed);
+    assert_eq!(ed.multitrack().tempo[1].at.0, 9.0);
+    assert_eq!(corrected(&out)[8], json!(4.5 * SR));
+    // onto the next one: refused, and drawn where it stands
+    let stood = changes(&mut ed);
+    let next = ed.multitrack().tempo[2].at.0;
+    let there = next / 2.0 * SR;
+    let out = ed.event(&event(41, 6, 1, "change", vec![json!(2), json!(there)]), 1);
+    assert!(!out.changed);
+    assert_eq!(corrected(&out), stood);
 }

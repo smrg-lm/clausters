@@ -394,8 +394,10 @@ impl MultitrackEditor {
                 if self.grid <= 0.0 {
                     return Err(NO_GRID.into());
                 }
-                let (tempo, step) = (clausters_editing::multitrack::tempo_map(m), self.grid);
-                let grid = |secs: f64| tempo.snap_secs(secs, step);
+                let tempo = clausters_editing::multitrack::tempo_map(m);
+                let bars = clausters_editing::multitrack::bars(m);
+                let lines = crate::grid::of(self.grid, &bars);
+                let grid = |secs: f64| lines.snap_secs(&tempo, secs);
                 let moved = regions::quantize(m, ids, &grid, &policies)?;
                 if moved.is_empty() {
                     return Err("these boxes are already on the grid".into());
@@ -582,17 +584,17 @@ impl MultitrackEditor {
             crate::DEFAULT_GRID
         };
         let tempo = clausters_editing::multitrack::tempo_map(m);
-        let mut out = Vec::new();
-        for (_, _, r) in ids.iter().filter_map(|id| m.locate(*id)) {
-            let first = (tempo.beats_at(r.position.get()) / grid).ceil();
-            let last = tempo.beats_at(r.end().get()) / grid;
-            let mut k = first;
-            while k <= last {
-                out.push(Second(tempo.secs_at(k * grid)));
-                k += 1.0;
-            }
-        }
-        out
+        let bars = clausters_editing::multitrack::bars(m);
+        let lines = crate::grid::of(grid, &bars);
+        ids.iter()
+            .filter_map(|id| m.locate(*id))
+            .flat_map(|(_, _, r)| {
+                let over = [r.position, r.end()].map(|at| tempo.beats_at(at.get()));
+                // every line, however near the next
+                lines.lines((over[0], over[1]), |_, _| 1.0, f64::MIN_POSITIVE)
+            })
+            .map(|(beat, _)| Second(tempo.secs_at(beat)))
+            .collect()
     }
 
     /// **The envelope of what region `id` shows**, read off its take's peaks,

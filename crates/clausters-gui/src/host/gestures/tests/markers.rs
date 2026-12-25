@@ -671,3 +671,106 @@ fn a_section_that_ends_before_it_starts_stays_on_its_card() {
     assert!(card_of(&host).is_none());
     assert_eq!(start(&host), 36000.0);
 }
+
+/// **A change of the tempo or the meter is told by its place in the list**: a
+/// click chooses it and places the cursor at its time, a double click asks for
+/// it to be opened, a drag of one that moves reports where it was let go, once,
+/// and one that does not stays. The ruler's menu over it opens it or takes it
+/// away.
+#[test]
+fn a_change_is_pressed_opened_and_carried_by_its_place() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"col","children":[
+            {"id":60,"type":"field","link":9,"sample_rate":48000,
+             "changes":[0, "120", "fixed", 0, 24000, "60", "moves", 0]},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 1],
+             "clips":["a","one",0,48000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let placed = placed_rect(&host, &ctx, 60);
+    let inside = (
+        f64::from(placed.x + placed.w * 0.6),
+        f64::from(placed.y + placed.h * 0.5),
+    );
+    let found = interact::hit(&host, 1, 800, 400, inside.0, inside.1, &|_, _| 1).unwrap();
+    let (_, axis) = interact::time_of(&found.chain).unwrap();
+    // beside the headers of the tracks, as the views of its group are
+    let strip = crate::host::frame::ruler_strip(placed, axis.body);
+    let editor = |host: &Host| {
+        let tree = host.window_def(1).unwrap();
+        tree.find(60).unwrap().kind.editor().cloned().unwrap()
+    };
+    let lane = editor(&host)
+        .split_strip(strip, host.metrics_for(1))
+        .lane(crate::host::ruler::lanes::Lane::Changes)
+        .expect("a lane of their own");
+    let (start, len, _) = group_view(&host, 60).unwrap();
+    let nav = crate::viewport::View { start, len };
+    let changes = editor(&host).changes.unwrap();
+    let tags = crate::host::changes::tags(lane, &nav, &changes, host.metrics_for(1));
+    let middle = |i: usize| {
+        let r = tags[i].1;
+        (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5))
+    };
+    let said = |out: &[GestureEffect], tag: &str| -> Vec<Vec<OscType>> {
+        out.iter()
+            .filter_map(|e| match e {
+                GestureEffect::Emit { args, .. } => Some(args.clone()),
+                _ => None,
+            })
+            .filter(|a| matches!(a.first(), Some(OscType::String(t)) if t == tag))
+            .collect()
+    };
+    let at = |now: f64| {
+        let mut ctx = GestureCtx::new(1, 800, 400);
+        ctx.now_ms = now;
+        ctx
+    };
+
+    let (x, y) = middle(1);
+    let mut out = Vec::new();
+    for now in [5000.0, 5100.0] {
+        out.extend(g.press(&mut host, &at(now), x, y));
+        out.extend(g.release(&mut host, &at(now), x, y));
+    }
+    assert_eq!(said(&out, "change_select").len(), 1);
+    assert_eq!(said(&out, "change_select")[0][1], OscType::Int(1));
+    assert_eq!(
+        said(&out, "change_edit").len(),
+        1,
+        "the second click opens it"
+    );
+    assert_eq!(said(&out, "change").len(), 0, "a click carries nothing");
+    assert_eq!(said(&out, "locate").len(), 1, "at its own time, once");
+
+    let carry = |g: &mut Gestures, host: &mut Host, from: (f64, f64), by: f64, now: f64| {
+        let ctx = at(now);
+        let mut out = g.press(host, &ctx, from.0, from.1);
+        for k in 1..=4 {
+            out.extend(g.drag_to(host, &ctx, from.0 + by * f64::from(k) / 4.0, from.1));
+        }
+        out.extend(g.release(host, &ctx, from.0 + by, from.1));
+        out
+    };
+    let out = carry(&mut g, &mut host, (x, y), 40.0, 9000.0);
+    let told = said(&out, "change");
+    assert_eq!(told.len(), 1, "told once, on release");
+    assert_eq!(told[0][1], OscType::Int(1));
+    let OscType::Double(time) = told[0][2] else {
+        panic!("{told:?}")
+    };
+    let by = 40.0 * len / f64::from(strip.w);
+    assert!(
+        (time - 24000.0 - by).abs() < 1.0,
+        "as far as the hand went: {time}"
+    );
+    assert_eq!(editor(&host).changes.unwrap()[1].time, time, "drawn there");
+
+    let out = carry(&mut g, &mut host, middle(0), 40.0, 13000.0);
+    assert!(said(&out, "change").is_empty(), "the first one stays");
+    assert_eq!(editor(&host).changes.unwrap()[0].time, 0.0);
+}

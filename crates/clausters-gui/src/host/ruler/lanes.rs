@@ -12,8 +12,7 @@
 //! list keeps its lane, so the first item added moves nothing else on the
 //! strip, and one given none has no lane at all.
 //!
-//! A kind of its own is added here (a lane for a meter's changes, say): a
-//! variant of [`Lane`], what states it on an axis (`EditorProps::lanes`), and
+//! A kind of its own is added here: a variant of [`Lane`], what states it on an axis (`EditorProps::lanes`), and
 //! its drawing beside the others'. Everything that sizes a strip or finds a
 //! lane in it (the layout, the drawing, the hit test, the gestures) asks
 //! [`thickness`] and [`split`], so it follows without being told.
@@ -30,13 +29,16 @@ pub(crate) enum Lane {
     /// The labelled points on the axis, each a numbered tag pointing at its
     /// moment.
     Markers,
+    /// The changes of what the axis counts by, a tempo or a meter, each a tag
+    /// that begins at its moment.
+    Changes,
     /// The labelled stretches of the axis, each a box over what it covers.
     Spans,
 }
 
 impl Lane {
     /// Every kind, in the order the lanes stack away from the ticks.
-    pub(crate) const ALL: [Lane; 2] = [Lane::Markers, Lane::Spans];
+    pub(crate) const ALL: [Lane; 3] = [Lane::Markers, Lane::Changes, Lane::Spans];
 
     /// **How tall its lane is**: a caption tall with a divider above and
     /// below it, the size a span's name and a marker's number are drawn at,
@@ -45,7 +47,7 @@ impl Lane {
         let caption = font::height(m.caption_scale) + 2.0 * m.divider_w;
         match self {
             Lane::Markers => (caption + point_h(m)).round(),
-            Lane::Spans => caption.round(),
+            Lane::Changes | Lane::Spans => caption.round(),
         }
     }
 }
@@ -147,7 +149,7 @@ pub(crate) fn split(strip: Rect, dir: RulerDir, lanes: &[Lane], m: &Metrics) -> 
 mod tests {
     use super::*;
 
-    const BOTH: [Lane; 2] = Lane::ALL;
+    const EACH: [Lane; 3] = Lane::ALL;
 
     /// **Each lane adds its height to the strip**; an axis that states none
     /// is the row of its ticks alone.
@@ -160,11 +162,14 @@ mod tests {
             m.ruler_h + Lane::Markers.height(&m)
         );
         assert_eq!(
-            thickness(&BOTH, &m),
-            m.ruler_h + Lane::Markers.height(&m) + Lane::Spans.height(&m)
+            thickness(&EACH, &m),
+            m.ruler_h
+                + Lane::Markers.height(&m)
+                + Lane::Changes.height(&m)
+                + Lane::Spans.height(&m)
         );
         assert_eq!(of(|l| l == Lane::Spans), vec![Lane::Spans]);
-        assert_eq!(of(|_| true), BOTH.to_vec(), "markers first, by the ticks");
+        assert_eq!(of(|_| true), EACH.to_vec(), "markers first, by the ticks");
     }
 
     /// **The markers stand against the ticks and the spans along the far
@@ -174,10 +179,13 @@ mod tests {
     fn the_lanes_stack_away_from_the_ticks() {
         let m = Metrics::default();
         for dir in [RulerDir::Down, RulerDir::Up] {
-            let strip = Rect::new(0.0, 100.0, 500.0, thickness(&BOTH, &m));
-            let s = split(strip, dir, &BOTH, &m);
+            let strip = Rect::new(0.0, 100.0, 500.0, thickness(&EACH, &m));
+            let s = split(strip, dir, &EACH, &m);
             let (marks, spans) = (s.lane(Lane::Markers).unwrap(), s.lane(Lane::Spans).unwrap());
+            let changes = s.lane(Lane::Changes).unwrap();
             assert_eq!(s.ticks.h, m.ruler_h, "{dir:?}");
+            let between = (changes.y - marks.y) * (changes.y - spans.y);
+            assert!(between < 0.0, "the changes stand between the two");
             if dir == RulerDir::Down {
                 assert_eq!(s.ticks.y + s.ticks.h, strip.y + strip.h);
                 assert_eq!(marks.y + marks.h, s.ticks.y);
@@ -197,7 +205,7 @@ mod tests {
         let s = split(
             Rect::new(0.0, 0.0, 500.0, m.ruler_h),
             RulerDir::Down,
-            &BOTH,
+            &EACH,
             &m,
         );
         assert!(s.ticks.h >= m.ruler_h * 0.5 - 1e-3);
@@ -211,6 +219,7 @@ mod tests {
         let m = Metrics::default();
         assert!(clausters_apps::ruler::MARKER_LANE >= f64::from(Lane::Markers.height(&m)));
         assert!(clausters_apps::ruler::SPAN_LANE >= f64::from(Lane::Spans.height(&m)));
+        assert!(clausters_apps::ruler::CHANGE_LANE >= f64::from(Lane::Changes.height(&m)));
         assert!(clausters_apps::ruler::HEIGHT >= f64::from(m.ruler_h));
     }
 }

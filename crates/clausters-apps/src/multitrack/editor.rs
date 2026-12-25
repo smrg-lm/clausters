@@ -713,6 +713,8 @@ pub struct MultitrackEditor {
     /// **Whether a box moves by whole grid steps** from where it was, rather
     /// than onto a line: the window's own, like the snap switch.
     grid_relative: bool,
+    /// Whether the grid's lines are drawn down the tracks.
+    grid_lines: bool,
     /// Which controls the tracks' headers show: the window's own.
     headers: crate::track_headers::Shown,
     /// **The tracks armed**: the window's own ([`recording`]).
@@ -906,6 +908,7 @@ impl MultitrackEditor {
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_relative: false,
+            grid_lines: true,
             headers: crate::track_headers::Shown::default(),
             armed: std::collections::BTreeSet::new(),
             recording: None,
@@ -1148,6 +1151,7 @@ impl MultitrackEditor {
                         | crate::transport::METRONOME
                         | crate::notes::editor::SNAP_VERB
                         | GRID_RELATIVE_VERB
+                        | crate::grid::LINES
                         | VIEW_WAVE_VERB
                         | VIEW_SPECTROGRAM_VERB
                         | IMPORT_AUDIO_VERB

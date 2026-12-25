@@ -251,6 +251,161 @@ impl<'a> Bars<'a> {
     }
 }
 
+/// **A grid of `step` beats, counted from the start of each bar**: what a
+/// hand's edits land on, and the lines drawn down a view. Every bar starts on
+/// a line, so in a bar the step does not divide (quarters in 7/8) the last
+/// step is a short one. The bars are those of `runs` ([`bars_in`]), else of
+/// `quant` beats, else there are none and the steps are counted from zero.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BeatGrid<'a> {
+    pub step: f64,
+    pub quant: f64,
+    pub runs: &'a [[f64; 3]],
+}
+
+impl BeatGrid<'_> {
+    /// **The line nearest beat `b`**, halfway going to the later one; `b`
+    /// itself with no step.
+    #[must_use]
+    pub fn snap(&self, b: f64) -> f64 {
+        if self.step <= 0.0 || !b.is_finite() {
+            return b;
+        }
+        let Some(bars) = Bars::new(self.quant, self.runs) else {
+            return TempoMap::snap_beats(b, self.step);
+        };
+        let bar = bars.at(b);
+        let into = b - bar.at;
+        let near = TempoMap::snap_beats(into, self.step);
+        // the next bar's line, where it is as near as the step's or nearer
+        if near >= bar.len - ON || bar.len - into <= (near - into).abs() {
+            bar.at + bar.len
+        } else {
+            bar.at + near
+        }
+    }
+
+    /// **The second nearest `s` that falls on a line**: `s` read as a beat
+    /// through `map`, snapped, and back. A line is a beat, so under a changing
+    /// tempo the lines crowd and spread with it, and a note snapped through an
+    /// accelerando lands where the beat ruler draws the line.
+    #[must_use]
+    pub fn snap_secs(&self, map: &TempoMap, s: f64) -> f64 {
+        if self.step > 0.0 && s.is_finite() {
+            map.secs_at(self.snap(map.beats_at(s)))
+        } else {
+            s
+        }
+    }
+
+    /// **The line after beat `b`**, itself on one: a step on, or the next
+    /// bar's where it comes first.
+    #[must_use]
+    pub fn next(&self, b: f64) -> f64 {
+        let Some(bars) = Bars::new(self.quant, self.runs) else {
+            return b + self.step;
+        };
+        let bar = bars.at(b);
+        (b + self.step).min(bar.at + bar.len)
+    }
+
+    /// **The lines from beat `b0` to `b1`**, each with whether a bar starts on
+    /// it, no two closer than `gap` where `width` is how wide the beats between
+    /// two are drawn. A bar too narrow for its steps has them twice as far
+    /// apart, and so on up to its start alone; bars narrower than that are
+    /// every second one, every fourth... Each bar decides from its own width,
+    /// so a line drawn is drawn wherever the view starts.
+    #[must_use]
+    pub fn lines(
+        &self,
+        (b0, b1): (f64, f64),
+        width: impl Fn(f64, f64) -> f64,
+        gap: f64,
+    ) -> Vec<(f64, bool)> {
+        let mut out = Vec::new();
+        let bars = Bars::new(self.quant, self.runs);
+        let (Some(bars), true) = (bars, b1 >= b0 && gap > 0.0) else {
+            return out;
+        };
+        for run in bars.runs() {
+            if run.until <= b0 || run.from > b1 {
+                continue;
+            }
+            let mut i = ((b0 - run.from) / run.len).floor().max(0.0) as i64;
+            while i < run.count {
+                let bar = run.bar(i);
+                if bar.at > b1 {
+                    break;
+                }
+                let wide = width(bar.at, bar.at + run.len);
+                if !(wide > 0.0 && wide.is_finite()) {
+                    break;
+                }
+                let mut every = 1i64;
+                while wide * (every as f64) < gap && every < 1 << 40 {
+                    every *= 2;
+                }
+                let of = bar.number - 1;
+                if of.rem_euclid(every) == 0 {
+                    if bar.at >= b0 {
+                        out.push((bar.at, true));
+                    }
+                    if every == 1 {
+                        self.steps(&bar, (b0, b1), wide / run.len, gap, &mut out);
+                    }
+                }
+                // past the bars no density near this one draws
+                let stride = (every / 4).max(1);
+                i += stride - of.rem_euclid(stride);
+            }
+        }
+        out
+    }
+
+    /// The lines inside `bar`, whose beats are `wide` each.
+    fn steps(
+        &self,
+        bar: &Bar,
+        (b0, b1): (f64, f64),
+        wide: f64,
+        gap: f64,
+        out: &mut Vec<(f64, bool)>,
+    ) {
+        let mut step = self.step;
+        let divides = |of: f64, step: f64| (of / step - (of / step).round()).abs() < 1e-6;
+        while step > 0.0 && step * wide < gap {
+            // twice as far apart, while it divides the beat and then the bar
+            step = if step < 1.0 - ON {
+                if divides(1.0, 2.0 * step) {
+                    2.0 * step
+                } else if divides(1.0, step) {
+                    1.0
+                } else {
+                    return;
+                }
+            } else if divides(bar.len, 2.0 * step) {
+                2.0 * step
+            } else {
+                return;
+            };
+        }
+        if step <= 0.0 {
+            return;
+        }
+        let mut k = ((b0 - bar.at) / step).ceil().max(1.0);
+        loop {
+            let at = bar.at + k * step;
+            // clear of the next bar's own line, and in view
+            let left = bar.len - k * step;
+            if at > b1 || left < ON || left * wide < gap.min(step * wide) * 0.5 {
+                return;
+            }
+            out.push((at, false));
+            k += 1.0;
+        }
+    }
+}
+
 /// `v` to `decimals` places. A value on the half between two goes up however
 /// the arithmetic it came from fell, so one length is written the same from
 /// where it starts and back from where it ends.
@@ -686,6 +841,76 @@ mod tests {
             tempo,
             ramp: false,
         }
+    }
+
+    fn grid(step: f64, runs: &[[f64; 3]]) -> BeatGrid<'_> {
+        BeatGrid {
+            step,
+            quant: 4.0,
+            runs,
+        }
+    }
+
+    /// A beat grid read through the map: under one tempo it is a fixed
+    /// length, and through a change the lines move with the beats.
+    #[test]
+    fn a_beat_grid_moves_with_the_tempo() {
+        let steady = TempoMap::new(2.0); // two beats a second
+        assert_eq!(grid(0.25, &[]).snap_secs(&steady, 0.13), 0.125);
+        let mut changing = TempoMap::new(1.0);
+        changing.push(4.0, 2.0).unwrap(); // twice as fast from beat 4
+        // beat 5 is at 4.5 seconds: 4 at one beat a second, one more at two
+        let beats = grid(1.0, &[]);
+        assert!((beats.snap_secs(&changing, 4.48) - 4.5).abs() < 1e-12);
+        assert!((beats.snap_secs(&changing, 3.6) - 4.0).abs() < 1e-12);
+    }
+
+    /// **The steps are counted from each bar**: two bars of 7/8, three and a
+    /// half quarters each, and then 3/4. A bar starts on a line, the step
+    /// before it is short, and the lines drawn are the ones snapped to.
+    #[test]
+    fn a_grid_starts_again_at_each_bar() {
+        let runs = [[0.0, 3.5, 1.0], [7.0, 3.0, 3.0]];
+        let quarters = grid(1.0, &runs);
+        for (from, to) in [(0.4, 0.0), (3.1, 3.0), (3.3, 3.5), (4.4, 4.5), (6.9, 7.0)] {
+            assert_eq!(quarters.snap(from), to, "from {from}");
+        }
+        assert_eq!(quarters.next(3.0), 3.5, "a short step");
+        assert_eq!(quarters.next(3.5), 4.5);
+        // a step longer than the bar has the bars alone
+        assert_eq!(grid(4.0, &runs).snap(8.9), 10.0);
+        let lines = quarters.lines((0.0, 10.0), |a, b| (b - a) * 40.0, 7.0);
+        let at: Vec<f64> = lines.iter().map(|l| l.0).collect();
+        let all = [0.0, 1.0, 2.0, 3.0, 3.5, 4.5, 5.5, 6.5, 7.0, 8.0, 9.0, 10.0];
+        assert_eq!(at, all);
+        assert!(all.iter().all(|b| quarters.snap(*b) == *b));
+        let bars: Vec<f64> = lines.iter().filter(|l| l.1).map(|l| l.0).collect();
+        assert_eq!(bars, [0.0, 3.5, 7.0, 10.0]);
+    }
+
+    /// **The lines thin out as they crowd**: the sixteenths go, then the
+    /// eighths, then the beats, then bars by twos, and none is nearer another
+    /// than the gap. What is drawn grows with the width, never with the beats.
+    #[test]
+    fn lines_thin_out_as_they_crowd() {
+        let sixteenths = grid(0.25, &[]);
+        let drawn = |wide: f64| sixteenths.lines((0.0, 16.0), |a, b| (b - a) * wide, 8.0);
+        assert_eq!(drawn(40.0).len(), 65);
+        assert_eq!(drawn(20.0).len(), 33, "eighths");
+        assert_eq!(drawn(8.0).len(), 17, "beats");
+        assert_eq!(drawn(4.0).len(), 9, "halves");
+        assert_eq!(drawn(2.0).len(), 5, "bars");
+        assert_eq!(drawn(1.0).len(), 3, "every second bar");
+        // triplets go to the beat, never to a line off it
+        let triplets = grid(1.0 / 3.0, &[]);
+        let lines = triplets.lines((0.0, 4.0), |a, b| (b - a) * 16.0, 8.0);
+        assert_eq!(lines.len(), 5);
+        // a day of bars over a thousand pixels, from either place
+        let day = 345_600.0;
+        let far = |b0: f64| sixteenths.lines((b0, day), |a, b| (b - a) * 1000.0 / day, 8.0);
+        assert!(far(0.0).len() <= 126);
+        let from: Vec<_> = far(1000.0);
+        assert!(far(0.0).ends_with(&from), "the same ones from anywhere");
     }
 
     /// **One length is written the same from either end**: on the half between

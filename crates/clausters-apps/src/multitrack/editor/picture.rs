@@ -28,6 +28,7 @@ impl MultitrackEditor {
             &|verb| match verb {
                 crate::notes::editor::SNAP_VERB => Some(self.snap),
                 GRID_RELATIVE_VERB => Some(self.grid_relative),
+                crate::grid::LINES => Some(self.grid_lines),
                 policy::AUTO_FADES => Some(self.multitrack().defaults.fade.is_some()),
                 STOP_AT_END_VERB => stops_at_end,
                 LOOP_KEY => Some(self.looping),
@@ -432,6 +433,7 @@ impl MultitrackEditor {
             grid: self.grid,
             snap: self.snap,
             grid_relative: self.grid_relative,
+            grid_lines: self.grid_lines,
             headers: &self.headers,
             recording: &recording,
             lanes: &lanes,
@@ -485,14 +487,21 @@ impl MultitrackEditor {
     }
 
     /// **What the ruler draws of the timeline**: its markers, its spans (the
-    /// sections), and the tempo and the bars it counts by.
+    /// sections), and the tempo and the bars it counts by, with their changes.
     pub(super) fn ruler_marks(&self) -> Map<String, Value> {
         let Some(ruler) = self.ruler else {
             return Map::new();
         };
         let picture = self.picture(ruler);
-        ["markers", "spans", "tempo_map", "bars", "meter_map"]
-            .into_iter()
+        let keys = [
+            "markers",
+            "spans",
+            "changes",
+            "tempo_map",
+            "bars",
+            "meter_map",
+        ];
+        keys.into_iter()
             .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
             .collect()
     }

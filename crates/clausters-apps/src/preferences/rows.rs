@@ -71,6 +71,13 @@ pub fn overview(on: bool) -> Row {
         .helped("The strip over the views with everything on the time axis.")
 }
 
+/// **Whether the grid's lines are drawn** down the views that have one.
+#[must_use]
+pub fn grid_lines() -> Row {
+    Row::switch(crate::grid::LINES, "Grid lines", true)
+        .helped("A line at each bar and at each step of the grid.")
+}
+
 /// The words the verb table gives a window's verb.
 fn word(verb: &str) -> &'static str {
     clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, verb).map_or("", |v| v.label)
@@ -129,6 +136,7 @@ pub(crate) fn transport_applied(key: &str, value: &Value) -> Option<super::Appli
         "ruler" => ruler_applied(value),
         "stop_at_end" => turned("stop_at_end", value),
         "snap" => turned("snap", value),
+        crate::grid::LINES => turned(crate::grid::LINES, value),
         crate::overview::VERB => turned(crate::overview::VERB, value),
         _ => None,
     }

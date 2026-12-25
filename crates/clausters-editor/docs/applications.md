@@ -240,6 +240,25 @@ otherwise.
 Changing the fields of a dimmed row writes the first change, at the start. A beat
 is always a quarter, whatever the meter, so a bar of 7/8 is three and a half.
 
+**The ruler shows the same changes** in a lane of their own, each a tag where it
+stands: `120`, `3/4`. What the window counts by with nothing stated is there
+too, dimmed. A tempo that ramps to the next has a wedge after its figure, tall on
+the side where it is faster, and the bar lines spread or crowd up to the next
+tag.
+
+| On the ruler | Does |
+|---|---|
+| Click on a tag | goes to the change and chooses it in the panel |
+| Double click | opens the panel on it |
+| Drag | moves it: a tempo to the nearest line of the grid, or anywhere with **Snap to grid** off, and a meter to the nearest bar. The first one stays |
+| Secondary button | edits it, removes it, or puts the cursor there |
+
+**To ramp from one tempo to another**, write both: the first where the ramp
+starts, the second where it ends. Choose the first, by its row or its tag, and
+turn on **Ramp to the next tempo**. The tempo goes from the first figure to the
+second over the time between them, and holds the second from there on. To hold
+the first for a while before it moves, write it again where the ramp is to start.
+
 A tempo stands on its beat and a meter on its bar: a meter written over earlier
 bars leaves the later changes on the bars they start. Each change is one step of
 the history. The position cursor stays on its beat when the tempo changes.
@@ -386,6 +405,14 @@ done to what is under it, held as a click holds it:
 - over a multitrack, what [its own page](multitrack.md) lists for a box, a
   track, a take lane, a curve or a time range.
 
+**The grid's lines** run down the multitrack's tracks and the roll, behind the
+boxes and the notes: one where each bar starts, as the ruler numbers them, and a
+fainter one at each step of the grid in force (**View → Grid**). They follow the
+tempo and the meter, and there are fewer of them the farther out the view is. A
+box or a note moved with **Snap to grid** on lands on a step of the grid even
+where its line is left out. **View → Grid lines** hides them and shows them, and
+**Preferences** says how a window opens.
+
 ## Undo and redo
 
 Each document has its own history: `Ctrl+Z` undoes, `Ctrl+Shift+Z` or `Ctrl+Y`
@@ -395,7 +422,7 @@ takes back the last edit, whichever window made it.
 
 What changes the document is in the history: a cut, a paste, a note moved, a
 point of a curve. What changes only the view is not: the zoom, the scroll, a
-panel shown, the overview, the selection, the ruler's unit, how the views
+panel shown, the overview, the grid's lines, the selection, the ruler's unit, how the views
 follow the cursor, the snap switch. Two things of a multitrack's picture are
 its own, since they are part of opening it again as it was left: which tracks
 are hidden and which curves are shown, so changing them is an edit. While a text
@@ -462,8 +489,8 @@ something as it opens a window gets it.
 | Application | Sections and what they hold |
 |---|---|
 | Audio editor | *Playback*: the space bar, following the playing cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit, the overview. *Spectrogram*: every setting of the spectrogram's panel |
-| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview |
-| Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview and every setting of the display panel |
+| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview, the grid's lines |
+| Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
 | Score editor | *Playback*: the space bar, stopping at the end of the contents. *Display*: pages or one continuous system |
 
 **The space bar** plays or stops (the default), or plays or pauses. In every

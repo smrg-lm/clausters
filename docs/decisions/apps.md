@@ -1123,7 +1123,9 @@ grid that was missing is a musical one, and a musical grid is a length in
 **beats** — a sixteenth is a quarter of a beat wherever it falls — while the
 views measure samples, and a tempo map may change along the axis. So the
 grid travels as beats (the axis' `grid` prop) and the host resolves it
-through the axis' own tempo map (`TempoMap::snap_secs`): a line is a beat
+through the axis' own tempo map (`BeatGrid::snap_secs`, whose steps are
+counted from the start of each bar, so a step a bar does not hold a whole
+number of starts again at the next one): a line is a beat
 wherever the tempo puts it, which is where the beat ruler draws it. A grid in
 samples would have been right only where the tempo never moves.
 

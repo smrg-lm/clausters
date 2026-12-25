@@ -4045,6 +4045,35 @@ spectrogram's settings or a roll's display were remade in each window.
   0.050, the 5 kHz tone's own; and the region cut and mixed back leaves the take
   within 6e-9 of what it was.
 
+- ✅ **The grid drawn down the views, and the tempo and the meter on the
+  ruler** *(2026-12-25, the user, asking whether the Tempo and Meter panel is
+  the whole project's and noting that the bars were seen only on the ruler)*.
+  The maps belong to each multitrack and to each roll, with any number of
+  changes; what was missing was seeing them over the work.
+
+  **The grid.** The multitrack and the roll draw a line where each bar starts
+  and a fainter one at each step of the grid, behind what they hold
+  (`clausters_gui::host::grid`); the roll's own bar lines went away for
+  it. They thin out by the zoom alone, never nearer than the ruler's ticks.
+  View > Grid lines is the window's own, on at first, a preference of each
+  application and `grid_lines` in both clients.
+
+  **The changes.** The ruler has a lane for them, with the panel's rows in the
+  panel's order (`clausters_gui::host::changes`): a click chooses one, a double
+  click opens the panel on it, a drag moves it, and the ruler's menu edits it
+  or takes it away. The panel stays the full list, and a hand on the ruler is
+  read into its verbs (`TempoPanel::on_ruler`). A tempo lands on the grid
+  while snapping is on, a meter on a bar.
+
+  **Found on the way, and fixed.** The snap counted the steps of the grid from
+  the first beat of the timeline and not from each bar, so after a bar of 7/8,
+  or with a step longer than a beat in 3/4, an edit landed off the lines that
+  are drawn now. One count is asked by the snap, the quantize, the split at the
+  grid and the lines (`clausters_core::timing::counting::BeatGrid`), and
+  `TempoMap::snap_secs` is gone. And a marker or a section's edge dragged by
+  the side of its tag jumped to the pointer: what the ruler carries moves from
+  where it was taken.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

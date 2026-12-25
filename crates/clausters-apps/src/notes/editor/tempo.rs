@@ -7,13 +7,17 @@
 //! there.
 
 use super::*;
-use crate::tempo_panel::{self, Counted, Said};
+use crate::tempo_panel::{self, Counted, OnRuler, Said};
 use clausters_document::multitrack::counted::Asked;
 
 impl NotesEditor {
     /// What the sequence is counted by.
     fn counted(&self) -> Counted {
-        let held = self.held();
+        self.counted_over(&self.held())
+    }
+
+    /// What `held` is counted by.
+    pub(super) fn counted_over(&self, held: &EventSequence) -> Counted {
         let tempo = held.tempo_changes();
         let map = held
             .tempo_map
@@ -27,7 +31,7 @@ impl NotesEditor {
                 .iter()
                 .map(|m| (held.meter_beat(m), m.count, m.unit))
                 .collect(),
-            bars: clausters_editing::notes::bars(&held),
+            bars: clausters_editing::notes::bars(held),
             metered: held.format() != events::Format::Notation,
             in_beats: self.ruler_unit == crate::ruler::Unit::Beats,
         }
@@ -130,12 +134,9 @@ impl NotesEditor {
             .tempo_panel
             .said(name, tag, values, &counted, self.cursor)?;
         let Some(said) = said else {
-            // another change is chosen: what its fields say from here on is
-            // of that one
+            // another change is chosen: what the fields say is of that one now
             let fields = self.tempo_widgets().fields();
-            for id in fields {
-                self.gestures.close(id);
-            }
+            self.gestures.close_all(fields);
             return Some((None, self.tempo_corrections()));
         };
         let why = self.tempo_said(widget, &said, &counted, out);
@@ -143,6 +144,35 @@ impl NotesEditor {
         Some((why, self.resync_widget(roll)))
     }
 
+    /// **A hand on the changes the ruler shows**: `None` for a report of
+    /// anything else.
+    pub(super) fn change_event(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<(Option<String>, Vec<Correction>)> {
+        let (counted, grid) = (self.counted(), self.snap.then_some(self.grid));
+        let panel = &mut self.tempo_panel;
+        let on = panel.on_ruler(tag, values, &counted, grid, self.rate)?;
+        let why = match on {
+            OnRuler::Chosen { opened } => {
+                out.restructure |= opened;
+                let fields = self.tempo_widgets().fields();
+                self.gestures.close_all(fields);
+                return Some((None, self.tempo_corrections()));
+            }
+            OnRuler::Stays => None,
+            OnRuler::Asked(said) => self.tempo_said(widget, &said, &counted, out),
+        };
+        // the ruler drew it where the hand let it go
+        self.drew("changes", values);
+        let roll = self.widget.map_or(0, i64::from);
+        Some((why, self.resync_widget(roll)))
+    }
+
+    /// **What a widget or a hand on the ruler `said`**, over what was `counted`.
     fn tempo_said(
         &mut self,
         widget: i64,

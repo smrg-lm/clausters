@@ -187,6 +187,10 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && TIMELINE_VERBS.contains(&tag) {
             return self.timeline_verb(tag, values, out);
         }
+        // **A hand on the ruler's changes** of them (`tempo`)
+        if let Some(done) = self.change_event(widget, tag, values, out) {
+            return done;
+        }
         // **The tempo's and the meters'** (`tempo`)
         if self.window.map(i64::from) == Some(widget) && crate::tempo_panel::VERBS.contains(&tag) {
             return self.tempo_verb(tag, values, out);
@@ -226,8 +230,10 @@ impl MultitrackEditor {
         // to, the relative grid and what the headers show: the window's own state, so nothing is
         // recorded and the picture is corrected
         if self.window.map(i64::from) == Some(widget)
-            && (matches!(tag, crate::notes::editor::SNAP_VERB | GRID_RELATIVE_VERB)
-                || crate::grid::of_verb(tag).is_some()
+            && (matches!(
+                tag,
+                crate::notes::editor::SNAP_VERB | GRID_RELATIVE_VERB | crate::grid::LINES
+            ) || crate::grid::of_verb(tag).is_some()
                 || crate::track_headers::is_verb(tag))
         {
             if let Some(grid) = crate::grid::of_verb(tag) {
@@ -236,6 +242,8 @@ impl MultitrackEditor {
                 // the control its verb names
             } else if tag == GRID_RELATIVE_VERB {
                 self.grid_relative = !self.grid_relative;
+            } else if tag == crate::grid::LINES {
+                self.grid_lines = !self.grid_lines;
             } else {
                 self.snap = !self.snap;
             }

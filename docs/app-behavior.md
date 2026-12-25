@@ -832,6 +832,19 @@ code that keeps it lives.
   beside a panel's divider. View > Overview shows it or hides it, the
   window's own: shown at first over a take, and hidden over a multitrack and a
   roll. A window with no chrome or no file has none.
+- **What is drawn of the grid is the grid.** The bar lines and the steps down
+  the multitrack and the roll, the bars the ruler numbers and where a hand's
+  edits land are one count (`BeatGrid`): from the start of each bar, through
+  the tempo map. Lines thin out as the view goes out, by its zoom alone and
+  never by where it stands, so one scrolled is the same picture moved, and a
+  snap keeps the step that is not drawn. They are under what the view holds,
+  and View > Grid lines is the window's own, on at first.
+- **The changes on the ruler are the Tempo and Meter panel's list**, the same
+  rows in the same order. A hand on a tag asks what the panel asks, by the
+  panel's verbs, and the change moves from where it was taken, not to the
+  pointer. The ruler settles nothing: a tempo lands on the grid while snapping
+  is on and a meter on a bar, and one that is refused, or let go where it
+  stood, is drawn back.
 - **The overview stands over the view's body, as a scroll bar does**, and never
   over the headers of the tracks or a roll's keys, so with everything in view
   what it draws is right over what the view draws (`layout::overview_at`). The

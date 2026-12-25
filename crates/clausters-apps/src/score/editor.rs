@@ -487,7 +487,7 @@ impl ScoreEditor {
                     }
                     "entry" => state.checked = Some(entry),
                     "loop" => state.checked = Some(self.looping),
-                    "snap" | "quantize" | "split" | "join" => {
+                    "snap" | crate::grid::LINES | "quantize" | "split" | "join" => {
                         state.refuse_absent("a page has no grid: its notes are written values");
                     }
                     _ if crate::grid::of_verb(verb.name).is_some() => {

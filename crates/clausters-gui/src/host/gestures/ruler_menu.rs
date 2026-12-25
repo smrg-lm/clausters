@@ -21,6 +21,7 @@
 use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
+use super::super::changes;
 use super::super::interact::{self, Coords};
 use super::super::markers::{self, LOCATE, MARKER_ADD, MARKER_EDIT, MARKER_REMOVE};
 use super::super::menu::Entry;
@@ -35,11 +36,12 @@ const SPAN_EDIT: &str = "span_edit";
 const SPAN_SELECT: &str = "span_select";
 
 /// **The ruler strip under `(cx, cy)`**: its widget and the time the press
-/// points at, and the marker or the span it is on.
+/// points at, and the marker, the change or the span it is on.
 struct Under {
     id: i32,
     time: f64,
     marker: Option<usize>,
+    change: Option<(usize, crate::host::widget::Change)>,
     span: Option<usize>,
 }
 
@@ -69,8 +71,11 @@ fn under(host: &Host, ctx: &GestureCtx, cx: f64, cy: f64) -> Option<Under> {
     )
     .max(0.0);
     let marker = super::nav::marker_under(host, ctx.def_id, id, strip, (cx, cy));
-    let span = marker
+    let change = marker
         .is_none()
+        .then(|| super::nav::change_under(host, ctx.def_id, id, strip, (cx, cy)))
+        .flatten();
+    let span = (marker.is_none() && change.is_none())
         .then(|| super::nav::span_under(host, ctx.def_id, id, strip, (cx, cy)))
         .flatten()
         .map(|(i, _)| i);
@@ -78,6 +83,7 @@ fn under(host: &Host, ctx: &GestureCtx, cx: f64, cy: f64) -> Option<Under> {
         id,
         time,
         marker,
+        change,
         span,
     })
 }
@@ -97,6 +103,8 @@ pub(super) fn context(
     if let Some(i) = at.marker {
         let time = editor.marks().get(i).map_or(at.time, |m| m.time);
         entries.extend(markers::menu(i, time));
+    } else if let Some((i, change)) = &at.change {
+        entries.extend(changes::menu(*i, change));
     } else if let Some(i) = at.span {
         let start = editor
             .spans
@@ -179,6 +187,10 @@ pub(super) fn picked(
                 return;
             };
             super::nav::set_markers(host, out, def_id, id, added(markers, time));
+        }
+        (changes::EDIT | changes::REMOVE, Some(i), _) => {
+            super::nav::tell_change(host, out, (def_id, id), word, i, None);
+            out.push(GestureEffect::Redraw(def_id));
         }
         (LOCATE, _, Some(time)) => super::nav::go_to(host, out, ctx, id, time),
         (SPAN_SELECT, Some(i), _) => {

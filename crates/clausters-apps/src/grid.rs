@@ -11,7 +11,13 @@
 
 use serde_json::{Value, json};
 
+use clausters_core::timing::counting::BeatGrid;
 use clausters_editing::verbs::{self, Verb};
+
+/// **Shows the grid's lines, or hides them**: the View menu's Grid lines, a
+/// line at each bar and at each step down the views. The window's, as the step
+/// is.
+pub const LINES: &str = "grid_lines";
 
 /// **The steps offered**, by the verb that chooses each: its beats and the
 /// short word the toolbar shows, a note's fraction of a whole one, `T` a
@@ -27,6 +33,17 @@ pub const VERBS: &[(&str, f64, &str)] = &[
     ("grid_eighth_triplet", 1.0 / 3.0, "1/8 T"),
     ("grid_sixteenth_triplet", 1.0 / 6.0, "1/16 T"),
 ];
+
+/// **The grid of `step` beats over an axis' `bars`**, flat `beat length
+/// number` triples: bars of 4/4 where it states none.
+#[must_use]
+pub fn of(step: f64, bars: &[f64]) -> BeatGrid<'_> {
+    BeatGrid {
+        step,
+        quant: 4.0,
+        runs: bars.as_chunks::<3>().0,
+    }
+}
 
 /// The step a verb of [`VERBS`] chooses, in beats.
 #[must_use]

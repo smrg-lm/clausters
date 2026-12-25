@@ -2,6 +2,7 @@
 //! sends back.
 
 use super::*;
+use crate::host::widget::Ruler;
 use crate::host::widget::element::Mods;
 
 fn props(json: &str) -> Map<String, Value> {

@@ -257,6 +257,13 @@ impl<W> Gestures<W> {
         self.begun_again.retain(|id| *id != parameter);
     }
 
+    /// [`Self::close`] for each of `parameters`.
+    pub fn close_all(&mut self, parameters: impl IntoIterator<Item = i32>) {
+        for parameter in parameters {
+            self.close(parameter);
+        }
+    }
+
     /// **The changes something else began again**, which no edit's own values
     /// say: what a window is corrected with after one tells them too.
     pub(crate) fn begun_again(&self) -> &[i32] {

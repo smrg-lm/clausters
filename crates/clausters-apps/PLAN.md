@@ -3876,3 +3876,13 @@ finished work, where a pending item reads as done.
   a lane, its notes named by an id the lane does not have today, or the data
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
+
+- ⬜ **The multitrack's position cursor stays on its second when the tempo
+  changes** *(2026-12-25, checking a ramp turned on by script)*.
+  `docs/app-behavior.md` and the manual say that the cursor stays on its beat,
+  and the roll's does (`Roll::cursor` is in beats, and `roll_update` stands the
+  transport on it again). The multitrack editor keeps its cursor in seconds
+  (`src/multitrack/editor.rs`), so with the cursor at bar 3 of 120 beats a
+  minute, a ramp down to 60 written before it leaves it at `2:3.296`. The fix
+  is the roll's: a cursor kept by its beat, with the transport stood there
+  again by any step that changes the tempo map, an undo and a redo included.

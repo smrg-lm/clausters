@@ -63,6 +63,10 @@ pub(crate) fn draw_time_ruler(
     if let (Some(lane), Some(spans)) = (split.lane(ruler::lanes::Lane::Spans), &editor.spans) {
         draw_spans(d, lane, nav, spans);
     }
+    if let (Some(lane), Some(changes)) = (split.lane(ruler::lanes::Lane::Changes), &editor.changes)
+    {
+        crate::host::changes::draw(d, lane, nav, changes);
+    }
     ruler::Ruler::new(time_scale(editor, rate, empty), editor.dir).draw(
         d,
         split.ticks,

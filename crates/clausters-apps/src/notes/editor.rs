@@ -269,6 +269,8 @@ pub struct NotesEditor {
     /// until somebody turns it off: off, a drag, a paste and step entry land
     /// where the hand puts them, and a quantize still moves onto the grid.
     snap: bool,
+    /// Whether the grid's lines are drawn down the roll.
+    grid_lines: bool,
     /// **What a plain press on the roll's grid does**: the tool chosen, by
     /// its name ([`roll::TOOLS`]), the pointer until somebody chooses
     /// another. The window's, like the snap switch.
@@ -508,6 +510,7 @@ impl NotesEditor {
             recording: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
+            grid_lines: true,
             tool: "select",
             looping: false,
             editing: Editing::default(),
@@ -802,6 +805,7 @@ impl NotesEditor {
             redo,
             &|verb| match verb {
                 SNAP_VERB => Some(self.snap),
+                crate::grid::LINES => Some(self.grid_lines),
                 MONOPHONIC_VERB => Some(self.editing.monophonic),
                 ARM => Some(self.armed),
                 _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
@@ -1198,6 +1202,7 @@ impl NotesEditor {
         if let Some(Value::Object(x)) = drawn.get_mut("axes").and_then(|a| a.get_mut("x")) {
             x.insert("grid".into(), json!(self.grid));
             x.insert("grid_snap".into(), json!(self.snap));
+            x.insert(crate::grid::LINES.into(), json!(self.grid_lines));
         }
         if self.paints() {
             drawn.insert("midi_in".into(), json!(1));
@@ -1327,6 +1332,8 @@ impl NotesEditor {
             menus: crate::chrome::ruler_menus(crate::chrome::App::Notes),
         };
         ruler.mark(&sequence.markers, &Axis::of(sequence, self.rate));
+        let changes = self.counted_over(sequence).changes(self.rate);
+        ruler.axis.insert("changes".into(), Value::Array(changes));
         Some(ruler)
     }
 
@@ -1764,9 +1771,9 @@ impl NotesEditor {
         match tag {
             "notes" => told.reordered |= told.roll.drawn_by_hand(report),
             "osc" => told.drawn_over.push("osc"),
-            "markers" => {
+            "markers" | "changes" => {
                 for props in told.beside.values_mut() {
-                    props.remove("markers");
+                    props.remove(tag);
                 }
             }
             _ if tag == "points" || roll::lanes::CURVE_VERBS.contains(&tag) => {
@@ -1813,6 +1820,7 @@ impl NotesEditor {
         props.insert("midi_in".into(), json!(i32::from(self.paints())));
         props.insert("grid".into(), json!(self.grid));
         props.insert("grid_snap".into(), json!(self.snap));
+        props.insert(crate::grid::LINES.into(), json!(self.grid_lines));
         props.insert("tool".into(), json!(self.tool));
         let ruler = self.time_ruler(&drawn.bars, &held);
         if let Some(ruler) = &ruler {
@@ -1831,7 +1839,7 @@ impl NotesEditor {
             let strip = ruler.widget();
             let mut flat = Map::new();
             flat.insert("ruler".into(), json!(ruler.unit.prop()));
-            for key in ["tempo_map", "bars", "markers", "follow"] {
+            for key in ["tempo_map", "bars", "markers", "changes", "follow"] {
                 if let Some(value) = strip["axes"]["x"].get(key) {
                     flat.insert(key.into(), value.clone());
                 }
@@ -2299,6 +2307,9 @@ impl Converse for NotesEditor {
         if let Some(name) = self.dialogs.name(widget).map(str::to_string) {
             // the ruler's press and sweep are the roll's: a locate, a range
             if name == RULER {
+                if let Some(done) = self.change_event(widget, tag, values, out) {
+                    return done;
+                }
                 return self.gesture(widget, tag, values, out);
             }
             if let Some(done) = self.tempo_event(widget, &name, tag, values, out) {
@@ -2416,6 +2427,7 @@ impl Converse for NotesEditor {
         let follow = crate::follow::Follow::of_verb(&message.tag);
         let grid = crate::grid::of_verb(&message.tag);
         if message.tag == SNAP_VERB
+            || message.tag == crate::grid::LINES
             || message.tag == MONOPHONIC_VERB
             || tool.is_some()
             || unit.is_some()
@@ -2432,6 +2444,8 @@ impl Converse for NotesEditor {
                 self.tool = tool;
             } else if message.tag == SNAP_VERB {
                 self.snap = !self.snap;
+            } else if message.tag == crate::grid::LINES {
+                self.grid_lines = !self.grid_lines;
             } else {
                 self.editing.monophonic = !self.editing.monophonic;
             }

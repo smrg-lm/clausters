@@ -77,6 +77,7 @@ const X_AXIS: &[(&str, &str)] = &[
     ("grid", "grid"),
     ("grid_snap", "grid_snap"),
     ("grid_relative", "grid_relative"),
+    ("grid_lines", "grid_lines"),
     ("autofit", "autofit"),
     ("sample_rate", "sample_rate"),
     ("link", "link"),
@@ -89,6 +90,7 @@ const X_AXIS: &[(&str, &str)] = &[
     ("playhead_loop_len", "playhead_loop_len"),
     ("markers", "markers"),
     ("spans", "spans"),
+    ("changes", "changes"),
     ("follow", "follow"),
     ("overviews", "overviews"),
 ];

@@ -120,7 +120,9 @@ A box dragged past the edge of the window scrolls it.
 
 The grid is a note's length, a sixteenth unless **Preferences** says
 another: choose it in **View → Grid** or in the toolbar, beside the magnet,
-which shows the one in force (`1/16`, and `1/8 T` for a triplet's).
+which shows the one in force (`1/16`, and `1/8 T` for a triplet's). It is
+counted from the start of each bar, and its [lines](applications.md#zoom)
+are drawn down the tracks.
 
 When a box is placed over another, **Edit → Overlap** says what happens:
 **Layer** keeps both as they are, and both are heard, whichever is drawn on
@@ -888,7 +890,8 @@ each is one entry of the history.
   to one and its name and time are edited
   ([The markers as a list](applications.md#the-markers-as-a-list)).
 - **View → Tempo and Meter** shows the changes of the tempo and the meter and
-  edits them ([The tempo and the meter](applications.md#the-tempo-and-the-meter)).
+  edits them, as their tags on the ruler do
+  ([The tempo and the meter](applications.md#the-tempo-and-the-meter)).
   A tempo moves the boxes fixed on the beats, by their **Timebase**, and no
   other; a meter moves nothing. Boxes it brings one over another are
   crossfaded, unless overlaps are set to replace, and even then it cuts none

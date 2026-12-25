@@ -41,7 +41,7 @@ use crate::host::widget::element::{
     Read, Scrolls, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::parse::{self, label, number, number_f64, set_label, truthy};
-use crate::host::widget::{EditorProps, GestureMap, Ruler};
+use crate::host::widget::{EditorProps, GestureMap};
 use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
@@ -1132,7 +1132,8 @@ impl Element for Notes {
         } else {
             pianoroll::draw_grid_background(d, r.grid, lo, hi);
         }
-        self.draw_bars(d, r.grid, &nav, self.rate(ctx.world.sample_rate));
+        let rate = self.rate(ctx.world.sample_rate);
+        crate::host::grid::draw(d, r.grid, &nav, rate, &self.editor);
         self.draw_slurs(d, r.grid, &nav, axis, true);
         pianoroll::draw_notes(
             d,

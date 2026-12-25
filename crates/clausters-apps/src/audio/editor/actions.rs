@@ -32,7 +32,7 @@ impl AudioEditor {
         // The window's verbs a take has no meaning for: a take has no grid,
         // and its spans are not boxes to split, join or quantize. With no
         // reading the host neither performs them nor lists their keys.
-        const NOT_A_TAKE_S: &[&str] = &["split", "join", "quantize", "snap"];
+        const NOT_A_TAKE_S: &[&str] = &["split", "join", "quantize", "snap", crate::grid::LINES];
         verbs::WINDOW
             .iter()
             .chain(verbs::AUDIO)

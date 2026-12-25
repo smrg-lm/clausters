@@ -403,11 +403,13 @@ const SCROLLING: &str = r#"{"type":"window","children":[
          "axes":{"x":{"link":1,"unit":"seconds","sample_rate":48000,"follow":"continuous",
                       "markers":[[24000,"one"],[110000,"two"]]}}},
         {"id":5,"type":"multitrack","link":1,"sample_rate":48000,"weight":3,
+         "tempo":2,"grid":0.25,"bars":[0,4,1,3,3,2],
          "tracks":["one","",100,0, "two","",100,0, "more","",400,0],
          "clips":["a","one",0,96000,0,"the first take",-1,
                   "b","two",60000,200000,0,"second",-1,
                   "c","one",150000,30000,0,"c",-1]},
         {"id":6,"type":"notes","link":1,"sample_rate":48000,"autofit":false,"weight":2,
+         "tempo":2,"grid":0.25,"bars":[0,4,1,3,3,2],
          "min":56,"max":72,
          "notes":[0,48000,60,100,0, 50000,20000,64,100,0, 130000,9000,67,90,0]},
         {"type":"layout","flow":"free","h":130,"children":[
@@ -441,7 +443,9 @@ fn a_scrolled_frame_is_the_whole_frame() {
             format!("{:.4}", (t * t * 0.7 * std::f64::consts::TAU).sin() * 0.8)
         })
         .collect();
-    let scrolling = SCROLLING.replace(
+    let changes = r#""changes":[0,"120","fixed",-1, 72000,"60","moves",0, 72000,"3/4","moves",0],"#;
+    let ruled = SCROLLING.replace("\"markers\"", &format!("{changes}\"markers\""));
+    let scrolling = ruled.replace(
         "{\"id\":6,",
         &format!(
             r#"{{"id":30,"type":"field","axes":{{"x":{{"overviews":5}}}}}},

@@ -165,6 +165,7 @@ impl Gestures {
                 strip,
                 nav: (start, len),
                 origin_x,
+                off,
                 moved,
             } => {
                 let slop = f64::from(host.metrics_for(def_id).hit_slop);
@@ -172,7 +173,7 @@ impl Gestures {
                     return out;
                 }
                 let x = (cx - f64::from(strip.x)) / f64::from(strip.w).max(1.0);
-                if !super::nav::carry_grip(host, def_id, id, grip, start + len * x) {
+                if !super::nav::carry_grip(host, def_id, id, grip, start + len * x - off) {
                     self.drag = None;
                     super::nav::grip_gone(host, &mut out, def_id, id, grip, false);
                     return out;
@@ -183,6 +184,7 @@ impl Gestures {
                     strip,
                     nav: (start, len),
                     origin_x,
+                    off,
                     moved: true,
                 });
                 out.push(GestureEffect::Redraw(def_id));
@@ -556,6 +558,27 @@ impl Gestures {
                 let editor = host.widget_kind(ctx.def_id, c.id)?.editor()?;
                 editor.marks().get(i).map(|m| (i, m.time))
             });
+            // **A click on a change is its moment as well**, and its owner is
+            // told which one it is; a double click asks it to open the change
+            if marker.is_none()
+                && let Some(strip) = c.ruler
+                && let Some((i, change)) =
+                    super::nav::change_under(host, ctx.def_id, c.id, strip, (cx, cy))
+            {
+                let on = (ctx.def_id, c.id);
+                let twice = self.clicks() >= 2;
+                if !twice {
+                    super::nav::locate_at(host, &mut out, ctx, c.id, change.time);
+                }
+                let tag = if twice {
+                    crate::host::changes::EDIT
+                } else {
+                    crate::host::changes::SELECT
+                };
+                super::nav::tell_change(host, &mut out, on, tag, i, None);
+                out.push(GestureEffect::Redraw(ctx.def_id));
+                return out;
+            }
             match marker {
                 // **A double click on a marker opens its card** where it was
                 // clicked, a popover in which its text, its time and its

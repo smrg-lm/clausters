@@ -58,6 +58,7 @@ pub fn sections() -> Vec<Section> {
                 ),
                 preferences::ruler(Unit::Beats, true),
                 preferences::overview(false),
+                preferences::grid_lines(),
             ]
             .into_iter()
             .chain(CONTROLS.iter().map(|(name, verb, label)| {
@@ -124,6 +125,7 @@ impl MultitrackEditor {
             self.ruler_unit = unit;
         }
         self.overview = chosen.on(MULTITRACK, crate::overview::VERB);
+        self.grid_lines = chosen.on(MULTITRACK, crate::grid::LINES);
         if let Some(follow) = Follow::named(&chosen.word(MULTITRACK, "follow")) {
             self.follow = follow;
         }
