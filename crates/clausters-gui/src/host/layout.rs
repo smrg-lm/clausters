@@ -214,9 +214,24 @@ pub fn layout_over<'a>(
     // **One pass.** Every gutter is a role's width, never its labels': a
     // strip that grew with the digits a zoom wrote moved the picture beside
     // it, so the labels shrink to fit the strip instead (`font::fit_scale`).
-    super::widget::size::measuring(|| {
+    let placed = super::widget::size::measuring(root, metrics, || {
         place_all(area, over, root, metrics, group_indents(root, metrics))
-    })
+    });
+    // **Every layout a test makes checks the sizes kept from the last one**:
+    // a copy keeps none, so a door that changed the tree and said nothing
+    // (`host::trees`) places it elsewhere.
+    #[cfg(test)]
+    {
+        let copy = root.clone();
+        let last = super::widget::size::last_pass();
+        let fresh = super::widget::size::measuring(&copy, metrics, || {
+            place_all(area, over, &copy, metrics, group_indents(&copy, metrics))
+        });
+        super::widget::size::set_last(last);
+        let at = |p: &[Placed]| -> Vec<_> { p.iter().map(|p| (p.widget.id, p.rect)).collect() };
+        assert_eq!(at(&placed), at(&fresh), "sizes kept over a change");
+    }
+    placed
 }
 
 /// **The free-standing value ruler of placement `i`**, when one rules it --

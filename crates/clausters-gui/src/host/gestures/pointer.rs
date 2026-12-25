@@ -233,7 +233,7 @@ fn step_pointer(
 /// The element under the pointer, asked on the shape its press filters with
 /// ([`element::press`]): its answer, or `None` where it would decline.
 fn element_pointer(
-    host: &mut Host,
+    host: &Host,
     ctx: &GestureCtx,
     found: &interact::Hit,
     x: f64,
@@ -243,7 +243,7 @@ fn element_pointer(
         return None;
     }
     let at = element::At::widget(found.id, found.rect, found.scale, found.indent);
-    element::with(host, ctx, at, |el, input| {
+    element::look(host, ctx, at, |el, input| {
         if !el.hit_area(input).hit(x, y, input.metrics.hit_slop) {
             return None;
         }

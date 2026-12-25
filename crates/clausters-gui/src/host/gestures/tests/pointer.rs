@@ -520,3 +520,36 @@ fn a_sample_is_offered_only_where_it_is_drawn() {
         "the sweep it falls to"
     );
 }
+
+/// **A pointer that moves measures nothing**: the window is laid out for
+/// every question of what is under it, by the sizes its last layout read,
+/// and a value fed to a widget leaves them. What changes a size has them
+/// measured again, once.
+#[test]
+fn a_moving_pointer_measures_the_window_once() {
+    use crate::host::widget::size::measured;
+    let mut host = host_from(
+        r#"{"type":"window","flow":"row","children":[
+            {"id":2,"type":"layout","flow":"row","hug":true,"children":[
+                {"id":3,"type":"button","label":"one"}]},
+            {"id":4,"type":"slider","value":0.5},
+            {"id":5,"type":"button","label":"two","tip":"a tip"}]}"#,
+    );
+    let ctx = GestureCtx::new(1, 600, 200);
+    let mut g = Gestures::default();
+    let mut sweep = |host: &mut Host| {
+        let before = measured();
+        for x in 0..60 {
+            g.motion(host, &ctx, f64::from(x) * 10.0, 20.0);
+        }
+        measured() - before
+    };
+    assert_eq!(sweep(&mut host), 1, "sixty moves over the whole window");
+    assert_eq!(sweep(&mut host), 0, "and none the next time");
+    let was = placed_rect(&host, &ctx, 3);
+    set_prop(&mut host, 3, "label", "a much longer caption");
+    assert_eq!(sweep(&mut host), 1, "a caption changed");
+    assert!(placed_rect(&host, &ctx, 3).w > was.w, "and took its room");
+    host.set_ui_scale(1, 2.0);
+    assert_eq!(sweep(&mut host), 1, "another size table");
+}

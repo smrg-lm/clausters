@@ -139,7 +139,7 @@ impl Host {
 
     /// Window `def`'s tree and the parameters its tick reads.
     pub(crate) fn tree_ticked(&mut self, def: i32) -> Option<(&mut Widget, &mut Parameters)> {
-        Some((self.window_defs.get_mut(&def)?, &mut self.parameters))
+        Some((self.window_defs.unmarked(def)?, &mut self.parameters))
     }
 
     /// **The parameters def `home` declares are registered**, and every prop of

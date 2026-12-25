@@ -50,7 +50,7 @@ impl Host {
                 changed.push(id);
             }
         }
-        for (&root, tree) in &mut self.window_defs {
+        for (&root, tree) in self.window_defs.iter_mut() {
             let mut had = false;
             tree.walk_mut(&mut |w| {
                 if w.id != keep

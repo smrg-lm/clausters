@@ -217,6 +217,7 @@ mod set;
 mod takes;
 #[cfg(test)]
 mod tests;
+mod trees;
 mod wire;
 
 // Booting a persisted bundle over the wire -- the ordering/encoding half of the
@@ -541,7 +542,7 @@ pub struct Host {
     /// Typed widget trees for window-rooted defs, by def id -- the renderable
     /// documents the windowed front builds windows from. Non-window roots live
     /// only in the generic registry.
-    window_defs: HashMap<i32, Widget>,
+    window_defs: trees::Trees,
     /// **What changed in each window since its picture was drawn**
     /// ([`damage`]), by def id: marked by the doors that change it.
     damage: HashMap<i32, damage::Damage>,
@@ -1000,7 +1001,7 @@ impl Host {
             head_clocks: HashMap::new(),
             drawn_clocks: HashMap::new(),
             glides: std::cell::RefCell::new(HashMap::new()),
-            window_defs: HashMap::new(),
+            window_defs: Default::default(),
             damage: HashMap::new(),
             menu_chosen: None,
             watched_buses: Vec::new(),
@@ -1769,7 +1770,7 @@ impl Host {
     /// the front to ask the frame that draws it), and the reports a
     /// gesture's end takes out of its elements. Marks nothing.
     pub(crate) fn tree_unmarked(&mut self, id: i32) -> Option<&mut Widget> {
-        self.window_defs.get_mut(&id)
+        self.window_defs.unmarked(id)
     }
 
     /// Widget `widget_id` of window `def_id`, mutably: what a gesture on it
@@ -2000,7 +2001,7 @@ impl Host {
     /// `/gui_set` of a view's bus, rate or channel count.
     fn sync_bus_watches(&mut self) {
         let (mut wanted, mut of_apps): (Vec<i32>, Vec<i32>) = Default::default();
-        for (def, tree) in &self.window_defs {
+        for (def, tree) in self.window_defs.iter() {
             let own = self.window_sources.contains_key(def);
             collect_audio_buses(tree, if own { &mut of_apps } else { &mut wanted });
         }

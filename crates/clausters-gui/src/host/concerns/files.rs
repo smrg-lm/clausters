@@ -9,7 +9,7 @@ impl Host {
     /// ask as it answers.
     pub fn pending_listings(&mut self) -> Vec<(i32, i32, Ask)> {
         let mut out = Vec::new();
-        for (&def, tree) in self.window_defs.iter_mut() {
+        for (&def, tree) in self.window_defs.each_unmarked() {
             tree.walk_mut(&mut |w| {
                 if let (Some(id), Some(el)) = (w.id, w.kind.as_element_mut()) {
                     while let Some(ask) = el.wants_listing() {
@@ -38,7 +38,7 @@ impl Host {
     /// `(window, widget, ask)`: each asked once, as a listing is.
     pub fn pending_reads(&mut self) -> Vec<(i32, i32, Ask)> {
         let mut out = Vec::new();
-        for (&def, tree) in self.window_defs.iter_mut() {
+        for (&def, tree) in self.window_defs.each_unmarked() {
             tree.walk_mut(&mut |w| {
                 if let (Some(id), Some(el)) = (w.id, w.kind.as_element_mut()) {
                     for ask in el.wants_files() {
@@ -69,7 +69,7 @@ impl Host {
     /// for**, as `(window, widget, ask)`: each asked once, as a listing is.
     pub fn pending_changes(&mut self) -> Vec<(i32, i32, ChangeAsk)> {
         let mut out = Vec::new();
-        for (&def, tree) in self.window_defs.iter_mut() {
+        for (&def, tree) in self.window_defs.each_unmarked() {
             tree.walk_mut(&mut |w| {
                 if let (Some(id), Some(el)) = (w.id, w.kind.as_element_mut())
                     && let Some(ask) = el.wants_change()

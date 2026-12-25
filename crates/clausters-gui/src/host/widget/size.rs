@@ -135,10 +135,23 @@ impl Widget {
     /// existing def moves.
     pub fn natural_size(&self, m: &Metrics, scale: f32) -> Natural {
         if self.hugs() {
-            self.hug_size(m, scale)
-        } else {
-            self.kind.natural_size(m, scale)
+            return self.hug_size(m, scale);
         }
+        let pass = PASS.get();
+        let kept = self.measured.now.get().of(pass, scale);
+        if pass != 0
+            && let Some(size) = kept.natural
+        {
+            return size;
+        }
+        let size = self.kind.natural_size(m, scale);
+        if pass != 0 {
+            self.measured.now.set(Measure {
+                natural: Some(size),
+                ..kept
+            });
+        }
+        size
     }
 
     /// The smallest size this widget still says what it is at, in the layout
@@ -193,7 +206,7 @@ impl Widget {
     /// `min_w`/`min_h` raise it, and nothing lowers it.
     pub fn min_size(&self, m: &Metrics, scale: f32) -> (f32, f32) {
         let pass = PASS.get();
-        let kept = self.measured.0.get();
+        let kept = self.measured.now.get();
         if pass != 0
             && kept.pass == pass
             && kept.scale == scale
@@ -205,7 +218,7 @@ impl Widget {
         if pass != 0 {
             let mut kept = kept.of(pass, scale);
             kept.min = Some(min);
-            self.measured.0.set(kept);
+            self.measured.now.set(kept);
         }
         min
     }
@@ -427,7 +440,7 @@ impl Widget {
     /// keeps of it.
     fn fitted(&self, m: &Metrics, scale: f32, want: Want) -> Natural {
         let pass = PASS.get();
-        let kept = self.measured.0.get();
+        let kept = self.measured.now.get();
         let had = match want {
             Want::Content => kept.content,
             Want::Floor => kept.floor,
@@ -446,7 +459,7 @@ impl Widget {
                 Want::Content => kept.content = Some(size),
                 Want::Floor => kept.floor = Some(size),
             }
-            self.measured.0.set(kept);
+            self.measured.now.set(kept);
         }
         size
     }
@@ -716,14 +729,58 @@ fn column_for(
 /// mixer's strips) the same text was measured once a level. Within one pass
 /// nothing a size reads can change, so each widget measures each question
 /// once and answers the rest from here ([`measuring`]).
-#[derive(Clone, Debug, Default)]
-pub struct Measured(std::cell::Cell<Measure>);
+///
+/// **The root of a window's tree keeps its last pass** ([`Trees`]), and the
+/// next layout enters it again while nothing a size reads has changed: a
+/// pointer that moves asks where everything is several times an event, and
+/// each of those measured the whole window again.
+///
+/// [`Trees`]: crate::host::trees::Trees
+#[derive(Debug, Default)]
+pub struct Measured {
+    now: std::cell::Cell<Measure>,
+    /// The last pass over the tree this widget is the root of, for a tree
+    /// whose every change is told ([`keep`](Self::keep)).
+    laid: Option<Box<std::cell::Cell<Option<Laid>>>>,
+}
+
+/// A copy of a widget is changed with nobody told, so it keeps no pass.
+impl Clone for Measured {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl Measured {
+    /// **Keeps the passes over this root's tree** from one layout to the
+    /// next: whoever changes the tree says so ([`forget`](Self::forget)).
+    pub(crate) fn keep(&mut self) {
+        self.laid = Some(Box::default());
+    }
+
+    /// The tree changed: its sizes are measured again.
+    pub(crate) fn forget(&self) {
+        if let Some(laid) = &self.laid {
+            laid.set(None);
+        }
+    }
+}
+
+/// **A pass, and what its sizes were read from** beside the tree: the size
+/// table and the faces.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Laid {
+    pass: Pass,
+    metrics: Metrics,
+    faces: u64,
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Measure {
     /// The pass it was measured in, `0` for none.
     pass: u64,
     scale: f32,
+    natural: Option<Natural>,
     content: Option<Natural>,
     floor: Option<Natural>,
     min: Option<(f32, f32)>,
@@ -747,28 +804,72 @@ impl Measure {
 thread_local! {
     /// The layout pass running now, `0` outside one.
     static PASS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// The last pass begun.
+    /// How many passes have measured.
     static PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The pass the last layout ran as.
+    static LAST: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// What [`measured`] answers.
+    #[cfg(test)]
+    static MEASURED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-/// **`lay_out` run as one layout pass**: within it each widget measures each
-/// of its sizes once ([`Measured`]). Outside one, every question measures.
-pub(crate) fn measuring<R>(lay_out: impl FnOnce() -> R) -> R {
-    let pass = PASSES.get() + 1;
-    PASSES.set(pass);
-    let outer = PASS.replace(pass);
-    let out = lay_out();
-    PASS.set(outer);
-    out
+/// **`lay_out` run as one layout pass over `root`'s tree with `metrics`**:
+/// within it each widget measures each of its sizes once ([`Measured`]).
+/// Outside one, every question measures. Where the root keeps its passes and
+/// nothing a size reads has changed since the last, it is that one again.
+pub(crate) fn measuring<R>(root: &Widget, metrics: &Metrics, lay_out: impl FnOnce() -> R) -> R {
+    let faces = clausters_gui_draw::font::generation();
+    let laid = root.measured.laid.as_deref();
+    let kept = laid
+        .and_then(std::cell::Cell::get)
+        .filter(|kept| kept.faces == faces && kept.metrics == *metrics);
+    let pass = kept.map_or_else(
+        || {
+            let pass = Pass(PASSES.get() + 1);
+            PASSES.set(pass.0);
+            pass
+        },
+        |kept| kept.pass,
+    );
+    if let Some(laid) = laid {
+        #[cfg(test)]
+        if laid.get().is_none_or(|last| last.metrics != *metrics) {
+            MEASURED.set(MEASURED.get() + 1);
+        }
+        laid.set(Some(Laid {
+            pass,
+            metrics: *metrics,
+            faces,
+        }));
+    }
+    LAST.set(pass.0);
+    let _in = Again::enter(pass);
+    lay_out()
+}
+
+/// How many layouts of a tree that keeps its passes measured it on this
+/// thread for a change of the tree or of its size table: a test counts what
+/// an event costs by it. A face is the process's, so one that another test
+/// loads meanwhile is not counted.
+#[cfg(test)]
+pub(crate) fn measured() -> u64 {
+    MEASURED.get()
 }
 
 /// **A layout pass, named to be entered again** ([`Again`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Pass(u64);
 
-/// The layout pass begun last.
+/// The pass the last layout ran as.
 pub(crate) fn last_pass() -> Pass {
-    Pass(PASSES.get())
+    Pass(LAST.get())
+}
+
+/// The pass the last layout ran as, put back by a test that laid out beside
+/// it.
+#[cfg(test)]
+pub(crate) fn set_last(pass: Pass) {
+    LAST.set(pass.0);
 }
 
 /// **A layout pass entered again** while it lives: a frame drawn over the
@@ -1036,7 +1137,11 @@ mod tests {
     /// what that layout measured.
     #[test]
     fn a_pass_entered_again_is_the_one_it_names() {
-        let laid = measuring(last_pass);
+        let laid = measuring(
+            &tree(r#"{"type":"window"}"#),
+            &Metrics::default(),
+            last_pass,
+        );
         assert_eq!(PASS.get(), 0, "outside a pass");
         {
             let _again = Again::enter(laid);

@@ -43,7 +43,7 @@ impl Host {
     pub(crate) fn sync_lists(&mut self) {
         let mut named: std::collections::HashMap<i32, Arc<List>> = std::collections::HashMap::new();
         let mut next = self.next_list_key;
-        for tree in self.window_defs.values_mut() {
+        for (_, tree) in self.window_defs.iter_mut() {
             crate::host::takes::samples_views(tree, &mut |el| {
                 let Some(list) = el.segments() else {
                     return false;

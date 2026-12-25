@@ -13,7 +13,7 @@ impl Host {
     /// is what says its samples are there now.
     pub fn forget_take(&mut self, bufnum: i32) -> Vec<i32> {
         let mut touched = Vec::new();
-        for (def_id, tree) in &mut self.window_defs {
+        for (def_id, tree) in self.window_defs.iter_mut() {
             if samples_views(tree, &mut |el| el.forget_take(bufnum)) > 0 {
                 touched.push(*def_id);
             }

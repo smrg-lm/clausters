@@ -79,7 +79,13 @@ impl Gestures {
         // a hover card covers what is under it
         let at_tree = at.filter(|&(x, y)| !card::on_card(host, ctx, x, y));
         let over = at_tree.and_then(|(x, y)| hovered(host, ctx, x, y));
+        let left = host.popups(def_id).and_then(|p| p.hover);
         let mut changed = host.set_hover(def_id, over);
+        if changed {
+            for id in left.into_iter().chain(over.map(|(id, _)| id)) {
+                host.damage_widget(def_id, id);
+            }
+        }
         // a dialog's close button lights under the hand, as a ghost button,
         // and so does a section's fold mark, as a bar's button
         let (close, fold) = at_tree
@@ -368,14 +374,14 @@ impl Gestures {
 /// The widget that draws hovered at `(x, y)`, and the part of it lit: an
 /// element a hand can act on, with the point on the shape it declared. It is
 /// the press's own question, asked with no button down.
-fn hovered(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<(i32, Option<usize>)> {
+fn hovered(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<(i32, Option<usize>)> {
     let found = hit(host, ctx, x, y)?;
     if !matches!(found.kind, WidgetKind::Custom(_)) {
         return None;
     }
     let at = element::At::widget(found.id, found.rect, found.scale, found.indent);
     // the part lit is read where the widget is, in one visit
-    element::with(host, ctx, at, |el, input| {
+    element::look(host, ctx, at, |el, input| {
         el.hit_area(input)
             .hit(x, y, input.metrics.hit_slop)
             .then(|| (found.id, el.lit_part((x, y), input)))

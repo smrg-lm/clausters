@@ -23,7 +23,7 @@ impl Host {
     /// Every timeline widget in every window def, with its group key.
     pub(crate) fn timeline_members(&self) -> Vec<Member> {
         let mut out = Vec::new();
-        for (root, tree) in &self.window_defs {
+        for (root, tree) in self.window_defs.iter() {
             out.extend(tree.descendants().filter_map(|w| {
                 let editor = w.kind.editor()?;
                 Some(Member {
@@ -863,7 +863,7 @@ impl Host {
         let offset = offset.max(0.0);
         let old_total = self.timeline_total(key);
         self.damage_all();
-        for root in self.window_defs.values_mut() {
+        for (_, root) in self.window_defs.iter_mut() {
             if let Some(editor) = root.find_mut(id).and_then(|w| w.kind.editor_mut()) {
                 editor.offset = offset;
             }
@@ -890,7 +890,7 @@ impl Host {
         let carried = self.timelines.states.get(&old_key).cloned();
         // Write the new membership into the widget's editor props.
         self.damage_all();
-        for root in self.window_defs.values_mut() {
+        for (_, root) in self.window_defs.iter_mut() {
             if let Some(editor) = root.find_mut(id).and_then(|w| w.kind.editor_mut()) {
                 editor.link = link;
             }

@@ -982,7 +982,50 @@ impl App {
 /// its end, and the sizes the windows were left at are saved as it goes.
 pub(super) struct Shown {
     pub app: App,
+    pub moves: Moves,
     pub events: std::sync::mpsc::Receiver<UserEvent>,
+}
+
+/// **A pointer moving with no button held is where it is now**, never the
+/// way it came: of the moves that arrive in one turn of the loop only the
+/// last is handed on, before whatever comes next. A mouse says up to
+/// thousands a second, and one handled for each of them is a queue that
+/// grows for as long as the hand moves. A drag's moves are every one of
+/// them its own: a stroke is drawn through each.
+#[derive(Default)]
+pub(super) struct Moves {
+    held: bool,
+    last: Option<(WindowId, WindowEvent)>,
+}
+
+impl Moves {
+    /// Whether `event` is kept as the last move, answering the move that was
+    /// waiting and is to be handled now, and `event` where it is not kept.
+    fn next(&mut self, id: WindowId, event: WindowEvent) -> [Option<(WindowId, WindowEvent)>; 2] {
+        match &event {
+            WindowEvent::PointerMoved { primary: true, .. } if !self.held => {
+                let other = self.last.take().filter(|(was, _)| *was != id);
+                self.last = Some((id, event));
+                return [other, None];
+            }
+            WindowEvent::PointerButton {
+                primary: true,
+                state,
+                ..
+            } => self.held = *state == ElementState::Pressed,
+            _ => {}
+        }
+        [self.last.take(), Some((id, event))]
+    }
+}
+
+impl Shown {
+    /// The move that waits, handled.
+    fn moved(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if let Some((id, event)) = self.moves.last.take() {
+            self.app.window_event(event_loop, id, event);
+        }
+    }
 }
 
 impl Drop for Shown {
@@ -1000,12 +1043,14 @@ impl ApplicationHandler for Shown {
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.moved(event_loop);
         while let Ok(event) = self.events.try_recv() {
             self.app.on_event(Loop::Shown(event_loop), event);
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.moved(event_loop);
         match self.app.tick(Loop::Shown(event_loop)) {
             Some(t) => event_loop.set_control_flow(ControlFlow::WaitUntil(t)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
@@ -1018,7 +1063,9 @@ impl ApplicationHandler for Shown {
         window_id: WindowId,
         event: WindowEvent,
     ) {
-        self.app.window_event(event_loop, window_id, event);
+        for (id, event) in self.moves.next(window_id, event).into_iter().flatten() {
+            self.app.window_event(event_loop, id, event);
+        }
     }
 }
 
@@ -1297,6 +1344,41 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The moves of one turn are the last of them**, handled before what
+    /// follows; with a button held each is handled.
+    #[test]
+    fn moves_with_no_button_held_are_the_last_of_them() {
+        let (a, b) = (WindowId::from_raw(1), WindowId::from_raw(2));
+        let at = |x: f64| winit::dpi::PhysicalPosition::new(x, 0.0);
+        let to = |x: f64| WindowEvent::PointerMoved {
+            device_id: None,
+            position: at(x),
+            primary: true,
+            source: winit::event::PointerSource::Mouse,
+        };
+        let button = |state| WindowEvent::PointerButton {
+            device_id: None,
+            state,
+            position: at(9.0),
+            primary: true,
+            is_macos_activation_click: false,
+            button: winit::event::ButtonSource::Mouse(winit::event::MouseButton::Left),
+        };
+        let mut moves = Moves::default();
+        for x in 0..1000 {
+            assert_eq!(moves.next(a, to(f64::from(x))), [None, None]);
+        }
+        let down = button(ElementState::Pressed);
+        assert_eq!(
+            moves.next(a, down.clone()),
+            [Some((a, to(999.0))), Some((a, down))]
+        );
+        assert_eq!(moves.next(a, to(1.0)), [None, Some((a, to(1.0)))]);
+        moves.next(a, button(ElementState::Released));
+        assert_eq!(moves.next(a, to(2.0)), [None, None]);
+        assert_eq!(moves.next(b, to(3.0)), [Some((a, to(2.0))), None]);
+    }
 
     /// **A frame asked for is wanted until it is given**, whatever the window is
     /// drawn into: a dock draws the panes that want one, and a pane has no

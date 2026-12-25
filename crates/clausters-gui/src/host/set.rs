@@ -260,7 +260,7 @@ impl Host {
         let mut marks = Vec::new();
         let answers = self.answers(id);
         if let Some(root) = self.registry.root_of(id)
-            && let Some(tree) = self.window_defs.get_mut(&root)
+            && let Some(tree) = self.window_defs.unmarked(root)
         {
             let mut changed = false;
             let mut styled = false;
@@ -343,6 +343,10 @@ impl Host {
             // mutation point where a theme group cascades to its subtree.
             if styled {
                 widget::resolve_style(tree, &Arc::new(self.theme.clone()));
+            }
+            // a value the live layer draws moves no size; anything else may
+            if styled || !live {
+                tree.measured.forget();
             }
             // a leaf of a dock shown, hidden or retitled is the dock's to place
             if changed {
@@ -472,7 +476,7 @@ impl Host {
     pub(super) fn sync_times(&mut self, effects: &mut Vec<HostEffect>) {
         let mut asked: Vec<(i32, i32, i32)> = Vec::new();
         self.shown_times.clear();
-        for (def, tree) in &self.window_defs {
+        for (def, tree) in self.window_defs.iter() {
             for widget in tree.descendants() {
                 if let (Some(id), Some(el)) = (widget.id, widget.kind.as_element())
                     && let Some(ruler) = el.counts_by()
