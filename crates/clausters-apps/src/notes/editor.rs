@@ -587,6 +587,10 @@ impl NotesEditor {
     /// it, and its last answer otherwise, since the window's title asks after
     /// every turn and the comparison walks the whole sequence.
     pub(crate) fn unsaved_at(&self, version: i64) -> bool {
+        // what is being recorded is work the sequence does not hold yet
+        if self.document && self.recording {
+            return true;
+        }
         let key = (version, self.saves);
         if let Some((read, dirty)) = self.dirty.get()
             && read == key

@@ -431,7 +431,9 @@ console.log(await editor.recording(), await editor.armed());
 ```
 
 The boxes land a moment after the recording ends, once its files are closed:
-`Track.take_lanes` has them then. `Track.record_safe` and `Track.monitor` are
+`Track.take_lanes` has them then. A `save()` ends a recording under way and
+answers once the boxes are in the file; `new_file`, `open_file`, `close_file`
+and `close` let it go, its files left in the `audio` folder. `Track.record_safe` and `Track.monitor` are
 the track's own and are kept in the file; what is armed is the window's.
 
 ## The view

@@ -83,6 +83,8 @@ pub struct App {
     live: HashMap<MemberId, Vec<Arc<AtomicBool>>>,
     /// The renders handed off and not landed yet, a member each.
     rendering: Vec<MemberId>,
+    /// The runs whose save waits for a recording to land, by member.
+    waiting: HashMap<MemberId, u64>,
     /// Whether a recording is under way, or on its way to its track.
     recording: bool,
     /// Whether a recording landed on its tracks and nobody was told
@@ -144,6 +146,7 @@ impl App {
             notes: channel(),
             live: HashMap::new(),
             rendering: Vec::new(),
+            waiting: HashMap::new(),
             recording: false,
             recorded: false,
             waker: std::thread::current(),
@@ -245,6 +248,10 @@ impl App {
             &mut self.ids,
         );
         self.recording = editing.recording();
+        // a save that waits for a recording ends as that one lands
+        if ran.end.is_none() && ran.render.is_none() && editing.save_waits(member) {
+            self.waiting.insert(member, token);
+        }
         self.went(member, token, ran, lease)
     }
 
@@ -312,7 +319,9 @@ impl App {
         );
         self.recorded |= editing.version() != before;
         for (member, ran) in recorded {
-            out.push(self.went(member, 0, ran, None));
+            let ends = !editing.save_waits(member);
+            let token = ends.then(|| self.waiting.remove(&member)).flatten();
+            out.push(self.went(member, token.unwrap_or(0), ran, None));
         }
         self.recording = editing.recording();
         // **A play that began with notes nobody can sound** says so

@@ -292,10 +292,6 @@ in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
 named, by what it does to a user.
 
 1. **What loses work or writes a wrong result.**
-   - ⬜ "A take under way is lost by a close, and an undo takes the edit before it",
-     with "A recording dropped with its file leaves its red span, in another
-     multitrack too", the other half of the same letting go.
-   - ⬜ "A recording with a pre-roll, or begun from a pause, lands too long and late".
    - ⬜ "A note written where a tempo mark stands takes the mark away".
    - ⬜ "A tempo change moved by its place lands on another bar", "A meter lands a bar
      early with the cursor on a bar, or the panel is left on another change" and

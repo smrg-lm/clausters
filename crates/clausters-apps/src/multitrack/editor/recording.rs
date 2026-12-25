@@ -62,6 +62,16 @@ pub(crate) struct Drawn {
     pub(crate) to: Option<f64>,
 }
 
+/// **How far a take is that no track holds yet**: work the multitrack does not
+/// have, which a close asks about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnderWay {
+    /// It is being recorded.
+    Rolling,
+    /// It ended and its files are being written.
+    Arriving,
+}
+
 /// Why `track` is not recorded on, if it is not.
 fn refuses(track: &Track) -> Option<&'static str> {
     if track.is_folder() {
@@ -107,6 +117,16 @@ impl MultitrackEditor {
     #[must_use]
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
+    }
+
+    /// The take under way, or none: the context's, told as it moves.
+    pub(crate) fn set_under_way(&mut self, take: Option<UnderWay>) {
+        self.under_way = take;
+    }
+
+    /// The take under way, if there is one.
+    pub(crate) fn under_way(&self) -> Option<UnderWay> {
+        self.under_way
     }
 
     /// The recording drawn over the tracks, or none.

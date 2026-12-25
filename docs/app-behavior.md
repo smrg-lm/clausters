@@ -1440,9 +1440,11 @@ code that keeps it lives.
   it, and a take of notes is laid out as a file of sound is: on a track, a box
   of its own file; in a roll, notes beside the ones it has, one edit of the
   sequence, with nothing written on the disk until it is saved.
-- **A roll's recording ends before its document is left**: a save, a new file,
-  an open or a close takes in what was played first, so none of it is lost
-  without being asked about.
+- **A recording ends before its document is left**: a save, a new file, an open
+  or a close takes in what was played first, so none of it is lost without
+  being asked about. A multitrack's files take a moment to land, and until then
+  the take is unsaved work: a save waits for it, a window whose client keeps
+  its changes closes after it, and an undo is refused.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so.

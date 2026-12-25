@@ -886,7 +886,12 @@ records the first ones, as many as its channels.
 What was recorded lands as a box where it was played: what the device takes to
 be heard and to be read is taken off, as the device states it, and the start of
 the box may be dragged to the left to show what came in before. The recording
-is one step of the history.
+is one step of the history. The box takes a moment to land, and an undo pressed
+meanwhile is refused.
+
+A save, or a File entry that leaves the multitrack, ends the recording first:
+the save waits for the box and holds it, and a close asks about it as about any
+change not saved.
 
 **A track that already holds boxes keeps them.** The recording goes to a take
 lane of its own and the track plays it over its span, so the earlier take is

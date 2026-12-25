@@ -6,6 +6,7 @@ use crate::application::{
 };
 use crate::multitrack::operations::{Command, Commit, Request};
 
+#[derive(Clone, Debug)]
 pub(super) struct SaveTo {
     pub path: Option<String>,
     pub then: Option<crate::closing::Leaving>,

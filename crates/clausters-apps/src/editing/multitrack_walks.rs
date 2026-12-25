@@ -60,7 +60,7 @@ impl Editing {
                         .unwrap_or_else(|| Err("the multitrack is no longer retained".into()));
                     match prepared {
                         Ok(plan) => plans.push((id as u32, plan)),
-                        Err(reason) => return Some(self.refused_multitrack_walk(reason)),
+                        Err(reason) => return Some(self.refused_walk(reason)),
                     }
                 }
             }
@@ -76,7 +76,7 @@ impl Editing {
             plans,
         ) {
             Ok(ticket) => ticket,
-            Err(reason) => return Some(self.refused_multitrack_walk(reason.into())),
+            Err(reason) => return Some(self.refused_walk(reason.into())),
         };
         let finished = self
             .multitrack_runtime
@@ -133,12 +133,12 @@ impl Editing {
                     },
                     self.version,
                 );
-                self.refused_multitrack_walk(reason)
+                self.refused_walk(reason)
             }
         }
     }
 
-    fn refused_multitrack_walk(&self, reason: String) -> Stepped {
+    pub(super) fn refused_walk(&self, reason: String) -> Stepped {
         Stepped {
             stepped: false,
             operation: None,

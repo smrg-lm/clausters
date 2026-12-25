@@ -15,8 +15,12 @@
 //! changed. A recording is one stretch of time, and what it holds is read off
 //! where the transport was at each instant of it ([`recording::passes`]).
 //!
-//! A window closed over a recording leaves its file in the multitrack's
-//! `audio/`, on no track, and what a track of notes had taken goes with it.
+//! **A save, a change of the window's file and a close end it too**, and wait
+//! for it to land ([`After`]): a take under way is unsaved work, so a window
+//! that holds the only copy asks about it. A window whose frame is gone, one a
+//! script closes and one closed with its changes let go leave its file in the
+//! multitrack's `audio/`, on no track, and what a track of notes had taken
+//! goes with it.
 
 use std::collections::HashSet;
 
@@ -34,11 +38,12 @@ use clausters_editing::playback::MultitrackPlayback;
 use clausters_editing::recorder::{Input, Player, TakeOut};
 use serde_json::json;
 
-use super::multitrack_operations::Landed;
+use super::multitrack_operations::{Landed, SaveTo};
 use super::multitrack_runs::{Tracks, effect};
 use super::stretch::Stretch;
-use super::{Caller, Editing, Member, MemberId, Ran};
-use crate::multitrack::editor::recording::Drawn;
+use super::{Caller, Editing, Member, MemberId, Raised, Ran};
+use crate::closing::Leaving;
+use crate::multitrack::editor::recording::{Drawn, UnderWay};
 use crate::multitrack::import::{self, AUDIO, File, Held, Importing};
 use crate::multitrack::operations::Command;
 use crate::multitrack::sequences::{self, SEQUENCES};
@@ -56,6 +61,8 @@ const GONE: u64 = 1024;
 /// How long a recording that cannot land yet is tried again, in seconds: a
 /// save or a render that holds the multitrack ends before.
 const RETRIES: f64 = 60.0;
+/// What is refused while a recording that ended has not landed.
+const STILL_WRITTEN: &str = "the last recording is still being written";
 /// A span with no end, in seconds.
 const OPEN: f64 = 1e9;
 
@@ -124,6 +131,27 @@ impl Recording {
     }
 }
 
+/// **What waits for a recording to land.**
+#[derive(Clone, Debug)]
+pub(super) enum After {
+    /// The multitrack written, and what waits for that.
+    Save(SaveTo),
+    /// The window closed, or its file changed, with its client keeping what
+    /// it held.
+    Leave(Leaving),
+}
+
+/// **A recording that did not land calls off what waited for it**, so the
+/// window stays open with the reason in it.
+fn call_off(tracks: &mut Tracks, ran: &mut Ran) {
+    if tracks.after.take().is_some() {
+        ran.end = Some(Err(Raised {
+            kind: "command".into(),
+            message: "the recording did not land".into(),
+        }));
+    }
+}
+
 fn say(ran: &mut Ran, reason: impl Into<String>) {
     ran.effects
         .push(effect("say", json!({ "reason": reason.into() })));
@@ -132,8 +160,43 @@ fn say(ran: &mut Ran, reason: impl Into<String>) {
 impl Editing {
     /// Whether anything is recorded, or on its way to its track.
     pub fn recording(&self) -> bool {
-        self.tracks.values().any(|t| t.recording.is_some())
+        (self.tracks.values()).any(|t| t.recording.is_some() || t.after.is_some())
             || self.rolls.values().any(|r| r.recording.is_some())
+    }
+
+    /// **Whether a save of member `member` waits for its recording to land.**
+    #[must_use]
+    pub fn save_waits(&self, member: MemberId) -> bool {
+        (self.tracks.get(&member)).is_some_and(|tracks| tracks.after.is_some())
+    }
+
+    /// The member's window told how far its take is.
+    pub(super) fn tell_take(&mut self, member: MemberId, tracks: &Tracks) {
+        let take = tracks.recording.as_ref().map(|recording| {
+            if recording.rolls() {
+                UnderWay::Rolling
+            } else {
+                UnderWay::Arriving
+            }
+        });
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            editor.set_under_way(take);
+        }
+    }
+
+    /// **Why no step of the history is taken now**: a recording that ended
+    /// and is not in the history yet is the last thing done, and a step would
+    /// take back the edit before it.
+    pub(super) fn step_refused(&self) -> Option<String> {
+        let history = self.services.histories.selected_history();
+        self.seats
+            .iter()
+            .any(|seat| {
+                matches!(&seat.member, Member::Multitrack(editor)
+                    if editor.under_way() == Some(UnderWay::Arriving))
+                    && history.domain(seat.structure).is_some()
+            })
+            .then(|| STILL_WRITTEN.to_string())
     }
 
     /// What member `member`'s transport tools read of recording: whether one
@@ -164,7 +227,7 @@ impl Editing {
     ) {
         match tracks.recording.as_ref().map(Recording::rolls) {
             Some(true) => self.recording_ended(member, tracks, ids, ran),
-            Some(false) => say(ran, "the last recording is still being written"),
+            Some(false) => say(ran, STILL_WRITTEN),
             None => {
                 if let Err(why) = self.start_recording(member, tracks, looping, ids, ran) {
                     say(ran, why);
@@ -254,7 +317,7 @@ impl Editing {
     }
 
     /// **What `recording` took of notes thrown away.**
-    fn drop_notes(&mut self, recording: &Recording) {
+    pub(super) fn drop_notes(&mut self, recording: &Recording) {
         let Some(engine) = self.engine.as_mut() else {
             return;
         };
@@ -267,11 +330,12 @@ impl Editing {
 
     /// **The notes of `recording`, ended, put in their files** and read back:
     /// what a track records is what its file says. A track on which nothing
-    /// was played makes no file and is told so.
-    fn write_notes(&mut self, recording: &mut Recording, ran: &mut Ran) {
+    /// was played makes no file and is told so. Whether none was lost.
+    fn write_notes(&mut self, recording: &mut Recording, ran: &mut Ran) -> bool {
         let Some(engine) = self.engine.as_mut() else {
-            return;
+            return false;
         };
+        let mut whole = true;
         recording.takes.retain_mut(|take| {
             let What::Notes(id) = take.of else {
                 return true;
@@ -290,10 +354,14 @@ impl Editing {
             match sequence {
                 Ok(Some(sequence)) => take.of = What::Read(Box::new(sequence)),
                 Ok(None) => say(ran, format!("nothing was played on {}", take.name)),
-                Err(why) => say(ran, format!("{} was not recorded: {why}", take.name)),
+                Err(why) => {
+                    whole = false;
+                    say(ran, format!("{} was not recorded: {why}", take.name));
+                }
             }
             matches!(take.of, What::Read(_))
         });
+        whole
     }
 
     fn start_recording(
@@ -408,7 +476,12 @@ impl Editing {
                 .playback
                 .alloc_transport(ids)
                 .map_err(|e| e.to_string())
-                .and_then(|transport| self.record_notes(transport, &mut recording))
+                .and_then(|transport| {
+                    if let Some(engine) = self.engine.as_ref() {
+                        recording.time.stands(engine.as_ref(), transport);
+                    }
+                    self.record_notes(transport, &mut recording)
+                })
                 .and_then(|()| {
                     let steps = tracks.playback.record(start, pass, count, &outs, ids);
                     steps.map_err(|e| e.to_string())
@@ -426,6 +499,27 @@ impl Editing {
         tracks.recording = Some(recording);
         self.draw_recording(member, Some(drawn), ran);
         Ok(())
+    }
+
+    /// Whether work under way holds member `member`'s multitrack.
+    fn held_by_work(&self, member: MemberId) -> bool {
+        let Some(seat) = self.seats.get(member as usize) else {
+            return false;
+        };
+        let Member::Multitrack(editor) = &seat.member else {
+            return false;
+        };
+        let target = crate::application::operations::Target {
+            member,
+            object: editor.document_binding(),
+            server: seat.server,
+        };
+        self.multitrack_runtime.operations.busy(target)
+    }
+
+    /// Whether member `member`'s window draws one.
+    fn drawn(&self, member: MemberId) -> bool {
+        matches!(self.member(member), Some(Member::Multitrack(e)) if e.is_recording())
     }
 
     /// What member `member`'s window draws of a recording.
@@ -500,7 +594,9 @@ impl Editing {
         let members: Vec<MemberId> = self
             .tracks
             .iter()
-            .filter(|(_, tracks)| tracks.recording.is_some())
+            .filter(|(member, tracks)| {
+                tracks.recording.is_some() || tracks.after.is_some() || self.drawn(**member)
+            })
             .map(|(member, _)| *member)
             .collect();
         let mut out = self.roll_recordings(ids);
@@ -510,9 +606,15 @@ impl Editing {
             };
             let mut ran = Ran::default();
             self.recording_goes_on(member, &mut tracks, caller, ids, &mut ran);
+            if tracks.recording.is_none() {
+                // one dropped by something else, its nodes freed, too
+                self.draw_recording(member, None, &mut ran);
+                self.after_recording(member, &mut tracks, caller, ids, &mut ran);
+            }
+            self.tell_take(member, &tracks);
             self.hear(member, &mut tracks, ids);
             self.tracks.insert(member, tracks);
-            if !ran.effects.is_empty() || ran.render.is_some() {
+            if !ran.effects.is_empty() || ran.render.is_some() || ran.end.is_some() {
                 out.push((member, ran));
             }
         }
@@ -552,9 +654,12 @@ impl Editing {
                         seen: Vec::new(),
                     };
                     let _ = tracks.playback.end_takes(ids);
-                    self.write_notes(recording, ran);
+                    let whole = self.write_notes(recording, ran);
                     if recording.takes.is_empty() {
                         tracks.recording = None;
+                    }
+                    if !whole {
+                        call_off(tracks, ran);
                     }
                 }
             }
@@ -612,9 +717,10 @@ impl Editing {
         let Some(place) = editor.made_place() else {
             return;
         };
-        let secs = |frames: u64| frames as f64 / tracks.rate;
+        let rate = tracks.rate;
+        let secs = |frames: u64| frames as f64 / rate;
         let passes_of =
-            |latency: u64| (recording.time).passes(lasted, latency, recording.within, tracks.rate);
+            |latency: u64| (recording.time).passes(lasted, latency, recording.within, rate);
         let kept = !passes_of(0).is_empty();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
@@ -642,6 +748,7 @@ impl Editing {
                         }
                         Err(why) => {
                             say(ran, format!("{} was not recorded: {why}", take.name));
+                            call_off(tracks, ran);
                             continue;
                         }
                     }
@@ -692,10 +799,47 @@ impl Editing {
             Ok(_) => {}
             // a save or a render holds the multitrack: once more, later
             Err(_) if !last => tracks.recording = Some(recording),
-            Err(why) => say(
-                ran,
-                format!("the recording is in the multitrack's audio folder: {why}"),
-            ),
+            Err(why) => {
+                call_off(tracks, ran);
+                say(
+                    ran,
+                    format!("the recording is in the multitrack's audio folder: {why}"),
+                );
+            }
+        }
+    }
+
+    /// **What waited for the recording, done** now that there is none, once
+    /// what its landing left under way (its peaks measured) has ended.
+    fn after_recording(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        caller: &mut dyn Caller,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        if tracks.after.is_some() && self.held_by_work(member) {
+            return;
+        }
+        let did = match tracks.after.take() {
+            None => return,
+            Some(After::Save(save)) => self.save_document(member, tracks, save, ran).map(|_| ()),
+            Some(After::Leave(Leaving::Window)) => {
+                self.close_tracks(member, tracks, ids);
+                ran.effects.push(self.closing(member, "closeWindow"));
+                Ok(())
+            }
+            Some(After::Leave(Leaving::File(change))) => self
+                .change_file(member, tracks, change, caller, ids, ran)
+                .map(|_| ()),
+        };
+        if let Err(why) = did {
+            say(ran, why.clone());
+            ran.end = Some(Err(Raised {
+                kind: "command".into(),
+                message: why,
+            }));
         }
     }
 

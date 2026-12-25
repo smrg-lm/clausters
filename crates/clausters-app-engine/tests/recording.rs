@@ -36,6 +36,8 @@ struct Rig {
     member: u32,
     folder: PathBuf,
     said: Vec<String>,
+    /// Whether the window was told to close.
+    closed: bool,
 }
 
 impl Rig {
@@ -82,6 +84,7 @@ impl Rig {
             member,
             folder,
             said: Vec::new(),
+            closed: false,
         }
     }
 
@@ -130,6 +133,7 @@ impl Rig {
     }
 
     fn heard(&mut self, effects: &[Value]) {
+        self.closed |= effects.iter().any(|e| e["kind"] == "closeWindow");
         for said in effects.iter().filter(|e| e["kind"] == "say") {
             self.said.push(said["reason"].as_str().unwrap().into());
         }
@@ -142,10 +146,52 @@ impl Rig {
             "args": [WINDOW, 0, version, verb, args.to_string()]}));
     }
 
-    /// `n` blocks, the application's turn after each.
+    /// The window as the work's only holder, with a form to ask in.
+    fn asks(&mut self) {
+        let form = json!({"dialog": 60, "save": 61, "discard": 62, "cancel": 63});
+        self.act(json!({"verb": "verb", "call":
+            {"verb": "sync", "asks": true, "closeForm": form}}));
+    }
+
+    /// A button of that form pressed.
+    fn click(&mut self, button: i32) {
+        let version = self.editing.version();
+        self.act(json!({"verb": "event", "addr": "/gui_event",
+            "args": [button, 0, version, "click"]}));
+    }
+
+    /// Track 1 armed and `secs` recorded on it, the recording going on.
+    fn recorded(&mut self, secs: f64) {
+        self.verb("arm", json!({"track": 1}));
+        self.verb("record", json!({}));
+        self.blocks(blocks_of(secs));
+    }
+
+    fn unsaved(&self) -> bool {
+        let title = self.editing.window_title(self.member).unwrap();
+        title.starts_with('*')
+    }
+
+    /// The span the window draws as being recorded.
+    fn drawn(&self) -> Value {
+        let Some(Member::Multitrack(editor)) = self.editing.member(self.member) else {
+            panic!("a multitrack member");
+        };
+        editor.picture(7)["recording"].clone()
+    }
+
+    /// How many regions the file holds.
+    fn filed(&self) -> usize {
+        let text = std::fs::read_to_string(self.folder.join("multitrack.json")).unwrap();
+        text.matches("\"position\"").count()
+    }
+
+    /// `n` blocks, the application's turn after each and one before them, when
+    /// the engine has taken in nothing of what was just asked.
     fn blocks(&mut self, n: usize) -> f32 {
         let mut out = vec![0.0f32; BLOCK_SIZE * 2];
         let mut peak = 0.0f32;
+        self.turn();
         for _ in 0..n {
             for _ in 0..BLOCK_SIZE {
                 let ramp = (self.fed as f64 / RAMP) as f32;
@@ -155,12 +201,17 @@ impl Rig {
             }
             self.engine.process_block(&mut out);
             peak = out.iter().fold(peak, |p, s| p.max(s.abs()));
-            for ran in self.app.landed(&mut self.editing) {
-                self.heard(&ran.effects);
-            }
+            self.turn();
             std::thread::sleep(Duration::from_micros(100));
         }
         peak
+    }
+
+    /// The application's turn.
+    fn turn(&mut self) {
+        for ran in self.app.landed(&mut self.editing) {
+            self.heard(&ran.effects);
+        }
     }
 
     /// A message of the MIDI input, that comes now.
@@ -231,6 +282,17 @@ impl Rig {
     fn stop(&mut self) {
         self.act(json!({"verb": "stop", "mark": 0.0}));
         self.settle();
+    }
+
+    /// Blocks until `done`, while the transport may roll on.
+    fn until(&mut self, done: impl Fn(&Rig) -> bool) {
+        for _ in 0..80 {
+            if done(self) {
+                return;
+            }
+            self.blocks(20);
+        }
+        panic!("it never came to be: {:?}", self.said);
     }
 
     fn settle(&mut self) {
@@ -323,6 +385,81 @@ fn a_recording_lands_where_it_was_played() {
     // one undo takes it back
     rig.act(json!({"verb": "undo"}));
     assert!(comp(&rig.multitrack(), 0).regions.is_empty());
+    rig.clear();
+}
+
+#[test]
+fn a_take_under_way_is_unsaved_work() {
+    let mut rig = Rig::new("unsaved");
+    rig.asks();
+    rig.act(json!({"verb": "save"}));
+    rig.settle();
+    assert!(!rig.unsaved());
+    rig.recorded(0.5);
+    assert!(rig.unsaved(), "as it is recorded");
+    rig.verb("close", json!({}));
+    assert!(!rig.closed, "a close asks");
+    assert_eq!(rig.drawn(), json!([]), "and ends it");
+    assert!(rig.unsaved(), "as it lands");
+    rig.click(61);
+    assert!(!rig.closed, "nothing is written before it lands");
+    rig.until(|rig| rig.closed);
+    assert_eq!(rig.filed(), 1, "the save has the take");
+    rig.clear();
+}
+
+#[test]
+fn a_save_takes_in_what_was_being_recorded() {
+    let mut rig = Rig::new("save");
+    rig.asks();
+    rig.recorded(0.5);
+    rig.act(json!({"verb": "save"}));
+    assert!(rig.unsaved());
+    rig.until(|rig| !rig.unsaved());
+    assert_eq!(rig.filed(), 1);
+    rig.clear();
+}
+
+#[test]
+fn a_kept_window_closes_once_the_take_landed() {
+    let mut rig = Rig::new("kept");
+    rig.recorded(0.5);
+    rig.verb("close", json!({}));
+    assert!(!rig.closed);
+    rig.settle();
+    assert!(rig.closed);
+    assert_eq!(comp(&rig.multitrack(), 0).regions.len(), 1);
+    rig.clear();
+}
+
+#[test]
+fn an_undo_never_takes_the_edit_before_a_recording() {
+    let mut rig = Rig::new("undo");
+    rig.verb("record_safe", json!({"track": 3, "on": true}));
+    rig.recorded(0.5);
+    rig.act(json!({"verb": "stop", "mark": 0.0}));
+    rig.act(json!({"verb": "undo"}));
+    assert!(
+        rig.multitrack().tracks[1].record_safe,
+        "refused as it lands"
+    );
+    rig.settle();
+    assert_eq!(comp(&rig.multitrack(), 0).regions.len(), 1);
+    rig.act(json!({"verb": "undo"}));
+    assert!(comp(&rig.multitrack(), 0).regions.is_empty());
+    assert!(rig.multitrack().tracks[1].record_safe);
+    rig.clear();
+}
+
+#[test]
+fn a_recording_dropped_with_its_file_is_drawn_no_more() {
+    let mut rig = Rig::new("dropped");
+    rig.recorded(0.2);
+    assert_ne!(rig.drawn(), json!([]));
+    rig.act(json!({"verb": "new_file"}));
+    assert_eq!(rig.drawn(), json!([]));
+    rig.blocks(40);
+    assert_eq!(rig.drawn(), json!([]));
     rig.clear();
 }
 
@@ -442,6 +579,37 @@ fn a_count_and_a_pre_roll_come_before() {
     assert!((region.position.0 - 2.0 * bar).abs() < 1e-6);
     let start = region.content.as_window().unwrap().start;
     assert!((start - bar).abs() < 1e-6, "a bar into its file: {start}");
+    assert!((region.length.0 - 0.5).abs() < 0.05, "{:?}", region.length);
+    // stopped before the bar is over, nothing goes on the track
+    let regions = comp(&multitrack, 1).regions.len();
+    rig.act(json!({"verb": "locate", "at": 2.0 * bar}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.5 * bar));
+    rig.stop();
+    assert_eq!(comp(&rig.multitrack(), 1).regions.len(), regions);
+    rig.clear();
+}
+
+#[test]
+fn a_recording_begun_from_a_pause_is_as_long_as_it_was() {
+    let mut rig = Rig::new("paused");
+    rig.verb("arm", json!({"track": 1}));
+    // paused two seconds past the cursor
+    rig.act(json!({"verb": "play"}));
+    rig.blocks(blocks_of(2.0));
+    rig.act(json!({"verb": "pause"}));
+    rig.blocks(4);
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.5));
+    rig.act(json!({"verb": "stop", "mark": 0.0}));
+    let stopped = rig.fed;
+    rig.until(|rig| !comp(&rig.multitrack(), 0).regions.is_empty());
+    let landed = (rig.fed - stopped) as f64 / SR;
+    assert!(landed < 1.0, "it landed {landed} s after the stop");
+    let multitrack = rig.multitrack();
+    let region = &comp(&multitrack, 0).regions[0];
+    assert!((region.length.0 - 0.5).abs() < 0.05, "{:?}", region.length);
+    rig.settle();
     rig.clear();
 }
 

@@ -165,6 +165,7 @@ impl Editing {
                     return true;
                 };
                 if outcome.turn == Kind::Closed {
+                    self.roll_recorded(member, roll, ids, ran);
                     ran.effects.push(self.roll_closing(member, "closedWindow"));
                     ran.end = Some(Ok(json!(false)));
                     return false;
@@ -237,11 +238,13 @@ impl Editing {
                 true
             }
             "closed" => {
+                self.roll_recorded(member, roll, ids, ran);
                 ran.effects.push(self.roll_closing(member, "closedWindow"));
                 ran.end = Some(Ok(json!(false)));
                 false
             }
             "close" => {
+                self.roll_recorded(member, roll, ids, ran);
                 ran.effects.push(self.roll_closing(member, "closeWindow"));
                 ran.end = Some(Ok(json!(false)));
                 false

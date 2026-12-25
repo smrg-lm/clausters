@@ -1227,6 +1227,7 @@ impl App {
             let ended = match member.filter(|_| unsaved) {
                 None => Some(true),
                 Some(member) if self.app.rendering(member) => return,
+                Some(member) if self.editing.save_waits(member) => return,
                 Some(member) if !asked => {
                     self.quit_saves = Some((window, file, true));
                     if let Some(file) = file {

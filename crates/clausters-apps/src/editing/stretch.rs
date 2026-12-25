@@ -24,6 +24,9 @@ pub(super) struct Stretch {
     pub(super) end: Option<u64>,
     /// The engine's clock as it began, once it has.
     pub(super) began: Option<i64>,
+    /// Where its transport stood when it was asked for, which is where the
+    /// engine says it is until it has taken the pass in.
+    stood: Option<u64>,
     /// The clock when nothing of it was last seen rolling before it began.
     idle: Option<u64>,
 }
@@ -40,6 +43,11 @@ impl Stretch {
             Pass::Until { end, .. } => out.end = end,
         }
         out
+    }
+
+    /// Where `transport` stands as this is asked for, before its pass is.
+    pub(super) fn stands(&mut self, engine: &dyn HeldEngine, transport: i32) {
+        self.stood = engine.position(transport);
     }
 
     /// **One that joins a pass under way**, `here` on the timeline at the
@@ -77,8 +85,9 @@ impl Stretch {
         }
     }
 
-    /// The clock of its first sample, noted once `transport` rolls. Whether it
-    /// was noted now.
+    /// The clock of its first sample, noted once `transport` rolls: told to
+    /// roll and still where it stood, it waits for its cue. Whether it was
+    /// noted now.
     pub(super) fn seen(&mut self, engine: &dyn HeldEngine, transport: Option<i32>) -> bool {
         if self.began.is_some() {
             return false;
@@ -86,7 +95,7 @@ impl Stretch {
         let at = transport
             .filter(|t| engine.rolling(*t))
             .and_then(|t| engine.position(t))
-            .filter(|at| *at > self.start);
+            .filter(|at| *at > self.start && Some(*at) != self.stood);
         self.began = at.map(|at| engine.clock() as i64 - (at - self.start) as i64);
         self.began.is_some()
     }

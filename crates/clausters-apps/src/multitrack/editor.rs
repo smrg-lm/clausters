@@ -718,6 +718,8 @@ pub struct MultitrackEditor {
     armed: std::collections::BTreeSet<clausters_document::NodeId>,
     /// The recording under way, as it is drawn.
     recording: Option<recording::Drawn>,
+    /// The take under way, drawn or being written ([`Self::set_under_way`]).
+    under_way: Option<recording::UnderWay>,
     /// The boxes the hand holds, by their regions' ids, as the window told
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
@@ -902,6 +904,7 @@ impl MultitrackEditor {
             headers: crate::track_headers::Shown::default(),
             armed: std::collections::BTreeSet::new(),
             recording: None,
+            under_way: None,
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
@@ -1227,6 +1230,15 @@ pub const IMPORT_MIDI_VERB: &str = "import_midi";
 
 /// **The window's File > Close file**: the window goes on with no multitrack.
 pub const CLOSE_FILE_VERB: &str = "close_file";
+
+/// The File menu's verbs over the window's file.
+pub const FILE_VERBS: &[&str] = &[
+    NEW_FILE_VERB,
+    OPEN_FILE_VERB,
+    SAVE_VERB,
+    SAVE_AS_VERB,
+    CLOSE_FILE_VERB,
+];
 
 /// A box of samples drawn as its take's waveform: the `view` word.
 pub(crate) const WAVE: &str = "trace";

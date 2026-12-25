@@ -266,10 +266,14 @@ impl MultitrackEditor {
     /// [`unsaved_contents`] again only when something it reads may have
     /// moved (the context, the multitrack, its file, the checkpoint),
     /// and its last answer otherwise. A window asks at every event, and
-    /// building the multitrack to compare it is not a pointer's cost.
+    /// building the multitrack to compare it is not a pointer's cost. A take
+    /// under way is work no track holds yet.
     ///
     /// [`unsaved_contents`]: Self::unsaved_contents
     pub(crate) fn unsaved_at(&self, version: i64) -> bool {
+        if self.under_way().is_some() {
+            return true;
+        }
         let key = DirtyKey {
             version,
             multitrack: self.multitrack().version,
@@ -430,6 +434,8 @@ impl MultitrackEditor {
         self.held.clear();
         self.held_by_header.clear();
         self.armed.clear();
+        self.recording = None;
+        self.set_under_way(None);
         self.revealed.clear();
         self.ungrouped.clear();
         let mut corrections = self.cursor_corrections();

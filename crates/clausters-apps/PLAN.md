@@ -4305,57 +4305,6 @@ another from a fresh session; the scenes are those of the `app-exploration` skil
 and the lines cited are that build's. Notes recorded on a track and into a roll
 landed after it, and the causes were read again there.*
 
-- ⬜ **A take under way is lost by a close, and an undo takes the edit before it**
-  *(2026-12-24, by two explorers of the recording)*. Loses work. While a take is
-  recorded, and for the half second it takes to land after a stop, the window does
-  not read as unsaved: Close File, the window's Close and New ask nothing, and the
-  take is on no track when the file is opened again, its sound left in `audio/`.
-  With another edit unsaved the question comes, and its Save writes the file without
-  the take. An undo pressed in that half second takes back the edit made before the
-  recording, the take lands on top, and the redo is gone. Steps (scene
-  `multitrack_new`): a track added and armed, saved to a path, `key r ctrl`, `wait
-  2`, File > Close File, Open Recent. A design error: a take under way lives only in
-  `Tracks::recording` (`src/editing/multitrack_runs.rs:44`), which
-  `unsaved_contents` (`src/multitrack/editor/document.rs:292`), the save, the close
-  (`stop_multitrack`, `multitrack_runs.rs:1681`) and the undo do not ask about. The
-  head of `src/editing/multitrack_recording.rs` states the close as meant, against
-  the rule of `docs/app-behavior.md` that a close of unsaved work asks; by it, what
-  a track of notes had taken is kept nowhere. Missing tests
-  (`crates/clausters-app-engine/tests/recording.rs`): with a take rolling or
-  arriving the window is unsaved, a close asks, and a Save from that question writes
-  the take; an undo between the stop and the landing takes the recording back or is
-  refused, and never touches the edit before.
-
-- ⬜ **A recording dropped with its file leaves its red span, in another multitrack
-  too** *(2026-12-24, exploring the first recording of a new multitrack)*. Misleads:
-  after the steps of the entry before, a press on the lane or a play draws a span
-  being recorded with nothing armed, until another recording begins. After File >
-  New it is drawn on the new multitrack's first track, since the ids start again. A
-  programming error: `stop_multitrack` (`src/editing/multitrack_runs.rs:1682`) drops
-  the recording and does not draw it gone, and `let_go_presentation`
-  (`src/multitrack/editor/document.rs:427`) clears what is armed and not the
-  recording. Missing test: after New, Open or Close over a recording, the
-  `recording` prop is empty.
-
-- ⬜ **A recording with a pre-roll, or begun from a pause, lands too long and late**
-  *(2026-12-24, by two explorers of the recording)*. A wrong result: the box is
-  longer than what was recorded by the run-up, exactly (5.227 s where 1.227 were
-  recorded, with a bar of 4 s before), its end is blank and covers what the track
-  held there, and it lands some five seconds after the stop, with Record refused
-  meanwhile. Stopped inside the pre-roll, a blank box lands. The sound itself is in
-  its place. Steps (scene `multitrack`): a new track armed, Pre-roll on, the cursor
-  at 2:1, `key r ctrl`, `wait 5`, `key space`, `wait 10`; or, with no pre-roll, a
-  play paused past the cursor and `key r ctrl`. It is a race, lost nearly always. A
-  programming error: the recording is taken as begun when its transport rolls and is
-  past its start (`Stretch::seen`, `src/editing/stretch.rs`, which a roll's
-  recording uses too), and `AppEngine::rolling`
-  (`crates/clausters-app-engine/src/lib.rs`) says so of a play still waiting on its
-  cue, whose position is the one it had before. With a punch the length is right.
-  Missing test: `a_count_and_a_pre_roll_come_before` (`tests/recording.rs` there)
-  checks where the region starts and not its length; the length, that it lands
-  within a second, that a stop inside the pre-roll lands nothing, and a recording
-  begun from a pause.
-
 - ⬜ **Boxes a tempo moves are not settled: no crossfade, and their curves stay**
   *(2026-12-24, exploring the tempo of a multitrack)*. A wrong result, heard: two
   boxes fixed on the beats that a faster tempo makes overlap get no crossfade until

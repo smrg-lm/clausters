@@ -28,8 +28,10 @@ use clausters_editing::playback::{MultitrackPlayback, View};
 use serde_json::{Value, json};
 
 use super::multitrack_action::{Action, Handle, HandleCall, Kind as ActionKind};
+use super::multitrack_recording::After;
 use super::{Caller, Editing, Member, MemberId, Raised, Ran};
-use crate::multitrack::editor::{FileChange, Kind, TransportVerb};
+use crate::closing::Leaving;
+use crate::multitrack::editor::{FILE_VERBS, FileChange, Kind, TransportVerb};
 use crate::takes::{HeldList, HeldTake};
 use crate::turn::Event;
 use clausters_document::multitrack::reach::Reach;
@@ -42,6 +44,8 @@ pub(super) struct Tracks {
     pub(super) playback: MultitrackPlayback<Box<dyn Medium + Send>>,
     /// The recording under way.
     pub(super) recording: Option<super::multitrack_recording::Recording>,
+    /// What waits for it to land.
+    pub(super) after: Option<After>,
     pub(super) rate: f64,
     /// Each track's regions as last handed to the engine, and the buffers
     /// its readers play.
@@ -115,6 +119,7 @@ impl Tracks {
             rate: engine.rate(),
             playback,
             recording: None,
+            after: None,
             taken: HashMap::new(),
             revision: 0,
             read_tables: Default::default(),
@@ -201,6 +206,7 @@ impl Editing {
         };
         let composed = layout(self);
         let mut ran = self.multitrack_run(member, &mut tracks, action, caller, ids);
+        self.tell_take(member, &tracks);
         self.hear(member, &mut tracks, ids);
         self.tracks.insert(member, tracks);
         // **a panel whose rows moved is composed again**, whatever moved
@@ -429,11 +435,32 @@ impl Editing {
         Ok(answer)
     }
 
+    /// **The multitrack saved, once a recording under way has landed in it**:
+    /// what was recorded is part of what is saved.
+    fn save_or_wait(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        save: super::multitrack_operations::SaveTo,
+        ran: &mut Ran,
+    ) -> Result<Value, String> {
+        let answer = if tracks.recording.is_none() {
+            self.save_document(member, tracks, save, ran)?
+        } else if matches!(tracks.after, Some(After::Save(_))) {
+            return Err("a save already waits for the last recording to land".into());
+        } else {
+            tracks.after = Some(After::Save(save));
+            Value::Null
+        };
+        tracks.storing = true;
+        Ok(answer)
+    }
+
     /// **The multitrack written** at `path`, or where it was opened from: the
     /// multitrack as it now is, its takes and its joins in the table, every
     /// file inside the multitrack's folder named relative to it. A multitrack
     /// opened over no multitrack asks for a path.
-    fn save_document(
+    pub(super) fn save_document(
         &mut self,
         member: MemberId,
         tracks: &Tracks,
@@ -527,6 +554,7 @@ impl Editing {
                 | ActionKind::Pause
                 | ActionKind::Stop { .. }
                 | ActionKind::Locate { .. }
+                | ActionKind::Save { .. }
         ) {
             self.recording_ended(member, tracks, ids, &mut ran);
         }
@@ -564,23 +592,15 @@ impl Editing {
                     answer["transport"] = json!(tracks.playback.transport());
                     answer
                 }),
-            ActionKind::Save { path } => match self.save_document(
-                member,
-                tracks,
-                super::multitrack_operations::SaveTo {
+            ActionKind::Save { path } => {
+                let save = super::multitrack_operations::SaveTo {
                     path: path.clone(),
                     then: None,
                     save_as: path.is_some(),
                     asked: false,
-                },
-                &mut ran,
-            ) {
-                Ok(answer) => {
-                    tracks.storing = true;
-                    Ok(answer)
-                }
-                Err(why) => Err(why),
-            },
+                };
+                self.save_or_wait(member, tracks, save, &mut ran)
+            }
             // **a window opened over nothing holds a new multitrack**, made as
             // File > New makes one
             ActionKind::Open {
@@ -1102,6 +1122,14 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Value {
+        // what is being recorded is part of what is saved, or asked about
+        // before it is left
+        if (event.args.get(3).and_then(Value::as_str))
+            .is_some_and(|tag| FILE_VERBS.contains(&tag) || tag == crate::closing::VERB)
+        {
+            self.recording_ended(member, tracks, ids, ran);
+            self.tell_take(member, tracks);
+        }
         // what a close asks about: whether anything moved since the multitrack
         // was last written
         let version = self.version;
@@ -1376,7 +1404,6 @@ impl Editing {
         // saves, and a close only once it is -- a save that fails keeps the
         // window, and says why
         if outcome.save || outcome.save_as.is_some() {
-            use crate::closing::Leaving;
             let then = match (&outcome.file, outcome.close) {
                 (_, true) => Some(Leaving::Window),
                 (Some(change), false) => Some(Leaving::File(change.clone())),
@@ -1388,9 +1415,8 @@ impl Editing {
                 save_as: outcome.save_as.is_some(),
                 asked: true,
             };
-            match self.save_document(member, tracks, save, ran) {
-                Ok(_) => tracks.storing = true,
-                Err(why) => ran.effects.push(effect("say", json!({"reason":why}))),
+            if let Err(why) = self.save_or_wait(member, tracks, save, ran) {
+                ran.effects.push(effect("say", json!({"reason":why})));
             }
             return json!(outcome.changed);
         }
@@ -1422,6 +1448,19 @@ impl Editing {
                 Ok(_) => {}
                 Err(why) => ran.effects.push(effect("say", json!({"reason": why}))),
             }
+        }
+        // **a window its client keeps lets go of a take under way only once it
+        // landed**, since nothing asked; asked for again, it goes at once
+        if tracks.recording.is_some()
+            && tracks.after.is_none()
+            && matches!(self.member(member), Some(Member::Multitrack(e)) if !crate::turn::Converse::asks_to_close(&**e))
+            && let Some(leaving) = match outcome.close {
+                true => Some(Leaving::Window),
+                false => outcome.file.take().map(Leaving::File),
+            }
+        {
+            tracks.after = Some(After::Leave(leaving));
+            return json!(outcome.changed);
         }
         if outcome.close {
             self.close_tracks(member, tracks, ids);
@@ -1683,7 +1722,10 @@ impl Editing {
     }
 
     fn stop_multitrack(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
-        tracks.recording = None;
+        tracks.after = None;
+        if let Some(recording) = tracks.recording.take() {
+            self.drop_notes(&recording);
+        }
         let _ = tracks.playback.clear(ids);
         tracks.taken.clear();
         if let Some(engine) = self.engine.as_mut() {

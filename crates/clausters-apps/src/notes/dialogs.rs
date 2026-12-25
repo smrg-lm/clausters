@@ -361,6 +361,7 @@ mod tests {
     /// it opened it names none, so every meter of the sequence stays; another
     /// one typed is the page's.
     #[test]
+    #[cfg(feature = "notation")]
     fn the_form_keeps_the_meters_it_opens_on() {
         let mut sequence = EventSequence::default();
         sequence.read_midi_meters(4, &[(0, 3, 4), (24, 7, 8)]);
