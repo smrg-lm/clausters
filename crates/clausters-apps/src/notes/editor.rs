@@ -1259,7 +1259,9 @@ impl NotesEditor {
         // holder and has its form ([`crate::closing`])
         window["ask_close"] = json!(crate::closing::window_asks(self));
         // **the fields of its inspector**, each a parameter of the window
-        let worths = self.worths();
+        // and of its tempo's panel
+        let mut worths = self.worths();
+        worths.extend(self.tempo_worths());
         if !worths.is_empty() {
             window["params"] = worths.iter().map(|w| w.declared()).collect();
         }
@@ -1805,6 +1807,8 @@ impl NotesEditor {
         });
         props.insert("sel_start".into(), json!(start));
         props.insert("sel_len".into(), json!(len));
+        // said with the map alone ([`Self::said`]): the cursor stays on its beat
+        props.insert("cursor".into(), json!(axis.units(self.cursor).round()));
         // the switch is the window's own, so a correction states it too
         props.insert("midi_in".into(), json!(i32::from(self.paints())));
         props.insert("grid".into(), json!(self.grid));
@@ -1859,7 +1863,13 @@ impl NotesEditor {
         self.display.apply(&mut props);
         props.extend(now.props.clone());
         if let Some(told) = told {
-            props.retain(|key, value| told.props.get(key) != Some(value));
+            // a hand and the playback move the cursor, and the window knows:
+            // what it does not is that its beat is at another time
+            let recounted = told.props.get("tempo_map") != now.props.get("tempo_map");
+            props.retain(|key, value| match key.as_str() {
+                "cursor" => recounted,
+                _ => told.props.get(key) != Some(value),
+            });
         }
         let mut corrections = vec![Correction {
             widget,
@@ -2240,6 +2250,7 @@ impl Converse for NotesEditor {
         self.widget.map(i64::from) == Some(widget)
             || self.dialogs.name(widget).is_some()
             || self.field_of(widget).is_some()
+            || self.tempo_field(widget).is_some()
     }
 
     /// **The files a roll reads, let go over it**: each opened in a roll of
@@ -2277,6 +2288,10 @@ impl Converse for NotesEditor {
     ) -> (Option<String>, Vec<Correction>) {
         if let Some((id, name)) = self.field_of(widget) {
             return self.field_event(id, &name, tag, values, out);
+        }
+        if let Some(field) = self.tempo_field(widget) {
+            let done = self.tempo_event(widget, field, tag, values, out);
+            return done.unwrap_or_default();
         }
         if let Some(name) = crate::panels::named(&self.dialogs.ids, widget).map(str::to_string) {
             return crate::panels::reported(self, &name, tag, values, out);

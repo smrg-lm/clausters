@@ -64,6 +64,9 @@ pub struct Number {
     change: bool,
     /// The `mixed` prop: what it is of has several values, so it shows none.
     mixed: bool,
+    /// The `exact` prop: a figure typed is taken as it is, and `step` is only
+    /// how far an arrow and a drag move it.
+    exact: bool,
     drag: Scrub,
     /// The figure being typed, until Enter or the focus going elsewhere
     /// sets it.
@@ -89,6 +92,7 @@ fn from_props(props: &Map<String, Value>) -> Number {
             .unwrap_or(false),
         change: time::flag(props, "change"),
         mixed: time::flag(props, "mixed"),
+        exact: time::flag(props, "exact"),
         drag: Scrub::default(),
         typed: None,
         time: Time::from_props(props),
@@ -114,7 +118,7 @@ impl Number {
     }
 
     /// **Sets the value to the figure typed**, within the range and on the
-    /// step, and reports it; nothing for no figure or one that is no number.
+    /// step unless it is `exact`, and reports it; nothing for no figure or one that is no number.
     fn commit(&mut self) -> Events {
         if let Some(time) = &mut self.time {
             return time.commit(self.typed.take());
@@ -130,7 +134,7 @@ impl Number {
             self.range.min.max(self.range.max),
         );
         let mut value = value.clamp(lo, hi);
-        if self.range.step > 0.0 {
+        if self.range.step > 0.0 && !self.exact {
             // a change is so many steps from none
             let from = if self.change { 0.0 } else { lo };
             value =
@@ -392,6 +396,9 @@ impl Element for Number {
         match key {
             "stepper" => crate::host::widget::parse::truthy(v)
                 .map(|b| self.stepper = b)
+                .is_some(),
+            "exact" => crate::host::widget::parse::truthy(v)
+                .map(|b| self.exact = b)
                 .is_some(),
             _ => control::set(&mut self.range, key, v),
         }
@@ -1158,6 +1165,43 @@ mod tests {
         assert_eq!(n.natural(&m, 1.0).0, None, "elastic elsewhere");
         assert_eq!(n.hug(&m, 1.0).0, n.floor(&m, 1.0).0);
         assert!(n.hug(&m, 1.0).0.is_some());
+    }
+
+    /// **A figure typed in an `exact` field is taken as it is**, its step being
+    /// its arrows' alone.
+    #[test]
+    fn an_exact_field_takes_the_figure_typed() {
+        let json = r#"{"min":1,"max":999,"step":0.1,"value":60,"exact":1}"#;
+        let mut n = from_props(&props(json));
+        keys(&mut n, "123.45");
+        assert_eq!(n.range.value, 123.45);
+        assert!(n.set("exact", &serde_json::json!(0)));
+        keys(&mut n, "123.45");
+        assert!((n.range.value - 123.5).abs() < 0.06, "on its step");
+    }
+
+    /// **A time in bars is as wide at any tempo and in any meter**, so what is
+    /// beside it stays as they change.
+    #[test]
+    fn a_time_in_bars_keeps_its_width_as_the_tempo_changes() {
+        let m = Metrics::default();
+        let floor = |ends: &str, tempo: f64, quant: f64| {
+            let mut n = from_props(&props(&format!(r#"{{"ruler":9{ends}}}"#)));
+            n.count_in(&TimeCount {
+                ruler: crate::host::widget::Ruler::Beats,
+                sample_rate: 48_000.0,
+                tempo,
+                quant,
+                ..TimeCount::default()
+            });
+            n.floor(&m, 1.0).0
+        };
+        for ends in ["", r#","max":1000000.0"#, r#","change":1,"start":0"#] {
+            let at = floor(ends, 1.0, 4.0);
+            for (tempo, quant) in [(130.0 / 60.0, 4.0), (130.0 / 60.0, 3.0), (0.5, 4.0)] {
+                assert_eq!(floor(ends, tempo, quant), at, "{tempo} {quant} {ends}");
+            }
+        }
     }
 
     /// **A change is shown with its sign**, `+0` for none, typed with one or

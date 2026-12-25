@@ -78,7 +78,8 @@ pub fn map_of(changes: &[Tempo]) -> TempoMap {
 ///
 /// # Errors
 /// A tempo that is none, a place before the start, or a move with no change
-/// to move -- the first one of a timeline, which is where it starts, stays.
+/// to move -- the first one of a timeline, which is where it starts, stays --
+/// or to a place where another change stands, which would erase it.
 pub fn with_tempo(changes: &[Tempo], beat: f64, asked: &Asked) -> Result<Vec<Tempo>, String> {
     if asked.tempo.is_some_and(|t| !(t.is_finite() && t > 0.0)) {
         return Err("a tempo is more than zero".into());
@@ -102,7 +103,7 @@ pub fn with_tempo(changes: &[Tempo], beat: f64, asked: &Asked) -> Result<Vec<Tem
             moves(out[i].at.0, "tempo")?;
             let mut moved = out.remove(i);
             moved.at = Beat(to);
-            out.retain(|t| (t.at.0 - to).abs() >= SAME);
+            free(out.iter().any(|t| (t.at.0 - to).abs() < SAME), "tempo")?;
             let i = out.partition_point(|t| t.at.0 < to);
             out.insert(i, moved);
             i
@@ -152,6 +153,14 @@ fn moves(at: f64, what: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A change moved goes where none stands: `held` says whether one does.
+fn free(held: bool, what: &str) -> Result<(), String> {
+    if held {
+        return Err(format!("another {what} change is there"));
+    }
+    Ok(())
+}
+
 /// How long a bar of `beats`/`unit` is, in beats: a beat is a quarter.
 #[must_use]
 pub fn bar_length(beats: u32, unit: u32) -> f64 {
@@ -195,7 +204,7 @@ pub fn bar_start(meters: &[Meter], beat: f64) -> f64 {
 ///
 /// # Errors
 /// What [`meter_checked`] refuses, a place before the start, or a move with
-/// no change to move.
+/// no change to move or to a bar another one starts.
 pub fn with_meter(meters: &[Meter], beat: f64, asked: &Asked) -> Result<Vec<Meter>, String> {
     let beat = place(beat)?;
     let mut out = in_order(meters);
@@ -213,7 +222,9 @@ pub fn with_meter(meters: &[Meter], beat: f64, asked: &Asked) -> Result<Vec<Mete
             let bar = bar_number(&out, to);
             kept = Some(out[i].clone());
             out = taken(out, i);
-            bar_at(&out, bar)
+            let start = bar_at(&out, bar);
+            free(out.iter().any(|m| (m.at.0 - start).abs() < SAME), "meter")?;
+            start
         }
     };
     let start = bar_start(&out, beat);
@@ -360,6 +371,18 @@ mod tests {
         let moved = with_tempo(&two, 11.0, &to).unwrap();
         assert_eq!(tempos(&moved), [(0.0, 2.0, true), (16.0, 4.0, false)]);
         assert!(with_tempo(&two, 3.0, &to).is_err(), "the first stays");
+        for taken in [0.0, 4.0] {
+            let to = Asked {
+                to: Some(taken),
+                ..Asked::default()
+            };
+            let three = with_tempo(&two, 4.0, &Asked::default()).unwrap();
+            assert!(with_tempo(&three, 8.0, &to).is_err(), "one stands there");
+        }
+        assert_eq!(
+            tempos(&with_tempo(&moved, 16.0, &to).unwrap()),
+            tempos(&moved)
+        );
         assert_eq!(without_tempo(&two, 9.0).unwrap(), ramped);
         assert!(without_tempo(&[], 9.0).is_err());
         assert!(with_tempo(&[], 0.0, &tempo(0.0)).is_err());
@@ -396,6 +419,11 @@ mod tests {
         // beat 17 is in the sixth bar: two of 4/4 and three of 3/4 before it
         let moved = with_meter(&held, 8.0, &to).unwrap();
         assert_eq!(meters(&moved), [(0.0, 4, 4), (20.0, 3, 4)]);
+        let first = Asked {
+            to: Some(1.0),
+            ..Asked::default()
+        };
+        assert!(with_meter(&held, 8.0, &first).is_err(), "one stands there");
         let cut = [Meter::at(Beat(0.0), 4, 4), Meter::at(Beat(6.0), 3, 4)];
         let wider = with_meter(&cut, 0.0, &meter(5, 4)).unwrap();
         assert_eq!(meters(&wider), [(0.0, 5, 4), (7.0, 3, 4)]);

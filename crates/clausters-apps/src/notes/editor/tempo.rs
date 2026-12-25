@@ -29,6 +29,7 @@ impl NotesEditor {
                 .collect(),
             bars: clausters_editing::notes::bars(&held),
             metered: held.format() != events::Format::Notation,
+            in_beats: self.ruler_unit == crate::ruler::Unit::Beats,
         }
     }
 
@@ -36,14 +37,38 @@ impl NotesEditor {
     pub(super) fn tempo_panel_of(&self) -> crate::panels::Panel {
         let ids = &self.dialogs.ids;
         let counted = self.tempo_panel.shown.then(|| self.counted());
-        self.tempo_panel
-            .panel(ids, ids.get(RULER).copied(), counted.as_ref())
+        self.tempo_panel.panel(
+            &self.tempo_widgets(),
+            ids.get(RULER).copied(),
+            counted.as_ref(),
+        )
     }
 
     /// The panel's part of the window's corrections.
     pub(super) fn tempo_corrections(&self) -> Vec<Correction> {
-        let ids = &self.dialogs.ids;
-        self.tempo_panel.corrections(ids, || self.counted())
+        self.tempo_panel
+            .corrections(&self.tempo_widgets(), || self.counted())
+    }
+
+    /// What the panel's fields are worth, while it is shown.
+    pub(super) fn tempo_worths(&self) -> Vec<crate::parameters::Worth> {
+        self.tempo_panel
+            .worths(&self.tempo_widgets(), || self.counted())
+    }
+
+    /// The panel's widgets, and the parameters its fields are of.
+    fn tempo_widgets(&self) -> tempo_panel::Widgets<'_> {
+        let window = self.widget.unwrap_or_default();
+        tempo_panel::Widgets::new(&self.dialogs.ids, |field| {
+            let name = tempo_panel::parameter(window, field);
+            self.parameter_ids.id(self.structure, &name)
+        })
+    }
+
+    /// The panel's field whose parameter `widget` is.
+    pub(super) fn tempo_field(&self, widget: i64) -> Option<&'static str> {
+        let text = self.parameter_ids.name(i32::try_from(widget).ok()?)?;
+        tempo_panel::field(&text, self.widget.unwrap_or_default())
     }
 
     /// The edit a verb makes.
@@ -91,6 +116,15 @@ impl NotesEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
+        if let Some((open, writer)) = tempo_panel::gesture(name, tag, values) {
+            let id = i32::try_from(widget).ok()?;
+            if open {
+                self.gestures.begin(id, writer, None);
+            } else {
+                self.gestures.end(id, writer);
+            }
+            return Some((None, Vec::new()));
+        }
         let counted = self.counted();
         let said = self
             .tempo_panel
@@ -98,17 +132,24 @@ impl NotesEditor {
         let Some(said) = said else {
             // another change is chosen: what its fields say from here on is
             // of that one
-            for id in self.tempo_panel.fields(&self.dialogs.ids) {
+            let fields = self.tempo_widgets().fields();
+            for id in fields {
                 self.gestures.close(id);
             }
             return Some((None, self.tempo_corrections()));
         };
-        let why = self.tempo_said(widget, &said, out);
+        let why = self.tempo_said(widget, &said, &counted, out);
         let roll = self.widget.map_or(0, i64::from);
         Some((why, self.resync_widget(roll)))
     }
 
-    fn tempo_said(&mut self, widget: i64, said: &Said, out: &mut Outcome) -> Option<String> {
+    fn tempo_said(
+        &mut self,
+        widget: i64,
+        said: &Said,
+        counted: &Counted,
+        out: &mut Outcome,
+    ) -> Option<String> {
         let edit = match self.tempo_edit(said.verb, &said.asked) {
             Ok(edit) => edit,
             Err(why) => return Some(why),
@@ -124,7 +165,8 @@ impl NotesEditor {
             }
         }
         if why.is_none() {
-            self.tempo_panel.landed(said);
+            let now = self.counted();
+            self.tempo_panel.landed(said, counted, &now);
         }
         why
     }

@@ -267,6 +267,19 @@ pub fn file_dialog(id: Option<i32>, request: &FileRequest, title: &str, accept: 
     element
 }
 
+/// **A meter as a hand writes one**, `7/8`: how many of which value.
+///
+/// # Errors
+/// When it is not one.
+pub fn meter(typed: &str) -> Result<(i64, i64), String> {
+    let typed = typed.trim();
+    typed
+        .split_once('/')
+        .and_then(|(n, d)| Some((n.trim().parse::<i64>().ok()?, d.trim().parse::<i64>().ok()?)))
+        .filter(|(count, unit)| *count > 0 && *unit > 0 && (*unit as u64).is_power_of_two())
+        .ok_or_else(|| format!("a meter is written as 3/4, not {typed:?}"))
+}
+
 /// **A field's caption**, in the caption's weight.
 #[must_use]
 pub fn caption(text: &str) -> Value {

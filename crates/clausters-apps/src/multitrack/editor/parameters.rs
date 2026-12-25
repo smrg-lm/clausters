@@ -262,6 +262,9 @@ impl MultitrackEditor {
             let field = Field::ALL.iter().find(|(_, n)| *n == name)?.0;
             return Some(Named::Held(field));
         }
+        if text.starts_with(crate::tempo_panel::PARAMETERS) {
+            return None;
+        }
         Some(Named::Port(text.parse().ok()?))
     }
 
@@ -386,10 +389,9 @@ impl MultitrackEditor {
     /// **The window's `params`**: every parameter it has a view of, with what
     /// it is worth. Its owner answers each one's reports.
     pub(super) fn declared(&self) -> Vec<Value> {
-        self.worths(Reach::ALL)
-            .iter()
-            .map(Worth::declared)
-            .collect()
+        let own = self.worths(Reach::ALL);
+        let tempo = self.tempo_worths();
+        own.iter().chain(&tempo).map(Worth::declared).collect()
     }
 
     /// The window told its [`declared`](Self::declared) parameters: the whole

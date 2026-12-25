@@ -759,7 +759,15 @@ code that keeps it lives.
   bars and beats, seconds, samples or timecode are typed and read there in
   the unit chosen under View > Ruler, and change with it; an application
   states no unit of its own and rounds no time. A place counts from one, and
-  a length from zero over the bars it covers where it lies.
+  a length from zero over the bars it covers where it lies. The field is as
+  wide at any tempo and in any meter, so a tempo moves nothing beside it.
+- **A tempo change keeps the music where it was.** The position cursor stays
+  on its beat, in the clock, on the line and in the editor alike, and the
+  transport stands there. The boxes it moves are settled as an edit of boxes
+  is: those it brings together are crossfaded by the overlap policy and their
+  curves follow, but nothing is cut, since nobody put one box over another. A
+  change of the tempo or the meter moved onto another of its kind is refused:
+  replacing it would lose it without a word.
 - **The clock and the selection's figures are the axis' own marks.** The
   toolbar of a window with a time ruler has the play cursor beside the
   transport and the selection's start, end and length at its far end
@@ -2180,7 +2188,9 @@ code that keeps it lives.
   rate (`clausters_core::timing::timecode`, the one rule the clients'
   `timecode` binds too), recorded nowhere; bars and beats
   are the multitrack's and the roll's default, seconds the audio editor's,
-  where bars and beats are refused since a take has no tempo. A press on the
+  where bars and beats are refused since a take has no tempo. In bars and
+  beats every label is `bar:beat` at every zoom, and a meter stated that is
+  the one in force changes none of them. A press on the
   strip is the window's: a click places the position cursor and Shift and a
   drag sweeps a time range.
 - **A time range is the ruler's, and is over the whole stack.** On a

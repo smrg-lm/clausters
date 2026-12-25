@@ -542,7 +542,7 @@ impl MultitrackEditor {
                 .showing(self.arrange_contents()),
             crate::ruler::list::panel(&self.dialogs.ids, Some(ruler), self.markers_panel),
             self.tempo_panel.panel(
-                &self.dialogs.ids,
+                &self.tempo_widgets(),
                 Some(ruler),
                 self.has_document().then(|| self.counted()).as_ref(),
             ),

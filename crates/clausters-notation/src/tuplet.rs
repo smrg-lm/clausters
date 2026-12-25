@@ -484,6 +484,7 @@ pub(super) fn overwrite(
         return Err(format!("this score has no staff {staff}"));
     }
     let end = new.iter().fold(at, |end, item| end + item.dur());
+    let points = super::operators::points(sheet);
     let mut kept: Vec<TupletSpan> = Vec::new();
     // where what is written over ends: past `end` where a tuplet goes whole
     let mut clear = end;
@@ -566,6 +567,7 @@ pub(super) fn overwrite(
     sheet.next_id = mint();
     kept.extend_from_slice(inner);
     write_spans(sheet, staff, voice, &kept, &were);
+    super::operators::settle_points(sheet, &points);
     super::operators::prune_spanners(sheet);
     Ok(())
 }
@@ -670,6 +672,7 @@ pub(super) fn dissolve(mut sheet: Sheet, from: u64, to: u64) -> Sheet {
     let Some((si, vi, _)) = sheet.locate(from) else {
         return sheet;
     };
+    let points = super::operators::points(&sheet);
     let items = &sheet.staves[si].voices[vi].items;
     let were = ids_of(items);
     let all = placed(items, &sheet.spanners);
@@ -702,6 +705,7 @@ pub(super) fn dissolve(mut sheet: Sheet, from: u64, to: u64) -> Sheet {
         .items
         .splice(gone.first..=gone.last, written);
     write_spans(&mut sheet, si, vi, &kept, &were);
+    super::operators::settle_points(&mut sheet, &points);
     super::operators::prune_spanners(&mut sheet);
     sheet
 }

@@ -1398,6 +1398,26 @@ impl ScoreEditor {
         true
     }
 
+    /// **The measures selected, with the notes they hold now**, as a meter that
+    /// changes what a bar holds leaves them; one the score has no longer goes.
+    /// Answers whether the selection named any.
+    fn select_measures_again(&mut self) -> bool {
+        if self.measures_numbered().is_empty() {
+            return false;
+        }
+        let bars = self.measures_written();
+        let mut again: Vec<String> = Vec::new();
+        for (measure, staff) in self.measures_named() {
+            if measure <= bars {
+                let on = staff.map_or(String::new(), |staff| format!("s{staff}"));
+                again.extend(self.picked(&format!("m{measure}{on}")));
+            }
+        }
+        self.stretch = !again.is_empty();
+        self.selection = again;
+        true
+    }
+
     /// **The measures the selection names**, as the verbs asked of measures
     /// read them: the first and the last, and the staves they were pressed
     /// on. `None` when no measure is selected as itself.
@@ -1721,12 +1741,12 @@ impl ScoreEditor {
         }
         let before = Kept::Page(self.held().mei());
         self.stand();
-        let measures = self.measures_written();
+        let bars = self.bars();
         let mut applied = false;
         for payload in payloads {
             applied |= self.load_page(&payload.0);
         }
-        if self.measures_written() != measures {
+        if self.bars() != bars {
             self.let_go_measures();
         }
         self.stand_again();
@@ -1742,6 +1762,15 @@ impl ScoreEditor {
                 .iter()
                 .any(|id| verbs::locate(sheet, *id).is_some_and(|at| at.item.sounds()))
         })
+    }
+
+    /// What says which bar a number names: how many there are, and the meters
+    /// they are counted by.
+    fn bars(&self) -> (usize, Vec<clausters_notation::Meter>) {
+        let held = self.held();
+        let meters = held.sheet().map(|sheet| sheet.grid.meters.clone());
+        drop(held);
+        (self.measures_written(), meters.unwrap_or_default())
     }
 
     /// How many measures the score is written in.
@@ -2348,6 +2377,9 @@ impl ScoreEditor {
             out.selected = Some(Vec::new());
         }
         self.recorded(before, label, out);
+        if ops.iter().any(|op| matches!(op, Op::SetMeter { .. })) && self.select_measures_again() {
+            out.selected = Some(self.selection.clone());
+        }
         Ok(())
     }
 

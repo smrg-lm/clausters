@@ -153,7 +153,7 @@ fn note_verbs(dialogs: bool) -> Vec<Value> {
 /// **The Measures menu's verbs over the measures selected**: one opened or
 /// taken out, and what is written in it -- its clef, its key, its meter, how
 /// it ends and what breaks after it.
-fn measure_verbs() -> Vec<Value> {
+fn measure_verbs(dialogs: bool) -> Vec<Value> {
     let sep = || json!("-");
     let named = |action: &str| {
         super::palettes::offers(action)
@@ -178,9 +178,8 @@ fn measure_verbs() -> Vec<Value> {
         sep(),
         sub("Clef", named("clef")),
         sub("Key", named("key")),
-        sub(
-            "Meter",
-            [(2, 4), (3, 4), (4, 4), (6, 8), (9, 8), (12, 8)]
+        sub("Meter", {
+            let mut meters: Vec<Value> = [(2, 4), (3, 4), (4, 4), (6, 8), (9, 8), (12, 8)]
                 .iter()
                 .map(|(count, unit)| {
                     act(
@@ -188,8 +187,11 @@ fn measure_verbs() -> Vec<Value> {
                         json!({"action": "meter", "count": count, "unit": unit}),
                     )
                 })
-                .collect(),
-        ),
+                .collect();
+            meters.push(sep());
+            meters.push(form("Other...", "meter", dialogs));
+            meters
+        }),
         sub(
             "Barline",
             [
@@ -332,7 +334,7 @@ pub fn item_menus(dialogs: bool) -> [(&'static str, Value); 4] {
         ),
         (
             "measure_menu",
-            joined(vec![selection_verbs(), measure_verbs()]),
+            joined(vec![selection_verbs(), measure_verbs(dialogs)]),
         ),
         (
             "page_menu",
@@ -444,7 +446,7 @@ fn document_entries(state: &State<'_>) -> Value {
             .collect(),
         ),
         sub("Notation", notation_verbs()),
-        sub("Measures", measure_verbs()),
+        sub("Measures", measure_verbs(state.dialogs)),
         sub(
             "Transform",
             vec![

@@ -501,3 +501,26 @@ fn a_pass_ends_where_the_pedal_lets_go() {
     });
     assert_eq!(end, Some(OscType::Long(300)), "{:?}", addrs(&steps));
 }
+
+/// **A tempo changed keeps the position cursor on its beat**: a stopped
+/// transport goes where the beat is now, once; a paused one stays, and the
+/// stop after it goes to the new place.
+#[test]
+fn a_cursor_stands_on_its_beat_when_the_tempo_changes() {
+    let mut playback = NotesPlayback::new();
+    playback.alloc_transport(&mut ids()).unwrap();
+    playback.cue(&sequence(), 3.0, SR);
+    assert!(playback.stands(&sequence(), 3.0, SR).is_empty());
+    let mut faster = sequence();
+    faster.tempo_map = Some(TempoMap::new(4.0));
+    let stood = playback.stands(&faster, 3.0, SR);
+    assert_eq!(addrs(&stood), ["/transport_locateSample"]);
+    let Step::Send(locate) = &stood[0] else {
+        panic!("a send");
+    };
+    assert!(matches!(locate.args.last(), Some(OscType::Long(75))));
+    assert!(playback.stands(&faster, 3.0, SR).is_empty(), "said once");
+    playback.play(&faster, 3.0, SR, &mut ids()).unwrap();
+    playback.pause();
+    assert!(playback.stands(&sequence(), 3.0, SR).is_empty(), "paused");
+}

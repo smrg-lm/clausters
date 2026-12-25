@@ -297,6 +297,7 @@ impl Converse for MultitrackEditor {
             || self.close_form.is_some_and(|ids| ids.contains(widget))
             || self.dialogs.name(widget).is_some()
             || self.named(widget).is_some()
+            || self.tempo_widget(widget).is_some()
     }
 
     fn asks_to_close(&self) -> bool {

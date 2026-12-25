@@ -295,6 +295,7 @@ pub fn set_values(mut sheet: Sheet, values: &[(u64, Ratio)]) -> Result<Sheet, St
     }
     written.sort_by_key(|(voice, at, ..)| (*voice, *at));
     let (spanners, controls) = (sheet.spanners.clone(), sheet.controls.clone());
+    let points = super::operators::points(&sheet);
     let mut ended = None;
     for (place, at, item, value) in written {
         let at = match ended {
@@ -316,6 +317,7 @@ pub fn set_values(mut sheet: Sheet, values: &[(u64, Ratio)]) -> Result<Sheet, St
     sheet.spanners.retain(|s| !tuplet(s));
     sheet.spanners.extend(now.into_iter().filter(tuplet));
     sheet.controls = controls;
+    super::operators::settle_points(&mut sheet, &points);
     super::operators::prune_spanners(&mut sheet);
     Ok(sheet)
 }
@@ -1441,5 +1443,43 @@ mod tests {
         use crate::{Slot, voice_to_sheet};
         let sheet = voice_to_sheet(&[Slot::rest(8)], "4/4", "G2", "C");
         assert!(pitch_at(&sheet, 4, 0).is_err());
+    }
+
+    /// **What is written at a point stays there when a note is written over the
+    /// item it stood on**: a tempo on a measure's rest is on the note entered
+    /// there, a direction inside what a longer note covers is on that note, and
+    /// one of a kind already there is the one that stays.
+    #[test]
+    fn a_mark_at_a_point_stays_when_its_item_is_written_over() {
+        let quarter = Ratio::new(1, 4);
+        let pitch = || vec![Pitch::from_midi(60, false)];
+        let sheet = Sheet {
+            staves: vec![crate::Staff::default()],
+            ..Sheet::default()
+        };
+        let sheet = enter(sheet, 0, 0, Ratio::ZERO, Vec::new(), Ratio::ONE).unwrap();
+        let item = |sheet: &Sheet, i: usize| sheet.staves[0].voices[0].items[i].id();
+        let rest = item(&sheet, 0);
+        let sheet = add_control(sheet, "tempo", rest, "Andante".into(), Some(60.0)).unwrap();
+        let sheet = add_control(sheet, "reh", rest, "A".into(), None).unwrap();
+        let sheet = enter(sheet, 0, 0, Ratio::ZERO, pitch(), quarter).unwrap();
+        let on = |sheet: &Sheet, kind: &str| {
+            let found = sheet.controls.iter().filter(|c| c.kind == kind);
+            found.map(|c| c.on).collect::<Vec<_>>()
+        };
+        assert_ne!(item(&sheet, 0), rest);
+        for kind in ["tempo", "reh"] {
+            assert_eq!(on(&sheet, kind), [item(&sheet, 0)], "{kind}");
+        }
+        assert_eq!(sheet.controls[0].bpm, Some(60.0));
+        let sheet = enter(sheet, 0, 0, quarter, pitch(), quarter).unwrap();
+        let second = item(&sheet, 1);
+        let sheet = add_control(sheet, "dir", second, "dolce".into(), None).unwrap();
+        let sheet = add_control(sheet, "reh", second, "B".into(), None).unwrap();
+        let sheet = enter(sheet, 0, 0, Ratio::ZERO, pitch(), Ratio::new(1, 2)).unwrap();
+        let whole = item(&sheet, 0);
+        for kind in ["tempo", "dir", "reh"] {
+            assert_eq!(on(&sheet, kind), [whole], "{kind}");
+        }
     }
 }

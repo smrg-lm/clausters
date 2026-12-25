@@ -53,9 +53,9 @@ use crate::intent::{Against, Rules};
 ///   `regions`: `{"intents"}`, the edits that make those regions one region
 ///   group, undo their groups, make them linked copies of one another or
 ///   each read on its own ([`super::regions`]), or `{"error"}`. Read only.
-/// - `"retempo"` with `tempo`: `{"intents"}`, the edits that make `tempo`
-///   the tempo map, each region fixed on beats moved with them
-///   ([`super::beats::retempo`]). Read only.
+/// - `"retempo"` with `tempo` and `policies`: `{"intents"}`, the edits that
+///   make `tempo` the tempo map, each region fixed on beats moved with them
+///   and settled by the policies ([`super::beats::retempo`]). Read only.
 /// - `"mint"` with `count`: `{"ids": [id]}`, ids nothing in the multitrack
 ///   names, in order. Minted from what is there: an id an undo took away may
 ///   come back, which is safe because recording any edit drops the redo that
@@ -131,6 +131,8 @@ pub enum Request {
     },
     Retempo {
         tempo: Vec<super::Tempo>,
+        #[serde(default)]
+        policies: super::area::Policies,
     },
     Mint {
         #[serde(default = "one")]
@@ -274,8 +276,8 @@ impl Request {
                     Err(error) => json!({ "error": error }),
                 }
             }
-            Self::Retempo { tempo } => {
-                json!({ "intents": super::beats::retempo(multitrack, tempo) })
+            Self::Retempo { tempo, policies } => {
+                json!({ "intents": super::beats::retempo(multitrack, tempo, policies) })
             }
             Self::Mint { count } => {
                 let first = fresh(multitrack);

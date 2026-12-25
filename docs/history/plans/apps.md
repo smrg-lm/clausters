@@ -9207,3 +9207,163 @@ spectrogram's settings or a roll's display were remade in each window.
   on the multitrack's own file, as the audio editor's does. The manual says that
   a held selection bounds a recording and that a window a script holds asks nothing, and that a
   press on the ruler puts the cursor where it falls.
+- ✅ **A meter lands a bar early with the cursor on a bar, or the panel is left on
+  another change** *(2026-12-24, exploring the tempo of a roll)*. A wrong result, in
+  the roll and in the multitrack. Steps (scene `notes`): 92 beats a minute, the
+  clock to `4:1.000`, *Meter*: it is written at 3:1. With 3/4 at the start and the
+  cursor at bar 2, it is written in its place and the change in hand is still the
+  first, so the next figure typed changes the whole tune. A programming error with
+  one cause: the cursor is a whole sample, which at 92 is up to 1.6e-5 of a beat
+  before its bar, and `Axis::beat` (`crates/clausters-editing/src/notes.rs:230`)
+  settles a beat within 1e-9, the bar is looked for within 1e-6
+  (`crates/clausters-document/src/events/counted.rs:162` and `bar_start` in
+  `multitrack/counted.rs`) and `chosen_row` (`src/tempo_panel.rs:204`) compares with
+  the cursor and not with the place the meter landed on. The fix belongs where a
+  sample is read as a beat. Missing test: at 92, the cursor on the sample of each
+  bar from 2 to 9, in both editors: the meter lands on that bar, and is the one
+  chosen.
+  **Fixed 2026-12-25:** `TempoMap::beat_on_sample` reads a sample as the beat
+  drawn on it, and `Axis::beat` uses it; the change in hand is the one that was
+  written. Tests: `a_beat_on_a_sample_is_the_line_it_was_put_on` and
+  `a_meter_lands_on_the_bar_of_the_cursor`, in both editors.
+- ✅ **A tempo change moved by its place lands on another bar** *(2026-12-24,
+  exploring the tempo of a multitrack)*. A wrong result. Steps (scene `multitrack`):
+  90 at the start, 60 at 3:1, and in its *At* `5:1.000`: it lands on 6:1 while the
+  status line says 5:1.000. After a ramp the same place typed again and again lands
+  on a different one each time, in minutes and seconds too. A design error: a tempo
+  stands on a beat and its field is a time in seconds. The host reads what is typed
+  through the map as it is
+  (`crates/clausters-gui/src/host/elements/number/time.rs:307`) and
+  `TempoPanel::beat_at` (`src/tempo_panel.rs:441`) reads the seconds back through
+  the map without the change. The roll composes the same panel. Missing test: "5:1"
+  through the field's counting asks for beat 16, and the same with a ramp before it.
+  **Fixed 2026-12-25:** a bar typed is read as a bar, through the meters and not
+  the tempo; on a ruler of time the change goes to the beat that stands at that
+  time once it is moved. Test: `a_tempo_goes_to_the_bar_typed`.
+- ✅ **A tempo moved onto the first one erases it** *(2026-12-24, exploring the tempo
+  of a multitrack)*. Loses the change, which one undo brings back: 40 at 1:1 and 80
+  at 3:1, the second moved to 1:1, and only 80 is left; the status line says "At
+  1:1.000". The manual says that the first one stays, and the code holds to it only
+  where the first is the one moved: `with_tempo` drops whatever stands at the place
+  (`crates/clausters-document/src/multitrack/counted.rs:105`). **The question:**
+  what a change moved onto another's place does anywhere else, which is written
+  nowhere: replaces it and says so, or is refused. Missing test: a tempo moved to
+  beat 0.
+  **Fixed 2026-12-25:** a change of the tempo or the meter moved where another
+  of its kind stands is refused and the status line says so: a refusal loses
+  nothing, where a replacement would lose a change without a word. The same for
+  the first and for any other. Tests in `multitrack/counted.rs`.
+- ✅ **Boxes a tempo moves are not settled: no crossfade, and their curves stay**
+  *(2026-12-24, exploring the tempo of a multitrack)*. A wrong result, heard: two
+  boxes fixed on the beats that a faster tempo makes overlap get no crossfade until
+  another box is moved, and one the tempo parted and brought back has lost its own.
+  With *Automation follows edits* on, the box moves and the curve under it stays,
+  where a drag takes it along. Steps (scene `multitrack`): "tone" Fixed on the
+  Beats, then 90 beats a minute: "loud" lies over "comp"; "glide" moved, and the
+  crossfade appears. A programming error with one cause: an edit of boxes ends in
+  `area::settle` (`crates/clausters-document/src/multitrack/area.rs:777`), which
+  keeps the policies, and `beats::retempo`
+  (`crates/clausters-document/src/multitrack/beats.rs:41`) ends in `area::stated`.
+  The panel, a script and a MIDI import share it. Missing tests, beside `retempo`:
+  two boxes that meet, a faster tempo, the fades over the overlap; there and back;
+  with the automation following, the points under the box go with it.
+  **Fixed 2026-12-25:** `retempo` takes the policies, carries the curves under
+  the boxes and crossfades what it brings together. Under the policy that
+  replaces, it cuts nothing: nobody put one box over the other. `area::follow`
+  takes every span before it puts one down, so boxes that move together do not
+  lose their curves to each other. Tests:
+  `boxes_a_tempo_makes_overlap_are_crossfaded` and
+  `the_curves_under_the_boxes_a_tempo_moves_follow`.
+- ✅ **After a tempo change the roll's cursor is in two places** *(2026-12-24,
+  exploring the tempo of a roll)*. A wrong result: the clock and the line keep the
+  sample and the editor the beat, so what is done at the cursor lands elsewhere.
+  Steps (scene `notes`): the clock to bar 3, then 60 to 92: the clock says 4:1.267,
+  and *Meter* writes at 3:1. A play and a stop bring the clock back and leave the
+  line. A programming error: `roll_update` (`src/editing/roll_runs.rs:764`) hands
+  the notes over again and does not locate a stopped transport at the cursor's beat.
+  Missing test: the cursor at beat 8, a tempo changed, the transport is at beat 8.
+  **Fixed 2026-12-25:** `NotesPlayback::stands` keeps the cursor on its beat, in
+  the transport, the line and the editor. Tests:
+  `a_cursor_stands_on_its_beat_when_the_tempo_changes` and
+  `a_tempo_changed_keeps_a_rolls_cursor_on_its_beat`.
+- ✅ **Tempos typed one after another are one step of the history** *(2026-12-24,
+  exploring tempo and recording together)*. Misleads: 70, 80 and 90 typed and
+  entered in *Beats a minute*, some seconds apart, are one entry, and so are several
+  moves by *At*, so one undo takes them all back; the manual and
+  `docs/app-behavior.md` ("What was typed is a gesture of its own") say the
+  opposite, and the boxes' inspector does as they say. A programming error: the host
+  sends the ends of a typed gesture only for a field that declares a parameter
+  (`act_of`, `crates/clausters-gui/src/host/concerns/parameters.rs:513`), the
+  panel's declare none, and `Gestures::recorded` (`src/parameters.rs:304`) takes
+  each value for a notch of the wheel. Missing tests: two values typed in one field
+  of the panel are two entries, in the multitrack and in the roll.
+  **Fixed 2026-12-25:** the panel's fields are parameters of the window, so what
+  is typed has its ends told as in the inspectors. Tests:
+  `a_tempo_typed_is_one_entry` and
+  `a_tempo_typed_is_an_entry_and_the_cursor_keeps_its_beat`.
+- ✅ **The numbers of the tempo's panel are not the ones typed or held**
+  *(2026-12-24, by both explorers of the tempo)*. Three things:
+  - a place after a bar of 7/8 is rounded in the list, 5:2 for the 5:1.500 of its
+    field, and whole beats are written `3:1` or `4:1.000`: `Counted::written`
+    (`src/tempo_panel.rs:181`) asks whether the beat is whole from the start and not
+    inside its bar. A programming error. Missing test: 4/4, 7/8 from beat 4: beat 15
+    is `5:1.500` and beat 7.5 `3:1`;
+  - 123.45 typed is 123.5: the step of the field's arrows is also the finest value
+    it takes (`BPM_STEP`, line 61), where a file or a script holds any. A design
+    error;
+  - *Ramp to the next tempo* on the last one is offered with nothing to go to: in
+    the roll the status line says it is on, the box stays empty and there is no
+    entry; in the multitrack it is ticked, and an entry. The roll reads its changes
+    back from the map, which makes a last ramp a step. Missing test: on the last
+    tempo the box is dimmed, and both editors give the same rows for the same
+    changes.
+  **Fixed 2026-12-25:** a place is written by the beats of its bar; a `number`
+  field with `exact` takes the figure typed, its step being its arrows' alone;
+  the ramp is dimmed on the last tempo, in both editors. Tests:
+  `a_place_is_written_by_the_beats_of_its_bar`,
+  `an_exact_field_takes_the_figure_typed` and
+  `the_last_tempo_has_none_to_ramp_to`.
+- ✅ **The tempo's panel beside another loses its list and is drawn over it**
+  *(2026-12-24, by both explorers of the tempo)*. Blocks the panel until the other
+  is closed. Steps (scene `notes`): View > Tempo and Meter, View > History: the list
+  of changes is gone and the last fields are drawn over the History; in the
+  multitrack the same with the inspector. Not "Panels hidden and shown beside others
+  lose or take room" (`crates/clausters-gui/PLAN.md`), since the shares are right. A
+  design error: the panel is `fixed()` (`src/tempo_panel.rs:274`), which is for one
+  that scrolls by itself where it has to, and only its list does: the buttons and
+  the fields under it are taller than half the column. Alone it shows three or four
+  changes. Missing test: two panels at the opening size, no widget past its panel
+  and a row of the list in sight.
+  **Fixed 2026-12-25:** the panel scrolls and its list keeps a height of its
+  own. Test:
+  `the_tempos_panel_beside_another_keeps_its_list_and_the_window_its_width`, in
+  the host.
+- ✅ **A note written where a tempo mark stands takes the mark away** *(2026-12-24,
+  exploring the tempo of a score)*. Loses the mark and the tempo of the score, which
+  plays at 120. Steps (scene `score_new`): New, bar 1 pressed, a tempo `Andante 60`
+  from the Text palette, then `key n`, `key c`. A tempo set before the music is
+  always lost. A design error: a control is said to stand at a point of the music
+  (`Control` in `crates/clausters-notation/src/model.rs`) and is held by the id of
+  an item, writing a note makes another item, and `prune_spanners` drops what is on
+  the one that went (`src/edit.rs:132`, `tuplet.rs:569` there). By the code the
+  other texts and the rehearsal marks go the same way. Missing test: a tempo on a
+  measure's rest, a note entered there: the mark is on the note.
+  **Fixed 2026-12-25:** what replaces items keeps what is written at their
+  points (`operators::points` and `settle_points`): note entry, a paste, a value
+  changed and a tuplet undone. One of a kind already there is the one that
+  stays. Test: `a_mark_at_a_point_stays_when_its_item_is_written_over`.
+- ✅ **The score's meters: six in the menu, and a selection that outlives one**
+  *(2026-12-24, exploring the tempo of a score)*. No hand can write 7/8 on a page:
+  the menu has 2/4 to 12/8 (`src/score/menu.rs:183`) and there is neither the entry
+  of the palette nor the dialog the plan gives the meter, while a roll in notation
+  sends its reader there and a script may write any. A gap. And a bar selected
+  before a change of its meter keeps the notes it had: four said and transposed
+  where the bar highlighted holds two. A programming error: `let_go_measures`
+  (`src/score/editor.rs:2343`) runs for measures inserted or taken away and not for
+  a meter. Missing test: a measure selected, `set_meter`: the selection is its notes
+  now, or none.
+  **Fixed 2026-12-25:** *Other...* in the menu and an entry of the Measures
+  palette open a field that takes any meter, read by the rule the roll's reading
+  form uses (`forms::meter`); a measure selected is selected again with the
+  notes its new meter gives it, and an undo that counts the bars anew lets it
+  go. Test: `a_meter_changed_leaves_the_bar_selected_with_its_notes`.

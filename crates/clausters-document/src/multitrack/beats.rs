@@ -14,7 +14,7 @@
 //! policy is the regions', and an edit of the map alone would leave them
 //! where the old map put them.
 
-use super::area;
+use super::area::{self, Overlap, Policies};
 use super::edit::MultitrackIntent;
 use super::nodes::tempo_map;
 use super::{Content, Fade, Multitrack, Region, Tempo, Timebase, Track};
@@ -40,7 +40,18 @@ pub fn timebase_of(track: &Track, region: &Region) -> Timebase {
 /// beats with them. A region whose lock holds its position, or its length for
 /// a stretch, stays where it is, and so do the markers and the sections, which
 /// are the multitrack's and in time.
-pub fn retempo(multitrack: &Multitrack, tempo: &[Tempo]) -> Vec<MultitrackIntent> {
+///
+/// **The regions it moves are settled as any edit's are** ([`area::settle`]):
+/// while automation follows, the curves of a track that is not fixed on beats
+/// go with them, and an overlap it makes is crossfaded where `policies` say
+/// so. **It cuts nothing**: under [`Overlap::Replace`] what comes to overlap
+/// stays layered, since a tempo passed on the way to another one would take
+/// away what no hand put a region over.
+pub fn retempo(
+    multitrack: &Multitrack,
+    tempo: &[Tempo],
+    policies: &Policies,
+) -> Vec<MultitrackIntent> {
     let mut ordered = tempo.to_vec();
     ordered.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal));
     let before = tempo_map(multitrack, DEFAULT_TEMPO);
@@ -57,7 +68,7 @@ pub fn retempo(multitrack: &Multitrack, tempo: &[Tempo]) -> Vec<MultitrackIntent
             retime(region, region.timebase.or(track_base), &before, &now);
         }
         // the curves of a track fixed on the beats are beside its boxes
-        if track_base.is_some_and(|base| base != Timebase::Time) {
+        if on_beats(track_base) {
             let moved = |at: Second| Second(now.secs_at(before.beats_at(at.get())));
             for curve in &mut track.automation {
                 for point in &mut curve.points {
@@ -71,8 +82,19 @@ pub fn retempo(multitrack: &Multitrack, tempo: &[Tempo]) -> Vec<MultitrackIntent
         }
     }
     let mut out = vec![MultitrackIntent::SetTempoMap { tempo: ordered }];
+    if policies.follows {
+        area::follow(multitrack, &mut after, |track| !on_beats(track.timebase));
+    }
     out.extend(area::stated(multitrack, &after));
+    let crossfades = policies.overlap(multitrack) == Overlap::Crossfade;
+    let crossed = super::picture::crossfaded(multitrack, &out, crossfades);
+    out.extend(crossed);
     out
+}
+
+/// Whether a track of `timebase` has its own curves on its beats.
+fn on_beats(timebase: Option<Timebase>) -> bool {
+    timebase.is_some_and(|base| base != Timebase::Time)
 }
 
 /// **One region kept on its beats** from the map `before` to the map `now`,
@@ -169,6 +191,88 @@ mod tests {
         out
     }
 
+    fn layered() -> Policies {
+        Policies {
+            overlap: Some(Overlap::Layer),
+            ..Policies::default()
+        }
+    }
+
+    fn crossfading() -> Policies {
+        Policies {
+            overlap: Some(Overlap::Crossfade),
+            ..Policies::default()
+        }
+    }
+
+    /// **Two boxes a faster tempo makes overlap are crossfaded over the
+    /// overlap**, and parted again they have no crossfade; an overlap that
+    /// replaces cuts neither.
+    #[test]
+    fn boxes_a_tempo_makes_overlap_are_crossfaded() {
+        let beats = Some(Timebase::Beats);
+        let m = holding(vec![region(10, 0.0, beats), region(11, 2.0, beats)]);
+        let at = |tempo| [Tempo::at(Beat(0.0), tempo)];
+        let faster = applied(&m, &retempo(&m, &at(2.0), &crossfading()));
+        let r = |m: &Multitrack, id| m.locate(NodeId(id)).unwrap().2.clone();
+        let length = |fade: Option<Fade>| fade.map(|f| f.length);
+        assert_eq!(length(r(&faster, 10).fade_out), Some(Second(1.0)));
+        assert_eq!(length(r(&faster, 11).fade_in), Some(Second(1.0)));
+        let back = applied(&faster, &retempo(&faster, &at(1.0), &crossfading()));
+        assert_eq!(r(&back, 11).position, Second(2.0));
+        assert!(r(&back, 10).fade_out.is_none_or(|f| !f.crossfade));
+        assert!(r(&back, 11).fade_in.is_none_or(|f| !f.crossfade));
+        let replace = Policies {
+            overlap: Some(Overlap::Replace),
+            ..Policies::default()
+        };
+        let kept = applied(&m, &retempo(&m, &at(2.0), &replace));
+        assert_eq!(r(&kept, 10).length, Second(2.0), "nothing is cut");
+    }
+
+    /// **While automation follows, the curves go with the boxes a tempo
+    /// moves**, each box with its own where one lands on another's place, and
+    /// once on a track fixed on beats, whose curves the tempo moves.
+    #[test]
+    fn the_curves_under_the_boxes_a_tempo_moves_follow() {
+        let port = |name: &str| {
+            crate::multitrack::target::CurveTarget {
+                owner: None,
+                port: name.into(),
+            }
+            .write()
+        };
+        let point = |at: f64, value: f64| crate::Point {
+            at: Second(at),
+            value,
+            data: crate::Opaque::none(),
+        };
+        for base in [None, Some(Timebase::Beats)] {
+            let beats = Some(Timebase::Beats);
+            let mut m = holding(vec![region(10, 4.0, beats), region(11, 8.0, beats)]);
+            let mut curve = crate::multitrack::Automation::new(NodeId(9), port("gain"));
+            curve.points = vec![point(5.0, 0.25), point(9.0, 0.75)];
+            m.tracks[0].automation.push(curve);
+            m.tracks[0].timebase = base;
+            let policies = Policies {
+                follows: true,
+                ..layered()
+            };
+            let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)], &policies));
+            let points = &after.tracks[0].automation[0].points;
+            // a second into each box, as they were, or on the beats of each
+            let at = if base.is_none() {
+                [3.0, 5.0]
+            } else {
+                [2.5, 4.5]
+            };
+            for (at, value) in at.into_iter().zip([0.25, 0.75]) {
+                let there = |p: &crate::Point<Second>| p.at == Second(at) && p.value == value;
+                assert!(points.iter().any(there), "{base:?}: {points:?}");
+            }
+        }
+    }
+
     /// **The curves of a track fixed on the beats keep them** with its boxes,
     /// and those of one in time stay.
     #[test]
@@ -183,7 +287,7 @@ mod tests {
             }];
             m.tracks[0].automation.push(curve);
             m.tracks[0].timebase = base;
-            let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]));
+            let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)], &layered()));
             assert_eq!(after.tracks[0].automation[0].points[0].at, Second(at));
             let box_ = after.locate(NodeId(10)).unwrap().2;
             assert_eq!(box_.position, Second(at), "as its box");
@@ -200,7 +304,7 @@ mod tests {
             region(11, 4.0, Some(Timebase::Beats)),
             region(12, 4.0, Some(Timebase::BeatsStretched)),
         ]);
-        let intents = retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]);
+        let intents = retempo(&m, &[Tempo::at(Beat(0.0), 2.0)], &layered());
         let after = applied(&m, &intents);
         assert_eq!(after.tempo[0].tempo, 2.0);
         let r = |id| after.locate(NodeId(id)).unwrap().2.clone();
@@ -218,7 +322,7 @@ mod tests {
         let mut held = region(11, 4.0, Some(Timebase::Beats));
         held.lock.position = true;
         let m = holding(vec![held]);
-        let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]));
+        let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)], &layered()));
         assert_eq!(after.locate(NodeId(11)).unwrap().2.position, Second(4.0));
     }
 
@@ -231,7 +335,7 @@ mod tests {
             region(11, 4.0, Some(Timebase::Time)),
         ]);
         m.tracks[0].timebase = Some(Timebase::Beats);
-        let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]));
+        let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)], &layered()));
         let r = |id| after.locate(NodeId(id)).unwrap().2.clone();
         assert_eq!(r(10).position, Second(2.0), "on the track's beats");
         assert_eq!(r(11).position, Second(4.0), "its own axis, time");

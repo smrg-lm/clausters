@@ -2229,3 +2229,72 @@ fn the_tempo_panel_writes_the_sequences_maps() {
     assert!(refused.record.is_none());
     assert!(format!("{:?}", refused.answer).contains("page"));
 }
+
+/// **A meter written with the cursor on a bar is of that bar**, at a tempo
+/// whose bars fall between samples, and it is the change chosen after.
+#[test]
+fn a_meter_lands_on_the_bar_of_the_cursor() {
+    for bar in 2..10 {
+        let shared = shared();
+        shared.lock().unwrap().tempo_map =
+            Some(clausters_core::timing::tempomap::TempoMap::new(92.0 / 60.0));
+        let mut e = new_json(shared.clone(), r#"{"rate": 48000.0, "version": 1}"#);
+        let window = r#"{"verb": "window", "widget": 40, "dialogs": {"ruler": 41,
+            "tempo_list": 42, "tempo_list:meter": 43, "tempo_list:beats": 44}}"#;
+        call_json(&mut e, window);
+        e.event(&window_verb("toggle_panel:tempo"), 1);
+        let beat = f64::from(bar - 1) * 4.0;
+        let units = Axis::of(&shared.lock().unwrap(), 48_000.0).units(beat);
+        let located = e.event(&gesture("locate", vec![json!(units.round())]), 2);
+        assert_eq!(located.locate, Some(beat));
+        e.stand(beat);
+        let said = |widget: i32, tag: &str| Event {
+            addr: "/gui_event".into(),
+            args: vec![json!(widget), json!(1), json!(0), json!(tag)],
+        };
+        e.event(&said(43, "click"), 3);
+        e.event(&said(44, "3"), 4);
+        let bars = clausters_editing::notes::bars(&shared.lock().unwrap());
+        assert_eq!(bars, [0.0, 4.0, 1.0, beat, 3.0, f64::from(bar)]);
+    }
+}
+
+/// **Each tempo typed is an entry of its own**, and a tempo changed tells the
+/// window where the cursor's beat is now.
+#[test]
+fn a_tempo_typed_is_an_entry_and_the_cursor_keeps_its_beat() {
+    let shared = shared();
+    let mut e = editor(shared.clone());
+    e.share_parameters(crate::parameters::Ids::default(), 1);
+    let window = r#"{"verb": "window", "widget": 40, "dialogs": {"ruler": 41,
+        "tempo_list": 42, "tempo_list:bpm": 43}}"#;
+    call_json(&mut e, window);
+    e.stand(8.0);
+    e.event(&window_verb("toggle_panel:tempo"), 1);
+    let name = crate::tempo_panel::parameter(40, "tempo_list:bpm");
+    let id = e.parameter_ids.id(1, &name).unwrap();
+    let drawn = call_json(&mut e, window);
+    assert!(drawn.contains(&format!(r#""param":{id}"#)), "{drawn}");
+    let says = |e: &mut NotesEditor, args: Vec<Value>| {
+        let mut all = vec![json!(id), json!(1), json!(0)];
+        all.extend(args);
+        let event = Event {
+            addr: "/gui_event".into(),
+            args: all,
+        };
+        e.event(&event, 2)
+    };
+    for bpm in [120.0, 240.0] {
+        says(&mut e, vec![json!("begin"), json!(7)]);
+        let out = says(&mut e, vec![json!(bpm)]);
+        assert!(
+            out.record.is_some() && !out.continuing,
+            "{bpm}: {:?}",
+            out.answer
+        );
+        let told = format!("{:?}", out.answer);
+        let cursor = format!(r#""cursor": Number({:.1})"#, 8.0 * 60.0 / bpm * 100.0);
+        assert!(told.contains(&cursor), "{cursor}: {told}");
+        says(&mut e, vec![json!("end"), json!(7)]);
+    }
+}

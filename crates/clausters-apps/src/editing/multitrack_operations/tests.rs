@@ -7380,3 +7380,24 @@ fn the_tempo_panel_writes_the_two_maps() {
     assert!(mt(&f).tempo.is_empty());
     assert_eq!(region(&f), 4.0);
 }
+
+/// **Each tempo typed in the panel is one entry of the history.**
+#[test]
+fn a_tempo_typed_is_one_entry() {
+    let mut f = Fixture::new();
+    let measured = f.open("typed", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:tempo", json!([]));
+    let bpm = crate::tempo_panel::parameter(40, "tempo_list:bpm");
+    for (seq, value) in [(2, 70.0), (3, 80.0), (4, 92.0)] {
+        f.drags(&bpm, seq, &[(None, value)], None);
+    }
+    let tempo = |f: &Fixture| f.editor().multitrack().tempo[0].tempo * 60.0;
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} and {b}");
+    near(tempo(&f), 92.0);
+    f.import(json!({"verb": "undo"}));
+    near(tempo(&f), 80.0);
+    f.import(json!({"verb": "redo"}));
+    near(tempo(&f), 92.0);
+}

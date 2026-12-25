@@ -986,6 +986,26 @@ impl TempoMap {
         }
     }
 
+    /// **The beat sample `at` was placed for**, on an axis of `rate` samples a
+    /// second: the line of the finest common grid that is drawn on that
+    /// sample, or what the sample reads as ([`Self::settle_beat`]).
+    ///
+    /// A beat put on a sample is up to half of one away from where it was
+    /// meant, which is more than any rounding: at 92 beats a minute the bars
+    /// fall between samples. Where the lines are as close as the samples, or
+    /// `at` is between two, no line is told from another and none is taken.
+    pub fn beat_on_sample(&self, at: f64, rate: f64) -> f64 {
+        let beat = self.beats_at(at / rate);
+        let line = (beat * SETTLE_DIVISION).round() / SETTLE_DIVISION;
+        let on = |beat: f64| self.secs_at(beat) * rate;
+        let apart = on(line + 1.0 / SETTLE_DIVISION) - on(line);
+        if at.fract() == 0.0 && apart > 2.0 && (on(line) - at).abs() <= 0.5 + 1e-6 {
+            line
+        } else {
+            Self::settle_beat(beat)
+        }
+    }
+
     /// **The second nearest `s` that falls on a grid of `step` beats**: `s`
     /// read as a beat through the map, snapped ([`Self::snap_beats`]), and
     /// back. A grid line is a beat, so under a changing tempo the lines
@@ -1118,6 +1138,22 @@ mod change_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A beat put on a sample is read back as that beat**, at a tempo whose
+    /// bars fall between samples, and one played off the grid as it is.
+    #[test]
+    fn a_beat_on_a_sample_is_the_line_it_was_put_on() {
+        let map = TempoMap::new(92.0 / 60.0);
+        for bar in 1..9 {
+            let beat = f64::from(bar) * 4.0;
+            let sample = (map.secs_at(beat) * 48_000.0).round();
+            assert_eq!(map.beat_on_sample(sample, 48_000.0), beat);
+        }
+        let off = map.secs_at(4.0) * 48_000.0;
+        assert!(map.beat_on_sample(off.round() + 7.0, 48_000.0) > 4.0);
+        let coarse = TempoMap::new(1.0);
+        assert_eq!(coarse.beat_on_sample(133.0, 100.0), 1.33, "no line there");
+    }
 
     /// A beat grid read through the map: under one tempo it is a fixed
     /// length, and through a change the lines move with the beats.

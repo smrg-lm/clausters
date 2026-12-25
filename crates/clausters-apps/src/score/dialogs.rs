@@ -96,6 +96,8 @@ pub enum Param {
     Ending,
     /// How many values an item is divided in, and in the time of how many.
     Tuplet,
+    /// The meter from a measure on.
+    Meter,
 }
 
 impl Param {
@@ -115,6 +117,7 @@ impl Param {
             Param::Transposition => "Semitones",
             Param::Ending => "Passes",
             Param::Tuplet => "Values (7, or 7:4 in the time of 4)",
+            Param::Meter => "Meter",
         }
     }
 
@@ -135,6 +138,7 @@ impl Param {
             Param::Transposition => "-2",
             Param::Ending => "1",
             Param::Tuplet => "7:4",
+            Param::Meter => "7/8",
         }
     }
 
@@ -200,6 +204,8 @@ impl Param {
                 .map(|semitones| json!({"action": "staff", "transpose": semitones}))
                 .map_err(|_| format!("semitones are a whole number, not {typed:?}")),
             Param::Ending => Ok(json!({"action": "ending", "label": typed})),
+            Param::Meter => crate::forms::meter(typed)
+                .map(|(count, unit)| json!({"action": "meter", "count": count, "unit": unit})),
             Param::Tuplet => {
                 let (num, base) = match typed.split_once(':') {
                     Some((num, base)) => (num, Some(base)),
@@ -243,6 +249,7 @@ impl Form {
             "transposition" => Form::Param(Param::Transposition),
             "ending" => Form::Param(Param::Ending),
             "tuplet" => Form::Param(Param::Tuplet),
+            "meter" => Form::Param(Param::Meter),
             _ => return None,
         })
     }
@@ -329,6 +336,7 @@ impl Spec for Form {
             Form::Param(Param::Transposition) => "Transposition",
             Form::Param(Param::Ending) => "Ending",
             Form::Param(Param::Tuplet) => "Tuplet",
+            Form::Param(Param::Meter) => "Meter",
             Form::Page => "Page setup",
             Form::File(File::Open) => "Open",
             Form::File(File::SaveAs) => "Save as",
@@ -658,6 +666,13 @@ mod tests {
         );
         assert_eq!(Param::Stretch.action("2").unwrap()["factor"], json!([2, 1]));
         assert!(Param::Repeat.action("0").is_err());
+        assert_eq!(
+            Param::Meter.action(" 7 / 8 ").unwrap(),
+            json!({"action": "meter", "count": 7, "unit": 8})
+        );
+        for no in ["7", "7/9", "0/4", "x/4"] {
+            assert!(Param::Meter.action(no).is_err(), "{no}");
+        }
         assert!(Param::Transpose.action("a fifth").is_err());
     }
 

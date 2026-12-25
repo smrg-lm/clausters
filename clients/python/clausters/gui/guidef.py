@@ -1849,6 +1849,7 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
            ruler: int | None = None, start: float | None = None,
            end: float | None = None, shows: str | None = None,
            change: bool | None = None, mixed: bool | None = None,
+           exact: bool | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A draggable numeric read-out over a range. ``text_size`` scales its
@@ -1860,7 +1861,8 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     it a whole-number entry; ``curve`` bends its drag, as on `slider`.
     ``stepper`` adds a pair of arrows at the field's right edge that move the
     value one ``step`` each -- the same step the arrow keys take when the field
-    holds the focus.
+    holds the focus. ``exact`` takes a figure typed as it is, where without it
+    the figure goes to the nearest ``step``.
 
     **``ruler`` makes it a time**: the id of a `timeruler`, or of any view with
     a time axis, whose unit, tempo and bars it is written in -- ``3:2.500``,
@@ -1898,7 +1900,8 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
                        warp=warp, value=value, default=default, ruler=ruler,
                        start=start, end=end, shows=shows, text_size=text_size,
                        color=color)
-    for name, on in (("stepper", stepper), ("change", change), ("mixed", mixed)):
+    for name, on in (("stepper", stepper), ("change", change), ("mixed", mixed),
+                     ("exact", exact)):
         if on is not None:
             extra[name] = 1 if on else 0
     if control is not None:

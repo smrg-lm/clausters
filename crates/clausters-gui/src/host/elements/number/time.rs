@@ -33,7 +33,7 @@ use std::ops::Range as Span;
 
 use serde_json::{Map, Value};
 
-use clausters_core::timing::counting::{Counting, Place};
+use clausters_core::timing::counting::{Counting, Place, TimeUnit};
 use clausters_core::wire::osc::OscType;
 
 use crate::host::widget::TimeCount;
@@ -47,6 +47,10 @@ const WHOLE_PX: f64 = 8.0;
 /// What a time with no `max` is as wide as, in seconds: the last under ten
 /// hours.
 const WIDE: f64 = 35_999.999;
+
+/// What a time in bars is as wide as at the most, whatever its tempo and its
+/// meter: a bar under ten thousand.
+const WIDE_BARS: &str = "9999:9.999";
 
 /// A drag under way: where it is counted from, and the time there.
 #[derive(Debug, Clone, Copy)]
@@ -644,8 +648,26 @@ impl Time {
 
     /// **The times it can be, as wide as they are written**: its ends, each
     /// digit standing for any other. Never the value, so the field keeps one
-    /// width while it is turned.
+    /// width while it is turned. In bars, an end far away is a longer or a
+    /// shorter figure with every tempo and every meter, so it is no wider than
+    /// [`WIDE_BARS`]: what is around the field stays as the tempo changes. A
+    /// value past that is as wide as it is written.
     pub(super) fn ends(&self) -> [String; 2] {
-        [self.min, self.max].map(|end| self.write(if end.is_finite() { end } else { WIDE }))
+        let in_bars = matches!(self.count.unit(), TimeUnit::Beats { .. });
+        let far = match self.change {
+            true => format!("+{WIDE_BARS}"),
+            false => WIDE_BARS.to_string(),
+        };
+        let past = self.text.len() > far.len();
+        [self.min, self.max].map(|end| {
+            let written = self.write(if end.is_finite() { end } else { WIDE });
+            if !in_bars || written.len() <= far.len() && end.is_finite() {
+                written
+            } else if past {
+                self.text.clone()
+            } else {
+                far.clone()
+            }
+        })
     }
 }

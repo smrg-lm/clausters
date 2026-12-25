@@ -292,26 +292,13 @@ in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
 named, by what it does to a user.
 
 1. **What loses work or writes a wrong result.**
-   - ⬜ "A note written where a tempo mark stands takes the mark away".
-   - ⬜ "A tempo change moved by its place lands on another bar", "A meter lands a bar
-     early with the cursor on a bar, or the panel is left on another change" and
-     "After a tempo change the roll's cursor is in two places".
-   - ⬜ "A tempo moved onto the first one erases it", whose other half is a question.
-   - ⬜ "Boxes a tempo moves are not settled: no crossfade, and their curves stay".
    - ⬜ "A sound file that changed is drawn, and measured, as it was", in the list
      above, which is played as it was too where it had been played: its reader is one
      more to tell, on a question.
-2. **What blocks a task.**
-   - ⬜ "The tempo's panel beside another loses its list and is drawn over it", and "A
-     tempo widens the clock and pushes the window's side out of it"
-     (`crates/clausters-gui/PLAN.md`).
-3. **What misleads.**
-   - ⬜ "Tempos typed one after another are one step of the history", "The numbers of
-     the tempo's panel are not the ones typed or held" and "The score's meters: six in
-     the menu, and a selection that outlives one".
-   - ⬜ `crates/clausters-gui/PLAN.md`: "A meter stated makes the ruler number bars
-     alone" and "A submenu opened from a menu a key had scrolled sends the menu back".
-4. **On a question the user settles.**
+2. **What misleads.**
+   - ⬜ `crates/clausters-gui/PLAN.md`: "A submenu opened from a menu a key had
+     scrolled sends the menu back".
+3. **On a question.**
    - ⬜ "A number just pressed leaves its keys to the document: the question"
      (`crates/clausters-gui/PLAN.md`).
    - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what

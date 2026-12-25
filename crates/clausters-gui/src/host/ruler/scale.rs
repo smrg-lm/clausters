@@ -262,30 +262,20 @@ pub(super) fn time_ticks_on(
         && sample_rate > 0.0
         && (tempo > 0.0 || map.is_some())
     {
-        if !bars.is_empty() {
-            return bar_ticks(
-                start,
-                len,
-                width_px,
-                sample_rate,
-                tempo,
-                beat_at,
-                map,
-                bars,
-                g,
-            );
-        }
-        return beat_ticks(
+        let axis = BeatAxis {
             start,
             len,
             width_px,
-            sample_rate,
+            rate: sample_rate,
             tempo,
             beat_at,
-            quant,
             map,
-            g,
-        );
+        };
+        return match bars {
+            [] if quant <= 1.0 => beat_ticks(axis, quant, g),
+            [] => bar_ticks(axis, &[axis.bars_of(quant)], g),
+            _ => bar_ticks(axis, bars, g),
+        };
     }
     if let TimeUnit::Timecode(frames) = unit
         && sample_rate > 0.0
@@ -386,10 +376,8 @@ fn timecode_steps(nominal: u32) -> Vec<f64> {
     out
 }
 
-/// The `beats` form of the time ruler: the axis converted to beat positions,
-/// the step fit on the musical ladder (binary fractions of a beat, whole
-/// beats, bars and powers-of-two bars), majors labeled `bar:beat` (1-based)
-/// off the quant grid, minors on the binary subdivision.
+/// **An axis of samples read in beats**: its span, its width and what its beats
+/// are counted by.
 ///
 /// **The axis is still samples, and only the marks move.** Without a map a
 /// beat is worth a fixed number of them, so the ticks are evenly spaced and
@@ -397,75 +385,94 @@ fn timecode_steps(nominal: u32) -> Vec<f64> {
 /// the map what second its beat falls on -- majors and minors alike, which is
 /// what makes a subdivision inside a ramp land where it sounds instead of
 /// halfway between two beats that are themselves moving.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn beat_ticks(
+#[derive(Clone, Copy)]
+struct BeatAxis<'a> {
     start: f64,
     len: f64,
     width_px: f64,
     rate: f64,
     tempo: f64,
     beat_at: f64,
-    quant: f64,
-    map: Option<&TempoMap>,
-    g: Gaps,
-) -> Vec<Tick> {
-    let (b0, b1) = match map {
-        Some(m) => (m.beats_at(start / rate), m.beats_at((start + len) / rate)),
-        None => (
-            beat_at + start / rate * tempo,
-            beat_at + (start + len) / rate * tempo,
-        ),
-    };
+    map: Option<&'a TempoMap>,
+}
+
+impl BeatAxis<'_> {
+    /// The beats at its two ends.
+    fn span(&self) -> (f64, f64) {
+        let beat_of = |s: f64| match self.map {
+            Some(m) => m.beats_at(s / self.rate),
+            None => self.beat_at + s / self.rate * self.tempo,
+        };
+        (beat_of(self.start), beat_of(self.start + self.len))
+    }
+
+    /// Where a beat lands on the strip, `0..=1`.
+    fn pos(&self, b: f64) -> f64 {
+        match self.map {
+            Some(m) => (m.secs_at(b) * self.rate - self.start) / self.len,
+            None => {
+                let (b0, b1) = self.span();
+                (b - b0) / (b1 - b0)
+            }
+        }
+    }
+
+    /// **The bars of an axis that states no meter**, of `quant` beats each: one
+    /// run from its first beat, or from the bar line before where it begins
+    /// earlier.
+    fn bars_of(&self, quant: f64) -> [f64; 3] {
+        let before = (self.span().0 / quant).floor().min(0.0);
+        [before * quant, quant, before + 1.0]
+    }
+}
+
+/// The `beats` ruler with no bars of more than a beat: the axis converted to beat positions, the
+/// step fit on binary fractions of a beat, whole beats and powers of two of
+/// them, majors labeled with the beat, minors on the binary subdivision.
+fn beat_ticks(axis: BeatAxis, quant: f64, g: Gaps) -> Vec<Tick> {
+    let (b0, b1) = axis.span();
     let blen = b1 - b0;
     if blen <= 0.0 {
         return Vec::new();
     }
-    // Where a beat lands on the strip. Through the map it is the multitrack's own
-    // answer, run the one way the ruler needs it: beat to second to sample.
-    let mapped = |b: f64| (m_secs(map, b) * rate - start) / len;
-    let linear = |b: f64| (b - b0) / blen;
-    let pos: &dyn Fn(f64) -> f64 = if map.is_some() { &mapped } else { &linear };
-    let fmt = |b: f64, step: f64| fmt_bar_beat(b, quant, step);
-    let candidates = beat_steps(blen, width_px, quant, g);
-    let step = fit_step(&candidates, b0, blen, width_px, pos, &fmt, g);
-    emit_ticks(b0, blen, width_px, step, step / 2.0, pos, &fmt, g)
+    let width_px = axis.width_px;
+    let pos = |b: f64| axis.pos(b);
+    let fmt = |b: f64, step: f64| counting::bar_beat(b, quant, &[], step_decimals(step));
+    let mut candidates = beat_steps(blen, width_px, g);
+    let mut step = 2.0;
+    while step <= blen * 2.0 && candidates.len() < 64 {
+        candidates.push(step);
+        step *= 2.0;
+    }
+    candidates.push(step);
+    let step = fit_step(&candidates, b0, blen, width_px, &pos, &fmt, g);
+    emit_ticks(b0, blen, width_px, step, step / 2.0, &pos, &fmt, g)
 }
 
-/// **The `beats` ruler over the page's bars**: the ticks are the bars' own --
-/// at every bar, every second, fourth... bar where they are close, or at the
-/// beats inside each bar (and their halves, quarters...) where there is room --
-/// labelled `bar:beat` as the page numbers its bars. The finest of those whose
-/// labels fit is the one drawn, its next finer level the minor ticks.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn bar_ticks(
-    start: f64,
-    len: f64,
-    width_px: f64,
-    rate: f64,
-    tempo: f64,
-    beat_at: f64,
-    map: Option<&TempoMap>,
-    runs: &[[f64; 3]],
-    g: Gaps,
-) -> Vec<Tick> {
-    let beat_of = |s: f64| match map {
-        Some(m) => m.beats_at(s / rate),
-        None => beat_at + s / rate * tempo,
-    };
-    let (b0, b1) = (beat_of(start), beat_of(start + len));
+/// **The `beats` ruler over bars**, a page's, a meter's or those of an axis
+/// that states none: the ticks are the bars' own -- at every bar, every second,
+/// fourth... bar where they are close, or at the beats inside each bar (every
+/// two where that divides them, and their halves, quarters...) where there is
+/// room -- labelled `bar:beat` as the bars are numbered, at every level. The
+/// finest of those whose labels fit is the one drawn, its next finer level the
+/// minor ticks.
+fn bar_ticks(axis: BeatAxis, runs: &[[f64; 3]], g: Gaps) -> Vec<Tick> {
+    let (b0, b1) = axis.span();
     if b1 <= b0 {
         return Vec::new();
     }
-    let pos = |b: f64| match map {
-        Some(m) => (m.secs_at(b) * rate - start) / len,
-        None => (b - b0) / (b1 - b0),
-    };
+    let width_px = axis.width_px;
+    let pos = |b: f64| axis.pos(b);
     let bars = bars_in(runs, b0, b1);
-    // the levels from the finest: a beat divided, the beat, then bars by twos
-    let mut levels: Vec<Level> = [0.125, 0.25, 0.5, 1.0]
+    // the levels from the finest: a beat divided, the beat, two where they
+    // keep the bar lines, then bars by twos
+    let mut levels: Vec<Level> = beat_steps(b1 - b0, width_px, g)
         .into_iter()
         .map(Level::Beats)
         .collect();
+    if (bars.iter()).all(|(_, bar_len, _)| *bar_len > 2.0 && bar_len % 2.0 == 0.0) {
+        levels.push(Level::Beats(2.0));
+    }
     let mut every = 1;
     while every <= 4096 {
         levels.push(Level::Bars(every));
@@ -476,9 +483,7 @@ pub(super) fn bar_ticks(
         for &(at, bar_len, number) in &bars {
             match level {
                 Level::Beats(step) => {
-                    let decimals = (0..=3)
-                        .find(|d| (step * 10f64.powi(*d)).fract().abs() < 1e-9)
-                        .unwrap_or(3) as usize;
+                    let decimals = step_decimals(step);
                     let mut j = 0.0;
                     while j < bar_len - 1e-9 {
                         out.push((at + j, format!("{number}:{:.decimals$}", j + 1.0)));
@@ -487,7 +492,7 @@ pub(super) fn bar_ticks(
                 }
                 Level::Bars(k) => {
                     if (number - 1).rem_euclid(k) == 0 {
-                        out.push((at, number.to_string()));
+                        out.push((at, format!("{number}:1")));
                     }
                 }
             }
@@ -552,40 +557,25 @@ enum Level {
     Bars(i64),
 }
 
-/// The second a beat falls on, per the map (0 without one -- a caller that has
-/// no map never reaches this).
-pub(super) fn m_secs(map: Option<&TempoMap>, b: f64) -> f64 {
-    map.map_or(0.0, |m| m.secs_at(b))
-}
-
-/// The ascending musical ladder for a `blen`-beat axis: binary fractions of a
-/// beat below 1, whole beats that keep bar lines on majors inside the bar,
-/// then bars and powers-of-two bars. Every rung divides the next.
-pub(super) fn beat_steps(blen: f64, width_px: f64, quant: f64, g: Gaps) -> Vec<f64> {
+/// The rungs of a beats' ruler up to the beat: the binary fractions of one that
+/// are not closer than a tick, over `blen` beats, and the beat.
+pub(super) fn beat_steps(blen: f64, width_px: f64, g: Gaps) -> Vec<f64> {
     let floor_raw = (blen * g.tick / width_px.max(1.0)).max(1.0 / 1024.0);
     let mut v = 2f64.powf(floor_raw.log2().floor()).min(1.0);
     let mut out = Vec::new();
-    while v < 1.0 && out.len() < 64 {
+    while v < 1.0 {
         out.push(v);
         v *= 2.0;
     }
     out.push(1.0);
-    // Whole beats inside the bar: 2 beats only when it divides the bar (keeps
-    // bar lines on majors), then whole bars, doubling.
-    let mut bar = if quant > 1.0 {
-        if quant > 2.0 && quant % 2.0 == 0.0 {
-            out.push(2.0);
-        }
-        quant
-    } else {
-        2.0
-    };
-    while bar <= blen * 2.0 && out.len() < 64 {
-        out.push(bar);
-        bar *= 2.0;
-    }
-    out.push(bar);
     out
+}
+
+/// The decimals a beat is written with at `step`: enough that its binary
+/// fraction is exact (0.5 -> 1, 0.25 -> 2, ...), capped at 4.
+fn step_decimals(step: f64) -> usize {
+    let exact = |d: &i32| (step * 10f64.powi(*d)).fract().abs() < 1e-9;
+    (0..=4).find(exact).unwrap_or(4) as usize
 }
 
 /// The narrowest gap, in device pixels, between two neighbouring ticks at
@@ -648,18 +638,6 @@ pub(super) fn emit_ticks(
         k += 1;
     }
     out
-}
-
-/// A beat position as a `bar:beat` label (1-based, DAW style) on the `quant`
-/// grid, with just enough decimals on the beat for a fractional `step`;
-/// without a grid (`quant <= 0`), the plain beat number.
-pub(super) fn fmt_bar_beat(beats: f64, quant: f64, step: f64) -> String {
-    // Enough decimals that the step's binary fraction prints exactly (0.5 ->
-    // 1, 0.25 -> 2, ...), capped at 4.
-    let decimals = (0..=4)
-        .find(|d| (step * 10f64.powi(*d)).fract().abs() < 1e-9)
-        .unwrap_or(4) as usize;
-    counting::bar_beat(beats, quant, &[], decimals)
 }
 
 /// `secs` as clock time: `h:mm:ss` / `m:ss` above a minute, plain seconds

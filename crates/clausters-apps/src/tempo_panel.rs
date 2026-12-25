@@ -17,11 +17,12 @@ use std::collections::BTreeMap;
 use clausters_core::timing::counting::bar_beat;
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::Tempo;
-use clausters_document::multitrack::counted::{Asked, DEFAULT_METER, MOST_BEATS};
+use clausters_document::multitrack::counted::{Asked, DEFAULT_METER, MOST_BEATS, bar_length};
 use clausters_editing::conversation::Correction;
 use serde_json::{Value, json};
 
 use crate::panels::{Edge, Panel, clicked};
+use crate::parameters::Worth;
 
 /// The panel, by the name the window shows and hides it with.
 pub const PANEL: &str = "tempo";
@@ -56,12 +57,79 @@ const NAMES: [&str; 9] = [
 const UNITS: [u32; 7] = [1, 2, 4, 8, 16, 32, 64];
 
 /// The least and the most the tempo's field takes, in beats a minute, and
-/// what its arrows move it by.
+/// what its arrows move it by. A figure typed is taken as it is.
 const BPM_RANGE: (f64, f64) = (1.0, 999.0);
 const BPM_STEP: f64 = 0.1;
 
+/// **The fields that hold a number**, each the view of a parameter of the
+/// window's: what is typed in one, and a drag of it, are a gesture each.
+const NUMBERS: [&str; 3] = [AT, BPM, BEATS];
+
+/// What the names of those parameters start with.
+pub(crate) const PARAMETERS: &str = "tempo/";
+
+/// What the parameter of `field` is called in the window over widget `window`.
+pub(crate) fn parameter(window: i32, field: &str) -> String {
+    format!("{PARAMETERS}{window}/{field}")
+}
+
+/// The field the parameter `name` is of, where it is `window`'s.
+pub(crate) fn field(name: &str, window: i32) -> Option<&'static str> {
+    let (of, field) = name.strip_prefix(PARAMETERS)?.split_once('/')?;
+    let field = NUMBERS.into_iter().find(|f| *f == field)?;
+    (of.parse() == Ok(window)).then_some(field)
+}
+
+/// **Whether `tag` begins a gesture on the field `name` or ends one**, and who
+/// makes it; none for a value.
+pub(crate) fn gesture(name: &str, tag: &str, values: &[Value]) -> Option<(bool, i64)> {
+    let open = match tag {
+        "begin" => true,
+        "end" => false,
+        _ => return None,
+    };
+    let writer = values.first().map_or(0, crate::turn::int);
+    NUMBERS.contains(&name).then_some((open, writer))
+}
+
+/// **The panel's widgets as its window numbered them**, and the parameters its
+/// fields show; a field with none shows its value.
+pub(crate) struct Widgets<'a> {
+    ids: &'a BTreeMap<String, i32>,
+    parameters: [Option<i32>; NUMBERS.len()],
+}
+
+impl<'a> Widgets<'a> {
+    pub(crate) fn new(
+        ids: &'a BTreeMap<String, i32>,
+        parameter: impl Fn(&str) -> Option<i32>,
+    ) -> Widgets<'a> {
+        let numbered = ids.contains_key(LIST);
+        let parameters = NUMBERS.map(|field| parameter(field).filter(|_| numbered));
+        Widgets { ids, parameters }
+    }
+
+    fn parameter(&self, field: &str) -> Option<i32> {
+        let i = NUMBERS.iter().position(|f| *f == field)?;
+        self.parameters[i]
+    }
+
+    /// The ids whose values run into one entry.
+    pub(crate) fn fields(&self) -> Vec<i32> {
+        let widgets = [AT, BPM, RAMP, BEATS, UNIT].into_iter();
+        let widgets = widgets.filter_map(|name| self.ids.get(name).copied());
+        widgets
+            .chain(self.parameters.into_iter().flatten())
+            .collect()
+    }
+}
+
 /// How wide the panel opens.
 const WIDTH: f64 = 260.0;
+
+/// The least height of its list, which has a few changes in sight: the room
+/// there is above the fields is its, and with less than this the panel scrolls.
+const LIST_LEAST: f64 = 120.0;
 
 /// The room between its fields: a caption stands nearer its own field than
 /// the one above.
@@ -101,6 +169,9 @@ pub struct Counted {
     pub bars: Vec<f64>,
     /// Whether the meters are this window's to write: a page's are not.
     pub metered: bool,
+    /// Whether its ruler counts beats: a place typed is a bar then, and a time
+    /// otherwise.
+    pub in_beats: bool,
 }
 
 /// A change, by what it is of and where it stands.
@@ -162,7 +233,8 @@ impl Counted {
             rows.push(row(false, 0.0, says, false));
         }
         for t in &self.tempo {
-            rows.push(row(false, t.at.0, tempo_says(t.tempo, t.ramp), true));
+            let ramps = t.ramp && !self.is_last_tempo(t.at.0);
+            rows.push(row(false, t.at.0, tempo_says(t.tempo, ramps), true));
         }
         if self.in_force(true, 0.0).is_none() {
             let (beats, unit) = DEFAULT_METER;
@@ -177,11 +249,47 @@ impl Counted {
         rows
     }
 
-    /// `beat` as the ruler writes it.
+    /// `beat` as the ruler writes it: with a fraction where it is inside a beat
+    /// of its bar.
     fn written(&self, beat: f64) -> String {
         let runs = self.bars.as_chunks::<3>().0;
-        let whole = (beat - beat.round()).abs() < SAME;
+        let run = runs.iter().rfind(|run| run[0] <= beat + SAME);
+        let into = run.map_or(beat, |run| (beat - run[0]).rem_euclid(run[1]));
+        let whole = (into - into.round()).abs() < SAME;
         bar_beat(beat, 4.0, runs, if whole { 0 } else { 3 })
+    }
+
+    /// The runs of bars it counts by, `[start, length, number]`: those of the
+    /// default meter where it states none.
+    fn runs(&self) -> Vec<[f64; 3]> {
+        let runs = self.bars.as_chunks::<3>().0;
+        if runs.first().is_some_and(|run| run[0] <= SAME) {
+            return runs.to_vec();
+        }
+        let (beats, unit) = DEFAULT_METER;
+        let first = [0.0, bar_length(beats, unit), 1.0];
+        std::iter::once(first).chain(runs.iter().copied()).collect()
+    }
+
+    /// The number of the bar that holds `beat`.
+    fn bar_of(&self, beat: f64) -> f64 {
+        let runs = self.runs();
+        let run = runs.iter().rfind(|run| run[0] <= beat + SAME);
+        let run = run.unwrap_or(&runs[0]);
+        run[2] + ((beat - run[0]) / run[1] + SAME).floor().max(0.0)
+    }
+
+    /// Where the bar `number` starts.
+    fn bar_at(&self, number: f64) -> f64 {
+        let runs = self.runs();
+        let run = runs.iter().rfind(|run| run[2] <= number + SAME);
+        let run = run.unwrap_or(&runs[0]);
+        run[0] + (number - run[2]).max(0.0) * run[1]
+    }
+
+    /// Whether no tempo comes after the one at `beat`: it has none to ramp to.
+    fn is_last_tempo(&self, beat: f64) -> bool {
+        self.tempo.iter().all(|t| t.at.0 <= beat + SAME)
     }
 }
 
@@ -230,7 +338,8 @@ impl TempoPanel {
         let shown = tempo
             .as_ref()
             .map_or_else(|| counted.map.tempo_at(place.beat), |t| t.tempo);
-        let ramps = tempo.is_some_and(|t| t.ramp);
+        let last = counted.is_last_tempo(place.beat);
+        let ramps = tempo.is_some_and(|t| t.ramp) && !last;
         let index = UNITS.iter().position(|u| *u == unit).unwrap_or(2);
         let moves = chosen.stated && writes && place.beat > SAME;
         vec![
@@ -244,7 +353,7 @@ impl TempoPanel {
             (BPM, json!({"value": bpm(shown), "enabled": !place.meter})),
             (
                 RAMP,
-                json!({"value": u8::from(ramps), "enabled": !place.meter}),
+                json!({"value": u8::from(ramps), "enabled": !place.meter && !last}),
             ),
             (
                 BEATS,
@@ -260,35 +369,36 @@ impl TempoPanel {
     /// **The panel**, hidden while it is not shown or where the holder
     /// numbered no list; its times are written by the widget `ruler`.
     #[must_use]
-    pub fn panel(
+    pub(crate) fn panel(
         &self,
-        ids: &BTreeMap<String, i32>,
+        ids: &Widgets<'_>,
         ruler: Option<i32>,
         counted: Option<&Counted>,
     ) -> Panel {
         let contents = counted
             .zip(ruler)
-            .filter(|_| self.shown && ids.contains_key(LIST))
+            .filter(|_| self.shown && ids.ids.contains_key(LIST))
             .map(|(counted, ruler)| self.contents(ids, ruler, counted));
-        Panel::beside(PANEL, "Tempo and meter", Edge::Right, WIDTH)
-            .fixed()
-            .showing(contents)
+        Panel::beside(PANEL, "Tempo and meter", Edge::Right, WIDTH).showing(contents)
     }
 
-    fn contents(&self, ids: &BTreeMap<String, i32>, ruler: i32, counted: &Counted) -> Vec<Value> {
+    fn contents(&self, ids: &Widgets<'_>, ruler: i32, counted: &Counted) -> Vec<Value> {
         let props = self.props(counted);
         let node = |name: &str, mut node: Value| {
-            node["id"] = json!(ids.get(name));
+            node["id"] = json!(ids.ids.get(name));
             let own = props.iter().find(|(of, _)| *of == name);
             if let (Some(node), Some((_, Value::Object(own)))) = (node.as_object_mut(), own) {
                 node.extend(own.clone());
+            }
+            if let Some(parameter) = ids.parameter(name) {
+                node["value"] = json!({ "param": parameter });
             }
             node
         };
         let (least, most) = BPM_RANGE;
         let list = node(
             LIST,
-            json!({"type": "table", "name": LIST, "weight": 1,
+            json!({"type": "table", "name": LIST, "weight": 1, "min_h": LIST_LEAST,
                 "columns": [{"title": "At", "w": 72.0}, "Change"]}),
         );
         let button = |name, label: &str, tip: &str| {
@@ -303,11 +413,11 @@ impl TempoPanel {
             ),
             button(REMOVE, "Remove", "Remove the change chosen"),
         ]);
-        let number = |name, label: &str, min: f64, max: f64, step: f64| {
+        let number = |name, label: &str, min: f64, max: f64, step: f64, exact: bool| {
             node(
                 name,
                 json!({"type": "number", "stepper": true, "label": label,
-                    "min": min, "max": max, "step": step}),
+                    "min": min, "max": max, "step": step, "exact": u8::from(exact)}),
             )
         };
         let fields = vec![
@@ -316,19 +426,19 @@ impl TempoPanel {
                 AT,
                 json!({"type": "number", "stepper": true, "label": "At", "ruler": ruler}),
             ),
-            number(BPM, "Beats a minute", least, most, BPM_STEP),
+            number(BPM, "Beats a minute", least, most, BPM_STEP, true),
             node(
                 RAMP,
                 json!({"type": "toggle", "label": "Ramp to the next tempo"}),
             ),
-            number(BEATS, "Beats a bar", 1.0, f64::from(MOST_BEATS), 1.0),
+            number(BEATS, "Beats a bar", 1.0, f64::from(MOST_BEATS), 1.0, false),
             node(
                 UNIT,
                 json!({"type": "choice", "label": "Beat's note value",
                     "options": UNITS.map(|u| u.to_string())}),
             ),
         ];
-        let foot = json!({"type": "layout", "flow": "col", "margin": 4,
+        let foot = json!({"type": "layout", "flow": "col", "margin": 0,
             "gap": FIELDS_GAP, "children": fields});
         vec![list, foot]
     }
@@ -336,21 +446,53 @@ impl TempoPanel {
     /// **What the panel is corrected with** as the window counts now: none
     /// while it is hidden.
     #[must_use]
-    pub fn corrections(
+    pub(crate) fn corrections(
         &self,
-        ids: &BTreeMap<String, i32>,
+        ids: &Widgets<'_>,
         counted: impl FnOnce() -> Counted,
     ) -> Vec<Correction> {
-        if !self.shown || !ids.contains_key(LIST) {
+        if !self.shown || !ids.ids.contains_key(LIST) {
             return Vec::new();
         }
-        self.props(&counted())
+        let props = self.props(&counted());
+        let worths = self.worths_of(ids, &props);
+        props
             .into_iter()
-            .filter_map(|(name, props)| {
-                let widget = i64::from(*ids.get(name)?);
+            .filter_map(|(name, mut props)| {
+                // a value a parameter says is said under its own id
+                if let (Some(_), Some(own)) = (ids.parameter(name), props.as_object_mut()) {
+                    own.remove("value");
+                }
+                let widget = i64::from(*ids.ids.get(name)?);
                 Some(Correction { widget, props })
             })
+            .chain(worths.iter().map(Worth::correction))
             .collect()
+    }
+
+    /// **What the parameters of its fields are worth**, for the window to
+    /// declare: none while it is hidden.
+    pub(crate) fn worths(
+        &self,
+        ids: &Widgets<'_>,
+        counted: impl FnOnce() -> Counted,
+    ) -> Vec<Worth> {
+        if !self.shown || !ids.ids.contains_key(LIST) {
+            return Vec::new();
+        }
+        self.worths_of(ids, &self.props(&counted()))
+    }
+
+    fn worths_of(&self, ids: &Widgets<'_>, props: &[(&'static str, Value)]) -> Vec<Worth> {
+        let worth = |(name, props): &(&'static str, Value)| {
+            Some(Worth {
+                id: ids.parameter(name)?,
+                value: props["value"].as_f64()?,
+                reads: None,
+                default: None,
+            })
+        };
+        props.iter().filter_map(worth).collect()
     }
 
     /// **A widget of the panel, `name`, spoke**: `None` for one that is not
@@ -430,38 +572,59 @@ impl TempoPanel {
                 Said {
                     verb: of(SET_TEMPO, SET_METER),
                     asked,
-                    field: true,
+                    field: NUMBERS.contains(&name),
                 }
             }),
         })
     }
 
-    /// The beat at `secs` for the change at `place`: a tempo's, as the
-    /// timeline is without it, since what it changes comes after it.
+    /// **The beat the change at `place` is asked for by the field's `secs`**: the
+    /// bar and beat typed, where the ruler counts them, which the field read
+    /// through the map as it is; and otherwise the beat that is at that time
+    /// once the change is there, since a tempo moved moves what a time is.
     fn beat_at(&self, secs: f64, counted: &Counted, place: Place) -> f64 {
         use clausters_document::multitrack::counted;
-        if place.meter {
-            return counted.map.beats_at(secs);
+        let as_it_is = TempoMap::settle_beat(counted.map.beats_at(secs));
+        if place.meter || counted.in_beats {
+            return as_it_is;
         }
-        let without = counted::without_tempo(&counted.tempo, place.beat);
-        without.map_or_else(
-            |_| counted.map.beats_at(secs),
-            |tempo| counted::map_of(&tempo).beats_at(secs),
-        )
+        // where the change would stand in time, put at `beat`
+        let stands = |beat: f64| {
+            let asked = Asked {
+                to: Some(beat),
+                ..Asked::default()
+            };
+            let moved = counted::with_tempo(&counted.tempo, place.beat, &asked).ok()?;
+            Some(counted::map_of(&moved).secs_at(beat))
+        };
+        let (mut low, mut high) = (0.0, as_it_is.max(1.0));
+        while stands(high).is_some_and(|at| at < secs) && high < 1e9 {
+            high *= 2.0;
+        }
+        for _ in 0..64 {
+            let middle = 0.5 * (low + high);
+            match stands(middle) {
+                Some(at) if at >= secs => high = middle,
+                _ => low = middle,
+            }
+        }
+        TempoMap::settle_beat(high)
     }
 
-    /// **What was asked landed**: the change moved is the one chosen still.
-    pub fn landed(&mut self, said: &Said) {
-        if let (Some(to), Some(place)) = (said.asked.to, &mut self.chosen) {
+    /// **What was asked landed**: the change it wrote or moved is the one
+    /// chosen, where it landed. A tempo is at the beat asked for; a meter
+    /// starts the bar that held it, counted as `before` was, and that bar
+    /// starts where `now` counts it.
+    pub(crate) fn landed(&mut self, said: &Said, before: &Counted, now: &Counted) {
+        let Some(place) = &mut self.chosen else {
+            return;
+        };
+        if let Some(to) = said.asked.to {
             place.beat = to;
         }
-    }
-
-    /// The widgets whose values run into one entry, by their ids.
-    pub fn fields<'a>(&self, ids: &'a BTreeMap<String, i32>) -> impl Iterator<Item = i32> + 'a {
-        [AT, BPM, RAMP, BEATS, UNIT]
-            .into_iter()
-            .filter_map(|name| ids.get(name).copied())
+        if place.meter && said.verb == SET_METER {
+            place.beat = now.bar_at(before.bar_of(place.beat));
+        }
     }
 }
 
@@ -478,6 +641,7 @@ mod tests {
             meters,
             bars: Vec::new(),
             metered: true,
+            in_beats: false,
         }
     }
 
@@ -499,7 +663,7 @@ mod tests {
             ..TempoPanel::default()
         };
         let none = counted(Vec::new(), Vec::new());
-        let shown = panel.corrections(&ids(), || none.clone());
+        let shown = panel.corrections(&Widgets::new(&ids(), |_| None), || none.clone());
         assert_eq!(
             of(&shown, LIST)["rows"],
             json!([{"cells": ["1:1", "60 BPM"], "dim": true},
@@ -535,19 +699,96 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(said.asked.beat, Some(8.0));
-        let shown = panel.corrections(&ids(), || counted.clone());
+        let shown = panel.corrections(&Widgets::new(&ids(), |_| None), || counted.clone());
         assert_eq!(of(&shown, LIST)["selected"], json!([3]));
         assert_eq!(of(&shown, BPM), &json!({"value": 240.0, "enabled": true}));
         assert_eq!(of(&shown, AT), &json!({"value": 4.0, "enabled": true}));
         // two seconds later, at the tempo before it
         let said = panel.said(AT, "6", &[], &counted, 0.0).unwrap().unwrap();
         assert_eq!(said.asked.to, Some(12.0));
-        panel.landed(&said);
+        panel.landed(&said, &counted, &counted);
         assert_eq!(panel.chosen.unwrap().beat, 12.0);
         let said = panel
             .said(REMOVE, "click", &[], &counted, 0.0)
             .unwrap()
             .unwrap();
         assert_eq!(said.verb, REMOVE_TEMPO);
+    }
+
+    /// The seconds the field gives for `beat`, as the host reads a bar typed.
+    fn typed(counted: &Counted, beat: f64) -> String {
+        counted.map.secs_at(beat).to_string()
+    }
+
+    /// **A bar typed in a tempo's place is that bar**, whatever the tempo
+    /// moved was doing to the time of it, a ramp before it or not.
+    #[test]
+    fn a_tempo_goes_to_the_bar_typed() {
+        for ramp in [false, true] {
+            let mut first = Tempo::at(Beat(0.0), 1.5);
+            first.ramp = ramp;
+            let mut counted = counted(vec![first, Tempo::at(Beat(8.0), 1.0)], Vec::new());
+            counted.in_beats = true;
+            let mut panel = TempoPanel {
+                shown: true,
+                chosen: Some(Place {
+                    meter: false,
+                    beat: 8.0,
+                }),
+            };
+            let at = typed(&counted, 16.0);
+            let said = panel.said(AT, &at, &[], &counted, 0.0).unwrap().unwrap();
+            assert_eq!(said.asked.to, Some(16.0), "ramp {ramp}");
+            // on a ruler of time, where it stands is the time typed
+            counted.in_beats = false;
+            let said = panel.said(AT, "9", &[], &counted, 0.0).unwrap().unwrap();
+            let asked = Asked {
+                to: said.asked.to,
+                ..Asked::default()
+            };
+            use clausters_document::multitrack::counted::with_tempo;
+            let moved = map_of(&with_tempo(&counted.tempo, 8.0, &asked).unwrap());
+            let stands = moved.secs_at(said.asked.to.unwrap());
+            assert!((stands - 9.0).abs() < 1e-6, "{stands}, ramp {ramp}");
+        }
+    }
+
+    /// **A place is written inside its bar**: whole beats of it without a
+    /// fraction, and what is between two with one.
+    #[test]
+    fn a_place_is_written_by_the_beats_of_its_bar() {
+        let mut counted = counted(Vec::new(), vec![(0.0, 4, 4), (4.0, 7, 8)]);
+        counted.bars = vec![0.0, 4.0, 1.0, 4.0, 3.5, 2.0];
+        assert_eq!(counted.written(15.0), "5:1.500");
+        assert_eq!(counted.written(7.5), "3:1");
+        assert_eq!(counted.written(2.0), "1:3");
+        assert_eq!(counted.bar_of(15.0), 5.0);
+        assert_eq!(counted.bar_at(5.0), 14.5);
+    }
+
+    /// **The last tempo ramps to nothing**: its box is dimmed and its row
+    /// says no ramp, whatever the structure kept of it.
+    #[test]
+    fn the_last_tempo_has_none_to_ramp_to() {
+        let ramping = |beat: f64| {
+            let mut tempo = Tempo::at(Beat(beat), 1.0);
+            tempo.ramp = true;
+            tempo
+        };
+        let counted = counted(vec![ramping(0.0), ramping(8.0)], Vec::new());
+        let mut panel = TempoPanel {
+            shown: true,
+            ..TempoPanel::default()
+        };
+        for (beat, on) in [(0.0, true), (8.0, false)] {
+            panel.chosen = Some(Place { meter: false, beat });
+            let shown = panel.corrections(&Widgets::new(&ids(), |_| None), || counted.clone());
+            let on = json!({"value": u8::from(on), "enabled": on});
+            assert_eq!(of(&shown, RAMP), &on, "at {beat}");
+            assert_eq!(
+                of(&shown, LIST)["rows"][2]["cells"],
+                json!(["3:1", "60 BPM"])
+            );
+        }
     }
 }

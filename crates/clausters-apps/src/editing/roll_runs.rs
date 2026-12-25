@@ -339,7 +339,7 @@ impl Editing {
             }
             "play" => {
                 if let Some(beat) = action["beat"].as_f64() {
-                    roll.cursor = beat;
+                    self.roll_stands(member, roll, beat);
                 }
                 let (range, looping) = pass(action);
                 let cursor = roll.cursor;
@@ -361,13 +361,13 @@ impl Editing {
             "stop" => {
                 self.roll_rolling(roll);
                 let back = action["mark"].as_f64().unwrap_or(roll.cursor);
-                roll.cursor = back;
+                self.roll_stands(member, roll, back);
                 self.roll_with(member, |sequence| roll.playback.stop(sequence, back, rate));
                 Ok(Value::Null)
             }
             "locate" => match action["at"].as_f64() {
                 Some(at) => {
-                    roll.cursor = at;
+                    self.roll_stands(member, roll, at);
                     self.roll_with(member, |sequence| roll.playback.place(sequence, at, rate));
                     Ok(Value::Null)
                 }
@@ -644,7 +644,7 @@ impl Editing {
         }
         // **a cursor placed moves the music** where it plays
         if let Some(beat) = locate {
-            roll.cursor = beat;
+            self.roll_stands(member, roll, beat);
             self.roll_with(member, |sequence| {
                 roll.playback.place(sequence, beat, roll.rate)
             });
@@ -656,7 +656,7 @@ impl Editing {
             if let Some(from) = asked["from"].as_f64()
                 && !(transport == Some(Asked::Toggle) && roll.playback.paused())
             {
-                roll.cursor = from;
+                self.roll_stands(member, roll, from);
             }
             let (range, looping) = pass(asked);
             let (cursor, rate) = (roll.cursor, roll.rate);
@@ -800,11 +800,26 @@ impl Editing {
         }
     }
 
-    /// The roll's lane takes its sequence again, as it now is.
+    /// **The position cursor of a roll is at `beat`**, which its editor is told:
+    /// what it writes there, and what it says of the cursor, are of that beat.
+    fn roll_stands(&mut self, member: MemberId, roll: &mut Roll, beat: f64) {
+        roll.cursor = beat;
+        if let Some(Member::Notes(editor)) = self.member_mut(member) {
+            editor.stand(beat);
+        }
+    }
+
+    /// The roll's lane takes its sequence again, as it now is, and its cursor
+    /// stays on its beat, which a tempo changed may have put at another time.
     pub(super) fn roll_update(&self, member: MemberId, roll: &mut Roll, ids: &mut IdSpaces) {
         let rate = roll.rate;
         roll.playback.set_length(self.roll_length(member));
-        self.roll_with(member, |sequence| roll.playback.update(sequence, rate, ids));
+        let cursor = roll.cursor;
+        self.roll_with(member, |sequence| {
+            let steps = roll.playback.update(sequence, rate, ids);
+            roll.playback.stands(sequence, cursor, rate);
+            steps
+        });
     }
 
     /// **The open rolls and pages over `shared` hear it again**, or with none

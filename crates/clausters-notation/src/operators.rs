@@ -115,6 +115,46 @@ pub(super) fn renumber(sheet: &mut Sheet, from: u64) -> u64 {
     next
 }
 
+/// **Where each of the sheet's controls stands**: the voice of its item and the
+/// time that item starts, in their order; `None` for one whose item is gone.
+/// What an edit that replaces items takes first, for [`settle_points`].
+pub(super) fn points(sheet: &Sheet) -> Vec<Option<(usize, usize, Ratio)>> {
+    let point = |c: &super::model::Control| {
+        let (staff, voice, index) = sheet.locate(c.on)?;
+        let items = &sheet.staves[staff].voices[voice].items;
+        let at = (items[..index].iter()).fold(Ratio::ZERO, |at, item| at + item.dur());
+        Some((staff, voice, at))
+    };
+    sheet.controls.iter().map(point).collect()
+}
+
+/// **What is written at a point of the music stays there when the item under
+/// it is replaced**: a control whose item is gone goes to the item of its voice
+/// that is at its point now, whose `points` it had. One of its kind written
+/// there already is the one that stays.
+pub(super) fn settle_points(sheet: &mut Sheet, points: &[Option<(usize, usize, Ratio)>]) {
+    for (i, point) in points.iter().enumerate() {
+        let on = sheet.controls[i].on;
+        let Some((staff, voice, at)) = point.filter(|_| sheet.locate(on).is_none()) else {
+            continue;
+        };
+        let voices = sheet.staves.get(staff).map(|staff| &staff.voices);
+        let items = voices.and_then(|voices| voices.get(voice));
+        let mut end = Ratio::ZERO;
+        let here = items.into_iter().flat_map(|v| &v.items).find(|item| {
+            end = end + item.dur();
+            at < end
+        });
+        let Some(here) = here.map(Item::id) else {
+            continue;
+        };
+        let kind = &sheet.controls[i].kind;
+        if !(sheet.controls.iter()).any(|c| c.on == here && c.kind == *kind) {
+            sheet.controls[i].on = here;
+        }
+    }
+}
+
 /// Drop the spanners whose ends are no longer in the score.
 ///
 /// What removes items has to do this, or the score becomes unwritable: the

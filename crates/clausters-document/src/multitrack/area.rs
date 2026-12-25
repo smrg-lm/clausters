@@ -790,7 +790,7 @@ pub fn settle(
         }
         let mut after = middle.clone();
         if policies.follows {
-            follow(before, &mut after);
+            follow(before, &mut after, |_| true);
         }
         if overlap == Overlap::Replace {
             replace_behind(before, &mut after);
@@ -829,13 +829,21 @@ fn moved(before: &Multitrack, after: &Multitrack) -> Vec<(NodeId, Option<Placeme
 
 /// **Automation follows**: each region that moved (and kept its length)
 /// carries the span of its old track's curves under it to the curves of
-/// the same port on its new track.
-fn follow(before: &Multitrack, after: &mut Multitrack) {
+/// the same port on its new track. Every span is taken before any is put
+/// down, so regions that move together, one to where another was, keep each
+/// its own. The curves of a track that is none of `carried`'s went with
+/// their boxes already.
+pub(super) fn follow(
+    before: &Multitrack,
+    after: &mut Multitrack,
+    carried: impl Fn(&super::Track) -> bool,
+) {
+    let mut taken = Vec::new();
     for (_, was, (to, position, now)) in moved(before, after) {
         let Some((from, start, length)) = was else {
             continue;
         };
-        if now != length {
+        if now != length || !carried(&before.tracks[from]) {
             continue;
         }
         let (s, e) = (start.0, (start + length).0);
@@ -852,14 +860,13 @@ fn follow(before: &Multitrack, after: &mut Multitrack) {
                 let held = &mut after.tracks[from].automation[c];
                 splice(held, s, e, &[], e - s);
             }
-            if let Some(c) = curve_for(after, to, &target) {
-                overwrite(
-                    &mut after.tracks[to].automation[c],
-                    position.0,
-                    length.0,
-                    &span,
-                );
-            }
+            taken.push((to, target, position.0, length.0, span));
+        }
+    }
+    for (to, target, position, length, span) in taken {
+        if let Some(c) = curve_for(after, to, &target) {
+            let curve = &mut after.tracks[to].automation[c];
+            overwrite(curve, position, length, &span);
         }
     }
 }

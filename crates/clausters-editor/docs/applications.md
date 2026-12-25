@@ -230,9 +230,9 @@ otherwise.
 | **Tempo** | a tempo change at the position cursor, at the tempo there |
 | **Meter** | a meter change at the start of the cursor's bar, with the meter there |
 | **Remove** | takes the change chosen away: the one before it goes on |
-| **At** | the [time](#times) of the change chosen, which moves it. The first one stays where the timeline starts |
-| **Beats a minute** | its tempo |
-| **Ramp to the next tempo** | goes gradually to the next change rather than holding up to it |
+| **At** | the [time](#times) of the change chosen, which moves it. The first one stays where the timeline starts, and a place where another change of its kind stands is refused |
+| **Beats a minute** | its tempo, any figure: `123.45` is kept as typed, and the arrows step by a tenth |
+| **Ramp to the next tempo** | goes gradually to the next change rather than holding up to it; dimmed on the last tempo |
 | **Beats a bar**, **Beat's note value** | its meter: 7 and 8 are 7/8 |
 
 Changing the fields of a dimmed row writes the first change, at the start. A beat
@@ -240,7 +240,7 @@ is always a quarter, whatever the meter, so a bar of 7/8 is three and a half.
 
 A tempo stands on its beat and a meter on its bar: a meter written over earlier
 bars leaves the later changes on the bars they start. Each change is one step of
-the history.
+the history. The position cursor stays on its beat when the tempo changes.
 
 ### Times
 

@@ -1389,6 +1389,23 @@ fn opening_a_measure_lets_go_of_the_ones_selected() {
     assert!(editor.selection.is_empty());
 }
 
+/// **A bar selected holds the notes its meter gives it**: with the meter of the
+/// second changed, what is selected is what that bar holds now, and an undo,
+/// which counts the bars as they were, lets it go.
+#[test]
+fn a_meter_changed_leaves_the_bar_selected_with_its_notes() {
+    let mut editor = ScoreEditor::new(holding((1..=8).map(note).collect()), 1);
+    editor.window(IDS, Chrome::default());
+    editor.event(&gesture("element", &[json!("m2s1")]), 1);
+    assert_eq!(editor.items().len(), 4);
+    let out = editor.act(&json!({"action": "meter", "count": 2, "unit": 4}), 1);
+    assert_eq!(editor.items().len(), 2);
+    assert_eq!(out.selected.as_ref().unwrap()[0], "m2s1");
+    editor.event(&gesture("element", &[json!("m2s1")]), 1);
+    editor.apply_step(&[Opaque(out.record.unwrap().legs[0].backward.clone())]);
+    assert!(editor.selection.is_empty());
+}
+
 #[test]
 fn a_transformation_runs_over_what_is_selected() {
     let mut editor = opened();

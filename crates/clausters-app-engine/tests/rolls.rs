@@ -205,3 +205,40 @@ fn a_roll_s_pass_that_ends_on_its_own_is_taken_in() {
     assert_eq!(rolling(&mut app, &mut editing), false, "still stopped");
     assert!(peak < 1e-4, "nothing plays again: {peak}");
 }
+
+/// **A tempo changed takes a stopped roll's transport to its cursor's beat**:
+/// the clock and the line are where an edit at the cursor lands.
+#[test]
+fn a_tempo_changed_keeps_a_rolls_cursor_on_its_beat() {
+    use clausters_app_engine::app::App;
+    use clausters_apps::editing::Editing;
+
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let mut app = App::new(Arc::new(Mutex::new(AppEngine::over(handle))));
+    let app_engine = Arc::clone(app.engine());
+    let mut editing = Editing::new();
+    app.hold(&mut editing);
+    let opened = app.call(
+        &mut editing,
+        &json!({"verb": "openNotes", "key": "roll:tempo"}),
+    );
+    let member = opened["member"].as_u64().expect("a notes member") as u32;
+    let mut act = |action: serde_json::Value| {
+        let ran = app.act(&mut editing, member, action.clone(), 1, None);
+        let done = ran.end.as_ref().is_some_and(Result::is_ok);
+        assert!(done, "{action}: {:?}", ran.end);
+        blocks(&mut engine, &app_engine, 4);
+        let transport = app.query(&mut editing, member, "transport")["transport"].clone();
+        let transport = transport.as_u64().map(|t| t as usize);
+        let engine = app_engine.lock().unwrap();
+        transport.map(|transport| engine.transport_position(transport))
+    };
+    act(json!({"verb": "open"}));
+    act(json!({"verb": "set", "call": {"verb": "window", "widget": 40}}));
+    act(json!({"verb": "set", "call": {"verb": "sync", "window": 39}}));
+    let at = act(json!({"verb": "locate", "at": 8.0}));
+    assert_eq!(at, Some(8 * 48_000));
+    let at = act(json!({"verb": "event", "addr": "/gui_event",
+        "args": [39, 1, 0, "set_tempo", {"beat": 0.0, "tempo": 2.0}]}));
+    assert_eq!(at, Some(4 * 48_000), "beat eight, at two beats a second");
+}

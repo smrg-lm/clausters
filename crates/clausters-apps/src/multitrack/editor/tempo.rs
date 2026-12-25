@@ -25,6 +25,7 @@ impl MultitrackEditor {
                 .collect(),
             bars: projection::bars(&multitrack),
             metered: true,
+            in_beats: self.ruler_unit == crate::ruler::Unit::Beats,
         }
     }
 
@@ -33,13 +34,47 @@ impl MultitrackEditor {
         if !self.has_document() {
             return Vec::new();
         }
-        let ids = &self.dialogs.ids;
-        self.tempo_panel.corrections(ids, || self.counted())
+        self.tempo_panel
+            .corrections(&self.tempo_widgets(), || self.counted())
+    }
+
+    /// What the panel's fields are worth, while it is shown.
+    pub(super) fn tempo_worths(&self) -> Vec<crate::parameters::Worth> {
+        if !self.has_document() {
+            return Vec::new();
+        }
+        self.tempo_panel
+            .worths(&self.tempo_widgets(), || self.counted())
+    }
+
+    /// The panel's widgets, and the parameters its fields are of.
+    pub(super) fn tempo_widgets(&self) -> tempo_panel::Widgets<'_> {
+        let window = self.widget.unwrap_or_default();
+        tempo_panel::Widgets::new(&self.dialogs.ids, |field| {
+            let name = tempo_panel::parameter(window, field);
+            self.parameter_ids.id(self.structure, &name)
+        })
+    }
+
+    /// The panel's widget `widget` is, or the one whose parameter it is.
+    pub(super) fn tempo_widget(&self, widget: i64) -> Option<String> {
+        if let Some(name) = self.dialogs.name(widget) {
+            return Some(name.to_string());
+        }
+        let text = self.parameter_ids.name(i32::try_from(widget).ok()?)?;
+        let field = tempo_panel::field(&text, self.widget.unwrap_or_default())?;
+        Some(field.to_string())
     }
 
     /// The position cursor, in beats.
-    fn cursor_beat(&self) -> f64 {
-        projection::tempo_map(&self.multitrack()).beats_at(self.cursor)
+    pub(super) fn cursor_beat(&self) -> f64 {
+        let at = self.cursor * self.rate;
+        let sample = if (at - at.round()).abs() < 1e-3 {
+            at.round()
+        } else {
+            at
+        };
+        projection::tempo_map(&self.multitrack()).beat_on_sample(sample, self.rate)
     }
 
     /// **One of the panel's verbs**, from the window or a script: at the
@@ -71,7 +106,9 @@ impl MultitrackEditor {
     ) -> Result<Vec<MultitrackIntent>, String> {
         let beat = asked.beat.unwrap_or_else(|| self.cursor_beat());
         let multitrack = self.multitrack();
-        let tempo = |tempo: Vec<_>| beats::retempo(&multitrack, &tempo);
+        let mut policies = self.policies;
+        policies.overlap = Some(policies.overlap(&multitrack));
+        let tempo = |tempo: Vec<_>| beats::retempo(&multitrack, &tempo, &policies);
         let meter = |meter| vec![MultitrackIntent::SetMeterMap { meter }];
         Ok(match verb {
             tempo_panel::SET_TEMPO => tempo(counted::with_tempo(&multitrack.tempo, beat, asked)?),
@@ -89,7 +126,17 @@ impl MultitrackEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let name = self.dialogs.name(widget)?.to_string();
+        let name = self.tempo_widget(widget)?;
+        if let Some((open, writer)) = tempo_panel::gesture(&name, tag, values) {
+            let id = i32::try_from(widget).ok()?;
+            if open {
+                self.gestures
+                    .begin(id, writer, parameters::What::Edit(None));
+            } else {
+                self.gestures.end(id, writer);
+            }
+            return Some((None, Vec::new()));
+        }
         let (counted, cursor) = (self.counted(), self.cursor_beat());
         let said = self
             .tempo_panel
@@ -97,18 +144,20 @@ impl MultitrackEditor {
         let Some(said) = said else {
             // another change is chosen: what its fields say from here on is
             // of that one
-            for id in self.tempo_panel.fields(&self.dialogs.ids) {
+            let fields = self.tempo_widgets().fields();
+            for id in fields {
                 self.gestures.close(id);
             }
             return Some((None, self.tempo_corrections()));
         };
-        Some(self.tempo_said(widget, &said, out))
+        Some(self.tempo_said(widget, &said, &counted, out))
     }
 
     fn tempo_said(
         &mut self,
         widget: i64,
         said: &Said,
+        counted: &Counted,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let answered = self.tempo_edits(said.verb, &said.asked).map(|edits| {
@@ -121,13 +170,12 @@ impl MultitrackEditor {
         });
         let (why, mut corrections) = answered.unwrap_or_else(|why| (Some(why), Vec::new()));
         if why.is_none() {
-            self.tempo_panel.landed(said);
+            let now = self.counted();
+            self.tempo_panel.landed(said, counted, &now);
         }
         // the panel as it stands now, with the change that is chosen in it
-        let ids: Vec<i64> = self.dialogs.ids.values().copied().map(i64::from).collect();
         let panel = self.tempo_corrections();
-        corrections
-            .retain(|c| !(ids.contains(&c.widget) && panel.iter().any(|p| p.widget == c.widget)));
+        corrections.retain(|c| !panel.iter().any(|p| p.widget == c.widget));
         corrections.extend(panel);
         (why, corrections)
     }

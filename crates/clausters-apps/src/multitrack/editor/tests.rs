@@ -2357,3 +2357,24 @@ fn a_track_made_is_brought_into_view() {
     assert_eq!(corrections.last().expect("two").props, seen);
     assert!(corrections[0].props.get("tracks").is_some());
 }
+
+/// **A meter written with the cursor on a bar is of that bar**, at a tempo
+/// whose bars fall between samples.
+#[test]
+fn a_meter_lands_on_the_bar_of_the_cursor() {
+    use clausters_document::Beat;
+    use clausters_document::multitrack::Tempo;
+    for bar in 2..10 {
+        let mut ed = editor();
+        ed.multitrack().tempo = vec![Tempo::at(Beat(0.0), 92.0 / 60.0)];
+        let beat = f64::from(bar - 1) * 4.0;
+        let units = (beat * 60.0 / 92.0 * SR).round();
+        ed.event(&event(41, 2, 1, "locate", vec![json!(units)]), 1);
+        assert_eq!(ed.cursor_beat(), beat, "bar {bar}");
+        let asked = vec![json!({"beats": 3})];
+        ed.event(&event(39, 3, 1, "set_meter", asked), 1);
+        let meter = ed.multitrack().meter.clone();
+        let written: Vec<_> = meter.iter().map(|m| (m.at.0, m.beats)).collect();
+        assert_eq!(written, [(beat, 3)], "bar {bar}");
+    }
+}

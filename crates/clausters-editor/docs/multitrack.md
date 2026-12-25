@@ -861,7 +861,10 @@ each is one entry of the history.
 - **View → Tempo and Meter** shows the changes of the tempo and the meter and
   edits them ([The tempo and the meter](applications.md#the-tempo-and-the-meter)).
   A tempo moves the boxes fixed on the beats, by their **Timebase**, and no
-  other; a meter moves nothing.
+  other; a meter moves nothing. Boxes it brings one over another are
+  crossfaded, unless overlaps are set to replace, and even then it cuts none
+  of them. With **Automation follows edits** on, the curves under a box go
+  with it.
 - **Save as a template...** writes the held track, its strip, effects,
   routing and curves, with nothing placed, to a file; **New track from a
   template...** makes a track of one, finding the buses it names by their

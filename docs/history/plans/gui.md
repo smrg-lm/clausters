@@ -15246,3 +15246,28 @@ module of its own.
   so one let go with `Ctrl` is left too. Tests:
   `a_track_let_go_is_neither_drawn_held_nor_deleted` and the end of the one of
   the time range's verbs.
+- ✅ **A tempo widens the clock and pushes the window's side out of it**
+  *(2026-12-24, by most of the explorers)*. Blocks a hand: the panel's close button
+  and the ends of its fields are past the window's edge, and the buttons move under
+  the pointer as the tempo changes. Steps (scene `multitrack`): View > Tempo and
+  Meter, 80 beats a minute; 3/4 does it too. A design error: a time field is as wide
+  as its widest time, which with no end is ten hours written in the ruler's unit
+  (`WIDE`, `src/host/elements/number/time.rs:49`), and ten hours are bar 9000 at 60
+  and a figure more from 67 on, in the clock and in each field of the selection. At
+  the size a window opens with, the toolbar has no room to spare. Missing tests: a
+  field's floor is the same at 60 and at 130, in 4/4 and in 3/4; the multitrack as
+  it opens at 130 lays nothing out past its right edge.
+  **Fixed 2026-12-25:** a time in bars is as wide as the widest it is written,
+  whatever the tempo and the meter. Tests:
+  `a_time_in_bars_keeps_its_width_as_the_tempo_changes` and
+  `the_tempos_panel_beside_another_keeps_its_list_and_the_window_its_width`.
+- ✅ **A meter stated makes the ruler number bars alone** *(2026-12-24, exploring the
+  tempo of a multitrack)*. It reads as if the meter had changed something: 4/4
+  stated over the 4/4 a multitrack has turns `1:1 1:3 2:1 2:3` into `1 2 3 4` at the
+  same zoom. A design error, two ladders for one ruler (`src/host/ruler/scale.rs`):
+  with no meter stated there is a step of two beats (line 576), and with one it goes
+  from a beat to whole bars (465). Missing test: the same span and width, with no
+  meter and with 4/4 stated, have the same labels.
+  **Fixed 2026-12-25:** one ladder, over the bars stated or the ones the grid
+  implies, its labels `bar:beat` at every step. Test:
+  `a_meter_stated_labels_the_ruler_as_one_unstated`.

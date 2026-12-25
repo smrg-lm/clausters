@@ -5792,3 +5792,100 @@ fn a_file_dialog_plays_the_file_selected() {
     assert!(out.iter().all(|s| *s == 0.0));
     let _ = std::fs::remove_file(&path);
 }
+
+/// **The tempo's panel beside another keeps its list in sight and stays in its
+/// place**, at the size its window opens with, and a tempo or a meter written
+/// there pushes nothing out of the window.
+#[test]
+fn the_tempos_panel_beside_another_keeps_its_list_and_the_window_its_width() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let mut host = host();
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_989)));
+    let multitrack = json!({"tracks": [{"id": 1, "name": "a", "takeLanes": [{"id": 2}]}]});
+    for (seq, app, options, beside) in [
+        (1, "notes", json!({"sequence": two_notes()}), "history"),
+        (
+            2,
+            "multitrack",
+            json!({"multitrack": multitrack}),
+            "inspector",
+        ),
+    ] {
+        let window = opened_app(&mut host, client, seq, app, options);
+        let (w, h) = host.window_size(window).expect("a size");
+        let structure = host.audio.as_ref().unwrap().windows[&window].structure;
+        let widget = |host: &Host, name: &str| {
+            host.own_widget_id(structure, AUDIO, &format!("dialog:{name}"))
+                .unwrap()
+        };
+        let rect = |host: &Host, id: i32| {
+            let placed = host.layout_window(window, w, h).unwrap();
+            let found = placed.iter().find(|p| p.widget.id == Some(id));
+            found.map(|p| (p.rect, p.clip))
+        };
+        let say = |host: &mut Host, args: Vec<OscType>| {
+            let message = host.event_message(window, 1, args);
+            assert!(host.deliver(window, &message));
+        };
+        until(&mut host, "the window has no dock", |h| {
+            dock_of(h, window).is_some()
+        });
+        let panel = |host: &Host, name: &str| {
+            let (_, leaves) = dock_of(host, window).unwrap();
+            let leaf = leaves.iter().find(|(leaf, _)| leaf == name);
+            leaf.and_then(|(_, id)| *id).expect("numbered")
+        };
+        for name in ["tempo", beside] {
+            say(
+                &mut host,
+                vec![format!("show_panel:{name}").as_str().into()],
+            );
+            let panel = panel(&host, name);
+            until(&mut host, "the panel was never shown", |h| {
+                rect(h, panel).is_some()
+            });
+        }
+        let list = widget(&host, "tempo_list");
+        for (verb, asked) in [
+            ("set_tempo", json!({"beat": 0.0, "tempo": 130.0 / 60.0})),
+            ("set_meter", json!({"beat": 0.0, "beats": 3, "unit": 4})),
+        ] {
+            let ask = ask(&mut host, window, json!({"query": "history"}));
+            let before = ask["entries"].clone();
+            say(
+                &mut host,
+                vec![verb.into(), asked.to_string().as_str().into()],
+            );
+            until(&mut host, "the change was never written", |h| {
+                let now = self::ask(h, window, json!({"query": "history"}));
+                now["entries"] != before
+            });
+            let (panel, _) = rect(&host, panel(&host, "tempo")).unwrap();
+            let (rows, clip) = rect(&host, list).expect("the list is placed");
+            assert!(rows.h >= 60.0, "{app}: rows in sight, {rows:?}");
+            assert!(
+                rows.y >= panel.y && rows.y + rows.h <= panel.y + panel.h,
+                "{app}: the list {rows:?} in its panel {panel:?}"
+            );
+            for name in ["tempo_list:at", "tempo_list:unit"] {
+                let (field, clip) = rect(&host, widget(&host, name)).expect("placed");
+                let clip = clip.expect("clipped to its panel");
+                assert!(clip.y + clip.h <= panel.y + panel.h + 0.5, "{app}: {name}");
+                assert!(field.x + field.w <= panel.x + panel.w, "{app}: {name}");
+            }
+            assert!(clip.is_some());
+            for placed in host.layout_window(window, w, h).unwrap() {
+                let right = placed.clip.map_or(placed.rect.x + placed.rect.w, |clip| {
+                    (placed.rect.x + placed.rect.w).min(clip.x + clip.w)
+                });
+                let kind = &placed.widget.kind;
+                assert!(
+                    right <= w as f32 + 0.5,
+                    "{app}, {verb}: {right} of {w}, {kind:?}"
+                );
+            }
+        }
+        host.close_audio(window);
+    }
+}

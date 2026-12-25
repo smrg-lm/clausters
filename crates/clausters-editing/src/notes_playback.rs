@@ -942,6 +942,24 @@ impl<M: Medium> NotesPlayback<M> {
         self.plain(ops)
     }
 
+    /// **The position cursor stands at beat `at`, whose time may be another
+    /// now**: a tempo changed keeps the cursor on its beat, so a stopped
+    /// transport goes where that beat is, and one that rolls or is paused stays
+    /// where it is with its cursor there. Nothing where the time is the same.
+    pub fn stands(&mut self, sequence: &EventSequence, at: f64, rate: f64) -> Vec<Step> {
+        let frame = Self::frame(sequence, at, rate);
+        if frame == self.view.cursor {
+            return Vec::new();
+        }
+        if self.passes.paused() {
+            self.view.cursor = frame;
+            return Vec::new();
+        }
+        let steps = self.cue(sequence, at, rate);
+        self.view.cursor = frame;
+        steps
+    }
+
     /// Frees what the playback made ([`Self::clear`]) and gives back the
     /// transport it took, which another playback may then take.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {

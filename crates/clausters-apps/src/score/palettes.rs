@@ -544,6 +544,13 @@ fn groups() -> Vec<Group> {
                     "Take out the selected measures, with what is written in them",
                     json!({"action": "measures", "edit": "remove"}),
                 ),
+                dialog(
+                    "meter",
+                    "7/8",
+                    None,
+                    "Meter: any, such as 7/8, from the first selected measure on",
+                    "meter",
+                ),
                 barline(
                     "single",
                     "|",

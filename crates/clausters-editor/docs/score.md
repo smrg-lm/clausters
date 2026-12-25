@@ -41,6 +41,10 @@ Plaine & Easie.
 | Click on a slur, a dynamic, a hairpin, an ornament or a tempo mark | selects it |
 | Double click on a text of the page | types over it, where it is drawn, as a text field: a click in it places the caret, a double click selects a word, `Shift` and a click or a drag select, `Ctrl+Z` undoes the typing, `Enter`, `Tab` or a click elsewhere writes it and `Escape` leaves it as it was |
 
+A tempo mark, a direction or a rehearsal mark stands at a point of the music:
+writing over the note or the rest under it leaves it there. A measure selected
+stays so when its meter changes, with the notes it holds then.
+
 Only notes are dragged. A command acts on what is selected: with a slur
 selected, `Delete` removes the slur and not its notes; with a dynamic
 selected, another dynamic from the palette replaces it.
@@ -182,7 +186,7 @@ staves keeps them. In note entry the cursor goes on past what was pasted.
 | Transport | the transport, Stop at end and the metronome |
 | Notes | note entry, the value, a step or an octave, the length, a tie, a tuplet, the other voice |
 | Notation | slur, crescendo, diminuendo, dynamics, articulations, ornaments |
-| Measures | insert and remove, the meter, the barline, a system or page break |
+| Measures | insert and remove, the meter (**Other...** takes any, such as 7/8), the barline, a system or page break |
 | Transform | transpose by an octave or a fifth, invert, retrograde, augment, diminish, repeat; Transpose..., Stretch... and Repeat... ask how much |
 
 An entry that ends in `...` opens a dialog: the page's text (title, subtitle,

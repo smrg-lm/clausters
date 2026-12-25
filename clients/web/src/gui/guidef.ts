@@ -2495,6 +2495,11 @@ export interface NumberOptions extends RangeOptions {
      */
     stepper?: boolean;
     /**
+     * Takes a figure typed as it is, where without it the figure goes to the
+     * nearest `step`.
+     */
+    exact?: boolean;
+    /**
      * **Makes it a time**: the id of a {@link timeruler}, or of any view with a
      * time axis, whose unit, tempo and bars it is written in -- `3:2.500`,
      * `1:02.500`, a sample count, a timecode -- and follows as they change. Its
@@ -2556,7 +2561,7 @@ export function number(
     options?: NumberOptions,
 ): View {
     const [source_, all] = controlArgs<NumberOptions>(control, options);
-    const { stepper, change, mixed, ...opts } = all;
+    const { stepper, change, mixed, exact, ...opts } = all;
     const [rest, ranged] = rangeProps(opts);
     const props = {
         ...ranged,
@@ -2564,6 +2569,7 @@ export function number(
             ["stepper", flag(stepper)],
             ["change", flag(change)],
             ["mixed", flag(mixed)],
+            ["exact", flag(exact)],
         ]),
     };
     const built = source_ === null

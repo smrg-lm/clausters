@@ -3112,6 +3112,8 @@ export class Multitrack implements CurveHolder {
     /**
      * Adds a tempo entry, in position order, replacing any already at that beat
      * -- two tempos at one position is a state the map should not hold.
+     * The regions fixed on beats move with it, and those it brings one over
+     * another are crossfaded.
      */
     setTempo(tempo: Tempo): void {
         const entries = [...this.tempo.filter((t) => t.at !== tempo.at), tempo]

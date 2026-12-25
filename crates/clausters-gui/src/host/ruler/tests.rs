@@ -616,7 +616,7 @@ fn beat_ticks_label_bars_and_beats_on_the_quant_grid() {
 
 /// **The page's bars count as the page does**: a pickup is bar 0, a
 /// meter that changes changes the bar's length, and a strip too narrow
-/// for beats labels bars.
+/// for beats labels where bars start.
 #[test]
 fn the_pages_bars_number_the_ruler_as_the_page_does() {
     // a quarter's pickup, 4/4 from bar 1, 3/4 from bar 3 (beat 9)
@@ -654,7 +654,7 @@ fn the_pages_bars_number_the_ruler_as_the_page_does() {
         "{l:?}"
     );
     assert_no_h_collisions(&ticks, 1600.0, "page bars/1600px");
-    // narrow: bars only, by their numbers
+    // narrow: bars only
     let narrow = time_ticks(
         0.0,
         16.0 * 48_000.0,
@@ -665,7 +665,7 @@ fn the_pages_bars_number_the_ruler_as_the_page_does() {
     );
     let l = labels(&narrow);
     assert!(
-        !l.is_empty() && l.iter().all(|label| !label.contains(':')),
+        !l.is_empty() && l.iter().all(|label| label.ends_with(":1")),
         "{l:?}"
     );
     assert_no_h_collisions(&narrow, 90.0, "page bars/90px");
@@ -693,20 +693,44 @@ fn beat_ladder_narrow_strip_climbs_to_bars() {
 
 #[test]
 fn beat_steps_climb_the_musical_ladder() {
-    // Binary fractions below a beat, then beats, then bar multiples;
-    // every rung divides the next (a 3-beat bar skips the 2-beat rung).
-    let steps = beat_steps(16.0, 800.0, 4.0, Gaps::of(&Metrics::default()));
+    // Binary fractions of a beat, then the beat; every rung divides the next.
+    let steps = beat_steps(16.0, 800.0, Gaps::of(&Metrics::default()));
     for w in steps.windows(2) {
-        let ratio = w[1] / w[0];
-        assert!(
-            (ratio - ratio.round()).abs() < 1e-9,
-            "every rung divides the next: {steps:?}"
-        );
+        assert_eq!(w[1] / w[0], 2.0, "{steps:?}");
     }
-    assert!(steps.contains(&1.0) && steps.contains(&2.0) && steps.contains(&4.0));
-    let three = beat_steps(16.0, 800.0, 3.0, Gaps::of(&Metrics::default()));
-    assert!(!three.contains(&2.0), "{three:?}");
-    assert!(three.contains(&3.0), "{three:?}");
+    assert_eq!(steps.last(), Some(&1.0));
+}
+
+/// **A meter stated is read as the same one unstated is**: 4/4 over the bars
+/// of four an axis has labels them alike at every zoom, two beats among the
+/// steps, which a bar of three skips.
+#[test]
+fn a_meter_stated_labels_the_ruler_as_one_unstated() {
+    let unit = |bars| TimeUnit::Beats {
+        tempo: 1.0,
+        beat_at: 0.0,
+        quant: 4.0,
+        map: None,
+        bars,
+    };
+    let read = |len: f64, bars| {
+        let len = len * 48_000.0;
+        let ticks = time_ticks(0.0, len, 400.0, 48_000.0, unit(bars), &Metrics::default());
+        let read = |t: &Tick| (t.frac, t.label.clone());
+        ticks.iter().map(read).collect::<Vec<_>>()
+    };
+    let mut seen = Vec::new();
+    for len in [0.5, 2.0, 8.0, 16.0, 24.0, 64.0, 500.0, 5000.0] {
+        let stated = read(len, &[[0.0, 4.0, 1.0]][..]);
+        assert_eq!(read(len, &[][..]), stated, "{len} beats");
+        let of_two = |bars| {
+            let ticks: Vec<_> = read(len, bars).into_iter().filter_map(|t| t.1).collect();
+            ticks.starts_with(&["1:1".into(), "1:3".into(), "2:1".into()])
+        };
+        seen.push(of_two(&[][..]));
+        assert!(!of_two(&[[0.0, 3.0, 1.0]][..]), "{len} beats in 3/4");
+    }
+    assert!(seen.contains(&true), "a step of two beats");
 }
 
 #[test]

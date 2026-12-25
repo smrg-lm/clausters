@@ -38,6 +38,10 @@ impl Editing {
         label: &str,
         ran: &mut Ran,
     ) -> Option<Vec<clausters_document::NodeId>> {
+        let policies = match self.member(member) {
+            Some(Member::Multitrack(editor)) => editor.policies(),
+            _ => return None,
+        };
         self.landed_as(member, label, ran, &|multitrack| {
             let intent = clausters_document::multitrack::import::place(
                 multitrack,
@@ -53,7 +57,7 @@ impl Editing {
                 let mut placed = multitrack.clone();
                 handle::apply(&mut placed, &intents[0], false);
                 intents.extend(clausters_document::multitrack::beats::retempo(
-                    &placed, tempo,
+                    &placed, tempo, &policies,
                 ));
             }
             Ok(intents)

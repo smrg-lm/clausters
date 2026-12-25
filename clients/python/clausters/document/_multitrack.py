@@ -2657,7 +2657,9 @@ class Multitrack:
 
     def set_tempo(self, tempo: Tempo) -> None:
         """Adds a tempo entry, in position order, replacing any already at that
-        beat -- two tempos at one position is a state the map should not hold."""
+        beat -- two tempos at one position is a state the map should not hold.
+        The regions fixed on beats move with it, and those it brings one over
+        another are crossfaded."""
         entries = [t for t in self.tempo if t.at != tempo.at] + [tempo]
         entries.sort(key=lambda t: t.at)
         # the regions fixed on beats move with it, in the same edit

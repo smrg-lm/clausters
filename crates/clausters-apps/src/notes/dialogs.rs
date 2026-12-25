@@ -278,12 +278,7 @@ fn meter_of(sequence: &EventSequence) -> Option<String> {
 /// # Errors
 /// When the meter is not written as `3/4`.
 pub fn conversion(form: &Open, sequence: &EventSequence) -> Result<(Value, Writing), String> {
-    let typed = form.value("meter").trim();
-    let meter = typed
-        .split_once('/')
-        .and_then(|(n, d)| Some((n.trim().parse::<i64>().ok()?, d.trim().parse::<i64>().ok()?)))
-        .filter(|(count, unit)| *count > 0 && *unit > 0 && (*unit as u64).is_power_of_two())
-        .ok_or_else(|| format!("a meter is written as 3/4, not {typed:?}"))?;
+    let meter = crate::forms::meter(form.value("meter"))?;
     let division = DIVISIONS
         .iter()
         .find(|(name, _)| *name == form.value("division"))
