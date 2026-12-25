@@ -338,6 +338,7 @@
       "loops": "",
       "notes": [],
       "off": "",
+      "pans": [],
       "points": [
         "4",
         0.0,
@@ -394,7 +395,8 @@
         96.0,
         true
       ],
-      "tracks_hidden": ""
+      "tracks_hidden": "",
+      "warps": []
     }
   },
   {
@@ -531,6 +533,7 @@
       "loops": "",
       "notes": [],
       "off": "",
+      "pans": [],
       "points": [
         "4",
         0.0,
@@ -587,7 +590,8 @@
         96.0,
         true
       ],
-      "tracks_hidden": ""
+      "tracks_hidden": "",
+      "warps": []
     }
   },
   {
@@ -740,6 +744,7 @@
       "loops": "",
       "notes": [],
       "off": "",
+      "pans": [],
       "points": [
         "4",
         0.0,
@@ -796,7 +801,8 @@
         96.0,
         true
       ],
-      "tracks_hidden": ""
+      "tracks_hidden": "",
+      "warps": []
     }
   },
   {
@@ -981,10 +987,10 @@
             {
               "at": 2.0,
               "data": {
+                "amp": 0.7874015748031497,
                 "instrument": "bell",
                 "midinote": 64.0,
-                "sustain": 1.0,
-                "velocity": 100.0
+                "sustain": 1.0
               },
               "id": 1
             }
@@ -1197,7 +1203,7 @@
       }
     },
     "intake": {
-      "label": "move a clip",
+      "label": "move a box",
       "payloads": [
         {
           "intent": "placeregion",

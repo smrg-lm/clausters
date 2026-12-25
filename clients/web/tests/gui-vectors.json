@@ -240,6 +240,7 @@
           "wintype": 4,
           "tuning": 432.0,
           "brush": 24.0,
+          "edit_window": 4096,
           "axes": {
             "x": {
               "unit": "time",

@@ -4053,6 +4053,16 @@
  },
  {
   "builder": "spectrogram",
+  "option": "edit_window",
+  "value": 7,
+  "tree": {
+   "type": "signal",
+   "view": "spectrogram",
+   "edit_window": 7
+  }
+ },
+ {
+  "builder": "spectrogram",
   "option": "playhead_at",
   "value": 3.5,
   "tree": {
