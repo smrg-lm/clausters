@@ -4647,18 +4647,6 @@ plans.*
   say as well that a cough over held notes wants a long window: with the one the
   panel starts with their harmonics come back 17 dB lower, and with 4096 one or two.
 
-- ⬜ **A pedal held as the recording ends is never let go** *(2026-12-25, checking the
-  recording into a roll)*. A wrong result: the lane is one point at 127, a file saved
-  ends with the pedal down, and over a lane that had points the pedal holds until the
-  next of them, notes played with it up among them. Steps (scene `notes_vel`): `key r
-  ctrl`, `play c64=127@0.3 60@0.5:0.5`, stopped with it down. `Recording::file`
-  (`crates/clausters-server/src/midi/recording.rs`) lets go the keys still down and
-  no controller, and the decision of `docs/decisions/time.md` ("What is held is part
-  of the take") names the keys alone. **The question:** whether the pedal alone is
-  let go at the end, a wheel staying where it is, and whether in a roll the lane goes
-  back to the value it had there. Missing test: a take ended with controller 64
-  down, over a lane with later points.
-
 - ⬜ **A roll closed while it is armed leaves the MIDI input open** *(2026-12-25,
   checking the recording into a roll)*. Misleads: nothing of the program is armed and
   the desktop shows its port. Steps: `key r ctrl` in a roll, which arms it, a stop,

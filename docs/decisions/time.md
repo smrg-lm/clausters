@@ -744,7 +744,12 @@ sent a message; the channel can, and the file keeps it.
 
 **What is held is part of the take.** A key struck a little ahead of the first
 beat and still down is a note of it, so what is held as the file starts is at
-its first tick, and what is down at the end is let go there.
+its first tick, and what is down at the end is let go there. The sustain pedal
+is held as a key is *(the user, 2026-12-25)*: down at the end, it is let go
+there, or it would hold whatever is played after the take. A wheel, a bend or
+any other controller shapes notes and holds none, so it stays where it was
+left. Laid into a sequence, a pedal goes back at the end to what its lane had
+there, down or up.
 
 **Consequence.** `late` is one number, the delay between what was playing and
 what was heard of it. The time a message spends reaching the server is not

@@ -350,7 +350,6 @@ user.
    - ⬜ "A gain curve stays drawn over another file, or is not drawn over its own"
      (`crates/clausters-gui/PLAN.md`) and "A gain curve not applied does not follow a
      cut or a paste".
-   - ⬜ On a question, "A pedal held as the recording ends is never let go".
    - ⬜ On its question, "A chord read from a performance has the dynamic of its first
      note" (`crates/clausters-document/PLAN.md`).
    - ⬜ `crates/clausters-server/PLAN.md`: "The sustain pedal holds no voice of a

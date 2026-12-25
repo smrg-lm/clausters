@@ -10,12 +10,17 @@
 use clausters_core::events::event::render;
 use clausters_core::timing::tempomap::{Breakpoint, Curve, TempoMap};
 use clausters_document::multitrack::Automation;
+use clausters_document::multitrack::nodes::value_at;
 use clausters_document::multitrack::recording::Pass;
 use clausters_document::{Beat, EventSequence, NodeId, Point};
 use clausters_editing::notes_playback::map;
+use clausters_editing::pedal::is_pedal;
 
 /// How near two instants are one, in seconds.
 const SAME: f64 = 1e-6;
+
+/// A little more than a tick of a recording's file, in beats.
+const TICK: f64 = 1.0 / 480.0;
 
 /// **The sequence a recording holds**, or `None` where nothing was played.
 ///
@@ -60,8 +65,9 @@ fn as_written(take: &EventSequence, sequence: &EventSequence) -> EventSequence {
 /// **`sequence` with the notes of `take` where they were played**: each note
 /// at the second of the pass it began in, held no longer than the pass, over
 /// the notes that were there. What a controller, a bend or a pressure did is
-/// written over the same lane's curve, where the last pass that moved it did. What it
-/// adds has no id: the sequence gives it one as it takes it in.
+/// written over the same lane's curve, where the last pass that moved it did;
+/// the sustain pedal goes back, where that pass ends, to what the lane had
+/// there. What it adds has no id: the sequence gives it one as it takes it in.
 #[must_use]
 pub fn laid(sequence: &EventSequence, take: &EventSequence, passes: &[Pass]) -> EventSequence {
     let mut out = sequence.clone();
@@ -99,8 +105,15 @@ pub fn laid(sequence: &EventSequence, take: &EventSequence, passes: &[Pass]) -> 
         // the last pass that moved it: one it stood still in says nothing
         let moved = passes.iter().rev().find_map(|pass| {
             let ends = pass.read + pass.span.end.0 - pass.span.start.0;
+            // the file lets a pedal go on its last tick, which is no move of
+            // it: where it goes to from there is the lane's to say
+            let last = if is_pedal(&curve.target.0) {
+                of.secs_at((of.beats_at(ends) - TICK).max(0.0))
+            } else {
+                ends
+            };
             let mut points: Vec<_> = curve.said().cloned().collect();
-            points.retain(|p| (pass.read - SAME..ends).contains(&of.secs_at(p.at.0)));
+            points.retain(|p| (pass.read - SAME..last).contains(&of.secs_at(p.at.0)));
             for point in &mut points {
                 let secs = pass.span.start.0 + of.secs_at(point.at.0) - pass.read;
                 point.at = Beat(on.beats_at(secs).max(0.0));
@@ -121,19 +134,26 @@ pub fn laid(sequence: &EventSequence, take: &EventSequence, passes: &[Pass]) -> 
 fn write_over(
     out: &mut EventSequence,
     curve: &Automation<Beat>,
-    points: Vec<Point<Beat>>,
+    mut points: Vec<Point<Beat>>,
     to: f64,
 ) {
     let Some(first) = points.first().map(|p| p.at.0) else {
         return;
     };
+    let pedal = is_pedal(&curve.target.0);
     match (out.automation.iter_mut()).find(|c| c.is_over(&curve.target.0)) {
         Some(held) => {
+            if pedal && !held.points.is_empty() {
+                let_go(&mut points, to, value_at(&held.points, Beat(to)));
+            }
             held.points.retain(|p| p.at.0 < first || p.at.0 >= to);
             held.points.extend(points);
             held.points.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
         }
         None => {
+            if pedal {
+                let_go(&mut points, to, 0.0);
+            }
             let laid = Automation {
                 id: NodeId(0),
                 points,
@@ -142,6 +162,20 @@ fn write_over(
             out.automation.push(laid.from_rest());
         }
     }
+}
+
+/// **A pedal recorded as `points` ends at beat `to`**, where it goes to `value`:
+/// what holds notes is part of the take, as a key held is.
+fn let_go(points: &mut Vec<Point<Beat>>, to: f64, value: f64) {
+    let Some(last) = points.last().filter(|p| p.value != value) else {
+        return;
+    };
+    let up = Point {
+        at: Beat(to),
+        value,
+        data: last.data.clone(),
+    };
+    points.push(up);
 }
 
 #[cfg(test)]
@@ -245,6 +279,44 @@ mod tests {
             .collect();
         // at rest until it is moved
         assert_eq!(points, [(0.0, 0.0), (4.5, 20.0), (5.0, 40.0)]);
+    }
+
+    /// **A pedal down as the recording ends is let go there**, to what the lane
+    /// had: up where it had none, down where what was written held it, and the
+    /// points after are left. The file's own release is no move of it.
+    #[test]
+    fn a_pedal_held_to_the_end_goes_back_to_what_the_lane_had() {
+        let pedal = |at: f64, value: u8| (at, [0xB0, 64, value]);
+        let points = |sequence: &EventSequence| -> Vec<(f64, f64)> {
+            (sequence.automation[0].points.iter())
+                .map(|p| ((p.at.0 * 1e3).round() / 1e3, p.value))
+                .collect()
+        };
+        let take = played(&[pedal(1.0, 127), pedal(2.0, 0)]);
+        let bare = laid(&EventSequence::default(), &take, &[pass(4.0, 6.0, 0.0)]);
+        assert_eq!(points(&bare), [(0.0, 0.0), (5.0, 127.0), (6.0, 0.0)]);
+        // over a lane held down past the end, and let go later
+        let mut sequence = played(&[(0.0, [0x90, 60, 90])]);
+        sequence.tempo_map = Some(TempoMap::new(1.0));
+        let hold = |at: f64, value: f64| json!({"at": at, "value": value, "data": {"shape": 8}});
+        sequence.automation = serde_json::from_value(json!([
+            {"id": 7, "target": {"cc": 64, "channel": 0},
+             "points": [hold(0.0, 0.0), hold(4.5, 100.0), hold(9.0, 0.0)]}
+        ]))
+        .unwrap();
+        let over = laid(&sequence, &take, &[pass(4.0, 6.0, 0.0)]);
+        let written = [
+            (0.0, 0.0),
+            (4.5, 100.0),
+            (5.0, 127.0),
+            (6.0, 100.0),
+            (9.0, 0.0),
+        ];
+        assert_eq!(points(&over), written);
+        // a pass it stood down in, to its end, is not the one that moved it
+        let looped = [pass(4.0, 5.5, 0.0), pass(4.0, 4.5, 1.5)];
+        let bare = laid(&EventSequence::default(), &take, &looped);
+        assert_eq!(points(&bare), [(0.0, 0.0), (5.0, 127.0), (5.5, 0.0)]);
     }
 
     /// **One function of one channel is one lane**, however its curve writes

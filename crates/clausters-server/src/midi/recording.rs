@@ -152,6 +152,7 @@ impl Recording {
             // what is held as the file starts, in the order it came
             let mut held: Vec<Message> = Vec::new();
             let mut sounding: BTreeSet<(u8, u8)> = BTreeSet::new();
+            let mut pedals: BTreeSet<u8> = BTreeSet::new();
             let mut started = false;
             let mut put = |at: f64, message: Message| {
                 match message {
@@ -162,6 +163,17 @@ impl Recording {
                         // a key let go whose stroke is not in the file
                         if !sounding.remove(&(channel, key)) {
                             return;
+                        }
+                    }
+                    Message::Control {
+                        channel,
+                        controller: 64,
+                        value,
+                    } => {
+                        if value >= 64 {
+                            pedals.insert(channel);
+                        } else {
+                            pedals.remove(&channel);
                         }
                     }
                     _ => {}
@@ -184,14 +196,24 @@ impl Recording {
             if !started {
                 put_held(&mut held, opens, &mut put);
             }
-            let end = secs(turn.at.clock as i64);
+            let end = secs(turn.at.clock as i64).max(opens + 1e-3);
             for (channel, key) in sounding {
                 let off = Message::NoteOff {
                     channel,
                     key,
                     velocity: 0,
                 };
-                events.push((end.max(opens + 1e-3), off.bytes()));
+                events.push((end, off.bytes()));
+            }
+            // the sustain pedal holds notes as a key does; a wheel or any
+            // other controller stays where it was left
+            for channel in pedals {
+                let up = Message::Control {
+                    channel,
+                    controller: 64,
+                    value: 0,
+                };
+                events.push((end, up.bytes()));
             }
         }
         written(&events, tempo)
@@ -418,6 +440,30 @@ mod tests {
                 (1.0, vec![0x80, 62, 0]),
             ]
         );
+    }
+
+    /// **The sustain pedal down at the end is let go there**, after the keys,
+    /// and a wheel stays where it was left.
+    #[test]
+    fn a_pedal_held_to_the_end_is_let_go() {
+        let mut take = Recording::new(0, None, turn(0, 0, 0, true));
+        let rolling = turn(24_000, 24_000, 0, true);
+        for bytes in [
+            [0xB0, 1, 90],
+            [0xB1, 64, 127],
+            [0xB1, 64, 0],
+            [0xB0, 64, 127],
+            [0x90, 60, 100],
+        ] {
+            take.take(rolling, 24_000, message(bytes));
+        }
+        let end = turn(48_000, 48_000, 0, true);
+        let file = take.file(end, RATE, &TempoMap::new(2.0), 0, 0).unwrap();
+        let last: Vec<_> = read(&file)
+            .into_iter()
+            .filter(|(at, _)| *at > 0.5)
+            .collect();
+        assert_eq!(last, [(1.0, vec![0x80, 60, 0]), (1.0, vec![0xB0, 64, 0])]);
     }
 
     /// **A transport that stands still records nothing**, but the keys let go

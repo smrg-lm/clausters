@@ -8893,3 +8893,23 @@ spectrogram's settings or a roll's display were remade in each window.
   roll lasts as long as the pedal does, and a page's pedal lane begins let go,
   where its first press held everything before it. A channel bound to a GraphDef
   is still without a pedal, an entry of `crates/clausters-server/PLAN.md`.
+- ✅ **A pedal held as the recording ends is never let go** *(2026-12-25, checking the
+  recording into a roll)*. A wrong result: the lane is one point at 127, a file saved
+  ends with the pedal down, and over a lane that had points the pedal holds until the
+  next of them, notes played with it up among them. Steps (scene `notes_vel`): `key r
+  ctrl`, `play c64=127@0.3 60@0.5:0.5`, stopped with it down. `Recording::file`
+  (`crates/clausters-server/src/midi/recording.rs`) lets go the keys still down and
+  no controller, and the decision of `docs/decisions/time.md` ("What is held is part
+  of the take") names the keys alone. **The question:** whether the pedal alone is
+  let go at the end, a wheel staying where it is, and whether in a roll the lane goes
+  back to the value it had there. Missing test: a take ended with controller 64
+  down, over a lane with later points.
+  **Fixed 2026-12-25:** the pedal alone is let go, as the user decided; a wheel
+  stays where it was left. `Recording::file` ends a take with controller 64 let
+  go on each channel it was down on, after the keys, and `laid`
+  (`src/notes/recorded.rs`) takes a roll's lane back, where the pass ends, to
+  the value it had there, so a pedal written before still holds and one that was
+  up is up again. The file's own release counts as no move of the pedal, or a
+  last pass that only held it would have been taken for the one that moved it.
+  The decision is in `docs/decisions/time.md` ("What is held is part of the
+  take").
