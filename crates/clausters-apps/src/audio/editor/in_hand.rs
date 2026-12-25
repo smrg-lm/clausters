@@ -17,11 +17,9 @@ use clausters_document::timebase::Second;
 use super::operations::Command;
 use super::*;
 
-/// The widgets at the head of a process's panel, by name.
+/// The switch at the head of a process's panel, by name: its buttons are the
+/// menu's verbs, and have none.
 pub(super) const HEAR: &str = "process:hear";
-pub(super) const APPLY: &str = "process:apply";
-pub(super) const RESET: &str = "process:reset";
-pub(super) const CANCEL: &str = "process:cancel";
 
 /// Why an act on the process in hand is refused with none.
 pub(super) const NONE: &str = "no process is in hand: show the gain envelope or the processes";
@@ -30,18 +28,7 @@ pub(super) const NONE: &str = "no process is in hand: show the gain envelope or 
 pub(super) const VERBS: [&str; 4] = ["hear_process", "apply", "reset_process", "cancel_process"];
 
 pub(super) fn names() -> Vec<String> {
-    [HEAR, APPLY, RESET, CANCEL].map(String::from).to_vec()
-}
-
-/// The verb a widget of the head is, by its name.
-pub(super) fn verb_of(name: &str) -> Option<&'static str> {
-    Some(match name {
-        HEAR => "hear_process",
-        APPLY => "apply",
-        RESET => "reset_process",
-        CANCEL => "cancel_process",
-        _ => return None,
-    })
+    vec![HEAR.into()]
 }
 
 /// Which process is in hand.
@@ -156,7 +143,7 @@ impl AudioEditor {
         })
     }
 
-    /// A widget of a process's panel's head spoke.
+    /// The switch of a process's panel's head spoke.
     pub(super) fn in_hand_event(
         &mut self,
         name: &str,
@@ -164,33 +151,30 @@ impl AudioEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let verb = verb_of(name)?;
-        let on = if verb == "hear_process" {
-            // a switch says its value, with or without a tag before it
-            let value = values.first().map(number).or_else(|| tag.parse().ok());
-            let Some(value) = value else {
-                return Some((None, Vec::new()));
-            };
-            Some(value != 0.0)
-        } else if crate::panels::clicked(tag) {
-            None
-        } else {
+        if name != HEAR {
+            return None;
+        }
+        // a switch says its value, with or without a tag before it
+        let value = values.first().map(number).or_else(|| tag.parse().ok());
+        let Some(value) = value else {
             return Some((None, Vec::new()));
         };
-        self.in_hand_act(verb, on, out)
+        self.in_hand_act("hear_process", Some(value != 0.0), out)
     }
 
-    /// **The head of a process's panel**, the same for every process.
+    /// **The head of a process's panel**, the same for every process. Its
+    /// buttons are tools over the menu's verbs, so each is available exactly
+    /// when its entry is.
     pub(super) fn in_hand_head(&self) -> Vec<Value> {
         let ids = &self.window_state.dialogs.ids;
-        let button = |name: &str, label: &str| json!({"type": "button", "id": ids.get(name), "label": label});
+        let button = |verb: &str, label: &str| json!({"type": "button", "variant": "outline", "verb": verb, "label": label});
         vec![
             json!({"type": "toggle", "id": ids.get(HEAR), "label": "Hear",
                 "value": self.window_state.hearing}),
             crate::forms::buttons(&[
-                button(APPLY, "Apply"),
-                button(RESET, "Reset"),
-                button(CANCEL, "Cancel"),
+                button("apply", "Apply"),
+                button("reset_process", "Reset"),
+                button("cancel_process", "Cancel"),
             ]),
         ]
     }
@@ -323,31 +307,31 @@ mod tests {
     }
 
     /// **Reset is the process as it starts and Cancel puts it away too**,
-    /// from the panel's buttons, whichever process is in hand.
+    /// whichever process is in hand; the panel's buttons are the verbs the
+    /// menu's entries are.
     #[test]
     fn a_reset_keeps_the_panel_and_a_cancel_puts_it_away() {
         let mut e = numbered();
-        let id = |e: &AudioEditor, name: &str| e.window_state.dialogs.ids[name];
         e.set_processes_shown(true);
-        for (button, stays) in [(RESET, true), (CANCEL, false)] {
+        let head = json!(e.in_hand_head()).to_string();
+        for verb in VERBS.iter().filter(|verb| **verb != "hear_process") {
+            assert!(head.contains(&format!(r#""verb":"{verb}""#)), "{verb}");
+        }
+        for (verb, stays) in [("reset_process", true), ("cancel_process", false)] {
             e.window_state.processes = vec![Effect::new(1, "verb")];
-            let widget = id(&e, button);
-            said(&mut e, widget, vec![json!("press")]);
-            assert_eq!(e.processes().len(), 1, "a press is no click");
-            assert!(said(&mut e, widget, vec![json!("click")]).restructure);
+            assert!(said(&mut e, 900, vec![json!(verb)]).restructure);
             assert!(e.processes().is_empty());
             assert_eq!(e.processes_panel(), stays);
         }
         // the curve's is the document's: an operation, with its entry
         e.show_envelope(true, &mut Outcome::default());
-        let click = |e: &AudioEditor, button: &str| Event {
+        let picked = |verb: &str| Event {
             addr: "/gui_event".into(),
-            args: vec![json!(id(e, button)), json!(1), json!(1), json!("click")],
+            args: vec![json!(900), json!(1), json!(1), json!(verb)],
         };
-        for (button, cancel) in [(RESET, false), (CANCEL, true)] {
-            let Some(Command::ResetGain { cancel: said }) = e.command_for(&click(&e, button))
-            else {
-                panic!("{button}");
+        for (verb, cancel) in [("reset_process", false), ("cancel_process", true)] {
+            let Some(Command::ResetGain { cancel: said }) = e.command_for(&picked(verb)) else {
+                panic!("{verb}");
             };
             assert_eq!(said, cancel);
         }

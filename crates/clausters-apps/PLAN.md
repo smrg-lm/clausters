@@ -3910,17 +3910,6 @@ and the effects and processes (2026-12-24, a build of `3b25ca2ca`, without a
 screen). Reported and reproduced as the ones above; the lines cited are that
 build's. The gravest first.*
 
-- ⬜ **The panel of a process: a button lit that refuses, and values cut**
-  *(2026-12-24, exploring the audio editor's processes and the mix)*. Cosmetic.
-  Apply is drawn as available with an empty list or a flat curve, which the menu
-  greys (`src/audio/editor/in_hand.rs:186` gives its buttons no `enabled`). An
-  effect's values lose their end and with it the unit ("-6.71...", "Cur..."), at
-  any width of the panel: `text_width` (`src/effects.rs:140`) measures the text at
-  four points of the range, whole numbers in a range of -18 to 18 dB. The chain's
-  list cuts its second row. Missing tests: Apply is enabled where the menu's entry
-  is; `a_value_has_room_for_the_longest_of_its_range` over a range in decibels,
-  and "Curve".
-
 - ⬜ **A file imported twice is two sources: the question** *(2026-12-24,
   exploring the files heard before they are opened)*. Steps (scene
   `multitrack_new`): one file imported twice: two rows of the same name, each Used

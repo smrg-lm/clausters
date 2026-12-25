@@ -195,7 +195,7 @@ impl AudioEditor {
             .window_state
             .dialogs
             .ids
-            .contains_key(super::in_hand::APPLY);
+            .contains_key(super::in_hand::HEAR);
         (numbered && self.in_hand() == Some(InHand::Gain))
             .then(|| crate::panels::parted(vec![("", self.in_hand_head())]))
             .flatten()
@@ -695,13 +695,13 @@ mod tests {
             .enumerate()
             .map(|(i, n)| (n.as_str().unwrap().to_string(), json!(100 + i)))
             .collect();
-        let apply = ids[super::super::in_hand::APPLY].as_i64().unwrap();
+        let hear = ids[super::super::in_hand::HEAR].as_i64().unwrap();
         let window = json!({"verb": "window", "widget": 10, "pane": 11, "envelope": 12,
             "dialogs": ids})
         .to_string();
-        // the menu names the panel too, so its Apply is what says it stands
+        // the menu names the panel too, so its switch is what says it stands
         let panel =
-            |e: &mut AudioEditor| call_json(e, &window).contains(&format!(r#""id":{apply}"#));
+            |e: &mut AudioEditor| call_json(e, &window).contains(&format!(r#""id":{hear}"#));
         assert!(!panel(&mut e));
         // what the window's menu says is said by the window
         e.window_state.window = Some(900);
@@ -733,7 +733,7 @@ mod tests {
         // a flat curve has nothing to apply
         let click = Event {
             addr: "/gui_event".into(),
-            args: vec![json!(apply), json!(1), json!(2), json!("click")],
+            args: vec![json!(900), json!(1), json!(2), json!("apply")],
         };
         assert!(e.command_for(&click).is_none());
         let said = serde_json::to_value(e.event(&click, 1).answer).unwrap();

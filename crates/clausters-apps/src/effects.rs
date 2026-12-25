@@ -133,16 +133,28 @@ fn text_name(n: usize) -> String {
 }
 
 /// How wide a character of a value is given, in logical pixels.
-const CHARACTER: f64 = 8.0;
+const CHARACTER: f64 = 9.0;
 
 /// **How wide the text of `control`'s value is given**: what the longest of its
-/// range takes, so none is cut and the slider does not move as it changes.
+/// range takes, so none is cut and the slider does not move as it changes. A
+/// range is read at values a hand lands on, whose decimals its ends have not,
+/// and in its own scale, where a decade has as many as another.
 fn text_width(control: &Control) -> f64 {
     let (min, max, _) = control.range();
-    let within = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|at| min + (max - min) * at);
+    const READ: u32 = 61;
+    let within = (0..=READ).flat_map(|n| {
+        let at = f64::from(n) / f64::from(READ);
+        let even = min + (max - min) * at;
+        let log = (min > 0.0).then(|| min * (max / min).powf(at));
+        [Some(even), log].into_iter().flatten()
+    });
+    let step = control.step();
     let longest = within
-        .iter()
-        .map(|value| node_editor::text(control, *value))
+        .map(|value| match step > 0.0 {
+            true => min + ((value - min) / step).round() * step,
+            false => value,
+        })
+        .map(|value| node_editor::text(control, value))
         .chain(control.labels.iter().cloned())
         .chain([DRIVEN.to_string()])
         .map(|text| text.chars().count())
@@ -159,6 +171,11 @@ pub const WIDTH: f64 = 300.0;
 
 /// How many rows the browser's list shows.
 const ROWS: f64 = 8.0;
+
+/// How tall a list of `rows` rows stands under its header, in logical pixels.
+fn rows_h(rows: f64) -> f64 {
+    (rows + 1.0) * 22.0 + 8.0
+}
 
 /// **Every widget of the effects' panel, by name**, for the holder to
 /// number with its dialogs'.
@@ -819,7 +836,7 @@ impl Effects {
                    "columns": ["Name", {"title": "Family", "w": 70.0},
                                {"title": "Width", "w": 54.0}],
                    "rows": catalog_rows, "selected": self.chosen.into_iter().collect::<Vec<_>>(),
-                   "h": ROWS * 22.0 + 24.0}),
+                   "h": rows_h(ROWS)}),
             json!({"type": "button", "id": id(INSERT),
                    "label": if sets { "Set instrument" } else { "Insert" },
                    "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
@@ -837,7 +854,7 @@ impl Effects {
                    "columns": [{"title": "", "w": 18.0}, "Effect"],
                    "rows": chain_rows,
                    "selected": if has { vec![at] } else { Vec::new() },
-                   "h": (chain.len().max(2) as f64) * 22.0 + 24.0}),
+                   "fit": true, "min_h": rows_h(2.0)}),
             json!({"type": "toggle", "id": id(BYPASS), "label": "Bypass",
                    "value": chosen.is_some_and(|e| e.bypass),
                    "enabled": has && at >= first}),
@@ -1430,6 +1447,19 @@ mod tests {
             assert!(CHARACTER * text.chars().count() as f64 <= room, "{text}");
         }
         assert!(room < WIDTH / 3.0, "{room}");
+        // a range in decibels ends in whole numbers and is not read in them
+        let gain: Control = serde_json::from_value(json!({
+            "name": "gain", "default": 0.0, "min": -18.0, "max": 18.0, "unit": "dB",
+        }))
+        .unwrap();
+        let room = text_width(&gain);
+        for text in [
+            node_editor::text(&gain, -6.7134),
+            node_editor::text(&gain, -17.44),
+            DRIVEN.into(),
+        ] {
+            assert!(CHARACTER * text.chars().count() as f64 <= room, "{text}");
+        }
     }
 
     /// **The browser shows effects first, then by tag, family and name.**

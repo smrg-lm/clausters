@@ -9908,16 +9908,16 @@ spectrogram's settings or a roll's display were remade in each window.
   the rule's own example, and the manual says "box" everywhere. Missing tests: the
   labels of each application's menu against its entries, on and off apart; two
   boxes' rolls edited have two names in *In*.
-  **Fixed 2026-12-25:** Each application names an entry by   what was done, in
-  its menus' words. The multitrack's `named` reads a split from   the pieces its
-  take lane gains, a fade before the curve said beside it, one track   moved
-  from several, and says a mute or a bypass put on and taken off apart; an
-  effect's entry says the effect and the control (`effects::done`), a field of
-  the   boxes held says the field, an import the file. The gain curve says a
-  point added,   moved, removed or bent and a reset; the page says what a mark's
-  verb took off, from   the operations it planned. *In* names a box's notes as
-  the multitrack does. The   word is "box", the manual's, in every entry and in
-  the rule's example: one thing   has one name on the screen.
+  **Fixed 2026-12-25:** Each application names an entry by what was done, in its
+  menus' words. The multitrack's `named` reads a split from the pieces its take
+  lane gains, a fade before the curve said beside it, one track moved from
+  several, and says a mute or a bypass put on and taken off apart; an effect's
+  entry says the effect and the control (`effects::done`), a field of the boxes
+  held says the field, an import the file. The gain curve says a point added,
+  moved, removed or bent and a reset; the page says what a mark's verb took off,
+  from the operations it planned. *In* names a box's notes as the multitrack
+  does. The word is "box", the manual's, in every entry and in the rule's
+  example: one thing has one name on the screen.
 - ✅ **The audio editor's history names some edits by their verb** *(2026-12-25, by
   two explorers)*. Cosmetic: "Spectral_attenuate", "Spectral_boost",
   "Spectral_erase" and "Spectral_fill", the brush's strokes among them, "Mix" for
@@ -9927,6 +9927,22 @@ spectrogram's settings or a roll's display were remade in each window.
   where `verbs::label` has the menu's words. An edit of some channels does not say
   which, which is of "The history's entries do not say what was done". Missing test:
   no label an audio verb records has an underscore, and each is its verb's.
-  **Fixed 2026-12-25:** An audio entry takes its   verb's words from the verb
-  table (`gestures::said`), Apply Process says its effects,   and an edit of the
+  **Fixed 2026-12-25:** An audio entry takes its verb's words from the verb
+  table (`gestures::said`), Apply Process says its effects, and an edit of the
   channels chosen says which.
+- ✅ **The panel of a process: a button lit that refuses, and values cut**
+  *(2026-12-24, exploring the audio editor's processes and the mix)*. Cosmetic.
+  Apply is drawn as available with an empty list or a flat curve, which the menu
+  greys (`src/audio/editor/in_hand.rs:186` gives its buttons no `enabled`). An
+  effect's values lose their end and with it the unit ("-6.71...", "Cur..."), at
+  any width of the panel: `text_width` (`src/effects.rs:140`) measures the text at
+  four points of the range, whole numbers in a range of -18 to 18 dB. The chain's
+  list cuts its second row. Missing tests: Apply is enabled where the menu's entry
+  is; `a_value_has_room_for_the_longest_of_its_range` over a range in decibels,
+  and "Curve".
+  **Fixed 2026-12-25:** Apply, Reset and Cancel of the panel are tools over the
+  menu's verbs, as the button that keeps a panel's settings is, so the host
+  greys each with the reading its entry has. A value's room is read over its
+  range at values a hand lands on, in the range and in its octaves, at the width
+  a character takes. The chain's list is as tall as its rows (`fit`), two at
+  least.

@@ -214,15 +214,8 @@ impl AudioEditor {
         if let Some(used) = super::alone::Use::of(tag).filter(|_| self.region().is_some()) {
             return Some(Command::Isolate(used));
         }
-        // the process in hand, applied or reset by its panel or the menu
-        if tag == "click"
-            && let Some(verb) = self
-                .dialog_name(widget)
-                .and_then(|name| super::in_hand::verb_of(&name))
-        {
-            return self.in_hand_command(verb);
-        }
         match tag {
+            // the process in hand, applied or reset
             _ if is_window && super::in_hand::VERBS.contains(&tag) => self.in_hand_command(tag),
             "paste" | "mix" => Some(Command::Paste(event.clone())),
             "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse" | "points"
