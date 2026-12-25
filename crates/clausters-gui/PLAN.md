@@ -1522,7 +1522,8 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   drawing and the hits read `scrolled()` (`src/host/elements/multitrack/rows.rs:264`)
   raw and the bar reads `clamped_scroll` (`mod.rs:797`); the bounded value belongs
   in the first, for every reader. Missing test: scrolled to the end, then folded or
-  with fewer tracks: the last row's foot is the view's, or the scroll is 0.
+  with fewer tracks: the last row's foot is the view's, or the scroll is 0. An undo
+  that takes a track away does it too (2026-12-24): Track > Add Track, `key z ctrl`.
 
 - ⬜ **A sweep over a minimap holds boxes it did not cross** *(2026-12-24,
   exploring the list of the tracks)*. **A wrong result**, since what comes next
@@ -1637,7 +1638,8 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   fills the field's width, or goes on in the next line.
 
 - ⬜ **Small things the panels and lists show wrong** *(2026-12-24, by the
-  explorers)*. Cosmetic, each a programming error but for the first two:
+  explorers)*. Cosmetic, each a programming error but for the first two and
+  the `L`:
   - the file dialog's Name shows the whole path, cut before the file's name, for a
     file selected in a deep folder (`src/host/file_dialog/mod.rs`, `said_by`);
   - a name cut in a list is shown whole nowhere, as in the history and in Sources
@@ -1648,7 +1650,13 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
     "Volume" and "Pan" (`curve_checks`,
     `src/host/elements/multitrack/context.rs:487`);
   - a row dimmed is not when it is selected (`src/host/graphics/table.rs`, about
-    414), so the tracks of a hidden group look as if they were in sight.
+    414), so the tracks of a hidden group look as if they were in sight;
+  - the first take of a track adds the `L` to its header, which widens every header
+    and moves the time axis, while it plays too (`gutter`,
+    `src/host/elements/multitrack/mod.rs:1256`, which keeps the place of the meters
+    for that reason);
+  - the pan dial of a track shows its own value for a moment, and not its curve's,
+    as an undo brings back every box.
 
 - ⬜ **Whether the level a file is heard at is one for every dialog: the question**
   *(2026-12-24, exploring the files heard before they are opened)*. Each dialog
@@ -1656,3 +1664,45 @@ applications' own are in `crates/clausters-apps/PLAN.md`.*
   editor is loud after a hand had turned the multitrack's down
   (`src/host/file_dialog/sound.rs`). The folders last chosen from are already
   shared by the dialogs.
+
+*What exploring the tempo, the metronome and the recording turned up (2026-12-24, a
+build of `ec6a7e5f9`, without a screen), reproduced by a second agent. The rest is
+in `crates/clausters-apps/PLAN.md`.*
+
+- ⬜ **A tempo widens the clock and pushes the window's side out of it**
+  *(2026-12-24, by most of the explorers)*. Blocks a hand: the panel's close button
+  and the ends of its fields are past the window's edge, and the buttons move under
+  the pointer as the tempo changes. Steps (scene `multitrack`): View > Tempo and
+  Meter, 80 beats a minute; 3/4 does it too. A design error: a time field is as wide
+  as its widest time, which with no end is ten hours written in the ruler's unit
+  (`WIDE`, `src/host/elements/number/time.rs:49`), and ten hours are bar 9000 at 60
+  and a figure more from 67 on, in the clock and in each field of the selection. At
+  the size a window opens with, the toolbar has no room to spare. Missing tests: a
+  field's floor is the same at 60 and at 130, in 4/4 and in 3/4; the multitrack as
+  it opens at 130 lays nothing out past its right edge.
+
+- ⬜ **A meter stated makes the ruler number bars alone** *(2026-12-24, exploring the
+  tempo of a multitrack)*. It reads as if the meter had changed something: 4/4
+  stated over the 4/4 a multitrack has turns `1:1 1:3 2:1 2:3` into `1 2 3 4` at the
+  same zoom. A design error, two ladders for one ruler (`src/host/ruler/scale.rs`):
+  with no meter stated there is a step of two beats (line 576), and with one it goes
+  from a beat to whole bars (465). Missing test: the same span and width, with no
+  meter and with 4/4 stated, have the same labels.
+
+- ⬜ **A number just pressed leaves its keys to the document: the question**
+  *(2026-12-24, by both explorers of the tempo)*. *Beats a minute* pressed, `Ctrl+A`
+  and `Delete`, to empty it, take every box of the multitrack, or the notes held of
+  the roll; one undo brings them back. As written ("A number being typed keeps the
+  editing verbs", `docs/app-behavior.md`): the keys are the field's from the first
+  figure on. The field shows a focus and nothing says so, and `Home` is the field's:
+  right after a figure is entered it sets the least value. **The question:** whether
+  a number with the focus has the select all and the delete from the press on.
+
+- ⬜ **A submenu opened from a menu a key had scrolled sends the menu back**
+  *(2026-12-24, exploring tempo and recording together)*. Misleads, small: the
+  submenu stands beside another entry. Steps: the Track menu, `key Up`, which goes
+  to its end, and the pointer on *Timebase*. Scrolled by its bar, it stays. A
+  programming error: the scroll that brings a key's row into view is worked out as
+  the menu is laid out (`src/host/popup.rs:1551`) and never kept, and `Stack::point`
+  (line 225) lets go of what asked for it. Missing test: End, then the pointer on a
+  row in sight, leaves the scroll as it was.

@@ -128,8 +128,9 @@ result, what blocks a task, what misleads, what is only seen.
 ## Tests and reviews pending
 
 - ⬜ **What the explorations of the applications have not reached**: the audio
-  editor's spectrogram settings; the multitrack's links, take lanes, routing and
-  stems, and a time range over several tracks; an effect that is a plugin, with
+  editor's spectrogram settings; the multitrack's links, routing and stems, its take
+  lanes but for a take promoted, and a time range over several tracks; a recording in
+  a page, and one along a plugin that is late; an effect that is a plugin, with
   its programs, its editor and its meter; a curve over a switch or a list of an
   effect; files of another rate or format, and files dropped from the desktop; the
   history past its 256 entries; the roll's curves, channels and notation mode; a
@@ -303,18 +304,63 @@ where one is said.
      `crates/clausters-apps/PLAN.md`: "A box of notes made from nothing" and "A
      gain that raises, among the audio editor's processes".
 
-**Landed and not explored yet** with the `app-exploration` skill, put off on
-2026-12-24. Each was tried from a script and by no explorer; the commit says
-what landed. A line goes when its exploration is done.
+**What exploring group 5 turned up**, the tempo, the metronome and the recording,
+in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
+named, by what it does to a user.
 
-- ⬜ Group 5, **tempo, and recording**:
-  - the tempo and the meter changed in their panel, in the multitrack and in
-    the roll (the commit "Apps: the tempo and the meter, changed in a panel");
-  - a metronome in the multitrack, the roll and the score (the commit "Apps: a
-    metronome in the multitrack, the roll and the score");
-  - recording into the multitrack, with its count-in, its pre-roll and its
-    punch (the commit "Multitrack: recording");
-  - the group whole.
+1. **What loses work or writes a wrong result.**
+   - ⬜ "A take under way is lost by a close, and an undo takes the edit before it",
+     with "A recording dropped with its file leaves its red span, in another
+     multitrack too", the other half of the same letting go.
+   - ⬜ "A recording with a pre-roll, or begun from a pause, lands too long and late".
+   - ⬜ "The tempo and the meters of a sequence are lost by its files and its
+     conversions", with what was found of a file with no tempo in "A new roll's own
+     file is said to hold more than the roll writes".
+   - ⬜ "A note written where a tempo mark stands takes the mark away".
+   - ⬜ "A tempo change moved by its place lands on another bar", "A meter lands a bar
+     early with the cursor on a bar, or the panel is left on another change" and
+     "After a tempo change the roll's cursor is in two places".
+   - ⬜ "A tempo moved onto the first one erases it", whose other half is a question.
+   - ⬜ "Boxes a tempo moves are not settled: no crossfade, and their curves stay".
+   - ⬜ "A sound file that changed is drawn, and measured, as it was", in the list
+     above, which is played as it was too where it had been played: its reader is one
+     more to tell, on a question.
+   - ⬜ "A mono track records two channels: the question".
+   - ⬜ "Record Inputs takes what it cannot do".
+2. **What blocks a task.**
+   - ⬜ "The `L` of a track's header answers nothing".
+   - ⬜ "The tempo's panel beside another loses its list and is drawn over it", and "A
+     tempo widens the clock and pushes the window's side out of it"
+     (`crates/clausters-gui/PLAN.md`).
+3. **What misleads.**
+   - ⬜ "A recording whose track is no longer armed is not ended by Record", with a
+     question, "A recording begun with a punch stops the transport at its end", "A
+     track lets go of its arming and takes it again by itself", "The meter of an input
+     stays where it was when the track is disarmed", "Nothing says which timebase a
+     track has, or that it is armed or record safe" and "A key pressed as a take lands
+     may be refused".
+   - ⬜ "Tempos typed one after another are one step of the history", "The numbers of
+     the tempo's panel are not the ones typed or held", "A box recorded and moved is
+     written as a trim", "The score's meters: six in the menu, and a selection that
+     outlives one", "An import that is refused leaves its file in the sources" and "The
+     browser of defs lists the metronome's click".
+   - ⬜ `crates/clausters-gui/PLAN.md`: "A meter stated makes the ruler number bars
+     alone" and "A submenu opened from a menu a key had scrolled sends the menu back".
+4. **On a question the user settles.**
+   - ⬜ "What a recording and a tempo do in the cases nobody wrote: the questions", with
+     what the manual is to say, and "An `I` saved in a file is lit and sounds nothing:
+     the question".
+   - ⬜ "A number just pressed leaves its keys to the document: the question"
+     (`crates/clausters-gui/PLAN.md`).
+   - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
+     is recorded, in sight".
+
+**Landed and not explored yet** with the `app-exploration` skill. Each was tried
+from a script and by no explorer; the commit says what landed. A line goes when
+its exploration is done.
+
+- ⬜ Notes recorded on a track and into a roll (the commit "Applications: notes are
+  recorded on a track and into a roll"). The skill's hands have no MIDI input yet.
 - ⬜ Group 6, **what a hand selects in a take**:
   - an edit on the channels chosen alone (the commit "Audio editor: an edit
     acts on the channels chosen");
