@@ -8708,3 +8708,23 @@ spectrogram's settings or a roll's display were remade in each window.
   **Fixed 2026-12-25:** each channel left out has a reader of its own of what is
   pasted. Test: `an_edit_of_a_channel_leaves_the_others_as_they_were`, with a
   part past the end.
+- ✅ **A box's roll outlives its box, and an edit in it drops the redo that
+  brings the box back** *(2026-12-24, exploring the history as a list)*. **Loses
+  work.** Steps (scene `multitrack`): a MIDI file imported, its box opened, in the
+  roll `key z ctrl` (the box goes, the roll stays), a note moved,
+  `key z ctrl+shift`: there is nothing to redo. With the box deleted instead, an
+  edit in the roll enters the multitrack's history and shows nowhere. A design
+  error: nothing relates a roll to its box being there; the one rule closes the
+  rolls when the whole multitrack goes. **The question:** whether the roll closes
+  with its box, or stays and refuses edits, with the reason, until a box reads the
+  sequence again. Missing test: import, open the roll, undo, edit in the roll: the
+  edit is refused or the roll closed, and the redo is still there.
+
+  *Found 2026-12-25, exploring the notes recorded on a track:* a recording undone with
+  its roll open is one more way in, and there an edit in the roll loses the
+  performance, but for its file in `sequences/`.
+  **Fixed 2026-12-25:** the user's answer: the roll closes with its box. A roll,
+  or a page, over a sequence no region of its multitrack reads, in any take
+  lane, is closed before anything else is asked of it, whatever took the box
+  away (`Editing::left_by_their_boxes`, `App::close_left`). Test:
+  `a_roll_closes_with_its_box`.

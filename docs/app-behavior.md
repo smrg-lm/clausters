@@ -104,6 +104,10 @@ code that keeps it lives.
   from a multitrack's box takes its entries into that multitrack's order, so
   the multitrack's undo walks them, and the same sequence under another
   multitrack is another structure in another order.
+  **A roll closes with its box.** With no box left that reads its sequence, in
+  any take lane, whether an edit took it away or a step of the history did, the
+  roll and a page over it close: an edit there would enter the multitrack's
+  history unseen and drop the redo that brings the box back.
   **An undo and a redo do what their edits do, and no more**, whichever
   window asks: a level put back is told as that value and heard as it, with
   the boxes, the curves and the takes left as they are, and a window over

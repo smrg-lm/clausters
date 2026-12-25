@@ -837,6 +837,38 @@ impl Editing {
         }
     }
 
+    /// **The members over a box's sequence that no box reads any more**: a
+    /// roll or a page whose box was deleted, or taken away by a step of the
+    /// history. Every take lane counts, as the box of a take not chosen is
+    /// still there. An edit through one would enter the multitrack's history
+    /// with nothing of it drawn or heard, and drop the redo that brings the
+    /// box back, so its window closes.
+    pub fn left_by_their_boxes(&self) -> Vec<MemberId> {
+        let mut gone: Vec<&crate::notes::Shared> = Vec::new();
+        for seat in &self.seats {
+            if let Member::Multitrack(editor) = &seat.member {
+                gone.extend(editor.unread_sequences());
+            }
+        }
+        if gone.is_empty() {
+            return Vec::new();
+        }
+        let over = |member: &Member| match member {
+            Member::Notes(editor) => Some(editor.sequence().clone()),
+            #[cfg(feature = "notation")]
+            Member::Score(editor) => editor.sequence().cloned(),
+            _ => None,
+        };
+        (0..)
+            .zip(&self.seats)
+            .filter(|(_, seat)| {
+                over(&seat.member)
+                    .is_some_and(|s| gone.iter().any(|g| std::sync::Arc::ptr_eq(g, &s)))
+            })
+            .map(|(member, _)| member)
+            .collect()
+    }
+
     /// **The undo order member `member`'s object is in closes**: nothing
     /// walks it again, as when the last window a client opened over a sequence
     /// or a symbolic score goes. The next window over them starts a new one.

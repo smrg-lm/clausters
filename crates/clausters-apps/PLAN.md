@@ -4139,22 +4139,6 @@ build's. The gravest first.*
   (`tests/multitrack_playback.rs` there): a region played, its file replaced by a
   shorter one, played again: the new frames, and those a freeze gives.
 
-- ⬜ **A box's roll outlives its box, and an edit in it drops the redo that
-  brings the box back** *(2026-12-24, exploring the history as a list)*. **Loses
-  work.** Steps (scene `multitrack`): a MIDI file imported, its box opened, in the
-  roll `key z ctrl` (the box goes, the roll stays), a note moved,
-  `key z ctrl+shift`: there is nothing to redo. With the box deleted instead, an
-  edit in the roll enters the multitrack's history and shows nowhere. A design
-  error: nothing relates a roll to its box being there; the one rule closes the
-  rolls when the whole multitrack goes. **The question:** whether the roll closes
-  with its box, or stays and refuses edits, with the reason, until a box reads the
-  sequence again. Missing test: import, open the roll, undo, edit in the roll: the
-  edit is refused or the roll closed, and the redo is still there.
-
-  *Found 2026-12-25, exploring the notes recorded on a track:* a recording undone with
-  its roll open is one more way in, and there an edit in the roll loses the
-  performance, but for its file in `sequences/`.
-
 - ⬜ **An effect removed leaves its curve, which the next one may take**
   *(2026-12-24, exploring the mix)*. **A wrong result.** Steps (scene
   `multitrack_studio`): a compressor on a track, a curve over its amount, the

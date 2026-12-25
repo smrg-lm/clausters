@@ -81,6 +81,8 @@ A box of samples is drawn as the audio editor draws its take, so it can be
 zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
 (`S`) choose how. A double click on a box of notes opens its sequence in the
 [notes editor](notes.md), as part of the same multitrack: one history for both.
+The editor closes when the box is deleted or undone; with the box back, a double
+click opens it again.
 
 ## Boxes
 

@@ -551,6 +551,9 @@ struct App {
     /// hand moved it, taken as known after a client's call or the host's
     /// own ask moved it, since whoever asked follows what it asked.
     told: i64,
+    /// The version whose rolls were last held against their boxes
+    /// ([`App::close_left`]).
+    boxes_at: i64,
     /// **The members whose hand's run waits on a render**, so its landing
     /// is told as the hand's edit it is.
     handed: std::collections::HashSet<MemberId>,
@@ -725,6 +728,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         outlived: Vec::new(),
         project: project.root,
         told: 0,
+        boxes_at: 0,
         handed: std::collections::HashSet::new(),
         behind: Vec::new(),
         unsaved: Vec::new(),
@@ -749,6 +753,8 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
             }
             for ask in moot_dropped(waiting) {
                 state.handle(ask);
+                // before anything else is asked of a roll whose box is gone
+                state.close_left();
                 // said right behind the turn's answer, so a close that
                 // follows an edit finds it
                 state.unsaved();
@@ -756,6 +762,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
             }
         }
         state.landed();
+        state.close_left();
         if let Some(heard) = state.app.heard() {
             state.out.send(Vec::new(), FromApp::Heard(heard));
         }
@@ -810,6 +817,27 @@ impl App {
             &mut self.editing,
             &json!({"verb": "member", "member": member, "call": call}),
         )
+    }
+
+    /// **A roll closes with its box**
+    /// ([`Editing::left_by_their_boxes`]), looked for once a version.
+    fn close_left(&mut self) {
+        let version = self.editing.version();
+        if version == self.boxes_at {
+            return;
+        }
+        self.boxes_at = version;
+        if self.windows.len() < 2 {
+            return;
+        }
+        for member in self.editing.left_by_their_boxes() {
+            if let Some(def_id) = self.window_of(member) {
+                self.handle_ask(ToApp::Closed { def_id });
+                // now and not on the host's word, so nothing on its way to
+                // the window is carried out
+                self.forget(def_id);
+            }
+        }
     }
 
     /// **One ask, and whether what it moved is told**: a hand's gesture
@@ -1670,8 +1698,14 @@ impl App {
         let shared = match self.editing.member(parent) {
             Some(Member::Multitrack(editor)) => editor
                 .sequence(clausters_document::SourceId(source))
+                .filter(|sequence| {
+                    !editor
+                        .unread_sequences()
+                        .iter()
+                        .any(|gone| Arc::ptr_eq(gone, sequence))
+                })
                 .cloned()
-                .ok_or("the box reads no sequence")?,
+                .ok_or("no box reads the sequence")?,
             _ => return Err("the window is not a multitrack's".into()),
         };
         let rate = f64::from(

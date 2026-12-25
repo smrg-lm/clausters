@@ -261,6 +261,24 @@ impl MultitrackEditor {
             .map(|source| source.0)
     }
 
+    /// **The sequences bound here that no region reads**, in any take lane.
+    pub fn unread_sequences(&self) -> Vec<&crate::notes::Shared> {
+        if self.doc.sequences.is_empty() {
+            return Vec::new();
+        }
+        let multitrack = self.multitrack();
+        let read: std::collections::HashSet<SourceId> = multitrack
+            .regions()
+            .filter_map(|r| r.content.source())
+            .collect();
+        self.doc
+            .sequences
+            .iter()
+            .filter(|(source, _)| !read.contains(source))
+            .map(|(_, sequence)| sequence)
+            .collect()
+    }
+
     /// The sequence bound to `source`, when one is.
     pub fn sequence(&self, source: SourceId) -> Option<&crate::notes::Shared> {
         self.doc.sequences.get(&source)

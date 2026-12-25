@@ -1016,6 +1016,61 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// **A roll closes with its box**: with the box taken away, by an edit or by
+/// a step of the history, no box reads the sequence, and an edit of it would
+/// go into the history unseen and drop the redo. The box brought back by an
+/// undo opens its roll again.
+#[test]
+fn a_roll_closes_with_its_box() {
+    let folder = std::env::temp_dir().join(format!("host-roll-box-{}", std::process::id()));
+    let path = a_multitrack_with_a_box_of_notes(&folder);
+    let mut host = host();
+    let def_id = host
+        .open_multitrack(Some(path.to_str().unwrap()), "notes")
+        .expect("opened");
+    until(&mut host, "the window was never drawn", |h| {
+        h.window_def(def_id).is_some()
+    });
+    let roll_of = |host: &mut Host| {
+        let opened = ask(host, def_id, json!({"roll": 3}));
+        let roll = opened["window"].as_i64().expect("a window") as i32;
+        until(host, "the roll was never drawn", |h| {
+            h.window_def(roll).is_some()
+        });
+        roll
+    };
+    let closed = |host: &mut Host, roll: i32, why: &str| {
+        until(host, why, |h| {
+            !h.owns_audio(roll) && h.window_def(roll).is_none()
+        });
+    };
+    let step = |host: &mut Host, seq: i32, verb: &str| {
+        let step = host.event_message(def_id, seq, vec![OscType::String(verb.into())]);
+        assert!(host.deliver(def_id, &step));
+    };
+    let structure = host.audio.as_ref().unwrap().windows[&def_id].structure;
+    let widget = host.own_widget_id(structure, AUDIO, "widget").unwrap();
+
+    let roll = roll_of(&mut host);
+    let none = host.event_message(widget, 1, vec![OscType::String("clips".into())]);
+    assert!(host.deliver(def_id, &none));
+    closed(&mut host, roll, "a roll outlived the box deleted");
+    let refused = ask(&mut host, def_id, json!({"roll": 3}));
+    assert_eq!(refused["raised"], "value", "no box, no roll: {refused}");
+
+    // the box back, and its roll; a redo takes both
+    step(&mut host, 2, "undo");
+    until(&mut host, "the box never came back", |h| {
+        ask(h, def_id, json!({"query": "actions"}))["redo"]["enabled"] == true
+    });
+    let roll = roll_of(&mut host);
+    step(&mut host, 3, "redo");
+    closed(&mut host, roll, "a roll outlived the box a step took away");
+    assert!(host.owns_audio(def_id), "the multitrack stays");
+    host.close_audio(def_id);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// **A client asks the multitrack for a box's roll**, as a double click
 /// opens it: the window answered, the same one while it is open, a box
 /// of no notes refused with why; the roll marks what a client marks, and
