@@ -207,6 +207,9 @@ impl Editing {
         let composed = layout(self);
         let mut ran = self.multitrack_run(member, &mut tracks, action, caller, ids);
         self.tell_take(member, &tracks);
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            editor.disarm_refused();
+        }
         self.hear(member, &mut tracks, ids);
         self.tracks.insert(member, tracks);
         // **a panel whose rows moved is composed again**, whatever moved

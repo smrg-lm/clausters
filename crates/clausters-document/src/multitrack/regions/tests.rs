@@ -520,6 +520,13 @@ fn a_timebase_is_set_and_time_is_none() {
     assert_eq!(get(&beats, 10).timebase, Some(Timebase::Beats));
     let time = run(&beats, timebase(&beats, &ids(&[10]), Some(Timebase::Time)));
     assert_eq!(get(&time, 10).timebase, None);
+
+    // on a track fixed on the beats, time is said: nothing said is the track's
+    let mut m = beats;
+    let track = m.locate(NodeId(10)).expect("the region").0.id;
+    (m.tracks.iter_mut().find(|t| t.id == track).unwrap()).timebase = Some(Timebase::Beats);
+    let time = run(&m, timebase(&m, &ids(&[10]), Some(Timebase::Time)));
+    assert_eq!(get(&time, 10).timebase, Some(Timebase::Time));
 }
 
 /// **A fade is given its shape and keeps its length**: one on the default

@@ -424,7 +424,8 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
         report: matches!(
             tag.as_str(),
             "press" | "release" | "marked" | "tracks_marked"
-        ) || tag != "click" && editor.is_button(widget),
+        ) || crate::transport::moves(&tag)
+            || tag != "click" && editor.is_button(widget),
         tag,
         version,
         is_window: window.is_some()

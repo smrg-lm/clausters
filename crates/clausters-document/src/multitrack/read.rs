@@ -121,16 +121,20 @@ pub fn takes(reads: &[TrackRead]) -> Vec<(NodeId, Vec<PlacedRegion>, u64, usize)
 /// lane plays, as `shapes` knows them; what it says it is when it plays none
 /// this knows.
 pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> usize {
+    width_over(track, |source| {
+        shapes.get(&source).map(|shape| shape.channels)
+    })
+}
+
+/// [`track_width`], with how wide each source is as `channels` says.
+pub fn width_over(track: &Track, channels: impl Fn(SourceId) -> Option<usize>) -> usize {
     track
         .active_take_lane()
         .into_iter()
         .flat_map(|lane| &lane.regions)
         .filter_map(|region| match &region.content {
-            Content::Window { window, .. } => shapes.get(&window.source.source).map(|shape| {
-                region
-                    .matrix
-                    .as_ref()
-                    .map_or(shape.channels.max(1), |m| m.outputs().max(1))
+            Content::Window { window, .. } => channels(window.source.source).map(|channels| {
+                (region.matrix.as_ref()).map_or(channels.max(1), |m| m.outputs().max(1))
             }),
             _ => None,
         })

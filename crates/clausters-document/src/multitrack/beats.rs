@@ -36,8 +36,10 @@ pub fn timebase_of(track: &Track, region: &Region) -> Timebase {
 
 /// **The edits that make `tempo` the multitrack's tempo map**: the map,
 /// and each region fixed on beats moved (and stretched, where it says so)
-/// to keep its beats under the new map. A region whose lock holds its
-/// position, or its length for a stretch, stays where it is.
+/// to keep its beats under the new map, and the curves of a track fixed on
+/// beats with them. A region whose lock holds its position, or its length for
+/// a stretch, stays where it is, and so do the markers and the sections, which
+/// are the multitrack's and in time.
 pub fn retempo(multitrack: &Multitrack, tempo: &[Tempo]) -> Vec<MultitrackIntent> {
     let mut ordered = tempo.to_vec();
     ordered.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal));
@@ -53,6 +55,19 @@ pub fn retempo(multitrack: &Multitrack, tempo: &[Tempo]) -> Vec<MultitrackIntent
             .flat_map(|l| l.regions.iter_mut())
         {
             retime(region, region.timebase.or(track_base), &before, &now);
+        }
+        // the curves of a track fixed on the beats are beside its boxes
+        if track_base.is_some_and(|base| base != Timebase::Time) {
+            let moved = |at: Second| Second(now.secs_at(before.beats_at(at.get())));
+            for curve in &mut track.automation {
+                for point in &mut curve.points {
+                    point.at = moved(point.at);
+                }
+                for region in &mut curve.regions {
+                    region.start = moved(region.start);
+                    region.end = moved(region.end);
+                }
+            }
         }
     }
     let mut out = vec![MultitrackIntent::SetTempoMap { tempo: ordered }];
@@ -152,6 +167,27 @@ mod tests {
             assert!(done.applied, "{intent:?}: {:?}", done.reason);
         }
         out
+    }
+
+    /// **The curves of a track fixed on the beats keep them** with its boxes,
+    /// and those of one in time stay.
+    #[test]
+    fn a_tempo_change_moves_the_curves_of_a_track_on_the_beats() {
+        for (base, at) in [(Some(Timebase::Beats), 2.0), (None, 4.0)] {
+            let mut m = holding(vec![region(10, 4.0, None)]);
+            let mut curve = crate::multitrack::Automation::new(NodeId(9), crate::Opaque::none());
+            curve.points = vec![crate::Point {
+                at: Second(4.0),
+                value: 0.5,
+                data: crate::Opaque::none(),
+            }];
+            m.tracks[0].automation.push(curve);
+            m.tracks[0].timebase = base;
+            let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]));
+            assert_eq!(after.tracks[0].automation[0].points[0].at, Second(at));
+            let box_ = after.locate(NodeId(10)).unwrap().2;
+            assert_eq!(box_.position, Second(at), "as its box");
+        }
     }
 
     /// **A tempo twice as fast moves a region fixed on beats to half its

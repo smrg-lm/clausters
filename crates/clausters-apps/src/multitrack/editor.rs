@@ -720,6 +720,8 @@ pub struct MultitrackEditor {
     recording: Option<recording::Drawn>,
     /// The take under way, drawn or being written ([`Self::set_under_way`]).
     under_way: Option<recording::UnderWay>,
+    /// Whether the input is closed: what a file says is always heard waits.
+    input_closed: bool,
     /// The boxes the hand holds, by their regions' ids, as the window told
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
@@ -905,6 +907,7 @@ impl MultitrackEditor {
             armed: std::collections::BTreeSet::new(),
             recording: None,
             under_way: None,
+            input_closed: false,
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,

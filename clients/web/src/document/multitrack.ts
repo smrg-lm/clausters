@@ -1912,7 +1912,8 @@ export class Track extends Held {
 
     /**
      * **The device's input channels it records**, in order, counted from zero:
-     * as many as what it records is wide. Empty records nothing.
+     * as many as what it records is wide. Empty records the first ones, as many
+     * as the track plays.
      */
     get recordInputs(): number[] {
         return ((this.found(true).record_inputs as number[] | undefined) ?? []).map(num);

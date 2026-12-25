@@ -74,9 +74,10 @@ fn stem(path: &str) -> String {
 }
 
 impl MultitrackEditor {
-    /// **The takes of the table, in its order.**
+    /// **The takes and the sequences of the table, in its order.**
     fn listed(&self) -> Vec<SourceId> {
-        let mut sources: Vec<SourceId> = self.doc.takes.keys().copied().collect();
+        let held = self.doc.takes.keys().chain(self.doc.sequences.keys());
+        let mut sources: Vec<SourceId> = held.copied().collect();
         sources.sort();
         sources
     }
@@ -97,6 +98,26 @@ impl MultitrackEditor {
             .count()
     }
 
+    /// How long the sequence `source` is sounds, in seconds, where it is one.
+    fn sequence_seconds(&self, source: SourceId) -> Option<f64> {
+        let held = self.doc.sequences.get(&source)?.lock();
+        let held = held.unwrap_or_else(|e| e.into_inner());
+        Some(crate::multitrack::import::sounding(&held))
+    }
+
+    /// What the sequence `source` is called: its file's name, or, where it has
+    /// none yet, that of the first box that reads it.
+    fn sequence_name(&self, source: SourceId) -> String {
+        if let Some(read) = self.doc.read.get(&source) {
+            return stem(&read.path);
+        }
+        let multitrack = self.multitrack();
+        (multitrack.regions())
+            .filter(|region| region.content.source() == Some(source))
+            .find_map(|region| region.name.clone())
+            .unwrap_or_else(|| format!("sequence {}", source.0))
+    }
+
     /// The multitrack's place, where it has one.
     fn place(&self) -> Option<crate::multitrack::sources::Place> {
         let file = self.file();
@@ -110,22 +131,36 @@ impl MultitrackEditor {
         }
     }
 
-    /// **The list's rows**: a take each, in the table's order.
+    /// **The list's rows**: a take or a sequence each, in the table's order.
     #[must_use]
     pub fn source_rows(&self) -> Vec<Row> {
         let place = self.place();
+        let marked = |path: &str| {
+            if !clausters_core::platform::files::exists(path) {
+                MISSING
+            } else if place.as_ref().is_some_and(|p| !p.holds(path)) {
+                OUTSIDE
+            } else {
+                ""
+            }
+        };
         self.listed()
             .into_iter()
             .filter_map(|source| {
+                if let Some(seconds) = self.sequence_seconds(source) {
+                    let mark = (self.doc.read.get(&source)).map_or("", |read| marked(&read.path));
+                    return Some(Row {
+                        key: json!(source.0),
+                        mark: mark.to_string(),
+                        name: self.sequence_name(source),
+                        used: Some(self.used(source)),
+                        shape: None,
+                        item: json!({"source": source.0, "seconds": seconds}),
+                    });
+                }
                 let take = self.take(source)?;
                 let path: &str = &take.path;
-                let mark = if !clausters_core::platform::files::exists(path) {
-                    MISSING
-                } else if place.as_ref().is_some_and(|p| !p.holds(path)) {
-                    OUTSIDE
-                } else {
-                    ""
-                };
+                let mark = marked(path);
                 let seconds = if take.rate > 0.0 {
                     take.frames as f64 / take.rate
                 } else {
@@ -265,15 +300,24 @@ impl MultitrackEditor {
         corrections
     }
 
-    /// **The sources placed as regions**: each a window onto its whole
-    /// take, named after its file, as an import places its files.
+    /// **The sources placed as regions**: each a window onto its whole take
+    /// or sequence, named after its file, as an import places its files.
     pub fn placed(&self, sources: &[SourceId]) -> Result<Vec<Imported>, String> {
         sources
             .iter()
             .map(|source| {
+                if let Some(seconds) = self.sequence_seconds(*source) {
+                    return Ok(Imported {
+                        source: *source,
+                        duration: seconds,
+                        length: Second(seconds),
+                        name: Some(self.sequence_name(*source)),
+                        channels: None,
+                    });
+                }
                 let take = self
                     .take(*source)
-                    .ok_or_else(|| format!("source {} is no take of the multitrack", source.0))?;
+                    .ok_or_else(|| format!("source {} is not in the multitrack", source.0))?;
                 let seconds = if take.rate > 0.0 {
                     take.frames as f64 / take.rate
                 } else {
@@ -292,7 +336,7 @@ impl MultitrackEditor {
 
     /// **A widget of the list or of its inspector spoke**: a choice moves
     /// what the inspector shows, a double click opens the file in the audio
-    /// editor, the button measures. `None` for a widget that is neither.
+    /// editor and a sequence in the roll, the button measures. `None` for a widget that is neither.
     pub(super) fn sources_event(
         &mut self,
         widget: i64,
@@ -313,6 +357,9 @@ impl MultitrackEditor {
                     (None, self.sources_corrections())
                 }
                 "activate" => {
+                    out.open = (picked.first())
+                        .filter(|s| self.doc.sequences.contains_key(s))
+                        .map(|s| s.0);
                     let path = picked
                         .first()
                         .and_then(|s| self.take(*s))
@@ -346,7 +393,13 @@ impl MultitrackEditor {
                 out.analyze = Some(source);
                 (None, Vec::new())
             }
-            None => (Some("choose a source in the list first".into()), Vec::new()),
+            None if self.chosen.is_empty() => {
+                (Some("choose a source in the list first".into()), Vec::new())
+            }
+            None => (
+                Some("statistics are measured over a sound file".into()),
+                Vec::new(),
+            ),
         }
     }
 

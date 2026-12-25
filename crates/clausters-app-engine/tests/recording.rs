@@ -172,6 +172,11 @@ impl Rig {
         title.starts_with('*')
     }
 
+    fn transport(&mut self) -> usize {
+        let read = self.app.query(&mut self.editing, self.member, "transport");
+        read["transport"].as_u64().expect("a transport") as usize
+    }
+
     /// The span the window draws as being recorded.
     fn drawn(&self) -> Value {
         let Some(Member::Multitrack(editor)) = self.editing.member(self.member) else {
@@ -543,6 +548,82 @@ fn a_punch_over_a_loop_keeps_each_pass() {
 }
 
 #[test]
+fn past_a_punch_the_transport_plays_on() {
+    let mut rig = Rig::new("past");
+    // a box to play past the punch
+    rig.recorded(2.0);
+    rig.stop();
+    rig.verb("punch", json!({"start": 0.25, "end": 0.5}));
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(1.2));
+    assert!(rig.app.busy(), "it rolls");
+    assert_eq!(rig.multitrack().tracks[0].take_lanes.len(), 3, "it landed");
+    let transport = rig.transport();
+    let position = (rig.held.lock().unwrap()).transport_position(transport);
+    assert!(position > SR as u64, "{position}");
+    rig.stop();
+    rig.clear();
+}
+
+#[test]
+fn a_track_disarmed_as_it_records_is_ended_by_record() {
+    let mut rig = Rig::new("disarmed");
+    rig.recorded(0.5);
+    rig.verb("arm", json!({"track": 1, "on": false}));
+    assert_ne!(rig.drawn(), json!([]), "it goes on");
+    let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+        panic!("a multitrack member");
+    };
+    assert!(editor.actions(true, true, None)["record"].enabled);
+    rig.verb("record", json!({}));
+    assert_eq!(rig.drawn(), json!([]));
+    rig.until(|rig| !comp(&rig.multitrack(), 0).regions.is_empty());
+    rig.stop();
+    rig.clear();
+}
+
+#[test]
+fn a_track_made_safe_is_armed_no_more() {
+    let mut rig = Rig::new("safe");
+    rig.verb("arm", json!({"track": 1}));
+    rig.blocks(40);
+    assert!(rig.metered());
+    rig.verb("record_safe", json!({"track": 1, "on": true}));
+    rig.blocks(40);
+    assert!(!rig.metered(), "its meter falls");
+    rig.verb("record_safe", json!({"track": 1, "on": false}));
+    rig.verb("record", json!({}));
+    assert_eq!(rig.said, ["no track is armed"]);
+    rig.clear();
+}
+
+#[test]
+fn a_track_records_as_wide_as_it_plays() {
+    let mut rig = Rig::new("width");
+    rig.verb("record_inputs", json!({"track": 1, "inputs": [0, 8]}));
+    rig.recorded(0.3);
+    rig.stop();
+    let left_out = "Track 1: the device has no input 9";
+    assert_eq!(
+        rig.said,
+        [left_out, left_out],
+        "as it is armed and recorded"
+    );
+    rig.verb("record_inputs", json!({"track": 1, "inputs": []}));
+    rig.act(json!({"verb": "locate", "at": 1.0}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.3));
+    rig.stop();
+    let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+        panic!("a multitrack member");
+    };
+    let channels: Vec<_> = editor.takes().map(|(_, file)| file.channels).collect();
+    assert_eq!(channels, [1, 1]);
+    rig.clear();
+}
+
+#[test]
 fn a_count_and_a_pre_roll_come_before() {
     let mut rig = Rig::new("count");
     rig.verb("arm", json!({"track": 3}));
@@ -609,6 +690,8 @@ fn a_recording_begun_from_a_pause_is_as_long_as_it_was() {
     let multitrack = rig.multitrack();
     let region = &comp(&multitrack, 0).regions[0];
     assert!((region.length.0 - 0.5).abs() < 0.05, "{:?}", region.length);
+    let at = region.position.0;
+    assert!((at - 2.0).abs() < 0.05, "from the pause, and not {at}");
     rig.settle();
     rig.clear();
 }
@@ -744,7 +827,8 @@ fn a_loop_of_notes_keeps_each_pass() {
     rig.verb("record", json!({}));
     rig.play(60, 0.25, 0.25);
     rig.play(62, 0.75, 0.25);
-    rig.blocks(blocks_of(0.2));
+    // the second round to its end, and no more than an instant of a third
+    rig.blocks(blocks_of(0.52));
     rig.stop();
     assert!(rig.said.is_empty(), "{:?}", rig.said);
     let multitrack = rig.multitrack();
@@ -827,6 +911,48 @@ fn a_roll_takes_what_is_played() {
     rig.act(json!({"verb": "stop", "mark": 0.0}));
     assert_eq!(rig.said, ["nothing was played"]);
     assert_eq!(rig.rolled().len(), 3);
+    rig.clear();
+}
+
+/// **An `I` saved in a file waits for a hand**: the window opens with the
+/// input closed and says so, and a press over it opens the input and leaves
+/// the track heard always, with no entry of the history.
+#[test]
+fn a_monitor_saved_in_a_file_waits_for_the_input() {
+    let mut multitrack = Multitrack::new();
+    let mut track = Track::new(NodeId(1), NodeId(2));
+    track.monitor = clausters_document::multitrack::recording::Monitor::On;
+    multitrack.tracks.push(track);
+    let mut rig = Rig::over("waits", multitrack, &[]);
+    let waiting = |rig: &Rig| {
+        let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+            panic!("the multitrack");
+        };
+        let window = editor.clone().window(7, 8).to_string();
+        window.contains(r#""inputs_wait":"1""#)
+    };
+    assert!(!waiting(&rig), "the engine's input is open");
+    rig.held.lock().unwrap().set_inputs(0);
+    rig.app.hold(&mut rig.editing);
+    assert!(waiting(&rig));
+    rig.held.lock().unwrap().set_inputs(2);
+    rig.verb("monitor", json!({}));
+    assert!(!waiting(&rig));
+    let track = &rig.multitrack().tracks[0];
+    assert!(track.monitor == clausters_document::multitrack::recording::Monitor::On);
+    rig.clear();
+}
+
+/// **A roll closed while it is armed listens no more**: the input it opened
+/// is let go of with its window.
+#[test]
+fn a_roll_closed_armed_lets_the_input_go() {
+    let mut rig = Rig::roll("roll-closed", &a_sequence());
+    rig.verb("arm", json!({"on": true}));
+    assert!(rig.editing.takes_midi());
+    rig.verb("close", json!({}));
+    rig.settle();
+    assert!(!rig.editing.takes_midi());
     rig.clear();
 }
 

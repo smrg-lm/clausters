@@ -116,7 +116,9 @@ in the application's own form.
   stay, and only what was edited changes. Its markers are the sequence's, so
   they are written as the roll has them.
 
-Closing a window with unsaved work asks Save, Don't save or Cancel. Closing the
+Closing a window with unsaved work asks Save, Don't save or Cancel. A window a
+script opened over what it holds hands the changes back to the script and asks
+nothing. Closing the
 code editor asks once about everything, as [The editor](editor.md#the-window)
 says.
 

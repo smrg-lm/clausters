@@ -1150,8 +1150,16 @@ pub fn snap_point(multitrack: &Multitrack, id: NodeId, at: Second) -> Edits {
 /// **The regions fixed on `timebase`** (`None`: in time), each group whole.
 pub fn timebase(multitrack: &Multitrack, ids: &[NodeId], timebase: Option<Timebase>) -> Edits {
     let all = reach(multitrack, ids, Held::Rest, false)?;
-    let timebase = timebase.filter(|t| *t != Timebase::Time);
-    Ok(each(multitrack, &all, |r| r.timebase = timebase))
+    // time is what a region is fixed in with nothing said, but on a track
+    // that is not
+    let on_beats: Vec<NodeId> = (multitrack.tracks.iter())
+        .filter(|t| t.timebase.is_some_and(|t| t != Timebase::Time))
+        .flat_map(|t| t.take_lanes.iter().flat_map(|l| &l.regions))
+        .map(|r| r.id)
+        .collect();
+    Ok(each(multitrack, &all, |r| {
+        r.timebase = timebase.filter(|t| *t != Timebase::Time || on_beats.contains(&r.id));
+    }))
 }
 
 #[cfg(test)]

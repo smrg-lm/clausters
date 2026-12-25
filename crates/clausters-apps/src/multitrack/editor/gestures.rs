@@ -169,7 +169,7 @@ impl MultitrackEditor {
         // switches
         if (self.window.map(i64::from) == Some(widget) && recording::RECORDING_VERBS.contains(&tag))
             || (self.widget.map(i64::from) == Some(widget)
-                && matches!(tag, recording::ARM | recording::MONITOR))
+                && matches!(tag, crate::transport::ARM | recording::MONITOR))
         {
             return self.recording_verb(tag, values, out);
         }

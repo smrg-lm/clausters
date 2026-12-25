@@ -11,6 +11,7 @@
 //! | `stop_at_end` | the end switch: a pass stops where the contents end, or rolls on |
 //! | `metronome` | the metronome's switch: a click on every beat while it rolls |
 //! | `record` | record on the armed tracks, or into the roll, or end the recording under way |
+//! | `arm` | the roll armed: what comes in is heard, and a recording writes it |
 //! | `count_in`, `pre_roll` | bars counted, or played, before a recording |
 //! | `punch` | the span a recording is kept to |
 //!
@@ -65,6 +66,16 @@ impl Asked {
     }
 }
 
+/// **Whether `verb` moves the transport and names no data**: one said over a
+/// picture the data has moved on from is carried out all the same.
+#[must_use]
+pub fn moves(verb: &str) -> bool {
+    matches!(
+        verb,
+        "play" | PAUSE | STOP | "to_start" | "to_end" | STOP_AT_END | METRONOME | RECORD
+    )
+}
+
 /// The transport button a window verb names, if it names one.
 #[must_use]
 pub fn asked(verb: &str) -> Option<Asked> {
@@ -87,6 +98,8 @@ pub const STOP_AT_END: &str = "stop_at_end";
 pub const METRONOME: &str = "metronome";
 /// The verb that records, or ends a recording.
 pub const RECORD: &str = "record";
+/// The verb that arms what is recorded into.
+pub const ARM: &str = "arm";
 /// The verb of the bars counted before a recording.
 pub const COUNT_IN: &str = "count_in";
 /// The verb of the bars played before a recording.
@@ -105,6 +118,7 @@ const LOOP: &str = "repeat";
 const END: &str = "arrow-right-to-line";
 const CLICKS: &str = "metronome";
 const DOT: &str = "circle-dot";
+const ARMS: &str = "circle";
 const COUNT: &str = "timer";
 const BEFORE: &str = "rewind";
 const SPAN: &str = "brackets";
@@ -123,6 +137,13 @@ fn switches(scope: &[Verb]) -> impl Iterator<Item = (&'static str, &'static str)
             (PUNCH, SPAN),
         ],
     )
+}
+
+/// **The record tool and, where the window is what is armed, its arm
+/// switch**: a multitrack arms tracks, whose headers and whose menu have it.
+fn recording(scope: &[Verb]) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let whole = verbs::find(scope, ARM).is_some_and(|v| v.kind == verbs::ActionKind::Toggle);
+    of(scope, &[(RECORD, DOT)]).chain(whole.then_some((ARM, ARMS)))
 }
 
 /// Those of `tools` that `scope` has.
@@ -144,7 +165,7 @@ fn of(
 pub fn tools(scope: &[Verb]) -> Vec<Value> {
     [("to_start", TO_START), (PAUSE, PLAY), (STOP, HALT)]
         .into_iter()
-        .chain(of(scope, &[(RECORD, DOT)]))
+        .chain(recording(scope))
         .chain([("to_end", TO_END), ("loop", LOOP)])
         .chain(switches(scope))
         .map(|(verb, icon)| {
@@ -161,7 +182,7 @@ pub fn tools(scope: &[Verb]) -> Vec<Value> {
 pub fn entries(scope: &[Verb]) -> Vec<Value> {
     let word = |verb: &str| crate::chrome::word(scope, verb);
     let mut entries = vec![word("play"), word(PAUSE), word(STOP)];
-    entries.extend(of(scope, &[(RECORD, DOT)]).map(|(verb, _)| word(verb)));
+    entries.extend(recording(scope).map(|(verb, _)| word(verb)));
     entries.extend([
         json!("-"),
         word("to_start"),

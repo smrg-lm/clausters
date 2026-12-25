@@ -272,6 +272,9 @@ pub struct Multitrack {
     /// mark before its name in its header, since freezing is the
     /// owner's render and not a fact this widget can state.
     pub(super) frozen: Option<Vec<String>>,
+    /// **The tracks never recorded onto**, by name -- the `record_safe` prop, a
+    /// name set as `loops` is: each is marked with a padlock before its name.
+    pub(super) record_safe: Vec<String>,
     /// **A track's name being typed over its header** ([`naming`]): the
     /// window's, until it is given or given up.
     naming: Option<naming::Naming>,
@@ -342,6 +345,10 @@ pub struct Multitrack {
     /// all, every track that plays regions offers the switch; a press reports
     /// `"monitor" <track>`, for the owner to answer.
     pub(super) monitors: Option<HashMap<String, Monitor>>,
+    /// **The tracks whose input is closed** and who are to hear it always, by
+    /// name -- the `inputs_wait` prop, a name set: each's switch is lit as one
+    /// that hears it at times, and says so.
+    pub(super) inputs_wait: Vec<String>,
     /// **What is being recorded** -- the `recording` prop, flat `track from
     /// to` triples in timeline samples: a block over the track that grows
     /// with the play cursor from `from`, no further than `to` where that is
@@ -561,6 +568,7 @@ impl Default for Multitrack {
             silent: HashSet::new(),
             locked: HashSet::new(),
             frozen: None,
+            record_safe: Vec::new(),
             naming: None,
             boxless: Vec::new(),
             folders: HashMap::new(),
@@ -575,6 +583,7 @@ impl Default for Multitrack {
             lane_clips: Vec::new(),
             lanes_shown: None,
             armed: None,
+            inputs_wait: Vec::new(),
             monitors: None,
             recording: Vec::new(),
             curve_regions: HashMap::new(),
@@ -1270,6 +1279,7 @@ impl OnAxis for Multitrack {
                 .as_ref()
                 .filter(|_| self.offers(headers::MONITOR))
                 .map(|_| Monitor::Off),
+            input_waits: false,
             meters: vec![
                 (0.0, 0.0);
                 if self.offers(headers::METER) {

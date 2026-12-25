@@ -81,6 +81,8 @@ pub struct Header {
     pub arm: Option<bool>,
     /// How the track's input is monitored, when it offers the switch.
     pub monitor: Option<Monitor>,
+    /// Whether the input it is to hear always is not open yet.
+    pub input_waits: bool,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
     /// left them ([`clausters_core::analysis::measure::Ballistics`]).
@@ -437,7 +439,7 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     // **`R` for a track armed, and `I` for its input**, brighter while it is
     // heard always than while it is heard when the track plays nothing
     toggle(parts.arm, header.arm == Some(true), "R", theme.warn);
-    let always = header.monitor == Some(Monitor::On);
+    let always = header.monitor == Some(Monitor::On) && !header.input_waits;
     toggle(
         parts.monitor,
         header.monitor.is_some_and(|m| !m.is_off()),

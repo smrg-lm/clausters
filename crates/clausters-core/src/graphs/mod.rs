@@ -20,3 +20,38 @@ pub mod node_editor;
 pub mod patch;
 pub mod plugin_catalog;
 pub mod recorder;
+
+/// What the names of the defs an application sends for its own wiring begin
+/// with: none is an instrument or an effect to choose.
+const WIRING: [&str; 5] = [
+    "tmp_",
+    "ae.",
+    "metronome.click.",
+    "recorder.take.",
+    "recorder.input.",
+];
+
+/// **Whether `def` is an application's own wiring**, which no catalog lists.
+#[must_use]
+pub fn is_wiring(def: &str) -> bool {
+    WIRING.iter().any(|prefix| def.starts_with(prefix))
+}
+
+#[cfg(test)]
+mod tests {
+    /// **What an application sends for itself is told by its name**, however
+    /// many channels it was built for, and nothing else is.
+    #[test]
+    fn an_application_s_own_defs_are_told_by_name() {
+        let own = [
+            super::metronome::click_name(2),
+            super::audio_editor::pass_name(1),
+        ];
+        for def in own {
+            assert!(super::is_wiring(&def), "{def}");
+        }
+        for def in ["metronome", "recorder", "aeolian", "vibrato"] {
+            assert!(!super::is_wiring(def), "{def}");
+        }
+    }
+}

@@ -719,13 +719,22 @@ pub fn levels(multitrack: &Multitrack) -> Vec<Value> {
 /// separated: the `frozen` prop, which also offers every header its freeze
 /// toggle.
 pub fn frozen(multitrack: &Multitrack) -> String {
-    multitrack
-        .tracks
-        .iter()
-        .filter(|t| t.frozen.is_some())
+    tracks_named(multitrack, |t| t.frozen.is_some())
+}
+
+/// **The tracks never recorded onto**, by name, space separated: the
+/// `record_safe` prop, which marks their headers.
+pub fn record_safe(multitrack: &Multitrack) -> String {
+    tracks_named(multitrack, |t| t.record_safe)
+}
+
+/// The tracks `of` picks, by name, space separated.
+fn tracks_named(multitrack: &Multitrack, of: impl Fn(&Track) -> bool) -> String {
+    let named: Vec<String> = (multitrack.tracks.iter())
+        .filter(|t| of(t))
         .map(|t| t.id.0.to_string())
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect();
+    named.join(" ")
 }
 
 /// **The tracks that play no regions**, by name, space separated: the
@@ -1079,6 +1088,7 @@ const PROPS: &[&str] = &[
     "automated",
     "loops",
     "frozen",
+    "record_safe",
     "boxless",
     "rates",
     "routes",
@@ -1185,6 +1195,7 @@ impl<'a> Drawing<'a> {
             "automated" => automated(multitrack).into(),
             "loops" => loops(self.boxes()).into(),
             "frozen" => frozen(multitrack).into(),
+            "record_safe" => record_safe(multitrack).into(),
             "boxless" => boxless(multitrack).into(),
             "rates" => rates_of(self.boxes(), look).into(),
             "routes" => routes(multitrack).into(),

@@ -1292,9 +1292,8 @@ pub struct Track {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timebase: Option<Timebase>,
     /// **The device's input channels it records**, in order, counted from
-    /// zero: as many as what it records is wide, which is not the question
-    /// of how wide it plays ([`Track::channels`]). Empty is the device's
-    /// first ones, as many as the track is wide ([`recording::inputs_of`]).
+    /// zero: as many as what it records is wide. Empty is the device's first
+    /// ones, as many as the track plays ([`recording::inputs_of`]).
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub record_inputs: Vec<usize>,
     /// **Never recorded onto**: an arm of it is refused until this is off.

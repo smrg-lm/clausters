@@ -48,6 +48,10 @@ use crate::multitrack::{
 };
 use crate::{Lifetime, NodeId, Opaque, Point, Range, Second, SourceId, SourceRef};
 
+/// How far apart two instants a view says back may be and be one, in seconds:
+/// what their rounding comes to, far under a sample.
+const ROUNDING: f64 = 1e-9;
+
 /// One row of the view: a track, and the strip that is drawn beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Row {
@@ -805,8 +809,8 @@ pub fn read(
         };
         seen.insert(region_id);
         let crossed = track.id != box_.row;
-        let moved = (box_.position - region.position).0.abs() > f64::EPSILON;
-        let resized = (box_.length - region.length).0.abs() > f64::EPSILON;
+        let moved = (box_.position - region.position).0.abs() > ROUNDING;
+        let resized = (box_.length - region.length).0.abs() > ROUNDING;
         // **What the box reads, and from where.** A trim of the *left* edge
         // slides the window over the source -- that is what makes an edge drag
         // a trim and not a squeeze -- so a report whose `start` moved is saying
@@ -814,7 +818,7 @@ pub fn read(
         // picture and the document disagreeing about which samples a box is
         // over.
         let (_, start, ..) = window_of(region);
-        let rewound = (box_.start - start).abs() > f64::EPSILON;
+        let rewound = (box_.start - start).abs() > ROUNDING;
         if resized || rewound {
             out.push(MultitrackIntent::TrimRegion {
                 region: region_id,
@@ -1881,6 +1885,39 @@ mod tests {
         };
         assert_eq!(window.start, 2.0);
         assert_eq!(window.duration, 8.0, "and nothing else");
+    }
+
+    /// **A box moved is placed, and not trimmed**, where its length is said
+    /// back with the rounding of a view's arithmetic.
+    #[test]
+    fn a_box_moved_by_a_view_that_rounds_is_placed() {
+        let mut multitrack = multitrack();
+        let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+        region.position = Second(9.009_895_8);
+        region.length = Second(0.96);
+        let held = boxes(&multitrack)[0].clone();
+        let end = 9.009_895_8_f64 + 0.96;
+        let length = end - 9.009_895_8;
+        assert_ne!(length, 0.96, "the arithmetic rounds");
+        let out = read(
+            &multitrack,
+            &[Placed {
+                name: held.region.0.to_string(),
+                row: held.row,
+                position: Second(12.0),
+                length: Second(length),
+                start: 0.0,
+                content: 0.0,
+                source: None,
+            }],
+            fresh_id(&multitrack),
+            &|_| None,
+            &Default::default(),
+        );
+        assert!(
+            matches!(&out[..], [MultitrackIntent::PlaceRegion { .. }]),
+            "{out:?}"
+        );
     }
 
     /// **A box a hand made is a window onto its whole source** (decided

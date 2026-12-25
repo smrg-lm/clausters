@@ -832,14 +832,7 @@ impl MultitrackEditor {
         let hidden = crate::forms::corrections(self.dialogs.hide());
         let (tag, args) = match open.form {
             dialogs::Form::RecordInputs => {
-                // the hand counts inputs from one
-                let inputs: Result<Vec<usize>, _> = open
-                    .value(dialogs::INPUTS)
-                    .split([',', ' '])
-                    .filter(|s| !s.is_empty())
-                    .map(|s| s.trim().parse::<usize>().map(|n| n.saturating_sub(1)))
-                    .collect();
-                let Ok(inputs) = inputs else {
+                let Some(inputs) = typed_inputs(open.value(dialogs::INPUTS)) else {
                     return (Some("inputs are numbers, from 1".into()), hidden);
                 };
                 (
@@ -874,6 +867,28 @@ impl MultitrackEditor {
         let (reason, mut corrections) = self.timeline_verb(tag, &[value], out);
         corrections.splice(0..0, hidden);
         (reason, corrections)
+    }
+}
+
+/// The inputs `typed`, which a hand counts from one; none where one of them is
+/// no input.
+fn typed_inputs(typed: &str) -> Option<Vec<usize>> {
+    typed
+        .split([',', ' '])
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse::<usize>().ok()?.checked_sub(1))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    /// **Inputs are counted from one as they are typed**, and nought is none.
+    #[test]
+    fn typed_inputs_are_counted_from_one() {
+        assert_eq!(super::typed_inputs("1, 3"), Some(vec![0, 2]));
+        assert_eq!(super::typed_inputs(""), Some(Vec::new()));
+        assert_eq!(super::typed_inputs("0"), None);
+        assert_eq!(super::typed_inputs("1 two"), None);
     }
 }
 

@@ -154,18 +154,20 @@ impl Counts {
     }
 
     /// **The second `bars` bars before second `at`** -- never before the
-    /// first: where a pre-roll starts.
+    /// first: where a pre-roll starts, as far into its bar as `at` is into
+    /// the one it is in.
     #[must_use]
     pub fn before(&self, at: f64, bars: u32) -> f64 {
         let beat = self.map.beats_at(at);
-        let starts = self.bars(0.0, beat);
-        // the bar it is inside of counts once it has been played some of
-        let whole = starts
-            .iter()
-            .rev()
-            .filter(|(from, ..)| *from < beat - 1e-6)
-            .nth(bars.saturating_sub(1) as usize);
-        whole.map_or(0.0, |(from, ..)| self.map.secs_at(*from).max(0.0))
+        let starts = self.bars(0.0, beat + 1e-9);
+        let Some(&(from, len, _)) = starts.last() else {
+            return 0.0;
+        };
+        let into = ((beat - from) / len).clamp(0.0, 1.0);
+        let back = starts.iter().rev().nth(bars as usize);
+        back.map_or(0.0, |(start, len, _)| {
+            self.map.secs_at(start + into * len).max(0.0)
+        })
     }
 
     /// **`bars` bars as they are counted before second `at`**, at the tempo
@@ -623,8 +625,9 @@ mod tests {
     fn a_pre_roll_starts_on_a_bar() {
         let counts = counts();
         assert_eq!(counts.before(3.0, 1), 1.5, "a bar before a bar line");
-        assert_eq!(counts.before(3.2, 1), 3.0, "the start of the bar it is in");
-        assert_eq!(counts.before(3.2, 2), 1.5);
+        let close = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} is not {b}");
+        close(counts.before(3.2, 1), 1.7);
+        close(counts.before(3.2, 2), 0.2);
         assert_eq!(counts.before(0.5, 4), 0.0);
         assert_eq!(counts.before(0.0, 1), 0.0);
     }

@@ -147,6 +147,7 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         lanes: None,
         arm: None,
         monitor: None,
+        input_waits: false,
         dials: ["gain", "pan", "width"]
             .into_iter()
             .map(|port| crate::host::graphics::track::Dial {

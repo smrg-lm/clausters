@@ -1633,6 +1633,20 @@ pub(crate) mod tests {
         assert!(verbs(&roll_curve_menu()).iter().all(|v| bar.contains(v)));
     }
 
+    /// **The transport's switches are in its menu**, whichever the application
+    /// has: the roll arms itself, where a multitrack arms its tracks.
+    #[test]
+    fn what_arms_is_in_a_menu() {
+        for app in [App::Multitrack, App::Notes] {
+            let said = verbs(&menu(app, true, true));
+            for verb in ["record", "arm", "metronome", "count_in", "pre_roll"] {
+                let known = scope(app).iter().any(|v| v.name == verb);
+                let shown = said.iter().filter(|v| *v == verb).count();
+                assert_eq!(shown, usize::from(known), "{verb}");
+            }
+        }
+    }
+
     /// A tool is a verb, or a chooser's menu of them, and nothing else: no
     /// id, since what it does is the host's to perform rather than the
     /// owner's to read.

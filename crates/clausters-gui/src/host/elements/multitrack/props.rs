@@ -111,6 +111,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         silent: parse_names(props, "silent").into_iter().collect(),
         locked: parse_names(props, "locked").into_iter().collect(),
         frozen: props.get("frozen").map(names_of),
+        record_safe: props.get("record_safe").map(names_of).unwrap_or_default(),
         naming: None,
         boxless: parse_names(props, "boxless"),
         automated: props
@@ -138,6 +139,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         lanes_shown: props.get("lanes_shown").map(names_of),
         armed: props.get("armed").map(names_of),
         monitors: props.get("monitors").map(parse_monitors),
+        inputs_wait: props.get("inputs_wait").map(names_of).unwrap_or_default(),
         recording: parse_recording(props.get("recording")),
         curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
@@ -980,6 +982,10 @@ impl Multitrack {
                 self.locked = names_of(v).into_iter().collect();
                 true
             }
+            "record_safe" => {
+                self.record_safe = names_of(v);
+                true
+            }
             "frozen" => {
                 self.frozen = (!v.is_null()).then(|| names_of(v));
                 true
@@ -1079,6 +1085,10 @@ impl Multitrack {
             }
             "armed" => {
                 self.armed = (!v.is_null()).then(|| names_of(v));
+                true
+            }
+            "inputs_wait" => {
+                self.inputs_wait = names_of(v);
                 true
             }
             "monitors" => {

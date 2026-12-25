@@ -383,7 +383,7 @@ pub fn midi(
 /// **How long a sequence sounds**, in seconds through its own tempo: until
 /// its last note is released; a beat's length for one with nothing in it,
 /// so its box can still be seen and held.
-fn sounding(sequence: &EventSequence) -> f64 {
+pub(super) fn sounding(sequence: &EventSequence) -> f64 {
     let end = clausters_editing::notes_playback::placed(sequence)
         .events
         .iter()

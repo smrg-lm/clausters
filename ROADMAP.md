@@ -301,30 +301,17 @@ named, by what it does to a user.
    - ⬜ "A sound file that changed is drawn, and measured, as it was", in the list
      above, which is played as it was too where it had been played: its reader is one
      more to tell, on a question.
-   - ⬜ "A mono track records two channels: the question".
-   - ⬜ "Record Inputs takes what it cannot do".
 2. **What blocks a task.**
    - ⬜ "The tempo's panel beside another loses its list and is drawn over it", and "A
      tempo widens the clock and pushes the window's side out of it"
      (`crates/clausters-gui/PLAN.md`).
 3. **What misleads.**
-   - ⬜ "A recording whose track is no longer armed is not ended by Record", with a
-     question, "A recording begun with a punch stops the transport at its end", "A
-     track lets go of its arming and takes it again by itself", "The meter of an input
-     stays where it was when the track is disarmed", "Nothing says which timebase a
-     track has, or that it is armed or record safe" and "A key pressed as a take lands
-     may be refused".
    - ⬜ "Tempos typed one after another are one step of the history", "The numbers of
-     the tempo's panel are not the ones typed or held", "A box recorded and moved is
-     written as a trim", "The score's meters: six in the menu, and a selection that
-     outlives one", "An import that is refused leaves its file in the sources" and "The
-     browser of defs lists the metronome's click".
+     the tempo's panel are not the ones typed or held" and "The score's meters: six in
+     the menu, and a selection that outlives one".
    - ⬜ `crates/clausters-gui/PLAN.md`: "A meter stated makes the ruler number bars
      alone" and "A submenu opened from a menu a key had scrolled sends the menu back".
 4. **On a question the user settles.**
-   - ⬜ "What a recording and a tempo do in the cases nobody wrote: the questions", with
-     what the manual is to say, and "An `I` saved in a file is lit and sounds nothing:
-     the question".
    - ⬜ "A number just pressed leaves its keys to the document: the question"
      (`crates/clausters-gui/PLAN.md`).
    - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
@@ -356,12 +343,9 @@ user.
      "The clock is wrong over a file of another rate than the engine's", "The undo of a
      paste throws the view to the end of the take" and "The status bar's menu lists Server
      twice".
-   - ⬜ "A roll closed while it is armed leaves the MIDI input open", "Arm is not in the
-     roll's Transport menu, and nothing shows a roll armed", "A press on the take that
-     plays promotes it again", "The audio editor's history names some edits by their
-     verb", "Edit > Edit Channel does not say which channels are chosen", "The panel's Hear
-     Region Alone is not dimmed with no region to hear" and "Small things the recording and
-     the sources say wrong".
+   - ⬜ "The audio editor's history names some edits by their verb", "Edit > Edit Channel
+     does not say which channels are chosen" and "The panel's Hear Region Alone is not
+     dimmed with no region to hear".
 3. **On a question the user settles.**
    - ⬜ "What an edit of some channels, a region and notes recorded do in the cases nobody
      wrote: the questions", with what the manual is to say.

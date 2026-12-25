@@ -261,6 +261,18 @@ impl Editing {
                 clausters_core::platform::files::read(path).map_err(|e| e.to_string())
             })?,
         };
+        // refused before anything is made: a file no track takes is no source
+        if importing.place {
+            let placed: Vec<_> = importing.files.iter().map(|f| f.placed.clone()).collect();
+            let track = importing.track.filter(|t| multitrack.track(*t).is_some());
+            let landed = clausters_document::multitrack::import::place(
+                &multitrack,
+                Second(importing.at),
+                track,
+                &placed,
+            )?;
+            recorded(&mut multitrack.clone(), &[landed], importing.label)?;
+        }
         // what a copy or a decode writes -- the file, and a decode's peaks
         // too -- goes into folders that are there
         let makes = importing.makes();

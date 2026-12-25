@@ -643,14 +643,26 @@ impl<M: Medium> MultitrackPlayback<M> {
             let (_, bus, channels) = meters.iter().find(|(id, ..)| *id == track)?;
             Some((*bus, *channels))
         };
-        self.recorder.hear(
+        let stood = self.recorder.standing();
+        let mut steps = self.recorder.hear(
             &mut self.applier,
             ids,
             crate::instance::TRANSPORT,
             inputs,
             self.outputs,
             &meter,
-        )
+        )?;
+        // the meter of an input that is no longer heard falls
+        let stands = self.recorder.standing();
+        let gone = |track: &u64| stood.contains(track) && !stands.contains(track);
+        let fills: Vec<Op> = (self.instance.meters().into_iter())
+            .filter(|(track, ..)| gone(track))
+            .map(|(_, handle, _)| Op::FillBus { handle, value: 0.0 })
+            .collect();
+        if !fills.is_empty() {
+            steps.extend(self.applier.apply(fills, ids)?);
+        }
+        Ok(steps)
     }
 
     /// **The nodes that play the notes that come in**, by track

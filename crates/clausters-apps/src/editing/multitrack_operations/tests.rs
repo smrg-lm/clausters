@@ -2882,7 +2882,68 @@ fn what_only_says_what_the_hand_does_is_never_stale() {
     assert!(!late(ids["import_audio:ok"], "0", json!([0])), "the button");
     assert!(!late(40, "tracks_marked", json!([])), "the tracks held");
     assert!(!late(40, "marked", json!([])), "the boxes held");
+    for verb in ["play", "stop", "to_start", "record"] {
+        assert!(!late(40, verb, json!([])), "{verb} names no data");
+    }
     assert!(late(40, "cut", json!([])), "an edit is judged");
+}
+
+/// **An import no track takes leaves nothing**: onto a folder it is refused,
+/// and the files are not in the sources either.
+#[test]
+fn an_import_refused_leaves_its_files_out_of_the_sources() {
+    let mut f = Fixture::new();
+    let measured = f.open("refused", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    f.gesture(39, 1, "make_folder", json!([]));
+    let folder = f.editor().multitrack().tracks[0].id.0;
+    let before = f.editor().known_sources();
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/kick.wav"], "at": 0.0, "track": folder}));
+    let said = format!("{:?}{:?}", ran.end, ran.effects);
+    assert!(ran.render.is_none(), "nothing is made: {said}");
+    assert!(matches!(ran.end, Some(Err(_))), "{said}");
+    assert_eq!(f.editor().known_sources(), before);
+    assert_eq!(f.editor().source_rows().len(), 1);
+}
+
+/// **What the tracks held share is checked in their menu**, and nothing is
+/// where they differ.
+#[test]
+fn a_menu_checks_what_the_tracks_held_share() {
+    let mut f = Fixture::new();
+    let measured = f.open("checks", 2);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}, {"source": 2, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let ids: Vec<String> = (f.editor().multitrack().tracks.iter())
+        .map(|t| t.id.0.to_string())
+        .collect();
+    let checked = |f: &Fixture, verb: &str| {
+        serde_json::to_value(f.editor().actions(false, false, None)).unwrap()[verb]["checked"]
+            .clone()
+    };
+    f.gesture(40, 3, "tracks_marked", json!([ids[0]]));
+    assert_eq!(checked(&f, "track_timebase_time"), json!(true));
+    f.gesture(39, 4, "track_timebase_beats", json!([]));
+    f.gesture(39, 5, "record_safe", json!([]));
+    f.gesture(39, 6, "automation_latch", json!([]));
+    for (verb, on) in [
+        ("track_timebase_beats", true),
+        ("track_timebase_time", false),
+        ("record_safe", true),
+        ("arm", false),
+        ("automation_latch", true),
+        ("automation_read", false),
+    ] {
+        assert_eq!(checked(&f, verb), json!(on), "{verb}");
+    }
+    f.gesture(40, 7, "tracks_marked", json!([ids[0], ids[1]]));
+    for verb in ["track_timebase_beats", "track_timebase_time", "record_safe"] {
+        assert_eq!(checked(&f, verb), json!(false), "{verb}: they differ");
+    }
 }
 
 /// A cancelled chooser imports nothing and leaves no import waiting.
@@ -3005,6 +3066,11 @@ fn a_midi_file_is_a_source_and_an_edit_never_rewrites_it() {
         )],
     );
     assert_eq!(f.first_pitch(1), 60.0);
+    // a file of notes is among the sources
+    let rows = f.editor().source_rows();
+    assert_eq!((rows.len(), rows[0].name.as_str()), (1, "song"));
+    assert_eq!(rows[0].mark, "*", "outside the multitrack's folder");
+    assert!(f.editor().placed(&[SourceId(1)]).unwrap()[0].duration > 0.0);
     // nothing edited: the multitrack alone
     assert_eq!(f.save_here(), [doc.to_string_lossy().to_string()]);
     // an edit of the sequence

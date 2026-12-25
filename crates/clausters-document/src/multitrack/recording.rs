@@ -73,15 +73,23 @@ impl Monitor {
 }
 
 /// **The device's channels `track` records**, of the `inputs` it has: those
-/// the track names that are there, or as many as the track is wide, from the
-/// first, where it names none.
+/// the track names that are there, or as many as it plays, `width`
+/// ([`super::read::track_width`]), from the first, where it names none.
 #[must_use]
-pub fn inputs_of(track: &Track, inputs: usize) -> Vec<usize> {
+pub fn inputs_of(track: &Track, width: usize, inputs: usize) -> Vec<usize> {
     if track.record_inputs.is_empty() {
-        return (0..track.channels.min(inputs)).collect();
+        return (0..width.min(inputs)).collect();
     }
     let named = track.record_inputs.iter().copied();
     named.filter(|input| *input < inputs).collect()
+}
+
+/// **The inputs `track` names that a device of `inputs` has not**, which a
+/// recording leaves out.
+#[must_use]
+pub fn inputs_missing(track: &Track, inputs: usize) -> Vec<usize> {
+    let named = track.record_inputs.iter().copied();
+    named.filter(|input| *input >= inputs).collect()
 }
 
 /// **Whether what `track` records is notes**, and not a sound: it has an
@@ -150,6 +158,14 @@ pub fn passes(rolled: &Rolled) -> Vec<Pass> {
         out.retain(|p| p.span.end.0 - p.span.start.0 >= SHORTEST);
     }
     out
+}
+
+/// **The pass of `passes` the track plays**: the last one that reached as far
+/// as the others, which one a hand stopped early did not.
+fn playing(passes: &[Pass]) -> Option<&Pass> {
+    let ends = passes.iter().map(|p| p.span.end.0);
+    let furthest = ends.fold(f64::NEG_INFINITY, f64::max);
+    (passes.iter().rev()).find(|p| p.span.end.0 >= furthest - 1e-6)
 }
 
 /// **What one track recorded.**
@@ -221,7 +237,7 @@ pub fn land(multitrack: &Multitrack, recorded: &[Recorded]) -> Result<Multitrack
     let mut mint = Mint::new(multitrack);
     let mut tracks = multitrack.tracks.clone();
     for recorded in recorded {
-        let Some(last) = recorded.passes.last() else {
+        let Some(last) = playing(&recorded.passes) else {
             continue;
         };
         let track = tracks
@@ -445,6 +461,11 @@ mod tests {
         assert_eq!(multitrack.tracks[0].take_lanes.len(), 8);
         let last = of_lane(&multitrack, 0);
         assert_eq!(last.last(), Some(&(10, 6.0, 8.0)));
+        // the last one stopped early: the one before it plays, and it is kept
+        let rounds = vec![pass(6.0, 8.0, 0.0), pass(6.0, 6.5, 2.0)];
+        landed(&mut multitrack, &[recorded(12, rounds)]);
+        assert_eq!(of_lane(&multitrack, 0).last(), Some(&(12, 6.0, 8.0)));
+        assert_eq!(multitrack.tracks[0].take_lanes.len(), 10);
         let ids: Vec<u64> = multitrack.regions().map(|r| r.id.0).collect();
         let unique: std::collections::BTreeSet<u64> = ids.iter().copied().collect();
         assert_eq!(ids.len(), unique.len(), "every region has an id of its own");
@@ -453,10 +474,13 @@ mod tests {
     #[test]
     fn a_track_that_names_no_input_records_the_first_ones() {
         let mut track = Track::new(NodeId(1), NodeId(2));
-        assert_eq!(inputs_of(&track, 8), [0, 1]);
-        assert_eq!(inputs_of(&track, 1), [0]);
-        assert_eq!(inputs_of(&track, 0), [0usize; 0]);
+        assert_eq!(inputs_of(&track, 2, 8), [0, 1]);
+        assert_eq!(inputs_of(&track, 1, 8), [0], "as wide as it plays");
+        assert_eq!(inputs_of(&track, 2, 1), [0]);
+        assert_eq!(inputs_of(&track, 2, 0), [0usize; 0]);
+        assert_eq!(inputs_missing(&track, 1), [0usize; 0]);
         track.record_inputs = vec![3, 9];
-        assert_eq!(inputs_of(&track, 8), [3]);
+        assert_eq!(inputs_of(&track, 1, 8), [3]);
+        assert_eq!(inputs_missing(&track, 8), [9]);
     }
 }

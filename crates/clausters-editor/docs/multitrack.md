@@ -51,11 +51,12 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   dragged goes where the line shows, into the group of the row it is put
   before. The check of a row [hides its track or shows it](#hiding-tracks).
 - **The sources** (View → Sources), a list on the left of every file the
-  multitrack holds, whether a box uses it or not, with how many boxes use it.
+  multitrack holds, of sound or of notes, whether a box uses it or not, with
+  how many boxes use it.
   A `!` marks a file that is missing and a `*` one outside the multitrack's
   folder. The inspector under the list says what the source chosen is, and
-  Process → Analyze statistics measures it. A double click opens the file in
-  the audio editor.
+  Process → Analyze statistics measures it. A double click opens a sound file
+  in the audio editor and a file of notes in the piano roll.
 - **The inspector** (View → Inspector), on the right: the boxes held as
   fields (where they are and how long, their level in dB, pan, fades, their
   transposition in semitones, mute, whether they keep their pitch and their
@@ -798,7 +799,9 @@ each is one entry of the history.
 
 - **Timebase** says which axis a track's boxes are fixed on when the tempo
   changes, each box that says none of its own (Region → Timebase): in time,
-  on the beats, or on the beats and stretched with them.
+  on the beats, or on the beats and stretched with them. The curves of a track
+  fixed on the beats move with its boxes; the markers and the sections are the
+  multitrack's and stay in time.
 - **Automation** sets what a track's curves do while it plays. *Off* plays
   the strip's own values and leaves the curves as they are; *Read* plays the
   curves. In the other modes a hand on a control a curve moves (a header's
@@ -868,7 +871,8 @@ each is one entry of the history.
 
 A track records what comes in at the inputs of the audio device. Track →
 Record inputs... says which of them, counted from one; a track that names none
-records the first ones, as many as its channels.
+records the first ones, as many as it plays: one on a mono track. An input the
+device does not have is said as the track is armed.
 
 1. **Save the multitrack.** What is recorded goes in the `audio` folder beside
    its file, in a file per track with the track's name, so one that was never
@@ -879,9 +883,11 @@ records the first ones, as many as its channels.
    armed track's meter shows its input. Arming belongs to the window: it is no
    edit, and a file opened again has nothing armed.
 3. **Record** (`Ctrl+R`, or the round tool of the transport row). The transport
-   plays from the cursor and each armed track draws the span being written.
-   `Ctrl+R` again ends the recording and lets the transport play on; `Space`
-   ends both. Pressed while the transport plays, `Ctrl+R` begins there.
+   plays from the cursor, or goes on from a pause, and each armed track draws
+   the span being written. A time range selected bounds the recording: it
+   begins at the range's start and ends at its end. `Ctrl+R` again ends the recording and lets the transport play on; `Space`
+   ends both. Pressed while the transport plays, `Ctrl+R` begins there. A track
+   armed or let go of meanwhile is so for the next recording.
 
 What was recorded lands as a box where it was played: what the device takes to
 be heard and to be read is taken off, as the device states it, and the start of
@@ -896,27 +902,33 @@ change not saved.
 **A track that already holds boxes keeps them.** The recording goes to a take
 lane of its own and the track plays it over its span, so the earlier take is
 one promotion away ([Tracks](#tracks)). With the **loop** on, each pass is a
-take lane and the last one is played.
+take lane and the last one played to its end is the one heard.
 
 **Punch** (Transport → Punch in over the selection) keeps what falls in the
 time selected and nothing outside it, so the transport may play from before
-and on after it. The same entry over the same selection, or with nothing
+and on after it. While the time range it was made from is still selected, a
+recording begins there: let the selection go (a click beside it)
+to begin at the cursor. The same entry over the same selection, or with nothing
 selected, takes the punch away. The punch is kept with the multitrack.
 
 **Count in** counts a bar with the metronome's click before the multitrack
-starts; **Pre-roll** plays the bar before the place the recording starts at.
+starts; **Pre-roll** plays a bar's length before the place the recording starts
+at.
 Both are switches of the transport row and of the Transport menu, and both
 work with the metronome off.
 
 **Hearing the input.** The **I** of a header goes through three states: off,
 **auto**, which sounds the input while the track is armed and does not play
-what it holds, and **on**, which always sounds it. The input goes through the
+what it holds, and **on**, which always sounds it. A file opened with an **I**
+on does not open the device's input by itself: the **I** is lit as in auto
+until a press over it, or arming a track, opens the input. The input goes through the
 track's level and pan and straight to the device, past its effects, so it is
 heard as late as the device is. **Use headphones**: a microphone that hears the
 loudspeakers it is sounded on howls. With an interface or a mixer that already
 sounds the microphone, leave it off.
 
-Track → **Record safe** keeps a track from being armed. A folder, a track that
+Track → **Record safe** keeps a track from being armed, and lets go of one that
+was; a padlock before its name says so. A folder, a track that
 plays a bus and a frozen track cannot be armed either.
 
 **A track of notes records a MIDI input** instead: what is played on it, as a

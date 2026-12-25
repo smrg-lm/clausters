@@ -528,7 +528,10 @@ impl MultitrackEditor {
             }
             "link" => (regions::link(m, ids)?, "link the copies"),
             "unique" => (regions::unique(m, ids)?, "make unique"),
-            "timebase_time" => (regions::timebase(m, ids, None)?, "fix in time"),
+            "timebase_time" => (
+                regions::timebase(m, ids, Some(Timebase::Time))?,
+                "fix in time",
+            ),
             "timebase_beats" => (
                 regions::timebase(m, ids, Some(Timebase::Beats))?,
                 "fix on the beats",

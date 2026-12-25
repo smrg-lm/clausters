@@ -112,7 +112,7 @@ impl Editing {
         } else {
             self.drop_roll_recording(&mut roll);
             let _ = roll.playback.close(ids);
-            self.unwindowed.insert(member);
+            self.left_unwindowed(member);
         }
         ran
     }
@@ -893,8 +893,17 @@ impl Editing {
             let _ = roll.playback.close(ids);
         }
         if matches!(self.member(member), Some(Member::Notes(_))) {
-            self.unwindowed.insert(member);
+            self.left_unwindowed(member);
         }
+    }
+
+    /// Member `member` stays for the history with no window, and armed no
+    /// more: what is armed is a window's.
+    fn left_unwindowed(&mut self, member: MemberId) {
+        if let Some(Member::Notes(editor)) = self.member_mut(member) {
+            let _ = editor.arm(false);
+        }
+        self.unwindowed.insert(member);
     }
 }
 

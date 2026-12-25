@@ -168,7 +168,8 @@ since a sound file has no tempo. A script writes and reads a timecode with
 `clausters.timecode` and `clausters.timecode_secs` (`timecode` and
 `timecodeSecs` on the web), the same rule the ruler counts by.
 
-A click on the ruler places the position cursor, and `Shift` with a drag on it
+A click on the ruler places the position cursor where it falls, whether the snap
+is on or not, and `Shift` with a drag on it
 selects a time range; both are also typed, on the toolbar ([The clock and the
 selection's figures](#the-clock-and-the-selections-figures)). A click anywhere else lets go of the range.
 
@@ -423,7 +424,8 @@ copied fits: as many channels for samples, for instance.
 
 Every application's window asks before a close loses unsaved work, however it
 is closed: its page's close mark, File → Close, or the code editor's Quit, which
-asks once for everything. [Files](files.md) says what else asks first.
+asks once for everything. A window over what a script holds hands its changes
+back to the script instead. [Files](files.md) says what else asks first.
 
 ## Long work
 

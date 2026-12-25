@@ -152,6 +152,19 @@ fn call_off(tracks: &mut Tracks, ran: &mut Ran) {
     }
 }
 
+/// What track `n` is called.
+fn name_of(track: &Track, n: usize) -> String {
+    (track.name.clone()).unwrap_or_else(|| format!("Track {}", n + 1))
+}
+
+/// The inputs a track names that the device has not, said as a hand counts
+/// them.
+fn left_out(track: &Track, name: &str, inputs: usize) -> Option<String> {
+    let missing = recording::inputs_missing(track, inputs);
+    let named: Vec<String> = missing.iter().map(|i| (i + 1).to_string()).collect();
+    (!named.is_empty()).then(|| format!("{name}: the device has no input {}", named.join(", ")))
+}
+
 fn say(ran: &mut Ran, reason: impl Into<String>) {
     ran.effects
         .push(effect("say", json!({ "reason": reason.into() })));
@@ -238,7 +251,11 @@ impl Editing {
 
     /// The files the armed tracks are recorded into, and what is written of
     /// the device into each.
-    fn takes_out(&mut self, member: MemberId) -> Result<(Vec<Take>, Vec<TakeOut>), String> {
+    fn takes_out(
+        &mut self,
+        member: MemberId,
+        ran: &mut Ran,
+    ) -> Result<(Vec<Take>, Vec<TakeOut>), String> {
         let engine = self.engine.as_mut().ok_or("the window has no engine")?;
         let Some(Member::Multitrack(editor)) = self.seats.get(member as usize).map(|s| &s.member)
         else {
@@ -263,10 +280,7 @@ impl Editing {
             if !armed.contains(&track.id) {
                 continue;
             }
-            let name = track
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("Track {}", n + 1));
+            let name = name_of(track, n);
             if of_notes(track) {
                 let file = format!("{}.mid", rendering::job_file_name(&name));
                 takes.push(Take {
@@ -277,9 +291,12 @@ impl Editing {
                 });
                 continue;
             }
-            let from = recording::inputs_of(track, inputs);
+            let from = recording::inputs_of(track, editor.width_of(track), inputs);
             if from.is_empty() {
                 return Err(format!("{name}: the device has none of its inputs"));
+            }
+            if let Some(why) = left_out(track, &name, inputs) {
+                say(ran, why);
             }
             let file = format!("{}.wav", rendering::job_file_name(&name));
             let path = import::unique(&place, AUDIO, &file, &mut chosen);
@@ -372,7 +389,8 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Result<(), String> {
-        let (takes, outs) = self.takes_out(member)?;
+        let (takes, outs) = self.takes_out(member, ran)?;
+        self.input_told(ran);
         let (range, cursor) = self.multitrack_view(member);
         let (punch, counts, meters) = match self.member(member) {
             Some(Member::Multitrack(editor)) => {
@@ -438,19 +456,27 @@ impl Editing {
                 return Err(why);
             }
         } else {
-            let view = tracks.view(range, cursor);
+            // a pause is where a play goes on from, and a recording with it
+            let paused = (tracks.playback.transport())
+                .filter(|_| range.is_none() && tracks.playback.paused())
+                .and_then(|t| engine.position(t));
+            let view = tracks.view(range, paused.map_or(cursor, secs));
             let (mut start, mut pass) = tracks.playback.space(looping, view);
             if let Pass::Until { end, .. } = &mut pass {
+                let mut ends = *end;
                 // **a recording goes on past the contents**: it is ended by the
                 // selection, the punch or a hand
                 if range.is_none() {
-                    *end = None;
+                    ends = None;
                 }
                 if punched.is_some_and(|(_, to)| to <= start) {
                     return Err(behind.into());
                 }
-                *end = end.iter().copied().chain(punched.map(|(_, to)| to)).min();
-                recording.time.end = *end;
+                recording.time.end = ends.into_iter().chain(punched.map(|(_, to)| to)).min();
+                // past a punch the transport plays on, as a play does
+                if range.is_none() {
+                    *end = punched.and_then(|(_, to)| end.map(|end| end.max(to)));
+                }
             }
             if let Pass::Loop { from, to } = pass {
                 recording.time.looping = Some((from, to));
@@ -849,20 +875,54 @@ impl Editing {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return;
         };
-        let wanted = editor.taking().any(|(_, notes)| !notes);
-        if let Some(engine) = self.engine.as_mut().filter(|_| wanted)
-            && let Err(why) = engine.open_input()
-        {
-            say(ran, why);
+        let taking: Vec<NodeId> = (editor.taking())
+            .filter_map(|(track, notes)| (!notes).then_some(track))
+            .collect();
+        let Some(engine) = self.engine.as_mut().filter(|_| !taking.is_empty()) else {
+            return;
+        };
+        let inputs = match engine.open_input() {
+            Ok(inputs) => inputs,
+            Err(why) => return say(ran, why),
+        };
+        self.input_told(ran);
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return;
+        };
+        let multitrack = editor.multitrack();
+        for (n, track) in multitrack.tracks.iter().enumerate() {
+            if taking.contains(&track.id)
+                && let Some(why) = left_out(track, &name_of(track, n), inputs)
+            {
+                say(ran, why);
+            }
+        }
+    }
+
+    /// **Every multitrack's window told whether the input is open**, which the
+    /// tracks a file says are always heard wait for.
+    pub(super) fn input_told(&mut self, ran: &mut Ran) {
+        let Some(open) = self.engine.as_ref().map(|engine| engine.inputs() > 0) else {
+            return;
+        };
+        for seat in &mut self.seats {
+            if let Member::Multitrack(editor) = &mut seat.member {
+                for correction in editor.set_input_open(open) {
+                    ran.effects
+                        .push(json!({"kind": "set", "widget": correction.widget,
+                            "props": correction.props}));
+                }
+            }
         }
     }
 
     /// **Whether anything takes what comes in at the MIDI input**: a track of
-    /// notes armed or monitored, or a roll armed. It is what the application's
+    /// notes armed, monitored or being recorded, or a roll armed. It is what the application's
     /// front opens the input for.
     #[must_use]
     pub fn takes_midi(&self) -> bool {
-        self.tracks.values().any(|t| t.recording.is_some())
+        let notes = |r: &Recording| r.takes.iter().any(|take| !take.is_sound());
+        (self.tracks.values()).any(|t| t.recording.as_ref().is_some_and(notes))
             || self.seats.iter().any(|seat| match &seat.member {
                 Member::Multitrack(editor) => editor.taking().any(|(_, notes)| notes),
                 Member::Notes(editor) => editor.armed(),
@@ -909,7 +969,7 @@ impl Editing {
                     track: id.0,
                     inputs: match notes {
                         true => Vec::new(),
-                        false => recording::inputs_of(track, open),
+                        false => recording::inputs_of(track, editor.width_of(track), open),
                     },
                     player,
                     heard: heard && !track.muted && !silenced.contains(&id),

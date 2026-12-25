@@ -459,6 +459,17 @@ impl MultitrackEditor {
         self.doc.takes.iter().map(|(id, file)| (*id, file))
     }
 
+    /// **How wide `track` plays**, by the takes and the joins it reads.
+    pub(crate) fn width_of(&self, track: &clausters_document::multitrack::Track) -> usize {
+        clausters_document::multitrack::read::width_over(track, |source| {
+            let of = |id| self.doc.takes.get(&id).map(|file| file.channels as usize);
+            of(source).or_else(|| {
+                let parts = self.doc.segments.get(&source)?;
+                parts.iter().filter_map(|p| of(p.source.source)).max()
+            })
+        })
+    }
+
     /// **What the tracks' readers read**: each source's shape, and what it
     /// is -- a take's file, or a join's parts over takes' files, read back to
     /// back at the rate of its first part's take. A join over a take the

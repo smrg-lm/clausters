@@ -4456,6 +4456,26 @@ fn a_frozen_track_is_marked_in_its_header() {
     assert_eq!(labels(&mt), plain);
 }
 
+/// **A track never recorded onto is marked before its name**, beside the
+/// frozen's mark where it has both.
+#[test]
+fn a_safe_track_is_marked_in_its_header() {
+    let mut mt = multitrack();
+    let labels =
+        |mt: &Multitrack| -> Vec<String> { mt.tracks.iter().map(|t| mt.header_label(t)).collect() };
+    let plain = labels(&mt);
+    let name = serde_json::json!(mt.tracks[0].name.clone());
+    mt.set("record_safe", &name);
+    let safe = labels(&mt);
+    assert!(safe[0].ends_with(&format!(" {}", plain[0])), "{safe:?}");
+    assert_eq!(safe[1..], plain[1..]);
+    mt.set("frozen", &name);
+    assert!(labels(&mt)[0].len() > safe[0].len(), "both marks");
+    mt.set("frozen", &serde_json::json!(""));
+    mt.set("record_safe", &serde_json::json!(""));
+    assert_eq!(labels(&mt), plain);
+}
+
 /// **Freeze and Unfreeze are a track's menu's**, offered when the owner
 /// says which tracks are frozen: Freeze on a track that plays something
 /// and is not frozen, Unfreeze on one that is, both on a group holding one
@@ -4839,6 +4859,10 @@ fn a_header_arms_its_track_and_monitors_its_input() {
         );
         mt.release(at, true, &inp);
     }
+    // one that waits for its input is told from one that hears it
+    mt.set("inputs_wait", &Value::from("10"));
+    assert!(mt.header(&mt.tracks[0], indent).input_waits);
+    assert!(!mt.header(&mt.tracks[1], indent).input_waits);
     // the owner's answer is what is drawn
     mt.set("armed", &Value::from(""));
     mt.set("recording", &Value::from(Vec::<Value>::new()));

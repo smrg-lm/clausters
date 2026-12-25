@@ -58,8 +58,8 @@ impl MultitrackEditor {
         }
     }
 
-    /// **The Save as form, up**, its field holding nothing: a multitrack is
-    /// named by where it is written.
+    /// **The Save as form, up**, on the file the multitrack is saved to, or
+    /// holding nothing where it has none.
     pub(super) fn open_save_as(&mut self) -> (Option<String>, Vec<Correction>) {
         if !self.saves {
             return (Some("this window writes no file".into()), Vec::new());
@@ -67,7 +67,10 @@ impl MultitrackEditor {
         if !self.dialogs.numbered(dialogs::forms()) {
             return (Some("this window has no dialogs".into()), Vec::new());
         }
-        let shown = self.dialogs.open(dialogs::Form::SaveAs, Default::default());
+        let path = self.saved_at();
+        let values = path.map(|path| (crate::forms::PATH.to_string(), path));
+        let values = values.into_iter().collect();
+        let shown = self.dialogs.open(dialogs::Form::SaveAs, values);
         (None, crate::forms::corrections(shown))
     }
 
@@ -334,17 +337,21 @@ impl MultitrackEditor {
         self.project.as_deref()
     }
 
+    /// The file the multitrack is saved to, where it has one.
+    pub(super) fn saved_at(&self) -> Option<String> {
+        let file = self.file();
+        match (&file.save_to, &file.path) {
+            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
+            _ => None,
+        }
+    }
+
     /// **Where what the window makes goes**: the folder of the file it is
     /// saved to (or will be), or for one with no file yet the project its
     /// host is in; none outside either. Where an import copies its files and
     /// a render writes its sources.
     pub(crate) fn made_place(&self) -> Option<crate::multitrack::sources::Place> {
-        let file = self.file();
-        let saved_at = match (&file.save_to, &file.path) {
-            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
-            _ => None,
-        };
-        match saved_at {
+        match self.saved_at() {
             Some(path) => Some(crate::multitrack::sources::Place::of(&path)),
             None => crate::multitrack::sources::Place::untitled(self.project()),
         }

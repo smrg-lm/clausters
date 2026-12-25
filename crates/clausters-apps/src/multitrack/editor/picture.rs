@@ -18,6 +18,7 @@ impl MultitrackEditor {
         // with no multitrack, what refuses a verb is that nothing is open, not
         // what the history reads: the first reason given is the one kept
         let open = self.has_document();
+        let held = self.held_readings();
         let mut actions = crate::chrome::grid_actions(
             crate::chrome::App::Multitrack,
             true,
@@ -40,6 +41,7 @@ impl MultitrackEditor {
                 }
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
                 links_panel::QUICK_LINK_VERB => Some(self.quick.is_some()),
+                _ if let Some(on) = held.reads(verb) => Some(on),
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb))
                     .or_else(|| self.follow.chosen_by(verb))
@@ -51,6 +53,14 @@ impl MultitrackEditor {
                     }),
             },
         );
+        // before anything else refuses them: the first reason is the one kept
+        if !open {
+            for (verb, state) in &mut actions {
+                if !crate::chrome::NEEDS_NO_FILE.contains(verb) {
+                    state.refuse("no file is open");
+                }
+            }
+        }
         // **A track's own menu names the track**: what it offers is that
         // track's to do, whatever the hand holds
         for (verb, named) in [
@@ -98,9 +108,10 @@ impl MultitrackEditor {
                 state.refuse("the box has no processes");
             }
         }
-        // **A recording needs a track armed**
+        // **A recording needs a track armed to begin**, and none to be ended
         if let Some(state) = actions.get_mut(crate::transport::RECORD)
             && self.armed().is_empty()
+            && self.under_way() != Some(recording::UnderWay::Rolling)
         {
             state.refuse("no track is armed");
         }
@@ -204,13 +215,6 @@ impl MultitrackEditor {
             for verb in policy::AREA_VERBS {
                 if let Some(state) = actions.get_mut(verb) {
                     state.refuse("no time range is selected");
-                }
-            }
-        }
-        if !self.has_document() {
-            for (verb, state) in &mut actions {
-                if !crate::chrome::NEEDS_NO_FILE.contains(verb) {
-                    state.refuse("no file is open");
                 }
             }
         }

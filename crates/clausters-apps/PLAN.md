@@ -4390,74 +4390,6 @@ landed after it, and the causes were read again there.*
   changes. Missing test: two panels at the opening size, no widget past its panel
   and a row of the list in sight.
 
-- ⬜ **A recording whose track is no longer armed is not ended by Record**
-  *(2026-12-24, exploring the takes)*. Misleads: the track disarmed while it
-  records, `Ctrl+R` is refused with "no track is armed", the round tool is dimmed
-  and the recording goes on until the transport stops. An undo of "Add a track"
-  while it records does the same. A programming error: the verb begins and ends, and
-  only the beginning needs a track (`src/multitrack/editor/picture.rs:102`). **The
-  question:** whether disarming ends the recording of that track. Missing test:
-  armed, recording, disarmed: `record` is offered and ends it.
-
-- ⬜ **A recording begun with a punch stops the transport at its end** *(2026-12-24,
-  by two explorers of the recording)*. Against the manual, which has it play on
-  after the punch, and against itself, since a recording begun while it plays does.
-  Steps (scene `multitrack`): a punch, the selection let go, `key r ctrl`, and wait.
-  A design error: the punch's end is given to the pass and not only to the recording
-  (`src/editing/multitrack_recording.rs:290`). Missing test: past the punch's end it
-  rolls, and the take has landed.
-
-- ⬜ **A key pressed as a take lands may be refused** *(2026-12-24, exploring the
-  takes)*. Rare: a second `Space` a moment after the one that stopped is refused
-  with "the data changed since this edit". A design error: the landing changes the
-  document with no gesture, and the check of what a message was made over
-  (`crates/clausters-editing/src/conversation.rs:231`) is asked of the transport's
-  verbs too, which name no data (`src/turn.rs:411` lists what is let through).
-  Missing test: a `play` stamped before a landing is carried out.
-
-- ⬜ **A mono track records two channels: the question** *(2026-12-24, exploring the
-  first recording of a new multitrack)*. A wrong result: "bass" shows one meter,
-  armed too, and its recording is stereo, after which the track is. A track has the
-  channels it states, two unless a script says otherwise, which `inputs_of`
-  (`crates/clausters-document/src/multitrack/recording.rs:77`) reads, and those of
-  its widest region, which it plays and meters. The manual's "as many as its
-  channels" does not say which. **The question:** whether a track that names no
-  inputs records as wide as it plays. With it, `record_inputs` in both clients says
-  that empty records nothing, which is false. Missing test: `inputs_of` over a track
-  of one mono region.
-
-- ⬜ **A track lets go of its arming and takes it again by itself** *(2026-12-24,
-  exploring the first recording of a new multitrack)*. Misleads, and the next
-  `Ctrl+R` records over a track that was protected: record safe on and off, frozen
-  and unfrozen, or deleted and brought back by an undo, it is armed again. And the
-  first `R` on a track made safe while armed is not refused but answered "off". A
-  design error: `armed()` (`src/multitrack/editor/recording.rs:83`) leaves out what
-  is not to be recorded on and the set behind it keeps it. Missing test: arm, safe,
-  not safe: nothing armed; `R` over a safe track is refused.
-
-- ⬜ **The meter of an input stays where it was when the track is disarmed**
-  *(2026-12-24, by most explorers of the recording)*. Misleads: the track seems to
-  hear. Record safe and a freeze over an armed track do it too, and the next play
-  clears it. A sibling of "What an effect takes away stays on its meter after a
-  stop", in another place: `Recorder::hear`
-  (`crates/clausters-editing/src/recorder.rs:237`) frees the input's node and fills
-  no bus. A programming error. Missing test: an input no longer wanted leaves its
-  meter's bus at 0.
-
-  *Found 2026-12-25:* a track armed that is given an instrument, which makes it one of
-  notes, does it too; what it records from then on is notes, as it should.
-
-- ⬜ **Nothing says which timebase a track has, or that it is armed or record safe**
-  *(2026-12-24, exploring the tempo and the recording)*. Misleads: the entries of
-  Timebase, of a track and of a box, *Arm for Recording* and *Record Safe* have no
-  check, the inspector says no timebase, and the header of a safe track no more than
-  another's, where a frozen one has its mark. A design error with one cause for the
-  menus: `MultitrackEditor::actions` (`src/multitrack/editor/picture.rs:12`) says
-  which is checked for some verbs and not for these, nor for the automation's modes;
-  for the header, `recording_props` (`src/multitrack/editor/recording.rs:108`) sends
-  nothing of it. Missing test: with a track held, the reading of each; none checked
-  where the tracks held differ.
-
 - ⬜ **The numbers of the tempo's panel are not the ones typed or held**
   *(2026-12-24, by both explorers of the tempo)*. Three things:
   - a place after a bar of 7/8 is rounded in the list, 5:2 for the 5:1.500 of its
@@ -4474,41 +4406,6 @@ landed after it, and the causes were read again there.*
     back from the map, which makes a last ramp a step. Missing test: on the last
     tempo the box is dimmed, and both editors give the same rows for the same
     changes.
-
-- ⬜ **Record Inputs takes what it cannot do** *(2026-12-24, exploring the first
-  recording of a new multitrack)*. `0` is taken as 1, beside a message that says
-  "from 1" (`src/multitrack/editor/timeline_verbs.rs:838`), a programming error. `9`
-  is taken with no word and the track arms with a dead meter, only Record saying
-  that the device has none; `1,9` records input 1 alone and never says it
-  (`inputs_of`, `crates/clausters-document/src/multitrack/recording.rs:84`). A
-  document may name the inputs of another device, so that is said where the track is
-  armed or recorded. Missing tests: `0` is refused; a recording that leaves an input
-  out says it.
-
-- ⬜ **An import that is refused leaves its file in the sources** *(2026-12-24,
-  exploring the first recording of a new multitrack)*. Onto a folder or a bus' track
-  it is refused, and the source stays, used by nothing, written in the file and
-  shown at the next refresh. A programming error: the files are made sources before
-  they are placed and the refusal takes nothing back (`place_import`,
-  `src/editing/multitrack_imports.rs:331`). Missing test: an import onto a folder
-  leaves the sources as they were.
-
-- ⬜ **An `I` saved in a file is lit and sounds nothing: the question** *(2026-12-24,
-  exploring the first recording of a new multitrack)*. Opened in a session where no
-  input was used, the track has its `I` on and neither sound nor meter until some
-  track is armed or a monitor changed; in one where an input was open, it sounds at
-  once. By the rule of `docs/app-behavior.md` no window opens the input by itself.
-  **The question:** whether the saved `I` waits and looks as if it did, or opens the
-  input. (`wants_inputs` is asked only of a change,
-  `src/editing/multitrack_runs.rs:1191`.)
-
-- ⬜ **A box recorded and moved is written as a trim** *(2026-12-24, exploring the
-  takes)*. The history says "Trim a clip" of a move, and the edit is a trim. A
-  programming error, of the edit and not of its name: the lengths are compared
-  within `f64::EPSILON` (`crates/clausters-document/src/multitrack/picture.rs:809`,
-  and the start at 817), and the length of a region some seconds in, an end less a
-  start, comes back with more rounding than that. Missing test: a region at
-  9.0098958 s of 0.96 s, moved, reads as a `PlaceRegion`.
 
 - ⬜ **The score's meters: six in the menu, and a selection that outlives one**
   *(2026-12-24, exploring the tempo of a score)*. No hand can write 7/8 on a page:
@@ -4532,44 +4429,6 @@ landed after it, and the causes were read again there.*
   panel's declare none, and `Gestures::recorded` (`src/parameters.rs:304`) takes
   each value for a notch of the wheel. Missing tests: two values typed in one field
   of the panel are two entries, in the multitrack and in the roll.
-
-- ⬜ **The browser of defs lists the metronome's click** *(2026-12-24, exploring
-  tempo and recording together)*. Cosmetic: once the metronome has sounded, *All
-  kinds* shows `metronome.click.2`. A programming error: the applications' own defs
-  are left out by their prefixes (`defs`,
-  `crates/clausters-app-engine/src/held.rs:117`) and the click's has another
-  (`crates/clausters-core/src/graphs/metronome.rs:31`). Missing test
-  (`tests/defs.rs` there): with the metronome played, the catalog has no def of the
-  applications' own.
-
-- ⬜ **What a recording and a tempo do in the cases nobody wrote: the questions**
-  *(2026-12-24, by the explorers of both)*. Each does what the code or a rule says
-  and surprised somebody:
-  - *the pre-roll* counts the bar the cursor is in as a whole one, so from 3:1.062,
-    where a press on the ruler lands, it plays six hundredths of a beat
-    (`Counts::before`, `crates/clausters-editing/src/metronome.rs:159`, and its
-    test). A bar's length before the place, or the start of the bar before when less
-    than one is left; the manual says "the bar before the place";
-  - *a loop stopped early in a pass* leaves that short pass as the one played, over
-    whole ones ("the last one is played");
-  - *Record from a pause* begins at the cursor, and Play goes on from the pause;
-  - *a track fixed on the beats* moves its boxes with a tempo, and its curves and
-    the markers and sections stay in seconds, as the manual says of the boxes alone;
-  - *Save As* opens with no name in the multitrack, on purpose, and on its file in
-    the audio editor, with a test.
-
-  And the manual is to say that a selection still held bounds the recording, so a
-  punch made from one begins there and not at the cursor until it is let go.
-
-  It is to say two things more: that a window a script holds hands its changes back
-  to the script and asks nothing when it closes ("A window that holds unsaved work
-  says so", `docs/app-behavior.md`), where `files.md` and `applications.md` say that
-  every window asks; and that a press on the ruler puts the cursor where it falls,
-  snap or not.
-
-  *Found 2026-12-25, exploring the notes recorded on a track:* three more recordings,
-  in two sessions, took the pre-roll for dead, since a press on a bar line lands some
-  hundredths past it; the same is so of a track of sound.
 
 *What exploring an edit of some of a take's channels, a region of its spectrum and
 the notes recorded turned up (2026-12-25, a build of `c2208c5ee`, without a screen).
@@ -4595,38 +4454,6 @@ plans.*
   gap selected exactly and filled is within 3 dB of its two sides. The manual is to
   say as well that a cough over held notes wants a long window: with the one the
   panel starts with their harmonics come back 17 dB lower, and with 4096 one or two.
-
-- ⬜ **A roll closed while it is armed leaves the MIDI input open** *(2026-12-25,
-  checking the recording into a roll)*. Misleads: nothing of the program is armed and
-  the desktop shows its port. Steps: `key r ctrl` in a roll, which arms it, a stop,
-  File > Close; `Alt+A` before the close lets the port go. A programming error:
-  `forget_roll` (`src/editing/roll_runs.rs:855`) keeps the member for the history,
-  still armed, and `takes_midi` (`src/editing/multitrack_recording.rs:720`) asks
-  every member. Against "The MIDI input is held ... by a track of notes or a roll
-  armed or heard" (`docs/app-behavior.md`). Missing test: a roll armed and closed,
-  and `takes_midi` is false.
-
-- ⬜ **Arm is not in the roll's Transport menu, and nothing shows a roll armed**
-  *(2026-12-25, exploring the recording into a roll)*. Misleads: the manual says
-  "`Alt+A`, Transport menu", the status line says "Arm" for both ways, and a recording
-  leaves the roll armed. A programming error: `transport::entries`
-  (`src/transport.rs:161`) lists `record` and not `arm`, whose check
-  `src/notes/editor.rs:796` already answers. Where the window shows it (the round
-  tool, the title) is to be decided with "Nothing says which timebase a track has, or
-  that it is armed or record safe". Missing test: every verb with a key is in a menu
-  of its application.
-
-- ⬜ **A press on the take that plays promotes it again** *(2026-12-25, exploring the
-  notes recorded on a track)*. Misleads: with the lanes shown, a click on the box of a
-  take that already plays there adds "Promote a take" to the history and marks the
-  file as changed, and a double click, made to open its roll, adds two and opens
-  nothing. A programming error: `promote`
-  (`crates/clausters-document/src/multitrack/comping.rs:45`) writes the lane again
-  with new ids and never asks whether it reads that take there already, as
-  `play_lane` does (`src/multitrack/timeline_verbs.rs:700`), against "A verb that
-  changes nothing says so" (`docs/app-behavior.md`). Missing test, beside
-  `a_promoted_span_is_what_the_comp_reads`: the same span promoted again is no edit;
-  in the application no entry, and the reason said.
 
 - ⬜ **The audio editor's history names some edits by their verb** *(2026-12-25, by
   two explorers)*. Cosmetic: "Spectral_attenuate", "Spectral_boost",
@@ -4656,17 +4483,6 @@ plans.*
   time (`src/audio/editor/gestures.rs:225`) does not ask the curve, and no document says
   what becomes of it. A paste does the same, by the code. Missing test: a cut before a
   point brings it earlier, a paste takes it later, and an undo puts it back.
-
-- ⬜ **Small things the recording and the sources say wrong** *(2026-12-25, by the
-  explorers)*. Misleads, little:
-  - with no file open, Record is refused with "no track is armed" and not with "no file
-    is open": the first reason given to a verb stands, and that one is asked before
-    (`src/multitrack/editor/picture.rs:102` and `:211`). A programming error;
-  - Sources lists no file of notes, one recorded among them, where the manual says "every
-    file the multitrack holds": its rows are the takes' alone (`listed`,
-    `src/multitrack/editor/sources_panel.rs:78`). A design error, or a sentence of the
-    manual. Missing tests: the reason of Record in a multitrack closed; the rows of one
-    that holds a sequence, as decided.
 
 - ⬜ **What an edit of some channels, a region and notes recorded do in the cases
   nobody wrote: the questions** *(2026-12-25, by their explorers)*. Each does what

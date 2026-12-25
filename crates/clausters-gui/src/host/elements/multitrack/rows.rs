@@ -453,6 +453,9 @@ impl Multitrack {
                 let said = match header.monitor? {
                     Monitor::Off => "Input not heard",
                     Monitor::Auto => "Input heard while armed and not playing",
+                    Monitor::On if header.input_waits => {
+                        "Input heard once it is open: press to open it"
+                    }
                     Monitor::On => "Input heard always",
                 };
                 (said, Held::Nothing)
@@ -750,6 +753,7 @@ impl Multitrack {
                 .as_ref()
                 .filter(|_| self.offers(headers::MONITOR) && self.takes_sound(track))
                 .map(|ways| ways.get(&track.name).copied().unwrap_or_default()),
+            input_waits: self.inputs_wait.contains(&track.name),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
             // it, and each drawn live where a bus drives it.
@@ -797,19 +801,25 @@ impl Multitrack {
         !self.is_folder(&track.name) && !self.boxless.contains(&track.name)
     }
 
-    /// **What a track's header calls it**: its name, after the mark of one
-    /// that is played from a render of itself ([`Multitrack::frozen`]).
+    /// **What a track's header calls it**: its name, after the marks of one
+    /// that is played from a render of itself ([`Multitrack::frozen`]) and of
+    /// one never recorded onto ([`Multitrack::record_safe`]).
     pub(super) fn header_label(&self, track: &TrackRow) -> String {
         let frozen = self
             .frozen
             .as_ref()
             .is_some_and(|names| names.contains(&track.name));
-        if frozen {
-            let mark = crate::host::graphics::controls::icon("snowflake", '*');
-            format!("{mark} {}", track.shown())
-        } else {
-            track.shown().to_string()
+        let safe = self.record_safe.contains(&track.name);
+        let mut label = String::new();
+        for (icon, _) in [("snowflake", frozen), ("lock", safe)]
+            .iter()
+            .filter(|(_, on)| *on)
+        {
+            label.push(crate::host::graphics::controls::icon(icon, '*'));
+            label.push(' ');
         }
+        label.push_str(track.shown());
+        label
     }
 
     /// **The curve that moves parameter `port` of this track's graph**: a row

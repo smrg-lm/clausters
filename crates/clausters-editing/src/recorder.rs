@@ -399,6 +399,11 @@ impl Recorder {
         medium.apply(ops, ids)
     }
 
+    /// **The tracks whose input stands**, metered.
+    pub fn standing(&self) -> Vec<u64> {
+        self.inputs.keys().copied().collect()
+    }
+
     /// **The nodes that play each track's notes as they come in**, in
     /// `medium`, by track.
     pub fn players<M: Medium>(&self, medium: &M) -> Vec<(u64, i32)> {

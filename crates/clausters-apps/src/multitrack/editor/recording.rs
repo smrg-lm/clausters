@@ -9,18 +9,17 @@
 //! monitored are the track's, kept with the multitrack and undone.
 
 use clausters_document::NodeId;
+use clausters_document::multitrack::beats::timebase_of;
 use clausters_document::multitrack::edit::{MultitrackIntent, SpanKind};
 use clausters_document::multitrack::recording::{Monitor, of_notes};
-use clausters_document::multitrack::{Span, Track};
+use clausters_document::multitrack::{AutomationMode, Span, Timebase, Track};
 use clausters_document::timebase::Second;
 use serde_json::{Map, Value, json};
 
 use super::{Correction, MultitrackEditor, Outcome, TransportVerb};
-use crate::transport::{COUNT_IN, PRE_ROLL, PUNCH, RECORD};
+use crate::transport::{ARM, COUNT_IN, PRE_ROLL, PUNCH, RECORD};
 use crate::turn::verb_args;
 
-/// The verb that arms a track, or lets it go.
-pub const ARM: &str = "arm";
 /// The verb that keeps a track from being recorded on.
 pub const RECORD_SAFE: &str = "record_safe";
 /// The verb that says whether a track's input is heard.
@@ -87,7 +86,77 @@ fn refuses(track: &Track) -> Option<&'static str> {
     }
 }
 
+/// **What the tracks and the boxes held share**, for the checks of the verbs
+/// that set it: none where they differ, or where nothing is held.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct HeldReadings {
+    armed: bool,
+    record_safe: bool,
+    timebase: Option<Timebase>,
+    automation: Option<AutomationMode>,
+    boxes: Option<Timebase>,
+}
+
+impl HeldReadings {
+    /// Whether `verb` is what they are now; none for a verb that says nothing
+    /// of them.
+    pub(super) fn reads(&self, verb: &str) -> Option<bool> {
+        let base = |name: &str| match name {
+            "time" => Some(Timebase::Time),
+            "beats" => Some(Timebase::Beats),
+            "stretched" => Some(Timebase::BeatsStretched),
+            _ => None,
+        };
+        match verb {
+            ARM => return Some(self.armed),
+            RECORD_SAFE => return Some(self.record_safe),
+            _ => {}
+        }
+        if let Some(name) = verb.strip_prefix("track_timebase_") {
+            return base(name).map(|base| self.timebase == Some(base));
+        }
+        if let Some(name) = verb.strip_prefix("timebase_") {
+            return base(name).map(|base| self.boxes == Some(base));
+        }
+        let mode = match verb.strip_prefix("automation_")? {
+            "off" => AutomationMode::Off,
+            "read" => AutomationMode::Read,
+            "touch" => AutomationMode::Touch,
+            "latch" => AutomationMode::Latch,
+            "write" => AutomationMode::Write,
+            "trim" => AutomationMode::Trim,
+            _ => return None,
+        };
+        Some(self.automation == Some(mode))
+    }
+}
+
+/// The one value of `values`, where they are all one.
+fn shared<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
+    let first = values.next()?;
+    values.all(|value| value == first).then_some(first)
+}
+
 impl MultitrackEditor {
+    /// What the hand holds, read for the checks of a menu.
+    pub(super) fn held_readings(&self) -> HeldReadings {
+        let tracks = self.held_tracks();
+        let armed = self.armed();
+        let multitrack = self.multitrack();
+        let held = || tracks.iter().filter_map(|id| multitrack.track(*id));
+        let boxes = (self.held.iter()).filter_map(|id| {
+            let (track, _, region) = multitrack.locate(*id)?;
+            Some(timebase_of(track, region))
+        });
+        HeldReadings {
+            armed: !tracks.is_empty() && tracks.iter().all(|t| armed.contains(t)),
+            record_safe: shared(held().map(|t| t.record_safe)) == Some(true),
+            timebase: shared(held().map(|t| t.timebase.unwrap_or(Timebase::Time))),
+            automation: shared(held().map(|t| t.automation_mode.unwrap_or(AutomationMode::Read))),
+            boxes: shared(boxes),
+        }
+    }
+
     /// **The tracks the next recording writes on**, in their order.
     #[must_use]
     pub fn armed(&self) -> Vec<NodeId> {
@@ -97,6 +166,14 @@ impl MultitrackEditor {
             .filter(|t| self.armed.contains(&t.id) && refuses(t).is_none())
             .map(|t| t.id)
             .collect()
+    }
+
+    /// **A track not to be recorded on is armed no more**: made safe, frozen or
+    /// gone, it is armed again by a hand and not by coming back.
+    pub(crate) fn disarm_refused(&mut self) {
+        if !self.armed.is_empty() {
+            self.armed = self.armed().into_iter().collect();
+        }
     }
 
     /// **The tracks that take what comes in**, armed or monitored, and whether
@@ -138,8 +215,26 @@ impl MultitrackEditor {
         self.recording_corrections()
     }
 
+    /// **The input is open, or not**: what the window's `I`s are drawn by.
+    pub(crate) fn set_input_open(&mut self, open: bool) -> Vec<Correction> {
+        if self.input_closed != open {
+            return Vec::new();
+        }
+        self.input_closed = !open;
+        self.recording_corrections()
+    }
+
+    /// Whether `track` says its sound is always heard and the input it is of
+    /// is closed: no window opens it, a hand does.
+    fn waits(&self, track: &Track) -> bool {
+        self.input_closed
+            && track.monitor == Monitor::On
+            && !of_notes(track, |source| self.sequence(source).is_some())
+    }
+
     /// **The multitrack's props of recording**: `armed` and `monitors`, the
-    /// tracks by name and how each is monitored, and `recording`, the span
+    /// tracks by name and how each is monitored, `inputs_wait`, those whose
+    /// input is closed, and `recording`, the span
     /// being written on each track, in the axis' samples.
     pub(super) fn recording_props(&self) -> Map<String, Value> {
         let named = |tracks: &[NodeId]| {
@@ -165,7 +260,12 @@ impl MultitrackEditor {
                     .flat_map(move |t| [json!(t.0.to_string()), json!(units(r.from)), json!(end)])
             })
             .collect();
-        let props = json!({"armed": armed, "monitors": monitors, "recording": recording});
+        let waiting: Vec<NodeId> = (self.multitrack().tracks.iter())
+            .filter(|t| self.waits(t))
+            .map(|t| t.id)
+            .collect();
+        let props = json!({"armed": armed, "monitors": monitors,
+            "inputs_wait": named(&waiting), "recording": recording});
         props.as_object().cloned().unwrap_or_default()
     }
 
@@ -237,13 +337,14 @@ impl MultitrackEditor {
                 let on = args
                     .on
                     .unwrap_or_else(|| !tracks.iter().all(|t| self.armed.contains(&t.id)));
+                if on && let Some(why) = tracks.iter().find_map(refuses) {
+                    return Err(why.into());
+                }
                 for track in &tracks {
-                    if !on {
-                        self.armed.remove(&track.id);
-                    } else if let Some(why) = refuses(track) {
-                        return Err(why.into());
-                    } else {
+                    if on {
                         self.armed.insert(track.id);
+                    } else {
+                        self.armed.remove(&track.id);
                     }
                 }
                 out.inputs = true;
@@ -262,8 +363,16 @@ impl MultitrackEditor {
             }
             MONITOR => {
                 let tracks = self.asked_tracks(args.track)?;
-                let to = args.monitor.unwrap_or_else(|| tracks[0].monitor.next());
+                // the press over one that waits opens the input it waits for
+                let next = || match self.waits(&tracks[0]) {
+                    true => Monitor::On,
+                    false => tracks[0].monitor.next(),
+                };
+                let to = args.monitor.unwrap_or_else(next);
                 out.inputs = true;
+                if tracks.iter().all(|t| t.monitor == to) {
+                    return Ok((None, Vec::new()));
+                }
                 return Ok(
                     self.each_track(&tracks, "set how a track is monitored", out, |t| {
                         t.monitor = to;

@@ -655,6 +655,7 @@ impl Editing {
     /// Set before the first audio member opens.
     pub fn hold_engine(&mut self, engine: Box<dyn held::HeldEngine>) {
         self.engine = Some(engine);
+        self.input_told(&mut Ran::default());
     }
 
     /// **Limits the takes only the history holds to `bytes`**, or lifts the
@@ -1046,7 +1047,12 @@ impl Editing {
         };
         let ids = self.parameters.clone();
         match &mut member {
-            Member::Multitrack(editor) => editor.share_parameters(ids, structure.0 as i64),
+            Member::Multitrack(editor) => {
+                editor.share_parameters(ids, structure.0 as i64);
+                if let Some(engine) = &self.engine {
+                    let _ = editor.set_input_open(engine.inputs() > 0);
+                }
+            }
             Member::Notes(editor) => editor.share_parameters(ids, structure.0 as i64),
             _ => {}
         }

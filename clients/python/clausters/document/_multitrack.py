@@ -1602,7 +1602,8 @@ class Track(_Held):
     @property
     def record_inputs(self) -> "list[int]":
         """**The device's input channels it records**, in order, counted from
-        zero: as many as what it records is wide. Empty records nothing."""
+        zero: as many as what it records is wide. Empty records the first
+        ones, as many as the track plays."""
         return [int(i) for i in (self._field("record_inputs") or [])]
 
     @record_inputs.setter

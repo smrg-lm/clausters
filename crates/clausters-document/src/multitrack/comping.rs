@@ -18,7 +18,7 @@
 
 use super::area::{Mint, ordered, split_lane};
 use super::edit::MultitrackIntent;
-use super::{Multitrack, Span, TakeLane, Track};
+use super::{Multitrack, Region, Span, TakeLane, Track};
 use crate::NodeId;
 use crate::timebase::Second;
 
@@ -36,9 +36,23 @@ fn lane_at(multitrack: &Multitrack, lane: NodeId) -> Option<(usize, usize)> {
     })
 }
 
+/// Whether `a` and `b` are one region but for the ids they were written with.
+fn same(a: &Region, b: &Region) -> bool {
+    let bare = |region: &Region| {
+        let mut region = region.clone();
+        region.id = NodeId(0);
+        for curve in &mut region.automation {
+            curve.id = NodeId(0);
+        }
+        region
+    };
+    bare(a) == bare(b)
+}
+
 /// **`span` of take lane `lane` promoted into its track's comp**: what the
 /// comp holds there taken out, and the lane's regions there, cut at the
-/// span's edges, written in with new ids. The lane keeps its own.
+/// span's edges, written in with new ids. The lane keeps its own. No edit
+/// where the comp reads the same there already.
 ///
 /// # Errors
 /// For a lane that is not here, the comp itself, or an empty span.
@@ -66,7 +80,10 @@ pub fn promote(
         &mut mint,
         true,
     );
-    let (mut kept, _) = split_lane(&comp.regions, span.start, span.end, &mut mint, false);
+    let (mut kept, plays) = split_lane(&comp.regions, span.start, span.end, &mut mint, false);
+    if plays.len() == inside.len() && plays.iter().zip(&inside).all(|(a, b)| same(a, b)) {
+        return Ok(Vec::new());
+    }
     for mut region in inside {
         region.id = mint.next();
         for curve in &mut region.automation {
@@ -350,6 +367,9 @@ mod tests {
             vec![(0.0, 2.0, 1), (2.0, 2.0, 2), (4.0, 4.0, 1)]
         );
         assert_eq!(after.tracks[0].take_lanes[1].regions.len(), 1);
+        assert_eq!(promote(&after, NodeId(3), span), Ok(Vec::new()), "it plays");
+        let within = Span::new(Second(2.5), Second(3.5));
+        assert_eq!(promote(&after, NodeId(3), within), Ok(Vec::new()));
         assert!(promote(&m, NodeId(2), span).is_err(), "not from the comp");
     }
 

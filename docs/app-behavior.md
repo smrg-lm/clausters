@@ -1433,8 +1433,15 @@ code that keeps it lives.
   it, and by nothing a person sees: the region
   starts where the transport was and reads its file that much later, and no
   sample is rewritten. A take already on the track stays in its lane; each pass
-  of a loop is a lane of its own, and the last is played. A punch cuts the
-  regions, never the files.
+  of a loop is a lane of its own, and the last that reached the end is played,
+  since one stopped early is a pass let go of. A punch cuts the regions, never
+  the files, and past it the transport plays on. A recording begins where a
+  play would, so from the pause where there is one, and a pre-roll of a bar is
+  a bar long, wherever in its bar the recording begins.
+- **What a recording writes on is settled as it begins.** Arming or letting go
+  of a track meanwhile is for the next one, and Record ends the one under way
+  whatever is armed. A track that names no inputs records as wide as it plays,
+  and an input the device has not is said, never recorded as silence.
 - **What is played lands where it was heard.** A note recorded from a MIDI
   input is placed by the instant its port took it, not by when a thread read
   it, and a take of notes is laid out as a file of sound is: on a track, a box
@@ -1447,10 +1454,13 @@ code that keeps it lives.
   its changes closes after it, and an undo is refused.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
-  document opened again records on nothing until a hand says so.
+  document opened again records on nothing until a hand says so. A window
+  closed is armed no more, a roll's among them.
 - **The device's input is opened by the first track armed or monitored**, never
   by opening a window: a desktop shows that a program listens, and a browser
-  asks the person. The MIDI input is held the same way, by a track of notes or
+  asks the person. A track its file says is always heard waits for it: its
+  switch is lit as one that is not heard yet, and a press over it opens the
+  input. The MIDI input is held the same way, by a track of notes or
   a roll armed or heard. A recording that cannot be made says why and nothing rolls.
 - **An armed track's meter shows its input** while the track does not play what
   it holds, its strip stopped or silent.

@@ -114,8 +114,7 @@ impl HeldEngine for Readers {
         translator
             .def_entries()
             .into_iter()
-            // the applications' own defs are their wiring, never an effect
-            .filter(|entry| !entry.name.starts_with("tmp_") && !entry.name.starts_with("ae."))
+            .filter(|entry| !clausters_core::graphs::is_wiring(&entry.name))
             .map(|entry| {
                 let mut row = entry.to_entry();
                 row["controls"] = serde_json::to_value(

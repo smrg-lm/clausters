@@ -1904,12 +1904,14 @@ fn an_untitled_save_opens_the_save_as_form() {
     // with a file, Save writes at once
     ed.set_untitled(false);
     assert!(ed.event(&event(39, 4, 1, SAVE_VERB, vec![]), 1).save);
-    // Save as asks again, whatever the multitrack's file
-    assert!(
-        ed.event(&event(39, 5, 1, SAVE_AS_VERB, vec![]), 1)
-            .answer
-            .is_some()
-    );
+    // Save as asks again, on the file the multitrack is saved to
+    ed.file_mut().path = Some("/songs/a.json".into());
+    let again = ed.event(&event(39, 5, 1, SAVE_AS_VERB, vec![]), 1);
+    let Some(Answer::Push { corrections, .. }) = again.answer else {
+        panic!("the form shown: {:?}", again.answer)
+    };
+    let props = json!(corrections.iter().map(|c| &c.props).collect::<Vec<_>>()).to_string();
+    assert!(props.contains("/songs/a.json"), "{props}");
     // a read-only window writes nothing
     ed.set_saves(false);
     let refused = ed.event(&event(39, 6, 1, SAVE_VERB, vec![]), 1);
