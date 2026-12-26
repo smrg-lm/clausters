@@ -114,10 +114,10 @@ const DOCS_WIN: i32 = IDS + 3;
 const DOCS: i32 = IDS + 4;
 /// The application's bar, along the dock's top: the menu and the tools.
 const BAR_WIN: i32 = IDS + 5;
-/// The bar's height, in logical pixels.
-const BAR_H: i32 = 40;
-/// The side of one of the bar's tools, in logical pixels.
-const TOOL: i32 = 32;
+/// The bar's height.
+const BAR_H: &str = "bar_h";
+/// The side of one of the bar's tools.
+const TOOL: &str = "button_sm_h";
 /// The application's footer, along the dock's bottom: the dock's status
 /// bar, which says the session's state.
 const FOOT_WIN: i32 = IDS + 11;
@@ -1711,7 +1711,7 @@ impl App {
         tree["takes"] = clausters_apps::kinds::takes_but_applications();
         let line = |text: &str| json!({"type": "label", "text": text, "muted": 1, "wrap": 1, "align": "center"});
         tree["children"] = json!([{
-            "type": "layout", "flow": "col", "weight": 1, "margin": 24, "gap": 8, "children": [
+            "type": "layout", "flow": "col", "weight": 1, "margin": 24, "gap": "gap_lg", "children": [
                 {"type": "separator", "weight": 1, "line": 0},
                 line("No file is open."),
                 line("File > New (Ctrl+N) or File > Open (Ctrl+O), or a file of the project."),
@@ -2156,7 +2156,7 @@ impl App {
         };
         tree["children"] = json!([{
             "id": BAR_WIN + 1, "type": "layout", "flow": "row", "pack": 1,
-            "margin": 4, "gap": 0, "children": [
+            "margin": "pad", "gap": 0, "children": [
                 // the line between the menu's titles and the tools
                 {"id": BAR_LINE, "type": "separator", "shown": self.bar_own},
                 session(BAR_WIN + 2, "play", "evaluate_line", "Evaluate line or selection"),
@@ -3009,7 +3009,7 @@ impl App {
             "flow": "col",
             "children": [
                 field(&[caption("Environments"), self.envs_list()]),
-                {"type": "layout", "flow": "col", "hug": 1, "margin": 16, "gap": 16, "frame": 1,
+                {"type": "layout", "flow": "col", "hug": 1, "margin": "gap_xl", "gap": "gap_xl", "frame": 1,
                     "children": [
                     json!({"type": "label", "text": "New environment", "variant": "caption"}),
                     field(&[
@@ -3064,8 +3064,8 @@ impl App {
                     "muted": 1}));
                 }
                 let text = json!({"id": base + 1, "type": "layout", "flow": "col", "weight": 1,
-                "margin": 0, "gap": 2, "hug": 1, "children": [
-                    {"type": "layout", "flow": "row", "pack": 1, "margin": 0, "gap": 8,
+                "margin": 0, "gap": "gap_xs", "hug": 1, "children": [
+                    {"type": "layout", "flow": "row", "pack": 1, "margin": 0, "gap": "gap_lg",
                         "hug": 1, "children": head},
                     {"id": base + 8, "type": "label", "text": source, "variant": "code"},
                 ]});
@@ -3086,7 +3086,7 @@ impl App {
                     children.push(json!({"id": base + 5, "type": "button", "icon": "trash",
                     "variant": "ghost", "size": "sm", "tip": "Delete the environment"}));
                 }
-                json!({"id": base, "type": "layout", "flow": "row", "pack": 1, "gap": 8,
+                json!({"id": base, "type": "layout", "flow": "row", "pack": 1, "gap": "gap_lg",
                 "children": children})
             };
         let mut rows = vec![row(

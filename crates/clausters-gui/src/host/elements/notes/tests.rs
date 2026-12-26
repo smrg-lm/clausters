@@ -137,7 +137,7 @@ fn input<'a>(m: &'a Metrics, rect: Rect, time: Option<TimeSpace>) -> Input<'a> {
     Input {
         metrics: m,
         rect,
-        indent: pianoroll::KEYBOARD_W,
+        indent: keyboard_w(),
         scale: 1.0,
         mods: Mods::default(),
         viewport: (rect.w, rect.h),
@@ -151,6 +151,11 @@ fn axis(len: f64) -> Option<TimeSpace> {
     Some(TimeSpace::of(View { start: 0.0, len }, len))
 }
 
+/// The keyboard gutter of a roll alone on its axis, at the default sizes.
+fn keyboard_w() -> f32 {
+    Metrics::default().keyboard_w
+}
+
 fn rect() -> Rect {
     Rect::new(0.0, 0.0, 500.0, 400.0)
 }
@@ -158,12 +163,12 @@ fn rect() -> Rect {
 /// The x pixel a time falls on in the grid -- what the drawing maps and what
 /// a press has to invert.
 fn x_of(r: &Notes, m: &Metrics, t: f64, len: f64) -> f64 {
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, m).grid;
+    let grid = r.regions(rect(), keyboard_w(), m).grid;
     grid.x as f64 + t / len * grid.w as f64
 }
 
 fn y_of(r: &Notes, m: &Metrics, pitch: f32) -> f64 {
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, m).grid;
+    let grid = r.regions(rect(), keyboard_w(), m).grid;
     let (lo, hi) = r.pitch_window();
     pianoroll::pitch_to_y(pitch, lo, hi, grid) as f64
 }
@@ -264,7 +269,7 @@ fn a_note_drag_moves_it_in_time_and_pitch_and_reports_the_list() {
 fn a_lane_is_ruled_where_its_values_are_drawn() {
     let m = Metrics::default();
     let r = roll(r#"{"notes":[0.0,100.0,60.0,0,0],"min":48,"max":72,"lane":"velocity"}"#);
-    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let (_, body) = r.velocity_rects(rect(), keyboard_w(), &m).unwrap();
     let nav = View {
         start: 0.0,
         len: 1000.0,
@@ -300,7 +305,7 @@ fn a_velocity_bar_is_dragged_and_a_ramp_drawn_across_the_lane() {
                 "curves":["9","CC 1",0,127,40]}"#,
     );
     let input = input(&m, rect(), axis(1000.0));
-    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let (_, body) = r.velocity_rects(rect(), keyboard_w(), &m).unwrap();
     assert!(r.shown_rows().is_empty(), "the lane is the velocities");
     let xs = [0.0, 250.0, 650.0].map(|t| x_of(&r, &m, t, 1000.0));
     let x = |t: f64| xs[[0.0, 250.0, 650.0].iter().position(|w| *w == t).unwrap()];
@@ -371,7 +376,7 @@ fn a_point_of_the_velocity_curve_is_a_chord_s() {
                 "min":48,"max":72,"lane":"velocity","note_ids":[1,2,3,4],"joins":[]}"#;
     let mut r = roll(json);
     let input = input(&m, rect(), axis(1000.0));
-    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let (_, body) = r.velocity_rects(rect(), keyboard_w(), &m).unwrap();
     let x = x_of(&r, &m, 300.0, 1000.0);
     let at = |v: f64| (x, velocity_y(body, &m, v));
     let velocities = |r: &Notes| r.notes.iter().map(|n| n.velocity).collect::<Vec<_>>();
@@ -406,7 +411,7 @@ fn the_divider_over_the_lane_sizes_it() {
         r#"{"notes":[0.0,100.0,60.0,64,0],"min":48,"max":72,"lane":"velocity",
             "lane_tabs":["velocity","velocity"],"note_ids":[1],"joins":[]}"#,
     );
-    let kw = pianoroll::KEYBOARD_W;
+    let kw = keyboard_w();
     let input = input(&m, rect(), axis(1000.0));
     let lane = |r: &Notes| r.velocity_rects(rect(), kw, &m).unwrap().1.h;
     let plane = |r: &Notes| r.regions(rect(), kw, &m).grid.h;
@@ -452,14 +457,14 @@ fn the_lane_tabs_sit_over_the_lane_and_a_press_asks_for_one() {
             "curves":["9","CC 1",0,127,40]}"#;
     let mut r = roll(r_json);
     let tabs = r
-        .tabs_rect(rect(), pianoroll::KEYBOARD_W, &m)
+        .tabs_rect(rect(), keyboard_w(), &m)
         .expect("tabs over the lane");
-    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let (_, body) = r.velocity_rects(rect(), keyboard_w(), &m).unwrap();
     assert!(
         (tabs.y + tabs.h - body.y).abs() < 0.5,
         "right over the lane"
     );
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
     assert!(
         grid.y + grid.h <= tabs.y + 0.5,
         "the plane ends over the tabs"
@@ -491,7 +496,7 @@ fn the_lane_tabs_sit_over_the_lane_and_a_press_asks_for_one() {
     // a roll with no tabs offered keeps its plane
     let mut bare = roll(r_json);
     assert!(bare.set("lane_tabs", &Value::Array(Vec::new())));
-    assert!(bare.tabs_rect(rect(), pianoroll::KEYBOARD_W, &m).is_none());
+    assert!(bare.tabs_rect(rect(), keyboard_w(), &m).is_none());
 }
 
 /// **The pencil draws the velocities freehand**: a stroke across the
@@ -507,7 +512,7 @@ fn the_pencil_draws_velocities_where_it_crosses_them() {
     let mut r = roll(json);
     let probe = roll(json);
     let input = input(&m, rect(), axis(1000.0));
-    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let (_, body) = r.velocity_rects(rect(), keyboard_w(), &m).unwrap();
     let x = |t: f64| x_of(&probe, &m, t, 1000.0);
     let y = |v: f64| velocity_y(body, &m, v);
     let (start, end) = (x(-0.0) - 2.0, x(700.0));
@@ -553,9 +558,9 @@ fn a_roll_under_the_window_s_ruler_reserves_no_strip() {
     );
     assert_eq!(r.editor.ruler, Ruler::Samples, "the unit stays");
     assert!(!r.editor.strip());
-    let bare = r.regions(rect(), pianoroll::KEYBOARD_W, &m);
+    let bare = r.regions(rect(), keyboard_w(), &m);
     assert!(r.set("ruler_strip", &Value::from(true)));
-    let ruled = r.regions(rect(), pianoroll::KEYBOARD_W, &m);
+    let ruled = r.regions(rect(), keyboard_w(), &m);
     assert!(
         bare.grid.h > ruled.grid.h,
         "the strip's room is the plane's"
@@ -652,7 +657,7 @@ fn a_drag_in_hertz_reaches_the_edges_on_round_frequencies() {
                 "ruler_y":"hz","y_start":0.5,"y_len":0.03}"#,
     );
     let pitches = r.axis(&m);
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
     let x = x_of(&r, &m, 50.0, 1000.0);
     let at = (x, f64::from(pitches.y(r.notes[0].pitch, grid)));
     assert!(
@@ -1193,14 +1198,14 @@ fn a_lane_takes_the_bottom_of_the_plane_and_a_ctrl_press_adds_a_point() {
         r#"{"notes":[0.0,50.0,60.0,100.0,0.0],
                 "curves":["cc74","CC 74",0.0,127.0,40.0]}"#,
     );
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
-    let whole = flat.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
+    let whole = flat.regions(rect(), keyboard_w(), &m).grid;
     assert_eq!(
         grid.h,
         whole.h - 40.0,
         "the lane took its height off the plane"
     );
-    let (_, body) = r.row_rects(rect(), pianoroll::KEYBOARD_W, &m)[0];
+    let (_, body) = r.row_rects(rect(), keyboard_w(), &m)[0];
     let at = (
         (body.x + body.w * 0.5) as f64,
         (body.y + body.h * 0.5) as f64,
@@ -1228,8 +1233,8 @@ fn a_bend_layer_spans_its_pitches_and_another_sits_in_the_box() {
         r#"{"notes":[0.0,50.0,60.0,100.0,0.0],"note_ids":[7],
                 "layers":["b","7","bend",-2.0,2.0,true,"p","7","pressure",0.0,1.0,false]}"#,
     );
-    let placed = r.curves_on_screen(rect(), pianoroll::KEYBOARD_W, &m, axis(100.0));
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
+    let placed = r.curves_on_screen(rect(), keyboard_w(), &m, axis(100.0));
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
     let axis_y = r.axis(&m);
     let (_, bend, _) = placed.iter().find(|(n, ..)| *n == "b").unwrap();
     let (_, inside, _) = placed.iter().find(|(n, ..)| *n == "p").unwrap();
@@ -1253,8 +1258,8 @@ fn the_hover_reads_a_curve_under_the_pointer() {
                           "b",0.0,1.0,1,0.0,"b",50.0,1.0,1,0.0]}"#,
     );
     let time = axis(100.0);
-    let read = |at: (f64, f64)| r.curve_readout(at, rect(), pianoroll::KEYBOARD_W, &m, time);
-    let (label, body) = r.row_rects(rect(), pianoroll::KEYBOARD_W, &m)[0];
+    let read = |at: (f64, f64)| r.curve_readout(at, rect(), keyboard_w(), &m, time);
+    let (label, body) = r.row_rects(rect(), keyboard_w(), &m)[0];
     let mid = (body.y + body.h * 0.5) as f64;
     // Half way along the ramp the lane reads half of it, wherever the
     // pointer is in the row's height.
@@ -1269,9 +1274,9 @@ fn the_hover_reads_a_curve_under_the_pointer() {
     assert_eq!(read(cell).as_deref(), Some("CC 7 ch 1 volume"));
 
     // The bend's line holds a semitone up across the note.
-    let placed = r.curves_on_screen(rect(), pianoroll::KEYBOARD_W, &m, time);
+    let placed = r.curves_on_screen(rect(), keyboard_w(), &m, time);
     let (_, bend, _) = placed.iter().find(|(n, ..)| *n == "b").unwrap();
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
     let up = r.axis(&m).y(61.0, grid) as f64;
     let along = (bend.x + bend.w * 0.5) as f64;
     assert_eq!(read((along, up)).as_deref(), Some("bend  +1.00 st"));
@@ -1307,8 +1312,8 @@ fn a_layer_reaches_past_its_note_and_the_box_does_not() {
                 "layers":["p","7","pressure",0.0,1.0,false],
                 "points":["p",0.0,0.5,1,0.0,"p",80.0,0.0,1,0.0]}"#,
     );
-    let placed = r.curves_on_screen(rect(), pianoroll::KEYBOARD_W, &m, axis(100.0));
-    let grid = r.regions(rect(), pianoroll::KEYBOARD_W, &m).grid;
+    let placed = r.curves_on_screen(rect(), keyboard_w(), &m, axis(100.0));
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
     let nav = r.view(axis(100.0));
     let boxed = pianoroll::note_rect(grid, &nav, 0.0, &r.notes[0], r.axis(&m)).unwrap();
     let (_, layer, space) = placed.iter().find(|(n, ..)| *n == "p").unwrap();
@@ -1445,7 +1450,7 @@ fn the_osc_markers_refuse_the_press_that_meant_to_edit_them() {
     let mut r = roll(r#"{"notes":[0.0,100.0,60.0,100,0],"osc":[50.0,"/bar"],"osc_markers":1}"#);
     assert_eq!(r.osc.len(), 1, "the marker it was given");
     let mut i = input(&m, rect(), axis(1000.0));
-    let lane = r.regions(rect(), pianoroll::KEYBOARD_W, &m).osc;
+    let lane = r.regions(rect(), keyboard_w(), &m).osc;
     let on = (x_of(&r, &m, 50.0, 1000.0), (lane.y + lane.h * 0.5) as f64);
     let empty = (x_of(&r, &m, 700.0, 1000.0), (lane.y + lane.h * 0.5) as f64);
 
@@ -2007,8 +2012,8 @@ fn a_curve_s_lane_has_the_curves_menu() {
             "curve_menu":[{"label":"Add","verb":"curve_cc1"}]}"#,
     );
     let mut inp = input(&m, rect(), axis(100.0));
-    inp.indent = pianoroll::KEYBOARD_W;
-    let (_, body) = r.row_rects(rect(), pianoroll::KEYBOARD_W, &m)[0];
+    inp.indent = keyboard_w();
+    let (_, body) = r.row_rects(rect(), keyboard_w(), &m)[0];
     let at = |x: f32, y: f32| {
         (
             f64::from(body.x + body.w * x),

@@ -211,15 +211,17 @@ mod tests {
         assert!(s.ticks.h >= m.ruler_h * 0.5 - 1e-3);
     }
 
-    /// **An application's strip is as tall as its lanes want**: the heights
-    /// `clausters_apps::ruler` gives a strip for each lane are at least what
-    /// the host draws each lane at, so neither is squeezed.
+    /// **An application's strip is as tall as its lanes want**: the size
+    /// roles `clausters_apps::ruler` adds up are at least what the host draws
+    /// each lane at, at any density, so none is squeezed.
     #[test]
     fn an_applications_strip_holds_its_lanes() {
-        let m = Metrics::default();
-        assert!(clausters_apps::ruler::MARKER_LANE >= f64::from(Lane::Markers.height(&m)));
-        assert!(clausters_apps::ruler::SPAN_LANE >= f64::from(Lane::Spans.height(&m)));
-        assert!(clausters_apps::ruler::CHANGE_LANE >= f64::from(Lane::Changes.height(&m)));
-        assert!(clausters_apps::ruler::HEIGHT >= f64::from(m.ruler_h));
+        for m in [1.0, 4.0 / 3.0, 2.0].map(|k| Metrics::default().resolved(k)) {
+            let role = |name: &str| m.get(name).expect("a size role");
+            for (lane, (key, name)) in Lane::ALL.iter().zip(clausters_apps::ruler::LANES) {
+                assert!(role(name) >= lane.height(&m), "{key} at {}", m.ui_scale);
+            }
+            assert!(role(clausters_apps::ruler::HEIGHT) >= m.ruler_h);
+        }
     }
 }

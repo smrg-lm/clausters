@@ -77,7 +77,7 @@ pub struct Chrome {
 }
 
 /// How tall the status line under the page is.
-pub const STATUS_H: f64 = 22.0;
+pub const STATUS_H: &str = "control_h";
 
 /// **The page as the host draws it**: everything the engraving produced except
 /// the notes that sound, which are the caller's own layer.

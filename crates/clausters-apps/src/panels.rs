@@ -182,7 +182,7 @@ pub fn unstretched(node: Value) -> Value {
 
 /// The room around a panel's contents, which is also where its scroll bar
 /// runs: wide enough that the bar covers nothing it shows.
-pub const MARGIN: f64 = 10.0;
+pub const MARGIN: &str = "panel_inset";
 
 /// **The two kinds of panel**, the dock's own (`panel`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

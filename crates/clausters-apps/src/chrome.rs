@@ -1128,7 +1128,7 @@ pub fn toolbar(app: App, plays: bool, times: Option<crate::times::Times>) -> Val
 /// line), one pixel as the code editor's panes stand apart, so the parts of a
 /// window read as panels and the work keeps the room. A window a script
 /// composes keeps the host's spacing; this is the applications' alone.
-pub const SPACING: f64 = 1.0;
+pub const SPACING: &str = "seam";
 
 /// **An application's window**: its `title` and `size`, the [`SPACING`]
 /// every application's window keeps and its children in a column, with

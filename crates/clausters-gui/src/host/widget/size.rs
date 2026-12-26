@@ -61,8 +61,8 @@
 //! as pure over the metrics as the wanted size, and an elastic child needs no
 //! floor because sharing the leftover already takes it to nothing.
 
-use super::{Flow, Group, Layout, Widget, WidgetKind};
-use clausters_gui_draw::metrics::{Metrics, snap_px};
+use super::{Flow, Group, Layout, Length, Widget, WidgetKind};
+use clausters_gui_draw::metrics::Metrics;
 
 /// A widget's wanted extent per axis, `None` on an axis meaning elastic.
 pub type Natural = (Option<f32>, Option<f32>);
@@ -252,7 +252,7 @@ impl Widget {
                 }
             }
             WidgetKind::Stack { margin, .. } => {
-                let pad = 2.0 * margin.map_or(m.margin, |v| snap_px(v, scale)).max(0.0);
+                let pad = 2.0 * margin.map_or(m.margin, |v| v.px(m, scale)).max(0.0);
                 let (w, h) = self
                     .children
                     .iter()
@@ -311,7 +311,7 @@ impl Widget {
                 }
             }
         };
-        let declared = |v: Option<f32>| v.map_or(0.0, |v| snap_px(v, scale).max(0.0));
+        let declared = |v: Option<Length>| v.map_or(0.0, |v| v.px(m, scale).max(0.0));
         (
             own.0.max(declared(self.place.min_w)),
             own.1.max(declared(self.place.min_h)),
@@ -323,14 +323,14 @@ impl Widget {
     /// maximum and never under `floor` (its [`min_size`](Self::min_size) on
     /// that axis, which the caller already has) -- the floor wins over both,
     /// so a `max_w` under it is no maximum at all.
-    pub fn sized(&self, horizontal: bool, room: f32, floor: f32, scale: f32) -> f32 {
+    pub fn sized(&self, horizontal: bool, room: f32, floor: f32, m: &Metrics, scale: f32) -> f32 {
         let p = self.place;
         let (declared, max) = if horizontal {
             (p.w, p.max_w)
         } else {
             (p.h, p.max_h)
         };
-        let px = |v: f32| snap_px(v, scale).max(0.0);
+        let px = |v: Length| v.px(m, scale).max(0.0);
         let size = declared.map_or(room, px);
         max.map_or(size, |max| size.min(px(max))).max(floor)
     }
@@ -338,14 +338,14 @@ impl Widget {
     /// What this widget takes at least along an axis it is strung on, given
     /// its `floor` there: its declared size when it names one (kept under its
     /// maximum), else the floor -- never under the floor.
-    fn least_along(&self, horizontal: bool, floor: f32, scale: f32) -> f32 {
+    fn least_along(&self, horizontal: bool, floor: f32, m: &Metrics, scale: f32) -> f32 {
         let declared = if horizontal {
             self.place.w
         } else {
             self.place.h
         };
         match declared {
-            Some(_) => self.sized(horizontal, 0.0, floor, scale),
+            Some(_) => self.sized(horizontal, 0.0, floor, m, scale),
             None => floor,
         }
     }
@@ -497,7 +497,7 @@ impl Widget {
             // A stack arranges nothing: every page fills it, so its content is
             // the largest of them, inset by its own margin.
             WidgetKind::Stack { margin, .. } => {
-                let pad = 2.0 * margin.map_or(m.margin, |v| snap_px(v, scale)).max(0.0);
+                let pad = 2.0 * margin.map_or(m.margin, |v| v.px(m, scale)).max(0.0);
                 let (w, h) = self
                     .children
                     .iter()
@@ -617,7 +617,7 @@ impl Widget {
     /// as that child wants to be. `None` where the height is the layout's.
     pub(crate) fn height_for(&self, w: f32, m: &Metrics, scale: f32) -> Option<f32> {
         if let Some(h) = self.place.h {
-            return Some(snap_px(h, scale));
+            return Some(h.px(m, scale));
         }
         match &self.kind {
             WidgetKind::Window { layout, flow, .. } => {
@@ -690,11 +690,11 @@ fn column_for(
 ) -> Option<f32> {
     let pad = flow
         .margin
-        .map_or(flow.default_margin(m), |v| snap_px(v, scale))
+        .map_or(flow.default_margin(m), |v| v.px(m, scale))
         .max(0.0);
     let gap = flow
         .gap
-        .map_or(flow.default_gap(m), |v| snap_px(v, scale))
+        .map_or(flow.default_gap(m), |v| v.px(m, scale))
         .max(0.0);
     let inner = (w - 2.0 * pad).max(0.0);
     let least = flow.least_row(layout, m);
@@ -712,7 +712,7 @@ fn column_for(
                 let h = c
                     .place
                     .h
-                    .map(|h| snap_px(h, scale))
+                    .map(|h| h.px(m, scale))
                     .or_else(|| c.hug_size(m, scale).1)?;
                 most = most.max(h);
             }
@@ -928,11 +928,11 @@ fn compose(
     let pad = 2.0
         * flow
             .margin
-            .map_or(flow.default_margin(m), |v| snap_px(v, scale))
+            .map_or(flow.default_margin(m), |v| v.px(m, scale))
             .max(0.0);
     let gap = flow
         .gap
-        .map_or(flow.default_gap(m), |v| snap_px(v, scale))
+        .map_or(flow.default_gap(m), |v| v.px(m, scale))
         .max(0.0);
     let gaps = gap * (children.len().max(1) - 1) as f32;
     // **A size a child declares is the size it takes**, on either axis, so it
@@ -947,10 +947,10 @@ fn compose(
         .map(|c| {
             let (w, h) = c.fitted(m, scale, want);
             (
-                c.place.w.map(|v| snap_px(v, scale)).or(w),
+                c.place.w.map(|v| v.px(m, scale)).or(w),
                 c.place
                     .h
-                    .map(|v| snap_px(v, scale))
+                    .map(|v| v.px(m, scale))
                     .or(h)
                     .map(|h| h.max(least)),
             )
@@ -985,17 +985,15 @@ fn compose(
         // Absolute placement: the container reaches as far as its children are
         // put, each one's declared position plus the size it declared or wants.
         Layout::Free => {
-            let reach = |pos: fn(&Widget) -> Option<f32>,
-                         size: fn(&Widget) -> Option<f32>,
+            let reach = |pos: fn(&Widget) -> Option<Length>,
+                         size: fn(&Widget) -> Option<Length>,
                          want: fn(&Natural) -> Option<f32>| {
                 children
                     .iter()
                     .zip(&sizes)
                     .map(|(c, natural)| {
-                        let extent = size(c)
-                            .map(|s| snap_px(s, scale))
-                            .or_else(|| want(natural))?;
-                        Some(pos(c).map_or(0.0, |p| snap_px(p, scale)) + extent)
+                        let extent = size(c).map(|s| s.px(m, scale)).or_else(|| want(natural))?;
+                        Some(pos(c).map_or(0.0, |p| p.px(m, scale)) + extent)
                     })
                     .fold(Some(0.0f32), largest)
             };
@@ -1030,11 +1028,11 @@ fn compose_min(
     let pad = 2.0
         * flow
             .margin
-            .map_or(flow.default_margin(m), |v| snap_px(v, scale))
+            .map_or(flow.default_margin(m), |v| v.px(m, scale))
             .max(0.0);
     let gap = flow
         .gap
-        .map_or(flow.default_gap(m), |v| snap_px(v, scale))
+        .map_or(flow.default_gap(m), |v| v.px(m, scale))
         .max(0.0);
     let gaps = gap * (children.len() - 1) as f32;
     let least = flow.least_row(layout, m);
@@ -1051,7 +1049,7 @@ fn compose_min(
         children
             .iter()
             .zip(&floors)
-            .map(|(c, f)| c.least_along(horizontal, if horizontal { f.0 } else { f.1 }, scale))
+            .map(|(c, f)| c.least_along(horizontal, if horizontal { f.0 } else { f.1 }, m, scale))
             .sum::<f32>()
             + gaps
     };
@@ -1081,8 +1079,8 @@ fn compose_min(
                     .map(|(c, f)| {
                         let at = if horizontal { c.place.x } else { c.place.y };
                         let floor = if horizontal { f.0 } else { f.1 };
-                        at.map_or(0.0, |v| snap_px(v, scale))
-                            + c.least_along(horizontal, floor, scale)
+                        at.map_or(0.0, |v| v.px(m, scale))
+                            + c.least_along(horizontal, floor, m, scale)
                     })
                     .fold(0.0f32, f32::max)
             };

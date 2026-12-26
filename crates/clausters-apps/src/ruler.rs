@@ -33,27 +33,17 @@ pub mod list;
 use clausters_core::timing::timecode::FrameRate;
 use serde_json::{Map, Value, json};
 
-/// How tall the row of the strip's ticks is, in logical pixels.
-pub const HEIGHT: f64 = 20.0;
-
-/// How much taller the strip is for its **markers**: the lane the host
-/// keeps for them beside the ticks, a numbered tag and its point.
-pub const MARKER_LANE: f64 = 20.0;
-
-/// How much taller the strip is for its **spans**: the lane the host keeps
-/// for them along its far edge, a caption tall with a divider on each side.
-pub const SPAN_LANE: f64 = 14.0;
-
-/// How much taller the strip is for the **changes** of its tempo and its
-/// meter: a lane as a span's.
-pub const CHANGE_LANE: f64 = 14.0;
+/// The size role of the row of the strip's ticks.
+pub const HEIGHT: &str = "time_ruler_h";
 
 /// The keys of an axis the host keeps a lane for, stated even as an empty
-/// list, and how tall each lane is.
-const LANES: [(&str, f64); 3] = [
-    ("markers", MARKER_LANE),
-    ("changes", CHANGE_LANE),
-    ("spans", SPAN_LANE),
+/// list, and the size role of each lane: the markers' beside the ticks, a
+/// numbered tag and its point; the changes' of its tempo and its meter; and
+/// the spans' along the strip's far edge.
+pub const LANES: [(&str, &str); 3] = [
+    ("markers", "marker_lane_h"),
+    ("changes", "change_lane_h"),
+    ("spans", "span_lane_h"),
 ];
 
 /// **What the ruler counts in.**
@@ -273,13 +263,11 @@ impl TimeRuler {
     /// so the first one added moves nothing, and a slot beside the strip
     /// that keeps its rows in line is as tall.
     #[must_use]
-    pub fn height(&self) -> f64 {
-        HEIGHT
-            + LANES
-                .iter()
-                .filter(|(key, _)| self.axis.contains_key(*key))
-                .map(|(_, h)| h)
-                .sum::<f64>()
+    pub fn height(&self) -> Value {
+        let lanes = LANES.iter().filter(|(key, _)| self.axis.contains_key(*key));
+        std::iter::once(HEIGHT)
+            .chain(lanes.map(|(_, role)| *role))
+            .collect()
     }
 
     /// **A view under the strip**: in its unit, on its group, with no strip

@@ -526,7 +526,7 @@ impl Element for Meter {
     /// meter given more height reads better. A widget that wants a wider one
     /// says `w`, the placement prop every widget has.
     fn natural(&self, m: &clausters_gui_draw::metrics::Metrics, _scale: f32) -> Natural {
-        let column = (m.box_side * 0.5).max(3.0);
+        let column = m.meter_w;
         let columns =
             self.channels as f32 * column + (self.channels.saturating_sub(1)) as f32 * m.divider_w;
         // **The reading is written under the columns**, so the columns are
@@ -1033,7 +1033,7 @@ mod tests {
         for scale in [1.0, 4.0 / 3.0, 1.5, 2.0] {
             let m = Metrics::default().at(scale);
             let bare = from_props(&props(r#"{"channels":2,"scale":"db"}"#));
-            let column = (m.box_side * 0.5).max(3.0);
+            let column = m.meter_w;
             assert_eq!(
                 bare.natural(&m, scale).0.unwrap(),
                 (2.0 * column + m.divider_w + m.ruler_w + 2.0 * m.pad).round(),
@@ -1056,7 +1056,7 @@ mod tests {
         let m = Metrics::default();
         let bare = from_props(&props(r#"{"channels":2,"scale":"db"}"#));
         assert!(!bare.reading, "off unless asked for");
-        let column = (m.box_side * 0.5).max(3.0);
+        let column = m.meter_w;
         assert_eq!(
             bare.natural(&m, 1.0).0.unwrap(),
             clausters_gui_draw::metrics::snap_px(

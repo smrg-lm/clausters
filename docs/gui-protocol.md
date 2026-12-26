@@ -103,7 +103,14 @@ One tree, one document — mirroring `SynthDef`/`GraphDef`. Every node is:
 - **`children`** nests (containers only: `window`, `layout`, `plane`,
   `field`).
 - **The place props** — every widget, whatever its type, may carry `w`, `h`,
-  `weight`, `x`, `y` (all numbers, **logical pixels**, all live via `/gui_set`).
+  `weight`, `x`, `y` (all live via `/gui_set`). **A length** — `w`, `h`, `x`,
+  `y`, `min_w`, `min_h`, `max_w`, `max_h` here, and a container's `margin` and
+  `gap` — is a number of **logical pixels**, or the name of a **size role**
+  (`"button_h"`; the roles are listed under *The size roles* below), or an
+  array of up to four names, which is their sum. A number is the author's own;
+  a role follows the sizes in force, so a layout that names one is resized by a
+  density or a theme as a button is. A name that is no role is as though the
+  prop were not there. A window's own `w` and `h` are numbers.
   In a `row`/`col` the main axis resolves in **one order**: a fixed main-axis
   size (`w` in a row, `h` in a col) is taken as given; else an explicit
   `weight` takes that share of the leftover; else the widget's **natural
@@ -752,9 +759,10 @@ The size roles, in logical pixels (the `_scale` roles are glyph scales, the
 
 | Family | Roles |
 | --- | --- |
-| Spacing | `pad`, `gap`, `margin`, `indent` |
+| Spacing | `pad`, `gap`, `margin`, `indent`, `gap_xs`, `gap_sm`, `gap_lg`, `gap_xl`, `seam`, `panel_inset` |
 | Controls | `control_h`, `row_h`, `track_thick`, `handle_thick`, `handle_grip`, `track_radius`, `handle_radius`, `knob_rim`, `knob_line`, `box_side`, `knob_d` |
 | Chrome | `ruler_h`, `status_h`, `ruler_w`, `header_w`, `panel_h`, `divider_w`, `focus_ring`, `trace_w`, `point_radius`, `plate_radius`, `hit_slop`, `grip_w`, `tick_h`, `tick_label_top`, `tick_v`, `tick_label_gap`, `note_radius`, `label_gap`, `tick_gap` |
+| An application's parts | `keyboard_w`, `osc_lane_h`, `time_ruler_h`, `marker_lane_h`, `change_lane_h`, `span_lane_h`, `overview_h`, `figure_h`, `tempo_w`, `signature_w`, `grid_w`, `fader_h`, `meter_w`, `header_meter_w` |
 | Text | `text_scale`, `label_scale`, `caption_scale`, `micro_scale` |
 | The type scale | `type_xs`, `type_sm`, `type_base`, `type_lg`, `line_xs`, `line_sm`, `line_base`, `line_lg` |
 | Radii | `radius_sm`, `radius_md`, `radius_lg`, `radius_xl` |

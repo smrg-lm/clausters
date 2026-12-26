@@ -418,13 +418,11 @@ pub fn numbered<F: Spec>(forms: &[F], ids: &Ids) -> bool {
     names(forms).iter().all(|name| ids.contains_key(name))
 }
 
-/// Between a field's caption and the field under it, in logical pixels:
-/// the specification's.
-const CAPTION_GAP: f64 = 8.0;
+/// Between a field's caption and the field under it.
+const CAPTION_GAP: &str = "label_to_field";
 
-/// Between the fields of a form, in logical pixels: the specification's
-/// gap inside a dialog's body.
-const BODY_GAP: f64 = 16.0;
+/// Between the fields of a form.
+const BODY_GAP: &str = "gap_xl";
 
 /// One form as a dialog, up while `up` holds it: a row per field, and
 /// `Cancel` and `OK` under them -- or, for a question, the alert dialog every

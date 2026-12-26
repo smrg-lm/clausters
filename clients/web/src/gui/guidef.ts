@@ -663,8 +663,15 @@ export class View implements GuiNode {
 
 
 /**
+ * A length a def says: a number of logical pixels, the name of a size role of
+ * the host's table (`"button_h"`), or an array of names, which is their sum. A
+ * number is yours; a role follows the density and the sizes in force.
+ */
+export type Length = number | string | string[];
+
+/**
  * The options every widget takes: the client-side `id`/`name`, the place
- * props the container's layout applies (all logical pixels, all live via
+ * props the container's layout applies (each a {@link Length}, all live via
  * `set`), the leaf style prop, and any wire prop this client does not name.
  */
 export interface WidgetOptions {
@@ -679,8 +686,8 @@ export interface WidgetOptions {
      * A fixed main-axis size in a `row`/`col` (`w` in a row, `h` in a col);
      * in a `free` container, the widget's size.
      */
-    w?: number;
-    h?: number;
+    w?: Length;
+    h?: Length;
     /**
      * The share of the leftover a child takes in a `row`/`col`, and the way
      * to stretch a control past the size it asks for.
@@ -697,15 +704,15 @@ export interface WidgetOptions {
      * smallest size it still reads at -- and no container places it under
      * that: a declared `w`/`h` or a maximum under it resolves to it.
      */
-    min_w?: number;
-    min_h?: number;
+    min_w?: Length;
+    min_h?: Length;
     /**
      * The most the widget takes of the room it is given: a control that
      * would fill its cell stays this size and stands where `anchor` puts it.
      * Never under the widget's floor.
      */
-    max_w?: number;
-    max_h?: number;
+    max_w?: Length;
+    max_h?: Length;
     /**
      * Off, the widget takes no room at all: its container leaves it out,
      * with the gap beside it, and it is neither drawn nor hit. On by
@@ -722,8 +729,8 @@ export interface WidgetOptions {
      * The position inside a `free` container (a child with none of these
      * overlays the whole area).
      */
-    x?: number;
-    y?: number;
+    x?: Length;
+    y?: Length;
     /**
      * One `"#rrggbb[aa]"` re-seeding the roles that carry this widget's
      * function: the accent family, the trace, a series' first color, a clip's
@@ -890,9 +897,9 @@ export interface ContainerOptions extends WidgetOptions {
     /** `"row"`, `"col"`, `"grid"` or `"free"`. */
     layout?: string;
     /** The inset before the children (default 6). */
-    margin?: number;
+    margin?: Length;
     /** The space between children (default 6). */
-    gap?: number;
+    gap?: Length;
     /** A fixed `grid` column count (default near-square). */
     cols?: number;
     /**
@@ -2054,7 +2061,7 @@ export function stack(
         /** The child shown, from 0 (the default). */
         index?: number | Param;
         /** The inset before the shown page (default 6). */
-        margin?: number;
+        margin?: Length;
         /** A theme group over the whole subtree, hidden pages included. */
         theme?: Record<string, string>;
         /**

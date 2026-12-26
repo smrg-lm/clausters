@@ -15,6 +15,7 @@ use super::super::Host;
 use super::super::chrome;
 use super::super::graphics::overview::Part;
 use super::super::pointer::Pointer;
+use super::super::widget::Length;
 use super::effects::{emit, redraws};
 use super::nav::{scroll_vertical, scroll_view, set_scroll_view};
 use super::{Drag, GestureCtx, GestureEffect, Gestures};
@@ -274,7 +275,7 @@ fn write(host: &mut Host, def_id: i32, split: &Split, sizes: &[f32]) {
         };
         if fixed.is_some() {
             if neighbour {
-                *fixed = Some(size / unit);
+                *fixed = Some(Length::Px(size / unit));
                 child.place.split_moved = true;
             }
             continue;

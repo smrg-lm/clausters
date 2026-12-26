@@ -982,14 +982,17 @@ fn place_props_parse_and_apply() {
     );
     let w = Widget::from_node(1, &n, &[]).unwrap();
     let child = &w.children[0];
-    assert_eq!(child.place.w, Some(100.5));
+    assert_eq!(child.place.w, Some(Length::Px(100.5)));
     assert_eq!(child.place.h, None);
     assert_eq!(child.place.weight, Some(2.0));
-    assert_eq!((child.place.x, child.place.y), (Some(4.0), Some(8.0)));
+    assert_eq!(
+        (child.place.x, child.place.y),
+        (Some(Length::Px(4.0)), Some(Length::Px(8.0)))
+    );
     // Live /gui_set: numbers set, a non-number releases the prop.
     let mut place = child.place;
     assert!(place.apply("h", &serde_json::json!(20)));
-    assert_eq!(place.h, Some(20.0));
+    assert_eq!(place.h, Some(Length::Px(20.0)));
     assert!(place.apply("w", &serde_json::json!("auto")));
     assert_eq!(place.w, None, "a non-number releases a place prop");
     assert!(
@@ -1007,7 +1010,7 @@ fn flow_props_parse_and_apply() {
     };
     assert_eq!(
         (flow.margin, flow.gap, flow.cols),
-        (Some(0.0), Some(2.0), Some(3))
+        (Some(Length::Px(0.0)), Some(Length::Px(2.0)), Some(3))
     );
     assert!(flow.apply("cols", &serde_json::json!(0)));
     assert_eq!(flow.cols, Some(1), "cols clamps to at least 1");
@@ -1028,7 +1031,7 @@ fn flow_props_parse_and_apply() {
             flow: Flow { gap: Some(g), .. },
             hug: true,
             ..
-        } if g == 10.0
+        } if g == Length::Px(10.0)
     ));
 }
 

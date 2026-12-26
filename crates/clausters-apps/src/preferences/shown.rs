@@ -20,7 +20,7 @@ const LIST_W: f64 = 168.0;
 /// The widest a control is drawn, so a word's choice does not run the page.
 const CONTROL_W: f64 = 280.0;
 /// Between a page's preferences, and around them.
-const GAP: f64 = 16.0;
+const GAP: &str = "gap_xl";
 
 /// A widget of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

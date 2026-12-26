@@ -388,9 +388,9 @@ const CHOOSER_MIN_H: f64 = 120.0;
 /// Between a caption and its field, the fields, and the footer's buttons:
 /// the specification's gaps.
 const CAPTION_GAP: f64 = 12.0;
-const FIELD_GAP: f64 = 8.0;
-const BODY_GAP: f64 = 16.0;
-const FOOTER_GAP: f64 = 8.0;
+const FIELD_GAP: &str = "gap_lg";
+const BODY_GAP: &str = "gap_xl";
+const FOOTER_GAP: &str = "gap_lg";
 /// Between the buttons of the row over the chooser.
 const NAV_GAP: f64 = 4.0;
 

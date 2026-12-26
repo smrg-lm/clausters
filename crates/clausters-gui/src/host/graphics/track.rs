@@ -132,7 +132,7 @@ impl Header {
         if self.meters.is_empty() {
             return 0.0;
         }
-        let column = (m.box_side * 0.25).max(2.0);
+        let column = m.header_meter_w;
         self.meters.len() as f32 * column + (self.meters.len() - 1) as f32 * m.divider_w + m.pad
     }
 

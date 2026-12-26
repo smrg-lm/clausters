@@ -104,10 +104,7 @@ pub(super) fn build_kind(
         // else about it is a container's business, so it takes only a margin.
         "layout" if flow(props) == Some("stack") => WidgetKind::Stack {
             index: int_prop(props, "index", 0),
-            margin: props
-                .get("margin")
-                .and_then(Value::as_f64)
-                .map(|v| v as f32),
+            margin: Length::of(props, "margin"),
             hug: hug(props),
         },
         "layout" => WidgetKind::Panel {

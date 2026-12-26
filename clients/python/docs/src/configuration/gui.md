@@ -269,6 +269,12 @@ The 114 roles, with the value each takes at `scale = 1.0`:
 | --- | --- | --- |
 | `pad` | 4 | Inside a widget, between its frame and its content. |
 | `gap` | 6 | Between two siblings of a container. |
+| `gap_xs` | 2 | Between the parts of one control: a row of toggles, a level and its meter. |
+| `gap_sm` | 4 | Between the controls of one group. |
+| `gap_lg` | 8 | Between the buttons of a dialog's row, the entries of a form. |
+| `gap_xl` | 16 | Between the parts of a form. |
+| `seam` | 1 | Between the parts of an application's window: a line of its ground. |
+| `panel_inset` | 10 | Inside an application's panel, before what it holds. |
 | `margin` | 6 | Inside a container, before its children. |
 | `indent` | 14 | One nesting level of an indented list (the node tree's children). |
 | `control_h` | 22 | The height of one line of control: a cell of text and its padding — what makes a button, a number field and a menu line up in a row. |
@@ -299,6 +305,20 @@ The 114 roles, with the value each takes at `scale = 1.0`:
 | `tick_v` | 8 | The length of a labelled mark beside a vertical axis. |
 | `tick_label_gap` | 10 | From the edge of a strip beside a vertical axis to its labels. |
 | `note_radius` | 0 | The corner radius of a note; `0` is a square one. |
+| `keyboard_w` | 44 | The width of the keyboard beside a piano roll. |
+| `osc_lane_h` | 16 | The height of the strip a roll's OSC markers stand in. |
+| `time_ruler_h` | 20 | The height of the row of ticks of an application's time ruler. |
+| `marker_lane_h` | 20 | The height of that ruler's lane of markers. |
+| `change_lane_h` | 14 | The height of its lane of tempo and meter changes. |
+| `span_lane_h` | 14 | The height of its lane of spans. |
+| `overview_h` | 36 | The height of a window's overview, the whole of what it holds. |
+| `figure_h` | 44 | The height of a selection's figure in a tool bar, its caption over it. |
+| `tempo_w` | 84 | The width of the tempo beside the clock. |
+| `signature_w` | 40 | The width of the time signature beside the clock. |
+| `grid_w` | 60 | The width of a tool bar's grid button. |
+| `fader_h` | 120 | The height of a mixer's faders and of the meters beside them. |
+| `meter_w` | 12 | The width of one channel's column of a meter. |
+| `header_meter_w` | 6 | The width of one channel's column of the meter in a track's header. |
 | `label_gap` | 14 | The smallest gap between two ruler labels before the ladder steps up. |
 | `tick_gap` | 7 | The smallest gap between two ruler ticks before the ladder steps up. |
 | `text_scale` | 1.5 | Primary text: control labels, values, readouts. |

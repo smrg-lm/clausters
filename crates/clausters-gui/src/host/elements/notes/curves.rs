@@ -283,7 +283,7 @@ impl Notes {
     /// and down to size the lane as a dock's sizes a panel; `None` where
     /// nothing stands there.
     pub(super) fn divider_rect(&self, rect: Rect, indent: f32, m: &Metrics) -> Option<Rect> {
-        let full = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
+        let full = self.strips(rect, indent, m);
         let room = self.rows_h(full.grid.h, m);
         if room <= 0.0 {
             return None;
@@ -329,14 +329,7 @@ impl Notes {
         if !self.on_divider(at, input.rect, input.indent, input.metrics) {
             return None;
         }
-        let height = pianoroll::regions(
-            input.rect,
-            self.editor.strip_h(input.metrics),
-            self.osc_markers,
-            input.indent,
-        )
-        .grid
-        .h;
+        let height = self.strips(input.rect, input.indent, input.metrics).grid.h;
         self.drag = Some(Drag::Lane {
             press_y: at.1,
             height: self.rows_h(height, input.metrics),
@@ -348,12 +341,7 @@ impl Notes {
     /// where the divider was pressed.
     pub(super) fn drag_divider(&mut self, press_y: f64, height: f32, y: f64, input: &Input) {
         let m = input.metrics;
-        let full = pianoroll::regions(
-            input.rect,
-            self.editor.strip_h(m),
-            self.osc_markers,
-            input.indent,
-        );
+        let full = self.strips(input.rect, input.indent, m);
         let wanted = (height + (press_y - y) as f32).max(least_h(m));
         self.lane_height = Some(wanted / m.ui_scale);
         // what it is held at, where the roll has no more room to give
@@ -367,7 +355,7 @@ impl Notes {
         if h <= 0.0 {
             return None;
         }
-        let full = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
+        let full = self.strips(rect, indent, m);
         let room = self.rows_h(full.grid.h, m);
         let y = full.grid.y + full.grid.h - room - h;
         Some(Rect::new(full.grid.x, y, full.grid.w, h))
@@ -465,7 +453,7 @@ impl Notes {
         if self.lane.as_deref() != Some(VELOCITY) {
             return None;
         }
-        let full = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
+        let full = self.strips(rect, indent, m);
         let room = self.rows_h(full.grid.h, m);
         let y = full.grid.y + full.grid.h - room;
         Some((
@@ -477,7 +465,7 @@ impl Notes {
     /// Each row's label cell (in the keyboard's column) and body, top to
     /// bottom under the plane, scaled into the share the rows get.
     pub(super) fn row_rects(&self, rect: Rect, indent: f32, m: &Metrics) -> Vec<(Rect, Rect)> {
-        let full = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
+        let full = self.strips(rect, indent, m);
         let room = self.rows_h(full.grid.h, m);
         let shown = self.shown_rows();
         let total: f32 = shown.iter().map(|r| r.height).sum();

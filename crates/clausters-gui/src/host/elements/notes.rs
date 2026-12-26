@@ -602,6 +602,13 @@ impl Notes {
         if self.hz() { 0.0 } else { 1.0 }
     }
 
+    /// The strips this roll reserves around its grid in `rect`, before what
+    /// is stacked under it takes its room.
+    fn strips(&self, rect: Rect, indent: f32, m: &Metrics) -> pianoroll::Regions {
+        let osc = if self.osc_markers { m.osc_lane_h } else { 0.0 };
+        pianoroll::regions(rect, self.editor.strip_h(m), osc, indent)
+    }
+
     /// The regions this placement is split into -- the same call the drawing and
     /// the hit-test both make, so a note is grabbed by the pixels it is
     /// painted on.
@@ -609,7 +616,7 @@ impl Notes {
     /// The lanes, when there are any, take the bottom of the plane (and of the
     /// keyboard beside it, where their labels go).
     fn regions(&self, rect: Rect, indent: f32, m: &Metrics) -> pianoroll::Regions {
-        let mut r = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
+        let mut r = self.strips(rect, indent, m);
         // the lane's tabs sit right over it
         let rows = self.rows_h(r.grid.h, m) + self.tabs_h(m);
         r.grid.h = (r.grid.h - rows).max(0.0);
@@ -673,12 +680,7 @@ impl Notes {
         if self.midi.is_empty() {
             return;
         }
-        let full = pianoroll::regions(
-            ctx.rect,
-            self.editor.strip_h(ctx.metrics),
-            self.osc_markers,
-            ctx.indent,
-        );
+        let full = self.strips(ctx.rect, ctx.indent, ctx.metrics);
         let top = full.keyboard.y + full.keyboard.h;
         let cell = Rect::new(
             full.keyboard.x,
@@ -2168,8 +2170,8 @@ impl OnAxis for Notes {
     /// The keyboard gutter, which is the roll's own structural geometry. What
     /// it actually gets is its group's shared indent -- this when it is alone on
     /// its axis, wider when it shares one with a lane.
-    fn gutter(&self, _m: &Metrics) -> f32 {
-        pianoroll::KEYBOARD_W
+    fn gutter(&self, m: &Metrics) -> f32 {
+        m.keyboard_w
     }
 
     /// The grid is the body a sample maps into -- not the rect minus its chrome,

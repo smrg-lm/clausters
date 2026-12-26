@@ -26,8 +26,8 @@ use clausters_core::timing::counting::TimeUnit;
 use clausters_core::timing::tempomap::TempoMap;
 use serde_json::Value;
 
-use super::WidgetKind;
 use super::parse::*;
+use super::{Length, WidgetKind};
 use crate::host::structures::boxes::Grid;
 pub use crate::host::values::{Align, Range, Ruler, RulerDir, RulerY, SourceWindow, Warp};
 
@@ -1264,8 +1264,8 @@ impl EditorProps {
 /// defaults the layout engine always used (margin 6, gap 6, near-square grid).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Flow {
-    pub margin: Option<f32>,
-    pub gap: Option<f32>,
+    pub margin: Option<Length>,
+    pub gap: Option<Length>,
     pub cols: Option<u32>,
     /// The `split` prop of a `row` or a `col`: the gap between two children is
     /// a **divider** a drag moves, trading room between the two
@@ -1454,10 +1454,9 @@ impl Flow {
     }
 
     pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Flow {
-        let f = |k: &str| props.get(k).and_then(Value::as_f64).map(|v| v as f32);
         Flow {
-            margin: f("margin"),
-            gap: f("gap"),
+            margin: Length::of(props, "margin"),
+            gap: Length::of(props, "gap"),
             cols: props
                 .get("cols")
                 .and_then(Value::as_u64)
@@ -1473,11 +1472,11 @@ impl Flow {
     pub fn apply(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "margin" => {
-                self.margin = v.as_f64().map(|n| n as f32);
+                self.margin = Length::parse(v);
                 true
             }
             "gap" => {
-                self.gap = v.as_f64().map(|n| n as f32);
+                self.gap = Length::parse(v);
                 true
             }
             "cols" => {
@@ -2055,7 +2054,8 @@ impl ScrollView {
 /// (absent = 1), bounds on the size it is given (`min_w`/`min_h`,
 /// `max_w`/`max_h`), where it stands in a cell its maximum keeps it smaller
 /// than (`anchor`), and a `free`-layout position (`x`/`y`, with `w`/`h` as
-/// the size). All lengths are logical. All optional; a widget with none of
+/// the size). Every length is logical pixels or a size role ([`Length`]). All
+/// optional; a widget with none of
 /// them takes an even share, or the full free overlay.
 ///
 /// **A widget's floor wins over all of them**: a declared `w`, `h` or `max_*`
@@ -2063,19 +2063,19 @@ impl ScrollView {
 /// no prop can draw a widget smaller than it still reads at.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Place {
-    pub w: Option<f32>,
-    pub h: Option<f32>,
+    pub w: Option<Length>,
+    pub h: Option<Length>,
     pub weight: Option<f32>,
-    pub x: Option<f32>,
-    pub y: Option<f32>,
+    pub x: Option<Length>,
+    pub y: Option<Length>,
     /// A floor larger than the widget's own, on either axis.
-    pub min_w: Option<f32>,
-    pub min_h: Option<f32>,
+    pub min_w: Option<Length>,
+    pub min_h: Option<Length>,
     /// The most the widget takes of what it is given, on either axis: a
     /// button that would fill its cell stays this wide and stands where its
     /// `anchor` puts it.
-    pub max_w: Option<f32>,
-    pub max_h: Option<f32>,
+    pub max_w: Option<Length>,
+    pub max_h: Option<Length>,
     /// Where the widget stands in a cell larger than it is.
     pub anchor: Anchor,
     /// Whether a hand moved a divider beside this widget, rewriting its
@@ -2091,17 +2091,19 @@ pub struct Place {
 
 impl Place {
     pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Place {
-        let f = |k: &str| props.get(k).and_then(Value::as_f64).map(|v| v as f32);
         Place {
-            w: f("w"),
-            h: f("h"),
-            weight: f("weight"),
-            x: f("x"),
-            y: f("y"),
-            min_w: f("min_w"),
-            min_h: f("min_h"),
-            max_w: f("max_w"),
-            max_h: f("max_h"),
+            w: Length::of(props, "w"),
+            h: Length::of(props, "h"),
+            weight: props
+                .get("weight")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32),
+            x: Length::of(props, "x"),
+            y: Length::of(props, "y"),
+            min_w: Length::of(props, "min_w"),
+            min_h: Length::of(props, "min_h"),
+            max_w: Length::of(props, "max_w"),
+            max_h: Length::of(props, "max_h"),
             anchor: Anchor::parse(props.get("anchor").and_then(Value::as_str)),
             split_moved: false,
             shown: props
@@ -2116,7 +2118,10 @@ impl Place {
         let slot = match key {
             "w" => &mut self.w,
             "h" => &mut self.h,
-            "weight" => &mut self.weight,
+            "weight" => {
+                self.weight = v.as_f64().map(|n| n as f32);
+                return true;
+            }
             "x" => &mut self.x,
             "y" => &mut self.y,
             "min_w" => &mut self.min_w,
@@ -2133,10 +2138,7 @@ impl Place {
             }
             _ => return false,
         };
-        match v.as_f64() {
-            Some(n) => *slot = Some(n as f32),
-            None => *slot = None, // a non-number (e.g. "auto") releases the prop
-        }
+        *slot = Length::parse(v); // no length (e.g. "auto") releases the prop
         true
     }
 }

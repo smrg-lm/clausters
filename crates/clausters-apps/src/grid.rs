@@ -81,9 +81,9 @@ pub fn entries(scope: &[Verb]) -> Vec<Value> {
         .collect()
 }
 
-/// How wide the toolbar's chooser is, in logical pixels: its longest step's,
-/// so choosing another moves no tool.
-const WIDTH: f64 = 60.0;
+/// How wide the toolbar's chooser is: the size role of its longest step's
+/// width, so choosing another moves no tool.
+const WIDTH: &str = "grid_w";
 
 /// **The toolbar's chooser**: a button that opens the menu and shows the step
 /// in force, the word Grid where a script set one that is none of these.

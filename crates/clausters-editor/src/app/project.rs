@@ -322,7 +322,7 @@ impl App {
             .collect();
         tree["children"] = json!([{
             "type": "layout", "flow": "col", "margin": 0, "gap": 0, "children": [
-                {"type": "layout", "flow": "row", "pack": 1, "hug": 1, "margin": 4, "gap": 0,
+                {"type": "layout", "flow": "row", "pack": 1, "hug": 1, "margin": "pad", "gap": 0,
                     "children": buttons},
                 {"id": TREE, "type": "files", "path": root.to_string_lossy(), "tree": 1,
                     "multiple": 1, "weight": 1, "tools": tools().map(Tool::name).collect::<Vec<_>>(),

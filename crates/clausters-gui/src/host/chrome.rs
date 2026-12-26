@@ -15,7 +15,7 @@ use super::scroll::Span;
 use super::widget::element::StackSeen;
 use super::widget::{Flow, Group, Layout, WidgetKind};
 use clausters_gui_draw::font::{self, Family};
-use clausters_gui_draw::metrics::{Metrics, snap_px};
+use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
 /// The title strip of a group: the top of its rectangle, one line of control
@@ -93,7 +93,7 @@ pub struct Head {
 /// A dialog's inset: its `margin`, else the dialog's own.
 pub(crate) fn card_inset(flow: &Flow, m: &Metrics, unit: f32) -> f32 {
     flow.margin
-        .map_or(flow.default_margin(m), |v| snap_px(v, unit))
+        .map_or(flow.default_margin(m), |v| v.px(m, unit))
         .max(0.0)
 }
 

@@ -58,7 +58,10 @@ keeps them apart in the JSON text and the host's serde parse keeps them apart on
 the wire (ids stay integers, control values stay floats).
 
 **Every widget takes the generic place props**, applied by the container's
-layout (all in **logical** pixels, all optional, all live via ``set``):
+layout (all optional, all live via ``set``). A length is a number of
+**logical** pixels, or the name of a size role of the host's table
+(``h="button_h"``), or a list of names, which is their sum: a number is yours,
+and a role follows the density and the sizes in force:
 
 - ``w``/``h`` -- a fixed main-axis size in a ``row``/``col`` (``w`` in a row,
   ``h`` in a col); in ``free``, the widget's size.
@@ -232,11 +235,19 @@ axis. Live via ``set`` (as JSON, the ``theme`` convention).
 
 import atexit
 import json
+from collections.abc import Sequence
+from typing import Union
+
 from ..base.bulk import samples_to_blob as _samples_to_blob
 from ..defs.ugens import env_to_points, points_to_env  # re-exported; the Env <-> Bpf seam
 from .param import Param, param
 
+#: A length a def says: a number of logical pixels, the name of a size role of
+#: the host's table (`"button_h"`), or several names, which is their sum.
+Length = Union[float, str, Sequence[str]]
+
 __all__ = [
+    "Length",
     "page_json",
     "score_view",
     "View",
@@ -903,7 +914,7 @@ def _group(title, frame, collapsed, modal, split, pack=None, divide=None) -> dic
 
 
 def layout(*children, flow: str | None = None, index: int | None = None,
-           margin: float | None = None, gap: float | None = None, cols: int | None = None,
+           margin: "Length | None" = None, gap: "Length | None" = None, cols: int | None = None,
            hug: bool | None = None, title: str | None = None, frame: bool | None = None,
            collapsed: bool | None = None, modal: bool | None = None,
            split: bool | None = None, pack: bool | None = None, divide: bool | None = None,
@@ -1000,7 +1011,7 @@ def plane(*children, flow: str | None = None, axis: str | None = None,
           content_h: float | None = None, view_x: float | None = None,
           view_y: float | None = None, view_zoom: float | None = None,
           bars: bool | None = None, hug: bool | None = None,
-          boxes=None, cords=None, margin: float | None = None, gap: float | None = None,
+          boxes=None, cords=None, margin: "Length | None" = None, gap: "Length | None" = None,
           cols: int | None = None, theme: dict | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
     """A container with **two axes locked to one scale**: a pannable, zoomable
@@ -1200,8 +1211,8 @@ def signal(*, view: str | None = None, data=None, blob: int | None = None,
 
 
 def view(*children, title: str | None = None, w: int | None = None, h: int | None = None,
-         flow: str | None = None, layout: str | None = None, margin: float | None = None,
-         gap: float | None = None, cols: int | None = None, hug: bool | None = None,
+         flow: str | None = None, layout: str | None = None, margin: "Length | None" = None,
+         gap: "Length | None" = None, cols: int | None = None, hug: bool | None = None,
          status: bool | None = None, status_items: list | None = None,
          plays: bool | None = None,
          keys: list | str | None = None, verbs: dict | None = None,
@@ -1489,7 +1500,7 @@ def pane(*children, axes: dict | None = None, layer: str | None = None,
 
 
 def panel(*children, flow: str | None = None, layout: str | None = None,
-          margin: float | None = None, gap: float | None = None, cols: int | None = None,
+          margin: "Length | None" = None, gap: "Length | None" = None, cols: int | None = None,
           hug: bool | None = None, title: str | None = None, frame: bool | None = None,
           collapsed: bool | None = None, modal: bool | None = None,
           split: bool | None = None, pack: bool | None = None, divide: bool | None = None,
@@ -1524,7 +1535,7 @@ def panel(*children, flow: str | None = None, layout: str | None = None,
     return node("layout", id=id, children=children, **extra, **props)
 
 
-def stack(*children, index: int | None = None, margin: float | None = None,
+def stack(*children, index: int | None = None, margin: "Length | None" = None,
           hug: bool | None = None, theme: dict | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
     """A ``stack`` container showing **one child at a time**: the one at ``index``.
@@ -1562,7 +1573,7 @@ def scroll(*children, axis: str | None = None, zoom: "bool | str | None" = None,
            view_zoom: float | None = None, bars: bool | None = None,
            hug: bool | None = None,
            flow: str | None = None, layout: str | None = None,
-           margin: float | None = None, gap: float | None = None, cols: int | None = None,
+           margin: "Length | None" = None, gap: "Length | None" = None, cols: int | None = None,
            theme: dict | None = None, color: str | None = None, id: int | None = None,
            **props) -> View:
     """A ``scroll`` container: a 2D workspace onto a virtual content area.

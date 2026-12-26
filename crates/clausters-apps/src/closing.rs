@@ -235,9 +235,8 @@ pub fn asking(
     })
 }
 
-/// Between the buttons of a dialog's footer, in logical pixels: the
-/// specification's.
-pub const FOOTER_GAP: f64 = 8.0;
+/// Between the buttons of a dialog's footer.
+pub const FOOTER_GAP: &str = "gap_lg";
 
 /// **The close form's widgets, numbered by the window's holder**: the
 /// dialog and its three buttons. An application with no dialogs of its own

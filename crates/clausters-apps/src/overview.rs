@@ -47,7 +47,7 @@ impl Overview {
 
 /// How tall the strip is, in logical pixels: stated, so what stands beside
 /// the views keeps its rows in line with a slot as tall.
-pub const HEIGHT: f64 = 36.0;
+pub const HEIGHT: &str = "overview_h";
 
 #[cfg(test)]
 mod tests {

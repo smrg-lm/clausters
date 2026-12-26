@@ -154,6 +154,13 @@ macro_rules! metrics_roles {
                 }
             }
 
+            /// The size of the role at place `i` of [`NAMES`](Metrics::NAMES),
+            /// nothing past its end: what a length that keeps a role reads it
+            /// by, with no name to compare.
+            pub fn nth(&self, i: usize) -> f32 {
+                [$( self.$name, )+].get(i).copied().unwrap_or(0.0)
+            }
+
             /// Whether role `name` may be zero: a corner may be square, and
             /// every other size at zero is a part that vanishes.
             fn may_be_zero(name: &str) -> bool {
@@ -184,6 +191,19 @@ metrics_roles! {
     pad: grid,
     /// Between two siblings of a container.
     gap: grid,
+    /// Between the parts of one control: a row of toggles, a level and its
+    /// meter.
+    gap_xs: grid,
+    /// Between the controls of one group.
+    gap_sm: grid,
+    /// Between the buttons of a dialog's row, the entries of a form.
+    gap_lg: grid,
+    /// Between the parts of a form.
+    gap_xl: grid,
+    /// Between the parts of an application's window: a line of its ground.
+    seam: hairline,
+    /// Inside an application's panel, before what it holds.
+    panel_inset: grid,
     /// Inside a container, before its children.
     margin: grid,
     /// One nesting level of an indented list (the node tree's children).
@@ -267,6 +287,35 @@ metrics_roles! {
     tick_label_gap: hairline,
     /// The corner radius of a note.
     note_radius: corner,
+    /// The width of the keyboard beside a piano roll.
+    keyboard_w: grid,
+    /// The height of the strip a roll's OSC markers stand in.
+    osc_lane_h: grid,
+    /// The height of the row of ticks of an application's time ruler.
+    time_ruler_h: grid,
+    /// The height of that ruler's lane of markers: a numbered tag and its
+    /// point.
+    marker_lane_h: grid,
+    /// The height of its lane of tempo and meter changes.
+    change_lane_h: grid,
+    /// The height of its lane of spans.
+    span_lane_h: grid,
+    /// The height of a window's overview, the whole of what it holds.
+    overview_h: grid,
+    /// The height of a selection's figure in a tool bar, its caption over it.
+    figure_h: grid,
+    /// The width of the tempo beside the clock, its longest reading's.
+    tempo_w: grid,
+    /// The width of the time signature beside the clock.
+    signature_w: grid,
+    /// The width of a tool bar's grid button, its longest value's.
+    grid_w: grid,
+    /// The height of a mixer's faders and of the meters beside them.
+    fader_h: grid,
+    /// The width of one channel's column of a meter.
+    meter_w: grid,
+    /// The width of one channel's column of the meter in a track's header.
+    header_meter_w: grid,
     /// The smallest gap between two ruler labels before the ladder steps up.
     label_gap: grid,
     /// The smallest gap between two ruler ticks before the ladder steps up.
@@ -508,6 +557,12 @@ impl Metrics {
             pad,
             gap,
             margin: gap,
+            gap_xs: spec(2.0),
+            gap_sm: spec(4.0),
+            gap_lg: spec(8.0),
+            gap_xl: spec(16.0),
+            seam: hairline(k),
+            panel_inset: spec(10.0),
             indent: grid(cell),
 
             control_h,
@@ -545,6 +600,20 @@ impl Metrics {
             tick_v: hairline(8.0 * k),
             tick_label_gap: hairline(10.0 * k),
             note_radius: 0.0,
+            keyboard_w: spec(44.0),
+            osc_lane_h: spec(16.0),
+            time_ruler_h: spec(20.0),
+            marker_lane_h: spec(20.0),
+            change_lane_h: spec(14.0),
+            span_lane_h: spec(14.0),
+            overview_h: spec(36.0),
+            figure_h: spec(44.0),
+            tempo_w: spec(84.0),
+            signature_w: spec(40.0),
+            grid_w: spec(60.0),
+            fader_h: spec(120.0),
+            meter_w: spec(12.0),
+            header_meter_w: spec(6.0),
             label_gap: grid(cell),
             tick_gap: hairline(cell * 0.5),
 

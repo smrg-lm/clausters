@@ -228,7 +228,7 @@ impl MultitrackEditor {
         // **packed**: each button as wide as what it says, never an equal
         // share of the row that cuts the longer caption
         let row = |widgets: Vec<Option<Value>>| -> Value {
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4, "hug": true,
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_sm", "hug": true,
                 "pack": true, "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
         };
         let mut part = vec![row(vec![widget(LINK_HELD), widget(VCA), widget(QUICK)])];
@@ -251,7 +251,7 @@ impl MultitrackEditor {
         }
         part.push(crate::panels::unstretched(
             json!({"type": "layout", "flow": "grid",
-                "cols": SHARED.len() + 2, "margin": 0, "gap": 4, "hug": true,
+                "cols": SHARED.len() + 2, "margin": 0, "gap": "gap_sm", "hug": true,
                 "children": table}),
         ));
         part.push(json!({"type": "label", "muted": 1,

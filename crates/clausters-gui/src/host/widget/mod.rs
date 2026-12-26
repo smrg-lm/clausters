@@ -54,6 +54,7 @@ pub mod docked;
 pub mod element;
 pub mod in_place;
 pub mod kept;
+pub mod length;
 pub mod own;
 pub(crate) mod parse;
 mod props;
@@ -68,6 +69,7 @@ mod tests;
 
 pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
 pub use element::{Claim, Element, Held, Needs};
+pub use length::Length;
 pub use props::{
     Align, Anchor, Axis, BRUSH, Change, DockEdge, DrawnLine, EditorProps, Flow, GestureMap,
     GesturePlan, GestureStep, Group, Layout, Marker, MenuShown, Place, Range, Rate, Ruler,
@@ -245,7 +247,7 @@ pub enum WidgetKind {
     /// have nothing to mean here.
     Stack {
         index: i32,
-        margin: Option<f32>,
+        margin: Option<Length>,
         /// The `hug` prop, as a panel's -- composed over **every** page rather
         /// than the shown one, so flipping a pager does not resize it.
         hug: bool,

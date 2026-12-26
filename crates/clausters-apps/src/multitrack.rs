@@ -455,7 +455,7 @@ fn transport(ids: Option<TransportIds>, ruler: i32) -> Value {
         clock,
     ];
     numbered(
-        json!({"type": "layout", "flow": "row", "h": 40.0, "gap": 6.0, "children": children}),
+        json!({"type": "layout", "flow": "row", "h": "bar_h", "gap": "gap", "children": children}),
         ids.map(|i| i.row),
     )
 }

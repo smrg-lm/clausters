@@ -885,12 +885,7 @@ mod tests {
                 &mut Draw::new(mesh, &m, &theme),
                 // The width a two-channel meter asks for: two thin columns
                 // plus the `ruler_w` role and the padding.
-                Rect::new(
-                    0.0,
-                    0.0,
-                    (m.box_side * 0.5).max(3.0) * 2.0 + m.ruler_w + m.pad,
-                    160.0,
-                ),
+                Rect::new(0.0, 0.0, m.meter_w * 2.0 + m.ruler_w + m.pad, 160.0),
                 &MeterView {
                     channels: &channels,
                     axis: MeterAxis::Decibels { floor_db: -60.0 },

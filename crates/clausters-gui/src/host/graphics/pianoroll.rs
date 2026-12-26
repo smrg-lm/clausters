@@ -39,13 +39,6 @@ use clausters_gui_draw::rect::Rect;
 
 // --- Layout ---------------------------------------------------------------
 
-/// The keyboard gutter a roll asks for, device pixels -- its *own* structural
-/// geometry. What it actually gets is its navigation group's shared indent
-/// (`crate::host::timeline::group_indent`), which is this when the roll is alone on
-/// its axis and wider when it shares one with a lane.
-pub const KEYBOARD_W: f32 = 44.0;
-/// The OSC markers' strip height, device pixels.
-pub const OSC_H: f32 = 16.0;
 /// The smallest note bar height (a note never collapses below this even when a
 /// semitone row is sub-pixel).
 const NOTE_MIN_H: f32 = 2.0;
@@ -67,10 +60,10 @@ pub struct Regions {
 /// the roll draws none (`EditorProps::strip_h`).
 /// `indent` is the group's shared gutter -- the keyboard fills it, so the grid
 /// starts where every other member of the axis starts its body.
-pub fn regions(rect: Rect, ruler_h: f32, osc_on: bool, indent: f32) -> Regions {
+pub fn regions(rect: Rect, ruler_h: f32, osc_h: f32, indent: f32) -> Regions {
     let kw = indent.min(rect.w);
     let rh = ruler_h.min(rect.h);
-    let oh = if osc_on { OSC_H } else { 0.0 };
+    let oh = osc_h;
     // Reserve from the bottom up: ruler, osc, then the grid.
     let inner_h = (rect.h - rh).max(0.0);
     let body_x = rect.x + kw;
@@ -777,12 +770,13 @@ mod tests {
     #[test]
     fn regions_reserve_only_enabled_strips() {
         let r = Rect::new(0.0, 0.0, 500.0, 400.0);
-        let full = regions(r, Metrics::default().ruler_h, true, KEYBOARD_W);
-        assert_eq!(full.keyboard.w, KEYBOARD_W);
-        assert!(full.ruler.h > 0.0 && full.osc.h == OSC_H);
+        let m = Metrics::default();
+        let full = regions(r, m.ruler_h, m.osc_lane_h, m.keyboard_w);
+        assert_eq!(full.keyboard.w, m.keyboard_w);
+        assert!(full.ruler.h > 0.0 && full.osc.h == m.osc_lane_h);
         // The grid takes what the strips leave.
-        assert!((full.grid.h - (400.0 - full.ruler.h - OSC_H)).abs() < 1e-3);
-        let bare = regions(r, 0.0, false, KEYBOARD_W);
+        assert!((full.grid.h - (400.0 - full.ruler.h - m.osc_lane_h)).abs() < 1e-3);
+        let bare = regions(r, 0.0, 0.0, m.keyboard_w);
         assert_eq!(bare.ruler.h, 0.0);
         assert_eq!(bare.osc.h, 0.0);
         assert!((bare.grid.h - 400.0).abs() < 1e-3);

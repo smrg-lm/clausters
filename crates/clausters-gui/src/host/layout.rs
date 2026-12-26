@@ -45,7 +45,7 @@
 use std::collections::HashMap;
 
 use super::timeline::{self, GroupKey, group_key};
-use super::widget::{Anchor, Axis, Flow, Layout, Place, RulerDir, Widget, WidgetKind};
+use super::widget::{Anchor, Axis, Flow, Layout, Length, Place, RulerDir, Widget, WidgetKind};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
@@ -121,8 +121,8 @@ impl Space {
     }
 
     /// One declared length in this space's coordinates.
-    fn px(self, declared: f32) -> f32 {
-        clausters_gui_draw::metrics::snap_px(declared, self.unit)
+    fn px(self, declared: Length) -> f32 {
+        declared.px(&self.metrics, self.unit)
     }
 }
 
@@ -769,17 +769,21 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     let WidgetKind::Scroll { layout, flow, view } = widget.kind else {
         return (area.w, area.h);
     };
-    let margin = flow.margin.unwrap_or(metrics.margin).max(0.0);
+    let margin = flow
+        .margin
+        .map_or(metrics.margin, |v| v.logical(metrics))
+        .max(0.0);
     // The pane, in the plane's own units.
     let natural = metrics.ui_scale.max(0.01);
     let (visible_w, visible_h) = (area.w / natural, area.h / natural);
-    let extent = |pos: fn(Place) -> Option<f32>, size: fn(Place) -> Option<f32>| {
+    let extent = |pos: fn(Place) -> Option<Length>, size: fn(Place) -> Option<Length>| {
+        let of = |v: Option<Length>| v.map_or(0.0, |v| v.logical(metrics));
         widget
             .children
             .iter()
             .map(|c| c.place)
             .filter(|p| pos(*p).is_some() || size(*p).is_some())
-            .map(|p| pos(p).unwrap_or(0.0) + size(p).unwrap_or(0.0))
+            .map(|p| of(pos(p)) + of(size(p)))
             .fold(None, |acc: Option<f32>, e| {
                 Some(acc.map_or(e, |a| a.max(e)))
             })
@@ -913,13 +917,28 @@ fn free_rect(inner: Rect, c: &Widget, space: Space) -> Rect {
     if p.x.is_none() && p.y.is_none() && p.w.is_none() && p.h.is_none() {
         return fit(inner, c, true, true, space);
     }
-    let (x, y) = (space.px(p.x.unwrap_or(0.0)), space.px(p.y.unwrap_or(0.0)));
+    let (x, y) = (
+        p.x.map_or(0.0, |x| space.px(x)),
+        p.y.map_or(0.0, |y| space.px(y)),
+    );
     let (floor_w, floor_h) = c.min_size(&space.metrics, space.unit);
     Rect::new(
         inner.x + x,
         inner.y + y,
-        c.sized(true, (inner.w - x).max(0.0), floor_w, space.unit),
-        c.sized(false, (inner.h - y).max(0.0), floor_h, space.unit),
+        c.sized(
+            true,
+            (inner.w - x).max(0.0),
+            floor_w,
+            &space.metrics,
+            space.unit,
+        ),
+        c.sized(
+            false,
+            (inner.h - y).max(0.0),
+            floor_h,
+            &space.metrics,
+            space.unit,
+        ),
     )
 }
 
@@ -1003,7 +1022,14 @@ fn strip(
         .collect();
     let maxes: Vec<Option<f32>> = children
         .iter()
-        .map(|c| axis((c.place.max_w, c.place.max_h)).map(|v| space.px(v)))
+        .map(|c| {
+            let max = if horizontal {
+                c.place.max_w
+            } else {
+                c.place.max_h
+            };
+            max.map(|v| space.px(v))
+        })
         .collect();
     let claims: Vec<Claim> = children
         .iter()
@@ -1012,8 +1038,8 @@ fn strip(
             let p = c.place;
             // A size the script wrote stays given -- inside the floor and the
             // maximum -- and gives nothing back.
-            if axis((p.w, p.h)).is_some() {
-                let size = c.sized(horizontal, 0.0, floor, unit);
+            if (if horizontal { p.w } else { p.h }).is_some() {
+                let size = c.sized(horizontal, 0.0, floor, &space.metrics, unit);
                 return Claim::Sized {
                     want: size,
                     give: 0.0,
@@ -1039,7 +1065,7 @@ fn strip(
                 });
             match wanted {
                 Some(want) => {
-                    let want = c.sized(horizontal, want.max(0.0), floor, unit);
+                    let want = c.sized(horizontal, want.max(0.0), floor, &space.metrics, unit);
                     Claim::Sized {
                         want,
                         give: want - floor,

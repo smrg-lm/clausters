@@ -125,7 +125,7 @@ impl Sound {
     }
 
     /// **The row**, as it stands.
-    pub fn row(&self, ids: Ids, gap: f64) -> Value {
+    pub fn row(&self, ids: Ids, gap: &str) -> Value {
         let mut play = json!({"type": "button", "id": ids.play, "variant": "ghost",
             "size": "sm", "chord": PLAY_CHORD});
         if let (Some(node), Value::Object(props)) = (play.as_object_mut(), self.button()) {

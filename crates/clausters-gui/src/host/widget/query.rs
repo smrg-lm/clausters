@@ -664,10 +664,10 @@ impl Widget {
                 info.push(("weight".into(), Value::from(weight)));
             }
             if let Some(w) = self.place.w {
-                info.push(("w".into(), Value::from(w)));
+                info.push(("w".into(), w.to_json()));
             }
             if let Some(h) = self.place.h {
-                info.push(("h".into(), Value::from(h)));
+                info.push(("h".into(), h.to_json()));
             }
         }
         info

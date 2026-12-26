@@ -208,10 +208,10 @@ fn controls(shape: Option<i32>) -> Value {
         "type": "layout",
         "flow": "row",
         "hug": true,
-        "gap": 6.0,
+        "gap": "gap",
         "children": [
             {"type": "layout", "flow": "row", "hug": true, "pack": true, "margin": 0.0,
-             "gap": 6.0, "children": [chooser]},
+             "gap": "gap", "children": [chooser]},
             {"type": "layout", "weight": 1.0},
         ],
     })

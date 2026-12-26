@@ -154,8 +154,8 @@ fn the_axis_of_a_roll_is_the_grid_it_draws_its_notes_in() {
     let r = pianoroll::regions(
         rect,
         host.metrics_for(1).ruler_h,
-        false,
-        pianoroll::KEYBOARD_W,
+        0.0,
+        host.metrics_for(1).keyboard_w,
     );
     let cy = pianoroll::pitch_to_y(60.0, 48.0, 72.0, r.grid) as f64;
     let cx = (r.grid.x + r.grid.w * 0.5) as f64;

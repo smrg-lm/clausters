@@ -160,7 +160,7 @@ const LUFS_ZONES: [(f64, &str); 3] = [
 ];
 
 /// How tall a strip's fader and meter stand.
-const FADER_HEIGHT: f64 = 120.0;
+const FADER_HEIGHT: &str = "fader_h";
 
 const PREFIX: &str = "mx";
 const PAGE: &str = "mx:page";
@@ -214,7 +214,7 @@ const PARTS: &[&str] = &[
 
 /// **What a band shows**: `children` in a column, as wide as they are.
 fn page(children: Vec<Value>) -> Value {
-    json!({"type": "layout", "flow": "col", "margin": 0, "gap": 4, "hug": true,
+    json!({"type": "layout", "flow": "col", "margin": 0, "gap": "gap_sm", "hug": true,
         "children": children})
 }
 
@@ -943,17 +943,17 @@ impl MultitrackEditor {
             let mut all = vec![title];
             all.extend(children.into_iter().flatten());
             json!({"type": "layout", "flow": "col", "frame": true, "hug": true,
-                "margin": 4, "gap": 2, "children": all})
+                "margin": "pad", "gap": "gap_xs", "children": all})
         };
         // widgets side by side, as many as there are, **packed**: each as
         // wide as what it shows (a send's level beside its tap's choice),
         // never an equal share that cuts the wider one
         let row = |widgets: Vec<Option<Value>>| -> Value {
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2, "hug": true,
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_xs", "hug": true,
                 "pack": true, "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
         };
         let fader = |level: Option<Value>, meter: Option<Value>| -> Value {
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2,
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_xs",
                 "h": FADER_HEIGHT, "children": ([level, meter].into_iter().flatten().collect::<Vec<_>>())})
         };
         // **the master first**, on the left, where the strips begin
@@ -966,7 +966,7 @@ impl MultitrackEditor {
             json!({"type": "layout", "flow": "col", "margin": 0, "gap": 0, "hug": true,
                 "h": FADER_HEIGHT, "children": [
                     {"type": "label", "text": "LUFS", "muted": 1},
-                    {"type": "layout", "flow": "row", "margin": 0, "gap": 2,
+                    {"type": "layout", "flow": "row", "margin": 0, "gap": "gap_xs",
                         "hug": true, "pack": true, "children": readings}]})
         });
         let mut strips: Vec<Value> = vec![strip(
@@ -1011,7 +1011,7 @@ impl MultitrackEditor {
                 Some(row(vec![
                     at("pan"),
                     Some(
-                        json!({"type": "layout", "flow": "col", "margin": 0, "gap": 2,
+                        json!({"type": "layout", "flow": "col", "margin": 0, "gap": "gap_xs",
                         "hug": true, "children": ([at("mute"), at("solo"), at("safe")]
                             .into_iter().flatten().collect::<Vec<_>>())}),
                     ),
@@ -1026,7 +1026,7 @@ impl MultitrackEditor {
         let mut mixer = Vec::new();
         mixer.extend(widget(PAGE));
         mixer.push(
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_sm",
             "hug": true, "children": strips}),
         );
         [
@@ -1069,7 +1069,7 @@ impl MultitrackEditor {
                 "text": "A lit cell: the track reaches it, by its output (Out) or a send (Send)"}),
             crate::panels::unstretched(
                 json!({"type": "layout", "flow": "grid", "cols": columns + 1, "margin": 0,
-                    "gap": 4, "hug": true, "children": grid}),
+                    "gap": "gap_sm", "hug": true, "children": grid}),
             ),
         ]
     }

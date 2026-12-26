@@ -59,6 +59,9 @@ const ROWS: usize = 8;
 /// A row of the list, in logical pixels: a box and its caption.
 const ROW_H: f64 = 20.0;
 
+/// Between two of them, in logical pixels.
+const ROW_GAP: f64 = 8.0;
+
 /// **The question's widgets, numbered by its holder**: the close form's, and
 /// a box for each document where there are several.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,13 +138,13 @@ pub fn dialog(ids: &Ids, title: &str, documents: &[(&str, bool)]) -> Value {
         .collect();
     if !boxes.is_empty() {
         let list = if boxes.len() > ROWS {
-            let pitch = ROW_H + closing::FOOTER_GAP;
+            let pitch = ROW_H + ROW_GAP;
             json!({"type": "plane", "flow": "col", "axis": "y", "zoom": false, "bars": true,
-                "margin": 0, "pack": true, "gap": closing::FOOTER_GAP,
+                "margin": 0, "pack": true, "gap": ROW_GAP,
                 "h": pitch * ROWS as f64, "children": boxes})
         } else {
             json!({"type": "layout", "flow": "col", "hug": true, "margin": 0,
-                "gap": closing::FOOTER_GAP, "children": boxes})
+                "gap": ROW_GAP, "children": boxes})
         };
         if let Some(children) = form["children"].as_array_mut() {
             children.insert(0, list);

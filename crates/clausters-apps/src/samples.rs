@@ -558,7 +558,7 @@ mod tests {
         assert_eq!(column[0]["axes"]["y"]["dir"], "left", "facing the views");
         assert_eq!(
             column[2]["h"],
-            crate::ruler::HEIGHT + crate::ruler::MARKER_LANE,
+            json!([crate::ruler::HEIGHT, "marker_lane_h"]),
             "the time ruler's slot, its markers' lane with it"
         );
         let (pane, lane) = (&views["children"][0], &views["children"][1]);

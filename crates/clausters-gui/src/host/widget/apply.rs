@@ -122,7 +122,7 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
         WidgetKind::Stack { index, margin, hug } => match key {
             "index" => v.as_i64().map(|n| *index = n as i32).is_some(),
             "margin" => {
-                *margin = v.as_f64().map(|n| n as f32);
+                *margin = Length::parse(v);
                 true
             }
             "hug" => truthy(v).map(|b| *hug = b).is_some(),

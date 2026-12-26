@@ -48,7 +48,7 @@ const CROSSING: usize = 1;
 const HEIGHT: f64 = 280.0;
 
 /// The space around the panel's parts and between them.
-const MARGIN: f64 = 8.0;
+const MARGIN: &str = "gap_lg";
 
 /// **How much is heard on each side of the crossing**, in seconds.
 const AROUND: f64 = 1.0;
