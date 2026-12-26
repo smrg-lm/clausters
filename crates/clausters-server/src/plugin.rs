@@ -1610,7 +1610,7 @@ mod offline_tests {
     fn a_plugin_reset_while_frozen_is_silent_when_it_goes_on() {
         let mut synth = PluginSynth::offline(instrument("reset"), 48000.0).unwrap();
         let buses = Buses::new(ControlBuses::new(16), 16);
-        let mut block = |synth: &mut PluginSynth, active: bool| {
+        let block = |synth: &mut PluginSynth, active: bool| {
             let mut ctx = context(&buses, 0, FRAMES);
             ctx.transport.rolling = active;
             synth.prepare_slice(&ctx, active);

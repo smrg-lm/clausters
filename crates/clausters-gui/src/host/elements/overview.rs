@@ -5,7 +5,7 @@
 //! there is on either side. An application stands one of these beside it
 //! (`axes: {x: {overviews: <id>}}`): the view, or a pane's every body, draws
 //! all it holds into this rectangle
-//! ([`Element::draw_whole`](crate::host::widget::Element::draw_whole)), and the
+//! ([`Element::draw_whole`]), and the
 //! window its group shares is the rectangle over it. Held by its middle it
 //! scrolls the group, by an edge it zooms it, and a press off it goes there
 //! ([`graphics::overview`](crate::host::graphics::overview)). It is no member

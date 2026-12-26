@@ -265,7 +265,7 @@ impl Host {
     /// `/gui_theme <json>` -- draw the chrome from these colors from now on.
     ///
     /// The table is partial and laid over what the script sent before, on the
-    /// last of the look's layers ([`style`](super::style)): a value that is a
+    /// last of the look's layers ([`style`]): a value that is a
     /// table is an application's, and `null` gives a role up. Unknown roles
     /// and unreadable colors are reported and skipped, exactly as the
     /// launch-time table's are. Every window then re-resolves its theme
