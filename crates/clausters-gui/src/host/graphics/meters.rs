@@ -18,7 +18,7 @@ use crate::host::ruler::{self, Shared};
 use crate::host::values::RulerDir;
 use crate::viewport::{Axis, Unit};
 use clausters_gui_draw::draw::Draw;
-use clausters_gui_draw::font;
+use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Color;
 use clausters_gui_draw::theme::with_alpha;
@@ -1714,34 +1714,26 @@ impl MeterAxis {
 
     /// **The readings that are widest on this axis**: the floor's, the
     /// silence below it, and a plain range's two ends -- what a meter's
-    /// width has to hold for its reading to be read whole. Each is given in
-    /// every digit ([`in_every_digit`]), since what is read goes past the
-    /// scale by a digit's worth and the face's digits are not of one width.
+    /// width has to hold for its reading to be read whole, whichever digits
+    /// it is read in ([`Family::Figures`]).
     pub fn widest_readouts(self) -> Vec<String> {
         match self {
             MeterAxis::Decibels { floor_db } => {
-                let mut widest = in_every_digit(&format!("{floor_db:.1}"));
-                widest.push(super::controls::SILENCE.to_string());
-                widest
+                vec![
+                    format!("{floor_db:.1}"),
+                    super::controls::SILENCE.to_string(),
+                ]
             }
             // the ends a hair inside, so each is written with its decimals
             MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => {
                 let hair = (max - min) * 1e-3;
                 [min + hair, max - hair]
                     .iter()
-                    .flat_map(|&end| in_every_digit(&self.readout(end)))
+                    .map(|&end| self.readout(end))
                     .collect()
             }
         }
     }
-}
-
-/// `text` with every figure of it written in each digit in turn: the widest of
-/// them is as wide as any number of its shape.
-fn in_every_digit(text: &str) -> Vec<String> {
-    ('0'..='9')
-        .map(|d| text.replace(|c: char| c.is_ascii_digit(), d.encode_utf8(&mut [0; 4])))
-        .collect()
 }
 
 /// The span from which a plain range is read to one decimal.
@@ -1921,9 +1913,10 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         let loudest = view.axis.foremost(view.channels.iter().map(|ch| ch.level));
         let text = view.axis.readout(loudest);
         let (mesh, m, theme) = d.parts();
-        let w = font::width(&text, m.caption_scale).min(body.w);
-        font::text_ellipsis(
+        let w = font::width_in(Family::Figures, &text, m.caption_scale).min(body.w);
+        font::text_ellipsis_in(
             mesh,
+            Family::Figures,
             &text,
             body.x + (body.w - w) * 0.5,
             top + m.pad * 0.5,
@@ -1962,10 +1955,11 @@ fn draw_lamp(d: &mut Draw, cell: Rect, clipped: Option<f32>, numbered: Option<La
     if scale <= 0.0 {
         return;
     }
-    let w = font::width(&text, scale);
+    let w = font::width_in(Family::Figures, &text, scale);
     let y = cell.y + (cell.h - font::height(scale)) * 0.5;
-    font::text(
+    font::text_in(
         mesh,
+        Family::Figures,
         &text,
         cell.x + (cell.w - w) * 0.5,
         y,
@@ -1997,9 +1991,8 @@ const LEAST_FIGURE: f32 = 0.7;
 /// is made to fit it rather than widening the meter: it gives up its decimals
 /// first, one at a time, and then its size (`font::fit_scale`), and is no
 /// taller than the lamp. It is fitted to **the widest figure a lamp writes**,
-/// `+DD.DD` in whichever digit the face draws widest, and not to each lamp's
-/// own number: the face's digits are not all one width, so two figures of as
-/// many characters fitted one by one came out at two sizes side by side.
+/// `+DD.DD`, and not to each lamp's own number, so two lamps side by side
+/// write at one size.
 fn lamp_figure(cell: Rect, m: &clausters_gui_draw::metrics::Metrics) -> Option<LampFigure> {
     let least = m.caption_scale * LEAST_FIGURE;
     let tall = m.caption_scale * cell.h / font::height(m.caption_scale).max(1.0);
@@ -2007,9 +2000,7 @@ fn lamp_figure(cell: Rect, m: &clausters_gui_draw::metrics::Metrics) -> Option<L
         .iter()
         .zip([2, 1, 0])
         .map(|(shape, places)| {
-            let widest = in_every_digit(shape);
-            let texts = widest.iter().map(String::as_str);
-            let scale = font::fit_scale(texts, lamp_room(cell, m), m.caption_scale).min(tall);
+            let scale = font::fit_scale([*shape], lamp_room(cell, m), m.caption_scale).min(tall);
             LampFigure { scale, places }
         })
         .find(|figure| figure.scale >= least)

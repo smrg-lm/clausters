@@ -161,17 +161,20 @@ impl Number {
             (Some(time), Some(typed)) => {
                 let (text, over) = time.with(typed);
                 Figure {
+                    room: 0.0,
                     text: text.into(),
                     caret: Some(over.end),
                     hand: time.in_hand().map(|_| over),
                 }
             }
             (Some(time), None) => Figure {
+                room: 0.0,
                 text: time.text().into(),
                 caret: None,
                 hand: time.in_hand().or_else(|| whole(time.text())),
             },
             (None, Some(typed)) => Figure {
+                room: 0.0,
                 text: typed.into(),
                 caret: Some(typed.len()),
                 hand: None,
@@ -179,6 +182,7 @@ impl Number {
             (None, None) => {
                 let text = self.reading();
                 Figure {
+                    room: 0.0,
                     hand: whole(&text),
                     text: text.into(),
                     caret: None,
@@ -240,13 +244,24 @@ impl Number {
         controls::field_box(input.rect, self.range.label.is_some(), size, input.metrics)
     }
 
+    /// **How wide its widest reading is**, for what is read while it moves (a
+    /// time, a fader's level), whose last figure then stands still; `0` for
+    /// any other number, which is centred by itself.
+    fn room(&self, size: f32) -> f32 {
+        match &self.time {
+            Some(time) => controls::widest_of(&time.ends(), size),
+            None if self.range.law() == Warp::Fader => controls::widest_reading(&self.range, size),
+            None => 0.0,
+        }
+    }
+
     /// The part of `time` under `x`, where the field drew it.
     fn part_at(&self, time: &Time, x: f64, input: &Input) -> usize {
         let size = self.range.text_size * input.scale;
         let body = self.body(input);
         let run = controls::figure_run(body, size, self.stepper, input.metrics);
         time.part_at(x as f32, |at| {
-            controls::figure_x(run, time.text(), at, size)
+            controls::figure_x(run, time.text(), self.room(size), at, size)
         })
     }
 
@@ -303,7 +318,10 @@ impl Number {
             ctx.rect,
             self.range.text_size * ctx.scale,
             self.stepper,
-            &self.figure(),
+            &Figure {
+                room: self.room(self.range.text_size * ctx.scale),
+                ..self.figure()
+            },
         );
     }
 }
@@ -1133,6 +1151,24 @@ mod tests {
         assert_eq!(set, Some(Events::value(OscType::Double(8.75)).at_once()));
     }
 
+    /// **A time's last figure stands still**: while its bar goes from one
+    /// digit to two, and whichever digits it is written in, what follows the
+    /// bar is drawn where it was.
+    #[test]
+    fn a_time_s_last_figure_stands_still() {
+        let run = Rect::new(0.0, 0.0, 200.0, 24.0);
+        let end = |value: &str| {
+            let n = bars(&format!(r#","value":{value}"#));
+            let size = n.range.text_size;
+            let text = shown(&n);
+            controls::figure_x(run, text, n.room(size), text.len(), size)
+        };
+        let still = end("4.75");
+        for value in ["0", "1.111", "44.25", "400"] {
+            assert!((end(value) - still).abs() < 1e-3, "{value}");
+        }
+    }
+
     /// **A press takes the part under it**, which a drag turns: eight pixels
     /// a bar, one a thousandth of a beat; and the wheel turns the part it is
     /// over with none in hand.
@@ -1154,8 +1190,9 @@ mod tests {
         };
         let size = n.range.text_size;
         let run = controls::figure_run(n.body(&input), size, false, &m);
-        let x =
-            |n: &Number, at: usize| f64::from(controls::figure_x(run, shown(n), at, size)) + 1.0;
+        let x = |n: &Number, at: usize| {
+            f64::from(controls::figure_x(run, shown(n), n.room(size), at, size)) + 1.0
+        };
         let bar = (x(&n, 0), 12.0);
         n.press(bar, &input);
         n.drag((bar.0, 12.0 - 17.0), &input);

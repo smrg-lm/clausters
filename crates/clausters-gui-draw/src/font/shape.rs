@@ -119,10 +119,14 @@ pub fn shape_in(family: Family, s: &str, scale: f32) -> Rc<Shaped> {
     if let Some(shaped) = kept {
         return shaped;
     }
-    let shaped = Rc::new(atlas::with(|a| {
-        a.ensure(family);
-        shape_with(a, s, scale, family)
-    }));
+    let shaped = Rc::new(if family == Family::Figures {
+        figures(s, scale)
+    } else {
+        atlas::with(|a| {
+            a.ensure(family);
+            shape_with(a, s, scale, family)
+        })
+    });
     SHAPED.with(|kept| {
         let mut kept = kept.borrow_mut();
         if kept.1 >= KEPT {
@@ -136,6 +140,51 @@ pub fn shape_in(family: Family, s: &str, scale: f32) -> Rc<Shaped> {
             .push((s.into(), shaped.clone()));
     });
     shaped
+}
+
+/// **`s` in tabular figures** ([`Family::Figures`]): each digit shaped alone
+/// and centered in a cell of the widest digit's, and what stands between two
+/// digits shaped whole. A digit is never shaped with its neighbours, since a
+/// kern that depends on which digit it is would move what follows it. Text
+/// that reads right to left is the interface's as it is: its runs are placed
+/// by direction and not one after another.
+fn figures(s: &str, scale: f32) -> Shaped {
+    let whole = shape(s, scale);
+    if !s.contains(|c: char| c.is_ascii_digit()) || whole.items.iter().any(|item| item.rtl) {
+        return Shaped::clone(&whole);
+    }
+    let cell = ('0'..='9')
+        .map(|d| shape(d.encode_utf8(&mut [0; 4]), scale).width)
+        .fold(0.0, f32::max);
+    let mut out = Shaped::default();
+    let mut at = 0;
+    while let Some(c) = s[at..].chars().next() {
+        let digit = c.is_ascii_digit();
+        let end = if digit {
+            at + 1
+        } else {
+            s[at..]
+                .find(|c: char| c.is_ascii_digit())
+                .map_or(s.len(), |n| at + n)
+        };
+        let part = shape(&s[at..end], scale);
+        let wide = if digit { cell } else { part.width };
+        let inset = (wide - part.width) * 0.5;
+        out.items.extend(part.items.iter().map(|item| Item {
+            pen: if digit {
+                out.width
+            } else {
+                out.width + item.pen
+            },
+            offset: [item.offset[0] + inset, item.offset[1]],
+            advance: if digit { cell } else { item.advance },
+            cluster: item.cluster + at,
+            ..*item
+        }));
+        out.width += wide;
+        at = end;
+    }
+    out
 }
 
 impl Shaped {
@@ -420,6 +469,28 @@ mod tests {
             "{} against {width}",
             kept.width
         );
+    }
+
+    /// **A figure that changes moves nothing**: every reading of one shape is
+    /// as wide as any other, each of its characters where it stood, with the
+    /// digits the face draws narrow and wide alike; and a text with no digit
+    /// is the interface's own.
+    #[test]
+    fn a_figure_that_changes_moves_nothing() {
+        assert!(atlas::set_embedded());
+        assert!(shape("1", 2.0).width < shape("4", 2.0).width);
+        let clock = "11:1.111";
+        let base = shape_in(Family::Figures, clock, 2.0);
+        for d in '0'..='9' {
+            let text = clock.replace('1', d.encode_utf8(&mut [0; 4]));
+            let set = shape_in(Family::Figures, &text, 2.0);
+            assert!((set.width - base.width).abs() < 1e-3, "{text}");
+            for at in 0..=text.len() {
+                let moved = set.caret_x(&text, at) - base.caret_x(clock, at);
+                assert!(moved.abs() < 1e-3, "{text} at {at}: {moved}");
+            }
+        }
+        assert_eq!(*shape_in(Family::Figures, "Hz", 2.0), *shape("Hz", 2.0));
     }
 
     /// **Code is drawn on a grid**: in the monospaced family a narrow letter

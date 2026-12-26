@@ -895,7 +895,8 @@ fn family_bytes(family: Family) -> Option<&'static [u8]> {
         Family::ProseStrong => Some(PROSE_STRONG),
         Family::ProseBold => Some(PROSE_BOLD),
         Family::ProseItalic => Some(PROSE_ITALIC),
-        Family::Ui | Family::Mono => None,
+        // drawn with the interface's own face, which is always loaded
+        Family::Ui | Family::Figures | Family::Mono => None,
     }
 }
 

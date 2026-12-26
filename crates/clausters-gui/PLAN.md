@@ -326,7 +326,8 @@ too large, and it covered the light look only where the specification reaches.
 
 ### The milestones
 
-- ⬜ **ST14 — A number that changes stands still.** A text family of the
+- ✅ **ST14 — A number that changes stands still.** *(Done 2026-12-26.)* A text
+  family of the
   interface's face in tabular figures (`font::Family::Figures`), for every
   reading that changes in place or stands in a scale: the clock and the other
   times, a number, a slider's and a knob's reading, a meter's, a clip lamp's,

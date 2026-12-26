@@ -1195,9 +1195,10 @@ impl DocsView {
                 // the specification's count: 12, in tabular figures, so
                 // stepping through the matches never moves the arrows' text
                 let small = font::em_scale(font::Family::Ui, m.type_xs);
-                let w = font::figures_width(&text, small);
-                font::text_figures(
+                let w = font::width_in(font::Family::Figures, &text, small);
+                font::text_in(
                     mesh,
+                    font::Family::Figures,
                     &text,
                     r.x + (r.w - w) * 0.5,
                     r.y + (r.h - font::height(small)) * 0.5,

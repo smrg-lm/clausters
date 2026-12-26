@@ -14,7 +14,7 @@
 use super::Tick;
 use crate::host::values::RulerDir;
 use clausters_gui_draw::draw::Draw;
-use clausters_gui_draw::font;
+use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Color;
 
@@ -92,10 +92,10 @@ pub(crate) fn ticks(
 /// text plate.
 fn label(d: &mut Draw, text: &str, (x, y): (f32, f32), scale: f32, color: Color, look: Look) {
     if look.plated {
-        let w = font::width(text, scale);
+        let w = font::width_in(Family::Figures, text, scale);
         crate::host::graphics::plate_text(d, text, x, y, w, scale, color);
     } else {
-        font::text(d.mesh, text, x, y, scale, color);
+        font::text_in(d.mesh, Family::Figures, text, x, y, scale, color);
     }
 }
 
@@ -132,7 +132,7 @@ fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: Ruler
         };
         d.mesh.rect(Rect::new(x, ty, d.m.divider_w, h), line);
         if let Some(text_of) = &tick.label {
-            let w = font::width(text_of, scale);
+            let w = font::width_in(Family::Figures, text_of, scale);
             let lx = (x - w * 0.5).clamp(strip.x, (strip.x + strip.w - w).max(strip.x));
             if lx < drawn_to + d.m.gap {
                 continue;
@@ -194,7 +194,7 @@ fn vertical(
         };
         d.mesh.rect(Rect::new(tick_x, y, w, d.m.divider_w), ink);
         if let (Some(text_of), Some(ty)) = (tick.label.as_ref(), top) {
-            let lw = font::width(text_of, scale);
+            let lw = font::width_in(Family::Figures, text_of, scale);
             let lx = if dir == RulerDir::Right {
                 (edge - LABEL_GAP - lw).max(strip.x)
             } else {

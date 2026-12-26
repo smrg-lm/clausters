@@ -777,7 +777,7 @@ pub fn section_w(section: &Section, m: &Metrics) -> f32 {
     }
     if !section.text.is_empty() {
         w += if section.live {
-            font::reading_width(&section.text, size)
+            font::width_in(font::Family::Figures, &section.text, size)
         } else {
             font::width(&section.text, size)
         };
@@ -853,7 +853,8 @@ pub fn row(row: &Row, band: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
             });
         let line = right - start;
         let room = (line * 0.6).max(line - lefts - said).max(0.0);
-        let w = (font::width(reading, text_size(m)) + 2.0 * m.pad).min(room);
+        let w = font::width_in(font::Family::Figures, reading, text_size(m));
+        let w = (w + 2.0 * m.pad).min(room);
         right -= w;
         parts.push((Part::Reading, at(right, w)));
     }

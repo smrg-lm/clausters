@@ -45,6 +45,7 @@ use crate::host::widget::element::{Claim, Ctx, Element, Input, Live, Needs, Poin
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Rate, parse};
 use clausters_gui_draw::draw::Draw;
+use clausters_gui_draw::font::{Family, width_in};
 
 /// How many channels a meter will read adjacent buses for. A meter of a whole
 /// mix is one or two; the cap is here so a typo cannot ask for a thousand
@@ -536,7 +537,7 @@ impl Element for Meter {
             self.axis
                 .widest_readouts()
                 .iter()
-                .map(|text| clausters_gui_draw::font::width(text, m.caption_scale))
+                .map(|text| width_in(Family::Figures, text, m.caption_scale))
                 .fold(0.0, f32::max)
         } else {
             0.0
@@ -1070,7 +1071,7 @@ mod tests {
             .axis
             .widest_readouts()
             .iter()
-            .map(|t| clausters_gui_draw::font::width(t, m.caption_scale))
+            .map(|t| width_in(Family::Figures, t, m.caption_scale))
             .fold(0.0, f32::max);
         // What the drawing leaves the columns at that width: the body, less
         // the ladder's strip.
@@ -1098,7 +1099,7 @@ mod tests {
             let low = if scale.contains("-60") { -700 } else { 0 };
             for tenths in low..=700 + low {
                 let text = meter.axis.readout(tenths as f32 / 10.0);
-                let wide = clausters_gui_draw::font::width(&text, m.caption_scale);
+                let wide = width_in(Family::Figures, &text, m.caption_scale);
                 assert!(wide <= room, "{text} in {room} over {scale}");
             }
         }

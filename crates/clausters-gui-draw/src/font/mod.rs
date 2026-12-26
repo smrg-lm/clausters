@@ -651,30 +651,6 @@ pub fn width(s: &str, scale: f32) -> f32 {
     width_in(Family::Ui, s, scale)
 }
 
-/// **The widest digit of the interface's face** at `scale`: what a reading
-/// whose figures move is measured with, so the room it takes stands while
-/// they change.
-pub fn widest_digit(scale: f32) -> char {
-    ('0'..='9')
-        .max_by(|a, b| {
-            let w = |c: &char| width(&c.to_string(), scale);
-            w(a).total_cmp(&w(b))
-        })
-        .unwrap_or('0')
-}
-
-/// **The width `s` takes at its widest**: each of its digits as wide as the
-/// widest of the face's ([`widest_digit`]), so a reading measured by it
-/// keeps its width while its figures move and grows only with their count.
-pub fn reading_width(s: &str, scale: f32) -> f32 {
-    let digit = widest_digit(scale);
-    let widest: String = s
-        .chars()
-        .map(|c| if c.is_ascii_digit() { digit } else { c })
-        .collect();
-    width(&widest, scale)
-}
-
 /// **The faces a text is drawn with**: the interface's, code's, whose face
 /// is monospaced, or the documentation's in its weights. Every measurement
 /// and drawing below has a form that takes one (`_in`); the bare form is the
@@ -685,6 +661,13 @@ pub enum Family {
     /// The interface's text, in its regular weight.
     #[default]
     Ui,
+    /// **The interface's text in tabular figures**: its regular weight with
+    /// each digit centered in a cell of the widest one's, everything else at
+    /// its own advance -- what a face's `tnum` feature gives. It is what a
+    /// number that changes in place is set in (a clock, a meter's reading, a
+    /// ruler's labels), so a digit that changes moves nothing beside it and
+    /// a reading's width grows only with the count of its figures.
+    Figures,
     /// The interface's medium weight: a menu bar's titles, a label over
     /// its field, a button's text.
     UiMedium,
@@ -739,47 +722,6 @@ pub fn em_scale(family: Family, px: f32) -> f32 {
     }
     let _ = family;
     px * 0.75 / GLYPH_H as f32
-}
-
-/// The cell a figure takes when figures are set **tabular**: the widest of
-/// the ten digits, so a count that changes never moves what stands after it.
-pub fn figure_cell(scale: f32) -> f32 {
-    ('0'..='9')
-        .map(|d| width(d.encode_utf8(&mut [0; 4]), scale))
-        .fold(0.0, f32::max)
-}
-
-/// The width of `s` set in tabular figures ([`text_figures`]).
-pub fn figures_width(s: &str, scale: f32) -> f32 {
-    let cell = figure_cell(scale);
-    s.chars()
-        .map(|c| {
-            if c.is_ascii_digit() {
-                cell
-            } else {
-                width(c.encode_utf8(&mut [0; 4]), scale)
-            }
-        })
-        .sum()
-}
-
-/// **`s` in tabular figures**: each digit centered in a cell of the widest
-/// digit's, everything else at its own advance -- what a face's `tnum`
-/// feature gives, for a count or a time that changes in place.
-pub fn text_figures(mesh: &mut Mesh, s: &str, x: f32, y: f32, scale: f32, color: Color) {
-    let cell = figure_cell(scale);
-    let mut pen = x;
-    for c in s.chars() {
-        let one = c.encode_utf8(&mut [0; 4]).to_string();
-        let w = width(&one, scale);
-        if c.is_ascii_digit() {
-            text(mesh, &one, pen + (cell - w) * 0.5, y, scale, color);
-            pen += cell;
-        } else {
-            text(mesh, &one, pen, y, scale, color);
-            pen += w;
-        }
-    }
 }
 
 /// The width of the first `cols` characters of `s` -- where a caret sits, and
@@ -1047,13 +989,14 @@ pub fn fits(s: &str, max_w: f32, scale: f32) -> bool {
 /// with its digits moves whatever stands beside it, so the text shrinks to
 /// say it. One scale for the whole set, so a column of labels stays one size
 /// rather than each number its own. `0` where nothing has room.
+/// The texts are figures ([`Family::Figures`]), and so is what is drawn at it.
 pub fn fit_scale<'a>(texts: impl IntoIterator<Item = &'a str>, max_w: f32, scale: f32) -> f32 {
     if max_w <= 0.0 || scale <= 0.0 {
         return 0.0;
     }
     let widest = texts
         .into_iter()
-        .map(|t| width(t, scale))
+        .map(|t| width_in(Family::Figures, t, scale))
         .fold(0.0f32, f32::max);
     if widest <= max_w + FIT_SLACK {
         scale

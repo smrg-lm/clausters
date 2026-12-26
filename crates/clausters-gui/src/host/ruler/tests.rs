@@ -288,7 +288,7 @@ fn assert_no_h_collisions(ticks: &[Tick], width_px: f64, ctx: &str) {
         .iter()
         .filter_map(|t| {
             let label = t.label.as_deref()?;
-            let w = font::width(label, m.caption_scale) as f64;
+            let w = font::width_in(font::Family::Figures, label, m.caption_scale) as f64;
             let x = t.frac * width_px;
             let lx = (x - w * 0.5).clamp(0.0, (width_px - w).max(0.0));
             if lx < drawn_to + f64::from(m.gap) {
@@ -1448,7 +1448,9 @@ fn every_scale_rules_either_axis_with_its_labels_clear() {
                     let label = t.label.as_deref()?;
                     let at = t.frac as f32 * px as f32;
                     let half = match along {
-                        Along::Horizontal => font::width(label, scale) * 0.5,
+                        Along::Horizontal => {
+                            font::width_in(font::Family::Figures, label, scale) * 0.5
+                        }
                         Along::Vertical => line * 0.5,
                     };
                     Some((at - half, at + half))

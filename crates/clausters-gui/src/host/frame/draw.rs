@@ -2327,9 +2327,10 @@ pub(crate) fn draw_status(
             status::Part::Reading => {
                 let Some(said) = row.reading else { continue };
                 let avail = (rect.w - 2.0 * m.pad).max(0.0);
-                let w = font::width(said, size).min(avail);
-                font::text_ellipsis(
+                let w = font::width_in(font::Family::Figures, said, size).min(avail);
+                font::text_ellipsis_in(
                     over,
+                    font::Family::Figures,
                     said,
                     rect.x + rect.w - m.pad - w,
                     text_y,
@@ -2462,7 +2463,13 @@ fn draw_section(
     if !section.text.is_empty() {
         let w = (rect.x + rect.w - m.pad - x).max(0.0);
         let y = cy - font::height(size) * 0.5;
-        font::text_ellipsis(over, &section.text, x, y, w, size, ink);
+        // a live section's figures move in place (`status::section_w`)
+        let family = if section.live {
+            font::Family::Figures
+        } else {
+            font::Family::Ui
+        };
+        font::text_ellipsis_in(over, family, &section.text, x, y, w, size, ink);
     }
 }
 

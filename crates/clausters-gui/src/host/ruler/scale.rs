@@ -43,7 +43,7 @@ use crate::waveform::AMP_MARGIN;
 use super::Along;
 use crate::host::values::RulerY;
 use crate::host::values::Warp;
-use clausters_gui_draw::font;
+use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::Metrics;
 
 /// One ruler tick: its position as a fraction of the visible axis span
@@ -89,7 +89,7 @@ impl Gaps {
     /// side by side, one line of text where they stand one over the other.
     fn extent(&self, label: &str) -> f64 {
         match self.along {
-            Along::Horizontal => font::width(label, self.scale) as f64,
+            Along::Horizontal => font::width_in(Family::Figures, label, self.scale) as f64,
             Along::Vertical => font::height(self.scale) as f64,
         }
     }
@@ -1300,7 +1300,7 @@ pub(super) fn hz_ticks_h(
     }
     // A label centered at `p`, edge-clamped into the strip: its drawn span.
     let span_of = |label: &str, p: f64| {
-        let w = font::width(label, g.scale) as f64;
+        let w = font::width_in(Family::Figures, label, g.scale) as f64;
         let lx = (p - w * 0.5).clamp(0.0, (width_px - w).max(0.0));
         (lx, lx + w)
     };

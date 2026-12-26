@@ -353,9 +353,12 @@ pub struct Figure<'a> {
     pub text: std::borrow::Cow<'a, str>,
     pub caret: Option<usize>,
     pub hand: Option<std::ops::Range<usize>>,
+    /// How wide its widest reading is, `0` for a figure centred by itself
+    /// ([`figure_x`]).
+    pub room: f32,
 }
 
-/// The run of a number's field its figure is centred in: `body` without the
+/// The run of a number's field its figure is placed in: `body` without the
 /// cells of its `stepper`.
 pub fn figure_run(body: Rect, size: f32, stepper: bool, m: &Metrics) -> Rect {
     let cells = if stepper {
@@ -366,10 +369,16 @@ pub fn figure_run(body: Rect, size: f32, stepper: bool, m: &Metrics) -> Rect {
     Rect::new(body.x, body.y, (body.w - cells).max(0.0), body.h)
 }
 
-/// Where byte `at` of `text`, centred in `run`, is drawn. One function for the
-/// drawing and the press.
-pub fn figure_x(run: Rect, text: &str, at: usize, size: f32) -> f32 {
-    run.x + (run.w - font::width(text, size)) * 0.5 + font::width(&text[..at], size)
+/// Where byte `at` of `text` is drawn in `run`. One function for the drawing
+/// and the press.
+///
+/// The text ends where a reading `room` wide, centred in the run, ends: its
+/// last figure stands still while the reading gains or loses one at its
+/// front. With no `room` it is centred by itself.
+pub fn figure_x(run: Rect, text: &str, room: f32, at: usize, size: f32) -> f32 {
+    let wide = font::width_in(Family::Figures, text, size);
+    let end = run.x + (run.w + room.min(run.w).max(wide)) * 0.5;
+    end - wide + font::width_in(Family::Figures, &text[..at], size)
 }
 
 pub fn number(d: &mut Draw, r: &Range, rect: Rect, size: f32, stepper: bool, figure: &Figure) {
@@ -395,18 +404,35 @@ pub fn number(d: &mut Draw, r: &Range, rect: Rect, size: f32, stepper: bool, fig
         }
     }
     let (mesh, m, theme) = d.parts();
-    let Figure { text, caret, hand } = figure;
-    if caret.is_none() && hand.is_none() {
-        return font::text_centered(mesh, text, body, size, theme.text);
-    }
-    let x = |at: usize| figure_x(body, text, at, size);
+    let Figure {
+        text,
+        caret,
+        hand,
+        room,
+    } = figure;
+    let x = |at: usize| figure_x(body, text, *room, at, size);
     let ty = body.y + (body.h - font::height(size)) * 0.5;
+    if caret.is_none() && hand.is_none() {
+        let left = x(0).max(body.x);
+        let ink = theme.text;
+        font::text_ellipsis_in(
+            mesh,
+            Family::Figures,
+            text,
+            left,
+            ty.max(body.y),
+            body.w,
+            size,
+            ink,
+        );
+        return;
+    }
     if let Some(hand) = hand {
         let (x0, x1) = (x(hand.start), x(hand.end));
         let part = Rect::new(x0, ty, x1 - x0, font::height(size)).grown(2.0 * m.divider_w);
         mesh.rect(part, with_alpha(theme.selection, 0.6));
     }
-    font::text(mesh, text, x(0), ty, size, theme.text);
+    font::text_in(mesh, Family::Figures, text, x(0), ty, size, theme.text);
     if let Some(at) = caret {
         let caret = Rect::new(x(*at), ty, m.divider_w.max(1.0), font::height(size));
         mesh.rect(caret, theme.text);
@@ -1576,10 +1602,10 @@ fn value_text(d: &mut Draw, r: &Range, body: Rect, size: f32) {
     let avail = (body.w - m.pad).max(0.0);
     let s = shortest_fitting(r, avail, size);
     let s = s.as_str();
-    let w = font::width(s, size).min(avail);
+    let w = font::width_in(Family::Figures, s, size).min(avail);
     let x = (body.x + body.w - w - m.pad).max(body.x);
     let y = (body.y + body.h - font::height(size)).max(body.y);
-    font::text_ellipsis(mesh, s, x, y, avail, size, theme.text);
+    font::text_ellipsis_in(mesh, Family::Figures, s, x, y, avail, size, theme.text);
 }
 
 /// The cell width a control's value **read-out** needs: the widest number this
@@ -1594,32 +1620,29 @@ pub(crate) fn readout_w(r: &Range, size: f32, m: &Metrics) -> f32 {
 }
 
 /// [`readout_w`] of a value written as `ends` at the ends of its range: the
-/// wider of them, each of its digits as wide as the widest of the face's.
+/// wider of them.
 pub(crate) fn figures_w(ends: &[String], size: f32, m: &Metrics) -> f32 {
-    let digit = font::widest_digit(size);
-    let wide = |text: &String| {
-        let text: String = text
-            .chars()
-            .map(|c| if c.is_ascii_digit() { digit } else { c })
-            .collect();
-        font::width(&text, size)
-    };
-    ends.iter().map(wide).fold(0.0, f32::max) + 3.0 * m.pad
+    widest_of(ends, size) + 3.0 * m.pad
+}
+
+/// How wide the widest of `ends` is written.
+pub(crate) fn widest_of(ends: &[String], size: f32) -> f32 {
+    ends.iter()
+        .map(|text| font::width_in(Family::Figures, text, size))
+        .fold(0.0, f32::max)
 }
 
 /// **How wide the widest reading of `r` is**: its ends as [`fmt`] writes
 /// them, and, where a value between them can be fractional, a reading with
-/// [`DECIMALS`] decimals and as many whole digits as the wider end has, each
-/// digit as wide as the widest of the face's. Measured from the props alone,
-/// never from the value, as [`readout_w`] says.
-fn widest_reading(r: &Range, size: f32) -> f32 {
-    let digit = font::widest_digit(size);
+/// [`DECIMALS`] decimals and as many whole digits as the wider end has.
+/// Measured from the props alone, never from the value, as [`readout_w`] says.
+pub(crate) fn widest_reading(r: &Range, size: f32) -> f32 {
+    let wide = |text: &str| font::width_in(Family::Figures, text, size);
     if r.law() == Warp::Fader {
         // two figures and a tenth, and the silence under them
-        let level = format!("-{digit}{digit}.{digit}");
-        return font::width(&level, size).max(font::width(SILENCE, size));
+        return wide("-00.0").max(wide(SILENCE));
     }
-    let ends = font::width(&fmt(r.min), size).max(font::width(&fmt(r.max), size));
+    let ends = wide(&fmt(r.min)).max(wide(&fmt(r.max)));
     // every value a whole number: what a whole step from a whole end reaches
     let whole = r.step >= 1.0 && r.step.fract() == 0.0 && r.min.fract() == 0.0;
     if whole {
@@ -1627,9 +1650,9 @@ fn widest_reading(r: &Range, size: f32) -> f32 {
     }
     let places = |v: f32| format!("{:.0}", v.abs().trunc()).len();
     let sign = if r.min < 0.0 || r.max < 0.0 { "-" } else { "" };
-    let whole_part = digit.to_string().repeat(places(r.min).max(places(r.max)));
-    let fraction = digit.to_string().repeat(DECIMALS);
-    ends.max(font::width(&format!("{sign}{whole_part}.{fraction}"), size))
+    let whole_part = "0".repeat(places(r.min).max(places(r.max)));
+    let fraction = "0".repeat(DECIMALS);
+    ends.max(wide(&format!("{sign}{whole_part}.{fraction}")))
 }
 
 /// How many decimals a fractional control value is written with ([`fmt`]).
@@ -1673,7 +1696,8 @@ pub(crate) fn fmt(v: f32) -> String {
 /// whatever its width.
 fn shortest_fitting(r: &Range, avail: f32, size: f32) -> String {
     let full = reading(r);
-    if font::width(&full, size) <= avail || !full.contains('.') {
+    let wide = |text: &str| font::width_in(Family::Figures, text, size);
+    if wide(&full) <= avail || !full.contains('.') {
         return full;
     }
     let v = match r.law() {
@@ -1683,7 +1707,7 @@ fn shortest_fitting(r: &Range, avail: f32, size: f32) -> String {
     (0..DECIMALS)
         .rev()
         .map(|places| format!("{v:.places$}"))
-        .find(|s| font::width(s, size) <= avail)
+        .find(|s| wide(s) <= avail)
         .unwrap_or_else(|| format!("{v:.0}"))
 }
 
@@ -2091,16 +2115,18 @@ mod tests {
         let fader = range(0.0, 2.0, 0.0);
         for v in [0.46, 1.99, 0.88, 1.0] {
             assert!(
-                font::width(&fmt(v), size) + 3.0 * m.pad <= readout_w(&fader, size, &m),
+                font::width_in(Family::Figures, &fmt(v), size) + 3.0 * m.pad
+                    <= readout_w(&fader, size, &m),
                 "{v} fits"
             );
         }
         let pan = range(-1.0, 1.0, 0.0);
-        assert!(font::width(&fmt(-0.88), size) + 3.0 * m.pad <= readout_w(&pan, size, &m));
+        let low = font::width_in(Family::Figures, &fmt(-0.88), size);
+        assert!(low + 3.0 * m.pad <= readout_w(&pan, size, &m));
         let count = range(0.0, 16.0, 1.0);
         assert_eq!(
             readout_w(&count, size, &m),
-            font::width("16", size) + 3.0 * m.pad,
+            font::width_in(Family::Figures, "16", size) + 3.0 * m.pad,
             "whole steps read whole numbers"
         );
     }
@@ -2110,7 +2136,7 @@ mod tests {
     #[test]
     fn a_readout_with_too_little_room_drops_decimals_not_digits() {
         let size = font::DEFAULT_SIZE;
-        let w = |s: &str| font::width(s, size);
+        let w = |s: &str| font::width_in(Family::Figures, s, size);
         let at = |v: f32| Range {
             value: v,
             ..range(0.0, 2.0)
@@ -2147,7 +2173,8 @@ mod tests {
             ..range(0.0, 2.0)
         };
         for v in [0.0, 0.0011, 0.07, 1.0, 2.0] {
-            assert!(font::width(&decibels(v), size) + 3.0 * m.pad <= readout_w(&fader, size, &m));
+            let wide = font::width_in(Family::Figures, &decibels(v), size);
+            assert!(wide + 3.0 * m.pad <= readout_w(&fader, size, &m));
         }
     }
 

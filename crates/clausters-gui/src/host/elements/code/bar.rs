@@ -529,11 +529,8 @@ impl Bar {
                 // tabular figures, so stepping never moves its words
                 let small = font::em_scale(font::Family::Ui, m.type_xs);
                 let ty = rect.y + (rect.h - font::height(small)) * 0.5;
-                if warn || font::figures_width(&text, small) > rect.w {
-                    font::text_ellipsis(mesh, &text, rect.x, ty, rect.w, small, color);
-                } else {
-                    font::text_figures(mesh, &text, rect.x, ty, small, color);
-                }
+                let figures = font::Family::Figures;
+                font::text_ellipsis_in(mesh, figures, &text, rect.x, ty, rect.w, small, color);
             }
         }
     }

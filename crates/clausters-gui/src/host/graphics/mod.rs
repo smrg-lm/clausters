@@ -51,7 +51,7 @@ pub mod textedit;
 pub mod track;
 
 use clausters_gui_draw::draw::Draw;
-use clausters_gui_draw::font;
+use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::rect::Rect;
 
 /// A read-out in a body's **top-right corner** -- the slot a scope's
@@ -72,7 +72,7 @@ pub(crate) fn corner_text(d: &mut Draw, s: &str, body: Rect) {
     // ink are settled before it is handed over.
     let (w, x, y, scale, color) = {
         let (_, m, theme) = d.parts();
-        let w = font::width(s, m.text_scale);
+        let w = font::width_in(Family::Figures, s, m.text_scale);
         (
             w,
             (body.x + body.w - w - m.pad).max(body.x),
@@ -101,6 +101,9 @@ pub(crate) fn corner_text(d: &mut Draw, s: &str, body: Rect) {
 /// rounded so a small box over a dense drawing reads as one object rather than
 /// as a hole cut in it.
 ///
+/// Written in tabular figures: most of what is said over a picture is a
+/// reading that follows the pointer or the play cursor.
+///
 /// `None` when the box cannot hold even the ellipsis: no plate under nothing.
 // A string, where it goes, the room it has, and how it is inked: one drawing
 // pass, clearer flat than bundled.
@@ -118,7 +121,7 @@ pub(crate) fn plate_text(
     if s.is_empty() || max_w <= 0.0 {
         return None;
     }
-    let w = font::width(s, scale).min(max_w);
+    let w = font::width_in(Family::Figures, s, scale).min(max_w);
     let h = font::height(scale);
     if w <= 0.0 {
         return None;
@@ -129,7 +132,7 @@ pub(crate) fn plate_text(
     let inset = m.pad * 0.5;
     let plate = Rect::new(x - inset, y - inset, w + 2.0 * inset, h + 2.0 * inset);
     mesh.round_rect(plate, m.plate_radius, theme.plate);
-    font::text_ellipsis(mesh, s, x, y, max_w, scale, color);
+    font::text_ellipsis_in(mesh, Family::Figures, s, x, y, max_w, scale, color);
     Some(plate)
 }
 

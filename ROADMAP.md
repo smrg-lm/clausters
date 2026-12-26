@@ -127,11 +127,10 @@ its plan; the plan is where its acceptance is read.
 
 ### The look
 
-- ⬜ **One compact look, and themes by application, `ST14` to `ST20`**
+- ⬜ **One compact look, and themes by application, `ST15` to `ST20`**
   *(`crates/clausters-gui/PLAN.md`, "ST track, continued: one compact look, and
   themes by application")*. Taken next and in the order the track gives:
-  numbers that stand still, then every color, length and shape as a role, the
-  scopes, the theme files, and last the compact sizes and the layouts over
+  every color, length and shape as a role, then the scopes, the theme files, and last the compact sizes and the layouts over
   them.
 
 ### Waiting on a decision
