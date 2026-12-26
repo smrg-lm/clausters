@@ -102,6 +102,8 @@ pub struct Meter {
     /// The `view` prop: `"figure"` writes the level alone, in a line of
     /// control after the meter's name, and draws no column.
     pub figure: bool,
+    /// The `frame` prop: whether it stands on a ground of its own.
+    pub frame: bool,
     /// What each channel reads, advanced once per tick. The element's own, so
     /// a window that repaints twice does not fall twice.
     state: Vec<ChannelState>,
@@ -239,6 +241,7 @@ fn from_props(props: &Map<String, Value>) -> Meter {
             .unwrap_or_default(),
         label: parse::label(props),
         figure: props.get("view").and_then(figured).unwrap_or(false),
+        frame: props.get("frame").and_then(parse::truthy).unwrap_or(false),
         state: vec![ChannelState::at_rest(axis); channels],
         shown: Vec::new(),
         quiet: true,
@@ -402,6 +405,7 @@ impl Meter {
                 label: self.label.as_deref(),
                 ruler: self.ruler,
                 zones: &self.zones,
+                frame: self.frame,
             },
         );
     }
@@ -505,6 +509,7 @@ impl Element for Meter {
             },
             "label" => parse::set_label(&mut self.label, v),
             "view" => figured(v).map(|on| self.figure = on).is_some(),
+            "frame" => parse::truthy(v).map(|on| self.frame = on).is_some(),
             _ => false,
         }
     }
@@ -589,7 +594,8 @@ impl Element for Meter {
         // The body is inset by a pad on each side (`body_rect`). Every term is
         // a role of `m`, which is already at the placement's scale: the scale
         // resolves what the wire declares, and a meter declares no length.
-        (Some((columns + ladder + 2.0 * m.pad).round()), None)
+        let inset = m.pad + meters::frame_inset(self.frame, m);
+        (Some((columns + ladder + 2.0 * inset).round()), None)
     }
 
     /// Squeezed, a meter gives up the width of its columns and of the reading
@@ -604,7 +610,8 @@ impl Element for Meter {
         let ladder = self
             .ruler
             .map_or(0.0, |dir| self.axis.ladder(dir).thickness(m));
-        (Some((columns + ladder + 2.0 * m.pad).ceil()), None)
+        let inset = m.pad + meters::frame_inset(self.frame, m);
+        (Some((columns + ladder + 2.0 * inset).ceil()), None)
     }
 
     fn draw(&self, _d: &mut Draw, _ctx: &Ctx) {}

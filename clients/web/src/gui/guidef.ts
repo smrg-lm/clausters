@@ -4174,6 +4174,9 @@ export function plot(
  * The meter is **thin**: it asks for one narrow column per channel and its
  * ladder's strip, and stays elastic on the height, since a level is read by how
  * far up it goes. `w` widens it like any other widget.
+ *
+ * `frame: true` stands the meter on a ground of its own with rounded corners,
+ * its contents inset from it, which sets it apart from what is beside it.
  */
 export function meter(
     bus = 0,
@@ -4200,6 +4203,7 @@ export function meter(
          * its zone where `zones` lists them.
          */
         view?: "columns" | "figure";
+        frame?: boolean;
         label?: string;
     } = {},
 ): View {
@@ -4221,6 +4225,7 @@ export function meter(
         origin,
         zones,
         view: look,
+        frame,
         label: text,
         ...rest
     } = options;
@@ -4247,6 +4252,7 @@ export function meter(
             ["max", max],
             ["origin", origin],
             ["view", look],
+            ["frame", flag(frame)],
             [
                 "zones",
                 typeof zones === "boolean"

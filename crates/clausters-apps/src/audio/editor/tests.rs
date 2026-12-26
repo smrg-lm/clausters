@@ -799,7 +799,7 @@ fn the_window_carries_the_meter_and_plays_its_own_take() {
         &mut editor,
         json!({"verb": "window", "widget": 12, "meter": 13}),
     );
-    let meter = &window["children"][2]["children"][0]["children"][1];
+    let meter = &window["children"][2]["children"][0]["children"][1]["children"][0];
     assert_eq!(meter["type"], "meter");
     assert_eq!(meter["id"], 13);
     assert_eq!(meter["bus"], 40);

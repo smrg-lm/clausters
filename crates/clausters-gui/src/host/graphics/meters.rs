@@ -866,6 +866,7 @@ mod tests {
                     label: None,
                     ruler,
                     zones: &Zones::Auto,
+                    frame: false,
                 },
             );
         };
@@ -960,6 +961,7 @@ mod tests {
                     label: None,
                     ruler: None,
                     zones: &Zones::Auto,
+                    frame: false,
                 },
             );
             mesh.vertex_count()
@@ -975,6 +977,54 @@ mod tests {
             two > one,
             "the second lamp writes its own number: {two} vs {one}"
         );
+    }
+
+    /// **The two end numbers of a meter's ladder are centred on their ticks**,
+    /// framed or not, with a reading at the foot or none, and nothing is drawn
+    /// past the meter's cell.
+    #[test]
+    fn a_ladder_s_end_numbers_stand_on_their_ticks() {
+        let m = Metrics::default();
+        let theme = Theme::default();
+        let rect = Rect::new(20.0, 30.0, 70.0, 400.0);
+        let ends = |frame: bool, reading: bool| {
+            let mut mesh = Mesh::new();
+            draw_meter_view(
+                &mut Draw::new(&mut mesh, &m, &theme),
+                rect,
+                &MeterView {
+                    channels: &[ChannelRead::default(); 2],
+                    axis: MeterAxis::Decibels { floor_db: -60.0 },
+                    readout: true,
+                    reading,
+                    read: false,
+                    label: None,
+                    ruler: Some(RulerDir::Left),
+                    zones: &Zones::Auto,
+                    frame,
+                },
+            );
+            let of = |ink: Color| {
+                let ys: Vec<f32> = mesh
+                    .colors_by_y()
+                    .filter(|(_, color)| *color == ink)
+                    .map(|(y, _)| y)
+                    .collect();
+                let top = ys.iter().copied().fold(f32::INFINITY, f32::min);
+                (top, ys.iter().copied().fold(f32::NEG_INFINITY, f32::max))
+            };
+            (of(theme.ruler_line), of(theme.ruler_text))
+        };
+        let half = font::height(m.caption_scale) * 0.5;
+        for (frame, reading) in [(false, false), (true, false), (true, true)] {
+            let (ticks, text) = ends(frame, reading);
+            assert!((ticks.0 - half - text.0).abs() <= 1.0, "{ticks:?} {text:?}");
+            assert!(
+                (text.1 - half - ticks.1).abs() <= 1.0 + m.divider_w,
+                "{ticks:?} {text:?}"
+            );
+            assert!(text.0 >= rect.y && text.1 <= rect.y + rect.h, "{text:?}");
+        }
     }
 
     /// **`readout` off is a bare column**, which is what a strip of meters in a
@@ -1002,6 +1052,7 @@ mod tests {
                     label: None,
                     ruler: None,
                     zones: &Zones::Auto,
+                    frame: false,
                 },
             );
         };
@@ -1244,6 +1295,7 @@ mod tests {
                     label: None,
                     ruler: None,
                     zones: &Zones::Auto,
+                    frame: false,
                 },
             );
             mesh.vertex_count()
@@ -1749,6 +1801,15 @@ pub(crate) struct MeterView<'a> {
     pub ruler: Option<RulerDir>,
     /// What the columns are coloured by.
     pub zones: &'a Zones,
+    /// Whether the meter stands on a ground of its own, its corners rounded
+    /// and its contents inset from it.
+    pub frame: bool,
+}
+
+/// How far a framed meter's contents stand from its ground's edges, past the
+/// pad every meter keeps.
+pub(crate) fn frame_inset(frame: bool, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
+    if frame { m.pad } else { 0.0 }
 }
 
 /// **The share of a meter's height the clip lamp takes.** A lamp is a mark over
@@ -1783,6 +1844,17 @@ fn lamp_h(body_h: f32, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
 /// drops its numbers and stays a meter rather than becoming a ruler with no
 /// column. What remains is shared by the channels, one column each.
 pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
+    if view.frame {
+        let (mesh, m, theme) = d.parts();
+        mesh.round_rect(rect, m.radius_md, theme.view_field);
+    }
+    let inset = frame_inset(view.frame, d.m);
+    let rect = Rect::new(
+        rect.x + inset,
+        rect.y + inset,
+        (rect.w - 2.0 * inset).max(0.0),
+        (rect.h - 2.0 * inset).max(0.0),
+    );
     label_strip(d, view.label, rect);
     let m = d.m;
     let mut body = body_rect(rect, view.label.is_some(), m);
@@ -1836,7 +1908,28 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         if body.w - want < least {
             return None;
         }
-        Some((ladder.reserve(&mut body, want), ladder))
+        // **The numbers of the two ends stand centred on their ticks**, half a
+        // line past the columns: over them the lamp's height already gives
+        // that room and under them the reading's, and where there is none the
+        // columns end short of the edge. A meter a few lines tall gives them
+        // nothing, and its end numbers are pushed inside as any ruler's.
+        let half = font::height(m.caption_scale) * 0.5;
+        let short = body.h < half * 8.0;
+        let over = lamp.map_or(0.0, |lamp| body.y - lamp.y);
+        let under = value.map_or(0.0, |_| super::controls::readout_h(m.caption_scale, m));
+        let (top, foot) = if short {
+            (0.0, 0.0)
+        } else {
+            ((half - over).max(0.0), (half - under).max(0.0))
+        };
+        body.y += top;
+        body.h -= top + foot;
+        let mut strip = ladder.reserve(&mut body, want);
+        if !short {
+            strip.y -= half;
+            strip.h += 2.0 * half;
+        }
+        Some((strip, ladder))
     });
     if body.w <= 0.0 || body.h <= 0.0 {
         return;

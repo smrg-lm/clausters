@@ -154,7 +154,14 @@ fn vertical(
         d.m.caption_scale,
     );
     let line = font::height(scale);
-    let tops = label_tops(row, ticks, line, d.m.gap, shared);
+    let tops = label_tops(
+        row,
+        (strip.y, strip.y + strip.h),
+        ticks,
+        line,
+        d.m.gap,
+        shared,
+    );
     let (ink, text) = (
         look.ink.unwrap_or(d.theme.ruler_line),
         look.ink.unwrap_or(d.theme.ruler_text),
@@ -194,7 +201,8 @@ fn vertical(
 
 /// **The top of each label `ticks` draws beside `row`**, in order, `None`
 /// for a tick drawn bare. A label is placed where its tick puts it and kept
-/// inside the row; one a **shared** edge would have to push, or that comes
+/// inside the row, or inside `room` (the strip's top and bottom) where the
+/// strip reaches past the row; one a **shared** edge would have to push, or that comes
 /// closer to it than half the clear space between two labels, is dropped
 /// and its tick stays -- so the labels of two stacked rows keep the space
 /// the labels of one row keep, and the edge they share is ruled once, by
@@ -202,6 +210,7 @@ fn vertical(
 /// beside it is dropped too, as a strip under its content drops it.
 pub(super) fn label_tops(
     row: Rect,
+    room: (f32, f32),
     ticks: &[Tick],
     line: f32,
     gap: f32,
@@ -228,7 +237,8 @@ pub(super) fn label_tops(
             {
                 return None;
             }
-            let kept = top.clamp(row.y, row.y + row.h - line);
+            let (over, under) = (room.0.min(row.y), room.1.max(row.y + row.h));
+            let kept = top.clamp(over, under - line);
             Some((kept, kept == top))
         })
         .collect();

@@ -96,11 +96,17 @@ fn stacked_rows_keep_their_labels_clear_across_the_edge_they_share() {
         let rows_of: Vec<Vec<f32>> = (0..rows)
             .map(|index| {
                 let row = Rect::new(0.0, 100.0 + h * index as f32, 300.0, h);
-                let mut tops: Vec<f32> =
-                    label_tops(row, &ticks, line, m.gap, Shared::of(index, rows))
-                        .into_iter()
-                        .flatten()
-                        .collect();
+                let mut tops: Vec<f32> = label_tops(
+                    row,
+                    (row.y, row.y + row.h),
+                    &ticks,
+                    line,
+                    m.gap,
+                    Shared::of(index, rows),
+                )
+                .into_iter()
+                .flatten()
+                .collect();
                 tops.sort_by(f32::total_cmp);
                 tops
             })
@@ -124,6 +130,7 @@ fn stacked_rows_keep_their_labels_clear_across_the_edge_they_share() {
     let ticks = amp_ticks(RulerY::Norm, h as f64, 16, 0.0, 1.0, &m);
     let alone = label_tops(
         Rect::new(0.0, 0.0, 300.0, h),
+        (0.0, h),
         &ticks,
         line,
         m.gap,
@@ -151,7 +158,14 @@ fn the_labels_of_a_row_never_overlap_at_its_ends() {
             amp_ticks(RulerY::Norm, f64::from(h), 16, 0.0, 1.0, &m),
             value_ticks(0.0, 24_000.0, f64::from(h), &m),
         ] {
-            let tops = label_tops(row, &ticks, line, m.gap, Shared::default());
+            let tops = label_tops(
+                row,
+                (row.y, row.y + row.h),
+                &ticks,
+                line,
+                m.gap,
+                Shared::default(),
+            );
             let mut tops: Vec<f32> = tops.into_iter().flatten().collect();
             tops.sort_by(f32::total_cmp);
             assert!(

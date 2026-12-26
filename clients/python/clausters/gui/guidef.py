@@ -3153,7 +3153,7 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
           min: float | None = None,
           max: float | None = None, origin: str | None = None,
           zones: "bool | list[tuple[float, str] | tuple[float, str, str | float]] | None" = None,
-          view: str | None = None,
+          view: str | None = None, frame: bool | None = None,
           label: str | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
     """A level ``meter`` on ``bus``, read from the audio server's shared-memory
@@ -3250,6 +3250,10 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
     ``view="figure"`` writes the level and draws no column: one line, the
     ``label`` at its left and the reading at its right, in the colour of its
     zone where ``zones`` lists them, which is how a mixer says a loudness.
+
+    ``frame=True`` stands the meter on a ground of its own with rounded
+    corners, its contents inset from it, which sets it apart from what is
+    beside it.
     """
     if view is not None and view not in ("columns", "figure"):
         raise ValueError(
@@ -3261,6 +3265,8 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
         extra["readout"] = 1 if readout else 0
     if reading is not None:
         extra["reading"] = 1 if reading else 0
+    if frame is not None:
+        extra["frame"] = 1 if frame else 0
     if isinstance(zones, bool):
         extra["zones"] = 1 if zones else 0
     elif zones is not None:

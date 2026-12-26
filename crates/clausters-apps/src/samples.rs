@@ -360,7 +360,7 @@ pub fn window(w: &Window<'_>) -> Value {
     // playback's meter writes. The mark that waits is the widget's own
     // ballistics.
     if let Some(meter) = w.meter {
-        children.push(json!({
+        let meter = json!({
             "type": "meter",
             "id": meter.widget,
             "bus": meter.bus,
@@ -371,7 +371,15 @@ pub fn window(w: &Window<'_>) -> Value {
             // its ladder on its right too, as the views' value rulers stand
             "ruler": "right",
             "channels": meter.channels,
-        }));
+            "frame": true,
+            "weight": 1,
+        });
+        // a panel's margin round it, so it stands apart from the views' value
+        // rulers and from the panels of the dock
+        children.push(
+            json!({"type": "layout", "flow": "col", "margin": "gap", "hug": true,
+            "children": [meter]}),
+        );
     }
     // The take and its meter side by side, under the toolbar.
     let body = if w.meter.is_some() {
@@ -547,7 +555,8 @@ mod tests {
             value_rulers: (Some(12), Some(13)),
         });
         let row = &def["children"][0]["children"];
-        let (views, rulers, meter) = (&row[0], &row[1], &row[2]);
+        let (views, rulers, meter) = (&row[0], &row[1], &row[2]["children"][0]);
+        assert_eq!(meter["frame"], true, "a ground of its own in a margin");
         assert_eq!(meter["type"], "meter", "the meter stays last");
         assert_eq!(meter["ruler"], "right", "its ladder on the right too");
         assert_eq!(meter["ruler"], "right", "its ladder on the right too");

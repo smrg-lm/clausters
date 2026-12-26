@@ -1447,7 +1447,7 @@ mod ownership_tests {
         );
         assert!(
             tree.to_string()
-                .contains(r#""bus":-1,"channels":1,"id":12,"rate":"control""#),
+                .contains(r#""bus":-1,"channels":1,"frame":true,"id":12,"rate":"control""#),
             "{tree}"
         );
         let out = call(
