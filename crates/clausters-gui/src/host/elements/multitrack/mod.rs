@@ -393,7 +393,7 @@ pub struct Multitrack {
     pub(super) snaps: HashMap<String, f64>,
     /// **The color a box is drawn in**, by box name: the `colors` prop. A
     /// box not named is drawn in the theme's.
-    pub(super) colors: HashMap<String, clausters_gui_draw::theme::Color>,
+    pub(super) colors: HashMap<String, clausters_gui_draw::theme::Tint>,
     /// **Which port of its owner's strip each curve drives**, by curve name:
     /// the `targets` prop. What a curve's lane is edited as (a toggle's only
     /// steps) and which ports of an owner the context menu still offers a

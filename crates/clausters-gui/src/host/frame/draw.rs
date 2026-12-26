@@ -123,7 +123,8 @@ pub(crate) fn draw_spans(
         let ink = span
             .color
             .as_deref()
-            .and_then(clausters_gui_draw::theme::parse_hex);
+            .and_then(clausters_gui_draw::theme::Tint::parse)
+            .map(|tint| tint.on(theme));
         let fill = ink.map_or(theme.object_fill, |c| {
             clausters_gui_draw::theme::with_alpha(c, 0.35)
         });

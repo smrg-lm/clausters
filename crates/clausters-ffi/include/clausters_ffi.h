@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 106
+#define CORE_ABI_VERSION 107
 
 #define SHM_INVALID -1
 
@@ -1059,6 +1059,8 @@ uint32_t clausters_tempomap_len(const struct TempoMap *h);
 int32_t clausters_tempomap_segment(const struct TempoMap *h, uint32_t i, double *out);
 
 int32_t clausters_tempomap_last(const struct TempoMap *h, double *out);
+
+size_t clausters_core_theme_file(const uint8_t *request, size_t len, uint8_t *out, size_t out_cap);
 
 double clausters_core_beats_to_secs(double tempo,
                                     double base_beats,

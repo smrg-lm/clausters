@@ -55,6 +55,7 @@ mod scale;
 mod sched;
 pub mod shm;
 mod tempomap;
+mod theme;
 mod time;
 mod timeline;
 mod widgetids;
@@ -81,11 +82,12 @@ pub use replies::*;
 pub use rng::*;
 pub use scale::*;
 pub use sched::*;
+pub use theme::*;
 pub use time::*;
 
 /// The C ABI version of this surface. Bump on any incompatible change; what
 /// each version changed is recorded in `docs/core-abi-versions.md`.
-pub const CORE_ABI_VERSION: u32 = 106;
+pub const CORE_ABI_VERSION: u32 = 107;
 
 /// Returns [`CORE_ABI_VERSION`]; call before anything else.
 #[unsafe(no_mangle)]

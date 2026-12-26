@@ -30,11 +30,19 @@ every level, each overlaying the previous:
 
 <b>1. The host's own table</b> (<code>host.theme({...})</code>, the
 <code>/gui_theme</code> verb): one look for the whole host. This page warms the
-accent with it. <b>2. A theme group</b> (the <code>theme</code> prop on a
+accent with it. <b>2. A theme</b>, whole, in every window or in one application's alone: a
+<code>Theme</code>, which is a file with a name, colors, sizes and what differs
+between the dark look and the light one. This page reads one from its text and
+lays it on the application <code>deck</code>, the name its window gives in its
+<code>keys</code> (<code>host.layTheme</code>). A file of the same text in the
+<code>themes</code> folder of the page's storage is listed in the Theme menu of
+every window. <b>3. A theme group</b> (the <code>theme</code> prop on a
 container): a partial table scoped to that subtree, recursive by construction --
-a nested group overlays the <i>inherited</i> table, not the default. <b>3. The
+a nested group overlays the <i>inherited</i> table, not the default. <b>4. The
 <code>color</code> prop</b> (any widget): the single-color shorthand, re-seeding
-just the roles that carry the widget's function.
+just the roles that carry the widget's function, with a hexadecimal color or the
+name of a role, which follows the theme. And back: <code>host.style</code> reads
+the tables in force, and the last row says what it read.
 
 Overlays resolve when a def arrives or a <code>set</code> changes them -- never
 per frame -- so a styled window costs exactly what a plain one costs.
@@ -69,7 +77,7 @@ widget draws, clamped to half the shorter side of each.</div>
       Build it first: ./build.sh
     -->
     <script type="module">
-      import { GuiHost, gui } from "../../dist/index.js";
+      import { GuiHost, Theme, gui } from "../../dist/index.js";
       import { loadCore } from "../../dist/page.js";
 
       // The one line the script has no counterpart for: the numeric core is
@@ -105,12 +113,29 @@ widget draws, clamped to half the shorter side of each.</div>
 
       // Level 1: the host's own table -- the whole host warms up.
       const HOST_THEME = { accent: "#e08840", accent_dim: "#8a5428", hilite: "#f0a060" };
-      // Level 2: a theme group -- a cool pane inside the warm host.
+      // Level 2: a theme, as its file holds it -- wider gaps, and a ground
+      // that differs by look.
+      const DECK = Theme.parse(`
+name = "Deck"
+
+[theme]
+series_2 = "#c0b040"
+
+[metrics]
+pad = 8
+gap = 8
+
+[dark]
+background = "#14100c"
+[light]
+background = "#fbf6ef"
+`);
+      // Level 3: a theme group -- a cool pane inside the warm host.
       const COOL = {
         accent: "#4090e0", accent_dim: "#285a8a", hilite: "#60b0f0",
         panel: "#10141cbf",
       };
-      // Level 3: nested -- the inherited cool table, darkened further.
+      // Level 4: nested -- the inherited cool table, darkened further.
       const NESTED = { panel: "#0a0d12", text: "#8098b0" };
 
       /** One row of ordinary controls; the theme in force colors all of them. */
@@ -132,10 +157,15 @@ widget draws, clamped to half the shorter side of each.</div>
         // all, so this verb is the only way it reaches level 1 -- and it is the
         // way a script reaches it after launch.
         host.theme(HOST_THEME);
+        // Level 2, in the windows of `deck` alone; what comes back is what is
+        // in force.
+        const style = await host.layTheme(DECK, "deck");
+        const read = `${style.name}: ${style.look}, accent ${style.theme.accent}, `
+          + `pad ${style.metrics.pad}`;
 
         win = await gui.view(
-          { title: "Style", w: 980, h: 620, layout: "col" },
-          controls("host theme (the /gui_theme table)"),
+          { title: "Style", w: 980, h: 620, layout: "col", keys: "deck" },
+          controls("host theme (the table)"),
           gui.panel(
             { name: "cool", layout: "col", theme: COOL },
             controls("theme group (cool)"),
@@ -146,7 +176,7 @@ widget draws, clamped to half the shorter side of each.</div>
             gui.label("per-widget accents", { w: 220.0 }),
             gui.slider({ name: "accent_a", label: "a", value: 0.3, color: "#e04060" }),
             gui.slider({ label: "b", value: 0.5, color: "#40c080" }),
-            gui.slider({ label: "c", value: 0.7, color: "#c0b040" }),
+            gui.slider({ label: "c", value: 0.7, color: "series_2" }),
           ),
           // The paint props: a rounded panel whose controls stay square (the
           // radius is the widget's own), and one that starts half faded -- the
@@ -165,9 +195,11 @@ widget draws, clamped to half the shorter side of each.</div>
               gui.slider({ label: "amp", value: 0.4 }),
             ),
           ),
+          gui.label(read),
         ).open($("stage"));
 
-        log("host warm (its own table); one cool theme group, nested darker; "
+        log("host warm (its own table); a theme on this window's application; one "
+          + "cool theme group, nested darker; "
           + "three per-widget accents; a rounded panel and a faded one. "
           + "Live restyles follow.");
 

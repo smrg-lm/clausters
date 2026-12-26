@@ -26,7 +26,7 @@ export { formatWidgetInfo, formatWindowProfile, GuiHost, DEFAULT_PORT } from "./
 export type { OwnDocument, UnsavedDocument } from "./host.ts";
 export { ambientHost, appClock, setAmbientHost } from "./ambient.ts";
 export type {
-    EventListener, PropValue, StyleTable, WidgetInfo, WindowActivity, WindowProfile,
+    EventListener, HostStyle, PropValue, StyleTable, WidgetInfo, WindowActivity, WindowProfile,
 } from "./host.ts";
 
 // The allocator `GuiHost.ids` answers with; `clausters/gui/ids` in Python.
@@ -45,6 +45,8 @@ export type { Measure } from "./editing/index.ts";
 // client reaches them (`clausters.gui.editing`): `View` here is the picture of a
 // structure and would collide with the guidef `View` this module exports.
 export * as editing from "./editing/index.ts";
+export { Theme } from "./theme.ts";
+export type { ThemeData } from "./theme.ts";
 export { PlayheadSync } from "./playhead-sync.ts";
 export type { MapHolder, Pass, PlayheadSyncOptions, PlayheadSyncTargets } from "./playhead-sync.ts";
 

@@ -49,6 +49,8 @@ import type { GuiNode } from "./guidef.ts";
 import { GuiIdAllocator } from "./ids.ts";
 import { _namedAxes, _phaseOf, Param } from "./param.ts";
 import type { ParamValue } from "./param.ts";
+import { Theme } from "./theme.ts";
+import type { ThemeData } from "./theme.ts";
 import type { IdShare } from "../base/ids.ts";
 import { WidgetHandle, WindowHandle } from "./handle.ts";
 import type { EventArgs } from "./handle.ts";
@@ -279,6 +281,22 @@ interface Pending {
  */
 export interface StyleTable<V> {
     [role: string]: V | null | { [role: string]: V | null };
+}
+
+/** The tables a host draws from, as {@link GuiHost.style} reads them. */
+export interface HostStyle {
+    /** The look they are in. */
+    look: "dark" | "light";
+    /** Every color role with its `"#rrggbb[aa]"`. */
+    theme: Record<string, string>;
+    /** Every size role with its logical pixels. */
+    metrics: Record<string, number>;
+    /** The name of the theme in force, `null` for none. */
+    name: string | null;
+    /** The names of the themes the user keeps. */
+    themes: string[];
+    /** What of a theme just laid the host could not read. */
+    warnings: string[];
 }
 
 /**
@@ -1033,7 +1051,9 @@ export class GuiHost {
      * windows that name it in their `keys`:
      * `theme({ editor: { look: "light" }, audio: { trace: "#4cc7f2" } })`.
      * `null` gives a role, or an application's table, up: it goes back to what
-     * the look says.
+     * the look says. The tables named `dark` and `light` hold the colors of
+     * that look alone. A whole theme, in place of the one in force, is
+     * {@link GuiHost.layTheme}.
      *
      * Unknown roles and unreadable colors are logged by the host and skipped;
      * nothing here is refused. The native launch-time spelling is `--theme
@@ -1058,6 +1078,41 @@ export class GuiHost {
      */
     metrics(table: StyleTable<number>): void {
         this.send("/gui_metrics", JSON.stringify(table));
+    }
+
+    /**
+     * `/gui_style`: **the tables in force**, whole, as the host draws from
+     * them, so a GuiDef may be built from a theme's own values.
+     *
+     * `scope` reads an application's, by the name its windows give in their
+     * `keys`: `await host.style("multitrack")`.
+     */
+    async style(scope: string | null = null, timeout = 5): Promise<HostStyle> {
+        return (await this.app("/gui_style", [JSON.stringify({ scope })], timeout)) as HostStyle;
+    }
+
+    /**
+     * `/gui_style`: **put a whole theme in force**, in place of the one that
+     * was, in every window or in `scope`'s alone; resolves to the tables in
+     * force after it ({@link GuiHost.style}), with a line in `warnings` for
+     * each role or color the host could not read, which it skipped.
+     *
+     * `theme` is a {@link Theme}, its table, or the name of one the user keeps;
+     * `null` goes back to the one the user chose. What {@link GuiHost.theme} and
+     * {@link GuiHost.metrics} laid stay over it. It holds for as long as the
+     * host runs: what a user chooses in the Theme menu is kept, and this is
+     * not.
+     *
+     * Rejects for a name there is no theme by, or a table that is no theme.
+     */
+    async layTheme(
+        theme: Theme | ThemeData | string | null,
+        scope: string | null = null,
+        timeout = 5,
+    ): Promise<HostStyle> {
+        const lay = theme instanceof Theme ? theme.data() : theme;
+        const request = JSON.stringify({ lay, scope });
+        return (await this.app("/gui_style", [request], timeout)) as HostStyle;
     }
 
     /**

@@ -107,6 +107,14 @@ pub const GUI_FONT: &str = "/gui_font";
 /// file.toml`, `[gui.theme]`), which is a wasm export growing surface the
 /// protocol never had -- the case `/gui_font` already answered once.
 pub const GUI_THEME: &str = "/gui_theme";
+/// `/gui_style <seq> [json]`: **the tables in force, read, and a whole theme
+/// laid** ([`themes`](super::themes)). `{"scope": name}` reads one
+/// application's, and nothing the host's own; `{"lay": theme}` first puts a
+/// theme in force there, in place of the one that was: the JSON of a theme's
+/// file, the name of one the reader keeps, or null for the reader's own
+/// choice again. Answered by [`GUI_APP_REPLY`] with `{"ok": {"look", "theme",
+/// "metrics", "name", "themes", "warnings"}}`, every role with its value.
+pub const GUI_STYLE: &str = "/gui_style";
 /// `/gui_metrics <json>` -- the sizes this **host** lays out with, handed over
 /// after launch.
 ///

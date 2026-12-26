@@ -621,6 +621,14 @@ const LIGHT: &[(&str, &str)] = &[
     ("scrim", "#0000001a"),
 ];
 
+/// **The roles that follow another**: what a hand takes a value by carries a
+/// widget's function, so a table that names the accent alone colors it too.
+const FOLLOWS: &[(&str, &str)] = &[
+    ("handle", "accent"),
+    ("knob_mark", "accent"),
+    ("groove_fill", "accent_dim"),
+];
+
 impl Theme {
     /// **The light look**: the specification's light neutrals, with the
     /// code's colors for a light ground ([`CODE_LIGHT`]).
@@ -660,6 +668,11 @@ impl Theme {
     /// ([`CODE_LIGHT`]): a light theme reads its code without naming fourteen
     /// more colors, and one that names any of them keeps what it named.
     ///
+    /// **A control follows the accent.** A table that names `accent` colors a
+    /// slider's handle and a knob's mark with it, and one that names
+    /// `accent_dim` a groove's fill, unless the table or one under it gave
+    /// those a color of their own ([`FOLLOWS`]).
+    ///
     /// The reserved key [`LOOK`] comes first, whatever its place: it puts
     /// the whole theme back to that look, and the roles named apply over it.
     pub fn overlay<'a, I>(&mut self, entries: I) -> Vec<String>
@@ -676,6 +689,12 @@ impl Theme {
         }
         let was_light = self.is_light();
         let mut names_code = false;
+        let names = |role: &str| entries.iter().any(|(r, _)| canonical(r) == role);
+        let led: Vec<(&str, &str)> = FOLLOWS
+            .iter()
+            .filter(|(role, source)| names(source) && !names(role) && self.follows(role, source))
+            .copied()
+            .collect();
         for (role, hex) in entries.into_iter().filter(|(role, _)| *role != LOOK) {
             names_code |= CODE_LIGHT.iter().any(|(r, _)| *r == role);
             match parse_hex(hex) {
@@ -687,6 +706,11 @@ impl Theme {
                 None => warnings.push(format!("theme: bad color '{hex}' for role '{role}'")),
             }
         }
+        for (role, source) in led {
+            if let Some(color) = self.get(source) {
+                self.set(role, color);
+            }
+        }
         let light = self.is_light();
         if light != was_light && !names_code {
             for (role, color) in if light { CODE_LIGHT } else { CODE_DARK } {
@@ -694,6 +718,13 @@ impl Theme {
             }
         }
         warnings
+    }
+
+    /// Whether `role` still says what `source` or a look gave it, so no table
+    /// has given it a color of its own.
+    fn follows(&self, role: &str, source: &str) -> bool {
+        let now = self.get(role);
+        now == self.get(source) || now == Self::dark().get(role) || now == Self::light().get(role)
     }
 
     /// Whether the theme's ground is light: a background nearer white than
@@ -900,6 +931,32 @@ pub fn parse_hex(s: &str) -> Option<Color> {
     ])
 }
 
+/// **A color as a script names it**: one of its own, or a theme's role, which
+/// follows the theme it is drawn in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tint {
+    Rgba(Color),
+    Role(&'static str),
+}
+
+impl Tint {
+    /// `#rrggbb[aa]`, or the name of a role; `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let name = canonical(text);
+        let role = Theme::NAMES.iter().find(|role| **role == name);
+        role.map(|role| Tint::Role(role))
+            .or_else(|| parse_hex(text).map(Tint::Rgba))
+    }
+
+    /// The color, under `theme`.
+    pub fn on(self, theme: &Theme) -> Color {
+        match self {
+            Tint::Rgba(color) => color,
+            Tint::Role(role) => theme.get(role).unwrap_or(theme.accent),
+        }
+    }
+}
+
 /// Formats a [`Color`] back to `"#rrggbb"` or `"#rrggbbaa"`.
 pub fn to_hex(c: Color) -> String {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -919,6 +976,18 @@ pub fn to_hex(c: Color) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tint_is_a_color_or_a_role() {
+        let theme = Theme::light();
+        assert_eq!(Tint::parse("accent").unwrap().on(&theme), theme.accent);
+        assert_eq!(Tint::parse("ring").unwrap().on(&theme), theme.focus);
+        assert_eq!(
+            Tint::parse("#ff0000").unwrap().on(&theme),
+            [1.0, 0.0, 0.0, 1.0]
+        );
+        assert_eq!(Tint::parse("mauve"), None);
+    }
 
     #[test]
     fn code_follows_the_ground_unless_a_table_names_its_colors() {
@@ -983,6 +1052,25 @@ mod tests {
                     .fold(0.0, f32::max);
                 assert!(shift > 0.15, "channel {ch}: {shift}");
             }
+        }
+    }
+
+    /// **A table that names the accent alone colors the controls**, in either
+    /// look and over another table, and one that gave them a color keeps it.
+    #[test]
+    fn a_control_follows_the_accent_until_it_is_given_a_color() {
+        for look in ["dark", "light"] {
+            let mut t = Theme::look(look).unwrap();
+            t.overlay([("accent", "#e08840"), ("accent_dim", "#8a5428")]);
+            assert_eq!((t.handle, t.knob_mark), (t.accent, t.accent), "{look}");
+            assert_eq!(t.groove_fill, t.accent_dim, "{look}");
+            t.overlay([("accent", "#4090e0")]);
+            assert_eq!(t.handle, t.accent, "{look}, a table over another");
+            t.overlay([("handle", "#ffffff"), ("accent", "#ff0000")]);
+            assert_eq!(t.handle, [1.0; 4], "{look}, a color of its own");
+            t.overlay([("accent", "#00ff00")]);
+            assert_eq!(t.handle, [1.0; 4], "{look}, kept under another accent");
+            assert_eq!(t.knob_mark, t.accent, "{look}");
         }
     }
 

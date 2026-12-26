@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use crate::host::remember::{Merge, Record};
 
 use super::files::{read_opfs, write_opfs};
+use super::{HostId, WebEvent};
 
 /// **The page's memory**: what its storage kept, once read.
 #[derive(Clone)]
@@ -38,8 +39,9 @@ pub struct PageRecord {
 
 impl PageRecord {
     /// A record of the file `name` at the root of the page's storage, and
-    /// the read of what it keeps started.
-    pub fn open(name: &str) -> Self {
+    /// the read of what it keeps started. Host `id` is told when it has
+    /// landed.
+    pub fn open(name: &str, id: HostId) -> Self {
         let record = Self {
             held: Arc::default(),
             waiting: Arc::default(),
@@ -52,6 +54,8 @@ impl PageRecord {
             let bytes = read_opfs(&path).await.unwrap_or_else(|_| b"{}".to_vec());
             let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
             held.get_or_insert(bytes);
+            drop(held);
+            super::tell(id, WebEvent::MemoryRead);
         });
         record
     }

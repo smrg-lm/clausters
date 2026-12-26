@@ -62,6 +62,7 @@ impl Host {
             GUI_FONT => self.on_font(&msg.args, from, effects),
             GUI_THEME => self.on_theme(&msg.args, from, effects),
             GUI_METRICS => self.on_metrics(&msg.args, from, effects),
+            GUI_STYLE => self.on_style(&msg.args, from, effects),
             GUI_KEYS => self.on_keys(&msg.args, from, effects),
             GUI_MOTION => self.on_motion(&msg.args, from),
             GUI_CLOCK => self.on_clock(&msg.args, from, effects),

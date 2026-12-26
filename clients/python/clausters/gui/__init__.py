@@ -130,6 +130,7 @@ from .handle import WidgetHandle, WindowHandle
 from .param import Change, Param, param
 from .host import DEFAULT_PORT, GuiHost, WidgetInfo, format_window_profile
 from .playhead_sync import PlayheadSync
+from .theme import Theme
 
 
 #: The host registered by `set_ambient_host`, if any.
@@ -200,6 +201,7 @@ __all__ = [
     "app_windows",
     "AppWindow",
     "PlayheadSync",
+    "Theme",
     "Change",
     "Param",
     "param",

@@ -17,7 +17,7 @@ use clausters_gui_draw::font::{self, symbol};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::metrics::line_box;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::{Color, over, with_alpha};
+use clausters_gui_draw::theme::{Tint, over, with_alpha};
 
 use super::controls::{self, ToggleView};
 
@@ -43,7 +43,7 @@ pub struct Row {
     /// is on.
     pub check: Option<bool>,
     /// The color of what the row is, as a swatch before its first cell.
-    pub color: Option<Color>,
+    pub color: Option<Tint>,
 }
 
 /// **How many rows a table carries as a prop**: fifty thousand.
@@ -442,7 +442,7 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
                     );
                 }
                 left += Geometry::indent(row, lead, size, m);
-                if let Some(color) = row.color {
+                if let Some(color) = row.color.map(|tint| tint.on(theme)) {
                     let side = swatch_w(size);
                     let at = Rect::new(
                         left - m.check_gap - side,

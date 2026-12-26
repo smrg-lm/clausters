@@ -56,6 +56,7 @@ pub(super) fn build_kind(
                 .unwrap_or_default(),
             plays: props.get("plays").and_then(truthy).unwrap_or(false),
             keys: props.get("keys").map(scopes).unwrap_or_default(),
+            metrics: props.get("metrics").and_then(own_metrics),
             ask_close: props.get("ask_close").and_then(truthy).unwrap_or(false),
             answers: props.get("answers").and_then(truthy).unwrap_or(false),
             main: main_of(props.get("main")),

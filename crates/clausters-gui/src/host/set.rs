@@ -315,7 +315,10 @@ impl Host {
                             || widget::apply_widget(widget, k, v);
                         // a window that enters or leaves a scope is drawn in
                         // that scope's tables
-                        rescoped |= fresh && applied && id == root && k == "keys";
+                        rescoped |= fresh
+                            && applied
+                            && id == root
+                            && matches!(k.as_str(), "keys" | "metrics");
                         styled |= fresh && style;
                         changed |= fresh && applied;
                     }

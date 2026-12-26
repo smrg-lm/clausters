@@ -252,7 +252,8 @@ impl Multitrack {
             let ink = if quiet {
                 theme.text_disabled
             } else {
-                self.box_color(clip).unwrap_or(theme.object_edge)
+                self.box_color(clip)
+                    .map_or(theme.object_edge, |tint| tint.on(theme))
             };
             let row = Rect::new(x, strip.y + row_h * n as f32, w, h);
             mesh.rect(row.intersect(strip), ink);
@@ -410,7 +411,12 @@ impl Multitrack {
             let muted = self.silent.contains(&clip.name);
             self.quieted(d, muted, |d| {
                 let color = if muted { None } else { self.box_color(clip) };
-                track::draw_clip(d, cr, self.selected.contains(&n), color);
+                track::draw_clip(
+                    d,
+                    cr,
+                    self.selected.contains(&n),
+                    color.map(|tint| tint.on(d.theme)),
+                );
             });
             if let Some((fade_in, fade_out)) = self.veils_of(clip) {
                 let lines = track::fade_lines(cr, &local, clip.place.dur, fade_in, fade_out);

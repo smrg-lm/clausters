@@ -47,9 +47,10 @@ pub const TOGGLE: &str = "theme_toggle";
 /// Every verb of the look.
 pub const VERBS: [&str; 4] = ["theme_light", "theme_dark", "theme_system", TOGGLE];
 
-/// Whether `verb` is one of the look's, which the host performs itself.
+/// Whether `verb` is one of the look's or puts a theme in force
+/// ([`super::themes`]), which the host performs itself.
 pub fn chooses(verb: &str) -> bool {
-    VERBS.contains(&verb)
+    VERBS.contains(&verb) || super::themes::chosen(verb).is_some()
 }
 
 /// **The host's look**: what the reader chose, if anything, and what the
@@ -57,6 +58,9 @@ pub fn chooses(verb: &str) -> bool {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     pub pref: Option<Pref>,
+    /// Whether the look in force is one a script asked for, which what the
+    /// reader chose before does not replace as it is read.
+    pub scripted: bool,
     pub system_dark: Option<bool>,
 }
 

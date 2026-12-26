@@ -738,7 +738,8 @@ export interface WidgetOptions {
     x?: Length;
     y?: Length;
     /**
-     * One `"#rrggbb[aa]"` re-seeding the roles that carry this widget's
+     * One `"#rrggbb[aa]"`, or the name of a theme role (`"series_2"`), which
+     * follows the theme, re-seeding the roles that carry this widget's
      * function: the accent family, the trace, a series' first color, a clip's
      * body. An empty string clears it.
      */
@@ -1942,12 +1943,18 @@ export function view(
      * the one drawn, in every window.
      */
     glyphs?: Record<string, string>;
+    /**
+     * The `theme`'s counterpart for lengths: a partial `{"role": number}` table
+     * over the sizes the window is laid out with, the reserved `scale` a density
+     * under every role.
+     */
+    metrics?: Record<string, number>;
     } = {},
     ...children: GuiNode[]
 ): View {
     const {
         title, flow, layout, margin, gap, cols, hug, status, statusItems, plays, keys, verbs, askClose, answers,
-        history, dockPage, dockEdge, dockTab, dockFold, dockStay, dockTip, dockIcon, remember, kept, document, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
+        history, dockPage, dockEdge, dockTab, dockFold, dockStay, dockTip, dockIcon, remember, kept, document, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs, metrics,
         ...rest
     } = options;
     return node("window", {
@@ -1962,6 +1969,7 @@ export function view(
             ["menu", bar === undefined ? undefined : [...bar]],
             ["main", main],
             ["glyphs", glyphs === undefined ? undefined : { ...glyphs }],
+            ["metrics", metrics === undefined ? undefined : { ...metrics }],
             ["split", flag(split)],
             ["hug", flag(hug)],
             ["status", flag(status)],
@@ -2837,7 +2845,7 @@ export function text(
  * One row of a {@link table}: its cells, and -- in a tree -- how deep it is
  * and, for a **branch**, whether the rows under it are shown. `dim` draws it
  * in the dim ink: a row that is there and not in force. `check` puts a check
- * before its first cell, on or off, and `color` (`"#rrggbb"`) a swatch. A
+ * before its first cell, on or off, and `color` (`"#rrggbb"` or a theme role) a swatch. A
  * plain list of its cells says the same thing for a row with none of them.
  */
 export function row(

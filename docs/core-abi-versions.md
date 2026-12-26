@@ -663,3 +663,7 @@ the rule the host's applications read theirs by
 **v106 the inputs of a server.** `clausters_ids_new` takes `inputs` after
 `outputs`: a client's audio buses start above both, where they started on the
 first input. Breaking: one signature.
+
+**v107 a theme's file.** `clausters_core_theme_file`, a theme of the GUI host
+read from the text of its file and written as it
+(`clausters_core::formats::theme`). Additive.

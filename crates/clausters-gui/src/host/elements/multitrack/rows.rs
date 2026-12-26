@@ -684,7 +684,7 @@ impl Multitrack {
 
     /// **The color a box is drawn in**: its own, else its track's, else the
     /// theme's (`None`).
-    pub(super) fn box_color(&self, clip: &Clip) -> Option<clausters_gui_draw::theme::Color> {
+    pub(super) fn box_color(&self, clip: &Clip) -> Option<clausters_gui_draw::theme::Tint> {
         self.colors
             .get(&clip.name)
             .or_else(|| self.colors.get(&clip.track))

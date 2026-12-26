@@ -587,7 +587,7 @@ fn a_scope_s_tables_hold_in_the_windows_that_name_it() {
     assert_eq!(accent(&host, 1, 21), red);
 
     // the look moves under the scope's table
-    host.choose_look("theme_light");
+    host.choose_look(1, "theme_light").unwrap();
     assert_eq!(accent(&host, 1, 21), red);
     let ground = |host: &Host| {
         host.window_def(1)
@@ -619,6 +619,102 @@ fn a_scope_s_tables_hold_in_the_windows_that_name_it() {
     keys(&mut host, r#"["editor"]"#);
     assert_eq!(accent(&host, 1, 21), red);
     assert_eq!(host.metrics_for(1).pad, 22.0);
+}
+
+/// **The reader's themes**: one in force in every window, an application's
+/// own over it, by the menu's verbs; a script's in their place and given back;
+/// and the tables in force read whole.
+#[test]
+fn a_theme_goes_in_force_whole_and_is_given_back() {
+    struct Files;
+    impl themes::Shelf for Files {
+        fn read(&self) -> Vec<(String, String)> {
+            let file = |name: &str, text: &str| (format!("{name}.toml"), text.to_string());
+            vec![
+                file("red", "look = \"light\"\n[theme]\naccent = \"#ff0000\""),
+                file("wide", "[theme]\nring = \"#00ff00\"\n[metrics]\npad = 11"),
+            ]
+        }
+    }
+    let mut host = Host::new();
+    host.keep_themes(Box::new(Files));
+    host.handle_packet(
+        def_msg(1, r#"{"type":"window","keys":["editor"],"children":[]}"#),
+        from(),
+    );
+    host.handle_packet(
+        def_msg(2, r#"{"type":"window","metrics":{"pad":3},"children":[]}"#),
+        from(),
+    );
+    let own = host.metrics.pad;
+    let ask = |host: &mut Host, request: &str| -> serde_json::Value {
+        let effects = host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_STYLE.into(),
+                args: vec![OscType::Int(7), OscType::String(request.into())],
+            }),
+            from(),
+        );
+        let reply = effects.iter().find_map(|e| match e {
+            HostEffect::Reply(m) => Some(m.args[1].clone()),
+            _ => None,
+        });
+        let Some(OscType::String(doc)) = reply else {
+            panic!("no answer")
+        };
+        serde_json::from_str(&doc).unwrap()
+    };
+    let read = |host: &mut Host, scope: &str| ask(host, scope)["ok"].clone();
+
+    let whole = read(&mut host, "{}");
+    assert_eq!(whole["look"], "dark");
+    assert_eq!(whole["themes"], serde_json::json!(["red", "wide"]));
+    assert_eq!(whole["metrics"]["pad"], serde_json::json!(f64::from(own)));
+    let roles = whole["theme"].as_object().unwrap().len();
+    assert_eq!(roles, clausters_gui_draw::theme::Theme::NAMES.len());
+
+    host.choose_look(1, "theme_use:red").unwrap();
+    host.choose_look(1, "theme_here:wide").unwrap();
+    assert!(host.choose_look(2, "theme_here:wide").is_err(), "no scope");
+    assert!(host.choose_look(1, "theme_use:mauve").is_err());
+    let every = read(&mut host, "{}");
+    assert_eq!(
+        (&every["look"], &every["name"]),
+        (&"light".into(), &"red".into())
+    );
+    assert_eq!(every["theme"]["accent"], "#ff0000");
+    let editor = read(&mut host, r#"{"scope": "editor"}"#);
+    assert_eq!(editor["name"], "wide");
+    assert_eq!(editor["theme"]["accent"], "#ff0000", "over the host's");
+    assert_eq!(editor["theme"]["focus"], "#00ff00");
+    assert_eq!(host.metrics_for(1).pad, 11.0);
+    assert_eq!(host.metrics_for(2).pad, 3.0, "the window's own");
+
+    // a script's, in place of the reader's, and given back
+    let laid = ask(
+        &mut host,
+        r##"{"lay": {"look": "dark", "theme": {"accent": "#0000ff", "mauve": "#0000ff"}}}"##,
+    );
+    assert_eq!(laid["ok"]["look"], "dark");
+    assert_eq!(laid["ok"]["theme"]["accent"], "#0000ff");
+    assert_eq!(laid["ok"]["warnings"].as_array().unwrap().len(), 1);
+    host.memory_read();
+    assert_eq!(read(&mut host, "{}")["theme"]["accent"], "#0000ff");
+    let back = ask(&mut host, r#"{"lay": null}"#);
+    assert_eq!(back["ok"]["look"], "light");
+    assert_eq!(back["ok"]["theme"]["accent"], "#ff0000");
+    assert_eq!(
+        ask(&mut host, r#"{"lay": "mauve"}"#)["error"]["type"],
+        "value"
+    );
+
+    host.choose_look(1, "theme_use:").unwrap();
+    let none = read(&mut host, "{}");
+    assert!(none["name"].is_null());
+    assert_eq!(
+        none["look"], "light",
+        "the look the theme chose is the reader's"
+    );
 }
 
 /// A role the host does not know is reported and skipped, exactly as the

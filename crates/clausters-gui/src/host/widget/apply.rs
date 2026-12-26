@@ -60,6 +60,10 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
             *keys = super::parse::scopes(v);
             true
         }
+        WidgetKind::Window { metrics, .. } if key == "metrics" => {
+            *metrics = super::parse::own_metrics(v);
+            true
+        }
         // what its owner says of the work it holds (an unsaved mark), and
         // what the front writes in the window's title bar
         WidgetKind::Window { title, .. } if key == "title" => {

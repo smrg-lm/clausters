@@ -190,6 +190,10 @@ fn run(cli: Cli) -> Result<(), String> {
     {
         host.keep_memory(clausters_gui::host::remember::Remembered::at(path));
     }
+    // the themes the reader keeps are listed beside the looks
+    if let Some(folder) = clausters_core::formats::theme::folder() {
+        host.keep_themes(Box::new(clausters_gui::host::themes::Folder(folder)));
+    }
     // and an application starts as its reader chose
     if !cli.headless
         && let Some(path) = clausters_gui::host::preferences::default_path()

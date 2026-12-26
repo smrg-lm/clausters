@@ -95,10 +95,26 @@ look = "dark"            # the code editor in the dark look, whatever the rest i
 The names are the ones the keys have (`audio`, `multitrack`, `notes`, `score`,
 `editor`), and `[gui.metrics.<name>]` gives one application its own sizes.
 
-`--theme <path>` reads the same table from a free-standing file (no
-`[gui.theme]` header needed, an application's as `[editor]`), so a look travels
-as one file. It goes under the section: the file is a look as a whole, and the
-section your own corrections to it. The same table also cascades **over the wire**: a container's `theme` prop
+**A sub-table named `dark` or `light`** holds the colors of that look alone,
+an application's among them:
+
+```toml
+[gui.theme.light]
+playhead = "#b45309"
+[gui.theme.light.multitrack]
+lane = "#f4f4f5"
+```
+
+**A theme is a file**: a look as a whole, with a name, its colors, its sizes and
+what differs by look
+([its shape](https://clausters.readthedocs.io/en/latest/gui-protocol.html#a-theme-is-a-file)).
+One in the `themes` folder beside this configuration is listed in the Theme menu
+of every window, for all of them or for one application; `--theme <path>` starts
+the host in one from anywhere. It goes under this section: the file is the look,
+and the section your own corrections to it. A script reads, writes and lays the
+same file with `clausters.gui.Theme`, `GuiHost.lay_theme` and `GuiHost.style`.
+
+The table also cascades **over the wire**: a container's `theme` prop
 scopes an overlay to its subtree and any widget's `color` prop re-seeds the
 roles that carry its function — see the widget protocol in the
 [Clausters server book](https://clausters.readthedocs.io/en/latest/gui-protocol.html).

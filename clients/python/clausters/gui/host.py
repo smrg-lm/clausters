@@ -38,6 +38,7 @@ from .guidef import to_json, view as _view
 from .handle import WindowHandle
 from .ids import GuiIdAllocator
 from .param import Param, _phase
+from .theme import Theme
 from ..errors import CaptureError, CommandError, ReplyTimeout
 
 #: What this client sent the GUI host and what came back (`clausters.log`).
@@ -800,7 +801,9 @@ class GuiHost:
         the windows that name it in their ``keys``:
         ``theme({"editor": {"look": "light"}, "audio": {"trace": "#4cc7f2"}})``.
         ``None`` gives a role, or an application's table, up: it goes back to
-        what the configuration or the look says.
+        what the configuration or the look says. The mappings named ``"dark"``
+        and ``"light"`` hold the colors of that look alone. A whole theme, in
+        place of the one in force, is `lay_theme`.
 
         Unknown roles and unreadable colors are logged by the host and skipped;
         nothing here is refused. The launch-time spelling is the host's own
@@ -823,6 +826,41 @@ class GuiHost:
         is the ``[gui.metrics]`` config table.
         """
         self._send("/gui_metrics", json.dumps(dict(table)))
+
+    def style(self, scope: "str | None" = None, timeout: float = 5.0) -> dict:
+        """``/gui_style``: **the tables in force**, whole, as the host draws
+        from them: ``{"look", "theme", "metrics", "name", "themes",
+        "warnings"}``.
+
+        ``theme`` holds every color role with its ``"#rrggbb[aa]"`` and
+        ``metrics`` every size role with its logical pixels, so a GuiDef may be
+        built from them; ``look`` is ``"dark"`` or ``"light"``, ``name`` the
+        name of the theme in force (``None`` for none) and ``themes`` the names
+        of the ones the user keeps. ``scope`` reads an application's, by the
+        name its windows give in their ``keys``: ``host.style("multitrack")``.
+        """
+        return self._app_request("/gui_style", json.dumps({"scope": scope}),
+                                 timeout=timeout)
+
+    def lay_theme(self, theme: "Theme | dict | str | None",
+                  scope: "str | None" = None, timeout: float = 5.0) -> dict:
+        """``/gui_style``: **put a whole theme in force**, in place of the one
+        that was, in every window or in ``scope``'s alone; answers the tables
+        in force after it (`style`), with a line in ``warnings`` for each role
+        or color the host could not read, which it skipped.
+
+        ``theme`` is a `clausters.gui.Theme`, its table, or the name of one the
+        user keeps; ``None`` goes back to the one the user chose. What the
+        user's configuration names, and what `theme` and `metrics` laid, stay
+        over it. It holds for as long as the host runs: what a user chooses in
+        the Theme menu is kept, and this is not.
+
+        Raises `ValueError` for a name there is no theme by, or a table that is
+        no theme.
+        """
+        laid = theme.data() if isinstance(theme, Theme) else theme
+        request = {"lay": laid, "scope": scope}
+        return self._app_request("/gui_style", json.dumps(request), timeout=timeout)
 
     def keys(self, table: dict):
         """``/gui_keys <json>`` -- perform these verbs on these keys from now on.

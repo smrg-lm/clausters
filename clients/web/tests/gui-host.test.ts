@@ -25,6 +25,7 @@ import {
 } from "../src/gui/guidef.ts";
 import { control } from "../src/defs/index.ts";
 import { param } from "../src/gui/param.ts";
+import { Theme } from "../src/gui/theme.ts";
 import type { GuiNode } from "../src/gui/guidef.ts";
 import { BASE_ID } from "../src/gui/ids.ts";
 
@@ -135,6 +136,28 @@ test("GuiHost: the application door answers by seq, and says what it cannot do",
         await assert.rejects(gui.callApp(win, { query: "transport" }, 5.0),
             /holds no application/, "a window no application holds");
         win.close();
+    });
+});
+
+test("GuiHost: a theme is its file, laid on a scope and read back", {
+    skip: !hasHost && "GUI host binary not built",
+}, async () => {
+    const theme = Theme.parse(
+        'name = "Harbor"\n[theme]\naccent = "#4cc7f2"\n[light]\nplayhead = "#b45309"',
+    );
+    assert.deepEqual(Theme.parse(theme.text()), theme);
+    assert.throws(() => Theme.parse('look = "dusk"'), /dusk/);
+    await withHost(async (gui) => {
+        const before = await gui.style();
+        assert.equal(before.look, "dark");
+        const laid = await gui.layTheme(theme, "multitrack");
+        assert.equal(laid.name, "Harbor");
+        assert.equal(laid.theme.accent, "#4cc7f2");
+        assert.deepEqual((await gui.style()).theme, before.theme, "the others stay");
+        const back = await gui.layTheme(null, "multitrack");
+        assert.equal(back.name, null);
+        assert.equal(back.theme.accent, before.theme.accent);
+        await assert.rejects(gui.layTheme("no such theme"), /no theme is called/);
     });
 });
 

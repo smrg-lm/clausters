@@ -92,6 +92,8 @@ impl Host {
             menu::show_keys(&mut level.entries, &|verb| self.key_label(def_id, verb));
             // **the look's choices show the one in force**, the host's
             crate::host::look::fill(&mut level.entries, self.look_pref());
+            // **and the themes the reader keeps go after them**
+            self.fill_themes(def_id, &mut level.entries);
         }
         let changed = self.floated(Some(def_id), None);
         let popups = self.popups.entry(def_id).or_default();

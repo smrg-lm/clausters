@@ -475,6 +475,47 @@ def test_preferences_are_read_and_chosen_through_the_application_door():
         host.set_preferences({"audio": {"rms": 3}})
 
 
+def test_a_theme_is_its_file_and_is_laid_on_a_scope(tmp_path):
+    """A `Theme` reads and writes its file through the core, and
+    ``/gui_style`` lays its table where it is told and reads what is in
+    force."""
+    import json
+
+    from clausters.gui import Theme
+
+    text = """
+        name = "Harbor"
+        look = "dark"
+        [theme]
+        accent = "#4cc7f2"
+        [theme.multitrack]
+        lane = "#102a43"
+        [metrics]
+        pad = 5
+        [light]
+        playhead = "#b45309"
+    """
+    theme = Theme.parse(text)
+    assert (theme.name, theme.look) == ("Harbor", "dark")
+    assert theme.theme["multitrack"] == {"lane": "#102a43"}
+    theme.write(tmp_path / "harbor.toml")
+    assert Theme.read(tmp_path / "harbor.toml") == theme
+    assert Theme.parse('accent = "#4cc7f2"').theme == {"accent": "#4cc7f2"}
+    with pytest.raises(ValueError, match="dusk"):
+        Theme.parse('look = "dusk"')
+
+    ok = json.dumps({"ok": {"look": "dark"}})
+    host = GuiHost(interface=_Answering({
+        "/gui_style": [("/gui_app_reply", [seq, ok]) for seq in (1, 2)],
+    }))
+    assert host.lay_theme(theme, scope="multitrack") == {"look": "dark"}
+    address, _seq, request = host._osc.sent[0]
+    assert address == "/gui_style"
+    assert json.loads(request) == {"lay": theme.data(), "scope": "multitrack"}
+    host.style()
+    assert json.loads(host._osc.sent[1][2]) == {"scope": None}
+
+
 def test_capture_raises_the_reason_the_host_gives():
     """A host that wrote nothing says why, and the call raises it."""
     from clausters.errors import CaptureError

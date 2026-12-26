@@ -608,6 +608,15 @@ Python client asks it rather than knowing the platforms itself.
 |---|---|---|
 | `clausters_core_config_user_path` | — | `n/a` — a page reads no configuration file; C sizes and fills the path's bytes, `0` when the platform names no configuration folder |
 
+## A theme's file
+
+A theme of the GUI host is a file both clients and the host read by one parser,
+`clausters_core::formats::theme`.
+
+| C ABI | wasm | Note |
+|---|---|---|
+| `clausters_core_theme_file` | `theme_file` | `idiom` — `{"parse": text}` answers the theme and `{"text": theme}` its file's text. C sizes and fills a buffer from a JSON request; wasm takes the request's JSON string and returns the answer's |
+
 ## The project
 
 Which folder is the project of a program, what its file says and where the

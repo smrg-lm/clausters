@@ -8,6 +8,7 @@
 //!   the command line.
 //! - [`project`] -- a project, a work folder: what makes one, which one a
 //!   program is in, and the folders its data is read from.
+//! - [`theme`] -- a theme's file: the host's colors and sizes under a name.
 //! - [`bytes`] -- the little-endian layout the analysis caches share.
 
 pub mod bundle;
@@ -15,3 +16,4 @@ pub mod bytes;
 pub mod config;
 pub mod pcm;
 pub mod project;
+pub mod theme;

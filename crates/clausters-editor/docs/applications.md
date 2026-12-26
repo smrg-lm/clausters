@@ -60,6 +60,15 @@ the View menu, or the button at the left end of the status line, which
 switches between light and dark. It is kept for the next time, and it can
 be chosen with no file open.
 
+**Your own themes are listed under them.** A theme is a file of colors and
+sizes in the `themes` folder beside your configuration
+(`~/.config/clausters/themes/` on Linux), and Theme lists every one there by
+its name: one you choose is in force in every window, and *No Theme* goes back
+to the look alone. *This Application Only* lists them again for the application
+you are in, so the multitrack can be in one theme and the rest in another; *As
+Every Window* takes it back. Both choices are kept. What a file holds is in the
+[widget protocol](https://clausters.readthedocs.io/en/latest/gui-protocol.html#a-theme-is-a-file).
+
 What each says of itself there: the audio editor, the sample rate, bit depth
 and format of the file shown; the multitrack, the sample rate it works at and
 the bit depth of the files it writes; a file of code, the line and column of

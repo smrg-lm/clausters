@@ -1884,6 +1884,12 @@ export function stftCache(samples: Float32Array, window_size: number, hop: numbe
 export function svgToDisplayList(svg: string): string;
 
 /**
+ * JS face: `{"parse": text}` in, the theme out; `{"text": theme}` in, its
+ * file's text out; `{"error"}` for what is neither.
+ */
+export function theme_file(request: string): string;
+
+/**
  * **The timecode of the instant `secs`** at `fps` frames a second, counted
  * drop frame where `drop`: `HH:MM:SS:FF` (`HH:MM:SS;FF` drop frame).
  *

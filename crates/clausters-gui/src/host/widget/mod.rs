@@ -41,7 +41,7 @@
 use crate::host::diag;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::guidef::GuiNode;
 // Sibling widget modules the wire matches reach via `super::` -- re-imported here
@@ -115,6 +115,10 @@ pub enum WidgetKind {
         /// an editor names the mode it is in, and that mode's keys are the
         /// window's. None by default.
         keys: Vec<String>,
+        /// The `metrics` prop: **the window's own sizes**, a table of size
+        /// roles over the ones its application is drawn with, as `theme` is
+        /// over its colors ([`crate::host::style`]). None by default.
+        metrics: Option<Map<String, Value>>,
         /// The `ask_close` prop: **the window's owner is asked before it
         /// closes**. The close mark on its frame (and, on the desktop, Escape
         /// with nothing open) reports the window's `close` verb instead of
@@ -323,11 +327,11 @@ pub struct Widget {
     /// The `theme` prop: a partial role table (`role -> "#rrggbb[aa]"`, the
     /// same shape as the TOML style file) overlaying the parent's theme for
     /// this widget's whole subtree -- a **theme group**.
-    pub theme_over: Option<serde_json::Map<String, Value>>,
+    pub theme_over: Option<Map<String, Value>>,
     /// The `color` prop: the single-color shorthand -- an overlay of just the
     /// roles that carry this widget's function (see
     /// [`Theme::accent_seeded`](clausters_gui_draw::theme::Theme::accent_seeded)).
-    pub color: Option<clausters_gui_draw::theme::Color>,
+    pub color: Option<clausters_gui_draw::theme::Tint>,
     /// The `gestures` prop: the container's own (modifier -> plan) table, replacing
     /// the default its kind carries ([`GestureMap::of_kind`]). `None` on the
     /// overwhelming majority of widgets, which are not containers and whose
@@ -557,7 +561,10 @@ fn resolve_style_under(
         _ => group,
     };
     let own = match widget.color {
-        Some(c) => Arc::new(clausters_gui_draw::theme::Theme::accent_seeded(&group, c)),
+        Some(tint) => Arc::new(clausters_gui_draw::theme::Theme::accent_seeded(
+            &group,
+            tint.on(&group),
+        )),
         None => group.clone(),
     };
     // Out of the hand's reach, it draws the same picture in quieter roles.
@@ -661,7 +668,7 @@ impl Widget {
                     self.color = None;
                     true
                 }
-                Some(hex) => match clausters_gui_draw::theme::parse_hex(hex) {
+                Some(hex) => match clausters_gui_draw::theme::Tint::parse(hex) {
                     Some(c) => {
                         self.color = Some(c);
                         true

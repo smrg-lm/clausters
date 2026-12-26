@@ -169,6 +169,8 @@ host_port = 57210        # port for the host's script-facing front (UDP + TCP)
 #                        # an unknown role warns and is skipped, never fatal
 # [gui.theme.editor]     # an application's own, by the names the keys have
 # look = "light"         # (audio, multitrack, notes, score, editor)
+# [gui.theme.light]      # the colors of one look alone; dark, the other
+# playhead = "#b45309"
 
 [gui.metrics]            # size-role overrides for the host's sizing (optional)
 # scale = 0.9            # the density: one multiplier regenerating the whole
@@ -233,9 +235,11 @@ server off 57110 opens `clausters:<port>` rather than a second `clausters`.
   (`--port`, `--tcp`/`--no-tcp`, `--ws`, `--max-frame`, `--server`, `--shm`,
   `--data-dir`, `--headless`, `--no-motion`); the `[standalone]`
   section supplies the standalone launch. The `[gui.theme]` table restyles the
-  host's color roles; `--theme <path>` lays a free-standing theme file — the
-  same `role = "#rrggbb[aa]"` table — under it, so a look can be shared as
-  one file and corrected in the section. Both are partial overlays over the
+  host's color roles; `--theme <path>` starts the host in a [theme's
+  file](gui-protocol.md#a-theme-is-a-file) — its colors, its sizes, what differs
+  by look — under it, so a look can be shared as one file and corrected in the
+  section. The files of the `themes` folder beside the configuration are listed
+  in the Theme menu of every window. Both are partial overlays over the
   look in force, a sub-table (`[gui.theme.editor]`) is one application's, and the
   same table goes on cascading over the wire: a GuiDef container may scope a
   further overlay to its subtree (a **theme group**, the `theme` prop) and any

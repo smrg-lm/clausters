@@ -292,7 +292,8 @@ impl Marker {
     ) -> clausters_gui_draw::theme::Color {
         self.color
             .as_deref()
-            .and_then(clausters_gui_draw::theme::parse_hex)
+            .and_then(clausters_gui_draw::theme::Tint::parse)
+            .map(|tint| tint.on(theme))
             .unwrap_or(theme.flag)
     }
 }

@@ -46,7 +46,7 @@ use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::parse_hex;
+use clausters_gui_draw::theme::Tint;
 
 /// What a press landed on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -163,7 +163,7 @@ fn row_of(v: &Value) -> Option<Row> {
             open: o.get("open").and_then(parse::truthy),
             dim: o.get("dim").and_then(parse::truthy).unwrap_or(false),
             check: o.get("check").and_then(parse::truthy),
-            color: o.get("color").and_then(Value::as_str).and_then(parse_hex),
+            color: o.get("color").and_then(Value::as_str).and_then(Tint::parse),
         }),
         _ => None,
     }

@@ -361,7 +361,7 @@ too large, and it covered the light look only where the specification reaches.
   Acceptance: the multitrack and the code editor in one dock, each in a theme
   of its own, and the look changed from the menu.
 
-- ⬜ **ST17 — A theme is a file, and a script reads it.** One file holds a
+- ✅ **ST17 — A theme is a file, and a script reads it.** One file holds a
   name, the look it is built on, a `theme` and a `metrics` table with their
   scopes, and `dark` and `light` tables for what differs by look; a flat file
   of colors, as `--theme` takes today, still reads. Both clients read such a
@@ -371,8 +371,8 @@ too large, and it covered the light look only where the specification reaches.
   role's name as well as a hexadecimal, so it follows the theme; and a
   window's def carries a `metrics` table as it carries a `theme`. The themes in
   the reader's configuration folder are listed beside the two looks in the
-  View menu. **To settle on opening it:** the command that reads the tables
-  back, and how the menu says "for this application only".
+  View menu, for every window or, in a list of its own, for the application
+  alone. One command, `/gui_style`, reads the tables back and lays a theme.
 
 - ⬜ **ST18 — The compact sizes.** The default table, in logical pixels:
 

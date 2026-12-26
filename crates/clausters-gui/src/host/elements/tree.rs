@@ -196,7 +196,7 @@ impl Widget {
             color: props
                 .get("color")
                 .and_then(Value::as_str)
-                .and_then(clausters_gui_draw::theme::parse_hex),
+                .and_then(clausters_gui_draw::theme::Tint::parse),
             opacity: props.get("opacity").and_then(opacity_value),
             radius: props.get("radius").and_then(radius_value),
             theme: None,

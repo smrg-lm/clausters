@@ -14,6 +14,7 @@
 // (`clausters_core::graphs::plugin_catalog`), so a page reads a catalog as the Python
 // client does and a def that does not fit its plugin is refused before it is
 // sent.
+import { door } from "../base/core.ts";
 import { plugin_catalog, plugin_reference, plugin_search } from "../core/clausters_core_web.js";
 import type { Server } from "./server/index.ts";
 import { resolveServer } from "./wire.ts";
@@ -43,13 +44,6 @@ export interface PluginQuery {
     format?: string;
     kind?: string;
     tag?: string;
-}
-
-/** One core door: a JSON request in, its answer out, an error thrown. */
-function door(call: (request: string) => string, request: unknown): Record<string, unknown> {
-    const answer = JSON.parse(call(JSON.stringify(request))) as Record<string, unknown>;
-    if (typeof answer.error === "string") throw new Error(answer.error);
-    return answer;
 }
 
 /**

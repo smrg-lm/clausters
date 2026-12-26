@@ -115,6 +115,7 @@ pub mod structures;
 pub mod keymap;
 pub mod look;
 pub mod style;
+pub mod themes;
 
 // Geometry and navigation: where a widget lands, and the axes several of them
 // share.
@@ -723,6 +724,9 @@ pub struct Host {
     /// ([`look`]): read from what the host remembers as it is handed its
     /// memory ([`Host::keep_memory`]).
     look: look::Look,
+    /// **The themes the reader keeps**, and the ones in force
+    /// ([`themes`]).
+    themes: themes::Themes,
     /// **What the reader chose for each application**, and the windows it is
     /// being chosen in ([`preferences`]).
     preferences: preferences::Held,
@@ -1058,6 +1062,7 @@ impl Host {
             hearing: Default::default(),
             status_hidden: Default::default(),
             look: Default::default(),
+            themes: Default::default(),
             preferences: Default::default(),
             server_said: None,
             status_away: Default::default(),

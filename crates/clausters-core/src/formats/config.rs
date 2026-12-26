@@ -232,12 +232,13 @@ pub struct GuiConfig {
 }
 
 /// An entry of `[gui.theme]` or `[gui.metrics]`: a role's value, or, for a
-/// sub-table, a scope's own entries.
+/// sub-table, a scope's own entries -- and in `[gui.theme.dark]` and
+/// `[gui.theme.light]`, what holds in that look alone, scopes among it.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Scoped<V> {
     One(V),
-    Scope(BTreeMap<String, V>),
+    Scope(BTreeMap<String, Scoped<V>>),
 }
 
 impl<V> Scoped<V> {
@@ -407,7 +408,7 @@ impl PortChoice {
 /// A configured number that may be written as an integer or a float -- TOML
 /// keeps the two apart, while a size role reads either (`pad = 6` and
 /// `pad = 6.0` mean the same thing).
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Number {
     /// An integer literal (`pad = 6`).
@@ -456,9 +457,8 @@ trait Layered: Sized {
 impl<V> Layered for Scoped<V> {
     fn under(self, higher: Self) -> Self {
         match (self, higher) {
-            (Scoped::Scope(mut lower), Scoped::Scope(higher)) => {
-                lower.extend(higher);
-                Scoped::Scope(lower)
+            (Scoped::Scope(lower), Scoped::Scope(higher)) => {
+                Scoped::Scope(merge_table(Some(lower), Some(higher)).unwrap_or_default())
             }
             (_, higher) => higher,
         }
@@ -698,15 +698,13 @@ mod load {
         }
     }
 
-    /// Reads a free-standing theme file (`--theme <path>`): a flat TOML table
-    /// of `role = "#rrggbb[aa]"` entries, the same shape as `[gui.theme]`.
+    /// Reads a theme's file (`--theme <path>`, [`crate::formats::theme`]).
     /// The error is the file/parse failure verbatim.
-    pub fn read_theme_file(
-        path: &Path,
-    ) -> Result<super::BTreeMap<String, super::Scoped<String>>, String> {
+    pub fn read_theme_file(path: &Path) -> Result<crate::formats::theme::Theme, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read theme {}: {e}", path.display()))?;
-        toml::from_str(&text).map_err(|e| format!("invalid theme {}: {e}", path.display()))
+        crate::formats::theme::Theme::parse(&text)
+            .map_err(|e| format!("invalid theme {}: {e}", path.display()))
     }
 
     /// Reads a free-standing key file (`--keys <path>`): a flat TOML table of

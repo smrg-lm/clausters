@@ -47,6 +47,7 @@ mod rng;
 mod scale;
 mod sched;
 mod tempomap;
+mod theme;
 mod time;
 mod timeline;
 mod widgetids;

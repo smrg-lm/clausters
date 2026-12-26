@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 106
+CORE_ABI_VERSION = 107
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -511,7 +511,7 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     for name in ("event_synth", "event_node_note", "event_midi", "event_of_midi",
                  "plugin_catalog", "plugin_search", "plugin_reference", "node_editor",
                  "reply_read", "bundle_write",
-                 "project"):
+                 "project", "theme_file"):
         fn = getattr(lib, f"clausters_core_{name}")
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
@@ -3395,6 +3395,13 @@ def project(request: dict) -> dict:
     folder}`` the nearest ``clausters.toml`` as ``{"path"}``. Raises
     `ValueError` with the reason one is refused."""
     return _json_call(lib().clausters_core_project, request, "project")
+
+
+def theme_file(request: dict) -> dict:
+    """A theme's file (`clausters_core::formats::theme`): ``{"parse": text}``
+    answers the theme and ``{"text": theme}`` its file's text, as ``{"text"}``.
+    Raises `ValueError` with the reason one is refused."""
+    return _json_call(lib().clausters_core_theme_file, request, "theme")
 
 
 def _spelled(arg):

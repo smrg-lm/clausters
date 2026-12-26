@@ -95,7 +95,7 @@ pub struct Header {
     pub meters: Vec<(f32, f32)>,
     /// The track's own color, drawn as a strip down the band's left edge;
     /// `None` draws none.
-    pub color: Option<clausters_gui_draw::theme::Color>,
+    pub color: Option<clausters_gui_draw::theme::Tint>,
 }
 
 /// **How many dials a header lays out**: the strip's volume, pan and width.
@@ -734,7 +734,10 @@ fn draw_band(
     // finds a track among many, and what its boxes are tinted with.
     if let Some(color) = header.color {
         let strip = (m.pad * 0.5).max(m.divider_w);
-        mesh.rect(Rect::new(band.x, band.y, strip.min(band.w), band.h), color);
+        mesh.rect(
+            Rect::new(band.x, band.y, strip.min(band.w), band.h),
+            color.on(theme),
+        );
     }
     // **A selected track says so on its header**, in the two roles every
     // selection in this host is drawn in: the wash a held clip has, and its

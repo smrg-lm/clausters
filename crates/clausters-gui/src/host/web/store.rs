@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use crate::host::guistore::{self, GUIDEFS};
 
 use super::files::{list_opfs, read_opfs, write_opfs};
-use super::{HostEvent, HostId, WebEvent, web_proxy};
+use super::{HostId, WebEvent};
 
 /// The GuiDefs held, and whether the storage has been read.
 #[derive(Default)]
@@ -62,9 +62,7 @@ impl PageStore {
                 read_folder(&dir, &held).await;
             }
             held.lock().unwrap_or_else(|e| e.into_inner()).read = true;
-            if let Some(proxy) = web_proxy() {
-                let _ = proxy.send_event(HostEvent::To(id, WebEvent::StoreRead));
-            }
+            super::tell(id, WebEvent::StoreRead);
         });
         store
     }

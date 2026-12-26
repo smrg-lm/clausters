@@ -347,11 +347,13 @@ impl Gestures {
         // **The look is the host's**: chosen here for every window, from
         // whichever window asked, and no owner hears it
         if crate::host::look::chooses(name) {
-            return host
-                .choose_look(name)
-                .into_iter()
-                .map(GestureEffect::Redraw)
-                .collect();
+            return match host.choose_look(ctx.def_id, name) {
+                Ok(windows) => windows.into_iter().map(GestureEffect::Redraw).collect(),
+                Err(why) => {
+                    host.refuse_verb(ctx.def_id, name, &why);
+                    vec![GestureEffect::Redraw(ctx.def_id)]
+                }
+            };
         }
         // **So are the preferences**, in an application's window: which of
         // them is the window's, and any other window's owner reads the name

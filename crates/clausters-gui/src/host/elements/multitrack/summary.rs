@@ -202,7 +202,8 @@ impl Multitrack {
             let (mesh, _, theme) = d.parts();
             let clip = &self.clips[s.clip];
             let ink = if s.heard {
-                self.box_color(clip).unwrap_or(theme.object_edge)
+                self.box_color(clip)
+                    .map_or(theme.object_edge, |tint| tint.on(theme))
             } else {
                 theme.text_disabled
             };

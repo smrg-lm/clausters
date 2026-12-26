@@ -212,3 +212,13 @@ export function graphBusReserved(
     const [audio, control] = graph_bus_reserved(audioBuses, controlBuses);
     return [audio, control];
 }
+
+/**
+ * One door of the core: a JSON request in, its answer out, an error thrown.
+ * @internal
+ */
+export function door(call: (request: string) => string, request: unknown): Record<string, unknown> {
+    const answer = JSON.parse(call(JSON.stringify(request))) as Record<string, unknown>;
+    if (typeof answer.error === "string") throw new Error(answer.error);
+    return answer;
+}

@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use clausters_core::formats::config::{Config, cli};
 use clausters_core::formats::project::{Data, Place, Project};
+use clausters_core::formats::theme::Theme;
 use clausters_core::wire::ids::IdShare;
 use clausters_gui::host::keymap::Keymap;
 #[cfg(feature = "standalone")]
@@ -153,11 +154,14 @@ usage:
                             from the config is used.
       --config <path>       read configuration from this TOML file instead of
                             the user+project chain (see below).
-      --theme <path>        read the host's color theme from this TOML file: a
-                            table of role = \"#rrggbb[aa]\" entries, an
-                            application's in a sub-table ([editor]). A partial
-                            table is fine -- unlisted roles keep the default
-                            look -- and [gui.theme] in the config goes over it.
+      --theme <path>        start in the theme of this TOML file: the look it
+                            is built on, its [theme] colors and [metrics]
+                            sizes, an application's in a sub-table
+                            ([theme.editor]), and what differs by look in
+                            [dark] and [light]; or a flat table of role =
+                            \"#rrggbb[aa]\". A partial one is fine --
+                            unlisted roles keep the look's -- and [gui.theme]
+                            in the config goes over it.
       --keys <path>         read the host's key bindings from this TOML file: a
                             flat table of verb = \"chord\" (or a list of
                             chords, [] to unbind) entries, laid over [gui.keys]
@@ -215,8 +219,8 @@ audio server uses. A window-rooted /gui_def opens an actual window; /gui_set,
 /// with. The three travel together because they are resolved together and
 /// applied together, on both launch paths.
 struct Look {
-    /// The `--theme` file and the table it holds.
-    theme_file: Option<(String, Table)>,
+    /// The `--theme` file and the theme it holds.
+    theme_file: Option<(String, Theme)>,
     /// `[gui.theme]` and `[gui.metrics]`, as the wire's own tables.
     theme: Table,
     metrics: Table,
@@ -252,11 +256,6 @@ impl Look {
     /// The look applied to `host`, and the project it starts in, which one
     /// another program holds refuses: that one comes to the front instead.
     fn apply(self, host: &mut Host) -> Result<(), String> {
-        if let Some((path, table)) = &self.theme_file {
-            for w in host.lay_theme(Layer::File, table) {
-                tracing::warn!("{w} ({path})");
-            }
-        }
         for w in host.lay_theme(Layer::Config, &self.theme) {
             tracing::warn!("{w} (config [gui.theme])");
         }
@@ -286,6 +285,16 @@ impl Look {
             && let Some(path) = clausters_gui::host::remember::default_path()
         {
             host.keep_memory(clausters_gui::host::remember::Remembered::at(path));
+        }
+        // and the themes the reader keeps are listed beside the looks, the
+        // ones chosen in force, under the one this run was started with
+        if let Some(folder) = clausters_core::formats::theme::folder() {
+            host.keep_themes(Box::new(clausters_gui::host::themes::Folder(folder)));
+        }
+        if let Some((path, theme)) = self.theme_file {
+            for w in host.launch_theme(theme) {
+                tracing::warn!("{w} ({path})");
+            }
         }
         // and so does each application, as its reader chose
         if !self.headless
@@ -460,9 +469,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let theme_file = match &line.theme {
         Some(path) => Some((
             path.clone(),
-            json_table(&clausters_core::formats::config::read_theme_file(
-                Path::new(path),
-            )?),
+            clausters_core::formats::config::read_theme_file(Path::new(path))?,
         )),
         None => None,
     };

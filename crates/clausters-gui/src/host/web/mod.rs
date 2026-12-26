@@ -81,6 +81,7 @@ mod recent;
 mod remember;
 mod serverleg;
 mod store;
+mod themes;
 mod threads;
 
 use crate::host::front::window::{Framed as _, WindowRender, tick_window};
@@ -256,6 +257,9 @@ enum WebEvent {
     },
     /// The named GuiDefs the storage keeps have been read (`store`).
     StoreRead,
+    /// What the storage keeps of the reader's choices, or of their themes,
+    /// has been read (`remember`, `themes`).
+    MemoryRead,
     /// The page's answerer answered a list's question (`disk`), in the
     /// server's reply format: read as a server's reply is.
     DiskReply(Vec<u8>),
@@ -507,15 +511,18 @@ impl WebApp {
         // and what its windows were left as, as a native host keeps it beside
         // its configuration
         host.keep_memory(crate::host::remember::Remembered::kept_by(Box::new(
-            remember::PageRecord::open(crate::host::remember::FILE),
+            remember::PageRecord::open(crate::host::remember::FILE, id),
         )));
         host.keep_preferences(Box::new(remember::PageRecord::open(
             crate::host::preferences::FILE,
+            id,
         )));
+        // and the themes kept in its storage are listed beside the looks
+        host.keep_themes(Box::new(themes::PageShelf::open(id)));
         // and what each project was left as, as a native host keeps it in its
         // data directory
         host.projects = crate::host::remember::Projects::kept_by(Box::new(
-            remember::PageRecord::open(crate::host::remember::PROJECTS_FILE),
+            remember::PageRecord::open(crate::host::remember::PROJECTS_FILE, id),
         ));
         // and the project it is in is held by one tab at a time, as a native
         // program holds it on the disk
@@ -1288,6 +1295,11 @@ impl WebApp {
                     self.apply(event_loop, from, effects);
                 }
             }
+            WebEvent::MemoryRead => {
+                for def in self.host.memory_read() {
+                    self.request_redraw(def);
+                }
+            }
             // The subscriptions and the tick follow the page as they follow
             // the viewport, and a tab brought back draws what it shows again.
             WebEvent::PageShown => {
@@ -1669,6 +1681,13 @@ impl WebProxy {
         WEB_QUEUE.with(|q| q.borrow_mut().push_back(event));
         self.0.wake_up();
         Ok(())
+    }
+}
+
+/// Sends host `id` an event of its own, once the loop runs.
+fn tell(id: HostId, event: WebEvent) {
+    if let Some(proxy) = web_proxy() {
+        let _ = proxy.send_event(HostEvent::To(id, event));
     }
 }
 

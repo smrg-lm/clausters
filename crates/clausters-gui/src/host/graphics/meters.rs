@@ -20,8 +20,7 @@ use crate::viewport::{Axis, Unit};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::Color;
-use clausters_gui_draw::theme::with_alpha;
+use clausters_gui_draw::theme::{Color, Tint, with_alpha};
 
 /// The 0..1 position of `value` in `[min, max]`, clamped. A degenerate range
 /// (min == max) maps to 0.
@@ -296,35 +295,7 @@ pub enum Zones {
     /// axis, the value itself on a plain one: each colour from its value up
     /// to the next one's, passing to it by its [`Shape`]. Below the first
     /// value the first colour holds.
-    Stops(Vec<(f32, ZoneColor, Shape)>),
-}
-
-/// A zone's colour: a fixed one, or a theme role, which follows the theme the
-/// meter is drawn in.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ZoneColor {
-    Rgba(Color),
-    Role(String),
-}
-
-impl ZoneColor {
-    /// `#rrggbb[aa]`, or the name of a theme role; `None` for anything else.
-    pub fn parse(text: &str) -> Option<Self> {
-        if text.starts_with('#') {
-            clausters_gui_draw::theme::parse_hex(text).map(ZoneColor::Rgba)
-        } else {
-            clausters_gui_draw::theme::Theme::default()
-                .get(text)
-                .map(|_| ZoneColor::Role(text.to_string()))
-        }
-    }
-
-    fn resolve(&self, theme: &clausters_gui_draw::theme::Theme) -> Color {
-        match self {
-            ZoneColor::Rgba(color) => *color,
-            ZoneColor::Role(name) => theme.get(name).unwrap_or(theme.meter_low),
-        }
-    }
+    Stops(Vec<(f32, Tint, Shape)>),
 }
 
 impl Zones {
@@ -357,7 +328,7 @@ impl Zones {
                             return None;
                         }
                         let value = entry.first()?.as_f64()? as f32;
-                        let color = ZoneColor::parse(entry.get(1)?.as_str()?)?;
+                        let color = Tint::parse(entry.get(1)?.as_str()?)?;
                         let shape = match entry.get(2) {
                             Some(shape) => Shape::parse(shape)?,
                             None => Shape::Step,
@@ -393,7 +364,7 @@ impl Zones {
                     .iter()
                     .map(|(value, color, shape)| Stop {
                         at: axis.fraction_of(*value),
-                        color: color.resolve(theme),
+                        color: color.on(theme),
                         shape: *shape,
                     })
                     .collect(),
@@ -1065,9 +1036,9 @@ mod tests {
         ]);
         let green = clausters_gui_draw::theme::parse_hex("#40c060").unwrap();
         let want = Some(Zones::Stops(vec![
-            (-1.0, ZoneColor::Rgba(green), Shape::Lin),
-            (0.0, ZoneColor::Role("meter_mid".into()), Shape::Curve(-3.0)),
-            (0.5, ZoneColor::Role("meter_high".into()), Shape::Step),
+            (-1.0, Tint::Rgba(green), Shape::Lin),
+            (0.0, Tint::Role("meter_mid"), Shape::Curve(-3.0)),
+            (0.5, Tint::Role("meter_high"), Shape::Step),
         ]));
         assert_eq!(Zones::parse(&list), want, "sorted by value");
         assert_eq!(Zones::parse(&json!(list.to_string())), want, "and as text");
@@ -1196,8 +1167,8 @@ mod tests {
         let red = clausters_gui_draw::theme::parse_hex("#d04040").unwrap();
         let green = clausters_gui_draw::theme::parse_hex("#40c060").unwrap();
         let by_sign = Zones::Stops(vec![
-            (-1.0, ZoneColor::Rgba(red), Shape::Step),
-            (0.0, ZoneColor::Rgba(green), Shape::Step),
+            (-1.0, Tint::Rgba(red), Shape::Step),
+            (0.0, Tint::Rgba(green), Shape::Step),
         ]);
         let signed = MeterAxis::Linear {
             min: -1.0,
@@ -1208,8 +1179,8 @@ mod tests {
         assert_eq!(paint.color(0.75), green);
         let db = MeterAxis::Decibels { floor_db: -60.0 };
         let hot = Zones::Stops(vec![
-            (-60.0, ZoneColor::Role("meter_low".into()), Shape::Step),
-            (-6.0, ZoneColor::Role("meter_high".into()), Shape::Step),
+            (-60.0, Tint::Role("meter_low"), Shape::Step),
+            (-6.0, Tint::Role("meter_high"), Shape::Step),
         ]);
         let stops = hot.paint(db, &theme).0;
         assert!(

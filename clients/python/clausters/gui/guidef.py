@@ -134,7 +134,8 @@ strip) are that same widget configured down.
 
 **Every widget also takes the style props**, both live via ``set``:
 
-- ``color`` -- one ``"#rrggbb[aa]"`` that re-seeds the roles carrying the
+- ``color`` -- one ``"#rrggbb[aa]"``, or the name of a theme role
+  (``"series_2"``), which follows the theme, that re-seeds the roles carrying the
   widget's function: the accent family (a slider's handle and fill, a button
   face, a meter's bar), the trace, the first series color of a multichannel
   view, a clip's body. An empty string clears it.
@@ -1232,7 +1233,7 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
          closable: bool | None = None, modified: bool | None = None,
          progress: float | None = None, progress_label: str | None = None,
          split: bool | None = None, menu: list | None = None,
-         main: int | None = None, glyphs: dict | None = None,
+         main: int | None = None, glyphs: dict | None = None, metrics: dict | None = None,
          theme: dict | None = None, color: str | None = None, **props) -> View:
     """A view's **root**: a container that becomes an OS window when nothing
     holds it, and an ordinary component when something does. It takes no id.
@@ -1406,7 +1407,9 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     ``theme`` is a partial color-role table (``{"role": "#rrggbb[aa]"}``, the
     same shape as the host's TOML style file) overlaying the host theme for
     the whole window -- a **theme group**. On the root it persists with a named
-    def, so a standalone bundle ships its look.
+    def, so a standalone bundle ships its look. ``metrics`` is its counterpart
+    for lengths: a partial ``{"role": number}`` table over the sizes the window
+    is laid out with, the reserved ``"scale"`` a density under every role.
 
     ``menu`` is the window's **menu bar**: a `menu` tree whose first entries are
     the titles of a band the host draws along the top edge, each opening its
@@ -1435,7 +1438,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
                        cols=cols, theme=theme, color=color, menu=menu, main=main,
                        keys=[keys] if isinstance(keys, str) else keys,
                        verbs=None if verbs is None else dict(verbs),
-                       glyphs=None if glyphs is None else dict(glyphs))
+                       glyphs=None if glyphs is None else dict(glyphs),
+                       metrics=None if metrics is None else dict(metrics))
     if split is not None:
         extra["split"] = 1 if split else 0
     if hug is not None:
@@ -2113,7 +2117,7 @@ def row(*cells, depth: int | None = None, open: bool | None = None,
     """One row of a `table`: its cells, and -- in a tree -- how deep it is and,
     for a **branch**, whether the rows under it are shown. ``dim`` draws it in
     the dim ink: a row that is there and not in force. ``check`` puts a check
-    before its first cell, on or off, and ``color`` (``"#rrggbb"``) a swatch.
+    before its first cell, on or off, and ``color`` (``"#rrggbb"`` or a theme role) a swatch.
 
     A row with none of them is a plain row, and a plain list of its cells says
     the same thing."""

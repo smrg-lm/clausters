@@ -704,7 +704,7 @@ pub(super) fn parse_recording(value: Option<&Value>) -> Vec<(String, f64, f64)> 
 
 pub(super) fn parse_colors(
     props: &Map<String, Value>,
-) -> HashMap<String, clausters_gui_draw::theme::Color> {
+) -> HashMap<String, clausters_gui_draw::theme::Tint> {
     let Some(Value::Array(items)) = props.get("colors") else {
         return HashMap::new();
     };
@@ -713,7 +713,7 @@ pub(super) fn parse_colors(
         .0
         .iter()
         .filter_map(|pair| {
-            let color = clausters_gui_draw::theme::parse_hex(pair[1].as_str()?)?;
+            let color = clausters_gui_draw::theme::Tint::parse(pair[1].as_str()?)?;
             Some((pair[0].as_str()?.to_string(), color))
         })
         .collect()

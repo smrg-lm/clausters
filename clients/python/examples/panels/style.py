@@ -10,13 +10,26 @@ is the same partial table at every level, each overlaying the previous:
    warms the accent with it. (The launch-time spelling of the same table is
    ``--theme file.toml`` or ``[gui.theme]`` in the shared config, for a look
    that should be in place before the first window opens.)
-2. **A theme group** (the ``theme`` prop on a container -- ``window``, ``panel``,
+2. **A theme**, whole, in every window or in one application's alone -- a
+   `clausters.gui.Theme`, which is a file: a name, colors, sizes and what
+   differs between the dark look and the light one. This example reads one from
+   its text and lays it on the application ``deck``, the name its window gives
+   in its ``keys``, with `clausters.gui.GuiHost.lay_theme`; another application's
+   windows stay as they were. A file of the same text in the ``themes`` folder
+   of the configuration is listed in the Theme menu of every window. What a
+   script laid role by role (level 1) stays over it.
+3. **A theme group** (the ``theme`` prop on a container -- ``window``, ``panel``,
    ``scroll``, ``track``): a partial ``{"role": "#rrggbb[aa]"}`` table scoped
    to that subtree, recursive by construction -- a nested group overlays the
    *inherited* table, not the default.
-3. **The `color` prop** (any widget): the single-color shorthand -- it re-seeds
+4. **The `color` prop** (any widget): the single-color shorthand -- it re-seeds
    just the roles that carry the widget's function (a slider's handle and
-   fill, a meter's bar, a trace), leaving the rest of its theme alone.
+   fill, a meter's bar, a trace), leaving the rest of its theme alone. It is a
+   hexadecimal color or **the name of a role**, which follows the theme.
+
+And back: `clausters.gui.GuiHost.style` reads the tables in force, every role
+with its value, so a window can be built from the theme's own colors and sizes.
+The label of the last row says what it read.
 
 Overlays resolve when a def arrives or a ``set`` changes them -- never per
 frame -- so a styled window costs exactly what a plain one costs.
@@ -42,9 +55,8 @@ under ``[gui]``) costing one attachment per window and nothing per widget. The
 rounded corners are what shows it -- drop the flag from the boot line below and
 they come back stepped.
 
-The window shows five rows: the host look (from `GuiHost.theme`), a cool theme
-group, a nested darker group inside it, a row of per-widget accents, and a row
-of rounded, faded panels. After a few seconds the script restyles the group and
+The window shows the host look (from `GuiHost.theme`), a cool theme group, a nested darker group inside it, a row of per-widget accents, a row of
+rounded, faded panels, and what was read back. After a few seconds the script restyles the group and
 one accent live via ``set``, addressed by name (the ``cool`` group, the
 ``accent_a`` slider), and fades a panel.
 
@@ -64,15 +76,33 @@ adapter.
 # %%
 import sys
 
-from clausters.gui import GuiHost, knob, label, panel, slider, toggle, view
+from clausters.gui import GuiHost, Theme, knob, label, panel, slider, toggle, view
 
 # Level 1: the host's own table -- the whole host warms up.
 HOST_THEME = {"accent": "#e08840", "accent_dim": "#8a5428", "hilite": "#f0a060"}
 
-# Level 2: a theme group -- a cool pane inside the warm host.
+# Level 2: a theme, as its file holds it -- wider gaps, and a ground that
+# differs by look.
+DECK = Theme.parse("""
+name = "Deck"
+
+[theme]
+series_2 = "#c0b040"
+
+[metrics]
+pad = 8
+gap = 8
+
+[dark]
+background = "#14100c"
+[light]
+background = "#fbf6ef"
+""")
+
+# Level 3: a theme group -- a cool pane inside the warm host.
 COOL = {"accent": "#4090e0", "accent_dim": "#285a8a", "hilite": "#60b0f0",
         "panel": "#10141cbf"}
-# Level 3: nested -- the inherited cool table, darkened further.
+# Level 4: nested -- the inherited cool table, darkened further.
 NESTED = {"panel": "#0a0d12", "text": "#8098b0"}
 
 
@@ -102,16 +132,20 @@ def controls(tag: str) -> dict:
 # count -- a running window cannot change it.)
 gui = GuiHost().boot(extra_args=("--msaa", "4"))
 gui.theme(HOST_THEME)          # level 1, over the wire rather than at launch
+# Level 2, in the windows of `deck` alone; what comes back is what is in force.
+style = gui.lay_theme(DECK, scope="deck")
+read = (f"{style['name']}: {style['look']}, accent {style['theme']['accent']}, "
+        f"pad {style['metrics']['pad']:g}")
 
 win = view(
-controls("host theme (file)"),
+controls("host theme (the table)"),
 panel(controls("theme group (cool)"),
  panel(controls("nested group (darker)"), layout="col", theme=NESTED),
  name="cool", layout="col", theme=COOL),
 panel(label("per-widget accents", w=220.0),
  slider(name="accent_a", label="a", value=0.3, color="#e04060"),
  slider(label="b", value=0.5, color="#40c080"),
- slider(label="c", value=0.7, color="#c0b040"),
+ slider(label="c", value=0.7, color="series_2"),
  layout="row"),
 # The paint props: a rounded panel whose controls stay square (the radius
 # is the widget's own), and one that starts half faded -- the fade reaches
@@ -121,8 +155,10 @@ panel(panel(label("rounded", w=110.0), toggle(label="on", value=True),
  panel(label("faded", w=110.0), slider(label="amp", value=0.4),
        name="ghost", layout="row", radius=10.0, opacity=0.35),
  layout="row"),
-title="Style", w=980, h=620, layout="col").open()
-print("host warm (file theme); one cool theme group, nested darker; three "
+label(read),
+title="Style", w=980, h=620, layout="col", keys="deck").open()
+print("host warm (its own table); a theme on this window's application; one "
+      "cool theme group, nested darker; three "
       "per-widget accents; a rounded panel and a faded one. "
       "Live restyles follow.")
 

@@ -381,6 +381,16 @@ pub(crate) fn parse_bars(v: &Value) -> Vec<[f64; 3]> {
     flat.as_chunks::<3>().0.to_vec()
 }
 
+/// A window's `metrics`: its table of sizes, as an object or as the JSON
+/// string a scalar wire carries one in; none for an empty one.
+pub(crate) fn own_metrics(v: &Value) -> Option<serde_json::Map<String, Value>> {
+    let table = match v {
+        Value::String(s) => serde_json::from_str(s).ok()?,
+        other => other.clone(),
+    };
+    table.as_object().filter(|table| !table.is_empty()).cloned()
+}
+
 /// A window's `keys`: the scope names it lists -- as a list, or as the JSON
 /// string a scalar wire carries one in -- one name alone, or none.
 pub(crate) fn scopes(v: &Value) -> Vec<String> {

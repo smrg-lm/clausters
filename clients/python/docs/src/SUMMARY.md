@@ -111,6 +111,7 @@
     - [ids](api/clausters.gui.ids.md)
     - [param](api/clausters.gui.param.md)
     - [playhead_sync](api/clausters.gui.playhead_sync.md)
+    - [theme](api/clausters.gui.theme.md)
     - [editing](api/clausters.gui.editing.md)
       - [application](api/clausters.gui.editing.application.md)
       - [audio](api/clausters.gui.editing.audio.md)

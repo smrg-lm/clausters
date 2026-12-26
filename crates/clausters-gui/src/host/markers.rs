@@ -30,7 +30,7 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::{Color, Theme};
+use clausters_gui_draw::theme::{Color, Theme, Tint};
 
 use crate::host::menu::Entry;
 use crate::host::ruler::lanes;
@@ -216,7 +216,7 @@ pub fn tags(lane: Rect, nav: &View, markers: &[Marker], dir: RulerDir, m: &Metri
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hue {
     /// The colour the marker names.
-    Own(Color),
+    Own(Tint),
     /// The series palette's colour at this place.
     Series(usize),
 }
@@ -225,7 +225,7 @@ impl Hue {
     /// The colour, under `theme`.
     pub fn on(self, theme: &Theme) -> Color {
         match self {
-            Hue::Own(color) => color,
+            Hue::Own(tint) => tint.on(theme),
             Hue::Series(n) => theme.series(n),
         }
     }
@@ -234,11 +234,7 @@ impl Hue {
 /// **The colour marker `i` of `markers` draws in**: its own, or the series
 /// palette's by its place on the axis, so a marker and the next one differ.
 pub fn hue(markers: &[Marker], i: usize) -> Hue {
-    match markers[i]
-        .color
-        .as_deref()
-        .and_then(clausters_gui_draw::theme::parse_hex)
-    {
+    match markers[i].color.as_deref().and_then(Tint::parse) {
         Some(own) => Hue::Own(own),
         None => placed(markers, i),
     }

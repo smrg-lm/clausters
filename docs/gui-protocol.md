@@ -35,6 +35,7 @@ adding a widget are in [Architecture](architecture.md).
 | `/gui_theme json` | Draw the chrome from these colors from now on — a partial `{"role": "#rrggbb[aa]"}` object (the roles are listed under [The look](#the-look-color-and-size-roles)), the same table a container's `theme` prop takes, scoped to the **host** instead of to a subtree. It carries **no id** for that reason: a look is a property of the host, as a typeface is. It is the base every theme group is resolved over, so every open window re-resolves its groups against the new table and redraws — a group overlays what it *inherits*, so changing the base changes what a group means. The reserved `look` key (`"dark"`, the default, or `"light"`) is the look under every role laid, so `{"look": "light"}` alone is the light look and keeps the colors the host was given before it. **A value that is itself a table is an application's**, and `null` gives a role, or an application's table, up ([below](#a-theme-by-application)). Unknown roles and unreadable colors are reported and skipped; a payload that is not a JSON object is ignored whole. The launch-time spelling is `--theme <file.toml>` / the `[gui.theme]` config table. |
 | `/gui_headClock id which [transport]` | Draw the playheads of `id` from this counter from now on — `"device"` or `"transport"`, followed on `transport` by which transport's position (an `int32`, 0 unless given, since a server has several). `id` is a **window or a widget**, and it is not optional: an integer may follow the word, so an id that could be missing could not be told from a transport. **The choice is per view**: a widget draws from the counter named on it or on its nearest ancestor, then its window's, then the host's default (`--clock`) — so one window can hold two views that play two timelines, each on its own transport. `device` (the default) is the engine's sample clock, which never stops: what a host watching a live server wants, since its meters, scopes and taps are all on that axis. `transport` is a transport's **position** — it holds while the transport is stopped, jumps wherever `/transport_locate` puts it and wraps at a loop's end, all inside the engine. Natively that number is a row of the shared segment; in a page the host polls `/transport_query` for each transport a visible playhead reads, on the same tick as `/clock_query`. **What it changes for a client**: a view drawing it needs no anchor of its own (`playhead_at` of `0`) and no message per frame, because seeking, looping and pausing are transport commands rather than a line the script keeps in step — which is what lets an editor hand playback to the server and stop computing time. A word the host does not know, or an id no window holds, is reported and ignored, so a typo leaves the line drawing what it was drawing; what was named on a widget goes when the widget is freed. The launch-time spelling of the default is `--clock <device|transport>`, and `--multitrack` implies `transport`. (The verb is `headClock` and not `clock` because both clients already have a `clock` — their application clock — and one word for two things is how a reader loses an afternoon.) |
 | `/gui_metrics json` | Lay out with these sizes from now on — the theme's counterpart for lengths, a partial `{"role": number}` object over the metrics every widget reads its paddings, strips and hit slop from. The reserved `scale` key generates the whole set at a density, under every role laid; a table under an application's name is that application's, and `null` gives a size up, as in a theme. The roles are listed under [The look](#the-look-color-and-size-roles). Every canvas re-resolves the roles at its own scale and redraws. Same rules for what it does not understand, and the launch-time spelling is the `[gui.metrics]` config table. |
+| `/gui_style seq [json]` | **The tables in force, read, and a whole theme laid.** With no `json` it reads the host's own; `{"scope": name}` reads the ones an application's windows are drawn from. `{"lay": theme}` first puts a theme in force there, in place of the one that was: the JSON of a [theme's file](#a-theme-is-a-file), the name of one the reader keeps, or `null` for the one the reader chose. Answered by `/gui_app_reply seq` with `{"ok": {"look", "theme", "metrics", "name", "themes", "warnings"}}`: every color role with its hexadecimal, every size role in logical pixels, the name of the theme in force (`null` for none), the names of the ones the reader keeps, and what of a theme just laid could not be read, which was skipped. Refused as `value` for a name there is no theme by and for a table that is no theme. Both clients: `host.style(scope)` and `host.lay_theme(theme, scope)` / `host.layTheme(theme, scope)`. |
 | `/gui_keys json` | Perform these verbs on these keys from now on — a partial `{"verb": "chord"}` object over the host's **key table**, a value being one chord (`"Ctrl+Shift+Z"`, `"Space"`, `"F1"`) or a list of them, and `[]` unbinding the verb; a value that is itself an object is a **scope**'s table (`{"note_entry": {"pitch_c": "C"}}`). A chord means one verb within its scope, so binding it takes it from whatever had it there. It carries **no id**: the table is the host's, as its look is. Unreadable chords are reported and skipped; a payload that is not a JSON object is ignored whole. The launch-time spelling is `--keys <file.toml>` / the `[gui.keys]` config table, which is where a user changes them. What the table holds and how a key reaches a verb is under "The keys are a table" below. |
 | `/gui_motion on` | Whether what opens over a window **comes in** — `1` (the default) or `0`. On, a list, a tip, a hover card and a dialog fade in and grow from 95 % of their size over 100 ms, a list, a tip or a card sliding the last `motion_slide` from the side of what it opens off and a dialog growing from its middle with its scrim fading in; off, each appears at once. Only the coming in is drawn: what closes goes at once. Frames are drawn only while something comes in, never at rest, and a `/gui_capture` always draws each part standing. It carries **no id**: motion is the host's. The launch-time spelling is `--no-motion` / `motion = false` under `[gui]`. |
 | `/gui_verb id verb` | Perform `verb` on window `id` as its key, its menu entry or its tool would — **the window's verbs are an API, and this is its door**. It reaches the one dispatch a key and a tool end in, with no pointer: the verb is offered to the focused element, the window's `main` element and the window, and one none of them performs goes to the window's owner as the window would tell it (the *verb* row above) — unless the window publishes its `actions` (an application's) and has none for the name: that is no verb of the window, and its status bar says so instead of the owner hearing a name it does nothing with. So a verb a script asks for does exactly what the same verb does from the window — `select_all` holds every note of a roll, `split` cuts what is held at the cursor — and what it edits reaches the owner as the same `/gui_event` a gesture sends, answered the same way. A verb added to the table (`docs/verbs.md`) is reachable here with nothing added to the protocol. **The asker is answered `/gui_performed id verb` once the verb is done**, or `/gui_performed id verb reason` when the window refused it: the reason is the first refusal the window said while the verb was out — not available now, no such verb, the owner's own reason, a render of its work that failed — which is what its status bar shows; an id no window holds is answered at once, with `no such window`. Both clients call it from an editor: `editor.verb("split")`, and a named method per verb where one says more (`editor.split()`); it returns once the answer is in, and a refusal raises its reason (`ValueError` in Python, `RangeError` in the page). **On a window an application holds, a script's steps wait their turn**: a verb, a hand (`/gui_pointer`), keys (`/gui_keypress`, `/gui_text`), a `/gui_set` and a `/gui_query` of it are taken one at a time, each once the application has answered what the one before asked of it **and the work it started (a render) has landed** -- so a verb that reads what the verb before it asked for (a transposition after a selection by pitch) reads the answer, and a cut after a reverse cuts the reversed take instead of being refused for the file's pending work -- and a window a client owns takes them as they come. **A client answers a script's step once the window has done it**: a verb when `/gui_performed` comes, a hand or a key once a `/gui_query` of the window it follows them with is answered, with no limit on either wait, since a render takes as long as the take is; on an application's window that is after the application answered the step and its work landed, and on any window after the `/gui_event` the step sent back. An application's window is there when `/gui_app_open` answers. |
@@ -750,12 +751,59 @@ last over the others, and one that enters or leaves a scope (a `/gui_set` of
 own application's tables, and the dock's own chrome in the host's.
 
 **The host keeps the layers, not their sum.** From the first laid to the
-last: the look in force, the theme's file (`--theme`), the configuration
-(`[gui.theme]`, `[gui.metrics]`), what a script sent, and the containers' own
-`theme` and `color`. Within a layer an application's table goes over the
+last: the look in force, the theme in force and an application's own, the
+configuration (`[gui.theme]`, `[gui.metrics]`), what a script sent role by
+role, and the window's and the containers' own `theme`, `metrics` and `color`. Within a layer an application's table goes over the
 host's; a later layer goes over both. So another look leaves every color laid
 over it, a density leaves every size, and a role given up with `null` goes
 back to what the layer under it says.
+
+**A color may differ by look.** In a table of colors, the ones named `dark` and
+`light` are no application's: they hold what is laid while that look is the one
+drawn, applications among it (`{"dark": {"multitrack": {"lane": "#101418"}}}`),
+over what the table around them says for the same windows.
+
+### A theme is a file
+
+A **theme** is a look as a whole, in one TOML file: a name, the look it is built
+on, its colors and its sizes, and what differs by look. Every part is optional.
+
+```toml
+name = "Harbor"          # what a menu calls it; without it, the file's name
+look = "dark"            # the look it is built on
+
+[theme]                  # colors, in either look
+accent = "#4cc7f2"
+[theme.multitrack]       # one application's
+lane = "#102a43"
+
+[metrics]                # sizes, by the same rules
+scale = 0.95
+
+[dark]                   # what differs by look, an application's
+playhead = "#ffd166"     # as [dark.multitrack]
+[light]
+playhead = "#b45309"
+```
+
+A flat table of colors is a theme too, its entries those of `[theme]`. Over
+the wire a theme is the same table as JSON.
+
+**One theme is in force at a time**, whole: another goes in its place and
+nothing of the first stays. Each application may have one of its own over it.
+One that names a `look` is drawn in it, and a look chosen after it goes under
+it; one that names none holds in both.
+
+**The reader's themes are the files of the `themes` folder** beside the
+configuration (`~/.config/clausters/themes/` on Linux; in a page, `/themes` of
+its storage). The host lists them after the looks in a menu that offers those,
+and two verbs put one in force from any window, as the look's do:
+`theme_use:<name>` in every window and `theme_here:<name>` in the application
+of the window it is performed in, no name leaving none. The menu gives the
+second in a list of its own, *This Application Only*. What they choose is kept.
+A host started with `--theme <file>` starts in that one until another is chosen.
+A script's (`/gui_style`) goes in the same place, holds while the host runs and
+is given back with `null`.
 
 The color roles:
 
@@ -775,6 +823,10 @@ The color roles:
 | The keyboard | `key_white`, `key_white_dim`, `key_black`, `key_pressed`, `key_pressed_black`, `key_inactive`, `key_inactive_black`, `key_gap`, `key_label`, `key_label_dim`, `key_overview`, `key_overview_active`, `key_overview_black` |
 | The series palette | `series_1`, `series_2`, `series_3`, `series_4` |
 | Code | `syntax_keyword`, `syntax_control`, `syntax_name`, `syntax_function`, `syntax_type`, `syntax_number`, `syntax_string`, `syntax_regexp`, `syntax_comment`, `syntax_operator`, `find_match`, `find_current`, `bracket_match`, `bracket_mismatch` |
+
+A control follows the accent: a table that names `accent` colors `handle` and
+`knob_mark` with it, and one that names `accent_dim` colors `groove_fill`,
+unless that table or one laid under it gave them a color of their own.
 
 The design system the look is specified from names some of them otherwise,
 and a table may write its names: `foreground`, `card_foreground` and
@@ -1604,7 +1656,7 @@ The exception is a `plane` workspace's **content plane**: its `content_w`/`conte
 
 **Why the default is the density and not a fit to the content.** A plane's content unit is a *display* unit: a patcher box is 96 units wide because that is how wide a box should look. Fitting the zoom to the content instead would make a box's apparent size follow **how many boxes there are** — a three-box graph huge, a fifty-box graph unreadable — and re-zoom the plane on every edit. Zoom-to-fit belongs to a key, not to the default. The distinction generalizes: a view whose content unit is *data* (a `waveform`'s sample, a `pianoroll`'s semitone, a `score`'s staff step) keeps its own window and the display scale must not touch it — a denser screen means more detail over the same span, not a different span.
 
-**Theme groups and the `color` prop.** The host draws every chrome color from one theme — a table of named roles, loaded from `[gui.theme]` or `--theme` (see the configuration chapter) — and the wire customizes it with the same partial table, recursively. A **container** (`window`, `layout`, `plane`, `field`) may carry a `theme` prop: a JSON object of `"role": "#rrggbb[aa]"` entries overlaying its parent's theme for its whole subtree — a **theme group**, a style scoped to the function of a set of widgets (the transport bar dimmed, the recording strip warm) rather than to any individual part. Groups nest: an inner table overlays the *inherited* one. The leaf case is the single `color` prop on **any** widget — one hex that re-seeds just the roles carrying that widget's function: the accent family (a slider's handle and fill, a button face, a meter's bar), the trace, the first color of the multichannel series cycle, a clip's body. Both are live via `/gui_set` (`theme` rides as its JSON string; an empty value clears), and a `theme` on a GuiDef root persists with the named def, so a standalone bundle ships its look with zero host configuration. Overlays resolve when a def arrives or a set changes them — each widget ends up holding one resolved theme — so the per-frame path pays nothing; there are no selectors and no per-part rules, deliberately.
+**Theme groups and the `color` prop.** The host draws every chrome color from one theme — a table of named roles, loaded from `[gui.theme]` or `--theme` (see the configuration chapter) — and the wire customizes it with the same partial table, recursively. A **container** (`window`, `layout`, `plane`, `field`) may carry a `theme` prop: a JSON object of `"role": "#rrggbb[aa]"` entries overlaying its parent's theme for its whole subtree — a **theme group**, a style scoped to the function of a set of widgets (the transport bar dimmed, the recording strip warm) rather than to any individual part. Groups nest: an inner table overlays the *inherited* one. The leaf case is the single `color` prop on **any** widget — one hex, or the name of a role (`"series_2"`), which follows the theme, that re-seeds just the roles carrying that widget's function: the accent family (a slider's handle and fill, a button face, a meter's bar), the trace, the first color of the multichannel series cycle, a clip's body. Both are live via `/gui_set` (`theme` rides as its JSON string; an empty value clears), and a `theme` on a GuiDef root persists with the named def, so a standalone bundle ships its look with zero host configuration. Overlays resolve when a def arrives or a set changes them — each widget ends up holding one resolved theme — so the per-frame path pays nothing; there are no selectors and no per-part rules, deliberately. A **window** may carry a `metrics` prop beside its `theme`: a partial `{"role": number}` table over the sizes its application is laid out with, live the same way. Every other place a widget names a color (a marker's, a span's, a row's swatch, a track's, a meter's zone) takes a role's name as well.
 
 **The `opacity` and `radius` props: the two paint capabilities.** Both are declared on **any** widget, both are live via `/gui_set`, and a negative number clears either back to the default — there is no number in either range that means "say nothing", which is the escape an empty `color` is. `opacity` (`0`–`1`) is a **group's** property like a theme group: it multiplies down the whole subtree, so a control at `0.5` inside a panel at `0.5` draws at `0.25`, and it resolves at the mutation point exactly where a theme does. `radius` is the corner radius of the boxes a widget draws, in logical pixels, and it applies to that widget alone — a rounded panel says nothing about the controls in it; each box clamps it to half its shorter side, so a widget's own frame and focus ring round while the hairlines inside it (a divider, a tick, a track edge) keep their shape.
 

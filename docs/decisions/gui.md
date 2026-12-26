@@ -4288,3 +4288,18 @@ file is a look as a whole, and the section is the reader's corrections. The one
 exception is `look`: an application that names its own keeps it whatever the
 host's is, since a choice made for one application is not undone by a choice
 made for the rest.
+
+**A theme is laid whole, and roles one by one.** `/gui_theme` overlays, so one
+theme sent after another left the first one's roles wherever the second named
+none. A theme therefore has a place of its own among the layers, and one put
+there replaces what was. The reader's choice in a menu and a script's go in that
+same place: a second place for the script's would have had to say which of two
+whole looks wins. `/gui_style` is the one command, which lays and answers what
+is in force, because a script that lays a theme on one application needs the
+values that result, and those are the layers' and not the file's. The looks a
+theme differs by are two reserved names in the tables it already has (`dark`,
+`light`), so the configuration and a script say it too, with no second format.
+
+**The menu says "This Application Only" in a list of its own** and not as a
+check beside the themes: with a check, the same row would mean two choices, and
+which one is in force where could not be read from the list.

@@ -4373,7 +4373,7 @@ fn a_box_takes_the_color_its_region_states() {
     assert!(mt.set("colors", &Value::from(pairs)));
     assert_eq!(
         mt.colors.get(&a).copied(),
-        clausters_gui_draw::theme::parse_hex("#336699")
+        clausters_gui_draw::theme::Tint::parse("#336699")
     );
     assert!(!mt.colors.contains_key(&b));
 }

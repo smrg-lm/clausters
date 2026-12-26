@@ -3,8 +3,8 @@
 //!
 //! A host draws from two tables, its colors ([`Theme`]) and its sizes
 //! ([`Metrics`]). What fills them comes from several hands, each over the one
-//! before: the look in force, a theme's file, the configuration, and what a
-//! script sent ([`Layer`]). Keeping them apart is what lets one move without
+//! before: the look in force, the theme in force and an application's own, the
+//! configuration, and what a script sent ([`Layer`]). Keeping them apart is what lets one move without
 //! the others: another look puts other colors under what was laid over it, and
 //! a role given up (`null`) goes back to what the layer under it says.
 //!
@@ -15,8 +15,12 @@
 //! them in its order, the last over the others. A scope may name a look of its
 //! own, and keeps it whatever look the host is in.
 //!
+//! **A color may differ by look**: the tables named `dark` and `light` are no
+//! scope's, and hold what is laid while that look is the one drawn, scopes
+//! among it, over what the table around them says of the same scope.
+//!
 //! Within a layer a scope's table goes over the host's; a later layer goes
-//! over both. Containers' own `theme` and `color` props come after all of it,
+//! over both. A window's own `metrics` go over every layer. Containers' own `theme` and `color` props come after all of it,
 //! as the tree is resolved ([`super::widget::resolve_style`]).
 
 use std::collections::BTreeMap;
@@ -35,8 +39,10 @@ const SCALE: &str = "scale";
 /// Whose hand laid a table, from the first laid to the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
-    /// A theme's file: a look as a whole.
-    File,
+    /// The theme in force in every window ([`Styles::put_theme`]).
+    Theme,
+    /// The themes in force in one application each, over it.
+    Application,
     /// The reader's configuration (`[gui.theme]`, `[gui.metrics]`).
     Config,
     /// What a script sent (`/gui_theme`, `/gui_metrics`).
@@ -44,10 +50,21 @@ pub enum Layer {
 }
 
 /// How many layers there are.
-const LAYERS: usize = 3;
+const LAYERS: usize = 4;
 
-/// The entries of one table: the host's own under `None`, and each scope's.
-type Entries<V> = BTreeMap<Option<String>, BTreeMap<String, V>>;
+/// The two looks a table of colors may differ by, and whether each is dark.
+const LOOKS: [(&str, bool); 2] = [("dark", true), ("light", false)];
+
+/// Where an entry holds: in the windows of a scope, or in every one, and in
+/// one look, or in both.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Place {
+    scope: Option<String>,
+    dark: Option<bool>,
+}
+
+/// The entries of one layer, by where they hold.
+type Entries<V> = BTreeMap<Place, BTreeMap<String, V>>;
 
 /// The layers: see the module.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -78,19 +95,62 @@ impl Styles {
                 _ => warnings.push(format!("theme: unknown look {look}")),
             }
         }
-        lay(
-            &mut self.colors[layer as usize],
-            &rest,
-            &mut warnings,
-            theme::canonical,
-            &|role, value| {
-                let hex = value.as_str().unwrap_or_default();
-                match Theme::default().overlay([(role, hex)]).pop() {
-                    Some(warning) => Err(warning),
-                    None => Ok(hex.to_string()),
+        let entries = &mut self.colors[layer as usize];
+        let read = |role: &str, value: &Value| {
+            let hex = value.as_str().unwrap_or_default();
+            match Theme::default().overlay([(role, hex)]).pop() {
+                Some(warning) => Err(warning),
+                None => Ok(hex.to_string()),
+            }
+        };
+        for (look, dark) in LOOKS {
+            match rest.remove(look) {
+                Some(Value::Object(table)) => {
+                    let read = |role: &str, value: &Value| match role {
+                        LOOK => Err(format!("theme: the {look} colors name no look")),
+                        role => read(role, value),
+                    };
+                    let mut told = Vec::new();
+                    lay(
+                        entries,
+                        Some(dark),
+                        &table,
+                        &mut told,
+                        theme::canonical,
+                        &read,
+                    );
+                    warnings.extend(told.into_iter().map(|w| format!("{look}: {w}")));
                 }
-            },
-        );
+                Some(Value::Null) => entries.retain(|place, _| place.dark != Some(dark)),
+                Some(_) => warnings.push(format!("theme: '{look}' is a table of colors")),
+                None => {}
+            }
+        }
+        lay(entries, None, &rest, &mut warnings, theme::canonical, &read);
+        warnings
+    }
+
+    /// **Puts a theme in force**, in every window or in `scope`'s alone, in
+    /// place of the one that was: whole, so nothing of the last one stays.
+    /// `None` leaves none.
+    pub fn put_theme(
+        &mut self,
+        scope: Option<&str>,
+        theme: Option<&clausters_core::formats::theme::Theme>,
+    ) -> Vec<String> {
+        let layer = match scope {
+            None => Layer::Theme,
+            Some(_) => Layer::Application,
+        };
+        let stays = |place: &Place| scope.is_some() && place.scope.as_deref() != scope;
+        self.colors[layer as usize].retain(|place, _| stays(place));
+        self.sizes[layer as usize].retain(|place, _| stays(place));
+        let Some(theme) = theme else {
+            return Vec::new();
+        };
+        let (colors, sizes) = theme.tables(scope);
+        let mut warnings = self.lay_theme(layer, &colors);
+        warnings.extend(self.lay_metrics(layer, &sizes));
         warnings
     }
 
@@ -99,18 +159,11 @@ impl Styles {
         let mut warnings = Vec::new();
         lay(
             &mut self.sizes[layer as usize],
+            None,
             table,
             &mut warnings,
             |role| role,
-            &|role, value| {
-                let Some(size) = value.as_f64() else {
-                    return Err(format!("metrics: '{role}' needs a number"));
-                };
-                match Metrics::default().overlay([(role, size)]).pop() {
-                    Some(warning) => Err(warning),
-                    None => Ok(size),
-                }
-            },
+            &size_of,
         );
         warnings
     }
@@ -125,17 +178,25 @@ impl Styles {
 
     /// Whether the look in force is the dark one.
     pub fn dark(&self) -> bool {
-        self.look_in(&[]) == "dark"
+        self.dark_in(&[])
+    }
+
+    /// Whether a window in `scopes` is drawn dark.
+    pub fn dark_in(&self, scopes: &[String]) -> bool {
+        self.look_in(scopes) == "dark"
     }
 
     /// The look a window in `scopes` is drawn in: the one its last scope that
     /// names one does, else the host's.
     fn look_in(&self, scopes: &[String]) -> &str {
         let named = |scope: Option<String>| {
-            self.colors
-                .iter()
-                .rev()
-                .find_map(|layer| layer.get(&scope)?.get(LOOK))
+            self.colors.iter().rev().find_map(|layer| {
+                let place = Place {
+                    scope: scope.clone(),
+                    dark: None,
+                };
+                layer.get(&place)?.get(LOOK)
+            })
         };
         scopes
             .iter()
@@ -149,14 +210,16 @@ impl Styles {
     /// Whether anything was laid on any scope, so a window may be drawn in
     /// other tables than the host's.
     pub fn any_scoped(&self) -> bool {
-        self.colors.iter().any(|l| l.keys().any(Option::is_some))
-            || self.sizes.iter().any(|l| l.keys().any(Option::is_some))
+        let scoped = |place: &Place| place.scope.is_some();
+        self.colors.iter().any(|l| l.keys().any(scoped))
+            || self.sizes.iter().any(|l| l.keys().any(scoped))
     }
 
     /// **The colors of a window in `scopes`**, the host's own for none.
     pub fn theme(&self, scopes: &[String]) -> Theme {
         let mut colors = Theme::look(self.look_in(scopes)).unwrap_or_default();
-        let roles = in_order(&self.colors, scopes).filter(|(role, _)| *role != LOOK);
+        let dark = Some(self.dark_in(scopes));
+        let roles = in_order(&self.colors, scopes, dark).filter(|(role, _)| *role != LOOK);
         // one overlay of them all: whether any layer names a color of the
         // code's decides whether the code follows the ground
         colors.overlay(roles.map(|(role, hex)| (role, hex.as_str())));
@@ -179,45 +242,87 @@ impl Styles {
     /// The density is the last one named, and every role laid stands over
     /// what it generates.
     pub fn metrics(&self, scopes: &[String]) -> Metrics {
-        let density = in_order(&self.sizes, scopes)
-            .filter(|(role, _)| *role == SCALE)
-            .last();
+        self.metrics_under(scopes, &Map::new())
+    }
+
+    /// **The sizes of a window in `scopes` with a table `own`**, its
+    /// `metrics` prop, over every layer. What of it cannot be read is
+    /// skipped, as [`Styles::unread_sizes`] says.
+    pub fn metrics_under(&self, scopes: &[String], own: &Map<String, Value>) -> Metrics {
+        let own = own
+            .iter()
+            .filter_map(|(role, value)| Some((role.as_str(), size_of(role, value).ok()?)));
+        let all: Vec<(&str, f64)> = in_order(&self.sizes, scopes, None)
+            .map(|(role, &size)| (role, size))
+            .chain(own)
+            .collect();
         let mut sizes = Metrics::default();
-        if let Some((role, &scale)) = density {
-            sizes.overlay([(role, scale)]);
-        }
-        let roles = in_order(&self.sizes, scopes).filter(|(role, _)| *role != SCALE);
-        sizes.overlay(roles.map(|(role, &size)| (role, size)));
+        let density = all.iter().rfind(|(role, _)| *role == SCALE);
+        sizes.overlay(density.copied());
+        sizes.overlay(all.into_iter().filter(|(role, _)| *role != SCALE));
         sizes
+    }
+
+    /// What of a window's `metrics` prop cannot be read.
+    pub fn unread_sizes(own: &Map<String, Value>) -> Vec<String> {
+        own.iter()
+            .filter_map(|(role, value)| size_of(role, value).err())
+            .collect()
+    }
+}
+
+/// A size a table names, or why it is none.
+fn size_of(role: &str, value: &Value) -> Result<f64, String> {
+    let Some(size) = value.as_f64() else {
+        return Err(format!("metrics: '{role}' needs a number"));
+    };
+    match Metrics::default().overlay([(role, size)]).pop() {
+        Some(warning) => Err(warning),
+        None => Ok(size),
     }
 }
 
 /// Every entry a window in `scopes` reads, from the first laid to the last:
-/// layer by layer, the host's own and then each scope's.
+/// layer by layer, the host's own and then each scope's, each with what it
+/// says of the look `dark` alone over it.
 fn in_order<'a, V>(
     layers: &'a [Entries<V>; LAYERS],
     scopes: &'a [String],
+    dark: Option<bool>,
 ) -> impl Iterator<Item = (&'a str, &'a V)> {
     layers.iter().flat_map(move |layer| {
         std::iter::once(None)
             .chain(scopes.iter().cloned().map(Some))
-            .filter_map(|scope| layer.get(&scope))
+            .flat_map(move |scope| {
+                let place = |dark| Place {
+                    scope: scope.clone(),
+                    dark,
+                };
+                let (both, one) = (place(None), dark.map(|dark| place(Some(dark))));
+                std::iter::once(both).chain(one)
+            })
+            .filter_map(|place| layer.get(&place))
             .flatten()
             .map(|(role, value)| (role.as_str(), value))
     })
 }
 
-/// Lays `table` on one layer's entries, `name` answering the name a role is
+/// Lays `table` on one layer's entries, those of one look for a `dark`, `name`
+/// answering the name a role is
 /// kept under and `read` its value, or why it is none.
 fn lay<V>(
     entries: &mut Entries<V>,
+    dark: Option<bool>,
     table: &Map<String, Value>,
     warnings: &mut Vec<String>,
     name: fn(&str) -> &str,
     read: &dyn Fn(&str, &Value) -> Result<V, String>,
 ) {
     let mut into = |scope: Option<&str>, table: &Map<String, Value>| {
-        let key = scope.map(str::to_string);
+        let key = Place {
+            scope: scope.map(str::to_string),
+            dark,
+        };
         let held = entries.entry(key.clone()).or_default();
         for (role, value) in table {
             let name = name(role);
@@ -248,7 +353,10 @@ fn lay<V>(
     }
     // a scope given up: a name the host's own table has no such role by
     for (scope, _) in table.iter().filter(|(_, v)| v.is_null()) {
-        entries.remove(&Some(scope.clone()));
+        entries.remove(&Place {
+            scope: Some(scope.clone()),
+            dark,
+        });
     }
 }
 
@@ -346,6 +454,60 @@ mod tests {
         let audio = s.metrics(&scopes(&["audio"]));
         assert_eq!(audio.control_h, Metrics::generated(1.5).control_h);
         assert_eq!(audio.gap, Metrics::generated(1.5).gap, "no gap of nothing");
+    }
+
+    /// **A color named for one look holds in that look alone**, a scope's
+    /// over the host's.
+    #[test]
+    fn a_color_may_differ_by_look() {
+        let mut s = Styles::default();
+        s.lay_theme(
+            Layer::Config,
+            &table(json!({"accent": "#ff0000",
+                "dark": {"accent": "#00ff00", "audio": {"ring": "#00ffff"}},
+                "light": {"accent": "#0000ff"},
+                "audio": {"accent": "#ffffff"}})),
+        );
+        let audio = scopes(&["audio"]);
+        assert_eq!(s.theme(&[]).accent, [0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(s.theme(&audio).accent, [1.0; 4], "the scope's over it");
+        assert_eq!(s.theme(&audio).focus, [0.0, 1.0, 1.0, 1.0]);
+        s.choose(false);
+        assert_eq!(s.theme(&[]).accent, [0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(s.theme(&audio).focus, Theme::light().focus);
+        s.lay_theme(Layer::Config, &table(json!({"light": null})));
+        assert_eq!(s.theme(&[]).accent, [1.0, 0.0, 0.0, 1.0]);
+        let told = s.lay_theme(Layer::Config, &table(json!({"dark": {"look": "dark"}})));
+        assert_eq!(told.len(), 1, "{told:?}");
+    }
+
+    /// **A theme goes in place of the last one**, whole, and an application's
+    /// own over it, whatever becomes of the other.
+    #[test]
+    fn a_theme_replaces_the_one_in_force() {
+        use clausters_core::formats::theme::Theme as File;
+        let read = |text: &str| File::parse(text).unwrap();
+        let first = read("[theme]\naccent = \"#ff0000\"\nring = \"#ff0000\"\n[metrics]\npad = 9");
+        let second = read("[theme]\naccent = \"#00ff00\"");
+        let mut s = Styles::default();
+        let audio = scopes(&["audio"]);
+        s.put_theme(None, Some(&first));
+        s.put_theme(Some("audio"), Some(&second));
+        assert_eq!(s.theme(&[]).accent, [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(s.theme(&audio).accent, [0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(s.metrics(&audio).pad, 9.0, "the host's theme is under it");
+        s.put_theme(None, Some(&second));
+        assert_eq!(
+            s.theme(&[]).focus,
+            Theme::dark().focus,
+            "nothing of the first"
+        );
+        assert_eq!(s.metrics(&[]).pad, Metrics::default().pad);
+        s.put_theme(Some("audio"), None);
+        assert!(!s.any_scoped());
+        let own = table(json!({"pad": 3, "gap": "wide"}));
+        assert_eq!(s.metrics_under(&[], &own).pad, 3.0);
+        assert_eq!(Styles::unread_sizes(&own).len(), 1);
     }
 
     /// What cannot be read is told with its scope, and leaves what was there.
