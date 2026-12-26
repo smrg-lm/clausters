@@ -559,14 +559,17 @@ pub fn number(
         );
         return;
     }
+    let (top, tall) = band_in(body, ty, size);
     if let Some(hand) = hand {
         let (x0, x1) = (x(hand.start), x(hand.end));
-        let part = Rect::new(x0, ty, x1 - x0, font::height(size)).grown(2.0 * m.divider_w);
-        mesh.rect(part, with_alpha(theme.selection, 0.6));
+        mesh.rect(
+            Rect::new(x0, top, x1 - x0, tall),
+            with_alpha(theme.selection, 0.6),
+        );
     }
     font::text_in(mesh, Family::Figures, text, x(0), ty, size, theme.text);
     if let Some(at) = caret {
-        let caret = Rect::new(x(*at), ty, m.divider_w.max(1.0), font::height(size));
+        let caret = Rect::new(x(*at), top, m.divider_w.max(1.0), tall);
         mesh.rect(caret, theme.text);
     }
 }
@@ -1669,7 +1672,7 @@ pub fn field_with(
         let hstart = textedit::h_scroll(textedit::line_col(value, lay.pos).1, cols);
         let shown = visible_line(first, hstart, cols, text_w, size);
         let here = shown.start <= lay.pos && lay.pos <= shown.end;
-        draw_line(d, value, shown, text_x, ty, size, caret, here);
+        draw_line(d, value, shown, (text_x, ty), body, size, caret, here);
         return;
     }
 
@@ -1684,7 +1687,16 @@ pub fn field_with(
     let at = row_of(&rows, lay.pos);
     for (i, row) in rows.iter().enumerate().skip(first).take(seen) {
         let y = body.y + area_top(m) + (i - first) as f32 * font::line_advance(size);
-        draw_line(d, value, row.clone(), text_x, y, size, caret, i == at);
+        draw_line(
+            d,
+            value,
+            row.clone(),
+            (text_x, y),
+            body,
+            size,
+            caret,
+            i == at,
+        );
     }
 }
 
@@ -1764,14 +1776,15 @@ fn visible_line(
 /// Draws one line of a field: the glyphs of `shown`, its part of `value`, and
 /// -- only when `caret` is `Some` (focused) -- the selection highlight over
 /// the spans its selected part covers on the line, and the caret, drawn where
-/// its logical position stands when it is on this line (`here`).
+/// its logical position stands when it is on this line (`here`), neither past
+/// the field's box, `body`.
 #[allow(clippy::too_many_arguments)] // the line and its place, past the context
 fn draw_line(
     d: &mut Draw,
     value: &str,
     shown: std::ops::Range<usize>,
-    x: f32,
-    y: f32,
+    (x, y): (f32, f32),
+    body: Rect,
     size: f32,
     caret: Option<textedit::Caret>,
     here: bool,
@@ -1780,10 +1793,7 @@ fn draw_line(
     let (from, to) = (shown.start, shown.end);
     let visible = &value[from..to];
 
-    // The band a selection and the caret cover: the line's whole ink, its
-    // accents above the body box and its descenders below, as an editor's
-    // line is selected -- never the capitals alone.
-    let (top, tall) = ink_band(y, size);
+    let (top, tall) = band_in(body, y, size);
 
     // Selection highlight (drawn under the text): the part of the selection
     // this line shows, painted over every span it covers as drawn -- one, or
@@ -1811,12 +1821,14 @@ fn draw_line(
     }
 }
 
-/// **The band a line of a field's text covers**, from the top of its body box
-/// at `y`: its ascent above and its descent below, so a selection and the
-/// caret hold the accents and the tails of the letters they cover.
-fn ink_band(y: f32, size: f32) -> (f32, f32) {
-    let up = font::ascent(size);
-    (y - up, up + font::height(size) + font::descent(size))
+/// **The band a selection and the caret cover** on a line of `body` whose
+/// text stands at `y`: the line's ([`font::line_band`]), cut to a box shorter
+/// than it. Its top and its height.
+fn band_in(body: Rect, y: f32, size: f32) -> (f32, f32) {
+    let (top, tall) = font::line_band(y, size);
+    let end = (top + tall).min(body.y + body.h);
+    let top = top.max(body.y);
+    (top, (end - top).max(0.0))
 }
 
 /// The caret byte offset a click at `(x, y)` lands on in a text `field`,
@@ -2526,5 +2538,44 @@ mod tests {
             "the thumb's middle at the press"
         );
         assert!(bar.press((50.0, 50.0), 0.0).is_none(), "off the track");
+    }
+
+    /// **What is selected of a field is marked from over its accents to under
+    /// its tails**, the line's band, and in a box shorter than that no
+    /// further than the box.
+    #[test]
+    fn a_fields_selection_is_as_tall_as_its_line() {
+        let (m, theme) = (Metrics::default(), Theme::default());
+        let size = m.text_scale;
+        let marked = |h: f32| {
+            let mut mesh = Mesh::new();
+            let caret = textedit::Caret {
+                pos: 3,
+                anchor: Some(0),
+            };
+            let rect = Rect::new(0.0, 10.0, 200.0, h);
+            field(
+                &mut Draw::new(&mut mesh, &m, &theme),
+                "gap",
+                None,
+                rect,
+                size,
+                false,
+                Some(caret),
+            );
+            let ys: Vec<f32> = mesh
+                .colors_by_y()
+                .filter(|(_, c)| *c == theme.selection)
+                .map(|(y, _)| y)
+                .collect();
+            let top = ys.iter().copied().fold(f32::MAX, f32::min);
+            (top, ys.iter().copied().fold(f32::MIN, f32::max))
+        };
+        let (top, bottom) = marked(40.0);
+        let (at, tall) = font::line_band(10.0 + (40.0 - font::height(size)) * 0.5, size);
+        assert!((top - at).abs() < 0.01 && (bottom - at - tall).abs() < 0.01);
+        assert!(tall > font::height(size));
+        let (top, bottom) = marked(font::height(size));
+        assert!(top >= 10.0 && bottom <= 10.0 + font::height(size) + 0.01);
     }
 }

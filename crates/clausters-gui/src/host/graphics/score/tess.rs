@@ -56,11 +56,9 @@ impl TextLine {
         }
     }
 
-    /// The band a selection and a caret fill, top and height: a quarter of
-    /// the capitals above them and three tenths below, for what descends.
+    /// The band a selection and a caret fill, top and height: the line's.
     fn band(&self) -> (f32, f32) {
-        let (above, below) = (self.cap * 0.25, self.cap * 0.3);
-        (self.top - above, self.cap + above + below)
+        clausters_gui_draw::font::line_band(self.top, self.scale)
     }
 
     /// Where a caret at byte `at` of `s` stands.

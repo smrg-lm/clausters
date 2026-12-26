@@ -11,6 +11,9 @@
 //! wraps at a space; a code block's lines do not wrap and are cut at the
 //! page's edge.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
@@ -43,7 +46,13 @@ pub enum Ink {
 pub enum Item {
     Text {
         x: f32,
+        /// The top of its letters' body box, in the middle of its line.
         y: f32,
+        /// How wide it was measured.
+        w: f32,
+        /// **How tall its line is**, as the lines of its text stand apart:
+        /// the box a mark on it fills ([`line_box`]).
+        line: f32,
         text: String,
         family: Family,
         size: f32,
@@ -76,6 +85,33 @@ pub enum Item {
 /// not be), when the page writes its description instead.
 pub type Pictures<'a> = &'a dyn Fn(&str) -> Option<(f32, f32)>;
 
+/// **The box of a line `line` tall** whose letters, at `size`, stand at `y`:
+/// its top and its height. What a selection, a match and the pointer take a
+/// line of a page to be, so a mark holds the accents and the tails of what
+/// it covers and the marks of two lines meet.
+pub fn line_box(y: f32, size: f32, line: f32) -> (f32, f32) {
+    (y + (font::height(size) - line) * 0.5, line)
+}
+
+/// **A place in a page's text**, which the page laid out at another width or
+/// another size holds elsewhere: a letter, and how far below the top of its
+/// line, in lines of it. Told by [`Laid::place_at`] and found by
+/// [`Laid::top_of`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// The stretch of text it is in ([`Item::Text`]'s `para`).
+    para: usize,
+    /// The letters of the stretch before it, spaces aside, since a line that
+    /// wraps lets its space go.
+    letter: usize,
+    below: f32,
+}
+
+/// The letters of `text`, spaces aside.
+fn letters(text: &str) -> usize {
+    text.chars().filter(|c| !c.is_whitespace()).count()
+}
+
 impl Item {
     /// The top of what it draws.
     pub fn top(&self) -> f32 {
@@ -88,7 +124,10 @@ impl Item {
     /// The bottom of what it draws.
     pub fn bottom(&self) -> f32 {
         match self {
-            Item::Text { y, size, .. } => y + font::line_advance(*size),
+            Item::Text { y, size, line, .. } => {
+                let (top, h) = line_box(*y, *size, *line);
+                top + h
+            }
             Item::Fill { rect, .. } | Item::Picture { rect, .. } => rect.y + rect.h,
         }
     }
@@ -139,13 +178,59 @@ impl Laid {
         self.anchors.iter().find(|(a, _)| a == id).map(|(_, y)| *y)
     }
 
-    /// The link under `(x, y)`.
-    /// A new stretch of text: its number.
-    fn next_para(&mut self) -> usize {
-        self.paras += 1;
-        self.paras - 1
+    /// The lines of text, in order from the top: each its stretch, its top,
+    /// its height and its text.
+    fn lines(&self) -> impl Iterator<Item = (usize, f32, f32, &str)> {
+        self.items.iter().filter_map(|item| match item {
+            Item::Text {
+                y,
+                size,
+                line,
+                text,
+                para: Some(para),
+                ..
+            } => {
+                let (top, h) = line_box(*y, *size, *line);
+                Some((*para, top, h, text.as_str()))
+            }
+            _ => None,
+        })
     }
 
+    /// **The place in the text at `y`** from the page's top: on the line
+    /// there, or against the next one below where there is none (a gap, a
+    /// picture). `None` past the last line.
+    pub fn place_at(&self, y: f32) -> Option<Place> {
+        let (para, top, h, _) = self.lines().find(|(_, top, h, _)| top + h > y)?;
+        let letter = self
+            .lines()
+            .take_while(|l| l.1 < top)
+            .filter(|l| l.0 == para)
+            .map(|l| letters(l.3))
+            .sum();
+        Some(Place {
+            para,
+            letter,
+            below: (y - top) / h.max(1.0),
+        })
+    }
+
+    /// **Where `place` is on this page**, from its top: the line its letter
+    /// is on, and as far below that line's top as it was told.
+    pub fn top_of(&self, place: &Place) -> Option<f32> {
+        let mut before = 0;
+        let mut found = None;
+        for (_, top, h, text) in self.lines().filter(|l| l.0 == place.para) {
+            found = Some(top + place.below * h);
+            before += letters(text);
+            if before > place.letter {
+                break;
+            }
+        }
+        found
+    }
+
+    /// The link under `(x, y)`.
     pub fn link_at(&self, x: f32, y: f32) -> Option<&str> {
         self.links
             .iter()
@@ -207,6 +292,32 @@ impl Laid {
             let (grip, to) = bar.press(at, pan(i).clamp(0.0, self.pans[i].most()))?;
             Some((i, grip, to))
         })
+    }
+
+    /// The code block at `y` from the page's top.
+    pub fn block_at(&self, y: f32) -> Option<usize> {
+        self.pans
+            .iter()
+            .position(|b| y >= b.rect.y && y < b.rect.y + b.rect.h)
+    }
+
+    /// **What a line of code block `i` is cut to**, its letters at `y` and at
+    /// `size`, the page's top left at `(left, top)`: the block's ground, and
+    /// for a line beside the copy button short of it. Its letters and the
+    /// marks under them alike.
+    pub fn line_cut(&self, i: usize, y: f32, size: f32, (left, top): (f32, f32)) -> Option<Rect> {
+        let block = self.pans.get(i)?;
+        let mut ground = Rect::new(
+            left + block.rect.x,
+            top + block.rect.y,
+            block.rect.w,
+            block.rect.h,
+        );
+        let b = block.button;
+        if y < b.y + b.h && y + font::line_advance(size) > b.y {
+            ground.w = (b.x - block.rect.x - font::height(size) * 0.5).max(0.0);
+        }
+        Some(ground)
     }
 
     /// The thumbs of the code blocks wider than the page, where each is
@@ -305,6 +416,7 @@ pub fn draw_items_with(
                 Item::Text {
                     x,
                     y,
+                    w,
                     text,
                     family,
                     size,
@@ -316,35 +428,22 @@ pub fn draw_items_with(
                 } => {
                     let color = ink(*role);
                     let mut left = left;
-                    if let Some(p) = across.and_then(|i| laid.pans.get(i).map(|b| (i, b))) {
-                        let (i, block) = p;
-                        left -= pan(i).clamp(0.0, block.most());
-                        let mut ground = Rect::new(
-                            left + pan(i).clamp(0.0, block.most()) + block.rect.x,
-                            top + block.rect.y,
-                            block.rect.w,
-                            block.rect.h,
-                        );
-                        // a line beside the copy button stops short of it
-                        let b = block.button;
-                        let row = font::line_advance(*size);
-                        if *y < b.y + b.h && y + row > b.y {
-                            ground.w = (b.x - block.rect.x - font::height(*size) * 0.5).max(0.0);
-                        }
-                        mesh.set_clip(Some(kept.map_or(ground, |k| k.intersect(ground))));
+                    let cut = across.and_then(|i| laid.line_cut(i, *y, *size, (left, top)));
+                    if let (Some(i), Some(cut)) = (across, cut) {
+                        left -= pan(*i).clamp(0.0, laid.pans[*i].most());
+                        mesh.set_clip(Some(kept.map_or(cut, |k| k.intersect(cut))));
                     } else {
                         mesh.set_clip(kept);
                     }
                     font::text_in(mesh, *family, text, left + x, top + y, *size, color);
-                    let w = font::width_in(*family, text, *size);
                     let thick = (size * 0.5).max(1.0).round();
                     if *underline {
                         let uy = top + y + font::height(*size) + thick;
-                        mesh.rect(Rect::new(left + x, uy, w, thick), color);
+                        mesh.rect(Rect::new(left + x, uy, *w, thick), color);
                     }
                     if *strike {
                         let sy = top + y + font::height(*size) * 0.5;
-                        mesh.rect(Rect::new(left + x, sy, w, thick), color);
+                        mesh.rect(Rect::new(left + x, sy, *w, thick), color);
                     }
                 }
             }
@@ -374,24 +473,129 @@ struct Measures<'a> {
 }
 
 impl Measures<'_> {
-    fn new(size: f32) -> Measures<'static> {
-        Measures {
-            size,
-            em: font::height(size) / 0.727,
-            pictures: &|_| None,
-        }
-    }
-
     /// The height of a line of text at `size`: a book page's leading.
     fn line(&self, size: f32) -> f32 {
         (font::height(size) / 0.727 * 1.6).max(font::line_advance(size))
     }
 }
 
-/// **How far apart two lines of a paragraph stand**, at `size`: a book
-/// page's leading, the line box a selection of a line fills.
-pub fn line_pitch(size: f32) -> f32 {
-    Measures::new(size).line(size)
+/// A piece of a line of code: how far right of the line's start it stands,
+/// its width, its text and what it is.
+#[derive(Clone, Debug)]
+struct CodePiece {
+    x: f32,
+    w: f32,
+    text: String,
+    kind: Option<Kind>,
+}
+
+/// **What laying a page out reads of it that its width does not change**:
+/// how wide each of its words is, and its lines of code cut into pieces by
+/// their syntax and measured. Kept beside a page by who draws it, a page
+/// laid out at another width measures nothing again: what is left is where
+/// each word goes.
+#[derive(Clone, Debug, Default)]
+pub struct Measured {
+    /// What it was measured with: the faces ([`font::generation`]) and the
+    /// size of the page's text. Another of either starts it again.
+    of: (u64, u32),
+    words: HashMap<(Family, u32), HashMap<Box<str>, f32>>,
+    /// A block's lines, by its language and its text.
+    code: HashMap<(String, String), Rc<Vec<Vec<CodePiece>>>>,
+    /// How many texts and blocks it had to measure, for a test to count.
+    pub measured: usize,
+}
+
+impl Measured {
+    /// Ready for a page whose text is at `size`.
+    fn at(&mut self, size: f32) {
+        let of = (font::generation(), size.to_bits());
+        if self.of != of {
+            *self = Measured {
+                of,
+                measured: self.measured,
+                ..Measured::default()
+            };
+        }
+    }
+
+    fn width(&mut self, family: Family, text: &str, size: f32) -> f32 {
+        let words = self.words.entry((family, size.to_bits())).or_default();
+        if let Some(w) = words.get(text) {
+            return *w;
+        }
+        self.measured += 1;
+        let w = font::width_in(family, text, size);
+        words.insert(text.into(), w);
+        w
+    }
+
+    /// The lines of a code block in language `lang`, colored by the code
+    /// element's parser, at `size`.
+    fn code(&mut self, lang: &str, text: &str, size: f32) -> Rc<Vec<Vec<CodePiece>>> {
+        let key = (lang.to_string(), text.to_string());
+        if let Some(lines) = self.code.get(&key) {
+            return lines.clone();
+        }
+        self.measured += 1;
+        let lines = Rc::new(code_lines(lang, text, size));
+        self.code.insert(key, lines.clone());
+        lines
+    }
+}
+
+/// [`Measured::code`], read and measured.
+fn code_lines(lang: &str, text: &str, size: f32) -> Vec<Vec<CodePiece>> {
+    let mut syntax = Syntax::new(language_of(lang));
+    syntax.parse(text, None);
+    let spans = syntax.spans(text, 0, text.len());
+    let mut next = 0;
+    let mut start = 0;
+    let mut out = Vec::new();
+    for line in text.split('\n') {
+        let mut pieces = Vec::new();
+        let mut x = 0.0;
+        let mut at = 0;
+        while at < line.len() {
+            let abs = start + at;
+            while spans.get(next).is_some_and(|s| s.end <= abs) {
+                next += 1;
+            }
+            let (kind, edge) = match spans.get(next) {
+                Some(s) if s.start <= abs => (Some(s.kind), s.end - start),
+                Some(s) => (None, s.start - start),
+                None => (None, line.len()),
+            };
+            let mut edge = edge.min(line.len()).max(at + 1);
+            while !line.is_char_boundary(edge) {
+                edge += 1;
+            }
+            let text = line[at..edge].replace('\t', "    ");
+            let w = font::width_in(Family::Mono, &text, size);
+            pieces.push(CodePiece { x, w, text, kind });
+            x += w;
+            at = edge;
+        }
+        start += line.len() + 1;
+        out.push(pieces);
+    }
+    out
+}
+
+/// **A page while it is laid out**: what it came to so far, what it is
+/// measured with, and where the last text placed ends.
+struct Page<'a> {
+    laid: Laid,
+    kept: &'a mut Measured,
+    end: f32,
+}
+
+impl Page<'_> {
+    /// A new stretch of text: its number.
+    fn next_para(&mut self) -> usize {
+        self.laid.paras += 1;
+        self.laid.paras - 1
+    }
 }
 
 /// The face a run is written in, over `base`.
@@ -413,18 +617,31 @@ fn family_of(run: &Run, base: Family) -> Family {
 
 /// **A document laid out** at width `width`, its text at `size`.
 pub fn lay(blocks: &[Block], width: f32, size: f32) -> Laid {
-    lay_with(blocks, width, size, &|_| None)
+    lay_with(blocks, width, size, &|_| None, &mut Measured::default())
 }
 
 /// [`lay`], with its pictures drawn at the sizes `pictures` says: a picture
 /// at its natural size, narrowed to the page in proportion where it is
-/// wider; its description, as [`lay`] writes it, where it has none.
-pub fn lay_with(blocks: &[Block], width: f32, size: f32, pictures: Pictures<'_>) -> Laid {
+/// wider; its description, as [`lay`] writes it, where it has none. What it
+/// measures is read from `kept` and left there, for the next width.
+pub fn lay_with(
+    blocks: &[Block],
+    width: f32,
+    size: f32,
+    pictures: Pictures<'_>,
+    kept: &mut Measured,
+) -> Laid {
     let m = Measures {
+        size,
+        em: font::height(size) / 0.727,
         pictures,
-        ..Measures::new(size)
     };
-    let mut out = Laid::default();
+    kept.at(size);
+    let mut out = Page {
+        laid: Laid::default(),
+        kept,
+        end: 0.0,
+    };
     let mut y = 0.0;
     lay_blocks(
         &mut out,
@@ -435,13 +652,14 @@ pub fn lay_with(blocks: &[Block], width: f32, size: f32, pictures: Pictures<'_>)
         m,
         Ink::Text,
     );
-    out.height = y;
-    out.items.sort_by(|a, b| a.top().total_cmp(&b.top()));
-    out
+    let mut laid = out.laid;
+    laid.height = y;
+    laid.items.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    laid
 }
 
 fn lay_blocks(
-    out: &mut Laid,
+    out: &mut Page<'_>,
     blocks: &[Block],
     x: f32,
     w: f32,
@@ -464,7 +682,7 @@ fn lay_blocks(
                 if !first {
                     *y += m.em * scale * 1.1;
                 }
-                out.anchors.push((id.clone(), *y));
+                out.laid.anchors.push((id.clone(), *y));
                 *y = lay_runs(out, runs, x, w, *y, size, m.line(size) * 0.85, family, ink);
                 *y += m.em * scale * 0.5;
             }
@@ -493,11 +711,13 @@ fn lay_blocks(
                         Some(s) => format!("{}.", s + n as u64),
                         None => "\u{2022}".to_string(),
                     };
-                    let mark_w = font::width_in(Family::Prose, &mark, m.size);
+                    let mark_w = out.kept.width(Family::Prose, &mark, m.size);
                     let line = m.line(m.size);
-                    out.items.push(Item::Text {
+                    out.laid.items.push(Item::Text {
                         x: x + indent - mark_w - m.em * 0.5,
                         y: *y + (line - font::height(m.size)) * 0.5,
+                        w: mark_w,
+                        line,
                         text: mark,
                         family: Family::Prose,
                         size: m.size,
@@ -518,7 +738,7 @@ fn lay_blocks(
                 let top = *y;
                 let indent = m.em * 1.0;
                 lay_blocks(out, inner, x + indent, w - indent, y, m, Ink::Dim);
-                out.items.push(Item::Fill {
+                out.laid.items.push(Item::Fill {
                     rect: Rect::new(
                         x,
                         top,
@@ -531,7 +751,7 @@ fn lay_blocks(
             Block::Table { aligns, head, rows } => lay_table(out, aligns, head, rows, x, w, y, m),
             Block::Rule => {
                 *y += gap;
-                out.items.push(Item::Fill {
+                out.laid.items.push(Item::Fill {
                     rect: Rect::new(x, *y, w, 1.0f32.max(m.em * 0.06)),
                     ink: Ink::Line,
                 });
@@ -542,7 +762,7 @@ fn lay_blocks(
                 let scale = (w / pw.max(1.0)).min(1.0);
                 let (pw, ph) = (pw * scale, ph * scale);
                 *y += m.em * 0.5;
-                out.items.push(Item::Picture {
+                out.laid.items.push(Item::Picture {
                     rect: Rect::new(x, *y, pw, ph),
                     url: url.clone(),
                 });
@@ -572,7 +792,7 @@ fn lay_blocks(
                 );
                 *y += gap * 0.75;
             }
-            Block::Anchor(id) => out.anchors.push((id.clone(), *y)),
+            Block::Anchor(id) => out.laid.anchors.push((id.clone(), *y)),
         }
     }
 }
@@ -581,7 +801,7 @@ fn lay_blocks(
 /// answers where the lines end.
 #[allow(clippy::too_many_arguments)] // a line's place, its face and its ink
 fn lay_runs(
-    out: &mut Laid,
+    out: &mut Page<'_>,
     runs: &[Run],
     x: f32,
     w: f32,
@@ -623,13 +843,13 @@ fn lay_runs(
                 continue;
             }
             let space_w = if pending_space {
-                font::width_in(family, " ", size)
+                out.kept.width(family, " ", size)
             } else {
                 0.0
             };
             let mut word = token;
             loop {
-                let ww = font::width_in(family, word, size);
+                let ww = out.kept.width(family, word, size);
                 if pen > x && pen + space_w + ww > right {
                     top += line_h;
                     pen = x;
@@ -652,12 +872,11 @@ fn lay_runs(
                     word.len()
                 };
                 let piece = &word[..fit];
-                let pw = font::width_in(family, piece, size);
+                let pw = out.kept.width(family, piece, size);
                 place(
                     out,
-                    pen,
-                    lead,
-                    ty(top),
+                    (pen, lead, pw),
+                    (ty(top), line_h),
                     piece,
                     family,
                     size,
@@ -666,7 +885,8 @@ fn lay_runs(
                     run,
                 );
                 if let Some(href) = &run.link {
-                    out.links
+                    out.laid
+                        .links
                         .push((Rect::new(pen + lead, top, pw, line_h), href.clone()));
                 }
                 pen += lead + pw;
@@ -683,14 +903,14 @@ fn lay_runs(
     top + line_h
 }
 
-/// A piece of text placed after a space of `lead`: joined to the piece
-/// before it when it continues it in the same style.
+/// A piece of text `w` wide placed at `pen`, after a space of `lead`, on a
+/// line `line` tall: joined to the piece before it when it continues it in
+/// the same style.
 #[allow(clippy::too_many_arguments)] // a piece and all it is drawn with
 fn place(
-    out: &mut Laid,
-    pen: f32,
-    lead: f32,
-    y: f32,
+    out: &mut Page<'_>,
+    (pen, lead, w): (f32, f32, f32),
+    (y, line): (f32, f32),
     piece: &str,
     family: Family,
     size: f32,
@@ -702,8 +922,11 @@ fn place(
     // book's name and a search's result do; any other is underlined
     let underline =
         run.link.is_some() && matches!(family, Family::Prose | Family::ProseItalic | Family::Mono);
+    let joins = (out.end - pen).abs() < 0.5;
+    out.end = pen + lead + w;
     if let Some(Item::Text {
         y: ly,
+        w: lw,
         text,
         family: lf,
         size: ls,
@@ -713,7 +936,8 @@ fn place(
         x: lx,
         pan: None,
         para: lp,
-    }) = out.items.last_mut()
+        ..
+    }) = out.laid.items.last_mut()
         && *lp == Some(para)
         && *ly == y
         && *lf == family
@@ -721,17 +945,20 @@ fn place(
         && *li == ink
         && *lu == underline
         && *lst == run.strike
-        && (*lx + font::width_in(family, text, size) - pen).abs() < 0.5
+        && joins
     {
         if lead > 0.0 {
             text.push(' ');
         }
         text.push_str(piece);
+        *lw = out.end - *lx;
         return;
     }
-    out.items.push(Item::Text {
+    out.laid.items.push(Item::Text {
         x: pen + lead,
         y,
+        w,
+        line,
         text: piece.to_string(),
         family,
         size,
@@ -754,31 +981,34 @@ fn language_of(lang: &str) -> Language {
 
 /// **A code block**: its ground, its lines in the code's face colored by
 /// their syntax, and a copy button at its top right.
-fn lay_code(out: &mut Laid, lang: &str, text: &str, x: f32, w: f32, y: &mut f32, m: Measures<'_>) {
+fn lay_code(
+    out: &mut Page<'_>,
+    lang: &str,
+    text: &str,
+    x: f32,
+    w: f32,
+    y: &mut f32,
+    m: Measures<'_>,
+) {
     let size = m.size * 0.857;
     let line_h = font::line_advance(size) * 1.3;
     let (pad_x, pad_y) = (m.em, m.em * 0.67);
     *y += m.em * 0.25;
-    let lines: Vec<&str> = text.split('\n').collect();
+    // the colors of what the code is, read by the code element's parser
+    let lines = out.kept.code(lang, text, size);
     let mut h = lines.len() as f32 * line_h + 2.0 * pad_y;
-    let ground = out.items.len();
-    out.items.push(Item::Fill {
+    let ground = out.laid.items.len();
+    out.laid.items.push(Item::Fill {
         rect: Rect::new(x, *y, w, h),
         ink: Ink::CodeGround,
     });
-    // the colors of what the code is, read by the code element's parser
-    let mut syntax = Syntax::new(language_of(lang));
-    syntax.parse(text, None);
-    let spans = syntax.spans(text, 0, text.len());
-    let mut next = 0;
-    let mut start = 0;
-    let pan = out.pans.len();
+    let pan = out.laid.pans.len();
     // the copy button at its top right, which a line beside it stops short
     // of (`draw_items_with`)
     let label_size = m.size * 0.75;
     let face = copy_face();
     let bh = font::line_advance(label_size) + m.em * 0.3;
-    let fw = font::width_in(Family::Prose, &face, label_size);
+    let fw = out.kept.width(Family::Prose, &face, label_size);
     // an icon alone stands in a square, a word inset on both sides
     let bw = if face == COPY { fw + m.em * 0.8 } else { bh };
     let button = Rect::new(x + w - bw - m.em * 0.3, *y + m.em * 0.3, bw, bh);
@@ -789,37 +1019,22 @@ fn lay_code(out: &mut Laid, lang: &str, text: &str, x: f32, w: f32, y: &mut f32,
         let para = out.next_para();
         let ty = *y + pad_y + n as f32 * line_h + (line_h - font::height(size)) * 0.5;
         let mut pen = x + pad_x;
-        let mut at = 0;
-        while at < line.len() {
-            let abs = start + at;
-            while spans.get(next).is_some_and(|s| s.end <= abs) {
-                next += 1;
-            }
-            let (kind, edge) = match spans.get(next) {
-                Some(s) if s.start <= abs => (Some(s.kind), s.end - start),
-                Some(s) => (None, s.start - start),
-                None => (None, line.len()),
-            };
-            let mut edge = edge.min(line.len()).max(at + 1);
-            while !line.is_char_boundary(edge) {
-                edge += 1;
-            }
-            let piece = line[at..edge].replace('\t', "    ");
-            let pw = font::width_in(Family::Mono, &piece, size);
-            out.items.push(Item::Text {
-                x: pen,
+        for piece in line {
+            out.laid.items.push(Item::Text {
+                x: x + pad_x + piece.x,
                 y: ty,
-                text: piece,
+                w: piece.w,
+                line: line_h,
+                text: piece.text.clone(),
                 family: Family::Mono,
                 size,
-                ink: Ink::Code(kind),
+                ink: Ink::Code(piece.kind),
                 underline: false,
                 strike: false,
                 pan: Some(pan),
                 para: Some(para),
             });
-            pen += pw;
-            at = edge;
+            pen = x + pad_x + piece.x + piece.w;
         }
         content = content.max(pen - x + pad_x);
         // **a line beside the button is seen to its end too**: it is cut
@@ -828,30 +1043,31 @@ fn lay_code(out: &mut Laid, lang: &str, text: &str, x: f32, w: f32, y: &mut f32,
         if beside(ty) {
             content = content.max(pen - x - short + w);
         }
-        start += line.len() + 1;
     }
     // a block wider than the page scrolls across, with room under its last
     // line for the bar that says how far; one that fits does not need to,
     // and its lines are cut to its ground all the same
     if content > w + 0.5 {
         h += m.em * 0.75;
-        if let Some(Item::Fill { rect, .. }) = out.items.get_mut(ground) {
+        if let Some(Item::Fill { rect, .. }) = out.laid.items.get_mut(ground) {
             rect.h = h;
         }
     }
-    out.pans.push(Pan {
+    out.laid.pans.push(Pan {
         rect: Rect::new(x, *y, w, h),
         content,
         button,
     });
     // its ground, which shows it held down
-    out.items.push(Item::Fill {
+    out.laid.items.push(Item::Fill {
         rect: button,
-        ink: Ink::Button(out.copies.len()),
+        ink: Ink::Button(out.laid.copies.len()),
     });
-    out.items.push(Item::Text {
+    out.laid.items.push(Item::Text {
         x: button.x + (bw - fw) * 0.5,
         y: button.y + (bh - font::height(label_size)) * 0.5,
+        w: fw,
+        line: bh,
         text: face,
         family: Family::Prose,
         size: label_size,
@@ -861,7 +1077,7 @@ fn lay_code(out: &mut Laid, lang: &str, text: &str, x: f32, w: f32, y: &mut f32,
         pan: None,
         para: None,
     });
-    out.copies.push((button, text.to_string()));
+    out.laid.copies.push((button, text.to_string()));
     *y += h + m.em * 1.0;
 }
 
@@ -869,7 +1085,7 @@ fn lay_code(out: &mut Laid, lang: &str, text: &str, x: f32, w: f32, y: &mut f32,
 /// the page, its cells wrapped, a line under its head and between its rows.
 #[allow(clippy::too_many_arguments)] // a table and its place
 fn lay_table(
-    out: &mut Laid,
+    out: &mut Page<'_>,
     aligns: &[Align],
     head: &[Vec<Run>],
     rows: &[Vec<Vec<Run>>],
@@ -885,7 +1101,7 @@ fn lay_table(
     if columns == 0 {
         return;
     }
-    let natural = |cell: &[Run], strong: bool| -> f32 {
+    let natural = |kept: &mut Measured, cell: &[Run], strong: bool| -> f32 {
         cell.iter()
             .map(|r| {
                 let base = if strong {
@@ -893,18 +1109,18 @@ fn lay_table(
                 } else {
                     Family::Prose
                 };
-                font::width_in(family_of(r, base), &r.text, size)
+                kept.width(family_of(r, base), &r.text, size)
             })
             .sum::<f32>()
             + 2.0 * pad
     };
     let mut widths = vec![2.0 * pad; columns];
     for (c, cell) in head.iter().enumerate() {
-        widths[c] = widths[c].max(natural(cell, true));
+        widths[c] = widths[c].max(natural(out.kept, cell, true));
     }
     for row in rows {
         for (c, cell) in row.iter().enumerate().take(columns) {
-            widths[c] = widths[c].max(natural(cell, false));
+            widths[c] = widths[c].max(natural(out.kept, cell, false));
         }
     }
     let total: f32 = widths.iter().sum();
@@ -935,7 +1151,7 @@ fn lay_table(
                 let shift = match aligns.get(c).copied().unwrap_or_default() {
                     Align::Left => 0.0,
                     a => {
-                        let used = (natural(cell, *is_head) - 2.0 * pad).min(inner);
+                        let used = (natural(out.kept, cell, *is_head) - 2.0 * pad).min(inner);
                         if a == Align::Right {
                             inner - used
                         } else {
@@ -961,7 +1177,7 @@ fn lay_table(
         *y = bottom + pad * 0.5;
         let table_w: f32 = widths.iter().sum();
         if r + 1 < all.len() {
-            out.items.push(Item::Fill {
+            out.laid.items.push(Item::Fill {
                 rect: Rect::new(x, *y, table_w, if *is_head { 1.5 } else { 1.0 }),
                 ink: Ink::Line,
             });

@@ -666,3 +666,86 @@ fn a_live_text_size_is_clamped_as_the_defs() {
         assert_eq!(live.text_size, from_def.text_size);
     }
 }
+
+/// A panel on a page of forty numbered paragraphs that wrap.
+fn long_page() -> DocsView {
+    let text: String = (0..40)
+        .map(|i| format!("para{i} {}\n\n", "and some words after it ".repeat(12)))
+        .collect();
+    let mut props = Map::new();
+    props.insert(
+        "documents".into(),
+        serde_json::json!({ "a.md": text, "b.md": "# B\n" }),
+    );
+    let mut v = DocsView::new(&props);
+    v.set("open", &Value::from("a.md"));
+    v
+}
+
+/// The page `v` shows in a panel `w` by `h`: where it is scrolled, and how
+/// far down the view paragraph `n` begins.
+fn seen_at(v: &DocsView, w: f32, h: f32, n: usize) -> (f32, f32) {
+    let m = Metrics::default();
+    let g = v.geometry(Rect::new(0.0, 0.0, w, h), 1.0, &m, None);
+    let (scroll, laid) = v.settle(&g);
+    let flow = v.flow(&laid);
+    let start = format!("para{n} ");
+    let row = flow.rows.iter().find(|r| r.text.starts_with(&start));
+    (scroll, row.expect("the paragraph").y - scroll)
+}
+
+/// **A window made wider or narrower keeps the text at the top of its
+/// page**, step by step and back to where it began, near the page's end and
+/// for a page come back to.
+#[test]
+fn another_width_keeps_the_text_in_sight() {
+    let mut v = long_page();
+    let (_, down) = seen_at(&v, 600.0, 400.0, 20);
+    v.scroll.set(down);
+    let (from, at) = seen_at(&v, 600.0, 400.0, 20);
+    assert!(at.abs() < 0.01, "at the top: {at}");
+    let widths: Vec<f32> = (0..30).map(|i| 600.0 + 13.0 * i as f32).collect();
+    for &w in widths.iter().chain(widths.iter().rev()) {
+        let (_, at) = seen_at(&v, w, 400.0 + w * 0.2, 20);
+        assert!(at.abs() < 0.01, "at {w}: {at}");
+    }
+    assert_eq!(seen_at(&v, 600.0, 400.0, 20).0, from);
+    // the reader scrolls: that is the place now, a line inside a paragraph
+    v.scroll.set(from + 30.0);
+    seen_at(&v, 300.0, 400.0, 20);
+    assert!((seen_at(&v, 600.0, 400.0, 20).0 - from - 30.0).abs() < 0.01);
+    // another page, and back at another width
+    v.scroll.set(from);
+    seen_at(&v, 600.0, 400.0, 20);
+    v.set("open", &Value::from("b.md"));
+    let m = Metrics::default();
+    v.settle(&v.geometry(Rect::new(0.0, 0.0, 320.0, 400.0), 1.0, &m, None));
+    v.step(-1);
+    let (_, at) = seen_at(&v, 320.0, 400.0, 20);
+    assert!(at.abs() < 0.01, "come back to: {at}");
+}
+
+/// **A match is marked as tall as its line**, from over its accents to under
+/// its tails, as a selection of it is and as the code view marks one.
+#[test]
+fn a_match_is_marked_as_tall_as_its_line() {
+    let mut v = panel();
+    v.set("open", &Value::from("buffers.md"));
+    v.find_open = true;
+    v.find = "buffer".into();
+    let m = Metrics::default();
+    let g = v.geometry(RECT, 1.0, &m, None);
+    let (_, laid) = v.settle(&g);
+    let flow = v.flow(&laid);
+    let found = v.matches(&laid);
+    assert!(found.len() >= 4, "{found:?}");
+    for (r, item) in found {
+        let Item::Text { y, size, .. } = &laid.items[item] else {
+            panic!()
+        };
+        let (top, tall) = font::line_band(*y, *size);
+        assert!(r.y <= top && r.y + r.h >= top + tall, "{r:?}");
+        let row = &flow.rows[flow.row_at(r.y + r.h * 0.5)];
+        assert_eq!((r.y, r.h), (row.y, row.h), "a selection's");
+    }
+}

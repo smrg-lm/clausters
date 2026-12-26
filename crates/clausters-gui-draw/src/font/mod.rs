@@ -901,6 +901,19 @@ pub fn ascent(scale: f32) -> f32 {
     ASCENT as f32 * scale
 }
 
+/// **The band a line of text covers**, its top and its height, the line
+/// drawn with the top of its body box at `y`: from the face's ascender line
+/// to its descender line, so what marks a stretch of text (a selection, a
+/// match, a caret) holds its accents and its tails and never the capitals
+/// alone. It is a drawing distance, as [`line_advance`] is, and so the
+/// loaded face's.
+pub fn line_band(y: f32, scale: f32) -> (f32, f32) {
+    let (up, down) = (ascent(scale), descent(scale));
+    #[cfg(feature = "font-atlas")]
+    let (up, down) = atlas::with(|a| a.overshoot(scale)).unwrap_or((up, down));
+    (y - up, up + height(scale) + down)
+}
+
 /// Appends `s` to `mesh` with the **top of its body box** at `(x, y)`, each
 /// font-pixel a `scale` x `scale` rectangle of `color`.
 ///

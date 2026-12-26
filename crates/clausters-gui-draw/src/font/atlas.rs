@@ -210,6 +210,13 @@ impl Loaded {
         m.ascent - m.descent + m.leading
     }
 
+    /// How far the face reaches above the baseline and below it, at `px`
+    /// pixels to the em.
+    fn reach(&self, px: f32) -> (f32, f32) {
+        let m = self.font().metrics(Size::new(px), LocationRef::default());
+        (m.ascent, -m.descent)
+    }
+
     fn units_per_em(&self) -> f32 {
         f32::from(
             self.font()
@@ -723,6 +730,13 @@ impl Atlas {
     pub fn line_advance(&self, scale: f32) -> f32 {
         let px = self.px(scale);
         self.face.as_ref().map_or(0.0, |f| f.first().line(px))
+    }
+
+    /// How far the face reaches above the body box and below it at `scale`
+    /// ([`super::line_band`]); `None` with no face loaded.
+    pub fn overshoot(&self, scale: f32) -> Option<(f32, f32)> {
+        let (up, down) = self.face.as_ref()?.first().reach(self.px(scale));
+        Some(((up - self.baseline(scale)).max(0.0), down.max(0.0)))
     }
 
     /// `c` at `scale`, in the face that draws it, rasterized into the texture

@@ -276,3 +276,50 @@ fn a_code_line_under_the_copy_button_scrolls_out_from_under_it() {
         "its end comes out from under the button"
     );
 }
+
+/// A page of every kind of text, long enough to wrap and with no word a
+/// width below breaks.
+fn mixed() -> String {
+    let words = "some words of a paragraph with `code` and **strong** ones ".repeat(12);
+    format!(
+        "# Title\n\n{words}\n\n- {words}\n\n```python\ndef f(a, b):\n    return a\n```\n\n\
+         | Name | What |\n|---|---|\n| one | two |\n\n> {words}\n\n## Last\n\n{words}\n"
+    )
+}
+
+/// **A page laid out at another width measures nothing again**, and is the
+/// page laid out at that width from nothing.
+#[test]
+fn another_width_measures_nothing_again() {
+    use super::layout::{Measured, lay_with};
+    let blocks = parse(&mixed());
+    let mut kept = Measured::default();
+    lay_with(&blocks, 500.0, 2.0, &|_| None, &mut kept);
+    let first = kept.measured;
+    assert!(first > 0);
+    for width in [480.0, 300.0, 700.0] {
+        let laid = lay_with(&blocks, width, 2.0, &|_| None, &mut kept);
+        assert_eq!(laid, lay(&blocks, width, 2.0), "at {width}");
+    }
+    assert_eq!(kept.measured, first);
+    lay_with(&blocks, 500.0, 3.0, &|_| None, &mut kept);
+    assert!(kept.measured > first, "another size is measured");
+}
+
+/// **A place in the text is found again at another width**: on the line
+/// that holds its letter.
+#[test]
+fn a_place_is_the_same_letter_at_another_width() {
+    let blocks = parse(&mixed());
+    let (wide, narrow) = (lay(&blocks, 700.0, 2.0), lay(&blocks, 300.0, 2.0));
+    let mut y = 1.0;
+    while let Some(place) = wide.place_at(y) {
+        assert!((wide.top_of(&place).unwrap() - y).abs() < 0.01, "at {y}");
+        let there = narrow.top_of(&place).expect("in the narrow page");
+        // back from the narrow page's line, never past the one it came from
+        let back = narrow.place_at(there).expect("a line there");
+        assert!(wide.top_of(&back).unwrap() <= y + 0.01, "at {y}");
+        y += 7.0;
+    }
+    assert!(y > wide.height * 0.9, "the whole page walked: {y}");
+}

@@ -854,91 +854,95 @@ fn wrapped(
 /// ends -- a paragraph, a heading, a line of code -- and a stretch wrapped
 /// onto the next row goes on there.
 pub(crate) fn rows_of(laid: &crate::host::graphics::docs::layout::Laid) -> Vec<NoteLine> {
-    use crate::host::graphics::docs::layout::Item;
-    let mut texts: Vec<(f32, f32, &str, font::Family, f32, usize)> = laid
+    use crate::host::graphics::docs::layout::{Item, line_box};
+    /// A piece of the page: where its letters stand, how wide it is, its
+    /// line's box, its text, its run and its stretch of text.
+    struct Piece<'a> {
+        y: f32,
+        w: f32,
+        line: (f32, f32),
+        text: &'a str,
+        run: NoteRun,
+        para: usize,
+    }
+    let mut pieces: Vec<Piece> = laid
         .items
         .iter()
         .filter_map(|item| match item {
             Item::Text {
                 x,
                 y,
+                w,
+                line,
                 text,
                 family,
                 size,
                 para: Some(para),
                 ..
-            } => Some((*y, *x, text.as_str(), *family, *size, *para)),
+            } => Some(Piece {
+                y: *y,
+                w: *w,
+                line: line_box(*y, *size, *line),
+                text,
+                run: NoteRun {
+                    from: 0,
+                    x: *x,
+                    family: *family,
+                    size: *size,
+                },
+                para: *para,
+            }),
             _ => None,
         })
         .collect();
-    texts.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    pieces.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.run.x.total_cmp(&b.run.x)));
     // each row, and the stretches of text it begins and ends in
     let mut rows: Vec<(NoteLine, usize, usize)> = Vec::new();
-    for (y, x, text, family, size, para) in texts {
-        let h = font::line_advance(size);
+    // where the last piece's letters stand, and where it ends
+    let (mut level, mut end) = (f32::NEG_INFINITY, 0.0);
+    for piece in pieces {
+        let run = piece.run;
         match rows.last_mut() {
-            Some((row, _, last)) if (row.y - y).abs() < 0.5 => {
+            Some((row, _, last)) if (level - piece.y).abs() < 0.5 => {
                 // a table's cells stand apart by a tab, as a copied table's
                 // do; the space the layout leaves between two runs of one
                 // stretch, which no piece carries, is text a copy keeps
-                let end = row.x_of(row.text.len());
-                if para != *last {
+                if piece.para != *last {
                     row.text.push('\t');
-                } else if x - end > 0.3 * font::width_in(family, " ", size) {
+                } else if run.x - end > 0.3 * font::width_in(run.family, " ", run.size) {
                     row.text.push(' ');
                 }
-                *last = para;
+                *last = piece.para;
                 row.runs.push(NoteRun {
                     from: row.text.len(),
-                    x,
-                    family,
-                    size,
+                    ..run
                 });
-                row.text.push_str(text);
-                row.h = row.h.max(h);
+                row.text.push_str(piece.text);
             }
-            _ => rows.push((
-                NoteLine {
-                    text: text.to_string(),
-                    ends: true,
-                    runs: vec![NoteRun {
-                        from: 0,
-                        x,
-                        family,
-                        size,
-                    }],
-                    y,
-                    h,
-                },
-                para,
-                para,
-            )),
+            // **A row is its line's box**, as a selection fills it
+            _ => {
+                level = piece.y;
+                rows.push((
+                    NoteLine {
+                        text: piece.text.to_string(),
+                        ends: true,
+                        runs: vec![run],
+                        y: piece.line.0,
+                        h: piece.line.1,
+                    },
+                    piece.para,
+                    piece.para,
+                ));
+            }
         }
+        end = run.x + piece.w;
     }
     // a row ends its stretch of text where the next row is another's
     let starts: Vec<usize> = rows.iter().map(|r| r.1).collect();
-    let tops: Vec<f32> = rows.iter().map(|r| r.0.y).collect();
     rows.into_iter()
         .enumerate()
         .map(|(i, (mut row, _, last))| {
             row.ends = starts.get(i + 1).is_none_or(|&next| next != last);
-            // **A row is its line's box**, as a selection fills it: as tall
-            // as the lines stand apart -- to the next row, or from the one
-            // before, where they stand a line apart -- else a page's
-            // leading, about the middle of its letters. The pieces are laid
-            // at the top of their letters, which a band from there would
-            // hang below.
-            let size = row.runs.iter().map(|r| r.size).fold(0.0f32, f32::max);
-            let pitch = crate::host::graphics::docs::layout::line_pitch(size);
-            let near = |d: f32| (d > 0.0 && d <= pitch * 1.05).then_some(d);
-            let h = tops
-                .get(i + 1)
-                .and_then(|next| near(next - row.y))
-                .or_else(|| i.checked_sub(1).and_then(|j| near(row.y - tops[j])))
-                .unwrap_or(pitch);
-            let middle = row.y + font::height(size) * 0.5;
-            row.y = middle - h * 0.5;
-            row.h = h;
             row
         })
         .collect()

@@ -36,7 +36,9 @@ use serde_json::{Map, Value};
 use crate::host::elements::text::edit_key;
 use crate::host::graphics::controls::{self, ButtonLook};
 use crate::host::graphics::docs::index::{Hit, Index, talking_about};
-use crate::host::graphics::docs::layout::{Ink, Item, Laid, draw_items_with, lay_with};
+use crate::host::graphics::docs::layout::{
+    Ink, Item, Laid, Measured, Place, draw_items_with, lay_with, line_box,
+};
 use crate::host::graphics::docs::markdown::{Block, Run, parse, pictures, slugify};
 use crate::host::graphics::textedit::{self, Caret};
 use crate::host::pointer::Pointer;
@@ -157,6 +159,9 @@ enum Page {
 struct Visit {
     page: Page,
     scroll: Option<f32>,
+    /// The place in its text that was at the top, for a page come back to at
+    /// another width.
+    place: Option<Place>,
 }
 
 /// What the find bar searches.
@@ -202,8 +207,17 @@ struct Geometry {
     size: f32,
 }
 
-/// A page laid out, for which page, at which width and size.
-type Kept = (Page, f32, f32, u64, Rc<Laid>);
+/// **A page laid out**: which page, at which width and size, with how many
+/// pictures read, and the blocks it was laid out from.
+#[derive(Clone, Debug)]
+struct Kept {
+    page: Page,
+    width: f32,
+    size: f32,
+    pictures: u64,
+    blocks: Rc<Vec<Block>>,
+    laid: Rc<Laid>,
+}
 
 /// The documentation panel.
 #[derive(Debug, Clone)]
@@ -225,8 +239,16 @@ pub struct DocsView {
     copy_held: Option<usize>,
     /// A place to be brought to the top once the page is laid out.
     reveal: RefCell<Option<String>>,
-    /// The page laid out: for which page, at which width and size.
+    /// The page laid out.
     laid: RefCell<Option<Kept>>,
+    /// What the page's words and code measure, which its width does not
+    /// change.
+    measured: RefCell<Measured>,
+    /// **The place in the text the top of the view was put at** when the page
+    /// was last laid out again, and where that scrolled it: kept until the
+    /// reader scrolls, so a window dragged narrower and wider again ends
+    /// where it began instead of a line further at each step.
+    place: Cell<Option<(Place, f32)>>,
     /// The search index, built at the first search.
     index: RefCell<Option<Rc<Index>>>,
     find_open: bool,
@@ -305,6 +327,7 @@ impl DocsView {
             history: vec![Visit {
                 page: Page::Home,
                 scroll: None,
+                place: None,
             }],
             pos: 0,
             scroll: Cell::new(0.0),
@@ -314,6 +337,8 @@ impl DocsView {
             copy_held: None,
             reveal: RefCell::new(None),
             laid: RefCell::new(None),
+            measured: RefCell::new(Measured::default()),
+            place: Cell::new(None),
             index: RefCell::new(None),
             find_open: false,
             folder: None,
@@ -382,10 +407,33 @@ impl DocsView {
         &self.history[self.pos].page
     }
 
+    /// Where the page on screen is left, kept in the history.
+    fn leave(&mut self) {
+        let place = self.standing();
+        let visit = &mut self.history[self.pos];
+        visit.scroll = Some(self.scroll.get());
+        visit.place = place;
+    }
+
+    /// **The place in the page's text at the top of the view**: the one it
+    /// was last put at, while the reader has not scrolled since, else the one
+    /// there. `None` at the page's top, which is its top at any width.
+    fn standing(&self) -> Option<Place> {
+        let scroll = self.scroll.get();
+        if let Some((place, at)) = self.place.get()
+            && at == scroll
+        {
+            return Some(place);
+        }
+        let kept = self.laid.borrow();
+        let kept = kept.as_ref().filter(|k| k.page == *self.page())?;
+        (scroll > 0.0).then(|| kept.laid.place_at(scroll)).flatten()
+    }
+
     /// **Going to `page`**: where the page on screen was left is kept, and
     /// what was ahead of it goes.
     fn go(&mut self, page: Page) {
-        self.history[self.pos].scroll = Some(self.scroll.get());
+        self.leave();
         self.history.truncate(self.pos + 1);
         if let Page::Doc {
             anchor: Some(a), ..
@@ -393,9 +441,14 @@ impl DocsView {
         {
             self.reveal.replace(Some(a.clone()));
         }
-        self.history.push(Visit { page, scroll: None });
+        self.history.push(Visit {
+            page,
+            scroll: None,
+            place: None,
+        });
         self.pos = self.history.len() - 1;
         self.scroll.set(0.0);
+        self.place.set(None);
         self.current = 0;
         self.reveal_match.set(self.find_open);
     }
@@ -407,10 +460,12 @@ impl DocsView {
         if to < 0 || to as usize >= self.history.len() {
             return false;
         }
-        self.history[self.pos].scroll = Some(self.scroll.get());
+        self.leave();
         self.pos = to as usize;
         let visit = &self.history[self.pos];
-        self.scroll.set(visit.scroll.unwrap_or(0.0));
+        let scroll = visit.scroll.unwrap_or(0.0);
+        self.scroll.set(scroll);
+        self.place.set(visit.place.map(|place| (place, scroll)));
         if visit.scroll.is_none()
             && let Page::Doc {
                 anchor: Some(a), ..
@@ -592,17 +647,20 @@ impl DocsView {
     }
 
     /// **The page laid out** at `width` and `size`, kept while neither nor
-    /// the page changes.
+    /// the page changes. The same page laid out again keeps the place in its
+    /// text the view is at, and how far its code blocks are scrolled across.
     fn laid(&self, width: f32, size: f32) -> Rc<Laid> {
         let read = self.pictures_read.get();
-        if let Some((page, w, s, r, laid)) = self.laid.borrow().as_ref()
-            && page == self.page()
-            && *w == width
-            && *s == size
-            && *r == read
-        {
-            return laid.clone();
-        }
+        let blocks = match self.laid.borrow().as_ref() {
+            Some(k) if k.page == *self.page() => {
+                if k.width == width && k.size == size && k.pictures == read {
+                    return k.laid.clone();
+                }
+                Some(k.blocks.clone())
+            }
+            _ => None,
+        };
+        let standing = self.standing();
         // a picture's pixels at the page's scale: its size over the panel's
         // own text size is the display's
         let scale = size / self.text_size.declared().max(0.01);
@@ -616,12 +674,31 @@ impl DocsView {
                 _ => None,
             }
         };
-        // a page laid out again is another page, or the same at another
-        // size: its code blocks start where their lines start
-        self.pans.borrow_mut().clear();
+        let blocks = blocks.unwrap_or_else(|| {
+            // another page: its code blocks start where their lines start,
+            // and what the last one measured goes with it
+            self.pans.borrow_mut().clear();
+            self.measured.replace(Measured::default());
+            Rc::new(self.blocks())
+        });
         self.select.set(None);
-        let laid = Rc::new(lay_with(&self.blocks(), width, size, &pictures));
-        *self.laid.borrow_mut() = Some((self.page().clone(), width, size, read, laid.clone()));
+        let mut measured = self.measured.borrow_mut();
+        let laid = Rc::new(lay_with(&blocks, width, size, &pictures, &mut measured));
+        if let Some(place) = standing
+            && let Some(top) = laid.top_of(&place)
+        {
+            let top = top.max(0.0);
+            self.scroll.set(top);
+            self.place.set(Some((place, top)));
+        }
+        *self.laid.borrow_mut() = Some(Kept {
+            page: self.page().clone(),
+            width,
+            size,
+            pictures: read,
+            blocks,
+            laid: laid.clone(),
+        });
         laid
     }
 
@@ -783,15 +860,22 @@ impl DocsView {
             s = y;
         }
         if self.reveal_match.replace(false)
-            && let Some(m) = self.matches(&laid).get(self.current)
+            && let Some((m, _)) = self.matches(&laid).get(self.current)
         {
-            let (top, bottom) = (m.1 - g.text.y, m.1 + m.3);
+            let (top, bottom) = (m.y - g.text.y, m.y + m.h);
             if top < s || bottom > s + g.text.h {
-                s = (m.1 - g.text.h * 0.4).max(0.0);
+                s = (m.y - g.text.h * 0.4).max(0.0);
             }
         }
         let most = (laid.height - g.text.h * 0.5).max(0.0);
-        s = s.clamp(0.0, most);
+        let kept = s.clamp(0.0, most);
+        // a page too short here to stand at its place still knows it
+        if let Some((place, at)) = self.place.get()
+            && at == s
+        {
+            self.place.set(Some((place, kept)));
+        }
+        s = kept;
         self.scroll.set(s);
         (s, laid)
     }
@@ -820,9 +904,7 @@ impl DocsView {
 
     /// How far row `row` of the page is scrolled across: its code block's.
     fn row_pan(&self, laid: &Laid, row: &NoteLine) -> f32 {
-        laid.pans
-            .iter()
-            .position(|b| row.y >= b.rect.y && row.y < b.rect.y + b.rect.h)
+        laid.block_at(row.y)
             .map_or(0.0, |i| self.pan_of(i).clamp(0.0, laid.pans[i].most()))
     }
 
@@ -842,7 +924,7 @@ impl DocsView {
     /// The text selected, when something is.
     fn selected(&self) -> Option<String> {
         let (a, b) = self.select.get().filter(|(a, b)| a != b)?;
-        let laid = self.laid.borrow().as_ref()?.4.clone();
+        let laid = self.laid.borrow().as_ref()?.laid.clone();
         let flow = self.flow(&laid);
         flow.text().get(a.min(b)..a.max(b)).map(str::to_string)
     }
@@ -853,17 +935,20 @@ impl DocsView {
     }
 
     /// **Where the find bar's text stands on the page**, as rectangles from
-    /// the page's top left: every piece of text that holds it, case aside.
-    fn matches(&self, laid: &Laid) -> Vec<(f32, f32, f32, f32)> {
+    /// the page's top left: every piece of text that holds it, case aside,
+    /// each as tall as its line, as a selection marks it. Beside each, the
+    /// item it is in.
+    fn matches(&self, laid: &Laid) -> Vec<(Rect, usize)> {
         let sought = self.find.trim().to_lowercase();
         if !self.find_open || self.scope != Scope::Page || sought.is_empty() {
             return Vec::new();
         }
         let mut out = Vec::new();
-        for item in &laid.items {
+        for (i, item) in laid.items.iter().enumerate() {
             let Item::Text {
                 x,
                 y,
+                line,
                 text,
                 family,
                 size,
@@ -874,6 +959,7 @@ impl DocsView {
                 continue;
             };
             let x = x - pan.map_or(0.0, |i| self.pan_of(i));
+            let (top, h) = line_box(*y, *size, *line);
             let lower = text.to_lowercase();
             // only where lowering kept the bytes, so a place is the text's
             if lower.len() != text.len() {
@@ -882,7 +968,7 @@ impl DocsView {
             for (at, _) in lower.match_indices(&sought) {
                 let from = font::width_in(*family, &text[..at], *size);
                 let w = font::width_in(*family, &text[at..at + sought.len()], *size);
-                out.push((x + from, *y, w, font::height(*size)));
+                out.push((Rect::new(x + from, top, w, h), i));
             }
         }
         out
@@ -939,7 +1025,7 @@ impl DocsView {
         self.laid
             .borrow()
             .as_ref()
-            .map_or(0, |(_, _, _, _, laid)| self.matches(laid).len())
+            .map_or(0, |k| self.matches(&k.laid).len())
     }
 
     /// **A link followed**: a page the panel writes, a document of the books
@@ -1095,8 +1181,16 @@ impl DocsView {
             mesh.set_clip(Some(clip(g.page)));
             let (left, top) = (g.text.x, g.text.y - scroll);
             let marks = self.matches(&laid);
-            // the selection over the code blocks' grounds, under the letters
-            let mut selection = |mesh: &mut clausters_gui_draw::paint::Mesh| {
+            let page = clip(g.page);
+            // what is marked goes over the code blocks' grounds and under the
+            // letters, cut to its block as they are: the selection, then the
+            // matches, as in the code view
+            let mut marked = |mesh: &mut clausters_gui_draw::paint::Mesh| {
+                let cut = |block: Option<usize>, y: f32, size: f32| {
+                    block
+                        .and_then(|i| laid.line_cut(i, y, size, (left, top)))
+                        .map_or(page, |r| page.intersect(r))
+                };
                 if let Some((a, b)) = self.select.get().filter(|(a, b)| a != b) {
                     let flow = self.flow(&laid);
                     let fill = clausters_gui_draw::theme::with_alpha(theme.selection, 0.35);
@@ -1108,11 +1202,24 @@ impl DocsView {
                         if on && let Some(r) = row.runs.last() {
                             x1 += font::width_in(r.family, " ", r.size);
                         }
+                        let size = row.runs.first().map_or(g.size, |r| r.size);
+                        mesh.set_clip(Some(cut(laid.block_at(row.y), row.y, size)));
                         mesh.rect(
                             Rect::new(left + x0 - pan, top + row.y, (x1 - x0).max(0.0), row.h),
                             fill,
                         );
                     }
+                }
+                for (i, (r, item)) in marks.iter().enumerate() {
+                    let color = if i == self.current {
+                        theme.find_current
+                    } else {
+                        theme.find_match
+                    };
+                    if let Some(Item::Text { y, size, pan, .. }) = laid.items.get(*item) {
+                        mesh.set_clip(Some(cut(*pan, *y, *size)));
+                    }
+                    mesh.rect(Rect::new(left + r.x, top + r.y, r.w, r.h), color);
                 }
             };
             draw_items_with(
@@ -1123,18 +1230,10 @@ impl DocsView {
                 |ink| ink_held(theme, ink, self.copy_held),
                 &|url| self.picture_uv(url),
                 &|i| self.pan_of(i),
-                &mut selection,
+                &mut marked,
             );
             // a code block wider than the page says how far across it is
             laid.draw_pan_bars(mesh, (left, top), &|i| self.pan_of(i), m, theme);
-            for (i, (x, y, w, h)) in marks.iter().enumerate() {
-                let color = if i == self.current {
-                    theme.find_current
-                } else {
-                    theme.find_match
-                };
-                mesh.rect(Rect::new(left + x, top + y, *w, *h), color);
-            }
             // the scroll bar, where there is more than is seen
             if let Some(bar) = self.bar(&g, m) {
                 controls::scroll_thumb(mesh, bar.thumb, m, theme);
@@ -1371,6 +1470,7 @@ impl Element for DocsView {
                         }
                     }
                     self.index.replace(None);
+                    self.place.set(None);
                     self.roots_moved = true;
                     self.laid.replace(None);
                 })
@@ -1822,9 +1922,7 @@ impl Element for DocsView {
             .laid
             .borrow()
             .as_ref()
-            .map_or((400.0, self.text_size.declared()), |(_, w, size, _, _)| {
-                (*w, *size)
-            });
+            .map_or((400.0, self.text_size.declared()), |k| (k.width, k.size));
         let page = page.max(1.0);
         let line = font::line_advance(size) * 1.4;
         let s = self.scroll.get();
@@ -1853,7 +1951,7 @@ impl Element for DocsView {
                 Some(Events::none())
             }
             Verb::SelectAll if !self.find_focus => {
-                let laid = self.laid.borrow().as_ref().map(|k| k.4.clone());
+                let laid = self.laid.borrow().as_ref().map(|k| k.laid.clone());
                 let all = laid.map(|laid| self.flow(&laid).text().len());
                 self.select.set(all.map(|n| (0, n)));
                 Some(Events::none())

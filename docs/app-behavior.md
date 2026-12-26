@@ -455,6 +455,18 @@ code that keeps it lives.
   caret is on in the code. The scroll bar's slot is kept clear of the text
   and not of the mark, and the thumb is drawn over it. The caret's line is a grey of its own (`hover`), never the
   gutter's.
+- **A mark on text is as tall as its line**, and goes under the letters: a
+  selection, a match of a search, a caret. Where the lines of a text stand
+  apart by a height of their own (the code, the post window, a documentation
+  page, a hover card) it is that height; in a field, a number and a text of
+  a score it is the band from the face's ascender line to its descender line
+  (`font::line_band`), cut to a box shorter than it. It is never the height of
+  the capitals.
+- **A text that wraps keeps its place when its width changes.** The line at
+  the top of a documentation page is the one at the top after its window is
+  resized, its text zoomed or a picture of it read, and dragging the window
+  back ends where it began (`docs::layout::Place`). What a page measures is
+  measured once, and another width only says where each word goes.
 
 ## Views and layers
 
