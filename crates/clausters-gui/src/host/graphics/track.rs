@@ -389,8 +389,8 @@ pub fn level_after(from: f32, dy: f64, cell: Rect) -> f32 {
     (from + super::controls::drag_fraction_delta(dy, cell.h)).clamp(0.0, 1.0)
 }
 
-/// **A track's toggle in `r`**: a square of the track's ground with its
-/// `letter`, lit in `lit` while it is `on`. The header's M, S, A and L and a
+/// **A track's toggle in `r`**, with its `letter`, filled with `lit` while it
+/// is `on`: the mixer's own switch ([`super::controls::lit_switch`]). The header's M, S, A and L and a
 /// folder's fold toggle in the nesting band are this one control.
 pub(crate) fn draw_toggle(
     d: &mut Draw,
@@ -399,21 +399,8 @@ pub(crate) fn draw_toggle(
     letter: &str,
     lit: clausters_gui_draw::theme::Color,
 ) {
-    let (mesh, m, theme) = d.parts();
-    mesh.rect(r, theme.track);
-    if on {
-        let inset = r.h.min(r.w) * 0.22;
-        mesh.rect(
-            Rect::new(
-                r.x + inset,
-                r.y + inset,
-                r.w - 2.0 * inset,
-                r.h - 2.0 * inset,
-            ),
-            lit,
-        );
-    }
-    font::text_centered(mesh, letter, r, m.caption_scale, theme.text);
+    let size = d.m.caption_scale;
+    super::controls::lit_switch(d, on, Some(letter), None, r, Some(lit), false, size);
 }
 
 /// Draws a header's controls into `band` (the name is drawn by [`draw`], which
@@ -428,8 +415,8 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
                 draw_toggle(&mut Draw::new(mesh, m, theme), r, on, letter, lit);
             }
         };
-    toggle(parts.mute, header.mute == Some(true), "M", theme.warn);
-    toggle(parts.solo, header.solo == Some(true), "S", theme.hilite);
+    toggle(parts.mute, header.mute == Some(true), "M", theme.mute);
+    toggle(parts.solo, header.solo == Some(true), "S", theme.solo);
     // **`A` for the automation under this track**, lit when its rows are shown
     // -- the toggle reads as on when there is something to see, the way the two
     // beside it read as on when they are doing something.
@@ -465,6 +452,7 @@ fn draw_dial(d: &mut Draw, cell: Option<Rect>, fraction: f32) {
             r.y + r.h * 0.5,
             radius,
             fraction,
+            true,
             Touch::Away,
         );
     }

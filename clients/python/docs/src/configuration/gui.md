@@ -164,6 +164,12 @@ the notation:
 | `knob` | `#171717` | `#ffffff` | A knob's disc. |
 | `knob_edge` | `#171717` | `#8a8a8a` | The rim around a knob's disc. |
 | `knob_mark` | `#4ade80` | `#16a34a` | The mark on a knob's disc that points at its value. |
+| `dial` | `#707070` | `#8a8a8a` | A dial in a line of controls: a mixer's pan and sends, a track header's dials. Neutral, as a fader's cap is, so that what is colored in a mixer is the signal and a switch that is on. |
+| `dial_mark` | `#fafafa` | `#ffffff` | The mark on that dial. |
+| `cap` | `#d4d4d4` | `#404040` | A fader's cap. |
+| `cap_line` | `#171717` | `#ffffff` | The line across a fader's cap, at the level it says. |
+| `mute` | `#f08a3c` | `#c2410c` | A mute switch that is on. |
+| `solo` | `#f2cc40` | `#facc15` | A solo switch that is on. |
 | `accent` | `#4ade80` | `#16a34a` | The color that carries a widget's function: a meter's bar, what is done of a progress bar, the live views' frame. A container's `color` sets it, and `handle` and `knob_mark` with it. |
 | `accent_dim` | `#404040` | `#e5e5e5` | The accent's quiet form (an unlit toggle). |
 | `hilite` | `#4ade80` | `#16a34a` | The accent's lit form (a window's edge marker, a solo that is on). |
@@ -320,6 +326,10 @@ The roles, with the value each takes at `scale = 1.0`:
 | `knob_line` | 1.5 | The weight of the mark on a knob's disc. |
 | `box_side` | 18 | The side of a square marker (a toggle's box). |
 | `knob_d` | 30 | The diameter of a round control (a knob): **two lines of control**, not a box-sized marker. A dial is read by its angle, so it needs the sweep to be legible — and a disc reads smaller than a box of the same bounding rect, which is why it is its own role rather than `control_h` twice over. |
+| `dial_d` | 18 | The diameter of a dial that stands in a line of controls: a mixer's pan. |
+| `dial_sm_d` | 12 | The diameter of the smallest dial, before a name in the same line: a send's level. |
+| `cap_w` | 18 | A fader's cap across its groove. |
+| `cap_h` | 9 | A fader's cap along its groove. |
 | `ruler_h` | 15 | The height of a ruler strip along a horizontal axis. |
 | `status_h` | 21 | The height of **one line of the status bar** along the window's bottom edge: a strip of chrome with one line written on it, about twice as tall as that line's type, so its text and a tool's icon on it have room above and below them. |
 | `ruler_w` | 38 | The width of a ruler strip beside a vertical axis (sized for its widest labels). |
@@ -347,7 +357,9 @@ The roles, with the value each takes at `scale = 1.0`:
 | `tempo_w` | 66 | The width of the tempo beside the clock. |
 | `signature_w` | 36 | The width of the time signature beside the clock. |
 | `grid_w` | 45 | The width of a tool bar's grid button. |
-| `fader_h` | 120 | The height of a mixer's faders and of the meters beside them. |
+| `fader_h` | 150 | The least height of a mixer's faders and of the meters beside them, which take what the panel has over it. |
+| `strip_w` | 84 | The width of a strip of the mixer. |
+| `master_w` | 120 | The width of the mixer's master strip. |
 | `meter_w` | 12 | The width of one channel's column of a meter. |
 | `header_meter_w` | 6 | The width of one channel's column of the meter in a track's header. |
 | `label_gap` | 12 | The smallest gap between two ruler labels before the ladder steps up. |

@@ -160,6 +160,20 @@ theme_roles! {
     knob_edge = [0.090, 0.090, 0.090, 1.0];
     /// The mark on a knob's disc that points at its value.
     knob_mark = [0.29, 0.871, 0.502, 1.0];
+    /// A **dial** in a line of control: a mixer's pan and sends, a track
+    /// header's level. Neutral, as a fader's cap is, so that what is colored
+    /// in a mixer is the signal and a switch that is on.
+    dial = [0.439, 0.439, 0.439, 1.0];
+    /// The mark on that dial.
+    dial_mark = [0.98, 0.98, 0.98, 1.0];
+    /// A **fader's cap**.
+    cap = [0.831, 0.831, 0.831, 1.0];
+    /// The line across a fader's cap, at the level it says.
+    cap_line = [0.090, 0.090, 0.090, 1.0];
+    /// A track muted: its mute switch, on.
+    mute = [0.941, 0.541, 0.235, 1.0];
+    /// A track soloed: its solo switch, on.
+    solo = [0.949, 0.8, 0.251, 1.0];
     /// The color that carries a widget's function: a slider's fill, a knob's
     /// pointer, a meter's bar, the live views' frame.
     accent = [0.29, 0.871, 0.502, 1.0];
@@ -586,6 +600,12 @@ const LIGHT: &[(&str, &str)] = &[
     ("handle", "#16a34a"),
     ("knob", "#ffffff"),
     ("knob_mark", "#16a34a"),
+    ("dial", "#8a8a8a"),
+    ("dial_mark", "#ffffff"),
+    ("cap", "#404040"),
+    ("cap_line", "#ffffff"),
+    ("mute", "#c2410c"),
+    ("solo", "#facc15"),
     ("trace_body", "#14532d9e"),
     ("trace_signal", "#c2410cf2"),
     ("trace_loudness", "#1d4ed8f2"),
@@ -793,6 +813,12 @@ impl Theme {
             hilite: quiet(self.hilite),
             handle: quiet(self.handle),
             knob_mark: quiet(self.knob_mark),
+            dial: quiet(self.dial),
+            dial_mark: quiet(self.dial_mark),
+            cap: quiet(self.cap),
+            cap_line: quiet(self.cap_line),
+            mute: quiet(self.mute),
+            solo: quiet(self.solo),
             trace: quiet(self.trace),
             point: quiet(self.point),
             ..self.clone()
@@ -853,8 +879,8 @@ impl Theme {
     }
 
     /// **The text color that reads on `fill`**: the theme's `text`, unless it
-    /// is too close to the fill to read (a contrast under 3:1, the floor for
-    /// large text) and the `background` reads better there.
+    /// is too close to the fill to read (a contrast under 4.5:1, the floor for
+    /// text at a control's size) and the `background` reads better there.
     ///
     /// A fill that carries a state (a pressed button, a chosen option, a
     /// selected row) is an accent role, and a theme is free to make it light:
@@ -863,11 +889,23 @@ impl Theme {
     pub fn text_on(&self, fill: Color) -> Color {
         let on_text = contrast(self.text, fill);
         let on_back = contrast(self.background, fill);
-        if on_text >= 3.0 || on_text >= on_back {
+        if on_text >= 4.5 || on_text >= on_back {
             self.text
         } else {
             self.background
         }
+    }
+}
+
+impl Theme {
+    /// **The edge of a switch filled with `fill`**: the fill itself where it
+    /// stands off the panel, and otherwise the fill taken toward the text
+    /// until it does -- a yellow on a white ground is seen by its edge.
+    pub fn edge_of(&self, fill: Color) -> Color {
+        (0..=8)
+            .map(|k| mix(fill, self.text, k as f32 * 0.1))
+            .find(|edge| contrast(*edge, self.panel) >= 3.0)
+            .unwrap_or(self.text)
     }
 }
 
@@ -1130,8 +1168,13 @@ mod tests {
                 "meter_field",
                 &["meter_low", "meter_mid", "meter_high", "meter_clip"],
             ),
-            ("panel", &["ruler_text", "text_dim", "label_dim"]),
+            (
+                "panel",
+                &["ruler_text", "text_dim", "label_dim", "dial", "cap", "mute"],
+            ),
             ("knob", &["knob_mark"]),
+            ("dial", &["dial_mark"]),
+            ("cap", &["cap_line"]),
             ("key_white", &["key_pressed"]),
             ("key_black", &["key_pressed_black"]),
             ("box_fill", &["box_text"]),

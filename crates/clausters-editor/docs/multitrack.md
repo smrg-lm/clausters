@@ -511,19 +511,25 @@ pan or a send's level puts it back at its default: unity, or the centre.
   panel over the track with the instruments to choose from
   ([Effects](#effects)). A track that holds only samples, and one fed by a
   bus, have none.
-- **Effects**: the button names the track's chain and opens it in the
-  effects panel.
-- **Sends**: each send carries the track to a bus at its own level, with
-  its **tap**: *Pre effects*, *Pre fader* (heard whatever the fader says)
-  or *Post fader*. **Add a send...** opens a menu: a bus there is, or
-  **New bus**: a bus, a track fed by it, and the send to it, in one step.
-  A strip says what it reads (*In: regions*, or a bus's track *In:* its
-  bus) and where it goes (*Out: Master*, its group, a bus or *Out: None*).
-- **Pan**, **M** (mute), **S** (solo) and **Safe** (a solo elsewhere never
-  silences it), and the **fader** beside the **meter**. The fader goes from
-  silence at its foot to 6 dB over unity, with its scale in decibels at its
-  left: around unity a decibel takes the same travel all along, and less the
-  further down it is. The field under it says the level and is typed into:
+- **Effects**: a slot for each effect of the track's chain, in its order,
+  and a **+** under them; any of them opens the chain in the effects panel.
+  Of a chain longer than the slots, the last one says how many more there are.
+- **Sends**: each send carries the track to a bus at its own level, in one
+  line: the dial of its level, which its tip and the status bar say, and the
+  name of the bus. Pressed, the name opens the send's menu: its **tap**, *Pre
+  effects*, *Pre fader* (heard whatever the fader says) or *Post fader*, and
+  **Remove the send**. A **P** after the name says that the send is taken
+  before the fader. The **+** under them adds one: to a bus there is, or to a
+  **New bus**, which makes a bus, a track fed by it and the send to it in one
+  step.
+- **Pan**, its value beside its dial, and in one row **M** (mute), **S**
+  (solo) and the shield (**solo safe**: a solo elsewhere never silences it).
+- The **fader** beside the **meter**, at one height in every strip and as tall
+  as the panel lets them: make the panel taller and they grow. The fader goes
+  from silence at its foot to 6 dB over unity, its levels marked at its
+  groove, the longest mark at unity: around unity a decibel takes the same
+  travel all along, and less the further down it is. The numbers beside it are
+  the meter's. The field under it says the level and is typed into:
   click it, type a level in decibels (`-6`, `0`, `-inf` for silence) and
   press `Enter`. A level a curve is driving is not typed over: the field says
   so, and the fader, held, writes over the curve. The fader's handle is held
@@ -531,18 +537,18 @@ pan or a send's level puts it back at its default: unity, or the centre.
   header's volume dial and a volume lane go by the same scale and read in
   decibels too.
   The choice under them is where the meter reads the track, at the taps a send reads at:
-  *Post fader* (the default, what the track gives the mix), *Pre fader*
-  (what its fader is given, whatever the fader says) or *Pre effects*
+  *Post* fader (the default, what the track gives the mix), *Pre* fader
+  (what its fader is given, whatever the fader says) or *Pre FX*
   (what its regions or its bus give it). It changes what is read, never
   what is heard, and is saved with the multitrack.
 - **Output**, at its foot: where the track goes after its fader. The first
   entry is its **parent**, the group that sums it or, outside one, the
-  master, and a track moved into a group or out of it follows. *Out: Master*
+  master, and a track moved into a group or out of it follows. *Master*
   sends a track of a group past the group's sum and leaves it in the group; a
-  bus sends it there; and *Out: None* sends it nowhere, so it is heard by its
+  bus sends it there; and *None* sends it nowhere, so it is heard by its
   sends alone, or not at all. The master sums every output that reaches it,
   through its own effects, pan and fader.
-- **The master's width**, the choice under its effects: *Mono*, *Stereo*,
+- **The master's width**, the choice at its top: *Mono*, *Stereo*,
   *3.0*, *Quad*, *5.0*, *5.1*, *7 channels* or *7.1*. Every track's output
   is mixed into it (a stereo track into 5.1 by its pan, a 5.1 track into
   stereo by the standard downmix), and a render of the multitrack writes
@@ -550,20 +556,19 @@ pan or a send's level puts it back at its default: unity, or the centre.
   folded down to it by the same table, so a 5.1 mix is heard whole on two
   speakers; the render still writes all of its channels. One edit, which
   Ctrl+Z takes back.
-- **LUFS**, beside the master's fader: the **loudness** of what it plays,
-  as ITU-R BS.1770 and EBU R 128 measure it, in meters with a number under
-  each: **M**, the momentary reading (the last 400 ms); **S**, the
-  short-term one (the last 3 s); **I**, the **integrated** one, the loudness
-  of everything played since playback started; and **LRA**, the **loudness
-  range** over the same time, in LU, how far apart its soft and its loud
-  parts are. They are not the left and the right: each measures every
-  channel together, and M follows every hit while S moves slowly, or stands
-  still over a steady rhythm. I and LRA start again each time you play from
-  the cursor, go on where they were after a pause, and stand still while
-  nothing plays, so playing a song from its start to its end reads the
-  song. The colour is low under -23 LUFS, the
-  programme loudness EBU R 128 aims at, and high from 5 LU over it. Silence
-  reads -70, the least the measure counts, and adds nothing to I.
+- **Loudness**, over the master's pan: how loud what it plays is, in LUFS, as
+  ITU-R BS.1770 and EBU R 128 measure it, a number each: **M**, the momentary
+  reading (the last 400 ms); **S**, the short-term one (the last 3 s); **I**,
+  the **integrated** one, the loudness of everything played since playback
+  started; and **LRA**, the **loudness range** over the same time, in LU, how
+  far apart its soft and its loud parts are. They are not the left and the
+  right: each measures every channel together, and M follows every hit while S
+  moves slowly, or stands still over a steady rhythm. I and LRA start again
+  each time you play from the cursor, go on where they were after a pause, and
+  stand still while nothing plays, so playing a song from its start to its end
+  reads the song. The number is green under -23 LUFS, the programme loudness
+  EBU R 128 aims at, amber from it and red from 5 LU over it. Silence reads
+  -70, the least the measure counts, and adds nothing to I.
   A master past stereo is measured by its layout: a surround counts for more
   than a front channel, and the LFE does not count.
 

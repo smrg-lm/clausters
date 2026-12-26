@@ -93,7 +93,11 @@ impl Slider {
     /// that is wider -- the widest of its ends and of a value with two
     /// decimals inside them, which is how a value between them is written.
     fn across(&self, m: &Metrics, scale: f32) -> f32 {
-        let grip = slider_across(m);
+        let grip = if self.is_fader() {
+            controls::fader_across(m)
+        } else {
+            slider_across(m)
+        };
         if !self.readout {
             return grip;
         }
@@ -124,7 +128,27 @@ impl Slider {
         let strip = self
             .scale()
             .map(|ruler| ruler.reserve(&mut track, ruler.thickness(m)));
+        // a cap stands whole at either end of its travel
+        if self.is_fader() {
+            let over = (m.cap_h * 0.5).min(track.h * 0.5);
+            track.y += over;
+            track.h -= 2.0 * over;
+        }
         (track, strip)
+    }
+
+    /// Whether it is drawn with a cap ([`controls::is_fader`]).
+    fn is_fader(&self) -> bool {
+        controls::is_fader(&self.range, self.vertical)
+    }
+
+    /// How long what a hand takes is along the groove.
+    fn handle(&self, m: &Metrics) -> f32 {
+        if self.is_fader() {
+            m.cap_h
+        } else {
+            m.handle_thick
+        }
     }
 }
 
@@ -142,6 +166,7 @@ impl Slider {
             track,
             self.vertical,
             self.readout,
+            self.ruler.is_none(),
             self.range.text_size.at(ctx.metrics, ctx.scale),
             control::touch(ctx, self.drag.holds()),
         );
@@ -273,6 +298,7 @@ impl Element for Slider {
         HitArea::Rect(controls::slider_groove(
             self.track(input),
             self.vertical,
+            self.is_fader(),
             input.metrics,
         ))
     }
@@ -288,7 +314,7 @@ impl Element for Slider {
             return reset;
         }
         let track = self.track(input);
-        let handle = input.metrics.handle_thick;
+        let handle = self.handle(input.metrics);
         self.drag
             .press(&mut self.range, track, self.vertical, handle, at)
     }
@@ -550,5 +576,30 @@ mod tests {
         assert!(!of(
             r#"{"ruler":"bottom","min":20,"max":2000,"warp":"exp"}"#
         ));
+    }
+
+    /// **A fader's cap is whole at either end of its travel**, a press on it
+    /// moves nothing, and none of it wears the accent.
+    #[test]
+    fn a_fader_has_a_neutral_cap() {
+        let m = Metrics::default();
+        let rect = clausters_gui_draw::rect::Rect::new(0.0, 0.0, 24.0, 200.0);
+        let mut s = from_props(&props(
+            r#"{"warp":"fader","min":0,"max":2,"value":1,"vertical":1,"readout":0}"#,
+        ));
+        assert!(s.is_fader());
+        let track = s.track(&input(&m, rect));
+        assert!(track.y >= m.cap_h * 0.5 && track.y + track.h <= 200.0 - m.cap_h * 0.5);
+        let cap = f64::from(track.y + track.h * (1.0 - s.range.fraction()));
+        s.press((12.0, cap + 3.0), &input(&m, rect));
+        assert_eq!(s.range.value, 1.0);
+
+        let theme = clausters_gui_draw::theme::Theme::default();
+        let mut mesh = clausters_gui_draw::paint::Mesh::default();
+        let mut d = Draw::new(&mut mesh, &m, &theme);
+        controls::fader(&mut d, &s.range, track, true, Default::default());
+        let worn = |color| mesh.colors_by_y().any(|(_, c)| c == color);
+        assert!(worn(theme.cap) && worn(theme.cap_line));
+        assert!(!worn(theme.accent) && !worn(theme.accent_dim));
     }
 }

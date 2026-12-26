@@ -99,6 +99,9 @@ pub struct Meter {
     /// What the columns are coloured by (the `zones` prop).
     pub zones: Zones,
     pub label: Option<String>,
+    /// The `view` prop: `"figure"` writes the level alone, in a line of
+    /// control after the meter's name, and draws no column.
+    pub figure: bool,
     /// What each channel reads, advanced once per tick. The element's own, so
     /// a window that repaints twice does not fall twice.
     state: Vec<ChannelState>,
@@ -235,12 +238,22 @@ fn from_props(props: &Map<String, Value>) -> Meter {
             .and_then(Zones::parse)
             .unwrap_or_default(),
         label: parse::label(props),
+        figure: props.get("view").and_then(figured).unwrap_or(false),
         state: vec![ChannelState::at_rest(axis); channels],
         shown: Vec::new(),
         quiet: true,
     };
     meter.resize();
     meter
+}
+
+/// Whether a `view` names the figure alone; `None` for no view there is.
+fn figured(v: &Value) -> Option<bool> {
+    match v.as_str()? {
+        "figure" => Some(true),
+        "columns" => Some(false),
+        _ => None,
+    }
 }
 
 /// Which side the numbers fall on. A meter drawn in decibels carries them
@@ -359,6 +372,21 @@ impl Meter {
 
     fn paint(&self, d: &mut Draw, rect: clausters_gui_draw::rect::Rect) {
         let reads = self.reads();
+        if self.figure {
+            let loudest = self.axis.foremost(reads.iter().map(|ch| ch.level));
+            let read = self.state.iter().any(|ch| ch.read);
+            let text = read.then(|| self.axis.readout(loudest));
+            // zones of its own color the number, and silence is in none
+            let ink = match &self.zones {
+                Zones::Stops(_) if read && loudest > self.axis.rest() => self
+                    .zones
+                    .paint(self.axis, d.theme)
+                    .color(self.axis.fraction(loudest)),
+                _ => d.theme.text,
+            };
+            meters::draw_figure(d, rect, self.label.as_deref(), text.as_deref(), ink);
+            return;
+        }
         meters::draw_meter_view(
             d,
             rect,
@@ -476,6 +504,7 @@ impl Element for Meter {
                 None => false,
             },
             "label" => parse::set_label(&mut self.label, v),
+            "view" => figured(v).map(|on| self.figure = on).is_some(),
             _ => false,
         }
     }
@@ -526,6 +555,14 @@ impl Element for Meter {
     /// meter given more height reads better. A widget that wants a wider one
     /// says `w`, the placement prop every widget has.
     fn natural(&self, m: &clausters_gui_draw::metrics::Metrics, _scale: f32) -> Natural {
+        if self.figure {
+            let widest = meters::figure_w(
+                self.label.as_deref(),
+                self.axis.widest_readouts().iter().map(String::as_str),
+                m,
+            );
+            return (Some(widest), Some(m.control_h));
+        }
         let column = m.meter_w;
         let columns =
             self.channels as f32 * column + (self.channels.saturating_sub(1)) as f32 * m.divider_w;
@@ -553,6 +590,21 @@ impl Element for Meter {
         // a role of `m`, which is already at the placement's scale: the scale
         // resolves what the wire declares, and a meter declares no length.
         (Some((columns + ladder + 2.0 * m.pad).round()), None)
+    }
+
+    /// Squeezed, a meter gives up the width of its columns and of the reading
+    /// under them, and keeps its ladder: half the column of a track header's
+    /// meter still reads as one.
+    fn floor(&self, m: &clausters_gui_draw::metrics::Metrics, scale: f32) -> Natural {
+        if self.figure {
+            return self.natural(m, scale);
+        }
+        let n = self.channels as f32;
+        let columns = n * m.header_meter_w * 0.5 + (n - 1.0).max(0.0) * m.divider_w;
+        let ladder = self
+            .ruler
+            .map_or(0.0, |dir| self.axis.ladder(dir).thickness(m));
+        (Some((columns + ladder + 2.0 * m.pad).ceil()), None)
     }
 
     fn draw(&self, _d: &mut Draw, _ctx: &Ctx) {}
@@ -1194,5 +1246,23 @@ mod tests {
         // And a count that starts again is a new pass, which clears it.
         tick(&mut m, &Fixed(0.3, 0.0), 0.1);
         assert!(m.reads()[0].clipped.is_none());
+    }
+
+    /// **A meter that is a figure** is one line of control, and a meter with
+    /// columns gives up their width before its ladder.
+    #[test]
+    fn a_figure_is_a_line_and_columns_shrink() {
+        let m = Metrics::default();
+        let figure = from_props(&props(
+            r#"{"view":"figure","label":"LRA","rate":"control","min":0,"max":20}"#,
+        ));
+        assert!(figure.figure);
+        assert_eq!(figure.natural(&m, 1.0).1, Some(m.control_h));
+        assert_eq!(figure.floor(&m, 1.0), figure.natural(&m, 1.0));
+        let columns = from_props(&props(r#"{"channels":2}"#));
+        let (least, wants) = (columns.floor(&m, 1.0).0, columns.natural(&m, 1.0).0);
+        assert!(least < wants, "{least:?} {wants:?}");
+        let ladder = columns.axis.ladder(columns.ruler.unwrap()).thickness(&m);
+        assert!(least.unwrap() > ladder + m.header_meter_w);
     }
 }

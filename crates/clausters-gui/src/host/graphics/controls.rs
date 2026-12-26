@@ -109,9 +109,10 @@ pub fn slider_track(
 /// is drawn several times thinner than it, which is why the press reads this
 /// instead -- the hit is the drawing, the same rule the dial and the notehead
 /// follow (`graphics::shape`).
-pub fn slider_groove(body: Rect, vertical: bool, m: &Metrics) -> Rect {
+pub fn slider_groove(body: Rect, vertical: bool, fader: bool, m: &Metrics) -> Rect {
     if vertical {
-        let t = m.track_thick.max(m.handle_grip.min(body.w));
+        let grip = if fader { m.cap_w } else { m.handle_grip };
+        let t = m.track_thick.max(grip.min(body.w));
         Rect::new(body.x + (body.w - t) * 0.5, body.y, t, body.h)
     } else {
         let t = m.track_thick.max(m.handle_grip.min(body.h));
@@ -134,6 +135,73 @@ pub fn slider_fraction_v(body: Rect, py: f64) -> f32 {
         return 0.0;
     }
     (1.0 - ((py as f32) - body.y) / body.h).clamp(0.0, 1.0)
+}
+
+/// **Whether a slider is a fader**: upright, and on the fader's law. It is
+/// drawn with a cap, and its value is a level.
+pub fn is_fader(r: &Range, vertical: bool) -> bool {
+    vertical && r.law() == Warp::Fader
+}
+
+/// The levels a fader marks beside its groove, in decibels, where it has no
+/// scale of its own to read them on; unity is the one written in full.
+const FADER_MARKS: [f32; 6] = [6.0, 0.0, -6.0, -12.0, -24.0, -40.0];
+
+/// How wide a fader is: its cap, and as much at each side as its marks reach
+/// past it.
+pub fn fader_across(m: &Metrics) -> f32 {
+    m.cap_w + 2.0 * m.pad
+}
+
+/// **A fader**, in the groove's area `body`: the groove, the levels marked at
+/// its right with unity the longest, and the cap with a line across it at the
+/// level it says. Neither the groove's fill nor the cap carries the accent:
+/// what is colored beside a fader is the signal.
+pub fn fader(d: &mut Draw, r: &Range, body: Rect, marks: bool, touch: Touch) {
+    let (mesh, m, theme) = d.parts();
+    let cx = body.x + body.w * 0.5;
+    let over = m.cap_h * 0.5;
+    mesh.round_rect(
+        Rect::new(
+            cx - m.track_thick * 0.5,
+            body.y - over,
+            m.track_thick,
+            body.h + 2.0 * over,
+        ),
+        m.track_radius,
+        theme.groove,
+    );
+    let across = m.cap_w.min(body.w);
+    if marks {
+        let from = cx + across * 0.5 - m.tick_gap * 0.5;
+        for db in FADER_MARKS {
+            let level = clausters_core::analysis::measure::amplitude_of_db(db);
+            if level > r.max.max(r.min) {
+                continue;
+            }
+            let at = Range {
+                value: level,
+                ..r.clone()
+            };
+            let y = body.y + body.h * (1.0 - at.fraction());
+            let unity = db == 0.0;
+            let (long, ink) = if unity {
+                (m.tick_v, theme.text)
+            } else {
+                (m.tick_v * 0.5, theme.ruler_text)
+            };
+            let y = (y - m.divider_w * 0.5).round();
+            mesh.rect(Rect::new(from, y, long, m.divider_w), ink);
+        }
+    }
+    let y = body.y + body.h * (1.0 - r.fraction());
+    let cap = Rect::new(cx - across * 0.5, y - over, across, m.cap_h);
+    mesh.round_rect(cap, m.handle_radius, theme.touched(theme.cap, touch));
+    let line = m.knob_line;
+    mesh.rect(
+        Rect::new(cap.x, y - line * 0.5, cap.w, line),
+        theme.cap_line,
+    );
 }
 
 /// The fraction change from a vertical drag of `dy` device pixels over a body of
@@ -186,7 +254,8 @@ pub(crate) fn label_strip_at(d: &mut Draw, label: Option<&str>, rect: Rect, size
 
 ///
 /// `body` is the groove's area in the cell `rect` ([`slider_track`], less the
-/// scale beside it where the slider has one).
+/// scale beside it where the slider has one). `marks` says whether a fader
+/// marks its levels, having no such scale.
 #[allow(clippy::too_many_arguments)] // where it goes, and three flags of how it stands
 pub fn slider(
     d: &mut Draw,
@@ -195,6 +264,7 @@ pub fn slider(
     body: Rect,
     vertical: bool,
     readout: bool,
+    marks: bool,
     size: f32,
     touch: Touch,
 ) {
@@ -202,6 +272,14 @@ pub fn slider(
     // The groove lives in the track area, the number in the strip under it (the
     // knob's posture): the read-out is beside what it reads, never over it.
     let whole = slider_track(rect, r.label.is_some(), readout, size, d.m);
+    if is_fader(r, vertical) {
+        fader(d, r, body, marks, touch);
+        if readout {
+            let strip = Rect::new(whole.x, whole.y + whole.h, whole.w, readout_h(size, d.m));
+            value_text(d, r, strip, size);
+        }
+        return;
+    }
     let (mesh, m, theme) = d.parts();
     // The track's groove, the value riding it and the handle's grip across the
     // axis: the handle is a short grip, **not** the full body span.
@@ -321,7 +399,7 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32, touch: Touch) {
     let body = body_rect_at(rect, labelled, size, d.m);
     let (cx, cy, radius) = knob_disc(body, size, d.m);
     let text_h = readout_h(size, d.m);
-    knob_dial(d, cx, cy, radius, r.fraction(), touch);
+    knob_dial(d, cx, cy, radius, r.fraction(), false, touch);
     let readout = Rect::new(body.x, body.y + body.h - text_h, body.w, text_h);
     value_text(d, r, readout, size);
 }
@@ -334,8 +412,26 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32, touch: Touch) {
 /// that reads one way in one place and another way in another is two controls
 /// to a reader. What the widget adds around it is its own -- a label strip, a
 /// read-out -- and a header cell has room for neither.
-pub fn knob_dial(d: &mut Draw, cx: f32, cy: f32, radius: f32, fraction: f32, touch: Touch) {
+///
+/// `inline` is the dial of a line of control, in the neutral roles of a
+/// fader's cap: beside a meter, what is colored is the signal.
+pub fn knob_dial(
+    d: &mut Draw,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    fraction: f32,
+    inline: bool,
+    touch: Touch,
+) {
     let (mesh, m, theme) = d.parts();
+    if inline {
+        mesh.disc(cx, cy, radius, theme.touched(theme.dial, touch));
+        let angle = (135.0 + 270.0 * fraction.clamp(0.0, 1.0)).to_radians();
+        let tip = [cx + radius * angle.cos(), cy + radius * angle.sin()];
+        mesh.line([cx, cy], tip, m.knob_line, theme.dial_mark);
+        return;
+    }
     mesh.disc(cx, cy, radius, theme.touched(theme.knob_edge, touch));
     mesh.disc(cx, cy, (radius - m.knob_rim).max(0.0), theme.knob);
     let angle = (135.0 + 270.0 * fraction.clamp(0.0, 1.0)).to_radians();
@@ -1256,6 +1352,34 @@ pub fn toggle(
     font::text_ellipsis(mesh, text.trim_end(), tx, ty, avail, size, theme.text);
 }
 
+/// **A switch that says its state in color**: a button's box with an edge,
+/// its caption in the caption size, and while it is on filled with `lit`
+/// (the `toggled` fill where none is given) under the ink that reads on it.
+/// A mixer's mute and solo and a track header's are this one control.
+#[allow(clippy::too_many_arguments)] // one control: its state, its place, its look
+pub fn lit_switch(
+    d: &mut Draw,
+    on: bool,
+    label: Option<&str>,
+    icon: Option<char>,
+    rect: Rect,
+    lit: Option<Color>,
+    hovered: bool,
+    size: f32,
+) {
+    let (mesh, m, theme) = d.parts();
+    let radius = m.radius_md;
+    let ground = if hovered { theme.muted } else { theme.field };
+    let (fill, edge, ink) = match (on, lit) {
+        (true, Some(lit)) => (lit, theme.edge_of(lit), theme.text_on(lit)),
+        (true, None) => (theme.toggled, theme.text_dim, theme.text),
+        (false, _) => (ground, theme.input, theme.text),
+    };
+    mesh.round_rect(rect, radius, fill);
+    mesh.round_border(rect, m.divider_w, radius, edge);
+    button_face(mesh, label, icon, rect, size, m, ink);
+}
+
 /// Draws a `choice` as the design system's select: the chosen option in a
 /// field, and a chevron at its right pointing down, since a press opens the
 /// option list over the window. The chevron's room is taken out of the
@@ -1617,6 +1741,23 @@ fn value_text(d: &mut Draw, r: &Range, body: Rect, size: f32) {
     let x = (body.x + body.w - w - m.pad).max(body.x);
     let y = (body.y + body.h - font::height(size)).max(body.y);
     font::text_ellipsis_in(mesh, Family::Figures, s, x, y, avail, size, theme.text);
+}
+
+/// **A dial's value beside it**, from the left of `cell` and level with it.
+pub(crate) fn value_beside(d: &mut Draw, r: &Range, cell: Rect, size: f32) {
+    let (mesh, _, theme) = d.parts();
+    let s = shortest_fitting(r, cell.w, size);
+    let y = cell.y + (cell.h - font::height(size)) * 0.5;
+    font::text_ellipsis_in(
+        mesh,
+        Family::Figures,
+        &s,
+        cell.x,
+        y,
+        cell.w,
+        size,
+        theme.text,
+    );
 }
 
 /// The cell width a control's value **read-out** needs: the widest number this

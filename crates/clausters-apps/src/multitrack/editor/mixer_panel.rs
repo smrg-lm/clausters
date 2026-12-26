@@ -111,36 +111,44 @@ pub const MIXER_VERBS: &[&str] = &[
 ];
 
 /// The tracks one page of the mixer shows.
-pub const STRIPS: usize = 8;
+pub const STRIPS: usize = 16;
 
 /// The sends a strip shows.
 pub const SENDS: usize = 4;
 
+/// The effects a strip shows, a slot each; the last one says how many more
+/// the chain has.
+pub const EFFECT_SLOTS: usize = 4;
+
 /// The destinations the routing grid shows: the master and the buses.
 pub const DESTINATIONS: usize = 9;
 
-/// The loudness meters' scale, in LUFS.
-const LUFS: (f64, f64) = (-60.0, 0.0);
+/// The loudness readings' scale, in LUFS.
+const LUFS: (f64, f64) = (-70.0, 0.0);
 /// The loudness range's scale, in LU: a range past it is a programme made of
 /// parts to be measured apart.
 const LU: (f64, f64) = (0.0, 20.0);
-/// **The master's loudness meters**, in the order of their buses
+/// **The master's loudness**, in the order of its buses
 /// (`clausters_core::graphs::mixer::LOUDNESS_PORTS`): the widget's part of the
-/// name, its caption, what it reads and its scale. They are readings of one
-/// signal, so each is a meter of its own, named as EBU Tech 3341 and 3342
-/// name them, and never the columns of a stereo pair.
+/// name, its caption, what it reads and its scale, each a number of its own,
+/// named as EBU Tech 3341 and 3342 name them.
 const LOUDNESS: [(&str, &str, &str, (f64, f64)); 4] = [
     (
         "momentary",
         "M",
-        "Momentary loudness, the last 400 ms",
+        "Momentary loudness in LUFS, the last 400 ms",
         LUFS,
     ),
-    ("short_term", "S", "Short-term loudness, the last 3 s", LUFS),
+    (
+        "short_term",
+        "S",
+        "Short-term loudness in LUFS, the last 3 s",
+        LUFS,
+    ),
     (
         "integrated",
         "I",
-        "Integrated loudness, since playback started",
+        "Integrated loudness in LUFS, since playback started",
         LUFS,
     ),
     (
@@ -150,16 +158,16 @@ const LOUDNESS: [(&str, &str, &str, (f64, f64)); 4] = [
         LU,
     ),
 ];
-/// **How the loudness meter is coloured**, in LUFS: under EBU R 128's
-/// programme loudness (-23) low, from it to 5 LU over it the middle, louder
-/// the top.
+
+/// **How a loudness is coloured**, in LUFS: under EBU R 128's programme
+/// loudness (-23) low, from it to 5 LU over it the middle, louder the top.
 const LUFS_ZONES: [(f64, &str); 3] = [
-    (-60.0, "meter_low"),
+    (-70.0, "meter_low"),
     (-23.0, "meter_mid"),
     (-18.0, "meter_high"),
 ];
 
-/// How tall a strip's fader and meter stand.
+/// The least a strip's fader and meter stand: they take what the panel has.
 const FADER_HEIGHT: &str = "fader_h";
 
 const PREFIX: &str = "mx";
@@ -187,12 +195,17 @@ const WIDTHS: [&str; clausters_core::graphs::mixer::MAX_TRACK_CHANNELS] = [
     "7.1",
 ];
 
-/// What a tap is called, in its order.
-const TAPS: [(&str, Tap); 3] = [
-    ("Pre effects", Tap::PreEffects),
-    ("Pre fader", Tap::PreFader),
-    ("Post fader", Tap::PostFader),
+/// What a tap is called, in its order, and as a strip has room to say it.
+const TAPS: [(&str, &str, Tap); 3] = [
+    ("Pre effects", "Pre FX", Tap::PreEffects),
+    ("Pre fader", "Pre", Tap::PreFader),
+    ("Post fader", "Post", Tap::PostFader),
 ];
+
+/// A send's menu's entry for a tap: this, then its place in [`TAPS`].
+const SEND_TAP: &str = "send_tap:";
+/// A send's menu's entry that takes the send away.
+const SEND_REMOVE: &str = "send_remove";
 
 /// The parts of a strip, by the name its widget ends in.
 const PARTS: &[&str] = &[
@@ -230,6 +243,10 @@ fn tap_name(n: usize, k: usize) -> String {
     format!("{PREFIX}:{n}:t{k}")
 }
 
+fn effect_name(who: &str, k: usize) -> String {
+    format!("{PREFIX}:{who}:e{k}")
+}
+
 fn cell_name(n: usize, c: usize) -> String {
     format!("{PREFIX}:r{n}:{c}")
 }
@@ -246,12 +263,14 @@ pub fn mixer_names() -> Vec<String> {
     {
         names.push(format!("{MASTER}:{part}"));
     }
+    names.extend((0..EFFECT_SLOTS).map(|k| effect_name("m", k)));
     for n in 0..STRIPS {
         names.extend(PARTS.iter().map(|part| strip_name(n, part)));
         for k in 0..SENDS {
             names.push(send_name(n, k));
             names.push(tap_name(n, k));
         }
+        names.extend((0..EFFECT_SLOTS).map(|k| effect_name(&n.to_string(), k)));
         names.extend((0..DESTINATIONS).map(|c| cell_name(n, c)));
     }
     names
@@ -350,8 +369,24 @@ type Switch = (&'static str, &'static str, &'static str, &'static str);
 const SWITCHES: [Switch; 3] = [
     ("mute", "M", "Mute", MUTE),
     ("solo", "S", "Solo", SOLO),
-    ("safe", "Safe", "Solo safe", SAFE),
+    ("safe", "", "Solo safe", SAFE),
 ];
+
+/// **How a switch of a strip looks**: a box with an edge, filled while it is
+/// on with the color of what it does.
+fn switch_look(part: &str) -> Vec<(&'static str, Value)> {
+    let mut look = vec![
+        ("view", json!("button")),
+        ("variant", json!("outline")),
+        ("text_size", json!("caption_scale")),
+    ];
+    match part {
+        "mute" => look.push(("lit", json!("mute"))),
+        "solo" => look.push(("lit", json!("solo"))),
+        _ => look.extend([("lit", json!("text")), ("icon", json!("shield"))]),
+    }
+    look
+}
 
 pub(super) fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs
@@ -416,13 +451,12 @@ fn level(value: Value) -> Map<String, Value> {
     ])
 }
 
-/// **A strip's fader**: its scale at its left, and its level read and typed in
-/// the field under it.
+/// **A strip's fader**: its cap over its marks, and its level read and typed in
+/// the field under it. The numbers beside it are the meter's.
 fn fader(value: Value) -> Map<String, Value> {
     let mut fader = level(value);
     fader.insert("vertical".into(), json!(1));
     fader.insert("readout".into(), json!(0));
-    fader.insert("ruler".into(), json!("left"));
     fader
 }
 
@@ -569,24 +603,50 @@ impl MultitrackEditor {
         let labels = bus_labels(&buses);
         let (gain_min, gain_max) = range(GAIN);
         let (pan_min, pan_max) = range(PAN);
-        let fx_text = |effects: &[clausters_document::multitrack::Effect]| {
-            if effects.is_empty() {
-                "No effects".to_string()
+        // **a chain, a slot an effect**: each opens the chain, and so does the
+        // slot under them, where one is added
+        let chain = |who: &str, effects: &[clausters_document::multitrack::Effect], frozen| {
+            let slot = |label: String, tip: String| {
+                props(&[
+                    ("label", json!(label)),
+                    ("tip", json!(tip)),
+                    ("variant", json!("outline")),
+                ])
+            };
+            let called = |e: &clausters_document::multitrack::Effect| {
+                e.name.clone().unwrap_or_else(|| e.def.clone())
+            };
+            let mut out: Vec<Shown> = Vec::new();
+            for (k, effect) in effects.iter().take(EFFECT_SLOTS).enumerate() {
+                let more = effects.len() - k;
+                let last = k + 1 == EFFECT_SLOTS && more > 1;
+                let label = if last {
+                    format!("{more} more")
+                } else {
+                    called(effect)
+                };
+                let tip = if last {
+                    effects[k..]
+                        .iter()
+                        .map(called)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                } else {
+                    called(effect)
+                };
+                out.push((effect_name(who, k), "button", slot(label, tip)));
+            }
+            let mut add = props(&[("tip", json!("Effects")), ("variant", json!("ghost"))]);
+            // a frozen track's are in its render
+            if frozen {
+                add.insert("label".into(), json!("Frozen"));
+                add.insert("icon".into(), json!("snowflake"));
+                add.insert("tip".into(), json!("Effects: the track is frozen"));
             } else {
-                effects
-                    .iter()
-                    .map(|e| e.name.clone().unwrap_or_else(|| e.def.clone()))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                add.insert("icon".into(), json!("plus"));
             }
-        };
-        // a frozen track's are in its render
-        let chain_text = |track: &Track| {
-            let effects = fx_text(&track.effects);
-            match track.frozen {
-                Some(_) => format!("Frozen: {effects}"),
-                None => effects,
-            }
+            out.push((format!("{PREFIX}:{who}:fx"), "button", add));
+            out
         };
         let meter = |bus: i64, channels: usize| {
             props(&[
@@ -597,7 +657,7 @@ impl MultitrackEditor {
             ])
         };
         let mut out: Vec<Shown> = Vec::new();
-        let pages = self.multitrack().tracks.len().div_ceil(STRIPS).max(1);
+        let pages = strips(&self.multitrack()).count().div_ceil(STRIPS).max(1);
         if pages > 1 {
             let options: Vec<String> = (1..=pages).map(|p| format!("Tracks, page {p}")).collect();
             out.push((
@@ -610,14 +670,7 @@ impl MultitrackEditor {
             ));
         }
         // the master
-        out.push((
-            format!("{MASTER}:fx"),
-            "button",
-            props(&[
-                ("label", json!(fx_text(&master.effects))),
-                ("tip", json!("Effects")),
-            ]),
-        ));
+        out.extend(chain("m", &master.effects, false));
         // how wide it is: what every track is mixed into and a render writes
         out.push((
             format!("{MASTER}:width"),
@@ -625,6 +678,7 @@ impl MultitrackEditor {
             props(&[
                 ("options", json!(WIDTHS)),
                 ("index", json!(self.multitrack().channels.max(1) - 1)),
+                ("tip", json!("Channels")),
             ]),
         ));
         out.push((
@@ -632,6 +686,8 @@ impl MultitrackEditor {
             "knob",
             props(&[
                 ("label", json!("Pan")),
+                ("tip", json!("Pan")),
+                ("size", json!("sm")),
                 ("min", json!(pan_min)),
                 ("max", json!(pan_max)),
                 (
@@ -657,39 +713,29 @@ impl MultitrackEditor {
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
-        // **the loudness of what it plays**, in LUFS graded around EBU R
-        // 128's -23, and its range
+        // **the loudness of what it plays**, in LUFS, and its range
         for (n, (part, caption, tip, (min, max))) in LOUDNESS.into_iter().enumerate() {
             let Some(bus) = self.loudness else { break };
-            out.push((
-                format!("{MASTER}:{part}"),
-                "meter",
-                props(&[
-                    ("label", json!(caption)),
-                    ("tip", json!(tip)),
-                    ("bus", json!(bus + n as i32)),
-                    ("rate", json!("control")),
-                    ("scale", json!("linear")),
-                    ("min", json!(min)),
-                    ("max", json!(max)),
-                    ("hold", json!(0.0)),
-                    ("reading", json!(true)),
-                    (
-                        "zones",
-                        if max > 0.0 {
-                            json!([[min, "meter_low"]])
-                        } else {
-                            json!(LUFS_ZONES)
-                        },
-                    ),
-                ]),
-            ));
+            let mut reading = props(&[
+                ("view", json!("figure")),
+                ("label", json!(caption)),
+                ("tip", json!(tip)),
+                ("bus", json!(bus + n as i32)),
+                ("rate", json!("control")),
+                ("scale", json!("linear")),
+                ("min", json!(min)),
+                ("max", json!(max)),
+            ]);
+            if (min, max) == LUFS {
+                reading.insert("zones".into(), json!(LUFS_ZONES));
+            }
+            out.push((format!("{MASTER}:{part}"), "meter", reading));
         }
         // each strip
         // **what a strip's input is**, said on its choice: a bus's track reads
         // its bus where a track reads its regions
-        let mut inputs = vec!["In: regions".to_string()];
-        inputs.extend(labels.iter().map(|l| format!("In: {l}")));
+        let mut inputs = vec!["Regions".to_string()];
+        inputs.extend(labels.iter().cloned());
         // **a send is added from a menu**: a new bus, or one there is; the
         // button's caption is what it does, never one of its entries
         let mut adds = vec![json!({"label": "New bus", "verb": format!("{SEND_TO}{TO_NEW}")})];
@@ -718,17 +764,20 @@ impl MultitrackEditor {
             let at = |part: &str| strip_name(n, part);
             let switched = |track: &Track, (part, label, tip, port): &Switch| -> Shown {
                 let shown = Parameter::strip(ChainOwner::Track(track.id), *port);
-                let toggle = props(&[
-                    ("label", json!(label)),
-                    ("tip", json!(tip)),
-                    ("value", self.shows_port(shown)),
-                ]);
+                let mut toggle = props(&[("tip", json!(tip)), ("value", self.shows_port(shown))]);
+                if !label.is_empty() {
+                    toggle.insert("label".into(), json!(label));
+                }
+                toggle.extend(props(&switch_look(part)));
                 (at(part), "toggle", toggle)
             };
             out.push((
                 at("name"),
                 "label",
-                props(&[("text", json!(picture::label(&track)))]),
+                props(&[
+                    ("text", json!(picture::label(&track))),
+                    ("align", json!("center")),
+                ]),
             ));
             // **a VCA's strip**: its fader, its mute and its solo, no audio
             if vcas.contains(&track.id) {
@@ -749,7 +798,11 @@ impl MultitrackEditor {
             out.push((
                 at("input"),
                 "choice",
-                props(&[("options", json!(inputs)), ("index", json!(input))]),
+                props(&[
+                    ("options", json!(inputs)),
+                    ("index", json!(input)),
+                    ("tip", json!("Input")),
+                ]),
             ));
             if let Some(instrument) = self.instrument_row(&self.multitrack(), track.id) {
                 out.push((
@@ -758,21 +811,24 @@ impl MultitrackEditor {
                     props(&[
                         ("label", json!(crate::effects::called(&instrument))),
                         ("tip", json!("What plays the track's notes")),
+                        ("variant", json!("outline")),
                     ]),
                 ));
             }
-            out.push((
-                at("fx"),
-                "button",
-                props(&[
-                    ("label", json!(chain_text(&track))),
-                    ("tip", json!("Effects")),
-                ]),
+            out.extend(chain(
+                &n.to_string(),
+                &track.effects,
+                track.frozen.is_some(),
             ));
             out.push((
                 at("send"),
                 "button",
-                props(&[("label", json!("Add a send...")), ("menu", json!(adds))]),
+                props(&[
+                    ("icon", json!("plus")),
+                    ("tip", json!("Add a send")),
+                    ("variant", json!("ghost")),
+                    ("menu", json!(adds)),
+                ]),
             ));
             for (k, send) in track.sends.iter().take(SENDS).enumerate() {
                 let to = bus_index(send.to).map_or_else(|| "?".to_string(), |i| labels[i].clone());
@@ -781,6 +837,8 @@ impl MultitrackEditor {
                     "knob",
                     props(&[
                         ("label", json!(format!("To {to}"))),
+                        ("size", json!("xs")),
+                        ("readout", json!(0)),
                         ("min", json!(gain_min)),
                         ("max", json!(gain_max)),
                         ("warp", json!("fader")),
@@ -790,14 +848,39 @@ impl MultitrackEditor {
                         ),
                     ]),
                 ));
-                let tap = TAPS.iter().position(|(_, t)| *t == send.tap).unwrap_or(2);
+                let tap = TAPS.iter().position(|(.., t)| *t == send.tap).unwrap_or(2);
+                // **where it goes and where it is taken**: its bus's name, a P
+                // after it where it does not follow the fader, and a menu to
+                // take it elsewhere or away
+                let mut menu: Vec<Value> = TAPS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (name, ..))| {
+                        json!({"label": name, "verb": format!("{SEND_TAP}{i}"),
+                            "checked": i == tap, "group": "tap"})
+                    })
+                    .collect();
+                menu.push(json!({"separator": true}));
+                menu.push(json!({"label": "Remove the send", "verb": SEND_REMOVE}));
+                let before = send.tap != Tap::PostFader;
                 out.push((
                     tap_name(n, k),
-                    "choice",
+                    "button",
                     props(&[
-                        ("options", json!(TAPS.map(|(n, _)| n))),
-                        ("index", json!(tap)),
-                        ("tip", json!("Send point")),
+                        (
+                            "label",
+                            json!(if before {
+                                format!("{to} P")
+                            } else {
+                                to.clone()
+                            }),
+                        ),
+                        (
+                            "tip",
+                            json!(format!("Send to {to}, {}", TAPS[tap].0.to_lowercase())),
+                        ),
+                        ("variant", json!("ghost")),
+                        ("menu", json!(menu)),
                     ]),
                 ));
             }
@@ -806,6 +889,8 @@ impl MultitrackEditor {
                 "knob",
                 props(&[
                     ("label", json!("Pan")),
+                    ("tip", json!("Pan")),
+                    ("size", json!("sm")),
                     ("min", json!(pan_min)),
                     ("max", json!(pan_max)),
                     (
@@ -833,20 +918,20 @@ impl MultitrackEditor {
             // where the meter reads the strip, one of the taps a send reads at
             let point = TAPS
                 .iter()
-                .position(|(_, t)| *t == track.meter_tap)
+                .position(|(.., t)| *t == track.meter_tap)
                 .unwrap_or(2);
             out.push((
                 at("point"),
                 "choice",
                 props(&[
-                    ("options", json!(TAPS.map(|(n, _)| n))),
+                    ("options", json!(TAPS.map(|(_, short, _)| short))),
                     ("index", json!(point)),
                     ("tip", json!("Meter point")),
                 ]),
             ));
             out.extend(SWITCHES.iter().map(|switch| switched(&track, switch)));
             let (goes, choices) = &reaches[&track.id];
-            let options: Vec<String> = choices.iter().map(|(l, _)| format!("Out: {l}")).collect();
+            let options: Vec<&str> = choices.iter().map(|(l, _)| l.as_str()).collect();
             out.push((
                 at("output"),
                 "choice",
@@ -939,95 +1024,139 @@ impl MultitrackEditor {
             widget.insert("id".into(), json!(self.dialogs.ids.get(name)?));
             Some(Value::Object(widget))
         };
-        let strip = |title: Value, children: Vec<Option<Value>>| -> Value {
-            let mut all = vec![title];
-            all.extend(children.into_iter().flatten());
-            json!({"type": "layout", "flow": "col", "frame": true, "hug": true,
-                "margin": "pad", "gap": "gap_xs", "children": all})
+        // a line of a strip that has nothing to show there: every strip has the
+        // same lines, so their faders stand at one height
+        let blank = || json!({"type": "label", "text": "", "h": "button_h"});
+        // a part of a strip in `lines` lines, the ones it does not fill blank
+        let lines = |mut shown: Vec<Value>, lines: usize| -> Vec<Value> {
+            shown.resize_with(lines.max(shown.len()), blank);
+            shown
         };
-        // widgets side by side, as many as there are, **packed**: each as
-        // wide as what it shows (a send's level beside its tap's choice),
-        // never an equal share that cuts the wider one
+        let strip = |width: &str, children: Vec<Value>| -> Value {
+            json!({"type": "layout", "flow": "col", "w": width,
+                "margin": "pad", "gap": "gap_xs", "children": children})
+        };
+        // widgets side by side in the one line they share
         let row = |widgets: Vec<Option<Value>>| -> Value {
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_xs", "hug": true,
-                "pack": true, "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
-        };
-        let fader = |level: Option<Value>, meter: Option<Value>| -> Value {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_xs",
-                "h": FADER_HEIGHT, "children": ([level, meter].into_iter().flatten().collect::<Vec<_>>())})
+                "h": "button_h", "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
+        };
+        // the fader and its meter, which takes the width the fader leaves, as
+        // tall as the panel lets them
+        let fader = |level: Option<Value>, meter: Option<Value>| -> Value {
+            let meter = meter.map(|mut meter| {
+                meter["weight"] = json!(1);
+                meter
+            });
+            let all: Vec<Value> = level.into_iter().chain(meter).collect();
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 0,
+                "weight": 1, "min_h": FADER_HEIGHT, "max_w": "strip_w", "anchor": "center",
+                "children": all})
+        };
+        let page = self.mixer_page();
+        let vcas = self.vca_tracks();
+        let master_effects = self.multitrack().master.effects.len();
+        let audio = || page.iter().filter(|(_, t)| !vcas.contains(&t.id));
+        // the lines each part takes in every strip: the most any strip asks,
+        // with the one something is added in
+        let fx_lines = audio()
+            .map(|(_, t)| t.effects.len())
+            .chain([master_effects])
+            .max()
+            .unwrap_or(0)
+            .min(EFFECT_SLOTS)
+            + 1;
+        let readings = self.loudness.is_some();
+        let send_lines = (audio().map(|(_, t)| t.sends.len()).max().unwrap_or(0))
+            .min(SENDS - 1)
+            .max(usize::from(readings))
+            + 1;
+        let played = audio().any(|(_, t)| self.instrument_row(&self.multitrack(), t.id).is_some());
+        let chain = |who: &str| -> Vec<Value> {
+            let mut slots: Vec<Value> = (0..EFFECT_SLOTS)
+                .filter_map(|k| widget(&effect_name(who, k)))
+                .collect();
+            slots.extend(widget(&format!("{PREFIX}:{who}:fx")));
+            lines(slots, fx_lines)
         };
         // **the master first**, on the left, where the strips begin
         let master = |part: &str| widget(&format!("{MASTER}:{part}"));
-        let readings: Vec<Value> = LOUDNESS
-            .iter()
-            .filter_map(|(part, ..)| master(part))
-            .collect();
-        let lufs = (!readings.is_empty()).then(|| {
-            json!({"type": "layout", "flow": "col", "margin": 0, "gap": 0, "hug": true,
-                "h": FADER_HEIGHT, "children": [
-                    {"type": "label", "text": "LUFS", "muted": 1},
-                    {"type": "layout", "flow": "row", "margin": 0, "gap": "gap_xs",
-                        "hug": true, "pack": true, "children": readings}]})
+        let or_blank = |shown: Option<Value>| shown.unwrap_or_else(blank);
+        let mut first = vec![
+            json!({"type": "label", "text": "Master", "align": "center", "h": "button_h"}),
+            or_blank(master("width")),
+        ];
+        first.extend(played.then(blank));
+        first.extend(chain("m"));
+        let loudness = LOUDNESS.chunks(2).filter(|_| readings).map(|pair| {
+            let half = |(part, ..): &(&str, &str, &str, (f64, f64))| {
+                master(part).map(|mut reading| {
+                    reading["weight"] = json!(1);
+                    reading
+                })
+            };
+            row(pair.iter().map(half).collect())
         });
-        let mut strips: Vec<Value> = vec![strip(
-            json!({"type": "label", "text": "Master"}),
-            vec![
-                master("fx"),
-                master("width"),
-                master("pan"),
-                Some(row(vec![
-                    Some(fader(master("level"), master("meter"))),
-                    lufs,
-                ])),
-                master("db"),
-            ],
-        )];
-        let page = self.mixer_page();
-        let vcas = self.vca_tracks();
+        first.extend(lines(loudness.collect(), send_lines));
+        first.extend([
+            or_blank(master("pan")),
+            blank(),
+            fader(master("level"), master("meter")),
+            or_blank(master("db")),
+            blank(),
+            blank(),
+        ]);
+        let mut strips: Vec<Value> = vec![strip("master_w", first)];
         for (n, (_, track)) in page.iter().enumerate() {
             let at = |part: &str| widget(&strip_name(n, part));
-            if vcas.contains(&track.id) {
-                strips.push(strip(
-                    at("name").unwrap_or(Value::Null),
-                    vec![
-                        Some(json!({"type": "label", "text": "VCA", "muted": 1})),
-                        Some(row(vec![at("mute"), at("solo")])),
-                        Some(fader(at("level"), None)),
-                        at("db"),
-                    ],
-                ));
-                continue;
+            let vca = vcas.contains(&track.id);
+            let mut name = or_blank(at("name"));
+            name["h"] = json!("button_h");
+            let mut children = vec![name];
+            children.push(if vca {
+                json!({"type": "label", "text": "VCA", "muted": 1, "align": "center",
+                    "h": "button_h"})
+            } else {
+                or_blank(at("input"))
+            });
+            children.extend(played.then(|| or_blank(at("instrument"))));
+            children.extend(if vca {
+                lines(Vec::new(), fx_lines)
+            } else {
+                chain(&n.to_string())
+            });
+            // each send in one line: its dial, then where it goes
+            let mut sends: Vec<Value> = (0..track.sends.len().min(SENDS))
+                .filter(|_| !vca)
+                .map(|k| {
+                    let to = widget(&tap_name(n, k)).map(|mut to| {
+                        to["weight"] = json!(1);
+                        to
+                    });
+                    row(vec![widget(&send_name(n, k)), to])
+                })
+                .collect();
+            if sends.len() < SENDS {
+                sends.extend(at("send"));
             }
-            let mut children = vec![at("input"), at("instrument"), at("fx")];
-            // each send its level and its tap
-            for k in 0..track.sends.len().min(SENDS) {
-                children.push(Some(row(vec![
-                    widget(&send_name(n, k)),
-                    widget(&tap_name(n, k)),
-                ])));
-            }
+            children.extend(lines(sends, send_lines));
             children.extend([
-                at("send"),
-                Some(row(vec![
-                    at("pan"),
-                    Some(
-                        json!({"type": "layout", "flow": "col", "margin": 0, "gap": "gap_xs",
-                        "hug": true, "children": ([at("mute"), at("solo"), at("safe")]
-                            .into_iter().flatten().collect::<Vec<_>>())}),
-                    ),
-                ])),
-                Some(fader(at("level"), at("meter"))),
-                at("db"),
-                at("point"),
-                at("output"),
+                or_blank(at("pan")),
+                row(vec![at("mute"), at("solo"), at("safe")]),
+                fader(at("level"), at("meter")),
+                or_blank(at("db")),
+                or_blank(at("point")),
+                or_blank(at("output")),
             ]);
-            strips.push(strip(at("name").unwrap_or(Value::Null), children));
+            // a line between one strip and the next
+            strips.push(json!({"type": "separator"}));
+            strips.push(strip("strip_w", children));
         }
         let mut mixer = Vec::new();
         mixer.extend(widget(PAGE));
         mixer.push(
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": "gap_sm",
-            "hug": true, "children": strips}),
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 0,
+            "hug": true, "weight": 1, "children": strips}),
         );
         [
             self.mixer_panel.then(|| vec![self::page(mixer)]),
@@ -1174,6 +1303,10 @@ impl MultitrackEditor {
         let rest = &name[PREFIX.len() + 1..];
         let (who, part) = rest.split_once(':')?;
         // **a strip's chain button** shows the chain, on its click alone
+        let slot = part
+            .strip_prefix('e')
+            .is_some_and(|k| k.parse::<usize>().is_ok());
+        let part = if slot { "fx" } else { part };
         if matches!(part, "fx" | "instrument") && !crate::panels::clicked(tag) {
             return Some((None, Vec::new()));
         }
@@ -1246,20 +1379,35 @@ impl MultitrackEditor {
             }
             // where its meter reads it
             "point" => {
-                let tap = TAPS[index?.min(TAPS.len() - 1)].1;
+                let tap = TAPS[index?.min(TAPS.len() - 1)].2;
                 self.tracks_with(id, |t| t.meter_tap = tap)
                     .map(|p| (vec![p], "set where a track is metered"))
             }
-            // where a send reads its track
+            // **an entry of a send's own menu**: where it reads its track, or
+            // the send taken away
             send if send.starts_with('t') => {
+                if tag != "menu" {
+                    return Some((None, Vec::new()));
+                }
                 let k: usize = send[1..].parse().ok()?;
-                let tap = TAPS[index?.min(TAPS.len() - 1)].1;
-                self.tracks_with(id, |t| {
-                    if let Some(send) = t.sends.get_mut(k) {
-                        send.tap = tap;
-                    }
-                })
-                .map(|p| (vec![p], "set a send"))
+                let picked = values.first().and_then(Value::as_str)?;
+                if picked == SEND_REMOVE {
+                    self.tracks_with(id, |t| {
+                        if k < t.sends.len() {
+                            t.sends.remove(k);
+                        }
+                    })
+                    .map(|p| (vec![p], "remove a send"))
+                } else {
+                    let at: usize = picked.strip_prefix(SEND_TAP)?.parse().ok()?;
+                    let tap = TAPS.get(at)?.2;
+                    self.tracks_with(id, |t| {
+                        if let Some(send) = t.sends.get_mut(k) {
+                            send.tap = tap;
+                        }
+                    })
+                    .map(|p| (vec![p], "set a send"))
+                }
             }
             _ => None,
         };

@@ -537,9 +537,18 @@ impl Widget {
             // it flows**: nothing past its edge across that axis could be
             // reached, so a strip scrolled along x is as tall as its row and a
             // column scrolled along y as wide as its widest child; along the
-            // axis it scrolls it stays the caller's.
-            WidgetKind::Scroll { view, .. } if view.axis != super::Axis::Both => {
+            // axis it scrolls it stays the caller's. **Content that fills what
+            // it is given is given its floor**: a strip of faders asks for the
+            // least they stand at, and grows where the plane is made taller.
+            WidgetKind::Scroll {
+                view, layout, flow, ..
+            } if view.axis != super::Axis::Both => {
                 let (w, h) = self.flowed_content(m, scale);
+                let least = || compose_min(&self.flow_children(), *layout, *flow, m, scale);
+                let (w, h) = match view.axis {
+                    super::Axis::X => (w, h.or_else(|| Some(least().1))),
+                    _ => (w.or_else(|| Some(least().0)), h),
+                };
                 // hugging, it wants all of it there too, and keeps none
                 let along = |content: Option<f32>| match want {
                     _ if !view.hug => None,
@@ -1757,5 +1766,19 @@ mod tests {
                 "{json} follows the density: {a:?} {b:?}"
             );
         }
+    }
+
+    /// **A band whose content fills it asks for that content's floor**, so a
+    /// strip that grows with its panel still opens tall enough to use.
+    #[test]
+    fn a_band_of_elastic_content_wants_its_floor() {
+        let (_, h) = tree(
+            r#"{"type":"plane","flow":"row","axis":"x","margin":0,"children":[
+                {"type":"layout","flow":"col","margin":0,"gap":0,"children":[
+                    {"type":"layout","flow":"row","margin":0,"weight":1,"min_h":150,
+                     "children":[{"type":"slider","vertical":1}]}]}]}"#,
+        )
+        .hug_size(&Metrics::default(), 1.0);
+        assert_eq!(h, Some(150.0));
     }
 }

@@ -261,7 +261,7 @@ The verdict is one of three:
 | `multitrack` | `add_send` | `MultitrackEditor.add_send` | `MultitrackEditor.addSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `set_send` | `MultitrackEditor.set_send` | `MultitrackEditor.setSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `remove_send` | `MultitrackEditor.remove_send` | `MultitrackEditor.removeSend` | **api** — on the structure, `Track.sends` |
-| `multitrack` | `new_bus` | `MultitrackEditor.new_bus` | `MultitrackEditor.newBus` | **api** — `new_bus(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New bus* |
+| `multitrack` | `new_bus` | `MultitrackEditor.new_bus` | `MultitrackEditor.newBus` | **api** — `new_bus(track, send=, name=)`; in the mixer, the **+** under a strip's sends > *New bus* |
 | `multitrack` | `rename_track` | `MultitrackEditor.rename_track` | `MultitrackEditor.renameTrack` | **api** — `rename_track(track, name)`; a header's name typed over after a double click; an empty name gives the kind's default (`Track N`, `Group N`, `Folder N`) |
 | `multitrack` | `comment_track` | `MultitrackEditor.comment_track` | `MultitrackEditor.commentTrack` | **api** — `comment_track(track, comment)`; the inspector's *Comment* over the track held; on the structure, `Track.comment` |
 | `multitrack` | `add_track` | `MultitrackEditor.add_track` | `MultitrackEditor.addTrack` | **api** — `add_track(beside, below=)`; a track beside another at its level: above it, or below it and what it holds, in its group (a track's menu's *New Track*); on the structure, `multitrack.tracks.add()` |

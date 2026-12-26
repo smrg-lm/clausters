@@ -38,7 +38,8 @@ from pathlib import Path
 # tree's new file,
 # file-plus; its hidden files' switch, eye and
 # eye-off; the status bar's switch between light and dark, sun-moon; a
-# locked box's mark, lock, and a frozen track's, snowflake).
+# locked box's mark, lock, and a frozen track's, snowflake; a mixer's solo
+# safe, shield).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
     "audio-waveform", "brackets", "brush",
@@ -49,7 +50,7 @@ SUBSET = [
     "grip-vertical", "house",
     "keyboard-music", "lasso", "layers", "list-video", "lock", "magnet", "menu", "metronome", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
-    "refresh-cw", "repeat", "rewind", "rotate-ccw", "scissors", "search", "skip-back",
+    "refresh-cw", "repeat", "rewind", "rotate-ccw", "scissors", "search", "shield", "skip-back",
     "skip-forward", "snowflake", "square", "square-dashed", "sun-moon", "text-cursor", "timer", "trash", "unfold-horizontal",
     "unfold-vertical", "upload", "x", "zoom-in", "zoom-out",
 ]

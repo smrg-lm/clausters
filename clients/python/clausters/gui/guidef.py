@@ -1780,6 +1780,7 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
          max: float | None = None, curve: float | None = None, step: float | None = None,
          warp: str | None = None, value: float | None = None,
          default: float | None = None,
+         size: str | None = None, readout: bool | None = None,
          text_size: "TextSize | None" = None, color: str | None = None,
          id: int | None = None, **props) -> View:
     """A rotary ``knob`` over a continuous range. ``text_size`` scales its
@@ -1795,9 +1796,20 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
     so rather than being drawn over a guess.
 
     ``curve`` and ``step`` say how the travel becomes the value; see `slider`,
-    which spells them out."""
+    which spells them out.
+
+    ``size`` makes it a **dial in a line of controls**: ``"sm"`` (a strip's
+    pan) or ``"xs"`` (a send's level) is a disc one line tall, in the theme's
+    neutral ``dial``, with its value written beside it and no label drawn.
+    ``readout=False`` writes no value, and the dial's tip says it after the
+    label::
+
+        knob(label="Pan", min=-1.0, max=1.0, size="sm")
+
+    The ``"default"`` size is the knob of a panel."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default,
+                       size=size, readout=readout,
                        text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
@@ -1839,7 +1851,9 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
     ``ruler`` stands a scale beside the groove, ``"left"`` or ``"right"`` of a
     vertical slider and ``"top"`` or ``"bottom"`` of a horizontal one: a fader's
     levels in decibels, or the values of a plain range. ``readout=False`` draws
-    no value under the groove.
+    no value under the groove. A vertical fader is drawn with a cap, in the
+    theme's neutral ``cap``, and with no ``ruler`` it marks its levels beside
+    the groove, unity the longest.
 
     ``step`` is the grid a **drag** lands on, in the value's own units --
     ``step=1.0`` over ``0..127`` is the integers a MIDI note number wants, and
@@ -2047,6 +2061,7 @@ def button(control=None, *, label: str | None = None, mode: str | None = None,
 def toggle(control=None, *, label: str | None = None, value: bool | None = None,
            on: float | None = None, off: float | None = None,
            view: str | None = None, icon: str | None = None,
+           variant: str | None = None, lit: str | None = None,
            text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A boolean ``toggle``. ``value`` is its state; what it *sends* is ``on``
@@ -2067,11 +2082,21 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     ``view`` is the picture, over the same state: ``"check"`` (the default, a
     box that is filled or empty), ``"switch"`` (a track with a knob at one end
     or the other) or ``"button"`` (a button that stays pressed). ``icon`` is an
-    icon's name or one character drawn with the label, as on `button`."""
+    icon's name or one character drawn with the label, as on `button`.
+
+    ``variant="outline"`` stands the button view in a box with an edge while it
+    is off, and ``lit`` is the color that fills it while it is on, a role of
+    the theme or a ``"#rrggbb"`` -- a mixer's mute and solo::
+
+        toggle(label="M", view="button", variant="outline", lit="mute")"""
     if view is not None and view not in ("check", "switch", "button"):
         raise ValueError(
             f"unknown toggle view {view!r}; use \"check\", \"switch\" or \"button\"")
+    if variant is not None and variant not in ("default", "outline"):
+        raise ValueError(
+            f"unknown toggle variant {variant!r}; use \"default\" or \"outline\"")
     extra = _drop_none(label=label, on=on, off=off, view=view, icon=icon,
+                       variant=variant, lit=lit,
                        text_size=text_size, color=color)
     if value is not None:
         extra["value"] = _flag(value)
@@ -3097,6 +3122,7 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
           min: float | None = None,
           max: float | None = None, origin: str | None = None,
           zones: "bool | list[tuple[float, str] | tuple[float, str, str | float]] | None" = None,
+          view: str | None = None,
           label: str | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
     """A level ``meter`` on ``bus``, read from the audio server's shared-memory
@@ -3189,8 +3215,15 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
     The meter is **thin**: it asks for one narrow column per channel and its
     ladder's strip, and stays elastic on the height, since a level is read by
     how far up it goes. ``w`` widens it like any other widget.
+
+    ``view="figure"`` writes the level and draws no column: one line, the
+    ``label`` at its left and the reading at its right, in the colour of its
+    zone where ``zones`` lists them, which is how a mixer says a loudness.
     """
-    extra = _drop_none(channels=channels, scale=scale, floor_db=floor_db,
+    if view is not None and view not in ("columns", "figure"):
+        raise ValueError(
+            f"unknown meter view {view!r}; use \"columns\" or \"figure\"")
+    extra = _drop_none(channels=channels, view=view, scale=scale, floor_db=floor_db,
                        bits=bits, hold=hold, decay=decay, clip=clip, peak=peak,
                        min=min, max=max, origin=origin, label=label, color=color)
     if readout is not None:

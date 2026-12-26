@@ -17,21 +17,59 @@ use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
 use crate::host::graphics::controls::knob_h;
 use crate::host::pointer::Pointer;
-use crate::host::widget::Range;
 use crate::host::widget::element::{
-    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
+    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs,
+    PointTip, Verb,
 };
 use crate::host::widget::size::{Natural, body_inset};
+use crate::host::widget::{Range, parse};
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
+use clausters_gui_draw::rect::Rect;
 
 use super::control::{self, Dial};
+
+/// **How large a knob is** (the `size` prop): the default is the control of a
+/// panel, its caption over its disc and its number under it, and the others
+/// are a **dial in a line of control**, as wide as their disc and drawn in the
+/// neutral roles of a fader's cap, with no caption: their name is their tip's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Size {
+    #[default]
+    Default,
+    Sm,
+    Xs,
+}
+
+impl Size {
+    fn parse(v: &Value) -> Option<Size> {
+        Some(match v.as_str()? {
+            "default" => Size::Default,
+            "sm" => Size::Sm,
+            "xs" => Size::Xs,
+            _ => return None,
+        })
+    }
+
+    /// The disc of a dial in a line; `None` for the knob of a panel.
+    fn disc(self, m: &Metrics) -> Option<f32> {
+        match self {
+            Size::Default => None,
+            Size::Sm => Some(m.dial_d),
+            Size::Xs => Some(m.dial_sm_d),
+        }
+    }
+}
 
 /// A continuous value over `min`..`max`, turned by a vertical drag.
 #[derive(Debug, Clone)]
 pub struct Knob {
     pub range: Range,
+    size: Size,
+    /// The `readout` prop: whether the number is drawn, under a panel's knob
+    /// or beside a dial.
+    readout: bool,
     drag: Dial,
 }
 
@@ -45,20 +83,63 @@ pub(super) fn build(
 fn from_props(props: &Map<String, Value>) -> Knob {
     Knob {
         range: Range::parse(props),
+        size: props.get("size").and_then(Size::parse).unwrap_or_default(),
+        readout: props.get("readout").and_then(parse::truthy).unwrap_or(true),
         drag: Dial::default(),
     }
 }
 
+/// A dial in its line: the disc's centre and radius, and the cell its number
+/// is written in where it has one.
+struct InLine {
+    disc: (f32, f32, f32),
+    figure: Option<Rect>,
+}
+
 impl Knob {
+    /// How wide a dial's number is given: its widest reading.
+    fn figure_w(&self, size: f32) -> f32 {
+        controls::widest_reading(&self.range, size).ceil()
+    }
+
+    /// How wide a dial `disc` across is, with its number beside it.
+    fn line_w(&self, disc: f32, size: f32, m: &Metrics) -> f32 {
+        if self.readout {
+            disc + 2.0 * m.pad + self.figure_w(size)
+        } else {
+            disc
+        }
+    }
+
+    /// **Where a dial in a line is drawn** in `rect`: the disc and its number
+    /// together in the middle of the cell.
+    fn in_line(&self, rect: Rect, scale: f32, m: &Metrics) -> Option<InLine> {
+        let disc = self.size.disc(m)?.min(rect.w).min(rect.h);
+        let size = self.range.text_size.at(m, scale);
+        let whole = self.line_w(disc, size, m).min(rect.w);
+        let x = rect.x + (rect.w - whole) * 0.5;
+        let r = disc * 0.5;
+        let after = disc + 2.0 * m.pad;
+        Some(InLine {
+            disc: (x + r, rect.y + rect.h * 0.5, r),
+            figure: (self.readout && whole > after)
+                .then(|| Rect::new(x + after, rect.y, whole - after, rect.h)),
+        })
+    }
+
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
-        controls::knob(
-            d,
-            &self.range,
-            ctx.rect,
-            self.range.text_size.at(ctx.metrics, ctx.scale),
-            control::touch(ctx, self.drag.holds()),
-        );
+        let size = self.range.text_size.at(ctx.metrics, ctx.scale);
+        let touch = control::touch(ctx, self.drag.holds());
+        if let Some(line) = self.in_line(ctx.rect, ctx.scale, d.m) {
+            let (cx, cy, r) = line.disc;
+            controls::knob_dial(d, cx, cy, r, self.range.fraction(), true, touch);
+            if let Some(cell) = line.figure {
+                controls::value_beside(d, &self.range, cell, size);
+            }
+            return;
+        }
+        controls::knob(d, &self.range, ctx.rect, size, touch);
     }
 }
 
@@ -96,7 +177,11 @@ impl Element for Knob {
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
-        control::set(&mut self.range, key, v)
+        match key {
+            "size" => Size::parse(v).map(|size| self.size = size).is_some(),
+            "readout" => parse::truthy(v).map(|on| self.readout = on).is_some(),
+            _ => control::set(&mut self.range, key, v),
+        }
     }
 
     /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
@@ -118,7 +203,22 @@ impl Element for Knob {
     /// absorbs while extra height would stack it under dead space. Elastic
     /// across, so a row of knobs still spreads.
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        (None, Some(knob_h(&self.range, m, scale)))
+        match self.size.disc(m) {
+            Some(disc) => (
+                Some(self.line_w(disc, self.range.text_size.at(m, scale), m)),
+                Some(m.control_h),
+            ),
+            None => (None, Some(knob_h(&self.range, m, scale))),
+        }
+    }
+
+    /// A dial with no number drawn says it in its tip, after its name.
+    fn tip_at(&self, _at: (f64, f64), input: &Input) -> Option<PointTip> {
+        let name = self.range.label.as_deref().filter(|_| !self.readout)?;
+        Some(PointTip {
+            text: format!("{name}: {}", controls::reading(&self.range)),
+            anchor: input.rect,
+        })
     }
 
     /// Squeezed, a knob gives up its **label strip** and keeps disc and
@@ -131,6 +231,9 @@ impl Element for Knob {
     /// in height would shrink the one part a hand aims at.
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
         let size = self.range.text_size.at(m, scale);
+        if let Some(disc) = self.size.disc(m) {
+            return (Some(disc), Some(disc));
+        }
         (
             Some(
                 (controls::knob_disc_d(&self.range, m) + body_inset(m)).max(controls::readout_w(
@@ -153,6 +256,9 @@ impl Element for Knob {
     /// is the right answer to "how much of the row do you want" -- a row of
     /// knobs spreads -- and the wrong one to "how big are you".
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
+        if self.size != Size::Default {
+            return self.natural(m, scale);
+        }
         let size = self.range.text_size.at(m, scale);
         let label = self
             .range
@@ -181,6 +287,10 @@ impl Element for Knob {
     /// `knob_disc` the drawing places it with, so the two cannot disagree.
     fn hit_area(&self, input: &Input) -> HitArea {
         let size = self.range.text_size.at(input.metrics, input.scale);
+        if let Some(line) = self.in_line(input.rect, input.scale, input.metrics) {
+            let (cx, cy, r) = line.disc;
+            return HitArea::Disc { cx, cy, r };
+        }
         let body = controls::knob_body(&self.range, input.rect, size, input.metrics);
         let (cx, cy, r) = controls::knob_disc(body, size, input.metrics);
         HitArea::Disc { cx, cy, r }
@@ -253,7 +363,6 @@ impl Element for Knob {
 mod tests {
     use super::*;
     use crate::host::widget::element::{Mods, Take};
-    use clausters_gui_draw::rect::Rect;
 
     fn props(json: &str) -> Map<String, Value> {
         serde_json::from_str(json).unwrap()
@@ -370,5 +479,30 @@ mod tests {
         k.press((30.0, 40.0), &input(&m));
         k.release((30.0, 40.0), true, &input(&m));
         assert!(k.drag((30.0, 20.0), &input(&m)).is_empty());
+    }
+
+    /// **A dial of a line of control** is as wide as its disc and its number,
+    /// takes a hand on its disc alone, and says its value in its tip where it
+    /// draws none.
+    #[test]
+    fn a_small_knob_is_a_dial_in_a_line() {
+        let m = Metrics::default();
+        let build = |json: &str| from_props(&props(json));
+        let read = build(r#"{"label":"Pan","min":-1,"max":1,"size":"sm"}"#);
+        let (w, h) = read.natural(&m, 1.0);
+        assert!(w.unwrap() > m.dial_d);
+        assert_eq!(h, Some(m.control_h));
+        let bare = build(r#"{"label":"To Reverb","size":"xs","readout":0,"value":0.5}"#);
+        assert_eq!(bare.natural(&m, 1.0).0, Some(m.dial_sm_d));
+        let rect = Rect::new(0.0, 0.0, m.dial_sm_d, m.control_h);
+        let mut input = input(&m);
+        input.rect = rect;
+        let HitArea::Disc { r, .. } = bare.hit_area(&input) else {
+            panic!("a disc is taken by its disc");
+        };
+        assert_eq!(r, m.dial_sm_d * 0.5);
+        let tip = bare.tip_at((6.0, 9.0), &input).expect("its value");
+        assert_eq!(tip.text, "To Reverb: 0.50");
+        assert_eq!(read.tip_at((6.0, 9.0), &input), None, "written beside it");
     }
 }

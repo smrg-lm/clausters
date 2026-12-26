@@ -223,6 +223,16 @@ metrics_roles! {
     /// bounding rect, which is why it is its own role rather than `control_h`
     /// twice over.
     knob_d: grid,
+    /// The diameter of a dial that stands in a line of control, its number
+    /// beside it or elsewhere: a mixer's pan, a track header's level.
+    dial_d: grid,
+    /// The diameter of the smallest dial, before a name in the same line: a
+    /// send's level.
+    dial_sm_d: grid,
+    /// A fader's cap across its groove.
+    cap_w: grid,
+    /// A fader's cap along its groove.
+    cap_h: grid,
 
     // -- Chrome --
     /// The height of a ruler strip along a horizontal axis.
@@ -294,8 +304,13 @@ metrics_roles! {
     signature_w: grid,
     /// The width of a tool bar's grid button, its longest value's.
     grid_w: grid,
-    /// The height of a mixer's faders and of the meters beside them.
+    /// The least height of a mixer's faders and of the meters beside them:
+    /// they take what the panel has over it.
     fader_h: grid,
+    /// The width of a strip of the mixer.
+    strip_w: grid,
+    /// The width of the mixer's master strip.
+    master_w: grid,
     /// The width of one channel's column of a meter.
     meter_w: grid,
     /// The width of one channel's column of the meter in a track's header.
@@ -556,6 +571,10 @@ impl Metrics {
             knob_line: fine(1.5 * k),
             box_side: grid(18.0 * k),
             knob_d: grid(30.0 * k),
+            dial_d: grid(18.0 * k),
+            dial_sm_d: grid(12.0 * k),
+            cap_w: grid(18.0 * k),
+            cap_h: grid(9.0 * k),
 
             ruler_h: grid(15.0 * k),
             status_h: grid(21.0 * k),
@@ -584,7 +603,9 @@ impl Metrics {
             tempo_w: grid(66.0 * k),
             signature_w: grid(36.0 * k),
             grid_w: grid(45.0 * k),
-            fader_h: grid(120.0 * k),
+            fader_h: grid(150.0 * k),
+            strip_w: grid(84.0 * k),
+            master_w: grid(120.0 * k),
             meter_w: grid(12.0 * k),
             header_meter_w: grid(6.0 * k),
             label_gap: grid(12.0 * k),

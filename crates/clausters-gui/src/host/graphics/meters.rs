@@ -1635,7 +1635,7 @@ impl MeterAxis {
     /// **The one of `levels` a glance asks for**: the loudest, the furthest
     /// from zero on a [`centred`](Self::centred) axis, sign and all, and the
     /// lowest on one that hangs.
-    fn foremost(self, levels: impl Iterator<Item = f32>) -> f32 {
+    pub(crate) fn foremost(self, levels: impl Iterator<Item = f32>) -> f32 {
         match self {
             MeterAxis::Hanging { max, .. } => levels.fold(max, f32::min),
             _ if self.centred() => {
@@ -1891,6 +1891,43 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
             theme.text,
         );
     }
+}
+
+/// How wide [`draw_figure`] is with the widest of `readings`.
+pub(crate) fn figure_w<'a>(
+    label: Option<&str>,
+    readings: impl Iterator<Item = &'a str>,
+    m: &clausters_gui_draw::metrics::Metrics,
+) -> f32 {
+    let name = label.map_or(0.0, |l| font::width(l, m.caption_scale) + m.pad);
+    let figure = readings
+        .map(|text| font::width_in(Family::Figures, text, m.caption_scale))
+        .fold(0.0, f32::max);
+    (name + figure + 2.0 * m.pad).ceil()
+}
+
+/// **A level written and not drawn**: its name at the left of the cell and
+/// the reading at its right in `ink`, on the field's ground; a dash while
+/// nothing is read.
+pub(crate) fn draw_figure(
+    d: &mut Draw,
+    rect: Rect,
+    label: Option<&str>,
+    text: Option<&str>,
+    ink: Color,
+) {
+    let (mesh, m, theme) = d.parts();
+    let size = m.caption_scale;
+    mesh.round_rect(rect, m.radius_md, theme.field);
+    let y = rect.y + (rect.h - font::height(size)) * 0.5;
+    let text = text.unwrap_or("-");
+    let w = font::width_in(Family::Figures, text, size);
+    let end = rect.x + rect.w - m.pad;
+    if let Some(label) = label {
+        let room = (rect.w - w - 3.0 * m.pad).max(0.0);
+        font::text_ellipsis(mesh, label, rect.x + m.pad, y, room, size, theme.text_dim);
+    }
+    font::text_in(mesh, Family::Figures, text, end - w, y, size, ink);
 }
 
 /// **The lamp over one column**: dark while nothing has clipped, lit red once

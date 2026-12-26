@@ -5018,7 +5018,10 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         (&routing["panel"], &routing["shown"]),
         (&json!("band"), &json!(true))
     );
-    let first = find(mixer, &|n| n["frame"] == true).expect("a strip");
+    let first = find(mixer, &|n| {
+        ["master_w", "strip_w"].iter().any(|width| n["w"] == *width)
+    })
+    .expect("a strip");
     assert_eq!(first["children"][0]["text"], "Master", "the master first");
     let grid = find(routing, &|n| n["flow"] == "grid").expect("a grid");
     assert_eq!(grid["children"][0]["text"], "From / To");
@@ -5045,7 +5048,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let window = f.editor().clone().window(40, 41);
     let adds = find(&window, &|n| n["id"] == ids["mx:1:send"]).expect("the send's button");
     assert_eq!(adds["type"], "button");
-    assert_eq!(adds["label"], "Add a send...");
+    assert_eq!(adds["tip"], "Add a send");
     let entries: Vec<&str> = adds["menu"]
         .as_array()
         .unwrap()
@@ -5056,10 +5059,10 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let input = find(&window, &|n| n["id"] == ids["mx:2:input"]).expect("the bus track's input");
     assert_eq!(
         input["options"][input["index"].as_u64().unwrap() as usize],
-        "In: Reverb"
+        "Reverb"
     );
     let output = find(&window, &|n| n["id"] == ids["mx:0:output"]).expect("an output");
-    assert_eq!(output["options"][0], "Out: Master");
+    assert_eq!(output["options"][0], "Master");
     // the routing grid says how a cell is reached, and has no cell from the
     // bus's track to its own bus
     let cell = find(&window, &|n| n["id"] == ids["mx:r0:1"]).expect("a cell");
@@ -5121,8 +5124,20 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         find(&told, &|n| n["props"]["value"] == 0.5).is_none(),
         "{told}"
     );
-    f.gesture(ids["mx:1:t0"], 7, "2", json!([2]));
+    // **a send's own menu says where it is taken**, and takes it away
+    let window = f.editor().clone().window(40, 41);
+    let send = find(&window, &|n| n["id"] == ids["mx:1:t0"]).expect("a send");
+    assert_eq!(send["label"], "Reverb P", "before the fader");
+    assert_eq!(send["menu"][1]["checked"], true);
+    f.gesture(ids["mx:1:t0"], 7, "menu", json!(["send_tap:2"]));
     assert_eq!(tracks(&f)[1].sends[0].tap, Tap::PostFader);
+    let window = f.editor().clone().window(40, 41);
+    let send = find(&window, &|n| n["id"] == ids["mx:1:t0"]).expect("a send");
+    assert_eq!(send["label"], "Reverb");
+    f.gesture(ids["mx:1:t0"], 7, "menu", json!(["send_remove"]));
+    assert!(tracks(&f)[1].sends.is_empty());
+    f.gesture(39, 7, "undo", json!([]));
+    assert_eq!(tracks(&f)[1].sends.len(), 1);
 
     // an exclusive solo: the second track's lets go of the first's
     f.gesture(39, 8, "solo_exclusive", json!([]));
@@ -5182,7 +5197,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let output = find(&window, &|n| n["id"] == ids["mx:1:output"]).expect("an output");
     assert_eq!(
         output["options"][output["index"].as_u64().unwrap() as usize],
-        format!("Out: {}", folder.name.clone().unwrap())
+        folder.name.clone().unwrap()
     );
     let master = find(&window, &|n| n["id"] == ids["mx:r1:0"]).expect("a cell");
     assert_eq!(master["value"], json!(0), "not the master");
@@ -5215,9 +5230,9 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let window = f.editor().clone().window(40, 41);
     let output = find(&window, &|n| n["id"] == ids["mx:1:output"]).expect("an output");
     let options = output["options"].as_array().unwrap();
-    assert_eq!(options[1], "Out: Master");
+    assert_eq!(options[1], "Master");
     assert_eq!(output["index"], options.len() - 1, "none, the last");
-    assert_eq!(options.last().unwrap(), "Out: None");
+    assert_eq!(options.last().unwrap(), "None");
     f.gesture(ids["mx:1:output"], 28, "0", json!([0]));
     assert_eq!(track(&f).output, Output::Parent);
     assert!(
@@ -5992,7 +6007,7 @@ fn a_frozen_track_unfreezes_at_once() {
     // its strip and its chain say so, its header by the window's `frozen`
     let said = |f: &Fixture| {
         let window = f.editor().clone().window(40, 41).to_string();
-        ["Frozen: No effects", "The track is frozen"].map(|text| window.contains(text))
+        ["Effects: the track is frozen", "The track is frozen"].map(|text| window.contains(text))
     };
     let track = f.editor().multitrack().tracks[0].id;
     f.gesture(

@@ -127,10 +127,10 @@ its plan; the plan is where its acceptance is read.
 
 ### The look
 
-- ⬜ **One compact look, and themes by application, `ST19` and `ST20`**
+- ⬜ **One compact look, and themes by application, `ST20`**
   *(`crates/clausters-gui/PLAN.md`, "ST track, continued: one compact look, and
-  themes by application")*. Taken next and in the order the track gives:
-  the mixer and the track headers, then every other panel.
+  themes by application")*. Taken next: every panel and application but the
+  mixer, composed again at the compact sizes.
 
 ### Waiting on a decision
 

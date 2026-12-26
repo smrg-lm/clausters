@@ -24,6 +24,7 @@ use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Tint;
 
 use super::control;
 use super::switch_value;
@@ -42,6 +43,12 @@ pub struct Toggle {
     pub view: ToggleView,
     /// The `icon` prop: a glyph of the font drawn with the label.
     pub icon: Option<char>,
+    /// The `variant` prop as a button: `"outline"` stands in a box with an
+    /// edge while it is off, where the default has neither.
+    outlined: bool,
+    /// The `lit` prop: what an outlined one is filled with while it is on, a
+    /// color of the theme by name or one of its own.
+    lit: Option<Tint>,
     /// The `reads` prop: a control bus the state follows, on where it is
     /// nearer `on` than `off`.
     reads: Option<i32>,
@@ -50,6 +57,14 @@ pub struct Toggle {
 /// The state `value` stands for: on where it is nearer `on` than `off`.
 fn state_of(on: f32, off: f32, value: f32) -> bool {
     (value - on).abs() < (value - off).abs()
+}
+
+fn outlined(v: &Value) -> Option<bool> {
+    match v.as_str()? {
+        "outline" => Some(true),
+        "default" => Some(false),
+        _ => None,
+    }
 }
 
 fn view_of(v: &Value) -> Option<ToggleView> {
@@ -72,6 +87,11 @@ fn from_props(props: &Map<String, Value>) -> Toggle {
         off: parse::number(props, "off", 0.0),
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         icon: props.get("icon").and_then(crate::host::menu::icon_of),
+        outlined: props.get("variant").and_then(outlined).unwrap_or(false),
+        lit: props
+            .get("lit")
+            .and_then(Value::as_str)
+            .and_then(Tint::parse),
         reads: None,
     }
 }
@@ -92,23 +112,30 @@ impl Toggle {
 impl Toggle {
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        let size = match self.lone_symbol() {
+            Some((caption, _)) => controls::symbol_size(
+                &caption,
+                self.text_size.at(ctx.metrics, ctx.scale),
+                ctx.text_fit,
+                ctx.metrics,
+            ),
+            None => self.text_size.at(ctx.metrics, ctx.scale),
+        };
+        let (on, label) = (self.value, self.label.as_deref());
+        if self.outlined && self.view == ToggleView::Button {
+            let lit = self.lit.map(|lit| lit.on(d.theme));
+            controls::lit_switch(d, on, label, self.icon, ctx.rect, lit, ctx.hovered, size);
+            return;
+        }
         controls::toggle(
             d,
-            self.value,
-            self.label.as_deref(),
+            on,
+            label,
             self.icon,
             ctx.rect,
             self.view,
             ctx.hovered,
-            match self.lone_symbol() {
-                Some((caption, _)) => controls::symbol_size(
-                    &caption,
-                    self.text_size.at(ctx.metrics, ctx.scale),
-                    ctx.text_fit,
-                    ctx.metrics,
-                ),
-                None => self.text_size.at(ctx.metrics, ctx.scale),
-            },
+            size,
         );
     }
 }
@@ -147,6 +174,17 @@ impl Element for Toggle {
             "on" => parse::set_f(&mut self.on, v),
             "off" => parse::set_f(&mut self.off, v),
             "view" => view_of(v).map(|view| self.view = view).is_some(),
+            "variant" => outlined(v).map(|on| self.outlined = on).is_some(),
+            "lit" => match v.as_str() {
+                Some("") => {
+                    self.lit = None;
+                    true
+                }
+                word => word
+                    .and_then(Tint::parse)
+                    .map(|lit| self.lit = Some(lit))
+                    .is_some(),
+            },
             "icon" => {
                 self.icon = crate::host::menu::icon_of(v);
                 true
@@ -386,5 +424,21 @@ mod tests {
         assert!(t.value);
         assert!(t.set("label", &Value::from("on")));
         assert!(!t.set("nonesuch", &Value::from(1)));
+    }
+
+    /// **An outlined switch says what lights it**, a role or a color; a word
+    /// that is neither is refused, and an empty one lets go of it.
+    #[test]
+    fn an_outlined_switch_takes_its_lit_color() {
+        let mut t = from_props(&props(
+            r#"{"view":"button","variant":"outline","lit":"mute"}"#,
+        ));
+        assert!(t.outlined);
+        assert_eq!(t.lit, Tint::parse("mute"));
+        assert!(!t.set("lit", &Value::from("nothing")));
+        assert!(t.set("lit", &Value::from("#ff0000")));
+        assert!(t.set("lit", &Value::from("")));
+        assert_eq!(t.lit, None);
+        assert!(t.set("variant", &Value::from("default")) && !t.outlined);
     }
 }

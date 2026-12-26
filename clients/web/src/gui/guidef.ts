@@ -2450,6 +2450,19 @@ function controlArgs<T>(
     return [null, ((first ?? second ?? {}) as T)];
 }
 
+/** A `knob`'s options: a range's, and how large it is. */
+export interface KnobOptions extends RangeOptions {
+    /**
+     * `"sm"` (a strip's pan) or `"xs"` (a send's level) makes it a **dial in a
+     * line of controls**: a disc one line tall, in the theme's neutral `dial`,
+     * with its value written beside it and no label drawn. The default is the
+     * knob of a panel.
+     */
+    size?: "default" | "sm" | "xs";
+    /** `false` writes no value; a dial's tip says it after the label. */
+    readout?: boolean;
+}
+
 /**
  * A rotary `knob` over a continuous range.
  *
@@ -2459,16 +2472,18 @@ function controlArgs<T>(
  * `knob(freq, { min: 110.0, max: 880.0 })`. Only a Faust parameter arrives with
  * one, and an option still wins over it.
  */
-export function knob(control?: ControlLike | Param | RangeOptions, options?: RangeOptions): View {
-    const [source_, opts] = controlArgs<RangeOptions>(control, options);
-    const [rest, props] = rangeProps(opts);
+export function knob(control?: ControlLike | Param | KnobOptions, options?: KnobOptions): View {
+    const [source_, opts] = controlArgs<KnobOptions>(control, options);
+    const { size, readout, ...plain } = opts;
+    const [rest, props] = rangeProps(plain);
     // `rest` last: the control says what it is, the call says how to draw it,
     // and `name` is the one key both carry (the handle's index against the
     // control's own).
     const built = source_ === null
         ? { ...rest, ...props }
         : { ..._fromControl(source_, props, { needsRange: true }), ...rest };
-    return node("knob", built).setControl(source_);
+    return node("knob", { ...built, ...drop([["size", size], ["readout", readout]]) })
+        .setControl(source_);
 }
 
 /** A `slider`'s options: a range's, and how it is laid out. */
@@ -2487,7 +2502,9 @@ export interface SliderOptions extends RangeOptions {
 
 /**
  * A continuous `slider`. `vertical` lays it out along the y axis (min at the
- * bottom) instead of horizontally.
+ * bottom) instead of horizontally. A vertical fader (`warp: "fader"`) is drawn
+ * with a cap, in the theme's neutral `cap`, and with no `ruler` it marks its
+ * levels beside the groove, unity the longest.
  *
  * Takes a def's control first, like {@link knob}.
  */
@@ -2760,6 +2777,16 @@ export interface ToggleOptions extends WidgetOptions {
     view?: "check" | "switch" | "button";
     /** An icon's name or one character drawn with the label, as on {@link button}. */
     icon?: string;
+    /**
+     * `"outline"` stands the button view in a box with an edge while it is
+     * off, where the default has neither.
+     */
+    variant?: "default" | "outline";
+    /**
+     * What an outlined button is filled with while it is on, a role of the
+     * theme or a `"#rrggbb"`: a mixer's mute and solo.
+     */
+    lit?: string;
     textSize?: TextSize;
 }
 
@@ -2781,14 +2808,22 @@ export function toggle(
     options?: ToggleOptions,
 ): View {
     const [source_, opts] = controlArgs<ToggleOptions>(control, options);
-    const { label: text, value, on, off, view: look, icon, textSize, ...rest } = opts;
+    const {
+        label: text, value, on, off, view: look, icon, variant, lit, textSize, ...rest
+    } = opts;
     if (look !== undefined && !["check", "switch", "button"].includes(look)) {
         throw new Error(
             `unknown toggle view '${String(look)}'; use "check", "switch" or "button"`,
         );
     }
+    if (variant !== undefined && !["default", "outline"].includes(variant)) {
+        throw new Error(
+            `unknown toggle variant '${String(variant)}'; use "default" or "outline"`,
+        );
+    }
     const props = drop([
         ["label", text], ["on", on], ["off", off], ["view", look], ["icon", icon],
+        ["variant", variant], ["lit", lit],
         ["text_size", textSize], ["value", value instanceof Param ? value : flag(value)],
     ]);
     // A toggle needs no range: it is 0/1 whatever the control declares.
@@ -4118,6 +4153,12 @@ export function meter(
         max?: number | Param;
         origin?: "top" | "bottom";
         zones?: boolean | Array<[number, string] | [number, string, "step" | "lin" | number]>;
+        /**
+         * `"figure"` writes the level and draws no column: one line, the
+         * `label` at its left and the reading at its right, in the colour of
+         * its zone where `zones` lists them.
+         */
+        view?: "columns" | "figure";
         label?: string;
     } = {},
 ): View {
@@ -4138,9 +4179,13 @@ export function meter(
         max,
         origin,
         zones,
+        view: look,
         label: text,
         ...rest
     } = options;
+    if (look !== undefined && !["columns", "figure"].includes(look)) {
+        throw new Error(`unknown meter view '${String(look)}'; use "columns" or "figure"`);
+    }
     return node("meter", {
         ...rest,
         bus,
@@ -4160,6 +4205,7 @@ export function meter(
             ["min", min],
             ["max", max],
             ["origin", origin],
+            ["view", look],
             [
                 "zones",
                 typeof zones === "boolean"

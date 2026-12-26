@@ -396,6 +396,14 @@ code that keeps it lives.
   every strip, and pages side by side read as one panel. The band took its
   height from the work above it, which gave way to it, until 2026-12-13:
   the user said the work should never have given way.)*
+- **Every strip of the mixer has the same lines.** Each part (the input, the
+  instrument, the effects, the sends) takes in every strip as many lines as
+  the strip that needs most, the ones it does not fill left blank, so the
+  pans, the switches and the faders of all of them stand level, the master's
+  too. What a band made taller gives goes to the faders and to nothing else.
+  In a strip only the signal and a switch that is on are colored: a fader's
+  cap and a dial are neutral, and a track header's switches and dials are the
+  mixer's own drawing.
 - **The status line says the last thing done, whoever knows what it was.** A
   report that names its edit is said by the host; one that only says what was
   pressed (a row of a list, a dialog accepted) is said by its owner once it

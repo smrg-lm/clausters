@@ -391,7 +391,7 @@ too large, and it covered the light look only where the specification reaches.
   133 %. A target stays reachable: what is drawn smaller keeps its hit slop.
   Captured at 100 and 133 % in both looks, in the panels' examples.
 
-- ⬜ **ST19 — The mixer and the track headers.** Strips of 84 and a master of
+- ✅ **ST19 — The mixer and the track headers.** Strips of 84 and a master of
   120, their faders at one height whatever stands over them: name, input,
   effects, sends, pan, mute, solo and solo safe in one row of buttons, fader
   with its scale and meter, level, meter's point, output. The fader takes the
