@@ -2602,8 +2602,8 @@ fn a_narrow_box_keeps_a_middle_between_its_edges() {
         let cr = Rect::new(100.0, 0.0, w, 60.0);
         track::clip_grip_at(cr, (true, true), &m, cr.x + at).map(|(_, side)| side)
     };
-    assert_eq!(m.grip_w, 12.0);
-    for w in 12..=48 {
+    let grip = m.grip_w as i32;
+    for w in grip..=4 * grip {
         let w = w as f32;
         assert_eq!(part(w, w / 2.0), None, "the middle of {w}");
         assert_eq!(part(w, 1.0), Some(track::ClipSide::Start), "{w}");

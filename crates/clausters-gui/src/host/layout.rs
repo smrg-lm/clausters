@@ -946,7 +946,8 @@ fn free_rect(inner: Rect, c: &Widget, space: Space) -> Rect {
 /// **A child in a cell**: on each axis named (`across_w`, `across_h`) it
 /// takes the cell's extent kept under its maximum and never under its floor,
 /// and stands where its `anchor` puts it when that leaves it smaller than the
-/// cell. An axis not named is the cell's as given.
+/// cell. A widget of one line, a field, is no taller than its line
+/// ([`Widget::line_h`]). An axis not named is the cell's as given.
 fn fit(cell: Rect, c: &Widget, across_w: bool, across_h: bool, space: Space) -> Rect {
     let (floor_w, floor_h) = c.min_size(&space.metrics, space.unit);
     let anchor = c.place.anchor;
@@ -957,8 +958,11 @@ fn fit(cell: Rect, c: &Widget, across_w: bool, across_h: bool, space: Space) -> 
         rect.x = Anchor::offset(anchor.x, cell.x, cell.w, rect.w);
     }
     if across_h {
-        let max = c.place.max_h.map(|v| space.px(v));
-        rect.h = max.map_or(cell.h, |max| cell.h.min(max)).max(floor_h);
+        let declared = c.place.h.map(|h| space.px(h));
+        let line = c.line_h(&space.metrics, space.unit, declared);
+        let max = [c.place.max_h.map(|v| space.px(v)), line];
+        let h = max.into_iter().flatten().fold(cell.h, f32::min);
+        rect.h = h.max(floor_h);
         rect.y = Anchor::offset(anchor.y, cell.y, cell.h, rect.h);
     }
     rect
@@ -2413,10 +2417,10 @@ mod tests {
         );
         let m = Metrics::default();
         let placed = layout(area(), &w, &m);
-        assert_eq!(
-            placed[2].rect.w,
-            w.children[1].min_size(&m, 1.0).0,
-            "no leftover: the flexible child keeps its floor"
+        let (w, floor) = (placed[2].rect.w, w.children[1].min_size(&m, 1.0).0);
+        assert!(
+            (w - floor).abs() < 1e-3,
+            "no leftover: the flexible child keeps its floor, {w} of {floor}"
         );
         assert!(placed[2].rect.w > 0.0);
     }

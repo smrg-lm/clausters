@@ -77,7 +77,7 @@ pub fn owner_of(tree: Option<&Widget>, def: i32) -> i32 {
 /// shares the row with the tree.
 pub fn bar_h(tree: &Widget, m: &Metrics) -> f32 {
     if entries(tree).is_some() && !inline(tree) {
-        popup::row_h(title_size(m), m)
+        popup::row_h(title_size(m), m).max(m.line_sm + 2.0 * m.menu_title_y)
     } else {
         0.0
     }

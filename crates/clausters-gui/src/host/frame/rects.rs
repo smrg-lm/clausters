@@ -119,7 +119,10 @@ pub(super) fn prepare(
             })
             .and(inputs.world.cursor)
             .and_then(|(x, y)| {
-                let pixel = Rect::new(x.floor() as f32, y.floor() as f32, 1.0, 1.0);
+                // in the rects' own precision, or a point a hair short of a
+                // whole pixel lies in none
+                let (x, y) = ((x as f32).floor(), (y as f32).floor());
+                let pixel = Rect::new(x, y, 1.0, 1.0);
                 picture(pixel, None).reading
             });
         rects

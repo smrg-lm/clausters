@@ -49,12 +49,11 @@ use crate::theme::Color;
 /// on it is drawn wherever text is, as a window's outlines are.
 const ICON_BASE: u32 = 0xF0000;
 
-/// How wide an icon's box of 24 is, in font units: 16 pixels where the
-/// interface's text is 14 to the em, as the specification sizes an icon
-/// beside its text -- the em drawn [`EM_PER_CELL`] body boxes tall, the body
-/// box the face's capital, 0.727 of Inter's em.
+/// How wide an icon's box of 24 is, in font units: 15 pixels where the
+/// interface's text is 13.5 to the em -- the em drawn [`EM_PER_CELL`] body
+/// boxes tall, the body box the face's capital, 0.727 of Inter's em.
 #[cfg(feature = "path")]
-const ICON_UNITS: f32 = 1000.0 * (16.0 / 14.0) / (EM_PER_CELL * 0.727);
+const ICON_UNITS: f32 = 1000.0 * (15.0 / 13.5) / (EM_PER_CELL * 0.727);
 
 /// The width an icon's lines are stroked at in its box of 24: Lucide's.
 const ICON_STROKE: f32 = 2.0;
@@ -462,8 +461,8 @@ mod tests {
     }
 
     /// **An icon is a character of its own**: a Lucide name the host
-    /// carries is a private-use character drawn as its stroked shape, 16
-    /// pixels wide where the interface's text is 14 to the em, centred on
+    /// carries is a private-use character drawn as its stroked shape, 15
+    /// pixels wide where the interface's text is 13.5 to the em, centred on
     /// the line; an unknown name is none, and `close` is `x`.
     #[test]
     fn a_named_icon_is_drawn_as_its_stroked_shape() {
@@ -472,10 +471,10 @@ mod tests {
         assert_eq!(icon("close"), icon("x"));
         assert!(icon("x").is_some() && icon("no-such-icon").is_none());
         assert!(icon_names().any(|n| n == "grip-vertical"));
-        // the interface's 14 to the em: Inter's capital fills the body box
-        let scale = 14.0 * 0.727 / GLYPH_H as f32;
+        // the interface's 13.5 to the em: Inter's capital fills the body box
+        let scale = 13.5 * 0.727 / GLYPH_H as f32;
         let box_px = ICON_UNITS * pixels(scale);
-        assert!((box_px - 16.0).abs() < 0.05, "{box_px}");
+        assert!((box_px - 15.0).abs() < 0.05, "{box_px}");
         let mut mesh = Mesh::new();
         draw(
             &mut mesh,

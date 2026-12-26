@@ -173,8 +173,8 @@ host_port = 57210        # port for the host's script-facing front (UDP + TCP)
 # playhead = "#b45309"
 
 [gui.metrics]            # size-role overrides for the host's sizing (optional)
-# scale = 0.9            # the density: one multiplier regenerating the whole
-#                        # table (below 1 compact, above 1 comfortable)
+# scale = 1.2            # the density: one multiplier regenerating the whole
+#                        # table (above 1 roomier)
 # pad = 6                # each entry is role = number, in logical pixels (glyph
 # gap = 8                # scales for the text roles); the table is partial —
 # control_h = 26         # unlisted roles keep their generated default. Role
@@ -251,7 +251,7 @@ server off 57110 opens `clausters:<port>` rather than a second `clausters`.
   `[gui.metrics]` table is the sizing
   counterpart: the same partial-overlay semantics over the host's **size roles**
   (spacings, control thicknesses, the chrome strips, the text scales), whose
-  defaults are generated from one quantized scale over the font cell. Its
+  defaults are one compact scale around a line of control of 18 pixels. Its
   reserved `scale` key is the whole density surface — one multiplier
   regenerating the table, with nothing to set per widget; an application may
   have its own (`[gui.metrics.audio]`). Its numbers are

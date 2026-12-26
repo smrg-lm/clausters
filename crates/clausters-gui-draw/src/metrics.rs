@@ -19,14 +19,14 @@
 //! its components (`bar_h`, `menu_item_x`, `button_h`, `dialog_inset`...),
 //! each the specification's number at the host's own density.
 //!
-//! **The defaults are generated, not invented.** [`Metrics::generated`] is one
-//! quantized modular scale over the font cell ([`CELL`], 14 logical px -- not
-//! a round decimal, because every readable
-//! widget is text plus padding and the cell is what makes a button, a number
-//! field and a menu line up unaided). Spacings and extents land on a 2-px
-//! grid, hairlines on whole pixels, text scales on half-steps of the bitmap
-//! cell. It is a **generator for the table, not arithmetic on a frame**: the
-//! resolved table is constant data every draw call reads.
+//! **The defaults are one compact scale.** [`Metrics::generated`] writes every
+//! length as a multiple of three logical pixels, around a line of control of
+//! 18: a line of text ([`CELL`], 12) and the padding over and under it, which is
+//! what makes a button, a number field and a menu line up unaided. A multiple
+//! of three is a whole number of pixels at the scales a desktop is set to (100,
+//! 133, 150 and 200 %), so a gap is as wide between every pair of siblings. It
+//! is a **generator for the table, not arithmetic on a frame**: the resolved
+//! table is constant data every draw call reads.
 //!
 //! One `scale` multiplier -- the reserved key of the `[gui.metrics]` config
 //! table -- regenerates the whole table at another density, which is
@@ -56,26 +56,15 @@ use crate::font;
 /// The base unit of every size role: the height of a line of text at the
 /// default scale, in logical pixels.
 ///
-/// **Declared, not derived** -- and that is the whole of its documentation.
-/// It used to be `font::GLYPH_H * font::DEFAULT_SIZE`, which made the layout of
-/// every window a consequence of how the *face* was drawn: a glyph box that
-/// grew two rows to hold a descender would have taken this from 14 to 18 and
-/// moved every padding, control height and ruler in the host with it, for a
-/// reason that has nothing to do with how big anything should be. The
-/// dependency runs the other way now -- the cell is declared and the face is
-/// drawn to fit it -- so a typeface may change without relaying out a window,
-/// which is also the property [`crate::font`]'s successor will need.
-pub const CELL: f32 = 14.0;
+/// **Declared, not derived** from the face: the cell is declared and the face is
+/// drawn to fit it, so a typeface may change without relaying out a window.
+pub const CELL: f32 = 12.0;
 
-/// The grid the spacing and extent roles land on, logical pixels. Two rather
-/// than four (which the roadmap sketched): the shipped spacing pair is 6 and
-/// every shipped chrome extent is even, so a 4-px grid would have moved them
-/// and cost this refactor its zero-visual-change guarantee.
-const GRID: f32 = 2.0;
-
-/// Quantizes an extent onto the [`GRID`], at least one grid step.
+/// Quantizes an extent to whole pixels, at least one. One and not two: a gap
+/// of 3 is 4 pixels on a display scaled by a third, and stepping by two made
+/// it 6 there and 4 at a scale of one.
 fn grid(v: f32) -> f32 {
-    ((v / GRID).round() * GRID).max(GRID)
+    v.round().max(1.0)
 }
 
 /// Quantizes a hairline weight to whole pixels, at least one -- a divider, a
@@ -98,19 +87,16 @@ fn corner(v: f32) -> f32 {
     v.round().max(0.0)
 }
 
-/// Quantizes a glyph scale. The embedded font is a bitmap, so a scale that
-/// does not divide its cell evenly makes a glyph's own pixels unequal -- ragged
-/// rather than soft. Whole numbers are the rule; the half-step is the one
-/// concession, because the ruler and clip captions ship at 1.5 and the reduced
-/// caption has no other rung between 1 and 2.
+/// A text role's glyph scale, kept legible and nothing else: a typeface is
+/// drawn at any size, and the bitmap face, which is not, steps to its nearest
+/// size as it is drawn ([`font::bitmap_pixel`]).
 fn glyph(v: f32) -> f32 {
-    glyph_scale(v)
+    v.max(1.0)
 }
 
-/// The same quantization, for a scale computed from the room a drawing has
+/// A glyph scale on half steps, for one computed from the room a drawing has
 /// rather than read from the table -- a lamp's number sized to the strip it is
-/// written across. The rule is the font's and not the table's, so it holds
-/// wherever a scale comes from.
+/// written across: a size that moves with the room moves by steps.
 pub fn glyph_scale(v: f32) -> f32 {
     (v * 2.0).round().max(2.0) / 2.0
 }
@@ -228,7 +214,7 @@ metrics_roles! {
     /// The weight of a knob's rim.
     knob_rim: hairline,
     /// The weight of the mark on a knob's disc.
-    knob_line: hairline,
+    knob_line: fine,
     /// The side of a square marker (a toggle's box).
     box_side: grid,
     /// The diameter of a round control (a knob): **two lines of control**, not
@@ -302,8 +288,6 @@ metrics_roles! {
     span_lane_h: grid,
     /// The height of a window's overview, the whole of what it holds.
     overview_h: grid,
-    /// The height of a selection's figure in a tool bar, its caption over it.
-    figure_h: grid,
     /// The width of the tempo beside the clock, its longest reading's.
     tempo_w: grid,
     /// The width of the time signature beside the clock.
@@ -332,8 +316,6 @@ metrics_roles! {
     micro_scale: glyph,
     /// The clock's figures, over the text of the bar they are in.
     clock_scale: fine,
-    /// The selection's figures and their captions, two lines in a tool bar.
-    figure_scale: fine,
     /// A symbol a tool shows, a note's or an accidental's.
     symbol_scale: fine,
     /// A symbol of a palette, where it is looked for among others like it.
@@ -377,7 +359,7 @@ metrics_roles! {
     shadow_lg: fine,
 
     // -- Spacing per component --
-    /// The application bar's height.
+    /// The height of an application's tool bar.
     bar_h: grid,
     /// The application bar's inset at its ends.
     bar_inset: grid,
@@ -404,7 +386,7 @@ metrics_roles! {
     /// An entry's inset across.
     menu_item_x: grid,
     /// An entry's inset down.
-    menu_item_y: grid,
+    menu_item_y: fine,
     /// The narrowest a menu's list is.
     menu_w: grid,
     /// The narrowest a submenu's list is.
@@ -534,198 +516,180 @@ metrics_roles! {
 }
 
 impl Default for Metrics {
-    /// The table at the host's own density -- the sizes the widgets always had.
+    /// The table at the host's own density.
     fn default() -> Self {
         Self::generated(1.0)
     }
 }
 
 impl Metrics {
-    /// The table generated by the modular scale at `density` (1.0 = the host's
-    /// own density; below it compact, above it comfortable). Every role is
-    /// derived from the font cell and quantized, so a density is one
-    /// multiplier applied to one table rather than a pass over the tree.
+    /// The table at `density` (1.0 = the host's own; above it roomier): its
+    /// lengths in logical pixels, each times the density and quantized, so a
+    /// density is one multiplier applied to one table rather than a pass over
+    /// the tree.
     pub fn generated(density: f32) -> Self {
         let k = density.max(0.1);
-        let cell = CELL * k;
-        // A size the specification gives, in its logical pixels, at this
-        // density.
-        let spec = |v: f32| grid(v * k);
-        // Spacing: quarter and (nearly) half the cell.
-        let pad = grid(cell * 0.25);
-        let gap = grid(cell * 0.4);
-        // Text first, since the roles sized to hold text read its advance.
+        // The interface's text at 13.5 pixels to the em and its captions at
+        // 12: a third more of either is a whole number of pixels.
         let text_scale = glyph(font::DEFAULT_SIZE * k);
-        let caption_scale = glyph(1.5 * k);
-        // Controls: a cell of text plus its padding, and the parts riding it.
-        let control_h = grid(cell + 2.0 * pad);
-        let box_side = grid(control_h * 1.1);
-        let track_thick = pad;
+        let caption_scale = glyph(1.25 * k);
         Self {
-            pad,
-            gap,
-            margin: gap,
-            gap_xs: spec(2.0),
-            gap_sm: spec(4.0),
-            gap_lg: spec(8.0),
-            gap_xl: spec(16.0),
-            seam: hairline(k),
-            panel_inset: spec(10.0),
-            indent: grid(cell),
+            pad: grid(3.0 * k),
+            gap: grid(6.0 * k),
+            margin: grid(6.0 * k),
+            gap_xs: grid(3.0 * k),
+            gap_sm: grid(3.0 * k),
+            gap_lg: grid(6.0 * k),
+            gap_xl: grid(12.0 * k),
+            seam: hairline(1.0 * k),
+            panel_inset: grid(6.0 * k),
+            indent: grid(12.0 * k),
 
-            control_h,
-            row_h: grid(control_h + gap),
-            track_thick,
-            handle_thick: grid(2.0 * track_thick),
-            handle_grip: grid(cell * 1.25),
-            track_radius: 0.0,
-            handle_radius: 0.0,
-            knob_rim: hairline(3.0 * k),
-            knob_line: hairline(3.0 * k),
-            box_side,
-            knob_d: grid(2.0 * control_h * 1.08),
+            control_h: grid(18.0 * k),
+            row_h: grid(21.0 * k),
+            track_thick: grid(3.0 * k),
+            handle_thick: grid(6.0 * k),
+            handle_grip: grid(15.0 * k),
+            track_radius: corner(1.0 * k),
+            handle_radius: corner(1.0 * k),
+            knob_rim: hairline(1.0 * k),
+            knob_line: fine(1.5 * k),
+            box_side: grid(18.0 * k),
+            knob_d: grid(30.0 * k),
 
-            ruler_h: grid(cell * 1.25),
-            // about twice its line's type, so its text and its icons have
-            // room above and below them
-            status_h: grid(cell * 1.85),
-            // Five captions wide: the widest labels of the *fixed* vertical
-            // vocabularies, `-32768`, `20K` and `-INF`. A data-dependent axis
-            // measures its own and asks for more when it needs it.
+            ruler_h: grid(15.0 * k),
+            status_h: grid(21.0 * k),
             ruler_w: grid(5.0 * font::advance(caption_scale)),
-            // Eight characters of header text wide.
             header_w: grid(8.0 * font::advance(text_scale)),
-            panel_h: spec(36.0),
-            divider_w: hairline(k),
-            focus_ring: hairline(3.0 * k),
-            trace_w: (1.5 * k).max(0.5),
-            point_radius: pad,
-            plate_radius: pad,
-            hit_slop: pad,
-            grip_w: grid(3.0 * pad),
-            tick_h: hairline(6.0 * k),
-            tick_label_top: hairline(7.0 * k),
-            tick_v: hairline(8.0 * k),
-            tick_label_gap: hairline(10.0 * k),
-            note_radius: 0.0,
-            keyboard_w: spec(44.0),
-            osc_lane_h: spec(16.0),
-            time_ruler_h: spec(20.0),
-            marker_lane_h: spec(20.0),
-            change_lane_h: spec(14.0),
-            span_lane_h: spec(14.0),
-            overview_h: spec(36.0),
-            figure_h: spec(44.0),
-            tempo_w: spec(84.0),
-            signature_w: spec(40.0),
-            grid_w: spec(60.0),
-            fader_h: spec(120.0),
-            meter_w: spec(12.0),
-            header_meter_w: spec(6.0),
-            label_gap: grid(cell),
-            tick_gap: hairline(cell * 0.5),
+            panel_h: grid(24.0 * k),
+            divider_w: hairline(1.0 * k),
+            focus_ring: hairline(2.0 * k),
+            trace_w: fine(1.5 * k),
+            point_radius: grid(4.0 * k),
+            plate_radius: corner(3.0 * k),
+            hit_slop: grid(4.0 * k),
+            grip_w: grid(9.0 * k),
+            tick_h: hairline(4.0 * k),
+            tick_label_top: hairline(5.0 * k),
+            tick_v: hairline(6.0 * k),
+            tick_label_gap: hairline(8.0 * k),
+            note_radius: corner(0.0 * k),
+            keyboard_w: grid(42.0 * k),
+            osc_lane_h: grid(15.0 * k),
+            time_ruler_h: grid(18.0 * k),
+            marker_lane_h: grid(18.0 * k),
+            change_lane_h: grid(15.0 * k),
+            span_lane_h: grid(15.0 * k),
+            overview_h: grid(30.0 * k),
+            tempo_w: grid(66.0 * k),
+            signature_w: grid(36.0 * k),
+            grid_w: grid(45.0 * k),
+            fader_h: grid(120.0 * k),
+            meter_w: grid(12.0 * k),
+            header_meter_w: grid(6.0 * k),
+            label_gap: grid(12.0 * k),
+            tick_gap: hairline(6.0 * k),
 
             text_scale,
             label_scale: text_scale,
             caption_scale,
             micro_scale: glyph(k),
-            clock_scale: fine(2.0 * k),
-            figure_scale: fine(1.25 * k),
-            symbol_scale: fine(2.5 * k),
-            symbol_lg_scale: fine(3.5 * k),
+            clock_scale: fine(1.875 * k),
+            symbol_scale: fine(2.25 * k),
+            symbol_lg_scale: fine(3.0 * k),
 
             type_xs: fine(12.0 * k),
-            type_sm: fine(14.0 * k),
-            type_base: fine(16.0 * k),
+            type_sm: fine(13.5 * k),
+            type_base: fine(15.0 * k),
             type_lg: fine(18.0 * k),
-            line_xs: spec(16.0),
-            line_sm: spec(20.0),
-            line_base: spec(24.0),
-            line_lg: spec(28.0),
+            line_xs: grid(15.0 * k),
+            line_sm: grid(18.0 * k),
+            line_base: grid(21.0 * k),
+            line_lg: grid(24.0 * k),
 
-            radius_sm: spec(6.0),
-            radius_md: spec(8.0),
-            radius_lg: spec(10.0),
-            radius_xl: spec(14.0),
+            radius_sm: corner(3.0 * k),
+            radius_md: corner(3.0 * k),
+            radius_lg: corner(6.0 * k),
+            radius_xl: corner(9.0 * k),
 
-            shadow_xs: fine(k),
+            shadow_xs: fine(1.0 * k),
             shadow_md: fine(4.0 * k),
             shadow_lg: fine(10.0 * k),
 
-            bar_h: spec(40.0),
-            bar_inset: spec(6.0),
-            footer_h: spec(24.0),
-            footer_inset: spec(12.0),
-            panel_grip: spec(20.0),
-            tab_w: spec(224.0),
-            tab_inset: spec(12.0),
-            tab_end: spec(4.0),
-            tab_close: spec(24.0),
-            menu_title_x: spec(8.0),
-            menu_title_y: spec(4.0),
-            menu_inset: spec(4.0),
-            menu_item_x: spec(8.0),
-            menu_item_y: spec(6.0),
-            menu_w: spec(144.0),
-            submenu_w: spec(128.0),
-            menu_mark: spec(32.0),
-            menu_max_w: spec(576.0),
-            menu_aside: spec(16.0),
-            card_x: spec(12.0),
-            card_y: spec(8.0),
-            card_w: spec(768.0),
-            card_gap: spec(6.0),
-            card_doc_h: spec(240.0),
-            tip_x: spec(12.0),
-            tip_y: spec(6.0),
-            tip_end: spec(6.0),
-            tip_offset: spec(10.0),
-            tip_arrow: spec(5.0),
-            tip_key_gap: spec(8.0),
-            kbd_h: spec(20.0),
-            kbd_x: spec(4.0),
-            dialog_inset: spec(24.0),
-            dialog_gap: spec(24.0),
-            dialog_w: spec(448.0),
-            dialog_wide_w: spec(576.0),
-            dialog_large_w: spec(880.0),
-            dialog_large_h: spec(640.0),
-            dialog_margin: spec(24.0),
-            alert_w: spec(512.0),
-            popover_w: spec(288.0),
-            dialog_title_gap: spec(8.0),
-            alert_title_gap: spec(6.0),
-            dialog_close: spec(16.0),
-            section_inset: spec(16.0),
-            list_row_h: spec(44.0),
-            button_h: spec(36.0),
-            button_sm_h: spec(32.0),
-            button_xs_h: spec(24.0),
-            button_lg_h: spec(40.0),
-            button_x: spec(10.0),
-            button_gap: spec(6.0),
-            field_h: spec(36.0),
-            field_x: spec(10.0),
-            field_y: spec(4.0),
-            text_area_h: spec(64.0),
-            label_to_field: spec(8.0),
-            check_w: spec(16.0),
-            check_radius: spec(4.0),
-            check_gap: spec(8.0),
-            switch_w: spec(32.0),
-            switch_h: spec(18.0),
-            toggle_x: spec(8.0),
-            badge_h: spec(20.0),
-            badge_x: spec(8.0),
-            scrollbar_w: spec(10.0),
-            scrollbar_inset: spec(2.0),
-            split_grab: spec(4.0),
-            zone_inset: spec(6.0),
-            icon: spec(16.0),
-            icon_sm: spec(12.0),
-            find_h: spec(36.0),
-            find_field_h: spec(28.0),
-            motion_slide: spec(8.0),
+            bar_h: grid(30.0 * k),
+            bar_inset: grid(6.0 * k),
+            footer_h: grid(21.0 * k),
+            footer_inset: grid(9.0 * k),
+            panel_grip: grid(15.0 * k),
+            tab_w: grid(180.0 * k),
+            tab_inset: grid(9.0 * k),
+            tab_end: grid(3.0 * k),
+            tab_close: grid(18.0 * k),
+            menu_title_x: grid(9.0 * k),
+            menu_title_y: grid(3.0 * k),
+            menu_inset: grid(3.0 * k),
+            menu_item_x: grid(6.0 * k),
+            menu_item_y: fine(1.5 * k),
+            menu_w: grid(120.0 * k),
+            submenu_w: grid(120.0 * k),
+            menu_mark: grid(24.0 * k),
+            menu_max_w: grid(480.0 * k),
+            menu_aside: grid(12.0 * k),
+            card_x: grid(9.0 * k),
+            card_y: grid(6.0 * k),
+            card_w: grid(720.0 * k),
+            card_gap: grid(6.0 * k),
+            card_doc_h: grid(240.0 * k),
+            tip_x: grid(9.0 * k),
+            tip_y: grid(3.0 * k),
+            tip_end: grid(3.0 * k),
+            tip_offset: grid(9.0 * k),
+            tip_arrow: grid(4.0 * k),
+            tip_key_gap: grid(6.0 * k),
+            kbd_h: grid(15.0 * k),
+            kbd_x: grid(3.0 * k),
+            dialog_inset: grid(15.0 * k),
+            dialog_gap: grid(15.0 * k),
+            dialog_w: grid(420.0 * k),
+            dialog_wide_w: grid(540.0 * k),
+            dialog_large_w: grid(840.0 * k),
+            dialog_large_h: grid(600.0 * k),
+            dialog_margin: grid(24.0 * k),
+            alert_w: grid(420.0 * k),
+            popover_w: grid(240.0 * k),
+            dialog_title_gap: grid(6.0 * k),
+            alert_title_gap: grid(6.0 * k),
+            dialog_close: grid(12.0 * k),
+            section_inset: grid(12.0 * k),
+            list_row_h: grid(36.0 * k),
+            button_h: grid(18.0 * k),
+            button_sm_h: grid(18.0 * k),
+            button_xs_h: grid(15.0 * k),
+            button_lg_h: grid(24.0 * k),
+            button_x: grid(6.0 * k),
+            button_gap: grid(3.0 * k),
+            field_h: grid(18.0 * k),
+            field_x: grid(3.0 * k),
+            field_y: grid(1.0 * k),
+            text_area_h: grid(54.0 * k),
+            label_to_field: grid(3.0 * k),
+            check_w: grid(12.0 * k),
+            check_radius: corner(3.0 * k),
+            check_gap: grid(6.0 * k),
+            switch_w: grid(24.0 * k),
+            switch_h: grid(12.0 * k),
+            toggle_x: grid(6.0 * k),
+            badge_h: grid(15.0 * k),
+            badge_x: grid(6.0 * k),
+            scrollbar_w: grid(9.0 * k),
+            scrollbar_inset: grid(2.0 * k),
+            split_grab: grid(4.0 * k),
+            zone_inset: grid(6.0 * k),
+            icon: grid(15.0 * k),
+            icon_sm: grid(12.0 * k),
+            find_h: grid(27.0 * k),
+            find_field_h: grid(18.0 * k),
+            motion_slide: grid(6.0 * k),
 
             ui_scale: 1.0,
         }
@@ -735,11 +699,10 @@ impl Metrics {
     /// `ui_scale` -- the one resolution HiDPI costs, run on a scale change and
     /// never per frame.
     ///
-    /// Every role is scaled and re-quantized by its own family (extents onto
-    /// the [`GRID`], hairlines onto whole pixels, text onto half-steps of the
-    /// bitmap cell), because the chrome *is* hairlines: a divider, a track edge
-    /// and a glyph pixel are one unit each, and a fractional position turns a
-    /// crisp line into a two-pixel grey smear.
+    /// Every role is scaled and re-quantized by its own family (extents and
+    /// hairlines onto whole pixels, text at any size), because the chrome *is*
+    /// hairlines: a divider and a track edge are one unit each, and a fractional
+    /// position turns a crisp line into a two-pixel grey smear.
     ///
     /// At `ui_scale == 1.0` this is the **identity** -- the table the config
     /// declared, number for number, quantizers included: a host on an ordinary
@@ -940,61 +903,52 @@ pub fn caption_floor(text: &str, size: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// The refactor's guard: the generated table is the sizes the widgets had
-    /// before any role existed. Every number here was a `const` in some
-    /// module; if one moves, the change is visible and deliberate.
+    /// **The compact scale**, the lengths every other is read against: a line
+    /// of control of 18, a panel's header of 24, a tool bar of 30.
     #[test]
-    fn defaults_are_the_shipped_sizes() {
+    fn the_default_table_is_the_compact_scale() {
         let m = Metrics::default();
-        assert_eq!(CELL, 14.0);
-        assert_eq!(m.pad, 4.0);
-        assert_eq!(m.gap, 6.0);
-        assert_eq!(m.margin, 6.0);
-        assert_eq!(m.indent, 14.0);
-        assert_eq!(m.control_h, 22.0);
-        // The roles a widget's natural size resolves from: the scale is what
-        // fixes them, since no drawing site named them before.
-        assert_eq!(m.row_h, 28.0);
-        // Two lines of control (plus the disc's own 8%): a dial's sweep has to
-        // be readable, which a box-sized disc is not.
-        assert_eq!(m.knob_d, 48.0);
-        assert_eq!(m.track_thick, 4.0);
-        assert_eq!(m.handle_thick, 8.0);
-        assert_eq!(m.handle_grip, 18.0);
-        assert_eq!(m.box_side, 24.0);
-        assert_eq!(m.ruler_h, 18.0);
-        assert_eq!(m.ruler_w, 46.0);
-        assert_eq!(m.header_w, 72.0);
-        assert_eq!(m.divider_w, 1.0);
-        assert_eq!(m.focus_ring, 3.0);
-        assert_eq!(m.trace_w, 1.5);
-        assert_eq!(m.point_radius, 4.0);
-        assert_eq!(m.plate_radius, 4.0);
-        assert_eq!(m.hit_slop, 4.0);
-        assert_eq!(m.grip_w, 12.0);
-        assert_eq!(m.label_gap, 14.0);
-        assert_eq!(m.tick_gap, 7.0);
-        assert_eq!(m.text_scale, 1.5);
-        assert_eq!(m.label_scale, 1.5);
-        assert_eq!(m.caption_scale, 1.5);
-        assert_eq!(m.micro_scale, 1.0);
-        // the specification's, number for number
-        assert_eq!(
-            (m.type_xs, m.type_sm, m.type_base, m.type_lg),
-            (12.0, 14.0, 16.0, 18.0)
-        );
-        assert_eq!(
-            (m.line_xs, m.line_sm, m.line_base, m.line_lg),
-            (16.0, 20.0, 24.0, 28.0)
-        );
-        assert_eq!(
-            (m.radius_sm, m.radius_md, m.radius_lg, m.radius_xl),
-            (6.0, 8.0, 10.0, 14.0)
-        );
-        assert_eq!(
-            (m.bar_h, m.footer_h, m.panel_h, m.button_h),
-            (40.0, 24.0, 36.0, 36.0)
-        );
+        assert_eq!((CELL, m.pad, m.control_h), (12.0, 3.0, 18.0));
+        assert_eq!(m.control_h, CELL + 2.0 * m.pad);
+        assert_eq!((m.button_h, m.field_h, m.box_side), (18.0, 18.0, 18.0));
+        assert_eq!((m.panel_h, m.bar_h, m.status_h), (24.0, 30.0, 21.0));
+        assert_eq!((m.icon, m.type_sm, m.type_xs), (15.0, 13.5, 12.0));
+        assert_eq!((m.gap_xs, m.gap, m.margin), (3.0, 6.0, 6.0));
+        assert_eq!((m.divider_w, m.focus_ring), (1.0, 2.0));
+    }
+
+    /// **A length is whole at the scales a desktop is set to**, so nothing is
+    /// rounded one way here and another there: a third more of it, half as
+    /// much again and twice it.
+    #[test]
+    fn the_scale_s_lengths_are_whole_at_a_desktop_s_scales() {
+        let m = Metrics::default();
+        for role in [
+            "gap_xs",
+            "gap",
+            "margin",
+            "control_h",
+            "row_h",
+            "button_h",
+            "field_h",
+            "box_side",
+            "panel_h",
+            "bar_h",
+            "status_h",
+            "ruler_h",
+            "time_ruler_h",
+            "icon",
+            "knob_d",
+            "menu_inset",
+            "dialog_inset",
+        ] {
+            let v = m.get(role).unwrap();
+            assert_eq!(v % 3.0, 0.0, "{role}: {v}");
+            assert_eq!(m.resolved(4.0 / 3.0).get(role), Some(v * 4.0 / 3.0));
+            assert_eq!(m.resolved(2.0).get(role), Some(v * 2.0));
+            let half = m.resolved(1.5).get(role).unwrap();
+            assert!((half - v * 1.5).abs() <= 0.5, "{role}: {half}");
+        }
     }
 
     /// **The shadows are the specification's at the default lifts**, and
@@ -1042,8 +996,8 @@ mod tests {
                 "header_w",
             ] {
                 let v = m.get(role).unwrap();
-                assert_eq!(v % GRID, 0.0, "{role} at {density} is off the grid: {v}");
-                assert!(v >= GRID, "{role} at {density} vanished: {v}");
+                assert_eq!(v.fract(), 0.0, "{role} at {density} is not whole: {v}");
+                assert!(v >= 1.0, "{role} at {density} vanished: {v}");
             }
             for role in ["divider_w", "focus_ring", "tick_gap"] {
                 let v = m.get(role).unwrap();
@@ -1052,11 +1006,6 @@ mod tests {
             }
             for role in ["text_scale", "label_scale", "caption_scale", "micro_scale"] {
                 let v = m.get(role).unwrap();
-                assert_eq!(
-                    (v * 2.0).fract(),
-                    0.0,
-                    "{role} at {density} is not a half-step: {v}"
-                );
                 assert!(v >= 1.0, "{role} at {density} is illegible: {v}");
             }
         }
@@ -1123,11 +1072,11 @@ mod tests {
     fn resolving_scales_the_table_and_keeps_its_quantization() {
         let m = Metrics::default().resolved(2.0);
         assert_eq!(m.ui_scale, 2.0);
-        assert_eq!(m.pad, 8.0);
-        assert_eq!(m.control_h, 44.0);
+        assert_eq!(m.pad, 6.0);
+        assert_eq!(m.control_h, 36.0);
         assert_eq!(m.divider_w, 2.0, "a hairline is whole pixels, doubled");
-        assert_eq!(m.text_scale, 3.0, "1.5 doubles onto a whole step");
-        assert_eq!(m.caption_scale, 3.0);
+        assert_eq!(m.text_scale, 2.8);
+        assert_eq!(m.caption_scale, 2.5);
         for role in Metrics::NAMES {
             let v = m.get(role).unwrap();
             let least = if Metrics::may_be_zero(role) { 0.0 } else { 0.5 };
@@ -1136,23 +1085,21 @@ mod tests {
     }
 
     #[test]
-    fn a_fractional_scale_still_lands_on_the_grid() {
+    fn a_fractional_scale_still_gives_whole_pixels() {
         // The usual HiDPI factors, including the fractional ones a desktop
-        // scales by: every extent stays on the grid and every glyph scale on a
-        // half-step, so nothing draws a smeared hairline.
+        // scales by: every extent stays whole, so nothing draws a smeared
+        // hairline.
         for scale in [1.25, 1.5, 1.75, 2.0, 3.0] {
             let m = Metrics::default().resolved(scale);
             for role in ["pad", "gap", "control_h", "knob_d", "header_w"] {
                 let v = m.get(role).unwrap();
-                assert_eq!(v % GRID, 0.0, "{role} at {scale} is off the grid: {v}");
+                assert_eq!(v.fract(), 0.0, "{role} at {scale} is not whole: {v}");
             }
             for role in ["divider_w", "focus_ring", "tick_gap"] {
                 assert_eq!(m.get(role).unwrap().fract(), 0.0);
             }
             for role in ["text_scale", "caption_scale"] {
-                let v = m.get(role).unwrap();
-                assert_eq!((v * 2.0).fract(), 0.0, "{role} at {scale}: {v}");
-                assert!(v >= 1.0);
+                assert!(m.get(role).unwrap() >= 1.0);
             }
         }
     }

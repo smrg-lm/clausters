@@ -332,6 +332,12 @@ impl Element for Choice {
         )
     }
 
+    /// Its options side by side, or the chosen one alone, are a line; a list
+    /// of them one under another is not.
+    fn one_line(&self) -> bool {
+        !matches!(self.view, View::Radio | View::List)
+    }
+
     /// Squeezed, a chooser gives up its **label strip** and keeps its body --
     /// the caption names the choice, the body *is* it.
     ///

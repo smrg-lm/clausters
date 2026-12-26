@@ -130,9 +130,13 @@ impl App {
                     // since there is no display to measure it by -- and a
                     // capture of it is the window's own pixels.
                     Loop::Headless(_) => {
-                        self.host
-                            .set_ui_scale(id, self.host.headless_scale.max(0.5));
-                        let (w, h) = self.host.window_size_px(id).unwrap_or((width, height));
+                        let scale = self.host.headless_scale.max(0.5);
+                        self.host.set_ui_scale(id, scale);
+                        let px = |v: u32| (v as f32 * scale).round() as u32;
+                        let (w, h) = self
+                            .host
+                            .window_size_px(id)
+                            .unwrap_or((px(width), px(height)));
                         match pollster::block_on(Gpu::offscreen(w, h, self.host.msaa)) {
                             Ok(gpu) => gpu,
                             Err(e) => return warn!("gui_def {id}: cannot start the GPU: {e}"),

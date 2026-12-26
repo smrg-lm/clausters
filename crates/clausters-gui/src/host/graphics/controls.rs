@@ -1821,13 +1821,13 @@ mod tests {
         };
         assert_eq!(disc(floor), disc(whole), "the same disc either way");
         assert!(disc(floor) * 2.0 >= m.knob_d - 4.0, "and a whole one");
-        // **text twice the default's makes a disc twice the default's**
+        // **text larger than the default's makes a disc as much larger**
         let big = Range::parse(
-            serde_json::json!({"label": "cutoff", "text_size": 2.0 * clausters_gui_draw::font::DEFAULT_SIZE})
+            serde_json::json!({"label": "cutoff", "text_size": 3.0})
                 .as_object()
                 .unwrap(),
         );
-        assert_eq!(knob_disc_d(&big, &m), 2.0 * m.knob_d);
+        assert_eq!(knob_disc_d(&big, &m), m.knob_d * (3.0 / m.text_scale));
         assert_eq!(knob_disc_d(&r, &m), m.knob_d);
     }
 
@@ -1848,7 +1848,8 @@ mod tests {
         assert_eq!((short.x, short.w), (m.pad, 100.0 - 2.0 * m.pad));
 
         let shorter = body_rect_at(cell(text - 2.0), false, m.text_scale, &m);
-        assert_eq!((shorter.y, shorter.h), (10.0, text - 2.0));
+        assert_eq!(shorter.y, 10.0);
+        assert!((shorter.h - (text - 2.0)).abs() < 1e-3);
     }
 
     /// **A button at its floor draws what it says**: a word cut to an

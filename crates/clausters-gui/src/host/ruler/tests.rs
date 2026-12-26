@@ -89,7 +89,7 @@ fn stacked_rows_keep_their_labels_clear_across_the_edge_they_share() {
     let line = font::height(m.caption_scale);
     let g = Gaps::of(&m);
     let rows = 3;
-    let h = (line * 3.0).round();
+    let h = (line * 3.0).ceil();
     for (unit, label) in [(RulerY::Norm, "normalized"), (RulerY::Db, "dB")] {
         let ticks = amp_ticks(unit, h as f64, 16, 0.0, 1.0, &m);
         // each row's labels, top to bottom

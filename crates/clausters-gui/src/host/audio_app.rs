@@ -144,7 +144,7 @@ pub(super) const MULTITRACK_ROLES: &[&str] = &[
 ];
 
 /// The size a multitrack window opens at, in logical pixels.
-const MULTITRACK_SIZE: (i64, i64) = (1000, 560);
+const MULTITRACK_SIZE: (i64, i64) = (1080, 560);
 
 /// Contents handed over by a client, or a multitrack a handler opens again
 /// over what a window handed back; or a symbolic score, as MEI.

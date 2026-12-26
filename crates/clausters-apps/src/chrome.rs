@@ -1117,7 +1117,9 @@ pub fn toolbar(app: App, plays: bool, times: Option<crate::times::Times>) -> Val
     json!({
         "type": "layout",
         "flow": "row",
-        "hug": true,
+        "h": "bar_h",
+        "margin": "gap_xs",
+        "gap": "gap_xs",
         "pack": true,
         "children": children,
     })

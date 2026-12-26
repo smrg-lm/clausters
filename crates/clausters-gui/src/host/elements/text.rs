@@ -520,6 +520,10 @@ impl Element for Text {
         )
     }
 
+    fn one_line(&self) -> bool {
+        !self.multiline
+    }
+
     /// Squeezed, a single-line field gives up its **label strip** and keeps
     /// its box: a field shorter than the row it is typed into cannot show the
     /// caret it is being typed with. A multiline field is elastic and floors

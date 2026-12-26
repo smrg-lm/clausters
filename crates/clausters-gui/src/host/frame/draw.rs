@@ -2165,7 +2165,8 @@ fn draw_list(
     // the rows, cut to where they are seen: under the strip
     let body = at.body();
     over.set_clip(Some(body));
-    let right = popup::chevrons(&level.entries, size, m);
+    let left = popup::indent(&level.entries, size, m);
+    let right = popup::chevrons(&level.entries, m);
     let keys = popup::key_column(&level.entries, size, m);
     let small = popup::small_size(size, m);
     let chevron = controls::icon("chevron-right", font::symbol::POINT_RIGHT);
@@ -2192,7 +2193,6 @@ fn draw_list(
         };
         let ty = row.y + (row.h - glyph) * 0.5;
         let x = row.x + m.menu_item_x;
-        let left = popup::indent(entry, size, m);
         // the mark or the icon, in the left gutter
         let mark = entry.icon.or_else(|| {
             entry

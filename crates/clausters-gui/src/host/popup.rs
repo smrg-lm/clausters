@@ -1263,8 +1263,8 @@ pub fn gutter(_text_size: f32, m: &Metrics) -> f32 {
 
 /// The gutter a list reserves at its right for a submenu's chevron: the
 /// icon and the gap before it.
-pub fn chevron_gutter(text_size: f32, m: &Metrics) -> f32 {
-    font::advance(text_size) + m.menu_item_x
+pub fn chevron_gutter(m: &Metrics) -> f32 {
+    m.icon + m.menu_item_x
 }
 
 /// **The letter spacing of a key**: a tenth of its em, as the specification
@@ -1287,11 +1287,11 @@ fn entry_h(e: &Entry, text_size: f32, m: &Metrics) -> f32 {
     }
 }
 
-/// **The gutter an entry keeps at the left of its text**: a check or a
-/// radio entry's, or one with an icon, puts the text at the specification's
-/// indent; any other entry's text stands at the row's own inset.
-pub fn indent(e: &Entry, text_size: f32, m: &Metrics) -> f32 {
-    if e.icon.is_some() || e.can_mark() {
+/// **The gutter a list keeps at the left of its entries' text**, for a mark or
+/// an icon, when any entry has one or may: every entry's text then starts in
+/// one column, a submenu's among checks included.
+pub fn indent(entries: &[Entry], text_size: f32, m: &Metrics) -> f32 {
+    if entries.iter().any(|e| e.icon.is_some() || e.can_mark()) {
         gutter(text_size, m)
     } else {
         0.0
@@ -1300,9 +1300,9 @@ pub fn indent(e: &Entry, text_size: f32, m: &Metrics) -> f32 {
 
 /// The gutter a list keeps at the right of its entries' text for a
 /// submenu's chevron, when any entry opens one.
-pub fn chevrons(entries: &[Entry], text_size: f32, m: &Metrics) -> f32 {
+pub fn chevrons(entries: &[Entry], m: &Metrics) -> f32 {
     if entries.iter().any(|e| e.submenu().is_some()) {
-        chevron_gutter(text_size, m)
+        chevron_gutter(m)
     } else {
         0.0
     }
@@ -1317,13 +1317,13 @@ pub fn chevrons(entries: &[Entry], text_size: f32, m: &Metrics) -> f32 {
 /// The entries are props, so this is a size read out of props -- nothing a
 /// stream of values can move.
 pub fn natural(entries: &[Entry], text_size: f32, m: &Metrics) -> (f32, f32) {
-    let right = chevrons(entries, text_size, m);
+    let left = indent(entries, text_size, m);
+    let right = chevrons(entries, m);
     let small = small_size(text_size, m);
     let text = entries
         .iter()
         .map(|e| {
-            indent(e, text_size, m)
-                + font::width(&e.label, text_size)
+            left + font::width(&e.label, text_size)
                 + e.aside
                     .as_deref()
                     .map_or(0.0, |a| m.menu_aside + font::width(a, small))

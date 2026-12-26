@@ -52,8 +52,7 @@ impl Times {
     }
 
     /// **The selection's figures**: where it starts, where it ends and how
-    /// long it is, each with its caption over it, which is no wider than its
-    /// field and so leaves the row to the tools.
+    /// long it is, each with its caption before it, on the bar's one line.
     #[must_use]
     pub fn selection(&self) -> Vec<Value> {
         [
@@ -61,14 +60,14 @@ impl Times {
             ("sel_end", "End", "Selection end"),
             ("sel_len", "Length", "Selection length"),
         ]
-        .map(|(what, caption, tip)| {
-            let mut field = self.field(what, tip);
-            field["label"] = json!(caption);
-            field["text_size"] = json!("figure_scale");
-            field["h"] = json!("figure_h");
-            field
+        .into_iter()
+        .flat_map(|(what, caption, tip)| {
+            [
+                json!({"type": "label", "text": caption, "variant": "help", "tip": tip}),
+                self.field(what, tip),
+            ]
         })
-        .into()
+        .collect()
     }
 }
 

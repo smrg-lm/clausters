@@ -512,7 +512,7 @@ mod tests {
             params: &[],
             transport,
             title: "multitrack",
-            size: (1000, 560),
+            size: (1080, 560),
             close_form: None,
             asks: false,
             saves: false,

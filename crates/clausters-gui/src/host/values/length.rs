@@ -128,7 +128,7 @@ impl TextSize {
     pub fn at(self, m: &Metrics, scale: f32) -> f32 {
         match self {
             TextSize::Scale(v) => font::quantize_size(v) * scale,
-            TextSize::Role(i) => font::quantize_size(m.nth(i)),
+            TextSize::Role(i) => m.nth(i),
         }
     }
 

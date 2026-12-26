@@ -150,7 +150,7 @@ clausters-gui [--port <n>] [--server <host:port>] [--shm <path>] [--headless]
               [--project <dir> | --no-project] [--data-dir <dir>]
               [--standalone [name]] [--config <path>]
               [--theme <path>] [--font <path>] [--msaa <n>] [--dock]
-              [--no-motion]
+              [--no-motion] [--headless-scale <n>]
               [--clock <device|transport>] [--follow-block <seconds>]
               [--id-share <i/of>] [--workers <n>]
 ```
@@ -194,4 +194,5 @@ is assumed, and `--data-dir` names the *host's* GuiDef store.
 | `--no-motion` | — | — | Draw what opens over a window — a list, a tip, a hover card, a dialog — at once, instead of fading it in and growing it from 95 % of its size over 100 ms. Motion costs frames only while something comes in; this is for whoever would rather nothing moved. `/gui_motion 0` says the same after launch. |
 | `--dock` | — | — | Open every window as a **pane** of one window, instead of a window each. A pane opens as a column of its own and the others make room for it; each keeps its def, its replies and its picture, and a press or a key reaches the pane it lands in. Every pane has a tab: a tab dragged onto another pane joins its tabs or stands beside it, and the line between two panes is dragged to move it (`/gui_dock` makes the same moves by name). A page's host is given its one canvas through `GuiBridge.dock(canvas)`. |
 | `--headless` | — | — | Show no window. Each one is drawn offscreen, on any adapter a software one included, so a script can capture it (`/gui_capture`), play a hand to it (`/gui_pointer`) and type into it (`/gui_keypress`, `/gui_text`) with nothing on the screen; with no adapter at all the host runs the protocol and its applications and draws nothing, for tests and machines with no GPU. The default opens windows. |
+| `--headless-scale` | number | `1` | The device pixels to a logical one of a headless host's windows: what a display scaled to 133 % (`1.3333`) or 200 % (`2`) draws, with no such display. |
 | `-v`, `-vv`, `-vvv` | — | warn | Log verbosity, as the server's. |

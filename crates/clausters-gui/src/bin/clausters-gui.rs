@@ -48,6 +48,7 @@ use clausters_gui::host::native::embed::EmbedServer;
 const USAGE: &str = "\
 usage:
   clausters-gui [--port <n>] [--server <host:port>] [--shm <path>] [--headless]
+                [--headless-scale <n>]
                 [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp]
                 [--ws [[addr:]port]] [--max-frame <bytes>]
                 [--project <dir> | --no-project] [--data-dir <dir>]
@@ -203,6 +204,9 @@ usage:
                             software one included; with none,
                             run the protocol alone. The default opens windows
                             (winit + wgpu)
+      --headless-scale <n>  the device pixels to a logical one of a headless
+                            host's windows (default 1): what a display scaled
+                            to 133 or 200 % draws, with no such display
   -v, -vv, -vvv             log verbosity: warn (default) -> info -> debug ->
                             trace; -q for errors only. RUST_LOG overrides it.
 
@@ -227,6 +231,8 @@ struct Look {
     /// The key table. Not a look either, and here for `follow_block`'s reason.
     keys: Keymap,
     msaa: u32,
+    /// The scale a headless host draws its windows at.
+    headless_scale: f32,
     /// Whether the windows open as panes of one dock (`--dock`).
     dock: bool,
     /// Seconds of recorded audio a picture waits for before re-reading its
@@ -264,6 +270,7 @@ impl Look {
         }
         host.keys = self.keys;
         host.msaa = self.msaa;
+        host.headless_scale = self.headless_scale;
         host.dock = self.dock;
         host.follow_block = self.follow_block;
         host.engine_workers = self.workers;
@@ -390,6 +397,8 @@ struct Line {
     workers: Option<usize>,
     #[arg(long)]
     headless: bool,
+    #[arg(long, value_name = "n")]
+    headless_scale: Option<f32>,
     #[arg(long)]
     dock: bool,
     #[arg(long)]
@@ -511,6 +520,7 @@ fn run(args: &[String]) -> Result<(), String> {
         metrics,
         keys,
         msaa,
+        headless_scale: line.headless_scale.unwrap_or(1.0),
         dock: line.dock,
         follow_block,
         workers: line.workers,

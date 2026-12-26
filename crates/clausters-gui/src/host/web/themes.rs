@@ -40,7 +40,7 @@ impl PageShelf {
     fn refresh(&self) {
         let (held, id) = (self.held.clone(), self.id);
         wasm_bindgen_futures::spawn_local(async move {
-            let files = files().await;
+            let files = stored_files().await;
             let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
             if *held != files {
                 *held = files;
@@ -52,7 +52,7 @@ impl PageShelf {
 }
 
 /// The themes' files in the page's storage; none where there is no folder.
-async fn files() -> Files {
+async fn stored_files() -> Files {
     let mut files = Files::new();
     let Ok(listing) = list_opfs(&format!("/{FOLDER}")).await else {
         return files;

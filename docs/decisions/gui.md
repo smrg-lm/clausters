@@ -4268,6 +4268,20 @@ opened over a compact panel would have been the odd one out. The text does not
 shrink with the boxes: a desktop scaled up is often scaled for a reader's
 sight, so what is given up is the padding around the text, not its size.
 
+**A length is a multiple of 3 and rounds to one pixel.** The table was rounded
+to two pixels, so that a one-pixel frame could be centred on it. A small gap
+then doubled at the scales a desktop is set to: 3 logical pixels are 4 at 133 %
+and 6 once rounded up to the coarser grid. Multiples of 3 are whole at 100,
+133, 150 and 200 % with no grid at all, and the rounding to one pixel is what
+is left for any other scale.
+
+**A field keeps its one line in a taller row.** Everything filled the row it
+stood in, which was right for a grid of buttons and went unseen while a field
+was as tall as the rest. At 18 pixels beside a knob, a number stretched into a
+block three times its text. A field is one line by what it holds, so it keeps
+that height and stands by its `anchor`; a button, whose whole face is the
+target, still fills.
+
 **A theme is scoped by application through the scopes the keys have.** A reader
 wants one application in other colors, or in other sizes, than the rest. The
 key table already answers the same question: a window declares the scopes it

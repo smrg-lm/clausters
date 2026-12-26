@@ -124,6 +124,19 @@ impl WidgetKind {
 }
 
 impl Widget {
+    /// **The tallest this widget stands in a strip taller than it**, where it
+    /// is one line ([`Element::one_line`](super::Element::one_line)): its
+    /// natural height, or the one it was given where that is more.
+    pub fn line_h(&self, m: &Metrics, scale: f32, declared: Option<f32>) -> Option<f32> {
+        match &self.kind {
+            WidgetKind::Custom(el) if el.one_line() => {
+                let natural = self.natural_size(m, scale).1?;
+                Some(declared.map_or(natural, |h| h.max(natural)))
+            }
+            _ => None,
+        }
+    }
+
     /// How big this widget wants to be in the layout that places it -- what
     /// [`super::super::layout`] resolves after an explicit size and an explicit
     /// weight.
@@ -1190,14 +1203,16 @@ mod tests {
             assert_eq!(keeps(json).1, wants(json).1, "{json}");
         }
         let m = Metrics::default();
-        let cut = ellipsis_w(m.text_scale);
+        // in the button's own size, an em of the type scale
+        let em = font::em_scale(font::Family::Ui, m.type_sm);
+        let cut = ellipsis_w(font::quantize_size(em));
         assert_eq!(
             keeps(r#"{"id":1,"type":"button","label":"go"}"#).0,
             Some(cut)
         );
         assert_eq!(
             keeps(r#"{"id":1,"type":"label","text":"hello"}"#).0,
-            Some(cut)
+            Some(ellipsis_w(m.text_scale))
         );
         assert!(keeps(r#"{"id":1,"type":"knob"}"#).0.unwrap() >= m.knob_d);
         assert_eq!(keeps(r#"{"id":1,"type":"panel"}"#), (None, None));
@@ -1564,7 +1579,7 @@ mod tests {
             let body = controls::body_rect_at(cell, labelled, size, &m);
             let track = controls::slider_track(cell, labelled, true, size, &m);
             assert!(
-                track.h >= m.handle_grip,
+                track.h >= m.handle_grip - 1e-3,
                 "{json}: the groove lost its grip: {} < {}",
                 track.h,
                 m.handle_grip
@@ -1679,10 +1694,8 @@ mod tests {
         );
         // The pad rides above the line and the descent below it, so the strip
         // clears a `y` by the same distance it clears a `T`.
-        assert_eq!(
-            titled - bare,
-            font::height(font::DEFAULT_SIZE) + font::descent(font::DEFAULT_SIZE) + m.pad
-        );
+        let strip = font::height(font::DEFAULT_SIZE) + font::descent(font::DEFAULT_SIZE) + m.pad;
+        assert!((titled - bare - strip).abs() < 1e-3, "{titled} - {bare}");
     }
 
     #[test]

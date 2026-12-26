@@ -498,6 +498,10 @@ impl Element for Number {
         (None, Some(field_h(&self.range, m, scale)))
     }
 
+    fn one_line(&self) -> bool {
+        true
+    }
+
     /// In a parent that hugs, its box is as wide as its widest value, or as
     /// its label.
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {

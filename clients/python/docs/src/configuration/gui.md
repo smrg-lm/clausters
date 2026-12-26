@@ -279,17 +279,19 @@ One reserved key comes first:
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `scale` | number | `1.0` | The **density**: it regenerates the whole table at that multiplier (below 1 compact, above 1 comfortable) before any explicit role applies, whatever order the entries are written in |
+| `scale` | number | `1.0` | The **density**: it regenerates the whole table at that multiplier (above 1 roomier) before any explicit role applies, whatever order the entries are written in |
 
 `scale` is deliberately the *whole* density surface: there is nothing to set
 per widget, and an application that wants another density names it in a table
-of its own (`[gui.metrics.audio]`). The defaults are not invented per role either: they are generated from one
-quantized modular scale over the font cell (14 px), which is what makes a
-button, a number field and a menu line up in a row unaided.
+of its own (`[gui.metrics.audio]`). The defaults are one compact scale: a line of
+control is 18 pixels, its text and its padding, which is what makes a button, a
+number field and a menu line up in a row unaided, and nearly every length is a
+multiple of 3, so it is a whole number of pixels at the scales a desktop is set
+to (100, 133, 150 and 200 %).
 
 ```toml
 [gui.metrics]
-scale = 0.9              # a compact host, every role regenerated
+scale = 1.2              # a roomier host, every role regenerated
 control_h = 26           # ...except this one, set outright
 ```
 
@@ -297,157 +299,155 @@ The roles, with the value each takes at `scale = 1.0`:
 
 | Role | Default | What it sizes |
 | --- | --- | --- |
-| `pad` | 4 | Inside a widget, between its frame and its content. |
+| `pad` | 3 | Inside a widget, between its frame and its content. |
 | `gap` | 6 | Between two siblings of a container. |
-| `gap_xs` | 2 | Between the parts of one control: a row of toggles, a level and its meter. |
-| `gap_sm` | 4 | Between the controls of one group. |
-| `gap_lg` | 8 | Between the buttons of a dialog's row, the entries of a form. |
-| `gap_xl` | 16 | Between the parts of a form. |
+| `gap_xs` | 3 | Between the parts of one control: a row of toggles, a level and its meter. |
+| `gap_sm` | 3 | Between the controls of one group. |
+| `gap_lg` | 6 | Between the buttons of a dialog's row, the entries of a form. |
+| `gap_xl` | 12 | Between the parts of a form. |
 | `seam` | 1 | Between the parts of an application's window: a line of its ground. |
-| `panel_inset` | 10 | Inside an application's panel, before what it holds. |
+| `panel_inset` | 6 | Inside an application's panel, before what it holds. |
 | `margin` | 6 | Inside a container, before its children. |
-| `indent` | 14 | One nesting level of an indented list (the node tree's children). |
-| `control_h` | 22 | The height of one line of control: a cell of text and its padding — what makes a button, a number field and a menu line up in a row. |
-| `row_h` | 28 | The pitch of one row in a list of controls (a control plus a gap). |
-| `track_thick` | 4 | The thickness of a control's groove across its axis (a slider's track). |
-| `handle_thick` | 8 | The thickness of the value riding that groove (a slider's handle). |
-| `handle_grip` | 18 | The length of a handle across the control's axis (its grip). |
-| `track_radius` | 0 | The corner radius of a control's groove; `0` is a square one. |
-| `handle_radius` | 0 | The corner radius of the handle riding it; `0` is a square one. |
-| `knob_rim` | 3 | The weight of a knob's rim. |
-| `knob_line` | 3 | The weight of the mark on a knob's disc. |
-| `box_side` | 24 | The side of a square marker (a toggle's box). |
-| `knob_d` | 48 | The diameter of a round control (a knob): **two lines of control**, not a box-sized marker. A dial is read by its angle, so it needs the sweep to be legible — and a disc reads smaller than a box of the same bounding rect, which is why it is its own role rather than `control_h` twice over. |
-| `ruler_h` | 18 | The height of a ruler strip along a horizontal axis. |
-| `status_h` | 26 | The height of **one line of the status bar** along the window's bottom edge: a strip of chrome with one line written on it, about twice as tall as that line's type, so its text and a tool's icon on it have room above and below them. |
-| `ruler_w` | 46 | The width of a ruler strip beside a vertical axis (sized for its widest labels). |
-| `header_w` | 72 | The width of a row's header column (a lane's name and controls). |
-| `panel_h` | 36 | The height of a **panel's header**: the one strip along a panel's top, which a dock's panel draws its grip, its tabs or its tools and its buttons in, and a window that names a `header` its tools in. |
+| `indent` | 12 | One nesting level of an indented list (the node tree's children). |
+| `control_h` | 18 | The height of one line of control: a cell of text and its padding — what makes a button, a number field and a menu line up in a row. |
+| `row_h` | 21 | The pitch of one row in a list of controls (a control plus a gap). |
+| `track_thick` | 3 | The thickness of a control's groove across its axis (a slider's track). |
+| `handle_thick` | 6 | The thickness of the value riding that groove (a slider's handle). |
+| `handle_grip` | 15 | The length of a handle across the control's axis (its grip). |
+| `track_radius` | 1 | The corner radius of a control's groove; `0` is a square one. |
+| `handle_radius` | 1 | The corner radius of the handle riding it; `0` is a square one. |
+| `knob_rim` | 1 | The weight of a knob's rim. |
+| `knob_line` | 1.5 | The weight of the mark on a knob's disc. |
+| `box_side` | 18 | The side of a square marker (a toggle's box). |
+| `knob_d` | 30 | The diameter of a round control (a knob): **two lines of control**, not a box-sized marker. A dial is read by its angle, so it needs the sweep to be legible — and a disc reads smaller than a box of the same bounding rect, which is why it is its own role rather than `control_h` twice over. |
+| `ruler_h` | 15 | The height of a ruler strip along a horizontal axis. |
+| `status_h` | 21 | The height of **one line of the status bar** along the window's bottom edge: a strip of chrome with one line written on it, about twice as tall as that line's type, so its text and a tool's icon on it have room above and below them. |
+| `ruler_w` | 38 | The width of a ruler strip beside a vertical axis (sized for its widest labels). |
+| `header_w` | 67 | The width of a row's header column (a lane's name and controls). |
+| `panel_h` | 24 | The height of a **panel's header**: the one strip along a panel's top, which a dock's panel draws its grip, its tabs or its tools and its buttons in, and a window that names a `header` its tools in. |
 | `divider_w` | 1 | A hairline: a divider between lanes, a box edge. |
-| `focus_ring` | 3 | The weight of the ring around the widget holding the keyboard focus. Heavier than a hairline on purpose: it has to read *over* the edge a control already draws. |
+| `focus_ring` | 2 | The weight of the ring around the widget holding the keyboard focus. Heavier than a hairline on purpose: it has to read *over* the edge a control already draws. |
 | `trace_w` | 1.5 | The weight of a drawn signal trace. |
 | `point_radius` | 4 | The radius of a placed point (a break-point, an automation node). |
-| `plate_radius` | 4 | The corner radius of a **text plate** — the ground a caption drawn over a picture sits on. |
+| `plate_radius` | 3 | The corner radius of a **text plate** — the ground a caption drawn over a picture sits on. |
 | `hit_slop` | 4 | The slack around a small target's geometry, so it stays clickable. |
-| `grip_w` | 12 | The width of an **edge grip**: the strip at each end of a placed object that resizes it (a clip's ends). Nothing is drawn on it; the pointer's shape over it says what a press there does. |
-| `tick_h` | 6 | The length of a labelled mark of a ruler along a horizontal axis; one with no label is half of it. |
-| `tick_label_top` | 7 | From a horizontal ruler's edge to the top of its labels. |
-| `tick_v` | 8 | The length of a labelled mark beside a vertical axis. |
-| `tick_label_gap` | 10 | From the edge of a strip beside a vertical axis to its labels. |
+| `grip_w` | 9 | The width of an **edge grip**: the strip at each end of a placed object that resizes it (a clip's ends). Nothing is drawn on it; the pointer's shape over it says what a press there does. |
+| `tick_h` | 4 | The length of a labelled mark of a ruler along a horizontal axis; one with no label is half of it. |
+| `tick_label_top` | 5 | From a horizontal ruler's edge to the top of its labels. |
+| `tick_v` | 6 | The length of a labelled mark beside a vertical axis. |
+| `tick_label_gap` | 8 | From the edge of a strip beside a vertical axis to its labels. |
 | `note_radius` | 0 | The corner radius of a note; `0` is a square one. |
-| `keyboard_w` | 44 | The width of the keyboard beside a piano roll. |
-| `osc_lane_h` | 16 | The height of the strip a roll's OSC markers stand in. |
-| `time_ruler_h` | 20 | The height of the row of ticks of an application's time ruler. |
-| `marker_lane_h` | 20 | The height of that ruler's lane of markers. |
-| `change_lane_h` | 14 | The height of its lane of tempo and meter changes. |
-| `span_lane_h` | 14 | The height of its lane of spans. |
-| `overview_h` | 36 | The height of a window's overview, the whole of what it holds. |
-| `figure_h` | 44 | The height of a selection's figure in a tool bar, its caption over it. |
-| `tempo_w` | 84 | The width of the tempo beside the clock. |
-| `signature_w` | 40 | The width of the time signature beside the clock. |
-| `grid_w` | 60 | The width of a tool bar's grid button. |
+| `keyboard_w` | 42 | The width of the keyboard beside a piano roll. |
+| `osc_lane_h` | 15 | The height of the strip a roll's OSC markers stand in. |
+| `time_ruler_h` | 18 | The height of the row of ticks of an application's time ruler. |
+| `marker_lane_h` | 18 | The height of that ruler's lane of markers. |
+| `change_lane_h` | 15 | The height of its lane of tempo and meter changes. |
+| `span_lane_h` | 15 | The height of its lane of spans. |
+| `overview_h` | 30 | The height of a window's overview, the whole of what it holds. |
+| `tempo_w` | 66 | The width of the tempo beside the clock. |
+| `signature_w` | 36 | The width of the time signature beside the clock. |
+| `grid_w` | 45 | The width of a tool bar's grid button. |
 | `fader_h` | 120 | The height of a mixer's faders and of the meters beside them. |
 | `meter_w` | 12 | The width of one channel's column of a meter. |
 | `header_meter_w` | 6 | The width of one channel's column of the meter in a track's header. |
-| `label_gap` | 14 | The smallest gap between two ruler labels before the ladder steps up. |
-| `tick_gap` | 7 | The smallest gap between two ruler ticks before the ladder steps up. |
-| `text_scale` | 1.5 | Primary text: control labels, values, readouts. |
-| `label_scale` | 1.5 | In-view labels drawn over a surface (a lane's name tag). |
-| `caption_scale` | 1.5 | Reduced text: ruler labels, a clip's caption. |
+| `label_gap` | 12 | The smallest gap between two ruler labels before the ladder steps up. |
+| `tick_gap` | 6 | The smallest gap between two ruler ticks before the ladder steps up. |
+| `text_scale` | 1.4 | Primary text: control labels, values, readouts. |
+| `label_scale` | 1.4 | In-view labels drawn over a surface (a lane's name tag). |
+| `caption_scale` | 1.25 | Reduced text: ruler labels, a clip's caption. |
 | `micro_scale` | 1 | The densest legible mark (a key's octave label). |
-| `clock_scale` | 2 | The clock's figures, over the text of the bar they are in. |
-| `figure_scale` | 1.25 | The selection's figures and their captions, two lines in a tool bar. |
-| `symbol_scale` | 2.5 | A symbol a tool shows, a note's or an accidental's. |
-| `symbol_lg_scale` | 3.5 | A symbol of a palette, where it is looked for among others like it. |
+| `clock_scale` | 1.875 | The clock's figures, over the text of the bar they are in. |
+| `symbol_scale` | 2.25 | A symbol a tool shows, a note's or an accidental's. |
+| `symbol_lg_scale` | 3 | A symbol of a palette, where it is looked for among others like it. |
 | `type_xs` | 12 | The smallest size: a key beside its entry, help under a field, the status footer, a count. |
-| `type_sm` | 14 | The interface's size: menus, tabs, buttons, fields, a dialog's text. |
-| `type_base` | 16 | A page's body. |
+| `type_sm` | 13.5 | The interface's size: menus, tabs, buttons, fields, a dialog's text. |
+| `type_base` | 15 | A page's body. |
 | `type_lg` | 18 | An alert's title. |
-| `line_xs` | 16 | The line `type_xs` is set on. |
-| `line_sm` | 20 | The line `type_sm` is set on. |
-| `line_base` | 24 | The line `type_base` is set on. |
-| `line_lg` | 28 | The line `type_lg` is set on. |
-| `radius_sm` | 6 | The small corner: a menu's entry, a menu bar's title, a tooltip. |
-| `radius_md` | 8 | The medium corner: a button, a field, a menu's list, a section. |
-| `radius_lg` | 10 | The large corner: the specification's base radius. |
-| `radius_xl` | 14 | The extra large corner: a dialog's card. |
+| `line_xs` | 15 | The line `type_xs` is set on. |
+| `line_sm` | 18 | The line `type_sm` is set on. |
+| `line_base` | 21 | The line `type_base` is set on. |
+| `line_lg` | 24 | The line `type_lg` is set on. |
+| `radius_sm` | 3 | The small corner: a menu's entry, a menu bar's title, a tooltip. |
+| `radius_md` | 3 | The medium corner: a button, a field, a menu's list, a section. |
+| `radius_lg` | 6 | The large corner: the specification's base radius. |
+| `radius_xl` | 9 | The extra large corner: a dialog's card. |
 | `shadow_xs` | 1 | The extra small lift: a field, an outlined button. |
 | `shadow_md` | 4 | The medium lift: a menu's list, a hover card. |
 | `shadow_lg` | 10 | The large lift: a submenu's list, a dialog. |
-| `bar_h` | 40 | The application bar's height. |
+| `bar_h` | 30 | The application bar's height. |
 | `bar_inset` | 6 | The application bar's inset at its ends. |
-| `footer_h` | 24 | The status footer's height. |
-| `footer_inset` | 12 | The status footer's inset at its ends. |
-| `panel_grip` | 20 | The width of a panel's grip, at the start of its header. |
-| `tab_w` | 224 | The widest a tab grows. |
-| `tab_inset` | 12 | A tab's inset before its name. |
-| `tab_end` | 4 | A tab's inset after its close mark. |
-| `tab_close` | 24 | The side of a tab's close mark, and of the small tools of a header. |
-| `menu_title_x` | 8 | A menu bar title's inset across. |
-| `menu_title_y` | 4 | A menu bar title's inset down. |
-| `menu_inset` | 4 | A menu's list, from its edge to its entries. |
-| `menu_item_x` | 8 | An entry's inset across. |
-| `menu_item_y` | 6 | An entry's inset down. |
-| `menu_w` | 144 | The narrowest a menu's list is. |
-| `submenu_w` | 128 | The narrowest a submenu's list is. |
-| `menu_mark` | 32 | The indent a check or a radio entry gives its text, for the mark. |
-| `menu_max_w` | 576 | The widest a menu's list grows (a list of recent files). |
-| `menu_aside` | 16 | The gap between an entry's text and its aside (a recent file's folder). |
-| `card_x` | 12 | A hover card's inset across. |
-| `card_y` | 8 | A hover card's inset down. |
-| `card_w` | 768 | The widest a hover card grows. |
+| `footer_h` | 21 | The status footer's height. |
+| `footer_inset` | 9 | The status footer's inset at its ends. |
+| `panel_grip` | 15 | The width of a panel's grip, at the start of its header. |
+| `tab_w` | 180 | The widest a tab grows. |
+| `tab_inset` | 9 | A tab's inset before its name. |
+| `tab_end` | 3 | A tab's inset after its close mark. |
+| `tab_close` | 18 | The side of a tab's close mark, and of the small tools of a header. |
+| `menu_title_x` | 9 | A menu bar title's inset across. |
+| `menu_title_y` | 3 | A menu bar title's inset down. |
+| `menu_inset` | 3 | A menu's list, from its edge to its entries. |
+| `menu_item_x` | 6 | An entry's inset across. |
+| `menu_item_y` | 1.5 | An entry's inset down. |
+| `menu_w` | 120 | The narrowest a menu's list is. |
+| `submenu_w` | 120 | The narrowest a submenu's list is. |
+| `menu_mark` | 24 | The indent a check or a radio entry gives its text, for the mark. |
+| `menu_max_w` | 480 | The widest a menu's list grows (a list of recent files). |
+| `menu_aside` | 12 | The gap between an entry's text and its aside (a recent file's folder). |
+| `card_x` | 9 | A hover card's inset across. |
+| `card_y` | 6 | A hover card's inset down. |
+| `card_w` | 720 | The widest a hover card grows. |
 | `card_gap` | 6 | Between a hover card's head and the documentation under it. |
 | `card_doc_h` | 240 | The tallest a hover card's documentation stands before it scrolls. |
-| `tip_x` | 12 | A tooltip's inset across. |
-| `tip_y` | 6 | A tooltip's inset down. |
-| `tip_end` | 6 | A tooltip's inset after the key it ends in. |
-| `tip_offset` | 10 | How far a tooltip stands from what it is the tip of. |
-| `tip_arrow` | 6 | How far a tooltip's arrow reaches out of it, toward what it is the tip of. |
-| `tip_key_gap` | 8 | Between a tooltip's text and its key. |
-| `kbd_h` | 20 | The height of a key drawn as a key cap (a tooltip's). |
-| `kbd_x` | 4 | A key cap's inset across. |
-| `dialog_inset` | 24 | A dialog's inset. |
-| `dialog_gap` | 24 | Between a dialog's parts: its header, its body, its footer. |
-| `dialog_w` | 448 | The width a dialog takes. |
-| `dialog_wide_w` | 576 | The width a dialog of settings takes. |
-| `dialog_large_w` | 880 | The widest a large dialog is, one that holds a browser (a file dialog's). |
-| `dialog_large_h` | 640 | The tallest that dialog is. |
+| `tip_x` | 9 | A tooltip's inset across. |
+| `tip_y` | 3 | A tooltip's inset down. |
+| `tip_end` | 3 | A tooltip's inset after the key it ends in. |
+| `tip_offset` | 9 | How far a tooltip stands from what it is the tip of. |
+| `tip_arrow` | 4 | How far a tooltip's arrow reaches out of it, toward what it is the tip of. |
+| `tip_key_gap` | 6 | Between a tooltip's text and its key. |
+| `kbd_h` | 15 | The height of a key drawn as a key cap (a tooltip's). |
+| `kbd_x` | 3 | A key cap's inset across. |
+| `dialog_inset` | 15 | A dialog's inset. |
+| `dialog_gap` | 15 | Between a dialog's parts: its header, its body, its footer. |
+| `dialog_w` | 420 | The width a dialog takes. |
+| `dialog_wide_w` | 540 | The width a dialog of settings takes. |
+| `dialog_large_w` | 840 | The widest a large dialog is, one that holds a browser (a file dialog's). |
+| `dialog_large_h` | 600 | The tallest that dialog is. |
 | `dialog_margin` | 24 | What a large dialog leaves of the window round it. |
-| `alert_w` | 512 | The width an alert dialog takes. |
-| `popover_w` | 288 | The width a popover takes, a dialog standing where it was asked for. |
-| `dialog_title_gap` | 8 | Between a dialog's title and its description. |
+| `alert_w` | 420 | The width an alert dialog takes. |
+| `popover_w` | 240 | The width a popover takes, a dialog standing where it was asked for. |
+| `dialog_title_gap` | 6 | Between a dialog's title and its description. |
 | `alert_title_gap` | 6 | Between an alert dialog's title and its description. |
-| `dialog_close` | 16 | How far a dialog's close button stands from its top right corner. |
-| `section_inset` | 16 | A bordered section's inset, inside a dialog. |
-| `list_row_h` | 44 | A row of a list inside a dialog. |
-| `button_h` | 36 | A button's height. |
-| `button_sm_h` | 32 | A small button's height. |
-| `button_xs_h` | 24 | An extra small button's height. |
-| `button_lg_h` | 40 | A large button's height. |
-| `button_x` | 10 | A button's inset across. |
-| `button_gap` | 6 | Between a button's icon and its text. |
-| `field_h` | 36 | A field's height. |
-| `field_x` | 10 | A field's inset across. |
-| `field_y` | 4 | A field's inset down. |
-| `text_area_h` | 64 | The least a text area is high. |
-| `label_to_field` | 8 | Between a label and the control it names. |
-| `check_w` | 16 | A checkbox's side. |
-| `check_radius` | 4 | A checkbox's corner. |
-| `check_gap` | 8 | Between a checkbox or a switch and the words beside it. |
-| `switch_w` | 32 | A switch's track, along it. |
-| `switch_h` | 18 | A switch's track, across it. |
-| `toggle_x` | 8 | A toggle button's inset across. |
-| `badge_h` | 20 | A badge's height. |
-| `badge_x` | 8 | A badge's inset across. |
-| `scrollbar_w` | 10 | A scrollbar's width. |
+| `dialog_close` | 12 | How far a dialog's close button stands from its top right corner. |
+| `section_inset` | 12 | A bordered section's inset, inside a dialog. |
+| `list_row_h` | 36 | A row of a list inside a dialog. |
+| `button_h` | 18 | A button's height. |
+| `button_sm_h` | 18 | A small button's height. |
+| `button_xs_h` | 15 | An extra small button's height. |
+| `button_lg_h` | 24 | A large button's height. |
+| `button_x` | 6 | A button's inset across. |
+| `button_gap` | 3 | Between a button's icon and its text. |
+| `field_h` | 18 | A field's height. |
+| `field_x` | 3 | A field's inset across. |
+| `field_y` | 1 | A field's inset down. |
+| `text_area_h` | 54 | The least a text area is high. |
+| `label_to_field` | 3 | Between a label and the control it names. |
+| `check_w` | 12 | A checkbox's side. |
+| `check_radius` | 3 | A checkbox's corner. |
+| `check_gap` | 6 | Between a checkbox or a switch and the words beside it. |
+| `switch_w` | 24 | A switch's track, along it. |
+| `switch_h` | 12 | A switch's track, across it. |
+| `toggle_x` | 6 | A toggle button's inset across. |
+| `badge_h` | 15 | A badge's height. |
+| `badge_x` | 6 | A badge's inset across. |
+| `scrollbar_w` | 9 | A scrollbar's width. |
 | `scrollbar_inset` | 2 | How far a scrollbar's thumb keeps off its edges. |
 | `split_grab` | 4 | The band a split's line is grabbed in. |
 | `zone_inset` | 6 | How far a drop zone stands inside the place a dragged panel would land. |
-| `icon` | 16 | An icon's side. |
+| `icon` | 15 | An icon's side. |
 | `icon_sm` | 12 | A small icon's side. |
-| `find_h` | 36 | The find bar's height. |
-| `find_field_h` | 28 | The find bar's field's height. |
-| `motion_slide` | 8 | How far a list, a tip or a card slides as it comes in, from the side of what it opens off. |
+| `find_h` | 27 | The find bar's height. |
+| `find_field_h` | 18 | The find bar's field's height. |
+| `motion_slide` | 6 | How far a list, a tip or a card slides as it comes in, from the side of what it opens off. |
 
 Sizes here are the host's **shared vocabulary**, not every number it draws: a
 widget's own interlocking geometry (the patcher's box and port series, the piano

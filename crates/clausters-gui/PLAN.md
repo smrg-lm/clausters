@@ -374,7 +374,7 @@ too large, and it covered the light look only where the specification reaches.
   View menu, for every window or, in a list of its own, for the application
   alone. One command, `/gui_style`, reads the tables back and lays a theme.
 
-- ⬜ **ST18 — The compact sizes.** The default table, in logical pixels:
+- ✅ **ST18 — The compact sizes.** The default table, in logical pixels:
 
   | Role of | Today | Compact |
   |---|---|---|

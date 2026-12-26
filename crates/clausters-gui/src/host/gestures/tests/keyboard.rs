@@ -250,12 +250,13 @@ fn dragging_a_selection_repaints_even_though_it_reports_nothing() {
 fn a_press_elsewhere_moves_the_focus_and_reports_both_ends() {
     let mut host = two_field_host();
     let mut g = Gestures::default();
-    let ctx = GestureCtx::new(1, 600, 400);
-    g.press(&mut host, &ctx, 30.0, 30.0);
+    // as tall as a field, which is one line whatever its row is
+    let ctx = GestureCtx::new(1, 600, 40);
+    g.press(&mut host, &ctx, 30.0, 15.0);
     // A click is a press and a release; a bare second press is not one.
-    g.release(&mut host, &ctx, 30.0, 30.0);
+    g.release(&mut host, &ctx, 30.0, 15.0);
     assert_eq!(host.focused(), Some((1, 5)));
-    let e = g.press(&mut host, &ctx, 330.0, 30.0);
+    let e = g.press(&mut host, &ctx, 330.0, 15.0);
     assert_eq!(host.focused(), Some((1, 6)));
     assert_eq!(
         focus_events(&e),

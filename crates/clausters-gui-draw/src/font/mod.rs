@@ -120,14 +120,10 @@ const ADVANCE: usize = GLYPH_W + 1;
 /// The default glyph scale (the `text_size` prop's default): font-pixels per
 /// cell pixel.
 ///
-/// **Three quarters of the cell.** A capital is 10.5 logical pixels high in
-/// a line of 14, the proportion of a line of print and the size a desktop
-/// writes its own text at -- a browser's default text has capitals of 11 to
-/// 12. It was 2, capitals as high as the whole cell: half again the size of
-/// the text of the page a window is mounted in, with no air in its line, and
-/// beside it every symbol looked small. On a display scaled by a third it
-/// lands on a whole step of the bitmap face.
-pub const DEFAULT_SIZE: f32 = 1.5;
+/// **13.5 pixels to the em**: a capital 9.8 logical pixels high in a line of
+/// control of 18, which on a display scaled by a third is an em of 18 whole
+/// pixels. The boxes around the text are compact and the text is not.
+pub const DEFAULT_SIZE: f32 = 1.4;
 
 /// One glyph: `ROWS` row bytes, index 0 the topmost ascent row and
 /// `ASCENT + GLYPH_H` the descent. Bit 4 (`0x10`) is the leftmost of 5 columns.

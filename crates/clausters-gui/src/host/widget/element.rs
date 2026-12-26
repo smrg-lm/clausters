@@ -2373,6 +2373,14 @@ pub trait Element: fmt::Debug {
         (None, None)
     }
 
+    /// **Whether it is one line, whatever its strip is tall**: a field holds a
+    /// line of text, so in a row taller than it, or in a cell of a grid, it
+    /// keeps its natural height (or the `h` it was given) and stands where its
+    /// `anchor` puts it. Everything else fills the strip it is in.
+    fn one_line(&self) -> bool {
+        false
+    }
+
     /// How big this element wants to be **when a container is being fitted to
     /// its content** -- a container carrying `hug`, which is the only caller.
     ///

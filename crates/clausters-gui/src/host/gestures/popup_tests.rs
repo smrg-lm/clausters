@@ -101,6 +101,12 @@ const CHOOSER: &str = r#"{"type":"window","margin":0,"flow":"col","children":[
     {"id":7,"type":"choice","label":"View","w":200,"h":48,
      "options":["ruler: shown","ruler: hidden","ruler: locked"]}]}"#;
 
+/// The pitch of a tree's rows, in the default table.
+fn tree_row() -> f64 {
+    let m = clausters_gui_draw::metrics::Metrics::default();
+    f64::from(crate::host::graphics::table::row_h(m.text_scale, &m))
+}
+
 /// **The entry the secondary button selects is told**, as a press tells it:
 /// whoever deletes or chooses what is selected acts on what is seen, and not
 /// on the entry selected before.
@@ -170,7 +176,7 @@ fn a_tree_is_worked_by_keys_and_drags() {
     let row = |k: usize| {
         (
             f64::from(r.x) + 40.0,
-            f64::from(r.y) + 14.0 + 26.0 * k as f64,
+            f64::from(r.y) + tree_row() * (k as f64 + 0.5),
         )
     };
     // the file selected, and Delete asks for it
@@ -318,7 +324,7 @@ fn a_file_is_carried_from_one_tree_to_another() {
     let row = |r: Rect, k: usize| {
         (
             f64::from(r.x) + 20.0,
-            f64::from(r.y) + 14.0 + 26.0 * k as f64,
+            f64::from(r.y) + tree_row() * (k as f64 + 0.5),
         )
     };
     let (first, second) = (rect_of(&host, &ctx, 7), rect_of(&host, &ctx, 9));
