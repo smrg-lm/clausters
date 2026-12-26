@@ -31,10 +31,11 @@ fn draw_time_line(d: &mut Draw, body: Rect, nav: &View, pos: Option<f64>, color:
 
 /// Draws the time-ruler strip under `body` for the visible `nav` window
 /// (aligned with the body, so its ticks sit under the samples they label even
-/// when a vertical ruler indents the body). `empty` is an axis bounded by a
-/// take of no samples: **a file is finite, so a ruler never shows a
-/// duration it does not have**, and that one shows its start alone
-/// (`origin_ticks`, in [`ruler`]).
+/// when a vertical ruler indents the body). `end` is where the axis ends, in
+/// samples: what the window is moved over up to, or `f64::INFINITY` for an
+/// axis nothing ends. **A file is finite, so a ruler never shows a duration
+/// it does not have**: an axis that ends at 0, a take of no samples, shows its
+/// start alone (`origin_ticks`, in [`ruler`]).
 pub(crate) fn draw_time_ruler(
     d: &mut Draw,
     rect: Rect,
@@ -42,7 +43,7 @@ pub(crate) fn draw_time_ruler(
     nav: &View,
     rate: f64,
     editor: &EditorProps,
-    empty: bool,
+    end: f64,
 ) {
     if !editor.strip() {
         return;
@@ -67,13 +68,15 @@ pub(crate) fn draw_time_ruler(
     {
         crate::host::changes::draw(d, lane, nav, changes);
     }
-    ruler::Ruler::new(time_scale(editor, rate, empty), editor.dir).draw(
-        d,
-        split.ticks,
-        split.ticks,
-        (nav.start, nav.len),
-        ruler::Shared::default(),
-    );
+    ruler::Ruler::new(time_scale(editor, rate, end <= 0.0), editor.dir)
+        .over_axis((0.0, end))
+        .draw(
+            d,
+            split.ticks,
+            split.ticks,
+            (nav.start, nav.len),
+            ruler::Shared::default(),
+        );
     if let Some(k) = split
         .lanes
         .iter()
@@ -150,9 +153,9 @@ pub(crate) fn ruler_strip(rect: Rect, body: Rect) -> Rect {
 }
 
 /// **How near either end of a time ruler's strip its picture is pinned to
-/// the strip**: a tick's label is held inside it ([`ruler`]'s horizontal
-/// strip), and a marker's tag and a span's name are kept in sight, so a
-/// scroll draws that much of each end again rather than moving it.
+/// the strip**: a marker's tag and a span's name are kept in sight, so a
+/// scroll draws that much of each end again rather than moving it. A tick's
+/// label moves with the axis.
 pub(crate) fn ruler_pinned(m: &Metrics) -> f32 {
     16.0 * font::height(m.caption_scale)
 }
@@ -697,7 +700,7 @@ pub(super) fn draw_timeline_meshes(
                 &nav,
                 rate,
                 &item.editor,
-                empty.contains(&group_key(item.id, item.editor.link)),
+                axis_end(inputs, &empty, group_key(item.id, item.editor.link)),
             );
         }
         // The rows are the lanes and the channels are the data: the count comes
@@ -1287,8 +1290,22 @@ pub(super) fn draw_static_meshes(
             &nav,
             rate,
             &item.editor,
-            empty.contains(&group_key(item.id, item.editor.link)),
+            axis_end(inputs, empty, group_key(item.id, item.editor.link)),
         );
+    }
+}
+
+/// Where the axis of group `key` ends for its rulers: at its start for one a
+/// take of no samples bounds (`empty`, [`empty_axes`]).
+fn axis_end(
+    inputs: &FrameInputs,
+    empty: &std::collections::HashSet<crate::host::timeline::GroupKey>,
+    key: crate::host::timeline::GroupKey,
+) -> f64 {
+    if empty.contains(&key) {
+        0.0
+    } else {
+        inputs.world.timelines.end_of(key)
     }
 }
 

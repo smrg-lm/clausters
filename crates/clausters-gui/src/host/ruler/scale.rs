@@ -500,14 +500,16 @@ fn bar_ticks(axis: BeatAxis, runs: &[[f64; 3]], g: Gaps) -> Vec<Tick> {
         out.retain(|(b, _)| *b >= b0 - 1e-9 && *b <= b1 + 1e-9);
         out
     };
+    // every label is given the room it takes where an end of the axis holds
+    // it, from its tick on, wherever the view starts: the bar lines keep their
+    // labels at the start of the axis, and the level is the zoom's alone
     let fits = |ticks: &[(f64, String)]| {
         let mut prev_end = f64::NEG_INFINITY;
         ticks.iter().all(|(b, label)| {
             let x = pos(*b) * width_px;
             let w = g.extent(label);
-            let lx = (x - w * 0.5).clamp(0.0, (width_px - w).max(0.0));
-            let clear = lx >= prev_end + g.clear();
-            prev_end = lx + w;
+            let clear = x - w * 0.5 >= prev_end + g.clear();
+            prev_end = x + w;
             clear
         })
     };

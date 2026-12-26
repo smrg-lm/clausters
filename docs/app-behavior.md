@@ -1225,6 +1225,11 @@ code that keeps it lives.
   proportions (`Multitrack::scale_rows`); one row alone is sized by dragging
   the bottom edge of its header. Over the content the wheel is never the
   rows'.
+- **A number of a time ruler is part of the axis**: as the view moves, one
+  the strip's end crosses is cut there, and comes in and goes out with its
+  tick. It is held inside only at the axis' own ends, the start and the end
+  of a take (`ruler::Ruler::over_axis`), never at the view's, where it would
+  appear at once and be pushed along.
 - **Shift turns the wheel sideways over a time axis**: over any view with
   one (a multitrack's tracks, a roll, a take) the plain wheel zooms the
   time and Shift scrolls it, as Shift scrolls a plane sideways

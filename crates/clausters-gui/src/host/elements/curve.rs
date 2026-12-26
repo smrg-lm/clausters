@@ -528,13 +528,17 @@ impl Curve {
                 self.rate(ctx.world.sample_rate),
                 false,
             );
-            ruler::Ruler::new(scale, self.editor.dir).draw(
-                d,
-                strip,
-                strip,
-                (nav.start, nav.len),
-                ruler::Shared::default(),
-            );
+            let span = ctx.time.map_or(nav.start + nav.len, |t| t.span);
+            let end = crate::host::timeline::axis_end(span, &nav);
+            ruler::Ruler::new(scale, self.editor.dir)
+                .over_axis((0.0, end))
+                .draw(
+                    d,
+                    strip,
+                    strip,
+                    (nav.start, nav.len),
+                    ruler::Shared::default(),
+                );
         }
         if let Some(strip_x) = r.value {
             let span = self

@@ -373,6 +373,33 @@ fn the_ticks_step_follows_the_zoom_and_not_where_the_view_starts() {
     }
 }
 
+/// **And the bars' level is the zoom's alone too**, at every zoom: a view that
+/// follows the cursor over a page of bars writes the same labels all along.
+#[test]
+fn the_bars_level_follows_the_zoom_and_not_where_the_view_starts() {
+    let m = Metrics::default();
+    let step = |start: f64, len: f64| {
+        let ticks = time_ticks(start, len, 600.0, 48_000.0, bars_of(4.0), &m);
+        let at: Vec<f64> = ticks
+            .iter()
+            .filter(|t| t.label.is_some())
+            .map(|t| t.frac)
+            .collect();
+        at.windows(2)
+            .map(|w| w[1] - w[0])
+            .fold(f64::INFINITY, f64::min)
+    };
+    for tenths in 10..200 {
+        let len = f64::from(tenths) * 4_800.0;
+        // well after the start, where a label is as wide in every view
+        let first = step(4_800_000.0, len);
+        for past in [0.03, 0.11, 0.2, 0.37, 0.5, 0.81] {
+            let here = step(4_800_000.0 + past * len, len);
+            assert!((here - first).abs() < 1e-6, "{len}: {here} against {first}");
+        }
+    }
+}
+
 #[test]
 fn time_ticks_pick_the_smallest_fitting_step() {
     // 10 s visible over 800 px at 48 kHz: labels in milliseconds
@@ -1708,5 +1735,145 @@ fn a_zoomed_hz_ruler_never_repeats_a_label() {
                 assert_eq!(unique.len(), l.len(), "{scale:?} {lo}..{hi}: {l:?}");
             }
         }
+    }
+}
+
+/// Where the labels of a time strip 600 pixels wide are drawn as its window
+/// moves over an axis that ends at `end` samples: the sample each label's ink
+/// starts at, in pixels of the axis, and what the drawing took.
+fn drawn_over_axis(start: f64, len: f64, end: f64) -> Mesh {
+    let (m, theme) = (Metrics::default(), Theme::default());
+    let mut mesh = Mesh::new();
+    let strip = Rect::new(100.0, 0.0, 600.0, m.ruler_h);
+    let scale = Scale::Time {
+        rate: 48_000.0,
+        unit: TimeUnit::Seconds,
+        empty: false,
+    };
+    Ruler::new(scale, RulerDir::Up).over_axis((0.0, end)).draw(
+        &mut Draw::new(&mut mesh, &m, &theme),
+        strip,
+        strip,
+        (start, len),
+        Shared::default(),
+    );
+    mesh
+}
+
+/// **A label belongs to the axis and not to the view**: as the window moves,
+/// a label is at its tick wherever the tick is, so what the strip shows of the
+/// axis is the same drawing moved, cut at the strip's ends, and no label is
+/// pushed along by one of them.
+#[test]
+fn a_moving_ruler_carries_its_labels_past_the_ends_of_its_strip() {
+    // a sample a pixel and a hundred: whole pixels move the drawing exactly
+    let per_px = 160.0;
+    let len = 600.0 * per_px;
+    let end = 100.0 * 48_000.0;
+    let ink = |start: f64| -> Vec<(i64, i64)> {
+        let mesh = drawn_over_axis(start, len, end);
+        assert!(
+            mesh.positions().all(|(x, _)| (99.9..=701.1).contains(&x)),
+            "nothing is drawn past the strip"
+        );
+        // in pixels of the axis, off the last half pixel of either end
+        let mut at: Vec<(i64, i64)> = mesh
+            .positions()
+            .filter(|(x, _)| (130.0..=670.0).contains(x))
+            .map(|(x, y)| {
+                let along = f64::from(x) - 100.0 + start / per_px;
+                ((along * 8.0).round() as i64, (y * 8.0).round() as i64)
+            })
+            .collect();
+        at.sort_unstable();
+        at
+    };
+    // the labels in the strip at one view, against the same stretch of the
+    // axis seen from views a few pixels on: a label at an end of one is
+    // whole and in the middle of the other
+    let from = 20.0 * 48_000.0;
+    for moved in [1.0, 7.0, 15.0, 23.0, 40.0, 61.0] {
+        let (a, b) = (ink(from), ink(from + moved * per_px));
+        let (lo, hi) = (
+            ((from / per_px + 30.0 + moved) * 8.0) as i64 + 1,
+            ((from / per_px + 570.0) * 8.0) as i64 - 1,
+        );
+        let within = |ink: Vec<(i64, i64)>| -> Vec<(i64, i64)> {
+            ink.into_iter()
+                .filter(|(x, _)| (lo..=hi).contains(x))
+                .collect()
+        };
+        let (a, b) = (within(a), within(b));
+        assert!(!a.is_empty());
+        assert_eq!(a, b, "moved {moved} px");
+    }
+    // a label whose tick has left by a pixel still shows the half of it that
+    // is in the strip
+    let gone = drawn_over_axis(from + per_px, len, end);
+    let still = |mesh: &Mesh| {
+        let below = Metrics::default().tick_h + 0.5;
+        mesh.positions().any(|(x, y)| x < 110.0 && y > below)
+    };
+    assert!(
+        still(&gone),
+        "the number of the tick just left is cut, not gone"
+    );
+}
+
+/// **The axis' own ends hold their labels whole**: the start of a take and its
+/// end, where the view that shows them has nothing past them.
+#[test]
+fn the_ends_of_an_axis_hold_their_labels_inside() {
+    let end = 10.0 * 48_000.0;
+    let held = drawn_over_axis(0.0, end, end);
+    // the same picture a strip that shows all there is draws
+    let (m, theme) = (Metrics::default(), Theme::default());
+    let mut whole = Mesh::new();
+    let strip = Rect::new(100.0, 0.0, 600.0, m.ruler_h);
+    let scale = Scale::Time {
+        rate: 48_000.0,
+        unit: TimeUnit::Seconds,
+        empty: false,
+    };
+    Ruler::new(scale, RulerDir::Up).draw(
+        &mut Draw::new(&mut whole, &m, &theme),
+        strip,
+        strip,
+        (0.0, end),
+        Shared::default(),
+    );
+    assert_eq!(held.flat_vertices(), whole.flat_vertices());
+}
+
+/// **What a moving ruler draws is bounded by its strip**: the labels it
+/// measures past the ends add no geometry, so a view in the middle of an axis
+/// draws at most a label an end more than the same strip on its own.
+#[test]
+fn a_moving_ruler_draws_no_more_than_its_strip_shows() {
+    let len = 96_000.0;
+    let end = 3600.0 * 48_000.0;
+    let glyphs = |mesh: &Mesh| mesh.vertex_count() as usize + mesh.glyph_vertices().len();
+    let (m, theme) = (Metrics::default(), Theme::default());
+    for start in [48_000.0 * 100.0, 48_000.0 * 100.3, 48_000.0 * 1000.7] {
+        let mut alone = Mesh::new();
+        let strip = Rect::new(100.0, 0.0, 600.0, m.ruler_h);
+        let scale = Scale::Time {
+            rate: 48_000.0,
+            unit: TimeUnit::Seconds,
+            empty: false,
+        };
+        Ruler::new(scale, RulerDir::Up).draw(
+            &mut Draw::new(&mut alone, &m, &theme),
+            strip,
+            strip,
+            (start, len),
+            Shared::default(),
+        );
+        let moving = drawn_over_axis(start, len, end);
+        let (moving, alone) = (glyphs(&moving), glyphs(&alone));
+        assert!(
+            moving * 10 <= alone * 14,
+            "at {start}: {moving} against {alone}"
+        );
     }
 }

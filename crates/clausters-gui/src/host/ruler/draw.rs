@@ -15,6 +15,7 @@ use super::{Ruler, Tick};
 use crate::host::values::RulerDir;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
+use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Color;
 
@@ -71,7 +72,8 @@ pub(crate) fn ticks(
 ) {
     match ruler.dir {
         RulerDir::Up | RulerDir::Down => {
-            horizontal(d, strip, ruled, ticks, ruler.dir, ruler.look);
+            let held = (strip.x, strip.x + strip.w);
+            horizontal(d, strip, ruled, ticks, ruler.dir, ruler.look, held);
         }
         RulerDir::Left | RulerDir::Right => vertical(d, ruler, strip, ruled, ticks, shared),
     }
@@ -88,10 +90,28 @@ fn label(d: &mut Draw, text: &str, (x, y): (f32, f32), scale: f32, color: Color,
     }
 }
 
+/// **How far past an end of a strip a tick may stand and still matter to what
+/// the strip shows**, in device pixels: half the widest label, whose tick is
+/// outside while the label reaches in, and the whole of two of them, where an
+/// end of the axis holds a label that another in sight may have to yield to.
+pub(super) fn label_reach(m: &Metrics) -> (f64, f64) {
+    let line = f64::from(font::height(m.caption_scale));
+    (5.0 * line, 16.0 * line)
+}
+
 /// A strip over or under its content: a mark against the edge `dir` names
-/// (taller when labelled), the label centred on it and edge-clamped into the
-/// strip.
-fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: RulerDir, look: Look) {
+/// (taller when labelled), the label centred on it and held between the two
+/// x of `held` -- the strip's own ends, or those of the axis it moves along,
+/// where a label the strip's end crosses is cut.
+pub(super) fn horizontal(
+    d: &mut Draw,
+    strip: Rect,
+    ruled: Rect,
+    ticks: &[Tick],
+    dir: RulerDir,
+    look: Look,
+    held: (f32, f32),
+) {
     let scale = d.m.caption_scale;
     let text_h = font::height(scale);
     let (line, text) = (
@@ -119,15 +139,32 @@ fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: Ruler
                 strip.y + strip.h - d.m.tick_label_top - text_h,
             )
         };
-        d.mesh.rect(Rect::new(x, ty, d.m.divider_w, h), line);
+        if (-1e-9..=1.0 + 1e-9).contains(&tick.frac) {
+            d.mesh.rect(Rect::new(x, ty, d.m.divider_w, h), line);
+        }
         if let Some(text_of) = &tick.label {
             let w = font::width_in(Family::Figures, text_of, scale);
-            let lx = (x - w * 0.5).clamp(strip.x, (strip.x + strip.w - w).max(strip.x));
+            let lx = (x - w * 0.5).clamp(held.0, (held.1 - w).max(held.0));
             if lx < drawn_to + d.m.gap {
                 continue;
             }
-            label(d, text_of, (lx, ly), scale, text, look);
             drawn_to = lx + w;
+            let (left, right) = (strip.x, strip.x + strip.w);
+            if drawn_to <= left || lx >= right {
+                continue;
+            }
+            if lx >= left && drawn_to <= right {
+                label(d, text_of, (lx, ly), scale, text, look);
+                continue;
+            }
+            // cut at the strip's end, across it only
+            let kept = d.mesh.clip();
+            let (top, tall) = kept.map_or((strip.y, strip.h), |c| (c.y, c.h));
+            let cut = Rect::new(left, top, strip.w, tall);
+            d.mesh
+                .set_clip(Some(kept.map_or(cut, |c| c.intersect(cut))));
+            label(d, text_of, (lx, ly), scale, text, look);
+            d.mesh.set_clip(kept);
         }
     }
 }
@@ -148,7 +185,9 @@ fn vertical(
     ticks: &[Tick],
     shared: Shared,
 ) {
-    let Ruler { scale, dir, look } = *ruler;
+    let Ruler {
+        scale, dir, look, ..
+    } = *ruler;
     let signed = scale.signed();
     if row.h <= 4.0 {
         return;

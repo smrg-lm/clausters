@@ -55,7 +55,7 @@
 //! step. A member's own `sel_*`/`playhead*` props are the *seed* a fresh
 //! group takes its def-time values from, and are inert from then on.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use clausters_core::timing::time::Time;
 
@@ -335,6 +335,10 @@ pub struct TimelineGroups {
     /// view that follows continuously is held to whole pixels of, so that a
     /// scroll moves the picture by whole pixels.
     pub(crate) px: std::sync::Mutex<HashMap<GroupKey, f32>>,
+    /// **The groups whose axis ends where what they hold does**, against those
+    /// an authoring surface navigates past it: noted wherever the groups are
+    /// pruned, since it is what a group's members are that says it.
+    pub(crate) ending: HashSet<GroupKey>,
     /// **How far the overview under the hand reaches** ([`Reach`]).
     pub(crate) reach: Option<Reach>,
 }
@@ -424,6 +428,17 @@ pub(crate) struct Following {
     pub(crate) head: Option<f64>,
 }
 
+/// **The end of an axis `total` long that a ruler of `nav` holds its last
+/// label against**: `total`, or none (`f64::INFINITY`) where the window reads
+/// past it, since what it shows there is axis too.
+pub(crate) fn axis_end(total: f64, nav: &View) -> f64 {
+    if nav.start + nav.len <= total + 1.0 {
+        total
+    } else {
+        f64::INFINITY
+    }
+}
+
 impl TimelineGroups {
     /// The state of group `key`, if it exists, in the frames of its rate.
     pub fn state(&self, key: GroupKey) -> Option<GroupState> {
@@ -442,6 +457,15 @@ impl TimelineGroups {
     pub(crate) fn drawn_px(&self, key: GroupKey) -> Option<f32> {
         let drawn = self.px.lock().ok()?;
         drawn.get(&key).copied().filter(|px| *px >= 1.0)
+    }
+
+    /// **Where the axis of group `key` ends** for a ruler of its window
+    /// ([`axis_end`]): what it holds, or nowhere on an axis navigated past it.
+    pub(crate) fn end_of(&self, key: GroupKey) -> f64 {
+        match self.state(key) {
+            Some(state) if self.ending.contains(&key) => axis_end(state.total as f64, &state.nav),
+            _ => f64::INFINITY,
+        }
     }
 
     /// The frames a second group `key`'s members speak, if it exists.

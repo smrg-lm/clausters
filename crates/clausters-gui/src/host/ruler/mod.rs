@@ -55,6 +55,10 @@ pub(crate) struct Ruler<'a> {
     pub scale: Scale<'a>,
     pub dir: RulerDir,
     pub look: Look,
+    /// **Where its axis itself starts and ends**, in the scale's coordinate,
+    /// for a strip along a view that moves over the axis
+    /// ([`Ruler::over_axis`]); `None` where what it shows is all there is.
+    pub ends: Option<(f64, f64)>,
 }
 
 impl<'a> Ruler<'a> {
@@ -64,6 +68,19 @@ impl<'a> Ruler<'a> {
             scale,
             dir,
             look: Look::default(),
+            ends: None,
+        }
+    }
+
+    /// **The same ruler over a window that moves along an axis** from
+    /// `ends.0` to `ends.1` (`f64::INFINITY` for one nothing ends): its labels
+    /// are part of the axis, so one the strip's end crosses is cut there and
+    /// comes in and goes out as its tick does, and only the axis' own ends
+    /// hold a label inside. It is read by a strip over or under its content.
+    pub(crate) fn over_axis(self, ends: (f64, f64)) -> Ruler<'a> {
+        Ruler {
+            ends: Some(ends),
+            ..self
         }
     }
 
@@ -144,8 +161,57 @@ impl<'a> Ruler<'a> {
             Along::Horizontal => ruled.w,
             Along::Vertical => ruled.h,
         };
+        if let (Some(ends), Along::Horizontal) = (self.ends, self.along()) {
+            let (ticks, held) = self.ticks_past(ends, window, length as f64, d.m);
+            let at = |frac: f64| ruled.x + ruled.w * frac as f32;
+            let held = (at(held.0), at(held.1));
+            draw::horizontal(d, strip, ruled, &ticks, self.dir, self.look, held);
+            return;
+        }
         let ticks = self.ticks(window, length as f64, d.m);
         self.draw_ticks(d, strip, ruled, &ticks, shared);
+    }
+
+    /// **The ticks over `window` and those just outside it whose label
+    /// reaches into it**, as fractions of `window` (under 0 and over 1 for
+    /// the ones outside), and the two ends of the axis in the same fractions.
+    ///
+    /// It asks its scale once, over the window grown by half a label a side
+    /// and never past the axis' ends. An end near enough for the label held
+    /// against it to press on one in sight is reached whole, so that which
+    /// labels are written is the axis' and not the view's.
+    fn ticks_past(
+        &self,
+        ends: (f64, f64),
+        (start, len): (f64, f64),
+        length_px: f64,
+        m: &Metrics,
+    ) -> (Vec<Tick>, (f64, f64)) {
+        let end = start + len;
+        let (first, last) = (ends.0.min(start), ends.1.max(end));
+        let held = ((first - start) / len, (last - start) / len);
+        if len <= 0.0 || length_px <= 0.0 {
+            return (Vec::new(), held);
+        }
+        if matches!(self.scale, Scale::Time { empty: true, .. }) {
+            return (self.ticks((start, len), length_px, m), held);
+        }
+        let (half, near) = draw::label_reach(m);
+        let per_px = len / length_px;
+        let past = |room: f64| {
+            if room <= near * per_px {
+                room
+            } else {
+                half * per_px
+            }
+        };
+        let from = start - past(start - first);
+        let span = end + past(last - end) - from;
+        let mut ticks = self.ticks((from, span), length_px * (span / len), m);
+        for tick in &mut ticks {
+            tick.frac = (from + tick.frac * span - start) / len;
+        }
+        (ticks, held)
     }
 
     /// [`draw`](Self::draw) with the ticks already in hand -- for a caller

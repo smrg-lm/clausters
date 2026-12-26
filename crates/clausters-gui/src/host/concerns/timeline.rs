@@ -134,17 +134,19 @@ impl Host {
     /// a cursor put past all of that is a place to look at like any other.
     pub(crate) fn timeline_span(&self, key: GroupKey) -> usize {
         let total = self.timeline_total(key);
-        if self.group_bounded(key) {
+        if self.group_ends(key) {
             return total;
         }
-        if self.group_has_lane(key) || self.roll_grid(key).is_some() {
-            total
-                .saturating_mul(Self::NAV_HEADROOM)
-                .max(self.timeline_empty_span(key))
-                .max(self.timeline_stands(key, total))
-        } else {
-            total
-        }
+        total
+            .saturating_mul(Self::NAV_HEADROOM)
+            .max(self.timeline_empty_span(key))
+            .max(self.timeline_stands(key, total))
+    }
+
+    /// **Whether group `key`'s axis ends where what it holds does**: a take
+    /// bounds it, or it holds no authoring surface to navigate past it.
+    fn group_ends(&self, key: GroupKey) -> bool {
+        self.group_bounded(key) || !(self.group_has_lane(key) || self.roll_grid(key).is_some())
     }
 
     /// **As far as the marks of group `key` and its window reach**, on an axis
@@ -1130,6 +1132,9 @@ impl Host {
         self.timelines
             .follows
             .retain(|key, _| members.iter().any(|m| m.key == *key));
+        self.timelines.ending = (self.timelines.states.keys().copied())
+            .filter(|key| self.group_ends(*key))
+            .collect();
     }
 
     /// Routes the shared timeline keys of one `/gui_set` on timeline widget
