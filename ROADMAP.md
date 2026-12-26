@@ -64,7 +64,7 @@ Where the work lives:
 |---|---|---|
 | `Ox` | `crates/clausters-document/PLAN.md` | the document: tree, intents, log, session, bindings |
 | `Xx` | `crates/clausters-apps/PLAN.md` | the applications over the document, each written once |
-| `Dx`, `Hx`, `Ax`, `Kx`, `Ex`, `Gx`, `Lx`, `Px`, `Nx`, `Vx`, `Yx` | `crates/clausters-gui/PLAN.md` | the GUI host: gestures, undo from the hand, measured layers, the widget API, the patcher, the score model, the host seen and driven by a script, the parameter |
+| `Dx`, `Hx`, `Ax`, `Kx`, `Ex`, `Gx`, `Lx`, `Px`, `Nx`, `Vx`, `Yx`, `STx` | `crates/clausters-gui/PLAN.md` | the GUI host: gestures, undo from the hand, measured layers, the widget API, the patcher, the score model, the host seen and driven by a script, the parameter |
 | `Cx` | `clients/python/PLAN.md` | the Python client |
 | `Wx` | `clients/web/PLAN.md` | the web client |
 | `Mx`, `Sx`, `Tx`, `Rx`, `Bx`, `Ux`, `Jx` | `crates/clausters-server/PLAN.md` | the server, its engine in the browser (`Bx`), and third-party plugins (`Jx`) |
@@ -124,6 +124,15 @@ number, so one coming or going moves none of the others.
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
 its plan; the plan is where its acceptance is read.
+
+### The look
+
+- ⬜ **One compact look, and themes by application, `ST14` to `ST20`**
+  *(`crates/clausters-gui/PLAN.md`, "ST track, continued: one compact look, and
+  themes by application")*. Taken next and in the order the track gives:
+  numbers that stand still, then every color, length and shape as a role, the
+  scopes, the theme files, and last the compact sizes and the layouts over
+  them.
 
 ### Waiting on a decision
 

@@ -4250,3 +4250,28 @@ the trail drawn whole from the samples is the same figure on every front.
 
 **A trace of several channels had the same fault**, and reads them by the same
 rule: the windows are cut to end where the furthest behind does.
+
+## The whole host is compact, and a theme is scoped as the keys are (2026-12-26)
+
+*Taken with the user opening the ST track's continuation
+(`crates/clausters-gui/PLAN.md`), over an atlas of the host's controls and a
+sketch of a compact mixer.* The specification of the look (this page, "The
+host's look is specified from one design system, not drawn piece by piece")
+left the density open, noting that an audio editor is denser than a form. Its
+own sizes were made for forms: a button of 36 around text of 14. In a mixer
+they left room for three tracks in a window.
+
+**One density, and it is the compact one.** Two were considered: compact for
+the audio applications' panels, roomy for dialogs, preferences and the code
+editor. A second density would have been a mechanism to keep, and a dialog
+opened over a compact panel would have been the odd one out. The text does not
+shrink with the boxes: a desktop scaled up is often scaled for a reader's
+sight, so what is given up is the padding around the text, not its size.
+
+**A theme is scoped by application through the scopes the keys have.** A reader
+wants one application in other colors, or in other sizes, than the rest. The
+key table already answers the same question: a window declares the scopes it
+belongs to, and in a table a value that is itself a table is a scope's. A
+theme's tables take that rule and those names, so there is one namespace of
+applications and no command is added. A selector language was not wanted, for
+the reason theme groups have none: what is styled is a role, not a part.
