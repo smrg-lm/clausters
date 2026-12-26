@@ -77,6 +77,9 @@ pub struct Parameters {
     /// The field being typed in, until its text is committed or the focus
     /// leaves it.
     typing: Option<i32>,
+    /// The widget a notch of the wheel or a key last moved the value of a
+    /// declared parameter with, until [`Self::take_nudged`].
+    nudged: Option<i32>,
     /// The declared parameters whose shown value moved and whose other views
     /// and readers have not been told.
     moved: BTreeSet<i32>,
@@ -503,6 +506,7 @@ impl Parameters {
             }
         };
         let alone = self.is_alone(id);
+        let declared = |key: i32| self.declared.contains_key(&key);
         let view = self
             .of
             .get_mut(&id)?
@@ -513,7 +517,14 @@ impl Parameters {
         let parameter = self.values.get_mut(&key)?;
         parameter.set_answers(answers);
         let writer = i64::from(id);
-        let mut before = if alone && continuous {
+        // **A notch of the wheel or a key on a declared parameter opens a
+        // gesture**, which the notches after it are steps of and which ends
+        // once they stop: its owner is told so by the end, as of a drag.
+        let runs = alone && continuous && declared(key);
+        if runs {
+            self.nudged = Some(id);
+        }
+        let mut before = if alone && continuous && !runs {
             parameter.nudge(writer, value)
         } else {
             let mut out: Vec<Report> = parameter.take(writer).into_iter().collect();
@@ -549,7 +560,11 @@ impl Parameters {
         if let Some(stamp) = stamp {
             parameter.sent(i64::from(stamp));
         }
-        if alone { parameter.let_go() } else { None }
+        if alone && self.nudged != Some(id) {
+            parameter.let_go()
+        } else {
+            None
+        }
     }
 
     /// The end of a gesture on `key` went out under `stamp`.
@@ -583,6 +598,18 @@ impl Parameters {
             self.tell(id, el);
         }
         ends
+    }
+
+    /// **The widget whose gesture is a run of notches or keys**, moved since
+    /// this was last asked: whoever keeps the time lets it go once the run
+    /// stops ([`Self::let_go`]).
+    pub fn take_nudged(&mut self) -> Option<i32> {
+        self.nudged.take()
+    }
+
+    /// Whether `id` is the field being typed in.
+    pub fn is_typed_in(&self, id: i32) -> bool {
+        self.typing == Some(id)
     }
 
     /// The field `id` is being typed in.

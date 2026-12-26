@@ -21,6 +21,10 @@
 //!   playhead, so that plays on while the new one is read; once the refill
 //!   lands, the old fades out and the new fades in over [`CROSS`] frames
 //!   each, from the frame the transport has reached.
+//! - **A transport recounted at another speed is new contents too**: the
+//!   position is another number for the same place, so the old reading plays on
+//!   by its own frames, whatever the position says, until the new one is
+//!   faded in over it ([`RECOUNT_CROSS`] frames). A locate in between ends it.
 //! - **A transport's loop is read straight through**: the owner is told the
 //!   loop's span (as [`ListWrap`] frames of the stream), renders from its end
 //!   on at its start, and the head wraps with the position, so a wrap is in
@@ -75,6 +79,10 @@ pub const RING_SAMPLES: usize = crate::dsp::fed::FED_RING_SAMPLES;
 /// ([`crate::dsp::LIST_CROSS`], the page's reader's too).
 pub const CROSS: usize = crate::dsp::LIST_CROSS;
 
+/// The same, where the transport was recounted and the two readings are of
+/// one take at two speeds ([`crate::dsp::LIST_RECOUNT_CROSS`]).
+pub const RECOUNT_CROSS: usize = crate::dsp::LIST_RECOUNT_CROSS;
+
 /// How many samples of the old reading a replacement keeps.
 pub const KEPT: usize = crate::dsp::LIST_KEPT;
 
@@ -107,6 +115,19 @@ struct Outgoing {
     /// in place for a reader that was not ready leaves the two apart, and the
     /// kept frames go.
     frame: u64,
+    /// **The transport was recounted since they were read**
+    /// ([`TransportCtx::recounted`](crate::dsp::TransportCtx::recounted)):
+    /// they are frames of the old count, and play on as they are, whatever
+    /// number the transport has for them now, until the reading at the new
+    /// speed lands -- or the transport is located, which ends them.
+    recounted: bool,
+}
+
+impl Outgoing {
+    /// How many frames the reading that replaces it is faded in over.
+    fn cross(&self) -> usize {
+        if self.recounted { RECOUNT_CROSS } else { CROSS }
+    }
 }
 
 /// Plays a fed buffer, following the transport. Inputs: 0 `bufnum` (the fed
@@ -150,8 +171,10 @@ pub struct TransportDiskIn {
     /// then holds one reading only, so a second change before the first one
     /// lands never plays what the first one had begun to read.
     kept: Vec<f32>,
-    /// Frames of fade-in left for the list that replaced it.
+    /// Frames of fade-in left for the list that replaced it, of `fade_len`.
     fade_in: usize,
+    /// How many frames the fade-in under way lasts.
+    fade_len: usize,
     /// **The reader fell short of a transport playing on**: the old
     /// reading's kept frames ran out before the new one landed (played to
     /// their end or to the splice), or the transport went a ring past what
@@ -163,7 +186,7 @@ pub struct TransportDiskIn {
     /// channel of it: the replaced list's next frames, taken out of the ring
     /// as the new one lands, so the two are mixed rather than one faded out
     /// before the other comes in. Silence where the replaced list ran out.
-    faded: [f32; CROSS],
+    faded: [f32; RECOUNT_CROSS],
     /// **The stream its owner feeds**, while the buffer it plays is one
     /// (`dsp::fed`): its rings are in use, and this reader's own are kept
     /// aside.
@@ -236,8 +259,9 @@ impl TransportDiskIn {
             outgoing: None,
             kept: vec![0.0; KEPT],
             fade_in: 0,
+            fade_len: CROSS,
             short: false,
-            faded: [0.0; CROSS],
+            faded: [0.0; RECOUNT_CROSS],
             fed: None,
             retired: None,
             continues: None,
@@ -437,19 +461,20 @@ impl TransportDiskIn {
         // The kept frames are the take only where the transport plays them:
         // apart before the splice (where the two readings part, as they
         // should), they go, and the reading comes in from silence.
-        if outgoing.frame != frame && outgoing.next + outgoing.channels <= outgoing.at {
-            self.outgoing = None;
-            self.faded = [0.0; CROSS];
-            self.fade_in = CROSS;
+        if !outgoing.recounted
+            && outgoing.frame != frame
+            && outgoing.next + outgoing.channels <= outgoing.at
+        {
+            self.drop_outgoing();
             return 0.0;
         }
-        let channels = outgoing.channels;
+        let (channels, cross) = (outgoing.channels, outgoing.cross());
         // the old reading's frames left, which the new one may wait on
         let left = (outgoing.end - outgoing.next) / channels;
         let holds = self.consumer.slots() / self.channels;
         let landed = self.pending.is_none()
             && self.head.is_some()
-            && (holds >= behind + CROSS + LAND_LEAD || (holds >= behind + CROSS && left <= CROSS));
+            && (holds >= behind + cross + LAND_LEAD || (holds >= behind + cross && left <= cross));
         let Some(outgoing) = self.outgoing.as_mut() else {
             return 0.0;
         };
@@ -478,7 +503,8 @@ impl TransportDiskIn {
                 let seamless = self.pending.is_none()
                     && self.head == Some(frame)
                     && self.consumer.slots() >= self.channels;
-                self.faded = [0.0; CROSS];
+                self.faded.fill(0.0);
+                self.fade_len = CROSS;
                 self.fade_in = if seamless { 0 } else { CROSS };
                 return 0.0;
             }
@@ -498,13 +524,23 @@ impl TransportDiskIn {
         value
     }
 
+    /// **The outgoing reading is let go where it is**, the transport gone
+    /// elsewhere: what replaces it comes in from silence.
+    fn drop_outgoing(&mut self) {
+        self.outgoing = None;
+        self.faded.fill(0.0);
+        self.fade_len = CROSS;
+        self.fade_in = CROSS;
+    }
+
     /// **The outgoing reading is done**: the frames of it the fade-in plays
     /// over are taken from what was kept (`channel`'s, up to the fade's
     /// length, silence past what is left), and the reading that replaced it
     /// is crossfaded in from here -- in from silence where the kept frames
     /// ran out before it landed.
     fn end_outgoing(&mut self, channel: usize) {
-        self.faded = [0.0; CROSS];
+        self.faded.fill(0.0);
+        self.fade_len = self.outgoing.as_ref().map_or(CROSS, Outgoing::cross);
         if let Some(Outgoing {
             channels,
             mut next,
@@ -513,7 +549,7 @@ impl TransportDiskIn {
         }) = self.outgoing.take()
         {
             let pick = channel.min(channels - 1);
-            for slot in self.faded.iter_mut() {
+            for slot in self.faded[..self.fade_len].iter_mut() {
                 if next + channels > end {
                     break;
                 }
@@ -521,7 +557,7 @@ impl TransportDiskIn {
                 next += channels;
             }
         }
-        self.fade_in = CROSS;
+        self.fade_in = self.fade_len;
     }
 
     /// **Keeps the reading in hand aside and throws the ring away**: its next
@@ -557,6 +593,7 @@ impl TransportDiskIn {
                 splice: false,
                 wrap: self.wrap,
                 frame,
+                recounted: false,
             });
         }
         self.discard();
@@ -633,8 +670,8 @@ impl TransportDiskIn {
         self.popped += self.channels as u64;
         self.head = Some(self.advance(frame, 1));
         if self.fade_in > 0 {
-            let k = CROSS - self.fade_in;
-            let t = k as f32 / CROSS as f32;
+            let k = self.fade_len - self.fade_in;
+            let t = k as f32 / self.fade_len as f32;
             value = value * t + self.faded[k] * (1.0 - t);
             self.fade_in -= 1;
         }
@@ -790,7 +827,19 @@ impl TransportDiskIn {
             splice: true,
             wrap: self.wrap,
             frame,
+            recounted: false,
         });
+    }
+
+    /// **The list frame the ring's next one is, where the block before this
+    /// one left off at the transport's `position`** on the count it had: a
+    /// block that ended on the loop's end reads its start next.
+    fn left_off(&self, position: u64) -> u64 {
+        let frame = (position as f64 + self.delta).max(0.0) as u64;
+        match self.wrap {
+            Some(wrap) if frame == wrap.to => wrap.from,
+            _ => frame,
+        }
     }
 
     /// One block of [`UGen::process`].
@@ -809,7 +858,19 @@ impl TransportDiskIn {
         let base = ctx.transport.position as f64;
         let rolling = ctx.transport.rolling;
         let position = Some(ctx.transport.position);
-        self.playing_on = rolling && (self.continues == position || self.wraps_to == position);
+        let follows = |p: Option<u64>| rolling && (self.continues == p || self.wraps_to == p);
+        // **Recounted where it was playing on**: the position is another
+        // number for the same place, and the reading of it at the new speed
+        // is faded in over what plays, as a list replaced in place is.
+        let recounted = ctx
+            .transport
+            .recounted
+            .filter(|&was| follows(Some(was)))
+            .map(|was| self.left_off(was));
+        self.playing_on = recounted.is_some() || follows(position);
+        if !self.playing_on && self.outgoing.as_ref().is_some_and(|o| o.recounted) {
+            self.drop_outgoing();
+        }
         // The transport's loop, read straight through: what its wrap plays
         // next is in the ring before the position gets there. A list that
         // loops on its own wraps at its own end instead.
@@ -871,6 +932,7 @@ impl TransportDiskIn {
             || looping != self.looping
             || wrap != self.wrap
             || generation.is_some()
+            || recounted.is_some()
         {
             // A new list, or the same one read another way -- a loop set,
             // moved or cleared is one: what the ring holds is not what will
@@ -889,13 +951,19 @@ impl TransportDiskIn {
             // **Only the loop changed**: the same list, read another way. What
             // is kept of the old reading is the take up to where the two
             // readings part, so the new one is read from there and spliced on.
-            let rewrapped = address == self.sent && looping == self.looping && generation.is_none();
+            let rewrapped = address == self.sent
+                && looping == self.looping
+                && generation.is_none()
+                && recounted.is_none();
             let mut from = None;
             if playing {
-                let frame = place(0).0.unwrap_or(0);
+                let frame = recounted.or(place(0).0).unwrap_or(0);
                 // the old reading is right only as far as the new one reads
-                // the same frames
-                let agree = ListWrap::agree(self.wrap, wrap, frame);
+                // the same frames; at another speed neither reads the other's
+                let agree = match recounted {
+                    Some(_) => None,
+                    None => ListWrap::agree(self.wrap, wrap, frame),
+                };
                 self.keep_outgoing(frame, agree);
                 if rewrapped && let Some(outgoing) = self.outgoing.as_mut() {
                     outgoing.splice = true;
@@ -927,6 +995,9 @@ impl TransportDiskIn {
                         outgoing.splice = false;
                     }
                 }
+            }
+            if let Some(outgoing) = self.outgoing.as_mut() {
+                outgoing.recounted |= recounted.is_some();
             }
             let previous_wrap = (self.looping, self.wrap);
             self.looping = looping;

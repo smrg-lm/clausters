@@ -211,6 +211,7 @@ impl Gestures {
         let mut out = with_clipboard(host, |host, clip| {
             self.press_key_with(host, ctx, key, pointer, clip)
         })?;
+        self.ran(host, ctx, super::hover::KEY_STILL_MS, &mut out);
         super::effects::tell_marks(host, &mut out, ctx.def_id);
         Some(out)
     }

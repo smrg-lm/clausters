@@ -1027,12 +1027,6 @@ export interface TimelineOptions extends WidgetOptions {
      */
     playheadLoopStart?: number;
     playheadLoopLen?: number;
-    /**
-     * How many samples of the axis the sweep passes for each one of the
-     * server's clock (1 unless said): what a take played faster or slower than
-     * it was recorded is followed at.
-     */
-    playheadSpeed?: number;
     /** The vertical display window (normalized; `0, 1` is the full axis). */
     yStart?: number;
     yLen?: number;
@@ -4953,7 +4947,7 @@ function timelineProps(options: TimelineOptions, y: Props = {}, x: Props = {}): 
     const {
         ruler, sampleRate, tempo, tempoMap, beatAt, quant, selStart, selLen,
         selMin, selMax, selMask, markers, cursor,
-        playheadAt, playhead, playheadLoopStart, playheadLoopLen, playheadSpeed,
+        playheadAt, playhead, playheadLoopStart, playheadLoopLen,
         yStart, yLen, link, autofit, axes: pair, ...rest
     } = options;
     return {
@@ -4974,7 +4968,6 @@ function timelineProps(options: TimelineOptions, y: Props = {}, x: Props = {}): 
                     ["cursor", cursor],
                     ["playhead_loop_start", playheadLoopStart],
                     ["playhead_loop_len", playheadLoopLen],
-                    ["playhead_speed", playheadSpeed],
                     ["link", link],
                     ["autofit", autofit],
                     ["markers", markers === undefined ? undefined : flatMarkers(markers)],

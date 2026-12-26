@@ -57,8 +57,7 @@ impl AudioEditor {
     }
 
     /// **Changes how the take is listened to**: the controls that show it are
-    /// told, and the views how fast their axis is played. What plays follows
-    /// where the turn ends.
+    /// told. What plays follows where the turn ends.
     pub(super) fn set_listening(&mut self, request: &Value) -> (Option<String>, Vec<Correction>) {
         let was = self.window_state.listening;
         if let Err(why) = self.window_state.listening.set(request) {
@@ -75,31 +74,37 @@ impl AudioEditor {
                     .map(|worth| worth.correction()),
             );
         }
-        if was.speed != now.speed {
-            // one of the axis' views says it for all of them
-            let axis = self.window_state.pane.or(self.window_state.widget);
-            told.extend(axis.map(|id| Correction {
-                widget: i64::from(id),
-                props: json!({ "playhead_speed": now.speed }),
-            }));
-        }
         (None, told)
     }
 
-    /// **A report of the parameter `id`**: a gesture's values set it as they
-    /// come, and its begin and its end say nothing more.
+    /// **A report of the parameter `id`**: a gesture's values set the gain as
+    /// they come, and the speed once the hand lets go, with the last of them.
+    /// A gain is glided to; a speed is the take read anew from where it is,
+    /// which a hand passing over fifty of them would be heard doing.
     pub(super) fn listening_event(
         &mut self,
         (id, control): (i32, Control),
         tag: &str,
         values: &[Value],
     ) -> (Option<String>, Vec<Correction>) {
-        if matches!(tag, "begin" | "end") {
-            return (None, Vec::new());
-        }
-        let Some(value) = crate::turn::spoken_number(tag, values) else {
+        let value = match (tag, control) {
+            ("begin", Control::Speed) => {
+                self.window_state.speeding = Some(None);
+                return (None, Vec::new());
+            }
+            ("end", Control::Speed) => self.window_state.speeding.take().flatten(),
+            ("begin" | "end", _) => None,
+            _ => crate::turn::spoken_number(tag, values),
+        };
+        let Some(value) = value else {
             return (None, Vec::new());
         };
+        if control == Control::Speed
+            && let Some(last) = self.window_state.speeding.as_mut()
+        {
+            *last = Some(value);
+            return (None, Vec::new());
+        }
         let (refused, mut told) = self.set_listening(&json!({ control.name(): value }));
         let worth = self.listening_worth(control).map(|mut worth| {
             // the figure the control has is the one it is worth, but for what

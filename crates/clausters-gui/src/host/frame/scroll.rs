@@ -491,7 +491,6 @@ mod tests {
             cursor: -1.0,
             playhead_loop_start: 0.0,
             playhead_loop_len: 0.0,
-            playhead_speed: 1.0,
             total: 1_000_000,
         };
         groups

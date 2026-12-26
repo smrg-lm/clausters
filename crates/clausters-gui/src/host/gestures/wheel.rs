@@ -140,6 +140,19 @@ impl Gestures {
         cy: f64,
         steps: f64,
     ) -> Vec<GestureEffect> {
+        let mut out = self.wheel_over(host, ctx, cx, cy, steps);
+        self.ran(host, ctx, super::hover::WHEEL_STILL_MS, &mut out);
+        out
+    }
+
+    fn wheel_over(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        cx: f64,
+        cy: f64,
+        steps: f64,
+    ) -> Vec<GestureEffect> {
         // **An open list takes the wheel**, as it takes the press: it scrolls,
         // and what lies under it does not.
         if let Some(out) = self.popup_wheel(host, ctx, cx, cy, steps) {

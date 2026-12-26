@@ -32,6 +32,14 @@ const SKIP_MS: f64 = 300.0;
 /// in milliseconds.
 const HOLD_MS: f64 = 500.0;
 
+/// **How long the wheel is still before the run of its notches is over**, in
+/// milliseconds: longer than the gap between two notches of a hand turning
+/// slowly.
+pub(super) const WHEEL_STILL_MS: f64 = 350.0;
+
+/// The same for a key: longer than a key held down waits before it repeats.
+pub(super) const KEY_STILL_MS: f64 = 700.0;
+
 /// A tip waiting for the pointer to have rested long enough.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Rest {
@@ -162,6 +170,7 @@ impl Gestures {
     pub fn pending(&self) -> bool {
         self.rest.is_some()
             || self.hold.is_some()
+            || self.still.is_some()
             || self.rest_on.is_some_and(|r| !r.told || r.leaving.is_some())
     }
 
@@ -283,10 +292,42 @@ impl Gestures {
             let (widget, at) = (r.widget, r.at);
             self.tell_rest(host, ctx, widget, Some(at), &mut out);
         }
+        if self.still.is_some_and(|(_, over)| ctx.now_ms >= over) {
+            self.end_run(host, ctx, &mut out);
+        }
         if let Some(hold) = self.hold.take_if(|h| ctx.now_ms - h.since >= HOLD_MS) {
             out.extend(self.held(host, ctx, hold.at));
         }
         out
+    }
+
+    /// **A notch or a key moved a declared parameter's control**: its gesture
+    /// goes on until it has been still for `still` milliseconds, and one on
+    /// another control ends here.
+    pub(super) fn ran(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        still: f64,
+        out: &mut Vec<GestureEffect>,
+    ) {
+        let Some(id) = host.parameters.take_nudged() else {
+            return;
+        };
+        if self.still.is_some_and(|(was, _)| was != id) {
+            self.end_run(host, ctx, out);
+        }
+        self.still = Some((id, ctx.now_ms + still));
+    }
+
+    /// The run of notches or keys under way is over: its control is let go
+    /// of, unless its field is being typed in, which ends on its own.
+    fn end_run(&mut self, host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>) {
+        if let Some((id, _)) = self.still.take()
+            && !host.parameters.is_typed_in(id)
+        {
+            super::effects::let_go(host, out, ctx.def_id, id);
+        }
     }
 
     /// A press was held still at `at`: where a context menu answers, the press
@@ -324,6 +365,7 @@ impl Gestures {
     ) {
         self.rest = None;
         self.tip_gone = None;
+        self.end_run(host, ctx, out);
         self.end_rest(host, ctx, out);
         if host.set_tip(ctx.def_id, None) {
             out.push(GestureEffect::Redraw(ctx.def_id));

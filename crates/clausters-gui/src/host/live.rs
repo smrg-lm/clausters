@@ -660,6 +660,8 @@ pub(crate) fn transport_reading(
             looping: (loop_end > loop_start).then_some((loop_start.max(0) as u64, loop_end as u64)),
             end: (end >= 0).then_some(end as u64),
         },
+        // a server counts what it plays at its own speed
+        ..TransportReading::default()
     })
 }
 
@@ -887,6 +889,7 @@ pub(crate) mod tests {
                     looping: Some((100, 209)),
                     end: Some(900),
                 },
+                speed: 1.0,
             })
         );
         let stopped = transport_reading(&reply(0, (0, 0), -1)).unwrap();

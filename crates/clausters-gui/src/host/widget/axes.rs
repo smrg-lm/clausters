@@ -88,7 +88,6 @@ const X_AXIS: &[(&str, &str)] = &[
     ("playhead_at", "playhead_at"),
     ("playhead_loop_start", "playhead_loop_start"),
     ("playhead_loop_len", "playhead_loop_len"),
-    ("playhead_speed", "playhead_speed"),
     ("markers", "markers"),
     ("spans", "spans"),
     ("changes", "changes"),

@@ -750,10 +750,6 @@ pub struct EditorProps {
     /// costs no message per frame. A non-positive length is the straight pass.
     pub playhead_loop_start: f64,
     pub playhead_loop_len: f64,
-    /// **How many times as fast as its own rate the axis is played**: a
-    /// transport counts what is heard, so a take heard at twice its speed is
-    /// at twice the transport's place in it. `1` is its own speed.
-    pub playhead_speed: f64,
     pub y_start: f64,
     pub y_len: f64,
     /// **How far past its domain the vertical window may be opened**, as a
@@ -931,7 +927,6 @@ impl EditorProps {
             cursor: number_f64(props, "cursor", -1.0),
             playhead_loop_start: number_f64(props, "playhead_loop_start", 0.0),
             playhead_loop_len: number_f64(props, "playhead_loop_len", 0.0),
-            playhead_speed: number_f64(props, "playhead_speed", 1.0),
             y_start: number_f64(props, "y_start", 0.0),
             y_len: number_f64(props, "y_len", 1.0),
             y_headroom: 1.0,
@@ -1210,7 +1205,6 @@ impl EditorProps {
             "cursor" => set_f64(&mut self.cursor, v),
             "playhead_loop_start" => set_f64(&mut self.playhead_loop_start, v),
             "playhead_loop_len" => set_f64(&mut self.playhead_loop_len, v),
-            "playhead_speed" => set_f64(&mut self.playhead_speed, v),
             "y_start" => set_f64(&mut self.y_start, v),
             "y_len" => set_f64(&mut self.y_len, v),
             "sel_min" => set_f64(&mut self.sel_min, v),
@@ -2637,7 +2631,6 @@ impl crate::host::timeline::GroupState {
             },
             playhead_loop_start: editor.playhead_loop_start,
             playhead_loop_len: editor.playhead_loop_len,
-            playhead_speed: editor.playhead_speed,
             total,
         }
     }

@@ -2892,7 +2892,6 @@ def waveform(*, autofit: bool | None = None,
              playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
              playhead_loop_start: float | None = None, playhead_loop_len: float | None = None,
-             playhead_speed: float | None = None,
              y_start: float | None = None,
              y_len: float | None = None, link: int | None = None, markers=None, axes: dict | None = None,
              color: str | None = None, id: int | None = None, **props) -> View:
@@ -2999,10 +2998,7 @@ def waveform(*, autofit: bool | None = None,
     samples) make that sweep **wrap** inside the region instead of running
     straight past it -- what a looping playback does, so playing a selection on
     a loop can be followed on the same one anchor and still costs no message
-    per frame; a non-positive length is the straight pass. ``playhead_speed``
-    is how many samples of the axis the sweep passes for each one of the
-    server's clock (1 unless said): what a take played faster or slower than
-    it was recorded is followed at. ``y_start``/``y_len`` set the **vertical view
+    per frame; a non-positive length is the straight pass. ``y_start``/``y_len`` set the **vertical view
     window** -- the visible slice of the amplitude axis, in normalized display
     units where ``0, 1`` (the default) is the full axis: the wheel over the
     y-ruler strip zooms it, dragging the strip pans it, and every change is
@@ -3039,7 +3035,6 @@ def waveform(*, autofit: bool | None = None,
                        playhead_at=playhead_at, playhead=playhead, cursor=cursor,
                        playhead_loop_start=playhead_loop_start,
                        playhead_loop_len=playhead_loop_len,
-                       playhead_speed=playhead_speed,
                        y_start=y_start, y_len=y_len, link=link))
     for key, flag in (("overlay", overlay), ("fills", fills),
                       ("loudness_ruler", loudness_ruler),
@@ -3067,8 +3062,7 @@ def spectrogram(*, autofit: bool | None = None,
                 playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
                 playhead_loop_start: float | None = None,
-                playhead_loop_len: float | None = None,
-                playhead_speed: float | None = None, y_start: float | None = None,
+                playhead_loop_len: float | None = None, y_start: float | None = None,
                 y_len: float | None = None, link: int | None = None, markers=None, axes: dict | None = None,
                 color: str | None = None, id: int | None = None, **props) -> View:
     """The heavy ``spectrogram`` (STFT time-frequency) view, fed like the
@@ -3108,8 +3102,7 @@ def spectrogram(*, autofit: bool | None = None,
     `waveform` (``"time"``/``"samples"``/``"beats"`` with
     ``tempo`` (beats per second), ``beat_at`` and ``quant`` (**beats per bar**, the grid a ``bar:beat`` label counts on -- not a length in samples), or ``"off"``). The rest of the editor
     chrome (``sel_start``/``sel_len``, ``playhead_at``/``playhead`` and their
-    ``playhead_loop_start``/``playhead_loop_len`` region, its
-    ``playhead_speed``, drag-to-select /
+    ``playhead_loop_start``/``playhead_loop_len`` region, drag-to-select /
     Shift+drag pan / wheel zoom) also works exactly as on the `waveform` --
     ``sel_min``/``sel_max`` restricting the selection to a band of the value
     axis, which here is a band of **frequencies**, in hertz, whole bins of the
@@ -3147,7 +3140,6 @@ def spectrogram(*, autofit: bool | None = None,
                        playhead_at=playhead_at, playhead=playhead, cursor=cursor,
                        playhead_loop_start=playhead_loop_start,
                        playhead_loop_len=playhead_loop_len,
-                       playhead_speed=playhead_speed,
                        y_start=y_start, y_len=y_len, link=link))
     if log_freq is not None:
         extra["log_freq"] = 1 if log_freq else 0
@@ -4373,7 +4365,7 @@ _X_AXIS = {
     "sel_start": "sel_start", "sel_len": "sel_len",
     "playhead": "playhead", "playhead_at": "playhead_at", "cursor": "cursor",
     "playhead_loop_start": "playhead_loop_start",
-    "playhead_loop_len": "playhead_loop_len", "playhead_speed": "playhead_speed",
+    "playhead_loop_len": "playhead_loop_len",
     "markers": "markers",
 }
 _Y_AXIS = {

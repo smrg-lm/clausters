@@ -455,6 +455,7 @@ mod editor_tests {
                         rolling: *self.0.lock().unwrap(),
                         ..TransportPass::default()
                     },
+                    ..TransportReading::default()
                 })
             }
         }

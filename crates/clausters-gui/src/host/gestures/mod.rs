@@ -455,6 +455,9 @@ pub struct Gestures {
     rest_on: Option<hover::RestOn>,
     /// A press held still, waiting to become a context request ([`hover`]).
     hold: Option<hover::Hold>,
+    /// **The control a wheel or a key is moving**, and when its gesture is
+    /// over if it is not moved again ([`hover`]).
+    still: Option<(i32, f64)>,
     /// The Ctrl+wheel gathered towards the next step of the text's size
     /// ([`wheel`]), in notches.
     sizing: f64,

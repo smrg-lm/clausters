@@ -28,8 +28,7 @@ impl Session {
         member: MemberId,
         ids: &mut IdSpaces,
     ) -> Vec<Said> {
-        retake(editing, member, &mut self.playback, self.rate, ids);
-        self.listened(editing, member);
+        self.listened(editing, member, ids);
         self.hear(editing, member, ids);
         let readings = self.playback.effect_readings();
         let editor = editing.audio_mut(member);
@@ -42,21 +41,31 @@ impl Session {
         told.map(super::step::set).collect()
     }
 
-    /// **How the take is listened to, as its window says**: the level the
-    /// output is heard at, and the speed the takes just handed over are read
-    /// at, what plays going on from the frame it is at.
-    fn listened(&mut self, editing: &mut Editing, member: MemberId) {
-        let Some(listening) = editing.audio(member).map(AudioEditor::listening) else {
-            return;
-        };
-        // steps with nothing to wait for, already carried out by the medium
-        let _ = self.playback.set_level(listening.gain);
-        if self.playback.speed() == listening.speed {
-            return;
+    /// **What plays, as the editor holds it and its window listens to it**:
+    /// the takes it reads, the level the output is heard at and the speed they
+    /// are read at. A change of speed is one batch, the takes at the new speed
+    /// and the transport that counts them, so what plays goes over from one to
+    /// the other where it is.
+    fn listened(&mut self, editing: &mut Editing, member: MemberId, ids: &mut IdSpaces) {
+        let listening = editing.audio(member).map(AudioEditor::listening);
+        let speed = listening.map(|listening| listening.speed);
+        let recounted = speed.filter(|speed| *speed != self.playback.speed());
+        if recounted.is_some()
+            && let Some(engine) = editing.engine.as_mut()
+        {
+            engine.gather();
         }
-        let transport = self.playback.transport();
-        let at = transport.and_then(|t| editing.engine.as_ref()?.position(t));
-        let _ = self.playback.set_speed(listening.speed, at.unwrap_or(0));
+        retake(editing, member, &mut self.playback, self.rate, ids);
+        // steps with nothing to wait for, already carried out by the medium
+        if let Some(listening) = listening {
+            let _ = self.playback.set_level(listening.gain);
+        }
+        if let Some(speed) = recounted {
+            let _ = self.playback.set_speed(speed);
+            if let Some(engine) = editing.engine.as_mut() {
+                engine.send_gathered();
+            }
+        }
     }
 
     /// **The region heard alone, rendered once what a run did left another

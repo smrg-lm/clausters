@@ -125,6 +125,21 @@ fn a_take_its_application_feeds_does_not_allocate_on_the_audio_thread() {
         run(&mut engine),
         "and played the application's new contents"
     );
+    // a change of speed: the list, the count and the place in one step, and
+    // the reading before it played out
+    for speed in [2.0, 0.5] {
+        feed.hand(list(3_000));
+        handle
+            .send(Cmd::TransportRecount {
+                transport: 0,
+                speed,
+                span: None,
+                mark: None,
+            })
+            .ok()
+            .unwrap();
+        run(&mut engine);
+    }
     // A cue walks the governed group and fills the ring standing, and a loop
     // is read straight through: neither allocates.
     for cmd in [

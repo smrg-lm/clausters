@@ -440,6 +440,58 @@ fn a_loop_of_one_block_returns_exactly_to_its_start() {
     assert_eq!(handle.current_transport_position(0), 0);
 }
 
+/// **A transport counted again at another speed is where it was**: its loop is
+/// the one given with it, what it reads is on the new count, and a hundred
+/// changes made while it stands lose no frame.
+#[test]
+fn a_recounted_transport_is_where_it_was() {
+    let (mut engine, mut handle) = engine_pair(48_000.0, 2);
+    let recount = |speed: f64, span| Cmd::TransportRecount {
+        transport: 0,
+        speed,
+        span,
+        mark: None,
+    };
+    let run = |rolling| Cmd::TransportRun {
+        transport: 0,
+        rolling,
+    };
+    handle
+        .send(Cmd::TransportLocate {
+            transport: 0,
+            position: 10_001,
+        })
+        .ok()
+        .unwrap();
+    for i in 0..100 {
+        handle
+            .send(recount(0.25 + f64::from(i % 13) * 0.31, None))
+            .ok()
+            .unwrap();
+        if i % 3 == 0 {
+            run_blocks(&mut engine, 1);
+        }
+    }
+    handle.send(recount(1.0, None)).ok().unwrap();
+    run_blocks(&mut engine, 1);
+    assert_eq!(handle.current_transport_position(0), 10_001);
+
+    // rolling, and with a loop on the new count
+    handle.send(run(true)).ok().unwrap();
+    run_blocks(&mut engine, 1);
+    let len = BLOCK_SIZE as u64;
+    let start = (10_001 + len).div_ceil(2);
+    handle
+        .send(recount(2.0, Some(start - 100..start + 2 * len)))
+        .ok()
+        .unwrap();
+    run_blocks(&mut engine, 1);
+    assert_eq!(handle.current_transport_position(0), start + len);
+    run_blocks(&mut engine, 2);
+    let wrapped = handle.current_transport_position(0);
+    assert!((start - 100..start + 1).contains(&wrapped), "{wrapped}");
+}
+
 /// An inverted or empty span is not a loop; taking it would make the wrap
 /// non-terminating, so it is dropped rather than trusted.
 #[test]
@@ -1840,6 +1892,7 @@ fn each_transport_publishes_the_pass_it_is_on() {
                 looping: Some((10, 110)),
                 end: Some(500),
             },
+            speed: 1.0,
         }
     );
     assert_eq!(

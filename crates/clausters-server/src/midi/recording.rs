@@ -356,6 +356,7 @@ mod tests {
                 clock,
                 position,
                 pass,
+                ..TransportReading::default()
             },
             frozen,
         }

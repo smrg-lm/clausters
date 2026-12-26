@@ -212,6 +212,12 @@ pub struct AppEngine {
     /// Whether each transport was last told to roll, and has not stopped on
     /// its end mark since.
     rolling: HashMap<usize, bool>,
+    /// The speed each transport was last told to count at, where it was told
+    /// one ([`Op::TransportRecount`]).
+    speeds: HashMap<usize, f64>,
+    /// **What is pushed while the application gathers it**
+    /// ([`Self::gather`]).
+    gathered: Option<Vec<Cmd>>,
     /// **The groups at the top of the tree a client freed nodes under**
     /// since the application last looked ([`Handed::Freed`],
     /// [`Self::settle_freed`]): what it made there may be gone, which its
@@ -306,6 +312,8 @@ impl AppEngine {
             held: VecDeque::new(),
             unfound: HashMap::new(),
             rolling: HashMap::new(),
+            speeds: HashMap::new(),
+            gathered: None,
             freed: std::collections::HashSet::new(),
             lanes: Default::default(),
             standings: HashMap::new(),
@@ -837,11 +845,30 @@ impl AppEngine {
         if cmds.is_empty() {
             return true;
         }
+        if let Some(gathered) = self.gathered.as_mut() {
+            gathered.extend(cmds);
+            return true;
+        }
         if let Some((_, waiting)) = self.held.back_mut() {
             waiting.extend(cmds.into_iter().map(Waiting::Cmd));
             return true;
         }
         self.send(cmds)
+    }
+
+    /// **What is pushed from here on goes as one batch** once
+    /// [`Self::send_gathered`] says so: a change that several owners state a
+    /// part of -- a take read at another speed is its buffers, its readers'
+    /// span and the transport's count -- lands on one sample.
+    pub fn gather(&mut self) {
+        self.gathered.get_or_insert_default();
+    }
+
+    /// Sends what was gathered ([`Self::gather`]), and gathers no more.
+    pub fn send_gathered(&mut self) {
+        if let Some(cmds) = self.gathered.take() {
+            self.push(cmds);
+        }
     }
 
     /// **`change` behind what waits for a cue**, if anything does: answers
@@ -1205,9 +1232,21 @@ impl AppEngine {
         (secs * rate).round() as u64
     }
 
-    /// **Where `transport` is**, in its samples, as the server counts it.
+    /// **Where `transport` is**, in its samples, at the speed the application
+    /// last told it to count at: a reading the engine published before the
+    /// recount landed is said on the new count, or a place read just after a
+    /// change of speed was another one.
     pub fn transport_position(&self, transport: usize) -> u64 {
-        self.server.handle().current_transport_position(transport)
+        let reading = self.reading().transport_reading(transport);
+        let Some(reading) = reading else {
+            return 0;
+        };
+        match self.speeds.get(&transport) {
+            Some(told) if *told != reading.speed => {
+                (reading.position as f64 * reading.speed / told).round() as u64
+            }
+            _ => reading.position,
+        }
     }
 
     /// **Whether transport `transport` rolls**, as the application last told
@@ -1743,19 +1782,14 @@ impl EngineMedium {
             Op::TransportLoop { transport, span } => {
                 cmds.push(Cmd::TransportLoop {
                     transport: transport as usize,
-                    span: span
-                        .filter(|(start, end)| start < end)
-                        .map(|(start, end)| start.max(0) as u64..end.max(0) as u64),
+                    span: loop_of(span),
                 });
                 Ok(())
             }
             Op::TransportEnd { transport, mark } => {
                 cmds.push(Cmd::TransportEnd {
                     transport: transport as usize,
-                    mark: mark.map(|(end, back)| EndMark {
-                        end: end.max(0) as u64,
-                        back: (back >= 0).then_some(back as u64),
-                    }),
+                    mark: end_of(mark),
                 });
                 Ok(())
             }
@@ -1775,6 +1809,21 @@ impl EngineMedium {
             Op::TransportReset { transport } => {
                 cmds.push(Cmd::TransportReset {
                     transport: transport as usize,
+                });
+                Ok(())
+            }
+            Op::TransportRecount {
+                transport,
+                speed,
+                span,
+                mark,
+            } => {
+                engine.speeds.insert(transport as usize, speed);
+                cmds.push(Cmd::TransportRecount {
+                    transport: transport as usize,
+                    speed,
+                    span: loop_of(span),
+                    mark: end_of(mark),
                 });
                 Ok(())
             }
@@ -1814,6 +1863,20 @@ impl EngineMedium {
         }
         Ok(())
     }
+}
+
+/// The loop an op states, as the engine takes it: none that is empty.
+fn loop_of(span: Option<(i64, i64)>) -> Option<std::ops::Range<u64>> {
+    span.filter(|(start, end)| start < end)
+        .map(|(start, end)| start.max(0) as u64..end.max(0) as u64)
+}
+
+/// The end mark an op states: a negative return is none.
+fn end_of(mark: Option<(i64, i64)>) -> Option<EndMark> {
+    mark.map(|(end, back)| EndMark {
+        end: end.max(0) as u64,
+        back: (back >= 0).then_some(back as u64),
+    })
 }
 
 impl Medium for EngineMedium {

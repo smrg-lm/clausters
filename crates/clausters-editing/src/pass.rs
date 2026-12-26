@@ -150,6 +150,9 @@ pub struct Passes {
     /// The pass last asked for, which says how it ends.
     pass: Option<Pass>,
     paused: bool,
+    /// It was recounted where it stands ([`Self::recount`]), so its readers
+    /// hold frames of the count before.
+    recounted: bool,
 }
 
 impl Passes {
@@ -214,6 +217,7 @@ impl Passes {
         self.pass = Some(pass);
         self.rolling = true;
         self.paused = false;
+        self.recounted = false;
         let Some(transport) = transport else {
             return Vec::new();
         };
@@ -271,36 +275,47 @@ impl Passes {
         ops
     }
 
-    /// **The crossing itself changed** ([`Self::play`]'s `at`), the transport
-    /// at `frame` of what it plays: the pass under way, or the one a pause
-    /// left, ends where it did, and the transport stands on the same frame,
-    /// rolling or not as it was.
-    pub fn recross(
+    /// **What plays is read at `speed` from here on**, `at` its crossing:
+    /// the transport stands on the same frame, whose sample is another one
+    /// now, rolling or not as it was, and the pass under way, or the one a
+    /// pause left, ends where it did. The frame is the engine's to keep:
+    /// where the transport was last read is behind where it is, and a frame
+    /// worked out from it moved with every change.
+    pub fn recount(
         &mut self,
         transport: Option<i32>,
-        frame: u64,
+        speed: f64,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
         let held = self.pass.filter(|_| self.rolling || self.paused);
-        let mut ops = match (transport, held) {
-            (Some(transport), Some(pass)) => pass_ops(transport, pass, at),
-            _ => Vec::new(),
-        };
-        ops.extend(locate(transport, frame, at));
-        ops
-    }
-
-    /// Rolls the transport again from where it stands.
-    pub fn resume(&mut self, transport: Option<i32>) -> Vec<Op> {
-        self.rolling = true;
-        self.paused = false;
+        let (span, mark) = held.map_or((None, None), |pass| pass_marks(pass, at));
+        self.recounted = !self.rolling;
         transport
-            .map(|transport| Op::TransportRun {
+            .map(|transport| Op::TransportRecount {
                 transport,
-                rolling: true,
+                speed,
+                span,
+                mark,
             })
             .into_iter()
             .collect()
+    }
+
+    /// Rolls the transport again from where it stands, its readers ready
+    /// there first where what they hold is of another speed.
+    pub fn resume(&mut self, transport: Option<i32>) -> Vec<Op> {
+        self.rolling = true;
+        self.paused = false;
+        let cue = std::mem::take(&mut self.recounted);
+        let Some(transport) = transport else {
+            return Vec::new();
+        };
+        let run = Op::TransportRun {
+            transport,
+            rolling: true,
+        };
+        let cue = cue.then_some(Op::TransportCue { transport });
+        cue.into_iter().chain([run]).collect()
     }
 
     /// **Pauses where it stands**: a resume continues from there.
@@ -401,13 +416,21 @@ pub(crate) fn following_and_governed(handle: &str, governed: &str, transport: i3
     ops
 }
 
+/// A span of a transport's samples: a loop's, or an end mark and its return.
+type Span = (i64, i64);
+
+/// The loop and the end mark `pass` is, in the transport's samples.
+fn pass_marks(pass: Pass, at: &dyn Fn(u64) -> i64) -> (Option<Span>, Option<Span>) {
+    match pass {
+        Pass::Loop { from, to } => (Some((at(from), at(to))), None),
+        Pass::Until { end, back } => (None, end.map(|end| (at(end), at(back)))),
+    }
+}
+
 /// **The loop and the end mark `pass` asks of the transport**: one of the
 /// two, and the other cleared.
 pub fn pass_ops(transport: i32, pass: Pass, at: &dyn Fn(u64) -> i64) -> Vec<Op> {
-    let (span, mark) = match pass {
-        Pass::Loop { from, to } => (Some((at(from), at(to))), None),
-        Pass::Until { end, back } => (None, end.map(|end| (at(end), at(back)))),
-    };
+    let (span, mark) = pass_marks(pass, at);
     vec![
         Op::TransportLoop { transport, span },
         Op::TransportEnd { transport, mark },
@@ -420,6 +443,46 @@ mod tests {
 
     fn same(frame: u64) -> i64 {
         frame as i64
+    }
+
+    /// **A change of speed carries the pass and no place**: the loop on the
+    /// new count while it plays or is paused, none once it is over, and the
+    /// readers readied again only where they stand on frames of the old one.
+    #[test]
+    fn a_recount_carries_the_pass_and_locates_nothing() {
+        let half = |frame: u64| frame as i64 / 2;
+        let loops = Pass::Loop { from: 100, to: 300 };
+        let recount = |span| Op::TransportRecount {
+            transport: 1,
+            speed: 2.0,
+            span,
+            mark: None,
+        };
+        let run = Op::TransportRun {
+            transport: 1,
+            rolling: true,
+        };
+        let mut passes = Passes::default();
+        passes.play(Some(1), 100, loops, &same);
+        assert_eq!(
+            passes.recount(Some(1), 2.0, &half),
+            [recount(Some((50, 150)))]
+        );
+        passes.pause(Some(1));
+        assert_eq!(
+            passes.resume(Some(1)),
+            std::slice::from_ref(&run),
+            "as it was"
+        );
+        passes.pause(Some(1));
+        assert_eq!(
+            passes.recount(Some(1), 2.0, &half),
+            [recount(Some((50, 150)))]
+        );
+        let cue = Op::TransportCue { transport: 1 };
+        assert_eq!(passes.resume(Some(1)), [cue, run]);
+        passes.stop(Some(1), 0, &half);
+        assert_eq!(passes.recount(Some(1), 2.0, &half), [recount(None)]);
     }
 
     /// **The space bar's pass, read off the view**, for a take and for a

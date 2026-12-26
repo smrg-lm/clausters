@@ -774,6 +774,9 @@ impl OscServer {
                         t.follow = (*id >= 0).then_some(*id);
                     }
                 }
+                Cmd::TransportRecount { transport, .. } if *transport < self.transports.len() => {
+                    moved.push(*transport);
+                }
                 Cmd::TransportLocate { transport, .. } if *transport < self.transports.len() => {
                     moved.push(*transport);
                     jumped.push(*transport);

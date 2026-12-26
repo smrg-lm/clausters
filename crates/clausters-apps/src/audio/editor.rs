@@ -1257,6 +1257,9 @@ struct AudioWindowState {
     /// **How the take is listened to**, whatever file is in focus, and the
     /// ids its window's parameters have.
     listening: crate::audio::listening::Listening,
+    /// While a hand is on the speed's control, the last value it passed, which
+    /// is the speed once it lets go.
+    speeding: Option<Option<f64>>,
     parameter_ids: crate::parameters::Ids,
     /// Whether the region selected is heard alone, whether a hand is still
     /// sweeping a selection, and what the panel was last told of the region
@@ -1410,6 +1413,7 @@ impl AudioEditor {
                 spectral: Default::default(),
                 spectral_visible: false,
                 listening: Default::default(),
+                speeding: None,
                 parameter_ids: Default::default(),
                 alone: false,
                 sweeping: false,
@@ -2159,7 +2163,6 @@ impl AudioEditor {
             pane: self.window_state.pane,
             cursor: self.file.presentation.cursor,
             playhead_at: self.playhead_anchor(),
-            playhead_speed: self.window_state.listening.speed,
             listening: self.listening_controls(),
             brush: crate::audio::spectral::brush_menu(),
             layer: &self.file.presentation.edit_layer,

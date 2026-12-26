@@ -74,7 +74,6 @@ impl Looked {
         Self(GroupTime {
             playhead_at: None,
             playhead: None,
-            speed: 1.0,
             ..*time
         })
     }

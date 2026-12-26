@@ -62,6 +62,12 @@ pub trait HeldEngine: std::fmt::Debug + Send {
         take: &HeldTake,
         ids: &mut IdSpaces,
     ) -> Result<Vec<i32>, String>;
+    /// **What the engine is asked from here on lands on one sample**, once
+    /// [`Self::send_gathered`] sends it: a take read at another speed and the
+    /// transport that counts it by.
+    fn gather(&mut self) {}
+    /// Sends what was gathered.
+    fn send_gathered(&mut self) {}
     /// The revision the engine reads of member `member`'s `reader`, if it
     /// reads it at all.
     fn revision(&self, member: MemberId, reader: u64) -> Option<u64>;

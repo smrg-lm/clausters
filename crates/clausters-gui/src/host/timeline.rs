@@ -151,9 +151,6 @@ pub struct GroupState {
     /// one file's waveform and spectrogram would disagree about where it is.
     pub playhead_loop_start: f64,
     pub playhead_loop_len: f64,
-    /// How many times as fast as its own rate the axis is played, group-wide
-    /// as the sweep is ([`crate::host::Host::head_clocks`]).
-    pub playhead_speed: f64,
     /// **The extent this window was last clamped against.** Not a fact about
     /// the content -- that is `timeline_total`, read from the members -- but
     /// about *this window*: it is what says whether the view was showing
@@ -245,7 +242,6 @@ pub(crate) struct GroupTime {
     pub(crate) cursor: Option<Time>,
     pub(crate) loop_start: Time,
     pub(crate) loop_len: Time,
-    pub(crate) speed: f64,
     pub(crate) total: Time,
     /// The frames a second the group's members speak.
     pub(crate) rate: f64,
@@ -266,7 +262,6 @@ impl GroupTime {
             loop_start: time(state.playhead_loop_start),
             loop_len: time(state.playhead_loop_start + state.playhead_loop_len)
                 - time(state.playhead_loop_start),
-            speed: state.playhead_speed,
             total: Time::of_frame(state.total as i64, rate),
             rate,
         }
@@ -289,7 +284,6 @@ impl GroupTime {
             cursor: placed(self.cursor),
             playhead_loop_start: loop_start,
             playhead_loop_len: loop_len,
-            playhead_speed: self.speed,
             total: self.total.frame(rate).max(0) as usize,
         }
     }

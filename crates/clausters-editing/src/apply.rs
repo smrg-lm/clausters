@@ -893,7 +893,9 @@ impl Applier {
             // **The cue is an engine's an application holds**, never sent
             // over the wire: a server a client plays has no reader to ready
             // (`TransportDiskIn` reads only what an application feeds it).
-            Op::TransportCue { .. } | Op::TransportReset { .. } => {}
+            // The same for a recount: only an application reads its takes at
+            // a speed.
+            Op::TransportCue { .. } | Op::TransportReset { .. } | Op::TransportRecount { .. } => {}
             Op::FillBus { handle, value } => {
                 if let Some((bus, channels)) = self.handles.bus(&handle) {
                     steps.push(send(

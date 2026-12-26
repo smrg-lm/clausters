@@ -455,18 +455,49 @@ fn a_hand_on_one_view_moves_every_other() {
     assert!(said(&out, 10).is_empty() && said(&out, 11).is_empty());
 }
 
-/// A press that changes nothing says nothing, and a notch of the wheel is a
-/// value with no gesture around it.
+/// A press that changes nothing says nothing.
 #[test]
-fn a_notch_is_a_bare_value_and_a_still_press_is_silent() {
+fn a_still_press_is_silent() {
     let mut host = shared();
     let mut g = Gestures::default();
     let (x, y) = middle(&host, 10);
     let mut out = g.press(&mut host, &ctx(), x, y);
     out.extend(g.release(&mut host, &ctx(), x, y));
     assert!(words(&out, 50).is_empty());
-    let out = g.wheel(&mut host, &ctx(), x, y, 1.0);
-    assert_eq!(words(&out, 50), ["value"]);
+}
+
+/// **A run of notches is one gesture, over once the wheel is still**: what an
+/// owner does as the hand lets go is done once, with the last of them. One on
+/// another control ends it, and so does a press.
+#[test]
+fn a_run_of_notches_is_a_gesture_until_the_wheel_is_still() {
+    let mut host = shared();
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    let at = |ms: f64| GestureCtx {
+        now_ms: ms,
+        ..ctx()
+    };
+    let mut out = Vec::new();
+    for ms in [1000.0, 1200.0, 1500.0] {
+        out.extend(g.wheel(&mut host, &at(ms), x, y, 1.0));
+        assert!(g.pending(), "the front keeps its clock");
+    }
+    out.extend(g.elapsed(&mut host, &at(1700.0)));
+    assert_eq!(words(&out, 50), ["begin", "value", "value", "value"]);
+    let out = g.elapsed(&mut host, &at(1900.0));
+    assert_eq!(words(&out, 50), ["end"]);
+    assert!(!g.pending());
+    assert!(g.elapsed(&mut host, &at(3000.0)).is_empty());
+
+    let mut out = g.wheel(&mut host, &at(4000.0), x, y, -1.0);
+    let (x, y) = middle(&host, 11);
+    out.extend(g.wheel(&mut host, &at(4010.0), x, y, -1.0));
+    let begun = words(&out, 50);
+    assert_eq!(begun.iter().filter(|w| *w == "begin").count(), 2);
+    assert_eq!(begun.iter().filter(|w| *w == "end").count(), 1);
+    let out = g.press(&mut host, &at(4020.0), 1.0, 1.0);
+    assert_eq!(words(&out, 50), ["end"]);
 }
 
 /// The owner of a parameter that answers is waited for, and what it states
@@ -740,8 +771,8 @@ fn a_parameter_read_back_where_it_stands_draws_nothing() {
 }
 
 /// **A figure typed is a gesture of its own**, so two typed one after the
-/// other are two entries of the history; the steps of the arrow keys are bare
-/// values, a run.
+/// other are two entries of the history; the steps of the arrow keys are one
+/// gesture, a run.
 #[test]
 fn a_figure_typed_is_a_gesture_of_its_own() {
     let mut host = host_from(&format!(
@@ -758,8 +789,14 @@ fn a_figure_typed_is_a_gesture_of_its_own() {
         assert_eq!(host.focused(), None, "the keys are the window's again");
     }
     host.focus(ctx().def_id, 10);
-    let out = press(&mut host, Key::Up);
-    assert_eq!(words(&out, 50), ["value"]);
+    let mut out = press(&mut host, Key::Up);
+    out.extend(press(&mut host, Key::Up));
+    assert_eq!(words(&out, 50), ["begin", "value", "value"]);
+    let later = GestureCtx {
+        now_ms: 1000.0,
+        ..ctx()
+    };
+    assert_eq!(words(&g.elapsed(&mut host, &later), 50), ["end"]);
 }
 
 /// **A chord is the window's over a part of a time in hand**, where a letter

@@ -1181,6 +1181,21 @@ impl TakeFeed {
     /// its ring holds into a refill of it, from where it is.
     pub fn set(&self, list: impl Into<TakeRead>) {
         self.placed.put(Arc::new(list.into()));
+        self.changed();
+    }
+
+    /// **Reads `list` from the next refill on**, whoever plays it told by
+    /// what puts it in the pool again ([`AppEngine::install_take`]) and not
+    /// here: a take at another speed is played from the sample its transport
+    /// is recounted on, which is the engine's, and a reader told before it
+    /// asked for the place the old count had.
+    ///
+    /// [`AppEngine::install_take`]: crate::AppEngine::install_take
+    pub fn hand(&self, list: impl Into<TakeRead>) {
+        self.placed.put(Arc::new(list.into()));
+    }
+
+    fn changed(&self) {
         for shared in &self.shared {
             shared.generation.fetch_add(1, Ordering::AcqRel);
         }

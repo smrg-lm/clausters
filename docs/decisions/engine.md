@@ -770,3 +770,28 @@ is further than a window from the region is the same to the bit.
   is what one act would do, with the sound between the two in the reader's hands.
 - **A deep model was not taken**: it would be a dependency and a set of weights
   larger than the server, trained on material that is not the reader's.
+
+## A change of speed is counted by the engine, not located by the application (2026-12-26)
+
+Context: the audio editor's listening speed. A take heard at another speed is
+read into as many samples as it lasts, so a change of speed renumbers every
+position of its transport. The application did it from outside: it read the
+position, converted it and sent a new list, a new loop and a locate. What plays
+had a silence at each change (a locate is a refill), and with the transport
+paused a second change converted a position the first had not reached, so the
+cursor walked away from its frame.
+
+Decision: the engine converts. `Cmd::TransportRecount` carries the new speed
+with the loop and the end on the new count, and goes in one batch with the take
+read at that speed; the position is converted on the sample it lands, from the
+exact place while the transport stands, so any number of changes is the same
+frame. The readers keep the old reading playing by its own frames and fade the
+new one in over it. The speed is part of the transport's published reading, so
+whoever draws a cursor reads place and speed together and is told neither by a
+message of its own.
+
+- **Not one speed for every knob step**: each change is the take stretched anew
+  and a fade between two readings, which are not in phase, so fifty in a second
+  are heard whatever the fade. The owner takes the value the gesture ends at.
+- **Not over OSC**: only an application that holds its engine reads its takes,
+  so only it can hand over the new reading with the command.

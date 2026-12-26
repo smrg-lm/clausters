@@ -701,18 +701,14 @@ impl<M: Medium> AudioEditorPlayback<M> {
         self.speed
     }
 
-    /// **Its takes are read `speed` times as fast from here on**, the
-    /// transport at its sample `position`: every take lasts that much less on
-    /// it, and what plays goes on from the frame it is at, its pass ending
-    /// where it did. What the readers play is read at that speed by whoever
+    /// **Its takes are read `speed` times as fast from here on**: every take
+    /// lasts that much less on the transport, and it goes on from the frame
+    /// it is at, or stands on it, its pass ending where it did. What the readers play is read at that speed by whoever
     /// holds the takes; this is where a frame of one is on the transport.
-    pub fn set_speed(&mut self, speed: f64, position: u64) -> Vec<Step> {
+    pub fn set_speed(&mut self, speed: f64) -> Vec<Step> {
         if self.speed == speed || !speed.is_finite() || speed <= 0.0 {
             return Vec::new();
         }
-        let focused = self.focus.and_then(|f| self.files.get(&f));
-        let ratio = focused.map_or(1.0, |f| self.ratio(f));
-        let frame = (position as f64 / ratio).round() as u64;
         self.speed = speed;
         let mut ops = Vec::new();
         for (&file, f) in &self.files {
@@ -723,14 +719,16 @@ impl<M: Medium> AudioEditorPlayback<M> {
             }));
         }
         let at = self.focused_frames();
-        ops.extend(self.passes.recross(self.transport.get(), frame, &at));
+        ops.extend(self.passes.recount(self.transport.get(), speed, &at));
         self.apply_plain(ops)
     }
 
     /// Frees everything the editor made, and the transport's marks with it,
     /// and releases the transport it allocated.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
-        let steps = self.clear(ids)?;
+        let mut steps = self.clear(ids)?;
+        // whoever takes the transport next counts at its own speed
+        steps.extend(self.set_speed(1.0));
         self.give_back(ids)?;
         Ok(steps)
     }
@@ -923,6 +921,15 @@ impl<M: Medium> AudioEditorPlayback<M> {
             )?);
             let samples = (FADE_SECS * self.rate).round() as i64;
             steps.extend(self.transport_op(|transport| Op::TransportFade { transport, samples }));
+            if self.speed != 1.0 {
+                let speed = self.speed;
+                steps.extend(self.transport_op(|transport| Op::TransportRecount {
+                    transport,
+                    speed,
+                    span: None,
+                    mark: None,
+                }));
+            }
         } else {
             steps.extend(self.applier.apply(
                 vec![
@@ -1300,10 +1307,9 @@ mod tests {
         );
     }
 
-    /// **At another speed a frame is where it is in the take**: the transport
-    /// goes on from the frame it was at, the loop and the readers' span are as
-    /// long as they last at that speed, and a pass that is stopped is only
-    /// stood on its frame.
+    /// **At another speed a frame is where it is in the take**: the readers'
+    /// span, a loop and a locate are as long as they last at that speed, and
+    /// changing it locates nothing.
     #[test]
     fn a_take_at_another_speed_is_located_at_its_own_frames() {
         let mut playback = AudioEditorPlayback::on(Endpoint::default(), 1);
@@ -1311,38 +1317,25 @@ mod tests {
         playback
             .sync(1, 10, 1, 48_000, 48_000.0, 48_000.0, &mut ids)
             .unwrap();
-        playback.play(
-            1,
-            0,
-            Pass::Loop {
-                from: 0,
-                to: 24_000,
-            },
-        );
-        let steps = playback.set_speed(2.0, 12_000);
-        let long = |addr: &str| match &sent(&steps, addr)[0].args[1..] {
-            [OscType::Long(a), OscType::Long(b)] => vec![*a, *b],
-            [OscType::Long(a), ..] => vec![*a],
-            other => panic!("{addr}: {other:?}"),
+        let pass = Pass::Loop {
+            from: 0,
+            to: 24_000,
         };
-        assert_eq!(long("/transport_loop"), [0, 12_000]);
-        assert_eq!(long("/transport_locateSample"), [6_000]);
-        assert!(!addrs(&steps).iter().any(|a| a == "/transport_play"));
+        playback.play(1, 0, pass);
+        let steps = playback.set_speed(2.0);
+        assert_eq!(addrs(&steps), ["/node_set"], "the span and nothing else");
+        assert_eq!(sent(&steps, "/node_set")[0].args[2], OscType::Float(24e3));
         assert_eq!(playback.speed(), 2.0);
-        // back to its own, from where it has got to since
-        let steps = playback.set_speed(1.0, 6_000);
+        assert!(playback.set_speed(2.0).is_empty(), "nothing changed");
+        let steps = playback.set_loop(Some((0, 24_000)));
         assert_eq!(
-            sent(&steps, "/transport_locateSample")[0].args[1],
-            OscType::Long(12_000)
+            sent(&steps, "/transport_loop")[0].args[1..],
+            [OscType::Long(0), OscType::Long(12_000)]
         );
-        assert!(playback.set_speed(1.0, 6_000).is_empty(), "nothing changed");
-        // stopped, the pass it was is over and only its frame is kept
-        playback.stop(9_600);
-        let steps = playback.set_speed(0.5, 9_600);
-        assert!(sent(&steps, "/transport_loop").is_empty());
+        let steps = playback.locate(12_000);
         assert_eq!(
             sent(&steps, "/transport_locateSample")[0].args[1],
-            OscType::Long(19_200)
+            OscType::Long(6_000)
         );
     }
 

@@ -2048,9 +2048,10 @@ fn sends(steps: &Value, word: &str) -> bool {
 
 /// The props an outcome corrects `widget` with, together.
 fn told(out: &Value, widget: i64) -> serde_json::Map<String, Value> {
-    let corrections = out["answer"]["corrections"].as_array().unwrap();
+    let corrections = out["answer"]["corrections"].as_array();
     let mut props = serde_json::Map::new();
-    for told in corrections.iter().filter(|c| c["widget"] == widget) {
+    let of_it = |c: &&Value| c["widget"] == widget;
+    for told in corrections.into_iter().flatten().filter(of_it) {
         props.extend(told["props"].as_object().unwrap().clone());
     }
     props
@@ -2072,24 +2073,25 @@ fn how_a_take_is_listened_to_is_the_windows() {
         assert!(window.contains(&format!("\"param\":{id}")), "{window}");
         assert!(editor.owns(id, "value"));
     }
-    assert!(window.contains("\"playhead_speed\":1.0"));
     let revision = |editor: &mut AudioEditor| editor.held_takes(48_000.0, |_, _| true)[0].revision;
     let as_it_is = revision(&mut editor);
 
-    // a hand's turn: the axis is told how fast it is played, and the control
-    // that says it is not told its own value back
+    // a hand's turn: the speed is the one it lets go at, none of those it
+    // passes, and the control that says it is not told its own value back
     event(&mut editor, json!([speed, 1, 0, "begin"]));
-    let out = event(&mut editor, json!([speed, 2, 0, "value", 2.0]));
-    event(&mut editor, json!([speed, 3, 0, "end"]));
+    for (seq, passed) in [(2, 1.4), (3, 2.0)] {
+        let out = event(&mut editor, json!([speed, seq, 0, "value", passed]));
+        assert_eq!(editor.listening().speed, 1.0, "{out}");
+        assert!(told(&out, speed).is_empty(), "{out}");
+    }
+    let out = event(&mut editor, json!([speed, 4, 0, "end"]));
     assert_eq!(editor.listening().speed, 2.0, "{out}");
-    let axis: Vec<&Value> = out["answer"]["corrections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|c| c["props"].get("playhead_speed"))
-        .collect();
-    assert_eq!(axis, [&json!(2.0)]);
     assert!(told(&out, speed).is_empty(), "{out}");
+    // the gain follows the hand
+    event(&mut editor, json!([gain, 5, 0, "begin"]));
+    event(&mut editor, json!([gain, 6, 0, "value", 0.25]));
+    assert_eq!(editor.listening().gain, 0.25);
+    event(&mut editor, json!([gain, 7, 0, "end"]));
     assert_ne!(revision(&mut editor), as_it_is);
     assert_eq!(editor.held_takes(48_000.0, |_, _| true)[0].speed, 2.0);
 

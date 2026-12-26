@@ -317,7 +317,7 @@ code that keeps it lives.
   controls name them (`multitrack::editor::parameters`), so no correction
   states a value for a control that shows one. **A gesture is one entry**,
   from the hand's first value to its letting go, and a run of notches of
-  the wheel on one parameter is one too. What a gesture is (an edit, a
+  the wheel on one parameter is one too, let go of once the wheel is still. What a gesture is (an edit, a
   hold, a refusal) is decided as it begins and kept to its end, even if
   the curve is deleted meanwhile; and the members a link moves are counted
   from where they stood as it began, so one that reached the end of its
@@ -705,7 +705,12 @@ code that keeps it lives.
   window shows and go on over a file changed, a loop and an edit. The speed
   keeps the pitch, by the stretch the multitrack plays its boxes with, and the
   play cursor passes over the take as fast as it sounds. What plays goes on
-  from where it is when either changes.
+  from where it is when either changes, with no gap and no click, and **a
+  paused cursor does not move**. The gain follows the hand; the speed is the
+  one the hand lets go at, or the wheel goes still at, and a figure typed is
+  taken at Enter. *(Found 2026-12-26: the speed changed on every step of the
+  knob, each a locate and a silence, and paused each converted a position the
+  engine had not reached yet, so the cursor walked.)*
 - **The three views are one button**, whose icon is the view shown and whose
   press is the next one; the View menu and the keys name each.
 - **The defaults, not the limits.** The audio editor's menu superposes the

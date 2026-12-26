@@ -32,6 +32,8 @@ struct Reading {
     buffers: Vec<i32>,
     revision: u64,
     frames: u64,
+    /// Times as fast as it was recorded.
+    speed: f64,
 }
 
 /// **The take readers of an engine, in its application's process.**
@@ -206,6 +208,7 @@ impl HeldEngine for Readers {
                     buffers,
                     revision: take.revision,
                     frames,
+                    speed: take.speed,
                 },
             );
         }
@@ -213,14 +216,30 @@ impl HeldEngine for Readers {
         let Some(reading) = self.readings.get_mut(&key) else {
             return Err("the take is not read".into());
         };
-        reading.feed.set(list);
-        if new || reading.frames != frames {
+        // at another speed the readers change over where the transport is
+        // recounted, in the batch that puts the take in the pool again
+        let recounted = reading.speed != take.speed;
+        if recounted {
+            reading.feed.hand(list);
+        } else {
+            reading.feed.set(list);
+        }
+        if new || recounted || reading.frames != frames {
             let mut engine = engine.lock().unwrap_or_else(|e| e.into_inner());
             engine.install_take(&reading.feed, frames, &reading.buffers);
         }
         reading.revision = take.revision;
         reading.frames = frames;
+        reading.speed = take.speed;
         Ok(reading.buffers.clone())
+    }
+
+    fn gather(&mut self) {
+        self.engine().gather();
+    }
+
+    fn send_gathered(&mut self) {
+        self.engine().send_gathered();
     }
 
     fn revision(&self, member: MemberId, reader: u64) -> Option<u64> {

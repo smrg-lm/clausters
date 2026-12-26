@@ -165,6 +165,12 @@ pub mod tables;
 /// and not as a click.
 pub const LIST_CROSS: usize = 128;
 
+/// **How many frames a reading fades out over, and the new one in, where the
+/// transport was recounted** (`TransportDiskIn`): 21 ms at 48 kHz. The two
+/// read the same take at two speeds, so they are never in phase, and a fade
+/// as short as [`LIST_CROSS`] is heard as a step.
+pub const LIST_RECOUNT_CROSS: usize = 1024;
+
 /// **How many samples of the old reading a list replaced while it plays
 /// keeps** to play while the new one is read (`TransportDiskIn`): 340 ms of stereo at 48 kHz, which a refill and the lead
 /// it lands with are well inside.
@@ -1096,6 +1102,11 @@ pub struct TransportCtx {
     /// place once every reader holds the reading it asks for
     /// ([`UGen::looped`]). `None` when nothing is waiting.
     pub pending_looping: Option<Option<(u64, u64)>>,
+    /// **Where the transport stood on its old count, in the slice that
+    /// begins where it was recounted** (the engine's recount): the position
+    /// jumped and what it plays did not, so a reader goes on from there
+    /// rather than reading it as a locate. `None` in every other slice.
+    pub recounted: Option<u64>,
 }
 
 /// A UGen's request on another node of the tree, by its id: what `Free` and

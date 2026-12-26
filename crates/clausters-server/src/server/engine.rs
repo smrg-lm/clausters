@@ -184,6 +184,20 @@ pub enum Cmd {
     TransportReset {
         transport: usize,
     },
+    /// **Transport `transport` counts `speed` times as much of what it plays
+    /// in each sample from here on**, an application's when the speed of a
+    /// take changes: it stands on the same place of the take, whose position
+    /// is another number now, and is not located. The position is converted
+    /// here, on the sample the command lands on, so it is exact whatever the
+    /// application last read; the loop and the end mark come with it, on the
+    /// new count, and are in place at once. The new contents travel in the
+    /// same batch, and a reader fades into them ([`crate::dsp::stream`]).
+    TransportRecount {
+        transport: usize,
+        speed: f64,
+        span: Option<Range<u64>>,
+        mark: Option<EndMark>,
+    },
     /// `/transport_locate`: moves the transport's position, leaving both clocks
     /// alone. One store of the anchor -- see `server::clock_axis`.
     TransportLocate {
@@ -474,6 +488,7 @@ pub(crate) fn cmd_target_nodes(cmd: &Cmd) -> [Option<i32>; 2] {
         | Cmd::TransportCue { .. }
         | Cmd::TransportReset { .. }
         | Cmd::TransportLocate { .. }
+        | Cmd::TransportRecount { .. }
         | Cmd::TransportLoop { .. }
         | Cmd::TransportEnd { .. }
         | Cmd::TransportFade { .. }
@@ -1361,6 +1376,7 @@ impl Engine {
             clocks
                 .position
                 .store(t.position.at(now).get(), Ordering::Relaxed);
+            clocks.speed.store(t.speed.to_bits(), Ordering::Relaxed);
             for (word, value) in clocks.pass.iter().zip(t.pass().to_words()) {
                 word.store(value, Ordering::Relaxed);
             }
@@ -1696,6 +1712,16 @@ impl Engine {
                         // **A jump releases what the lanes were sounding**, as
                         // a DAW does: those notes belong where the position was.
                         take_releases(&mut t.sched, &mut self.released, None);
+                    }
+                }
+                Cmd::TransportRecount {
+                    transport,
+                    speed,
+                    span,
+                    mark,
+                } => {
+                    if let Some(t) = self.transports.get_mut(transport) {
+                        t.recount(here, speed, span.filter(|s| s.start < s.end), mark);
                     }
                 }
                 Cmd::TransportLoop { transport, span } => {
@@ -2142,6 +2168,7 @@ impl EngineReading {
             clock: c.clock.load(Ordering::Relaxed),
             position: c.position.load(Ordering::Relaxed),
             pass: TransportPass::from_words(c.pass.each_ref().map(|w| w.load(Ordering::Relaxed))),
+            speed: c.speed(),
         })
     }
 

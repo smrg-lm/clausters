@@ -31,6 +31,10 @@ take: a save, the meter and the statistics read it as it is.
 - **Playback speed**, from 0.25x to 4x, at the same pitch: to listen closely to
   a passage, or to go over a long one.
 
+The gain follows the knob. The speed changes when the knob is let go of, or when
+the wheel over it stops, and what plays goes on from where it is; while paused,
+the cursor stays where it is.
+
 The field beside each says the value, and one can be typed there. A double
 click on the knob puts it back: 0 dB, or 1x. Both are the window's, whatever
 file is shown.
@@ -152,7 +156,9 @@ The Process menu edits the region and leaves the rest of the sound as it is:
 - **Erase region**, or `Delete`, takes it out down to the level of what is
   around it: a whistle, a chair, a note of a chord. The room's noise stays in
   its place, and what is no louder than it is left alone, so the region may be
-  drawn wider than what it is to take. No time is removed.
+  drawn wider than what it is to take. No time is removed. In a dense passage
+  what is around it is loud, and little goes: to take a region out whatever is
+  around it, attenuate it by 60 dB.
 - **Fill region from around it** forgets what the region held and carries on
   the sound on both sides of it: for a click, a cough or a dropout. It is the
   slowest of them, and is for short stretches; a longer one than it can do is

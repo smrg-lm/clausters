@@ -783,19 +783,6 @@ impl Host {
         self.timeline_roots(key)
     }
 
-    /// Sets **how many times as fast as its own rate the group's axis is
-    /// played**, which is what a transport's place is counted along it by.
-    pub fn set_timeline_speed(&mut self, id: i32, speed: f64) -> Vec<i32> {
-        let Some(key) = self.timeline_key(id).filter(|_| speed > 0.0) else {
-            return Vec::new();
-        };
-        let Some(time) = self.timelines.states.get_mut(&key) else {
-            return Vec::new();
-        };
-        time.speed = speed;
-        self.timeline_roots(key)
-    }
-
     /// Sets the group's **parked playhead** -- where a located, stopped
     /// transport sits. Group-wide, so all the lanes show one line.
     pub fn park_timeline_head(&mut self, id: i32, pos: f64) -> Vec<i32> {
@@ -922,7 +909,6 @@ impl Host {
                         cursor: -1.0,
                         playhead_loop_start: 0.0,
                         playhead_loop_len: 0.0,
-                        playhead_speed: 1.0,
                         total: 1,
                     },
                     rate,
@@ -1148,7 +1134,7 @@ impl Host {
 
     /// Routes the shared timeline keys of one `/gui_set` on timeline widget
     /// `id` through the group model -- `view_start`/`view_len`, `sel_start`/
-    /// `sel_len`, `playhead_at`, `playhead_speed`, `cursor`, the `playhead_loop_*` pair, `link` (a
+    /// `sel_len`, `playhead_at`, `cursor`, the `playhead_loop_*` pair, `link` (a
     /// negative link unlinks) and `follow` apply group-wide; every other key is applied to
     /// the widget itself by the caller. Pushes a redraw effect per affected window.
     pub(crate) fn set_timeline_props(
@@ -1177,11 +1163,6 @@ impl Host {
                 "sel_len" => sel.1 = v.as_f64(),
                 "playhead_loop_start" => loop_span.0 = v.as_f64(),
                 "playhead_loop_len" => loop_span.1 = v.as_f64(),
-                "playhead_speed" => {
-                    if let Some(speed) = v.as_f64() {
-                        live.extend(self.set_timeline_speed(id, speed));
-                    }
-                }
                 "playhead_at" => {
                     if let Some(at) = v.as_f64() {
                         live.extend(self.set_timeline_playhead(id, at));
@@ -1313,7 +1294,6 @@ pub(crate) fn is_timeline_key(key: &str) -> bool {
             | "cursor"
             | "playhead_loop_start"
             | "playhead_loop_len"
-            | "playhead_speed"
             | "link"
             | "offset"
             | "follow"
@@ -1428,7 +1408,6 @@ mod tests {
             cursor: -1.0,
             playhead_loop_start: loop_start,
             playhead_loop_len: loop_len,
-            playhead_speed: 1.0,
             total: 1,
         }
     }

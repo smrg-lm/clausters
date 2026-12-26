@@ -71,8 +71,6 @@ pub struct Window<'a> {
     pub cursor: u64,
     /// The transport-position anchor; negative hides the play cursor.
     pub playhead_at: f64,
-    /// How many times as fast as it was recorded the take is played.
-    pub playhead_speed: f64,
     /// What stands on the toolbar after the clock: how the take is listened
     /// to ([`crate::audio::listening::controls`]).
     pub listening: Vec<Value>,
@@ -181,7 +179,6 @@ pub fn window(w: &Window<'_>) -> Value {
         // Rebuilding a view must not re-enable another file's play cursor.
         cursor: Some(w.cursor as f64),
         playhead_at: Some(w.playhead_at),
-        playhead_speed: Some(w.playhead_speed),
         ..Waveform::default()
     });
     picture.insert("id".into(), json!(w.widget));
@@ -557,7 +554,6 @@ mod tests {
             pane: None,
             cursor: 0,
             playhead_at: 0.0,
-            playhead_speed: 1.0,
             listening: Vec::new(),
             brush: Value::Null,
             layer: "take",
@@ -599,7 +595,6 @@ mod tests {
             pane: Some(8),
             cursor: 0,
             playhead_at: 0.0,
-            playhead_speed: 1.0,
             listening: Vec::new(),
             brush: Value::Null,
             layer: "take",

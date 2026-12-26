@@ -8,7 +8,7 @@
 //! transport does once it is.
 
 use std::ops::Range;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use clausters_core::timing::transport_pass::TransportPass;
 
@@ -137,6 +137,16 @@ pub(super) struct TransportState {
     /// change is never heard -- one asked for too late takes effect a pass
     /// later.
     pub(super) loop_cue: Option<(Option<Range<u64>>, u32)>,
+    /// How much of what it plays one of its samples is
+    /// ([`Cmd::TransportRecount`]).
+    pub(super) speed: f64,
+    /// The device sample it was last recounted on, and the position it had
+    /// there on the count before.
+    pub(super) recounted: Option<(u64, u64)>,
+    /// **The position a recount left it on, unrounded**, while it stands
+    /// there: counted from the rounded one, a transport recounted many times
+    /// where it is paused walked off its place.
+    pub(super) unrounded: Option<(u64, f64)>,
 }
 
 /// **The declick level**, as a straight line over device samples: `from` at
@@ -242,7 +252,47 @@ impl TransportState {
             cue: None,
             reset: false,
             loop_cue: None,
+            speed: 1.0,
+            recounted: None,
+            unrounded: None,
         }
+    }
+
+    /// **Counted at `speed` from device sample `here` on**
+    /// ([`Cmd::TransportRecount`]): the same place of what it plays, another
+    /// number for it, with the pass as that count has it.
+    pub(super) fn recount(
+        &mut self,
+        here: u64,
+        speed: f64,
+        span: Option<Range<u64>>,
+        mark: Option<EndMark>,
+    ) {
+        if !(speed > 0.0 && speed.is_finite()) {
+            return;
+        }
+        let ratio = self.speed / speed;
+        let now = self.at(here);
+        let was = self.position.at(now).get();
+        let from = match self.unrounded {
+            Some((position, exact)) if position == was => exact,
+            _ => was as f64,
+        };
+        let exact = from * ratio;
+        let to = exact.round() as u64;
+        self.position = PositionAnchor::located(TransportPosition::new(to), now);
+        self.unrounded = Some((to, exact));
+        // twice on one sample is one recount, from the first count
+        if self.recounted.is_none_or(|(at, _)| at != here) {
+            self.recounted = Some((here, was));
+        }
+        if let Some(back) = self.stopping.as_mut().and_then(|s| s.back.as_mut()) {
+            *back = (*back as f64 * ratio).round() as u64;
+        }
+        self.speed = speed;
+        self.looping = span;
+        self.loop_cue = None;
+        self.end = mark;
     }
 
     /// The pass it is on, as a reader carrying its position on wants it:
@@ -421,6 +471,19 @@ pub(super) struct TransportClocks {
     /// The pass it is on, as [`TransportPass::to_words`]: what a play cursor
     /// carried on between two blocks is bounded by.
     pub(super) pass: [AtomicU64; 4],
+    /// How much of what it plays one of its samples is, as an `f64`'s bits:
+    /// zero, before the first block, is a speed of one.
+    pub(super) speed: AtomicU64,
+}
+
+impl TransportClocks {
+    /// The speed its position is counted at.
+    pub(super) fn speed(&self) -> f64 {
+        match f64::from_bits(self.speed.load(Ordering::Relaxed)) {
+            speed if speed > 0.0 => speed,
+            _ => 1.0,
+        }
+    }
 }
 
 impl Engine {
@@ -485,6 +548,9 @@ impl Engine {
             fade_step: t.fade.step(device),
             looping: t.looping.as_ref().map(|span| (span.start, span.end)),
             pending_looping: pending.map(|p| p.map(|span| (span.start, span.end))),
+            recounted: t
+                .recounted
+                .and_then(|(at, was)| (at == device).then_some(was)),
         }
     }
 

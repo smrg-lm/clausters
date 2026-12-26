@@ -1127,3 +1127,157 @@ fn a_second_window_plays_on_the_engine_the_first_holds() {
     let _ = std::fs::remove_file(&first_path);
     let _ = std::fs::remove_file(&second_path);
 }
+
+/// A mono tone of `secs` at the engine's rate, a sine of `hz` at a half.
+fn tone(name: &str, hz: f64, secs: f64) -> String {
+    let path = std::env::temp_dir().join(format!("app-engine-{name}-{}.wav", std::process::id()));
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: SR as u32,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..(SR * secs) as usize {
+        let phase = std::f64::consts::TAU * hz * i as f64 / SR;
+        w.write_sample((phase.sin() * 0.5) as f32).unwrap();
+    }
+    w.finalize().unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// What a run over changes of speed heard, and where the play cursor stood.
+struct Listened {
+    /// The loudest sample of every run of 512 (two cycles of the tone) from
+    /// the first change to the last, the quietest of them.
+    quietest: f32,
+    /// The largest step between two samples.
+    step: f32,
+    /// The frame of the take the transport was on around each change: before
+    /// it, and after the blocks played since, with how many those were.
+    frames: Vec<(f64, f64, f64)>,
+    /// The frame it stood on before every change made paused, and after each.
+    paused: (f64, Vec<f64>),
+    /// The largest sample as it starts again after them.
+    resumed: Vec<f32>,
+}
+
+fn speeds_changed() -> (Listened, u64) {
+    use clausters_app_engine::app::App;
+    use serde_json::json;
+
+    let path = tone("speeds", 187.5, 30.0);
+    let workspace = std::env::temp_dir().join(format!("app-engine-sp-{}", std::process::id()));
+    std::fs::create_dir_all(&workspace).unwrap();
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let mut app = App::new(Arc::new(Mutex::new(AppEngine::over(handle))));
+    let mut editing = clausters_apps::editing::Editing::new();
+    app.hold(&mut editing);
+    let opened = app.call(
+        &mut editing,
+        &json!({"verb": "openAudio", "key": "take", "path": path,
+            "workspace": workspace.to_string_lossy(), "frames": (SR * 30.0) as u64,
+            "channels": 1, "rate": SR}),
+    );
+    let member = opened["member"].as_u64().expect("an audio member") as u32;
+    for call in [
+        json!({"verb": "sync", "window": 900}),
+        json!({"verb": "window", "widget": 12}),
+    ] {
+        app.call(
+            &mut editing,
+            &json!({"verb": "member", "member": member, "call": call}),
+        );
+    }
+    let mut ask = |engine: &mut clausters::server::engine::Engine, action| {
+        act(&mut app, &mut editing, engine, member, action);
+    };
+    ask(&mut engine, json!({"verb": "open", "empty": false}));
+    ask(&mut engine, json!({"verb": "play", "at": 0.0}));
+    let held = Arc::clone(app.engine());
+    let transport = app.query(&mut editing, member, "transport")["transport"]
+        .as_u64()
+        .unwrap() as usize;
+    let mut ask = |engine: &mut clausters::server::engine::Engine, action| {
+        act(&mut app, &mut editing, engine, member, action);
+    };
+    let set =
+        |speed: f64| json!({"verb": "act", "call": {"verb": "set_listening", "speed": speed}});
+    let reading = held.lock().unwrap().reading();
+    // the frame of the take its window draws the cursor at
+    let frame = || {
+        let at = reading.transport_reading(transport).unwrap();
+        at.position as f64 * at.speed
+    };
+    blocks(&mut engine, &held, 100);
+    let (mut heard, mut frames) = (Vec::new(), Vec::new());
+    for speed in [1.5, 0.7, 2.0, 1.0, 1.3, 1.31, 0.25, 4.0] {
+        let before = frame();
+        ask(&mut engine, set(speed));
+        heard.extend(blocks(&mut engine, &held, 100));
+        frames.push((before, frame(), speed * (100 * BLOCK_SIZE) as f64));
+    }
+    ask(&mut engine, json!({"verb": "pause"}));
+    blocks(&mut engine, &held, 40);
+    let stood = frame();
+    let mut paused = Vec::new();
+    for i in 0..60 {
+        ask(&mut engine, set(0.5 + f64::from(i % 23) * 0.13));
+        // most of them with no block in between
+        if i % 5 == 0 {
+            blocks(&mut engine, &held, 1);
+            paused.push(frame());
+        }
+    }
+    ask(&mut engine, set(1.0));
+    blocks(&mut engine, &held, 1);
+    paused.push(frame());
+    ask(&mut engine, json!({"verb": "play", "at": null}));
+    let resumed = blocks(&mut engine, &held, 60);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&workspace);
+    let peak = |run: &[f32; 512]| run.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    let quietest = heard
+        .as_chunks::<512>()
+        .0
+        .iter()
+        .map(peak)
+        .fold(1.0, f32::min);
+    let step = heard
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0, f32::max);
+    let starved = held.lock().unwrap().handle().meters().starved();
+    (
+        Listened {
+            quietest,
+            step,
+            frames,
+            paused: (stood, paused),
+            resumed,
+        },
+        starved,
+    )
+}
+
+/// **A speed changed while it plays is heard as another speed and nothing
+/// else**: no silence, no step, from the frame it was at. **Paused, the play
+/// cursor stays where it is**, however many times the speed changes and
+/// however fast.
+#[test]
+fn a_speed_changed_goes_on_from_the_frame_it_is_at() {
+    let run = unstarved(speeds_changed);
+    for (before, after, played) in &run.frames {
+        let off = after - before - played;
+        assert!(off.abs() <= 1024.0, "{off} frames off: {:?}", run.frames);
+    }
+    let (stood, paused) = &run.paused;
+    for at in paused {
+        assert!((at - stood).abs() <= 4.0, "{stood} became {paused:?}");
+    }
+    // the tone's own largest step is a quarter of a hundredth's order
+    assert!(run.step < 0.03, "it steps: {}", run.step);
+    assert!(run.quietest > 0.05, "it goes silent: {}", run.quietest);
+    let first = run.resumed.iter().position(|s| s.abs() > 0.01);
+    assert!(first.is_some_and(|i| i < 20 * BLOCK_SIZE), "{first:?}");
+}

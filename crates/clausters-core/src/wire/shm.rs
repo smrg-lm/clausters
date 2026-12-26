@@ -556,6 +556,9 @@ impl View {
             clock: row.clock.load(Ordering::Relaxed),
             position: row.position.load(Ordering::Relaxed),
             pass: TransportPass::from_words(row.pass.each_ref().map(|w| w.load(Ordering::Relaxed))),
+            // only an application's own engine plays at another speed, and
+            // that one is read in its process
+            speed: 1.0,
         })
     }
 

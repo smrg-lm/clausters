@@ -414,6 +414,21 @@ pub enum Op {
         /// The transport.
         transport: i32,
     },
+    /// **Transport `transport` counts `speed` times as much of what it plays
+    /// in each sample from here on**, standing on the same place of it, with
+    /// the loop and the end mark as that count has them. Carried out only in
+    /// an engine an application holds, whose takes are the ones read at a
+    /// speed.
+    TransportRecount {
+        /// The transport.
+        transport: i32,
+        /// Times as fast as what it plays was recorded.
+        speed: f64,
+        /// `[start, end)` in samples of the new count, or `None` with no loop.
+        span: Option<(i64, i64)>,
+        /// The end and the return, or `None` with no mark.
+        mark: Option<(i64, i64)>,
+    },
     /// **Fill the control bus run a handle became** with `value`
     /// (`/bus_fill`): a meter zeroed as its transport pauses.
     FillBus {

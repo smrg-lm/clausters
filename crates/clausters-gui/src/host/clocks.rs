@@ -19,14 +19,6 @@ fn take_rate(w: &Widget) -> Option<f64> {
 }
 
 impl Host {
-    /// How many times as fast as its own rate the axis `w` is on is played.
-    fn speed_of(&self, w: &Widget) -> f64 {
-        let group = w.id.zip(w.kind.editor());
-        group
-            .and_then(|(id, editor)| self.timelines.state(group_key(id, editor.link)))
-            .map_or(1.0, |state| state.playhead_speed)
-    }
-
     /// The counter a playhead is drawn from where no window or widget names
     /// one.
     pub fn head_clock(&self) -> HeadClock {
@@ -155,13 +147,21 @@ impl Host {
         // each source's counters glide apart: two engines number their
         // transports each from its own
         let source = (bus as *const dyn BusSource).cast::<()>() as usize;
+        // read once: a position and the speed it is counted at are one block's
+        let readings = std::cell::RefCell::new(HashMap::new());
+        let reading_of = |transport: usize| {
+            *readings
+                .borrow_mut()
+                .entry(transport)
+                .or_insert_with(|| bus.transport_reading(transport))
+        };
         let read = |head: HeadClock| match head {
             HeadClock::Device => self.glided((source, head), bus.sample_clock(), now, engine),
             // A transport is carried on by its clock, which only advances, and
             // its position placed by it on the pass it is on: a position
             // carried alone ran past a loop's end, and a loop a block long
             // read the same sample every block and was drawn stopped.
-            HeadClock::Transport(transport) => match bus.transport_reading(transport) {
+            HeadClock::Transport(transport) => match reading_of(transport) {
                 Some(reading) => reading.position_at(self.glided(
                     (source, head),
                     reading.clock as f64,
@@ -178,9 +178,9 @@ impl Host {
         };
         let stopped = |head: HeadClock| match head {
             HeadClock::Device => false,
-            HeadClock::Transport(transport) => bus
-                .transport_reading(transport)
-                .is_some_and(|reading| !reading.pass.rolling),
+            HeadClock::Transport(transport) => {
+                reading_of(transport).is_some_and(|reading| !reading.pass.rolling)
+            }
         };
         let window = self.window_head_clock(def_id);
         let mut clocks = HeadClocks::uniform(read(window));
@@ -198,7 +198,8 @@ impl Host {
         // The device clock is left alone: a view anchored on it names its own
         // anchor, in the engine's samples.
         // **And one heard faster than it was recorded is that much further
-        // on**: its axis says how many times (`playhead_speed`), its group's.
+        // on**: the reading says how many times, with the position it goes
+        // with, so the line stands still while the speed changes under it.
         // A pane owns its members' time axis and draws their play cursor, so
         // it reads the transport at its axis' rate, which is its take's.
         let rate_of = |w: &Widget| match &w.kind {
@@ -216,8 +217,9 @@ impl Host {
             _ => take_rate(w),
         };
         let scale = |w: &Widget, head: HeadClock| match head {
-            HeadClock::Transport(_) if engine > 0.0 => {
-                rate_of(w).map_or(1.0, |rate| rate / engine) * self.speed_of(w)
+            HeadClock::Transport(transport) if engine > 0.0 => {
+                let speed = reading_of(transport).map_or(1.0, |reading| reading.speed);
+                rate_of(w).map_or(1.0, |rate| rate / engine) * speed
             }
             _ => 1.0,
         };
@@ -699,6 +701,7 @@ mod glide_tests {
                     clock: clock as u64,
                     position: at_clock(clock) as u64,
                     pass,
+                    ..TransportReading::default()
                 };
                 g.seen(clock, now, RATE);
                 let drawn = reading.position_at(g.at(now, RATE));
@@ -726,7 +729,7 @@ mod glide_tests {
         let reading = TransportReading {
             clock: 4096,
             position: 300,
-            pass: TransportPass::default(),
+            ..TransportReading::default()
         };
         assert_eq!(reading.position_at(5000.0), 300.0);
     }

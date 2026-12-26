@@ -138,6 +138,7 @@ impl Job {
             fade_step: 0.0,
             looping: None,
             pending_looping: None,
+            recounted: None,
         },
         server: crate::dsp::ServerFacts {
             node_id: 0,

@@ -22,11 +22,27 @@ pub struct TransportPass {
 
 /// **One reading of a transport**, as one block published it: its clock (the
 /// samples elapsed under it, which never jumps), its position and its pass.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TransportReading {
     pub clock: u64,
     pub position: u64,
     pub pass: TransportPass,
+    /// **How much of what it plays one sample of its position is**, as many
+    /// times as at the speed it was recorded at: `1` unless an application
+    /// plays it faster or slower. The position times this is where it is in
+    /// what it plays, said with the position it goes with.
+    pub speed: f64,
+}
+
+impl Default for TransportReading {
+    fn default() -> Self {
+        Self {
+            clock: 0,
+            position: 0,
+            pass: TransportPass::default(),
+            speed: 1.0,
+        }
+    }
 }
 
 impl TransportReading {
@@ -154,6 +170,7 @@ mod tests {
         let reading = TransportReading {
             clock: 10_240,
             position: 100,
+            speed: 1.0,
             pass: TransportPass {
                 looping: Some((0, 512)),
                 ..rolling()
