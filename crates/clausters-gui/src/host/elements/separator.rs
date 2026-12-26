@@ -40,7 +40,8 @@ pub fn thickness(m: &Metrics) -> f32 {
 }
 
 /// The line itself inside `rect`: along the longer side, across the middle of
-/// the shorter one.
+/// the shorter one. One that stands in a row of tools is a pad short of them
+/// at either end; one that lies is as long as the fields it is between.
 pub fn line_rect(rect: Rect, m: &Metrics) -> Rect {
     if rect.h >= rect.w {
         Rect::new(
@@ -51,9 +52,9 @@ pub fn line_rect(rect: Rect, m: &Metrics) -> Rect {
         )
     } else {
         Rect::new(
-            rect.x + m.pad,
+            rect.x,
             rect.y + (rect.h - m.divider_w) * 0.5,
-            (rect.w - 2.0 * m.pad).max(0.0),
+            rect.w,
             m.divider_w,
         )
     }

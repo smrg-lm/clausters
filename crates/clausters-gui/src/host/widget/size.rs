@@ -1252,6 +1252,50 @@ mod tests {
         }
     }
 
+    /// **A caption beside its field takes no strip over it**: the field is as
+    /// tall as one with no caption, and a column told by a role is as wide as
+    /// the role, where one as wide as its caption follows the text.
+    #[test]
+    fn a_caption_beside_its_field_adds_no_height() {
+        use crate::host::graphics::controls::CaptionPlace;
+        let m = Metrics::default();
+        for (kind, rest) in [
+            ("number", ""),
+            ("choice", r#","options":["a","b"]"#),
+            ("text", ""),
+        ] {
+            let of = |more: &str| wants(&format!(r#"{{"id":1,"type":"{kind}"{rest}{more}}}"#)).1;
+            let bare = of("");
+            assert_eq!(
+                of(r#","label":"gain","label_w":"caption_w""#),
+                bare,
+                "{kind}"
+            );
+            assert_eq!(of(r#","label":"gain","label_w":"fit""#), bare, "{kind}");
+            assert!(of(r#","label":"gain""#) > bare, "{kind}");
+            assert!(of(r#","label":"gain","label_w":0"#) > bare, "{kind}");
+        }
+        let rect = Rect::new(10.0, 0.0, 400.0, 18.0);
+        let cell = |json: &str, text: &str| {
+            let props = serde_json::from_str(json).unwrap();
+            CaptionPlace::of(&props).cell(rect, Some(text), m.text_scale, &m, 1.0)
+        };
+        let column = cell(r#"{"label_w":"caption_w"}"#, "gain");
+        assert_eq!(column.x, rect.x + m.caption_w);
+        assert_eq!(
+            column.x + column.w,
+            rect.x + rect.w,
+            "the field ends where it did"
+        );
+        assert_eq!(
+            cell("{}", "gain"),
+            rect,
+            "over the field, the cell is whole"
+        );
+        let fit = |text: &str| cell(r#"{"label_w":"fit"}"#, text).x;
+        assert!(fit("a longer caption") > fit("gain"));
+    }
+
     /// A hugging container floors at the composition of its children's floors:
     /// it gives up what the controls inside it are willing to give up, and a
     /// panel of controls that offer nothing offers nothing.

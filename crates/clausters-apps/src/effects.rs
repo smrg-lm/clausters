@@ -132,14 +132,11 @@ fn text_name(n: usize) -> String {
     format!("fx:val:{n}")
 }
 
-/// How wide a character of a value is given, in logical pixels.
-const CHARACTER: f64 = 9.0;
-
-/// **How wide the text of `control`'s value is given**: what the longest of its
-/// range takes, so none is cut and the slider does not move as it changes. A
-/// range is read at values a hand lands on, whose decimals its ends have not,
-/// and in its own scale, where a decade has as many as another.
-fn text_width(control: &Control) -> f64 {
+/// **The widest text `control`'s value has**: the longest of its range, whose
+/// room its label is given, so none is cut and the slider does not move as it
+/// changes. A range is read at values a hand lands on, whose decimals its ends
+/// have not, and in its own scale, where a decade has as many as another.
+fn widest(control: &Control) -> String {
     let (min, max, _) = control.range();
     const READ: u32 = 61;
     let within = (0..=READ).flat_map(|n| {
@@ -157,25 +154,15 @@ fn text_width(control: &Control) -> f64 {
         .map(|value| node_editor::text(control, value))
         .chain(control.labels.iter().cloned())
         .chain([DRIVEN.to_string()])
-        .map(|text| text.chars().count())
-        .max()
-        .unwrap_or(0);
-    CHARACTER * longest as f64 + CHARACTER
+        .max_by_key(|text| text.chars().count());
+    longest.unwrap_or_default()
 }
 
 /// What a control a curve drives says in place of its value.
 const DRIVEN: &str = "Curve";
 
-/// How wide the panel stands.
-pub const WIDTH: f64 = 300.0;
-
 /// How many rows the browser's list shows.
-const ROWS: f64 = 8.0;
-
-/// How tall a list of `rows` rows stands under its header, in logical pixels.
-fn rows_h(rows: f64) -> f64 {
-    (rows + 1.0) * 22.0 + 8.0
-}
+const ROWS: usize = 8;
 
 /// **Every widget of the effects' panel, by name**, for the holder to
 /// number with its dialogs'.
@@ -830,17 +817,20 @@ impl Effects {
         let browser = vec![
             json!({"type": "choice", "id": id(KIND), "options": KINDS.map(|k| k.0),
                    "index": self.kind}),
-            json!({"type": "choice", "id": id(FAMILY), "options": FAMILIES.map(|f| f.0),
-                   "index": self.family}),
-            json!({"type": "choice", "id": id(TAG), "options": tag_options,
-                   "index": self.tag.min(tags.len())}),
+            json!({"type": "layout", "flow": "row", "hug": true, "margin": 0,
+                   "gap": crate::panels::MARGIN, "children": [
+                {"type": "choice", "id": id(FAMILY), "options": FAMILIES.map(|f| f.0),
+                 "index": self.family, "weight": 1},
+                {"type": "choice", "id": id(TAG), "options": tag_options,
+                 "index": self.tag.min(tags.len()), "weight": 1},
+            ]}),
             json!({"type": "text", "id": id(SEARCH), "value": self.text,
                    "placeholder": "Name"}),
             json!({"type": "table", "id": id(CATALOG), "name": "effects catalog",
-                   "columns": ["Name", {"title": "Family", "w": 70.0},
-                               {"title": "Width", "w": 54.0}],
+                   "columns": ["Name", {"title": "Family", "w": "fit"},
+                               {"title": "Width", "w": "fit"}],
                    "rows": catalog_rows, "selected": self.chosen.into_iter().collect::<Vec<_>>(),
-                   "h": rows_h(ROWS)}),
+                   "lines": ROWS}),
             json!({"type": "button", "id": id(INSERT),
                    "label": if sets { "Set instrument" } else { "Insert" },
                    "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
@@ -855,10 +845,10 @@ impl Effects {
         let first = first_effect(chain);
         let mut chain_widgets = vec![
             json!({"type": "table", "id": id(CHAIN), "name": "effects chain",
-                   "columns": [{"title": "", "w": 18.0}, "Effect"],
+                   "columns": [{"title": "", "w": "fit"}, "Effect"],
                    "rows": chain_rows,
                    "selected": if has { vec![at] } else { Vec::new() },
-                   "fit": true, "min_h": rows_h(2.0)}),
+                   "fit": true, "lines": 2}),
             json!({"type": "toggle", "id": id(BYPASS), "label": "Bypass",
                    "value": chosen.is_some_and(|e| e.bypass),
                    "enabled": has && at >= first}),
@@ -903,12 +893,9 @@ impl Effects {
         if let Some(effect) = chosen {
             if let Some((options, index)) = self.sidechain_listed(effect, sources) {
                 controls.push(
-                    json!({"type": "layout", "flow": "row", "hug": true, "children": [
-                        {"type": "label", "text": "Sidechain", "weight": 1},
-                        {"type": "choice", "id": id(SIDE), "options": options, "index": index,
-                         "tip": "What the effect listens to beside what it processes",
-                         "weight": 2},
-                    ]}),
+                    json!({"type": "choice", "id": id(SIDE), "label": "Sidechain",
+                           "options": options, "index": index,
+                           "tip": "What the effect listens to beside what it processes"}),
                 );
             }
             let channels = self.reduction(&effect.def);
@@ -919,7 +906,7 @@ impl Effects {
                         {"type": "label", "text": "Gain reduction", "weight": 1},
                         {"type": "meter", "id": id(REDUCTION), "bus": bus.map_or(-1, |b| b.0),
                          "channels": channels, "rate": "control", "min": DEEPEST, "max": 0.0,
-                         "origin": "top", "ruler": "right", "reading": true, "h": 120.0,
+                         "origin": "top", "ruler": "right", "reading": true, "h": "fader_h",
                          "tip": "What the effect takes away, in dB"},
                     ]}),
                 );
@@ -927,7 +914,7 @@ impl Effects {
             if let Some(mut props) = self.bands_shown(effect, view) {
                 let looks = json!({"type": "signal", "view": "spectrum", "id": id(BANDS),
                     "name": "equalizer", "rate": "audio", "freq_scale": "log", "ruler": true,
-                    "ruler_y": "value", "h": 170.0});
+                    "ruler_y": "value", "h": "view_h"});
                 props.extend(looks.as_object().cloned().unwrap_or_default());
                 controls.push(Value::Object(props));
             }
@@ -950,7 +937,7 @@ impl Effects {
                         {"type": "label", "text": control.label(), "weight": 1},
                         widget,
                         {"type": "label", "id": id(&text_name(n)),
-                         "text": text, "w": text_width(control)},
+                         "text": text, "widest": widest(control)},
                     ]}),
                 );
             }
@@ -1445,24 +1432,23 @@ mod tests {
             "name": "freq", "default": 440.0, "min": 20.0, "max": 20000.0, "warp": "exp", "unit": "Hz",
         }))
         .unwrap();
-        let room = text_width(&control);
+        let room = widest(&control).chars().count();
         for value in [20.0, 2792.0, 12345.0, 20000.0] {
             let text = node_editor::text(&control, value);
-            assert!(CHARACTER * text.chars().count() as f64 <= room, "{text}");
+            assert!(text.chars().count() <= room, "{text}");
         }
-        assert!(room < WIDTH / 3.0, "{room}");
         // a range in decibels ends in whole numbers and is not read in them
         let gain: Control = serde_json::from_value(json!({
             "name": "gain", "default": 0.0, "min": -18.0, "max": 18.0, "unit": "dB",
         }))
         .unwrap();
-        let room = text_width(&gain);
+        let room = widest(&gain).chars().count();
         for text in [
             node_editor::text(&gain, -6.7134),
             node_editor::text(&gain, -17.44),
             DRIVEN.into(),
         ] {
-            assert!(CHARACTER * text.chars().count() as f64 <= room, "{text}");
+            assert!(text.chars().count() <= room, "{text}");
         }
     }
 

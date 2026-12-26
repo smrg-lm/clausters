@@ -305,8 +305,8 @@ pub use crate::kinds::{ABC, CLIP, MEI, MUSICXML, SCORES, SMF};
 /// What the close form asks.
 pub const UNSAVED: &str = "The score has changes that are not saved.";
 
-/// How high the footnotes' field is: four lines of them.
-const NOTES_H: f64 = 76.0;
+/// How many lines tall the footnotes' field is.
+const NOTES_LINES: usize = 4;
 
 impl Spec for Form {
     /// The prefix its widgets are named under.
@@ -422,7 +422,7 @@ impl Spec for Form {
     fn field(self, name: &str, widget: &mut serde_json::Map<String, Value>) {
         if name == NOTES {
             widget.insert("multiline".into(), json!(true));
-            widget.insert("h".into(), json!(NOTES_H));
+            widget.insert("lines".into(), json!(NOTES_LINES));
         }
     }
 }

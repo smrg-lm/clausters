@@ -20,15 +20,12 @@ pub const PANEL: &str = "markers";
 /// What the list is numbered by, with the window's dialogs and panels.
 pub const NAME: &str = "markers_list";
 
-/// How wide the panel opens: a name of some words beside a time.
-pub const WIDTH: f64 = 260.0;
-
 /// **The panel of the markers of `ruler`**, hidden while it is not `shown`,
 /// or where the caller numbered no ruler or no list.
 #[must_use]
 pub fn panel(ids: &BTreeMap<String, i32>, ruler: Option<i32>, shown: bool) -> Panel {
     let list = ids.get(NAME).zip(ruler).filter(|_| shown);
-    Panel::beside(PANEL, "Markers", Edge::Right, WIDTH)
+    Panel::beside(PANEL, "Markers", Edge::Right, crate::panels::WIDTH)
         .fixed()
         .showing(list.map(|(id, ruler)| {
             vec![json!({"type": "table", "id": id, "ruler": ruler,

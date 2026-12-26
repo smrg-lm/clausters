@@ -20,13 +20,70 @@ use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::{Tint, over, with_alpha};
 
 use super::controls::{self, ToggleView};
+use crate::host::values::length::Length;
 
-/// One column: its title, and its width in logical pixels when it names one --
-/// the columns that do not share what is left.
+/// How wide a column is.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum ColumnW {
+    /// An even part of what the others leave.
+    #[default]
+    Share,
+    /// A length its owner says.
+    Fixed(Length),
+    /// As wide as its title and the widest of its cells.
+    Fit,
+    /// As wide as its title and the widest of these texts, for a column that
+    /// keeps its width whatever rows it lists.
+    Widest(&'static [&'static str]),
+}
+
+/// One column: its title, and how wide it is.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Column {
     pub title: String,
-    pub w: Option<f32>,
+    pub w: ColumnW,
+}
+
+/// **How wide what column `c` holds is**, its title and the room round it
+/// included; `sorts` where a header has a mark's room too. `None` for a
+/// column measured by nothing it holds.
+pub fn measured(
+    columns: &[Column],
+    rows: &[Row],
+    c: usize,
+    sorts: bool,
+    size: f32,
+    m: &Metrics,
+) -> Option<f32> {
+    let column = columns.get(c)?;
+    let widest = match column.w {
+        ColumnW::Share | ColumnW::Fixed(_) => return None,
+        ColumnW::Widest(texts) => texts
+            .iter()
+            .map(|t| font::width(t, size))
+            .fold(0.0, f32::max),
+        ColumnW::Fit => {
+            let lead = Lead::of(rows);
+            rows.iter()
+                .filter_map(|row| {
+                    let cell = font::width(row.cells.get(c)?, size);
+                    let before = if c == 0 {
+                        Geometry::indent(row, lead, size, m)
+                    } else {
+                        0.0
+                    };
+                    Some(cell + before)
+                })
+                .fold(0.0, f32::max)
+        }
+    };
+    let mark = if sorts {
+        font::height(size) + m.pad
+    } else {
+        0.0
+    };
+    let title = font::width(&column.title, size) + mark;
+    Some((widest.max(title) + 2.0 * m.pad + m.gap).ceil())
 }
 
 /// One row: its cells, how deep it is, and whether it is a branch and open.
@@ -156,10 +213,13 @@ pub struct Geometry {
 
 impl Geometry {
     /// The geometry of `columns` and `shown` rows in `body`, drawn at `size`.
-    /// `scale` turns a column's logical width into the placement's pixels.
+    /// `scale` turns a column's logical width into the placement's pixels,
+    /// and `fits` is how wide each column measured is ([`measured`]).
+    #[allow(clippy::too_many_arguments)] // what is placed, and what it is measured by
     pub fn new(
         body: Rect,
         columns: &[Column],
+        fits: &[Option<f32>],
         shown: usize,
         size: f32,
         scale: f32,
@@ -180,20 +240,24 @@ impl Geometry {
         );
         // The named widths first; the rest share what is left evenly.
         let n = columns.len().max(1);
-        let fixed: f32 = columns.iter().filter_map(|c| c.w).map(|w| w * scale).sum();
-        let free = columns.iter().filter(|c| c.w.is_none()).count().max(
-            // A list with no columns is one column filling the body.
-            usize::from(columns.is_empty()),
-        );
-        let share = ((body.w - fixed).max(0.0)) / free.max(1) as f32;
+        let said: Vec<Option<f32>> = columns
+            .iter()
+            .enumerate()
+            .map(|(c, column)| match column.w {
+                ColumnW::Share => None,
+                ColumnW::Fixed(w) => Some(w.px(m, scale)),
+                ColumnW::Fit | ColumnW::Widest(_) => fits.get(c).copied().flatten(),
+            })
+            .collect();
+        let fixed: f32 = said.iter().flatten().sum();
+        // A list with no columns is one column filling the body.
+        let free = said.iter().filter(|w| w.is_none()).count().max(1);
+        let share = ((body.w - fixed).max(0.0)) / free as f32;
         let mut x = body.x;
         let widths: Vec<f32> = if columns.is_empty() {
             vec![body.w]
         } else {
-            columns
-                .iter()
-                .map(|c| c.w.map_or(share, |w| w * scale))
-                .collect()
+            said.into_iter().map(|w| w.unwrap_or(share)).collect()
         };
         let columns = widths
             .into_iter()
@@ -539,7 +603,7 @@ mod tests {
         let drawn = |cell: &str, under: Option<(usize, usize)>| {
             let mut rows = vec![row(0, None), row(0, None)];
             rows[1].cells = vec![cell.into()];
-            let g = Geometry::new(Rect::new(0.0, 0.0, 200.0, 100.0), &[], 2, 2.0, 1.0, &m);
+            let g = Geometry::new(Rect::new(0.0, 0.0, 200.0, 100.0), &[], &[], 2, 2.0, 1.0, &m);
             let look = Look {
                 columns: &[],
                 rows: &rows,
@@ -567,19 +631,27 @@ mod tests {
         let cols = vec![
             Column {
                 title: "name".into(),
-                w: None,
+                w: ColumnW::Share,
             },
             Column {
                 title: "size".into(),
-                w: Some(60.0),
+                w: ColumnW::Fixed(Length::Px(60.0)),
             },
         ];
-        let g = Geometry::new(Rect::new(0.0, 0.0, 300.0, 200.0), &cols, 10, 2.0, 1.0, &m);
+        let g = Geometry::new(
+            Rect::new(0.0, 0.0, 300.0, 200.0),
+            &cols,
+            &[],
+            10,
+            2.0,
+            1.0,
+            &m,
+        );
         assert_eq!(g.columns, vec![(0.0, 240.0), (240.0, 60.0)]);
         assert!(g.header.h > 0.0, "a titled column has a header");
         assert_eq!(g.list.y, g.header.h);
         assert_eq!(g.header_at(250.0, 2.0), Some(1));
-        let untitled = Geometry::new(Rect::new(0.0, 0.0, 300.0, 200.0), &[], 3, 2.0, 1.0, &m);
+        let untitled = Geometry::new(Rect::new(0.0, 0.0, 300.0, 200.0), &[], &[], 3, 2.0, 1.0, &m);
         assert_eq!(untitled.header.h, 0.0);
         assert_eq!(untitled.columns, vec![(0.0, 300.0)]);
     }
@@ -587,7 +659,15 @@ mod tests {
     #[test]
     fn only_the_rows_on_screen_are_laid_down_and_a_row_is_hit_where_it_is() {
         let m = Metrics::default();
-        let g = Geometry::new(Rect::new(0.0, 0.0, 200.0, 100.0), &[], 10_000, 2.0, 1.0, &m);
+        let g = Geometry::new(
+            Rect::new(0.0, 0.0, 200.0, 100.0),
+            &[],
+            &[],
+            10_000,
+            2.0,
+            1.0,
+            &m,
+        );
         let range = g.on_screen(10_000, 0.0);
         assert!(range.len() <= (100.0 / g.row_h).ceil() as usize + 1);
         let scroll = 50.0 * g.row_h;

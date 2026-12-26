@@ -26,9 +26,6 @@ pub const TITLE: &str = "History";
 /// What the list is numbered by, with the window's dialogs and panels.
 pub const NAME: &str = "history_list";
 
-/// How wide the panel opens: an entry's words and what it changed.
-pub const WIDTH: f64 = 260.0;
-
 /// The first row: the state before the oldest entry kept.
 const START: &str = "Start";
 
@@ -43,7 +40,7 @@ const SAVED: &str = "saved";
 #[must_use]
 pub fn panel(ids: &BTreeMap<String, i32>, shown: bool) -> Panel {
     let list = ids.get(NAME).filter(|_| shown);
-    Panel::beside(PANEL, TITLE, Edge::Right, WIDTH)
+    Panel::beside(PANEL, TITLE, Edge::Right, crate::panels::WIDTH)
         .fixed()
         .showing(list.map(|id| {
             vec![
@@ -56,7 +53,7 @@ pub fn panel(ids: &BTreeMap<String, i32>, shown: bool) -> Panel {
 /// The columns: the entry, what it changed where the order is over several
 /// things, and the mark of the file's state.
 fn columns(several: bool) -> Value {
-    let mark = json!({"title": "", "w": 60.0});
+    let mark = json!({"title": "", "w": "fit"});
     if several {
         json!([ENTRY, "In", mark])
     } else {
@@ -200,7 +197,7 @@ mod tests {
         assert_eq!(
             props(&history, history.saved_at(), &name),
             json!({
-                "columns": ["Entry", {"title": "", "w": 60.0}],
+                "columns": ["Entry", {"title": "", "w": "fit"}],
                 "rows": [
                     {"cells": ["Start", ""]},
                     {"cells": ["Move region", "saved"]},

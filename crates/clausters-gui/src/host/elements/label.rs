@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::host::graphics::controls;
 use crate::host::widget::element::{Ctx, Element, Marks, Needs, Shown, Shows};
-use crate::host::widget::size::{Natural, ellipsis_w, line_box, text_box};
+use crate::host::widget::size::{Natural, ellipsis_w, line_box};
 use crate::host::widget::{Align, TextSize, TimeCount, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
@@ -39,6 +39,10 @@ pub struct Label {
     /// The `variant` prop: what the label is -- text, a field's caption,
     /// the help under a field, a badge ([`controls::LabelVariant`]).
     pub variant: controls::LabelVariant,
+    /// The `widest` prop: the widest text it will show, whose room it keeps
+    /// whatever it shows now. It is then a number that changes, in figures as
+    /// wide as one another.
+    pub widest: Option<String>,
     /// **What it reads of a ruler's axis** (`shows`, with `ruler`): its text
     /// is then the axis' to say and it is a reading whatever `live` says.
     axis: Option<Axis>,
@@ -114,11 +118,27 @@ fn from_props(props: &Map<String, Value>) -> Label {
             .and_then(Value::as_str)
             .and_then(controls::LabelVariant::from_str)
             .unwrap_or_default(),
+        widest: props.get("widest").and_then(widest_of),
         sized: props.contains_key("text_size"),
     }
 }
 
+/// The `widest` text a label is told, none for an empty one.
+fn widest_of(v: &Value) -> Option<String> {
+    v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
 impl Label {
+    /// How it is drawn: what every measure of it reads too.
+    fn look(&self) -> controls::LabelLook {
+        controls::LabelLook {
+            dot: None,
+            muted: self.muted,
+            variant: self.variant,
+            figures: self.widest.is_some(),
+        }
+    }
+
     /// The scale its text is drawn at: its `text_size`, or its variant's
     /// size of the type scale when it named none.
     fn size(&self, m: &Metrics, scale: f32) -> f32 {
@@ -140,8 +160,7 @@ impl Label {
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         let look = controls::LabelLook {
             dot: self.dot.as_deref().and_then(|role| d.theme.get(role)),
-            muted: self.muted,
-            variant: self.variant,
+            ..self.look()
         };
         controls::draw_label_as(
             d,
@@ -172,6 +191,10 @@ impl Element for Label {
             "live" => parse::truthy(v).map(|b| self.live = b).is_some(),
             "dot" => {
                 self.dot = v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+                true
+            }
+            "widest" => {
+                self.widest = widest_of(v);
                 true
             }
             "muted" => parse::truthy(v).map(|b| self.muted = b).is_some(),
@@ -257,14 +280,20 @@ impl Element for Label {
     /// it, so it has none of its own.
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
         let size = self.size(m, scale);
-        let family = self.variant.family();
-        let words = || font::width_in(family, &self.text, size);
+        let family = self.look().family();
+        // what it keeps room for, or what it says
+        let text = self.widest.as_deref();
+        let sizes = text.is_some() || !self.live;
+        let words = |text: &str| font::width_in(family, text, size);
+        let text = text.map_or(words(&self.text), |widest| {
+            words(widest).max(words(&self.text))
+        });
         (
             // A reading sizes nothing: its text is written on a tick, and a
             // container fitted to it would be laid out on each one.
-            (!self.wrap && !self.live).then(|| match self.variant {
-                controls::LabelVariant::Text => text_box(&self.text, size, m),
-                variant => (words() + 2.0 * variant.inset(m)).ceil(),
+            (!self.wrap && sizes).then(|| match self.variant {
+                controls::LabelVariant::Text => text + 2.0 * m.pad,
+                variant => (text + 2.0 * variant.inset(m)).ceil(),
             }),
             self.natural(m, scale).1,
         )
@@ -340,6 +369,23 @@ mod tests {
         assert_eq!(l.text_size, TextSize::default());
         assert!(!l.wrap);
         assert_eq!(l.align, Align::Start);
+    }
+
+    /// **A label told the widest text it shows keeps that room**: what it
+    /// says now moves nothing, and every figure of it is as wide.
+    #[test]
+    fn a_label_told_its_widest_text_keeps_its_room() {
+        let m = Metrics::default();
+        let wide = |text: &str| {
+            let l = from_props(&props(&format!(
+                r#"{{"text":"{text}","live":1,"widest":"-60.0 dB"}}"#
+            )));
+            l.hug(&m, 1.0).0
+        };
+        let kept = wide("-60.0 dB");
+        assert!(kept.is_some());
+        assert_eq!(wide("0 dB"), kept);
+        assert_eq!(wide("-11.1 dB"), kept);
     }
 
     /// **A reading is drawn on the live layer and sizes nothing.** A label

@@ -11,7 +11,7 @@
 
 use super::meters::db_of;
 use super::textedit;
-use crate::host::values::length::TextSize;
+use crate::host::values::length::{Length, TextSize};
 use crate::host::values::{Align, Range, Warp};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
@@ -393,15 +393,34 @@ pub fn knob_body(r: &Range, rect: Rect, size: f32, m: &Metrics) -> Rect {
 
 pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32, touch: Touch) {
     let labelled = knob_labelled(r, rect.h, size, d.m);
-    if labelled {
-        label_strip(d, r.label.as_deref(), rect, size);
+    if labelled && let Some(text) = r.label.as_deref() {
+        // over the disc, as the reading is under it
+        let (mesh, m, theme) = d.parts();
+        let avail = (rect.w - 2.0 * m.pad).max(0.0);
+        let w = font::width_in(Family::UiMedium, text, size).min(avail);
+        let x = rect.x + (rect.w - w) * 0.5;
+        let ink = theme.text;
+        font::text_ellipsis_in(
+            mesh,
+            Family::UiMedium,
+            text,
+            x,
+            rect.y + m.pad,
+            avail,
+            size,
+            ink,
+        );
     }
     let body = body_rect_at(rect, labelled, size, d.m);
     let (cx, cy, radius) = knob_disc(body, size, d.m);
     let text_h = readout_h(size, d.m);
     knob_dial(d, cx, cy, radius, r.fraction(), false, touch);
-    let readout = Rect::new(body.x, body.y + body.h - text_h, body.w, text_h);
-    value_text(d, r, readout, size);
+    let (mesh, _, theme) = d.parts();
+    let s = shortest_fitting(r, body.w, size);
+    let w = font::width_in(Family::Figures, &s, size).min(body.w);
+    let x = body.x + (body.w - w) * 0.5;
+    let y = body.y + body.h - text_h + (text_h - font::height(size));
+    font::text_ellipsis_in(mesh, Family::Figures, &s, x, y, body.w, size, theme.text);
 }
 
 /// **The dial itself** -- the ring, the face and the pointer at `fraction` of a
@@ -488,9 +507,16 @@ pub fn figure_x(run: Rect, text: &str, room: f32, at: usize, size: f32) -> f32 {
     end - wide + font::width_in(Family::Figures, &text[..at], size)
 }
 
-pub fn number(d: &mut Draw, r: &Range, rect: Rect, size: f32, stepper: bool, figure: &Figure) {
-    label_strip_at(d, r.label.as_deref(), rect, size, 0.0);
-    let whole = field_box(rect, r.label.is_some(), size, d.m);
+pub fn number(
+    d: &mut Draw,
+    label: Option<&str>,
+    rect: Rect,
+    size: f32,
+    stepper: bool,
+    figure: &Figure,
+) {
+    label_strip_at(d, label, rect, size, 0.0);
+    let whole = field_box(rect, label.is_some(), size, d.m);
     let typed = figure.caret.is_some() || figure.hand.is_some();
     // The figure alone in a field's own box: a number is read, so nothing
     // behind it draws a level the way a meter or a slider would.
@@ -562,6 +588,20 @@ pub struct LabelLook {
     pub dot: Option<clausters_gui_draw::theme::Color>,
     pub muted: bool,
     pub variant: LabelVariant,
+    /// Whether it is a number read while it changes: in the figures' face,
+    /// whose digits are as wide as one another.
+    pub figures: bool,
+}
+
+impl LabelLook {
+    /// The face its text is drawn and measured in.
+    pub fn family(&self) -> Family {
+        if self.figures {
+            Family::Figures
+        } else {
+            self.variant.family()
+        }
+    }
 }
 
 /// **What a label is**, the design system's: plain text, a field's caption
@@ -654,7 +694,7 @@ pub fn draw_label_as(
     look: LabelLook,
 ) {
     let (mesh, m, theme) = d.parts();
-    let family = look.variant.family();
+    let family = look.family();
     if look.variant == LabelVariant::Badge {
         // a pill as wide as what it says, at the start of its cell
         let h = m.badge_h.min(rect.h);
@@ -1406,6 +1446,98 @@ pub fn choice(d: &mut Draw, current: &str, label: Option<&str>, rect: Rect, size
     );
 }
 
+/// **Where a field's caption stands** (the `label_w` prop): over the field,
+/// or beside it at its left, in a column of its own -- fields one under
+/// another then line up, a line each.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum CaptionPlace {
+    #[default]
+    Over,
+    /// In a column this wide.
+    Beside(Length),
+    /// In one as wide as the caption: a field in a row of them.
+    Fit,
+}
+
+impl CaptionPlace {
+    fn read(v: &serde_json::Value) -> Option<Self> {
+        match v {
+            v if v.as_f64() == Some(0.0) => Some(CaptionPlace::Over),
+            v if v.as_str() == Some("fit") => Some(CaptionPlace::Fit),
+            v => Length::parse(v).map(CaptionPlace::Beside),
+        }
+    }
+
+    pub(crate) fn of(props: &serde_json::Map<String, serde_json::Value>) -> Self {
+        props
+            .get("label_w")
+            .and_then(Self::read)
+            .unwrap_or_default()
+    }
+
+    /// A `/gui_set` of it; `0` puts the caption back over the field.
+    pub(crate) fn set(&mut self, v: &serde_json::Value) -> bool {
+        Self::read(v).map(|place| *self = place).is_some()
+    }
+
+    /// How wide the column of `label` beside the field is, at `size`; none
+    /// for a field with no caption, or with it over it.
+    pub(crate) fn column(self, label: Option<&str>, size: f32, m: &Metrics, scale: f32) -> f32 {
+        match (self, label) {
+            (CaptionPlace::Over, _) | (_, None) => 0.0,
+            (CaptionPlace::Beside(w), _) => w.px(m, scale),
+            (CaptionPlace::Fit, Some(text)) => (font::width(text, size) + m.gap).ceil(),
+        }
+    }
+
+    /// Whether a caption is over the field, which then has a strip for it.
+    pub(crate) fn over(self, labelled: bool) -> bool {
+        labelled && self == CaptionPlace::Over
+    }
+
+    /// The field's own cell in `rect`: less the column, which takes half of a
+    /// narrow one at most.
+    pub(crate) fn cell(
+        self,
+        rect: Rect,
+        label: Option<&str>,
+        size: f32,
+        m: &Metrics,
+        scale: f32,
+    ) -> Rect {
+        let w = self.column(label, size, m, scale).min(rect.w * 0.5).round();
+        Rect::new(rect.x + w, rect.y, rect.w - w, rect.h)
+    }
+
+    /// **Draws the caption in its column of `rect`**, level with the field, and
+    /// answers the one the field still draws over itself, and the field's
+    /// cell.
+    pub(crate) fn draw<'a>(
+        self,
+        d: &mut Draw,
+        label: Option<&'a str>,
+        rect: Rect,
+        size: f32,
+        scale: f32,
+    ) -> (Option<&'a str>, Rect) {
+        let cell = self.cell(rect, label, size, d.m, scale);
+        let Some(text) = label.filter(|_| self != CaptionPlace::Over) else {
+            return (label, cell);
+        };
+        let (mesh, m, theme) = d.parts();
+        font::text_ellipsis(
+            mesh,
+            text,
+            rect.x,
+            rect.y + (rect.h - font::height(size)) * 0.5,
+            (cell.x - rect.x - m.pad).max(0.0),
+            size,
+            theme.text_dim,
+        );
+        (None, cell)
+    }
+}
+
 /// **The box a field is drawn as**: its whole cell under the label strip,
 /// as wide as the cell -- the design system's input, flush with the caption
 /// over it.
@@ -1423,6 +1555,13 @@ fn field_text(body: Rect, m: &Metrics, end: f32) -> (f32, f32) {
 /// The top inset of a text area's lines.
 fn area_top(m: &Metrics) -> f32 {
     2.0 * m.field_y
+}
+
+/// How tall a text area of `lines` lines is.
+pub(crate) fn area_h(lines: f64, size: f32, m: &Metrics) -> f32 {
+    (lines as f32 * font::line_advance(size) + 2.0 * area_top(m))
+        .ceil()
+        .max(m.text_area_h)
 }
 
 /// The editable text field, as the design system's input: a box with the
@@ -1887,10 +2026,10 @@ pub fn label_give(r: &Range, m: &Metrics, scale: f32) -> f32 {
 }
 
 /// A number's height, in the field's box a text one is drawn in: its label
-/// strip and the box.
-pub fn field_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
+/// strip where the caption is `over` it, and the box.
+pub fn field_h(r: &Range, over: bool, m: &Metrics, scale: f32) -> f32 {
     let size = r.text_size.at(m, scale);
-    metrics::label_strip(r.label.is_some(), size, m) + m.field_h.max(metrics::control_box(size, m))
+    metrics::label_strip(over, size, m) + m.field_h.max(metrics::control_box(size, m))
 }
 
 /// A horizontal slider's thickness: the label strip, the body inset, the

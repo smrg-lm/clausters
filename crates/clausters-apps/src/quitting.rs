@@ -56,11 +56,8 @@ const SAYS: &str = "Ticked documents are saved. Changes in the others are lost."
 /// How many documents the question shows at once; a longer list scrolls.
 const ROWS: usize = 8;
 
-/// A row of the list, in logical pixels: a box and its caption.
-const ROW_H: f64 = 20.0;
-
-/// Between two of them, in logical pixels.
-const ROW_GAP: f64 = 8.0;
+/// Between two of them.
+const ROW_GAP: &str = "gap_lg";
 
 /// **The question's widgets, numbered by its holder**: the close form's, and
 /// a box for each document where there are several.
@@ -133,15 +130,14 @@ pub fn dialog(ids: &Ids, title: &str, documents: &[(&str, bool)]) -> Value {
         .zip(documents)
         .map(|(id, (title, ticked))| {
             json!({"type": "toggle", "id": id, "label": title, "value": u8::from(*ticked),
-                "h": ROW_H})
+                "h": "control_h"})
         })
         .collect();
     if !boxes.is_empty() {
         let list = if boxes.len() > ROWS {
-            let pitch = ROW_H + ROW_GAP;
             json!({"type": "plane", "flow": "col", "axis": "y", "zoom": false, "bars": true,
                 "margin": 0, "pack": true, "gap": ROW_GAP,
-                "h": pitch * ROWS as f64, "children": boxes})
+                "h": "dialog_list_h", "children": boxes})
         } else {
             json!({"type": "layout", "flow": "col", "hug": true, "margin": 0,
                 "gap": ROW_GAP, "children": boxes})

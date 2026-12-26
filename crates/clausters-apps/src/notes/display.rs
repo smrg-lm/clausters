@@ -23,9 +23,6 @@ use serde_json::{Value, json};
 
 use crate::preferences::{Group, Row};
 
-/// How wide the panel's column is.
-pub const WIDTH: f64 = 260.0;
-
 /// What the panel is called, as the View menu names it.
 pub const TITLE: &str = "Display settings";
 
@@ -137,7 +134,7 @@ pub fn groups() -> Vec<Group> {
                 Row::choice("velocities", "Velocities", VELOCITIES, d.velocities),
                 Row::number(
                     "lane_height",
-                    "Height (0: its share)",
+                    "Height (0: auto)",
                     LANE_HEIGHT,
                     10.0,
                     d.lane_height,

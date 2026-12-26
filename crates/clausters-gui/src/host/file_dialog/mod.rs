@@ -365,8 +365,8 @@ const PLACES: i32 = BACK + 6;
 const HIDDEN: i32 = BACK + 7;
 /// The chord that shows or hides the hidden files.
 const HIDDEN_CHORD: &str = "Ctrl+H";
-/// How wide the places are, in logical pixels.
-const PLACES_W: f64 = 140.0;
+/// How wide the places are.
+const PLACES_W: &str = "sidebar_w";
 /// The chord that gives the path to the field, as a double click on the
 /// bar does.
 const TYPE_PATH_CHORD: &str = "Ctrl+L";
@@ -385,14 +385,12 @@ const SPARE: i32 = BACK + 14;
 /// `large`, as large as the window lets it, and the chooser takes what its
 /// other parts leave.
 const CHOOSER_MIN_H: f64 = 120.0;
-/// Between a caption and its field, the fields, and the footer's buttons:
-/// the specification's gaps.
-const CAPTION_GAP: f64 = 12.0;
+/// Between the fields, the dialog's parts, and the footer's buttons.
 const FIELD_GAP: &str = "gap_lg";
 const BODY_GAP: &str = "gap_xl";
 const FOOTER_GAP: &str = "gap_lg";
 /// Between the buttons of the row over the chooser.
-const NAV_GAP: f64 = 4.0;
+const NAV_GAP: &str = "gap_xs";
 
 /// The folder a chooser starts in before anything else says where: the one
 /// the host resolves `.` to.
@@ -1143,38 +1141,27 @@ impl Drawn {
             "gap": NAV_GAP, "children": children})
     }
 
-    /// **The fields under the chooser**, each caption beside its field: the
-    /// captions a column as wide as the widest, the fields the rest.
+    /// **The fields under the chooser**, each caption beside its field.
     fn fields(&self) -> Value {
-        let mut name = json!({"type": "text", "id": self.at(NAME), "value": self.typed});
+        let files = self.request.mode.files();
+        let mut name = json!({"type": "text", "id": self.at(NAME), "value": self.typed,
+            "label": if files { "Name" } else { "Folder" }, "label_w": "caption_w"});
         if self.request.mode == Mode::Folder {
             name["placeholder"] = json!(self.dir);
         }
         if self.up && self.fresh && self.request.mode == Mode::Save {
             name["select"] = self.stem()["select"].clone();
         }
-        let files = self.request.mode.files();
-        let mut captions = vec![if files { "Name" } else { "Folder" }];
         let mut fields = vec![name];
         if files {
             let labels: Vec<String> = self.request.offers().into_iter().map(|o| o.label).collect();
-            captions.push("File type");
             fields.push(
                 json!({"type": "choice", "id": self.at(TYPE), "options": labels,
-                "index": self.kind}),
+                "index": self.kind, "label": "File type", "label_w": "caption_w"}),
             );
         }
-        let captions: Vec<Value> = captions
-            .into_iter()
-            .map(|c| json!({"type": "label", "text": c, "variant": "caption", "weight": 1}))
-            .collect();
-        json!({"type": "layout", "flow": "row", "hug": 1, "margin": 0, "gap": CAPTION_GAP,
-            "children": [
-            {"type": "layout", "flow": "col", "hug": 1, "margin": 0, "gap": FIELD_GAP,
-                "children": captions},
-            {"type": "layout", "flow": "col", "hug": 1, "margin": 0, "gap": FIELD_GAP,
-                "weight": 1, "children": fields},
-        ]})
+        json!({"type": "layout", "flow": "col", "hug": 1, "margin": 0, "gap": FIELD_GAP,
+            "children": fields})
     }
 
     /// **The dialog's widgets**, as it stands now.

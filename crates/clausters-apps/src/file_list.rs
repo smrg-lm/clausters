@@ -15,7 +15,7 @@ use clausters_core::timing::counting;
 use serde_json::{Value, json};
 
 /// How wide the mark column is.
-pub const MARK_W: f64 = 18.0;
+pub const MARK_W: &str = "control_h";
 
 /// **What a file is shaped like**, as its Info column says it.
 #[derive(Clone, Debug, PartialEq)]
@@ -123,8 +123,6 @@ pub struct List<'a> {
     pub title: &'a str,
     /// The columns, in order.
     pub columns: &'a [Column],
-    /// How wide the list stands.
-    pub width: f64,
     /// Whether several rows are selected at once.
     pub multiple: bool,
     /// The kind of carry a drag of rows gives, and the icon it is shown
@@ -143,7 +141,7 @@ impl List<'_> {
             .map(|column| match column {
                 Column::Mark => json!({"title": "", "w": MARK_W}),
                 Column::Name => json!(self.title),
-                Column::Used => json!({"title": "Used", "w": 44.0}),
+                Column::Used => json!({"title": "Used", "w": "fit"}),
                 Column::Info => json!("Info"),
             })
             .collect()
@@ -198,7 +196,7 @@ impl List<'_> {
 
     /// **The list as a `table`**, numbered `id`.
     pub fn table(&self, id: i32, rows: &[Row], selected: &[usize]) -> Value {
-        let mut table = json!({"type": "table", "id": id, "name": self.name, "w": self.width,
+        let mut table = json!({"type": "table", "id": id, "name": self.name,
             "columns": self.columns(), "rows": self.cells(rows), "selected": selected,
             "multiple": self.multiple, "type_ahead": false});
         if self.carry.is_some() {
@@ -263,14 +261,13 @@ mod tests {
             name: "files",
             title: "Files",
             columns: &[Column::Mark, Column::Name],
-            width: 180.0,
             multiple: false,
             carry: None,
             takes: &[],
         };
         assert_eq!(
             plain.table(20, &rows, &[0]),
-            json!({"type": "table", "id": 20, "name": "files", "w": 180.0,
+            json!({"type": "table", "id": 20, "name": "files",
                 "columns": [{"title": "", "w": MARK_W}, "Files"],
                 "rows": [["", "one.wav"]], "selected": [0], "multiple": false,
                 "type_ahead": false})
@@ -279,7 +276,6 @@ mod tests {
             name: "sources",
             title: "Name",
             columns: &[Column::Mark, Column::Name, Column::Used, Column::Info],
-            width: 300.0,
             multiple: true,
             carry: Some(("sources", "music")),
             takes: &[],

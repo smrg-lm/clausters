@@ -1178,7 +1178,7 @@ impl MultitrackEditor {
     ) -> Vec<Value> {
         let buses = self.multitrack().buses.clone();
         let columns = DESTINATIONS.min(buses.len() + 1);
-        let head = |text: String| json!({"type": "label", "text": text, "muted": 1});
+        let head = |text: String| crate::panels::part_heading(&text);
         let mut grid = vec![head("From / To".into()), head("Master".into())];
         grid.extend(bus_labels(&buses).into_iter().take(columns - 1).map(head));
         let vcas = self.vca_tracks();
@@ -1194,11 +1194,11 @@ impl MultitrackEditor {
             }));
         }
         vec![
-            json!({"type": "label", "muted": 1,
+            json!({"type": "label", "variant": "help",
                 "text": "A lit cell: the track reaches it, by its output (Out) or a send (Send)"}),
             crate::panels::unstretched(
                 json!({"type": "layout", "flow": "grid", "cols": columns + 1, "margin": 0,
-                    "gap": "gap_sm", "hug": true, "children": grid}),
+                    "gap": "gap_lg", "hug": true, "children": grid}),
             ),
         ]
     }

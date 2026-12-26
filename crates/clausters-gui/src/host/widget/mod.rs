@@ -508,6 +508,10 @@ fn set_style_number(
     }
 }
 
+/// How much of its strength a disabled widget keeps, over the quieter inks it
+/// is drawn in: it says it cannot be used and is still read, on either ground.
+const DISABLED: f32 = 0.7;
+
 /// Resolves every widget's **style** references: its theme and its opacity.
 ///
 /// Walking from `base` (the host theme), a `theme` prop overlays the inherited
@@ -533,9 +537,9 @@ fn resolve_style_under(
     // Opacity **composes**: a control at 0.5 inside a panel at 0.5 draws at
     // 0.25, which is what makes a fade a property of a group rather than of one
     // box. What it is not is layer compositing -- see [`clausters_gui_draw::paint::Ink`].
-    // And a disabled widget is drawn at half strength, as the design
-    // system's are -- once, where it is disabled, for its whole subtree.
-    let disabled = if widget.enabled { 1.0 } else { 0.5 };
+    // And a disabled widget is drawn fainter ([`DISABLED`]) -- once, where it
+    // is disabled, for its whole subtree.
+    let disabled = if widget.enabled { 1.0 } else { DISABLED };
     let alpha = (alpha * widget.opacity.unwrap_or(1.0) * disabled).clamp(0.0, 1.0);
     widget.alpha = alpha;
     let group = match &widget.theme_over {

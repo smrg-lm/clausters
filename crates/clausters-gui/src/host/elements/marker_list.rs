@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use super::in_place::InPlace;
 use super::table::{Hit, Rows};
 use crate::host::graphics::controls;
-use crate::host::graphics::table::{Column, Row};
+use crate::host::graphics::table::{Column, ColumnW, Row};
 use crate::host::markers::{self, REMOVE_LISTED};
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
@@ -124,20 +124,14 @@ impl MarkerList {
                 }
             })
             .collect();
-        let (size, pad) = (self.rows.text_size.declared(), Metrics::default().pad);
-        let wide = |c: usize, title: &str| {
-            let title = font::width(title, size);
-            let cells = rows.iter().map(|row| font::width(&row.cells[c], size));
-            Some(cells.fold(title, f32::max).ceil() + 4.0 * pad)
-        };
-        let column = |title: &str, w: Option<f32>| Column {
+        let column = |title: &str, w: ColumnW| Column {
             title: title.into(),
             w,
         };
         self.rows.columns = vec![
-            column("#", wide(NUMBER, "#")),
-            column("Name", None),
-            column("Time", wide(TIME, "Time")),
+            column("#", ColumnW::Fit),
+            column("Name", ColumnW::Share),
+            column("Time", ColumnW::Fit),
         ];
         self.rows.replace_rows(rows);
     }

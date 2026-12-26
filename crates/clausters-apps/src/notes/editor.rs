@@ -1399,9 +1399,15 @@ impl NotesEditor {
                 contents
             });
         let panels = [
-            Panel::beside(EVENTS_PANEL, panel::TITLE, Edge::Right, panel::WIDTH).showing(events),
-            Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
-                .showing(display),
+            Panel::beside(EVENTS_PANEL, panel::TITLE, Edge::Right, crate::panels::WIDE)
+                .showing(events),
+            Panel::beside(
+                DISPLAY_PANEL,
+                display::TITLE,
+                Edge::Right,
+                crate::panels::WIDTH,
+            )
+            .showing(display),
             crate::ruler::list::panel(ids, ids.get(RULER).copied(), self.markers_panel),
             self.tempo_panel_of(),
             crate::history_list::panel(ids, self.history_panel),

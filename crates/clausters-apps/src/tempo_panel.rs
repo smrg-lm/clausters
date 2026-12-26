@@ -136,16 +136,8 @@ impl<'a> Widgets<'a> {
     }
 }
 
-/// How wide the panel opens.
-const WIDTH: f64 = 260.0;
-
-/// The least height of its list, which has a few changes in sight: the room
-/// there is above the fields is its, and with less than this the panel scrolls.
-const LIST_LEAST: f64 = 120.0;
-
-/// The room between its fields: a caption stands nearer its own field than
-/// the one above.
-const FIELDS_GAP: f64 = 10.0;
+/// The fewest lines the list of changes stands.
+const LINES: usize = 4;
 
 /// Two places nearer than this are one.
 const SAME: f64 = 1e-6;
@@ -459,7 +451,7 @@ impl TempoPanel {
             .zip(ruler)
             .filter(|_| self.shown && ids.ids.contains_key(LIST))
             .map(|(counted, ruler)| self.contents(ids, ruler, counted));
-        Panel::beside(PANEL, "Tempo and meter", Edge::Right, WIDTH).showing(contents)
+        Panel::beside(PANEL, "Tempo and meter", Edge::Right, crate::panels::WIDTH).showing(contents)
     }
 
     fn contents(&self, ids: &Widgets<'_>, ruler: i32, counted: &Counted) -> Vec<Value> {
@@ -478,8 +470,8 @@ impl TempoPanel {
         let (least, most) = BPM_RANGE;
         let list = node(
             LIST,
-            json!({"type": "table", "name": LIST, "weight": 1, "min_h": LIST_LEAST,
-                "columns": [{"title": "At", "w": 72.0}, "Change"]}),
+            json!({"type": "table", "name": LIST, "weight": 1, "lines": LINES,
+                "columns": [{"title": "At", "w": "fit"}, "Change"]}),
         );
         let button = |name, label: &str, tip: &str| {
             node(name, json!({"type": "button", "label": label, "tip": tip}))
@@ -519,7 +511,7 @@ impl TempoPanel {
             ),
         ];
         let foot = json!({"type": "layout", "flow": "col", "margin": 0,
-            "gap": FIELDS_GAP, "children": fields});
+            "gap": crate::panels::MARGIN, "children": fields});
         vec![list, foot]
     }
 

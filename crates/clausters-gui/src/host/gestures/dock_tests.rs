@@ -61,6 +61,26 @@ fn rect(host: &Host, id: i32) -> Option<Rect> {
         .map(|p| p.rect)
 }
 
+/// **A panel told its width by a role opens as wide as the role**, as one
+/// told it in pixels opens at them.
+#[test]
+fn a_panel_opens_as_wide_as_the_role_it_names() {
+    let mut host = Host::new();
+    let by_role = WINDOW.replace(
+        r#""side":"left","w":140"#,
+        r#""side":"left","w":"caption_w""#,
+    );
+    assert_ne!(by_role, WINDOW);
+    send(
+        &mut host,
+        GUI_DEF,
+        vec![OscType::Int(1), OscType::String(by_role)],
+    );
+    let (asked, told) = (rect(&host, 13).unwrap().w, rect(&window(), 13).unwrap().w);
+    let less = 140.0 - host.metrics.caption_w;
+    assert!((told - asked - less).abs() < 1.5, "{asked} beside {told}");
+}
+
 /// A press at `a`, carried to `b` in steps, let go there.
 fn drag(g: &mut Gestures, host: &mut Host, a: (f64, f64), b: (f64, f64)) -> Vec<GestureEffect> {
     let ctx = ctx();

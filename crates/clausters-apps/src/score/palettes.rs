@@ -858,9 +858,6 @@ pub fn codes() -> Vec<&'static str> {
         .collect()
 }
 
-/// How wide the column of palettes is.
-pub const WIDTH: f64 = 204.0;
-
 /// **The size an entry's symbol is drawn at**, as its `text_size`: a step over
 /// a tool's ([`super::tools::SYMBOL_SIZE`]), since a palette is where a symbol
 /// is looked for among others like it. The em comes to 30 logical pixels.
@@ -916,7 +913,7 @@ pub fn panels(ids: &Ids, outlines: &Outlines, shown: &dyn Fn(&str) -> bool) -> V
             (!buttons.is_empty()).then(|| {
                 let grid = json!({"type": "layout", "flow": "grid", "margin": 0,
                     "cols": cols_of(group.name), "hug": true, "children": buttons});
-                let mut panel = Panel::beside(group.name, group.title, Edge::Left, WIDTH)
+                let mut panel = Panel::beside(group.name, group.title, Edge::Left, "palette_w")
                     .showing(Some(vec![grid]));
                 panel.shown = shown(group.name);
                 panel.folded = group.folded;

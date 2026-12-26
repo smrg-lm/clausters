@@ -539,6 +539,24 @@ fn a_dock_s_footer_speaks_for_the_pane_with_the_keys() {
     assert_eq!(host.status_sections(2).len(), 2);
 }
 
+/// **A bar's height is a length**: the size role it names is as tall as the
+/// table says, not the height of a window that says none.
+#[test]
+fn a_window_along_an_edge_is_as_tall_as_its_role() {
+    let mut host = Host::new();
+    let bar = r#"{"type":"window","dock_edge":"top","h":"bar_h","children":[
+        {"id":2,"type":"label","text":"File"}]}"#;
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![OscType::Int(1), OscType::String(bar.into())],
+        }),
+        from(),
+    );
+    let (_, h) = host.window_dock_edge(1).expect("an edge");
+    assert_eq!(h, host.metrics.bar_h.round() as u32);
+}
+
 /// **A section of the pane's, pressed on the footer, is the pane's verb**:
 /// performed on the pane's window, as its own section would be.
 #[test]

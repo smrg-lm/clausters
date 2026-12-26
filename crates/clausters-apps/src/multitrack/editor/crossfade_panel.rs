@@ -43,10 +43,6 @@ const NO_CROSSING: usize = 0;
 /// The page of the crossing.
 const CROSSING: usize = 1;
 
-/// How tall what the panel shows is, two rows a fade can be bent in; in a low
-/// window it covers half the work and the rows share what there is.
-const HEIGHT: f64 = 280.0;
-
 /// The space around the panel's parts and between them.
 const MARGIN: &str = "gap_lg";
 
@@ -240,7 +236,7 @@ impl MultitrackEditor {
         ];
         for (name, rise, index) in self.crossing_shapes(crossing.as_ref()) {
             row.push(json!({"type": "choice", "id": id(name)?, "index": index,
-                "label": if rise { "Fade in" } else { "Fade out" },
+                "label": if rise { "Fade in" } else { "Fade out" }, "label_w": "fit",
                 "options": regions_panel::shape_names(index)}));
         }
         let mut view = self.crossing_picture(crossing.as_ref(), boxes);
@@ -249,8 +245,8 @@ impl MultitrackEditor {
         view.insert("weight".into(), json!(1));
         Some(vec![
             json!({"type": "layout", "flow": "stack", "id": id(PAGES)?, "weight": 1,
-            "h": HEIGHT, "margin": MARGIN, "index": page_of(crossing.as_ref()), "children": [
-                {"type": "label", "text": NONE, "muted": 1},
+            "h": "view_lg_h", "margin": MARGIN, "index": page_of(crossing.as_ref()), "children": [
+                {"type": "label", "text": NONE, "variant": "help"},
                 {"type": "layout", "flow": "col", "margin": 0, "gap": MARGIN, "children": [
                     {"type": "layout", "flow": "row", "margin": 0, "gap": MARGIN,
                         "hug": true, "children": row},

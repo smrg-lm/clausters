@@ -1421,11 +1421,14 @@ impl Host {
                 height,
                 ..
             } => {
-                let bar = status::bar_h(tree, &self.sizes_of(id));
+                let sizes = self.sizes_of(id);
+                let bar = status::bar_h(tree, &sizes);
                 if tree.children.is_empty() && bar > 0.0 {
                     return Some((*edge, bar.ceil() as u32));
                 }
-                Some((*edge, *height))
+                // a height named by its role is the table's
+                let said = tree.place.h.map(|h| h.logical(&sizes).round() as u32);
+                Some((*edge, said.unwrap_or(*height)))
             }
             _ => None,
         }

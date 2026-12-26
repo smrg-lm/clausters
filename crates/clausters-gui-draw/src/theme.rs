@@ -541,7 +541,7 @@ const LIGHT: &[(&str, &str)] = &[
     ("muted", "#f5f5f5"),
     ("toggled", "#0000001a"),
     ("hover_text", "#171717"),
-    ("input", "#e5e5e5"),
+    ("input", "#c7c7c7"),
     ("field", "#ffffff"),
     ("track", "#fafafa"),
     ("accent", "#16a34a"),

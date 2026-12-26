@@ -212,6 +212,12 @@ impl Edge {
     }
 }
 
+/// How wide a panel beside the work opens.
+pub const WIDTH: &str = "panel_w";
+
+/// How wide one that holds a wide list opens.
+pub const WIDE: &str = "panel_wide_w";
+
 /// **A panel of a window's dock**, as its application declares it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
@@ -222,9 +228,9 @@ pub struct Panel {
     pub title: String,
     pub kind: Kind,
     pub edge: Edge,
-    /// How long it is across its edge the first time, in logical pixels:
-    /// a `beside` panel's width; a band is as tall as what it shows.
-    pub length: Option<f64>,
+    /// How long it is across its edge the first time, a size role: a `beside`
+    /// panel's width; a band is as tall as what it shows.
+    pub length: Option<&'static str>,
     /// Whether it may fold to its bar.
     pub folds: bool,
     /// Whether it starts folded, the first time its window is laid out.
@@ -239,7 +245,7 @@ pub struct Panel {
 impl Panel {
     /// A `beside` panel `name`, under `title`, on `edge`, `length` wide.
     #[must_use]
-    pub fn beside(name: &'static str, title: &str, edge: Edge, length: f64) -> Self {
+    pub fn beside(name: &'static str, title: &str, edge: Edge, length: &'static str) -> Self {
         Panel {
             name,
             title: title.to_string(),
@@ -284,6 +290,9 @@ impl Panel {
     pub fn showing(mut self, contents: Option<Vec<Value>>) -> Self {
         self.contents = contents.unwrap_or_default();
         self.contents.iter_mut().for_each(beside_the_work);
+        if self.kind == Kind::Beside {
+            self.contents.iter_mut().for_each(captions_beside);
+        }
         self.shown = !self.contents.is_empty();
         self
     }
@@ -349,6 +358,22 @@ fn beside_the_work(node: &mut Value) {
     }
     if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
         children.iter_mut().for_each(beside_the_work);
+    }
+}
+
+/// **The fields of `node`, in a panel beside the work, with their captions
+/// beside them**, in one column: a line a field, where a caption over each
+/// took two.
+fn captions_beside(node: &mut Value) {
+    if matches!(node["type"].as_str(), Some("number" | "choice" | "text"))
+        && node["multiline"].as_i64().unwrap_or(0) == 0
+        && let Some(props) = node.as_object_mut()
+        && props.contains_key("label")
+    {
+        props.entry("label_w").or_insert(json!("caption_w"));
+    }
+    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+        children.iter_mut().for_each(captions_beside);
     }
 }
 
@@ -469,6 +494,13 @@ fn gather(node: &mut Value, work: &[i32], dock: &dyn Fn(Value) -> Value) -> bool
     children.iter_mut().any(|child| gather(child, work, dock))
 }
 
+/// **What heads a part of a panel**, and a column of a table of switches:
+/// quiet, flush with the fields under it.
+#[must_use]
+pub fn part_heading(text: &str) -> Value {
+    json!({"type": "label", "text": text, "muted": 1, "variant": "caption"})
+}
+
 /// **The contents of a panel of several `parts`**: each part headed by its
 /// title and parted from the one above by a line, as a menu's groups are. A
 /// part titled `""` has no heading, which makes a first one the panel's
@@ -488,7 +520,7 @@ pub fn parted(parts: Vec<(&str, Vec<Value>)>) -> Option<Vec<Value>> {
             children.push(json!({"type": "separator"}));
         }
         if headed && !heading.is_empty() {
-            children.push(json!({"type": "label", "text": heading, "muted": 1}));
+            children.push(part_heading(heading));
         }
         children.extend(widgets);
     }
@@ -546,7 +578,7 @@ mod tests {
     /// the list is.
     #[test]
     fn a_panel_s_lists_take_no_typed_names() {
-        let panel = Panel::beside("p", "P", Edge::Right, 100.0).showing(Some(vec![
+        let panel = Panel::beside("p", "P", Edge::Right, WIDTH).showing(Some(vec![
             json!({"type": "layout", "children": [{"type": "table"}, {"type": "text"}]}),
         ]));
         let inside = &panel.contents[0]["children"];
@@ -640,7 +672,7 @@ mod tests {
             {"type": "layout", "id": 1}, {"type": "plot", "id": 2, "weight": 1}]});
         let ids: Ids = [("panel:mixer".to_string(), 30)].into();
         let panels = [
-            Panel::beside("files", "Files", Edge::Left, 200.0)
+            Panel::beside("files", "Files", Edge::Left, WIDTH)
                 .showing(Some(vec![json!({"type": "toggle"})])),
             Panel::band("mixer", "Mixer").showing(None),
         ];
@@ -660,7 +692,7 @@ mod tests {
             (
                 &json!("beside"),
                 &json!("left"),
-                &json!(200.0),
+                &json!("panel_w"),
                 &json!(true)
             )
         );

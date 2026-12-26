@@ -52,9 +52,6 @@ const NAMES: &[&str] = &[
     CROP,
 ];
 
-/// The height of a list's row, and its header's.
-const ROW: f64 = 22.0;
-
 /// **Every widget of the panel, by name**, for the holder to number with
 /// its dialogs.
 #[must_use]
@@ -77,8 +74,7 @@ fn table(id: Option<&i32>, name: &str, columns: Value, rows: Vec<Value>, chosen:
         .into_iter()
         .collect();
     json!({"type": "table", "id": id, "name": name, "columns": columns,
-           "h": (rows.len().max(2) as f64) * ROW + ROW + 10.0,
-           "rows": rows, "selected": selected})
+           "fit": true, "lines": 2, "rows": rows, "selected": selected})
 }
 
 fn seconds(at: f64) -> String {
@@ -144,7 +140,7 @@ impl MultitrackEditor {
             table(
                 id(SECTIONS),
                 "sections",
-                json!(["Section", {"title": "Start", "w": 56.0}, {"title": "End", "w": 56.0}]),
+                json!(["Section", {"title": "Start", "w": "fit"}, {"title": "End", "w": "fit"}]),
                 section_rows,
                 chosen.section,
             ),
@@ -171,7 +167,7 @@ impl MultitrackEditor {
             table(
                 id(CHAIN),
                 "chain",
-                json!([{"title": "", "w": 28.0}, "Section"]),
+                json!([{"title": "", "w": "fit"}, "Section"]),
                 chain_rows,
                 usize::MAX,
             ),
@@ -190,7 +186,7 @@ impl MultitrackEditor {
             table(
                 id(SNAPSHOTS),
                 "snapshots",
-                json!(["Snapshot"]),
+                json!([]),
                 snapshot_rows,
                 chosen.snapshot,
             ),
@@ -243,7 +239,7 @@ impl MultitrackEditor {
             table(
                 id(LANES),
                 "take lanes",
-                json!([{"title": "", "w": 18.0}, "Lane", {"title": "Boxes", "w": 50.0}]),
+                json!([{"title": "", "w": "fit"}, "Lane", {"title": "Boxes", "w": "fit"}]),
                 lane_rows,
                 chosen.lane,
             ),
@@ -273,7 +269,7 @@ impl MultitrackEditor {
                     continue;
                 };
                 let mut props = serde_json::Map::new();
-                for key in ["h", "rows", "selected", "enabled"] {
+                for key in ["rows", "selected", "enabled"] {
                     if let Some(value) = widget.get(key) {
                         props.insert(key.into(), value.clone());
                     }

@@ -41,9 +41,6 @@ const SWITCHES: [(Field, &str); 6] = [
     (Field::Color, "Color"),
 ];
 
-/// How wide the panel stands.
-const WIDTH: f64 = 260.0;
-
 /// The quietest level a field writes, in dB: below it, silence.
 const FLOOR_DB: f64 = -96.0;
 
@@ -520,25 +517,19 @@ impl MultitrackEditor {
     /// their foot, each shown as the window says. The overview, the ruler and
     /// the multitrack, wherever the window put them, are the dock's work.
     pub(super) fn compose_panels(&self, def: &mut Value, widget: i32, ruler: i32) {
-        use crate::panels::{Edge, Panel};
+        use crate::panels::{Edge, Panel, WIDTH};
         self.compose_holds(def, widget);
-        let width = WIDTH.max(crate::effects::WIDTH);
         let [mixer, routing, links] = self.mixer_contents();
         let panels = [
             self.tracks_panel_of(),
-            Panel::beside(
-                SOURCES_PANEL,
-                "Sources",
-                Edge::Left,
-                crate::inspector::WIDTH,
-            )
-            .fixed()
-            .showing(self.sources_contents()),
-            Panel::beside(INSPECTOR_PANEL, "Inspector", Edge::Right, width)
+            Panel::beside(SOURCES_PANEL, "Sources", Edge::Left, WIDTH)
+                .fixed()
+                .showing(self.sources_contents()),
+            Panel::beside(INSPECTOR_PANEL, "Inspector", Edge::Right, WIDTH)
                 .showing(self.inspector_contents(ruler)),
-            Panel::beside(EFFECTS_PANEL, "Effects", Edge::Right, width)
+            Panel::beside(EFFECTS_PANEL, "Effects", Edge::Right, WIDTH)
                 .showing(self.effects_contents()),
-            Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, width)
+            Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, WIDTH)
                 .showing(self.arrange_contents()),
             crate::ruler::list::panel(&self.dialogs.ids, Some(ruler), self.markers_panel),
             self.tempo_panel.panel(

@@ -16,7 +16,6 @@ const FILES: crate::file_list::List<'static> = crate::file_list::List {
         crate::file_list::Column::Mark,
         crate::file_list::Column::Name,
     ],
-    width: 180.0,
     multiple: false,
     carry: None,
     takes: crate::kinds::AUDIO,

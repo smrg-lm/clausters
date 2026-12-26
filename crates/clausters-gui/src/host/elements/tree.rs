@@ -108,10 +108,7 @@ impl Widget {
                 shown: child.place.shown,
                 kind,
                 side,
-                length: props
-                    .get(if side.row() { "w" } else { "h" })
-                    .and_then(Value::as_f64)
-                    .map(|v| v as f32),
+                length: Length::of(props, if side.row() { "w" } else { "h" }),
                 content: if side.row() { content_w } else { content_h },
                 fills: matches!(child.kind, WidgetKind::Panel { .. }),
                 folded: flag("dock_folded", false),

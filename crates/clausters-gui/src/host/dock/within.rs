@@ -16,6 +16,7 @@ use clausters_gui_draw::rect::Rect;
 use serde_json::{Value, json};
 
 use super::{DividerPlace, Dock, Group, GroupPlace, Leaves, Node, PaneLook, PaneRect, Path, Side};
+use crate::host::widget::Length;
 use crate::host::widget::docked::Docked;
 
 /// **What a dock inside a window is told of one of its leaves** as its
@@ -32,7 +33,7 @@ pub struct Leaf {
     pub shown: bool,
     pub kind: Kind,
     pub side: Side,
-    pub length: Option<f32>,
+    pub length: Option<Length>,
     pub content: Option<f32>,
     /// Whether it fills itself with what it shows and does not scroll it.
     pub fills: bool,
@@ -119,7 +120,7 @@ pub(crate) struct Within {
     /// The side of the work each panel stands on at first.
     pub sides: HashMap<i32, Side>,
     /// How long each panel would be across its side, in logical pixels.
-    pub lengths: HashMap<i32, f32>,
+    pub lengths: HashMap<i32, Length>,
     /// The panels not laid out at a size yet: the first time the dock has
     /// one, the split each opened takes the length it asks for.
     pub to_size: HashSet<i32>,
@@ -895,8 +896,9 @@ impl Dock {
                         panes
                             .iter()
                             .filter_map(|q| self.within.lengths.get(q))
-                            .fold(None, |a: Option<f32>, &l| Some(a.map_or(l, |a| a.max(l))))
-                            .map(|l| (l * scale).min(total * 0.5))
+                            .map(|l| l.px(&self.metrics, scale))
+                            .reduce(f32::max)
+                            .map(|l| l.min(total * 0.5))
                     })
                     .collect();
                 if wants.iter().all(Option::is_none) {

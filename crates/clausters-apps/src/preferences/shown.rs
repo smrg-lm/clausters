@@ -15,10 +15,11 @@ use serde_json::{Map, Value, json};
 use super::{Row, Section};
 use crate::forms;
 
-/// How wide the list of the sections is, in logical pixels.
-const LIST_W: f64 = 168.0;
-/// The widest a control is drawn, so a word's choice does not run the page.
-const CONTROL_W: f64 = 280.0;
+/// How wide the list of the sections is.
+const LIST_W: &str = "sidebar_w";
+/// The widest a control is drawn with its name, so a word's choice does not
+/// run the page.
+const CONTROL_W: &str = "dialog_w";
 /// Between a page's preferences, and around them.
 const GAP: &str = "gap_xl";
 
@@ -192,7 +193,7 @@ impl Shown {
                 if !children.is_empty() {
                     children.push(json!({"type": "separator"}));
                 }
-                children.push(json!({"type": "label", "text": group.title, "muted": 1}));
+                children.push(crate::panels::part_heading(&group.title));
             }
             for row in &group.rows {
                 children.push(self.field(s, r, row));
@@ -212,15 +213,16 @@ impl Shown {
     /// One preference: its name, its control, its sentence and its buttons.
     fn field(&self, s: usize, r: usize, row: &Row) -> Value {
         let id = self.at(Part::Control(s, r));
-        let mut control = row.widget(id, &self.values[s][r], false);
+        // a path is read whole, under its name
+        let path = row.kind == super::Kind::Path;
+        let mut control = row.widget(id, &self.values[s][r], !path);
         let mut parts = Vec::new();
-        // a switch says its own name
-        if row.kind != super::Kind::Switch {
+        if path {
             parts.push(forms::caption(&row.label));
-            if row.kind != super::Kind::Path {
-                control["max_w"] = json!(CONTROL_W);
-                control["anchor"] = json!("left");
-            }
+        } else if row.kind != super::Kind::Switch {
+            control["label_w"] = json!(forms::CAPTION_W);
+            control["max_w"] = json!(CONTROL_W);
+            control["anchor"] = json!("left");
         }
         parts.push(control);
         if !row.help.is_empty() {

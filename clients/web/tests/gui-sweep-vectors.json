@@ -266,10 +266,10 @@
  {
   "builder": "button",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "button",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -381,6 +381,16 @@
  },
  {
   "builder": "choice",
+  "option": "label_w",
+  "value": "control_h",
+  "tree": {
+   "type": "choice",
+   "options": [],
+   "label_w": "control_h"
+  }
+ },
+ {
+  "builder": "choice",
   "option": "view",
   "value": "tabs",
   "tree": {
@@ -392,11 +402,11 @@
  {
   "builder": "choice",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "choice",
    "options": [],
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -457,10 +467,10 @@
  {
   "builder": "code",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "code",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -625,10 +635,10 @@
  {
   "builder": "docs",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "docs",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -790,11 +800,11 @@
  {
   "builder": "files",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "files",
    "path": ".",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -1003,11 +1013,29 @@
  },
  {
   "builder": "knob",
-  "option": "text_size",
-  "value": 3.5,
+  "option": "size",
+  "value": "q",
   "tree": {
    "type": "knob",
-   "text_size": 3.5
+   "size": "q"
+  }
+ },
+ {
+  "builder": "knob",
+  "option": "readout",
+  "value": true,
+  "tree": {
+   "type": "knob",
+   "readout": true
+  }
+ },
+ {
+  "builder": "knob",
+  "option": "text_size",
+  "value": "caption_scale",
+  "tree": {
+   "type": "knob",
+   "text_size": "caption_scale"
   }
  },
  {
@@ -1031,11 +1059,11 @@
  {
   "builder": "label",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "label",
    "text": "",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -1129,6 +1157,16 @@
   }
  },
  {
+  "builder": "label",
+  "option": "widest",
+  "value": "q",
+  "tree": {
+   "type": "label",
+   "text": "",
+   "widest": "q"
+  }
+ },
+ {
   "builder": "layout",
   "option": "flow",
   "value": "row",
@@ -1149,19 +1187,19 @@
  {
   "builder": "layout",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "layout",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
   "builder": "layout",
   "option": "gap",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "layout",
-   "gap": 3.5
+   "gap": "control_h"
   }
  },
  {
@@ -1484,6 +1522,17 @@
  },
  {
   "builder": "meter",
+  "option": "view",
+  "value": "figure",
+  "tree": {
+   "type": "meter",
+   "bus": 0,
+   "rate": "audio",
+   "view": "figure"
+  }
+ },
+ {
+  "builder": "meter",
   "option": "label",
   "value": "q",
   "tree": {
@@ -1589,6 +1638,15 @@
   "tree": {
    "type": "number",
    "label": "q"
+  }
+ },
+ {
+  "builder": "number",
+  "option": "label_w",
+  "value": "control_h",
+  "tree": {
+   "type": "number",
+   "label_w": "control_h"
   }
  },
  {
@@ -1729,10 +1787,10 @@
  {
   "builder": "number",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "number",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -1853,19 +1911,19 @@
  {
   "builder": "panel",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "layout",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
   "builder": "panel",
   "option": "gap",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "layout",
-   "gap": 3.5
+   "gap": "control_h"
   }
  },
  {
@@ -2367,19 +2425,19 @@
  {
   "builder": "plane",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "plane",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
   "builder": "plane",
   "option": "gap",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "plane",
-   "gap": 3.5
+   "gap": "control_h"
   }
  },
  {
@@ -2736,10 +2794,10 @@
  {
   "builder": "post",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "post",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -2763,10 +2821,10 @@
  {
   "builder": "progress",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "progress",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -3234,19 +3292,19 @@
  {
   "builder": "scroll",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "plane",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
   "builder": "scroll",
   "option": "gap",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "plane",
-   "gap": 3.5
+   "gap": "control_h"
   }
  },
  {
@@ -3680,10 +3738,10 @@
  {
   "builder": "slider",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "slider",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -4466,11 +4524,11 @@
  {
   "builder": "stack",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "layout",
    "flow": "stack",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
@@ -4612,10 +4670,10 @@
  {
   "builder": "table",
   "option": "text_size",
-  "value": 3.5,
+  "value": "caption_scale",
   "tree": {
    "type": "table",
-   "text_size": 3.5
+   "text_size": "caption_scale"
   }
  },
  {
@@ -4625,6 +4683,15 @@
   "tree": {
    "type": "table",
    "fit": 1
+  }
+ },
+ {
+  "builder": "table",
+  "option": "lines",
+  "value": 7,
+  "tree": {
+   "type": "table",
+   "lines": 7
   }
  },
  {
@@ -4705,11 +4772,20 @@
  },
  {
   "builder": "text",
-  "option": "text_size",
-  "value": 3.5,
+  "option": "label_w",
+  "value": "control_h",
   "tree": {
    "type": "text",
-   "text_size": 3.5
+   "label_w": "control_h"
+  }
+ },
+ {
+  "builder": "text",
+  "option": "text_size",
+  "value": "caption_scale",
+  "tree": {
+   "type": "text",
+   "text_size": "caption_scale"
   }
  },
  {
@@ -4719,6 +4795,15 @@
   "tree": {
    "type": "text",
    "multiline": true
+  }
+ },
+ {
+  "builder": "text",
+  "option": "lines",
+  "value": 7,
+  "tree": {
+   "type": "text",
+   "lines": 7
   }
  },
  {
@@ -4977,11 +5062,29 @@
  },
  {
   "builder": "toggle",
-  "option": "text_size",
-  "value": 3.5,
+  "option": "variant",
+  "value": "outline",
   "tree": {
    "type": "toggle",
-   "text_size": 3.5
+   "variant": "outline"
+  }
+ },
+ {
+  "builder": "toggle",
+  "option": "lit",
+  "value": "q",
+  "tree": {
+   "type": "toggle",
+   "lit": "q"
+  }
+ },
+ {
+  "builder": "toggle",
+  "option": "text_size",
+  "value": "caption_scale",
+  "tree": {
+   "type": "toggle",
+   "text_size": "caption_scale"
   }
  },
  {
@@ -5100,19 +5203,19 @@
  {
   "builder": "view",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "window",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
   "builder": "view",
   "option": "gap",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "window",
-   "gap": 3.5
+   "gap": "control_h"
   }
  },
  {
@@ -5411,6 +5514,19 @@
    "type": "window",
    "glyphs": {
     "E1D5": "M0 0h250v250h-250z"
+   }
+  }
+ },
+ {
+  "builder": "view",
+  "option": "metrics",
+  "value": {
+   "a": "b"
+  },
+  "tree": {
+   "type": "window",
+   "metrics": {
+    "a": "b"
    }
   }
  },
@@ -5990,19 +6106,19 @@
  {
   "builder": "window",
   "option": "margin",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "window",
-   "margin": 3.5
+   "margin": "control_h"
   }
  },
  {
   "builder": "window",
   "option": "gap",
-  "value": 3.5,
+  "value": "control_h",
   "tree": {
    "type": "window",
-   "gap": 3.5
+   "gap": "control_h"
   }
  },
  {
@@ -6301,6 +6417,19 @@
    "type": "window",
    "glyphs": {
     "E1D5": "M0 0h250v250h-250z"
+   }
+  }
+ },
+ {
+  "builder": "window",
+  "option": "metrics",
+  "value": {
+   "a": "b"
+  },
+  "tree": {
+   "type": "window",
+   "metrics": {
+    "a": "b"
    }
   }
  },

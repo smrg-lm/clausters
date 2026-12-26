@@ -307,6 +307,27 @@ metrics_roles! {
     /// The least height of a mixer's faders and of the meters beside them:
     /// they take what the panel has over it.
     fader_h: grid,
+    /// The width a panel beside the work opens at.
+    panel_w: grid,
+    /// The width one that holds a wide list opens at.
+    panel_wide_w: grid,
+    /// The width a panel of symbols opens at.
+    palette_w: grid,
+    /// The height of a view inside a panel, among its fields.
+    view_h: grid,
+    /// The height of a view a panel is for.
+    view_lg_h: grid,
+    /// The tallest a list inside a dialog stands before it scrolls.
+    dialog_list_h: grid,
+    /// The width of the list at the left of a dialog: a file dialog's places,
+    /// the sections of the preferences.
+    sidebar_w: grid,
+    /// The width of a slider in a line of controls.
+    slider_w: grid,
+    /// The width of the captions beside the fields of a dialog, which line up.
+    form_caption_w: grid,
+    /// The width of the captions beside the fields of a panel, which line up.
+    caption_w: grid,
     /// The width of a strip of the mixer.
     strip_w: grid,
     /// The width of the mixer's master strip.
@@ -604,6 +625,16 @@ impl Metrics {
             signature_w: grid(36.0 * k),
             grid_w: grid(45.0 * k),
             fader_h: grid(150.0 * k),
+            panel_w: grid(264.0 * k),
+            panel_wide_w: grid(345.0 * k),
+            palette_w: grid(219.0 * k),
+            view_h: grid(168.0 * k),
+            view_lg_h: grid(270.0 * k),
+            dialog_list_h: grid(168.0 * k),
+            sidebar_w: grid(141.0 * k),
+            slider_w: grid(120.0 * k),
+            form_caption_w: grid(171.0 * k),
+            caption_w: grid(117.0 * k),
             strip_w: grid(84.0 * k),
             master_w: grid(120.0 * k),
             meter_w: grid(12.0 * k),

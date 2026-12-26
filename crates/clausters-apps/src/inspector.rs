@@ -32,12 +32,6 @@ pub const STATISTICS: &str = "inspector:statistics";
 /// The button that asks for them.
 pub const ANALYZE: &str = "inspector:analyze";
 
-/// How wide the inspector stands: the list's width.
-pub const WIDTH: f64 = 260.0;
-
-/// The width of the first column, the fields' names.
-const FIELD_W: f64 = 104.0;
-
 /// **Every widget of the inspector, by name**, for a caller to number.
 #[must_use]
 pub fn names() -> Vec<String> {
@@ -302,7 +296,7 @@ fn statistics_rows(report: Option<&Report>) -> Vec<Value> {
 
 /// The columns of the inspector's tables: the field, then its value.
 fn columns() -> Value {
-    json!([{"title": "", "w": FIELD_W}, ""])
+    json!([{"title": "", "w": "caption_w"}, ""])
 }
 
 /// A table of fields and their values, as tall as its rows.
@@ -376,13 +370,9 @@ pub fn under(list: Value, inspector: Option<Value>) -> Value {
         None => list,
         Some(inspector) => {
             let mut list = list;
-            let width = list["w"].as_f64().unwrap_or(WIDTH).max(WIDTH);
             list["weight"] = json!(1);
-            if let Some(map) = list.as_object_mut() {
-                map.remove("w");
-            }
             json!({"type": "layout", "flow": "col", "margin": 0, "split": true,
-                "w": width, "children": [list, inspector]})
+                "children": [list, inspector]})
         }
     }
 }

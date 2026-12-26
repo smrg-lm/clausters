@@ -234,13 +234,13 @@ impl MultitrackEditor {
         let mut part = vec![row(vec![widget(LINK_HELD), widget(VCA), widget(QUICK)])];
         let count = self.multitrack().links.len().min(LINKS);
         if count == 0 {
-            part.push(json!({"type": "label", "muted": 1,
+            part.push(json!({"type": "label", "variant": "help",
                 "text": "No links: hold the tracks by their headers (Ctrl adds one), then link them"}));
             return part;
         }
         // **a table**: what a link shares named once over its column, and
         // each link a row of switches under those names
-        let head = |text: &str| json!({"type": "label", "text": text, "muted": 1});
+        let head = crate::panels::part_heading;
         let mut table = vec![head("Link")];
         table.extend(SHARED.iter().map(|(_, label)| head(label)));
         table.push(head(""));
@@ -254,7 +254,7 @@ impl MultitrackEditor {
                 "cols": SHARED.len() + 2, "margin": 0, "gap": "gap_sm", "hug": true,
                 "children": table}),
         ));
-        part.push(json!({"type": "label", "muted": 1,
+        part.push(json!({"type": "label", "variant": "help",
             "text": "A switch on: what is done to one track of the link is done to the others"}));
         part
     }

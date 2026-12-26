@@ -29,20 +29,20 @@
 
 use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use serde_json::{Map, Value, json};
 
 use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::controls;
-use crate::host::graphics::table::{self, Column, Geometry, Look, Row};
+use crate::host::graphics::table::{self, Column, ColumnW, Geometry, Look, Row};
 use crate::host::type_ahead::TypeAhead;
 use crate::host::widget::element::{
     Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, PointTip, Proxy,
 };
 use crate::host::widget::size::{Natural, label_strip};
-use crate::host::widget::{TextSize, parse};
+use crate::host::widget::{Length, TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -73,6 +73,14 @@ pub(crate) struct Changed {
     pub check: Option<(usize, bool)>,
 }
 
+/// The columns' measures, and what they were measured in.
+#[derive(Debug, Clone)]
+struct Fits {
+    size: f32,
+    face: u64,
+    widths: Vec<Option<f32>>,
+}
+
 /// The rows and the hand's state over them.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Rows {
@@ -86,6 +94,10 @@ pub(crate) struct Rows {
     /// for each made a frame cost the length of the list and not of the
     /// window.
     shown: Vec<usize>,
+    /// How wide each column measured by what it holds is, with the size and
+    /// the face it was measured in: read by every draw and press, and
+    /// measured once for the rows there are.
+    fits: RefCell<Option<Fits>>,
     pub selected: Vec<usize>,
     pub multiple: bool,
     pub sort: Option<(usize, bool)>,
@@ -113,12 +125,13 @@ pub(crate) struct Rows {
     unsearched: bool,
 }
 
-/// A column off the wire: a title, or `{"title", "w"}`.
+/// A column off the wire: a title, or `{"title", "w"}`, whose width is a
+/// length or `"fit"`.
 fn column_of(v: &Value) -> Option<Column> {
     match v {
         Value::String(s) => Some(Column {
             title: s.clone(),
-            w: None,
+            w: ColumnW::Share,
         }),
         Value::Object(o) => Some(Column {
             title: o
@@ -126,7 +139,12 @@ fn column_of(v: &Value) -> Option<Column> {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string(),
-            w: o.get("w").and_then(Value::as_f64).map(|w| w as f32),
+            w: match o.get("w") {
+                Some(Value::String(fit)) if fit == "fit" => ColumnW::Fit,
+                w => w
+                    .and_then(Length::parse)
+                    .map_or(ColumnW::Share, ColumnW::Fixed),
+            },
         }),
         _ => None,
     }
@@ -261,6 +279,7 @@ impl Rows {
     pub(crate) fn replace_rows(&mut self, rows: Vec<Row>) {
         self.rows = rows;
         self.shown = table::visible(&self.rows);
+        self.fits.take();
     }
 
     fn set_selected(&mut self, v: &Value) {
@@ -283,6 +302,7 @@ impl Rows {
         match key {
             "columns" => {
                 self.columns = list_of(v, column_of);
+                self.fits.take();
                 true
             }
             "rows" => {
@@ -321,26 +341,29 @@ impl Rows {
         ]
     }
 
-    /// The body the rows are drawn in: the cell, inset by the control's pad.
-    fn body(rect: Rect, m: &Metrics) -> Rect {
-        Rect::new(
-            rect.x + m.pad,
-            rect.y + m.pad,
-            (rect.w - 2.0 * m.pad).max(0.0),
-            (rect.h - 2.0 * m.pad).max(0.0),
-        )
-    }
-
     pub(crate) fn geometry(&self, rect: Rect, scale: f32, m: &Metrics) -> Geometry {
         let shown = self.shown.len();
-        Geometry::new(
-            Self::body(rect, m),
-            &self.columns,
-            shown,
-            self.text_size.at(m, scale),
-            scale,
-            m,
-        )
+        let size = self.text_size.at(m, scale);
+        let fits = self.fits(size, m);
+        Geometry::new(rect, &self.columns, &fits, shown, size, scale, m)
+    }
+
+    /// How wide each column measured by what it holds is, at `size`.
+    fn fits(&self, size: f32, m: &Metrics) -> Vec<Option<f32>> {
+        let face = clausters_gui_draw::font::generation();
+        let mut kept = self.fits.borrow_mut();
+        if let Some(fits) = kept.as_ref().filter(|f| f.size == size && f.face == face) {
+            return fits.widths.clone();
+        }
+        let widths: Vec<Option<f32>> = (0..self.columns.len())
+            .map(|c| table::measured(&self.columns, &self.rows, c, self.orders, size, m))
+            .collect();
+        *kept = Some(Fits {
+            size,
+            face,
+            widths: widths.clone(),
+        });
+        widths
     }
 
     /// **Where cell `c` of row `i` is drawn**, and the list that cuts it, for
@@ -381,7 +404,7 @@ impl Rows {
 
     /// The body the press is filtered by.
     pub(crate) fn hit_area(&self, input: &Input) -> HitArea {
-        HitArea::Rect(Self::body(input.rect, input.metrics))
+        HitArea::Rect(input.rect)
     }
 
     /// Whether row `i` is a branch that is open.
@@ -840,6 +863,9 @@ pub struct Table {
     /// a list of a few fields, a property sheet, stands in a column as
     /// long as what it lists.
     fit: bool,
+    /// The `lines` prop: how many rows tall it is, or no less than them where
+    /// it also fits.
+    lines: Option<f64>,
     carry: Option<Carrying>,
     pressed: Option<Pressed>,
     /// **The kind of carry its rows take between them** (`drops`).
@@ -860,6 +886,7 @@ pub(super) fn build(
         rows: Rows::from_props(props),
         label: parse::label(props),
         fit: props.get("fit").and_then(parse::truthy).unwrap_or(false),
+        lines: props.get("lines").and_then(Value::as_f64),
         carry: props.get("carry").and_then(carrying_of),
         pressed: None,
         drops: props
@@ -871,6 +898,18 @@ pub(super) fn build(
 }
 
 impl Table {
+    /// How tall its label, its header and `lines` rows are.
+    fn tall(&self, lines: f64, m: &Metrics, scale: f32) -> f32 {
+        let size = self.rows.text_size.at(m, scale);
+        let row = table::row_h(size, m);
+        let header = if self.rows.columns.iter().any(|c| !c.title.is_empty()) {
+            row
+        } else {
+            0.0
+        };
+        label_strip(self.label.is_some(), size, m) + header + lines as f32 * row
+    }
+
     /// The cell under the label strip, which is what the rows are placed in.
     fn under_label(&self, rect: Rect, scale: f32, m: &Metrics) -> Rect {
         let size = self.rows.text_size.at(m, scale);
@@ -942,6 +981,10 @@ impl Element for Table {
                 true
             }
             "fit" => parse::truthy(v).map(|b| self.fit = b).is_some(),
+            "lines" => {
+                self.lines = v.as_f64();
+                self.lines.is_some()
+            }
             "drops" => {
                 self.drops = v.as_str().map(str::to_string);
                 true
@@ -963,23 +1006,23 @@ impl Element for Table {
     }
 
     /// A surface: the rows are data, and data never sizes a widget -- but
-    /// one told to `fit` is as tall as its label, its header and its rows.
+    /// one told to `fit` is as tall as its label, its header and its rows,
+    /// and one told its `lines` as that many of them, or no less than them
+    /// where it also fits.
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        if !self.fit {
-            return (None, None);
-        }
-        let size = self.rows.text_size.at(m, scale);
-        let row = table::row_h(size, m);
-        let header = if self.rows.columns.iter().any(|c| !c.title.is_empty()) {
-            row
-        } else {
-            0.0
+        let shown = self.rows.shown_len() as f64;
+        let lines = match (self.fit, self.lines) {
+            (false, None) => return (None, None),
+            (false, Some(lines)) => lines,
+            (true, lines) => shown.max(lines.unwrap_or(0.0)),
         };
-        let rows = self.rows.shown_len() as f32 * row;
-        (
-            None,
-            Some(label_strip(self.label.is_some(), size, m) + 2.0 * m.pad + header + rows),
-        )
+        (None, Some(self.tall(lines, m, scale)))
+    }
+
+    /// One told its `lines` keeps them where a list with none gives its
+    /// whole height up.
+    fn floor(&self, m: &Metrics, scale: f32) -> Natural {
+        (None, self.lines.map(|lines| self.tall(lines, m, scale)))
     }
 
     fn info(&self) -> Vec<(String, Value)> {
@@ -1160,6 +1203,43 @@ mod tests {
         }
     }
 
+    /// **A column as wide as what it holds cuts none of it**, and the others
+    /// share what it leaves; one by a role is the role's width.
+    #[test]
+    fn a_fitted_column_is_as_wide_as_its_widest_cell() {
+        let m = Metrics::default();
+        let width = |w: &str, cell: &str| {
+            let t = table(&format!(
+                r#"{{"columns":["name",{{"title":"family","w":{w}}}],
+                    "rows":[["a","{cell}"],["b","x"]]}}"#
+            ));
+            t.rows.cell(0, 1, input(&m).rect, 1.0, &m).unwrap().0.w
+        };
+        let long = "a family with a long name";
+        let size = m.text_scale;
+        assert!(width(r#""fit""#, long) >= clausters_gui_draw::font::width(long, size));
+        assert!(width(r#""fit""#, "x") < width(r#""fit""#, long));
+        assert_eq!(width(r#""caption_w""#, "x"), width(r#""caption_w""#, long));
+    }
+
+    /// **A list told its lines stands that tall whatever it holds**, and one
+    /// that fits its rows too is never shorter.
+    #[test]
+    fn a_table_of_so_many_lines_keeps_them() {
+        let m = Metrics::default();
+        let tall = |json: &str| {
+            let t = table(json);
+            (t.natural(&m, 1.0).1, t.floor(&m, 1.0).1)
+        };
+        let (want, floor) = tall(r#"{"rows":[],"lines":4}"#);
+        assert_eq!(want, floor, "its lines are its floor");
+        assert_eq!(tall(r#"{"rows":[["a"],["b"]],"lines":4}"#).0, want);
+        assert_eq!(tall(r#"{"rows":[["a"]],"lines":4,"fit":1}"#).0, want);
+        let five = r#"{"rows":[["a"],["b"],["c"],["d"],["e"]],"lines":4,"fit":1}"#;
+        assert!(tall(five).0 > want);
+        assert_eq!(tall(r#"{"rows":[["a"]]}"#), (None, None));
+    }
+
     /// **A cell its column cuts is said whole under the pointer**, and one
     /// that fits says nothing.
     #[test]
@@ -1180,7 +1260,8 @@ mod tests {
         Table {
             rows: Rows::from_props(&props),
             label: None,
-            fit: false,
+            lines: props.get("lines").and_then(Value::as_f64),
+            fit: props.get("fit").is_some_and(|v| v.as_f64() == Some(1.0)),
             carry: props.get("carry").and_then(carrying_of),
             pressed: None,
             drops: props

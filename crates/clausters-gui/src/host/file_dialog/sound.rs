@@ -22,8 +22,8 @@ use crate::host::files::of_kinds;
 
 /// The chord that plays the file selected, and stops it.
 pub const PLAY_CHORD: &str = "Ctrl+Space";
-/// How wide the level's groove is, in logical pixels.
-const LEVEL_W: f64 = 120.0;
+/// How wide the level's groove is.
+const LEVEL_W: &str = "slider_w";
 /// What the row says with no sound file selected.
 const NONE: &str = "Select a sound file to hear it";
 

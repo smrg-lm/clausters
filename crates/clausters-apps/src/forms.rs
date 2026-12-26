@@ -348,25 +348,20 @@ pub fn footer_of(buttons: &[Value]) -> Value {
     self::buttons(&children)
 }
 
-/// **A field of a dialog**: its caption over it -- none for an empty
-/// caption -- `w` wide where it is given. `caption` is the caption's id,
-/// for a form that corrects it.
-#[must_use]
-pub fn field_row(caption: &str, caption_id: Option<i32>, widget: Value, w: Option<f64>) -> Value {
-    let mut parts = Vec::new();
-    if !caption.is_empty() {
-        let mut label = self::caption(caption);
-        if let (Some(id), Some(map)) = (caption_id, label.as_object_mut()) {
-            map.insert("id".into(), json!(id));
-        }
-        parts.push(label);
+/// How wide the captions beside a form's fields are.
+pub const CAPTION_W: &str = "form_caption_w";
+
+/// **A question of a dialog**: its caption over the widget, none for an empty
+/// one. `caption_id` is the caption's, for a form that corrects it.
+fn asked(caption: &str, caption_id: Option<i32>, widget: Value) -> Value {
+    if caption.is_empty() {
+        return field(&[widget]);
     }
-    parts.push(widget);
-    let mut row = field(&parts);
-    if let (Some(w), Some(map)) = (w, row.as_object_mut()) {
-        map.insert("w".into(), json!(w));
+    let mut label = self::caption(caption);
+    if let (Some(id), Some(map)) = (caption_id, label.as_object_mut()) {
+        map.insert("id".into(), json!(id));
     }
-    row
+    field(&[label, widget])
 }
 
 /// **A dialog's footer**: the buttons at its end, `Cancel` and the one
@@ -424,6 +419,9 @@ const CAPTION_GAP: &str = "label_to_field";
 /// Between the fields of a form.
 const BODY_GAP: &str = "gap_xl";
 
+/// Between the fields of one with its captions beside them.
+const BESIDE_GAP: &str = "gap";
+
 /// One form as a dialog, up while `up` holds it: a row per field, and
 /// `Cancel` and `OK` under them -- or, for a question, the alert dialog every
 /// application asks in ([`crate::closing::asking`]). A file request is the
@@ -440,6 +438,9 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
     }
     // what a field holds: the form's text when it is the one up, else nothing
     let held = |name: &str| up.map_or("", |open| open.value(name));
+    // the fields of a form of several stand a line each, their captions in a
+    // column beside them; a lone one is a question, with its words over it
+    let several = form.fields().len() > 1 && !form.popover();
     let rows: Vec<Value> = form
         .fields()
         .iter()
@@ -472,7 +473,15 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
             }
             // the caption a form corrects is the question it is asking
             let caption = form.label().and_then(|_| id("label"));
-            field_row(label, caption, field, None)
+            let lines = field["multiline"] == true;
+            match several && !lines && !label.is_empty() {
+                true => {
+                    field["label"] = json!(label);
+                    field["label_w"] = json!(CAPTION_W);
+                    field
+                }
+                false => asked(label, caption, field),
+            }
         })
         .collect();
     let buttons = footer(id("cancel"), id("ok"), form.accept());
@@ -486,7 +495,7 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
         "bars": true,
         "hug": true,
         "margin": 0,
-        "gap": BODY_GAP,
+        "gap": if several { BESIDE_GAP } else { BODY_GAP },
         "children": rows,
     });
     let mut dialog = json!({

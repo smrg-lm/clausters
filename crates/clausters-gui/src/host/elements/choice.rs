@@ -46,6 +46,7 @@ pub struct Choice {
     /// does not reach.
     asked: usize,
     pub label: Option<String>,
+    caption: controls::CaptionPlace,
     pub text_size: TextSize,
     /// The `view` prop: the picture -- a combobox by default, or a radio
     /// group, a segmented control, tabs, a pager, a list
@@ -82,6 +83,7 @@ fn from_props(props: &Map<String, Value>) -> Choice {
         asked,
         options,
         label: parse::label(props),
+        caption: controls::CaptionPlace::of(props),
         text_size: parse::text_size(props),
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         values: props.get("values").map(values_of).unwrap_or_default(),
@@ -137,11 +139,13 @@ impl Choice {
     }
 
     fn body_in(&self, rect: Rect, scale: f32, m: &Metrics) -> Rect {
+        let label = self.label.as_deref();
+        let size = self.text_size.at(m, scale);
         choice::body_of(
             self.view,
-            rect,
-            self.label.is_some(),
-            self.text_size.at(m, scale),
+            self.caption.cell(rect, label, size, m, scale),
+            self.caption.over(label.is_some()),
+            size,
             m,
         )
     }
@@ -223,13 +227,15 @@ impl Choice {
                 let parts = self.parts_in(ctx.rect, ctx.scale, ctx.metrics);
                 choice::part_at(&parts, x, y)
             });
+        let label = self.label.as_deref();
+        let (over, cell) = self.caption.draw(d, label, ctx.rect, size, ctx.scale);
         choice::draw(
             d,
             self.view,
             &self.options,
             self.index,
-            self.label.as_deref(),
-            ctx.rect,
+            over,
+            cell,
             size,
             hover,
         );
@@ -272,6 +278,7 @@ impl Element for Choice {
                 .map(|at| self.point_at(at))
                 .is_some(),
             "label" => parse::set_label(&mut self.label, v),
+            "label_w" => self.caption.set(v),
             "text_size" => parse::set_size(&mut self.text_size, v),
             _ => false,
         }
@@ -325,7 +332,7 @@ impl Element for Choice {
         (
             None,
             Some(
-                label_strip(self.label.is_some(), size, m)
+                label_strip(self.caption.over(self.label.is_some()), size, m)
                     + choice::body_air(self.view, m)
                     + choice::body_h(self.view, self.options.len(), size, m),
             ),
@@ -346,7 +353,11 @@ impl Element for Choice {
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
         let size = self.text_size.at(m, scale);
         (
-            Some(choice::body_min_w(self.view, self.options.len(), size, m) + 2.0 * m.pad),
+            Some(
+                choice::body_min_w(self.view, self.options.len(), size, m)
+                    + 2.0 * m.pad
+                    + self.caption.column(self.label.as_deref(), size, m, scale),
+            ),
             Some(
                 choice::body_air(self.view, m)
                     + choice::body_h(self.view, self.options.len(), size, m),
@@ -364,8 +375,10 @@ impl Element for Choice {
         let label = self
             .label
             .as_deref()
+            .filter(|_| self.caption.over(true))
             .map_or(0.0, |t| controls::caption_w(t, size, m));
-        (Some(body.max(label)), self.natural(m, scale).1)
+        let column = self.caption.column(self.label.as_deref(), size, m, scale);
+        (Some(body.max(label) + column), self.natural(m, scale).1)
     }
 
     fn value(&self) -> Option<OscType> {

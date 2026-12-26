@@ -33,9 +33,6 @@ use clausters_editing::notes::{self as roll, Axis, Editing, Mode, YDomain};
 
 use crate::fields::{self, Field, Own, Reading};
 
-/// How wide the panel's column is.
-pub const WIDTH: f64 = 360.0;
-
 /// What the panel is called: the selected notes inspected, and the events
 /// of the sequence listed.
 pub const TITLE: &str = "Inspector";
@@ -242,18 +239,21 @@ fn rows(sequence: &EventSequence, editing: &Editing) -> (Vec<Value>, Vec<u64>) {
 
 use fields::round;
 
+/// How many lines the list stands.
+const LINES: usize = 14;
+
 /// The list's columns.
 fn columns(editing: &Editing) -> Value {
     let mut columns = vec![
-        json!({"title": "Time", "w": 60}),
-        json!({"title": "Kind", "w": 46}),
+        json!({"title": "Time", "w": "fit"}),
+        json!({"title": "Kind", "w": "fit"}),
         json!("Pitch"),
-        json!({"title": "Length", "w": 50}),
-        json!({"title": "Vel", "w": 40}),
-        json!({"title": "Ch", "w": 30}),
+        json!({"title": "Length", "w": "fit"}),
+        json!({"title": "Vel", "w": "fit"}),
+        json!({"title": "Ch", "w": "fit"}),
     ];
     if editing.mode == Mode::Notation {
-        columns.push(json!({"title": "Written", "w": 64}));
+        columns.push(json!({"title": "Written", "w": "fit"}));
     }
     Value::Array(columns)
 }
@@ -350,7 +350,7 @@ pub fn panel(
             Some(LIST) => list.push(widget(
                 *id,
                 props,
-                json!({"type": "table", "multiple": true, "h": 320}),
+                json!({"type": "table", "multiple": true, "lines": LINES}),
             )),
             Some(RELATIVE) => {
                 let kind = json!({"type": "toggle", "label": fields::RELATIVE});

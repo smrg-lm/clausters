@@ -29,7 +29,6 @@ const LIST: List = List {
     name: LIST_NAME,
     title: "Name",
     columns: &[Column::Mark, Column::Name, Column::Used, Column::Info],
-    width: 300.0,
     multiple: true,
     carry: Some(("sources", "music")),
     takes: crate::kinds::AUDIO,

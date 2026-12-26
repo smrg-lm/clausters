@@ -392,8 +392,10 @@ OUTBOARD: dict = {}
 def _strip_tests(text: str) -> str:
     """Everything before the file's own test module: a fixture there names props
     the wire never carries, and counting them would widen the host's vocabulary
-    -- the one direction that hides a divergence instead of reporting one."""
-    return text.split("#[cfg(test)]")[0]
+    -- the one direction that hides a divergence instead of reporting one. The
+    module's own attribute, at the start of a line: a method only the tests call
+    carries one inside its `impl`, with the props read under it."""
+    return re.split(r"^#\[cfg\(test\)\]", text, maxsplit=1, flags=re.M)[0]
 
 
 def element_props() -> dict:

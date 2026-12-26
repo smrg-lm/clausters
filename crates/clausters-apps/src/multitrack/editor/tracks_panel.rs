@@ -34,10 +34,7 @@ const SHOW_EVERY: &str = "track_list:show_every";
 /// The kind of carry its rows are.
 const CARRY: &str = "tracks";
 /// The room around its button, which the list keeps inside its own edge.
-const FOOT: f64 = 4.0;
-/// How wide the panel opens.
-const WIDTH: f64 = 240.0;
-
+const FOOT: &str = "gap";
 /// **Every widget of the panel, by name**, for the holder to number.
 #[must_use]
 pub fn tracks_panel_names() -> Vec<String> {
@@ -50,12 +47,12 @@ impl MultitrackEditor {
     pub(super) fn tracks_panel_of(&self) -> Panel {
         let ids = &self.dialogs.ids;
         let shown = self.tracks_panel && self.has_document() && ids.contains_key(LIST);
-        Panel::beside(TRACKS_PANEL, "Tracks", Edge::Left, WIDTH)
+        Panel::beside(TRACKS_PANEL, "Tracks", Edge::Left, crate::panels::WIDTH)
             .fixed()
             .showing(shown.then(|| {
                 let mut list = json!({"type": "table", "id": ids.get(LIST), "name": LIST,
                     "weight": 1, "multiple": true, "drops": CARRY,
-                    "columns": ["Track", {"title": "Kind", "w": 56.0}]});
+                    "columns": ["Track", {"title": "Kind", "w": "fit"}]});
                 merged(&mut list, self.tracks_listed());
                 let button = json!({"type": "button", "id": ids.get(SHOW_EVERY),
                     "label": "Show every track", "enabled": self.any_track_hidden()});

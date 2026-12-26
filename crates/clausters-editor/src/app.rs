@@ -1711,7 +1711,7 @@ impl App {
         tree["takes"] = clausters_apps::kinds::takes_but_applications();
         let line = |text: &str| json!({"type": "label", "text": text, "muted": 1, "wrap": 1, "align": "center"});
         tree["children"] = json!([{
-            "type": "layout", "flow": "col", "weight": 1, "margin": 24, "gap": "gap_lg", "children": [
+            "type": "layout", "flow": "col", "weight": 1, "margin": "dialog_margin", "gap": "gap_lg", "children": [
                 {"type": "separator", "weight": 1, "line": 0},
                 line("No file is open."),
                 line("File > New (Ctrl+N) or File > Open (Ctrl+O), or a file of the project."),

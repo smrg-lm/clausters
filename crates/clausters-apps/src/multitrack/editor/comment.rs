@@ -17,9 +17,8 @@ pub const COMMENT_TRACK_VERB: &str = "comment_track";
 
 /// What the field is numbered by.
 pub(super) const FIELD: &str = "track:comment";
-/// How tall the field stands, in logical pixels: some six lines, and it
-/// scrolls past them.
-const HEIGHT: f64 = 96.0;
+/// How many lines tall the field stands; it scrolls past them.
+const LINES: usize = 6;
 
 impl MultitrackEditor {
     /// **The one track held**, or the group held with only what it holds, as
@@ -59,7 +58,7 @@ impl MultitrackEditor {
             props.insert("type".into(), json!("text"));
             props.insert("id".into(), json!(id));
             props.insert("multiline".into(), json!(true));
-            props.insert("h".into(), json!(HEIGHT));
+            props.insert("lines".into(), json!(LINES));
             Value::Object(props)
         });
         field.into_iter().collect()

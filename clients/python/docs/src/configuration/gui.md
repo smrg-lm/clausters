@@ -153,7 +153,7 @@ the notation:
 | `muted` | `#262626` | `#f5f5f5` | The **muted** fill: a ghost button under the pointer, a block of code in a page. |
 | `toggled` | `#ffffff1f` | `#0000001a` | The **toggled** fill: a toggle that is on, a tool whose state is on or whose choice is in force; translucent, so it reads on any ground, a bar of the `secondary` fill included. |
 | `hover_text` | `#fafafa` | `#171717` | The text on `hover`: an entry of a list under the pointer or the keyboard. |
-| `input` | `#ffffff26` | `#e5e5e5` | The edge of a field the hand types in. |
+| `input` | `#ffffff26` | `#c7c7c7` | The edge of a field the hand types in. |
 | `shadow` | `#0000001a` | `#0000001a` | What a raised surface casts on the window: the ink of every elevation's shadow, its alpha the strongest layer's. |
 | `scrim` | `#0000001a` | `#0000001a` | What a dialog lays over the window behind it, which is out of reach while it is up. |
 | `field` | `#171717` | `#ffffff` | A control's body fill (slider, knob, scope field). |
@@ -362,6 +362,16 @@ The roles, with the value each takes at `scale = 1.0`:
 | `master_w` | 120 | The width of the mixer's master strip. |
 | `meter_w` | 12 | The width of one channel's column of a meter. |
 | `header_meter_w` | 6 | The width of one channel's column of the meter in a track's header. |
+| `panel_w` | 264 | The width a panel beside the work opens at. |
+| `panel_wide_w` | 345 | The width one that holds a wide list opens at. |
+| `palette_w` | 219 | The width a panel of symbols opens at. |
+| `view_h` | 168 | The height of a view inside a panel, among its fields. |
+| `view_lg_h` | 270 | The height of a view a panel is for. |
+| `dialog_list_h` | 168 | The tallest a list inside a dialog stands before it scrolls. |
+| `sidebar_w` | 141 | The width of the list at the left of a dialog: a file dialog's places, the sections of the preferences. |
+| `slider_w` | 120 | The width of a slider in a line of controls. |
+| `caption_w` | 117 | The width of the captions beside the fields of a panel, which line up. |
+| `form_caption_w` | 171 | The width of the captions beside the fields of a dialog, which line up. |
 | `label_gap` | 12 | The smallest gap between two ruler labels before the ladder steps up. |
 | `tick_gap` | 6 | The smallest gap between two ruler ticks before the ladder steps up. |
 | `text_scale` | 1.4 | Primary text: control labels, values, readouts. |

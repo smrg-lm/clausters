@@ -92,7 +92,7 @@ use crate::host::dates;
 use crate::host::files::{
     self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Order, Shown, Tool, Usage, filter_of,
 };
-use crate::host::graphics::table::{Column, Row};
+use crate::host::graphics::table::{Column, ColumnW, Row};
 use crate::host::menu::Entry;
 use crate::host::widget::element::{
     Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, PointTip, Proxy,
@@ -106,10 +106,6 @@ use clausters_gui_draw::rect::Rect;
 
 use super::table::{Hit, Rows};
 use naming::Naming;
-
-/// The room around a sized column's text, in logical pixels: the pad on
-/// either side of a cell and the hairline between columns.
-const CELL_PAD: f32 = 16.0;
 
 /// **The entries cut or copied**, until they are pasted.
 #[derive(Debug, Clone)]
@@ -240,26 +236,15 @@ fn from_props(props: &Map<String, Value>) -> Files {
     rows.columns = vec![
         Column {
             title: "name".into(),
-            w: None,
+            w: ColumnW::Share,
         },
-        // As wide as the widest size it writes, at the text size it is drawn
-        // at -- a fixed number cut "70.2 kB" short at the default size.
         Column {
             title: "size".into(),
-            w: Some(
-                clausters_gui_draw::font::width("000.0 kB", rows.text_size.declared()) + CELL_PAD,
-            ),
+            w: ColumnW::Widest(&["000.0 kB"]),
         },
-        // and the widest date
         Column {
             title: "modified".into(),
-            w: Some(
-                dates::WIDEST
-                    .iter()
-                    .map(|d| clausters_gui_draw::font::width(d, rows.text_size.declared()))
-                    .fold(0.0, f32::max)
-                    + CELL_PAD,
-            ),
+            w: ColumnW::Widest(&dates::WIDEST),
         },
     ];
     let mut files = Files {
@@ -2243,10 +2228,11 @@ mod tests {
     #[test]
     fn the_size_column_holds_the_widest_size_it_writes() {
         let f = chooser(r#"{"path":"takes"}"#);
-        let w = f.rows.columns[1].w.unwrap();
-        assert!(
-            w > clausters_gui_draw::font::width(&size_text(999 << 10), f.rows.text_size.declared())
-        );
+        let m = Metrics::default();
+        let g = f.rows.geometry(Rect::new(0.0, 0.0, 600.0, 300.0), 1.0, &m);
+        let written =
+            clausters_gui_draw::font::width(&size_text(999 << 10), f.rows.text_size.at(&m, 1.0));
+        assert!(g.columns[1].1 >= written + 2.0 * m.pad);
     }
 
     #[test]

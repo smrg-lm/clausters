@@ -2106,10 +2106,9 @@ impl AudioEditor {
     /// the left, the spectrogram's settings, the processes' list, the
     /// gain envelope and the markers on the right, each shown as the window says.
     fn compose_panels(&self, tree: &mut Value) {
-        use crate::panels::{Edge, Panel};
+        use crate::panels::{Edge, Panel, WIDTH};
         let ids = &self.window_state.dialogs.ids;
         let open = self.open_files.open;
-        let width = settings::WIDTH.max(crate::effects::WIDTH);
         let settings = (self.window_state.settings_visible && open)
             .then(|| self.window_state.settings.contents(ids))
             .flatten()
@@ -2118,15 +2117,15 @@ impl AudioEditor {
                 contents
             });
         let panels = [
-            Panel::beside(FILES_PANEL, "Files", Edge::Left, crate::inspector::WIDTH)
+            Panel::beside(FILES_PANEL, "Files", Edge::Left, WIDTH)
                 .fixed()
                 .showing(self.files_contents()),
-            Panel::beside(SETTINGS_PANEL, settings::TITLE, Edge::Right, width).showing(settings),
+            Panel::beside(SETTINGS_PANEL, settings::TITLE, Edge::Right, WIDTH).showing(settings),
             Panel::beside(
                 SPECTRAL_PANEL,
                 crate::audio::spectral::TITLE,
                 Edge::Right,
-                width,
+                WIDTH,
             )
             .showing(
                 (self.window_state.spectral_visible && open)
@@ -2137,9 +2136,9 @@ impl AudioEditor {
                     })
                     .flatten(),
             ),
-            Panel::beside(PROCESSES_PANEL, "Processes", Edge::Right, width)
+            Panel::beside(PROCESSES_PANEL, "Processes", Edge::Right, WIDTH)
                 .showing(self.processes_contents()),
-            Panel::beside(ENVELOPE_PANEL, envelope::PANEL, Edge::Right, width)
+            Panel::beside(ENVELOPE_PANEL, envelope::PANEL, Edge::Right, WIDTH)
                 .showing(self.envelope_contents()),
             crate::ruler::list::panel(
                 ids,

@@ -204,7 +204,7 @@ pub fn row_h(size: f32, m: &Metrics) -> f32 {
 pub fn body_h(view: View, options: usize, size: f32, m: &Metrics) -> f32 {
     if view.stacked() {
         row_h(size, m) * options.max(1) as f32
-    } else if matches!(view, View::Combo | View::Tabs) {
+    } else if matches!(view, View::Combo | View::Tabs | View::List) {
         // a select is a field, and the tabs' well a field high
         m.field_h.max(control_box(size, m))
     } else {
@@ -216,7 +216,7 @@ pub fn body_h(view: View, options: usize, size: f32, m: &Metrics) -> f32 {
 /// tabs' well, flush with its cell ([`controls::field_box`]); any other
 /// view's body inside the control's inset.
 pub fn body_of(view: View, rect: Rect, has_label: bool, size: f32, m: &Metrics) -> Rect {
-    if matches!(view, View::Combo | View::Tabs) {
+    if matches!(view, View::Combo | View::Tabs | View::List) {
         controls::field_box(rect, has_label, size, m)
     } else {
         controls::body_rect_at(rect, has_label, size, m)
@@ -226,7 +226,7 @@ pub fn body_of(view: View, rect: Rect, has_label: bool, size: f32, m: &Metrics) 
 /// The air a choice's body stands in, around it, by view: none for a
 /// select, which is its field box, nor for the tabs' well.
 pub fn body_air(view: View, m: &Metrics) -> f32 {
-    if matches!(view, View::Combo | View::Tabs) {
+    if matches!(view, View::Combo | View::Tabs | View::List) {
         0.0
     } else {
         clausters_gui_draw::metrics::body_inset(m)

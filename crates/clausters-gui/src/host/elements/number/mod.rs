@@ -67,6 +67,7 @@ pub struct Number {
     /// The `exact` prop: a figure typed is taken as it is, and `step` is only
     /// how far an arrow and a drag move it.
     exact: bool,
+    caption: controls::CaptionPlace,
     drag: Scrub,
     /// The figure being typed, until Enter or the focus going elsewhere
     /// sets it.
@@ -96,6 +97,7 @@ fn from_props(props: &Map<String, Value>) -> Number {
         change: time::flag(props, "change"),
         mixed: time::flag(props, "mixed"),
         exact: time::flag(props, "exact"),
+        caption: controls::CaptionPlace::of(props),
         drag: Scrub::default(),
         typed: None,
         whole: false,
@@ -241,7 +243,16 @@ impl Number {
     /// The box it is drawn as.
     fn body(&self, input: &Input) -> Rect {
         let size = self.range.text_size.at(input.metrics, input.scale);
-        controls::field_box(input.rect, self.range.label.is_some(), size, input.metrics)
+        let label = self.range.label.as_deref();
+        let cell = self
+            .caption
+            .cell(input.rect, label, size, input.metrics, input.scale);
+        controls::field_box(
+            cell,
+            self.caption.over(label.is_some()),
+            size,
+            input.metrics,
+        )
     }
 
     /// **How wide its widest reading is**, for what is read while it moves (a
@@ -312,14 +323,17 @@ impl Number {
 
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        let size = self.range.text_size.at(ctx.metrics, ctx.scale);
+        let label = self.range.label.as_deref();
+        let (over, cell) = self.caption.draw(d, label, ctx.rect, size, ctx.scale);
         controls::number(
             d,
-            &self.range,
-            ctx.rect,
-            self.range.text_size.at(ctx.metrics, ctx.scale),
+            over,
+            cell,
+            size,
             self.stepper,
             &Figure {
-                room: self.room(self.range.text_size.at(ctx.metrics, ctx.scale)),
+                room: self.room(size),
                 ..self.figure()
             },
         );
@@ -475,6 +489,7 @@ impl Element for Number {
             "exact" => crate::host::widget::parse::truthy(v)
                 .map(|b| self.exact = b)
                 .is_some(),
+            "label_w" => self.caption.set(v),
             _ => control::set(&mut self.range, key, v),
         }
     }
@@ -495,7 +510,15 @@ impl Element for Number {
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        (None, Some(field_h(&self.range, m, scale)))
+        (
+            None,
+            Some(field_h(
+                &self.range,
+                self.caption.over(self.range.label.is_some()),
+                m,
+                scale,
+            )),
+        )
     }
 
     fn one_line(&self) -> bool {
@@ -505,7 +528,8 @@ impl Element for Number {
     /// In a parent that hugs, its box is as wide as its widest value, or as
     /// its label.
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
-        let label = self.range.label.as_deref().map_or(0.0, |t| {
+        let label = self.range.label.as_deref();
+        let label = label.filter(|_| self.caption.over(true)).map_or(0.0, |t| {
             controls::caption_w(t, self.range.text_size.at(m, scale), m)
         });
         let w = self.floor(m, scale).0.map(|w| w.max(label));
@@ -530,8 +554,13 @@ impl Element for Number {
             None => controls::readout_w(&self.range, size, m),
         };
         (
-            Some(reading),
-            Some(field_h(&self.range, m, scale) - controls::label_give(&self.range, m, scale)),
+            Some(
+                reading
+                    + self
+                        .caption
+                        .column(self.range.label.as_deref(), size, m, scale),
+            ),
+            Some(field_h(&self.range, false, m, scale)),
         )
     }
 
@@ -829,7 +858,10 @@ mod tests {
     fn it_is_a_knob_in_a_field() {
         let m = Metrics::default();
         let mut n = from_props(&props(r#"{"min":0,"max":10,"value":5}"#));
-        assert_eq!(n.natural(&m, 1.0), (None, Some(field_h(&n.range, &m, 1.0))));
+        assert_eq!(
+            n.natural(&m, 1.0),
+            (None, Some(field_h(&n.range, false, &m, 1.0)))
+        );
 
         let input = Input {
             metrics: &m,

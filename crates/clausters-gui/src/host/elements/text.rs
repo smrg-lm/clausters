@@ -56,10 +56,14 @@ const FLOOR_TEXT: &str = "0000";
 pub struct Text {
     pub value: String,
     pub label: Option<String>,
+    caption: controls::CaptionPlace,
     pub text_size: TextSize,
     /// Whether Enter inserts a newline and the field draws a block of rows
     /// (a text *surface*) instead of one scrolling line.
     pub multiline: bool,
+    /// The `lines` prop: how many a multiline field is tall, where nothing
+    /// else says its height.
+    lines: Option<f64>,
     /// The `invalid` prop: what it holds is refused, and its edge says so in
     /// the destructive role.
     pub invalid: bool,
@@ -148,7 +152,9 @@ fn from_props(props: &Map<String, Value>) -> Text {
             .unwrap_or_default()
             .to_string(),
         label: parse::label(props),
+        caption: controls::CaptionPlace::of(props),
         text_size: parse::text_size(props),
+        lines: props.get("lines").and_then(Value::as_f64),
         multiline: props
             .get("multiline")
             .and_then(parse::truthy)
@@ -222,9 +228,9 @@ impl Text {
     /// renderer drew through -- so a click lands on the glyph it points at.
     fn caret_at(&self, at: (f64, f64), input: &Input) -> usize {
         controls::caret_at(
-            input.rect,
+            self.cell(input.rect, input.scale, input.metrics),
             &self.value,
-            self.label.is_some(),
+            self.caption.over(self.label.is_some()),
             self.text_size.at(input.metrics, input.scale),
             self.multiline,
             self.caret,
@@ -256,12 +262,14 @@ impl Text {
     /// value is text like any other.
     pub(super) fn draw_in(&self, d: &mut Draw, rect: Rect, scale: f32, focused: bool) {
         let size = self.text_size.at(d.m, scale);
-        let width = controls::field_text_w(rect, self.label.is_some(), size, d.m);
+        let label = self.label.as_deref();
+        let (over, rect) = self.caption.draw(d, label, rect, size, scale);
+        let width = controls::field_text_w(rect, over.is_some(), size, d.m);
         self.drawn.set((width, size));
         controls::field_with(
             d,
             &self.value,
-            self.label.as_deref(),
+            over,
             rect,
             self.text_size.at(d.m, scale),
             self.multiline,
@@ -276,6 +284,13 @@ impl Text {
 }
 
 impl Text {
+    /// The field's own cell of `rect`, a caption beside it taken off.
+    fn cell(&self, rect: Rect, scale: f32, m: &Metrics) -> Rect {
+        let size = self.text_size.at(m, scale);
+        self.caption
+            .cell(rect, self.label.as_deref(), size, m, scale)
+    }
+
     /// The caret and what is selected, for an owner that draws the text
     /// itself ([`super::in_place::InPlace`]).
     // read only through `InPlace::caret`, whose one owner is built with
@@ -460,7 +475,12 @@ impl Element for Text {
                 })
                 .is_some(),
             "label" => parse::set_label(&mut self.label, v),
+            "label_w" => self.caption.set(v),
             "text_size" => parse::set_size(&mut self.text_size, v),
+            "lines" => {
+                self.lines = v.as_f64();
+                self.lines.is_some()
+            }
             "multiline" => parse::truthy(v).map(|b| self.multiline = b).is_some(),
             "invalid" => parse::truthy(v).map(|b| self.invalid = b).is_some(),
             "placeholder" => {
@@ -510,14 +530,16 @@ impl Element for Text {
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
         let size = self.text_size.at(m, scale);
-        (
-            None,
-            // A multiline field is a text *surface*: its height is the caller's,
-            // and it scrolls its rows inside it.
-            (!self.multiline).then(|| {
-                label_strip(self.label.is_some(), size, m) + m.field_h.max(control_box(size, m))
-            }),
-        )
+        // A multiline field is a text *surface*: its height is the caller's,
+        // in `lines` or as any other widget's, and it scrolls its rows
+        // inside it.
+        let body = if self.multiline {
+            self.lines.map(|lines| controls::area_h(lines, size, m))
+        } else {
+            Some(m.field_h.max(control_box(size, m)))
+        };
+        let strip = label_strip(self.caption.over(self.label.is_some()), size, m);
+        (None, body.map(|body| strip + body))
     }
 
     fn one_line(&self) -> bool {
@@ -534,7 +556,10 @@ impl Element for Text {
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
         let size = self.text_size.at(m, scale);
         (
-            Some(text_box(FLOOR_TEXT, size, m)),
+            Some(
+                text_box(FLOOR_TEXT, size, m)
+                    + self.caption.column(self.label.as_deref(), size, m, scale),
+            ),
             Some(if self.multiline {
                 m.text_area_h
             } else {
@@ -579,8 +604,8 @@ impl Element for Text {
     /// in text nobody pointed at.
     fn hit_area(&self, input: &Input) -> HitArea {
         HitArea::Rect(controls::field_box(
-            input.rect,
-            self.label.is_some(),
+            self.cell(input.rect, input.scale, input.metrics),
+            self.caption.over(self.label.is_some()),
             self.text_size.at(input.metrics, input.scale),
             input.metrics,
         ))

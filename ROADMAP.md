@@ -125,13 +125,6 @@ number, so one coming or going moves none of the others.
 Numbered milestones whose track is otherwise closed. Each is owned and written in
 its plan; the plan is where its acceptance is read.
 
-### The look
-
-- ⬜ **One compact look, and themes by application, `ST20`**
-  *(`crates/clausters-gui/PLAN.md`, "ST track, continued: one compact look, and
-  themes by application")*. Taken next: every panel and application but the
-  mixer, composed again at the compact sizes.
-
 ### Waiting on a decision
 
 Each is owned by its plan:

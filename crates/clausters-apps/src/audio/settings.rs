@@ -24,9 +24,6 @@ use crate::preferences::{Group, Row};
 /// What the panel is called, as the View menu names it.
 pub const TITLE: &str = "Spectrogram settings";
 
-/// How wide its section asks the column it stands in to be.
-pub const WIDTH: f64 = 220.0;
-
 /// The prefix the panel's widgets are named under.
 pub const PREFIX: &str = "settings";
 

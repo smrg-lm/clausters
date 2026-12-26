@@ -312,7 +312,9 @@ PER_BUILDER = {
     # `view` is a signal's presentation everywhere else; on these two it is
     # the control's own picture, and each refuses a name that is not one.
     ("choice", "view"): "tabs",
+    ("meter", "view"): "figure",
     ("toggle", "view"): "switch",
+    ("toggle", "variant"): "outline",
 }
 
 #: The payload options, whose value is a shape rather than a scalar. Every one
@@ -347,7 +349,10 @@ SHAPES = {
 #: A value for an option whose Python annotation names its type. The value only
 #: has to survive the round trip, so one per type is enough -- except for the
 #: string options that are enums, which take a member the host would accept.
-BY_TYPE = {"float": 3.5, "int": 7, "bool": True, "str": "q", "dict": {"a": "b"}}
+BY_TYPE = {
+    # a length and a text's size, each as the name of a role
+    "Length": "control_h", "TextSize": "caption_scale",
+    "float": 3.5, "int": 7, "bool": True, "str": "q", "dict": {"a": "b"}}
 
 #: The string options whose value is read rather than carried, so an arbitrary
 #: string would be a legal document that means nothing.

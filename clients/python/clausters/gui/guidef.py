@@ -1726,6 +1726,7 @@ def label(text: str = "", *, text_size: "TextSize | None" = None, wrap: bool | N
           align: str | None = None, live: bool | None = None, color: str | None = None,
           dot: str | None = None, muted: bool | None = None, variant: str | None = None,
           ruler: int | None = None, shows: str | None = None,
+          widest: str | None = None,
           id: int | None = None, **props) -> View:
     """Static ``label`` text, passed positionally: ``label("hello")``.
 
@@ -1742,8 +1743,14 @@ def label(text: str = "", *, text_size: "TextSize | None" = None, wrap: bool | N
     ``live=True`` makes the text a **reading** -- a clock, a counter,
     something a script sets many times a second. The host then draws it over
     the window's kept picture, so a ``set`` of its text redraws the label and
-    not the window. A live label sizes nothing: give it a ``w`` or a
-    ``weight``, since a container fitted to its content does not follow it.
+    not the window. A live label sizes nothing: give it a ``w``, a
+    ``weight`` or a ``widest``, since a container fitted to its content does
+    not follow it.
+
+    ``widest`` is the widest text the label will show (``"-60.0 dB"``): it
+    keeps that room whatever it says, and is drawn in the figures of one
+    width, so a number that changes neither moves nor pushes what is beside
+    it.
 
     ``dot`` draws a dot before the text in a role of the theme -- a state:
     ``"success"``, ``"warning"`` or ``"destructive"`` -- and ``muted=True``
@@ -1766,7 +1773,7 @@ def label(text: str = "", *, text_size: "TextSize | None" = None, wrap: bool | N
     if variant is not None and variant not in LABEL_VARIANTS:
         raise ValueError(f"unknown label variant {variant!r}; use one of {LABEL_VARIANTS}")
     extra = _drop_none(text_size=text_size, align=align, color=color, dot=dot,
-                       variant=variant, ruler=ruler, shows=shows)
+                       variant=variant, ruler=ruler, shows=shows, widest=widest)
     if muted is not None:
         extra["muted"] = 1 if muted else 0
     if wrap is not None:
@@ -1879,7 +1886,8 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
     return _built_from(node("slider", id=id, **extra, **props), control)
 
 
-def number(control=None, *, label: str | None = None, min: float | None = None,
+def number(control=None, *, label: str | None = None,
+           label_w: "Length | None" = None, min: float | None = None,
            max: float | None = None, curve: float | None = None, step: float | None = None,
            warp: str | None = None, value: float | None = None,
            default: float | None = None,
@@ -1901,6 +1909,11 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     value one ``step`` each -- the same step the arrow keys take when the field
     holds the focus. ``exact`` takes a figure typed as it is, where without it
     the figure goes to the nearest ``step``.
+
+    ``label_w`` puts the ``label`` beside the field, at its left, in a column
+    that wide: a length, a size role (``"caption_w"``) so that the fields of a
+    form line up, or ``"fit"`` for the caption's own width. Without one, or at
+    ``0``, it stands over the field.
 
     **``ruler`` makes it a time**: the id of a `timeruler`, or of any view with
     a time axis, whose unit, tempo and bars it is written in -- ``3:2.500``,
@@ -1934,7 +1947,8 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     ``mixed`` shows **no value** (``--``): there is nothing to step or drag, and
     the figure typed is reported and shown from there on.
     """
-    extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
+    extra = _drop_none(label=label, label_w=label_w, min=min, max=max,
+                       curve=curve, step=step,
                        warp=warp, value=value, default=default, ruler=ruler,
                        start=start, end=end, shows=shows, text_size=text_size,
                        color=color)
@@ -2109,8 +2123,9 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     return _built_from(node("toggle", id=id, **extra, **props), control)
 
 
-def text(*, value: str | None = None, label: str | None = None, text_size: "TextSize | None" = None,
-         multiline: bool | None = None, invalid: bool | None = None,
+def text(*, value: str | None = None, label: str | None = None,
+         label_w: "Length | None" = None, text_size: "TextSize | None" = None,
+         multiline: bool | None = None, lines: int | None = None, invalid: bool | None = None,
          placeholder: str | None = None, select=None, color: str | None = None,
          id: int | None = None, **props) -> View:
     """An editable ``text`` field. The user types into it and the entered string
@@ -2121,13 +2136,19 @@ def text(*, value: str | None = None, label: str | None = None, text_size: "Text
     scales the field text and its label. ``invalid=True`` says what it holds is
     refused: its edge is drawn in the destructive role until it is set off.
     ``placeholder`` is what the field shows, quieter, while it holds nothing.
+    ``lines`` makes a multiline field that many lines tall.
+
+    ``label_w`` puts the ``label`` beside the field, at its left, in a column
+    that wide: a length, a size role (``"caption_w"``) so that the fields of a
+    form line up, or ``"fit"`` for the caption's own width. Without one, or at
+    ``0``, it stands over the field.
 
     ``select`` gives what is selected, ``(start, end)`` in characters, or one
     offset for the caret alone: a field opening with a name selects what is
     typed over (``select=(0, 4)`` over ``"take.wav"``). Set live, it is
     carried out once and kept nowhere, as a key is."""
-    extra = _drop_none(value=value, label=label, text_size=text_size, color=color,
-                       placeholder=placeholder,
+    extra = _drop_none(value=value, label=label, label_w=label_w, lines=lines,
+                       text_size=text_size, color=color, placeholder=placeholder,
                        select=list(select) if isinstance(select, (tuple, list)) else select)
     if multiline is not None:
         extra["multiline"] = bool(multiline)
@@ -2162,7 +2183,8 @@ def row(*cells, depth: int | None = None, open: bool | None = None,
 
 def table(*, rows=None, columns=None, selected=None, multiple: bool | None = None,
           sort=None, label: str | None = None, text_size: "TextSize | None" = None,
-          fit: bool | None = None, carry: dict | None = None,
+          fit: bool | None = None, lines: int | None = None,
+          carry: dict | None = None,
           drops: str | None = None, type_ahead: bool | None = None,
           ruler: int | None = None, shows: str | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
@@ -2170,8 +2192,9 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
 
     ``rows`` is a list of rows, each a list of its cells or a `row`; ``columns``
     names the columns (a title, or ``{"title": ..., "w": ...}`` for one of a
-    fixed width -- the others share what is left), and a list with none is one
-    column with no header. A row with a ``depth`` sits under the row above it
+    fixed width -- a length, a size role, or ``"fit"`` for its title's and its
+    widest cell's -- and the others share what is left), and a list with none
+    is one column with no header. A row with a ``depth`` sits under the row above it
     that is less deep, and one with ``open`` is a **branch** that folds the rows
     under it. Only the rows on screen are drawn, and the wheel scrolls the rest.
     The rows travel with every ``set`` of them, which the host takes inside a
@@ -2193,7 +2216,9 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     it; with ``type_ahead`` off a letter is left to the window's shortcuts.
 
     A table is as tall as the room it is given; with ``fit`` it is as tall as
-    its rows, for a few fields listed in a column. With ``carry`` --
+    its rows, for a few fields listed in a column, and with ``lines`` as tall
+    as that many rows under its header, whatever it holds (with both, at least
+    that many). With ``carry`` --
     ``{"kind": ..., "items": [...], "icon": ..., "name": column}`` -- its rows
     are dragged out of it as a carry of that kind, holding the selected rows'
     items, to whatever element takes it (a ``multitrack`` takes ``"sources"``).
@@ -2214,7 +2239,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
                        selected=None if selected is None else list(selected),
                        sort=None if sort is None else list(sort),
                        label=label, text_size=text_size, color=color, carry=carry,
-                       drops=drops, ruler=ruler, shows=shows)
+                       lines=lines, drops=drops, ruler=ruler, shows=shows)
     if multiple is not None:
         extra["multiple"] = 1 if multiple else 0
     if fit is not None:
@@ -2397,6 +2422,7 @@ CHOICE_VIEWS = ("combo", "radio", "segmented", "tabs", "pager", "list")
 
 
 def choice(options=(), *, index: int | None = None, label: str | None = None,
+           label_w: "Length | None" = None,
            view: str | None = None, values=None,
            text_size: "TextSize | None" = None,
            color: str | None = None, id: int | None = None, **props) -> View:
@@ -2427,12 +2453,17 @@ def choice(options=(), *, index: int | None = None, label: str | None = None,
     the arrows move the choice and Enter opens a combo's list. ``text_size``
     scales the options and the label.
 
+    ``label_w`` puts the ``label`` beside the field, at its left, in a column
+    that wide: a length, a size role (``"caption_w"``) so that the fields of a
+    form line up, or ``"fit"`` for the caption's own width. Without one, or at
+    ``0``, it stands over the field.
+
     It was called ``menu``. That name is the tree of entries now (`menu`): a
     menu reports verbs, and this reports a value, like every other control."""
     if view is not None and view not in CHOICE_VIEWS:
         raise ValueError(
             f"unknown choice view {view!r}; use one of {', '.join(CHOICE_VIEWS)}")
-    extra = _drop_none(index=index, label=label, view=view,
+    extra = _drop_none(index=index, label=label, label_w=label_w, view=view,
                        text_size=text_size, color=color)
     if values is not None:
         values = [float(v) for v in values]

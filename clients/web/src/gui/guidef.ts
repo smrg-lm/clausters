@@ -2197,7 +2197,7 @@ export function scroll(
  * `live: true` makes the text a **reading** -- a clock, a counter, something
  * a script sets many times a second. The host then draws it over the window's
  * kept picture, so a `set` of its text redraws the label and not the window.
- * A live label sizes nothing: give it a `w` or a `weight`, since a container
+ * A live label sizes nothing: give it a `w`, a `weight` or a `widest`, since a container
  * fitted to its content does not follow it.
  *
  * `variant` says what the label is, as the design system's: `"text"` (the
@@ -2234,6 +2234,12 @@ export function label(
          * keeps it current; it is a live label, so it takes a `w`.
          */
         shows?: "tempo" | "meter";
+        /**
+         * The widest text the label will show (`"-60.0 dB"`): it keeps that
+         * room whatever it says, and is drawn in the figures of one width, so
+         * a number that changes neither moves nor pushes what is beside it.
+         */
+        widest?: string;
     } = {},
 ): View {
     const { textSize, wrap, align, live, dot, muted, variant, ...rest } = options;
@@ -2530,6 +2536,13 @@ export function slider(
 /** A `number`'s options: a range's, and the arrows that step it. */
 export interface NumberOptions extends RangeOptions {
     /**
+     * Puts the `label` beside the field, at its left, in a column that wide: a
+     * length, a size role (`"caption_w"`) so that the fields of a form line
+     * up, or `"fit"` for the caption's own width. Without one, or at `0`, it
+     * stands over the field.
+     */
+    labelW?: Length;
+    /**
      * A pair of arrows at the field's right edge that move the value one
      * `step` each -- the same step the arrow keys take when the field holds the
      * focus.
@@ -2602,11 +2615,12 @@ export function number(
     options?: NumberOptions,
 ): View {
     const [source_, all] = controlArgs<NumberOptions>(control, options);
-    const { stepper, change, mixed, exact, ...opts } = all;
+    const { labelW, stepper, change, mixed, exact, ...opts } = all;
     const [rest, ranged] = rangeProps(opts);
     const props = {
         ...ranged,
         ...drop([
+            ["label_w", labelW],
             ["stepper", flag(stepper)],
             ["change", flag(change)],
             ["mixed", flag(mixed)],
@@ -2844,7 +2858,16 @@ export function text(
     options: WidgetOptions & {
         value?: string | Param;
         label?: string;
+        /**
+         * Puts the `label` beside the field, at its left, in a column that wide: a
+         * length, a size role (`"caption_w"`) so that the fields of a form line
+         * up, or `"fit"` for the caption's own width. Without one, or at `0`, it
+         * stands over the field.
+         */
+        labelW?: Length;
         multiline?: boolean;
+        /** How many lines tall a multiline field is. */
+        lines?: number;
         invalid?: boolean;
         /** What the field shows, quieter, while it holds nothing. */
         placeholder?: string;
@@ -2858,13 +2881,17 @@ export function text(
         textSize?: TextSize;
     } = {},
 ): View {
-    const { value, label: name, multiline, invalid, placeholder, select, textSize, ...rest } =
-        options;
+    const {
+        value, label: name, labelW, multiline, lines, invalid, placeholder, select, textSize,
+        ...rest
+    } = options;
     return node("text", {
         ...rest,
         ...drop([
             ["value", value],
             ["label", name],
+            ["label_w", labelW],
+            ["lines", lines],
             // A true boolean here, as on a slider's `vertical`: the host reads
             // both forms, and these two props have always ridden as bools.
             ["multiline", multiline],
@@ -2908,16 +2935,20 @@ export interface CarrySpec {
     name?: number;
 }
 
-/** A column of a {@link table}: its title, or a title and a fixed width. */
-export type ColumnSpec = string | { title: string; w?: number };
+/**
+ * A column of a {@link table}: its title, or a title and a fixed width -- a
+ * length, a size role, or `"fit"` for its title's and its widest cell's.
+ */
+export type ColumnSpec = string | { title: string; w?: Length };
 
 /**
  * Rows of data: a `table`, which is also a list and a tree.
  *
  * `rows` is a list of rows, each a list of its cells or a {@link row};
  * `columns` names the columns (a title, or `{ title, w }` for one of a fixed
- * width -- the others share what is left), and a list with none is one column
- * with no header. A row with a `depth` sits under the row above it that is
+ * width -- a length, a size role, or `"fit"` for its title's and its widest
+ * cell's -- and the others share what is left), and a list with none is one
+ * column with no header. A row with a `depth` sits under the row above it that is
  * less deep, and one with `open` is a **branch** that folds the rows under it.
  * Only the rows on screen are drawn, and the wheel scrolls the rest. The rows
  * travel with every `set` of them, which the host takes inside a frame up to
@@ -2938,7 +2969,9 @@ export type ColumnSpec = string | { title: string; w?: number };
  * starts with it; with `typeAhead` off a letter is left to the window's shortcuts.
  *
  * A table is as tall as the room it is given; with `fit` it is as tall as its
- * rows, for a few fields listed in a column. With `carry` --
+ * rows, for a few fields listed in a column, and with `lines` as tall as that
+ * many rows under its header, whatever it holds (with both, at least that
+ * many). With `carry` --
  * `{ kind, items, icon, name }` -- its rows are dragged out of it as a carry
  * of that kind, holding the selected rows' items, to whatever element takes
  * it (a `multitrack` takes `"sources"`). With `drops`, a kind of carry, its
@@ -2964,6 +2997,7 @@ export function table(
         label?: string;
         textSize?: TextSize;
         fit?: boolean;
+        lines?: number;
         carry?: CarrySpec;
         drops?: string;
         typeAhead?: boolean;
@@ -3262,9 +3296,16 @@ export function choice(
         view?: (typeof CHOICE_VIEWS)[number];
         values?: readonly number[];
         textSize?: TextSize;
+        /**
+         * Puts the `label` beside the field, at its left, in a column that wide: a
+         * length, a size role (`"caption_w"`) so that the fields of a form line
+         * up, or `"fit"` for the caption's own width. Without one, or at `0`, it
+         * stands over the field.
+         */
+        labelW?: Length;
     } = {},
 ): View {
-    const { index, label: text, view: look, values, textSize, ...others } = rest;
+    const { index, label: text, labelW, view: look, values, textSize, ...others } = rest;
     if (look !== undefined && !CHOICE_VIEWS.includes(look)) {
         throw new Error(
             `unknown choice view '${String(look)}'; use one of ${CHOICE_VIEWS.join(", ")}`,
@@ -3277,7 +3318,7 @@ export function choice(
         ...others,
         options: [...options],
         ...drop([
-            ["index", index], ["label", text], ["view", look],
+            ["index", index], ["label", text], ["label_w", labelW], ["view", look],
             ["values", values === undefined ? undefined : values.map(Number)],
             ["text_size", textSize],
         ]),

@@ -1782,6 +1782,14 @@ code that keeps it lives.
   beside it ask it to go; an alert dialog (the close form) is answered only
   by Escape and its buttons. In a dock a dialog stands over the whole dock,
   whichever pane it belongs to.
+- **A caption stands beside its field, and the fields of a column line up.**
+  In a panel beside the work and in a dialog that asks for several things, a
+  number, a list and a line of text have their caption at their left in one
+  column (`caption_w`, `form_caption_w`); a question alone in its dialog keeps
+  its words over the field, and a band along an edge names its fields in a
+  row, each as wide as its caption. The heading of a part is quiet and flush
+  with what is under it, and no length of a layout is a number where a size
+  role says it.
 - **A dialog keeps its title and its buttons in a window too short for it.**
   Its fields scroll between them (a `plane` that hugs, `forms::dialog`), and
   Tab brings the field it reaches into view.
