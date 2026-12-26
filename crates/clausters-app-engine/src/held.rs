@@ -178,6 +178,12 @@ impl HeldEngine for Readers {
             self.free(was, ids);
         }
         let list: TakeRead = match &take.list {
+            // read at its own rate, which the reading at a speed crosses
+            HeldList::Parts(list) if take.speed != 1.0 => {
+                let read = ReadList::over(list, list.rate, &mut self.headers, &self.counts)?;
+                let read = read.heard_through(take.gain.clone());
+                Arc::new(PlacedRead::at_speed(read, take.speed, take.rate)).into()
+            }
             HeldList::Parts(list) => {
                 ReadList::over(list, take.rate, &mut self.headers, &self.counts)
                     .map(|list| Arc::new(list.heard_through(take.gain.clone())))?

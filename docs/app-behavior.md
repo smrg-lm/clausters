@@ -698,6 +698,16 @@ code that keeps it lives.
   verb, key, tool and gesture does the same in each: select all, the ends, a
   delete, a sweep, a click. A view whose picture is not a summary (the
   spectrogram's columns) is still the take for whatever asks for one.
+- **How a take is listened to is the window's, and changes nothing of it.**
+  The gain and the speed beside the audio editor's clock (a client's
+  `listening`) are the ear's: no edit, no step of the history, nothing a save,
+  a render, a statistic or the meter reads. They hold for whatever file the
+  window shows and go on over a file changed, a loop and an edit. The speed
+  keeps the pitch, by the stretch the multitrack plays its boxes with, and the
+  play cursor passes over the take as fast as it sounds. What plays goes on
+  from where it is when either changes.
+- **The three views are one button**, whose icon is the view shown and whose
+  press is the next one; the View menu and the keys name each.
 - **The defaults, not the limits.** The audio editor's menu superposes the
   edit layers (the envelope over the take) and the visualization layers of
   one quantity (RMS inside the peaks), and places the waveform and the
@@ -2416,7 +2426,10 @@ code that keeps it lives.
   from it, nor any channel left out; Delete over it erases it and removes no
   time, and what takes whole stretches of time (reverse, a process) is refused
   with the reason rather than done over every frequency. A brush selects
-  nothing. In a pane the layer whose axis the band is on draws it, and
+  nothing. It is a circle, drawn at the pointer at its width while it is in
+  hand, and a stroke is the area it has covered, filled evenly: a stroke that
+  goes over the same place again covers it once, in the picture and in the
+  edit, and another stroke is another edit. In a pane the layer whose axis the band is on draws it, and
   the pane draws no span of its own.
 
 - **A region alone is one sound, whatever is done with it.** It is what a cut of

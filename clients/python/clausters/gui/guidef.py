@@ -1788,6 +1788,7 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
          warp: str | None = None, value: float | None = None,
          default: float | None = None,
          size: str | None = None, readout: bool | None = None,
+         suffix: str | None = None,
          text_size: "TextSize | None" = None, color: str | None = None,
          id: int | None = None, **props) -> View:
     """A rotary ``knob`` over a continuous range. ``text_size`` scales its
@@ -1813,10 +1814,11 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
 
         knob(label="Pan", min=-1.0, max=1.0, size="sm")
 
-    The ``"default"`` size is the knob of a panel."""
+    The ``"default"`` size is the knob of a panel. ``suffix`` is written after
+    the value wherever the knob says it: ``"x"`` of a speed, ``1.25x``."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default,
-                       size=size, readout=readout,
+                       size=size, readout=readout, suffix=suffix,
                        text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
@@ -1829,6 +1831,7 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
            default: float | None = None,
            vertical: bool = False,
            ruler: str | None = None, readout: bool | None = None,
+           suffix: str | None = None,
            text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A continuous ``slider`` over a range. ``vertical=True`` lays it out along
@@ -1874,10 +1877,12 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
 
     ``default`` is the value a **double click** puts back -- a fader's unity,
     a pan's centre -- reported as any change is; built from a def's control,
-    it is the control's default. Without one, a double click is a press."""
+    it is the control's default. Without one, a double click is a press.
+
+    ``suffix`` is written after the value, a unit: ``"x"``, ``" Hz"``."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default,
-                       ruler=ruler, readout=readout,
+                       ruler=ruler, readout=readout, suffix=suffix,
                        text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
@@ -1895,7 +1900,7 @@ def number(control=None, *, label: str | None = None,
            ruler: int | None = None, start: float | None = None,
            end: float | None = None, shows: str | None = None,
            change: bool | None = None, mixed: bool | None = None,
-           exact: bool | None = None,
+           exact: bool | None = None, suffix: str | None = None,
            text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A draggable numeric read-out over a range. ``text_size`` scales its
@@ -1908,7 +1913,8 @@ def number(control=None, *, label: str | None = None,
     ``stepper`` adds a pair of arrows at the field's right edge that move the
     value one ``step`` each -- the same step the arrow keys take when the field
     holds the focus. ``exact`` takes a figure typed as it is, where without it
-    the figure goes to the nearest ``step``.
+    the figure goes to the nearest ``step``. ``suffix`` is written after the
+    figure, a unit (``"x"``, ``" Hz"``), and may be typed or left out.
 
     ``label_w`` puts the ``label`` beside the field, at its left, in a column
     that wide: a length, a size role (``"caption_w"``) so that the fields of a
@@ -1950,8 +1956,8 @@ def number(control=None, *, label: str | None = None,
     extra = _drop_none(label=label, label_w=label_w, min=min, max=max,
                        curve=curve, step=step,
                        warp=warp, value=value, default=default, ruler=ruler,
-                       start=start, end=end, shows=shows, text_size=text_size,
-                       color=color)
+                       start=start, end=end, shows=shows, suffix=suffix,
+                       text_size=text_size, color=color)
     for name, on in (("stepper", stepper), ("change", change), ("mixed", mixed),
                      ("exact", exact)):
         if on is not None:
@@ -2886,6 +2892,7 @@ def waveform(*, autofit: bool | None = None,
              playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
              playhead_loop_start: float | None = None, playhead_loop_len: float | None = None,
+             playhead_speed: float | None = None,
              y_start: float | None = None,
              y_len: float | None = None, link: int | None = None, markers=None, axes: dict | None = None,
              color: str | None = None, id: int | None = None, **props) -> View:
@@ -2992,7 +2999,10 @@ def waveform(*, autofit: bool | None = None,
     samples) make that sweep **wrap** inside the region instead of running
     straight past it -- what a looping playback does, so playing a selection on
     a loop can be followed on the same one anchor and still costs no message
-    per frame; a non-positive length is the straight pass. ``y_start``/``y_len`` set the **vertical view
+    per frame; a non-positive length is the straight pass. ``playhead_speed``
+    is how many samples of the axis the sweep passes for each one of the
+    server's clock (1 unless said): what a take played faster or slower than
+    it was recorded is followed at. ``y_start``/``y_len`` set the **vertical view
     window** -- the visible slice of the amplitude axis, in normalized display
     units where ``0, 1`` (the default) is the full axis: the wheel over the
     y-ruler strip zooms it, dragging the strip pans it, and every change is
@@ -3029,6 +3039,7 @@ def waveform(*, autofit: bool | None = None,
                        playhead_at=playhead_at, playhead=playhead, cursor=cursor,
                        playhead_loop_start=playhead_loop_start,
                        playhead_loop_len=playhead_loop_len,
+                       playhead_speed=playhead_speed,
                        y_start=y_start, y_len=y_len, link=link))
     for key, flag in (("overlay", overlay), ("fills", fills),
                       ("loudness_ruler", loudness_ruler),
@@ -3056,7 +3067,8 @@ def spectrogram(*, autofit: bool | None = None,
                 playhead_at: float | None = None, playhead: float | None = None,
               cursor: float | None = None,
                 playhead_loop_start: float | None = None,
-                playhead_loop_len: float | None = None, y_start: float | None = None,
+                playhead_loop_len: float | None = None,
+                playhead_speed: float | None = None, y_start: float | None = None,
                 y_len: float | None = None, link: int | None = None, markers=None, axes: dict | None = None,
                 color: str | None = None, id: int | None = None, **props) -> View:
     """The heavy ``spectrogram`` (STFT time-frequency) view, fed like the
@@ -3096,7 +3108,8 @@ def spectrogram(*, autofit: bool | None = None,
     `waveform` (``"time"``/``"samples"``/``"beats"`` with
     ``tempo`` (beats per second), ``beat_at`` and ``quant`` (**beats per bar**, the grid a ``bar:beat`` label counts on -- not a length in samples), or ``"off"``). The rest of the editor
     chrome (``sel_start``/``sel_len``, ``playhead_at``/``playhead`` and their
-    ``playhead_loop_start``/``playhead_loop_len`` region, drag-to-select /
+    ``playhead_loop_start``/``playhead_loop_len`` region, its
+    ``playhead_speed``, drag-to-select /
     Shift+drag pan / wheel zoom) also works exactly as on the `waveform` --
     ``sel_min``/``sel_max`` restricting the selection to a band of the value
     axis, which here is a band of **frequencies**, in hertz, whole bins of the
@@ -3134,6 +3147,7 @@ def spectrogram(*, autofit: bool | None = None,
                        playhead_at=playhead_at, playhead=playhead, cursor=cursor,
                        playhead_loop_start=playhead_loop_start,
                        playhead_loop_len=playhead_loop_len,
+                       playhead_speed=playhead_speed,
                        y_start=y_start, y_len=y_len, link=link))
     if log_freq is not None:
         extra["log_freq"] = 1 if log_freq else 0
@@ -4359,7 +4373,7 @@ _X_AXIS = {
     "sel_start": "sel_start", "sel_len": "sel_len",
     "playhead": "playhead", "playhead_at": "playhead_at", "cursor": "cursor",
     "playhead_loop_start": "playhead_loop_start",
-    "playhead_loop_len": "playhead_loop_len",
+    "playhead_loop_len": "playhead_loop_len", "playhead_speed": "playhead_speed",
     "markers": "markers",
 }
 _Y_AXIS = {

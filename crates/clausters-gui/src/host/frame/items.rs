@@ -12,6 +12,7 @@
 use super::super::widget::element::{Samples, Scrolls, SlotKey, TextureLook};
 use super::*;
 use crate::host::graphics::bar;
+use crate::host::graphics::controls;
 use crate::host::graphics::signal::gain::Gain;
 use crate::host::graphics::signal::sum::SumDef;
 use crate::host::timeline::GroupKey;
@@ -91,6 +92,8 @@ pub(super) struct TimelineItem {
     /// it has not changed and must not be re-summarized to show an edit that
     /// nobody has applied yet.
     pub(super) pending: Option<crate::host::widget::element::PendingEdit>,
+    /// How wide the brush in hand over it is ([`Widget::brush_in_hand`]).
+    pub(super) brush: Option<f64>,
     pub(super) axis_owned: bool,
     /// How much of the samples exists, for a take being written into as it is
     /// drawn (`fills`); `None` when all of it does.
@@ -426,6 +429,9 @@ pub(super) fn collect_widgets(
                         th
                     };
                     el.draw_action(&mut Draw::new(mesh, m, th), &ctx, state.as_ref());
+                    if p.widget.has_more() {
+                        controls::more_mark(&mut Draw::new(mesh, m, th), ctx.rect);
+                    }
                 }
                 if el.overviews().is_some() {
                     draw_overview(mesh, placed, inputs, i, th);
@@ -510,6 +516,7 @@ pub(super) fn collect_widgets(
                                     look,
                                     editor,
                                     pending: el.pending_edit().cloned(),
+                                    brush: p.widget.brush_in_hand(),
                                     axis_owned: p.pane(placed).is_none() && window.is_none(),
                                     written: match window {
                                         Some(_) => el.picture(slot_key).and_then(Samples::written),

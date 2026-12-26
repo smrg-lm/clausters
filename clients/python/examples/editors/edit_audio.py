@@ -223,6 +223,14 @@ def hear():
     editor.transport.play(0.0)
 
 
+def listen():
+    """Play the take 6 dB down and at half its speed, at the pitch it has: the
+    two knobs beside the clock, a double click on one putting it back. Only
+    the ear's: the take is as it was."""
+    editor.set_listening(gain=0.5, speed=0.5)
+    editor.transport.play(0.0)
+
+
 def parts():
     """Print the spans of files the take is made of, in the order they play."""
     for part in editor.parts:
@@ -306,7 +314,8 @@ def one_channel(wide):
 # Process -> Hear region alone is that switch. ``take_out(whistled)`` hears the
 # take again and cuts the whistle, which leaves the tone and puts the whistle on
 # the clipboard: Ctrl+Shift+V at the region's start mixes it back where it was.
-# Draw around it with the lasso, or pass the brush over it.
+# Draw around it with the lasso, or pass the brush over it: a circle, whose
+# size the secondary button on its icon lists, and `[` and `]` step.
 
 # %%
 def region():
@@ -317,7 +326,7 @@ def region():
              for i in range(frames)]
     whistled = open_app(SoundFile.write(OUT / "edit_audio_whistle.wav", mixed, 1, rate,
                                         sample_format="float"), title="a whistle over a tone")
-    whistled.set_spectral(tool="box")
+    whistled.set_spectral(tool="box", brush=48)
     seconds = frames / rate
     whistled.select_region(seconds / 4, 3 * seconds / 4, 2700, 3300)
     print("the whistle's RMS:", whistled.measure_region()["channels"][0]["rms"])

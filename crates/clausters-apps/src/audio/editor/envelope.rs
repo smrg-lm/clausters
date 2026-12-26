@@ -318,6 +318,7 @@ impl AudioEditor {
             "edit_channels" => self.edit_channels(&request["channels"]),
             "set_spectrogram" => self.set_spectrogram(request),
             "set_spectral" => self.set_spectral(request, &mut out),
+            "set_listening" => self.set_listening(request),
             "select_region" => self.select_region(request, &mut out),
             "hear_region" => self.hear_region(request.get("on").and_then(Value::as_bool)),
             "set_processes" => (self.set_processes(request, &mut out), Vec::new()),

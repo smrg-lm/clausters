@@ -192,6 +192,9 @@ pub struct Range {
     /// parameter a curve drives. `None` for a control that shows only what it
     /// is sent.
     pub reads: Option<i32>,
+    /// What the value is written with after it (the `suffix` prop), and may be
+    /// typed with: `x` for a ratio. A level in decibels has none.
+    pub suffix: String,
     pub label: Option<String>,
     /// The glyph scale the control's label and value read-out draw at.
     pub text_size: TextSize,

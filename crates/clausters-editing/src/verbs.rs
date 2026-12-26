@@ -430,11 +430,15 @@ pub const AUDIO: &[Verb] = &[
     verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
+    // the three in turn, a button's: its icon is the one shown
+    verb("next_view", &[], "Next view"),
     // what a drag over the spectrogram is: the window's tool
     choice("tool", "tool_time", &["1"], "Time selection"),
     choice("tool", "tool_box", &["2"], "Box selection"),
     choice("tool", "tool_lasso", &["3"], "Lasso selection"),
     choice("tool", "tool_brush", &["4"], "Brush"),
+    verb("brush_smaller", &["["], "Smaller brush"),
+    verb("brush_larger", &["]"], "Larger brush"),
     // the region of the spectrum selected, edited alone
     verb("spectral_attenuate", &[], "Attenuate region"),
     verb("spectral_boost", &[], "Boost region"),

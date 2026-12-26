@@ -868,7 +868,8 @@ impl Editing {
                     pending,
                     playing
                 ));
-                for (name, state) in editor.channel_actions(member) {
+                let numbered = editor.channel_actions(member).into_iter();
+                for (name, state) in numbered.chain(editor.brush_actions(member)) {
                     states[name] = json!(state);
                 }
                 states
@@ -1116,6 +1117,7 @@ impl Editing {
                 }
             }
             Member::Notes(editor) => editor.share_parameters(ids, structure.0 as i64),
+            Member::Audio(editor) => editor.share_parameters(ids),
             _ => {}
         }
         self.seats.push(Seat {

@@ -574,6 +574,7 @@ impl Converse for AudioEditor {
             .chain(self.window_state.value_rulers.1)
             .any(|w| i64::from(w) == widget)
             || self.dialog_name(widget).is_some()
+            || self.listened(widget).is_some()
     }
 
     fn resync(&mut self, widget: i64) -> Vec<Correction> {
@@ -598,6 +599,9 @@ impl Converse for AudioEditor {
             crate::panels::named(&self.window_state.dialogs.ids, widget).map(str::to_string)
         {
             return crate::panels::reported(self, &name, tag, values, out);
+        }
+        if let Some(listened) = self.listened(widget) {
+            return self.listening_event(listened, tag, values);
         }
         if let Some(name) = self.dialog_name(widget) {
             // the inspector's tables are read, and its button asks a measure
@@ -830,12 +834,14 @@ impl Converse for AudioEditor {
             "view_wave"
                 | "view_spectrogram"
                 | "view_both"
+                | "next_view"
                 | "view_rms"
                 | "reverse"
                 | "show_all_channels"
                 | "edit_all_channels"
         ) || message.tag.starts_with("spectral_")
             || message.tag.starts_with("tool_")
+            || message.tag.starts_with("brush_")
         {
             out.turn = Kind::Route;
             let (reason, corrections) = self.gesture(message.widget, &message.tag, &[], out);
@@ -1066,6 +1072,8 @@ const EMPTY_VERBS: &[&str] = &[
     "spectrogram",
     "set_spectrogram",
     "spectral",
+    "listening",
+    "set_listening",
     "panels",
     "playing",
     "props",
@@ -1246,6 +1254,10 @@ struct AudioWindowState {
     /// whether their panel stands beside the take.
     spectral: crate::audio::spectral::Spectral,
     spectral_visible: bool,
+    /// **How the take is listened to**, whatever file is in focus, and the
+    /// ids its window's parameters have.
+    listening: crate::audio::listening::Listening,
+    parameter_ids: crate::parameters::Ids,
     /// Whether the region selected is heard alone, whether a hand is still
     /// sweeping a selection, and what the panel was last told of the region
     /// ([`alone`]).
@@ -1378,7 +1390,7 @@ impl AudioEditor {
                 overview: true,
                 value_rulers: (None, None),
                 title: "Audio".into(),
-                size: (1000, 520),
+                size: (1100, 520),
                 bare: false,
                 window: None,
                 widget: None,
@@ -1397,6 +1409,8 @@ impl AudioEditor {
                 settings_visible: false,
                 spectral: Default::default(),
                 spectral_visible: false,
+                listening: Default::default(),
+                parameter_ids: Default::default(),
                 alone: false,
                 sweeping: false,
                 region_told: Value::Null,
@@ -1742,7 +1756,35 @@ impl AudioEditor {
             .collect()
     }
 
+    /// **The three views**, each with its verb and the icon the button that
+    /// goes round them shows while it stands.
+    const VIEWS: [(Views, &'static str, &'static str); 3] = [
+        (Views::Waveform, "view_wave", "audio-waveform"),
+        (
+            Views::Spectrogram,
+            "view_spectrogram",
+            "chart-no-axes-column",
+        ),
+        (Views::Stacked, "view_both", "rows-2"),
+    ];
+
+    /// Where the view shown is among [`Self::VIEWS`].
+    fn view_at(&self) -> usize {
+        let shown = self.file.presentation.views;
+        let at = Self::VIEWS.iter().position(|view| view.0 == shown);
+        at.unwrap_or(0)
+    }
+
+    /// The icon of the view shown.
+    fn view_icon(&self) -> &'static str {
+        Self::VIEWS[self.view_at()].2
+    }
+
     fn layer_verb(&mut self, verb: &str, request: &Value) -> Result<Outcome, String> {
+        let verb = match verb {
+            "next_view" => Self::VIEWS[(self.view_at() + 1) % Self::VIEWS.len()].1,
+            verb => verb,
+        };
         let next = match verb {
             "layers" => match request.get("stack") {
                 Some(stack) => Stack::checked(stack)?,
@@ -2117,6 +2159,9 @@ impl AudioEditor {
             pane: self.window_state.pane,
             cursor: self.file.presentation.cursor,
             playhead_at: self.playhead_anchor(),
+            playhead_speed: self.window_state.listening.speed,
+            listening: self.listening_controls(),
+            brush: crate::audio::spectral::brush_menu(),
             layer: &self.file.presentation.edit_layer,
             title: &self.window_state.title,
             size: self.window_state.size,
@@ -2147,6 +2192,9 @@ impl AudioEditor {
         self.compose_panels(&mut tree);
         if let Some(root) = tree.as_object_mut() {
             root.insert("ask_close".into(), json!(crate::closing::window_asks(self)));
+            if let Some(params) = self.listening_declared() {
+                root.insert("params".into(), params);
+            }
         }
         tree
     }
@@ -2559,6 +2607,7 @@ mod channels;
 mod door;
 mod envelope;
 mod in_hand;
+mod listening;
 pub use alone::Use;
 pub use in_hand::InHand;
 mod gestures;

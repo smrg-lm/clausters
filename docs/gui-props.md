@@ -89,10 +89,11 @@ measured, so a row that becomes half-true fails rather than rotting.
 | `field` | `sel_mask` | host web | **idiom** — as above |
 | `field` | `y_start` | host web | **idiom** — as above |
 | `field` | `y_len` | host web | **idiom** — as above |
-| `field` | `playhead` | host web | **idiom** — as above: a ruler labels the axis its group shows and draws no head of its own, so the four `playhead` keys are inert members of the same bundle |
+| `field` | `playhead` | host web | **idiom** — as above: a ruler labels the axis its group shows and draws no head of its own, so the `playhead` keys are inert members of the same bundle |
 | `field` | `playhead_at` | host web | **idiom** — as above |
 | `field` | `playhead_loop_start` | host web | **idiom** — as above |
 | `field` | `playhead_loop_len` | host web | **idiom** — as above |
+| `field` | `playhead_speed` | host web | **idiom** — as above |
 
 ## The divergences between the two builders
 
@@ -128,6 +129,7 @@ now said about the two builders it is actually about.
 | `timeruler` | `playhead_at` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `playhead_loop_start` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 | `timeruler` | `playhead_loop_len` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
+| `timeruler` | `playhead_speed` | web | **idiom** — as above; the ruler is missing the playhead family too, which the lane does draw |
 
 **What the two readings cost, and what a third one covers.** Both are static:
 they compare the names a surface declares, not what a builder does with one.

@@ -1027,6 +1027,16 @@ pub fn button(
     }
 }
 
+/// **The mark of an icon with more to choose from**: a small triangle that
+/// points down, in the lower right corner of the tool's box `rect`.
+pub fn more_mark(d: &mut Draw, rect: Rect) {
+    let (mesh, m, theme) = d.parts();
+    let (half, tall, inset) = (m.px(2.5), m.px(3.0), m.px(2.5));
+    let (x, y) = (rect.x + rect.w - inset - half, rect.y + rect.h - inset);
+    let ink = with_alpha(theme.text, 0.8);
+    mesh.tri([x - half, y - tall], [x + half, y - tall], [x, y], ink);
+}
+
 /// **What a button says, centred in `face`**: its icon, the button's gap,
 /// its label in the medium weight -- cut short where the box is narrower.
 /// The span the label took, for an underline.
@@ -1934,7 +1944,10 @@ pub(crate) fn widest_of(ends: &[String], size: f32) -> f32 {
 /// [`DECIMALS`] decimals and as many whole digits as the wider end has.
 /// Measured from the props alone, never from the value, as [`readout_w`] says.
 pub(crate) fn widest_reading(r: &Range, size: f32) -> f32 {
-    let wide = |text: &str| font::width_in(Family::Figures, text, size);
+    let wide = |text: &str| {
+        let text = format!("{text}{}", r.suffix);
+        font::width_in(Family::Figures, &text, size)
+    };
     if r.law() == Warp::Fader {
         // two figures and a tenth, and the silence under them
         return wide("-00.0").max(wide(SILENCE));
@@ -1970,12 +1983,26 @@ pub(crate) fn decibels(gain: f32) -> String {
 }
 
 /// **A control's value as it is read**: a level in decibels on a fader, else
-/// the value itself ([`fmt`]).
+/// the value itself ([`fmt`]), its suffix after it. One with a suffix is a
+/// measure said in words (`1.3x`), so it drops the zeros that end its decimals.
 pub(crate) fn reading(r: &Range) -> String {
-    match r.law() {
+    let figure = match r.law() {
         Warp::Fader => decibels(r.value),
         _ => fmt(r.value),
+    };
+    suffixed(figure, r)
+}
+
+/// `figure` with the suffix of `r` after it, if it has one.
+fn suffixed(figure: String, r: &Range) -> String {
+    if r.suffix.is_empty() {
+        return figure;
     }
+    let short = match figure.contains('.') && r.law() != Warp::Fader {
+        true => figure.trim_end_matches('0').trim_end_matches('.'),
+        false => figure.as_str(),
+    };
+    format!("{short}{}", r.suffix)
 }
 
 /// Formats a control value compactly: a whole number with no decimals, any
@@ -2003,9 +2030,9 @@ fn shortest_fitting(r: &Range, avail: f32, size: f32) -> String {
     };
     (0..DECIMALS)
         .rev()
-        .map(|places| format!("{v:.places$}"))
+        .map(|places| suffixed(format!("{v:.places$}"), r))
         .find(|s| wide(s) <= avail)
-        .unwrap_or_else(|| format!("{v:.0}"))
+        .unwrap_or_else(|| suffixed(format!("{v:.0}"), r))
 }
 
 // --- Natural sizes ----------------------------------------------------------
@@ -2385,6 +2412,7 @@ mod tests {
             step: 0.0,
             default: None,
             reads: None,
+            suffix: String::new(),
             label: None,
             text_size: TextSize::default(),
         }
@@ -2407,6 +2435,7 @@ mod tests {
             step,
             default: None,
             reads: None,
+            suffix: String::new(),
             label: None,
             text_size: TextSize::default(),
         };
@@ -2476,6 +2505,24 @@ mod tests {
         }
     }
 
+    /// **A measure is read with its suffix**, short where it can be, and the
+    /// room asked for holds the longest.
+    #[test]
+    fn a_suffix_follows_the_figure() {
+        let of = |value: f32| Range {
+            value,
+            suffix: "x".into(),
+            step: 0.01,
+            ..range(0.25, 4.0)
+        };
+        for (value, read) in [(1.0, "1x"), (1.3, "1.3x"), (0.5, "0.5x"), (1.25, "1.25x")] {
+            assert_eq!(reading(&of(value)), read);
+        }
+        let size = font::DEFAULT_SIZE;
+        let longest = font::width_in(Family::Figures, "1.25x", size);
+        assert!(widest_reading(&of(1.0), size) >= longest);
+    }
+
     #[test]
     fn knob_geometry_stays_within_its_cell() {
         // A wide, short labelled cell like gui_panel's knob row: the disc is
@@ -2492,6 +2539,7 @@ mod tests {
             step: 0.0,
             default: None,
             reads: None,
+            suffix: String::new(),
             label: Some("cutoff".into()),
             text_size: TextSize::default(),
         };

@@ -306,14 +306,13 @@ pub fn draw_shape(
 }
 
 /// **The line a hand is drawing**, over every row an edit acts on: a lasso's
-/// as a line closed by a fainter one, a brush's as wide as the brush.
+/// as a line closed by a fainter one, a brush's as what the brush covered.
 pub fn draw_trail(
     d: &mut Draw,
     body: Rect,
     nav: &View,
     channels: usize,
-    points: &[(f64, f64)],
-    radius: Option<f64>,
+    trail: &DrawnLine,
     vertical: Vertical,
 ) {
     let (mesh, m, theme) = d.parts();
@@ -328,27 +327,194 @@ pub fn draw_trail(
             let x = x_of(*time).clamp(body.x, body.x + body.w);
             Some([x, y.clamp(row.y, row.y + row.h)])
         };
-        let points: Vec<[f32; 2]> = points.iter().filter_map(at).collect();
-        match radius {
-            Some(radius) => {
-                let radius = m.px(radius as f32);
-                for pair in points.windows(2) {
-                    mesh.line(pair[0], pair[1], 2.0 * radius, wash);
-                }
-                if let Some(p) = points.last() {
-                    mesh.disc(p[0], p[1], radius, wash);
-                }
+        if let Some(radius) = trail.radius {
+            let size = (row.w, row.h, m.px(radius as f32).max(0.5));
+            let mut kept = trail.kept.0.lock().unwrap_or_else(|e| e.into_inner());
+            kept.retain(|covered| (covered.at.0, covered.at.2) == (size.0, size.2));
+            let known = kept.iter().position(|covered| covered.at == size);
+            let covered = known.unwrap_or_else(|| {
+                kept.push(Covered {
+                    at: size,
+                    ..Default::default()
+                });
+                kept.len() - 1
+            });
+            let covered = &mut kept[covered];
+            // the rows of one height are one stroke, drawn in each
+            covered.follow(&trail.points, |p| {
+                at(p).map(|[x, y]| [x - row.x, y - row.y])
+            });
+            for r in covered.rects(row) {
+                mesh.rect(r, wash);
             }
-            None => {
-                for pair in points.windows(2) {
-                    mesh.line(pair[0], pair[1], m.trace_w, line);
-                }
-                if let (Some(a), Some(b)) = (points.first(), points.last()) {
-                    mesh.line(*a, *b, m.divider_w, wash);
-                }
+            continue;
+        }
+        let points: Vec<[f32; 2]> = trail.points.iter().filter_map(at).collect();
+        for pair in points.windows(2) {
+            mesh.line(pair[0], pair[1], m.trace_w, line);
+        }
+        if let (Some(a), Some(b)) = (points.first(), points.last()) {
+            mesh.line(*a, *b, m.divider_w, wash);
+        }
+    }
+}
+
+/// **What a round brush covered so far** in a row, kept from one frame to the
+/// next with the line it is of: a frame adds the steps since the last one, so
+/// it costs the same however long the stroke is.
+#[derive(Debug, Clone, Default)]
+struct Covered {
+    /// The row's size and the brush's radius it was measured at.
+    at: (f32, f32, f32),
+    /// The first point and the last one added, where they were drawn: a view
+    /// that moved puts them elsewhere, and all of it is measured again.
+    ends: Option<[[f32; 2]; 2]>,
+    points: usize,
+    /// The heights covered in each column of the row, joined, from the top.
+    columns: Vec<Vec<(f32, f32)>>,
+}
+
+/// **What a hand is drawing over a picture with two measured axes**: the
+/// places the pointer passed, each a time in the view's samples and a value of
+/// its second axis, and the brush's radius in logical pixels -- `None` for a
+/// lasso, whose line closes on itself.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DrawnLine {
+    pub points: Vec<(f64, f64)>,
+    pub radius: Option<f64>,
+    /// What its drawing keeps from one frame to the next.
+    pub(crate) kept: Kept,
+}
+
+/// What a line keeps of its drawing ([`Covered`]), one per height of row. It
+/// is no part of what the line is.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Kept(std::sync::Arc<std::sync::Mutex<Vec<Covered>>>);
+
+impl PartialEq for Kept {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Covered {
+    /// Adds what the stroke through `points` covers past what is here, `place`
+    /// saying where in the row a point is drawn.
+    fn follow(&mut self, points: &[(f64, f64)], place: impl Fn(&(f64, f64)) -> Option<[f32; 2]>) {
+        let end = |i: usize| points.get(i).and_then(&place);
+        let ends = end(0).zip(end(self.points.saturating_sub(1)));
+        if self.ends.is_none() || ends.map(|(a, b)| [a, b]) != self.ends {
+            self.points = 0;
+            self.ends = None;
+            self.columns.clear();
+            self.columns
+                .resize(self.at.0.ceil().max(0.0) as usize, Vec::new());
+        }
+        for p in points[self.points.min(points.len())..]
+            .iter()
+            .filter_map(place)
+        {
+            let [first, last] = self.ends.unwrap_or([p, p]);
+            self.cover(last, p);
+            self.ends = Some([first, p]);
+        }
+        self.points = points.len();
+    }
+
+    /// The brush gone from `a` to `b`.
+    fn cover(&mut self, a: [f32; 2], b: [f32; 2]) {
+        let r = self.at.2;
+        let (a, b) = if a[0] <= b[0] { (a, b) } else { (b, a) };
+        let first = (a[0] - r).floor().max(0.0) as usize;
+        let last = ((b[0] + r).ceil().max(0.0) as usize).min(self.columns.len());
+        for (i, runs) in self.columns.iter_mut().enumerate().take(last).skip(first) {
+            let Some((mut lo, mut hi)) = across(a, b, r, i as f32 + 0.5) else {
+                continue;
+            };
+            let from = runs.partition_point(|run| run.1 < lo);
+            let to = runs.partition_point(|run| run.0 <= hi);
+            if from < to {
+                lo = lo.min(runs[from].0);
+                hi = hi.max(runs[to - 1].1);
+            }
+            runs.splice(from..to, [(lo, hi)]);
+        }
+    }
+
+    /// It, in `row`: a rect per run of heights and per stretch of columns that
+    /// have the same ones, none over another, so the wash is as even where the
+    /// stroke crosses itself as where it does not.
+    fn rects(&self, row: Rect) -> Vec<Rect> {
+        // to half a pixel, which is what makes two columns the same
+        let seen = |run: &(f32, f32)| {
+            let to = |y: f32| (y.clamp(0.0, row.h) * 2.0).round() * 0.5;
+            (to(run.0), to(run.1))
+        };
+        let same = |a: &Vec<(f32, f32)>, b: &Vec<(f32, f32)>| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| seen(a) == seen(b))
+        };
+        let (mut out, mut x) = (Vec::new(), row.x);
+        for stretch in self.columns.chunk_by(same) {
+            let wide = stretch.len() as f32;
+            let runs = stretch[0].iter().map(seen).filter(|(lo, hi)| hi > lo);
+            out.extend(runs.map(|(lo, hi)| Rect::new(x, row.y + lo, wide, hi - lo).intersect(row)));
+            x += wide;
+        }
+        out
+    }
+}
+
+/// The heights a disc of radius `r` passes over at `x`, going from `a` to `b`
+/// (`a` the one on the left): it meets the line at `x` where its middle is
+/// within `r` of it, and is highest and lowest there by the slope it goes at.
+fn across(a: [f32; 2], b: [f32; 2], r: f32, x: f32) -> Option<(f32, f32)> {
+    let (from, to) = ((a[0] - x).max(-r), (b[0] - x).min(r));
+    if from > to {
+        return None;
+    }
+    let reach = |off: f32| (r * r - off * off).max(0.0).sqrt();
+    let long = b[0] - a[0];
+    if long < 1e-3 {
+        let up = reach(from);
+        return Some((a[1].min(b[1]) - up, a[1].max(b[1]) + up));
+    }
+    let slope = (b[1] - a[1]) / long;
+    let steepest = slope * r / (1.0 + slope * slope).sqrt();
+    let middle = |off: f32| a[1] + slope * (x + off - a[0]);
+    let (low, high) = ((-steepest).clamp(from, to), steepest.clamp(from, to));
+    Some((middle(low) - reach(low), middle(high) + reach(high)))
+}
+
+/// **The brush under the pointer**: its circle, over the row the pointer is
+/// in, in a light line and a dark one so that it reads on any picture.
+pub fn draw_brush(d: &mut Draw, at: (f64, f64), wide: f64, row: Rect) {
+    let (mesh, m, theme) = d.parts();
+    let r = m.px(wide as f32 / 2.0);
+    let (cx, cy) = (at.0 as f32, at.1 as f32);
+    let sides = (r * 1.5).clamp(16.0, 96.0) as usize;
+    let lines = [
+        (r + m.divider_w, with_alpha(theme.background, EDGE)),
+        (r, theme.selection),
+    ];
+    for (r, color) in lines {
+        let on = |i: usize| {
+            let (sin, cos) = (std::f32::consts::TAU * i as f32 / sides as f32).sin_cos();
+            [cx + r * cos, cy + r * sin]
+        };
+        let inside = |p: [f32; 2]| row.contains(f64::from(p[0]), f64::from(p[1]));
+        for i in 0..sides {
+            let (a, b) = (on(i), on(i + 1));
+            if inside(a) && inside(b) {
+                mesh.line(a, b, m.divider_w, color);
             }
         }
     }
+}
+
+/// Where [`draw_brush`] draws, with the pointer at `at`.
+pub fn brush_box(at: (f64, f64), wide: f64, m: &clausters_gui_draw::metrics::Metrics) -> Rect {
+    let r = m.px(wide as f32 / 2.0) + 2.0 * m.divider_w;
+    Rect::new(at.0 as f32 - r, at.1 as f32 - r, 2.0 * r, 2.0 * r)
 }
 
 /// The sweep over a **plane** -- a patcher's canvas, where the rectangle is the
@@ -423,6 +589,57 @@ mod tests {
         w: 200.0,
         h: 100.0,
     };
+
+    /// **A stroke covers each pixel once**, however many times it goes over
+    /// itself, and as far as the brush reaches from where it went.
+    #[test]
+    fn a_stroke_is_one_wash_as_round_as_its_brush() {
+        let zigzag: Vec<[f32; 2]> = (0..400)
+            .map(|i| {
+                let t = i as f32 / 40.0;
+                [100.0 + 60.0 * t.sin(), 50.0 + 25.0 * (2.3 * t).cos()]
+            })
+            .collect();
+        let near = |p: [f32; 2]| {
+            let far = |q: &[f32; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
+            zigzag.iter().map(far).fold(f32::MAX, f32::min)
+        };
+        let stroke = |points: &[[f32; 2]]| {
+            let mut covered = Covered {
+                at: (BODY.w, BODY.h, 12.0),
+                ..Default::default()
+            };
+            let points: Vec<(f64, f64)> = points
+                .iter()
+                .map(|p| (f64::from(p[0]), f64::from(p[1])))
+                .collect();
+            // a frame every few points, as a hand draws one
+            for upto in (1..=points.len()).filter(|n| n % 7 == 0 || *n == points.len()) {
+                covered.follow(&points[..upto], |p| Some([p.0 as f32, p.1 as f32]));
+            }
+            assert_eq!(covered.points, points.len());
+            covered.rects(BODY)
+        };
+        let rects = stroke(&zigzag);
+        for (x, y) in (0..200).flat_map(|x| (0..100).map(move |y| (x, y))) {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let over = rects
+                .iter()
+                .filter(|r| r.contains(f64::from(p[0]), f64::from(p[1])))
+                .count();
+            assert!(over <= 1, "{p:?} washed {over} times");
+            if near(p) < 11.0 {
+                assert_eq!(over, 1, "{p:?} is under the brush");
+            } else if near(p) > 13.5 {
+                assert_eq!(over, 0, "{p:?} is not");
+            }
+        }
+        // as many rects as the columns and their runs, not as the points
+        assert!(rects.len() < 200 * 4, "{}", rects.len());
+        let dot = stroke(&[[100.0, 50.0]]);
+        let area: f32 = dot.iter().map(|r| r.w * r.h).sum();
+        assert!((area - std::f32::consts::PI * 144.0).abs() < 10.0, "{area}");
+    }
 
     /// The half-sample rule, which one of the four call sites did not have: the
     /// band's edges fall midway between the last selected sample and the first

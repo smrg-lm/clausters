@@ -43,6 +43,11 @@
 //! scales its phase by `BufRateScale`, and every position this sends is the
 //! frame at the engine's rate, so a 44.1 kHz take in a 48 kHz session plays at
 //! its pitch and ends where it ends.
+//!
+//! **A take heard at another speed** ([`AudioEditorPlayback::set_speed`]) is
+//! read by whoever holds it into as many samples as it lasts at that speed,
+//! and the crossing here is that much shorter or longer: a frame, a loop and
+//! an end are where they are in the take at any speed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -104,6 +109,8 @@ pub struct AudioEditorPlayback<M: Medium = Applier> {
     width: usize,
     /// The level its output is heard at ([`Self::set_level`]).
     level: f64,
+    /// How fast its takes are read ([`Self::set_speed`]).
+    speed: f64,
     /// The defs already sent, by name.
     sent: BTreeSet<String>,
     files: BTreeMap<u64, File>,
@@ -178,6 +185,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             rate: 48_000.0,
             width: 0,
             level: 1.0,
+            speed: 1.0,
             sent: BTreeSet::new(),
             files: BTreeMap::new(),
             focus: None,
@@ -688,6 +696,37 @@ impl<M: Medium> AudioEditorPlayback<M> {
         }])
     }
 
+    /// How fast its takes are read, times as fast as they were recorded.
+    pub fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    /// **Its takes are read `speed` times as fast from here on**, the
+    /// transport at its sample `position`: every take lasts that much less on
+    /// it, and what plays goes on from the frame it is at, its pass ending
+    /// where it did. What the readers play is read at that speed by whoever
+    /// holds the takes; this is where a frame of one is on the transport.
+    pub fn set_speed(&mut self, speed: f64, position: u64) -> Vec<Step> {
+        if self.speed == speed || !speed.is_finite() || speed <= 0.0 {
+            return Vec::new();
+        }
+        let focused = self.focus.and_then(|f| self.files.get(&f));
+        let ratio = focused.map_or(1.0, |f| self.ratio(f));
+        let frame = (position as f64 / ratio).round() as u64;
+        self.speed = speed;
+        let mut ops = Vec::new();
+        for (&file, f) in &self.files {
+            let span = self.frames_to_samples(f, f.frames) as f64;
+            ops.extend((0..f.channels).map(|channel| Op::Set {
+                handle: reader_handle(file, channel),
+                ports: ports(&[(ae::SPAN, Port::from(span))]),
+            }));
+        }
+        let at = self.focused_frames();
+        ops.extend(self.passes.recross(self.transport.get(), frame, &at));
+        self.apply_plain(ops)
+    }
+
     /// Frees everything the editor made, and the transport's marks with it,
     /// and releases the transport it allocated.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
@@ -807,15 +846,20 @@ impl<M: Medium> AudioEditorPlayback<M> {
         self.applier.node_count()
     }
 
+    /// How many samples of the transport a frame of `file` lasts.
+    fn ratio(&self, file: &File) -> f64 {
+        self.rate / file.rate / self.speed
+    }
+
     /// Frame `frame` of `file` as a sample of the transport.
     fn frames_to_samples(&self, file: &File, frame: u64) -> i64 {
-        (frame as f64 * self.rate / file.rate).round() as i64
+        (frame as f64 * self.ratio(file)).round() as i64
     }
 
     /// **A frame of `file` as the transport's sample**, the crossing the
     /// pass rules are handed.
     fn frames_of(&self, file: &File) -> impl Fn(u64) -> i64 + use<M> {
-        let ratio = self.rate / file.rate;
+        let ratio = self.ratio(file);
         move |frame| (frame as f64 * ratio).round() as i64
     }
 
@@ -824,7 +868,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
         let ratio = self
             .focus
             .and_then(|f| self.files.get(&f))
-            .map(|f| self.rate / f.rate);
+            .map(|f| self.ratio(f));
         move |frame| match ratio {
             Some(ratio) => (frame as f64 * ratio).round() as i64,
             None => frame as i64,
@@ -1253,6 +1297,52 @@ mod tests {
                 "/transport_locateSample",
                 "/transport_play"
             ]
+        );
+    }
+
+    /// **At another speed a frame is where it is in the take**: the transport
+    /// goes on from the frame it was at, the loop and the readers' span are as
+    /// long as they last at that speed, and a pass that is stopped is only
+    /// stood on its frame.
+    #[test]
+    fn a_take_at_another_speed_is_located_at_its_own_frames() {
+        let mut playback = AudioEditorPlayback::on(Endpoint::default(), 1);
+        let mut ids = spaces();
+        playback
+            .sync(1, 10, 1, 48_000, 48_000.0, 48_000.0, &mut ids)
+            .unwrap();
+        playback.play(
+            1,
+            0,
+            Pass::Loop {
+                from: 0,
+                to: 24_000,
+            },
+        );
+        let steps = playback.set_speed(2.0, 12_000);
+        let long = |addr: &str| match &sent(&steps, addr)[0].args[1..] {
+            [OscType::Long(a), OscType::Long(b)] => vec![*a, *b],
+            [OscType::Long(a), ..] => vec![*a],
+            other => panic!("{addr}: {other:?}"),
+        };
+        assert_eq!(long("/transport_loop"), [0, 12_000]);
+        assert_eq!(long("/transport_locateSample"), [6_000]);
+        assert!(!addrs(&steps).iter().any(|a| a == "/transport_play"));
+        assert_eq!(playback.speed(), 2.0);
+        // back to its own, from where it has got to since
+        let steps = playback.set_speed(1.0, 6_000);
+        assert_eq!(
+            sent(&steps, "/transport_locateSample")[0].args[1],
+            OscType::Long(12_000)
+        );
+        assert!(playback.set_speed(1.0, 6_000).is_empty(), "nothing changed");
+        // stopped, the pass it was is over and only its frame is kept
+        playback.stop(9_600);
+        let steps = playback.set_speed(0.5, 9_600);
+        assert!(sent(&steps, "/transport_loop").is_empty());
+        assert_eq!(
+            sent(&steps, "/transport_locateSample")[0].args[1],
+            OscType::Long(19_200)
         );
     }
 

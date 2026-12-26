@@ -83,6 +83,8 @@ pub struct Waveform {
     pub height: Option<f64>,
     /// The sample the playhead is anchored at, for a view following a clock.
     pub playhead_at: Option<f64>,
+    /// How many times as fast as it was recorded the take is played.
+    pub playhead_speed: Option<f64>,
     /// Where the position cursor stands when the view opens, in samples.
     /// `None` places none.
     pub cursor: Option<f64>,
@@ -121,6 +123,9 @@ pub fn waveform(take: &Waveform) -> Map<String, Value> {
     }
     if let Some(at) = take.playhead_at {
         x.insert("playhead_at".into(), json!(at));
+    }
+    if let Some(speed) = take.playhead_speed {
+        x.insert("playhead_speed".into(), json!(speed));
     }
     if let Some(cursor) = take.cursor {
         x.insert("cursor".into(), json!(cursor));

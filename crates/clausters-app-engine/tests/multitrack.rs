@@ -286,6 +286,7 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
         }),
     )]);
     let take = HeldTake {
+        speed: 1.0,
         reader: 1,
         revision: 1,
         list: HeldList::Placed(PlacedList {
@@ -1107,6 +1108,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
         }),
     )]);
     let take = HeldTake {
+        speed: 1.0,
         reader: placed.region.0,
         revision: 1,
         list: HeldList::Placed(PlacedList {
@@ -1289,6 +1291,7 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
         }),
     )]);
     let take = HeldTake {
+        speed: 1.0,
         reader: placed.region.0,
         revision: 1,
         list: HeldList::Placed(PlacedList {

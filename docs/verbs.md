@@ -119,6 +119,8 @@ The verdict is one of three:
 | `audio` | `tool_box` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="box")`; what it selects is `region`, and `select_region` (`selectRegion`) selects one |
 | `audio` | `tool_lasso` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="lasso")` |
 | `audio` | `tool_brush` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — `set_spectral(tool="brush")`; what it does is `paint`, `brush` and `db` |
+| `audio` | `brush_smaller` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — a step of the brush's width, which `set_spectral(brush=16)` says; `verb("brush_size:16")` is an entry of the brush tool's own menu |
+| `audio` | `brush_larger` | `AudioEditor.set_spectral` | `AudioEditor.setSpectral` | **api** — as `brush_smaller`, the other way |
 | `audio` | `spectral_attenuate` | `AudioEditor.spectral_attenuate` | `AudioEditor.spectralAttenuate` | **api** — over the region selected, `db` and `window` said or the settings' |
 | `audio` | `spectral_boost` | `AudioEditor.spectral_boost` | `AudioEditor.spectralBoost` | **api** |
 | `audio` | `spectral_erase` | `AudioEditor.spectral_erase` | `AudioEditor.spectralErase` | **api** — what `delete` does over a region |
@@ -132,6 +134,7 @@ The verdict is one of three:
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
 | `audio` | `view_both` | `AudioEditor.view_both` | `AudioEditor.viewBoth` | **api** |
+| `audio` | `next_view` | `AudioEditor.next_view` | `AudioEditor.nextView` | **api** — the three views round, as the toolbar's button |
 | `audio` | `view_rms` | `AudioEditor.view_rms` | `AudioEditor.viewRms` | **api** — `view_rms(on)`, the other way with no argument |
 | `audio` | `amplitude_norm` | `AudioEditor.amplitude_ruler` | `AudioEditor.amplitudeRuler` | **api** — `amplitude_ruler = "norm"`, a fraction of full scale; on the web `setAmplitudeRuler("norm")` |
 | `audio` | `amplitude_percent` | `AudioEditor.amplitude_ruler` | `AudioEditor.amplitudeRuler` | **api** — `amplitude_ruler = "percent"`, a percentage of it; on the web `setAmplitudeRuler("percent")` |

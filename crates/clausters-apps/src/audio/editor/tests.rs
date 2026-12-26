@@ -2056,6 +2056,100 @@ fn told(out: &Value, widget: i64) -> serde_json::Map<String, Value> {
     props
 }
 
+/// **How the take is listened to is the window's**: a control, the figure
+/// beside it and a script say one thing, whatever file is in focus, and what
+/// plays is handed over at the speed they say.
+#[test]
+fn how_a_take_is_listened_to_is_the_windows() {
+    use crate::audio::listening::Control;
+    let mut editor = over_both(1);
+    let window = editor.window(12, None).to_string();
+    let (gain, speed) = (
+        i64::from(editor.listening_id(Control::Gain).unwrap()),
+        i64::from(editor.listening_id(Control::Speed).unwrap()),
+    );
+    for id in [gain, speed] {
+        assert!(window.contains(&format!("\"param\":{id}")), "{window}");
+        assert!(editor.owns(id, "value"));
+    }
+    assert!(window.contains("\"playhead_speed\":1.0"));
+    let revision = |editor: &mut AudioEditor| editor.held_takes(48_000.0, |_, _| true)[0].revision;
+    let as_it_is = revision(&mut editor);
+
+    // a hand's turn: the axis is told how fast it is played, and the control
+    // that says it is not told its own value back
+    event(&mut editor, json!([speed, 1, 0, "begin"]));
+    let out = event(&mut editor, json!([speed, 2, 0, "value", 2.0]));
+    event(&mut editor, json!([speed, 3, 0, "end"]));
+    assert_eq!(editor.listening().speed, 2.0, "{out}");
+    let axis: Vec<&Value> = out["answer"]["corrections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["props"].get("playhead_speed"))
+        .collect();
+    assert_eq!(axis, [&json!(2.0)]);
+    assert!(told(&out, speed).is_empty(), "{out}");
+    assert_ne!(revision(&mut editor), as_it_is);
+    assert_eq!(editor.held_takes(48_000.0, |_, _| true)[0].speed, 2.0);
+
+    // a script's: the controls follow
+    let out = call(
+        &mut editor,
+        json!({"verb": "set_listening", "gain": 0.5, "speed": 1}),
+    );
+    assert_eq!(told(&out, gain)["value"], 0.5, "{out}");
+    assert_eq!(told(&out, speed)["value"], 1.0);
+    assert_eq!(revision(&mut editor), as_it_is, "and the take is as it was");
+    let refused = call(&mut editor, json!({"verb": "set_listening", "speed": 40}));
+    assert!(refused["answer"]["reason"].is_string(), "{refused}");
+    let said = call(&mut editor, json!({"verb": "listening"}));
+    assert_eq!(said["listening"], json!({"gain": 0.5, "speed": 1.0}));
+    // no edit of the take
+    let states = editor.actions(0, Default::default(), false, false, false, false);
+    assert!(!states["undo"].enabled);
+}
+
+/// **One button goes round the three views, showing the one it is on**, and
+/// two verbs step the brush.
+#[test]
+fn the_view_button_shows_the_view_it_is_on() {
+    let mut editor = over_both(1);
+    let icon = |editor: &mut AudioEditor| {
+        let states = editor.actions(0, Default::default(), false, false, false, false);
+        states["next_view"].icon.clone().unwrap()
+    };
+    let mut seen = Vec::new();
+    for (i, view) in [Views::Stacked, Views::Waveform, Views::Spectrogram]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(editor.file.presentation.views, view);
+        seen.push(icon(&mut editor));
+        event(&mut editor, json!([900, i, 0, "next_view"]));
+    }
+    assert_eq!(editor.file.presentation.views, Views::Stacked);
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+
+    let was = editor.spectral().brush;
+    let out = event(&mut editor, json!([900, 5, 0, "brush_larger"]));
+    assert!(editor.spectral().brush > was);
+    assert_eq!(told(&out, 13)["brush"], editor.spectral().brush);
+    // its own menu names a width, and checks the one it has
+    let window = editor.window(12, None).to_string();
+    assert!(window.contains("\"brush_size:48\""));
+    let out = event(&mut editor, json!([900, 6, 0, "brush_size:48"]));
+    assert_eq!(told(&out, 13)["brush"], 48.0, "{out}");
+    let sizes = editor.brush_actions(0).into_iter();
+    let on: Vec<String> = sizes
+        .filter(|(_, state)| state.checked == Some(true))
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(on, ["brush_size:48"]);
+}
+
 /// **A tool is a drag of the spectrogram's alone**: the waveform sweeps time
 /// whichever is in hand, and one taken with no spectrogram up shows it.
 #[test]

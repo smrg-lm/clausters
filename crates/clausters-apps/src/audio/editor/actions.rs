@@ -58,6 +58,10 @@ impl AudioEditor {
                         crate::panels::checked(self, name)
                     }
                     "loop" => Some(view.looping),
+                    "next_view" => {
+                        state.icon = Some(self.view_icon().into());
+                        None
+                    }
                     "view_rms" => Some(view.rms),
                     crate::overview::VERB => Some(self.window_state.overview),
                     "envelope" => Some(self.envelope_panel()),
@@ -198,5 +202,27 @@ impl AudioEditor {
             })
             .chain([("edit_all_channels".to_string(), state(chosen.is_none()))])
             .collect()
+    }
+
+    /// **The entries of the brush's menu, as they read now**: the width it has
+    /// is checked.
+    pub(crate) fn brush_actions(&self, member: u32) -> BTreeMap<String, ActionState> {
+        let verb = verbs::find(verbs::AUDIO, "tool_brush");
+        let target = || ActionTarget::Document {
+            member,
+            object: self.focused_file(),
+        };
+        let sizes = verb.map(|verb| {
+            let sizes = self.window_state.spectral.brush_sizes();
+            sizes.map(move |(name, on)| {
+                let state = ActionState {
+                    checked: Some(on),
+                    group: Some("brush_size".into()),
+                    ..ActionState::new(&verb, target())
+                };
+                (name, state)
+            })
+        });
+        sizes.into_iter().flatten().collect()
     }
 }

@@ -53,6 +53,12 @@ const PAINTS: &[(&str, &str)] = &[
 
 /// How wide a brush is, in logical pixels.
 const BRUSH_PX: (f64, f64) = (2.0, 200.0);
+/// The widths the brush's own menu offers.
+const BRUSH_SIZES: [u32; 10] = [4, 8, 12, 16, 24, 32, 48, 64, 100, 200];
+/// The verb that makes the brush as wide as what follows it (`brush_size:16`).
+const BRUSH_SIZE: &str = "brush_size:";
+/// How much larger a step makes it, and how much smaller the other.
+const BRUSH_STEP: f64 = 1.25;
 /// How much louder or quieter a region is made, in decibels.
 const AMOUNT_DB: (f64, f64) = (0.0, 60.0);
 /// The analyses an edit is made over: the spectrogram's own (`0`), or a
@@ -67,6 +73,12 @@ const WINDOWS: &[(usize, &str)] = &[
     (8192, "8192"),
     (16_384, "16384"),
 ];
+
+/// **The brush's own menu**, its tool's: the widths it takes.
+pub fn brush_menu() -> Value {
+    let entry = |px| json!({"label": format!("{px} px"), "verb": format!("{BRUSH_SIZE}{px}")});
+    BRUSH_SIZES.map(entry).to_vec().into()
+}
 
 /// **The tool over the spectrogram, and how its edits are made.**
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,6 +138,12 @@ pub fn names() -> Vec<String> {
 }
 
 impl Spectral {
+    /// The verbs of [`brush_menu`], each with whether its width is the brush's.
+    pub fn brush_sizes(&self) -> impl Iterator<Item = (String, bool)> + '_ {
+        let on = |px: u32| (format!("{BRUSH_SIZE}{px}"), self.brush == f64::from(px));
+        BRUSH_SIZES.into_iter().map(on)
+    }
+
     /// The plan of a drag over the spectrogram, by the tool in hand.
     pub fn plan(&self) -> &'static str {
         self.in_hand().2
@@ -139,6 +157,22 @@ impl Spectral {
     fn in_hand(&self) -> &'static (&'static str, &'static str, &'static str) {
         let held = TOOLS.iter().find(|(name, ..)| *name == self.tool);
         held.unwrap_or(&TOOLS[0])
+    }
+
+    /// **The width the brush is after `verb`**: the one it names, or a step smaller or larger in
+    /// whole pixels and always another until it is at its least or its most;
+    /// `None` for any other verb.
+    pub fn resized(&self, verb: &str) -> Option<f64> {
+        if let Some(size) = verb.strip_prefix(BRUSH_SIZE) {
+            let size: f64 = size.parse().ok()?;
+            return Some(size.clamp(BRUSH_PX.0, BRUSH_PX.1));
+        }
+        let wide = match verb {
+            "brush_smaller" => (self.brush / BRUSH_STEP).floor(),
+            "brush_larger" => (self.brush * BRUSH_STEP).ceil(),
+            _ => return None,
+        };
+        Some(wide.clamp(BRUSH_PX.0, BRUSH_PX.1))
     }
 
     /// The verb the brush is ([`EDITS`]).
@@ -204,6 +238,30 @@ impl Spectral {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The brush goes from its least to its most and back**, a step of a
+    /// verb never leaving it as it was between them.
+    #[test]
+    fn a_step_makes_the_brush_another_size() {
+        let mut s = Spectral {
+            brush: BRUSH_PX.0,
+            ..Default::default()
+        };
+        for (verb, end) in [("brush_larger", BRUSH_PX.1), ("brush_smaller", BRUSH_PX.0)] {
+            let mut steps = 0;
+            while s.brush != end {
+                let was = s.brush;
+                s.brush = s.resized(verb).unwrap();
+                assert_ne!(s.brush, was);
+                steps += 1;
+            }
+            assert!(steps < 30, "{steps}");
+            assert_eq!(s.resized(verb), Some(end));
+        }
+        assert_eq!(s.resized("tool_brush"), None);
+        assert_eq!(s.resized("brush_size:48"), Some(48.0));
+        assert_eq!(s.resized("brush_size:wide"), None);
+    }
 
     /// **A request is read whole or not at all**, and every tool and edit is a
     /// verb of the audio editor's.

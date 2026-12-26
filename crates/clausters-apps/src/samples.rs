@@ -71,6 +71,13 @@ pub struct Window<'a> {
     pub cursor: u64,
     /// The transport-position anchor; negative hides the play cursor.
     pub playhead_at: f64,
+    /// How many times as fast as it was recorded the take is played.
+    pub playhead_speed: f64,
+    /// What stands on the toolbar after the clock: how the take is listened
+    /// to ([`crate::audio::listening::controls`]).
+    pub listening: Vec<Value>,
+    /// The brush tool's own menu ([`crate::audio::spectral::brush_menu`]).
+    pub brush: Value,
     /// The body currently in hand.
     pub layer: &'a str,
     /// The window's title.
@@ -174,6 +181,7 @@ pub fn window(w: &Window<'_>) -> Value {
         // Rebuilding a view must not re-enable another file's play cursor.
         cursor: Some(w.cursor as f64),
         playhead_at: Some(w.playhead_at),
+        playhead_speed: Some(w.playhead_speed),
         ..Waveform::default()
     });
     picture.insert("id".into(), json!(w.widget));
@@ -479,22 +487,23 @@ fn dressed(w: &Window<'_>, body: Vec<Value>) -> Value {
         }),
     );
     crate::chrome::address(&mut window, w.widget);
+    // how the take is heard, then which of its views is shown
+    let mut after = w.listening.clone();
+    after.push(crate::chrome::icon_tool(
+        crate::chrome::App::Audio,
+        "next_view",
+        "audio-waveform",
+    ));
     if !w.bare {
         let mut menu = crate::chrome::menu(crate::chrome::App::Audio, true, true);
         crate::chrome::channel_entries(&mut menu, w.channels);
-        crate::chrome::dress(
-            &mut window,
-            crate::chrome::App::Audio,
-            menu,
-            crate::chrome::toolbar(
-                crate::chrome::App::Audio,
-                true,
-                w.ruler.map(|ruler| crate::times::Times {
-                    ruler,
-                    tempo: false,
-                }),
-            ),
-        );
+        let times = w.ruler.map(|ruler| crate::times::Times {
+            ruler,
+            tempo: false,
+        });
+        let mut bar = crate::chrome::toolbar(crate::chrome::App::Audio, true, times, after);
+        crate::chrome::tool_menu(&mut bar, "tool_brush", w.brush.clone());
+        crate::chrome::dress(&mut window, crate::chrome::App::Audio, menu, bar);
     }
     if let (Some(held), Some(children)) = (
         w.dialogs.clone(),
@@ -548,6 +557,9 @@ mod tests {
             pane: None,
             cursor: 0,
             playhead_at: 0.0,
+            playhead_speed: 1.0,
+            listening: Vec::new(),
+            brush: Value::Null,
             layer: "take",
             title: "take",
             meter: None,
@@ -587,6 +599,9 @@ mod tests {
             pane: Some(8),
             cursor: 0,
             playhead_at: 0.0,
+            playhead_speed: 1.0,
+            listening: Vec::new(),
+            brush: Value::Null,
             layer: "take",
             title: "take",
             meter: Some(MeterAt {

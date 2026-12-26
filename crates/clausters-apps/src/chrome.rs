@@ -911,12 +911,18 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "view_wave"),
             entry(app, "view_spectrogram"),
             entry(app, "view_both"),
+            entry(app, "next_view"),
             entry(app, "view_rms"),
             sub(
                 "Spectrogram tool",
                 SPECTROGRAM_TOOLS
                     .iter()
                     .map(|(verb, _)| entry(app, verb))
+                    .chain([
+                        sep(),
+                        entry(app, "brush_smaller"),
+                        entry(app, "brush_larger"),
+                    ])
                     .collect(),
             ),
             entry(app, "toggle_panel:files"),
@@ -1116,6 +1122,8 @@ fn edits(app: App) -> Vec<Value> {
             .iter()
             .copied()
             .chain([
+                // how those tools work, in their panel
+                ("toggle_panel:spectral_edit", "sliders-horizontal"),
                 ("cut", CUT),
                 ("copy", COPY),
                 ("paste", PASTE),
@@ -1144,13 +1152,20 @@ fn edits(app: App) -> Vec<Value> {
 /// to play (`plays`), and the clock beside it; the edit tools and the zoom;
 /// and last, so a narrow window cuts them before any tool, the selection's
 /// figures. `times` are the window's, over its time ruler
-/// ([`crate::times`]); one with no ruler has none.
+/// ([`crate::times`]); one with no ruler has none. `after` is what the
+/// application has beside the clock.
 #[must_use]
-pub fn toolbar(app: App, plays: bool, times: Option<crate::times::Times>) -> Value {
+pub fn toolbar(
+    app: App,
+    plays: bool,
+    times: Option<crate::times::Times>,
+    after: Vec<Value>,
+) -> Value {
     let mut children = if plays { transport(app) } else { Vec::new() };
     if let Some(times) = &times {
         children.extend(times.clock());
     }
+    children.extend(after);
     if !children.is_empty() {
         children.push(json!({"type": "separator"}));
     }
@@ -1170,6 +1185,16 @@ pub fn toolbar(app: App, plays: bool, times: Option<crate::times::Times>) -> Val
         "pack": true,
         "children": children,
     })
+}
+
+/// **Gives the tool of `verb` in `toolbar` a menu of its own**, `menu`, which
+/// the secondary button opens: what the tool may be, by verbs.
+pub fn tool_menu(toolbar: &mut Value, verb: &str, menu: Value) {
+    let tools = toolbar.get_mut("children").and_then(Value::as_array_mut);
+    let tool = tools.and_then(|tools| tools.iter_mut().find(|t| t["verb"] == verb));
+    if let Some(tool) = tool {
+        tool["context"] = menu;
+    }
 }
 
 /// **The spacing of an application's window**, in logical pixels: its
@@ -1714,7 +1739,9 @@ pub(crate) mod tests {
                 ruler: 9,
                 tempo: true,
             };
-            let bar = toolbar(app, true, Some(times));
+            let next = icon_tool(App::Audio, "next_view", "audio-waveform");
+            let after = (app == App::Audio).then_some(next);
+            let bar = toolbar(app, true, Some(times), after.into_iter().collect());
             for tool in bar["children"].as_array().into_iter().flatten() {
                 if tool["type"] == "button" {
                     let named = match tool["verb"].as_str() {
@@ -1749,7 +1776,7 @@ pub(crate) mod tests {
             &mut window,
             App::Notes,
             menu(App::Notes, true, false),
-            toolbar(App::Notes, true, None),
+            toolbar(App::Notes, true, None, Vec::new()),
         );
         address(&mut window, 4);
         assert_eq!(window["main"], 4);

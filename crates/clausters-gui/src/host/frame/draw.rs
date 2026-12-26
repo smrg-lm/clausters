@@ -302,7 +302,16 @@ pub(super) fn draw_editor_overlay(
         }
     }
     if let Some(trail) = item.editor.drawn.as_deref() {
-        selection::draw_trail(d, body, nav, channels, &trail.points, trail.radius, axis);
+        selection::draw_trail(d, body, nav, channels, trail, axis);
+    }
+    // the brush in hand, as large as what it covers
+    if let (Some(wide), Some(at), Vertical::Frequency(..)) =
+        (item.brush, inputs.world.cursor, vertical)
+        && body.contains(at.0, at.1)
+    {
+        let (lanes, n) = (item.look.lanes, channels.max(1));
+        let row = lanes.rect(body, n, lanes.at(body, n, at.1 as f32));
+        selection::draw_brush(d, at, wide, row.intersect(body));
     }
     // **The edit the hand is making, drawn over the picture and marked as
     // pending.** The samples under it has not changed -- the host owns no data

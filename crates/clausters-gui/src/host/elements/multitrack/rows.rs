@@ -963,6 +963,7 @@ fn dial_range(port: &str) -> Range {
         step: 0.0,
         default: None,
         reads: None,
+        suffix: String::new(),
         label: None,
         text_size: crate::host::widget::TextSize::Scale(1.0),
     }

@@ -921,6 +921,59 @@ fn a_title_that_is_a_plain_entry_is_picked_by_the_press() {
     assert_eq!(emitted(&effects, 1)[0][1], OscType::String("help".into()));
 }
 
+/// **A context menu's entry that is an action of the window's is that
+/// action**: checked as it reads now, and performed by a pick rather than
+/// reported as the widget's own.
+#[test]
+fn a_context_menu_performs_the_window_s_actions() {
+    let mut host = host_from(
+        r#"{"type":"window","actions":{
+              "size:4":{"kind":"toggle","target":{"kind":"window"},"enabled":true,"checked":false},
+              "size:8":{"kind":"toggle","target":{"kind":"window"},"enabled":true,"checked":true}},
+            "children":[{"id":2,"type":"button","icon":"brush","w":40,"h":30,
+              "context":[{"label":"4 px","verb":"size:4"},{"label":"8 px","verb":"size:8"}]}]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    let at = mid(rect_of(&host, &ctx, 2));
+    g.context(&mut host, &ctx, at.0, at.1).expect("it has one");
+    let entries = &host.popup(1).unwrap().levels[0].entries;
+    use crate::host::menu::EntryKind;
+    let on = entries.iter().map(|e| {
+        matches!(
+            e.kind,
+            EntryKind::Check(true) | EntryKind::Radio { on: true, .. }
+        )
+    });
+    assert_eq!(on.collect::<Vec<_>>(), [false, true]);
+    let row = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap()[0].rows[0];
+    let effects = click(&mut g, &mut host, &ctx, mid(row));
+    assert!(emitted(&effects, 2).is_empty(), "{effects:?}");
+    let said = OscType::String("size:4".into());
+    assert!(emitted(&effects, 1).iter().any(|args| args.contains(&said)));
+}
+
+/// **An icon with more to choose from says so**, whichever button opens it:
+/// a word needs no mark, nor does an icon with nothing behind it.
+#[test]
+fn an_icon_with_options_is_marked() {
+    let host = host_from(
+        r#"{"type":"window","children":[
+            {"id":2,"type":"button","icon":"brush","context":[{"label":"4 px","verb":"size:4"}]},
+            {"id":3,"type":"button","icon":"brush","menu":[{"label":"4 px","verb":"size:4"}]},
+            {"id":4,"type":"button","icon":"brush"},
+            {"id":5,"type":"button","icon":"brush","context":[]},
+            {"id":6,"type":"button","label":"Grid","menu":[{"label":"1/4","verb":"grid:4"}]}]}"#,
+    );
+    let tree = host.window_def(1).unwrap();
+    let marked: Vec<i32> = tree
+        .descendants()
+        .filter(|w| w.has_more())
+        .filter_map(|w| w.id)
+        .collect();
+    assert_eq!(marked, [2, 3]);
+}
+
 #[test]
 fn the_secondary_button_opens_the_context_menu_at_the_pointer() {
     let mut host = host_from(BAR);

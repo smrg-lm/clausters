@@ -124,7 +124,7 @@ impl AudioEditor {
         }
         if matches!(
             tag,
-            "view_wave" | "view_spectrogram" | "view_both" | "view_rms"
+            "view_wave" | "view_spectrogram" | "view_both" | "next_view" | "view_rms"
         ) {
             return match self.layer_verb(tag, &Value::Null) {
                 Ok(view) => {

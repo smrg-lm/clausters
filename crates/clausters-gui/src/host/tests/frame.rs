@@ -748,11 +748,15 @@ fn a_frame_of_parts_is_the_whole_frame() {
                    {{"k":"glyph","cp":"E0A4","xf":[300,500,1,-1],"id":"n1"}},
                    {{"k":"glyph","cp":"E0A4","xf":[600,590,1,-1],"id":"n2"}}],
                  "kinds":{{"n1":"note","n2":"note"}}}},
+               {{"id":40,"type":"signal","view":"spectrogram","h":90,"channels":1,
+                 "fft_size":512,"hop":128,"brush":30,"gestures":{{"drag":"brush"}},
+                 "axes":{{"x":{{"sample_rate":48000}}}},"data":[{short}]}},
                {{"id":30,"type":"field","axes":{{"x":{{"overviews":5}}}}}},
                {{"id":31,"type":"field","axes":{{"x":{{"overviews":8}}}}}},
                {{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":3,"sample_rate":48000}}}},
                 "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
                     "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},"#,
+            short = take[..19_200].join(","),
             take = take.join(",")
         ),
     );
@@ -769,7 +773,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
             from,
         );
     };
-    let (w, h) = (1200, 984);
+    let (w, h) = (1200, 1080);
     for samples in [1, 4] {
         let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
             eprintln!("no adapter on this machine: nothing to draw offscreen with");
@@ -1104,6 +1108,33 @@ fn a_frame_of_parts_is_the_whole_frame() {
             assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
             if x != px0 {
                 narrow(step);
+            }
+            compare(&mut host, view, step);
+        }
+        // **the brush in hand over a spectrogram**: its circle goes with the
+        // pointer, and a move draws where it was and where it is
+        let picture = host
+            .layout_window(1, w, h)
+            .expect("the window lays out")
+            .iter()
+            .find(|p| p.widget.id == Some(40))
+            .map(|p| p.rect)
+            .expect("the spectrogram is placed");
+        let y = f64::from(picture.y + picture.h * 0.4);
+        for (step, along) in [("the brush brought", 0.4), ("the brush moved", 0.43)] {
+            let x = f64::from(picture.x + picture.w * along);
+            pointer.set(Some((x, y)));
+            let (drawn, view) = draw(&mut host, "parts");
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            if along > 0.4 {
+                // the status bar says where the pointer is, a line of the
+                // window; the circles are the rest
+                let bar = w as f32 * host.metrics_for(1).status_h;
+                let circles = drew.get() as f32 - bar;
+                assert!(
+                    (0.0..0.1 * picture.w * picture.h).contains(&circles),
+                    "{samples} samples, {step}: {circles} pixels drawn beside the bar"
+                );
             }
             compare(&mut host, view, step);
         }

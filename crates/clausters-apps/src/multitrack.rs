@@ -279,7 +279,7 @@ pub fn window(w: &Window<'_>) -> Value {
             ruler: w.ruler,
             tempo: true,
         };
-        let mut bar = chrome::toolbar(App::Multitrack, ids.is_some(), Some(times));
+        let mut bar = chrome::toolbar(App::Multitrack, ids.is_some(), Some(times), Vec::new());
         if let (Some(Some(ids)), Some(map)) = (ids, bar.as_object_mut()) {
             map.insert("id".into(), json!(ids.row));
         }

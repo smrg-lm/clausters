@@ -1685,6 +1685,7 @@ impl Editing {
                     channels: channels as u32,
                     rate: tracks.rate,
                     gain: None,
+                    speed: 1.0,
                 };
                 // a take the engine cannot read is the engine's to say; the track
                 // plays what it played before

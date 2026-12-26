@@ -51,6 +51,10 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
             r.default = v.as_f64().map(|d| d as f32);
             v.is_null() || r.default.is_some()
         }
+        "suffix" => {
+            r.suffix = crate::host::widget::suffix(Some(v));
+            true
+        }
         "label" => parse::set_label(&mut r.label, v),
         "text_size" => parse::set_size(&mut r.text_size, v),
         _ => false,
@@ -453,7 +457,8 @@ fn copied(v: f32) -> String {
 
 /// The number a paste would land, or why there is none.
 fn pasted(r: &Range, clip: &Clip) -> Result<f32, String> {
-    let text = number_in(pasted_text(clip, "number")?)?;
+    let text = pasted_text(clip, "number")?;
+    let text = number_in(text.strip_suffix(r.suffix.as_str()).unwrap_or(text))?;
     r.typed(&text).ok_or_else(|| NO_NUMBER.into())
 }
 
@@ -483,6 +488,7 @@ mod tests {
             step,
             default: None,
             reads: None,
+            suffix: String::new(),
             label: None,
             text_size: crate::host::widget::TextSize::Scale(2.0),
         }

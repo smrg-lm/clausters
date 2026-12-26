@@ -289,6 +289,14 @@ fn a_take_at_another_rate_reads_the_transport_as_its_own_frames() {
     let located = host.head_clocks(1, Some(&Located as &dyn BusSource));
     assert_eq!(located.at(Some(10)), 25_021.0);
 
+    // An axis played at another speed is that much further on, every view of
+    // it and its ruler alike, and no other.
+    host.set_timeline_speed(13, 1.5);
+    let read = clocks(&host);
+    assert_eq!(read.at(Some(13)), 66_150.0, "a pane");
+    assert_eq!(read.at(Some(14)), 66_150.0, "its ruler");
+    assert_eq!(read.at(Some(10)), 44_100.0, "another axis");
+
     host.set_head_clock_of(1, HeadClock::Device);
     assert_eq!(clocks(&host).at(Some(10)), 96_000.0, "the device clock");
 }

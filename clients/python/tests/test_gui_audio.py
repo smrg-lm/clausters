@@ -259,6 +259,16 @@ def test_the_channels_an_edit_acts_on_are_the_windows():
     assert host.calls[-1][2]["do"]["call"]["channels"] == []
 
 
+def test_how_the_take_is_listened_to_is_the_windows():
+    editor, host = opened(listening={"listening": {"gain": 1.0, "speed": 1.5}}, verb={})
+    assert editor.listening == {"gain": 1.0, "speed": 1.5}
+    editor.set_listening(speed=2, gain=0.5)
+    said = host.calls[-1][2]["do"]["call"]
+    assert (said["verb"], said["speed"], said["gain"]) == ("set_listening", 2, 0.5)
+    editor.next_view()
+    assert host.calls[-1][2]["do"]["call"]["verb"] == "next_view"
+
+
 def test_a_region_is_selected_and_edited():
     region = {"start": 1.0, "end": 2.0, "low": 300.0, "high": 600.0, "mask": None}
     editor, host = opened(region={"region": region}, spectral={"spectral": {"tool": "box"}},

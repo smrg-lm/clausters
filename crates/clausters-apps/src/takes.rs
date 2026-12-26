@@ -48,6 +48,9 @@ pub struct HeldTake {
     /// one not applied yet is heard as the take plays; of a take made of
     /// parts alone.
     pub gain: Option<HeardGain>,
+    /// **How many times as fast as it was recorded it is heard**, at its own
+    /// pitch; of a take made of parts alone.
+    pub speed: f64,
 }
 
 /// **A gain curve heard over a take**: its points, and the channels it is
@@ -100,6 +103,7 @@ impl HeldTake {
             channels: header.channels,
             rate,
             gain: None,
+            speed: 1.0,
         }
     }
 }

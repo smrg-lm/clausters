@@ -147,7 +147,8 @@ pub fn space(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Passes {
     rolling: bool,
-    looping: bool,
+    /// The pass last asked for, which says how it ends.
+    pass: Option<Pass>,
     paused: bool,
 }
 
@@ -159,7 +160,7 @@ impl Passes {
 
     /// Whether the pass last asked for loops.
     pub fn looping(&self) -> bool {
-        self.looping
+        matches!(self.pass, Some(Pass::Loop { .. }))
     }
 
     /// **Whether the transport stands where a pause left it**: a play then
@@ -210,7 +211,7 @@ impl Passes {
         pass: Pass,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
-        self.looping = matches!(pass, Pass::Loop { .. });
+        self.pass = Some(pass);
         self.rolling = true;
         self.paused = false;
         let Some(transport) = transport else {
@@ -239,7 +240,7 @@ impl Passes {
         if !self.rolling {
             return Vec::new();
         }
-        self.looping = matches!(pass, Pass::Loop { .. });
+        self.pass = Some(pass);
         transport.map_or_else(Vec::new, |t| pass_ops(t, pass, at))
     }
 
@@ -256,9 +257,10 @@ impl Passes {
         place: bool,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
-        if !self.rolling || !self.looping || from >= to {
+        if !self.rolling || !self.looping() || from >= to {
             return Vec::new();
         }
+        self.pass = Some(Pass::Loop { from, to });
         let Some(transport) = transport else {
             return Vec::new();
         };
@@ -266,6 +268,25 @@ impl Passes {
         if place {
             ops.extend(locate(Some(transport), from, at));
         }
+        ops
+    }
+
+    /// **The crossing itself changed** ([`Self::play`]'s `at`), the transport
+    /// at `frame` of what it plays: the pass under way, or the one a pause
+    /// left, ends where it did, and the transport stands on the same frame,
+    /// rolling or not as it was.
+    pub fn recross(
+        &mut self,
+        transport: Option<i32>,
+        frame: u64,
+        at: &dyn Fn(u64) -> i64,
+    ) -> Vec<Op> {
+        let held = self.pass.filter(|_| self.rolling || self.paused);
+        let mut ops = match (transport, held) {
+            (Some(transport), Some(pass)) => pass_ops(transport, pass, at),
+            _ => Vec::new(),
+        };
+        ops.extend(locate(transport, frame, at));
         ops
     }
 

@@ -251,6 +251,17 @@ test("the channels an edit acts on are the window's", async () => {
     assert.deepEqual((host.last() as { do: { call: { channels: number[] } } }).do.call.channels, []);
 });
 
+test("how the take is listened to is the window's", async () => {
+    const listening = { gain: 1, speed: 1.5 };
+    const [editor, host] = await opened({ listening: { listening }, verb: {} });
+    const said = () => (host.last() as { do: { call: Record<string, unknown> } }).do.call;
+    assert.deepEqual(await editor.listening(), listening);
+    await editor.setListening({ speed: 2, gain: 0.5 });
+    assert.deepEqual([said().verb, said().speed, said().gain], ["set_listening", 2, 0.5]);
+    await editor.nextView();
+    assert.equal(said().verb, "next_view");
+});
+
 test("a region is selected and edited", async () => {
     const region = { start: 1, end: 2, low: 300, high: 600, mask: null };
     const [editor, host] = await opened({

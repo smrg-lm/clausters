@@ -611,6 +611,7 @@ impl Gestures {
                 let trail = DrawnLine {
                     points: vec![(at, value.value_in(row, cy))],
                     radius: brush.then_some(wide.max(1.0) / 2.0),
+                    ..Default::default()
                 };
                 // a brush paints where it is pressed: no click places a cursor
                 if brush {

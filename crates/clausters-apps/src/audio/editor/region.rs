@@ -183,12 +183,15 @@ impl AudioEditor {
         (None, self.picture_corrections())
     }
 
-    /// The verb that takes a tool, answered.
+    /// The verb that takes a tool or makes the brush another size, answered.
     pub(super) fn take_tool(
         &mut self,
         verb: &str,
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
+        if let Some(brush) = self.window_state.spectral.resized(verb) {
+            return Some(self.set_spectral(&json!({ "brush": brush }), out));
+        }
         let (tool, ..) = TOOLS.iter().find(|tool| tool.1 == verb)?;
         Some(self.set_spectral(&json!({ "tool": tool }), out))
     }

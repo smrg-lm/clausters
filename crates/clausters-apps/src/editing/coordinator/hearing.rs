@@ -29,6 +29,7 @@ impl Session {
         ids: &mut IdSpaces,
     ) -> Vec<Said> {
         retake(editing, member, &mut self.playback, self.rate, ids);
+        self.listened(editing, member);
         self.hear(editing, member, ids);
         let readings = self.playback.effect_readings();
         let editor = editing.audio_mut(member);
@@ -39,6 +40,23 @@ impl Session {
         });
         let told = told.into_iter().flatten();
         told.map(super::step::set).collect()
+    }
+
+    /// **How the take is listened to, as its window says**: the level the
+    /// output is heard at, and the speed the takes just handed over are read
+    /// at, what plays going on from the frame it is at.
+    fn listened(&mut self, editing: &mut Editing, member: MemberId) {
+        let Some(listening) = editing.audio(member).map(AudioEditor::listening) else {
+            return;
+        };
+        // steps with nothing to wait for, already carried out by the medium
+        let _ = self.playback.set_level(listening.gain);
+        if self.playback.speed() == listening.speed {
+            return;
+        }
+        let transport = self.playback.transport();
+        let at = transport.and_then(|t| editing.engine.as_ref()?.position(t));
+        let _ = self.playback.set_speed(listening.speed, at.unwrap_or(0));
     }
 
     /// **The region heard alone, rendered once what a run did left another

@@ -444,6 +444,24 @@ class AudioEditor(HostedEditor):
         if reason:
             raise ValueError(reason)
 
+    # ---- how the take is listened to ----
+
+    @property
+    def listening(self) -> dict:
+        """**How the take is listened to**: ``gain`` (the factor it is heard
+        at, ``0`` for silence, ``1`` as it is, up to 6 dB over it) and
+        ``speed`` (times as fast as it was recorded, 0.25 to 4, at the same
+        pitch). For the ear alone: the meter, a measure, a save and a render
+        read the take as it is. A view state, outside the history, for
+        whatever file is in focus."""
+        return dict(self._call("listening")["listening"])
+
+    def set_listening(self, **settings) -> None:
+        """Change the settings named (`listening`), the other kept; what plays
+        goes on from where it is. ``ValueError`` names a value outside its
+        range, and then nothing changes."""
+        self._channels("set_listening", **settings)
+
     # ---- a region of the spectrum ----
 
     @property
@@ -459,7 +477,8 @@ class AudioEditor(HostedEditor):
         return dict(self._call("spectral")["spectral"])
 
     def set_spectral(self, **settings) -> None:
-        """Change the settings named (`spectral`), the others kept. A tool
+        """Change the settings named (`spectral`), the others kept. The verbs
+        ``brush_smaller`` and ``brush_larger`` step its width. A tool
         over the spectrogram shows one where the window has none.
         ``ValueError`` names a value none of them takes, and then nothing
         changes."""
@@ -595,6 +614,11 @@ class AudioEditor(HostedEditor):
         """Show both, stacked: the waveform in the take's lane and the
         spectrogram in a lane under it, on one time axis."""
         self._view("view_both")
+
+    def next_view(self) -> None:
+        """Show the next of the three views, round them: the waveform, the
+        spectrogram, both. The toolbar's button, whose icon is the one shown."""
+        self._view("next_view")
 
     def view_rms(self, on: "bool | None" = None) -> None:
         """Draw the RMS level inside the waveform's peaks, or not; the other

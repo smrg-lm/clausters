@@ -153,16 +153,17 @@ impl AudioEditor {
         if !self.open_files.open {
             return Vec::new();
         }
+        let speed = self.window_state.listening.speed;
         std::iter::once(&self.file)
             .chain(self.open_files.parked.values())
             .map(|file| (file, self.heard_gain(file), self.heard_alone(file)))
             .filter(|(file, gain, alone)| {
                 wanted(
                     file.id.0 as u64,
-                    file.heard_revision(gain.is_some(), *alone),
+                    file.heard_revision(gain.is_some(), *alone, speed),
                 )
             })
-            .map(|(file, gain, alone)| file.held_take(rate, gain, alone))
+            .map(|(file, gain, alone)| file.held_take(rate, gain, alone, speed))
             .collect()
     }
 
@@ -1192,17 +1193,23 @@ impl AudioFileState {
     }
     /// **What the engine holds this take as**: another number wherever what
     /// it would read differs -- the list, the gain curve over it and the
-    /// channels that is heard on, or the region heard `alone` in its place.
-    /// The last two move with the window's switches and change nothing the
+    /// channels that is heard on, the region heard `alone` in its place, or
+    /// the `speed` it is heard at. The last three move with the window's switches and change nothing the
     /// file holds.
-    fn heard_revision(&self, through_gain: bool, alone: Option<&super::alone::Alone>) -> u64 {
+    fn heard_revision(
+        &self,
+        through_gain: bool,
+        alone: Option<&super::alone::Alone>,
+        speed: f64,
+    ) -> u64 {
         use std::hash::{Hash, Hasher};
-        if !through_gain && alone.is_none() {
+        if !through_gain && alone.is_none() && speed == 1.0 {
             return self.revision * 2;
         }
         let mut heard = std::hash::DefaultHasher::new();
         (through_gain.then_some(&self.presentation.edited)).hash(&mut heard);
         (alone.map(super::alone::Alone::source)).hash(&mut heard);
+        speed.to_bits().hash(&mut heard);
         (heard.finish() ^ (self.revision << 1)) | 1
     }
 
@@ -1216,6 +1223,7 @@ impl AudioFileState {
         rate: f64,
         gain: Option<&[Point<Second>]>,
         alone: Option<&super::alone::Alone>,
+        speed: f64,
     ) -> crate::takes::HeldTake {
         let rate = if rate > 0.0 { rate } else { self.rate };
         let region = alone.map(|alone| alone.list(self));
@@ -1223,10 +1231,11 @@ impl AudioFileState {
         let list = sources::file_list(parts, &self.sources, self.channels, self.rate);
         crate::takes::HeldTake {
             reader: self.id.0 as u64,
-            revision: self.heard_revision(gain.is_some(), alone),
+            revision: self.heard_revision(gain.is_some(), alone, speed),
             list: crate::takes::HeldList::Parts(list),
             channels: self.channels,
             rate,
+            speed,
             gain: gain.map(|points| crate::takes::HeardGain {
                 points: points.into(),
                 channels: self.chosen().map(Into::into),

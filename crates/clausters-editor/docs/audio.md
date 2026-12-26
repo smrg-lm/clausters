@@ -22,6 +22,19 @@ list of open files, and shows one at a time.
 - **The value ruler and the meter**, on the right. The meter shows the levels
   of the file shown while it plays.
 
+### Listening to it
+
+Two knobs beside the clock change how the take is heard, and nothing of the
+take: a save, the meter and the statistics read it as it is.
+
+- **Listening gain**, from silence (`-inf`) to +6 dB.
+- **Playback speed**, from 0.25x to 4x, at the same pitch: to listen closely to
+  a passage, or to go over a long one.
+
+The field beside each says the value, and one can be typed there. A double
+click on the knob puts it back: 0 dB, or 1x. Both are the window's, whatever
+file is shown.
+
 **Each file keeps its own state**: its cursor, its selection, its gain curve
 and its history. Switching files switches all of them, and an undo acts on the
 file shown only. A file keeps playing when another one is shown, and Stop stops
@@ -30,7 +43,8 @@ it from any file.
 ## Views
 
 The take is drawn as a waveform (`W`), a spectrogram (`S`), or both, one over
-the other (`B`), from the View menu. They are pictures of the same take: every
+the other (`B`), from the View menu, or from the button after the speed, whose
+icon is the view shown and which goes on to the next one. They are pictures of the same take: every
 key, gesture and command does the same in each. View → Spectrogram settings
 opens a panel to change how it is analyzed (the analysis window and its
 overlap) and drawn (the colours, the range of levels, smooth or not). The settings are the
@@ -110,8 +124,8 @@ Which channels are chosen is no step of the history, and is not saved.
 
 ### Editing a region of the spectrum
 
-Over the spectrogram a drag can select frequencies too. The four tools at the
-start of the toolbar, also in **View → Spectrogram tool**, say what it does
+Over the spectrogram a drag can select frequencies too. The four tools of
+the toolbar, also in **View → Spectrogram tool**, say what it does
 there; over the waveform a drag always selects time.
 
 | Tool | Key | A drag over the spectrogram |
@@ -120,6 +134,11 @@ there; over the waveform a drag always selects time.
 | Box selection | `2` | selects a time range by a band of frequencies |
 | Lasso selection | `3` | selects what is inside the line you draw |
 | Brush | `4` | edits what it passes over, as you let go |
+
+The brush is a circle, shown at the pointer. The secondary button on its icon
+lists its sizes (a small triangle in an icon's corner says it has such a list),
+and `[` and `]` make it smaller and larger. A stroke is the area it covers,
+even where it goes over the same place twice; another stroke edits again.
 
 Taking a tool with only the waveform shown opens the spectrogram under it. With
 a region selected, the status bar says its time, its band, and how far the
@@ -145,7 +164,8 @@ The Process menu edits the region and leaves the rest of the sound as it is:
 Without a band, on a plain time selection, they act on every frequency. With
 only the waveform shown a region cannot be seen, and what is selected is its
 time: `Delete` then takes the time out.
-**Process → Spectral edit** opens a panel with the amount in decibels, the
+**Process → Spectral edit**, also the button after the brush in the toolbar,
+opens a panel with the amount in decibels, the
 window the edit is made with (as shown, or another: a longer one separates
 frequencies better, a shorter one instants), and what the brush does and its
 width. Each edit is one step of the history, on the channels chosen.
@@ -276,6 +296,7 @@ the take's markers into the file as its cue points.
 | `R` | zoom to fit |
 | `W`, `S`, `B` | waveform, spectrogram, both |
 | `1`, `2`, `3`, `4` | time, box, lasso and brush over the spectrogram |
+| `[`, `]` | smaller brush, larger brush |
 | `Ctrl+X`, `Ctrl+C`, `Ctrl+V` | cut, copy, paste |
 | `Ctrl+Shift+V` | paste mixed |
 | `Delete`, `Backspace` | delete, or erase the region of the spectrum selected |

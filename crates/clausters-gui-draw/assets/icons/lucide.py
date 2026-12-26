@@ -32,7 +32,10 @@ from pathlib import Path
 # mouse-pointer-2, pencil, eraser, scissors, unfold-horizontal; the snap
 # switch, magnet; the audio editor's clipboard, scissors, copy,
 # clipboard-paste, trash, and what a drag selects over its spectrogram,
-# text-cursor, square-dashed, lasso and brush; the views' zoom, zoom-in and zoom-out over the
+# text-cursor, square-dashed, lasso and brush, with the panel that sets
+# how they work, sliders-horizontal; which of its views it shows, the
+# waveform's audio-waveform, chart-no-axes-column and, for both, rows-2;
+# the views' zoom, zoom-in and zoom-out over the
 # time, unfold-vertical and fold-vertical over the rows; the file dialog's
 # tools, folder-plus, pencil, trash, upload, folder-up and download, and a
 # tree's new file,
@@ -43,15 +46,15 @@ from pathlib import Path
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
     "audio-waveform", "brackets", "brush",
-    "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
+    "chart-no-axes-column", "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
     "circle", "circle-dot", "clipboard-paste", "copy", "download", "ellipsis-vertical",
     "eraser", "eye", "eye-off", "file-plus", "file-text",
     "fold-vertical", "folder", "folder-open", "folder-plus", "folder-up",
     "grip-vertical", "house",
     "keyboard-music", "lasso", "layers", "list-video", "lock", "magnet", "menu", "metronome", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
-    "refresh-cw", "repeat", "rewind", "rotate-ccw", "scissors", "search", "shield", "skip-back",
-    "skip-forward", "snowflake", "square", "square-dashed", "sun-moon", "text-cursor", "timer", "trash", "unfold-horizontal",
+    "refresh-cw", "repeat", "rewind", "rotate-ccw", "rows-2", "scissors", "search", "shield", "skip-back",
+    "skip-forward", "sliders-horizontal", "snowflake", "square", "square-dashed", "sun-moon", "text-cursor", "timer", "trash", "unfold-horizontal",
     "unfold-vertical", "upload", "x", "zoom-in", "zoom-out",
 ]
 

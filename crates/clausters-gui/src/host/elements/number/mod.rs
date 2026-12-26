@@ -256,12 +256,14 @@ impl Number {
     }
 
     /// **How wide its widest reading is**, for what is read while it moves (a
-    /// time, a fader's level), whose last figure then stands still; `0` for
+    /// time, a fader's level, a figure with its suffix), whose last figure then stands still; `0` for
     /// any other number, which is centred by itself.
     fn room(&self, size: f32) -> f32 {
         match &self.time {
             Some(time) => controls::widest_of(&time.ends(), size),
-            None if self.range.law() == Warp::Fader => controls::widest_reading(&self.range, size),
+            None if self.range.law() == Warp::Fader || !self.range.suffix.is_empty() => {
+                controls::widest_reading(&self.range, size)
+            }
             None => 0.0,
         }
     }
@@ -285,6 +287,7 @@ impl Number {
                     || (self.range.law() == Warp::Fader
                         && c.is_ascii()
                         && "infINF".contains(*c))
+                    || (self.typed.is_some() && self.range.suffix.contains(*c))
                     || (*c == '+' && self.change) =>
             {
                 let c = if *c == ',' { '.' } else { *c };
@@ -301,6 +304,8 @@ impl Number {
                 } else {
                     self.reading()
                 };
+                let suffix = self.range.suffix.as_str();
+                let shown = shown.strip_suffix(suffix).unwrap_or(&shown).to_string();
                 let typed = self.typed.get_or_insert(shown);
                 typed.pop();
                 Some(Events::none())
@@ -878,6 +883,34 @@ mod tests {
         n.drag((40.0, -8.0), &input);
         assert!(n.range.value > 5.0, "up is more: {}", n.range.value);
         assert_eq!(n.value(), Some(OscType::Float(n.range.value)));
+    }
+
+    /// **A figure is typed over a suffix with it or without it**, and
+    /// Backspace takes the figure's last character, not the suffix.
+    #[test]
+    fn a_suffix_is_typed_or_left_out() {
+        let mut clipboard = Clip::default();
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            range: None,
+            now_ms: 0.0,
+        };
+        let speed = r#"{"min":0.25,"max":4,"step":0.01,"value":1.25,"suffix":"x"}"#;
+        for typed in ["1.5x", "1.5"] {
+            let mut n = from_props(&props(speed));
+            assert_eq!(n.reading(), "1.25x");
+            for c in typed.chars() {
+                n.key(&Key::Char(c), &mut input);
+            }
+            n.key(&Key::Enter, &mut input);
+            assert_eq!(n.range.value, 1.5, "{typed}");
+        }
+        let mut n = from_props(&props(speed));
+        assert!(n.key(&Key::Char('x'), &mut input).is_none());
+        n.key(&Key::Backspace, &mut input);
+        assert_eq!(n.typed.as_deref(), Some("1.2"));
     }
 
     /// **The editing verbs are the field's while a figure is being typed**: a

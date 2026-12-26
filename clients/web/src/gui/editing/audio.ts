@@ -143,6 +143,14 @@ export class AudioTransport {
     }
 }
 
+/** **How the take is listened to** ({@link AudioEditor.listening}). */
+export interface ListeningSettings {
+    /** The factor it is heard at: 0 for silence, 1 as it is, up to 6 dB over it. */
+    gain: number;
+    /** Times as fast as it was recorded, 0.25 to 4, at the same pitch. */
+    speed: number;
+}
+
 /** **The tool over the spectrogram and how a region of it is edited** ({@link AudioEditor.spectral}). */
 export interface SpectralSettings {
     /** What a drag over the spectrogram is. */
@@ -591,6 +599,26 @@ export class AudioEditor extends HostedEditor {
         if (reason) throw new RangeError(String(reason));
     }
 
+    // ---- how the take is listened to ----
+
+    /**
+     * **How the take is listened to**, for the ear alone: the meter, a
+     * measure, a save and a render read the take as it is. A view state,
+     * outside the history, for whatever file is in focus.
+     */
+    async listening(): Promise<ListeningSettings> {
+        return { ...((await this.coreCall("listening")).listening as ListeningSettings) };
+    }
+
+    /**
+     * Change the settings named ({@link listening}), the other kept; what
+     * plays goes on from where it is. Rejects with a `RangeError` naming a
+     * value outside its range, and then nothing changes.
+     */
+    async setListening(settings: Partial<ListeningSettings>): Promise<void> {
+        await this.channels("set_listening", { ...settings });
+    }
+
     // ---- a region of the spectrum ----
 
     /**
@@ -602,7 +630,8 @@ export class AudioEditor extends HostedEditor {
     }
 
     /**
-     * Change the settings named ({@link spectral}), the others kept. A tool
+     * Change the settings named ({@link spectral}), the others kept. The verbs
+     * `brush_smaller` and `brush_larger` step its width. A tool
      * over the spectrogram shows one where the window has none. Rejects with a
      * `RangeError` naming a value none of them takes, and then nothing changes.
      */
@@ -807,6 +836,12 @@ export class AudioEditor extends HostedEditor {
      * in a lane under it, on one time axis.
      */
     async viewBoth(): Promise<void> { await this.view("view_both"); }
+
+    /**
+     * Show the next of the three views, round them: the waveform, the
+     * spectrogram, both. The toolbar's button, whose icon is the one shown.
+     */
+    async nextView(): Promise<void> { await this.view("next_view"); }
 
     /**
      * Draw the RMS level inside the waveform's peaks, or not; the other way

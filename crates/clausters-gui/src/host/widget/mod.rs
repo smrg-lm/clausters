@@ -69,6 +69,7 @@ mod tests;
 pub use crate::host::values::length::{Length, TextSize};
 pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
 pub use element::{Claim, Element, Held, Needs};
+pub(crate) use props::suffix;
 pub use props::{
     Align, Anchor, Axis, BRUSH, Change, DockEdge, DrawnLine, EditorProps, Flow, GestureMap,
     GesturePlan, GestureStep, Group, Layout, Marker, MenuShown, Place, Range, Rate, Ruler,
@@ -797,6 +798,30 @@ impl Widget {
         }
         self.gestures = Some(map);
         true
+    }
+
+    /// **Whether it is an icon with more to choose from**: a tool shown as its
+    /// symbol alone, over a menu it opens or a `context` the secondary button
+    /// does. The frame marks it so ([`controls::more_mark`]).
+    ///
+    /// [`controls::more_mark`]: crate::host::graphics::controls::more_mark
+    pub(crate) fn has_more(&self) -> bool {
+        let listed = |menu: &Option<Vec<super::menu::Entry>>| {
+            menu.as_ref().is_some_and(|entries| !entries.is_empty())
+        };
+        (listed(&self.menu) || listed(&self.context))
+            && (self.kind.as_element()).is_some_and(|el| el.lone_symbol().is_some())
+    }
+
+    /// **How wide the brush in hand is**, in logical pixels, where a plain
+    /// drag over this view is a brush.
+    pub(crate) fn brush_in_hand(&self) -> Option<f64> {
+        let plain = self.gestures?.plain;
+        let brush = plain.steps().any(|step| step == GestureStep::Brush);
+        self.kind
+            .editor()
+            .filter(|_| brush)
+            .map(|editor| editor.brush.max(1.0))
     }
 
     /// Every widget in this subtree, `self` first and each child's subtree in

@@ -327,9 +327,9 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
                 });
             }
         }
-        // **An action of the window's in a button's list is performed**, as
+        // **An action of the window's in a widget's list is performed**, as
         // from the bar; what the window reads no action for is reported
-        Owner::Button(_)
+        Owner::Button(_) | Owner::Context(_)
             if verb.as_deref().is_some_and(|verb| {
                 host.action_state(ctx.def_id, verb, &host.clipboard)
                     .is_some()
@@ -927,9 +927,12 @@ impl Gestures {
             }
             return None;
         };
-        // **an element's menu that lists the window's verbs shows them as
-        // the bar does**: available or not, checked or not, as they read now
-        if let Owner::Own(_) | Owner::Ruler { .. } = owner {
+        // **a menu that lists the window's verbs shows them as the bar
+        // does**: available or not, checked or not, as they read now; one of
+        // a widget in a dialog lists what is the dialog's
+        if matches!(owner, Owner::Own(_) | Owner::Ruler { .. })
+            || (matches!(owner, Owner::Context(_)) && host.dialog(def_id).is_none())
+        {
             host.clipboard.refresh();
             host.action_entries(
                 menubar::owner_of(host.window_def(def_id), def_id),

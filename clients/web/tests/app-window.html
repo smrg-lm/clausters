@@ -12,7 +12,7 @@
       served isolated: `app-window.html?isolated`). The host appends a canvas
       of its own for an application's window, and that canvas is the
       window's, as an OS window is natively: it opens at the size the window
-      declares (the audio editor's 1000 x 520; it was a fixed 480 x 420,
+      declares (the audio editor's 1100 x 520; it was a fixed 480 x 420,
       which crushed the editor), laid out at the page's density, which only
       the host can read for it. Two presses over the take then measure the
       body that shows it, in CSS pixels, and it lies inside the canvas.
@@ -76,8 +76,8 @@
 
         // **The window's declared size**, as a native window opens at it.
         const box = canvas.getBoundingClientRect();
-        if (Math.abs(box.width - 1000) > 1 || Math.abs(box.height - 520) > 1) {
-          throw new Error(`the window's canvas is ${box.width}x${box.height}, not 1000x520`);
+        if (Math.abs(box.width - 1100) > 1 || Math.abs(box.height - 520) > 1) {
+          throw new Error(`the window's canvas is ${box.width}x${box.height}, not 1100x520`);
         }
         log(`sized: the window's canvas is ${box.width}x${box.height}, as declared`);
 

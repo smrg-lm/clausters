@@ -856,7 +856,7 @@ fn in_hand_at(p: &layout::Placed, inputs: &FrameInputs) -> Vec<Rect> {
 /// **Where a change of what the widget placed at `p` reads and does not own
 /// reaches it**, against what its picture was drawn reading (`was`): an
 /// element's own answer ([`Element::reached`]), and the frame's for what it
-/// draws itself. A pane draws its axis' marks over its body and nothing of
+/// draws itself. The brush in hand is drawn under the pointer; a pane draws its axis' marks over its body and nothing of
 /// the pointer, whose reading the status bar says; a ruler draws neither.
 /// `None` where the widget is drawn again whole.
 ///
@@ -876,7 +876,16 @@ fn reached_at(
                 (p.rect, p.indent, p.scale, p.clip),
                 (p.text_fit, p.covered),
             );
-            el.reached(&ctx, was)
+            let mut reached = el.reached(&ctx, was)?;
+            // the brush in hand, where it was and where it is
+            let now = inputs.world.cursor;
+            if let Some(wide) = p.widget.brush_in_hand().filter(|_| was.pointer != now) {
+                let at = [was.pointer, now].into_iter().flatten();
+                reached.extend(
+                    at.map(|at| crate::host::graphics::selection::brush_box(at, wide, &p.metrics)),
+                );
+            }
+            Some(reached)
         }
         WidgetKind::Pane { editor, label } => {
             let time = inputs

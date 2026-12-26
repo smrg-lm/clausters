@@ -19,6 +19,14 @@ fn take_rate(w: &Widget) -> Option<f64> {
 }
 
 impl Host {
+    /// How many times as fast as its own rate the axis `w` is on is played.
+    fn speed_of(&self, w: &Widget) -> f64 {
+        let group = w.id.zip(w.kind.editor());
+        group
+            .and_then(|(id, editor)| self.timelines.state(group_key(id, editor.link)))
+            .map_or(1.0, |state| state.playhead_speed)
+    }
+
     /// The counter a playhead is drawn from where no window or widget names
     /// one.
     pub fn head_clock(&self) -> HeadClock {
@@ -189,6 +197,8 @@ impl Host {
         // cursor stands on.
         // The device clock is left alone: a view anchored on it names its own
         // anchor, in the engine's samples.
+        // **And one heard faster than it was recorded is that much further
+        // on**: its axis says how many times (`playhead_speed`), its group's.
         // A pane owns its members' time axis and draws their play cursor, so
         // it reads the transport at its axis' rate, which is its take's.
         let rate_of = |w: &Widget| match &w.kind {
@@ -206,7 +216,9 @@ impl Host {
             _ => take_rate(w),
         };
         let scale = |w: &Widget, head: HeadClock| match head {
-            HeadClock::Transport(_) if engine > 0.0 => rate_of(w).map_or(1.0, |rate| rate / engine),
+            HeadClock::Transport(_) if engine > 0.0 => {
+                rate_of(w).map_or(1.0, |rate| rate / engine) * self.speed_of(w)
+            }
             _ => 1.0,
         };
         // Nothing named below the window and no rate to convert: every widget

@@ -381,6 +381,7 @@ Beside the members every application shares
 | `open_file(paths)`, `focus_file(i)`, `close_file(i)`, `new_file(channels, rate)` | `openFile`, `focusFile`, ... | the file list |
 | `file_info()` | `fileInfo()` | the inspector under the file list |
 | `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
+| `listening`, `set_listening(gain, speed)` | `listening()`, `setListening({ gain, speed })` | the listening gain, a factor, and the playback speed |
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `region`, `select_region(start, end, low, high, mask)` | `region()`, `selectRegion(start, end, { low, high, mask })` | the region of the spectrum selected |
@@ -394,7 +395,7 @@ Beside the members every application shares
 | `in_hand`, `processes`, `hearing` | `inHand()`, `processes()`, `setProcesses(effects)`, `hearing()` | the process whose panel is shown, its list of effects, and whether it is heard |
 | `presets(def_name)`, `save_preset(effect, name)`, `load_preset(effect, name)` | `presets(defName)`, `savePreset(effect, name)`, `loadPreset(effect, name)` | the settings of an effect of that list kept by name for its def, and an effect set to one |
 | `hear_process(on)`, `apply()`, `reset_process()`, `cancel_process()` | `hearProcess(on)`, `apply()`, ... | Hear, Apply, Reset and Cancel |
-| `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `amplitude_ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
+| `view_wave()`, `view_spectrogram()`, `view_both()`, `next_view()`, `view_rms(on)`, `ruler`, `amplitude_ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `spectral_edit`, `processes`, `gain_envelope`, `markers` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |

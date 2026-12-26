@@ -1248,6 +1248,7 @@ impl NotesEditor {
                             ruler: *ruler,
                             tempo: false,
                         }),
+                    Vec::new(),
                 ),
             );
             self.compose_panels(&mut window);

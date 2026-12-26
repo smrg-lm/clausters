@@ -28,6 +28,7 @@ use serde_json::Value;
 
 use super::parse::*;
 use super::{Length, WidgetKind};
+pub use crate::host::graphics::selection::DrawnLine;
 use crate::host::structures::boxes::Grid;
 pub use crate::host::values::{Align, Range, Ruler, RulerDir, RulerY, SourceWindow, Warp};
 
@@ -333,16 +334,6 @@ pub(crate) fn parse_markers(v: &Value) -> Option<Vec<Marker>> {
 
 /// How wide a brush is where nothing says, in logical pixels.
 pub const BRUSH: f64 = 16.0;
-
-/// **What a hand is drawing over a picture with two measured axes**: the
-/// places the pointer passed, each a time in the view's samples and a value of
-/// its second axis, and the brush's radius in logical pixels -- `None` for a
-/// lasso, whose line closes on itself.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct DrawnLine {
-    pub points: Vec<(f64, f64)>,
-    pub radius: Option<f64>,
-}
 
 /// Parses a `sel_mask`: `{cols, rows, bits}`, the bits as bytes row by row
 /// from the low edge, or its JSON string; an empty string is no mask. `None`
@@ -759,6 +750,10 @@ pub struct EditorProps {
     /// costs no message per frame. A non-positive length is the straight pass.
     pub playhead_loop_start: f64,
     pub playhead_loop_len: f64,
+    /// **How many times as fast as its own rate the axis is played**: a
+    /// transport counts what is heard, so a take heard at twice its speed is
+    /// at twice the transport's place in it. `1` is its own speed.
+    pub playhead_speed: f64,
     pub y_start: f64,
     pub y_len: f64,
     /// **How far past its domain the vertical window may be opened**, as a
@@ -936,6 +931,7 @@ impl EditorProps {
             cursor: number_f64(props, "cursor", -1.0),
             playhead_loop_start: number_f64(props, "playhead_loop_start", 0.0),
             playhead_loop_len: number_f64(props, "playhead_loop_len", 0.0),
+            playhead_speed: number_f64(props, "playhead_speed", 1.0),
             y_start: number_f64(props, "y_start", 0.0),
             y_len: number_f64(props, "y_len", 1.0),
             y_headroom: 1.0,
@@ -1214,6 +1210,7 @@ impl EditorProps {
             "cursor" => set_f64(&mut self.cursor, v),
             "playhead_loop_start" => set_f64(&mut self.playhead_loop_start, v),
             "playhead_loop_len" => set_f64(&mut self.playhead_loop_len, v),
+            "playhead_speed" => set_f64(&mut self.playhead_speed, v),
             "y_start" => set_f64(&mut self.y_start, v),
             "y_len" => set_f64(&mut self.y_len, v),
             "sel_min" => set_f64(&mut self.sel_min, v),
@@ -2225,6 +2222,11 @@ impl Rate {
     }
 }
 
+/// What a control's value is written with after it, as its `suffix` prop says.
+pub(crate) fn suffix(v: Option<&Value>) -> String {
+    v.and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
 impl Range {
     pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Range {
         let min = number(props, "min", 0.0);
@@ -2245,6 +2247,7 @@ impl Range {
                 .and_then(Value::as_f64)
                 .map(|v| v as f32),
             reads: None,
+            suffix: suffix(props.get("suffix")),
             label: label(props),
             text_size: text_size(props),
         }
@@ -2277,10 +2280,12 @@ impl Range {
     }
 
     /// **The number `text` types into it**: the value itself, or, on a fader,
-    /// the level in decibels it is read as (`-inf` for silence). `None` for
-    /// what is no number.
+    /// the level in decibels it is read as (`-inf` for silence). Its suffix may
+    /// follow it. `None` for what is no number.
     pub fn typed(&self, text: &str) -> Option<f32> {
-        let v = text.trim().parse::<f32>().ok().filter(|v| !v.is_nan())?;
+        let text = text.trim();
+        let figure = text.strip_suffix(self.suffix.as_str()).unwrap_or(text);
+        let v = figure.trim().parse::<f32>().ok().filter(|v| !v.is_nan())?;
         match self.law() {
             Warp::Fader if v == f32::NEG_INFINITY => Some(0.0),
             Warp::Fader => Some(amplitude_of_db(v)),
@@ -2632,6 +2637,7 @@ impl crate::host::timeline::GroupState {
             },
             playhead_loop_start: editor.playhead_loop_start,
             playhead_loop_len: editor.playhead_loop_len,
+            playhead_speed: editor.playhead_speed,
             total,
         }
     }

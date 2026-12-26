@@ -38,7 +38,7 @@ use clausters_core::dsp::stretch::grains::{self, Grains};
 use clausters_core::dsp::stretch::vocoder::{Input, Stretched};
 use clausters_core::dsp::stretch::{RealTimeStretch, Stretch, Tier};
 use clausters_core::formats::pcm::{Layout, Reader};
-use clausters_core::takes::regions::RegionSpan;
+use clausters_core::takes::regions::{RegionCut, RegionSpan};
 use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
 use clausters_document::clipboard::SegmentPart;
 use clausters_document::file::Part;
@@ -381,6 +381,23 @@ impl std::fmt::Debug for Stretching {
     }
 }
 
+impl Stretching {
+    /// How `region` is read in `tier`, its source `width` channels at
+    /// `source_rate`; `None` for one read as a tape.
+    fn of(region: &RegionSpan, tier: Tier, width: usize, source_rate: f64) -> Option<Self> {
+        let (grains, stretch) = region.grains().zip(region.cut().stretch)?;
+        Some(Stretching {
+            tier,
+            grains,
+            stretch,
+            width,
+            source_rate,
+            plans: Mutex::default(),
+            offline: Mutex::default(),
+        })
+    }
+}
+
 /// Blocks of slides kept per region at most; past it they are planned again.
 const PLANS_HELD: usize = 256;
 
@@ -425,19 +442,7 @@ impl PlacedRead {
             };
             let span = RegionSpan::new(placed.cut.clone(), *frames);
             if span.end() > span.first() {
-                stretched.push(
-                    span.grains()
-                        .zip(placed.cut.stretch)
-                        .map(|(grains, stretch)| Stretching {
-                            tier: list.tier,
-                            grains,
-                            stretch,
-                            width: *width,
-                            source_rate: *rate,
-                            plans: Mutex::default(),
-                            offline: Mutex::default(),
-                        }),
-                );
+                stretched.push(Stretching::of(&span, list.tier, *width, *rate));
                 regions.push(span);
                 sources.push(Arc::clone(source));
             }
@@ -462,6 +467,47 @@ impl PlacedRead {
             channels: channels.max(1),
             frames: list.frames,
         })
+    }
+
+    /// **A take heard `speed` times as fast, at its own pitch**, read at
+    /// `rate`: one region over the whole of it, in the algorithm a
+    /// multitrack reads real time with. The take is read at the rate of its
+    /// own list, which the region's step crosses to `rate`.
+    pub fn at_speed(take: ReadList, speed: f64, rate: f64) -> PlacedRead {
+        let (channels, frames) = (take.channels(), take.frames());
+        let own = rate_between(take.rate, rate).unwrap_or(1.0);
+        let cut = RegionCut {
+            at: 0.0,
+            span: frames as f64 / (own * speed),
+            start: 0.0,
+            step: own * speed,
+            looping: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            fade_in_shape: FadeShape::default(),
+            fade_out_shape: FadeShape::default(),
+            map: RegionCut::implicit_map(channels, channels),
+            mix: None,
+            gain: None,
+            level: 1.0,
+            stretch: Some(Stretch {
+                pitch: own,
+                formants: false,
+                real_time: RealTimeStretch::default(),
+                rate,
+            }),
+        };
+        let source_rate = take.rate;
+        let region = RegionSpan::new(cut, frames as usize);
+        let stretched = Stretching::of(&region, Tier::RealTime, channels, source_rate);
+        PlacedRead {
+            longest: region.end() - region.first(),
+            frames: region.end(),
+            channels,
+            stretched: vec![stretched],
+            sources: vec![Arc::new(Source::Parts(take))],
+            regions: vec![region],
+        }
     }
 
     /// How many frames the track comes to.
@@ -1421,6 +1467,51 @@ mod tests {
         assert_eq!(heard(128, 8), vec![0.25; 4]);
         assert_eq!(heard(128, 100), vec![0.25; 4], "past the end it had");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// **A take heard at another speed lasts that much less, at its pitch**,
+    /// whatever the rate it was recorded at, and one past its end is silence.
+    #[test]
+    fn a_take_at_another_speed_keeps_its_pitch() {
+        for (name, take_rate, speed) in [("up", 48_000.0, 2.0), ("down", 44_100.0, 0.5)] {
+            let path = wide_file(name, take_rate as u32, 88_200, 2, |f, _| {
+                let at = std::f64::consts::TAU * 440.0 * f as f64 / take_rate;
+                at.sin() as f32 * 0.5
+            });
+            let take = ReadList::of(
+                &[whole(&path, 88_200, 2, take_rate)],
+                2,
+                take_rate,
+                &mut Headers::default(),
+            )
+            .unwrap();
+            let read = PlacedRead::at_speed(take, speed, 48_000.0);
+            let lasts = (88_200.0 / take_rate * 48_000.0 / speed).ceil() as u64;
+            assert!(read.frames().abs_diff(lasts) <= 1, "{name}");
+            for channel in 0..2 {
+                let f = frequency(&read.read(12_000, 20_000, channel), 48_000.0);
+                assert!((f - 440.0).abs() < 3.0, "{name}: {f} Hz");
+            }
+            assert_eq!(read.read(lasts + 10, 64, 0), vec![0.0; 64]);
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    /// The whole of the file at `path`, as a take's one part.
+    fn whole(path: &str, frames: u64, channels: u32, rate: f64) -> SegmentPart {
+        SegmentPart {
+            path: path.to_string(),
+            start: 0,
+            frames,
+            fade_in: 0,
+            fade_out: 0,
+            fade_in_shape: Default::default(),
+            fade_out_shape: Default::default(),
+            channels: None,
+            source_channels: channels,
+            source_frames: frames,
+            source_rate: rate,
+        }
     }
 
     /// The frequency of `x` at `rate`, by its upward zero crossings.
