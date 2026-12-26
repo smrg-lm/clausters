@@ -179,19 +179,8 @@ fn run(cli: Cli) -> Result<(), String> {
         Some(ThemePref::Dark) => theme::dark(),
         _ => theme::light(),
     };
-    let pairs: Vec<(String, String)> = table
-        .as_object()
-        .map(|o| {
-            o.iter()
-                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
-                .collect()
-        })
-        .unwrap_or_default();
-    for w in host
-        .theme
-        .overlay(pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-    {
-        tracing::warn!("{w}");
+    if let Some(table) = table.as_object() {
+        host.lay_theme(clausters_gui::host::style::Layer::Config, table);
     }
     host.load_default_face();
     host.headless_scale = cli.scale;

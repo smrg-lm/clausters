@@ -4275,3 +4275,16 @@ belongs to, and in a table a value that is itself a table is a scope's. A
 theme's tables take that rule and those names, so there is one namespace of
 applications and no command is added. A selector language was not wanted, for
 the reason theme groups have none: what is styled is a role, not a part.
+
+**The host keeps the layers and not their sum.** The two tables were one copy
+that everything overlaid, so choosing a look threw away the colors the
+configuration had set. Now the look, the theme's file, the configuration and
+what a script sent are kept apart (`host::style`) and a window is resolved
+from them. A later layer goes over an earlier one's application tables too:
+the alternative, an application's table over every layer's host table, would
+have let a theme's file win over what its reader wrote in the configuration.
+For the same reason `--theme` now goes under `[gui.theme]` and not over it: a
+file is a look as a whole, and the section is the reader's corrections. The one
+exception is `look`: an application that names its own keeps it whatever the
+host's is, since a choice made for one application is not undone by a choice
+made for the rest.

@@ -164,6 +164,7 @@ impl Host {
             match self.build_tree(id, &node, blobs, held, &was, another) {
                 Ok(tree) => {
                     self.window_defs.insert(id, tree);
+                    self.settle_sizes(id);
                     self.join_params(id, id, references);
                     self.damage_whole(id);
                     // A list that was open hung off the tree that just went.
@@ -240,7 +241,8 @@ impl Host {
                         // container -- so the window is resolved again. A
                         // dialog defined into a window with a theme of its
                         // own drew in the host's.
-                        widget::resolve_style(tree, &Arc::new(self.theme.clone()));
+                        let colors = self.styles.theme_of(tree);
+                        widget::resolve_style(tree, &colors);
                         self.join_params(root, id, references);
                         // **The window is brought up to the tree, not merely
                         // repainted** ([`Self::tree_changed`]): a subtree that
@@ -322,7 +324,8 @@ impl Host {
         if let Some(held) = held {
             widget::reconcile::reconcile(held, &mut tree, node, id, was, another);
         }
-        widget::resolve_style(&mut tree, &Arc::new(self.theme.clone()));
+        let colors = self.styles.theme_of(&tree);
+        widget::resolve_style(&mut tree, &colors);
         Ok(tree)
     }
 
@@ -387,11 +390,10 @@ impl Host {
         };
         match self.build_tree(id, node, &[], None, &HashMap::new(), false) {
             Ok(dialog) if self.registry.add(window, id, node) => {
-                let theme = Arc::new(self.theme.clone());
                 if let Some(tree) = self.window_def_mut(window) {
                     tree.children.push(dialog);
-                    widget::resolve_style(tree, &theme);
                 }
+                self.style_window(window);
                 self.tree_changed(window, false, effects);
                 return true;
             }

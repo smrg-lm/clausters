@@ -496,7 +496,7 @@ pub const ALIASES: &[(&str, &str)] = &[
 ];
 
 /// The role `name` names: itself, or the one its specification's name is.
-fn canonical(name: &str) -> &str {
+pub fn canonical(name: &str) -> &str {
     ALIASES
         .iter()
         .find(|(alias, _)| *alias == name)

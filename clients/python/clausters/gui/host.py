@@ -792,8 +792,15 @@ class GuiHost:
         the base moves what a group means.
 
         The reserved ``"look"`` key picks one of the host's two looks,
-        ``"dark"`` (the default) or ``"light"``, before the roles the table
-        names apply: ``theme({"look": "light"})`` is the light look whole.
+        ``"dark"`` (the default) or ``"light"``, under every role laid:
+        ``theme({"look": "light"})`` is the light look with the colors the host
+        was given before.
+
+        A value that is itself a mapping is **an application's**, and holds in
+        the windows that name it in their ``keys``:
+        ``theme({"editor": {"look": "light"}, "audio": {"trace": "#4cc7f2"}})``.
+        ``None`` gives a role, or an application's table, up: it goes back to
+        what the configuration or the look says.
 
         Unknown roles and unreadable colors are logged by the host and skipped;
         nothing here is refused. The launch-time spelling is the host's own
@@ -807,8 +814,9 @@ class GuiHost:
 
         `theme`'s counterpart for lengths: a partial ``{"role": number}`` mapping
         over the metrics every widget reads its paddings, strips and hit slop
-        from. The reserved ``"scale"`` key regenerates the whole set at a density
-        instead of setting one role.
+        from. The reserved ``"scale"`` key generates the whole set at a density,
+        under every role laid. An application's own sizes go in a mapping under
+        its name and ``None`` gives one up, as in `theme`.
 
         Every window re-resolves the roles at its own scale and redraws. Same
         rules for what the host does not understand, and the launch-time spelling

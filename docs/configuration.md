@@ -167,6 +167,8 @@ host_port = 57210        # port for the host's script-facing front (UDP + TCP)
 # field = "#20222a"      # theme. Role names are the host's Theme fields
 #                        # (accent, text, field, background, selection, ...);
 #                        # an unknown role warns and is skipped, never fatal
+# [gui.theme.editor]     # an application's own, by the names the keys have
+# look = "light"         # (audio, multitrack, notes, score, editor)
 
 [gui.metrics]            # size-role overrides for the host's sizing (optional)
 # scale = 0.9            # the density: one multiplier regenerating the whole
@@ -232,8 +234,9 @@ server off 57110 opens `clausters:<port>` rather than a second `clausters`.
   `--data-dir`, `--headless`, `--no-motion`); the `[standalone]`
   section supplies the standalone launch. The `[gui.theme]` table restyles the
   host's color roles; `--theme <path>` lays a free-standing theme file — the
-  same flat `role = "#rrggbb[aa]"` table — over it, so a look can be shared as
-  one file. Both are partial overlays over the built-in dark theme, and the
+  same `role = "#rrggbb[aa]"` table — under it, so a look can be shared as
+  one file and corrected in the section. Both are partial overlays over the
+  look in force, a sub-table (`[gui.theme.editor]`) is one application's, and the
   same table goes on cascading over the wire: a GuiDef container may scope a
   further overlay to its subtree (a **theme group**, the `theme` prop) and any
   widget may re-seed its accent with the `color` prop — see [the GUI
@@ -246,8 +249,8 @@ server off 57110 opens `clausters:<port>` rather than a second `clausters`.
   (spacings, control thicknesses, the chrome strips, the text scales), whose
   defaults are generated from one quantized scale over the font cell. Its
   reserved `scale` key is the whole density surface — one multiplier
-  regenerating the table, since a host has one density the way it has one look,
-  so there is nothing to set per widget and nothing on the wire. Its numbers are
+  regenerating the table, with nothing to set per widget; an application may
+  have its own (`[gui.metrics.audio]`). Its numbers are
   **logical** pixels, like the wire's own: each window resolves the table to its
   display's physical pixels once, when its scale changes.
   The `[gui.keys]` table binds the host's keys the same way: `verb = "chord"`

@@ -27,7 +27,7 @@
 //! resolution and file reading (which a browser host never does) are gated to
 //! native targets, like the rest of the platform seam.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
@@ -206,8 +206,10 @@ pub struct GuiConfig {
     /// `role = "#rrggbb[aa]"`. A partial table: unlisted roles keep the
     /// default theme. The role names are the GUI host's `Theme` fields
     /// (`accent`, `text`, `field`, ...); unknown names are warned about and
-    /// skipped by the host, never fatal.
-    pub theme: Option<BTreeMap<String, String>>,
+    /// skipped by the host, never fatal. A sub-table is an application's --
+    /// `[gui.theme.editor]` -- and holds in the windows that name that scope,
+    /// as a sub-table of `[gui.keys]` does.
+    pub theme: Option<BTreeMap<String, Scoped<String>>>,
     /// `[gui.metrics]` -- size-role overrides for the host's sizing, each entry
     /// `role = <number>` in device pixels (glyph scales for the text roles).
     /// A partial table, like `[gui.theme]`: unlisted roles keep their generated
@@ -216,7 +218,8 @@ pub struct GuiConfig {
     /// `scale = <number>` is the density multiplier: it regenerates the whole
     /// table at that density before the explicit roles apply. Unknown names and
     /// unusable numbers are warned about and skipped by the host, never fatal.
-    pub metrics: Option<BTreeMap<String, Number>>,
+    /// A sub-table is an application's, as in `[gui.theme]`.
+    pub metrics: Option<BTreeMap<String, Scoped<Number>>>,
     /// `[gui.keys]` -- the GUI host's key bindings, each entry
     /// `verb = "chord"` or `verb = ["chord", ...]` (`"Ctrl+Shift+Z"`), and
     /// `[]` to unbind. A partial table, like `[gui.theme]`: unlisted verbs keep
@@ -226,6 +229,25 @@ pub struct GuiConfig {
     /// host, never fatal. A sub-table is a **scope** -- `[gui.keys.note_entry]`
     /// -- whose bindings hold only in a window that names it.
     pub keys: Option<BTreeMap<String, Chords>>,
+}
+
+/// An entry of `[gui.theme]` or `[gui.metrics]`: a role's value, or, for a
+/// sub-table, a scope's own entries.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum Scoped<V> {
+    One(V),
+    Scope(BTreeMap<String, V>),
+}
+
+impl<V> Scoped<V> {
+    /// The role's value; none for a scope, whose entries are its own.
+    pub fn one(&self) -> Option<&V> {
+        match self {
+            Scoped::One(v) => Some(v),
+            Scoped::Scope(_) => None,
+        }
+    }
 }
 
 /// The chords a `[gui.keys]` entry binds: one, or a list of them -- or, for
@@ -385,7 +407,7 @@ impl PortChoice {
 /// A configured number that may be written as an integer or a float -- TOML
 /// keeps the two apart, while a size role reads either (`pad = 6` and
 /// `pad = 6.0` mean the same thing).
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Number {
     /// An integer literal (`pad = 6`).
@@ -405,17 +427,53 @@ impl Number {
 }
 
 /// Merges two partial role tables per key: the higher layer's entries win, its
-/// unlisted keys fall through to the lower one.
-fn merge_table<V>(
+/// unlisted keys fall through to the lower one, and so in each scope's table.
+fn merge_table<V: Layered>(
     lower: Option<BTreeMap<String, V>>,
     higher: Option<BTreeMap<String, V>>,
 ) -> Option<BTreeMap<String, V>> {
     match (lower, higher) {
         (Some(mut lower), Some(higher)) => {
-            lower.extend(higher);
+            for (name, over) in higher {
+                let entry = match lower.remove(&name) {
+                    Some(under) => under.under(over),
+                    None => over,
+                };
+                lower.insert(name, entry);
+            }
             Some(lower)
         }
         (lower, higher) => higher.or(lower),
+    }
+}
+
+/// An entry of a table two layers may both write.
+trait Layered: Sized {
+    /// This entry with the higher layer's over it.
+    fn under(self, higher: Self) -> Self;
+}
+
+impl<V> Layered for Scoped<V> {
+    fn under(self, higher: Self) -> Self {
+        match (self, higher) {
+            (Scoped::Scope(mut lower), Scoped::Scope(higher)) => {
+                lower.extend(higher);
+                Scoped::Scope(lower)
+            }
+            (_, higher) => higher,
+        }
+    }
+}
+
+impl Layered for Chords {
+    fn under(self, higher: Self) -> Self {
+        match (self, higher) {
+            (Chords::Scope(mut lower), Chords::Scope(higher)) => {
+                lower.extend(higher);
+                Chords::Scope(lower)
+            }
+            (_, higher) => higher,
+        }
     }
 }
 
@@ -643,7 +701,9 @@ mod load {
     /// Reads a free-standing theme file (`--theme <path>`): a flat TOML table
     /// of `role = "#rrggbb[aa]"` entries, the same shape as `[gui.theme]`.
     /// The error is the file/parse failure verbatim.
-    pub fn read_theme_file(path: &Path) -> Result<super::BTreeMap<String, String>, String> {
+    pub fn read_theme_file(
+        path: &Path,
+    ) -> Result<super::BTreeMap<String, super::Scoped<String>>, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read theme {}: {e}", path.display()))?;
         toml::from_str(&text).map_err(|e| format!("invalid theme {}: {e}", path.display()))
@@ -766,6 +826,53 @@ mod tests {
         assert_eq!(scope["pitch_c"].as_strs(), ["K"]);
     }
 
+    /// An application's table merges role by role, as the host's own does: a
+    /// project that sets one color of an editor keeps the user's others.
+    #[test]
+    fn an_application_s_table_merges_per_role() {
+        let user: Config = toml::from_str(
+            r##"
+            [gui.theme]
+            accent = "#ff0000"
+            [gui.theme.editor]
+            look = "dark"
+            accent = "#00ff00"
+            [gui.metrics.audio]
+            scale = 1.25
+            [gui.keys.audio]
+            view_wave = "1"
+            "##,
+        )
+        .unwrap();
+        let project: Config = toml::from_str(
+            r##"
+            [gui.theme.editor]
+            accent = "#0000ff"
+            [gui.metrics.audio]
+            pad = 4
+            [gui.keys.audio]
+            view_both = "3"
+            "##,
+        )
+        .unwrap();
+        let gui = user.merge(project).gui;
+        let theme = serde_json::to_value(gui.theme).unwrap();
+        assert_eq!(
+            theme,
+            serde_json::json!({"accent": "#ff0000",
+                "editor": {"look": "dark", "accent": "#0000ff"}})
+        );
+        let metrics = serde_json::to_value(gui.metrics).unwrap();
+        assert_eq!(
+            metrics,
+            serde_json::json!({"audio": {"scale": 1.25, "pad": 4}})
+        );
+        let Chords::Scope(keys) = &gui.keys.unwrap()["audio"] else {
+            panic!("a scope");
+        };
+        assert_eq!(keys.len(), 2);
+    }
+
     #[test]
     fn gui_theme_table_parses_and_merges_per_key() {
         let user: Config = toml::from_str(
@@ -785,13 +892,13 @@ mod tests {
         )
         .unwrap();
         let merged = user.merge(project).gui.theme.unwrap();
-        assert_eq!(merged.get("accent").unwrap(), "#00ff00", "higher wins");
+        assert_eq!(merged["accent"].one().unwrap(), "#00ff00", "higher wins");
         assert_eq!(
-            merged.get("text").unwrap(),
+            merged["text"].one().unwrap(),
             "#eeeeee",
             "lower falls through"
         );
-        assert_eq!(merged.get("field").unwrap(), "#101010");
+        assert_eq!(merged["field"].one().unwrap(), "#101010");
     }
 
     #[test]
@@ -813,13 +920,13 @@ mod tests {
         )
         .unwrap();
         let merged = user.merge(project).gui.metrics.unwrap();
-        assert_eq!(merged.get("pad").unwrap().as_f64(), 5.5, "higher wins");
+        assert_eq!(merged["pad"].one().unwrap().as_f64(), 5.5, "higher wins");
         assert_eq!(
-            merged.get("gap").unwrap().as_f64(),
+            merged["gap"].one().unwrap().as_f64(),
             8.0,
             "an integer entry reads as a number, and falls through"
         );
-        assert_eq!(merged.get("scale").unwrap().as_f64(), 1.25);
+        assert_eq!(merged["scale"].one().unwrap().as_f64(), 1.25);
     }
 
     #[test]

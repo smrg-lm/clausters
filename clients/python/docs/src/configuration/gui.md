@@ -74,7 +74,7 @@ reserved key picks one:
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `look` | `"dark"` or `"light"` | `"dark"` | Puts the whole theme back to that look before any role the table names applies, whatever order the entries are written in — what `scale` is to the sizes |
+| `look` | `"dark"` or `"light"` | `"dark"` | The look under every role laid, whatever order the entries are written in — what `scale` is to the sizes. A reader who chooses another from a View menu keeps the roles set here |
 
 ```toml
 [gui.theme]
@@ -82,9 +82,23 @@ look = "light"
 accent = "#ff8c40"       # the color that carries a widget's function
 ```
 
-`--theme <path>` reads the same flat table from a free-standing file (no
-`[gui.theme]` header needed), laid over the section, so a look travels as one
-file. The same table also cascades **over the wire**: a container's `theme` prop
+**A sub-table is an application's**, and holds in its windows alone:
+
+```toml
+[gui.theme.multitrack]
+lane = "#101418"
+
+[gui.theme.editor]
+look = "dark"            # the code editor in the dark look, whatever the rest is
+```
+
+The names are the ones the keys have (`audio`, `multitrack`, `notes`, `score`,
+`editor`), and `[gui.metrics.<name>]` gives one application its own sizes.
+
+`--theme <path>` reads the same table from a free-standing file (no
+`[gui.theme]` header needed, an application's as `[editor]`), so a look travels
+as one file. It goes under the section: the file is a look as a whole, and the
+section your own corrections to it. The same table also cascades **over the wire**: a container's `theme` prop
 scopes an overlay to its subtree and any widget's `color` prop re-seeds the
 roles that carry its function — see the widget protocol in the
 [Clausters server book](https://clausters.readthedocs.io/en/latest/gui-protocol.html).
@@ -251,9 +265,9 @@ One reserved key comes first:
 | --- | --- | --- | --- |
 | `scale` | number | `1.0` | The **density**: it regenerates the whole table at that multiplier (below 1 compact, above 1 comfortable) before any explicit role applies, whatever order the entries are written in |
 
-`scale` is deliberately the *whole* density surface — a host has one density the
-way it has one look, so there is nothing to set per widget and nothing on the
-wire. The defaults are not invented per role either: they are generated from one
+`scale` is deliberately the *whole* density surface: there is nothing to set
+per widget, and an application that wants another density names it in a table
+of its own (`[gui.metrics.audio]`). The defaults are not invented per role either: they are generated from one
 quantized modular scale over the font cell (14 px), which is what makes a
 button, a number field and a menu line up in a row unaided.
 
@@ -263,7 +277,7 @@ scale = 0.9              # a compact host, every role regenerated
 control_h = 26           # ...except this one, set outright
 ```
 
-The 114 roles, with the value each takes at `scale = 1.0`:
+The roles, with the value each takes at `scale = 1.0`:
 
 | Role | Default | What it sizes |
 | --- | --- | --- |

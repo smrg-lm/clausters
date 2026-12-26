@@ -23,9 +23,8 @@ use clausters_gui::host::keymap::Keymap;
 use clausters_gui::host::native::store::GuiStore;
 use clausters_gui::host::native::transport::{self, DEFAULT_PORT};
 use clausters_gui::host::recent::DiskKeep;
+use clausters_gui::host::style::Layer;
 use clausters_gui::host::{Host, ServerLeg, gui};
-use clausters_gui_draw::metrics::Metrics;
-use clausters_gui_draw::theme::Theme;
 
 // Feeding a window a GuiDef this binary built: the standalone boot does it.
 #[cfg(feature = "standalone")]
@@ -155,9 +154,10 @@ usage:
       --config <path>       read configuration from this TOML file instead of
                             the user+project chain (see below).
       --theme <path>        read the host's color theme from this TOML file: a
-                            flat table of role = \"#rrggbb[aa]\" entries, laid
-                            over [gui.theme] from the config. A partial table
-                            is fine -- unlisted roles keep the default look.
+                            table of role = \"#rrggbb[aa]\" entries, an
+                            application's in a sub-table ([editor]). A partial
+                            table is fine -- unlisted roles keep the default
+                            look -- and [gui.theme] in the config goes over it.
       --keys <path>         read the host's key bindings from this TOML file: a
                             flat table of verb = \"chord\" (or a list of
                             chords, [] to unbind) entries, laid over [gui.keys]
@@ -215,8 +215,11 @@ audio server uses. A window-rooted /gui_def opens an actual window; /gui_set,
 /// with. The three travel together because they are resolved together and
 /// applied together, on both launch paths.
 struct Look {
-    theme: Theme,
-    metrics: Metrics,
+    /// The `--theme` file and the table it holds.
+    theme_file: Option<(String, Table)>,
+    /// `[gui.theme]` and `[gui.metrics]`, as the wire's own tables.
+    theme: Table,
+    metrics: Table,
     /// The key table. Not a look either, and here for `follow_block`'s reason.
     keys: Keymap,
     msaa: u32,
@@ -249,8 +252,17 @@ impl Look {
     /// The look applied to `host`, and the project it starts in, which one
     /// another program holds refuses: that one comes to the front instead.
     fn apply(self, host: &mut Host) -> Result<(), String> {
-        host.theme = self.theme;
-        host.metrics = self.metrics;
+        if let Some((path, table)) = &self.theme_file {
+            for w in host.lay_theme(Layer::File, table) {
+                tracing::warn!("{w} ({path})");
+            }
+        }
+        for w in host.lay_theme(Layer::Config, &self.theme) {
+            tracing::warn!("{w} (config [gui.theme])");
+        }
+        for w in host.lay_metrics(Layer::Config, &self.metrics) {
+            tracing::warn!("{w} (config [gui.metrics])");
+        }
         host.keys = self.keys;
         host.msaa = self.msaa;
         host.dock = self.dock;
@@ -440,31 +452,22 @@ fn run(args: &[String]) -> Result<(), String> {
         .or(cfg.gui.msaa)
         .unwrap_or(clausters_gui::host::DEFAULT_MSAA)
         .max(1);
-    // The host's look: the default theme, overlaid by [gui.theme] from the
-    // config, then by a --theme file. Unknown roles or bad colors warn and
-    // fall through, so a stale style file degrades to the default look.
-    let mut theme = Theme::default();
-    if let Some(table) = &cfg.gui.theme {
-        for w in theme.overlay(table.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
-            tracing::warn!("{w} (config [gui.theme])");
-        }
-    }
-    if let Some(path) = &line.theme {
-        let table = clausters_core::formats::config::read_theme_file(Path::new(path))?;
-        for w in theme.overlay(table.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
-            tracing::warn!("{w} ({path})");
-        }
-    }
-    // The host's sizing: the generated metrics table, overlaid by
-    // [gui.metrics] from the config (whose reserved `scale` key regenerates it
-    // at another density). Unknown roles or unusable numbers warn and fall
-    // through, exactly as the theme's do.
-    let mut metrics = Metrics::default();
-    if let Some(table) = &cfg.gui.metrics {
-        for w in metrics.overlay(table.iter().map(|(k, v)| (k.as_str(), v.as_f64()))) {
-            tracing::warn!("{w} (config [gui.metrics])");
-        }
-    }
+    // The host's look, in the layers it is made of: a --theme file, then the
+    // configuration's [gui.theme] and [gui.metrics] (whose reserved `scale`
+    // key generates the sizes at another density). Unknown roles, bad colors
+    // and unusable numbers warn and fall through, so a stale style file
+    // degrades to the default look.
+    let theme_file = match &line.theme {
+        Some(path) => Some((
+            path.clone(),
+            json_table(&clausters_core::formats::config::read_theme_file(
+                Path::new(path),
+            )?),
+        )),
+        None => None,
+    };
+    let theme = cfg.gui.theme.as_ref().map(json_table).unwrap_or_default();
+    let metrics = cfg.gui.metrics.as_ref().map(json_table).unwrap_or_default();
     // The key table: the defaults, overlaid by [gui.keys] from the config,
     // then by a --keys file. A chord that cannot be read warns and is skipped,
     // so a stale file loses one binding rather than the program's keys.
@@ -496,6 +499,7 @@ fn run(args: &[String]) -> Result<(), String> {
         user: cfg.gui.data_dir.clone(),
     };
     let look = Look {
+        theme_file,
         theme,
         metrics,
         keys,
@@ -962,6 +966,19 @@ fn resolve(spec: &str) -> Result<SocketAddr, String> {
         .map_err(|e| format!("--server {spec}: {e}"))?
         .next()
         .ok_or_else(|| format!("--server {spec}: no address resolved"))
+}
+
+/// A table of the wire's, and of the configuration's in its terms.
+type Table = serde_json::Map<String, serde_json::Value>;
+
+/// The configuration's table as the wire carries one.
+fn json_table<V: serde::Serialize>(
+    table: &std::collections::BTreeMap<String, clausters_core::formats::config::Scoped<V>>,
+) -> Table {
+    match serde_json::to_value(table) {
+        Ok(serde_json::Value::Object(table)) => table,
+        _ => Table::new(),
+    }
 }
 
 /// Overlays a `[gui.keys]` table on `keys`: its rows, and each sub-table into

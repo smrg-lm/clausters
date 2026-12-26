@@ -26,7 +26,7 @@ export { formatWidgetInfo, formatWindowProfile, GuiHost, DEFAULT_PORT } from "./
 export type { OwnDocument, UnsavedDocument } from "./host.ts";
 export { ambientHost, appClock, setAmbientHost } from "./ambient.ts";
 export type {
-    EventListener, PropValue, WidgetInfo, WindowActivity, WindowProfile,
+    EventListener, PropValue, StyleTable, WidgetInfo, WindowActivity, WindowProfile,
 } from "./host.ts";
 
 // The allocator `GuiHost.ids` answers with; `clausters/gui/ids` in Python.

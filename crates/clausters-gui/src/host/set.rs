@@ -256,6 +256,8 @@ impl Host {
         // tree is let go: the widget, or all of the window for a style that
         // cascades down it
         let mut damaged = None;
+        // A window that changed its scopes, whose sizes are read again
+        let mut sized = None;
         // The marks of a list stated again, told to whoever follows them
         let mut marks = Vec::new();
         let answers = self.answers(id);
@@ -264,6 +266,7 @@ impl Host {
         {
             let mut changed = false;
             let mut styled = false;
+            let mut rescoped = false;
             // Whether every prop written is one the widget draws on its live
             // layer alone: the window's picture then stands as it is.
             let mut live = true;
@@ -310,6 +313,9 @@ impl Host {
                             || (k == "gestures" && widget.gestures_apply(v))
                             || widget.place.apply(k, v)
                             || widget::apply_widget(widget, k, v);
+                        // a window that enters or leaves a scope is drawn in
+                        // that scope's tables
+                        rescoped |= fresh && applied && id == root && k == "keys";
                         styled |= fresh && style;
                         changed |= fresh && applied;
                     }
@@ -341,8 +347,13 @@ impl Host {
             }
             // A style change re-resolves the window's theme references -- the
             // mutation point where a theme group cascades to its subtree.
+            styled |= rescoped && self.styles.any_scoped();
             if styled {
-                widget::resolve_style(tree, &Arc::new(self.theme.clone()));
+                let colors = self.styles.theme_of(tree);
+                widget::resolve_style(tree, &colors);
+            }
+            if rescoped {
+                sized = Some(root);
             }
             // a value the live layer draws moves no size; anything else may
             if styled || !live {
@@ -383,6 +394,9 @@ impl Host {
             for args in marks {
                 self.tell_owner(def_id, id, args, effects);
             }
+        }
+        if let Some(window) = sized {
+            self.settle_sizes(window);
         }
         match damaged {
             Some((root, true)) => self.damage_whole(root),

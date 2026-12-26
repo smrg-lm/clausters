@@ -273,6 +273,15 @@ interface Pending {
 }
 
 /**
+ * A table of roles for {@link GuiHost.theme} or {@link GuiHost.metrics}: a
+ * role's value, an application's own table under its name, or `null` for one
+ * given up.
+ */
+export interface StyleTable<V> {
+    [role: string]: V | null | { [role: string]: V | null };
+}
+
+/**
  * A GuiDef property value: a scalar, or an array/table that rides as its JSON
  * string (an OSC key/value is a scalar, so that is how the wire carries one).
  */
@@ -1016,15 +1025,22 @@ export class GuiHost {
      * moves what a group means.
      *
      * The reserved `"look"` key picks one of the host's two looks, `"dark"`
-     * (the default) or `"light"`, before the roles the table names apply:
-     * `theme({ look: "light" })` is the light look whole.
+     * (the default) or `"light"`, under every role laid:
+     * `theme({ look: "light" })` is the light look with the colors the host was
+     * given before.
+     *
+     * A value that is itself a table is **an application's**, and holds in the
+     * windows that name it in their `keys`:
+     * `theme({ editor: { look: "light" }, audio: { trace: "#4cc7f2" } })`.
+     * `null` gives a role, or an application's table, up: it goes back to what
+     * the look says.
      *
      * Unknown roles and unreadable colors are logged by the host and skipped;
      * nothing here is refused. The native launch-time spelling is `--theme
      * <file.toml>`, which a page has no counterpart for -- this verb is how a
      * tab does it, and how a script does it after launch.
      */
-    theme(table: Record<string, string>): void {
+    theme(table: StyleTable<string>): void {
         this.send("/gui_theme", JSON.stringify(table));
     }
 
@@ -1033,12 +1049,14 @@ export class GuiHost {
      *
      * {@link GuiHost.theme}'s counterpart for lengths: a partial
      * `{"role": number}` table over the metrics every widget reads its
-     * paddings, strips and hit slop from. The reserved `scale` key regenerates
-     * the whole set at a density instead of setting one role.
+     * paddings, strips and hit slop from. The reserved `scale` key generates
+     * the whole set at a density, under every role laid. An application's own
+     * sizes go in a table under its name and `null` gives one up, as in
+     * {@link GuiHost.theme}.
      *
      * Every canvas re-resolves the roles at its own scale and redraws.
      */
-    metrics(table: Record<string, number>): void {
+    metrics(table: StyleTable<number>): void {
         this.send("/gui_metrics", JSON.stringify(table));
     }
 

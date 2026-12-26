@@ -5,6 +5,7 @@
 //! ones that are only that: a load, a face, a theme, a size table, a key table, an
 //! acknowledgement, a query.
 
+use super::style::Layer;
 use super::*;
 
 impl Host {
@@ -262,11 +263,13 @@ impl Host {
 
     /// `/gui_theme <json>` -- draw the chrome from these colors from now on.
     ///
-    /// The table is partial and overlays the host's own; unknown roles and
-    /// unreadable colors are reported and skipped, exactly as the launch-time
-    /// table's are. Every window then re-resolves its theme **groups** over the
-    /// new base -- a group overlays what it inherits, so changing the base
-    /// changes what a group means -- and redraws.
+    /// The table is partial and laid over what the script sent before, on the
+    /// last of the look's layers ([`style`](super::style)): a value that is a
+    /// table is an application's, and `null` gives a role up. Unknown roles
+    /// and unreadable colors are reported and skipped, exactly as the
+    /// launch-time table's are. Every window then re-resolves its theme
+    /// **groups** over the new base -- a group overlays what it inherits, so
+    /// changing the base changes what a group means -- and redraws.
     pub(super) fn on_theme(
         &mut self,
         args: &[OscType],
@@ -276,27 +279,19 @@ impl Host {
         let Some(table) = json_table(args, 0) else {
             return diag::warn!("{from}: {GUI_THEME} needs a JSON object of role -> color");
         };
-        for w in self.theme.overlay_json(&table) {
+        for w in self.lay_theme(Layer::Script, &table) {
             diag::warn!("{from}: {GUI_THEME}: {w}");
         }
-        // The base moved under the resolved references: a group's colors are
-        // its own table over the inherited one, so they are re-resolved rather
-        // than kept.
-        let base = Arc::new(self.theme.clone());
-        for id in self.window_def_ids() {
-            if let Some(tree) = self.window_def_mut(id) {
-                widget::resolve_style(tree, &base);
-            }
-            effects.push(HostEffect::Redraw(id));
-        }
+        effects.extend(self.window_def_ids().into_iter().map(HostEffect::Redraw));
         diag::info!("{from}: {GUI_THEME}: {} role(s) overlaid", table.len());
     }
 
     /// `/gui_metrics <json>` -- lay out with these sizes from now on.
     ///
     /// The theme's counterpart, and the same rules: partial, warned about role
-    /// by role, applied to the host's table. `scale` is the reserved key that
-    /// regenerates the whole set at a density. Every canvas re-resolves the new
+    /// by role, an application's in a table of its own. `scale` is the
+    /// reserved key that generates the set at a density, under every role
+    /// laid. Every canvas re-resolves the new
     /// roles at its own scale, and sizes are read per frame from that one
     /// table, so a redraw is the rest of the update.
     pub(super) fn on_metrics(
@@ -308,17 +303,10 @@ impl Host {
         let Some(table) = json_table(args, 0) else {
             return diag::warn!("{from}: {GUI_METRICS} needs a JSON object of role -> number");
         };
-        let entries: Vec<(&str, f64)> = table
-            .iter()
-            .filter_map(|(k, v)| v.as_f64().map(|n| (k.as_str(), n)))
-            .collect();
-        for w in self.metrics.overlay(entries) {
+        for w in self.lay_metrics(Layer::Script, &table) {
             diag::warn!("{from}: {GUI_METRICS}: {w}");
         }
-        self.refresh_metrics();
-        for id in self.window_def_ids() {
-            effects.push(HostEffect::Redraw(id));
-        }
+        effects.extend(self.window_def_ids().into_iter().map(HostEffect::Redraw));
         diag::info!("{from}: {GUI_METRICS}: {} role(s) overlaid", table.len());
     }
 

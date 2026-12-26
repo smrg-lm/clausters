@@ -537,6 +537,90 @@ fn a_theme_the_host_is_handed_redraws_every_window() {
     );
 }
 
+/// **An application is drawn in its own tables**: a scope's colors and sizes
+/// hold in the windows that name it, a dialog put in one of them included,
+/// and a window that enters or leaves a scope is drawn again in what it is
+/// now in.
+#[test]
+fn a_scope_s_tables_hold_in_the_windows_that_name_it() {
+    let window = |keys: &str| {
+        format!(
+            r#"{{"type":"window","keys":{keys},"children":[
+                {{"id":20,"type":"layout","children":[{{"id":21,"type":"label","text":"a"}}]}}]}}"#
+        )
+    };
+    let mut host = Host::new();
+    host.handle_packet(def_msg(1, &window(r#"["editor"]"#)), from());
+    host.handle_packet(def_msg(2, r#"{"type":"window","children":[]}"#), from());
+    let send = |host: &mut Host, addr: &str, table: &str| {
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: addr.into(),
+                args: vec![OscType::String(table.into())],
+            }),
+            from(),
+        )
+    };
+    let accent = |host: &Host, window: i32, id: i32| {
+        let tree = host.window_def(window).unwrap();
+        tree.find(id).unwrap().theme.as_ref().unwrap().accent
+    };
+    host.set_ui_scale(1, 2.0);
+    let (own, pad) = (host.theme.accent, host.metrics.pad);
+    let red = [1.0, 0.0, 0.0, 1.0];
+
+    let effects = send(
+        &mut host,
+        GUI_THEME,
+        r##"{"editor": {"accent": "#ff0000"}}"##,
+    );
+    assert!(effects.iter().any(|e| matches!(e, HostEffect::Redraw(1))));
+    send(&mut host, GUI_METRICS, r#"{"editor": {"pad": 11}}"#);
+    assert_eq!(accent(&host, 1, 21), red);
+    assert_eq!(accent(&host, 2, 2), own);
+    assert_eq!(host.metrics_for(1).pad, 22.0, "at the window's own scale");
+    assert_eq!(host.metrics_for(2).pad, pad);
+    assert_eq!((host.theme.accent, host.metrics.pad), (own, pad));
+
+    // a subtree defined into the window is in its scope
+    host.handle_packet(def_msg(21, r#"{"type":"label","text":"b"}"#), from());
+    assert_eq!(accent(&host, 1, 21), red);
+
+    // the look moves under the scope's table
+    host.choose_look("theme_light");
+    assert_eq!(accent(&host, 1, 21), red);
+    let ground = |host: &Host| {
+        host.window_def(1)
+            .unwrap()
+            .theme
+            .as_ref()
+            .unwrap()
+            .background
+    };
+    assert_eq!(ground(&host), host.theme.background);
+
+    // out of the scope, and in it again
+    let keys = |host: &mut Host, keys: &str| {
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_SET.into(),
+                args: vec![
+                    OscType::Int(1),
+                    OscType::String("keys".into()),
+                    OscType::String(keys.into()),
+                ],
+            }),
+            from(),
+        )
+    };
+    keys(&mut host, "[]");
+    assert_ne!(accent(&host, 1, 21), red);
+    assert_eq!(host.metrics_for(1).pad, pad * 2.0);
+    keys(&mut host, r#"["editor"]"#);
+    assert_eq!(accent(&host, 1, 21), red);
+    assert_eq!(host.metrics_for(1).pad, 22.0);
+}
+
 /// A role the host does not know is reported and skipped, exactly as the
 /// launch-time table's is -- the verb refuses nothing and never leaves a
 /// window unpainted over a typo.
@@ -1476,8 +1560,8 @@ fn each_window_resolves_the_table_at_its_own_scale() {
 
     // A new logical table (a `[gui.metrics]` overlay, the browser's
     // `metrics(json)`) reaches every window at the scale it is on.
-    host.metrics.overlay([("control_h", 30.0)]);
-    host.refresh_metrics();
+    let sizes = serde_json::json!({"control_h": 30.0});
+    host.lay_metrics(style::Layer::Config, sizes.as_object().unwrap());
     assert_eq!(host.metrics_for(1).control_h, 60.0);
     assert_eq!(host.metrics_for(2).control_h, 30.0);
 

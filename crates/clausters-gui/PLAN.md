@@ -348,7 +348,7 @@ too large, and it covered the light look only where the specification reaches.
   `#14532d` in a trace of `#22a355`; the playhead `#c2410c`; a note `#15803d`
   edged in `#14532d`.
 
-- ⬜ **ST16 — A theme by application.** A scope's table in `/gui_theme`,
+- ✅ **ST16 — A theme by application.** A scope's table in `/gui_theme`,
   `/gui_metrics`, `[gui.theme.<scope>]`, `[gui.metrics.<scope>]` and the
   `--theme` file, resolved per window over the host's: a window's sizes are
   already its own (`Host::metrics_for`) and its colors are resolved from a

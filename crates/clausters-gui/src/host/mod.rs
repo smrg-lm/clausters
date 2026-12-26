@@ -114,6 +114,7 @@ pub mod structures;
 // layout site names a number).
 pub mod keymap;
 pub mod look;
+pub mod style;
 
 // Geometry and navigation: where a widget lands, and the axes several of them
 // share.
@@ -796,15 +797,19 @@ pub struct Host {
     /// segment of the server this host is attached to: an application's
     /// window reads the engine the application holds.
     window_sources: HashMap<i32, Arc<dyn BusSource>>,
-    /// The host's color roles -- one look per host, every paint site reads it
-    /// (see [`theme`](clausters_gui_draw::theme)).
-    pub theme: clausters_gui_draw::theme::Theme,
-    /// The host's size roles in **logical** pixels -- one density per host, the
-    /// table the config declares (see [`metrics`](clausters_gui_draw::metrics)). A window paints with its
-    /// own resolution of it, from [`metrics_for`](Self::metrics_for), so
-    /// changing this table once windows exist means calling
-    /// [`refresh_metrics`](Self::refresh_metrics) after it.
-    pub metrics: clausters_gui_draw::metrics::Metrics,
+    /// **The layers the look is made of** ([`style`]), which the two tables
+    /// below are read from: laid through [`lay_theme`](Self::lay_theme) and
+    /// [`lay_metrics`](Self::lay_metrics).
+    styles: style::Styles,
+    /// The host's color roles (see [`theme`](clausters_gui_draw::theme)): what
+    /// its own chrome and every window in no scope are drawn in. A window's
+    /// are its tree's, resolved from its scopes' ([`style`]).
+    pub(crate) theme: clausters_gui_draw::theme::Theme,
+    /// The host's size roles in **logical** pixels (see
+    /// [`metrics`](clausters_gui_draw::metrics)), of its own chrome and of
+    /// every window in no scope. A window paints with its own table, from
+    /// [`metrics_for`](Self::metrics_for).
+    pub(crate) metrics: clausters_gui_draw::metrics::Metrics,
     /// The host's key table -- which chord performs which verb, one per host
     /// like the theme (see [`keymap`]). Read by the one key dispatch both
     /// fronts call, and by a menu showing an entry's chord.
@@ -1076,6 +1081,7 @@ impl Host {
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             app_wake: Default::default(),
             window_sources: HashMap::new(),
+            styles: style::Styles::default(),
             theme: clausters_gui_draw::theme::Theme::default(),
             metrics: clausters_gui_draw::metrics::Metrics::default(),
             keys: keymap::Keymap::default(),
@@ -1335,8 +1341,8 @@ impl Host {
         self.window_defs.keys().copied().collect()
     }
 
-    /// The size table window `def_id` lays out and paints with: this host's
-    /// logical [`metrics`](Self::metrics) resolved to that window's physical
+    /// The size table window `def_id` lays out and paints with: the logical
+    /// one of its scopes ([`style`]) resolved to that window's physical
     /// pixels. Every layout, paint and hit-test site of a window reads *this*
     /// one, never the logical table -- a document can sit on a HiDPI screen
     /// while another sits on an ordinary one.
@@ -1353,7 +1359,7 @@ impl Host {
     /// the page's `devicePixelRatio` -- a platform reading this core may not
     /// make, which is exactly why it arrives through this door.
     pub fn set_ui_scale(&mut self, def_id: i32, ui_scale: f32) -> bool {
-        let next = self.metrics.resolved(ui_scale);
+        let next = self.sizes_of(def_id).resolved(ui_scale);
         if self.metrics_for(def_id) == &next {
             return false;
         }
@@ -1364,21 +1370,6 @@ impl Host {
     /// Window `def_id`'s UI scale (1.0 until a shell reports one).
     pub fn ui_scale(&self, def_id: i32) -> f32 {
         self.metrics_for(def_id).ui_scale
-    }
-
-    /// Re-resolves every window's size table after the logical one changed (a
-    /// `[gui.metrics]` overlay, the browser's `metrics(json)`): each window
-    /// keeps its own scale and gets the new roles.
-    pub fn refresh_metrics(&mut self) {
-        let scales: Vec<(i32, f32)> = self
-            .resolved_metrics
-            .iter()
-            .map(|(id, m)| (*id, m.ui_scale))
-            .collect();
-        for (id, scale) in scales {
-            self.resolved_metrics
-                .insert(id, self.metrics.resolved(scale));
-        }
     }
 
     /// The audio-server client link, if one was attached (`--server` or the
@@ -1425,7 +1416,7 @@ impl Host {
                 height,
                 ..
             } => {
-                let bar = status::bar_h(tree, &self.metrics);
+                let bar = status::bar_h(tree, &self.sizes_of(id));
                 if tree.children.is_empty() && bar > 0.0 {
                     return Some((*edge, bar.ceil() as u32));
                 }
@@ -1589,7 +1580,7 @@ impl Host {
     /// given, and only the *containers* inside it hug. That is a platform
     /// truth, not a fork: the composition is identical in both builds.
     pub fn window_size(&self, id: i32) -> Option<(u32, u32)> {
-        self.sized_window(id, &self.metrics, 1.0)
+        self.sized_window(id, &self.sizes_of(id), 1.0)
     }
 
     /// The inner size a **hugging** window wants in **physical** pixels -- or one
