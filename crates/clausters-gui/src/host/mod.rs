@@ -296,7 +296,7 @@ pub enum ServerLink {
     /// An in-process server linked directly from the `clausters` crate
     /// (standalone boot; the `standalone` feature).
     #[cfg(feature = "standalone")]
-    Embed(native::embed::EmbedServer),
+    Embed(Box<native::embed::EmbedServer>),
     /// An in-process **on-demand session**: the same server with no audio
     /// device, which performs the editing verbs and owns the samples. What an
     /// editor sends its allocations, its edits and its renders to, while the

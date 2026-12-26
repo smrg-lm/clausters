@@ -936,7 +936,7 @@ fn run_standalone(
 
     // Register the GuiDef so the windowed front opens it on resume. The embed is
     // the host's server link, so bound widgets drive it directly.
-    let mut host = host.with_server_link(ServerLink::Embed(embed));
+    let mut host = host.with_server_link(ServerLink::Embed(Box::new(embed)));
     host.on_link_attached();
     look.apply(&mut host)?;
     host.handle_packet(
