@@ -69,6 +69,7 @@ pub struct Number {
     exact: bool,
     caption: controls::CaptionPlace,
     drag: Scrub,
+    turned: control::Turned,
     /// The figure being typed, until Enter or the focus going elsewhere
     /// sets it.
     typed: Option<String>,
@@ -99,6 +100,7 @@ fn from_props(props: &Map<String, Value>) -> Number {
         exact: time::flag(props, "exact"),
         caption: controls::CaptionPlace::of(props),
         drag: Scrub::default(),
+        turned: control::Turned::default(),
         typed: None,
         whole: false,
         time: Time::from_props(props),
@@ -728,7 +730,7 @@ impl Element for Number {
             let time = self.time.as_mut()?;
             return Some(time.wheel(typed, back, delta.1, input.mods));
         }
-        control::wheel(&mut self.range, delta.1, input.mods)
+        control::wheel(&mut self.range, &mut self.turned, delta.1, input.mods)
     }
 
     /// Copy and paste of the value (`control::clip_verb`); a paste drops

@@ -43,6 +43,7 @@ pub struct Slider {
     /// `None` for none, the default.
     ruler: Option<RulerDir>,
     drag: Track,
+    turned: control::Turned,
 }
 
 pub(super) fn build(
@@ -62,6 +63,7 @@ fn from_props(props: &Map<String, Value>) -> Slider {
         readout: props.get("readout").and_then(parse::truthy).unwrap_or(true),
         ruler: props.get("ruler").and_then(|v| side_of(v, None)),
         drag: Track::default(),
+        turned: control::Turned::default(),
     }
 }
 
@@ -346,7 +348,7 @@ impl Element for Slider {
 
     /// The wheel turns it, a notch a step, wherever the pointer is on it.
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
-        control::wheel(&mut self.range, delta.1, input.mods)
+        control::wheel(&mut self.range, &mut self.turned, delta.1, input.mods)
     }
 
     /// Copy and paste of the value (`control::clip_verb`).

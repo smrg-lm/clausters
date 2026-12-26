@@ -354,26 +354,47 @@ pub(super) fn key(r: &mut Range, key: &Key, mods: Mods) -> Option<Events> {
     Some(Events::value(OscType::Float(r.value)))
 }
 
+/// **What the wheel has turned short of a step**, in notches: a touchpad and a
+/// fine wheel report fractions of one, which add up to it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Turned(f64);
+
+impl Turned {
+    /// The whole steps reached with `steps` notches more, ten a notch with
+    /// Shift.
+    pub(super) fn whole(&mut self, steps: f64, mods: Mods) -> f64 {
+        self.0 += steps * if mods.shift { 10.0 } else { 1.0 };
+        let by = self.0.trunc();
+        self.0 -= by;
+        by
+    }
+}
+
 /// **The wheel over a ranged control**: a notch is one step of the arrow keys
 /// (`key`), up for up; Shift takes ten. A touchpad's fraction of a notch moves
-/// it by that fraction, so a slow swipe is fine and a fast one is fast.
-pub(super) fn wheel(r: &mut Range, steps: f64, mods: Mods) -> Option<Events> {
+/// it by that fraction, so a slow swipe is fine and a fast one is fast; where
+/// the control has a `step`, the fractions add up to one (`turned`).
+pub(super) fn wheel(r: &mut Range, turned: &mut Turned, steps: f64, mods: Mods) -> Option<Events> {
     if r.reads.is_some() {
         return None;
     }
     let span = (r.max - r.min).abs();
-    let unit = if r.step > 0.0 && span > 0.0 {
-        (r.step / span).min(1.0)
-    } else {
-        0.01
-    };
-    let unit = if mods.shift { unit * 10.0 } else { unit };
+    if r.step <= 0.0 || span <= 0.0 {
+        let by = 0.01 * steps as f32 * if mods.shift { 10.0 } else { 1.0 };
+        r.set_fraction((r.fraction() + by).clamp(0.0, 1.0));
+        return Some(Events::value(OscType::Float(r.value)));
+    }
+    let by = turned.whole(steps, mods);
+    if by == 0.0 {
+        return Some(Events::none());
+    }
     let before = r.value;
-    r.set_fraction((r.fraction() + unit * steps as f32).clamp(0.0, 1.0));
-    // A stepped control rounds a fraction of a notch back to where it was;
-    // a whole notch always moves it.
-    if r.value == before && r.step > 0.0 && steps.abs() >= 1.0 {
-        let dir = if steps > 0.0 { Key::Up } else { Key::Down };
+    let unit = (r.step / span).min(1.0);
+    r.set_fraction((r.fraction() + unit * by as f32).clamp(0.0, 1.0));
+    // where the travel is curved, a step of it may be less than one of the
+    // value: a whole notch always moves it
+    if r.value == before {
+        let dir = if by > 0.0 { Key::Up } else { Key::Down };
         return Some(key(r, &dir, Mods::default()).unwrap_or_default());
     }
     Some(Events::value(OscType::Float(r.value)))
@@ -593,17 +614,33 @@ mod tests {
 
     #[test]
     fn a_notch_of_the_wheel_is_a_step_of_the_arrows() {
+        let mut turned = Turned::default();
         let mut r = range(0.0, 127.0, 0.0, 1.0);
         r.set_fraction(0.5);
-        wheel(&mut r, 1.0, Mods::default());
+        wheel(&mut r, &mut turned, 1.0, Mods::default());
         assert_eq!(r.value, 65.0);
-        wheel(&mut r, -2.0, Mods::default());
+        wheel(&mut r, &mut turned, -2.0, Mods::default());
         assert_eq!(r.value, 63.0);
         let mut free = range(0.0, 1.0, 0.0, 0.0);
-        wheel(&mut free, 3.0, Mods::default());
+        wheel(&mut free, &mut turned, 3.0, Mods::default());
         assert!((free.value - 0.03).abs() < 1e-6);
-        wheel(&mut free, 1000.0, Mods::default());
+        wheel(&mut free, &mut turned, 1000.0, Mods::default());
         assert_eq!(free.value, 1.0, "it stops at the end");
+    }
+
+    /// **Fractions of a notch add up to a step** on a control that has one,
+    /// where each alone rounds back to where it was.
+    #[test]
+    fn fractions_of_a_notch_add_up_to_a_step() {
+        let mut turned = Turned::default();
+        let mut speed = range(0.25, 4.0, 0.0, 0.01);
+        speed.warp = Warp::Ratios;
+        speed.set_fraction(0.5);
+        assert_eq!(speed.value, 1.0);
+        for shown in [1.0, 1.0, 1.0, 1.01, 1.01, 1.01, 1.01, 1.02] {
+            wheel(&mut speed, &mut turned, 0.25, Mods::default());
+            assert!((speed.value - shown).abs() < 1e-6, "{}", speed.value);
+        }
     }
 
     #[test]

@@ -36,6 +36,7 @@ use serde_json::{Map, Value};
 use clausters_core::timing::counting::{Counting, Place, TimeUnit};
 use clausters_core::wire::osc::OscType;
 
+use crate::host::elements::control::Turned;
 use crate::host::widget::TimeCount;
 use crate::host::widget::element::{Events, Key, Marks, Mods, Shows};
 use crate::host::widget::parse::{number_f64, set_f64};
@@ -92,7 +93,7 @@ pub(super) struct Time {
     hand: Option<usize>,
     held: Option<Held>,
     /// What the wheel has turned short of one.
-    turned: f64,
+    turned: Turned,
 }
 
 /// What a field shows for a value that is several.
@@ -152,7 +153,7 @@ impl Time {
             before: None,
             hand: None,
             held: None,
-            turned: 0.0,
+            turned: Turned::default(),
         };
         time.secs = time.within(time.secs);
         time.rewrite();
@@ -451,9 +452,7 @@ impl Time {
         steps: f64,
         mods: Mods,
     ) -> Events {
-        self.turned += steps * if mods.shift { 10.0 } else { 1.0 };
-        let by = self.turned.trunc();
-        self.turned -= by;
+        let by = self.turned.whole(steps, mods);
         self.set_and(typed, |time| {
             let to = time.turn(time.secs, back, by as i64);
             time.take(to)
@@ -544,7 +543,7 @@ impl Time {
     /// The hand off it: none of its parts is the one typed.
     pub(super) fn let_go(&mut self) {
         self.hand = None;
-        self.turned = 0.0;
+        self.turned = Turned::default();
     }
 
     /// The part in hand moved `by` places, from none to the end it moves from.

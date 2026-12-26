@@ -28,7 +28,7 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
-use super::control::{self, Dial};
+use super::control::{self, Dial, Turned};
 
 /// **How large a knob is** (the `size` prop): the default is the control of a
 /// panel, its caption over its disc and its number under it, and the others
@@ -71,6 +71,7 @@ pub struct Knob {
     /// or beside a dial.
     readout: bool,
     drag: Dial,
+    turned: Turned,
 }
 
 pub(super) fn build(
@@ -86,6 +87,7 @@ fn from_props(props: &Map<String, Value>) -> Knob {
         size: props.get("size").and_then(Size::parse).unwrap_or_default(),
         readout: props.get("readout").and_then(parse::truthy).unwrap_or(true),
         drag: Dial::default(),
+        turned: Turned::default(),
     }
 }
 
@@ -337,7 +339,7 @@ impl Element for Knob {
 
     /// The wheel turns it, a notch a step, wherever the pointer is on it.
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
-        control::wheel(&mut self.range, delta.1, input.mods)
+        control::wheel(&mut self.range, &mut self.turned, delta.1, input.mods)
     }
 
     /// Copy and paste of the value (`control::clip_verb`).
