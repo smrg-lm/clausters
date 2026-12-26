@@ -18,7 +18,7 @@ use clausters_gui_draw::metrics;
 use clausters_gui_draw::metrics::{Elevation, Metrics};
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::{Color, with_alpha};
+use clausters_gui_draw::theme::{Color, Touch, with_alpha};
 
 /// The label strip height when a control carries a label, else 0 -- **and 0 when
 /// the cell cannot hold both**.
@@ -186,6 +186,7 @@ pub(crate) fn label_strip_at(d: &mut Draw, label: Option<&str>, rect: Rect, size
 ///
 /// `body` is the groove's area in the cell `rect` ([`slider_track`], less the
 /// scale beside it where the slider has one).
+#[allow(clippy::too_many_arguments)] // where it goes, and three flags of how it stands
 pub fn slider(
     d: &mut Draw,
     r: &Range,
@@ -194,6 +195,7 @@ pub fn slider(
     vertical: bool,
     readout: bool,
     size: f32,
+    touch: Touch,
 ) {
     label_strip(d, r.label.as_deref(), rect, size);
     // The groove lives in the track area, the number in the strip under it (the
@@ -204,53 +206,60 @@ pub fn slider(
     // axis: the handle is a short grip, **not** the full body span.
     let (track_thick, handle_thick) = (m.track_thick, m.handle_thick);
     let f = r.fraction();
+    let handle = theme.touched(theme.handle, touch);
     if vertical {
         // Track down the centre; min at the bottom, max at the top.
         let cx = body.x + body.w * 0.5;
-        mesh.rect(
+        mesh.round_rect(
             Rect::new(cx - track_thick * 0.5, body.y, track_thick, body.h),
-            theme.track,
+            m.track_radius,
+            theme.groove,
         );
         let hy = body.y + body.h * (1.0 - f);
-        mesh.rect(
+        mesh.round_rect(
             Rect::new(
                 cx - track_thick * 0.5,
                 hy,
                 track_thick,
                 (body.y + body.h - hy).max(0.0),
             ),
-            theme.accent_dim,
+            m.track_radius,
+            theme.groove_fill,
         );
         let grip = m.handle_grip.min(body.w);
-        mesh.rect(
+        mesh.round_rect(
             Rect::new(cx - grip * 0.5, hy - handle_thick * 0.5, grip, handle_thick),
-            theme.accent,
+            m.handle_radius,
+            handle,
         );
     } else {
         let mid = body.y + body.h * 0.5;
-        mesh.rect(
+        mesh.round_rect(
             Rect::new(body.x, mid - track_thick * 0.5, body.w, track_thick),
-            theme.track,
+            m.track_radius,
+            theme.groove,
         );
         let hx = body.x + body.w * f;
-        mesh.rect(
+        mesh.round_rect(
             Rect::new(
                 body.x,
                 mid - track_thick * 0.5,
                 (hx - body.x).max(0.0),
                 track_thick,
             ),
-            theme.accent_dim,
+            m.track_radius,
+            theme.groove_fill,
         );
         let grip = m.handle_grip.min(body.h);
-        mesh.rect(
+        mesh.round_rect(
             Rect::new(
                 hx - handle_thick * 0.5,
                 mid - grip * 0.5,
                 handle_thick,
                 grip,
             ),
-            theme.accent,
+            m.handle_radius,
+            handle,
         );
     }
     if readout {
@@ -303,7 +312,7 @@ pub fn knob_body(r: &Range, rect: Rect, size: f32, m: &Metrics) -> Rect {
     body_rect_at(rect, knob_labelled(r, rect.h, size, m), size, m)
 }
 
-pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32) {
+pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32, touch: Touch) {
     let labelled = knob_labelled(r, rect.h, size, d.m);
     if labelled {
         label_strip(d, r.label.as_deref(), rect, size);
@@ -311,7 +320,7 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32) {
     let body = body_rect_at(rect, labelled, size, d.m);
     let (cx, cy, radius) = knob_disc(body, size, d.m);
     let text_h = readout_h(size, d.m);
-    knob_dial(d, cx, cy, radius, r.fraction());
+    knob_dial(d, cx, cy, radius, r.fraction(), touch);
     let readout = Rect::new(body.x, body.y + body.h - text_h, body.w, text_h);
     value_text(d, r, readout, size);
 }
@@ -324,13 +333,14 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32) {
 /// that reads one way in one place and another way in another is two controls
 /// to a reader. What the widget adds around it is its own -- a label strip, a
 /// read-out -- and a header cell has room for neither.
-pub fn knob_dial(d: &mut Draw, cx: f32, cy: f32, radius: f32, fraction: f32) {
-    let (mesh, _, theme) = d.parts();
-    mesh.disc(cx, cy, radius, theme.track);
-    mesh.disc(cx, cy, radius - 3.0, theme.field);
+pub fn knob_dial(d: &mut Draw, cx: f32, cy: f32, radius: f32, fraction: f32, touch: Touch) {
+    let (mesh, m, theme) = d.parts();
+    mesh.disc(cx, cy, radius, theme.touched(theme.knob_edge, touch));
+    mesh.disc(cx, cy, (radius - m.knob_rim).max(0.0), theme.knob);
     let angle = (135.0 + 270.0 * fraction.clamp(0.0, 1.0)).to_radians();
     let tip = [cx + radius * angle.cos(), cy + radius * angle.sin()];
-    mesh.line([cx, cy], tip, 3.0, theme.accent);
+    let mark = theme.touched(theme.knob_mark, touch);
+    mesh.line([cx, cy], tip, m.knob_line, mark);
 }
 
 /// The two cells of a number's **stepper**: the arrow that raises it, over the
@@ -2203,6 +2213,7 @@ mod tests {
             &r,
             cell,
             r.text_size,
+            Touch::Away,
         );
         let bottom = cell.y + cell.h;
         let max_y = mesh.positions().map(|(_, y)| y).fold(f32::MIN, f32::max);

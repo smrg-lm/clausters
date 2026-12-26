@@ -91,6 +91,13 @@ fn fine(v: f32) -> f32 {
     v.max(0.5)
 }
 
+/// Quantizes a corner's radius to whole pixels, **none included**: a square
+/// corner is a shape a theme may want, so this is the one family a role may be
+/// zero in.
+fn corner(v: f32) -> f32 {
+    v.round().max(0.0)
+}
+
 /// Quantizes a glyph scale. The embedded font is a bitmap, so a scale that
 /// does not divide its cell evenly makes a glyph's own pixels unequal -- ragged
 /// rather than soft. Whole numbers are the rule; the half-step is the one
@@ -147,6 +154,15 @@ macro_rules! metrics_roles {
                 }
             }
 
+            /// Whether role `name` may be zero: a corner may be square, and
+            /// every other size at zero is a part that vanishes.
+            fn may_be_zero(name: &str) -> bool {
+                match name {
+                    $( stringify!($name) => $quant(0.0) == 0.0, )+
+                    _ => false,
+                }
+            }
+
             /// Every role scaled by `k` and quantized by its own family (see
             /// [`resolved`](Metrics::resolved)).
             fn scaled(&self, k: f32) -> Self {
@@ -185,6 +201,14 @@ metrics_roles! {
     handle_thick: grid,
     /// The length of a handle across the control's axis (its grip).
     handle_grip: grid,
+    /// The corner radius of a control's groove.
+    track_radius: corner,
+    /// The corner radius of the handle riding it.
+    handle_radius: corner,
+    /// The weight of a knob's rim.
+    knob_rim: hairline,
+    /// The weight of the mark on a knob's disc.
+    knob_line: hairline,
     /// The side of a square marker (a toggle's box).
     box_side: grid,
     /// The diameter of a round control (a knob): **two lines of control**, not
@@ -225,12 +249,24 @@ metrics_roles! {
     point_radius: grid,
     /// The corner radius of a **text plate** -- the ground a caption drawn over
     /// a picture sits on, so the glyphs read against whatever is under them.
-    plate_radius: grid,
+    plate_radius: corner,
     /// The slack around a small target's geometry, so it stays clickable.
     hit_slop: grid,
     /// The width of an **edge grip**: the strip at each end of a placed object
     /// that resizes it (a clip's ends), drawn where it can be grabbed.
     grip_w: grid,
+    /// The length of a labelled mark of a ruler along a horizontal axis; one
+    /// with no label is half of it.
+    tick_h: hairline,
+    /// From a horizontal ruler's edge to the top of its labels.
+    tick_label_top: hairline,
+    /// The length of a labelled mark beside a vertical axis: longer than
+    /// [`tick_h`](Metrics::tick_h), since its labels are read off its end.
+    tick_v: hairline,
+    /// From the edge of a strip beside a vertical axis to its labels.
+    tick_label_gap: hairline,
+    /// The corner radius of a note.
+    note_radius: corner,
     /// The smallest gap between two ruler labels before the ladder steps up.
     label_gap: grid,
     /// The smallest gap between two ruler ticks before the ladder steps up.
@@ -267,13 +303,13 @@ metrics_roles! {
 
     // -- Radii --
     /// The small corner: a menu's entry, a menu bar's title, a tooltip.
-    radius_sm: grid,
+    radius_sm: corner,
     /// The medium corner: a button, a field, a menu's list, a section.
-    radius_md: grid,
+    radius_md: corner,
     /// The large corner: the specification's base radius.
-    radius_lg: grid,
+    radius_lg: corner,
     /// The extra large corner: a dialog's card.
-    radius_xl: grid,
+    radius_xl: corner,
 
     // -- Elevation (how far a surface stands off the window) --
     /// The extra small lift: a field, an outlined button.
@@ -403,7 +439,7 @@ metrics_roles! {
     /// A checkbox's side.
     check_w: grid,
     /// A checkbox's corner.
-    check_radius: grid,
+    check_radius: corner,
     /// Between a checkbox or a switch and the words beside it.
     check_gap: grid,
     /// A switch's track, along it.
@@ -479,6 +515,10 @@ impl Metrics {
             track_thick,
             handle_thick: grid(2.0 * track_thick),
             handle_grip: grid(cell * 1.25),
+            track_radius: 0.0,
+            handle_radius: 0.0,
+            knob_rim: hairline(3.0 * k),
+            knob_line: hairline(3.0 * k),
             box_side,
             knob_d: grid(2.0 * control_h * 1.08),
 
@@ -500,6 +540,11 @@ impl Metrics {
             plate_radius: pad,
             hit_slop: pad,
             grip_w: grid(3.0 * pad),
+            tick_h: hairline(6.0 * k),
+            tick_label_top: hairline(7.0 * k),
+            tick_v: hairline(8.0 * k),
+            tick_label_gap: hairline(10.0 * k),
+            note_radius: 0.0,
             label_gap: grid(cell),
             tick_gap: hairline(cell * 0.5),
 
@@ -673,7 +718,7 @@ impl Metrics {
             }
         }
         for (role, value) in entries.iter().filter(|(role, _)| *role != "scale") {
-            if !usable(*value) {
+            if !usable(*value) && !(*value == 0.0 && Self::may_be_zero(role)) {
                 warnings.push(format!("metrics: bad size '{value}' for role '{role}'"));
             } else if !self.set(role, *value as f32) {
                 warnings.push(format!("metrics: unknown role '{role}'"));
@@ -745,9 +790,9 @@ pub fn snap_px(logical: f32, scale: f32) -> f32 {
     (logical * scale).round()
 }
 
-/// Whether a configured number can be a size: finite and positive (a zero
-/// spacing would be legitimate, but a zero thickness or scale is a role that
-/// vanishes, and the config cannot say which role it is setting).
+/// Whether a configured number can be a size: finite and positive. A zero
+/// thickness or scale is a part that vanishes; the roles that may be zero say
+/// so ([`Metrics::may_be_zero`]).
 fn usable(v: f64) -> bool {
     v.is_finite() && v > 0.0
 }
@@ -1004,7 +1049,8 @@ mod tests {
         assert_eq!(m.caption_scale, 3.0);
         for role in Metrics::NAMES {
             let v = m.get(role).unwrap();
-            assert!(v.is_finite() && v > 0.0, "{role} vanished: {v}");
+            let least = if Metrics::may_be_zero(role) { 0.0 } else { 0.5 };
+            assert!(v.is_finite() && v >= least, "{role} vanished: {v}");
         }
     }
 
@@ -1028,6 +1074,18 @@ mod tests {
                 assert!(v >= 1.0);
             }
         }
+    }
+
+    /// **A corner may be square and nothing else may vanish.**
+    #[test]
+    fn a_radius_may_be_zero_and_a_height_may_not() {
+        let mut m = Metrics::default();
+        assert!(m.overlay([("radius_md", 0.0)]).is_empty());
+        assert_eq!(m.radius_md, 0.0);
+        assert_eq!(m.resolved(4.0 / 3.0).radius_md, 0.0);
+        let was = m.button_h;
+        assert_eq!(m.overlay([("button_h", 0.0)]).len(), 1);
+        assert_eq!(m.button_h, was);
     }
 
     #[test]

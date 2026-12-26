@@ -31,7 +31,7 @@ use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::Theme;
+use clausters_gui_draw::theme::{Theme, Touch};
 
 /// A piano-roll note. Re-exported from [`super::pianoroll`], the module that
 /// owns the note model and the drawing/hit-test primitives -- a clip's roll and
@@ -459,7 +459,14 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
 fn draw_dial(d: &mut Draw, cell: Option<Rect>, fraction: f32) {
     if let Some(r) = cell {
         let radius = (r.w.min(r.h) * 0.5 - 1.0).max(2.0);
-        super::controls::knob_dial(d, r.x + r.w * 0.5, r.y + r.h * 0.5, radius, fraction);
+        super::controls::knob_dial(
+            d,
+            r.x + r.w * 0.5,
+            r.y + r.h * 0.5,
+            radius,
+            fraction,
+            Touch::Away,
+        );
     }
 }
 

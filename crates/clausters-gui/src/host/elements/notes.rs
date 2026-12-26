@@ -289,14 +289,6 @@ impl Written {
     }
 }
 
-/// **A voice's colour**, by its number in its staff: the first is the roll's
-/// own, the others tinted over it, so two voices on one staff read apart.
-const VOICE_TINTS: [[f32; 4]; 3] = [
-    [0.95, 0.55, 0.15, 0.55],
-    [0.25, 0.75, 0.35, 0.55],
-    [0.65, 0.40, 0.90, 0.55],
-];
-
 mod curves;
 mod picture;
 mod props;

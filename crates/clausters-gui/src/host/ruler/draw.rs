@@ -31,19 +31,6 @@ pub(crate) struct Look {
     pub plated: bool,
 }
 
-/// **How tall a tick is**, and how far down the strip its label sits.
-pub(crate) const TICK_H: f32 = 6.0;
-const TICK_LABEL_TOP: f32 = 7.0;
-
-/// How long a labelled tick is across a **vertical** strip (a minor one is
-/// half of it). Longer than [`TICK_H`] because the labels beside it are read
-/// across, against the mark, where the horizontal ones are read under it.
-const TICK_V: f32 = 8.0;
-
-/// The clear space a vertical strip leaves between a label and the edge it
-/// labels -- so the width a strip must reserve is its widest label plus this.
-pub(crate) const LABEL_GAP: f32 = 10.0;
-
 /// **Which edges of a row it shares with a row ruled beside it**: the rows
 /// of a stack of channels, each ruled on its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -115,19 +102,19 @@ fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: Ruler
     for tick in ticks {
         let x = ruled.x + ruled.w * tick.frac as f32;
         let h = if tick.label.is_some() {
-            TICK_H
+            d.m.tick_h
         } else {
-            TICK_H * 0.5
+            d.m.tick_h * 0.5
         };
         // The tick grows from the strip's near edge inward, and the label
         // stands on the far side of it -- mirrored, so the row reads the same
         // either way up.
         let (ty, ly) = if dir == RulerDir::Up {
-            (strip.y, strip.y + TICK_LABEL_TOP)
+            (strip.y, strip.y + d.m.tick_label_top)
         } else {
             (
                 strip.y + strip.h - h,
-                strip.y + strip.h - TICK_LABEL_TOP - text_h,
+                strip.y + strip.h - d.m.tick_label_top - text_h,
             )
         };
         d.mesh.rect(Rect::new(x, ty, d.m.divider_w, h), line);
@@ -163,7 +150,7 @@ fn vertical(
     // growing and moving the picture beside it (`font::fit_scale`).
     let scale = font::fit_scale(
         ticks.iter().filter_map(|t| t.label.as_deref()),
-        (strip.w - LABEL_GAP).max(0.0),
+        (strip.w - d.m.tick_label_gap).max(0.0),
         d.m.caption_scale,
     );
     let line = font::height(scale);
@@ -183,9 +170,9 @@ fn vertical(
     for (tick, top) in ticks.iter().zip(tops) {
         let y = row.y + row.h * (1.0 - tick.frac as f32);
         let w = if tick.label.is_some() {
-            TICK_V
+            d.m.tick_v
         } else {
-            TICK_V * 0.5
+            d.m.tick_v * 0.5
         };
         let tick_x = if dir == RulerDir::Right {
             edge - w
@@ -196,9 +183,9 @@ fn vertical(
         if let (Some(text_of), Some(ty)) = (tick.label.as_ref(), top) {
             let lw = font::width_in(Family::Figures, text_of, scale);
             let lx = if dir == RulerDir::Right {
-                (edge - LABEL_GAP - lw).max(strip.x)
+                (edge - d.m.tick_label_gap - lw).max(strip.x)
             } else {
-                (edge + LABEL_GAP).min(strip.x + strip.w - lw)
+                (edge + d.m.tick_label_gap).min(strip.x + strip.w - lw)
             };
             label(d, text_of, (lx, ty), scale, text, look);
         }

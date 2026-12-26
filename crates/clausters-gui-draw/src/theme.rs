@@ -145,9 +145,21 @@ theme_roles! {
     // -- Controls --
     /// A control's body fill (slider, knob, scope field).
     field = [0.09, 0.09, 0.09, 1.0];
-    /// The inset groove/body under a control's value (a slider's track), and
-    /// the body of the static info views (node tree, plot).
+    /// The ground of the views that hold rows or a drawing (a track's
+    /// header, the node tree, a plot).
     track = [0.090, 0.090, 0.090, 1.0];
+    /// What a value rides in: a slider's groove, a progress bar's length.
+    groove = [0.090, 0.090, 0.090, 1.0];
+    /// The groove from its least value to the handle: what the value fills.
+    groove_fill = [0.251, 0.251, 0.251, 1.0];
+    /// What a hand takes a value by: a slider's handle, a fader's cap.
+    handle = [0.29, 0.871, 0.502, 1.0];
+    /// A knob's disc.
+    knob = [0.09, 0.09, 0.09, 1.0];
+    /// The rim around a knob's disc.
+    knob_edge = [0.090, 0.090, 0.090, 1.0];
+    /// The mark on a knob's disc that points at its value.
+    knob_mark = [0.29, 0.871, 0.502, 1.0];
     /// The color that carries a widget's function: a slider's fill, a knob's
     /// pointer, a meter's bar, the live views' frame.
     accent = [0.29, 0.871, 0.502, 1.0];
@@ -298,6 +310,13 @@ theme_roles! {
     note_fill = [0.55, 0.80, 0.62, 1.0];
     /// A note's edge.
     note_edge = [0.78, 0.95, 0.82, 1.0];
+    /// The tint over the notes of a staff's second voice, so two voices on
+    /// one staff read apart; the first voice's is the notes' own ink.
+    voice_2 = [0.95, 0.55, 0.15, 0.55];
+    /// The third voice's tint.
+    voice_3 = [0.25, 0.75, 0.35, 0.55];
+    /// The fourth voice's tint.
+    voice_4 = [0.65, 0.40, 0.90, 0.55];
     /// What is selected, filled: a note, a box, a track's header. A grey
     /// as far from the header's as the light look's is, the other way.
     selected_fill = [0.278, 0.278, 0.278, 1.0];
@@ -310,7 +329,7 @@ theme_roles! {
     /// A marker flag (an OSC marker, an overview's pressed key).
     flag = [0.95, 0.75, 0.45, 1.0];
     /// The oscilloscope's trigger-level line.
-    trigger = [0.85, 0.80, 0.40, 0.4];
+    trigger = [0.85, 0.80, 0.40, 0.5];
     /// The negative/warning readout (the phase scope's anti-correlation).
     warn = [1.0, 0.392, 0.404, 1.0];
 
@@ -358,7 +377,7 @@ theme_roles! {
     /// A black key.
     key_black = [0.11, 0.11, 0.11, 1.0];
     /// A pressed white key.
-    key_pressed = [0.45, 0.80, 0.60, 1.0];
+    key_pressed = [0.16, 0.57, 0.355, 1.0];
     /// A pressed black key.
     key_pressed_black = [0.25, 0.60, 0.42, 1.0];
     /// An inactive (out-of-range) white key.
@@ -490,15 +509,15 @@ fn canonical(name: &str) -> &str {
 /// `scale` is to the size roles.
 pub const LOOK: &str = "look";
 
-/// **The light look's roles that differ from the dark one's**: the
-/// specification's light neutrals, and the domain colors that would not
-/// read on a white ground. The code's are [`CODE_LIGHT`].
+/// **The light look, every role of it** but the code's ([`CODE_LIGHT`]): the
+/// specification's light neutrals, and the domain colors that read on a
+/// white ground.
 const LIGHT: &[(&str, &str)] = &[
     ("background", "#ffffff"),
     ("panel", "#f5f5f5"),
     ("text", "#0a0a0a"),
-    ("text_dim", "#737373"),
-    ("label_dim", "#737373"),
+    ("text_dim", "#5f5f5f"),
+    ("label_dim", "#5f5f5f"),
     ("status_bar", "#f5f5f5"),
     ("card", "#ffffff"),
     ("primary", "#171717"),
@@ -519,7 +538,7 @@ const LIGHT: &[(&str, &str)] = &[
     ("popup", "#ffffff"),
     ("separator", "#e5e5e5"),
     ("trace", "#16a34a"),
-    ("trace_bright", "#22c55e"),
+    ("trace_bright", "#15803d"),
     ("point", "#0a0a0a"),
     ("frame", "#e5e5e5"),
     ("view_field", "#ffffff"),
@@ -534,13 +553,13 @@ const LIGHT: &[(&str, &str)] = &[
     ("focus", "#a1a1a1"),
     ("selection", "#3b82f6"),
     ("cursor", "#171717"),
-    ("ruler_text", "#737373"),
-    ("ruler_line", "#a1a1a1"),
+    ("ruler_text", "#5f5f5f"),
+    ("ruler_line", "#8a8a8a"),
     ("object_fill", "#dbeafe"),
     ("object_edge", "#3b82f6"),
     ("port_strip", "#e5e5e5"),
     ("port", "#737373"),
-    ("note_edge", "#16a34a"),
+    ("note_edge", "#14532d"),
     ("selected_fill", "#d4d4d4"),
     ("selected_edge", "#171717"),
     ("osc_markers", "#f5f5f5"),
@@ -561,6 +580,45 @@ const LIGHT: &[(&str, &str)] = &[
     ("key_overview_active", "#e5e5e5"),
     ("key_overview_black", "#737373"),
     ("series_1", "#16a34a"),
+    ("groove", "#d4d4d4"),
+    ("groove_fill", "#737373"),
+    ("knob_edge", "#8a8a8a"),
+    ("handle", "#16a34a"),
+    ("knob", "#ffffff"),
+    ("knob_mark", "#16a34a"),
+    ("trace_body", "#14532d9e"),
+    ("trace_signal", "#c2410cf2"),
+    ("trace_loudness", "#1d4ed8f2"),
+    ("trace_guide", "#475569b3"),
+    ("view_frame", "#86b39b"),
+    ("frame_info", "#93b0cc"),
+    ("frame_plot", "#a3b3c9"),
+    ("playhead", "#c2410ce6"),
+    ("box_fill", "#e5e7eb"),
+    ("box_text", "#171a1f"),
+    ("value_fill", "#fde9b3"),
+    ("cord", "#dc2626"),
+    ("cord_control", "#2563eb"),
+    ("cord_init", "#a16207"),
+    ("live", "#b45309"),
+    ("note_fill", "#15803d"),
+    ("velocity", "#7e22ce"),
+    ("voice_2", "#f28c268c"),
+    ("voice_3", "#4ade808c"),
+    ("voice_4", "#a855f78c"),
+    ("flag", "#b45309"),
+    ("trigger", "#a16207cc"),
+    ("meter_low", "#15803d"),
+    ("meter_mid", "#a16207"),
+    ("meter_high", "#dc2626"),
+    ("meter_clip", "#e60000"),
+    ("key_pressed", "#16a34a"),
+    ("key_pressed_black", "#22c55e"),
+    ("series_2", "#b45309"),
+    ("series_3", "#2563eb"),
+    ("series_4", "#be185d"),
+    ("shadow", "#0000001a"),
+    ("scrim", "#0000001a"),
 ];
 
 impl Theme {
@@ -670,7 +728,10 @@ impl Theme {
     pub fn accent_seeded(base: &Theme, color: Color) -> Theme {
         let mut t = base.clone();
         t.accent = color;
+        t.handle = color;
+        t.knob_mark = color;
         t.accent_dim = scale_rgb(color, 0.65);
+        t.groove_fill = t.accent_dim;
         t.hilite = toward_white(color, 0.18);
         t.trace = color;
         t.trace_bright = toward_white(color, 0.10);
@@ -697,11 +758,47 @@ impl Theme {
             label_dim: self.text_disabled,
             accent: quiet(self.accent),
             accent_dim: quiet(self.accent_dim),
+            groove_fill: quiet(self.groove_fill),
             hilite: quiet(self.hilite),
+            handle: quiet(self.handle),
+            knob_mark: quiet(self.knob_mark),
             trace: quiet(self.trace),
             point: quiet(self.point),
             ..self.clone()
         }
+    }
+}
+
+/// **What the hand does over a part that moves**: nothing, stands over it,
+/// or holds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Touch {
+    #[default]
+    Away,
+    Over,
+    Holds,
+}
+
+impl Theme {
+    /// **`color` under the hand**: taken toward the text a quarter of the way
+    /// while the pointer stands over what it draws and two fifths while a
+    /// hand holds it, so it stands further off the ground in either look.
+    pub fn touched(&self, color: Color, touch: Touch) -> Color {
+        let far = match touch {
+            Touch::Away => return color,
+            Touch::Over => 0.25,
+            Touch::Holds => 0.4,
+        };
+        let lit = mix(color, self.text, far);
+        [lit[0], lit[1], lit[2], color[3]]
+    }
+
+    /// **A note's fill at `velocity`** (`0` to `1`): its ink over the ground
+    /// it lies on, so a soft one is near the ground in either look, and never
+    /// so near that it is not seen.
+    pub fn note_at(&self, velocity: f32) -> Color {
+        let fill = mix(self.lane, self.note_fill, velocity.clamp(0.15, 1.0));
+        [fill[0], fill[1], fill[2], 1.0]
     }
 }
 
@@ -873,8 +970,8 @@ mod tests {
     }
 
     /// The measured body is translucent, so one of the envelope's own color
-    /// disappears over it at any alpha: it has to be another ink, and it is
-    /// the same one in both looks.
+    /// disappears over it at any alpha: it has to be another ink, lighter in
+    /// the dark look and darker in the light one.
     #[test]
     fn the_measured_body_reads_over_the_envelope_in_both_looks() {
         for t in [Theme::dark(), Theme::light()] {
@@ -887,7 +984,85 @@ mod tests {
                 assert!(shift > 0.15, "channel {ch}: {shift}");
             }
         }
-        assert_eq!(Theme::dark().trace_body, Theme::light().trace_body);
+    }
+
+    /// **The light look says every role**, so none is the dark one's by
+    /// omission: a role added with no light value fails here.
+    #[test]
+    fn the_light_look_names_every_role() {
+        let named: Vec<&str> = LIGHT
+            .iter()
+            .map(|(role, _)| *role)
+            .chain(CODE_LIGHT.iter().map(|(role, _)| *role))
+            .collect();
+        let missing: Vec<&&str> = Theme::NAMES
+            .iter()
+            .filter(|role| !named.contains(role))
+            .collect();
+        assert!(missing.is_empty(), "no light value: {missing:?}");
+    }
+
+    /// **What is drawn to be read stands 3:1 off its ground**, in both looks:
+    /// the floor for a graphic (WCAG 1.4.11), a translucent ink measured as it
+    /// falls on the ground.
+    #[test]
+    fn every_ink_of_a_picture_reads_on_its_ground_in_both_looks() {
+        const INKS: &[(&str, &[&str])] = &[
+            (
+                "view_field",
+                &[
+                    "trace",
+                    "trace_bright",
+                    "trace_signal",
+                    "trace_loudness",
+                    "playhead",
+                    "cursor",
+                    "point",
+                    "trigger",
+                    "series_1",
+                    "series_2",
+                    "series_3",
+                    "series_4",
+                ],
+            ),
+            ("lane", &["note_fill", "note_edge", "playhead", "velocity"]),
+            (
+                "background",
+                &[
+                    "cord",
+                    "cord_control",
+                    "cord_init",
+                    "live",
+                    "accent",
+                    "handle",
+                ],
+            ),
+            ("osc_markers", &["flag"]),
+            (
+                "meter_field",
+                &["meter_low", "meter_mid", "meter_high", "meter_clip"],
+            ),
+            ("panel", &["ruler_text", "text_dim", "label_dim"]),
+            ("knob", &["knob_mark"]),
+            ("key_white", &["key_pressed"]),
+            ("key_black", &["key_pressed_black"]),
+            ("box_fill", &["box_text"]),
+            ("value_fill", &["box_text"]),
+        ];
+        let mut faint = Vec::new();
+        for (look, t) in [("dark", Theme::dark()), ("light", Theme::light())] {
+            for (ground, inks) in INKS {
+                let under = t.get(ground).expect("a role");
+                for ink in *inks {
+                    let c = over(t.get(ink).expect("a role"), under);
+                    let ratio = contrast(c, under);
+                    if ratio < 3.0 {
+                        faint.push(format!("{look}: {ink} on {ground} {ratio:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(faint.is_empty(), "{faint:#?}");
     }
 
     #[test]

@@ -385,17 +385,12 @@ pub fn draw_notes(
         } else if is_selected {
             theme.selected_fill
         } else if color_velocity {
-            let v = (n.velocity as f32 / 127.0).clamp(0.15, 1.0);
-            [
-                theme.note_fill[0] * v,
-                theme.note_fill[1] * v,
-                theme.note_fill[2] * v,
-                1.0,
-            ]
+            theme.note_at(n.velocity as f32 / 127.0)
         } else {
             theme.note_fill
         };
-        mesh.rect(Rect::new(nx0, y, nx1 - nx0, h), fill);
+        let bar = Rect::new(nx0, y, nx1 - nx0, h);
+        mesh.round_rect(bar, m.note_radius, fill);
         // **The exact pitch, as a line**: a bar on a continuous axis marks its
         // centre, since the height itself means nothing; a box on its key's
         // row marks how far off the key it is -- the bend beside the key --
@@ -411,7 +406,11 @@ pub fn draw_notes(
             }
         }
         if outlined {
-            mesh.border(Rect::new(nx0, y, nx1 - nx0, h), m.divider_w, edge);
+            if m.note_radius > 0.0 {
+                mesh.round_border(bar, m.divider_w, m.note_radius, edge);
+            } else {
+                mesh.border(bar, m.divider_w, edge);
+            }
         }
     }
 }

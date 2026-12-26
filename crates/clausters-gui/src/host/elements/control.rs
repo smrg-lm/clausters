@@ -32,10 +32,11 @@ use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
 use crate::host::values::Warp;
 use crate::host::widget::element::{
-    Claim, Control, Events, Held, Input, Key, KeyInput, Mods, Needs, Verb,
+    Claim, Control, Ctx, Events, Held, Input, Key, KeyInput, Mods, Needs, Verb,
 };
 use crate::host::widget::{Range, parse};
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Touch;
 
 /// Applies one `/gui_set` key to a control's range -- the props all three share.
 pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
@@ -179,9 +180,26 @@ impl Track {
         Events::value(OscType::Float(r.value))
     }
 
+    /// Whether a press holds it.
+    pub(super) fn holds(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Ends it: the groove is only meaningful while the press is held.
     pub(super) fn release(&mut self) {
         self.0 = None;
+    }
+}
+
+/// **What the hand does over a control**, which its moving part is drawn by:
+/// `holds` while a drag of it is under way, else whether the pointer is over.
+pub(super) fn touch(ctx: &Ctx, holds: bool) -> Touch {
+    if holds {
+        Touch::Holds
+    } else if ctx.hovered {
+        Touch::Over
+    } else {
+        Touch::Away
     }
 }
 
@@ -236,6 +254,11 @@ impl Dial {
         let t = (a.t + controls::drag_fraction_delta(at.1 - a.y, a.body_h)).clamp(0.0, 1.0);
         r.set_fraction(t);
         Events::value(OscType::Float(r.value))
+    }
+
+    /// Whether a press holds it.
+    pub(super) fn holds(&self) -> bool {
+        self.0.is_some()
     }
 
     pub(super) fn release(&mut self) {

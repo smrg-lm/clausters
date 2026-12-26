@@ -143,6 +143,7 @@ impl Slider {
             self.vertical,
             self.readout,
             self.range.text_size * ctx.scale,
+            control::touch(ctx, self.drag.holds()),
         );
     }
 }

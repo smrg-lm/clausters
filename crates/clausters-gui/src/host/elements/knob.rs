@@ -52,7 +52,13 @@ fn from_props(props: &Map<String, Value>) -> Knob {
 impl Knob {
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
-        controls::knob(d, &self.range, ctx.rect, self.range.text_size * ctx.scale);
+        controls::knob(
+            d,
+            &self.range,
+            ctx.rect,
+            self.range.text_size * ctx.scale,
+            control::touch(ctx, self.drag.holds()),
+        );
     }
 }
 

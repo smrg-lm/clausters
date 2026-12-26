@@ -106,8 +106,8 @@ pub(crate) fn paint(
     let (mesh, m, theme) = d.parts();
     let h = bar_h(m).min(body.h);
     let bar = Rect::new(body.x, body.y + (body.h - h) * 0.5, body.w, h);
-    mesh.rect(bar, theme.track);
-    mesh.rect(fill(bar, value, phase), theme.accent);
+    mesh.round_rect(bar, m.track_radius, theme.groove);
+    mesh.round_rect(fill(bar, value, phase), m.track_radius, theme.accent);
 }
 
 /// **How tall a labelled bar is at `size`**: what [`paint`] fills.

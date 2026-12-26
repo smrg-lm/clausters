@@ -726,13 +726,13 @@ The color roles:
 | --- | --- |
 | Window chrome | `background`, `panel`, `text`, `text_dim`, `label_dim`, `status_bar` |
 | Surfaces | `card`, `primary`, `primary_text`, `secondary`, `secondary_text`, `muted`, `toggled`, `hover_text`, `input`, `shadow`, `scrim` |
-| Controls | `field`, `track`, `accent`, `accent_dim`, `hilite`, `hover`, `text_disabled`, `popup`, `separator` |
+| Controls | `field`, `track`, `groove`, `groove_fill`, `handle`, `knob`, `knob_edge`, `knob_mark`, `accent`, `accent_dim`, `hilite`, `hover`, `text_disabled`, `popup`, `separator` |
 | Data traces | `trace`, `trace_bright`, `trace_body`, `trace_signal`, `trace_loudness`, `trace_guide`, `point` |
 | Frames | `frame`, `view_frame`, `frame_info`, `frame_plot` |
 | View fields, lanes and grids | `view_field`, `lane`, `header`, `lane_alt`, `channel_divider`, `grid`, `grid_line`, `baseline`, `plate`, `focus` |
 | Navigation chrome | `selection`, `playhead`, `cursor`, `ruler_text`, `ruler_line` |
 | Placed objects | `object_fill`, `object_edge`, `box_fill`, `box_text`, `value_fill`, `port_strip`, `port`, `cord`, `cord_control`, `cord_init`, `live` |
-| Notes and events | `note_fill`, `note_edge`, `selected_fill`, `selected_edge`, `velocity`, `osc_markers`, `flag`, `trigger`, `warn` |
+| Notes and events | `note_fill`, `note_edge`, `voice_2`, `voice_3`, `voice_4`, `selected_fill`, `selected_edge`, `velocity`, `osc_markers`, `flag`, `trigger`, `warn` |
 | States | `success`, `warning`, `destructive` |
 | Meters | `meter_field`, `meter_low`, `meter_mid`, `meter_high`, `meter_clip` |
 | The keyboard | `key_white`, `key_white_dim`, `key_black`, `key_pressed`, `key_pressed_black`, `key_inactive`, `key_inactive_black`, `key_gap`, `key_label`, `key_label_dim`, `key_overview`, `key_overview_active`, `key_overview_black` |
@@ -753,8 +753,8 @@ The size roles, in logical pixels (the `_scale` roles are glyph scales, the
 | Family | Roles |
 | --- | --- |
 | Spacing | `pad`, `gap`, `margin`, `indent` |
-| Controls | `control_h`, `row_h`, `track_thick`, `handle_thick`, `handle_grip`, `box_side`, `knob_d` |
-| Chrome | `ruler_h`, `status_h`, `ruler_w`, `header_w`, `panel_h`, `divider_w`, `focus_ring`, `trace_w`, `point_radius`, `plate_radius`, `hit_slop`, `grip_w`, `label_gap`, `tick_gap` |
+| Controls | `control_h`, `row_h`, `track_thick`, `handle_thick`, `handle_grip`, `track_radius`, `handle_radius`, `knob_rim`, `knob_line`, `box_side`, `knob_d` |
+| Chrome | `ruler_h`, `status_h`, `ruler_w`, `header_w`, `panel_h`, `divider_w`, `focus_ring`, `trace_w`, `point_radius`, `plate_radius`, `hit_slop`, `grip_w`, `tick_h`, `tick_label_top`, `tick_v`, `tick_label_gap`, `note_radius`, `label_gap`, `tick_gap` |
 | Text | `text_scale`, `label_scale`, `caption_scale`, `micro_scale` |
 | The type scale | `type_xs`, `type_sm`, `type_base`, `type_lg`, `line_xs`, `line_sm`, `line_base`, `line_lg` |
 | Radii | `radius_sm`, `radius_md`, `radius_lg`, `radius_xl` |

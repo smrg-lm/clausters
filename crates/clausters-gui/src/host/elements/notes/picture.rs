@@ -34,7 +34,8 @@ impl Notes {
                 .copied()
                 .or_else(|| self.written.voice(i).map(|[_, voice]| voice));
             if let Some(tint) = tint.filter(|t| *t > 0) {
-                mesh.rect(r, VOICE_TINTS[(tint - 1) % VOICE_TINTS.len()]);
+                let tints = [theme.voice_2, theme.voice_3, theme.voice_4];
+                mesh.rect(r, tints[(tint - 1) % tints.len()]);
             }
             // **What sounds is the note; the rest of what is written is its
             // outline, dotted.** The sounding stretch is closed by a solid
