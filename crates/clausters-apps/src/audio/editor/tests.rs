@@ -2017,7 +2017,7 @@ fn a_paste_over_a_channel_leaves_time_where_it_was() {
     assert_eq!(e.file.contents.markers, before);
     assert_eq!(e.file.presentation.cursor, 50);
     let half = &pasted["record"]["legs"][0]["forward"]["edit"];
-    assert_eq!(half["cursor"], 50);
+    assert!(half["moved"].is_null(), "it moves no time: {half}");
 }
 
 /// An editor of a take of two seconds with both its views up, the spectrogram

@@ -741,12 +741,12 @@ fn an_edit_during_a_save_stays_dirty_and_its_undo_is_clean() {
     assert_eq!(back["dirty"], false, "the saved revision again");
 }
 
-/// **A step keeps what its edit was made over selected**, where the edit moved
-/// no frames: a stretch reversed, undone and redone is still the one selected,
-/// and one selected since gives way to it. A cut's frames moved, so its undo
-/// selects nothing.
+/// **A step leaves the cursor and the selection where they are**, the ones
+/// set since its edit too. One that moves the take's time keeps them on the
+/// frames they were on, and a cut taken back selects what it took where
+/// nothing is selected.
 #[test]
-fn a_step_over_an_edit_that_moves_nothing_keeps_the_selection() {
+fn a_step_leaves_the_cursor_and_the_selection() {
     let mut editing = Editing::new();
     let mut client = Client::new();
     let member = opened(&mut client, &mut editing, false);
@@ -771,16 +771,17 @@ fn a_step_over_an_edit_that_moves_nothing_keeps_the_selection() {
     let selected = act(&mut client, &mut editing, select.clone());
     let reverse = json!(["reverse", 10.0, 20.0]);
     assert_eq!(act(&mut client, &mut editing, reverse), selected);
-    act(
-        &mut client,
-        &mut editing,
-        json!(["selection", 50.0, 5.0, true]),
-    );
-    assert_eq!(act(&mut client, &mut editing, json!(["undo"])), selected);
-    assert_eq!(act(&mut client, &mut editing, json!(["redo"])), selected);
-    let cut = json!(["cut", 10.0, 20.0]);
-    assert_ne!(act(&mut client, &mut editing, cut), selected);
-    assert_ne!(act(&mut client, &mut editing, json!(["undo"])), selected);
+    let mut act = |values: Value| act(&mut client, &mut editing, values);
+    let other = act(json!(["selection", 50.0, 5.0, true]));
+    assert_eq!(act(json!(["undo"])), other);
+    assert_eq!(act(json!(["redo"])), other);
+    act(select);
+    assert_ne!(act(json!(["cut", 10.0, 20.0])), selected);
+    assert_eq!(act(json!(["undo"])), selected, "what the cut took");
+    // twenty frames later than it was drawn, over the same samples
+    act(json!(["redo"]));
+    act(json!(["selection", 30.0, 5.0, true]));
+    assert_eq!(act(json!(["undo"])), other);
 }
 
 /// **A step over the gain curve shows it**: an Apply undone has the curve in

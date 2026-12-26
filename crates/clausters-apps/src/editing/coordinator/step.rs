@@ -407,6 +407,7 @@ impl Session {
                     Op::Place { frame, pass: None } => Ok(playback.cue(frame)),
                     Op::Locate(frame) => Ok(playback.locate(frame)),
                     Op::Cue(frame) => Ok(playback.cue(frame)),
+                    Op::Keep { frame, pass } => Ok(playback.keep(frame, pass)),
                     Op::Close => {
                         // the window's readings go with it, as a file's do
                         if let Some(engine) = editing.engine.as_mut() {

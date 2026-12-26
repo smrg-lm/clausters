@@ -60,6 +60,7 @@ use crate::audio::dialogs;
 use crate::audio::renders;
 use crate::audio::settings;
 use crate::audio::shared;
+use crate::audio::shift::Shift;
 use crate::on_disk::same_file;
 use crate::samples::{MeterAt, Window, props, window};
 use crate::turn::{self, Converse, Event, Kind, Leg, Record, int, number, text};
@@ -1086,6 +1087,9 @@ const NO_FILE_OPEN: &str = "no file is open";
 /// What an audio editor is put back to when a step it took part in is
 /// refused elsewhere ([`AudioEditor::before_step`]).
 pub(crate) struct Kept(parts::Take, u64);
+
+/// Where a change leaves the position cursor, and the stretch selected there.
+type Stands = (u64, Option<(u64, u64)>);
 
 /// **An audio editor**: the take it opened, the list of parts it is now, and
 /// one view's end of the conversation.
@@ -2466,31 +2470,28 @@ impl AudioEditor {
             self.file.revision = self.file.next_revision;
         }
         self.file.dirty = self.file.revision != self.file.saved_revision;
-        // the cursor goes where the half says
-        if let Some(at) = self.step_cursor(payload) {
-            let selected = self.step_selection(payload);
+        if let Some((_, (at, selected))) = self.step_landing(payload) {
             self.stand_at(at, selected);
         }
+        self.keep_on_take();
         self.ensure_envelope();
         true
     }
 
-    /// **Where a step's half puts the position cursor**, on the take as it
-    /// stands: back where an undone edit found it, or where a redone one
-    /// left it. `None` for a half that names no cursor.
-    pub fn step_cursor(&self, payload: &Value) -> Option<u64> {
+    /// **Where a step that moves the take's time leaves the cursor and the
+    /// selection**: each on the frames it was on. With nothing selected, the
+    /// stretch its edit was made over is selected again as it is taken back.
+    /// `None` for a step that moves none, which leaves both alone.
+    pub(crate) fn step_landing(&self, payload: &Value) -> Option<(Shift, Stands)> {
         let half = payload.get("edit").unwrap_or(payload);
-        half.get("cursor")
-            .and_then(Value::as_u64)
-            .map(|at| at.min(self.length()))
-    }
-
-    /// **The stretch a step's half leaves selected**, on the take as it
-    /// stands: the one its edit was made over, where it moved no frames.
-    pub fn step_selection(&self, payload: &Value) -> Option<(u64, u64)> {
-        let half = payload.get("edit").unwrap_or(payload);
-        let edge = |i: usize| Some(half["selection"][i].as_u64()?.min(self.length()));
-        Some((edge(0)?, edge(1)?)).filter(|(start, end)| end > start)
+        let moved = Shift::read(half.get("moved")?)?;
+        let presentation = &self.file.presentation;
+        let edge = |i: usize| half["selection"][i].as_u64();
+        let selected = match presentation.selection {
+            Some(span) => moved.carried_span(span),
+            None => edge(0).zip(edge(1)),
+        };
+        Some((moved, (moved.carried(presentation.cursor), selected)))
     }
 
     /// The position cursor at `at` with `selected` selected: the band of a

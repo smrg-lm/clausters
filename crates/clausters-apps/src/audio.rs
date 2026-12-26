@@ -33,4 +33,5 @@ pub mod listening;
 pub mod renders;
 pub mod settings;
 pub mod shared;
+pub mod shift;
 pub mod spectral;

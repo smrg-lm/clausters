@@ -947,19 +947,19 @@ code that keeps it lives.
 - **A history step keeps the cursor on the take.** An undo or a redo that
   shortens the take under the position cursor or a selection puts them at its
   new end, and the window is told so with the restored list.
-- **An undo puts the cursor back where the edit found it, and a redo where
-  the edit left it.** The position cursor, and the play cursor with it, is no
-  part of the take, so each half of a history entry carries where it stood,
-  and the stretch selected where the edit moved no frames (a process undone is
-  a stretch to try the next one on; found 2026-12-24):
-  undoing a paste puts it at the paste's position and redoing it at the
-  paste's end, with nothing selected, and the music goes there as it does for
-  a placed cursor. Undo after undo never leaves it where an edit already
-  taken back had put it (found 2026-11-26: undoing pastes left the cursor at
-  the end of each undone paste, further from the audio it had been placed on
-  with every step; then the position cursor came back and the play cursor
-  stayed, since a step is applied apart from the outcome that cues the
-  music).
+- **An undo or a redo touches neither the cursor nor the selection.** Both stay
+  as they are when the step is asked, whatever they were when the edit was
+  made, and so does a region of the spectrum, the play cursor and a pause: a
+  play after the step goes on from where the pause was. Only a step that moves
+  the take's time (a cut or a paste taken back or done again) carries them, so
+  that each stays on the frames it was on: a cursor at the end of a paste is at
+  the paste's position once it is undone, and what stood after a cut is later
+  by what comes back. A cut taken back with nothing selected selects what it
+  had taken. *(Found 2026-11-26: undoing pastes left the cursor at the end of
+  each undone paste, further from the audio it had been placed on with every
+  step. Found 2026-12-26: each half of an entry then said a cursor and a
+  selection of its own, so an undo put back those of the edit over the ones
+  just made, or none, and ended a pause.)*
 - **A pan or a zoom draws from what is held, never from nothing.** A view
   zoomed past its take's summary holds a finer summary, or the samples, over
   what it shows and half a view past either edge, and asks for the next span

@@ -252,7 +252,7 @@ impl Editing {
             let super::super::Effect::Audio {
                 member: at,
                 file,
-                cue,
+                moved,
             } = effect
             else {
                 continue;
@@ -268,14 +268,12 @@ impl Editing {
                 ids,
                 &mut nested,
             );
-            // **the music goes where the step put the cursor**, as it goes
-            // where a hand places it: rolling, it goes on from there, and
-            // stopped, it stands there
-            if let Some(frame) = cue.filter(|_| file.rate > 0.0) {
+            if let Some(moved) = moved {
                 self.audio_start(
                     at,
-                    AudioAction::Locate {
-                        at: frame as f64 / file.rate,
+                    AudioAction::Moved {
+                        file: file.id,
+                        moved,
                     },
                     false,
                     None,

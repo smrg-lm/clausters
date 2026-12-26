@@ -150,8 +150,8 @@ pub struct Passes {
     /// The pass last asked for, which says how it ends.
     pass: Option<Pass>,
     paused: bool,
-    /// It was recounted where it stands ([`Self::recount`]), so its readers
-    /// hold frames of the count before.
+    /// What it stands over changed ([`Self::recount`], [`Self::keep`]), so its
+    /// readers hold frames of what it was.
     recounted: bool,
 }
 
@@ -302,7 +302,7 @@ impl Passes {
     }
 
     /// Rolls the transport again from where it stands, its readers ready
-    /// there first where what they hold is of another speed.
+    /// there first where what they hold is of what it was.
     pub fn resume(&mut self, transport: Option<i32>) -> Vec<Op> {
         self.rolling = true;
         self.paused = false;
@@ -350,6 +350,23 @@ impl Passes {
         }
         self.paused = false;
         locate(transport, frame, at)
+    }
+
+    /// **What a pause stands over changed**: it stands on `frame`, a pause
+    /// as it was, its pass ending as `pass` says, and a resume readies its
+    /// readers there first.
+    pub fn keep(
+        &mut self,
+        transport: Option<i32>,
+        frame: u64,
+        pass: Pass,
+        at: &dyn Fn(u64) -> i64,
+    ) -> Vec<Op> {
+        self.pass = Some(pass);
+        self.recounted = true;
+        let mut ops = transport.map_or_else(Vec::new, |t| pass_ops(t, pass, at));
+        ops.extend(locate(transport, frame, at));
+        ops
     }
 
     /// **The position cursor was placed at `frame` in what plays**: rolling,

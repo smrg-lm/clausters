@@ -155,8 +155,7 @@ await editor.transport.play();
 await editor.cut();                     // out of the take, on the clipboard
 ```
 
-Undo leaves nothing selected, so a region is selected again before the next
-edit. `mask` is a shape inside the region: rows of cells, true or false, from
+Undo leaves the region selected, for the next edit of it. `mask` is a shape inside the region: rows of cells, true or false, from
 the lowest frequency up. `db` and `window` are the panel's where a call does
 not say them. `measure_region` answers, for each channel an edit acts on, its
 `peak`, its `rms` and its `energy` over the region's time, all linear, and

@@ -618,7 +618,7 @@ impl Editing {
                             previews.extend(file.map(|file| Effect::Audio {
                                 member,
                                 file,
-                                cue: None,
+                                moved: None,
                             }));
                             plans.push((member, plan));
                         }

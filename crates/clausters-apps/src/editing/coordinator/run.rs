@@ -3,6 +3,7 @@
 //! resumed with its caller's result.
 
 use super::*;
+use crate::audio::shift::Shift;
 use clausters_editing::pass::Pass;
 
 /// What a client raises when a run ends in an error of the coordinator's.
@@ -166,6 +167,9 @@ pub(super) enum Rolled {
     Button(crate::transport::Asked, Play),
     /// The position cursor moved: the play cursor goes with it.
     Cue(u64),
+    /// A step of the history moved the take's time, and the position cursor
+    /// to the frame: a pause stays on the frame it was on.
+    Moved(Shift, u64),
     /// A script asked whether it plays.
     Playing { was: bool },
     /// A script's stop, when the file shown is not in focus.
@@ -508,6 +512,12 @@ pub(super) enum Op {
     Locate(u64),
     /// The stopped transport stands on the frame.
     Cue(u64),
+    /// The paused pass stands on the frame, still paused, and ends as this
+    /// says.
+    Keep {
+        frame: u64,
+        pass: Pass,
+    },
     /// The playback goes, with its nodes.
     Close,
     /// `file` is closed: its readers go.

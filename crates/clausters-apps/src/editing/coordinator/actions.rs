@@ -204,6 +204,15 @@ impl Session {
                 }
             }
             AudioAction::Locate { at } => self.script_locate(editing, member, at),
+            // a file that is not shown keeps its cursor for when it is
+            AudioAction::Moved { file, moved } if file_id(editing, member) == Some(file) => {
+                let mut tasks = band(editing, member);
+                if let Some(play) = space(editing, member) {
+                    tasks.push(Task::Rolling(Rolled::Moved(moved, play.back)));
+                }
+                tasks
+            }
+            AudioAction::Moved { .. } => Vec::new(),
             AudioAction::Span { span, show } => {
                 if let Some(editor) = editing.audio_mut(member) {
                     editor.set_span(span);
@@ -259,6 +268,15 @@ impl Session {
         tasks.push(Task::Take { outcome, lease });
         tasks.extend(release(freed));
         tasks
+    }
+
+    /// The frame of the file in focus its transport is on.
+    fn stands(&self, editing: &Editing) -> Option<u64> {
+        let at = editing
+            .engine
+            .as_ref()?
+            .position(self.playback.transport()?)?;
+        Some(self.playback.frame_at(at))
     }
 
     pub(super) fn focused(&self, editing: &Editing, member: MemberId) -> bool {
@@ -424,6 +442,23 @@ impl Session {
                 }),
                 Task::ShowTransport,
             ],
+            // **A step over a pause leaves it a pause**: on the frame of the
+            // take it was on, where the time under it moved
+            Rolled::Moved(moved, _)
+                if self.focused(editing, member)
+                    && self.playback.paused()
+                    && let Some(play) = space(editing, member)
+                    && let Some(frame) = self.stands(editing) =>
+            {
+                vec![
+                    Task::Playback(Op::Keep {
+                        frame: moved.carried(frame),
+                        pass: play.pass,
+                    }),
+                    Task::ShowTransport,
+                ]
+            }
+            Rolled::Moved(_, frame) => self.rolled(editing, member, Rolled::Cue(frame), rolling),
             // **A cursor placed in a file that is not in focus** is the file
             // shown coming into focus at it, as a view of it does: another
             // file playing goes on and the cursor is where the transport

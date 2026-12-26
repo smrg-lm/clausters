@@ -4,6 +4,7 @@
 
 use super::region::Region;
 use super::*;
+use crate::audio::shift::Shift;
 use clausters_core::dsp::channel_matrix::ChannelMatrix;
 
 /// What a paste or a mix carries in: the parts it puts in, and the steps
@@ -26,23 +27,23 @@ fn take_payload(take: u64, revision: u64) -> Value {
     json!({"intent": parts::PARTS, "take": take, "contentRevision": revision})
 }
 
-/// **Where each way of an entry puts the position cursor**: an undo puts
-/// it back where it stood before the edit, and a redo where the edit
-/// left it. A cursor is no part of the take, so it rides beside the take
-/// in each half of the entry; a half that names none (one written before
-/// the cursor was always somewhere) leaves the cursor where it is.
-///
-/// The stretch `selected` goes with it, where the edit moved no frames and
-/// left it selected: a process undone is a stretch to try the next one on.
-fn placed(record: &mut Record, before: u64, after: u64, selected: Option<(u64, u64)>) {
+/// **How each way of an entry moves the take's time**, and the stretch
+/// `selected` as the edit was made, which taking it back selects again where
+/// nothing is. An edit that moves none says nothing, and a step over it
+/// leaves the cursor and the selection where they are.
+fn moves(record: &mut Record, moved: Shift, selected: Option<(u64, u64)>) {
     for leg in &mut record.legs {
-        for (half, cursor) in [(&mut leg.backward, before), (&mut leg.forward, after)] {
+        let ways = [
+            (&mut leg.backward, moved.back(), selected),
+            (&mut leg.forward, moved, None),
+        ];
+        for (half, moved, selected) in ways {
             let half = match half.get_mut("edit") {
                 Some(inner) => inner,
                 None => half,
             };
             if let Some(fields) = half.as_object_mut() {
-                fields.insert("cursor".into(), json!(cursor));
+                fields.insert("moved".into(), moved.said());
                 if let Some((start, end)) = selected {
                     fields.insert("selection".into(), json!([start, end]));
                 }
@@ -58,19 +59,6 @@ pub(super) fn said(verb: &str) -> String {
     letters.next().map_or_else(String::new, |first| {
         first.to_lowercase().chain(letters).collect()
     })
-}
-
-/// The cursor a redo of `record` leaves is `at`.
-fn left_at(record: &mut Record, at: u64) {
-    for leg in &mut record.legs {
-        let half = match leg.forward.get_mut("edit") {
-            Some(inner) => inner,
-            None => &mut leg.forward,
-        };
-        if let Some(fields) = half.as_object_mut() {
-            fields.insert("cursor".into(), json!(at));
-        }
-    }
 }
 
 impl AudioEditor {
@@ -221,9 +209,6 @@ impl AudioEditor {
     ) -> (Option<String>, Vec<Correction>) {
         if let Some(end) = landing.filter(|_| reason.is_none() && out.changed) {
             corrections.extend(self.land_at(end, out));
-            if let Some(record) = out.record.as_mut() {
-                left_at(record, end);
-            }
         }
         (reason, corrections)
     }
@@ -243,7 +228,6 @@ impl AudioEditor {
             Ok(Some((label, list, steps))) => {
                 let label = label + &self.on_channels();
                 let before = self.file.contents.clone();
-                let cursor_before = self.file.presentation.cursor;
                 let selected = self.file.presentation.selection;
                 self.file.contents.parts = list;
                 // **the markers follow the time that moved under them**: what
@@ -257,16 +241,24 @@ impl AudioEditor {
                         self.curve_spliced(at, at + (was - now), 0);
                         let lead = &mut self.file.contents.lead;
                         *lead = lead.and_then(|l| l.spliced(at, at + (was - now), 0));
-                        true
+                        Some(Shift {
+                            at,
+                            out: was - now,
+                            put: 0,
+                        })
                     }
                     // a paste over chosen channels moves no time
                     "paste" if now > was && self.chosen().is_none() => {
                         self.markers_opened(at.min(was), now - was);
                         self.curve_spliced(at.min(was), at.min(was), now - was);
                         self.lead_pasted(at.min(was), now - was, values);
-                        true
+                        Some(Shift {
+                            at: at.min(was),
+                            out: 0,
+                            put: now - was,
+                        })
                     }
-                    _ => false,
+                    _ => None,
                 };
                 out.record = Some(self.record(&label, &before));
                 out.planned_steps = steps.clone();
@@ -295,15 +287,10 @@ impl AudioEditor {
                         corrections.extend(self.land_at(at, out));
                     }
                 }
-                if let Some(record) = out.record.as_mut() {
-                    let now = &self.file.presentation;
-                    let kept = (was == self.file.contents.parts.frames()
-                        && now.selection == selected)
-                        .then_some(selected)
-                        .flatten();
-                    placed(record, cursor_before, now.cursor, kept);
+                if let (Some(moved), Some(record)) = (moved, out.record.as_mut()) {
+                    moves(record, moved, selected);
                 }
-                if moved {
+                if moved.is_some() {
                     corrections.extend(self.marker_corrections());
                     corrections.extend(self.envelope_corrections());
                 }

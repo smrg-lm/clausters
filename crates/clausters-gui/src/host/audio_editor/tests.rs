@@ -1630,12 +1630,12 @@ fn a_script_s_locate_and_span_move_the_window_s_cursor_and_band() {
     let _ = std::fs::remove_file(&path);
 }
 
-/// **An undo puts the cursor back where the edit found it**, and a redo
-/// where the edit left it: two pastes at the cursor walked back put it
-/// at each paste's position in turn, never further back each time. The
-/// music goes with it: the transport stands where the cursor does.
+/// **An undo and a redo leave the cursor on the frame it is on**: the end of
+/// a paste is the paste's position once it is undone, and a paste after the
+/// cursor, or put in at it, moves it nowhere. The music goes with it: the
+/// transport stands where the cursor does.
 #[test]
-fn an_undo_puts_the_cursor_back_where_the_edit_found_it() {
+fn a_step_leaves_the_cursor_on_its_frame() {
     let path = take("undo-cursor", 24_000);
     let (engine, mut processed) = AppEngine::detached(48_000.0, 2);
     let mut host = Host::new();
@@ -1725,11 +1725,13 @@ fn an_undo_puts_the_cursor_back_where_the_edit_found_it() {
         });
     };
     step(&mut host, "undo");
-    together(&mut host, 6_000, "back where the second paste went in");
+    together(&mut host, 6_000, "the end of the second paste, undone");
     step(&mut host, "undo");
-    together(&mut host, 12_000, "back where the first went in");
+    together(&mut host, 6_000, "the first went in after it");
     step(&mut host, "redo");
-    together(&mut host, 18_000, "where the first paste left it");
+    together(&mut host, 6_000, "and does again");
+    step(&mut host, "redo");
+    together(&mut host, 6_000, "the second goes in at it");
     running.store(false, std::sync::atomic::Ordering::Relaxed);
     device.join().unwrap();
     let _ = std::fs::remove_file(&path);

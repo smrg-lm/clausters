@@ -90,7 +90,7 @@ struct Contents {
     rates: BTreeMap<SourceId, f64>,
     opened: Option<SourceId>,
     // Where the position cursor lands, and the stretch selected there.
-    landing: Option<(u64, Option<(u64, u64)>)>,
+    landing: Option<super::Stands>,
     // The view the change leaves, where it opened it out (a paste shown
     // whole).
     viewport: Option<(f64, f64)>,
@@ -451,7 +451,7 @@ impl Application for AudioEditor {
             }
             command => {
                 // what a step of the history leaves selected
-                let mut selected = None;
+                let mut landing = None;
                 let mut restored = false;
                 let steps = match command {
                     Command::AddFile(_) => unreachable!(),
@@ -543,11 +543,10 @@ impl Application for AudioEditor {
                             .unwrap_or(self.file.next_revision + 1);
                         draft.file.next_revision =
                             draft.file.next_revision.max(draft.file.revision);
-                        // **a history step puts the cursor where its half
-                        // says**, and the music with it: back where it
-                        // stood before the edit, or where the edit left it
-                        if let Some(at) = draft.step_cursor(&payload.0) {
-                            selected = draft.step_selection(&payload.0);
+                        // **a step leaves the cursor and the selection where
+                        // they are**, on the frames they were on
+                        if let Some((_, (at, selected))) = self.step_landing(&payload.0) {
+                            landing = Some((at, selected));
                             outcome.cue = Some(at);
                             outcome.locate = Some(draft.secs_at(at as f64));
                             let (from, to) = selected.unwrap_or((at, at));
@@ -581,7 +580,7 @@ impl Application for AudioEditor {
                     sources: draft.file.sources.clone(),
                     rates: draft.file.rates.clone(),
                     opened: draft.file.opened,
-                    landing: outcome.cue.map(|at| (at, selected)),
+                    landing: landing.or(outcome.cue.map(|at| (at, None))),
                     viewport: draft.file.presentation.viewport,
                     put_away: outcome.put_away,
                     restored,

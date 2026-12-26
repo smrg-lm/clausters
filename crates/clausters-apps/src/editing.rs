@@ -325,10 +325,10 @@ pub enum Effect {
         member: MemberId,
         /// The edited file's playback projection, independent of view focus.
         file: audio::PlaybackFile,
-        /// The frame the step put the position cursor on, which the music
-        /// goes to as it does for a placed cursor.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        cue: Option<u64>,
+        /// How the step moved the take's time, where it did: the playback
+        /// goes with it, a pause on the frame it was on.
+        #[serde(skip)]
+        moved: Option<crate::audio::shift::Shift>,
     },
     /// A notes editor applied the step to the sequence it shares: its holder
     /// reads the change through its own handle, and there is nothing to carry
@@ -1927,19 +1927,18 @@ impl Editing {
                         if let Some((before, result)) = editor.over_file(target, |editor| {
                             let before = editor.before_step();
                             let result = payloads.last().and_then(|p| {
-                                editor
-                                    .apply(&p.0)
-                                    .then(|| (editor.playback_file(), editor.step_cursor(&p.0)))
+                                let moved = editor.step_landing(&p.0).map(|(moved, _)| moved);
+                                editor.apply(&p.0).then(|| (editor.playback_file(), moved))
                             });
                             (before, result)
                         }) {
                             kept.push((id, Kept::Audio(target, before)));
-                            if let Some((file, cue)) = result {
+                            if let Some((file, moved)) = result {
                                 stepped = true;
                                 out.effects.extend(file.map(|file| Effect::Audio {
                                     member,
                                     file,
-                                    cue,
+                                    moved,
                                 }));
                             }
                         }

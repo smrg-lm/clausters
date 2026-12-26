@@ -1146,6 +1146,72 @@ fn tone(name: &str, hz: f64, secs: f64) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The audio editor over one file, in the application that holds its engine.
+struct Rig {
+    engine: clausters::server::engine::Engine,
+    app: clausters_app_engine::app::App,
+    editing: clausters_apps::editing::Editing,
+    member: u32,
+    held: Arc<Mutex<AppEngine>>,
+    transport: usize,
+    workspace: std::path::PathBuf,
+}
+
+impl Rig {
+    /// Over the file at `path`, of thirty seconds and one channel.
+    fn over(path: &str, name: &str) -> Rig {
+        use serde_json::json;
+        let workspace =
+            std::env::temp_dir().join(format!("app-engine-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&workspace).unwrap();
+        let (engine, handle) = engine_pair(SR as f32, 2);
+        let held = Arc::new(Mutex::new(AppEngine::over(handle)));
+        let mut app = clausters_app_engine::app::App::new(Arc::clone(&held));
+        let mut editing = clausters_apps::editing::Editing::new();
+        app.hold(&mut editing);
+        let opened = app.call(
+            &mut editing,
+            &json!({"verb": "openAudio", "key": "take", "path": path,
+                "workspace": workspace.to_string_lossy(), "frames": (SR * 30.0) as u64,
+                "channels": 1, "rate": SR}),
+        );
+        let member = opened["member"].as_u64().expect("an audio member") as u32;
+        for call in [
+            json!({"verb": "sync", "window": 900}),
+            json!({"verb": "window", "widget": 12}),
+        ] {
+            app.call(
+                &mut editing,
+                &json!({"verb": "member", "member": member, "call": call}),
+            );
+        }
+        let mut rig = Rig {
+            engine,
+            app,
+            editing,
+            member,
+            held,
+            transport: 0,
+            workspace,
+        };
+        rig.act(json!({"verb": "open", "empty": false}));
+        let transport = rig.app.query(&mut rig.editing, member, "transport");
+        rig.transport = transport["transport"].as_u64().unwrap() as usize;
+        rig
+    }
+
+    /// An action of the editor's, carried to its end.
+    fn act(&mut self, action: serde_json::Value) {
+        let (app, editing) = (&mut self.app, &mut self.editing);
+        act(app, editing, &mut self.engine, self.member, action);
+    }
+
+    /// `n` blocks heard.
+    fn blocks(&mut self, n: usize) -> Vec<f32> {
+        blocks(&mut self.engine, &self.held, n)
+    }
+}
+
 /// What a run over changes of speed heard, and where the play cursor stood.
 struct Listened {
     /// The loudest sample of every run of 512 (two cycles of the tone) from
@@ -1163,44 +1229,12 @@ struct Listened {
 }
 
 fn speeds_changed() -> (Listened, u64) {
-    use clausters_app_engine::app::App;
     use serde_json::json;
 
     let path = tone("speeds", 187.5, 30.0);
-    let workspace = std::env::temp_dir().join(format!("app-engine-sp-{}", std::process::id()));
-    std::fs::create_dir_all(&workspace).unwrap();
-    let (mut engine, handle) = engine_pair(SR as f32, 2);
-    let mut app = App::new(Arc::new(Mutex::new(AppEngine::over(handle))));
-    let mut editing = clausters_apps::editing::Editing::new();
-    app.hold(&mut editing);
-    let opened = app.call(
-        &mut editing,
-        &json!({"verb": "openAudio", "key": "take", "path": path,
-            "workspace": workspace.to_string_lossy(), "frames": (SR * 30.0) as u64,
-            "channels": 1, "rate": SR}),
-    );
-    let member = opened["member"].as_u64().expect("an audio member") as u32;
-    for call in [
-        json!({"verb": "sync", "window": 900}),
-        json!({"verb": "window", "widget": 12}),
-    ] {
-        app.call(
-            &mut editing,
-            &json!({"verb": "member", "member": member, "call": call}),
-        );
-    }
-    let mut ask = |engine: &mut clausters::server::engine::Engine, action| {
-        act(&mut app, &mut editing, engine, member, action);
-    };
-    ask(&mut engine, json!({"verb": "open", "empty": false}));
-    ask(&mut engine, json!({"verb": "play", "at": 0.0}));
-    let held = Arc::clone(app.engine());
-    let transport = app.query(&mut editing, member, "transport")["transport"]
-        .as_u64()
-        .unwrap() as usize;
-    let mut ask = |engine: &mut clausters::server::engine::Engine, action| {
-        act(&mut app, &mut editing, engine, member, action);
-    };
+    let mut rig = Rig::over(&path, "speeds");
+    let (held, transport) = (Arc::clone(&rig.held), rig.transport);
+    rig.act(json!({"verb": "play", "at": 0.0}));
     let set =
         |speed: f64| json!({"verb": "act", "call": {"verb": "set_listening", "speed": speed}});
     let reading = held.lock().unwrap().reading();
@@ -1209,33 +1243,33 @@ fn speeds_changed() -> (Listened, u64) {
         let at = reading.transport_reading(transport).unwrap();
         at.position as f64 * at.speed
     };
-    blocks(&mut engine, &held, 100);
+    rig.blocks(100);
     let (mut heard, mut frames) = (Vec::new(), Vec::new());
     for speed in [1.5, 0.7, 2.0, 1.0, 1.3, 1.31, 0.25, 4.0] {
         let before = frame();
-        ask(&mut engine, set(speed));
-        heard.extend(blocks(&mut engine, &held, 100));
+        rig.act(set(speed));
+        heard.extend(rig.blocks(100));
         frames.push((before, frame(), speed * (100 * BLOCK_SIZE) as f64));
     }
-    ask(&mut engine, json!({"verb": "pause"}));
-    blocks(&mut engine, &held, 40);
+    rig.act(json!({"verb": "pause"}));
+    rig.blocks(40);
     let stood = frame();
     let mut paused = Vec::new();
     for i in 0..60 {
-        ask(&mut engine, set(0.5 + f64::from(i % 23) * 0.13));
+        rig.act(set(0.5 + f64::from(i % 23) * 0.13));
         // most of them with no block in between
         if i % 5 == 0 {
-            blocks(&mut engine, &held, 1);
+            rig.blocks(1);
             paused.push(frame());
         }
     }
-    ask(&mut engine, set(1.0));
-    blocks(&mut engine, &held, 1);
+    rig.act(set(1.0));
+    rig.blocks(1);
     paused.push(frame());
-    ask(&mut engine, json!({"verb": "play", "at": null}));
-    let resumed = blocks(&mut engine, &held, 60);
+    rig.act(json!({"verb": "play", "at": null}));
+    let resumed = rig.blocks(60);
     let _ = std::fs::remove_file(&path);
-    let _ = std::fs::remove_dir_all(&workspace);
+    let _ = std::fs::remove_dir_all(&rig.workspace);
     let peak = |run: &[f32; 512]| run.iter().fold(0.0f32, |a, s| a.max(s.abs()));
     let quietest = heard
         .as_chunks::<512>()
@@ -1280,4 +1314,45 @@ fn a_speed_changed_goes_on_from_the_frame_it_is_at() {
     assert!(run.quietest > 0.05, "it goes silent: {}", run.quietest);
     let first = run.resumed.iter().position(|s| s.abs() > 0.01);
     assert!(first.is_some_and(|i| i < 20 * BLOCK_SIZE), "{first:?}");
+}
+
+/// **An undo and a redo leave a pause a pause**, on the frame of the take it
+/// was on: where the edit moved no time that is the same place, and where it
+/// did, the place that frame went to. A play after it goes on from there.
+#[test]
+fn a_step_leaves_a_pause_where_it_was() {
+    use serde_json::json;
+    let path = tone("steps", 187.5, 30.0);
+    let mut rig = Rig::over(&path, "steps");
+    let reading = rig.held.lock().unwrap().reading();
+    let mut done = |action: serde_json::Value| {
+        rig.act(action);
+        rig.blocks(20);
+        reading.transport_position(rig.transport)
+    };
+    let edit = |tag: &str, from: f64, frames: f64| {
+        json!({"verb": "event", "addr": "/gui_event", "window": true,
+            "args": [12, 1, 0, tag, from, frames]})
+    };
+    let step = |verb: &str| {
+        json!({"verb": "event", "addr": "/gui_event", "window": true,
+            "args": [900, 1, 0, verb]})
+    };
+    done(edit("reverse", 100.0, 400.0));
+    done(edit("cut", 1_000.0, 500.0));
+    done(json!({"verb": "play", "at": 0.5}));
+    let paused = done(json!({"verb": "pause"}));
+    assert!(paused > 24_000);
+    assert_eq!(
+        done(step("undo")),
+        paused + 500,
+        "the cut's frames are back"
+    );
+    assert_eq!(done(step("undo")), paused + 500, "a reverse moves none");
+    assert_eq!(done(step("redo")), paused + 500);
+    assert_eq!(done(step("redo")), paused);
+    let gone = done(json!({"verb": "play", "at": null})) - paused;
+    assert!((1..=20 * BLOCK_SIZE as u64).contains(&gone), "{gone}");
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&rig.workspace);
 }

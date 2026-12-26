@@ -661,6 +661,21 @@ impl<M: Medium> AudioEditorPlayback<M> {
         self.apply_plain(ops)
     }
 
+    /// **The take under a pause changed**: it stands on `frame`, still a
+    /// pause, and the pass a resume goes on with ends as `pass` says
+    /// ([`Passes::keep`]).
+    pub fn keep(&mut self, frame: u64, pass: Pass) -> Vec<Step> {
+        let at = self.focused_frames();
+        let ops = self.passes.keep(self.transport.get(), frame, pass, &at);
+        self.apply_plain(ops)
+    }
+
+    /// The frame of the file in focus the transport's sample `at` plays.
+    pub fn frame_at(&self, at: u64) -> u64 {
+        let file = self.focus.and_then(|f| self.files.get(&f));
+        file.map_or(at, |file| (at as f64 / self.ratio(file)).round() as u64)
+    }
+
     /// Puts the transport at frame `frame` of the file in focus.
     pub fn locate(&mut self, frame: u64) -> Vec<Step> {
         let at = self.focused_frames();

@@ -2,6 +2,7 @@
 //! coordinator starts it -- read once from the door's JSON, where a window
 //! or a client says it.
 
+use crate::audio::shift::Shift;
 use serde::Deserialize;
 
 use super::*;
@@ -83,6 +84,12 @@ pub(crate) enum AudioAction {
     /// The position cursor, at `at` seconds.
     Locate {
         at: f64,
+    },
+    /// A step of the history moved the time of the file `file`: the playback
+    /// goes with it.
+    Moved {
+        file: i64,
+        moved: Shift,
     },
     /// The span the space bar plays, in seconds; `show` draws its band.
     Span {
