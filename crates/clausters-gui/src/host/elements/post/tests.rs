@@ -209,10 +209,10 @@ fn ten_thousand_lines_at_once_measure_only_the_rows_seen() {
     assert_eq!(seen(&v, &m).last().unwrap(), "line number 9999");
 }
 
-/// **A line selected with its end is marked to the view's edge**, as in the
-/// code view, and the last one to where the selection stops.
+/// **A line selected whole is marked to the view's edge**, as in the code
+/// view, and the last one to where the selection stops.
 #[test]
-fn a_line_selected_with_its_end_reaches_the_edge() {
+fn a_line_selected_whole_reaches_the_edge() {
     let m = Metrics::default();
     let mut v = view(r#"{}"#);
     write(&mut v, "out", "one\ntwo\n");
@@ -244,7 +244,7 @@ fn a_line_selected_with_its_end_reaches_the_edge() {
         let at = (y * RECT.w as usize + RECT.w as usize - 1) * 4;
         [seen[at], seen[at + 1], seen[at + 2]]
     };
-    assert_ne!(pixel(0), pixel(1), "only the line selected with its end");
+    assert_ne!(pixel(0), pixel(1), "only the line selected whole");
     assert_eq!(pixel(1), pixel(2), "the ground");
 }
 

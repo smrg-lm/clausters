@@ -957,11 +957,11 @@ impl CodeView {
                 };
                 (to > from).then_some((from, to))
             };
-            // a line selected past its end is selected to the view's edge
+            // a line selected whole is marked to the view's edge
             if let Some((a, b)) = sel
                 && let Some((from, to)) = across(a, b)
             {
-                let end = if b > start + line.len() {
+                let end = if textedit::takes_line(line, a.saturating_sub(start), b - start) {
                     right_edge
                 } else {
                     left + to

@@ -225,6 +225,9 @@ fn a_whole_line_is_marked_to_the_edge() {
         let selected = pixel(&v, middle, 0);
         assert_ne!(selected, pixel(&v, middle, 1), "{look}: a part of a line");
         assert_eq!(pixel(&v, edge, 0), selected, "{look}: a selected line");
+        // to the end of what is written on the second, with no end of line
+        v.code.place(7, true);
+        assert_eq!(pixel(&v, edge, 1), selected, "{look}: the last line");
     }
 }
 

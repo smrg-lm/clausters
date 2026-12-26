@@ -507,6 +507,17 @@ pub fn select_all(value: &str, caret: &mut Caret) {
     caret.pos = value.len();
 }
 
+/// **Whether a selection from `from` to `to` takes `line` whole**, both in
+/// the line's own bytes and `to` past its length when the selection goes on
+/// into the next: it is then marked to the view's edge. It takes the line's
+/// end with it, or everything written on it -- the last line of a selection,
+/// which has no end of line in it, is a whole line too -- while a word at a
+/// line's end is a word.
+pub fn takes_line(line: &str, from: usize, to: usize) -> bool {
+    let written = line.len() - line.trim_start().len();
+    to > line.len() || (to == line.len() && from < to && from <= written)
+}
+
 // --- Layout helpers shared by the renderer and the hit-test ----------------
 
 /// The `(line, column)` of byte `pos`: the line is the count of newlines before
@@ -850,6 +861,18 @@ mod tests {
         assert_eq!(h_scroll(12, 10), 3); // caret past the window: right-anchored
         assert_eq!(h_scroll(9, 10), 0); // exactly the last visible cell
         assert_eq!(h_scroll(5, 0), 0); // degenerate width
+    }
+
+    #[test]
+    fn a_line_is_taken_whole_with_its_end_or_with_all_that_is_written_on_it() {
+        let line = "    word two";
+        assert!(takes_line(line, 6, 13), "its end with it");
+        assert!(takes_line(line, 0, 12), "all of it");
+        assert!(takes_line(line, 4, 12), "but for its indentation");
+        assert!(!takes_line(line, 9, 12), "its last word");
+        assert!(!takes_line(line, 0, 8), "its first word");
+        assert!(!takes_line("", 0, 0), "nothing of an empty line");
+        assert!(takes_line("", 0, 1), "an empty line's end");
     }
 
     #[test]

@@ -28,6 +28,7 @@ use serde_json::{Map, Value};
 
 use crate::host::graphics::controls::{self, ButtonLook, ToggleView};
 use crate::host::graphics::post::{self, Kind, Pos, Post};
+use crate::host::graphics::textedit;
 use crate::host::graphics::textedit::Unit;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
@@ -491,7 +492,13 @@ impl PostView {
                 } else {
                     to
                 };
-                let ends = n < b.line && to == line.text.len();
+                let first = if a.line == n { a.byte } else { 0 };
+                let last = if b.line == n {
+                    b.byte
+                } else {
+                    line.text.len() + 1
+                };
+                let ends = to == line.text.len() && textedit::takes_line(&line.text, first, last);
                 let [r, gr, bl, _] = theme.selection;
                 for (l, rr) in font::spans_in(Family::Mono, &shown, s - from, e - from, g.size) {
                     mesh.rect(
@@ -500,7 +507,7 @@ impl PostView {
                     );
                 }
                 if ends {
-                    // a line's end selected: to the view's edge, as in the
+                    // a line selected whole: to the view's edge, as in the
                     // code view
                     let x = g.text.x + font::width_in(Family::Mono, &shown, g.size);
                     let w = (area.x + area.w - x).max(0.0);
