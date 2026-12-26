@@ -35,7 +35,7 @@
 //!
 //! [`Element::scrolls`]: crate::host::widget::Element::scrolls
 
-use super::underlay::{self, PxBox};
+use super::underlay::PxBox;
 use super::*;
 
 /// Device pixels a strip reaches past the body it is of, for what is drawn
@@ -231,7 +231,7 @@ fn joined(mut strips: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
 /// one cut in fewer pieces gives way (a box the other crosses whole is
 /// trimmed by it, in one piece), and a box is cut in up to four only where
 /// the other bites into it, since each piece is a walk over the window.
-fn disjoint(boxes: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
+pub(super) fn disjoint(boxes: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
     let mut out: Vec<[f32; 4]> = Vec::new();
     for b in boxes {
         let mut pieces = vec![b];
@@ -257,7 +257,7 @@ fn disjoint(boxes: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
 }
 
 /// `p` less what `o` covers of it, in as few boxes as that takes.
-fn cut(p: [f32; 4], o: &[f32; 4]) -> Vec<[f32; 4]> {
+pub(super) fn cut(p: [f32; 4], o: &[f32; 4]) -> Vec<[f32; 4]> {
     if p[0] >= o[2] || o[0] >= p[2] || p[1] >= o[3] || o[1] >= p[3] {
         return vec![p];
     }
@@ -300,7 +300,7 @@ pub(super) fn scroll(
     tree: &Widget,
     inputs: &FrameInputs,
     theme: &Theme,
-) -> Option<Mesh> {
+) -> Option<Live> {
     let fb = (over.gpu.config.width.max(1), over.gpu.config.height.max(1));
     let plan = plan(&over.batches.kept, inputs, fb);
     let plan = plan?;
@@ -365,18 +365,7 @@ pub(super) fn scroll(
         limit,
     )?;
     let kept_places = places.as_deref().unwrap_or(&over.batches.kept.places);
-    let live = live_over_kept(
-        over.batches,
-        kept_places,
-        over.waveforms,
-        over.spectrograms,
-        tree,
-        inputs,
-        theme,
-    )?;
-    // the frame after this one draws the live layers in boxes over the
-    // picture, never the over.batches, which are behind it
-    underlay::plan(&live, &over.batches.kept.over, fb)?;
+    let live = over.live(&laid, kept_places, tree, inputs, theme)?;
     over.batches.cost.layout = layout;
     over.batches.cost.build = started.elapsed().saturating_sub(layout);
     let uploading = web_time::Instant::now();

@@ -201,6 +201,19 @@ pub(crate) struct Collected {
     pub(super) held: Vec<(i32, Vec<Rect>)>,
 }
 
+impl Collected {
+    /// **Where the timelines' playheads are drawn**
+    /// ([`super::draw_timeline_heads`]): each body, and what cuts it.
+    pub(super) fn head_regions(&self) -> Vec<(Rect, Option<Rect>)> {
+        let views = self.timeline_items.iter().filter(|i| i.axis_owned);
+        let rulers = self.ruler_items.iter();
+        views
+            .map(|i| (i.body, i.clip))
+            .chain(rulers.filter_map(|i| Some((i.body?, i.clip))))
+            .collect()
+    }
+}
+
 /// **How much of the window a picture is**: all of it, which the frames
 /// after it keep and read, or a part of it, a rect a frame draws again over
 /// the picture kept ([`super::rects`]).

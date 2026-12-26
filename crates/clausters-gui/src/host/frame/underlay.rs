@@ -39,7 +39,8 @@
 //! on has (Vulkan, Metal, DirectX, WebGPU and WebGL2), so the native window
 //! and the page draw it the same way.
 
-use crate::painter::Painter;
+use super::standing::Live;
+use crate::painter::{Painter, Viewport};
 use crate::view::Target;
 use clausters_gui_draw::paint::Mesh;
 
@@ -60,12 +61,12 @@ pub(super) type PxBox = [u32; 4];
 /// **Which boxes of a window the live layers are drawn in**, or `None` when
 /// the frame is to be drawn in one pass.
 ///
-/// `live` is the live layers' mesh, `over` where what was drawn over them
+/// `live` is the live layers and what stands over them, `over` where what was drawn over them
 /// lies (the host's bands and the open menus), `fb` the window. One pass is
 /// the answer where a live layer meets what is over it, since the kept
 /// picture holds that over everything, and where the boxes would cover half
 /// the window or more, which a copy and a pass of their own would not save.
-pub(super) fn plan(live: &Mesh, over: &[[f32; 4]], fb: (u32, u32)) -> Option<Vec<PxBox>> {
+pub(super) fn plan(live: &Live, over: &[[f32; 4]], fb: (u32, u32)) -> Option<Vec<PxBox>> {
     let tris = live.triangle_bounds();
     let joined = join(&tris, 0.0);
     let meets = joined.iter().any(|a| {
@@ -260,9 +261,10 @@ pub(crate) struct Underlay {
     /// The atlas the frame's boxes are packed into ([`pack`]), about the
     /// size they need ([`atlas_size`], [`serves`]).
     atlas: Option<Atlas>,
-    /// What draws the live layers into the boxes, each its own range of
-    /// one upload ([`Painter::upload_parts`]).
-    painter: Option<Painter>,
+    /// What draws the live layers into the boxes, and what stands over
+    /// them, each box its own range of one upload
+    /// ([`Painter::upload_parts`]).
+    painters: Vec<Painter>,
     /// Where each box of the frame lies in the atlas.
     at: Vec<(u32, u32)>,
     /// The offsets each copy reads at and the binding of each, a slot each
@@ -457,7 +459,7 @@ impl Underlay {
             target,
             held: None,
             atlas: None,
-            painter: None,
+            painters: Vec::new(),
             at: Vec::new(),
             shifts: Shifts::default(),
             boxes: Vec::new(),
@@ -563,17 +565,10 @@ impl Underlay {
         queue: &wgpu::Queue,
         base: &Painter,
         meshes: [&Mesh; 2],
-        views: &[crate::painter::Viewport],
+        views: &[Viewport],
     ) -> usize {
-        while self.rects_painters.len() < meshes.len() {
-            self.rects_painters
-                .push(Painter::sharing(device, self.target, base));
-        }
-        meshes
-            .iter()
-            .zip(&mut self.rects_painters)
-            .map(|(mesh, painter)| painter.upload_parts(device, queue, mesh, views))
-            .sum()
+        let painters = &mut self.rects_painters;
+        upload_batches(painters, device, queue, (self.target, base), meshes, views)
     }
 
     /// What draws batch `k` of the rects uploaded last.
@@ -682,7 +677,7 @@ impl Underlay {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         base: &Painter,
-        live: &Mesh,
+        live: &Live,
         boxes: &[PxBox],
     ) -> bool {
         self.boxes = boxes.to_vec();
@@ -718,10 +713,9 @@ impl Underlay {
             .iter()
             .map(|b| ((b[0] as f32, b[1] as f32), (b[2], b[3])))
             .collect();
-        let target = self.target;
-        self.painter
-            .get_or_insert_with(|| Painter::sharing(device, target, base))
-            .upload_parts(device, queue, live, &views);
+        let meshes = [&live.moving, &live.standing];
+        let painters = &mut self.painters;
+        upload_batches(painters, device, queue, (self.target, base), meshes, &views);
         self.at = at;
         self.placed = true;
         true
@@ -744,7 +738,7 @@ impl Underlay {
             pass.set_pipeline(&self.copier.multi);
             pass.set_bind_group(0, self.bound(under(i)), &[]);
             pass.draw(0..3, 0..1);
-            if let Some(painter) = &self.painter {
+            for painter in &self.painters {
                 painter.draw_part(pass, i);
             }
         }
@@ -861,6 +855,27 @@ impl Underlay {
         let shift = (shift.0 as f32, shift.1 as f32);
         self.shifts.bind(device, &self.copier, slot, view, shift);
     }
+}
+
+/// **Uploads `meshes`, a batch each of `painters`**, made as they are first
+/// needed for `target` with the glyphs of `base`'s sheet: a range a viewport
+/// of `views`. Answers the bytes written.
+fn upload_batches(
+    painters: &mut Vec<Painter>,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    (target, base): (Target, &Painter),
+    meshes: [&Mesh; 2],
+    views: &[Viewport],
+) -> usize {
+    while painters.len() < meshes.len() {
+        painters.push(Painter::sharing(device, target, base));
+    }
+    meshes
+        .iter()
+        .zip(painters)
+        .map(|(mesh, painter)| painter.upload_parts(device, queue, mesh, views))
+        .sum()
 }
 
 /// **The offsets the copies read at**: one uniform buffer, a slot of it
@@ -1055,6 +1070,10 @@ mod tests {
         for t in &tris {
             live.rect(Rect::new(t[0], t[1], t[2] - t[0], t[3] - t[1]), [1.0; 4]);
         }
+        let live = Live {
+            moving: live,
+            ..Live::default()
+        };
         let boxes = plan(&live, &[], fb).expect("drawn in boxes, not in one pass");
         assert!(boxes.len() <= MAX_BOXES, "{boxes:?}");
         let area: u32 = boxes.iter().map(|b| b[2] * b[3]).sum();

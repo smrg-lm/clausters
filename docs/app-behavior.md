@@ -728,6 +728,12 @@ code that keeps it lives.
   host from the bars an element shows (`Element::bars`), never by the
   element. A list that scrolls makes room for its bar beside its rows, and
   says it holds more with the bar, not with an arrow of its own.
+- **A scroll bar is over what it scrolls, what moves included.** A meter or a
+  playhead that passes under a bar is seen through it, as a still picture is,
+  and so is whatever is under the hand on a dock. The part of a bar over a
+  live layer is drawn after that layer and the rest with the picture
+  (`frame::standing`), each pixel once. Checked by
+  `a_scroll_bar_stands_over_what_moves_under_it`.
 - **A view on a time axis has a bar over its vertical, and its overview along
   its time.** What the wheel scrolls down a view (the tracks of a multitrack,
   the channel rows of a take, the pitches of a roll) shows the host's bar at

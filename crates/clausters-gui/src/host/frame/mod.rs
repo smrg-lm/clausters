@@ -38,6 +38,7 @@ pub(crate) use items::elements_asked;
 pub(crate) use rects::{drawn as rects_drawn, heavy_rects_drawn, reading as reading_under};
 mod scroll;
 mod slots;
+mod standing;
 mod underlay;
 pub(crate) use underlay::{Copier, Shifts};
 
@@ -53,6 +54,7 @@ pub(crate) use draw::{
 use items::*;
 pub(crate) use owed::*;
 pub(crate) use slots::*;
+use standing::Live;
 use underlay::Underlay;
 
 use std::collections::HashMap;
@@ -325,6 +327,9 @@ pub(crate) fn time_scale(editor: &EditorProps, rate: f64, empty: bool) -> ruler:
 /// - `live`: what moves -- the lines a clock sweeps, the bars a level fills,
 ///   a reading set many times a second ([`Element::draw_live`]), the status
 ///   bar's readings. The one batch a tick builds again.
+/// - `standing`: what stands over the widgets (a scroll bar, the hand on a
+///   dock), where it is over what moves; the rest of it is in `over`
+///   ([`mod@standing`]).
 /// - `top`: what the dialog's elements draw over their textures, then the
 ///   host's menu bar and lists, which cover everything.
 ///
@@ -337,6 +342,7 @@ pub(crate) struct Batches {
     pub(crate) base: Painter,
     pub(crate) over: Painter,
     pub(crate) live: Painter,
+    pub(crate) standing: Painter,
     pub(crate) top: Painter,
     kept: Kept,
     /// What lies under the live layers, kept on the card ([`Underlay`]).
@@ -463,6 +469,7 @@ impl Batches {
         Self {
             over: Painter::sharing(device, target, &base),
             live: Painter::sharing(device, target, &base),
+            standing: Painter::sharing(device, target, &base),
             top: Painter::sharing(device, target, &base),
             base,
             kept: Kept::default(),
@@ -556,6 +563,35 @@ pub(crate) struct OverKept<'a> {
     canvases: &'a mut HashMap<i32, CanvasView>,
 }
 
+impl OverKept<'_> {
+    /// **The live layers of a frame that drew part of the picture again**,
+    /// at `places` of the window laid out as `laid`; `None` where they cannot
+    /// be drawn in boxes over it: the frame after this one draws them so,
+    /// never the batches, which are behind the picture.
+    fn live(
+        &self,
+        laid: &Laid<'_>,
+        places: &[LivePlace],
+        tree: &Widget,
+        inputs: &FrameInputs,
+        theme: &Theme,
+    ) -> Option<Live> {
+        let kept = &self.batches.kept;
+        let live = live_over_kept(
+            self.batches,
+            places,
+            self.waveforms,
+            self.spectrograms,
+            tree,
+            inputs,
+            theme,
+            laid.standing(kept.collected.as_ref(), inputs, theme),
+        )?;
+        underlay::plan(&live, &kept.over, kept.size)?;
+        Some(live)
+    }
+}
+
 /// What a call to [`render`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Drawn {
@@ -608,8 +644,8 @@ struct Kept {
     /// dialog, since the dialog stands over the whole dock and the pane's
     /// texture is under it.
     dialog: Option<FloatDialog>,
-    /// The live layer as it was last drawn.
-    live: Mesh,
+    /// The live layers, and what stands over them, as last drawn.
+    live: Live,
     /// Where what is drawn over the live layers lies (the menu bar, the
     /// open menus), as triangle bounds joined: a live layer that meets it
     /// is drawn in the single pass ([`underlay::plan`]).
@@ -1004,6 +1040,7 @@ pub(crate) fn render(
                     tree,
                     inputs,
                     theme,
+                    batches.kept.live.standing.clone(),
                 )?;
                 batches.cost.build = started.elapsed();
                 Some(live)
@@ -1028,9 +1065,13 @@ pub(crate) fn render(
             return Drawn::Still;
         }
         let started = web_time::Instant::now();
-        let bytes = batches
-            .live
-            .upload(&gpu.device, &gpu.queue, &live, fb_w, fb_h);
+        let bytes = [
+            (&mut batches.live, &live.moving),
+            (&mut batches.standing, &live.standing),
+        ]
+        .into_iter()
+        .map(|(batch, mesh)| batch.upload(&gpu.device, &gpu.queue, mesh, fb_w, fb_h))
+        .sum::<usize>();
         batches.cost.upload += started.elapsed();
         batches.cost.uploaded += bytes as u64;
         batches.kept.live = live;
@@ -1129,7 +1170,7 @@ pub(crate) fn render(
 
 /// **The live layers over the picture kept in `batches`**: the heavy views'
 /// heads, the elements' live layers where `places` puts them and the status
-/// bar's readings where they stand; `None` where a reading has to be placed
+/// bar's readings where they stand, with `standing` over them; `None` where a reading has to be placed
 /// anew, which is a whole frame's.
 #[allow(clippy::too_many_arguments)] // what a frame's live layers read
 fn live_over_kept(
@@ -1140,7 +1181,8 @@ fn live_over_kept(
     tree: &Widget,
     inputs: &FrameInputs,
     theme: &Theme,
-) -> Option<Mesh> {
+    standing: Mesh,
+) -> Option<Live> {
     let mut live = Mesh::new();
     if let Some(collected) = &batches.kept.collected {
         draw_timeline_heads(&mut live, collected, waveforms, spectrograms, inputs, theme);
@@ -1152,7 +1194,10 @@ fn live_over_kept(
             return None;
         }
     }
-    Some(live)
+    Some(Live {
+        moving: live,
+        standing,
+    })
 }
 
 /// **What the frame recorded, submitted** where it draws no pass of its own
@@ -1210,7 +1255,7 @@ fn encode_pass(
         batches.underlay.release();
         let mut pass = begin_pass(&mut encoder, gpu, target, clear);
         draw_under(&mut pass, renderers, batches, spectrograms, canvases, fb);
-        batches.live.draw(&mut pass);
+        draw_live(&mut pass, batches);
         draw_above(&mut pass, renderers, batches, spectrograms, canvases, fb);
         drop(pass);
         return encoder;
@@ -1239,7 +1284,7 @@ fn encode_pass(
         batches.underlay.release();
         let mut pass = begin_pass(&mut encoder, gpu, target, clear);
         draw_under(&mut pass, renderers, batches, spectrograms, canvases, fb);
-        batches.live.draw(&mut pass);
+        draw_live(&mut pass, batches);
         draw_above(&mut pass, renderers, batches, spectrograms, canvases, fb);
         drop(pass);
         return encoder;
@@ -1261,7 +1306,7 @@ fn encode_pass(
     if !multisampled {
         pass.set_viewport(0.0, 0.0, fb_w as f32, fb_h as f32, 0.0, 1.0);
         pass.set_scissor_rect(0, 0, fb_w, fb_h);
-        batches.live.draw(&mut pass);
+        draw_live(&mut pass, batches);
     }
     drop(pass);
     batches.underlay.shown_in(kept);
@@ -1341,6 +1386,12 @@ fn draw_under(
         );
     }
     batches.over.draw(pass);
+}
+
+/// The live layers, and what stands over them.
+fn draw_live(pass: &mut wgpu::RenderPass<'_>, batches: &Batches) {
+    batches.live.draw(pass);
+    batches.standing.draw(pass);
 }
 
 /// What is over the live layers: a dialog's heavy views, the host's bands,
@@ -1616,6 +1667,7 @@ fn draw_whole(
         (&mut batches.base, &picture.base),
         (&mut batches.over, &picture.over),
         (&mut batches.live, &picture.live),
+        (&mut batches.standing, &picture.standing),
         (&mut batches.top, &picture.top),
     ] {
         uploaded += batch.upload(&gpu.device, &gpu.queue, mesh, fb_w, fb_h);
@@ -1680,7 +1732,10 @@ fn draw_whole(
         collected: Some(picture.collected),
         inside: picture.inside,
         dialog,
-        live: picture.live,
+        live: Live {
+            moving: picture.live,
+            standing: picture.standing,
+        },
         over,
         status: picture.status.take(),
         moving,
@@ -1703,6 +1758,8 @@ pub(crate) struct Picture {
     pub(crate) base: Mesh,
     pub(crate) over: Mesh,
     pub(crate) live: Mesh,
+    /// What stands over the live layers ([`Batches::standing`]).
+    pub(crate) standing: Mesh,
     pub(crate) top: Mesh,
     /// What floats over a dock ([`FrameInputs::float`], [`FLOAT_LAYERS`]).
     pub(crate) float: [Mesh; FLOAT_LAYERS],
@@ -1778,9 +1835,20 @@ struct Laid<'a> {
     /// The layout pass it was placed in, which the picture drawn over it
     /// enters again ([`size::Again`]).
     pass: size::Pass,
+    /// Where the elements' live layers draw ([`standing::regions`]).
+    lives: Vec<[f32; 4]>,
 }
 
 impl Laid<'_> {
+    /// **What stands over the live layers of the window**, for a frame over
+    /// the kept picture, whose timelines are in `collected`
+    /// ([`standing::halves`]).
+    fn standing(&self, collected: Option<&Collected>, inputs: &FrameInputs, theme: &Theme) -> Mesh {
+        let base = chrome::modals_start(&self.placed).unwrap_or(self.placed.len());
+        let (placed, mut still) = (&self.placed[..base], Mesh::new());
+        standing::halves(&mut still, placed, &self.lives, collected, inputs, theme)
+    }
+
     /// **Where each widget was placed** ([`Placement`]), in the order laid
     /// out: two layouts with the same are the same picture's.
     fn placements(&self) -> Vec<Placement> {
@@ -1823,6 +1891,7 @@ fn lay_out<'a>(tree: &'a Widget, inputs: &FrameInputs, (fb_w, fb_h): (u32, u32))
         area,
         placed,
         layout,
+        lives: standing::regions(places.as_deref().unwrap_or_default()),
         places,
         pass,
     }
@@ -1928,10 +1997,17 @@ fn picture_of(
     // **an open list is what the pointer is on**: nothing under it is read
     let listed = inputs.popups.is_some_and(|open| open.stack.is_some());
     let reading = reading.filter(|_| !listed);
-    draw_bars(&mut over, base, inputs, theme);
-    draw_docks(&mut over, base, theme);
 
+    let mut stands = Mesh::new();
     let inside = if dialog.is_empty() {
+        stands = standing::halves(
+            &mut over,
+            base,
+            &laid.lives,
+            Some(&collected),
+            inputs,
+            theme,
+        );
         draw_timeline_heads(
             &mut live,
             &collected,
@@ -1980,6 +2056,7 @@ fn picture_of(
             inputs,
             theme,
         );
+        standing::whole(&mut over, base, inputs, theme);
         let mut under = Mesh::new();
         let mut above = Mesh::new();
         let inside = collect_widgets(dialog, &mut under, inputs, theme, portion);
@@ -1999,8 +2076,6 @@ fn picture_of(
         );
         draw_static_meshes(&mut under, &mut above, &inside, inputs, theme, tree, &empty);
         draw_element_overlays(&mut above, dialog, inputs, theme);
-        draw_bars(&mut above, dialog, inputs, theme);
-        draw_docks(&mut above, dialog, theme);
         draw_timeline_heads(&mut above, &inside, waveforms, spectrograms, inputs, theme);
         let within = live_places(&placed, base.len()..end);
         draw_live_places(
@@ -2010,6 +2085,7 @@ fn picture_of(
             inputs,
             theme,
         );
+        standing::whole(&mut above, dialog, inputs, theme);
         let (came, scrim) = dialog_comes(&dialog[0], inputs, theme);
         under.move_since(Default::default(), came);
         above.move_since(Default::default(), came);
@@ -2102,6 +2178,7 @@ fn picture_of(
         base: mesh,
         over,
         live,
+        standing: stands,
         top,
         float,
         kept: inside.is_none() && places.is_some(),

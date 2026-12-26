@@ -239,7 +239,7 @@ fn contour(r: Rect, radius: f32, d: f32) -> Vec<[f32; 2]> {
 }
 
 /// A batch of flat-colored triangles in device-pixel space.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Mesh {
     verts: Vec<f32>,
     /// The **glyph** vertices of the `font-atlas` feature, when a face is

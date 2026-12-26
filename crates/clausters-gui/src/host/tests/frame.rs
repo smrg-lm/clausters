@@ -177,7 +177,7 @@ fn a_kept_picture_frame_is_the_single_pass_frame() {
             self.0
         }
     }
-    for samples in [1, 4] {
+    for (samples, def) in [(1, MOVING), (4, MOVING), (1, BARRED), (4, BARRED)] {
         let Ok(mut gpu) = pollster::block_on(Gpu::offscreen(360, 420, samples)) else {
             eprintln!("no adapter on this machine: nothing to draw offscreen with");
             return;
@@ -186,7 +186,7 @@ fn a_kept_picture_frame_is_the_single_pass_frame() {
         host.handle_packet(
             OscPacket::Message(OscMessage {
                 addr: crate::host::protocol::GUI_DEF.into(),
-                args: vec![OscType::Int(1), OscType::String(MOVING.into())],
+                args: vec![OscType::Int(1), OscType::String(def.into())],
             }),
             crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
                 std::net::Ipv4Addr::LOCALHOST,
@@ -273,7 +273,7 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
         }
     }
     let (w, h) = (360, 420);
-    for samples in [1, 4] {
+    for (samples, def) in [(1, MOVING), (4, MOVING), (1, BARRED), (4, BARRED)] {
         let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
             eprintln!("no adapter on this machine: nothing to draw offscreen with");
             return;
@@ -282,25 +282,27 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
         host.handle_packet(
             OscPacket::Message(OscMessage {
                 addr: crate::host::protocol::GUI_DEF.into(),
-                args: vec![OscType::Int(1), OscType::String(MOVING.into())],
+                args: vec![OscType::Int(1), OscType::String(def.into())],
             }),
             crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
                 std::net::Ipv4Addr::LOCALHOST,
                 9000,
             ))),
         );
-        let tree = host.window_def(1).expect("the window is defined");
         let (before, now) = (Flat(0.6), Flat(0.2));
-        let inputs = |bus: &'static Flat, at: f64| FrameInputs {
-            metrics: host.metrics_for(1),
-            world: World {
-                bus: Some(bus),
-                clocks: HeadClocks::uniform(at),
-                timelines: host.timelines(),
-                ..World::default()
-            },
-            ..FrameInputs::default()
-        };
+        fn inputs<'h>(host: &'h crate::host::Host, bus: &'static Flat, at: f64) -> FrameInputs<'h> {
+            FrameInputs {
+                metrics: host.metrics_for(1),
+                world: World {
+                    bus: Some(bus),
+                    clocks: HeadClocks::uniform(at),
+                    timelines: host.timelines(),
+                    ..World::default()
+                },
+                damage: host.damage(1),
+                ..FrameInputs::default()
+            }
+        }
         let before: &'static Flat = Box::leak(Box::new(before));
         let now: &'static Flat = Box::leak(Box::new(now));
         // the pane: a whole frame, then one of what moves
@@ -315,8 +317,8 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
                 &mut HashMap::new(),
                 &mut HashMap::new(),
                 &mut HashMap::new(),
-                tree,
-                &inputs(bus, at),
+                host.window_def(1).expect("the window is defined"),
+                &inputs(&host, bus, at),
                 &host.theme,
                 whole,
             );
@@ -330,6 +332,38 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
             batches.partial,
             "{samples} samples: the frame of what moves is drawn in parts"
         );
+        // a control the bar crosses, drawn again under it
+        if def == BARRED {
+            host.damage_drawn(1);
+            host.handle_packet(
+                OscPacket::Message(OscMessage {
+                    addr: crate::host::protocol::GUI_SET.into(),
+                    args: vec![
+                        OscType::Int(3),
+                        OscType::String("value".into()),
+                        OscType::Int(1),
+                    ],
+                }),
+                crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+                    std::net::Ipv4Addr::LOCALHOST,
+                    9000,
+                ))),
+            );
+            batches.want_parts();
+            let drawn = render(
+                &mut pane,
+                &mut renderers,
+                &mut batches,
+                &mut HashMap::new(),
+                &mut HashMap::new(),
+                &mut HashMap::new(),
+                host.window_def(1).expect("the window is defined"),
+                &inputs(&host, now, 24_000.0),
+                &host.theme,
+                false,
+            );
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples");
+        }
         let rect = PaneRect { x: 0, y: 0, w, h };
         let views = [(rect, pane.pane_view().expect("a pane"))];
         let readback = Composer::new(&dock.device, dock.config.format)
@@ -359,8 +393,8 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
             &mut HashMap::new(),
             &mut HashMap::new(),
             &mut HashMap::new(),
-            tree,
-            &inputs(now, 24_000.0),
+            host.window_def(1).expect("the window is defined"),
+            &inputs(&host, now, 24_000.0),
             &host.theme,
         )
         .expect("the window reads back");
@@ -2501,6 +2535,66 @@ const MOVING: &str = r#"{"type":"window","children":[
          "clips":["a","one",0,48000,0,"a",-1]},
         {"id":6,"type":"meter","bus":20,"rate":"control","h":80},
         {"id":7,"type":"progress","h":30}]}"#;
+
+/// A plane that scrolls both ways, over a meter its right edge cuts: the bar
+/// down that edge lies over a live layer for part of its thumb; and a roll,
+/// whose playhead moves.
+const BARRED: &str = r#"{"type":"window","margin":0,"status":false,"children":[
+        {"id":2,"type":"plane","bars":true,"zoom":false,"margin":0,
+         "content_w":900,"content_h":900,"weight":1,"children":[
+            {"id":3,"type":"toggle","label":"mute","x":240,"y":10,"w":200,"h":40},
+            {"id":4,"type":"meter","bus":20,"rate":"control","x":250,"y":60,"w":600,"h":150},
+            {"id":5,"type":"notes","x":20,"y":230,"w":200,"h":120,"notes":[0.0,50.0,60.0,100.0,0.0],
+             "playhead_at":0,"sample_rate":48000}]}]}"#;
+
+/// **A scroll bar is over what moves under it, drawn once.** Where a meter's
+/// live layer reaches a bar the bar is drawn over the live layers, and
+/// everywhere else in the picture: the two halves together are the whole of
+/// it and meet in no pixel, since it is translucent.
+#[test]
+fn a_scroll_bar_stands_over_what_moves_under_it() {
+    let area =
+        |boxes: &[[f32; 4]]| -> f32 { boxes.iter().map(|b| (b[2] - b[0]) * (b[3] - b[1])).sum() };
+    let around = |mesh: &Mesh| mesh.extent().expect("it draws");
+    // the plane's bars alone: a roll has one of its own
+    let barred = BARRED.replace(r#""type":"notes""#, r#""type":"label""#);
+    let host = host_holding(&barred);
+    let picture = picture_of(&host, 0.0, 0.9);
+    let placed = host.layout_window(1, 800, 600).unwrap();
+    let plane = placed.iter().find(|p| p.widget.id == Some(2)).unwrap();
+    let meter = placed.iter().find(|p| p.widget.id == Some(4)).unwrap();
+    let bars = crate::host::chrome::bars(&placed, plane, host.metrics_for(1));
+    assert_eq!(bars.len(), 2, "one along each axis");
+    let live = meter.clip.map_or(meter.rect, |c| c.intersect(meter.rect));
+    assert!(
+        bars.iter().any(|b| {
+            let met = b.bar.thumb.intersect(live);
+            met.w > 0.0 && met.h > 0.0
+        }),
+        "a bar lies over the meter"
+    );
+    let standing = around(&picture.standing);
+    assert!(
+        standing.x >= live.x.floor()
+            && standing.y >= live.y.floor()
+            && standing.x + standing.w <= (live.x + live.w).ceil()
+            && standing.y + standing.h <= (live.y + live.h).ceil(),
+        "only over the live layer: {standing:?} in {live:?}"
+    );
+    // no triangle of the picture's half reaches into the live layer's region
+    let inside = |b: &[f32; 4]| {
+        b[0] < live.x + live.w && live.x < b[2] && b[1] < live.y + live.h && live.y < b[3]
+    };
+    let over = picture.over.triangle_bounds();
+    assert!(
+        area(&over) == 0.0 || !over.iter().any(inside),
+        "drawn once: {over:?}"
+    );
+    // a window whose bars meet nothing live has them all in the picture
+    let still = host_holding(&barred.replace(r#""type":"meter""#, r#""type":"label""#));
+    let still = picture_of(&still, 0.0, 0.9);
+    assert!(still.standing.is_empty() && !still.over.is_empty());
+}
 
 /// **Nothing but the live layer follows the clock or a level.** The
 /// window's picture -- its base, what is drawn over its textures, the

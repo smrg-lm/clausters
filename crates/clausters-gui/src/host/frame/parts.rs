@@ -20,14 +20,12 @@
 
 use std::collections::HashMap;
 
-use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Theme;
 
-use super::underlay::{self, PxBox};
-use super::{
-    FrameInputs, Grab, OverKept, clear_color, lay_out, layout, live_over_kept, rects, scroll,
-};
+use super::standing::Live;
+use super::underlay::PxBox;
+use super::{FrameInputs, Grab, OverKept, clear_color, lay_out, layout, rects, scroll};
 use crate::host::timeline::{GroupKey, GroupTime, group_key};
 use crate::host::widget::Widget;
 use crate::host::widget::element::Read;
@@ -351,7 +349,7 @@ pub(super) fn parts(
     tree: &Widget,
     inputs: &FrameInputs,
     theme: &Theme,
-) -> Option<Mesh> {
+) -> Option<Live> {
     let kept = &over.batches.kept;
     if kept.inside.is_some() || kept.dialog.is_some() {
         return None;
@@ -392,18 +390,7 @@ pub(super) fn parts(
             limit,
         )?)
     };
-    let live = live_over_kept(
-        over.batches,
-        &over.batches.kept.places,
-        over.waveforms,
-        over.spectrograms,
-        tree,
-        inputs,
-        theme,
-    )?;
-    // the frame after this one draws the live layers in boxes over the
-    // picture, never the over.batches, which are behind it
-    underlay::plan(&live, &over.batches.kept.over, fb)?;
+    let live = over.live(&laid, &over.batches.kept.places, tree, inputs, theme)?;
     over.batches.cost.layout = layout;
     over.batches.cost.build = started.elapsed().saturating_sub(layout);
     let uploading = web_time::Instant::now();
