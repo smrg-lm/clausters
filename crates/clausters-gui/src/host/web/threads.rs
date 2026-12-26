@@ -153,8 +153,9 @@ static FILES_FAILED: std::sync::Mutex<String> = std::sync::Mutex::new(String::ne
 
 /// **The suite's check of a page's files** (`clients/web/tests/apps.html`):
 /// a thread makes a folder, writes a file, reads part of it back from where
-/// it sought, lists, moves and removes, through `clausters_core::platform::files` --
-/// and the main thread is refused one.
+/// it sought, asks which file it is with it open, lists, moves and removes,
+/// through `clausters_core::platform::files` -- and the main thread is refused
+/// one.
 #[wasm_bindgen]
 pub fn apps_files_check() -> Result<(), JsError> {
     use clausters_core::platform::files;
@@ -183,6 +184,17 @@ pub fn apps_files_check() -> Result<(), JsError> {
                 return Err(format!("read: {four:?}"));
             }
             drop(file);
+            // **a file that is read is the file it was**, open or closed, now
+            // or later: what is kept of it is kept under its version
+            let version = files::version("clausters/check/a/take.bin");
+            let mut open =
+                files::File::open("clausters/check/a/take.bin").map_err(|e| fail("open", e))?;
+            open.read_exact(&mut four).map_err(|e| fail("read", e))?;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if version == 0 || files::version("clausters/check/a/take.bin") != version {
+                return Err("version: a file open to be read is told as another".into());
+            }
+            drop(open);
             let meta =
                 files::metadata("clausters/check/a/take.bin").map_err(|e| fail("metadata", e))?;
             if meta.len != 10 || meta.is_dir {

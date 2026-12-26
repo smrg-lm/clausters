@@ -265,8 +265,9 @@ export function apps_faust_compiled(ticket: number, module: Uint8Array, json: st
 /**
  * **The suite's check of a page's files** (`clients/web/tests/apps.html`):
  * a thread makes a folder, writes a file, reads part of it back from where
- * it sought, lists, moves and removes, through `clausters_core::platform::files` --
- * and the main thread is refused one.
+ * it sought, asks which file it is with it open, lists, moves and removes,
+ * through `clausters_core::platform::files` -- and the main thread is refused
+ * one.
  */
 export function apps_files_check(): void;
 

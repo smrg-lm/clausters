@@ -134,6 +134,29 @@
         log(`played: a loop across the seams of three files at ${Math.max(...levels).toFixed(3)}, ` +
           "no frame missing, the track's meter drawn");
 
+        // **A window that comes back with its files as they were does
+        // nothing**: its takes are open to be played, and what was measured
+        // of them stands, the same files written at the same time.
+        const measured = async () => {
+          const names = (await opfs.listDirectory("out/peaks")).filter((n) => n.startsWith("multitrack_page-"));
+          const dates = await Promise.all(names.sort().map(async (n) =>
+            `${n} ${(await opfs.stat(`out/peaks/${n}`)).modified}`));
+          return dates.join(", ");
+        };
+        const peaksBefore = await measured();
+        if (peaksBefore === "") throw new Error("the takes' peaks were not measured beside the file");
+        for (let i = 0; i < 2; i++) {
+          window.dispatchEvent(new Event("blur"));
+          await sleep(100);
+          window.dispatchEvent(new Event("focus"));
+          await sleep(500);
+        }
+        const peaksAfter = await measured().catch((error) => `${error?.message ?? error}`);
+        if (peaksAfter !== peaksBefore) {
+          throw new Error(`the window came back and measured its takes again: ${peaksBefore} -> ${peaksAfter}`);
+        }
+        log("came back: the takes stand as they were measured");
+
         // **The page's multitrack is the window's**: a box moved here is moved
         // in the window, and the window's history takes it back.
         regions[2].position = 1.5;

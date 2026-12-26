@@ -213,16 +213,15 @@ async function carry(request: FileRequest): Promise<number> {
             await directory(parts(path), true);
             return 0;
         case enumOp.metadata: {
-            const open = byPath.get(path);
-            if (open !== undefined) {
-                request.setF64(field.modified, Date.now());
-                return open.sync.getSize();
-            }
             const [dir, name] = await parent(path);
             try {
+                // **the date is the storage's, whoever has the file open**:
+                // what is kept of a file is kept by its date, and a file that
+                // is only read is the file it was. Its length is its open
+                // handle's, which may hold what is not flushed yet
                 const file = await (await dir.getFileHandle(name)).getFile();
                 request.setF64(field.modified, file.lastModified);
-                return file.size;
+                return byPath.get(path)?.sync.getSize() ?? file.size;
             } catch (error) {
                 if ((error as { name?: string })?.name !== "TypeMismatchError") throw error;
                 await dir.getDirectoryHandle(name);
