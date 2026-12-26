@@ -66,6 +66,12 @@ impl AudioEditor {
                     _ if crate::follow::Follow::of_verb(name).is_some() => {
                         self.window_state.follow.chosen_by(name)
                     }
+                    _ if crate::ruler::ValueUnit::of_verb(name).is_some() => {
+                        self.window_state.value_unit.chosen_by(name)
+                    }
+                    _ if crate::ruler::scale_of_verb(name).is_some() => {
+                        crate::ruler::scale_of_verb(name).map(|s| s == self.spectrogram().scale)
+                    }
                     _ if crate::ruler::Unit::of_verb(name).is_some() => {
                         self.window_state.ruler_unit.chosen_by(name)
                     }

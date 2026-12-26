@@ -1543,6 +1543,55 @@ fn a_value_strip_on_the_right_is_the_mirror_of_one_on_the_left() {
     );
 }
 
+/// **A strip's labels are one column of numbers**, on either side: a number
+/// and its negative end on the same pixel, the sign to the left of the
+/// digits, and a strip whose negative numbers are out of sight writes the
+/// rest where it wrote them.
+#[test]
+fn a_negative_label_stands_under_its_positive_one() {
+    let m = Metrics::default();
+    let row = Rect::new(0.0, 0.0, 300.0, 240.0);
+    let strip = Rect::new(300.0, 0.0, m.ruler_w, 240.0);
+    // the x of the ink of `label` alone, past the marks
+    let ink = |dir: RulerDir, labels: &[(f64, &str)]| {
+        let mut mesh = Mesh::new();
+        let ticks: Vec<Tick> = labels
+            .iter()
+            .map(|(frac, text)| Tick {
+                frac: *frac,
+                label: Some((*text).to_string()),
+            })
+            .collect();
+        let scale = Scale::Value { lo: -1.0, hi: 1.0 };
+        Ruler::new(scale, dir).draw_ticks(
+            &mut Draw::new(&mut mesh, &m, &Theme::default()),
+            strip,
+            row,
+            &ticks,
+            Shared::default(),
+        );
+        let clear = if dir == RulerDir::Left {
+            strip.x + m.tick_v + 0.5
+        } else {
+            f32::NEG_INFINITY
+        };
+        let far = strip.x + strip.w - m.tick_v - 0.5;
+        mesh.positions()
+            .filter(|(x, _)| *x > clear && (dir == RulerDir::Left || *x < far))
+            .fold((f32::MAX, f32::MIN), |(l, r), (x, _)| (l.min(x), r.max(x)))
+    };
+    for dir in [RulerDir::Left, RulerDir::Right] {
+        let plain = ink(dir, &[(0.5, "0.50")]);
+        let signed = ink(dir, &[(0.5, "-0.50")]);
+        assert!((plain.1 - signed.1).abs() < 0.01, "{plain:?} {signed:?}");
+        assert!(signed.0 < plain.0, "the sign is to the left");
+        // one digit fewer stands under the units
+        let short = ink(dir, &[(0.2, "-10"), (0.8, "5")]);
+        let long = ink(dir, &[(0.2, "-10")]);
+        assert!((short.1 - long.1).abs() < 0.01);
+    }
+}
+
 /// **A strip is reserved off the side it stands on**, and what is left is
 /// the content's.
 #[test]

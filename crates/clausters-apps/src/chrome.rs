@@ -178,6 +178,48 @@ fn section_verbs(app: App) -> Vec<Value> {
         .to_vec()
 }
 
+/// **The Amplitude ruler submenu's entries**: what a value ruler counts an
+/// amplitude in.
+fn amplitude_units(app: App) -> Vec<Value> {
+    crate::ruler::VALUE_VERBS
+        .iter()
+        .map(|(v, _)| entry(app, v))
+        .collect()
+}
+
+/// **The Frequency scale submenu's entries**: the spectrogram's axis, by the
+/// names its settings give it.
+fn frequency_scales(app: App) -> Vec<Value> {
+    crate::ruler::SCALE_VERBS
+        .iter()
+        .map(|(v, _)| entry(app, v))
+        .collect()
+}
+
+/// **The menu a value ruler's secondary button opens**
+/// (`docs/app-behavior.md`, "A context menu is its item's"), by what it
+/// rules: the bar's View > Amplitude ruler over a waveform, its Frequency
+/// scale and the spectrogram's settings over a spectrogram, and over any the
+/// bar's vertical zoom and Zoom to fit. The ruler's `item_menu` prop.
+#[must_use]
+pub fn value_ruler_menu(app: App, rules: crate::ruler::Rules) -> Value {
+    use crate::ruler::Rules;
+    let mut menu = match rules {
+        Rules::Amplitude => amplitude_units(app),
+        Rules::Frequency => {
+            let mut scales = frequency_scales(app);
+            scales.extend([sep(), entry(app, "toggle_panel:spectrogram_settings")]);
+            scales
+        }
+        Rules::Curve => Vec::new(),
+    };
+    if !menu.is_empty() {
+        menu.push(sep());
+    }
+    menu.extend(["zoom_height_in", "zoom_height_out", "view_all"].map(|v| entry(app, v)));
+    verbs::titled(Value::Array(menu))
+}
+
 fn sep() -> Value {
     json!("-")
 }
@@ -855,6 +897,11 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         entry(app, "zoom_height_out"),
         ruler_menu(app),
     ];
+    // the ruler on the other axis: an amplitude's unit, a frequency's scale
+    if app == App::Audio {
+        view.push(sub("Amplitude ruler", amplitude_units(app)));
+        view.push(sub("Frequency scale", frequency_scales(app)));
+    }
     // how the views follow the playing cursor over that ruler
     view.push(follow_menu(app));
     view.push(entry(app, crate::overview::VERB));

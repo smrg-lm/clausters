@@ -29,7 +29,6 @@ import type { GuiHost, Stage, WindowActivity, WindowProfile } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
 import { WindowVerbs } from "./window_verbs.ts";
 
-/** One leg of a page's block: the change, and the edit that puts it back. */
 /**
  * **What a window's time ruler counts in**: bars and beats, minutes and
  * seconds, samples, or a timecode at a standard frame rate, `timecode_` and its
@@ -38,6 +37,10 @@ import { WindowVerbs } from "./window_verbs.ts";
  */
 export type RulerUnit = "beats" | "time" | "samples" | `timecode_${string}`;
 
+/** What an audio editor's value ruler counts an amplitude in. */
+export type AmplitudeUnit = "norm" | "percent" | "db" | "bits";
+
+/** One leg of a page's block: the change, and the edit that puts it back. */
 export interface Leg {
     forward: unknown;
     backward: unknown;
@@ -655,9 +658,17 @@ export abstract class HostedEditor extends WindowVerbs {
      * name after `ruler_` of the one checked. @internal
      */
     protected async rulerUnit(): Promise<string> {
+        return this.chosen("ruler_");
+    }
+
+    /**
+     * Which of the window's verbs that begin with `group` is checked: its
+     * name after it. @internal
+     */
+    protected async chosen(group: string): Promise<string> {
         const actions = await this.actions();
         for (const [verb, reading] of Object.entries(actions)) {
-            if (verb.startsWith("ruler_") && reading?.checked) return verb.slice("ruler_".length);
+            if (verb.startsWith(group) && reading?.checked) return verb.slice(group.length);
         }
         return "";
     }
@@ -667,15 +678,23 @@ export abstract class HostedEditor extends WindowVerbs {
      * taken it; a `RangeError` for no unit the window offers. @internal
      */
     protected async chooseRuler(unit: RulerUnit): Promise<void> {
+        await this.choose("ruler_", unit);
+    }
+
+    /**
+     * Asks the window's verb for `unit` among those that begin with `group`,
+     * a ruler's units; a `RangeError` for none it offers. @internal
+     */
+    protected async choose(group: string, unit: string): Promise<void> {
         const actions = await this.actions();
-        if (!(`ruler_${unit}` in actions)) {
+        if (!(`${group}${unit}` in actions)) {
             const units = Object.keys(actions)
-                .filter((v) => v.startsWith("ruler_"))
-                .map((v) => v.slice("ruler_".length))
+                .filter((v) => v.startsWith(group))
+                .map((v) => v.slice(group.length))
                 .sort();
             throw new RangeError(`a ruler counts in one of ${JSON.stringify(units)}, not ${JSON.stringify(unit)}`);
         }
-        await this.verb(`ruler_${unit}`);
+        await this.verb(`${group}${unit}`);
     }
 
     /** How the window's views follow the playing cursor, read off its actions. @internal */

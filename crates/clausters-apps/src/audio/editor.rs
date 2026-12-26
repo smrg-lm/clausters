@@ -788,6 +788,26 @@ impl Converse for AudioEditor {
             ));
             return true;
         }
+        // **What the value ruler counts in**: an amplitude's unit, the
+        // window's own, and a frequency's scale, one of the spectrogram's
+        // settings
+        let vertical = if let Some(unit) = crate::ruler::ValueUnit::of_verb(&message.tag) {
+            self.window_state.value_unit = unit;
+            Some((None, self.vertical_corrections()))
+        } else {
+            crate::ruler::scale_of_verb(&message.tag)
+                .map(|scale| self.set_spectrogram(&json!({ "scale": scale })))
+        };
+        if let Some((reason, corrections)) = vertical {
+            out.turn = Kind::Route;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                reason,
+                corrections,
+            ));
+            return true;
+        }
         if let Some(unit) = crate::ruler::Unit::of_verb(&message.tag) {
             out.turn = Kind::Route;
             let reason = if unit == crate::ruler::Unit::Beats {
@@ -944,6 +964,8 @@ fn is_window_s(verb: &str) -> bool {
     crate::chrome::NEEDS_NO_FILE.contains(&verb)
         || ALSO.contains(&verb)
         || crate::follow::Follow::of_verb(verb).is_some()
+        || crate::ruler::ValueUnit::of_verb(verb).is_some()
+        || crate::ruler::scale_of_verb(verb).is_some()
         || [
             crate::panels::SHOW,
             crate::panels::HIDE,
@@ -1177,6 +1199,9 @@ struct AudioWindowState {
     /// seconds until another is chosen.
     ruler: Option<i32>,
     ruler_unit: crate::ruler::Unit,
+    /// What the take's value ruler counts an amplitude in, the window's own
+    /// too.
+    value_unit: crate::ruler::ValueUnit,
     /// **How the views follow the playing cursor** ([`crate::follow`]): the
     /// window's own, not at all until another is chosen.
     follow: crate::follow::Follow,
@@ -1348,6 +1373,7 @@ impl AudioEditor {
                 lane: None,
                 ruler: None,
                 ruler_unit: crate::ruler::Unit::Time,
+                value_unit: crate::ruler::ValueUnit::Norm,
                 follow: crate::follow::Follow::Off,
                 overview: true,
                 value_rulers: (None, None),
@@ -1660,6 +1686,7 @@ impl AudioEditor {
                 widget: i64::from(id),
                 props: json!({"layer": name}),
             })
+            .chain(self.value_menu_correction())
             .collect())
     }
 
@@ -1671,8 +1698,37 @@ impl AudioEditor {
                 widget: i64::from(widget),
                 props: json!({"layers": self.file.presentation.layers.to_wire()}),
             })
+            .chain(self.vertical_corrections())
             .chain(self.picture_corrections())
             .collect()
+    }
+
+    /// **What the take's vertical is told**: the unit of an amplitude, where
+    /// one is on it, and its ruler the menu of what it rules now.
+    fn vertical_corrections(&self) -> Vec<Correction> {
+        let unit = self.window_state.value_unit;
+        let props =
+            crate::samples::amplitude(&self.file.presentation.layers, unit, self.bit_depth());
+        self.window_state
+            .widget
+            .filter(|_| !props.is_empty())
+            .map(|widget| Correction {
+                widget: i64::from(widget),
+                props: Value::Object(props),
+            })
+            .into_iter()
+            .chain(self.value_menu_correction())
+            .collect()
+    }
+
+    /// The menu of the take's value ruler, where the window has one.
+    fn value_menu_correction(&self) -> Option<Correction> {
+        let shown = &self.file.presentation;
+        let menu = crate::samples::value_menu(&shown.layers, &shown.edit_layer);
+        self.window_state.value_rulers.0.map(|id| Correction {
+            widget: i64::from(id),
+            props: json!({ "item_menu": menu }),
+        })
     }
 
     /// What every picture of the take is told of the tool in hand and of the
@@ -2083,6 +2139,8 @@ impl AudioEditor {
             overview: self.overview(),
             markers: &self.file.contents.markers,
             value_rulers: self.window_state.value_rulers,
+            value_unit: self.window_state.value_unit,
+            bit_depth: self.bit_depth(),
         });
         self.compose_envelope(&mut tree);
         self.refresh_files();
@@ -2747,7 +2805,7 @@ mod layer_tests {
         let named = |tree: &Value| tree.to_string().matches("\"overviews\":18").count();
         let shown = tree(&mut editor);
         assert_eq!(named(&shown), 1);
-        let column = &crate::panels::work_in(&shown).unwrap()["children"];
+        let column = &crate::panels::work_in(&shown).unwrap()["children"][0]["children"];
         assert_eq!(column[0]["id"], 50, "over the pane: {column}");
         let slot = json!({"type": "layout", "h": crate::overview::HEIGHT}).to_string();
         assert!(shown.to_string().contains(&slot), "the rulers' slot");
@@ -2771,6 +2829,61 @@ mod layer_tests {
         editor.event(&verb, 1);
         editor.window_state.bare = true;
         assert_eq!(named(&tree(&mut editor)), 0, "no chrome, no overview");
+    }
+
+    /// **The value ruler counts as the window chooses**: an amplitude's unit
+    /// is told to the take in place, a frequency's scale is the
+    /// spectrogram's setting, both checked as they stand, and the ruler's
+    /// menu is always of what is on the vertical it rules.
+    #[test]
+    fn the_value_ruler_counts_as_the_window_chooses() {
+        let mut editor =
+            new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":1000,"window":90}"#)
+                .unwrap();
+        call(
+            &mut editor,
+            json!({"verb":"window","widget":17,"pane":18,"ruler":21,"valueRuler":22}),
+        );
+        let said = |editor: &mut AudioEditor, tag: &str| {
+            let event = Event {
+                addr: "/gui_event".into(),
+                args: vec![json!(90), json!(7), json!(0), json!(tag)],
+            };
+            let out = editor.event(&event, 1);
+            assert!(!out.restructure && out.record.is_none(), "{tag}: no edit");
+            let told = serde_json::to_value(out.answer).unwrap()["corrections"].clone();
+            move |widget: i64, key: &str| {
+                let all = told.as_array().unwrap();
+                all.iter()
+                    .filter(|c| c["widget"] == widget)
+                    .find_map(|c| c["props"].get(key).cloned())
+                    .unwrap_or_default()
+            }
+        };
+        let checked = |editor: &AudioEditor, verb: &str| {
+            editor.actions(0, Default::default(), false, false, false, false)[verb].checked
+        };
+        assert_eq!(checked(&editor, "amplitude_norm"), Some(true));
+        assert_eq!(said(&mut editor, "amplitude_db")(17, "ruler_y"), "db");
+        assert_eq!(checked(&editor, "amplitude_norm"), Some(false));
+        assert_eq!(checked(&editor, "amplitude_db"), Some(true));
+
+        // the spectrogram's: another menu, and no amplitude's unit
+        let told = said(&mut editor, "view_spectrogram");
+        assert_eq!(told(17, "ruler_y"), Value::Null);
+        assert!(told(22, "item_menu").to_string().contains("frequency_mel"));
+        assert_eq!(said(&mut editor, "frequency_mel")(17, "freq_scale"), "mel");
+        assert_eq!(editor.spectrogram().scale, "mel");
+        assert_eq!(checked(&editor, "frequency_mel"), Some(true));
+        assert_eq!(
+            said(&mut editor, "amplitude_percent")(17, "ruler_y"),
+            Value::Null
+        );
+
+        // and the waveform again, in the unit chosen meanwhile
+        let told = said(&mut editor, "view_wave");
+        assert_eq!(told(17, "ruler_y"), "percent");
+        assert!(told(22, "item_menu").to_string().contains("amplitude_db"));
     }
 
     /// **A take's views follow the playing cursor as the window chooses**:

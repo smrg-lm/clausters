@@ -286,10 +286,105 @@ impl TimeRuler {
     }
 }
 
+/// **What a value ruler counts an amplitude in**: the window's, as a time
+/// ruler's [`Unit`] is, chosen from the View menu's Amplitude ruler, the
+/// ruler's own menu or a client's `amplitude_ruler`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ValueUnit {
+    /// A fraction of full scale, `-1.00` to `1.00`.
+    #[default]
+    Norm,
+    /// A percentage of full scale.
+    Percent,
+    /// Decibels below full scale.
+    Db,
+    /// Sample values, at the file's bit depth.
+    Bits,
+}
+
+/// **The verbs that choose the unit of an amplitude**, by unit.
+pub const VALUE_VERBS: &[(&str, ValueUnit)] = &[
+    ("amplitude_norm", ValueUnit::Norm),
+    ("amplitude_percent", ValueUnit::Percent),
+    ("amplitude_db", ValueUnit::Db),
+    ("amplitude_bits", ValueUnit::Bits),
+];
+
+impl ValueUnit {
+    /// The unit as the host's `ruler_y` prop and a client spell it: the
+    /// verb's name after `amplitude_`.
+    #[must_use]
+    pub fn prop(self) -> &'static str {
+        match self {
+            ValueUnit::Norm => "norm",
+            ValueUnit::Percent => "percent",
+            ValueUnit::Db => "db",
+            ValueUnit::Bits => "bits",
+        }
+    }
+
+    /// The unit a name says ([`ValueUnit::prop`]).
+    #[must_use]
+    pub fn named(name: &str) -> Option<ValueUnit> {
+        VALUE_VERBS
+            .iter()
+            .map(|(_, unit)| *unit)
+            .find(|unit| unit.prop() == name)
+    }
+
+    /// The unit a verb of [`VALUE_VERBS`] chooses.
+    #[must_use]
+    pub fn of_verb(verb: &str) -> Option<ValueUnit> {
+        VALUE_VERBS
+            .iter()
+            .find(|(v, _)| *v == verb)
+            .map(|(_, unit)| *unit)
+    }
+
+    /// Whether `verb` is the one that chooses this unit.
+    #[must_use]
+    pub fn chosen_by(self, verb: &str) -> Option<bool> {
+        ValueUnit::of_verb(verb).map(|unit| unit == self)
+    }
+}
+
+/// **The verbs that choose what a value ruler counts a frequency on**, each
+/// with the name of its scale: the View menu's Frequency scale, which sets
+/// the spectrogram's own (`crate::audio::settings`).
+pub const SCALE_VERBS: &[(&str, &str)] = &[
+    ("frequency_linear", "linear"),
+    ("frequency_log", "log"),
+    ("frequency_mel", "mel"),
+    ("frequency_bark", "bark"),
+    ("frequency_note", "note"),
+];
+
+/// The scale a verb of [`SCALE_VERBS`] chooses.
+#[must_use]
+pub fn scale_of_verb(verb: &str) -> Option<&'static str> {
+    SCALE_VERBS
+        .iter()
+        .find(|(v, _)| *v == verb)
+        .map(|(_, scale)| *scale)
+}
+
+/// **What a value ruler rules**, which is what its menu offers
+/// ([`crate::chrome::value_ruler_menu`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rules {
+    /// A waveform's amplitude, in a [`ValueUnit`].
+    Amplitude,
+    /// A spectrogram's frequency, on one of its scales.
+    Frequency,
+    /// A curve's values in the curve's own range, or a loudness: nothing to
+    /// choose.
+    Curve,
+}
+
 /// **One view's value ruler**: the strip's id, the view it rules and the
 /// side of it it stands on. The unit, the window and the rows are the
 /// view's, which the host reads from the view itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ValueRuler {
     /// The widget id the caller numbered the strip with.
     pub id: i32,
@@ -298,6 +393,9 @@ pub struct ValueRuler {
     pub rules: i32,
     /// Which side of the view it stands on.
     pub side: Side,
+    /// The owner's list its secondary button opens
+    /// ([`crate::chrome::value_ruler_menu`]).
+    pub menu: Value,
 }
 
 impl ValueRuler {
@@ -308,6 +406,7 @@ impl ValueRuler {
             "type": "field",
             "id": self.id,
             "weight": 1,
+            "item_menu": self.menu,
             "axes": {"y": {"rules": self.rules, "dir": self.side.dir()}},
         })
     }
@@ -341,8 +440,10 @@ mod tests {
             id: 30,
             rules: 18,
             side: Side::Right,
+            menu: json!([{"label": "Decibels", "verb": "amplitude_db"}]),
         };
         let strip = ruler.widget();
+        assert_eq!(strip["item_menu"], ruler.menu, "its own menu");
         assert_eq!(strip["type"], "field");
         assert_eq!(strip["axes"]["y"]["rules"], 18);
         assert_eq!(

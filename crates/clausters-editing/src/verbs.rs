@@ -446,6 +446,17 @@ pub const AUDIO: &[Verb] = &[
     verb("measure_region", &[], "Measure region"),
     // the level inside the waveform's peaks
     toggle("view_rms", &[], "RMS level"),
+    // what the value ruler counts in beside a waveform, the window's own
+    choice("amplitude", "amplitude_norm", &[], "Normalized"),
+    choice("amplitude", "amplitude_percent", &[], "Percent"),
+    choice("amplitude", "amplitude_db", &[], "Decibels"),
+    choice("amplitude", "amplitude_bits", &[], "Sample values"),
+    // and beside a spectrogram, one of its settings
+    choice("frequency", "frequency_linear", &[], "Linear"),
+    choice("frequency", "frequency_log", &[], "Logarithmic"),
+    choice("frequency", "frequency_mel", &[], "Mel"),
+    choice("frequency", "frequency_bark", &[], "Bark"),
+    choice("frequency", "frequency_note", &[], "Notes"),
     toggle("toggle_panel:files", &[], "Files"),
     toggle(
         "toggle_panel:spectrogram_settings",

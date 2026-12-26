@@ -3964,6 +3964,8 @@ def valueruler(rules: int, *, dir: str | None = None, theme: dict | None = None,
     the ruler draws them, at the heights of the view's rows, wherever it
     stands: a tick and the sample it names agree to the pixel. Name a
     ``pane`` and it rules the body in hand, as the pane's own strip does.
+    Its secondary button opens ``item_menu`` where it is given one, a menu
+    of the window's verbs as a `waveform`'s is, and not the view's.
     The view beside it should keep no strip of its own:
     ``axes={"y": {"strip": False}}`` on the view, as ``strip`` on its ``x``
     axis does under a `timeruler`.

@@ -651,7 +651,7 @@ impl Multitrack {
             else {
                 continue;
             };
-            let value = crate::host::graphics::bpf::readout_by(
+            let value = crate::host::graphics::bpf::column_by(
                 self.bodies.get(*name)?.law().over(curve.min, curve.max),
                 value as f64,
                 curve.min as f64,

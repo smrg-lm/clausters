@@ -98,3 +98,29 @@ fn a_value_ruler_keeps_its_width_over_a_zoomed_view() {
     let host = host_from(&zoomed);
     assert_eq!(rects(&host), (ruler, view), "nothing moved");
 }
+
+/// **A value ruler opens its own menu**, and not the one of the view it
+/// rules, which keeps its own.
+#[test]
+fn a_value_ruler_opens_its_own_menu() {
+    let def = RULED
+        .replace(
+            r#""id":61,"#,
+            r#""id":61,"item_menu":[{"label":"Cut","verb":"cut"}],"#,
+        )
+        .replace(
+            r#""id":62,"#,
+            r#""id":62,"item_menu":[{"label":"Decibels","verb":"amplitude_db"}],"#,
+        );
+    let mut host = host_from(&def);
+    let (ruler, view) = rects(&host);
+    let ctx = GestureCtx::new(1, 800, 300);
+    let mut g = Gestures::default();
+    let mut opened = |host: &mut Host, r: Rect| {
+        let at = (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5));
+        g.context(host, &ctx, at.0, at.1).expect("a menu");
+        host.popup(1).unwrap().levels[0].entries[0].label.clone()
+    };
+    assert_eq!(opened(&mut host, ruler), "Decibels");
+    assert_eq!(opened(&mut host, view), "Cut");
+}

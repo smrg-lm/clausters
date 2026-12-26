@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::AudioEditor;
 use crate::follow::Follow;
 use crate::preferences::{self, AUDIO, Applied, Group, Preferences, Row, Section, section, titles};
-use crate::ruler::Unit;
+use crate::ruler::{Unit, VALUE_VERBS, ValueUnit};
 
 /// The prefix the spectrogram's settings are kept under, among the rest.
 pub const SPECTROGRAM: &str = "spectrogram_";
@@ -17,6 +17,11 @@ const VIEWS: &[(&str, &str)] = &[
     ("spectrogram", "Spectrogram"),
     ("both", "Waveform and spectrogram"),
 ];
+
+/// The words the verb table gives a verb of the audio editor's.
+fn word(verb: &str) -> &'static str {
+    clausters_editing::verbs::find(clausters_editing::verbs::AUDIO, verb).map_or("", |v| v.label)
+}
 
 /// What the audio editor declares ([`crate::preferences`]).
 #[must_use]
@@ -30,6 +35,10 @@ pub fn sections() -> Vec<Section> {
             });
             Group::new(&group.title, rows.collect())
         })
+        .collect();
+    let units: Vec<(&str, &str)> = VALUE_VERBS
+        .iter()
+        .map(|(verb, unit)| (unit.prop(), word(verb)))
         .collect();
     vec![
         section(
@@ -47,6 +56,8 @@ pub fn sections() -> Vec<Section> {
                 Row::switch("rms", "RMS level in the waveform", true)
                     .helped("The level the signal held, drawn inside its peaks."),
                 preferences::ruler(Unit::Time, false),
+                Row::choice("amplitude", "Amplitude ruler", &units, "norm")
+                    .helped("What the ruler beside a waveform counts in."),
                 preferences::overview(true),
             ],
         ),
@@ -69,6 +80,12 @@ pub fn applied(changed: &serde_json::Map<String, Value>) -> Vec<Applied> {
         match key.as_str() {
             // the level is kept for the waveform's next view, so it is told
             // whatever the window shows now
+            "amplitude" => out.extend(
+                value
+                    .as_str()
+                    .and_then(ValueUnit::named)
+                    .map(|unit| Applied::Choose(format!("amplitude_{}", unit.prop()))),
+            ),
             "rms" => out.push(Applied::Act(json!({"verb": "verb",
                 "call": {"verb": "view_rms", "on": value.as_bool().unwrap_or(true)}}))),
             "view" => out.extend(
@@ -93,6 +110,9 @@ impl AudioEditor {
     pub(crate) fn prefer(&mut self, chosen: &Preferences, request: &Value) {
         if let Some(unit) = Unit::named(&chosen.word(AUDIO, "ruler")) {
             self.window_state.ruler_unit = unit;
+        }
+        if let Some(unit) = ValueUnit::named(&chosen.word(AUDIO, "amplitude")) {
+            self.window_state.value_unit = unit;
         }
         self.window_state.overview = chosen.on(AUDIO, crate::overview::VERB);
         if let Some(follow) = Follow::named(&chosen.word(AUDIO, "follow")) {

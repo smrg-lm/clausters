@@ -11,7 +11,7 @@
 //! which side a ruler stands on is a choice of the layout and never a second
 //! drawing.
 
-use super::Tick;
+use super::{Ruler, Tick};
 use crate::host::values::RulerDir;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
@@ -55,6 +55,7 @@ impl Shared {
 /// **Draws `ticks` into `strip`**, measuring `ruled`: the content rectangle
 /// whose axis the ticks are fractions of -- its width when the strip faces up
 /// or down, its height (`frac` 0 at the bottom) when it faces left or right.
+/// `ruler` says the scale, the way the strip faces and its ink, and
 /// `shared` names the edges of a stacked row a label must keep clear of, so
 /// two rows ruled one under the other rule the edge they share once.
 ///
@@ -62,16 +63,17 @@ impl Shared {
 /// ruler, a plot's, a scope's and a meter's ladder all come here.
 pub(crate) fn ticks(
     d: &mut Draw,
+    ruler: &Ruler<'_>,
     strip: Rect,
     ruled: Rect,
     ticks: &[Tick],
-    dir: RulerDir,
     shared: Shared,
-    look: Look,
 ) {
-    match dir {
-        RulerDir::Up | RulerDir::Down => horizontal(d, strip, ruled, ticks, dir, look),
-        RulerDir::Left | RulerDir::Right => vertical(d, strip, ruled, ticks, dir, shared, look),
+    match ruler.dir {
+        RulerDir::Up | RulerDir::Down => {
+            horizontal(d, strip, ruled, ticks, ruler.dir, ruler.look);
+        }
+        RulerDir::Left | RulerDir::Right => vertical(d, ruler, strip, ruled, ticks, shared),
     }
 }
 
@@ -132,27 +134,43 @@ fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: Ruler
 
 /// A strip beside its content: a mark against the edge facing it (longer
 /// when labelled), the label beyond the mark and kept inside the strip.
+///
+/// **The labels are one column of numbers**, whichever side the strip is on:
+/// as wide as the widest of them, with a sign's room where the scale has
+/// negative numbers ([`Scale::signed`](super::Scale::signed)), each written
+/// against its right edge, so units stand under units and a sign is to the
+/// left of the digits instead of moving them.
 fn vertical(
     d: &mut Draw,
+    ruler: &Ruler<'_>,
     strip: Rect,
     row: Rect,
     ticks: &[Tick],
-    dir: RulerDir,
     shared: Shared,
-    look: Look,
 ) {
+    let Ruler { scale, dir, look } = *ruler;
+    let signed = scale.signed();
     if row.h <= 4.0 {
         return;
     }
     // **The strip is as wide as it is, and its labels fit it**: where a
     // window's numbers need more digits than the strip holds at the caption's
     // size, they are written smaller, together, rather than the strip
-    // growing and moving the picture beside it (`font::fit_scale`).
-    let scale = font::fit_scale(
-        ticks.iter().filter_map(|t| t.label.as_deref()),
-        (strip.w - d.m.tick_label_gap).max(0.0),
-        d.m.caption_scale,
-    );
+    // growing and moving the picture beside it.
+    let widest = |scale: f32| {
+        ticks
+            .iter()
+            .filter_map(|t| t.label.as_deref())
+            .map(|text| {
+                let sign = font::sign_w(if signed { "-0" } else { text }, scale);
+                font::width_in(Family::Figures, text, scale) - font::sign_w(text, scale) + sign
+            })
+            .fold(0.0, f32::max)
+    };
+    let room = (strip.w - d.m.tick_label_gap).max(0.0);
+    let full = widest(d.m.caption_scale);
+    let scale = d.m.caption_scale * (room / full.max(room)).min(1.0);
+    let column = widest(scale).min(room);
     let line = font::height(scale);
     let tops = label_tops(
         row,
@@ -192,7 +210,7 @@ fn vertical(
             let lx = if dir == RulerDir::Right {
                 (edge - d.m.tick_label_gap - lw).max(strip.x)
             } else {
-                (edge + d.m.tick_label_gap).min(strip.x + strip.w - lw)
+                edge + d.m.tick_label_gap + column - lw
             };
             label(d, text_of, (lx, ty), scale, text, look);
         }

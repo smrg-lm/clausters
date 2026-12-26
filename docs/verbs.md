@@ -133,6 +133,15 @@ The verdict is one of three:
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
 | `audio` | `view_both` | `AudioEditor.view_both` | `AudioEditor.viewBoth` | **api** |
 | `audio` | `view_rms` | `AudioEditor.view_rms` | `AudioEditor.viewRms` | **api** — `view_rms(on)`, the other way with no argument |
+| `audio` | `amplitude_norm` | `AudioEditor.amplitude_ruler` | `AudioEditor.amplitudeRuler` | **api** — `amplitude_ruler = "norm"`, a fraction of full scale; on the web `setAmplitudeRuler("norm")` |
+| `audio` | `amplitude_percent` | `AudioEditor.amplitude_ruler` | `AudioEditor.amplitudeRuler` | **api** — `amplitude_ruler = "percent"`, a percentage of it; on the web `setAmplitudeRuler("percent")` |
+| `audio` | `amplitude_db` | `AudioEditor.amplitude_ruler` | `AudioEditor.amplitudeRuler` | **api** — `amplitude_ruler = "db"`, decibels below it; on the web `setAmplitudeRuler("db")` |
+| `audio` | `amplitude_bits` | `AudioEditor.amplitude_ruler` | `AudioEditor.amplitudeRuler` | **api** — `amplitude_ruler = "bits"`, sample values at the file's bit depth; on the web `setAmplitudeRuler("bits")` |
+| `audio` | `frequency_linear` | `AudioEditor.set_spectrogram` | `AudioEditor.setSpectrogram` | **api** — `set_spectrogram(scale="linear")`; on the web `setSpectrogram({ scale: "linear" })` |
+| `audio` | `frequency_log` | `AudioEditor.set_spectrogram` | `AudioEditor.setSpectrogram` | **api** — `set_spectrogram(scale="log")`; on the web `setSpectrogram({ scale: "log" })` |
+| `audio` | `frequency_mel` | `AudioEditor.set_spectrogram` | `AudioEditor.setSpectrogram` | **api** — `set_spectrogram(scale="mel")`; on the web `setSpectrogram({ scale: "mel" })` |
+| `audio` | `frequency_bark` | `AudioEditor.set_spectrogram` | `AudioEditor.setSpectrogram` | **api** — `set_spectrogram(scale="bark")`; on the web `setSpectrogram({ scale: "bark" })` |
+| `audio` | `frequency_note` | `AudioEditor.set_spectrogram` | `AudioEditor.setSpectrogram` | **api** — `set_spectrogram(scale="note")`; on the web `setSpectrogram({ scale: "note" })` |
 | `audio` | `envelope` | `AudioEditor.show_envelope` | `AudioEditor.showEnvelope` | **api** — the gain curve over the take and its panel beside it; `verb("envelope")` puts them away |
 | `audio` | `hear_process` | `AudioEditor.hear_process` | `AudioEditor.hearProcess` | **api** — `hear_process(on)`, the other way with no argument; `hearing` reads it |
 | `audio` | `apply` | `AudioEditor.apply` | `AudioEditor.apply` | **api** — the process in hand (`in_hand`) rendered: the gain curve over the take, or the list of effects over the selection; `apply_envelope` and `process` render each with no panel shown |

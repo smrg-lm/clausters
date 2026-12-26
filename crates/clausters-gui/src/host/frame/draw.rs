@@ -407,7 +407,11 @@ pub(super) fn draw_editor_overlay(
                         "{time}  {}",
                         ruler::note_readout(f, ruler::tuning_of(nyquist, f_lo))
                     ),
-                    _ => format!("{time}  {} Hz", f.round() as i64),
+                    _ => {
+                        let places = (nyquist.round() as i64).to_string().len();
+                        let hz = (f.round() as i64).to_string();
+                        format!("{time}  {} Hz", font::padded(&hz, places))
+                    }
                 }
             }
             // A trace: the value at the cursor's height within its row, read
@@ -420,7 +424,11 @@ pub(super) fn draw_editor_overlay(
                 let per_px = crate::waveform::value_per_display(domain.0, domain.1) * y_len
                     / row.h.max(1.0) as f64;
                 let value = if domain == crate::waveform::DEFAULT_DOMAIN {
-                    ruler::readout_amp(v as f64, editor.ruler_y, editor.bit_depth, per_px)
+                    let (unit, bits) = (editor.ruler_y, editor.bit_depth);
+                    font::padded(
+                        &ruler::readout_amp(v as f64, unit, bits, per_px),
+                        ruler::amp_places(unit, bits, per_px),
+                    )
                 } else {
                     // A named domain is a plain value axis (see
                     // `amp_or_value_ticks`), so its readout is the number.

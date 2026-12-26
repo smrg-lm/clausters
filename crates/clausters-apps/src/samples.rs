@@ -123,6 +123,11 @@ pub struct Window<'a> {
     /// the body in hand) and the spectrogram lane's. The views beside them
     /// keep no value strip of their own.
     pub value_rulers: (Option<i32>, Option<i32>),
+    /// What the take's counts an amplitude in, the window's choice.
+    pub value_unit: crate::ruler::ValueUnit,
+    /// The bit depth its sample values are counted at, the host's own where
+    /// the file is not written in whole numbers.
+    pub bit_depth: Option<u32>,
 }
 
 /// What a window with no file open says where the take would be.
@@ -196,6 +201,7 @@ pub fn window(w: &Window<'_>) -> Value {
         }
     };
     spectrogram(&mut picture);
+    picture.extend(amplitude(w.layers, w.value_unit, w.bit_depth));
     picture.extend(w.hands.0.clone());
     // **The spectrogram's lane**, stacked under the take's: another view of the
     // same samples, a member of the take's axis (its selection, its cursor,
@@ -307,6 +313,7 @@ pub fn window(w: &Window<'_>) -> Value {
         id,
         rules: w.pane.unwrap_or(w.widget),
         side: crate::ruler::Side::Right,
+        menu: value_menu(w.layers, w.layer),
     });
     let lane_ruler = w
         .value_rulers
@@ -316,6 +323,10 @@ pub fn window(w: &Window<'_>) -> Value {
             id,
             rules,
             side: crate::ruler::Side::Right,
+            menu: crate::chrome::value_ruler_menu(
+                crate::chrome::App::Audio,
+                crate::ruler::Rules::Frequency,
+            ),
         });
     let (mut picture, mut lane) = (picture, lane);
     if take_ruler.is_some() {
@@ -381,15 +392,59 @@ pub fn window(w: &Window<'_>) -> Value {
             "children": [meter]}),
         );
     }
-    // The take and its meter side by side, under the toolbar.
-    let body = if w.meter.is_some() {
+    // The take, its ruler and its meter side by side, under the toolbar. The
+    // ruler is an edge of the view it rules, so nothing stands between them,
+    // and the meter's own margin keeps it apart.
+    let body = if children.len() > 1 {
         vec![
-            json!({"type": "layout", "flow": "row", "margin": 0, "weight": 1, "children": children}),
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 0, "weight": 1,
+            "children": children}),
         ]
     } else {
         children
     };
     dressed(w, body)
+}
+
+/// **What the take's ruler is told of an amplitude**: its unit, and the depth
+/// its sample values are counted at; nothing while another quantity is
+/// on the vertical, a spectrogram's hertz say.
+pub fn amplitude(
+    layers: &Stack,
+    unit: crate::ruler::ValueUnit,
+    bit_depth: Option<u32>,
+) -> Map<String, Value> {
+    let mut props = Map::new();
+    if rules_of(layers) != crate::ruler::Rules::Amplitude {
+        return props;
+    }
+    props.insert("ruler_y".into(), json!(unit.prop()));
+    if let Some(depth) = bit_depth {
+        props.insert("bit_depth".into(), json!(depth));
+    }
+    props
+}
+
+/// What is on the take's vertical, by the layer that claims it.
+fn rules_of(layers: &Stack) -> crate::ruler::Rules {
+    use crate::ruler::Rules;
+    use crate::view::layers::Domain;
+    match layers.axis_domain() {
+        Ok(Some(Domain::Frequency)) => Rules::Frequency,
+        // a loudness has a scale of its own, with no unit to choose
+        Ok(Some(Domain::Loudness)) => Rules::Curve,
+        _ => Rules::Amplitude,
+    }
+}
+
+/// **The menu of the take's value ruler**, by what is on the vertical it
+/// rules: the body in hand's, a curve's where `layer` is one.
+pub fn value_menu(layers: &Stack, layer: &str) -> Value {
+    let rules = match layer {
+        "points" | "points:0" => crate::ruler::Rules::Curve,
+        _ => rules_of(layers),
+    };
+    crate::chrome::value_ruler_menu(crate::chrome::App::Audio, rules)
 }
 
 /// **The take's view keeps no value strip of its own**: the signal, or the
@@ -512,6 +567,8 @@ mod tests {
             overview: None,
             markers: &[],
             value_rulers: (None, None),
+            value_unit: crate::ruler::ValueUnit::Db,
+            bit_depth: Some(24),
         })
     }
 
@@ -553,7 +610,10 @@ mod tests {
             follow: crate::follow::Follow::Off,
             overview: None,
             value_rulers: (Some(12), Some(13)),
+            value_unit: crate::ruler::ValueUnit::Db,
+            bit_depth: Some(24),
         });
+        assert_eq!(def["children"][0]["gap"], 0, "an edge of the view it rules");
         let row = &def["children"][0]["children"];
         let (views, rulers, meter) = (&row[0], &row[1], &row[2]["children"][0]);
         assert_eq!(meter["frame"], true, "a ground of its own in a margin");
@@ -572,6 +632,14 @@ mod tests {
         );
         let (pane, lane) = (&views["children"][0], &views["children"][1]);
         assert_eq!(pane["children"][0]["axes"]["y"]["strip"], false);
+        assert_eq!(pane["children"][0]["ruler_y"], "db", "in the window's unit");
+        assert_eq!(pane["children"][0]["bit_depth"], 24);
+        assert!(lane.get("ruler_y").is_none(), "hertz, by its own scale");
+        // each opens the options of what it rules
+        let offers = |ruler: &Value, verb: &str| ruler["item_menu"].to_string().contains(verb);
+        assert!(offers(&column[0], "amplitude_db") && !offers(&column[0], "frequency_"));
+        assert!(offers(&column[1], "frequency_mel") && !offers(&column[1], "amplitude_"));
+        assert!(offers(&column[0], "zoom_height_in") && offers(&column[1], "zoom_height_in"));
         assert_eq!(lane["axes"]["y"]["strip"], false);
     }
 

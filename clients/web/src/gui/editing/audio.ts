@@ -29,7 +29,7 @@ import { Segment } from "../../segments.ts";
 import type { GuiHost, Stage } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
 import { Held, HostedEditor } from "./hosted.ts";
-import type { RulerUnit } from "./hosted.ts";
+import type { AmplitudeUnit, RulerUnit } from "./hosted.ts";
 
 /** The containers a part of a list reads in place. */
 const STREAMED = ["wav", "w64", "rf64"];
@@ -764,6 +764,23 @@ export class AudioEditor extends HostedEditor {
     /** Sets what the window's time ruler counts in: no edit. */
     setRuler(unit: RulerUnit): Promise<void> {
         return this.chooseRuler(unit);
+    }
+
+    /**
+     * **What the value ruler beside a waveform counts in**: `"norm"` (a
+     * fraction of full scale, until another is chosen), `"percent"`, `"db"`
+     * (decibels below full scale) or `"bits"` (sample values, at the file's
+     * bit depth) -- the View menu's Amplitude ruler and the ruler's own menu,
+     * the window's own and no edit. What it counts beside a spectrogram is the
+     * `scale` of `setSpectrogram`.
+     */
+    async amplitudeRuler(): Promise<string> {
+        return this.chosen("amplitude_");
+    }
+
+    /** Sets what the value ruler beside a waveform counts in: no edit. */
+    setAmplitudeRuler(unit: AmplitudeUnit): Promise<void> {
+        return this.choose("amplitude_", unit);
     }
 
     /**

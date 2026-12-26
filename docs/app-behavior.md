@@ -478,12 +478,16 @@ code that keeps it lives.
   Curves over an automation row; over a time ruler, View > Ruler with its
   Follow and Zoom to fit, and over a section the Track menu's verbs over one
   section, which act on that section and leave the cursor where it is; over
+  the audio editor's value ruler, the options of what is on the vertical it
+  rules, View > Amplitude ruler or View > Frequency scale, and the vertical
+  zoom; over
   a take, the audio editor's Edit verbs and its Process menu; over a roll's
   note, the Edit verbs, its curves and its notation, and over its curves'
   lanes the curves; over a page, the Edit, Notes and Notation verbs on a note,
   the Notation verbs on a mark, the Edit and Measures verbs on a measure or a
   sign of it, and the page's forms on the paper), shown available or not as the
   bar shows it (`chrome::item_menus`, `chrome::ruler_menus`,
+  `chrome::value_ruler_menu`,
   `chrome::item_menu`, `chrome::roll_curve_menu`, `score::menu::item_menus`). **Inside the multitrack's time range the range
   is the item**, over its boxes as over the slack and over the curves' own rows (a curve's
   break-point keeps its own menu, its removal first): its menu is the verbs
@@ -1089,6 +1093,20 @@ code that keeps it lives.
   dropped and its tick stays, so the labels of two rows keep the space the
   labels of one row keep (`ruler::label_tops`). A label is centred on its
   tick, and one the end of its row pushes onto the next is dropped too.
+- **Numbers one over the other are one column.** The labels of a ruler beside
+  a view, a meter's and a fader's ladder among them, are written against the
+  right edge of a column as wide as the widest, on whichever side the strip
+  stands, with a sign's room kept where the scale has negative numbers
+  (`ruler::draw`, `Scale::signed`): units stand under units and a sign never
+  moves the digits. **A number alone that changes in place follows the same
+  rule**: a sign is as wide as a digit (`Family::Figures`), a value centered
+  under a dial or in a meter keeps its digits centered with the sign outside
+  them (`font::centered`), and one said beside others is padded to the widest
+  it gets (`font::padded`). *(Asked by the user 2026-12-26: in the audio
+  editor's value ruler the negative numbers stood a place to the right of the
+  positive ones.)*
+- **A value ruler is an edge of the view it rules**: nothing stands between
+  them, and what is beside it keeps its own margin.
 - **A row's height is a length, so it is logical.** A track's or an
   automation row's `height`, the gap between rows, the floor and ceiling a hand
   zooms one between and the stack's scroll are kept as the wire states them and

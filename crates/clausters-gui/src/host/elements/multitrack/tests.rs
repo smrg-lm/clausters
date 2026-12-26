@@ -3624,8 +3624,8 @@ fn a_gain_curve_is_read_by_the_fader_s_law() {
         mt.curve_readout(at, rect, 100.0, &m, time)
             .expect("a reading")
     };
-    assert_eq!(read("5"), "Volume  -6.0 dB");
-    assert_eq!(read("6"), "Pan  0.50");
+    assert_eq!(read("5"), "Volume  \u{2007}-6.0 dB");
+    assert_eq!(read("6"), "Pan  \u{2007}0.50");
 }
 
 /// **The pan dial turns the track's pan**, over the strip's `-1..1`, and

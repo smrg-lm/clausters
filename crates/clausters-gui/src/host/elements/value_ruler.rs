@@ -17,14 +17,19 @@
 //! it. The drawing is the one ruler's (`host::ruler`), so a ruler here and a
 //! strip of the view's own are the same marks.
 //!
+//! Its context menu is its own (`item_menu`, the owner's list for the
+//! vertical it rules): the one press here that is not the view's, since what
+//! it opens is about the ruler and not about what the view holds.
+//!
 //! Its width is the `ruler_w` role, never its labels': a ruler that grew
 //! with the digits a zoom writes would move the view beside it, so the labels
 //! shrink to fit it instead, as they do in a view's own strip.
 
 use serde_json::{Map, Value};
 
+use crate::host::menu::{self, Entry};
 use crate::host::widget::RulerDir;
-use crate::host::widget::element::{Ctx, Element};
+use crate::host::widget::element::{Ctx, Element, Events, Input};
 use crate::host::widget::size::Natural;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
@@ -36,6 +41,9 @@ pub struct ValueRuler {
     pub rules: i32,
     /// The way it faces that view.
     pub dir: RulerDir,
+    /// **The owner's menu over the ruler** (the `item_menu` prop): its verbs,
+    /// opened by the secondary button and performed as from the bar.
+    item_menu: Vec<Entry>,
 }
 
 pub(crate) fn build(
@@ -49,6 +57,7 @@ pub(crate) fn build(
     Ok(Box::new(ValueRuler {
         rules: rules as i32,
         dir: vertical(RulerDir::parse(props, RulerDir::Right)),
+        item_menu: props.get("item_menu").map(menu::parse).unwrap_or_default(),
     }))
 }
 
@@ -75,6 +84,10 @@ impl Element for ValueRuler {
                 self.dir = vertical(RulerDir::parse(&props, self.dir));
                 true
             }
+            "item_menu" => {
+                self.item_menu = menu::parse(v);
+                true
+            }
             _ => false,
         }
     }
@@ -90,6 +103,10 @@ impl Element for ValueRuler {
 
     fn rules_y(&self) -> Option<(i32, RulerDir)> {
         Some((self.rules, self.dir))
+    }
+
+    fn context_menu(&mut self, _at: (f64, f64), _input: &Input) -> Option<(Vec<Entry>, Events)> {
+        (!self.item_menu.is_empty()).then(|| (self.item_menu.clone(), Events::none()))
     }
 
     fn info(&self) -> Vec<(String, Value)> {

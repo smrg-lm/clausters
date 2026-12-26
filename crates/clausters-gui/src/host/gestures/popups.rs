@@ -368,7 +368,8 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
 /// ([`Element::context_menu`](crate::host::widget::Element::context_menu)),
 /// where the widget carries no `context` -- an author's menu on the widget
 /// itself is the one that opens. What the element selected under the menu is
-/// reported into `out`.
+/// reported into `out`. **A value ruler answers with its own**, though every
+/// other press on it is its view's.
 fn own_context(
     host: &mut Host,
     ctx: &GestureCtx,
@@ -377,15 +378,16 @@ fn own_context(
     cy: f64,
 ) -> Option<(Owner, Vec<Entry>)> {
     let found = super::nav::hit(host, ctx, cx, cy)?;
-    let widget = host.window_def(ctx.def_id)?.find(found.id)?;
+    let (id, rect) = found.ruler.unwrap_or((found.id, found.rect));
+    let widget = host.window_def(ctx.def_id)?.find(id)?;
     if !widget.live || widget.context.as_ref().is_some_and(|m| !m.is_empty()) {
         return None;
     }
-    let at = element::At::widget(found.id, found.rect, found.scale, found.indent);
+    let at = element::At::widget(id, rect, found.scale, found.indent);
     let (entries, events) =
         element::with(host, ctx, at, |el, input| el.context_menu((cx, cy), input)).flatten()?;
-    element::report(host, out, ctx, found.id, events);
-    (!entries.is_empty()).then_some((Owner::Own(found.id), entries))
+    element::report(host, out, ctx, id, events);
+    (!entries.is_empty()).then_some((Owner::Own(id), entries))
 }
 
 /// Whether the bar entry at `path` holds a state a pick flips -- a check, or

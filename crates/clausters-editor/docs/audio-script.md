@@ -326,6 +326,7 @@ editor.show_all_channels()
 editor.edit_channels([0])       # an edit acts on the first channel alone
 editor.edit_channels()          # and on every one again
 editor.ruler = "samples"        # or "time", "beats"
+editor.amplitude_ruler = "db"   # or "norm", "percent", "bits"
 editor.follow = "continuous"    # or "page", "off": the views and the cursor
 editor.overview = False         # the strip with the whole take, hidden
 editor.show_panel("files")
@@ -342,6 +343,7 @@ await editor.showAllChannels();
 await editor.editChannels([0]);     // an edit acts on the first channel alone
 await editor.editChannels();        // and on every one again
 await editor.setRuler("samples");   // or "time", "beats"
+await editor.setAmplitudeRuler("db"); // or "norm", "percent", "bits"
 await editor.setFollow("continuous"); // or "page", "off": the views and the cursor
 await editor.setOverview(false);    // the strip with the whole take, hidden
 await editor.showPanel("files");
@@ -392,7 +394,7 @@ Beside the members every application shares
 | `in_hand`, `processes`, `hearing` | `inHand()`, `processes()`, `setProcesses(effects)`, `hearing()` | the process whose panel is shown, its list of effects, and whether it is heard |
 | `presets(def_name)`, `save_preset(effect, name)`, `load_preset(effect, name)` | `presets(defName)`, `savePreset(effect, name)`, `loadPreset(effect, name)` | the settings of an effect of that list kept by name for its def, and an effect set to one |
 | `hear_process(on)`, `apply()`, `reset_process()`, `cancel_process()` | `hearProcess(on)`, `apply()`, ... | Hear, Apply, Reset and Cancel |
-| `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
+| `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `amplitude_ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `spectral_edit`, `processes`, `gain_envelope`, `markers` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |

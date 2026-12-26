@@ -45,7 +45,12 @@ whichever are shown, one under the other, the processes or the gain curve one
 at a time; the file list stands on the left.
 
 Each view keeps its own vertical: the wheel over the value ruler zooms the
-amplitude or the frequency, and a drag there moves it. The time axis is shared:
+amplitude or the frequency, and a drag there moves it. The secondary button
+over it opens what it counts in, which the View menu has too: beside a
+waveform **Amplitude ruler** (normalized, percent, decibels or sample values),
+beside a spectrogram **Frequency scale** (linear, logarithmic, mel, Bark or
+notes) and the spectrogram's settings, and beside both the vertical zoom. The
+unit new windows start with is a [preference](applications.md#preferences). The time axis is shared:
 the wheel over the take zooms it, and with `Shift` scrolls it.
 
 ## Selecting and editing

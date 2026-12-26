@@ -876,6 +876,17 @@ pub(crate) fn readout_amp(amp: f64, unit: RulerY, bit_depth: u32, amp_per_px: f6
     }
 }
 
+/// **How many characters the widest [`readout_amp`] of a unit takes**, which a
+/// reading that says one beside other numbers is padded to
+/// (`font::padded`), so they stay where they are as it changes.
+pub(crate) fn amp_places(unit: RulerY, bit_depth: u32, amp_per_px: f64) -> usize {
+    match unit {
+        RulerY::Db => "-00.0 dB".len(),
+        // full scale with its sign
+        _ => readout_amp(-1.0, unit, bit_depth, amp_per_px).len(),
+    }
+}
+
 /// **A value tick's label**: a whole number where the step is whole (a
 /// spectrum's decibels, a parameter in tens), two decimals where it is a
 /// fraction (`0.50`, `-0.25`), and scientific notation once the step is
@@ -1544,6 +1555,17 @@ impl Scale<'_> {
                 lo: f64::from(lo),
                 hi: f64::from(hi),
             },
+        }
+    }
+
+    /// **Whether it can write a negative number**: a strip beside a view keeps
+    /// a sign's room for one that can, whether or not one is in sight, so a
+    /// pan across zero moves no digit.
+    pub(crate) fn signed(&self) -> bool {
+        match self {
+            Scale::Time { .. } | Scale::Hertz { .. } => false,
+            Scale::Amplitude { .. } | Scale::Decibels { .. } | Scale::Fader { .. } => true,
+            Scale::Value { lo, hi } => lo.min(*hi) < 0.0,
         }
     }
 

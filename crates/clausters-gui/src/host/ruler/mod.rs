@@ -29,8 +29,8 @@ mod tests;
 pub(crate) use clausters_core::timing::counting::TimeUnit;
 pub(crate) use draw::{Look, Shared};
 pub(crate) use scale::{
-    Scale, Tick, axis_floor, display_to_hz, fmt_decimal, hz_to_display, note_readout, readout,
-    readout_amp, readout_value, scale_tag, tuning_of,
+    Scale, Tick, amp_places, axis_floor, display_to_hz, fmt_decimal, hz_to_display, note_readout,
+    readout, readout_amp, readout_value, scale_tag, tuning_of,
 };
 
 use crate::host::values::RulerDir;
@@ -158,6 +158,6 @@ impl<'a> Ruler<'a> {
         ticks: &[Tick],
         shared: Shared,
     ) {
-        draw::ticks(d, strip, ruled, ticks, self.dir, shared, self.look);
+        draw::ticks(d, self, strip, ruled, ticks, shared);
     }
 }

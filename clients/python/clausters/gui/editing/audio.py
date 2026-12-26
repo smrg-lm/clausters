@@ -618,6 +618,20 @@ class AudioEditor(HostedEditor):
         self._set_ruler(unit)
 
     @property
+    def amplitude_ruler(self) -> str:
+        """**What the value ruler beside a waveform counts in**: ``"norm"``
+        (a fraction of full scale, until another is chosen), ``"percent"``,
+        ``"db"`` (decibels below full scale) or ``"bits"`` (sample values, at
+        the file's bit depth) -- the View menu's Amplitude ruler and the
+        ruler's own menu, the window's own and no edit. What it counts beside
+        a spectrogram is the ``scale`` of `set_spectrogram`."""
+        return self._chosen("amplitude_")
+
+    @amplitude_ruler.setter
+    def amplitude_ruler(self, unit: str) -> None:
+        self._choose("amplitude_", unit)
+
+    @property
     def folded(self) -> list:
         """The channels drawn folded, in order. A view state, outside the
         history."""

@@ -64,7 +64,8 @@ pub const GAIN_DB: (f64, f64) = (0.0, 60.0);
 /// The A4 a note axis is tuned to, in hertz.
 pub const TUNING_HZ: (f64, f64) = (200.0, 1000.0);
 
-/// The frequency axes, by name, in the order offered.
+/// The frequency axes, by name, in the order offered; each has its verb
+/// ([`crate::ruler::SCALE_VERBS`]).
 pub const SCALES: &[(&str, &str)] = &[
     ("linear", "Linear"),
     ("log", "Logarithmic"),
@@ -306,6 +307,13 @@ pub(super) fn named<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every axis offered has the verb that chooses it, in the same order.
+    #[test]
+    fn every_frequency_axis_has_its_verb() {
+        let scales = SCALES.iter().map(|(name, _)| *name);
+        assert!(scales.eq(crate::ruler::SCALE_VERBS.iter().map(|(_, name)| *name)));
+    }
 
     /// What the settings' panel shows, as one value.
     fn column_of(s: &Settings, ids: &Ids) -> Option<Vec<Value>> {

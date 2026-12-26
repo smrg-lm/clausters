@@ -409,6 +409,7 @@ fn base(c: char) -> Bitmap {
         '\u{2087}' => subscript([0x0E, 0x02, 0x04, 0x04, 0x04]),
         '\u{2088}' => subscript([0x0E, 0x0A, 0x0E, 0x0A, 0x0E]),
         '\u{2089}' => subscript([0x0E, 0x0A, 0x0E, 0x02, 0x0E]),
+        FIGURE_SPACE => body([0; 7]),
         _ => body([0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F]), // fallback box
     }
 }
@@ -662,7 +663,9 @@ pub enum Family {
     /// its own advance -- what a face's `tnum` feature gives. It is what a
     /// number that changes in place is set in (a clock, a meter's reading, a
     /// ruler's labels), so a digit that changes moves nothing beside it and
-    /// a reading's width grows only with the count of its figures.
+    /// a reading's width grows only with the count of its figures. A
+    /// number's sign and the space that pads one ([`padded`]) take a digit's
+    /// cell too.
     Figures,
     /// The interface's medium weight: a menu bar's titles, a label over
     /// its field, a button's text.
@@ -689,6 +692,52 @@ pub fn width_in(family: Family, s: &str, scale: f32) -> f32 {
     }
     let _ = family;
     s.chars().map(|c| advance_of(c, scale)).sum()
+}
+
+/// **The space a number is padded with** ([`padded`]): as wide as a digit in
+/// [`Family::Figures`].
+pub const FIGURE_SPACE: char = '\u{2007}';
+
+/// Whether the character at byte `at` of `s` is **a number's sign**: a `-` or
+/// a `+` with no text joined to it on its left and some on its right, and not
+/// a hyphen between two words or two numbers.
+pub fn is_sign(s: &str, at: usize) -> bool {
+    let after = |c: char| c.is_ascii_alphanumeric() || c == '.';
+    matches!(s.as_bytes().get(at), Some(b'-' | b'+'))
+        && s[at + 1..].starts_with(after)
+        && !s[..at].ends_with(|c: char| c.is_alphanumeric() || c == '.')
+}
+
+/// **`s` written in `places` characters**, padded on its left with
+/// [`FIGURE_SPACE`]s, so a reading composed of several numbers keeps each
+/// where it was while they change. A longer one is written whole.
+pub fn padded(s: &str, places: usize) -> String {
+    let short = places.saturating_sub(s.chars().count());
+    std::iter::repeat_n(FIGURE_SPACE, short)
+        .chain(s.chars())
+        .collect()
+}
+
+/// **How wide the sign `s` starts with is**, in [`Family::Figures`]; zero for
+/// a number with none.
+pub fn sign_w(s: &str, scale: f32) -> f32 {
+    if is_sign(s, 0) {
+        // a digit's cell, measured beside one: a sign alone is a hyphen
+        width_in(Family::Figures, "-0", scale) - width_in(Family::Figures, "0", scale)
+    } else {
+        0.0
+    }
+}
+
+/// **Where a number alone in the middle of `[x, x + w]` starts**: its digits
+/// are centered and its sign stands outside them, so a value that crosses
+/// zero gains a sign and moves nothing. It is kept inside the room, whose
+/// middle the whole of it takes where the sign would leave it.
+pub fn centered(s: &str, x: f32, w: f32, scale: f32) -> f32 {
+    let wide = width_in(Family::Figures, s, scale).min(w);
+    let sign = sign_w(s, scale);
+    let hung = (w - wide - sign) * 0.5;
+    x + hung.max(0.0)
 }
 
 /// **The cell of `family` at `scale`**: the monospaced face's advance, or

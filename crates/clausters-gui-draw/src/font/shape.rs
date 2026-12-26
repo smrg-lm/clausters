@@ -145,12 +145,18 @@ pub fn shape_in(family: Family, s: &str, scale: f32) -> Rc<Shaped> {
 /// **`s` in tabular figures** ([`Family::Figures`]): each digit shaped alone
 /// and centered in a cell of the widest digit's, and what stands between two
 /// digits shaped whole. A digit is never shaped with its neighbours, since a
-/// kern that depends on which digit it is would move what follows it. Text
+/// kern that depends on which digit it is would move what follows it. **A
+/// number's sign and a figure space take a digit's cell too**
+/// ([`super::is_sign`], [`super::FIGURE_SPACE`]), so a number padded to a
+/// count of places is as wide as any other with that count. Text
 /// that reads right to left is the interface's as it is: its runs are placed
 /// by direction and not one after another.
 fn figures(s: &str, scale: f32) -> Shaped {
     let whole = shape(s, scale);
-    if !s.contains(|c: char| c.is_ascii_digit()) || whole.items.iter().any(|item| item.rtl) {
+    let signs = |at: usize| super::is_sign(s, at);
+    // whether the character at `at` takes a cell
+    let celled = |at: usize, c: char| c.is_ascii_digit() || c == super::FIGURE_SPACE || signs(at);
+    if !s.char_indices().any(|(at, c)| celled(at, c)) || whole.items.iter().any(|item| item.rtl) {
         return Shaped::clone(&whole);
     }
     let cell = ('0'..='9')
@@ -159,13 +165,19 @@ fn figures(s: &str, scale: f32) -> Shaped {
     let mut out = Shaped::default();
     let mut at = 0;
     while let Some(c) = s[at..].chars().next() {
-        let digit = c.is_ascii_digit();
+        if c == super::FIGURE_SPACE {
+            out.width += cell;
+            at += c.len_utf8();
+            continue;
+        }
+        let digit = celled(at, c);
         let end = if digit {
             at + 1
         } else {
             s[at..]
-                .find(|c: char| c.is_ascii_digit())
-                .map_or(s.len(), |n| at + n)
+                .char_indices()
+                .find(|&(n, c)| celled(at + n, c))
+                .map_or(s.len(), |(n, _)| at + n)
         };
         let part = shape(&s[at..end], scale);
         let wide = if digit { cell } else { part.width };
@@ -491,6 +503,25 @@ mod tests {
             }
         }
         assert_eq!(*shape_in(Family::Figures, "Hz", 2.0), *shape("Hz", 2.0));
+    }
+
+    /// **A sign is as wide as a digit and as the space that stands for
+    /// one**, so numbers padded to one count of places are one width and
+    /// their digits stand where they stood; a hyphen inside a text is the
+    /// interface's.
+    #[test]
+    fn a_sign_and_a_pad_are_as_wide_as_a_digit() {
+        assert!(atlas::set_embedded());
+        let wide = |s: &str| shape_in(Family::Figures, s, 2.0).width;
+        for s in ["-6.0", "+6.0", "\u{2007}6.0", "26.0"] {
+            assert!((wide(s) - wide("16.0")).abs() < 1e-3, "{s:?}");
+        }
+        let (a, b) = (
+            super::super::padded("-6.0", 5),
+            super::super::padded("12.0", 5),
+        );
+        assert!((wide(&a) - wide(&b)).abs() < 1e-3);
+        assert!(wide("1-2") < wide("1 -2"));
     }
 
     /// **Code is drawn on a grid**: in the monospaced family a narrow letter

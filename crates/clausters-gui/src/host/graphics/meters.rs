@@ -1972,12 +1972,11 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         let loudest = view.axis.foremost(view.channels.iter().map(|ch| ch.level));
         let text = view.axis.readout(loudest);
         let (mesh, m, theme) = d.parts();
-        let w = font::width_in(Family::Figures, &text, m.caption_scale).min(body.w);
         font::text_ellipsis_in(
             mesh,
             Family::Figures,
             &text,
-            body.x + (body.w - w) * 0.5,
+            font::centered(&text, body.x, body.w, m.caption_scale),
             top + m.pad * 0.5,
             body.w,
             m.caption_scale,

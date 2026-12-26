@@ -1264,10 +1264,13 @@ fn the_hover_reads_a_curve_under_the_pointer() {
     // Half way along the ramp the lane reads half of it, wherever the
     // pointer is in the row's height.
     let half = (body.x + body.w * 0.5) as f64;
-    assert_eq!(read((half, mid)).as_deref(), Some("CC 7 ch 1 volume  64"));
+    assert_eq!(
+        read((half, mid)).as_deref(),
+        Some("CC 7 ch 1 volume  \u{2007}64")
+    );
     assert_eq!(
         read((half, body.y as f64 + 2.0)).as_deref(),
-        Some("CC 7 ch 1 volume  64")
+        Some("CC 7 ch 1 volume  \u{2007}64")
     );
     // The cell under the keyboard is narrow: the whole label is read there.
     let cell = ((label.x + 2.0) as f64, mid);

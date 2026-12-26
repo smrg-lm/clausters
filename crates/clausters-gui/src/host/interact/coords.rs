@@ -165,6 +165,9 @@ pub(crate) struct Hit {
     pub scale: f32,
     pub kind: WidgetKind,
     pub chain: Vec<Frame>,
+    /// **The value ruler the point is on**, where the hit is the view it
+    /// rules: its id and its rectangle.
+    pub ruler: Option<(i32, Rect)>,
 }
 
 /// The innermost plane in `chain`: its id, its rectangle and its view state.

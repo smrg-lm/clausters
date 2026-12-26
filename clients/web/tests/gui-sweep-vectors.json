@@ -1533,6 +1533,17 @@
  },
  {
   "builder": "meter",
+  "option": "frame",
+  "value": true,
+  "tree": {
+   "type": "meter",
+   "bus": 0,
+   "rate": "audio",
+   "frame": 1
+  }
+ },
+ {
+  "builder": "meter",
   "option": "label",
   "value": "q",
   "tree": {

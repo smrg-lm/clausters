@@ -207,6 +207,19 @@ pub fn readout_by(law: Warp, value: f64, min: f64, max: f64) -> String {
     }
 }
 
+/// [`readout_by`] in the column of its range: padded to the widest it reads
+/// (`font::padded`), so what a reading says beside it stands still.
+pub fn column_by(law: Warp, value: f64, min: f64, max: f64) -> String {
+    let places = match law {
+        Warp::Fader => "-00.0 dB".len(),
+        _ => [min, max]
+            .map(|end| readout_value(end, min, max).len())
+            .into_iter()
+            .fold(0, usize::max),
+    };
+    clausters_gui_draw::font::padded(&readout_by(law, value, min, max), places)
+}
+
 /// Draws the curve into `ax`: evaluated **once per pixel column** through the
 /// shared shape math (never finer than the screen), an exact vertical connector
 /// at every discontinuity (the per-column polyline alone would render a jump as

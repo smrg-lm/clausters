@@ -62,6 +62,7 @@ pub(crate) fn hit(
             indent: p.indent,
             kind: p.widget.kind.clone(),
             chain: chain_of(host, def_id, &placed, i, y, rows, None),
+            ruler: None,
         });
     }
     for (i, p) in placed.iter().enumerate().skip(from) {
@@ -82,8 +83,8 @@ pub(crate) fn hit(
     // **A value ruler answers as the view it rules**: its rectangle is that
     // view's vertical strip, wherever it stands, so a press, a drag and a
     // wheel on it are the view's -- a pane's through the body in hand.
-    let (i, y_strip) = match ruled_by(&placed, i) {
-        Some(view) => (view, Some(placed[i].rect)),
+    let (i, ruler) = match ruled_by(&placed, i) {
+        Some(view) => (view, placed[i].widget.id.map(|id| (id, placed[i].rect))),
         None => (i, None),
     };
     let p = placed[i];
@@ -93,7 +94,8 @@ pub(crate) fn hit(
         scale: p.scale,
         indent: p.indent,
         kind: p.widget.kind.clone(),
-        chain: chain_of(host, def_id, &placed, i, y, rows, y_strip),
+        chain: chain_of(host, def_id, &placed, i, y, rows, ruler.map(|(_, r)| r)),
+        ruler,
     })
 }
 

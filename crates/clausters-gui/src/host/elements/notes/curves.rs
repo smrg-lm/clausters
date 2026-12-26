@@ -644,7 +644,12 @@ impl Notes {
             let value = if pitch {
                 format!("{value:+.2} st")
             } else {
-                crate::host::graphics::bpf::readout_value(value as f64, min, max)
+                crate::host::graphics::bpf::column_by(
+                    crate::host::values::Warp::Curve,
+                    value as f64,
+                    min,
+                    max,
+                )
             };
             return Some(if on_point {
                 format!("{label}  point {value}")

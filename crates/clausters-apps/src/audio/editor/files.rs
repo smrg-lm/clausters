@@ -354,12 +354,7 @@ impl AudioEditor {
     /// rate alone.
     pub fn status_items(&self) -> Value {
         let mut items = vec![crate::chrome::rate_fact(self.file.rate)];
-        let format = self
-            .file
-            .written_format
-            .as_deref()
-            .or(self.file.sample_format.as_deref());
-        items.extend(format.and_then(crate::chrome::depth_fact));
+        items.extend(self.written_as().and_then(crate::chrome::depth_fact));
         let container = self.file.codec.clone().or_else(|| {
             std::path::Path::new(&self.file.target)
                 .extension()
@@ -375,6 +370,20 @@ impl AudioEditor {
         // the region selected, once it was rendered alone
         items.extend(self.region_fact());
         Value::Array(items)
+    }
+
+    /// The sample format the file is written in, where it is known.
+    fn written_as(&self) -> Option<&str> {
+        self.file
+            .written_format
+            .as_deref()
+            .or(self.file.sample_format.as_deref())
+    }
+
+    /// **The bits its samples are counted in** on the value ruler: a whole
+    /// format's own, and none for one in floating point.
+    pub(super) fn bit_depth(&self) -> Option<u32> {
+        self.written_as()?.strip_prefix("int")?.parse().ok()
     }
 
     pub(crate) fn inspected(&self) -> Option<crate::inspector::Inspected> {

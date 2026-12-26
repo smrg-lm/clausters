@@ -226,6 +226,7 @@ impl Gestures {
             chain,
             indent,
             scale: found_scale,
+            ruler: _,
         } = found;
         // **An element with a wheel of its own wins over the container it sits
         // in**: a keyboard's range, and whatever a registered element navigates

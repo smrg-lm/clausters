@@ -662,7 +662,8 @@ impl Curve {
         Some(format!(
             "{head}{}  {} [{}, {}]{}",
             ruler::readout(time, rate, ruler::TimeUnit::Seconds, per_px),
-            read(f64::from(value)),
+            // as wide as the widest of its range, so the time beside it stands
+            bpf::column_by(self.warp.over(self.min, self.max), f64::from(value), lo, hi),
             read(lo),
             read(hi),
             shape.unwrap_or_default(),

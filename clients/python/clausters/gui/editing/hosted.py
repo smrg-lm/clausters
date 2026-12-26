@@ -588,18 +588,28 @@ class HostedEditor(WindowVerbs):
     def _ruler(self) -> str:
         """The unit the window's time ruler counts in, read off its actions:
         the name after ``ruler_`` of the one checked."""
+        return self._chosen("ruler_")
+
+    def _chosen(self, group: str) -> str:
+        """Which of the window's verbs that begin with ``group`` is checked:
+        its name after it."""
         for verb, reading in self.actions.items():
-            if verb.startswith("ruler_") and (reading or {}).get("checked"):
-                return verb[len("ruler_"):]
+            if verb.startswith(group) and (reading or {}).get("checked"):
+                return verb[len(group):]
         return ""
 
     def _set_ruler(self, unit: str) -> None:
         """Ask the window's ruler verb for ``unit``; `ValueError` for no unit
         the window offers."""
-        if f"ruler_{unit}" not in self.actions:
-            units = sorted(v[len("ruler_"):] for v in self.actions if v.startswith("ruler_"))
+        self._choose("ruler_", unit)
+
+    def _choose(self, group: str, unit: str) -> None:
+        """Ask the window's verb for ``unit`` among those that begin with
+        ``group``, a ruler's units; `ValueError` for none it offers."""
+        if f"{group}{unit}" not in self.actions:
+            units = sorted(v[len(group):] for v in self.actions if v.startswith(group))
             raise ValueError(f"a ruler counts in one of {units}, not {unit!r}")
-        self.verb(f"ruler_{unit}")
+        self.verb(f"{group}{unit}")
 
     _FOLLOW_MODES = ("off", "page", "continuous")
 

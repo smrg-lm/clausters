@@ -417,8 +417,7 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32, touch: Touch) {
     knob_dial(d, cx, cy, radius, r.fraction(), false, touch);
     let (mesh, _, theme) = d.parts();
     let s = shortest_fitting(r, body.w, size);
-    let w = font::width_in(Family::Figures, &s, size).min(body.w);
-    let x = body.x + (body.w - w) * 0.5;
+    let x = font::centered(&s, body.x, body.w, size);
     let y = body.y + body.h - text_h + (text_h - font::height(size));
     font::text_ellipsis_in(mesh, Family::Figures, &s, x, y, body.w, size, theme.text);
 }
@@ -1882,21 +1881,16 @@ fn value_text(d: &mut Draw, r: &Range, body: Rect, size: f32) {
     font::text_ellipsis_in(mesh, Family::Figures, s, x, y, avail, size, theme.text);
 }
 
-/// **A dial's value beside it**, from the left of `cell` and level with it.
+/// **A dial's value beside it**, at the left of `cell` and level with it, in
+/// a column as wide as the widest reading of its range.
 pub(crate) fn value_beside(d: &mut Draw, r: &Range, cell: Rect, size: f32) {
     let (mesh, _, theme) = d.parts();
     let s = shortest_fitting(r, cell.w, size);
     let y = cell.y + (cell.h - font::height(size)) * 0.5;
-    font::text_ellipsis_in(
-        mesh,
-        Family::Figures,
-        &s,
-        cell.x,
-        y,
-        cell.w,
-        size,
-        theme.text,
-    );
+    let wide = font::width_in(Family::Figures, &s, size);
+    // a column as wide as its widest reading, the number at its right
+    let x = cell.x + (widest_reading(r, size).min(cell.w) - wide).max(0.0);
+    font::text_ellipsis_in(mesh, Family::Figures, &s, x, y, cell.w, size, theme.text);
 }
 
 /// The cell width a control's value **read-out** needs: the widest number this
