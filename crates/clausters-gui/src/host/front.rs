@@ -173,6 +173,10 @@ pub(crate) type SlotsMut<'a> = (
 /// ([`Front::replay`]).
 pub(crate) enum Asked {
     Verb(String),
+    ShowPlaced {
+        id: i32,
+        secs: f64,
+    },
     Pointer {
         kind: PointerKind,
         x: f64,
@@ -422,6 +426,9 @@ pub(crate) trait Front {
                     self.perform_verb(window, &verb);
                     self.host_mut().performed(window);
                 }
+                HostEffect::ShowPlaced { window, id, secs } => {
+                    self.show_placed(window, id, secs);
+                }
                 HostEffect::Pointer {
                     window,
                     kind,
@@ -451,6 +458,7 @@ pub(crate) trait Front {
     fn replay(&mut self, def: i32, asked: Asked) {
         match asked {
             Asked::Verb(verb) => self.perform_verb(def, &verb),
+            Asked::ShowPlaced { id, secs } => self.show_placed(def, id, secs),
             Asked::Pointer { kind, x, y, mods } => self.pointer(def, kind, x, y, mods),
             Asked::Keys { keys, mods } => self.keys(def, keys, mods),
             Asked::Capture { path, from } => self.capture_asked(def, path, from),
@@ -585,6 +593,19 @@ pub(crate) trait Front {
             return;
         };
         let effects = hand.gestures.command(host, &ctx, verb);
+        self.apply_gesture_effects(effects);
+    }
+
+    /// **The position cursor its owner put at `secs`** on widget `id` of
+    /// window `def`, brought into view.
+    fn show_placed(&mut self, def: i32, id: i32, secs: f64) {
+        if self.deferred(def) {
+            return self.defer(def, Asked::ShowPlaced { id, secs });
+        }
+        let Some(ctx) = self.window_ctx(def) else {
+            return;
+        };
+        let effects = crate::host::gestures::show_placed(self.host_mut(), &ctx, id, secs);
         self.apply_gesture_effects(effects);
     }
 

@@ -202,3 +202,168 @@ fn a_script_reads_and_chooses_the_preferences() {
     assert!(reply_of(&read, 5).unwrap()["error"]["message"].is_string());
     assert!(!host.preferences().on("multitrack", "snap"));
 }
+
+/// Window `def_id`'s application asked `call`, and what it asks of the front
+/// carried out as a front does it over a window 1000 by 600.
+fn asked_in_front(host: &mut Host, def_id: i32, call: Value) {
+    use crate::host::gestures::{GestureCtx, show_placed};
+    let rx = host.ask_audio(def_id, call);
+    let effects = until(host, "the application never answered", |_| {
+        rx.try_recv().is_ok()
+    });
+    for effect in effects {
+        if let HostEffect::ShowPlaced { window, id, secs } = effect {
+            assert_eq!(window, def_id);
+            let ctx = GestureCtx::new(window, 1000, 600);
+            let _ = show_placed(host, &ctx, id, secs);
+        }
+    }
+}
+
+/// **The view goes to the position cursor where a button or a script puts
+/// it**, in each application on a time axis and as its own reader chose: at
+/// the zoom it has, where the place is out of sight, and never where the
+/// preference is off or a hand's click is what puts it.
+#[test]
+fn the_view_goes_to_a_cursor_no_hand_on_the_view_put() {
+    use std::net::{Ipv4Addr, SocketAddr};
+    let path = take("in-view", 48_000);
+    let mut host = host();
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_971)));
+    let sequence = json!({"events": (0..16)
+        .map(|i| json!({"at": f64::from(i), "id": i + 1,
+            "data": {"midinote": 60, "dur": 1.0}}))
+        .collect::<Vec<_>>()});
+    let windows = [
+        ("audio", opened(&mut host, &path)),
+        (
+            "notes",
+            opened_app(
+                &mut host,
+                client,
+                1,
+                "notes",
+                json!({ "sequence": sequence }),
+            ),
+        ),
+        (
+            "multitrack",
+            opened_app(&mut host, client, 2, "multitrack", json!({"title": "song"})),
+        ),
+    ];
+    for (app, def_id) in windows {
+        let id = host.draws_cursor(def_id).expect("a view");
+        let (_, total) = host.timeline_nav(id).expect("on an axis");
+        let total = total as f64;
+        let (from, len) = ((total * 0.5).round(), (total * 0.1).round());
+        let start = |h: &Host| h.timeline_nav(id).unwrap().0.start;
+        let cursor = |h: &Host| {
+            h.timelines()
+                .state(h.timeline_key(id).unwrap())
+                .unwrap()
+                .cursor
+        };
+        for on in [true, false] {
+            host.set_preferences(&json!({ app: {"cursor_in_view": on} }))
+                .unwrap();
+            // a button, or its key
+            host.set_timeline_view(id, Some(from), Some(len));
+            command(&mut host, def_id, "to_start");
+            assert_eq!(cursor(&host), 0.0, "{app}");
+            assert_eq!(start(&host), if on { 0.0 } else { from }, "{app} {on}");
+            assert_eq!(host.timeline_nav(id).unwrap().0.len, len, "{app}: the zoom");
+            // a script: the cursor drawn where it said, and in view
+            host.set_timeline_view(id, Some(from), Some(len));
+            host.set_timeline_cursor(id, from);
+            asked_in_front(
+                &mut host,
+                def_id,
+                json!({"do": {"verb": "locate", "at": 0.0}}),
+            );
+            assert_eq!(cursor(&host), 0.0, "{app}: a script's");
+            assert_eq!(start(&host), if on { 0.0 } else { from }, "{app} {on}");
+        }
+        // a place in sight moves nothing, and one past the edge is shown with
+        // some of what is before it, as a page turned to it
+        host.set_preferences(&json!({ app: {"cursor_in_view": null} }))
+            .unwrap();
+        host.set_timeline_view(id, Some(0.0), Some(len));
+        let rate = host
+            .timelines()
+            .rate(host.timeline_key(id).unwrap())
+            .unwrap();
+        for (at, begins) in [(len * 0.5, 0.0), (from, from - len * 0.25)] {
+            // a roll's place is a beat, one a second with no tempo stated
+            let locate = json!({"verb": "locate", "at": at / rate});
+            asked_in_front(&mut host, def_id, json!({ "do": locate }));
+            assert!(
+                (start(&host) - begins).abs() <= 1.0,
+                "{app} {}",
+                start(&host)
+            );
+        }
+        host.close_audio(def_id);
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+/// **A page is scrolled to its cursor too**, by the plane it lies in: its way
+/// to the end and back, as its reader chose.
+#[cfg(feature = "score")]
+#[test]
+fn a_page_is_scrolled_to_a_cursor_put_out_of_sight() {
+    use std::net::{Ipv4Addr, SocketAddr};
+    let mut host = host();
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_970)));
+    let sequence = json!({"events": (0..256)
+        .map(|i| json!({"at": f64::from(i), "id": i + 1,
+            "data": {"midinote": 60, "dur": 1.0}}))
+        .collect::<Vec<_>>()});
+    let roll = opened_app(
+        &mut host,
+        client,
+        1,
+        "notes",
+        json!({ "sequence": sequence }),
+    );
+    let page = opened_app(
+        &mut host,
+        client,
+        2,
+        "score",
+        json!({"over": roll, "title": "page", "how": {"division": 4}}),
+    );
+    let down = |h: &Host| {
+        let tree = h.window_def(page).unwrap();
+        tree.descendants()
+            .find_map(|w| match &w.kind {
+                WidgetKind::Scroll { view, .. }
+                    if w.children.iter().any(|c| c.id == h.draws_cursor(page)) =>
+                {
+                    Some(view.view_y)
+                }
+                _ => None,
+            })
+            .expect("the page's plane")
+    };
+    let verb = |host: &mut Host, verb: &str| {
+        let msg = host.event_message(page, 0, vec![OscType::String(verb.into())]);
+        assert!(host.deliver(page, &msg));
+        asked_in_front(host, page, json!({"query": "transport"}));
+    };
+    verb(&mut host, "to_end");
+    let end = down(&host);
+    assert!(end > 0.0, "{end}");
+    host.set_preferences(&json!({"score": {"cursor_in_view": false}}))
+        .unwrap();
+    verb(&mut host, "to_start");
+    assert_eq!(down(&host), end);
+    host.set_preferences(&json!({"score": {"cursor_in_view": true}}))
+        .unwrap();
+    asked_in_front(
+        &mut host,
+        page,
+        json!({"do": {"verb": "locate", "at": 0.0}}),
+    );
+    assert!(down(&host) < end * 0.5, "{} of {end}", down(&host));
+}

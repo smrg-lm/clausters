@@ -123,10 +123,10 @@ Transport menu the same entries:
 
 | Button or key | What it does |
 |---|---|
-| Go to start (`Home`) | puts the position cursor at the start |
+| Go to start (`Home`) | puts the position cursor at the start, and the view goes there with it ([Preferences](#preferences)) |
 | Play or pause; `Space` plays or stops | plays what is selected, from its start to its end, and with nothing selected from the position cursor; a pause stays where it is, and play goes on from there |
 | Stop | stops, and goes back to the position cursor |
-| Go to end (`End`) | puts the position cursor at the end |
+| Go to end (`End`) | puts the position cursor at the end, and the view goes there with it |
 | Loop (`L`) | repeats the selection, or everything when nothing is selected |
 
 There are two cursors. The **position cursor** is where you put it: a click,
@@ -488,15 +488,23 @@ something as it opens a window gets it.
 
 | Application | Sections and what they hold |
 |---|---|
-| Audio editor | *Playback*: the space bar, following the playing cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit, the overview. *Spectrogram*: every setting of the spectrogram's panel |
-| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview, the grid's lines |
-| Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
-| Score editor | *Playback*: the space bar, stopping at the end of the contents. *Display*: pages or one continuous system |
+| Audio editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit, the overview. *Spectrogram*: every setting of the spectrogram's panel |
+| Multitrack | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview, the grid's lines |
+| Notes editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
+| Score editor | *Playback*: the space bar, scrolling to the position cursor, stopping at the end of the contents. *Display*: pages or one continuous system |
 
 **The space bar** plays or stops (the default), or plays or pauses. In every
 window of its application the menus, the tools'
 tips and the key sheet (`F1`) show the space beside the verb it performs. A
 key bound to `play` in `[gui.keys]` stands over it.
+
+**Scroll to the position cursor** (on by default) says whether the view goes
+to the position cursor where something other than a click on the view puts it
+out of sight: Go to start and Go to end, their keys, a time typed in the
+clock, a marker chosen in the list, a script's `locate`. The view keeps its
+zoom, and does not move where the cursor is already seen. A click never moves
+the view. It is apart from following the playing cursor, which moves the view
+only while it plays.
 
 A panel of settings (the spectrogram's, the roll's display) ends with **Use
 as default**, which makes what it shows the preferences new windows start

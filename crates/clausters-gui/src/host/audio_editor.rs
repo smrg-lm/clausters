@@ -1317,6 +1317,13 @@ impl Host {
         answer(self, Ok(json!({"window": def_id})));
     }
 
+    /// The widget of an application's window its position cursor is drawn on:
+    /// what it shows its document in.
+    fn draws_cursor(&self, def_id: i32) -> Option<i32> {
+        let structure = self.audio.as_ref()?.windows.get(&def_id)?.structure;
+        self.own_widget_id(structure, AUDIO, "widget")
+    }
+
     /// **What a run left the window**, carried out on it.
     fn perform_audio(&mut self, def_id: i32, effects: Vec<Value>, actions: Option<Value>) {
         // what the run sent the engine is taken at its next block
@@ -1348,6 +1355,24 @@ impl Host {
                     if let Some(transport) = effect["transport"].as_u64() {
                         let clock = world::HeadClock::Transport(transport as usize);
                         self.set_head_clock_of(def_id, clock);
+                    }
+                }
+                // **the position cursor, put by the owner**: a script's
+                // locate, a page's way to its start. It is the window's own
+                // mark on a time axis, and the front brings it into view
+                "placed" => {
+                    if let (Some(at), Some(id)) = (effect["at"].as_f64(), self.draws_cursor(def_id))
+                    {
+                        let rate = self.timeline_key(id).and_then(|k| self.timelines().rate(k));
+                        if let Some(rate) = rate {
+                            let units = json!((at * rate).round());
+                            self.set_props(id, vec![("cursor".into(), units)], &mut fx);
+                        }
+                        fx.push(HostEffect::ShowPlaced {
+                            window: def_id,
+                            id,
+                            secs: at,
+                        });
                     }
                 }
                 "looping" => {

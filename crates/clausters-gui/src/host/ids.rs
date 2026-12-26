@@ -82,7 +82,6 @@ impl Host {
     }
 
     /// The id one of the host's own widgets has, when it has one.
-    #[cfg(test)]
     pub(crate) fn own_widget_id(&self, structure: i64, role: &str, key: &str) -> Option<i32> {
         self.widget_ids
             .id_of(structure, role, key)

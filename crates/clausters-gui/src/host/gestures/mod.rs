@@ -617,6 +617,7 @@ use nav::*;
 
 pub(crate) use effects::{emit_view, view_args};
 pub(crate) use keys::sole_take;
+pub(crate) use nav::show_placed;
 
 /// **The props that read a parameter a tick moved, told**: what a front does
 /// once its windows have read their buses.

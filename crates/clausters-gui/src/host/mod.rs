@@ -500,6 +500,10 @@ pub enum HostEffect {
         verb: String,
         from: ClientId,
     },
+    /// **The position cursor of window `window` was put at `secs`** by its
+    /// owner, a script's locate, on widget `id`: the front brings it into
+    /// view, since how much of a drawing is seen is its framebuffer's.
+    ShowPlaced { window: i32, id: i32, secs: f64 },
     /// `/gui_server` named the audio server the host is a client of, at
     /// `addr`, with the segment `shm` to map: the front opens the leg and
     /// reads its replies, and maps the segment where it can.

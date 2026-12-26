@@ -926,6 +926,7 @@ impl Gestures {
         };
         let mut out = Vec::new();
         super::nav::locate_at(host, &mut out, ctx, id, pos);
+        super::nav::show_place(host, &mut out, ctx.def_id, id, pos);
         Some(out)
     }
 

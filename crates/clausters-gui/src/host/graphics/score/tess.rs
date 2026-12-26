@@ -478,15 +478,9 @@ impl ScoreData {
     /// staff-spanning line of the latest cursor at or before it. A no-op when no
     /// playhead is set or no timemap was sent.
     fn draw_playhead(&self, mesh: &mut Mesh, fit: Affine, head: f64, color: Color) {
-        if head < 0.0 || self.cursors.is_empty() {
+        let Some(c) = self.cursor_at(head) else {
             return;
-        }
-        // the cursor active at `head`: the last one whose time is <= it.
-        let idx = self
-            .cursors
-            .partition_point(|c| c.t <= head)
-            .saturating_sub(1);
-        let c = self.cursors[idx.min(self.cursors.len() - 1)];
+        };
         // points are already in screen pixels after `fit`, so width is px.
         mesh.line(fit.apply(c.x, c.y0), fit.apply(c.x, c.y1), 2.0, color);
     }

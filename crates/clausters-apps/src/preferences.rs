@@ -34,8 +34,8 @@ mod rows;
 mod shown;
 
 pub use rows::{
-    PLAY_PAUSE, PLAY_STOP, SPACE_BAR, follow, grid, grid_lines, overview, ruler, snap, space_bar,
-    stop_at_end,
+    CURSOR_IN_VIEW, PLAY_PAUSE, PLAY_STOP, SPACE_BAR, cursor_in_view, follow, grid, grid_lines,
+    overview, ruler, snap, space_bar, stop_at_end,
 };
 pub(crate) use rows::{asked, transport_applied, turned};
 pub use shown::{Change, Said, Shown};

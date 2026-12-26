@@ -965,7 +965,8 @@ pub(super) fn locate_at(
 /// **An edge pushes the other one it passes**, so an end typed after a start
 /// past the old end is an end like any other; and an empty selection is the
 /// position cursor, which its edges then are, so a length typed with nothing
-/// selected selects from there. What lands out of sight is brought into view.
+/// selected selects from there. What lands out of sight is brought into view
+/// ([`show_place`]).
 ///
 /// [`Element::shows`]: crate::host::widget::Element::shows
 pub(super) fn put_mark(
@@ -1038,15 +1039,54 @@ pub(super) fn go_to(
     show_place(host, out, ctx.def_id, id, pos);
 }
 
+/// **The position cursor, put at `secs` by the owner of the window**, brought
+/// into view on what draws it in `id`: a time axis, or an element that places
+/// a time on a drawing of its own ([`Element::time_place`]), by the planes
+/// that pan it.
+///
+/// [`Element::time_place`]: crate::host::widget::Element::time_place
+pub(crate) fn show_placed(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    id: i32,
+    secs: f64,
+) -> Vec<GestureEffect> {
+    let mut out = Vec::new();
+    match host.timeline_key(id).and_then(|k| host.timelines().rate(k)) {
+        Some(rate) => show_place(host, &mut out, ctx.def_id, id, (secs * rate).round()),
+        None if host.cursor_in_view(ctx.def_id) => {
+            let place = |p: &crate::host::layout::Placed<'_>| {
+                p.widget.kind.as_element()?.time_place(p.rect, secs)
+            };
+            super::focus::reveal(host, &mut out, ctx, id, place, Some(LEAD as f32));
+        }
+        None => {}
+    }
+    out
+}
+
+/// How much of the view is before a place it is moved to, as a page turned to
+/// it.
+const LEAD: f64 = 0.25;
+
 /// The view of `id`'s axis moved to where `pos` is seen, at the zoom it has;
-/// nothing where it is in sight.
-fn show_place(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i32, pos: f64) {
+/// nothing where it is in sight, or where the reader chose that the view
+/// stays ([`Host::cursor_in_view`]).
+pub(super) fn show_place(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    pos: f64,
+) {
+    if !host.cursor_in_view(def_id) {
+        return;
+    }
     let Some((view, span, _)) = group_view(host, id) else {
         return;
     };
     if !(view..=view + span).contains(&pos) {
-        // with some of what is before it, as a page turned to it
-        let start = (pos - span / 4.0).max(0.0);
+        let start = (pos - span * LEAD).max(0.0);
         set_timeline(host, out, def_id, id, start, span);
     }
 }

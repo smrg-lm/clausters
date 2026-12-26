@@ -45,6 +45,23 @@ pub fn follow() -> Row {
     )
 }
 
+/// Whether the view goes to the position cursor, by the word kept:
+/// [`cursor_in_view`]'s key.
+pub const CURSOR_IN_VIEW: &str = "cursor_in_view";
+
+/// **Whether the view goes to the position cursor where anything but the
+/// pointer on the view puts it**: a button, a key, a time typed, a marker
+/// chosen by its name, a script. The host reads it as it puts the cursor, so
+/// it holds in every window at once and no window states it.
+#[must_use]
+pub fn cursor_in_view() -> Row {
+    Row::switch(CURSOR_IN_VIEW, "Scroll to the position cursor", true).helped(
+        "Where a button, a key, a time typed or a script puts the cursor out \
+         of sight, the view goes to it at the zoom it has. A click never \
+         moves the view.",
+    )
+}
+
 /// **Whether a pass stops where the contents end**, `on` until chosen.
 #[must_use]
 pub fn stop_at_end(on: bool) -> Row {
@@ -129,7 +146,8 @@ pub(crate) fn turned(verb: &str, value: &Value) -> Option<super::Applied> {
 }
 
 /// **What every application with a transport and a ruler applies alike**:
-/// the follow, the ruler, the overview and the end switch. The space bar is the host's.
+/// the follow, the ruler, the overview and the end switch. The space bar and
+/// the view that goes to the position cursor are the host's.
 pub(crate) fn transport_applied(key: &str, value: &Value) -> Option<super::Applied> {
     match key {
         "follow" => follow_applied(value),

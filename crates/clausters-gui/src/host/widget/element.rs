@@ -3315,6 +3315,14 @@ pub trait Element: fmt::Debug {
     /// what it looks like with nothing moving.
     fn draw_live(&self, _d: &mut Draw, _ctx: &Ctx) {}
 
+    /// **Where a time stands on the element's own drawing**, `secs` seconds
+    /// from its start, placed in `rect`: an element that draws a cursor on no
+    /// shared time axis (an engraved page) answers it, so that a cursor put
+    /// there is brought into view. `None`, the default, where it has none.
+    fn time_place(&self, _rect: Rect, _secs: f64) -> Option<Rect> {
+        None
+    }
+
     /// Whether a `set` of prop `key` changes only what
     /// [`draw_live`](Element::draw_live) draws -- and so asks for the live
     /// layers alone rather than for the window's picture. `false` by default:

@@ -306,6 +306,10 @@ impl Session {
             .audio_mut(member)
             .map_or(0, |editor| editor.set_cursor(at));
         let mut tasks = band(editing, member);
+        // on the frame it was put at, which the take's length bounds
+        if let Some(editor) = editing.audio(member) {
+            tasks.push(effect("placed", json!({ "at": editor.cursor_secs() })));
+        }
         tasks.push(Task::Rolling(Rolled::Locate(frame)));
         tasks
     }

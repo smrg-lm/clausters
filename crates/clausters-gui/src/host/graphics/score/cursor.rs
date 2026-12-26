@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 
 use super::tess::staff_distance;
-use super::{Affine, Bounds, Entry, Prim, ScoreData, Staff};
+use super::{Affine, Bounds, Cursor, Entry, Prim, ScoreData, Staff};
 
 /// One side of a row walked out from a press, as `(distance, entry)` in
 /// order of distance: an entry that `sounds` and is nearer than `best` -- or as
@@ -409,6 +409,23 @@ impl ScoreData {
         } else {
             self.playhead
         }
+    }
+
+    /// The cursor active at musical time `head` (ms): the last one whose time
+    /// is at or before it, or the first; none before time zero.
+    pub(super) fn cursor_at(&self, head: f64) -> Option<Cursor> {
+        let i = self.cursors.partition_point(|c| c.t <= head);
+        let c = self.cursors.get(i.saturating_sub(1))?;
+        (head >= 0.0).then_some(*c)
+    }
+
+    /// Where the playback cursor stands at `head` (ms) on the page fitted into
+    /// `rect`: the line it is drawn as.
+    pub fn cursor_place(&self, rect: Rect, head: f64) -> Option<Rect> {
+        let c = self.cursor_at(head)?;
+        let fit = self.fit(rect);
+        let ([x, y0], [_, y1]) = (fit.apply(c.x, c.y0), fit.apply(c.x, c.y1));
+        Some(Rect::new(x, y0, 0.0, y1 - y0))
     }
 
     /// The transform fitting the whole page into `rect`, preserving aspect and

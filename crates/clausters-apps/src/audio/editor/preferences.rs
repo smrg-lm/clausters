@@ -34,7 +34,11 @@ pub fn sections() -> Vec<Section> {
     vec![
         section(
             titles::PLAYBACK,
-            vec![preferences::space_bar(), preferences::follow()],
+            vec![
+                preferences::space_bar(),
+                preferences::follow(),
+                preferences::cursor_in_view(),
+            ],
         ),
         section(
             titles::DISPLAY,

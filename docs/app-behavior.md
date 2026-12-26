@@ -817,14 +817,31 @@ code that keeps it lives.
   2026-12-18 with a zoom and 2026-12-20 with a drag on the ruler: each
   left View > Follow ticked over a view that had stopped following.)*
   **It follows only while the transport plays**: stopped, a mode chosen, a
-  locate, a zoom to everything and a scroll leave the view where they put it,
-  with the cursor in it or not. The host asks whether the transport runs
+  zoom to everything and a scroll leave the view where they put it, with the
+  cursor in it or not, and a locate moves it once at most, by the next rule.
+  The host asks whether the transport runs
   (`HeadClocks::runs`) and never whether it has a position, which it always
   has. *(Found 2026-12-23: a stopped window went back to the cursor as soon as
   a hand let go of the overview, and Zoom to Fit showed half of it past the
   end.)* The view the pass left is told once, when it stops. It is window
   state: two windows over one take each follow their own axis, and nothing
   of it is recorded.
+- **The view goes to the position cursor where anything but the pointer on
+  the view puts it.** Go to start and Go to end, by a button, a menu or a
+  key, a time typed in the clock or in the selection's figures, a marker or a
+  change chosen by its name, a script's `locate`: where the place is out of
+  sight the view moves to it at the zoom it has, with a quarter of the view
+  before it, and where it is in sight nothing moves. A click, a sweep, an
+  edit that lands and a step of the history put the cursor and leave the view.
+  It is a preference of each application (`cursor_in_view`, on at first), read
+  by the host as it puts the cursor (`Host::cursor_in_view`), so no window
+  states it and no application moves its own view: an application that puts
+  the cursor itself says where (the `placed` effect), and the host draws it
+  there and shows it, on a time axis or on a page through the plane it lies
+  in (`Element::time_place`). It is not View > Follow, which is the play
+  cursor's and moves the view only while the transport plays. Checked by
+  `the_view_goes_to_a_cursor_no_hand_on_the_view_put` and
+  `a_page_is_scrolled_to_a_cursor_put_out_of_sight`.
 - **The overview shows all there is, and its rectangle is the view.** The
   strip over a window's ruler (over the take, in the audio editor) draws
   everything on the time axis and a rectangle over the part the views show.

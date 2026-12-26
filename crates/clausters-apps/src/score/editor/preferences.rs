@@ -12,7 +12,11 @@ pub fn sections() -> Vec<Section> {
     vec![
         section(
             titles::PLAYBACK,
-            vec![preferences::space_bar(), preferences::stop_at_end(true)],
+            vec![
+                preferences::space_bar(),
+                preferences::cursor_in_view(),
+                preferences::stop_at_end(true),
+            ],
         ),
         section(
             titles::DISPLAY,

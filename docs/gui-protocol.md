@@ -340,7 +340,7 @@ The **edit-back payloads**:
 | `save` | Ctrl+S | nothing itself: reported (`"save"`) |
 | `play` | Space | plays the take under the pointer (or the window's one take) and stops what is playing; over no take the window's owner is told, which is how a multitrack plays |
 | `loop` | L | switches the take monitor's loop, said on the status bar and told to the owner |
-| `to_start`, `to_end` | Home, End | the position cursor to the start or the end of what is under the pointer |
+| `to_start`, `to_end` | Home, End | the position cursor to the start or the end of what is under the pointer, and the view to it where it is out of sight (in an application's window, where its preferences say so) |
 | `view_all` | R | every navigable view of the window back to its whole extent |
 | `zoom_time_in`, `zoom_time_out` | Ctrl++, Ctrl+- | every navigable view a step closer or farther in time, about the position cursor where the view shows it and about its middle otherwise |
 | `zoom_height_in`, `zoom_height_out` | Alt++, Alt+- | every view's vertical a step closer or farther: a multitrack's rows taller or shorter, any other's vertical window about its middle |

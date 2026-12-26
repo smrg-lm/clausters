@@ -385,6 +385,14 @@ impl Element for Score {
             .render_playhead(mesh, ctx.rect, ctx.clip, head, theme.playhead);
     }
 
+    fn time_place(
+        &self,
+        rect: clausters_gui_draw::rect::Rect,
+        secs: f64,
+    ) -> Option<clausters_gui_draw::rect::Rect> {
+        self.data.cursor_place(rect, secs * 1000.0)
+    }
+
     fn needs(&self) -> Needs {
         Needs {
             // A score carries its **own** playhead anchor rather than a

@@ -339,7 +339,7 @@ impl Editing {
             }
             "play" => {
                 if let Some(beat) = action["beat"].as_f64() {
-                    self.roll_stands(member, roll, beat);
+                    self.roll_placed(member, roll, beat, ran);
                 }
                 let (range, looping) = pass(action);
                 let cursor = roll.cursor;
@@ -361,13 +361,17 @@ impl Editing {
             "stop" => {
                 self.roll_rolling(roll);
                 let back = action["mark"].as_f64().unwrap_or(roll.cursor);
-                self.roll_stands(member, roll, back);
+                if back == roll.cursor {
+                    self.roll_stands(member, roll, back);
+                } else {
+                    self.roll_placed(member, roll, back, ran);
+                }
                 self.roll_with(member, |sequence| roll.playback.stop(sequence, back, rate));
                 Ok(Value::Null)
             }
             "locate" => match action["at"].as_f64() {
                 Some(at) => {
-                    self.roll_stands(member, roll, at);
+                    self.roll_placed(member, roll, at, ran);
                     self.roll_with(member, |sequence| roll.playback.place(sequence, at, rate));
                     Ok(Value::Null)
                 }
@@ -809,6 +813,17 @@ impl Editing {
         }
     }
 
+    /// **The position cursor at `beat`, put there by no hand on the view**: a
+    /// script's, or a page's own way to its start and its end. The window is
+    /// told where it is, on the clock its axis counts by.
+    fn roll_placed(&mut self, member: MemberId, roll: &mut Roll, beat: f64, ran: &mut Ran) {
+        self.roll_stands(member, roll, beat);
+        let at = self.roll_with(member, |sequence| {
+            clausters_editing::notes_playback::map(sequence).secs_at(beat.max(0.0))
+        });
+        ran.effects.push(effect("placed", json!({ "at": at })));
+    }
+
     /// The roll's lane takes its sequence again, as it now is, and its cursor
     /// stays on its beat, which a tempo changed may have put at another time.
     pub(super) fn roll_update(&self, member: MemberId, roll: &mut Roll, ids: &mut IdSpaces) {
@@ -1159,6 +1174,11 @@ impl Editing {
                 )),
                 Err(why) => ran.effects.push(effect("say", json!({"reason": why}))),
             }
+        }
+        // **a page's way to its start and its end**: it is on no axis the
+        // host could put the cursor on
+        if let Some(beat) = outcome.locate {
+            self.roll_placed(member, roll, beat, ran);
         }
         self.roll_pass(
             member,

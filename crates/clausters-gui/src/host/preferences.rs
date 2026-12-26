@@ -22,7 +22,8 @@
 //! it does is the key table's `play` in a window whose application plays or pauses
 //! ([`Host::key_verb`]), so a menu, a tip and the key sheet say the same as
 //! the press does; where `[gui.keys]` or a script binds `play`, their word
-//! stands.
+//! stands. **The view that goes to the position cursor is read here too**
+//! ([`Host::cursor_in_view`]), where the cursor is put.
 
 use std::sync::Arc;
 
@@ -348,6 +349,14 @@ impl Host {
             self.preferences.chosen.word(app, preferences::SPACE_BAR) == preferences::PLAY_PAUSE
         }) && !self.keys.user_bound(PLAY)
             && self.action_state(def_id, PAUSE, &self.clipboard).is_some()
+    }
+
+    /// **Whether window `def_id`'s view goes to the position cursor** where
+    /// anything but the pointer on the view puts it: as its application's
+    /// reader chose, and in a window of no application it does.
+    pub(crate) fn cursor_in_view(&self, def_id: i32) -> bool {
+        self.preferring(def_id)
+            .is_none_or(|app| self.preferences.chosen.on(app, preferences::CURSOR_IN_VIEW))
     }
 
     /// **The verb a key performs in window `def_id`**, as the key table and

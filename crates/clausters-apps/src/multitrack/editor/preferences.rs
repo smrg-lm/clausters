@@ -20,6 +20,7 @@ pub fn sections() -> Vec<Section> {
             vec![
                 preferences::space_bar(),
                 preferences::follow(),
+                preferences::cursor_in_view(),
                 preferences::stop_at_end(false),
                 Row::switch("solo_exclusive", "Exclusive solo", false)
                     .helped("A track soloed lets go of the others."),

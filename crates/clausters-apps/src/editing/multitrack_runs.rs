@@ -764,7 +764,12 @@ impl Editing {
             ActionKind::Stop { mark } => {
                 let mark = *mark;
                 if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+                    let moved = editor.cursor() != mark.max(0.0);
                     editor.set_cursor(mark);
+                    if moved {
+                        ran.effects
+                            .push(effect("placed", json!({ "at": mark.max(0.0) })));
+                    }
                 }
                 let back = tracks.frame(mark);
                 tracks.playback.stop(back);
@@ -777,6 +782,8 @@ impl Editing {
                 let at = *at;
                 if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
                     editor.set_cursor(at);
+                    ran.effects
+                        .push(effect("placed", json!({ "at": at.max(0.0) })));
                 }
                 let frame = tracks.frame(at);
                 if tracks.playback.rolling() {
@@ -1417,6 +1424,11 @@ impl Editing {
                 tracks.playback.hold(curve, None);
             }
             self.write_automation(member, tracks, &written, ids, ran);
+        }
+        // **a cursor the window itself put back** (its rewind), which is no
+        // place a hand pointed at
+        if let Some(at) = outcome.cursor {
+            ran.effects.push(effect("placed", json!({ "at": at })));
         }
         // a cursor placed moves the music where it plays
         if let Some(secs) = outcome.locate {

@@ -19,7 +19,10 @@
 
 use clausters_core::wire::osc::OscType;
 
+use clausters_gui_draw::rect::Rect;
+
 use super::super::Host;
+use super::super::layout::Placed;
 use super::super::widget::WidgetKind;
 use super::effects::emit;
 use super::{GestureCtx, GestureEffect};
@@ -50,15 +53,25 @@ fn report(host: &Host, out: &mut Vec<GestureEffect>, def_id: i32, widget_id: i32
     );
 }
 
-/// **Widget `id` brought into view** in every plane that pans it out of its
-/// pane, moving each the least: the keyboard reaches what is past an edge.
-fn reveal(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, id: i32) {
+/// **Widget `id`, or the `part` of it, brought into view** in every plane that
+/// pans it out of its pane: moving each the least, or, with a `lead`, to where
+/// that much of the pane is before it.
+pub(super) fn reveal(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    ctx: &GestureCtx,
+    id: i32,
+    part: impl FnOnce(&Placed<'_>) -> Option<Rect>,
+    lead: Option<f32>,
+) {
     let mut moves = Vec::new();
     if let Some(placed) = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h) {
         let Some(at) = placed.iter().position(|p| p.widget.id == Some(id)) else {
             return;
         };
-        let mut rect = placed[at].rect;
+        let Some(mut rect) = part(&placed[at]) else {
+            return;
+        };
         let mut up = placed[at].parent;
         while let Some(parent) = up.map(|i| &placed[i]) {
             up = parent.parent;
@@ -70,6 +83,10 @@ fn reveal(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, id: i
             let zoom = view.zoom(host.metrics_for(ctx.def_id));
             // how far what is past an edge has to come, in pixels
             let past = |start: f32, len: f32, from: f32, seen: f32| {
+                if let Some(lead) = lead {
+                    let out = start < from || start + len > from + seen;
+                    return if out { start - from - lead * seen } else { 0.0 };
+                }
                 if start < from {
                     start - from
                 } else {
@@ -287,7 +304,7 @@ pub(super) fn step(host: &mut Host, ctx: &GestureCtx, back: bool) -> Vec<Gesture
         Some(i) => {
             set(host, &mut out, ctx, Some(ring[i]));
             host.focused_by_keys(ctx.def_id, ring[i]);
-            reveal(host, &mut out, ctx, ring[i]);
+            reveal(host, &mut out, ctx, ring[i], |p| Some(p.rect), None);
         }
         // Off the end of the ring: the focus leaves the tree, and the front is
         // told so the document around it can take over.

@@ -2468,6 +2468,11 @@ impl AudioEditor {
             .map_or((0, 0), |(a, b)| (a, b - a))
     }
 
+    /// Where the position cursor stands, in seconds.
+    pub(crate) fn cursor_secs(&self) -> f64 {
+        self.secs_at(self.file.presentation.cursor as f64)
+    }
+
     /// **The position cursor, placed by the caller** at `secs`, as a click on
     /// the ruler places it. Answers its frame, where a stopped playback cues.
     pub fn set_cursor(&mut self, secs: f64) -> u64 {

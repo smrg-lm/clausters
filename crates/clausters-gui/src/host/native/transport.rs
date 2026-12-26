@@ -171,6 +171,23 @@ fn perform(
         Some(to) => send_reply(socket, tcp, ws, to, msg),
         None => diag::info!("{}: nobody asked (headless)", msg.addr),
     };
+    // what a gesture's effects say, to the owner or the client that asked
+    let tell = |host: &mut Host, effects: Vec<GestureEffect>| {
+        for effect in effects {
+            if let GestureEffect::Emit {
+                def_id,
+                widget_id,
+                seq,
+                args,
+            } = effect
+            {
+                let message = host.event_message(widget_id, seq, args);
+                if !host.deliver(def_id, &message) {
+                    reply(from, message);
+                }
+            }
+        }
+    };
     for effect in effects {
         match effect {
             HostEffect::Reply(msg) => reply(from, msg),
@@ -223,6 +240,12 @@ fn perform(
                 from,
                 super::super::captured(window, &path, Some("this front draws nothing")),
             ),
+            // the view is the window's, seen or not
+            HostEffect::ShowPlaced { window, id, secs } => {
+                let ctx = GestureCtx::new(window, 1, 1);
+                let effects = crate::host::gestures::show_placed(host, &ctx, id, secs);
+                tell(host, effects);
+            }
             HostEffect::DockClose(_) => diag::info!("the dock closes (headless: there is none)"),
             HostEffect::Dock { seq, .. } => reply(
                 from,
@@ -241,20 +264,7 @@ fn perform(
                 host.hear(window, &verb, asker);
                 let ctx = GestureCtx::new(window, 1, 1);
                 let effects = Gestures::default().command(host, &ctx, &verb);
-                for effect in effects {
-                    if let GestureEffect::Emit {
-                        def_id,
-                        widget_id,
-                        seq,
-                        args,
-                    } = effect
-                    {
-                        let message = host.event_message(widget_id, seq, args);
-                        if !host.deliver(def_id, &message) {
-                            reply(from, message);
-                        }
-                    }
-                }
+                tell(host, effects);
                 host.performed(window);
             }
         }

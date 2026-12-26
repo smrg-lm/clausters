@@ -251,12 +251,14 @@ fn a_report_is_read_as_the_preference_it_changes() {
 
 /// **Every preference reaches a window open over its application**, by some
 /// verb or call of the window's: one that maps to nothing would be chosen
-/// and do nothing until a new window opened. The space bar is the host's.
+/// and do nothing until a new window opened. The space bar is the host's,
+/// and so is the view that goes to the position cursor.
 #[test]
 fn every_preference_reaches_a_window_open_now() {
     for (app, sections) in crate::editing::preferences::table() {
         for row in sections.iter().flat_map(Section::rows) {
-            if row.key == SPACE_BAR {
+            // the host's own, read as a key is pressed or a cursor is put
+            if [SPACE_BAR, CURSOR_IN_VIEW].contains(&row.key.as_str()) {
                 continue;
             }
             let changed = Map::from_iter([(row.key.clone(), row.factory.clone())]);
