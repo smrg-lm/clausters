@@ -8,6 +8,7 @@
 //! `pollster::block_on(Gpu::new(window))` in `resumed`, on the web an async task
 //! that resolves the adapter/device without blocking the browser's main thread.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use winit::window::Window;
@@ -31,6 +32,11 @@ pub(crate) struct Gpu {
     /// into this and resolves into the surface texture. Sized with the surface,
     /// so it is rebuilt on every [`resize`](Self::resize).
     msaa: Option<wgpu::TextureView>,
+    /// **The surface is not configured at the size asked for yet**: a window
+    /// dragged by its edge says several sizes between two frames, and a
+    /// surface configured waits for the card and makes its images again, so
+    /// it is done once, by the frame that needs it.
+    unfit: Cell<bool>,
     /// Which adapter this draws on, as a person reads it: its name, its kind
     /// and its backend.
     pub(crate) adapter: String,
@@ -132,6 +138,7 @@ impl Gpu {
             config,
             samples,
             msaa: None,
+            unfit: Cell::new(false),
             adapter: describe(&adapter.get_info()),
             pane: None,
         };
@@ -221,6 +228,7 @@ impl Gpu {
             config,
             samples,
             msaa: None,
+            unfit: Cell::new(false),
             adapter: described,
             pane: None,
         };
@@ -245,6 +253,9 @@ impl Gpu {
     /// presented.
     pub(crate) fn next_frame(&self) -> Option<wgpu::SurfaceTexture> {
         let surface = self.surface()?;
+        if self.unfit.replace(false) {
+            surface.configure(&self.device, &self.config);
+        }
         match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Some(f),
@@ -299,6 +310,7 @@ impl Gpu {
             config,
             samples: dock.samples,
             msaa: None,
+            unfit: Cell::new(false),
             adapter: dock.adapter.clone(),
             pane: None,
         };
@@ -353,13 +365,13 @@ impl Gpu {
         self.msaa.as_ref()
     }
 
+    /// **What this draws is `width` by `height` from its next frame on**,
+    /// which configures the surface ([`Self::next_frame`]).
     pub(crate) fn resize(&mut self, width: u32, height: u32) {
-        if width > 0 && height > 0 {
+        if width > 0 && height > 0 && (self.config.width, self.config.height) != (width, height) {
             self.config.width = width;
             self.config.height = height;
-            if let Some(surface) = self.surface() {
-                surface.configure(&self.device, &self.config);
-            }
+            self.unfit.set(true);
             if self.pane.is_some() {
                 let view = self.pane_texture();
                 if let Some(pane) = &mut self.pane {
