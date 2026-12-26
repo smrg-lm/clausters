@@ -868,14 +868,14 @@ fn a_track_s_height_is_resolved_at_the_window_s_scale() {
 
 /// **The stack has vertical gestures of its own** *(asked for by the user
 /// 2026-09-12, to make the example a multitrack editor worth trying)*: the
-/// wheel scrolls it and zooms one row.
+/// wheel scrolls it and, with Ctrl, zooms its rows.
 ///
 /// The plain wheel over the boxes is left to the time axis, which is what it
 /// is over every timeline view here -- so this element declines it, and the
 /// machine behind it goes on to the axis, Shift and Ctrl too; over the
-/// headers it scrolls, Ctrl zooms the row under it and Shift every row.
+/// headers it scrolls, with Shift as without, and Ctrl zooms every row.
 #[test]
-fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
+fn the_wheel_scrolls_the_stack_and_zooms_its_rows() {
     let m = Metrics::default();
     // Short on purpose: three rows of a hundred-odd pixels do not fit, so
     // there is something below to scroll to.
@@ -949,25 +949,39 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
         heights
     );
 
-    // Ctrl on the headers zooms the row the pointer is on, a track and a
-    // curve alike.
-    let was = mt.tracks[0].height;
-    assert!(mt.wheel(on_track, (0.0, 1.0), &plain(ctrl)).is_some());
-    assert!(mt.tracks[0].height > was, "the track grew");
-    assert_eq!(mt.tracks[1].height, was, "and only that row");
+    // **Shift over the headers is the plain wheel**: the stack does not
+    // scroll sideways, and no row changes its height.
+    assert!(mt.wheel(on_track, (0.0, -1.0), &plain(shift)).is_some());
+    assert!(mt.scroll > 0.0, "it scrolled: {}", mt.scroll);
+    mt.scroll = 0.0;
+    assert_eq!(
+        mt.tracks.iter().map(|t| t.height).collect::<Vec<_>>(),
+        heights
+    );
 
+    // **Ctrl over the headers zooms every row at once**, in proportion,
+    // whichever row is under the pointer, and holds where one would pass its
+    // floor or its ceiling
+    let ratios = |mt: &Multitrack| {
+        let base = mt.tracks[0].height;
+        (mt.tracks[1].height / base, mt.curves[0].height / base)
+    };
+    let before = ratios(&mt);
+    let was = mt.tracks[0].height;
     let row = mt.stack(&Metrics::default()).rects(rect, mt.scroll)[1];
     let on_curve = (10.0, f64::from(row.y) + 5.0);
     assert!(matches!(
         mt.row_kind(&inp, on_curve.1),
         Some(stack::Row::Curve(0))
     ));
-    let was = mt.curves[0].height;
+    assert!(mt.wheel(on_track, (0.0, 1.0), &plain(ctrl)).is_some());
+    let once = mt.tracks[0].height;
+    assert!(once > was, "every row grew");
     assert!(mt.wheel(on_curve, (0.0, 1.0), &plain(ctrl)).is_some());
-    assert!(mt.curves[0].height > was, "a curve row has no edge to pull");
+    assert!(mt.tracks[0].height > once, "from a curve's row as well");
 
-    // And both survive the payload that redraws them, the way a track's
-    // height set by a header drag does.
+    // And the heights survive the payload that redraws the rows, the way a
+    // track's height set by a header drag does.
     let tall = (mt.tracks[0].height, mt.curves[0].height);
     assert!(mt.set(
         "tracks",
@@ -975,20 +989,10 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     ));
     assert!(mt.set("curves", &Value::from(r#"["c", "noise", "", 0, 1, 40]"#)));
     assert_eq!((mt.tracks[0].height, mt.curves[0].height), tall);
-    // **Shift over the headers zooms every row at once**, in proportion,
-    // and holds where one would pass its floor or its ceiling
-    let ratios = |mt: &Multitrack| {
-        let base = mt.tracks[0].height;
-        (mt.tracks[1].height / base, mt.curves[0].height / base)
-    };
-    let before = ratios(&mt);
-    let was = mt.tracks[0].height;
-    assert!(mt.wheel(on_track, (0.0, 1.0), &plain(shift)).is_some());
-    assert!(mt.tracks[0].height > was, "every row grew");
     let after = ratios(&mt);
     assert!((before.0 - after.0).abs() < 1e-4 && (before.1 - after.1).abs() < 1e-4);
     for _ in 0..200 {
-        mt.wheel(on_track, (0.0, -1.0), &plain(shift));
+        mt.wheel(on_track, (0.0, -1.0), &plain(ctrl));
     }
     let after = ratios(&mt);
     assert!(

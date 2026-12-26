@@ -360,9 +360,9 @@ a box. A verb that finds nothing to change says so in the status bar.
   position cursor is.
 
 **The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
-time sideways. Over the headers it scrolls the tracks up and down; with
-`Ctrl` there, as a drag of a header's bottom edge does, it makes the row under the pointer taller or shorter, and with
-`Shift` every row at once, in proportion.
+time sideways. Over the headers it scrolls the tracks up and down, and with
+`Ctrl` it makes every row taller or shorter at once, in proportion. One row
+alone is made taller or shorter by dragging the bottom edge of its header.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
 or mute, or a control of its instrument or of one of its effects), drawn in a row under it, or over
@@ -627,8 +627,8 @@ column:
 
 - **Edit**: a box held on one member holds the boxes of the others over the
   same time, so a split, a move or a delete is made on all of them.
-- **Height**: a member's row resized, by its edge or `Ctrl`+wheel,
-  resizes the others'.
+- **Height**: a member's row resized, by its edge, resizes the
+  others'.
 - **Lanes**: a member's take lanes shown or hidden as rows shows or hides
   the others'.
 - **Gain**, **Pan**, **Mute**, **Solo**: moving one on a member moves it on

@@ -21,12 +21,11 @@ What to do in the window:
 - **Click the ruler** -- or the slack between boxes -- to place the **position
   cursor**, which is where the next play starts. The playhead is never placed:
   stopped, it stands on the mark.
-- **Reach a tall multitrack**: `Shift`+wheel **scrolls the stack**, so a track that
-  fell off the bottom comes back; `Ctrl`+wheel **zooms the row under the
-  pointer** -- a track or one of the automation rows, each on its own. A track
-  is also zoomed by dragging its header's **bottom edge**; a curve row has no
-  edge to pull, which is what the wheel is for. A plain wheel is still the time
-  axis'.
+- **Reach a tall multitrack**: over the headers the wheel **scrolls the
+  stack**, so a track that fell off the bottom comes back, and `Ctrl`+wheel
+  **zooms every row at once**. One row alone, a track or an automation, is
+  zoomed by dragging its header's **bottom edge**. Over the tracks the wheel
+  is the time axis'.
 - **Reach a long multitrack**: View > Overview (``editor.overview = True``)
   shows the **overview** over the ruler, every box from the start to the end, a
   row for each track. Drag its rectangle to scroll and an edge of it to zoom,

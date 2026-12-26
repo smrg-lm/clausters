@@ -1115,12 +1115,12 @@ impl Multitrack {
 
 impl Multitrack {
     /// **The stack's own vertical gestures, over its headers**: the plain
-    /// wheel scrolls the stack, `Ctrl` zooms the row under the cursor (a
-    /// track or an automation row alike, each on its own; the one gesture a
-    /// curve row has for its height) and `Shift` every row at once, in
-    /// proportion. The scroll is clamped to what there is to see -- a stack
-    /// that fits does not move, and one that does not cannot be pushed past
-    /// its last row.
+    /// wheel scrolls the stack and `Ctrl` with it zooms every row at once, in
+    /// proportion; one row alone is sized by the edge under its header.
+    /// `Shift` turns nothing here, since the stack does not scroll sideways,
+    /// so with it the wheel is the plain one. The scroll is clamped to what
+    /// there is to see -- a stack that fits does not move, and one that does
+    /// not cannot be pushed past its last row.
     ///
     /// Over the tracks the wheel is declined: it is the **time axis'**, as
     /// over every timeline view, plain zooming the time and `Shift`
@@ -1145,32 +1145,14 @@ impl Multitrack {
         // **The rows' wheel is the headers'** *(asked by the user
         // 2026-12-10 and 2026-12-12)*: the headers are a vertical strip, the
         // one place a hand looks for the tracks' scroll and their heights.
-        // There the plain wheel scrolls the tracks, Ctrl zooms the row under
-        // the pointer and Shift every row at once. Over the tracks the wheel
-        // is the time axis's, which the machine behind this answers: plain it
-        // zooms the time, Shift scrolls it.
+        // There the plain wheel scrolls the tracks and Ctrl zooms every row.
+        // Over the tracks the wheel is the time axis's, which the machine
+        // behind this answers: plain it zooms the time, Shift scrolls it.
         let headers = at.0 < f64::from(input.rect.x + input.indent);
         if !headers {
             return None;
         }
         if input.mods.ctrl {
-            let row = self.row_kind(input, at.1)?;
-            match row {
-                stack::Row::TrackRow(i) => {
-                    let height =
-                        (self.tracks.get(i)?.height * factor).clamp(MIN_LANE_H, MAX_LANE_H);
-                    self.size_track(i, height);
-                }
-                stack::Row::Curve(n) => {
-                    let height = self.curves.get(n)?.height * factor;
-                    self.size_curve(n, height);
-                }
-                // a take lane's row is as tall as the owner states
-                stack::Row::Lane(_) => {}
-            }
-            return Some(Events::none());
-        }
-        if input.mods.shift {
             self.scale_rows(factor);
             self.scroll = self.clamped_scroll(input.rect, input.metrics, self.scroll);
             return Some(Events::none());

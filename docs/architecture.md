@@ -850,7 +850,7 @@ a multitrack reopens mixed the way it was left, and an editor's `Configure` star
 `leaf_config` and cannot silently unmute a track. Drawing reads the tree
 **unmixed** (`flatten(..., mixed=False)`): a muted track keeps its clips, its
 notes and its length, or the picture would report silence as absence. A track's
-`height`, which the host emits on Ctrl+wheel, is deliberately in no document: it
+`height`, which a hand sets by the edge of its header, is deliberately in no document: it
 says nothing about what the multitrack is, and the editor answers it as the screen
 state it is.
 

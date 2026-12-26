@@ -1677,8 +1677,8 @@ its clips, its notes and its length, because a picture that emptied when the
 toggle was pressed would report silence as absence.
 
 A track's **height** is the other kind of thing and is in no document. It says
-nothing about what the multitrack is; resizing a track (Ctrl+wheel) changes the view
-and no file.
+nothing about what the multitrack is; resizing a track (its header's bottom edge)
+changes the view and no file.
 
 ## What a multitrack is as nodes: the channel strip, three times
 

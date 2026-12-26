@@ -4093,7 +4093,7 @@ fn opens_as_new(host: &mut Host, def_id: i32, panel: &str, open: Value, other: &
     let mut hand = Gestures::default();
     let mut ctx = GestureCtx::new(def_id, 1000, 560);
     hand.wheel(host, &ctx, f64::from(rect.x + rect.w) - 60.0, y, 4.0);
-    ctx.shift = true;
+    ctx.ctrl = true;
     hand.wheel(host, &ctx, f64::from(rect.x) + 10.0, y, 4.0);
     let left = seen(host);
     assert_ne!(left.0, opened.0, "the rows are taller");
