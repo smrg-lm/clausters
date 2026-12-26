@@ -2804,6 +2804,36 @@ for the same reason: what a pixel has to show of ten frames is what happened
 in them, a click included. A card's own mip chain could not be used: it halves
 both axes together, and the frequency rows are not what there are too many of.
 
+*Revised 2026-12-26: the card holds tiles, of a list and of a transform in
+memory alike.* The run of columns was one texture replaced whole, and for a
+list each one was asked, sent and uploaded with every bin. Dragging a view of
+18 seconds and the low 4 kHz through four minutes of stereo asked for 343 runs
+and moved 1.4 GB of columns, most of it bins above the view and columns the
+run before had held; it took more than a core, and the picture was behind the
+hand. The objection above, that tiles are a fixed cut most of which no frame
+shows, is answered by asking only for the ones under the view. A tile is 256
+columns by a quarter of the bins of one level of the time pyramid
+(`spectrogram::tiles`), its levels powers of two of the analysis's hop. Three
+choices in it are not obvious:
+
+- **A tile is a layer of an array texture, and the shader reads it through a
+  map** of the ones under the view. An atlas in one texture would have needed
+  a margin around each tile for the smooth look, which reads the rows and
+  columns beside a pixel; with the map those are read from the tile they are
+  in, so there is no seam and nothing is stored twice.
+- **A tile not here yet is drawn from a coarser one that is**, pixel by
+  pixel, which is what the picture of the whole take kept under the span was
+  for. The whole take is the coarsest level's tiles, held with the others and
+  let go last.
+- **An ask is let go when nothing of it is owed any more**, never for being
+  old: what came of it is a tile of the take wherever the view went, so a
+  view that never stops is still handed tiles.
+
+The same drag moves only the tiles it uncovers, each once, and nothing on the
+way back. The shader loads a texel through the map instead of sampling a
+texture, which takes about half a millisecond more of the card a frame on a
+window of 2800 by 1700.
+
 **A pixel shows a magnitude the analysis measured, and a texel larger than a
 pixel is a block.** *(Revised 2026-10-27; the axis was interpolated with a
 curve where it is stretched.)* A log axis gives its lowest bins tens of pixels
@@ -3243,16 +3273,17 @@ the answerer holds most of its windows and the old picture is of the old
 length.
 
 *Revised again 2026-10-27: the analyses left are kept.* Going back to an
-analysis tried a moment ago analyzed the whole take again, 0.4 to 0.7 s of
-the same take each time. A view now keeps the pictures of the whole take by
-the last two analyses it left (`SpectrogramView::shelve`), a column a pixel
-or so each, and one that comes back to one of them draws it at once and asks
-nothing for it: over the whole take it becomes the view, over a span the
-overview under it. None is kept across an edit or into a take of another
-length. They are kept in memory for as long as the view is: a store per
-analysis beside the file's spectral summary would survive reopening the take,
-at the size of a summary per analysis, and is left until reopening long takes
-with another analysis is what is measured to cost.
+analysis tried a moment ago analyzed the whole take again, 0.4 to 0.7 s of the
+same take each time. A view now keeps the pictures of the whole take by the
+last two analyses it left (their tiles, since 2026-12-26:
+`SpectrogramView::recall`), a column a pixel or so each, and one that comes
+back to one of them draws it at once and asks nothing for it: over the whole
+take it becomes the view, over a span the overview under it. None is kept
+across an edit or into a take of another length. They are kept in memory for
+as long as the view is: a store per analysis beside the file's spectral
+summary would survive reopening the take, at the size of a summary per
+analysis, and is left until reopening long takes with another analysis is what
+is measured to cost.
 
 *Revised 2026-12-23: a kept window is a file's only where it lies whole in
 the part.* An analysis that keeps every window was read by each column's

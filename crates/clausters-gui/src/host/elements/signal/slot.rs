@@ -226,7 +226,6 @@ mod tests {
             panic!("the texture is filled from the run: {}", fills.len())
         };
         assert_eq!(stfts[0].origin(), 20_000);
-        assert!(stfts[0].is_span());
         assert_eq!(stfts[0].total_samples(), 48_000);
         assert!(stfts[0].n_frames() * 128 <= 4_096 + 256, "the run alone");
     }

@@ -31,15 +31,14 @@ fn a_redefine_keeps_the_pictures_of_views_on_the_same_buffer() {
     assert_eq!(loaded[&(1, body)], "one's body");
 }
 
-/// **Columns kept across a redefine are current for its own fetch and
-/// for no edit after it**: the placement of the redefine's fetch, over a
-/// take as long, owes nothing; a view told to read again owes the new
-/// take's columns even when that fetch never came and the edit is as long
-/// as the take was -- an undo after a Save as once kept drawing the edit
-/// it undid.
+/// **Tiles kept across a redefine are current for its own fetch and for no
+/// edit after it**: the placement of the redefine's fetch, over a take as
+/// long, owes nothing; a view told to read again owes the new take's tiles
+/// even when that fetch never came and the edit is as long as the take was --
+/// an undo after a Save as once kept drawing the edit it undid.
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
-fn columns_kept_across_a_redefine_are_not_current_for_an_edit() {
+fn tiles_kept_across_a_redefine_are_not_current_for_an_edit() {
     use crate::host::widget::element::SlotKey;
     let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
         eprintln!("no adapter on this machine: nothing to draw offscreen with");
@@ -48,17 +47,12 @@ fn columns_kept_across_a_redefine_are_not_current_for_an_edit() {
     let renderers = Renderers::new(&gpu.device, gpu.target());
     let total = 96_000;
     let slot = || {
-        let stft = Stft::of_span(
-            vec![128; 257 * 8],
-            257,
-            0,
-            total / 8 + 1,
-            512,
-            48_000.0,
-            total,
-        )
-        .expect("a whole take's columns");
-        spectrogram_slot(vec![stft], &gpu, &renderers).expect("a slot")
+        SpectrogramSlot::new(SpectrogramView::of_batch(
+            &gpu.device,
+            &gpu.queue,
+            &renderers.spectrogram,
+            &whole_take((512, 256, 0), total),
+        ))
     };
     let carry = |slot: SpectrogramSlot| {
         let before = reads_of(&[(1, 7, false)]);
@@ -70,17 +64,17 @@ fn columns_kept_across_a_redefine_are_not_current_for_an_edit() {
 
     let kept = carry(slot());
     let at = (1, SlotKey::SELF);
-    assert!(kept[&at].keeps_columns(total));
+    assert!(kept[&at].keeps_tiles(total));
     assert_eq!(kept[&at].stale.get(), None, "the redefine's own fetch");
 
     let kept = carry(slot());
     reread_spectrograms(&kept, &[(1, 7, false)]);
-    assert!(kept[&at].keeps_columns(total));
+    assert!(kept[&at].keeps_tiles(total));
     assert_eq!(kept[&at].stale.get(), Some(total), "an edit as long");
 
     let kept = carry(slot());
     reread_spectrograms(&kept, &[(2, 7, false)]);
-    assert!(kept[&at].keeps_columns(total));
+    assert!(kept[&at].keeps_tiles(total));
     assert_eq!(kept[&at].stale.get(), None, "another view's edit");
 }
 
@@ -104,88 +98,87 @@ fn a_span_reaches_the_edges_of_the_take_it_reaches() {
         spectrogram_slot(vec![stft], &gpu, &renderers).expect("a slot")
     };
     let whole = run(0, total);
-    assert_eq!(whole.views[0].covers(), (f64::NEG_INFINITY, f64::INFINITY));
-    assert!(whole.views[0].is_whole(), "the run is the whole take");
-    let (a, b) = run(0, 30_000).views[0].covers();
+    let covers = |slot: &SpectrogramSlot| slot.view.covers().expect("a run");
+    assert_eq!(covers(&whole), (f64::NEG_INFINITY, f64::INFINITY));
+    let (a, b) = covers(&run(0, 30_000));
     assert!(a == f64::NEG_INFINITY && b < 30_000.0, "from the start");
-    let (a, b) = run(60_000, total).views[0].covers();
+    let (a, b) = covers(&run(60_000, total));
     assert!(a > 60_000.0 && b == f64::INFINITY, "to the end");
-    let inside = run(20_000, 40_000);
-    let (a, b) = inside.views[0].covers();
+    let (a, b) = covers(&run(20_000, 40_000));
     assert!(a > 20_000.0 && b < 40_000.0, "where its columns are");
-    assert!(!inside.views[0].is_whole());
 }
 
-/// **A picture of the whole take by an analysis left is kept, and going
-/// back to that analysis draws it again with nothing asked**: over the
-/// whole take the view becomes it, over a span the overview does, and
-/// the one it replaces is kept in its place. An edit keeps none.
+/// Every tile of the whole take at the level it is kept at, all of them of
+/// one magnitude.
+#[cfg(not(target_arch = "wasm32"))]
+fn whole_take(analysis: (usize, usize, i32), total: usize) -> tiles::Batch {
+    let grid = tiles::Grid::of_take(analysis, 48_000.0, total);
+    let level = grid.overview();
+    let run = tiles::Run {
+        level,
+        tiles: (0, grid.tiles(level)),
+        bands: (0, grid.bands()),
+    };
+    tiles::Batch {
+        grid,
+        channels: 1,
+        tiles: run
+            .each()
+            .map(|tile| (tile, vec![128; grid.tile_bytes()]))
+            .collect(),
+    }
+}
+
+/// **The tiles of an analysis left are kept, and going back to it draws them
+/// again with nothing asked**, and the ones they replace are kept in their
+/// place. An edit keeps none.
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
-fn a_picture_of_an_analysis_left_is_brought_back() {
+fn the_tiles_of_an_analysis_left_are_brought_back() {
     let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
         eprintln!("no adapter on this machine: nothing to draw offscreen with");
         return;
     };
     let renderers = Renderers::new(&gpu.device, gpu.target());
     let total = 480_000;
-    let whole = |window: usize| {
-        let bins = window / 2 + 1;
-        Stft::of_span(
-            vec![128; bins * 60],
-            bins,
-            0,
-            total / 60 + 1,
-            window,
-            48_000.0,
-            total,
-        )
-        .expect("a whole take's columns")
-        .with_analysis(window / 2, 0)
+    let (a, b) = (
+        whole_take((1024, 256, 0), total),
+        whole_take((4096, 2048, 0), total),
+    );
+    let mut view = SpectrogramView::of_batch(&gpu.device, &gpu.queue, &renderers.spectrogram, &a);
+    let place = |view: &mut SpectrogramView, batch: &tiles::Batch, edited: bool| {
+        let (device, queue) = (&gpu.device, &gpu.queue);
+        view.place(device, queue, &renderers.spectrogram, batch, edited);
     };
-    let slot = |stft: Stft| spectrogram_slot(vec![stft], &gpu, &renderers).expect("a slot");
-    let (a, b) = ((1024, 512, 0), (4096, 2048, 0));
-    let nav = View::full(total);
-
-    let mut shown = slot(whole(4096));
-    keep_overviews(&mut shown, slot(whole(1024)));
-    assert!(shown.views[0].analyzed_as(b));
-    assert!(shown.views[0].can_recall(a), "the analysis left is kept");
+    assert!(view.held(&b.grid).is_none());
+    place(&mut view, &b, false);
+    assert_eq!(view.list(), Some(&b.grid));
+    assert!(view.held(&a.grid).is_some(), "the analysis left is kept");
+    assert!(view.recall(&a.grid));
+    assert_eq!(view.list(), Some(&a.grid), "the take is drawn by it again");
+    assert!(view.held(&b.grid).is_some(), "and the one it replaced kept");
+    assert!(!view.recall(&a.grid), "it is the one drawn");
+    let grid = a.grid;
+    let shown = tiles::Shown {
+        start: 0.0,
+        len: total as f64,
+        width: 400.0,
+        bins: 0..grid.bins(),
+    };
     assert!(
-        columns_owed(&shown, &nav, 400.0, a, Reach::Around).is_none(),
-        "nothing is asked"
+        tiles_owed_of(
+            &grid,
+            view.held(&grid),
+            (false, false),
+            false,
+            &shown,
+            Reach::Around
+        )
+        .is_none_or(|owed| !matches!(owed, Owed::Tiles(run) if run.together)),
+        "nothing takes the place of what is drawn"
     );
-    assert!(shown.views[0].recall(a));
-    assert!(shown.views[0].analyzed_as(a), "the whole take is it again");
-    assert!(
-        shown.views[0].can_recall(b),
-        "and the one it replaced is kept"
-    );
-
-    let bins = 2049;
-    let span = Stft::of_span(
-        vec![128; bins * 8],
-        bins,
-        96_000,
-        2048,
-        4096,
-        48_000.0,
-        total,
-    )
-    .expect("a span's columns")
-    .with_analysis(2048, 0);
-    let mut zoomed = slot(span);
-    keep_overviews(&mut zoomed, shown);
-    let view = &mut zoomed.views[0];
-    assert!(view.overview().is_some_and(|o| o.analyzed_as(a)));
-    assert!(view.recall(b), "the overview of the span's own analysis");
-    assert!(view.overview().is_some_and(|o| o.analyzed_as(b)));
-    assert!(view.can_recall(a));
-
-    zoomed.stale.set(Some(total));
-    let mut edited = slot(whole(1024));
-    keep_overviews(&mut edited, zoomed);
-    assert!(!edited.views[0].can_recall(b), "an edit keeps none");
+    place(&mut view, &a, true);
+    assert!(view.held(&b.grid).is_none(), "an edit keeps none");
 }
 
 /// **A frame is the least it may be and never less.** Asked for what
@@ -488,90 +481,41 @@ fn a_view_that_follows_asks_ahead_of_it() {
     );
 }
 
-/// **A view that follows catches up with its columns**: where nothing
-/// held draws it (after a jump), what it asks first reaches half a view
-/// ahead, so once it lands and the view has moved on, the view is still
-/// drawn by it and asks for the span ahead, and not for itself alone again
-/// at every step; and that span holds the next page whole.
+/// **A view that follows is owed what is ahead of it and nothing behind**:
+/// the view and half a view ahead first, since it moves on while they come,
+/// then two views ahead, so the next page is here whole before it turns.
 #[test]
-fn a_view_that_follows_catches_up_with_its_columns() {
-    let (window, hop, total) = (4096usize, 256usize, 14_400_000usize);
-    let analysis = (window, hop, 0);
-    let span_of = |owed: Option<Owed>| match owed {
-        Some(Owed::Columns(span)) => Some((span.start, span.start + span.columns * span.hop)),
-        _ => None,
+fn a_view_that_follows_is_owed_the_tiles_ahead_of_it() {
+    let grid = tiles::Grid::of_take((4096, 256, 0), 48_000.0, 14_400_000);
+    let (at, len) = (7_344_000.0, 192_000.0);
+    let shown = tiles::Shown {
+        start: at,
+        len,
+        width: 800.0,
+        bins: 0..200,
     };
-    let held = |(a, b): (usize, usize)| {
-        let bins = window / 2;
-        let columns = (b - a) / hop;
-        Stft::of_span(
-            vec![128; bins * columns],
-            bins,
-            a,
-            hop,
-            window,
-            48_000.0,
-            total,
-        )
-        .expect("a span's columns")
-        .with_analysis(hop, 0)
-    };
-    let len = 192_000.0;
-    let view = |start: f64| View { start, len };
-    // jumped near the end: what is held is of where the view was
-    let before = held((0, 2 * len as usize));
-    let at = 13_344_000.0;
-    let asked = span_of(columns_owed_of(
-        &before,
-        None,
-        None,
-        &view(at),
-        800.0,
-        analysis,
+    let mut held = tiles::Index::default();
+    let blank = vec![0u8; grid.tile_bytes()];
+    let mut spans = Vec::new();
+    while let Some(Owed::Tiles(owed)) = tiles_owed_of(
+        &grid,
+        Some(&held),
+        (false, false),
+        false,
+        &shown,
         Reach::Ahead,
-    ))
-    .expect("the view is asked for");
-    assert!(
-        asked.0 as f64 <= at && asked.1 as f64 >= at + 1.5 * len,
-        "the view and half a view ahead: {asked:?}"
-    );
-    assert!(
-        (asked.1 as f64) < at + 2.0 * len,
-        "and no more, so it comes soon: {asked:?}"
-    );
-    // it lands, and the view has moved on meanwhile
-    let landed = held(asked);
-    let moved = at + 0.1 * len;
-    let next = span_of(columns_owed_of(
-        &landed,
-        None,
-        None,
-        &view(moved),
-        800.0,
-        analysis,
-        Reach::Ahead,
-    ))
-    .expect("the span ahead is asked");
-    assert!(
-        next.1 as f64 >= moved + 3.0 * len - hop as f64,
-        "two views ahead of where it is, not itself alone: {next:?}"
-    );
-    // a page turned is drawn from what is held, and asks nothing yet
-    let held_far = held(next);
-    let turned = moved + len;
-    assert_eq!(
-        span_of(columns_owed_of(
-            &held_far,
-            None,
-            None,
-            &view(turned),
-            800.0,
-            analysis,
-            Reach::Ahead,
-        )),
-        None,
-        "the next page is held whole"
-    );
+    ) {
+        let hop = (grid.hop_at(owed.run.level) * tiles::COLUMNS) as f64;
+        spans.push((owed.run.tiles.0 as f64 * hop, owed.run.tiles.1 as f64 * hop));
+        for tile in owed.run.each() {
+            held.place(&grid, tile, &blank);
+        }
+        // a tile either side is what the grid rounds to
+        assert!(spans[0].0 > at - 2.0 * hop, "nothing behind: {spans:?}");
+        assert!(spans[0].1 >= at + 1.5 * len, "and ahead at once: {spans:?}");
+        assert!(spans.len() < 4, "{spans:?}");
+    }
+    assert!(spans.last().unwrap().1 >= at + 3.0 * len, "{spans:?}");
 }
 
 /// **A texture over a summary asks its samples at any zoom**: zoomed
@@ -811,7 +755,7 @@ fn stft_channels_keep_the_hop_past_a_textures_width() {
     let stacks = stft_channels(vec![chan], (256, 8, 0), 48_000.0);
     assert_eq!(stacks.len(), 1);
     assert_eq!(stacks[0].hop(), 8);
-    assert!(stacks[0].n_frames() > crate::spectrogram::MAX_FRAMES);
+    assert!(stacks[0].n_frames() > 2 * crate::spectrogram::MAX_ROLLING_FRAMES);
     assert!(stacks[0].n_frames() <= crate::spectrogram::max_frames(256));
     assert_eq!(stacks[0].total_samples(), n);
 }

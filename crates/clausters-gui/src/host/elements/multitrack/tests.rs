@@ -4143,8 +4143,7 @@ fn a_listed_take_is_asked_for_by_its_list_and_its_summary_reaches_its_body() {
 /// **The View menu draws a box of samples as either of the audio editor's
 /// pictures of its take**: setting `view` makes each take's body again in
 /// it, keeping the key the host gave its list, and each box's view with it
-/// -- a spectrogram of a list starting from the dark column, under the
-/// box's key.
+/// -- a spectrogram of a list starting with no tile, under the box's key.
 #[test]
 fn a_box_turns_from_its_waveform_to_its_spectrogram_keeping_its_take() {
     use crate::host::widget::element::{SlotFill, SlotKind};
@@ -4179,13 +4178,13 @@ fn a_box_turns_from_its_waveform_to_its_spectrogram_keeping_its_take() {
     assert!(
         fills
             .iter()
-            .any(|(k, f)| *k == key && matches!(f, SlotFill::Texture(_))),
-        "the box's spectrogram starts from the dark column"
+            .any(|(k, f)| *k == key && matches!(f, SlotFill::Tiles(b) if b.tiles.is_empty())),
+        "the box's spectrogram is begun"
     );
     assert!(
         mt.fills()
             .iter()
-            .all(|(_, f)| !matches!(f, SlotFill::Texture(_))),
+            .all(|(_, f)| !matches!(f, SlotFill::Tiles(_))),
         "once"
     );
     assert!(mt.set("view", &Value::from("trace")));

@@ -18,17 +18,13 @@ const HOP: usize = 512;
 fn main() {
     let samples = demo::sweep(SIGNAL_LEN);
     // The STFT is the one-time analysis (the cache); compute it before opening
-    // the window so the factory just uploads it as a texture.
+    // the window so the factory only has to draw it.
     let stft = Stft::compute(&samples, WINDOW, HOP, demo::SAMPLE_RATE as f32);
     native::run(
         "Clausters - spectrogram (wheel: time, Shift+wheel: freq, L: lin/log, [ ]: dB, /: color)",
-        Box::new(move |device, queue, renderers| {
-            Box::new(SpectrogramView::new(
-                device,
-                queue,
-                &renderers.spectrogram,
-                stft,
-            ))
+        Box::new(move |device, _queue, renderers| {
+            let view = SpectrogramView::new(device, &renderers.spectrogram, vec![stft]);
+            Box::new(view.expect("a transform to draw"))
         }),
     );
 }

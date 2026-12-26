@@ -28,6 +28,7 @@
 //! hold; so are the fades, and every edge of a finer column.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use clausters_core::analysis::peaks::compose::{Ends, PartSamples, list_span};
@@ -885,13 +886,13 @@ impl Answerer {
 }
 
 impl Answerer {
-    /// `/buffer_spectrum key start hop columns window [analysis [wintype]]`:
-    /// **the
-    /// columns of a spectrogram of the list over a span**, column `c`
-    /// standing for the `hop` frames from `start + c * hop`, answered as
-    /// `/buffer_spectrum.reply key start hop window channels blob`: each
-    /// column's channels in turn, `window / 2` magnitudes each, a byte
-    /// apiece as a texture stores them.
+    /// `/buffer_spectrum key start hop columns window [analysis [wintype
+    /// [keep [bin bins]]]]`: **the columns of a spectrogram of the list over a
+    /// span**, column `c` standing for the `hop` frames from `start + c * hop`,
+    /// answered as `/buffer_spectrum.reply key start hop window channels bin
+    /// bins blob`: each column's channels in turn, `bins` magnitudes each from
+    /// bin `bin` (all `window / 2` of them when not said), a byte apiece as a
+    /// texture stores them.
     ///
     /// A list is never read whole, so its spectrogram is never analyzed
     /// whole: a view asks for the span it shows at about a column of its
@@ -928,6 +929,14 @@ impl Answerer {
         if !clausters_core::dsp::fft::supports_analysis(window) || columns == 0 {
             return Answer::None;
         }
+        // the bins asked for: a view of the low ones is sent no other
+        let first_bin = int(7).min(window / 2 - 1);
+        let bins = match int(8) {
+            0 => window / 2,
+            n => n,
+        }
+        .min(window / 2 - first_bin);
+        let band = first_bin..first_bin + bins;
         let channels = list.channels.max(1);
         let mut needs = Vec::new();
         let stored = kept_analysis(window, analysis, wintype, hop);
@@ -940,7 +949,7 @@ impl Answerer {
                 return Answer::Wait;
             }
         }
-        let mut out: Vec<u8> = Vec::with_capacity(columns * channels * window / 2);
+        let mut out: Vec<u8> = Vec::with_capacity(columns * channels * bins);
         let mut answered = 0;
         let spent = |a: &Self| a.columns_analyzed + a.list_windows;
         let first_spent = spent(self);
@@ -952,6 +961,7 @@ impl Answerer {
                 (first, hop),
                 (window, analysis, wintype),
                 stored,
+                &band,
                 &mut needs,
             );
             needs = dedup(std::mem::take(&mut needs));
@@ -991,12 +1001,14 @@ impl Answerer {
                 OscType::Int(hop as i32),
                 OscType::Int(window as i32),
                 OscType::Int(channels as i32),
+                OscType::Int(first_bin as i32),
+                OscType::Int(bins as i32),
                 OscType::Blob(out),
             ],
         })
     }
 
-    /// **One column of the list**, each of its channels' bins, or `None`
+    /// **One column of the list**, the bins `band` of each of its channels, or `None`
     /// with what it needs read noted (see [`Self::spectrum_reply`]).
     fn column_of(
         &mut self,
@@ -1004,12 +1016,13 @@ impl Answerer {
         (first, hop): (usize, usize),
         (window, analysis, wintype): (usize, usize, i32),
         stored: Option<spectra::Analysis>,
+        band: &Range<usize>,
         needs: &mut Vec<Need>,
     ) -> Option<Vec<Arc<[u8]>>> {
         let channels = list.channels.max(1);
         if let Some(kept) = stored {
             let end = (first + hop).min(list.frames);
-            match self.summarized(list, (first, end), hop, channels, kept, needs) {
+            match self.summarized(list, (first, end), hop, (channels, band), kept, needs) {
                 Composed::Columns(columns) => {
                     self.columns_summarized += 1;
                     return Some(columns);
@@ -1020,7 +1033,13 @@ impl Answerer {
         }
         let shape = (window, wintype);
         if hop <= analysis {
-            return self.one_window(list, first, shape, hop, channels, needs);
+            let column = self.one_window(list, first, shape, hop, channels, needs)?;
+            return Some(
+                column
+                    .iter()
+                    .map(|channel| Arc::from(&channel[band.clone()]))
+                    .collect(),
+            );
         }
         // The mean power of the windows the column stands for
         // (`PowerMean`), each on the grid of the view's own hop, which an
@@ -1033,8 +1052,7 @@ impl Answerer {
         // than a few dozen is spread further.
         let stride = (window / 4).max(hop / COLUMN_WINDOWS);
         let analysis = stride.div_ceil(analysis).max(1) * analysis;
-        let bins = window / 2;
-        let mut means = vec![PowerMean::new(bins); channels];
+        let mut means = vec![PowerMean::new(band.len()); channels];
         let mut whole = true;
         let end = (first + hop).min(list.frames).max(first + 1);
         let mut at = first;
@@ -1042,7 +1060,7 @@ impl Answerer {
             match self.one_window(list, at, shape, analysis, channels, needs) {
                 Some(column) => {
                     for (mean, channel) in means.iter_mut().zip(column) {
-                        mean.add_bytes(&channel, 1.0, 1.0);
+                        mean.add_bytes(&channel[band.clone()], 1.0, 1.0);
                     }
                 }
                 None => whole = false,
@@ -1311,7 +1329,7 @@ impl Answerer {
         list: &List,
         (a, b): (usize, usize),
         hop: usize,
-        channels: usize,
+        (channels, band): (usize, &Range<usize>),
         kept: spectra::Analysis,
         needs: &mut Vec<Need>,
     ) -> Composed {
@@ -1325,7 +1343,6 @@ impl Answerer {
         if b <= a {
             return Composed::No;
         }
-        let bins = kept.bins();
         let mut out = vec![Folded::Nothing; channels];
         let mut missing = false;
         let placed: Vec<_> = list
@@ -1382,7 +1399,7 @@ impl Answerer {
                         Some(column) => {
                             let weight = stride.min(to - k) as f32;
                             for (into, channel) in out.iter_mut().zip(column) {
-                                into.add(&channel, weight, 1.0);
+                                into.add(&channel[band.clone()], weight, 1.0);
                             }
                         }
                         None => missing = true,
@@ -1402,9 +1419,11 @@ impl Answerer {
                 // each block weighed by the finest columns it stands for
                 for (level, k) in aligned_blocks(head.lens.len(), k0, k1) {
                     match self.summary_column(&name, &head, source, level, k, needs) {
-                        Some((block, at)) => {
-                            into.add(&block[at..at + bins], (1u64 << level) as f32, gain)
-                        }
+                        Some((block, at)) => into.add(
+                            &block[at + band.start..at + band.end],
+                            (1u64 << level) as f32,
+                            gain,
+                        ),
                         None => missing = true,
                     }
                 }
@@ -1413,7 +1432,7 @@ impl Answerer {
         if missing {
             return Composed::Need;
         }
-        Composed::Columns(out.into_iter().map(|m| m.stored(bins)).collect())
+        Composed::Columns(out.into_iter().map(|m| m.stored(band.len())).collect())
     }
 
     /// The head of the spectral summary `name` of the file at `path`, when

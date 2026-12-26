@@ -16,9 +16,9 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::host::frame;
 use crate::host::graphics::signal::gain::{Envelope, Gain};
 use crate::host::graphics::signal::sum::{SumDef, SumPart, SumSource};
+use crate::spectrogram::tiles::{Batch, Grid};
 
 /// **One box's view of its take**: the signal element it is drawn through,
 /// under the slot key that addresses its picture, and the take it is of.
@@ -27,8 +27,7 @@ pub(super) struct BoxView {
     pub key: SlotKey,
     pub source: i32,
     pub body: SignalElement,
-    /// Whether its spectrogram of a list was handed the dark column it
-    /// starts from ([`frame::dark_columns`]).
+    /// Whether its spectrogram of a list was begun, with no tile yet.
     pub started: bool,
 }
 
@@ -728,12 +727,14 @@ impl Multitrack {
         for view in self.views.values_mut() {
             let key = view.key;
             out.extend(view.body.fills().into_iter().map(|(_, fill)| (key, fill)));
-            // **A spectrogram of a list starts from the dark column**, as a
-            // window's view of a list does: its first draw asks the columns
-            // of what it shows, under this view's key
+            // **A spectrogram of a list starts with no tile**, as a window's
+            // view of a list does: its first draw asks those of what it
+            // shows, under this view's key
             if !view.started
                 && let Some(SlotKind::Texture {
                     window_size,
+                    hop,
+                    wintype,
                     sample_rate,
                     ..
                 }) = view.body.slot_kind()
@@ -744,8 +745,12 @@ impl Multitrack {
                 } else {
                     list.sample_rate as f32
                 };
-                let dark = frame::dark_columns(window_size, rate, list.frames, list.channels);
-                out.push((key, SlotFill::Texture(dark)));
+                let begun = Batch {
+                    grid: Grid::of_take((window_size, hop, wintype), rate, list.frames),
+                    channels: list.channels,
+                    tiles: Vec::new(),
+                };
+                out.push((key, SlotFill::Tiles(begun)));
                 view.started = true;
             }
         }

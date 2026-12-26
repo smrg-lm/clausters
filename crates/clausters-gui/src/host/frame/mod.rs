@@ -44,7 +44,6 @@ pub(crate) use underlay::{Copier, Shifts};
 
 use crate::host::diag;
 use crate::host::widget::size;
-use clausters_core::analysis::spectra;
 use dialog_layer::{DialogLayer, FloatDialog};
 use draw::*;
 pub(crate) use draw::{StatusReadings, channel_name};
@@ -61,7 +60,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::gpu::Gpu;
-use crate::spectrogram::{FreqScale, SpectrogramView, Stft};
+use crate::spectrogram::{FreqScale, SpectrogramView, Stft, tiles};
 use crate::view::{Framing, Renderers, TimelineView};
 use crate::viewport::View;
 use crate::waveform::{WaveformData, WaveformView};
@@ -2304,29 +2303,30 @@ fn upload_heavy(
             let nav = item
                 .placed
                 .unwrap_or_else(|| placed_nav(&nav, item.editor.offset));
-            let (channels, drawn) = item.routed(slot.views.len());
+            let (channels, drawn) = item.routed(slot.view.channels());
             let rows = if item.look.overlay { 1 } else { channels };
             let alpha = item.look.layers.alpha_of(Paint::Spectrogram).unwrap_or(1.0);
-            if slot.stale.get().is_none() {
-                for view in &mut slot.views {
-                    view.recall(look.analysis);
-                }
+            let fresh = slot.stale.get().is_none();
+            let view = &mut slot.view;
+            if fresh && let Some(list) = view.list() {
+                let asked = tiles::Grid::of_take(look.analysis, list.sample_rate, list.total);
+                view.recall(&asked);
             }
-            for (ch, view) in slot.views.iter_mut().enumerate() {
+            view.set_display(
+                look.db_floor,
+                look.db_ceil,
+                look.freq_scale,
+                look.colormap.max(0) as u32,
+            );
+            view.set_shaping(look.normalize, look.interpolate, look.tuning);
+            view.set_alpha(alpha);
+            view.set_freq_window(item.look.y.0, item.look.y.1);
+            for ch in 0..channels.max(view.channels()) {
                 // framed at the first row that draws it (a routed picture
                 // may draw a channel in none, or in more than one)
                 let Some(&(at, _)) = drawn.iter().find(|&&(_, c)| c == ch) else {
                     continue;
                 };
-                view.set_display(
-                    look.db_floor,
-                    look.db_ceil,
-                    look.freq_scale,
-                    look.colormap.max(0) as u32,
-                );
-                view.set_shaping(look.normalize, look.interpolate, look.tuning);
-                view.set_alpha(alpha);
-                view.set_freq_window(item.look.y.0, item.look.y.1);
                 let row = item.look.lanes.rect(body, rows, at.min(rows - 1));
                 let place = crate::spectrogram::Place {
                     body: (row.x, row.y, row.w, row.h),
@@ -2334,7 +2334,9 @@ fn upload_heavy(
                     // a box read backwards: the texture turned about its middle
                     mirrored: item.mirrored,
                 };
-                view.set_framing(framing_of(space.to(row), fb_w, fb_h), place);
+                view.set_framing(ch, framing_of(space.to(row), fb_w, fb_h), place);
+            }
+            if !drawn.is_empty() {
                 view.upload(
                     &gpu.device,
                     &gpu.queue,
@@ -2388,7 +2390,7 @@ fn draw_heavy(
         let Some(slot) = spectrograms.get(&(item.id, item.key)) else {
             continue;
         };
-        let (channels, drawn) = item.routed(slot.views.len());
+        let (channels, drawn) = item.routed(slot.view.channels());
         let rows = if item.look.overlay { 1 } else { channels };
         // A stack scrolled past its body draws only inside the body's rows,
         // never over the chrome above or below it.
@@ -2403,12 +2405,11 @@ fn draw_heavy(
             continue;
         }
         for &(at, ch) in &drawn {
-            let view = &slot.views[ch];
             let row = item.look.lanes.rect(body, rows, at.min(rows - 1));
             let (x, y, w, h) = clamp_viewport(row, fb_w, fb_h);
             if w >= 1.0 && h >= 1.0 {
                 pass.set_viewport(x, y, w, h, 0.0, 1.0);
-                view.draw(pass, renderers);
+                slot.view.draw_channel(pass, renderers, ch);
             }
         }
     }

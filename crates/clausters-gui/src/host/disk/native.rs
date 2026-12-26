@@ -167,7 +167,10 @@ fn serve(
                 Answered::Wait => {
                     // told at once, so its bar is up from the start
                     tell(std::slice::from_ref(&msg));
-                    waiting.push(msg);
+                    // a view that moved and came back asks the same again
+                    if !waiting.contains(&msg) {
+                        waiting.push(msg);
+                    }
                 }
                 Answered::Nothing => {}
             }

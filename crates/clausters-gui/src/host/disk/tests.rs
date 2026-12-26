@@ -789,6 +789,57 @@ fn a_zoomed_out_spectrogram_is_read_from_the_spectral_summaries() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **A view of some of the bins is answered those alone**: the same columns
+/// cut to the bins asked for, whether they are read from a summary, are the
+/// mean of many windows or are one.
+#[test]
+fn a_view_of_some_bins_is_answered_no_other() {
+    use clausters_core::analysis::spectra::{BINS, COLUMN_FRAMES, WINDOW};
+    let dir = scratch("bins");
+    let frames = 6 * COLUMN_FRAMES;
+    let data = noise(frames * 2, 8);
+    let (path, peaks) = take(&dir, "a", &data, 2, true);
+    summary_beside(&peaks, &data, 2);
+    let mut answerer = Answerer::default();
+    let mut io = Disk::default();
+    let mut faded = part(&path, Some(&peaks), 0, frames, (2, frames));
+    faded["fade_in"] = json!(3 * COLUMN_FRAMES);
+    answerer.define(-2, list(2, vec![faded]));
+    let mut columns = |hop: usize, bins: Option<(usize, usize)>| -> Vec<u8> {
+        let mut args = vec![
+            OscType::Int(-2),
+            OscType::Long(0),
+            OscType::Int(hop as i32),
+            OscType::Int(1),
+            OscType::Int(WINDOW as i32),
+            OscType::Int(0),
+            OscType::Int(0),
+            OscType::Int(0),
+        ];
+        if let Some((first, n)) = bins {
+            args.extend([OscType::Int(first as i32), OscType::Int(n as i32)]);
+        }
+        let reply = ask(&mut answerer, &mut io, "/buffer_spectrum", args);
+        let (first, n) = bins.unwrap_or((0, BINS));
+        assert_eq!(
+            reply.args[5..7],
+            [OscType::Int(first as i32), OscType::Int(n as i32)]
+        );
+        let Some(OscType::Blob(blob)) = reply.args.last() else {
+            panic!("{reply:?}");
+        };
+        blob.clone()
+    };
+    for hop in [WINDOW / 2, 4 * WINDOW, 2 * COLUMN_FRAMES] {
+        let whole = columns(hop, None);
+        assert_eq!(whole.len(), 2 * BINS);
+        let some = columns(hop, Some((128, 64)));
+        let want = [&whole[128..192], &whole[BINS + 128..BINS + 192]].concat();
+        assert_eq!(some, want, "every {hop}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **The window's shape is the view's**: a list's columns analyzed through a
 /// Blackman window are that window's analysis of the file, and kept apart
 /// from the Hann ones of the same file.

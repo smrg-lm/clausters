@@ -240,6 +240,9 @@ pub struct TextureLook {
     /// between windows and the window's shape. A picture of a list made of
     /// another is asked again.
     pub analysis: (usize, usize, i32),
+    /// Whether the files' summary of that analysis is made and kept beside
+    /// their peaks (`keep_analysis`).
+    pub keep: bool,
 }
 
 /// **An element's own measured x axis**: the body its picture is drawn in, the
@@ -881,6 +884,10 @@ pub enum Loaded {
     Peaks(std::sync::Arc<crate::waveform::WaveformData>),
     /// One STFT per channel.
     Stfts(Vec<crate::spectrogram::Stft>),
+    /// **Tiles of a take's spectrogram**, analyzed where they are looked at
+    /// rather than from a transform held here; with none, the take and the
+    /// analysis they will come of.
+    Tiles(crate::spectrogram::tiles::Batch),
     /// Interleaved samples, kept whole.
     Samples(std::sync::Arc<[f32]>),
     /// **Samples the host reads where they live** -- a view over a mapped
@@ -1213,6 +1220,9 @@ pub enum SlotFill {
     /// A [`SlotKind::Texture`] slot's whole content: one analysis per channel
     /// row, uploaded once and sampled one texel per pixel.
     Texture(Vec<crate::spectrogram::Stft>),
+    /// A [`SlotKind::Texture`] slot's tiles, of a take analyzed where it is
+    /// looked at: with none, a picture its first draw asks tiles for.
+    Tiles(crate::spectrogram::tiles::Batch),
     /// A [`SlotKind::Texture`] slot's **new columns**, frame-major and oldest
     /// first: a retained time-frequency picture grows forward, so the upload is
     /// what landed since the last fill and costs one texel write per bin --
@@ -1248,6 +1258,11 @@ impl fmt::Debug for SlotFill {
                 .debug_struct("Texture")
                 .field("rows", &stfts.len())
                 .field("frames", &stfts.first().map(|s| s.n_frames()))
+                .finish(),
+            SlotFill::Tiles(batch) => f
+                .debug_struct("Tiles")
+                .field("grid", &batch.grid)
+                .field("tiles", &batch.tiles.len())
                 .finish(),
             SlotFill::Columns {
                 columns,

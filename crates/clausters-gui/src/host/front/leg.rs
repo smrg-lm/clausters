@@ -104,10 +104,10 @@ impl<T: ServerLeg> replies::Front for T {
         }
     }
 
-    fn stale_columns(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool {
+    fn stale_tiles(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool {
         self.slots(def_id)
             .and_then(|(_, spectrograms)| spectrograms.get(&at))
-            .is_some_and(|slot| slot.keeps_columns(frames))
+            .is_some_and(|slot| slot.keeps_tiles(frames))
     }
 
     fn column_progress(&self, def_id: i32, at: (i32, SlotKey), fraction: f32) -> bool {

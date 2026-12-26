@@ -956,15 +956,18 @@ code that keeps it lives.
   A take of hours is addressed by frames past what an `int32` counts, as longs
   on the wire.
 - **A spectrogram of a list holds the whole take under the span shown.**
-  Its columns are asked of the list as two pictures: the whole take, about a
-  column to the pixel, and the span shown once the view is narrower than
-  that resolves. A view draws the span where its columns reach and the whole
-  take everywhere else, so a zoom out, or a pan past what is held, shows the
-  whole take coarser at once and never stretches the span's first or last
-  column over the rest. Where nothing held draws the view, the view alone is
-  asked first and then the span that reaches half a view past either edge;
-  the next is asked within a quarter of a view of what is held, as a
-  waveform's detail is. The whole take, analyzed as the file's spectral summary, is read
+  It is asked of the list in tiles, stretches of columns of a quarter of
+  the bins: the ones the view shows, at about a column to the pixel, and the
+  whole take coarse. A view draws each pixel from the finest it holds there,
+  so a zoom out, or a pan past what is held, shows the whole take coarser at
+  once and never stretches the last column over the rest. What is on
+  screen is asked first and then half a view past either edge, and each tile
+  is drawn as it comes. **What a view does not show is not analyzed, sent or
+  uploaded for it**: a vertical zoom asks for the bins it shows, a pan for
+  the tiles it uncovers and nothing for the ones it was over a moment ago,
+  and an ask the view has moved away from is let go at its next answer, what
+  came of it kept.
+  The whole take, analyzed as the file's spectral summary, is read
   from the summary. The audio editor's views keep their analysis: the first
   time a view asks for an analysis, each file's summary of it is made beside
   the peaks, and every ask after it is read from that summary; a view of a
@@ -980,7 +983,7 @@ code that keeps it lives.
   when a view shows it, unless the summary answers it; an ask of the
   analysis before is let go at its next answer, so changing a setting many
   times analyzes only the last. Going back to one of the last two analyses
-  left draws its picture of the whole take at once and asks nothing for it;
+  left draws the tiles it had at once and asks nothing for them;
   an edit keeps none of them.
 - **A play is drawn from its first block.** What a run sends the engine (a
   play, a stop, a locate) is taken at the engine's next block, after the

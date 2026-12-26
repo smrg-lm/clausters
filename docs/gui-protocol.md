@@ -2088,13 +2088,11 @@ read-only to the host: an edit is its owner's, which sends the new list.
 
 **A list's spectrogram is analyzed where it is looked at.** A spectrogram of a
 list — the `spectrogram` view, or a `spectrogram` layer — is never analyzed
-whole: the host analyzes the span the view shows, one window (`window_size`
-frames) per column of the view, read from the files through the list's parts,
-so its fades and its channel map are in what is analyzed, and analyzes it again
-when the view moves past what it holds or zooms to another scale. Zoomed out, a
-column is one window over seconds of the take, a preview; zoomed in, the
-windows overlap. What it costs is the view's width times the window, whatever
-the take's length — over an hour of stereo, 760 columns read 37 MB and take
-under a tenth of a second natively. The view keeps the columns it has until the
-new ones have come, and an edit's new list is analyzed the same way. `hop` is
-the view's to choose here and is not read.
+whole: the host analyzes what the view shows, the span and the bins of it, about
+a column to the pixel, read from the files through the list's parts, so its
+fades and its channel map are in what is analyzed, and analyzes what a pan or a
+zoom uncovers and nothing it holds. A column is the mean power of the windows
+over the frames it stands for, none finer than the hop between them. What it
+costs is what the view shows, whatever the take's length. The view keeps what
+it has until the rest has come, and an edit's new list is analyzed the same
+way.

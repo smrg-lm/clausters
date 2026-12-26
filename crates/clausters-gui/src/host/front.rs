@@ -508,7 +508,7 @@ pub(crate) trait Front {
             }
             for ((id, key), slot) in spectrograms {
                 if *key == SlotKey::SELF {
-                    ctx.slot_channels.insert(*id, slot.views.len());
+                    ctx.slot_channels.insert(*id, slot.view.channels());
                 }
             }
         }

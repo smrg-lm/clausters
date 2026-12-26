@@ -32,9 +32,10 @@ use super::frame::{self, Owed};
 use super::instance::Leg;
 use super::widget::element::{Bulk, Loaded, OwedSummary, SlotKey, SlotKind};
 use super::{Host, diag};
+use crate::spectrogram::tiles::{Batch, Grid};
 use crate::waveform::WaveformData;
 
-/// **Whether the source `bufnum` answers `owed`**: columns are asked of a
+/// **Whether the source `bufnum` answers `owed`**: tiles are asked of a
 /// list, which analyzes its files over the span, and a run to analyze only
 /// of a server buffer, which has no columns to give. A file in a page is a
 /// list by its key even where its segments are not mapped, so its texture is
@@ -42,7 +43,7 @@ use crate::waveform::WaveformData;
 pub(crate) fn answers(bufnum: i32, owed: &Owed) -> bool {
     let list = crate::host::disk::is_list_key(bufnum);
     match owed {
-        Owed::Columns(_) => list,
+        Owed::Tiles(_) => list,
         Owed::Run { .. } => !list,
         Owed::Samples { .. } | Owed::Summary { .. } => true,
     }
@@ -77,12 +78,12 @@ pub(crate) trait Front {
     /// The spans the last frame of window `def_id` could not draw, by widget
     /// and by which of its pictures, taken so each is asked for once.
     fn take_owed(&self, def_id: i32) -> Vec<(i32, SlotKey, Owed)>;
-    /// **Marks the columns widget `widget_id` of window `def_id` holds as of
-    /// a list since redefined**, `frames` long now, answering whether it
-    /// holds any: a view that does keeps drawing them and owes the new
-    /// list's, over the take as long as it is now.
-    fn stale_columns(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool;
-    /// **Notes how far the columns widget `widget_id` of window `def_id`
+    /// **Marks the tiles widget `widget_id` of window `def_id` holds as of a
+    /// list since redefined**, `frames` long now, answering whether it holds
+    /// a list's: a view that does keeps drawing them and owes the new list's,
+    /// over the take as long as it is now.
+    fn stale_tiles(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool;
+    /// **Notes how far the tiles widget `widget_id` of window `def_id`
     /// asked for have got**, answering whether its picture draws the bar
     /// ([`frame::SpectrogramSlot::progress`]).
     fn column_progress(&self, def_id: i32, at: (i32, SlotKey), fraction: f32) -> bool;
@@ -247,8 +248,8 @@ pub(crate) trait Front {
                     }
                 }
             }
-            // **A spectrogram's columns over the span one view of a list
-            // shows**, collected until the span is covered and placed whole.
+            // **The columns of the tiles one view of a list is owed**,
+            // placed as each tile is whole.
             "/buffer_spectrum.reply" => {
                 self.let_go_relisted();
                 let (next, done) = self.fetches().columns.on_reply(&msg.args);
@@ -256,7 +257,7 @@ pub(crate) trait Front {
                     self.to_server(next);
                 }
                 if let Some(done) = done {
-                    self.place_columns(done);
+                    self.place_tiles(done);
                 }
                 self.show_column_progress();
             }
@@ -283,48 +284,38 @@ pub(crate) trait Front {
         }
     }
 
-    /// **A view's columns, whole**: the texture of the span it asked for, in
-    /// place of the one it drew. None is an ask let go: the view is drawn
-    /// again, which asks for what it shows now.
-    fn place_columns(&mut self, done: crate::host::columns::ColumnsDone) {
+    /// **A view's tiles**, put with the ones it has. None is an ask let go:
+    /// the view is drawn again, which asks for what it shows now.
+    fn place_tiles(&mut self, done: crate::host::columns::TilesDone) {
         if !self.window_open(done.def_id) {
             return;
         }
-        if done.stfts.is_empty() {
-            self.redraw_window(done.def_id);
-            return;
+        if !done.batch.tiles.is_empty() {
+            diag::info!(
+                "buffer {}: {} spectrogram tile(s) every {} frames placed",
+                done.key,
+                done.batch.tiles.len(),
+                done.batch.grid.hop_at(done.batch.tiles[0].0.level)
+            );
+            self.place_slot(
+                done.def_id,
+                (done.widget_id, done.picture),
+                Loaded::Tiles(done.batch),
+            );
         }
-        let first = &done.stfts[0];
-        diag::info!(
-            "buffer {}: {} spectrogram column(s) from frame {} every {} placed",
-            done.key,
-            first.n_frames(),
-            first.origin(),
-            first.hop()
-        );
-        self.place_slot(
-            done.def_id,
-            (done.widget_id, done.picture),
-            Loaded::Stfts(done.stfts),
-        );
         self.redraw_window(done.def_id);
     }
 
-    /// **A spectrogram of a list, before its columns are asked**: a view
-    /// that holds a texture of the list keeps it and owes the new list's,
-    /// and one that holds none is given one dark column over the whole take
-    /// ([`frame::dark_columns`]), which its first draw finds too coarse and
-    /// asks past. The axis knows the take's length from here on.
-    fn place_column_texture(
-        &mut self,
-        want: WaveWant,
-        frames: usize,
-        channels: usize,
-        sample_rate: f64,
-    ) {
+    /// **A spectrogram of a list, before its tiles are asked**: a view that
+    /// holds some of the list keeps them and owes the new list's, and one that
+    /// holds none begins with none, which its first draw asks for. The axis
+    /// knows the take's length from here on.
+    fn begin_tiles(&mut self, want: WaveWant, frames: usize, channels: usize, sample_rate: f64) {
         let at = (want.widget_id, SlotKey::SELF);
         let Some(Some(SlotKind::Texture {
             window_size,
+            hop,
+            wintype,
             sample_rate: declared,
             ..
         })) = self
@@ -335,14 +326,18 @@ pub(crate) trait Front {
         else {
             return;
         };
-        if !self.stale_columns(want.def_id, at, frames) {
+        if !self.stale_tiles(want.def_id, at, frames) {
             let rate = if declared > 0.0 {
                 declared as f32
             } else {
                 sample_rate as f32
             };
-            let stfts = frame::dark_columns(window_size, rate, frames, channels);
-            self.place_slot(want.def_id, at, Loaded::Stfts(stfts));
+            let begun = Batch {
+                grid: Grid::of_take((window_size, hop, wintype), rate, frames),
+                channels,
+                tiles: Vec::new(),
+            };
+            self.place_slot(want.def_id, at, Loaded::Tiles(begun));
         }
         self.redraw_window(want.def_id);
         self.finish_placement(want, frames, sample_rate);
@@ -610,7 +605,7 @@ pub(crate) trait Front {
                     )
                 });
             if texture && crate::host::disk::is_list_key(bufnum) {
-                self.place_column_texture(want, frames, channels, sample_rate);
+                self.begin_tiles(want, frames, channels, sample_rate);
                 // its overview draws the envelope, which is the summary's
                 if !self.host().has_overview(want.def_id, want.widget_id) {
                     continue;
@@ -1131,10 +1126,10 @@ pub(crate) trait Front {
                 if !answers(bufnum, &owed) {
                     continue;
                 }
-                // Columns are asked of the list, which knows its own shape.
+                // Tiles are asked of the list, which knows its own shape.
                 let channels = match (owed, el.sample_shape()) {
                     (_, Some((channels, _))) => channels,
-                    (Owed::Columns(_), None) => 1,
+                    (Owed::Tiles(_), None) => 1,
                     _ => continue,
                 };
                 // A view waiting for its take's new summary is drawing the
@@ -1178,23 +1173,10 @@ pub(crate) trait Front {
                         key,
                     },
                 ),
-                Owed::Columns(mut span) => {
-                    // the picture's own hop, which only it knows
-                    if let Some(SlotKind::Texture {
-                        hop, wintype, keep, ..
-                    }) = self
-                        .host()
-                        .window_def(def_id)
-                        .and_then(|t| t.find(widget_id))
-                        .and_then(|w| w.bulk_target().kind.picture_slot(key))
-                    {
-                        span.analysis = hop;
-                        span.wintype = wintype;
-                        span.keep = keep;
-                    }
+                Owed::Tiles(run) => {
                     self.fetches()
                         .columns
-                        .want(bufnum, def_id, (widget_id, key), span)
+                        .want(bufnum, def_id, (widget_id, key), run)
                 }
             };
             if let Some(msg) = msg {

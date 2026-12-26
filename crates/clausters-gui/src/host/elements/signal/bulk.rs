@@ -610,7 +610,7 @@ impl SignalElement {
                 self.slot_dirty = true;
                 true
             }
-            Loaded::Stfts(_) => false,
+            Loaded::Stfts(_) | Loaded::Tiles(_) => false,
         }
     }
 }

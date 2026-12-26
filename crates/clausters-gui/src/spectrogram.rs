@@ -1,13 +1,18 @@
-//! Spectrogram view: an STFT analysis (the cache) and a GPU renderer that maps
-//! it through `viewport::View`, reusing the same navigation as the waveform.
+//! Spectrogram view: what of an STFT is on the card, and the renderer that
+//! draws it through `viewport::View`, reusing the waveform's navigation.
 //!
-//! The expensive part is the one-time STFT, treated as a cache exactly like the
-//! peak pyramid: it lives in memory and serializes to/from a flat, mmap-friendly
-//! buffer or file. Rendering is then constant-cost regardless of zoom - a single
-//! full-screen quad samples the magnitude texture, and `View` only changes which
-//! horizontal (time) slice of the texture is sampled. The GPU's linear filtering
-//! gives resolution-matched down-sampling when zoomed out, so we never draw more
-//! than the screen needs.
+//! A stored transform, held in memory or asked of a list, is on the card as
+//! **tiles** ([`tiles`]): the ones a view lies over, at the level of its time
+//! pyramid the screen can show, and what was looked at last. A pan or a zoom
+//! writes the tiles it uncovers and nothing else, and what is not here yet is
+//! drawn from a coarser tile that is. A rolling one is a ring in a texture of
+//! its own, written a column at a time and drawn by the same shader as a
+//! single tile. Drawing costs the same at any zoom: a quad that reads the
+//! texels under each pixel.
+
+pub mod tiles;
+
+use std::ops::Range;
 
 pub use clausters_core::analysis::stft::{
     REF_FLOOR, Stft, analysis_window, column_into, hop_capped, max_frames, quantize,
@@ -15,29 +20,28 @@ pub use clausters_core::analysis::stft::{
 
 use crate::view::{Framing, Renderers, TimelineView};
 use crate::viewport::{Axis, Unit, View};
+use tiles::{Batch, COLUMNS, Grid, Index, Shown};
 
 /// **The spectrogram's shader**, with the floor its magnitudes are
 /// normalized to written in from the one place it is defined
 /// (`clausters_core::analysis::stft::REF_FLOOR`), which its mean of the
-/// columns under a pixel converts them to power with.
+/// columns under a pixel converts them to power with, and the length of its
+/// map of tiles.
 fn shader_source() -> String {
-    include_str!("spectrogram.wgsl").replace(
-        "REF_FLOOR_DB",
-        &format!("{:?}", clausters_core::analysis::stft::REF_FLOOR),
-    )
+    include_str!("spectrogram.wgsl")
+        .replace(
+            "REF_FLOOR_DB",
+            &format!("{:?}", clausters_core::analysis::stft::REF_FLOOR),
+        )
+        .replace("MAP_VECTORS", &MAP_VECTORS.to_string())
 }
 
-/// The widest magnitude texture the renderer uploads -- the WebGL2/WebGPU
-/// baseline `max_texture_dimension_2d`. It bounds what is **on the card at
-/// once**, not what a transform holds: a stored transform keeps every column
-/// its analysis made, and its view uploads the stretch it is showing at the
-/// level of detail the screen can show ([`SpectrogramView`]).
-pub const MAX_FRAMES: usize = 8192;
+/// The most columns a **rolling** transform ([`Stft::rolling`]) retains: half
+/// the texture dimension every device has.
+pub const MAX_ROLLING_FRAMES: usize = 4096;
 
-/// The most columns a **rolling** transform ([`Stft::rolling`]) retains -- half
-/// [`MAX_FRAMES`], because a ring is stored twice in one texture (see
-/// [`Stft::tex_width`]) and the pair still has to fit the same dimension.
-pub const MAX_ROLLING_FRAMES: usize = MAX_FRAMES / 2;
+/// The entries the shader's map has room for, a vector of four each.
+const MAP_VECTORS: usize = tiles::ROOM.div_ceil(4);
 
 /// Frequency axis mapping for the spectrogram's vertical axis. Beyond the
 /// classic linear/log pair, the two perceptual scales (mel and bark) map the
@@ -83,8 +87,9 @@ impl FreqScale {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
-    /// x = start_frac, y = len_frac of the visible time window; z = the
-    /// Nyquist frequency in Hz (the mel/bark mappings need the absolute axis).
+    /// x = the first visible column, counted from the first tile of the map,
+    /// y = how many are visible; z = the Nyquist frequency in Hz (the
+    /// mel/bark mappings need the absolute axis); w = the map's first band.
     time: [f32; 4],
     /// x = d0, y = d1 of the visible frequency window in display coordinates
     /// [0, 1]; z = the frequency-scale index (0 linear, 1 log, 2 mel,
@@ -97,9 +102,9 @@ struct Uniforms {
     /// xy = scale, zw = offset of the [`Framing`] that places the picture
     /// inside its viewport -- the identity for a view the window shows whole.
     rect: [f32; 4],
-    /// x..y = what the columns cover and z..w = the hole a finer picture is
-    /// drawn in, both across the element (`0` left, `1` right); the hole is
-    /// empty when z > w.
+    /// x..y = what the columns cover across the element (`0` left, `1`
+    /// right); z..w = the first column there is and the one past the last,
+    /// counted as `time` is.
     cover: [f32; 4],
     /// x = whether each band is drawn at its own scale (`1`), against the
     /// loudest it is in the rows texture.
@@ -108,6 +113,11 @@ struct Uniforms {
     place: [f32; 4],
     /// xy = its size in pixels; z = whether it is read backwards.
     size: [f32; 4],
+    /// x = the columns of a tile, y = its bins, z = the tiles across the map
+    /// and w = the bins of a column.
+    grid: [u32; 4],
+    /// Where each tile is read from ([`tiles::Drawn`]).
+    map: [[u32; 4]; MAP_VECTORS],
 }
 
 /// **Where a picture is drawn in its target**: `body`, in the window's pixels,
@@ -120,16 +130,13 @@ pub struct Place {
     pub mirrored: bool,
 }
 
-/// GPU renderer for spectrograms: the pipeline that samples a magnitude texture
+/// GPU renderer for spectrograms: the pipeline that samples a picture's tiles
 /// over a full-screen quad, plus the bind-group layout its textures are built
 /// against.
 ///
 /// **One of these serves a whole window** -- see [`Renderers`]. It carries
 /// nothing about any particular analysis; a spectrogram element's own state is
-/// a [`SpectrogramTexture`]. The split matters most here, because a
-/// spectrogram builds one view *per channel*: an eight-channel analysis used to
-/// compile eight shader modules and eight pipelines to draw eight textures that
-/// differ only in their contents.
+/// its [`SpectrogramView`]'s.
 ///
 /// [`Renderers`]: crate::view::Renderers
 pub struct SpectrogramRenderer {
@@ -137,60 +144,40 @@ pub struct SpectrogramRenderer {
     bind_group_layout: wgpu::BindGroupLayout,
 }
 
-/// One spectrogram channel's GPU state: the magnitude texture, its sampler and
-/// the uniforms that place the visible time/frequency window and dB scale. Drawn
-/// through the window's shared [`SpectrogramRenderer`].
-pub struct SpectrogramTexture {
-    /// Kept so a rolling ring can write its new columns into the texture it
-    /// already has, instead of building a new one per tick.
+/// **One channel's GPU state**: the texture its tiles are layers of (or its
+/// ring is the first of), the loudest of each bin, and the uniforms that
+/// place the visible window. Drawn through the window's shared
+/// [`SpectrogramRenderer`].
+struct Card {
     texture: wgpu::Texture,
-    /// **The loudest each row is**, one texel a bin: what a band is drawn
+    /// **The loudest each bin is**, one texel a bin: what a band is drawn
     /// against when each band is at its own scale.
     rows: wgpu::Texture,
     bind_group: wgpu::BindGroup,
     uniform_buffer: wgpu::Buffer,
 }
 
-impl SpectrogramTexture {
-    /// A magnitude texture of `width` x `height` texels, bound against
-    /// `renderer`'s layout, with nothing written into it yet.
+/// The layers a texture starts with. Never one: a backend over GL makes a
+/// texture of one layer a plain one, which the shader's array cannot be.
+const FIRST_LAYERS: u32 = 2;
+
+impl Card {
+    /// `layers` layers of `width` columns by `height` bins, with nothing
+    /// written into them, and room for the loudest of `bins`.
     ///
-    /// Width is time and height is frequency: row 0 is bin 0 (low frequency),
-    /// and the shader flips y so low frequencies sit at the bottom. R8Unorm is
-    /// used (not R32Float) because single-channel 32-bit float is not
-    /// linearly *filterable* without an optional GPU feature, whereas R8Unorm
-    /// is filterable everywhere (including WebGPU) and is a quarter the size;
-    /// the magnitudes are already normalized to [0, 1], so 8 bits are ample
-    /// for the colormap.
-    fn sized(
+    /// A row is a bin, the first the lowest, and the shader puts it at the
+    /// bottom. R8Unorm holds the magnitudes as they are stored, a byte of the
+    /// normalized range each, which is ample for a colormap.
+    fn new(
         device: &wgpu::Device,
         renderer: &SpectrogramRenderer,
-        width: usize,
-        height: usize,
+        (width, height, layers): (usize, usize, u32),
+        bins: usize,
     ) -> Self {
-        let size = wgpu::Extent3d {
-            width: width.max(1) as u32,
-            height: height.max(1) as u32,
-            depth_or_array_layers: 1,
-        };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("spectrogram texture"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let texture_view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let texture = Self::texture(device, (width, height, layers));
         let rows = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("spectrogram rows"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: size.height,
-                depth_or_array_layers: 1,
-            },
+            size: extent(1, bins, 1),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -198,52 +185,117 @@ impl SpectrogramTexture {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let rows_view = rows.create_view(&wgpu::TextureViewDescriptor::default());
-        // Nearest: a texel is a measured magnitude, and a pixel inside one
-        // shows it as it is, never a blend with its neighbours.
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("spectrogram sampler"),
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-
         let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("spectrogram uniforms"),
             size: std::mem::size_of::<Uniforms>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("spectrogram bg"),
-            layout: &renderer.bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform_buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&texture_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&rows_view),
-                },
-            ],
-        });
-
+        let bind_group = Self::bind(device, renderer, &uniform_buffer, &texture, &rows);
         Self {
             texture,
             rows,
             bind_group,
             uniform_buffer,
         }
+    }
+
+    fn texture(
+        device: &wgpu::Device,
+        (width, height, layers): (usize, usize, u32),
+    ) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("spectrogram texture"),
+            size: extent(width, height, layers.max(FIRST_LAYERS)),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    fn bind(
+        device: &wgpu::Device,
+        renderer: &SpectrogramRenderer,
+        uniforms: &wgpu::Buffer,
+        texture: &wgpu::Texture,
+        rows: &wgpu::Texture,
+    ) -> wgpu::BindGroup {
+        let layers = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let rows = rows.create_view(&wgpu::TextureViewDescriptor::default());
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("spectrogram bg"),
+            layout: &renderer.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniforms.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&layers),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&rows),
+                },
+            ],
+        })
+    }
+
+    /// **Room for `layers`**, what is on the ones there are kept: copied on
+    /// the card, since nothing else holds it.
+    fn grow(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: &SpectrogramRenderer,
+        layers: u32,
+    ) {
+        let was = self.texture.size();
+        if layers <= was.depth_or_array_layers {
+            return;
+        }
+        let texture = Self::texture(device, (was.width as usize, was.height as usize, layers));
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("spectrogram layers"),
+        });
+        encoder.copy_texture_to_texture(self.texture.as_image_copy(), texture.as_image_copy(), was);
+        queue.submit([encoder.finish()]);
+        self.bind_group = Self::bind(device, renderer, &self.uniform_buffer, &texture, &self.rows);
+        self.texture = texture;
+    }
+
+    /// Writes `bytes`, `width` columns of every row, into layer `layer` from
+    /// column `x`.
+    fn write(&self, queue: &wgpu::Queue, layer: u32, x: usize, bytes: &[u8], width: usize) {
+        let height = self.texture.height();
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: x as u32,
+                    y: 0,
+                    z: layer,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width as u32),
+                rows_per_image: Some(height),
+            },
+            extent(width, height as usize, 1),
+        );
     }
 
     /// Writes the loudest of each row, one byte a bin.
@@ -272,108 +324,16 @@ impl SpectrogramTexture {
         );
     }
 
-    /// Writes the whole texture from `texels`, row-major by bin (`height`
-    /// rows of `width`). `write_texture` (unlike a buffer copy) does not
-    /// require 256-byte row alignment, so the tight `width`-byte rows are fine.
-    fn write_all(&self, queue: &wgpu::Queue, texels: &[u8], width: usize, height: usize) {
-        let size = wgpu::Extent3d {
-            width: width.max(1) as u32,
-            height: height.max(1) as u32,
-            depth_or_array_layers: 1,
-        };
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            texels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(size.width),
-                rows_per_image: Some(size.height),
-            },
-            size,
-        );
-    }
-
-    /// Uploads **the whole of** `stft` as a texture and binds it against
-    /// `renderer`'s layout: what a rolling ring is drawn from, and a stored
-    /// transform no wider than a texture.
-    ///
-    /// The width is the *texture's*, not the frame count: a rolling ring is
-    /// stored twice so its visible window never wraps (see `tex_width`). For
-    /// a stored transform the two are the same number.
-    pub fn new(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        renderer: &SpectrogramRenderer,
-        stft: &Stft,
-    ) -> Self {
-        let (w, h) = (stft.tex_width().max(1), stft.n_bins().max(1));
-        let texture = Self::sized(device, renderer, w, h);
-        // The texture is row-major by frequency bin (height rows), but a column
-        // is a run of bins, so transpose into a [bin][frame] upload buffer and
-        // quantize to u8.
-        //
-        // Columns are placed by `texel_of`, and a rolling one is written twice
-        // (once in each copy of the ring); a stored transform's column `f` lands
-        // at texel `f`, so it uploads exactly the bytes it always did.
-        let mut transposed = vec![0u8; w * h];
-        for f in 0..stft.n_frames() {
-            let col = stft.column(f);
-            let slot = stft.texel_of(f);
-            for (b, m) in col.iter().enumerate().take(h) {
-                let q = quantize(*m);
-                transposed[b * w + slot] = q;
-                if stft.capacity() > 0 {
-                    transposed[b * w + slot + stft.capacity()] = q;
-                }
-            }
-        }
-        texture.write_all(queue, &transposed, w, h);
-        texture
-    }
-
-    /// Writes one already-quantized column into texel column `texel`, and into
-    /// its mirror `capacity` texels to the right when the transform is rolling.
-    ///
-    /// This is the whole point of the ring: a landing column costs `n_bins`
-    /// bytes twice, where rebuilding the picture costs the span -- 384 KB a tick
-    /// for an eight-second waterfall, and eight times that for a minute of it.
-    fn write_column(&self, queue: &wgpu::Queue, texel: usize, capacity: usize, col: &[u8]) {
-        let size = wgpu::Extent3d {
-            width: 1,
-            height: col.len() as u32,
-            depth_or_array_layers: 1,
-        };
-        let layout = wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(1),
-            rows_per_image: Some(col.len() as u32),
-        };
-        for x in [texel, texel + capacity] {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x: x as u32,
-                        y: 0,
-                        z: 0,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                col,
-                layout,
-                size,
-            );
-        }
-    }
-
     fn write_uniforms(&self, queue: &wgpu::Queue, u: &Uniforms) {
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(u));
+    }
+}
+
+fn extent(width: usize, height: usize, layers: u32) -> wgpu::Extent3d {
+    wgpu::Extent3d {
+        width: width.max(1) as u32,
+        height: height.max(1) as u32,
+        depth_or_array_layers: layers,
     }
 }
 
@@ -399,19 +359,13 @@ impl SpectrogramRenderer {
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
                         multisampled: false,
                     },
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry {
                     binding: 2,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },
@@ -450,80 +404,162 @@ impl SpectrogramRenderer {
         }
     }
 
-    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, tex: &SpectrogramTexture) {
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, card: &Card) {
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &tex.bind_group, &[]);
+        pass.set_bind_group(0, &card.bind_group, &[]);
         pass.draw(0..3, 0..1);
     }
 }
 
-/// An `Stft` paired with its GPU texture and the display state (frequency window,
-/// scale, dB window), satisfying [`TimelineView`].
-/// **What of a stored transform is on the card**: a run of columns of one
-/// level of its time pyramid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Held {
-    /// The pyramid level: each column stands for `2^level` of the transform's.
-    pub level: usize,
-    /// The first column of that level in the texture, and how many follow.
-    pub first: usize,
-    pub count: usize,
+/// **A stored transform on the card**: the tiles held of it, on the same
+/// layers of a texture a channel.
+struct Tiled {
+    grid: Grid,
+    index: Index,
+    cards: Vec<Card>,
+    /// **The transform, a channel each, where it is in memory**: its tiles
+    /// are cut as a view shows them. A list's come from whoever analyzes it
+    /// ([`SpectrogramView::place`]).
+    source: Option<Vec<Stft>>,
+    /// Whether the loudest of each bin on the card is of tiles there no more.
+    louder: bool,
 }
 
-/// **Which columns a view of `visible` level-0 frames, `width_px` wide, has
-/// to have on the card**: the level whose columns are about one to the
-/// pixel -- never finer than the screen, and coarse enough that the stretch
-/// on screen fits a texture -- and the run of it that covers the view with as
-/// much again on either side, so a pan redraws from what is there.
-///
-/// `start` is the first visible level-0 frame (it may be negative, or past
-/// the end: a view is not clipped to its data). `levels` is how many the
-/// pyramid has above the transform, and `frames_at` how many columns each has.
-pub fn hold_for(
-    start: f64,
-    visible: f64,
-    width_px: u32,
-    levels: usize,
-    frames_at: impl Fn(usize) -> usize,
-) -> Held {
-    let visible = visible.max(1.0);
-    let per_px = visible / f64::from(width_px.max(1));
-    // Between one and two columns to the pixel, where the pyramid has it.
-    let mut level = if per_px > 1.0 {
-        (per_px.log2().floor() as usize).min(levels)
-    } else {
-        0
-    };
-    // And never more on screen than half a texture, so the margins fit.
-    while level < levels && visible / (1u64 << level) as f64 > (MAX_FRAMES / 2) as f64 {
-        level += 1;
+impl Tiled {
+    fn new(
+        device: &wgpu::Device,
+        renderer: &SpectrogramRenderer,
+        grid: Grid,
+        channels: usize,
+        source: Option<Vec<Stft>>,
+    ) -> Self {
+        let size = (COLUMNS, grid.rows(), FIRST_LAYERS);
+        Self {
+            grid,
+            index: Index::default(),
+            cards: (0..channels.max(1))
+                .map(|_| Card::new(device, renderer, size, grid.bins()))
+                .collect(),
+            source,
+            louder: false,
+        }
     }
-    let scale = (1u64 << level) as f64;
-    let n = frames_at(level).max(1);
-    let a = ((start / scale).floor().max(0.0) as usize).min(n - 1);
-    let b = (((start + visible) / scale).ceil().max(0.0) as usize + 1).clamp(a + 1, n);
-    let pad = (b - a).min((MAX_FRAMES.saturating_sub(b - a)) / 2);
-    let first = a.saturating_sub(pad);
-    let count = ((b + pad).min(n) - first).min(MAX_FRAMES);
-    Held {
-        level,
-        first,
-        count,
+
+    /// Puts a tile, its channels in turn, on the card.
+    fn place(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: &SpectrogramRenderer,
+        tile: tiles::Tile,
+        bytes: &[u8],
+    ) {
+        let layer = self.index.place(&self.grid, tile, bytes);
+        let of_channel = bytes.chunks_exact(self.grid.tile_bytes());
+        for (card, bytes) in self.cards.iter_mut().zip(of_channel) {
+            card.grow(device, queue, renderer, self.index.layers());
+            card.write(queue, layer, 0, bytes, COLUMNS);
+        }
+        self.louder = true;
+    }
+
+    /// **Cuts what `shown` lies over and is not on the card**, of a
+    /// transform in memory: the tiles a pan or a zoom uncovers, and none
+    /// where it uncovered none.
+    fn cut(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: &SpectrogramRenderer,
+        shown: &Shown,
+    ) {
+        let Some(mut stfts) = self.source.take() else {
+            return;
+        };
+        let seen = self.grid.seen(shown);
+        for tile in seen.each() {
+            if self.index.holds(tile) {
+                continue;
+            }
+            let mut bytes = Vec::with_capacity(stfts.len() * self.grid.tile_bytes());
+            for stft in &mut stfts {
+                if tile.level > 0 {
+                    stft.build_pyramid();
+                }
+                bytes.extend_from_slice(&tiles::cut(stft, &self.grid, tile));
+            }
+            self.place(device, queue, renderer, tile, &bytes);
+        }
+        self.source = Some(stfts);
+    }
+
+    /// **The frames its columns cover**: everything for a transform of a
+    /// whole signal, and for one of a run of it from where it is drawn to the
+    /// end of its last column. Nothing lies before a take's start or past its
+    /// end, so a run from the take's first frame is drawn from the start and
+    /// one whose windows reach the end is drawn to it: its first and last
+    /// columns reach the edges rather than leaving half a window dark there.
+    fn covers(&self) -> (f64, f64) {
+        let g = &self.grid;
+        let a = g.drawn_origin();
+        // what is left past the last window is shorter than a hop, the most a
+        // transform of the whole take leaves
+        let ends = g.origin + g.frames * g.hop + g.window > g.total;
+        (
+            if g.origin == 0 { f64::NEG_INFINITY } else { a },
+            if ends {
+                f64::INFINITY
+            } else {
+                a + (g.frames * g.hop) as f64
+            },
+        )
     }
 }
 
-/// **How many pictures of the whole take by other analyses a view keeps**
-/// ([`SpectrogramView::shelve`]): the one drawn and these two cover going
-/// back and forth between the analyses being compared, at a few megabytes
-/// each (a picture of the whole take is a column a pixel or so).
+/// What a view draws: a stored transform's tiles, or a live one's ring.
+enum Picture {
+    Tiled(Tiled),
+    Ring(Stft, Box<Card>),
+}
+
+/// **How many other analyses a view keeps the tiles of**
+/// ([`SpectrogramView::recall`]): the one drawn and these two cover going back
+/// and forth between the analyses being compared.
 pub const SHELVED: usize = 2;
 
+/// **The bins a view of `len` of the frequency axis from `start` reads**
+/// (`0, 1` the whole of it), on `scale` at the reference `tuning`, with the
+/// ones beside them a smooth picture is drawn through.
+pub(crate) fn bins_shown(
+    grid: &Grid,
+    scale: FreqScale,
+    tuning: f32,
+    (start, len): (f64, f64),
+) -> Range<usize> {
+    let mut axis = Axis::normalized(Unit::Hz);
+    axis.set_span(start, len);
+    let nyquist = f64::from(grid.nyquist()).max(1.0);
+    let floor = crate::host::ruler::axis_floor(scale, f64::from(tuning), nyquist);
+    let bins = grid.bins();
+    let at = |d: f64| {
+        let hz = crate::host::ruler::display_to_hz(d.clamp(0.0, 1.0), nyquist, scale, floor);
+        hz / nyquist * bins as f64 + 0.5
+    };
+    let a = (at(axis.start()).floor() - 2.0).max(0.0) as usize;
+    let b = (at(axis.start() + axis.len()).ceil() + 3.0).max(1.0) as usize;
+    let b = b.min(bins);
+    a.min(b - 1)..b
+}
+
+/// A spectrogram's picture, a texture a channel, with the display state
+/// (frequency window, scale, dB window), satisfying [`TimelineView`].
 pub struct SpectrogramView {
-    stft: Stft,
-    texture: SpectrogramTexture,
-    /// What of a **stored** transform the texture holds; `None` for a rolling
-    /// one, whose texture is its whole ring, and before the first frame.
-    held: Option<Held>,
+    picture: Picture,
+    /// **The tiles of other analyses of the same take**, the latest first: a
+    /// window size, a hop or a window shape tried and left, kept so that
+    /// going back to it draws it at once rather than analyzing the take
+    /// again ([`SHELVED`] of them).
+    shelved: Vec<Tiled>,
     /// The vertical display axis: the visible slice of the frequency display
     /// coordinate, normalized (`0, 1` = the whole axis).
     freq: Axis,
@@ -537,57 +573,50 @@ pub struct SpectrogramView {
     alpha: f32,
     /// The frequency window's start, snapshotted for absolute drag panning.
     drag_freq_start: f64,
-    /// Where this view's picture sits inside the viewport it is drawn with.
-    framing: Framing,
-    place: Place,
+    /// Where each channel's picture sits inside the viewport it is drawn
+    /// with, and in its target.
+    places: Vec<(Framing, Place)>,
     /// The quantized column a rolling push uploads through -- held so a landing
     /// column allocates nothing.
     scratch: Vec<u8>,
-    /// **The picture of the whole take under this one**, when this is a
-    /// transform of a span of it: drawn first, wherever this one's columns
-    /// do not reach. A zoom that leaves what is held, and an edit that moves
-    /// the take, show the whole take coarser until the new columns land,
-    /// where the held span was stretched over the view.
-    overview: Option<Box<SpectrogramView>>,
-    /// **Pictures of the whole take by other analyses**, the latest first:
-    /// a window size, a hop or a window shape tried and left, kept so that
-    /// going back to it draws it at once rather than analyzing the take
-    /// again ([`SHELVED`] of them).
-    shelved: Vec<SpectrogramView>,
-    /// The samples a finer picture drawn over this one covers, which this one
-    /// leaves to it.
-    hole: Option<(f64, f64)>,
     /// Each frequency band drawn at its own scale.
     normalize: bool,
     /// Drawn smooth between the bins and the columns, rather than in blocks.
     interpolate: bool,
     /// The reference A4 of a note axis, in hertz.
     tuning: f32,
-    /// **The loudest each row is in what this view holds**, and what the
-    /// card holds of a band's scale: the whole take's, under a span.
-    rows: Vec<u8>,
-    rows_on_card: Vec<u8>,
 }
 
 impl SpectrogramView {
+    /// A view of a transform in memory, a channel each, or `None` of none.
     pub fn new(
+        device: &wgpu::Device,
+        renderer: &SpectrogramRenderer,
+        stfts: Vec<Stft>,
+    ) -> Option<Self> {
+        let grid = Grid::of_stft(stfts.first()?);
+        let channels = stfts.len();
+        let tiled = Tiled::new(device, renderer, grid, channels, Some(stfts));
+        Some(Self::of(Picture::Tiled(tiled)))
+    }
+
+    /// A view of a take analyzed elsewhere, with the tiles of `batch`.
+    pub fn of_batch(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         renderer: &SpectrogramRenderer,
-        stft: Stft,
+        batch: &Batch,
     ) -> Self {
-        // A rolling ring is on the card whole, and written a column at a
-        // time. A stored transform is held by the stretch a frame shows
-        // ([`Self::hold`]), so all it needs here is somewhere to bind.
-        let texture = if stft.is_rolling() {
-            SpectrogramTexture::new(device, queue, renderer, &stft)
-        } else {
-            SpectrogramTexture::sized(device, renderer, 1, stft.n_bins())
-        };
+        let tiled = Tiled::new(device, renderer, batch.grid, batch.channels, None);
+        let mut view = Self::of(Picture::Tiled(tiled));
+        view.place(device, queue, renderer, batch, false);
+        view
+    }
+
+    fn of(picture: Picture) -> Self {
         Self {
-            stft,
-            texture,
-            held: None,
+            picture,
+            shelved: Vec::new(),
             freq: Axis::normalized(Unit::Hz),
             scale: FreqScale::Log,
             db_floor: -90.0,
@@ -595,17 +624,11 @@ impl SpectrogramView {
             colormap: 0,
             alpha: 1.0,
             drag_freq_start: 0.0,
-            framing: Framing::IDENTITY,
-            place: Place::default(),
+            places: Vec::new(),
             scratch: Vec::new(),
-            overview: None,
-            shelved: Vec::new(),
-            hole: None,
             normalize: false,
             interpolate: false,
             tuning: 440.0,
-            rows: Vec::new(),
-            rows_on_card: Vec::new(),
         }
     }
 
@@ -614,7 +637,6 @@ impl SpectrogramView {
     /// [`push_columns`](SpectrogramView::push_columns).
     pub fn rolling(
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
         renderer: &SpectrogramRenderer,
         capacity: usize,
         window_size: usize,
@@ -622,32 +644,40 @@ impl SpectrogramView {
         sample_rate: f32,
     ) -> Self {
         let stft = Stft::rolling(capacity, window_size / 2, hop, window_size, sample_rate);
-        Self::new(device, queue, renderer, stft)
+        let card = Self::ring_card(device, renderer, &stft);
+        Self::of(Picture::Ring(stft, Box::new(card)))
+    }
+
+    /// Somewhere for a ring's columns: the first layer of a texture as wide.
+    fn ring_card(device: &wgpu::Device, renderer: &SpectrogramRenderer, ring: &Stft) -> Card {
+        let size = (ring.capacity(), ring.n_bins(), FIRST_LAYERS);
+        Card::new(device, renderer, size, ring.n_bins())
     }
 
     /// Pushes newly analyzed columns (frame-major, `n_bins` each) into the ring
     /// and writes **only those texels**. The texture, the bind group and the
     /// analysis all survive the tick.
     pub fn push_columns(&mut self, queue: &wgpu::Queue, columns: &[f32]) {
-        let n_bins = self.stft.n_bins();
-        let capacity = self.stft.capacity();
-        if n_bins == 0 || capacity == 0 {
+        let Picture::Ring(ring, card) = &mut self.picture else {
+            return;
+        };
+        let n_bins = ring.n_bins();
+        if n_bins == 0 {
             return;
         }
         self.scratch.resize(n_bins, 0);
         for col in columns.chunks_exact(n_bins) {
-            let texel = self.stft.push_column(col);
+            let texel = ring.push_column(col);
             for (o, m) in self.scratch.iter_mut().zip(col) {
-                *o = (m.clamp(0.0, 1.0) * 255.0).round() as u8;
+                *o = quantize(*m);
             }
-            self.texture
-                .write_column(queue, texel, capacity, &self.scratch);
+            card.write(queue, 0, texel, &self.scratch, 1);
         }
     }
 
     /// Follows a live change of the retained span. The ring keeps its newest
     /// columns and the texture is rebuilt around them -- one full upload per
-    /// `retention` change, against one per tick before the ring existed.
+    /// `retention` change.
     pub fn set_retention(
         &mut self,
         device: &wgpu::Device,
@@ -656,152 +686,143 @@ impl SpectrogramView {
         capacity: usize,
     ) {
         let wanted = capacity.clamp(1, MAX_ROLLING_FRAMES);
-        if !self.stft.is_rolling() || self.stft.capacity() == wanted {
+        let Picture::Ring(ring, card) = &mut self.picture else {
+            return;
+        };
+        if ring.capacity() == wanted {
             return;
         }
-        self.stft.set_capacity(wanted);
-        self.texture = SpectrogramTexture::new(device, queue, renderer, &self.stft);
-    }
-
-    /// The analysis this view draws (e.g. for a frequency ruler's Nyquist).
-    pub fn stft(&self) -> &Stft {
-        &self.stft
-    }
-
-    /// **Where column 0 is drawn from**: the sample its first window starts
-    /// at, moved on by half of what a window reaches past its hop. A column
-    /// stands for `hop` frames, and its windows start there and reach a
-    /// window further, so a column drawn from where they start shows what
-    /// happened up to half a window early -- a click lit the block before
-    /// the one it is in. Centred on what its windows measured, it is drawn
-    /// where that happened. A ring is drawn by its newest column, as it is.
-    pub fn drawn_origin(&self) -> f64 {
-        if self.stft.is_rolling() {
-            return self.stft.origin() as f64;
+        ring.set_capacity(wanted);
+        **card = Self::ring_card(device, renderer, ring);
+        let mut texels = vec![0u8; wanted * ring.n_bins()];
+        for f in 0..ring.n_frames() {
+            let x = ring.texel_of(f);
+            for (row, m) in texels.chunks_exact_mut(wanted).zip(ring.column(f)) {
+                row[x] = quantize(*m);
+            }
         }
-        let reach = self
-            .stft
-            .window_size()
-            .saturating_sub(self.stft.analysis().0.max(1));
-        self.stft.origin() as f64 + reach as f64 * 0.5
+        card.write(queue, 0, 0, &texels, wanted);
     }
 
-    /// **The samples this view's columns cover**: everything for a transform
-    /// of a whole signal and for a ring, and for one of a span from where it
-    /// is drawn to the end of its last column. Nothing lies before a take's
-    /// start or past its end, so a span from the take's first frame is drawn
-    /// from the start and one whose windows reach the end is drawn to it, as
-    /// a whole transform is: its first and last columns reach the edges
-    /// rather than leaving half a window dark there.
-    pub fn covers(&self) -> (f64, f64) {
-        if !self.stft.is_span() {
-            return (f64::NEG_INFINITY, f64::INFINITY);
+    /// The live transform it draws, or `None` where it draws a stored one.
+    pub fn ring(&self) -> Option<&Stft> {
+        match &self.picture {
+            Picture::Ring(ring, _) => Some(ring),
+            Picture::Tiled(_) => None,
         }
-        let a = self.drawn_origin();
-        let b = a + (self.stft.n_frames() * self.stft.hop()) as f64;
-        (
-            if self.stft.origin() == 0 {
-                f64::NEG_INFINITY
-            } else {
-                a
-            },
-            if self.reaches_end() { f64::INFINITY } else { b },
-        )
     }
 
-    /// Whether its last window reaches the take's end: what is left past it
-    /// is shorter than a hop, the most a transform of the whole take leaves.
-    fn reaches_end(&self) -> bool {
-        let s = &self.stft;
-        let last = s.origin() + s.n_frames().saturating_sub(1) * s.hop() + s.window_size();
-        last + s.hop() > s.total_samples()
+    /// **The grid of the list it draws**, whose tiles are analyzed elsewhere
+    /// and asked for; `None` for a ring and for a transform in memory.
+    pub fn list(&self) -> Option<&Grid> {
+        match &self.picture {
+            Picture::Tiled(t) if t.source.is_none() => Some(&t.grid),
+            _ => None,
+        }
     }
 
-    /// Whether its columns cover the whole of the take it is a picture of:
-    /// what its windows were analyzed over, wherever they are drawn.
-    pub fn is_whole(&self) -> bool {
-        !self.stft.is_span() || (self.stft.origin() == 0 && self.reaches_end())
+    /// The frames its columns cover, or `None` for a ring.
+    #[cfg(test)]
+    pub(crate) fn covers(&self) -> Option<(f64, f64)> {
+        match &self.picture {
+            Picture::Tiled(t) => Some(t.covers()),
+            Picture::Ring(..) => None,
+        }
     }
 
-    /// The picture of the whole take drawn under this one (see the field).
-    pub fn overview(&self) -> Option<&SpectrogramView> {
-        self.overview.as_deref()
+    /// The channels it draws.
+    pub fn channels(&self) -> usize {
+        match &self.picture {
+            Picture::Tiled(t) => t.cards.len(),
+            Picture::Ring(..) => 1,
+        }
     }
 
-    /// Takes the picture of the whole take from under this one.
-    pub fn take_overview(&mut self) -> Option<SpectrogramView> {
-        self.overview.take().map(|o| *o)
+    /// Nyquist, in hertz: the top of the frequency axis.
+    pub fn nyquist(&self) -> f32 {
+        match &self.picture {
+            Picture::Tiled(t) => t.grid.nyquist(),
+            Picture::Ring(ring, _) => ring.nyquist(),
+        }
     }
 
-    /// Puts `overview`, a picture of the whole take, under this one.
-    pub fn set_overview(&mut self, overview: Option<SpectrogramView>) {
-        self.overview = overview.map(Box::new);
+    /// **Whether it has nothing to show yet**: a list none of whose tiles
+    /// came.
+    pub fn is_empty(&self) -> bool {
+        matches!(&self.picture, Picture::Tiled(t) if t.source.is_none() && t.index.is_empty())
     }
 
-    /// Whether this is a transform by `analysis`: a window size, a hop and
-    /// a window shape.
-    pub fn analyzed_as(&self, (window, hop, wintype): (usize, usize, i32)) -> bool {
-        self.stft.window_size() == window && self.stft.analysis() == (hop.max(1), wintype)
-    }
-
-    /// **Keeps `whole`, a picture of the whole take by another analysis**,
-    /// first, in place of one by the same analysis, and lets the oldest go
-    /// past [`SHELVED`].
-    pub fn shelve(&mut self, whole: SpectrogramView) {
-        let analysis = (
-            whole.stft.window_size(),
-            whole.stft.analysis().0,
-            whole.stft.analysis().1,
-        );
-        self.shelved.retain(|v| !v.analyzed_as(analysis));
-        self.shelved.insert(0, whole);
-        self.shelved.truncate(SHELVED);
-    }
-
-    /// Takes the pictures by other analyses kept with this one.
-    pub fn take_shelved(&mut self) -> Vec<SpectrogramView> {
-        std::mem::take(&mut self.shelved)
-    }
-
-    /// Whether a picture of the whole take by `analysis` is kept with this
-    /// one and is not the one drawn: what [`recall`](Self::recall) would
-    /// bring back.
-    pub fn can_recall(&self, analysis: (usize, usize, i32)) -> bool {
-        let drawn = if self.is_whole() {
-            Some(self)
-        } else {
-            self.overview()
+    /// The tiles of `grid` it has, drawn or kept aside, or `None` where it
+    /// draws none of that grid.
+    pub fn held(&self, grid: &Grid) -> Option<&Index> {
+        let drawn = match &self.picture {
+            Picture::Tiled(t) if t.source.is_none() => Some(t),
+            _ => None,
         };
-        !drawn.is_some_and(|v| v.analyzed_as(analysis))
-            && self.shelved.iter().any(|v| v.analyzed_as(analysis))
+        drawn
+            .into_iter()
+            .chain(&self.shelved)
+            .find(|t| t.grid == *grid)
+            .map(|t| &t.index)
     }
 
-    /// **Brings back the picture of the whole take by `analysis`**, when one
-    /// is kept: it becomes this view where this one is of the whole take,
-    /// and the overview under it where this one is of a span, and the one it
-    /// replaces is kept in its place.
-    pub fn recall(&mut self, analysis: (usize, usize, i32)) -> bool {
-        if !self.can_recall(analysis) {
-            return false;
+    /// **Takes the tiles of `batch`**, for every channel. Of another analysis
+    /// than the one drawn, they are drawn in its place and what it had is
+    /// kept aside; of a take `edited` since, or of another length, nothing it
+    /// had is of it any more and all of it goes.
+    pub fn place(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: &SpectrogramRenderer,
+        batch: &Batch,
+        edited: bool,
+    ) {
+        let same = |t: &Tiled| t.source.is_none() && t.cards.len() == batch.channels.max(1);
+        let stands = !edited
+            && matches!(&self.picture, Picture::Tiled(t)
+                if same(t) && t.grid.total == batch.grid.total);
+        if !stands {
+            self.shelved.clear();
+            let new = Tiled::new(device, renderer, batch.grid, batch.channels, None);
+            self.picture = Picture::Tiled(new);
+        } else if !self.recall(&batch.grid) && self.list() != Some(&batch.grid) {
+            let new = Tiled::new(device, renderer, batch.grid, batch.channels, None);
+            self.draw_instead(new);
         }
-        let Some(i) = self.shelved.iter().position(|v| v.analyzed_as(analysis)) else {
+        let Picture::Tiled(drawn) = &mut self.picture else {
+            return;
+        };
+        for (tile, bytes) in &batch.tiles {
+            drawn.place(device, queue, renderer, *tile, bytes);
+        }
+    }
+
+    /// **Draws `new` and keeps aside what was drawn**, first, letting the
+    /// oldest go past [`SHELVED`]. A picture not begun is nothing to go back
+    /// to.
+    fn draw_instead(&mut self, new: Tiled) {
+        let was = std::mem::replace(&mut self.picture, Picture::Tiled(new));
+        if let Picture::Tiled(was) = was
+            && was.source.is_none()
+            && !was.index.is_empty()
+        {
+            self.shelved.insert(0, was);
+            self.shelved.truncate(SHELVED);
+        }
+    }
+
+    /// **Brings back the tiles of `grid`**, when they are kept aside, and
+    /// keeps the ones drawn in their place.
+    pub fn recall(&mut self, grid: &Grid) -> bool {
+        let Some(i) = self.shelved.iter().position(|t| t.grid == *grid) else {
             return false;
         };
-        let mut found = self.shelved.remove(i);
-        if self.is_whole() {
-            std::mem::swap(self, &mut found);
-            self.shelved = found.take_shelved();
-            self.shelve(found);
-        } else if let Some(left) = self.overview.replace(Box::new(found)) {
-            self.shelve(*left);
-        }
+        let found = self.shelved.remove(i);
+        self.draw_instead(found);
         true
     }
 
-    /// Sets the display state from widget props: the dB window (contrast), the
-    /// frequency-axis scale and the colormap (0 = viridis, 1 = magma, 2 =
-    /// grayscale). Cheap -- everything lands in the shader uniforms, so a live
-    /// `/gui_set` retunes the view with zero recompute.
     /// **The weight this texture is drawn at** as one layer of a stack, in
     /// `[0, 1]` -- a uniform write, like every other display control here.
     pub fn set_alpha(&mut self, alpha: f32) {
@@ -818,6 +839,10 @@ impl SpectrogramView {
         self.tuning = tuning;
     }
 
+    /// Sets the display state from widget props: the dB window (contrast), the
+    /// frequency-axis scale and the colormap (0 = viridis, 1 = magma, 2 =
+    /// grayscale). Everything lands in the shader uniforms, so a live
+    /// `/gui_set` retunes the view with zero recompute.
     pub fn set_display(&mut self, db_floor: f32, db_ceil: f32, scale: FreqScale, colormap: u32) {
         self.db_floor = db_floor;
         self.db_ceil = db_ceil;
@@ -833,189 +858,131 @@ impl SpectrogramView {
         crate::host::ruler::axis_floor(
             self.scale,
             f64::from(self.tuning),
-            f64::from(self.stft.nyquist()),
+            f64::from(self.nyquist()),
         ) as f32
     }
 
     /// Sets the visible frequency window from normalized display coordinates
     /// (`start, len` with `0, 1` = the full axis; clamped) -- the live
-    /// `y_start`/`y_len` props of the editor-grade widget. The internal view
-    /// keeps the display-coordinate convention (scaled by `n_bins`), so the
-    /// shader's display->bin mapping is untouched.
+    /// `y_start`/`y_len` props of the editor-grade widget.
     pub fn set_freq_window(&mut self, start: f64, len: f64) {
         self.freq.set_span(start, len);
     }
 
-    /// Sets where the picture sits inside the viewport it is drawn with (see
-    /// [`Framing`]) -- a shader uniform, so a view cut by the window edge costs
-    /// nothing extra to draw.
-    pub fn set_framing(&mut self, framing: Framing, place: Place) {
-        self.framing = framing;
-        self.place = place;
+    /// Sets where channel `channel`'s picture sits inside the viewport it is
+    /// drawn with (see [`Framing`]) -- a shader uniform, so a view cut by the
+    /// window edge costs nothing extra to draw.
+    pub fn set_framing(&mut self, channel: usize, framing: Framing, place: Place) {
+        if self.places.len() <= channel {
+            self.places
+                .resize(channel + 1, (Framing::IDENTITY, Place::default()));
+        }
+        self.places[channel] = (framing, place);
     }
 
-    /// **Brings onto the card what `view` shows**, `width_px` wide: the run of
-    /// columns [`hold_for`] names, uploaded when the texture does not already
-    /// cover it at that level. A pan inside the margins and a frame that
-    /// moved nothing upload nothing.
-    ///
-    /// This is what lets a transform be longer than a texture is wide, and
-    /// what keeps a zoomed-out picture honest: the columns drawn are the
-    /// pyramid's, each the mean power of the frames it stands for, where one
-    /// texture of every frame left a sampler to pick two of ten.
-    fn hold(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        renderer: &SpectrogramRenderer,
-        view: &View,
-        width_px: u32,
+    /// Records channel `channel`'s draw.
+    pub fn draw_channel(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        renderers: &Renderers,
+        channel: usize,
     ) {
-        if self.stft.is_rolling() {
-            return;
-        }
-        let hop = self.stft.hop().max(1) as f64;
-        // A transform of a span counts its frames from where the span starts.
-        let start = view.start - self.drawn_origin();
-        let view = &View {
-            start,
-            len: view.len,
+        let card = match &self.picture {
+            Picture::Tiled(t) => t.cards.get(channel),
+            Picture::Ring(_, card) => (channel == 0).then_some(&**card),
         };
-        let want = hold_for(
-            view.start / hop,
-            view.len / hop,
-            width_px,
-            self.stft.levels(),
-            |level| self.stft.level_frames(level),
-        );
-        let covered = self.held.is_some_and(|held| {
-            // What the view needs at this level, without the margins.
-            let scale = (1u64 << want.level) as f64;
-            let n = self.stft.level_frames(want.level).max(1);
-            let a = ((view.start / hop / scale).floor().max(0.0) as usize).min(n - 1);
-            let b = (((view.start + view.len) / hop / scale).ceil().max(0.0) as usize + 1)
-                .clamp(a + 1, n);
-            held.level == want.level && held.first <= a && b <= held.first + held.count
-        });
-        if covered {
-            return;
-        }
-        if want.level > 0 {
-            self.stft.build_pyramid();
-        }
-        let (w, h) = (want.count.max(1), self.stft.n_bins().max(1));
-        if self.held.is_none_or(|held| held.count != want.count) {
-            self.texture = SpectrogramTexture::sized(device, renderer, w, h);
-        }
-        // Row-major by bin, a column a run of bins: transposed as it is
-        // quantized, through the one scratch column.
-        let mut texels = vec![0u8; w * h];
-        self.scratch.resize(h, 0);
-        for x in 0..want.count {
-            self.stft
-                .level_column(want.level, want.first + x, &mut self.scratch);
-            for (b, q) in self.scratch.iter().enumerate() {
-                texels[b * w + x] = *q;
-            }
-        }
-        self.texture.write_all(queue, &texels, w, h);
-        self.rows = texels
-            .chunks_exact(w)
-            .map(|row| row.iter().copied().max().unwrap_or(0))
-            .collect();
-        self.rows_on_card.clear();
-        self.held = Some(want);
-    }
-
-    /// What of the transform is on the card (see [`Held`]).
-    pub fn held(&self) -> Option<Held> {
-        self.held
-    }
-
-    /// The visible sample range as a normalized `[start, start+len]` across
-    /// the **texture**: over what is held of a stored transform, and over the
-    /// ring of a rolling one ([`Stft::time_fraction`]).
-    fn time_fraction(&self, view: &View) -> (f32, f32) {
-        match self.held {
-            Some(held) if !self.stft.is_rolling() => {
-                let scale = self.stft.hop().max(1) as f64 * (1u64 << held.level) as f64;
-                let width = held.count.max(1) as f64;
-                let start = view.start - self.drawn_origin();
-                (
-                    ((start / scale - held.first as f64) / width) as f32,
-                    (view.len / scale / width) as f32,
-                )
-            }
-            _ => self.stft.time_fraction(
-                view.start - (self.drawn_origin() - self.stft.origin() as f64),
-                view.len,
-            ),
+        if let Some(card) = card {
+            renderers.spectrogram.draw(pass, card);
         }
     }
 
-    /// Build the GPU uniforms from the current time `view` and display state.
+    /// The uniforms every channel shares, over what `view` shows: the time
+    /// window, the tiles it is read from and the display state.
     ///
     /// The frequency window is expressed in *display* coordinates `[0, 1]`
-    /// (the screen's vertical axis), not in bins. The linear/log mapping from
-    /// that display coordinate to a normalized bin happens in the shader over
-    /// the full axis, so zoom/pan use a plain linear screen anchor and the
-    /// point under the cursor stays fixed in both modes.
-    fn uniforms(&self, view: &View) -> Uniforms {
-        let (start, len) = self.time_fraction(view);
+    /// (the screen's vertical axis), not in bins. The mapping from that
+    /// display coordinate to a bin happens in the shader over the full axis,
+    /// so zoom/pan use a plain linear screen anchor and the point under the
+    /// cursor stays fixed on every scale.
+    fn uniforms(&self, view: &View, shown: Option<&Shown>) -> Uniforms {
         let across = |s: f64| ((s - view.start) / view.len.max(f64::MIN_POSITIVE)) as f32;
-        let (a, b) = self.covers();
-        let (hole_a, hole_b) = self
-            .hole
-            .map_or((1.0, 0.0), |(a, b)| (across(a), across(b)));
-
-        let (d0, d1) = (
-            self.freq.start() as f32,
-            (self.freq.start() + self.freq.len()) as f32,
-        );
-        // Bottom of the log axis (~20 Hz, or C0 of a note axis), normalized
-        // to Nyquist.
-        let f_lo = self.log_floor();
-
+        let mut map = [[tiles::MISSING; 4]; MAP_VECTORS];
+        let (time, cover, grid) = match (&self.picture, shown) {
+            (Picture::Tiled(t), Some(shown)) => {
+                let drawn = t.index.draw(&t.grid, shown);
+                for (i, entry) in drawn.map.iter().enumerate() {
+                    map[i / 4][i % 4] = *entry;
+                }
+                let hop = t.grid.hop_at(drawn.level) as f64;
+                let first = (drawn.first * COLUMNS) as f64;
+                let (a, b) = t.covers();
+                (
+                    [
+                        ((view.start - t.grid.drawn_origin()) / hop - first) as f32,
+                        (view.len / hop) as f32,
+                        drawn.band as f32,
+                    ],
+                    [
+                        across(a),
+                        across(b),
+                        -first as f32,
+                        (t.grid.columns(drawn.level) as f64 - first) as f32,
+                    ],
+                    [COLUMNS, t.grid.rows(), drawn.across, t.grid.bins()],
+                )
+            }
+            (Picture::Ring(ring, _), _) => {
+                // the ring twice over, so its window is one run of columns
+                // wherever the newest one landed
+                let (start, len) = ring.time_fraction(view.start, view.len);
+                let width = ring.tex_width() as f32;
+                map[0] = [tiles::entry(0, 0, 0); 4];
+                (
+                    [start * width, len * width, 0.0],
+                    [f32::NEG_INFINITY, f32::INFINITY, 0.0, width],
+                    [ring.capacity(), ring.n_bins(), 2, ring.n_bins()],
+                )
+            }
+            (Picture::Tiled(t), None) => (
+                [0.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0, 1.0],
+                [1, 1, 1, t.grid.bins()],
+            ),
+        };
         let span = -REF_FLOOR;
         let lo = ((self.db_floor - REF_FLOOR) / span).clamp(0.0, 1.0);
         let hi = ((self.db_ceil - REF_FLOOR) / span).clamp(0.0, 1.0);
-
         Uniforms {
-            time: [start, len, self.stft.nyquist(), 0.0],
-            freq: [d0, d1, self.scale.index() as f32, f_lo],
-            db: [lo, hi, self.colormap as f32, self.alpha],
-            rect: [
-                self.framing.scale[0],
-                self.framing.scale[1],
-                self.framing.offset[0],
-                self.framing.offset[1],
+            time: [time[0], time[1], self.nyquist(), time[2]],
+            freq: [
+                self.freq.start() as f32,
+                (self.freq.start() + self.freq.len()) as f32,
+                self.scale.index() as f32,
+                self.log_floor(),
             ],
-            cover: [across(a), across(b), hole_a, hole_b],
+            db: [lo, hi, self.colormap as f32, self.alpha],
+            rect: [1.0, 1.0, 0.0, 0.0],
+            cover,
             shape: [
                 f32::from(u8::from(self.normalize)),
                 f32::from(u8::from(self.interpolate)),
                 0.0,
                 0.0,
             ],
-            place: [
-                self.place.body.0.floor() - self.place.off.0,
-                self.place.body.1.floor() - self.place.off.1,
-                self.place.body.0.fract(),
-                self.place.body.1.fract(),
-            ],
-            size: [
-                self.place.body.2.max(1e-3),
-                self.place.body.3.max(1e-3),
-                f32::from(u8::from(self.place.mirrored)),
-                0.0,
-            ],
+            place: [0.0; 4],
+            size: [1.0, 1.0, 0.0, 0.0],
+            grid: grid.map(|n| n as u32),
+            map,
         }
     }
 }
 
 impl TimelineView for SpectrogramView {
     fn total_samples(&self) -> usize {
-        self.stft.total_samples()
+        match &self.picture {
+            Picture::Tiled(t) => t.grid.total,
+            Picture::Ring(ring, _) => ring.total_samples(),
+        }
     }
 
     fn upload(
@@ -1026,43 +993,67 @@ impl TimelineView for SpectrogramView {
         view: &View,
         render_width_px: u32,
     ) {
-        if let Some(mut overview) = self.overview.take() {
-            // Drawn as this one is, and left out where this one is drawn.
-            overview.freq = self.freq;
-            overview.scale = self.scale;
-            overview.db_floor = self.db_floor;
-            overview.db_ceil = self.db_ceil;
-            overview.colormap = self.colormap;
-            overview.alpha = self.alpha;
-            overview.framing = self.framing;
-            overview.place = self.place;
-            overview.normalize = self.normalize;
-            overview.interpolate = self.interpolate;
-            overview.tuning = self.tuning;
-            overview.hole = Some(self.covers());
-            overview.upload(device, queue, renderers, view, render_width_px);
-            self.overview = Some(overview);
+        let mut shown = None;
+        if let Picture::Tiled(t) = &mut self.picture {
+            let window = (self.freq.start(), self.freq.len());
+            let shown = shown.insert(Shown {
+                start: view.start,
+                len: view.len,
+                width: f64::from(render_width_px),
+                bins: bins_shown(&t.grid, self.scale, self.tuning, window),
+            });
+            t.index.look(&t.grid, shown);
+            t.cut(device, queue, &renderers.spectrogram, shown);
+            // A band's scale is the whole take's where it is here, so a zoom
+            // does not change how loud a band looks.
+            if self.normalize && std::mem::take(&mut t.louder) {
+                for (channel, card) in t.cards.iter().enumerate() {
+                    card.write_rows(queue, &t.index.loudest(&t.grid, channel));
+                }
+            }
         }
-        self.hold(device, queue, &renderers.spectrogram, view, render_width_px);
-        // A band's scale is the whole take's where there is one, so a zoom
-        // does not change how loud a band looks.
-        let rows = self
-            .overview
-            .as_ref()
-            .map_or(&self.rows, |overview| &overview.rows);
-        if self.normalize && *rows != self.rows_on_card {
-            self.texture.write_rows(queue, rows);
-            self.rows_on_card = rows.clone();
+        let shared = self.uniforms(view, shown.as_ref());
+        let cards = match &self.picture {
+            Picture::Tiled(t) => &t.cards[..],
+            Picture::Ring(_, card) => std::slice::from_ref(&**card),
+        };
+        for (channel, card) in cards.iter().enumerate() {
+            let (framing, place) = self
+                .places
+                .get(channel)
+                .copied()
+                .unwrap_or((Framing::IDENTITY, Place::default()));
+            card.write_uniforms(
+                queue,
+                &Uniforms {
+                    rect: [
+                        framing.scale[0],
+                        framing.scale[1],
+                        framing.offset[0],
+                        framing.offset[1],
+                    ],
+                    place: [
+                        place.body.0.floor() - place.off.0,
+                        place.body.1.floor() - place.off.1,
+                        place.body.0.fract(),
+                        place.body.1.fract(),
+                    ],
+                    size: [
+                        place.body.2.max(1e-3),
+                        place.body.3.max(1e-3),
+                        f32::from(u8::from(place.mirrored)),
+                        0.0,
+                    ],
+                    ..shared
+                },
+            );
         }
-        let u = self.uniforms(view);
-        self.texture.write_uniforms(queue, &u);
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, renderers: &Renderers) {
-        if let Some(overview) = &self.overview {
-            renderers.spectrogram.draw(pass, &overview.texture);
+        for channel in 0..self.channels() {
+            self.draw_channel(pass, renderers, channel);
         }
-        renderers.spectrogram.draw(pass, &self.texture);
     }
 
     /// `L` cycles the frequency scale (linear -> log -> mel -> bark); `[` / `]`
@@ -1104,58 +1095,5 @@ impl TimelineView for SpectrogramView {
         self.freq
             .set_start(self.drag_freq_start + total * self.freq.len());
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // The analysis is tested where it lives (`clausters_core::analysis::stft`); here,
-    // what a view puts on the card of it.
-
-    /// **What is on the card is what the screen can show of what it shows.**
-    /// Zoomed in on a transform longer than a texture, the view holds its own
-    /// stretch of the transform's columns and as much again either side;
-    /// zoomed out, a level with about a column to the pixel; and a short
-    /// transform whole.
-    #[test]
-    fn a_view_holds_the_stretch_it_shows_at_the_screens_level() {
-        // 56 250 frames, seven textures wide, with seven levels above them.
-        let frames = 56_250usize;
-        let at = |level: usize| {
-            let mut n = frames;
-            for _ in 0..level {
-                n = n.div_ceil(2);
-            }
-            n
-        };
-        let levels = 7;
-        // Zoomed in: 800 frames in 800 pixels, a minute into the file.
-        let near = hold_for(5000.0, 800.0, 800, levels, at);
-        assert_eq!(near.level, 0, "a column to the pixel: the transform's own");
-        assert!(near.first <= 5000 && near.first + near.count >= 5801);
-        assert!(
-            near.count >= 2400 && near.count <= MAX_FRAMES,
-            "with margins"
-        );
-        // Zoomed out on all of it: sixty frames to the pixel is level five,
-        // where there are fewer than two.
-        let far = hold_for(0.0, frames as f64, 900, levels, at);
-        assert_eq!(far.level, 5);
-        assert_eq!((far.first, far.count), (0, at(5)), "all of that level");
-        assert!(far.count <= 2 * 900);
-        // A view wider than a texture's half of level-0 frames is never held
-        // at level 0, however many pixels it claims.
-        let wide = hold_for(0.0, 6000.0, 8000, levels, at);
-        assert!(wide.level >= 1 && wide.count <= MAX_FRAMES);
-        // A short transform, shown whole or in part, is held whole.
-        let short = hold_for(100.0, 200.0, 800, 0, |_| 500);
-        assert_eq!((short.level, short.first, short.count), (0, 0, 500));
-        // A view hanging off either end holds what there is.
-        let past = hold_for(-50.0, 100.0, 800, 0, |_| 500);
-        assert_eq!(past.first, 0);
-        let beyond = hold_for(480.0, 100.0, 800, 0, |_| 500);
-        assert_eq!(beyond.first + beyond.count, 500);
     }
 }

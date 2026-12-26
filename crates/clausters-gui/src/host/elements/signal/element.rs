@@ -903,6 +903,7 @@ impl SignalElement {
                 self.spectral.hop,
                 self.spectral.wintype,
             ),
+            keep: self.spectral.keep,
         }
     }
 

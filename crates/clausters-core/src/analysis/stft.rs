@@ -151,10 +151,6 @@ pub struct Stft {
     window_size: usize,
     sample_rate: f32,
     mags: Vec<f32>,
-    /// **The columns of a transform made of stored ones** ([`Stft::of_span`]),
-    /// a byte a magnitude as they came and as a texture takes them, in
-    /// place of `mags`, which is then empty.
-    stored: Vec<u8>,
     /// Ring capacity in columns, or `0` for a stored transform. A rolling
     /// transform's `mags` is always `capacity * n_bins` long, however few
     /// columns have landed.
@@ -173,17 +169,11 @@ pub struct Stft {
     levels: Vec<Vec<u8>>,
     /// **The sample its first frame starts at**: `0` for a transform of a
     /// whole signal, and where the span begins for one of a span
-    /// ([`Stft::of_span`]) -- a long signal analyzed only where it is looked
+    /// ([`Stft::placed_at`]) -- a long signal analyzed only where it is looked
     /// at. Frame `f` starts at `origin + f * hop`.
     origin: usize,
-    /// Whether this is a transform of a span ([`Stft::of_span`]), which a view
-    /// asks again when it moves past it, rather than of a whole signal.
-    span: bool,
     /// **The analysis its columns come from**: the hop between two windows
-    /// and the window's shape (`wintype`). A stored transform's hop is its
-    /// columns'; one of a span may stand for many windows a column
-    /// ([`Stft::with_analysis`]), which is what a view asks again by when it
-    /// is told to analyze otherwise.
+    /// and the window's shape (`wintype`).
     analysis: (usize, i32),
 }
 
@@ -338,12 +328,10 @@ impl Stft {
             window_size,
             sample_rate,
             mags,
-            stored: Vec::new(),
             capacity: 0,
             head: 0,
             levels: Vec::new(),
             origin: 0,
-            span: false,
             analysis: (hop, wintype),
         }
     }
@@ -410,54 +398,12 @@ impl Stft {
             window_size,
             sample_rate,
             mags: vec![0.0; capacity * n_bins],
-            stored: Vec::new(),
             capacity,
             head: 0,
             levels: Vec::new(),
             origin: 0,
-            span: false,
             analysis: (hop.max(1), 0),
         }
-    }
-
-    /// **A stored transform of a span of a longer signal**, from columns
-    /// analyzed elsewhere: `columns` frames of `n_bins` normalized
-    /// magnitudes, a byte each ([`quantize`]), frame-major, the first starting at sample `origin` and
-    /// each `hop` after the last, of a signal `total_samples` long.
-    ///
-    /// What it is for is a signal too long to analyze whole -- a take of
-    /// hours drawn from files -- of which only the span under the eye is
-    /// analyzed, at a hop of about a column of the view, and analyzed again
-    /// when the view moves. `None` when the magnitudes are not `columns *
-    /// n_bins` long or there are no bins.
-    pub fn of_span(
-        stored: Vec<u8>,
-        n_bins: usize,
-        origin: usize,
-        hop: usize,
-        window_size: usize,
-        sample_rate: f32,
-        total_samples: usize,
-    ) -> Option<Self> {
-        if n_bins == 0 || !stored.len().is_multiple_of(n_bins) {
-            return None;
-        }
-        Some(Self {
-            total_samples,
-            n_frames: stored.len() / n_bins,
-            n_bins,
-            hop: hop.max(1),
-            window_size,
-            sample_rate,
-            mags: Vec::new(),
-            stored,
-            capacity: 0,
-            head: 0,
-            levels: Vec::new(),
-            origin,
-            span: true,
-            analysis: (hop.max(1), 0),
-        })
     }
 
     /// **The same transform, as a span of a longer signal**: its first frame
@@ -467,15 +413,7 @@ impl Stft {
     pub fn placed_at(mut self, origin: usize, total_samples: usize) -> Self {
         self.origin = origin;
         self.total_samples = total_samples;
-        self.span = true;
         self.levels.clear();
-        self
-    }
-
-    /// The same transform, its columns said to come from windows every
-    /// `hop` of the shape `wintype` names.
-    pub fn with_analysis(mut self, hop: usize, wintype: i32) -> Self {
-        self.analysis = (hop.max(1), wintype);
         self
     }
 
@@ -488,11 +426,6 @@ impl Stft {
     /// The sample the first frame starts at (see the field).
     pub fn origin(&self) -> usize {
         self.origin
-    }
-
-    /// Whether this transform is of a span of its signal ([`Stft::of_span`]).
-    pub fn is_span(&self) -> bool {
-        self.span
     }
 
     /// Builds the time pyramid of a stored transform (see the field): the
@@ -519,9 +452,6 @@ impl Stft {
                     }
                     match below {
                         Some(texels) => mean.add_bytes(&texels[k * bins..(k + 1) * bins], 1.0, 1.0),
-                        None if self.mags.is_empty() => {
-                            mean.add_bytes(&self.stored[k * bins..(k + 1) * bins], 1.0, 1.0);
-                        }
                         None => mean.add_magnitudes(self.column(k), 1.0),
                     }
                 }
@@ -534,7 +464,7 @@ impl Stft {
 
     /// How many levels the pyramid has above the transform's own columns,
     /// built or not: they halve the frame count down to one a narrow view
-    /// still has more columns of than pixels ([`LEVEL_FRAMES`]).
+    /// still has more columns of than pixels (`LEVEL_FRAMES`).
     pub fn levels(&self) -> usize {
         if self.capacity > 0 || self.n_bins == 0 {
             return 0;
@@ -557,10 +487,6 @@ impl Stft {
             Some(texels) => {
                 let at = frame * self.n_bins;
                 out.copy_from_slice(&texels[at..at + self.n_bins]);
-            }
-            None if self.mags.is_empty() => {
-                let at = frame * self.n_bins;
-                out.copy_from_slice(&self.stored[at..at + self.n_bins]);
             }
             None => {
                 for (o, m) in out.iter_mut().zip(self.column(frame)) {
@@ -609,9 +535,7 @@ impl Stft {
         &self.mags
     }
 
-    /// Logical column `i` (0 = the oldest retained), whichever texel it lives
-    /// in, of a transform analyzed here: one made of stored columns
-    /// ([`Self::of_span`]) is read by [`Self::level_column`].
+    /// Logical column `i` (0 = the oldest retained), whichever texel it lives in.
     pub fn column(&self, i: usize) -> &[f32] {
         let at = self.texel_of(i) * self.n_bins;
         &self.mags[at..at + self.n_bins]
@@ -626,14 +550,12 @@ impl Stft {
         }
     }
 
-    /// The width of the magnitude texture this transform is drawn from.
+    /// The columns this transform is drawn as.
     ///
-    /// A rolling ring is stored **twice**, back to back, which is what keeps the
-    /// visible window one contiguous run of texels however far the write cursor
-    /// has wrapped. The alternative is wrapping in the shader, and a linear
-    /// sample across the seam blends the newest column into the oldest -- a
-    /// visible stripe travelling through the picture. The doubled width is why
-    /// a rolling ring is bounded at half a texture by whoever draws it.
+    /// A rolling ring reads as **two copies** of itself, back to back, which
+    /// is what keeps the visible window one contiguous run of columns however
+    /// far the write cursor has wrapped: whoever draws it reads column `c` at
+    /// texel `c % capacity`.
     pub fn tex_width(&self) -> usize {
         if self.capacity > 0 {
             self.capacity * 2
@@ -643,8 +565,7 @@ impl Stft {
     }
 
     /// Appends one analyzed column, dropping the oldest once the ring is full.
-    /// Returns the texel column it landed in; its mirror sits `capacity` texels
-    /// to the right. A no-op (returning 0) on a stored transform.
+    /// Returns the texel column it landed in. A no-op (returning 0) on a stored transform.
     pub fn push_column(&mut self, col: &[f32]) -> usize {
         if self.capacity == 0 {
             return 0;
@@ -735,12 +656,10 @@ impl Stft {
             window_size,
             sample_rate,
             mags,
-            stored: Vec::new(),
             capacity: 0,
             head: 0,
             levels: Vec::new(),
             origin: 0,
-            span: false,
             analysis: (hop, 0),
         })
     }
@@ -812,35 +731,14 @@ mod tests {
         assert_eq!(max_frames(1 << 16), MIN_FRAMES);
     }
 
-    /// **A transform made of stored columns gives them back as they came**,
-    /// counts its levels before any is folded, and folds them as one
-    /// analyzed here does. One stored column is its own mean, which is what
-    /// lets a reader hand it over without folding it.
+    /// **One stored column is its own mean**, which is what lets a reader
+    /// hand it over without folding it.
     #[test]
-    fn stored_columns_are_kept_as_they_are() {
-        let bins = 256;
-        let frames = 1100;
-        let byte = |f: usize, b: usize| ((f * 7 + b) % 256) as u8;
-        let columns: Vec<u8> = (0..frames * bins)
-            .map(|i| byte(i / bins, i % bins))
-            .collect();
-        let mut stft = Stft::of_span(columns, bins, 0, 64, 2 * bins, 48_000.0, 1 << 20).unwrap();
-        assert_eq!((stft.n_frames(), stft.levels()), (frames, 3));
-        assert_eq!(stft.level_frames(3), 138);
-        let mut column = vec![0u8; bins];
-        stft.level_column(0, 9, &mut column);
-        assert!((0..bins).all(|b| column[b] == byte(9, b)));
-        let mut mean = PowerMean::new(bins);
+    fn a_stored_column_is_its_own_mean() {
+        let column: Vec<u8> = (0..=255).collect();
+        let mut mean = PowerMean::new(column.len());
         mean.add_bytes(&column, 3.0, 1.0);
-        assert_eq!(mean.bytes(), column, "one column is its own mean");
-        stft.build_pyramid();
-        let mut other = vec![0u8; bins];
-        stft.level_column(0, 8, &mut other);
-        mean.clear();
-        mean.add_bytes(&other, 1.0, 1.0);
-        mean.add_bytes(&column, 1.0, 1.0);
-        stft.level_column(1, 4, &mut other);
-        assert_eq!(other, mean.bytes());
+        assert_eq!(mean.bytes(), column);
     }
 
     /// **Each level of the pyramid is the mean power of the frames it stands
@@ -950,7 +848,7 @@ mod tests {
         assert_eq!(stft.total_samples(), 2 * 32 + 64);
     }
 
-    /// The ring is stored twice so the visible window is one contiguous run of
+    /// The ring reads as two copies so the visible window is one contiguous run of
     /// texels - which is the invariant `time_fraction` maps against.
     #[test]
     fn a_rolling_window_is_contiguous_in_the_texture() {

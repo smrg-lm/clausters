@@ -201,8 +201,8 @@ fn pipelines_belong_to_the_window_not_to_the_element() {
 ///
 /// This is E18's before/after. The "before" is what a tick cost until the ring
 /// existed -- a fresh `Stft`, a fresh texture, and a write of every column in
-/// the span -- and the "after" is the columns that actually landed, written
-/// twice because the ring is stored twice so its window never wraps. Kept as an
+/// the span -- and the "after" is the columns that actually landed, each written
+/// once. Kept as an
 /// executable statement of the invariant, so a change that goes back to
 /// rebuilding the picture per tick fails here.
 #[test]
@@ -210,8 +210,8 @@ fn a_waterfall_uploads_the_hop_not_the_span() {
     /// Bytes written for `landed` new columns of a `span`-column waterfall.
     fn upload_bytes(span: usize, bins: usize, landed: usize, ring: bool) -> usize {
         if ring {
-            // Two texels per bin per landing column, and no allocation.
-            landed * bins * 2
+            // A texel per bin per landing column, and no allocation.
+            landed * bins
         } else {
             // The whole image, plus a texture allocated to write it into.
             span * bins
@@ -233,7 +233,7 @@ fn a_waterfall_uploads_the_hop_not_the_span() {
     );
     println!("  after  E18: {after} bytes a tick");
     assert_eq!(before, 384_000);
-    assert_eq!(after, 3_072);
+    assert_eq!(after, 1_536);
 
     // The property is the shape, not the ratio: eight times the retention is
     // eight times the old cost and exactly the same new one.

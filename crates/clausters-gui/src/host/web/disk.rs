@@ -98,7 +98,11 @@ impl DiskLink for WebDisk {
         let disk = self.clone_shared();
         wasm_bindgen_futures::spawn_local(async move {
             if drive(disk.host, Rc::clone(&disk.answerer), msg.clone()).await {
-                disk.waiting.borrow_mut().push(msg);
+                // a view that moved and came back asks the same again
+                let mut waiting = disk.waiting.borrow_mut();
+                if !waiting.contains(&msg) {
+                    waiting.push(msg);
+                }
             }
             disk.under_way.borrow_mut().remove(&key);
             let start = {

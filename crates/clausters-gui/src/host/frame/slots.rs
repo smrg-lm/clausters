@@ -59,10 +59,9 @@ pub(crate) enum Owed {
         bucket: usize,
         seen: (usize, usize),
     },
-    /// **A spectrogram's columns** over a span: `columns` analysis windows
-    /// from frame `start`, one every `hop` -- what a texture of a span owes
-    /// when the view moved past it or zoomed to another hop.
-    Columns(crate::host::columns::ColumnSpan),
+    /// **A run of a spectrogram's tiles** the view lies over, or is about
+    /// to, and does not hold.
+    Tiles(crate::host::columns::TileRun),
 }
 
 /// A `WaveformSlot` for ready data.
@@ -73,50 +72,54 @@ pub(crate) fn waveform_slot(data: impl Into<Arc<WaveformData>>) -> WaveformSlot 
     }
 }
 
-/// A spectrogram widget's GPU views -- one [`SpectrogramView`] (own STFT and
-/// texture) per channel. Navigation lives in the timeline group.
+/// A spectrogram widget's picture, its channels together. Navigation lives in
+/// the timeline group.
 pub(crate) struct SpectrogramSlot {
-    pub(crate) views: Vec<SpectrogramView>,
-    /// **The columns this view was drawn over and does not hold**, when it
-    /// draws a transform of a span (a list's, analyzed only where it is
-    /// looked at): set by the draw pass, which knows the view and its width,
-    /// and taken by the leg, which asks for them. The waveform's
-    /// [`WaveformSlot::owed`], for the texture.
+    pub(crate) view: SpectrogramView,
+    /// **The tiles this view was drawn over and does not hold**, when it
+    /// draws a list, analyzed only where it is looked at: set by the draw
+    /// pass, which knows the view and its width, and taken by the leg, which
+    /// asks for them. The waveform's [`WaveformSlot::owed`], for the texture.
     pub(crate) owed: std::cell::Cell<Option<Owed>>,
-    /// **Its columns are of a list that was since redefined**, and the new
-    /// one's length: the view keeps drawing them, and owes the columns of the
-    /// new one over the take as long as it is now, since the columns it holds
+    /// **Its tiles are of a list that was since redefined**, and the new
+    /// one's length: the view keeps drawing them, and owes those of the new
+    /// one over the take as long as it is now, since the ones it holds
     /// measure the take it was.
     pub(crate) stale: std::cell::Cell<Option<usize>>,
     /// **It was kept across a redefine of its window** ([`carry_spectrograms`])
     /// and the fetch the new tree makes has not landed yet: that fetch is of
-    /// the take these columns measure, not of an edit, and finds them current.
+    /// the take these tiles measure, not of an edit, and finds them current.
     pub(crate) carried: std::cell::Cell<bool>,
-    /// **How far the columns it asked for have got**, `0..1`, while they
-    /// are on their way: drawn as a bar over a picture that has nothing to
-    /// show yet ([`Self::empty`]).
+    /// **How far the tiles it asked for have got**, `0..1`, while they are on
+    /// their way: drawn as a bar over a picture that has nothing to show yet
+    /// ([`Self::empty`]).
     pub(crate) progress: std::cell::Cell<Option<f32>>,
 }
 
 impl SpectrogramSlot {
-    /// **Whether it has nothing to show yet**: the one dark column a list's
-    /// picture starts from (`dark_columns`), with no picture of the whole
-    /// take under it -- an empty picture, over which the bar of what is on
-    /// its way is drawn rather than nothing.
+    pub(crate) fn new(view: SpectrogramView) -> Self {
+        Self {
+            view,
+            owed: std::cell::Cell::new(None),
+            stale: std::cell::Cell::new(None),
+            carried: std::cell::Cell::new(false),
+            progress: std::cell::Cell::new(None),
+        }
+    }
+
+    /// **Whether it has nothing to show yet**: a list none of whose tiles
+    /// came, over which the bar of what is on its way is drawn.
     pub(crate) fn empty(&self) -> bool {
-        self.views.first().is_some_and(|view| {
-            let stft = view.stft();
-            view.overview().is_none() && stft.is_span() && stft.n_frames() <= 1
-        })
+        self.view.is_empty()
     }
 
     /// **Whether a take of `frames` frames placed over this slot keeps its
-    /// columns**, drawn on while the ones it owes come: a transform of a
-    /// span does, and owes the take again at its new length (`stale`)
-    /// unless the placement is the fetch of a redefine it was kept across,
-    /// over a take as long as the one it measures.
-    pub(crate) fn keeps_columns(&self, frames: usize) -> bool {
-        if !self.views.first().is_some_and(|v| v.stft().is_span()) {
+    /// tiles**, drawn on while the ones it owes come: a list's does, and owes
+    /// the take again at its new length (`stale`) unless the placement is
+    /// the fetch of a redefine it was kept across, over a take as long as the
+    /// one it measures.
+    pub(crate) fn keeps_tiles(&self, frames: usize) -> bool {
+        if self.view.list().is_none() {
             return false;
         }
         if !(self.carried.replace(false) && self.total_samples() == frames) {
@@ -127,7 +130,7 @@ impl SpectrogramSlot {
 
     /// The per-channel sample count of this slot's data.
     pub(crate) fn total_samples(&self) -> usize {
-        self.views.first().map_or(1, |v| v.total_samples())
+        self.view.total_samples()
     }
 }
 
@@ -137,20 +140,31 @@ pub(crate) fn spectrogram_slot(
     gpu: &Gpu,
     renderers: &Renderers,
 ) -> Option<SpectrogramSlot> {
-    if stfts.is_empty() {
-        return None;
+    SpectrogramView::new(&gpu.device, &renderers.spectrogram, stfts).map(SpectrogramSlot::new)
+}
+
+/// **Puts the tiles of `batch` in the slot `id`**: with those it has where it
+/// draws the same take, in their place where that take was edited since, and
+/// in a slot of their own where there is none. Answers the take's length.
+pub(crate) fn tiles_into_slot(
+    slots: &mut HashMap<SlotAt, SpectrogramSlot>,
+    id: SlotAt,
+    batch: &tiles::Batch,
+    gpu: &Gpu,
+    renderers: &Renderers,
+) -> usize {
+    let (device, queue, renderer) = (&gpu.device, &gpu.queue, &renderers.spectrogram);
+    match slots.get_mut(&id) {
+        Some(slot) => {
+            let edited = slot.stale.take().is_some();
+            slot.view.place(device, queue, renderer, batch, edited);
+        }
+        None => {
+            let view = SpectrogramView::of_batch(device, queue, renderer, batch);
+            slots.insert(id, SpectrogramSlot::new(view));
+        }
     }
-    let views = stfts
-        .into_iter()
-        .map(|stft| SpectrogramView::new(&gpu.device, &gpu.queue, &renderers.spectrogram, stft))
-        .collect();
-    Some(SpectrogramSlot {
-        views,
-        owed: std::cell::Cell::new(None),
-        stale: std::cell::Cell::new(None),
-        carried: std::cell::Cell::new(false),
-        progress: std::cell::Cell::new(None),
-    })
+    batch.grid.total
 }
 
 /// **What a slot-backed element keeps of the resource that filled its slot.**
@@ -171,57 +185,6 @@ pub(crate) fn keep_data(widget: &mut Widget, data: &Loaded) {
         Loaded::Shared(shared) => widget.take_bulk(|| Loaded::Shared(shared.clone())),
         _ => false,
     };
-}
-
-/// **A picture of a span keeps the picture of the whole take** the slot it
-/// replaces had: the overview under it, or the held picture itself when that
-/// was the whole take. One of the whole take replaces both, and one of a take
-/// of another length keeps nothing of it, since what it held is not where it
-/// was any more.
-///
-/// **The pictures of the whole take by other analyses are kept too**: the
-/// ones the slot it replaces kept, and the one it drew when the new picture
-/// is of the whole take by another analysis ([`SpectrogramView::shelve`]).
-/// None of them is kept across an edit (a slot whose columns are `stale`), or
-/// into a take of another length.
-pub(super) fn keep_overviews(slot: &mut SpectrogramSlot, mut held: SpectrogramSlot) {
-    let edited = held.stale.get().is_some();
-    for (view, mut was) in slot.views.iter_mut().zip(held.views.drain(..)) {
-        if !view.stft().is_span() || !was.stft().is_span() {
-            continue;
-        }
-        let total = view.stft().total_samples();
-        let shelved = was.take_shelved();
-        let overview = if was.is_whole() {
-            Some(was)
-        } else {
-            was.take_overview()
-        };
-        let overview = overview.filter(|o| o.stft().total_samples() == total);
-        if !edited {
-            for kept in shelved.into_iter().rev() {
-                if kept.stft().total_samples() == total {
-                    view.shelve(kept);
-                }
-            }
-        }
-        if view.is_whole() {
-            // the one dark column a take is given before its columns is no
-            // picture to go back to
-            if let Some(o) = overview.filter(|o| !edited && o.stft().n_frames() > 1) {
-                let analysis = (
-                    o.stft().window_size(),
-                    o.stft().analysis().0,
-                    o.stft().analysis().1,
-                );
-                if !view.analyzed_as(analysis) {
-                    view.shelve(o);
-                }
-            }
-            continue;
-        }
-        view.set_overview(overview);
-    }
 }
 
 /// **The server buffer each view of a window reads**, by widget, out of the
@@ -263,7 +226,7 @@ pub(crate) fn carry_slots<V>(
 }
 
 /// [`carry_slots`] for the textures, each kept one marked so the fetch the
-/// new tree makes leaves its columns current ([`SpectrogramSlot::carried`]).
+/// new tree makes leaves its tiles current ([`SpectrogramSlot::carried`]).
 pub(crate) fn carry_spectrograms(
     before: &HashMap<i32, i32>,
     now: &[(i32, i32, bool)],
@@ -278,7 +241,7 @@ pub(crate) fn carry_spectrograms(
 }
 
 /// **The views told to read their take again** (`refs`, a reload pass's):
-/// an edit, so the placement it brings owes the new take's columns even
+/// an edit, so the placement it brings owes the new take's tiles even
 /// where a redefine kept these ([`SpectrogramSlot::carried`]). A redefine
 /// whose own fetch never came -- the take was carried whole with the
 /// element, as a retitle or a panel shown does -- left the mark standing,
@@ -343,20 +306,12 @@ pub(crate) fn place_in_slot(
             Some(total)
         }
         Loaded::Stfts(stfts) => {
-            let held = spectrograms.remove(&id);
-            let Some(mut slot) = spectrogram_slot(stfts, gpu, renderers) else {
-                if let Some(held) = held {
-                    spectrograms.insert(id, held);
-                }
-                return None;
-            };
-            if let Some(held) = held {
-                keep_overviews(&mut slot, held);
-            }
+            let slot = spectrogram_slot(stfts, gpu, renderers)?;
             let total = slot.total_samples();
             spectrograms.insert(id, slot);
             Some(total)
         }
+        Loaded::Tiles(batch) => Some(tiles_into_slot(spectrograms, id, &batch, gpu, renderers)),
         Loaded::Samples(_) | Loaded::Raw { .. } => {
             diag::warn!("widget {}: raw samples cannot fill a GPU slot", id.0);
             None
@@ -390,10 +345,8 @@ pub(super) fn roll_into_slot(
     // ring was built against the old geometry is not the same picture and is
     // rebuilt rather than pushed into.
     let stale = slots.get(&id).is_none_or(|slot| {
-        slot.views.first().is_none_or(|v| {
-            let s = v.stft();
-            !s.is_rolling()
-                || (s.window_size(), s.hop(), s.sample_rate()) != (window_size, hop, sample_rate)
+        slot.view.ring().is_none_or(|s| {
+            (s.window_size(), s.hop(), s.sample_rate()) != (window_size, hop, sample_rate)
         })
     });
     if stale {
@@ -402,28 +355,20 @@ pub(super) fn roll_into_slot(
         }
         let view = SpectrogramView::rolling(
             &gpu.device,
-            &gpu.queue,
             &renderers.spectrogram,
             capacity,
             window_size,
             hop,
             sample_rate,
         );
-        slots.insert(
-            id,
-            SpectrogramSlot {
-                views: vec![view],
-                owed: std::cell::Cell::new(None),
-                stale: std::cell::Cell::new(None),
-                carried: std::cell::Cell::new(false),
-                progress: std::cell::Cell::new(None),
-            },
-        );
+        slots.insert(id, SpectrogramSlot::new(view));
     }
-    let view = slots.get_mut(&id)?.views.first_mut()?;
+    let view = &mut slots.get_mut(&id)?.view;
     view.set_retention(&gpu.device, &gpu.queue, &renderers.spectrogram, capacity);
     view.push_columns(&gpu.queue, columns);
-    (view.stft().n_frames() > 0).then(|| view.total_samples())
+    view.ring()
+        .is_some_and(|ring| ring.n_frames() > 0)
+        .then(|| view.total_samples())
 }
 
 /// One STFT per channel for a spectrogram's channel stack: de-interleaved `channels`,
@@ -551,6 +496,12 @@ pub(crate) fn fill_slots(
                 spectrograms.insert(id, slot);
                 Extent::Stored(total)
             }),
+            SlotFill::Tiles(batch) => {
+                // begun by the element, whatever its slot drew before
+                spectrograms.remove(&id);
+                let total = tiles_into_slot(spectrograms, id, &batch, gpu, renderers);
+                Some(Extent::Stored(total))
+            }
             SlotFill::Columns {
                 columns,
                 window_size,

@@ -1,6 +1,8 @@
 //! The replies read through a front with no window behind it: what is asked of
 //! the server, and what each view holds after the answers.
 
+use crate::host::columns::TileRun;
+use crate::spectrogram::tiles::{Batch, COLUMNS, Grid, Index, Shown, Tile};
 use std::cell::RefCell;
 
 use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
@@ -19,8 +21,8 @@ struct Probe {
     host: Host,
     fetches: BufferFetches,
     sent: RefCell<Vec<OscMessage>>,
-    /// The analyses placed in a texture slot, by widget, in order.
-    textures: Vec<(i32, Vec<crate::spectrogram::Stft>)>,
+    /// The tiles placed in a texture slot, by widget, in order.
+    textures: Vec<(i32, Batch)>,
     /// Which picture of its widget each of [`Probe::textures`] went to.
     pictures: Vec<SlotKey>,
 }
@@ -53,8 +55,8 @@ impl Front for Probe {
         (widget_id, key): (i32, SlotKey),
         data: Loaded,
     ) -> Option<usize> {
-        if let Loaded::Stfts(stfts) = data {
-            self.textures.push((widget_id, stfts));
+        if let Loaded::Tiles(batch) = data {
+            self.textures.push((widget_id, batch));
             self.pictures.push(key);
         }
         None
@@ -63,7 +65,7 @@ impl Front for Probe {
     fn take_owed(&self, _def_id: i32) -> Vec<(i32, SlotKey, Owed)> {
         Vec::new()
     }
-    fn stale_columns(&self, _def_id: i32, _at: (i32, SlotKey), _frames: usize) -> bool {
+    fn stale_tiles(&self, _def_id: i32, _at: (i32, SlotKey), _frames: usize) -> bool {
         false
     }
     fn column_progress(&self, _def_id: i32, _at: (i32, SlotKey), _fraction: f32) -> bool {
@@ -432,7 +434,7 @@ fn a_spectrogram_with_an_overview_holds_its_summary() {
         probe.pump(&local);
         probe.drawn(760.0);
         probe.pump(&local);
-        assert_eq!(probe.textures.len(), 1, "its columns either way");
+        assert_eq!(probe.textures.len(), 1, "its tiles either way");
         assert_eq!(probe.picture().is_some(), held, "overview of {overviews:?}");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -572,10 +574,10 @@ fn sine_file(
 }
 
 /// **A list's spectrogram is analyzed where it is looked at**: the view is
-/// given a dark column over the whole take, its first draw owes the columns
-/// of what it shows, and those come from the files through the list's parts
-/// -- what is analyzed is what plays, a fade included -- with nothing asked
-/// of a server. A redefine keeps the columns and owes the new list's.
+/// begun with no tile over the whole take, its first draw owes those of what
+/// it shows, and they come from the files through the list's parts -- what is
+/// analyzed is what plays, a fade included -- with nothing asked of a server.
+/// A redefine owes the new list's.
 #[test]
 fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     let dir = std::env::temp_dir().join(format!("clausters-gui-columns-{}", std::process::id()));
@@ -614,75 +616,65 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     let query = probe.fetches.want(1, 40, key).expect("a query");
     probe.to_server(query);
     probe.pump(&local);
-    let (widget, dark) = probe.textures.pop().expect("a texture placed");
+    let (widget, begun) = probe.textures.pop().expect("a picture begun");
     assert_eq!(widget, 40);
-    assert!(
-        dark[0].is_span() && dark[0].n_frames() == 1,
-        "one dark column"
-    );
-    assert_eq!(dark[0].total_samples(), 2 * frames);
+    let grid = Grid::of_take((512, 256, 0), 48_000.0, 2 * frames);
+    assert!(begun.tiles.is_empty() && begun.grid == grid, "no tile yet");
 
-    // **The first draw owes the columns of what it shows**: the whole
-    // take, 200 pixels wide.
-    let nav = crate::viewport::View {
-        start: 0.0,
-        len: (2 * frames) as f64,
+    // **The first draw owes the tiles of what it shows**: the whole take, 200
+    // pixels wide.
+    let shown = |start: usize, len: usize| Shown {
+        start: start as f64,
+        len: len as f64,
+        width: 200.0,
+        bins: 0..256,
     };
-    let owed = crate::host::frame::columns_owed_of(
-        &dark[0],
-        Some(&dark[0]),
-        None,
-        &nav,
-        200.0,
-        (512, 256, 0),
-        crate::host::frame::Reach::Around,
-    )
-    .expect("the columns are owed");
-    let crate::host::frame::Owed::Columns(span) = owed else {
-        panic!("{owed:?}")
+    let owed = |grid: &Grid, held: Option<&Index>, edited: bool, shown: &Shown| {
+        let reach = crate::host::frame::Reach::Around;
+        let owed =
+            crate::host::frame::tiles_owed_of(grid, held, (edited, false), false, shown, reach);
+        owed.map(|owed| match owed {
+            Owed::Tiles(run) => run,
+            _ => panic!("{owed:?}"),
+        })
     };
-    // About a column to the pixel, at the power of two under it.
-    let per_px = (2 * frames) / 200;
-    assert!(span.hop.is_power_of_two() && span.hop <= per_px && span.hop * 2 > per_px);
-    assert_eq!(span.start, 0);
-    assert_eq!(span.window, 512);
+    let mut index = Index::default();
+    let all = shown(0, 2 * frames);
+    let first = owed(&grid, Some(&index), false, &all).expect("the tiles are owed");
+    // About a column to the pixel, at the level under it.
+    let (level, per_px) = (first.run.level, (2 * frames) / 200);
+    let hop = grid.hop_at(level);
+    assert!(hop <= per_px && hop * 2 > per_px);
+    assert_eq!(first.run.tiles, (0, grid.tiles(level)));
     let ask = probe
         .fetches
         .columns
-        .want(key, 1, (40, SlotKey::SELF), span)
+        .want(key, 1, (40, SlotKey::SELF), first)
         .expect("asked");
     probe.to_server(ask);
     let replies = probe.pump(&local);
     assert!(replies >= 1, "{replies}");
     assert_eq!(probe.sent(), Vec::new(), "nothing went to a server");
-    let (_, columns) = probe.textures.pop().expect("the columns placed");
-    let stft = &columns[0];
-    assert_eq!(
-        (stft.n_frames(), stft.hop(), stft.origin()),
-        (span.columns, span.hop, 0)
-    );
+    let mut came = std::collections::HashMap::new();
+    for (_, batch) in probe.textures.drain(..) {
+        assert_eq!((batch.grid, batch.channels), (grid, 1));
+        for (tile, bytes) in batch.tiles {
+            index.place(&grid, tile, &bytes);
+            came.insert(tile, bytes);
+        }
+    }
+    assert_eq!(came.len(), first.run.each().count(), "each once");
     // And held, they owe nothing more.
-    assert!(
-        crate::host::frame::columns_owed_of(
-            stft,
-            Some(stft),
-            None,
-            &nav,
-            200.0,
-            (512, 256, 0),
-            crate::host::frame::Reach::Around
-        )
-        .is_none()
-    );
+    assert_eq!(owed(&grid, Some(&index), false, &all), None);
 
-    // **Each column is the analysis of what plays there**, each bin the
-    // largest it was over the windows every half window inside it: a window
+    // **Each column is the analysis of what plays there**, each bin its
+    // mean power over the windows every half window inside it: a window
     // over a seam or a fade is the list's samples through its parts and
     // fades, analyzed as a whole signal is; one inside a part is that part's
     // file at the nearest point of a grid of the half window laid over the
     // file, which is how an edit's or a zoom's columns are found again
     // (`disk::answer`).
-    let grid = 256;
+    let step = 256;
     let source_of = |p: &crate::host::disk::ListPart| {
         if p.path.as_ref() == a {
             &a_samples
@@ -696,7 +688,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             !s.resampled()
                 && first >= s.start() + s.fade_in
                 && first + 512 <= s.end().saturating_sub(s.fade_out)
-                && (s.src_start + first - s.start() + grid / 2) / grid * grid + 512
+                && (s.src_start + first - s.start() + step / 2) / step * step + 512
                     <= s.src_frames()
         })
     };
@@ -713,21 +705,28 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             })
         })
     };
-    let column_of = |c: usize| {
-        let mut column = vec![0u8; 256];
-        stft.level_column(0, c, &mut column);
-        column
+    let column_of = |c: usize| -> Vec<u8> {
+        (0..256)
+            .map(|bin| {
+                let tile = Tile {
+                    level,
+                    column: c / COLUMNS,
+                    band: bin / grid.rows(),
+                };
+                came[&tile][bin % grid.rows() * COLUMNS + c % COLUMNS]
+            })
+            .collect()
     };
     let (hann, gain) = clausters_core::analysis::stft::analysis_window(512);
     let (mut w, mut sp, mut col) = (vec![0.0; 512], vec![0.0; 256], vec![0.0; 256]);
-    for c in 0..stft.n_frames() {
+    for c in 0..grid.columns(level) {
         let mut mean = clausters_core::analysis::stft::PowerMean::new(256);
-        let end = ((c + 1) * span.hop).min(2 * frames).max(c * span.hop + 1);
-        for first in (c * span.hop..end).step_by(grid) {
+        let end = ((c + 1) * hop).min(2 * frames).max(c * hop + 1);
+        for first in (c * hop..end).step_by(step) {
             let frame: Vec<f32> = match inside(first) {
                 Some(p) => {
                     let s = &p.span;
-                    let at = (s.src_start + first - s.start() + grid / 2) / grid * grid;
+                    let at = (s.src_start + first - s.start() + step / 2) / step * step;
                     source_of(&p)[at..at + 512].to_vec()
                 }
                 None => (first..first + 512)
@@ -752,199 +751,36 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
         (0..col.len()).max_by_key(|&i| col[i]).unwrap() as f32 * 48_000.0 / 512.0
     };
     assert!((loudest(10) - 1_000.0).abs() < 200.0, "{}", loudest(10));
-    assert!((loudest(stft.n_frames() - 20) - 6_000.0).abs() < 200.0);
+    assert!((loudest(grid.columns(level) - 20) - 6_000.0).abs() < 200.0);
 
-    // **A redefine owes the new list's columns**, keeping these, over the
-    // whole of the take as long as it is now: a paste that made it longer
-    // was asked for over the length it had, and the part it gained stayed
-    // one column stretched to the end.
+    // **A redefine owes the whole of the new list's**, as long as it is now,
+    // to be drawn together in place of what is drawn: a paste that made it
+    // longer was asked for over the length it had, and the part it gained
+    // stayed one column stretched to the end.
     for now in [frames, 2 * frames, 3 * frames] {
-        let owed = crate::host::frame::columns_owed_of(
-            stft,
-            Some(stft),
-            Some(now),
-            &nav,
-            200.0,
-            (512, 256, 0),
-            crate::host::frame::Reach::Around,
-        )
-        .expect("the new list's columns");
-        let crate::host::frame::Owed::Columns(again) = owed else {
-            panic!("{owed:?}")
-        };
-        assert_eq!((again.start, again.total), (0, now));
-        assert!(again.hop * (again.columns - 1) >= now, "{again:?}");
+        let grid = Grid::of_take((512, 256, 0), 48_000.0, now);
+        let again = owed(&grid, None, true, &all).expect("the new list's");
+        let level = again.run.level;
+        assert_eq!(again.run.tiles, (0, grid.tiles(level)));
+        assert!(grid.columns(level) * grid.hop_at(level) >= now && again.together);
     }
-    // **Zoomed in, the span shown is owed over the whole take held**: a
-    // tenth of it, at a power of two near a column to the pixel.
-    let near = crate::viewport::View {
-        start: frames as f64,
-        len: (2 * frames / 10) as f64,
-    };
-    let owed = crate::host::frame::columns_owed_of(
-        stft,
-        Some(stft),
-        None,
-        &near,
-        200.0,
-        (512, 256, 0),
-        crate::host::frame::Reach::Around,
-    )
-    .expect("the span's columns");
-    let crate::host::frame::Owed::Columns(close) = owed else {
-        panic!("{owed:?}")
-    };
-    assert!(
-        close.start < frames + 1
-            && close.start + close.hop * close.columns > frames + 2 * frames / 10
-    );
-    assert!(close.hop.is_power_of_two() && close.hop < span.hop);
-    // **What is on screen is asked alone first**, when nothing held draws
-    // it: a span comes whole, and the view alone comes in half the time.
-    assert_eq!(close.start, frames / close.hop * close.hop, "{close:?}");
-    let of = |ask: &crate::host::columns::ColumnSpan| {
-        crate::spectrogram::Stft::of_span(
-            vec![0; ask.columns * 256],
-            256,
-            ask.start,
-            ask.hop,
-            512,
-            48_000.0,
-            2 * frames,
-        )
-        .unwrap()
-        .with_analysis(256, 0)
-    };
-    // **Then the span reaches half a view past either edge**, and is asked
-    // again once the view comes within a quarter of a view of what is held:
-    // a zoom out or a pan reveals what is beside the view while the next
-    // span comes, instead of the whole take's columns.
-    let owed = crate::host::frame::columns_owed_of(
-        &of(&close),
-        Some(stft),
-        None,
-        &near,
-        200.0,
-        (512, 256, 0),
-        crate::host::frame::Reach::Around,
-    )
-    .expect("the margins, once the view is held");
-    let crate::host::frame::Owed::Columns(far) = owed else {
-        panic!("{owed:?}")
-    };
-    assert!(
-        far.start <= frames - frames / 10 && far.start + frames / 10 >= frames - frames / 5,
-        "{far:?}"
-    );
-    assert_eq!(far.hop, close.hop);
-    let held = of(&far);
-    let owes = |at: f64| {
-        let view = crate::viewport::View {
-            start: at,
-            len: near.len,
-        };
-        crate::host::frame::columns_owed_of(
-            &held,
-            Some(stft),
-            None,
-            &view,
-            200.0,
-            (512, 256, 0),
-            crate::host::frame::Reach::Around,
-        )
-        .is_some()
-    };
-    assert!(!owes(near.start), "the view held, with its margins");
-    assert!(
-        owes(near.start + near.len * 0.3),
-        "within a quarter of a view of the edge held"
-    );
-    // **No column is finer than the analysis's own hop**: a view of a few
-    // frames is drawn by the windows on its grid, one a block.
-    let tiny = crate::viewport::View {
-        start: frames as f64,
-        len: 4.0,
-    };
-    let owed = crate::host::frame::columns_owed_of(
-        stft,
-        Some(stft),
-        None,
-        &tiny,
-        200.0,
-        (512, 256, 0),
-        crate::host::frame::Reach::Around,
-    )
-    .expect("the windows under a few frames");
-    let crate::host::frame::Owed::Columns(tiny) = owed else {
-        panic!("{owed:?}")
-    };
-    assert_eq!(tiny.hop, 256, "{tiny:?}");
-    // **A whole take analyzed as the file's spectral summary is asked a
-    // summary column apart at least**, so it is read from the summary.
-    let summary = (
-        clausters_core::analysis::spectra::WINDOW,
-        clausters_core::analysis::spectra::HOP,
-        0,
-    );
-    let owed = crate::host::frame::columns_owed_of(
-        stft,
-        Some(stft),
-        None,
-        &nav,
-        200.0,
-        summary,
-        crate::host::frame::Reach::Around,
-    )
-    .expect("the summary's columns");
-    let crate::host::frame::Owed::Columns(whole) = owed else {
-        panic!("{owed:?}")
-    };
-    assert_eq!(whole.start, 0);
-    assert!(
-        whole.hop >= clausters_core::analysis::spectra::COLUMN_FRAMES,
-        "{whole:?}"
-    );
-    // **Another analysis owes what is shown again**: a window, a hop or a
-    // shape the held columns are not of. Zoomed in, that is the span on
-    // screen and not the whole take, which would read and analyze every
+    // **Zoomed in, the view is owed alone and then half a view past either
+    // edge**, at the analysis's own hop and no finer however few frames it
+    // shows.
+    let near = shown(frames, 2 * frames / 10);
+    let view = owed(&grid, Some(&index), false, &near).expect("the view");
+    assert_eq!((view.run, view.run.level), (grid.seen(&near), 0));
+    let tiny = owed(&grid, Some(&index), false, &shown(frames, 4)).expect("its window");
+    assert_eq!((tiny.run.level, tiny.run.bands), (0, (0, 4)));
+    // **Another analysis owes what is shown again**, in place of the one
+    // drawn: a window, a hop or a shape the held tiles are not of. That is
+    // the view and not the whole take, which would read and analyze every
     // frame of it before the view saw anything.
     for analysis in [(2048, 1024, 0), (512, 128, 0), (512, 256, 4)] {
-        let owed = crate::host::frame::columns_owed_of(
-            stft,
-            Some(stft),
-            None,
-            &nav,
-            200.0,
-            analysis,
-            crate::host::frame::Reach::Around,
-        )
-        .expect("the columns of the analysis asked for");
-        let crate::host::frame::Owed::Columns(again) = owed else {
-            panic!("{owed:?}")
-        };
-        assert_eq!((again.start, again.window), (0, analysis.0), "{analysis:?}");
-        let owed = crate::host::frame::columns_owed_of(
-            &held,
-            Some(stft),
-            None,
-            &near,
-            200.0,
-            analysis,
-            crate::host::frame::Reach::Around,
-        )
-        .expect("the span's columns of the analysis asked for");
-        let crate::host::frame::Owed::Columns(shown) = owed else {
-            panic!("{owed:?}")
-        };
-        assert_eq!(shown.window, analysis.0, "{analysis:?}");
-        assert!(
-            shown.start <= frames && shown.start + 2 * analysis.1 > frames,
-            "the view, from where it starts: {shown:?}"
-        );
-        assert!(
-            shown.hop * shown.columns < 2 * near.len as usize,
-            "the view alone: {shown:?}"
-        );
+        let grid = Grid::of_take(analysis, 48_000.0, 2 * frames);
+        let again = owed(&grid, None, false, &near).expect("of the analysis asked for");
+        assert_eq!((again.grid.analysis(), again.together), (analysis, true));
+        assert_eq!(again.run, grid.seen(&near));
     }
 
     // **Columns that come after their view was given another list are let
@@ -952,7 +788,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     let ask = probe
         .fetches
         .columns
-        .want(key, 1, (40, SlotKey::SELF), span)
+        .want(key, 1, (40, SlotKey::SELF), first)
         .expect("asked again");
     let other = format!(
         r#"{{"type":"window","title":"w","children":[
@@ -977,11 +813,11 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
 }
 
 /// **A multitrack's spectral box is its view's spectrogram**, read as the
-/// audio editor's view of a list is: the box's view fills its picture with
-/// the dark column, and the columns its draw asks for are asked of the
-/// take's list and placed under that picture's key, never the widget's.
+/// audio editor's view of a list is: the box's view begins its picture with
+/// no tile, and the ones its draw asks for are asked of the take's list and
+/// placed under that picture's key, never the widget's.
 #[test]
-fn a_spectral_boxs_columns_are_asked_and_placed_under_its_key() {
+fn a_spectral_boxs_tiles_are_asked_and_placed_under_its_key() {
     let dir =
         std::env::temp_dir().join(format!("clausters-gui-box-columns-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -1037,38 +873,34 @@ fn a_spectral_boxs_columns_are_asked_and_placed_under_its_key() {
         .and_then(|el| el.slotted_mut())
         .map(|s| s.fills())
         .expect("the multitrack fills");
-    let [(key, crate::host::widget::element::SlotFill::Texture(dark))] = &fills[..] else {
-        panic!("one fill, the box's dark column: {}", fills.len())
+    let [(key, crate::host::widget::element::SlotFill::Tiles(begun))] = &fills[..] else {
+        panic!("one fill, the box's picture begun: {}", fills.len())
     };
     assert_eq!(*key, box_key, "under the box's key");
-    assert!(dark[0].is_span() && dark[0].n_frames() == 1);
-    assert_eq!(dark[0].total_samples(), frames);
+    let grid = begun.grid;
+    assert!(begun.tiles.is_empty() && grid.total == frames);
 
-    let nav = crate::viewport::View {
-        start: 0.0,
-        len: frames as f64,
-    };
-    let Some(crate::host::frame::Owed::Columns(span)) = crate::host::frame::columns_owed_of(
-        &dark[0],
-        Some(&dark[0]),
-        None,
-        &nav,
-        200.0,
-        (512, 256, 0),
-        crate::host::frame::Reach::Around,
-    ) else {
-        panic!("the columns are owed")
+    let owed = TileRun {
+        grid,
+        run: grid.seen(&Shown {
+            start: 0.0,
+            len: frames as f64,
+            width: 200.0,
+            bins: 0..grid.bins(),
+        }),
+        keep: false,
+        together: false,
     };
     let ask = probe
         .fetches
         .columns
-        .want(take, 1, (40, box_key), span)
+        .want(take, 1, (40, box_key), owed)
         .expect("asked");
     assert!(
         probe
             .fetches
             .columns
-            .want(take, 1, (40, SlotKey(box_key.0 + 1)), span)
+            .want(take, 1, (40, SlotKey(box_key.0 + 1)), owed)
             .is_some(),
         "another box's ask is its own"
     );
@@ -1090,18 +922,17 @@ fn a_spectral_boxs_columns_are_asked_and_placed_under_its_key() {
 /// its start.
 #[test]
 fn a_texture_is_asked_of_what_answers_it() {
-    use crate::host::columns::ColumnSpan;
     use crate::host::disk::FIRST_LIST_KEY;
-    let columns = Owed::Columns(ColumnSpan {
-        start: 0,
-        hop: 128,
-        columns: 750,
-        window: 2048,
-        analysis: 0,
-        wintype: 0,
+    let grid = Grid::of_take((2048, 128, 0), 48_000.0, 96_000);
+    let columns = Owed::Tiles(TileRun {
+        grid,
+        run: crate::spectrogram::tiles::Run {
+            level: 0,
+            tiles: (0, 3),
+            bands: (0, 4),
+        },
         keep: false,
-        sample_rate: 48_000.0,
-        total: 96_000,
+        together: false,
     });
     let run = Owed::Run { a: 0, b: 96_000 };
     let trace = Owed::Samples { a: 0, b: 4_000 };

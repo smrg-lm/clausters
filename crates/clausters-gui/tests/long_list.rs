@@ -284,7 +284,7 @@ fn an_hour_is_opened_edited_and_zoomed_by_what_its_window_resolves() {
             ],
         };
         let reply = ask(&mut answerer, &mut disk, &msg, &mut spectrum);
-        let OscType::Blob(blob) = &reply.args[5] else {
+        let OscType::Blob(blob) = &reply.args[7] else {
             panic!("{reply:?}");
         };
         let came = blob.len() / (CHANNELS * clausters_core::analysis::spectra::BINS);

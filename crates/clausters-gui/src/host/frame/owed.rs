@@ -3,6 +3,7 @@
 //! front asks for exactly that and nothing finer than the screen.
 
 use super::*;
+use crate::spectrogram::tiles::{Grid, Index, Shown, Whole};
 
 /// **What the view could not draw, and in what shape** -- or `None` when it
 /// answered for everything it showed.
@@ -109,7 +110,7 @@ pub(crate) const TEXTURE_SPAN: usize = 1 << 21;
 /// any zoom and its spectrogram from nothing. So a view that draws a
 /// texture asks the run around what it shows whatever the zoom, as
 /// [`owed()`] asks it only past the summary's bucket, and analyzes that run
-/// where it lies. A list asks its columns instead ([`columns_owed`]).
+/// where it lies. A list asks its tiles instead ([`tiles_owed`]).
 pub(crate) fn texture_owed(
     view: &WaveformView,
     nav: &View,
@@ -145,191 +146,88 @@ pub(crate) fn texture_owed(
     Some(Owed::Run { a, b })
 }
 
-/// **The columns a texture of a span owes the view `nav`**, `width` pixels
-/// wide, or `None` when what it holds draws it: a transform of the whole
-/// signal never owes any.
-///
-/// A picture of a list is two: **the whole take**, about a column to the
-/// pixel when the view shows all of it, which is drawn wherever nothing finer
-/// is held, and **the span shown**, asked when the view is narrower than the
-/// whole take's columns resolve. A whole take analyzed as the file's
-/// spectral summary is owed first, and again whenever the list changes, at
-/// the length the take has now, and whenever the view is told to analyze
-/// that way again (`analysis`: the window, the hop between windows and their
-/// shape): it is asked at least a column of the summary apart
-/// (`clausters_core::analysis::spectra`), so it is read from the summary with no
-/// sample, and a view finer than that asks for its span. A whole take of any
-/// other analysis is asked ahead of the view only after an edit: it reads
-/// and analyzes every frame of the take, so after a change of analysis the
-/// span shown comes first and the whole take is asked only by a view that
-/// shows it. The span asked
-/// reaches half a view past either edge ([`OWED_REACH`]), once the view
-/// itself is held (a span comes whole, so what is on screen is asked alone
-/// first when nothing held draws it, and with half a view ahead where the
-/// view follows the playing cursor, which moves while it comes; a view
-/// that follows reaches two views ahead, [`Reach`]), and is asked again
-/// once the view comes within a quarter of a view of the edge of what is
-/// held ([`OWED_NEAR`]), as a waveform's detail is: a pan or a zoom out at a
-/// hand's pace stays inside what is held while the next span comes, instead
-/// of drawing the edges it reveals from the whole take's columns. Both hops
-/// are a power of two, so a small zoom and a pan ask for the columns the
-/// answerer already holds, and **neither is finer than the hop between the
-/// analysis's windows**: a column narrower than that would be one more window
-/// a few frames from the last, which measures nothing a window on the
-/// analysis's grid did not, and a view zoomed past it draws each window as a
-/// block as wide as its hop.
-pub(crate) fn columns_owed(
+/// **The tiles a texture of a list owes the view `nav`**, `width` pixels wide
+/// over the part `y` of its frequency axis, or `None` when it holds them:
+/// what [`tiles_owed_of`] says of the tiles it has of the analysis `look` asks
+/// for. A transform in memory owes none.
+pub(crate) fn tiles_owed(
     slot: &SpectrogramSlot,
     nav: &View,
     width: f64,
-    analysis: (usize, usize, i32),
+    look: &crate::host::widget::element::TextureLook,
+    y: (f64, f64),
     reach: Reach,
 ) -> Option<Owed> {
-    let view = slot.views.first()?;
-    // a picture of this analysis kept aside is brought back as the frame is
-    // uploaded ([`SpectrogramView::recall`]), and nothing is asked for it
-    if slot.stale.get().is_none() && view.can_recall(analysis) {
-        return None;
-    }
-    let overview = if view.is_whole() {
-        Some(view)
-    } else {
-        view.overview()
-    };
-    columns_owed_of(
-        view.stft(),
-        overview.map(|o| o.stft()),
-        slot.stale.get(),
-        nav,
+    let list = slot.view.list()?;
+    let stale = slot.stale.get();
+    let total = stale.unwrap_or(list.total);
+    let grid = Grid::of_take(look.analysis, list.sample_rate, total);
+    let shown = Shown {
+        start: nav.start,
+        len: nav.len,
         width,
-        analysis,
+        bins: crate::spectrogram::bins_shown(&grid, look.freq_scale, look.tuning, y),
+    };
+    // what it has of the take as it was is nothing of the take as it is
+    let held = if stale.is_none() {
+        slot.view.held(&grid)
+    } else {
+        None
+    };
+    let worth = look.keep
+        && grid.summary_bytes(slot.view.channels()) <= crate::host::disk::answer::BUILT_BYTES;
+    tiles_owed_of(
+        &grid,
+        held,
+        (stale.is_some(), worth),
+        look.keep,
+        &shown,
         reach,
     )
 }
 
-/// **The picture a list's spectrogram starts from**: one dark column per
-/// channel over the whole take of `frames`, analyzed at `window_size` and
-/// `sample_rate`, which a first draw finds too coarse and asks columns past.
-pub(crate) fn dark_columns(
-    window_size: usize,
-    sample_rate: f32,
-    frames: usize,
-    channels: usize,
-) -> Vec<crate::spectrogram::Stft> {
-    let bins = window_size / 2;
-    (0..channels.max(1))
-        .filter_map(|_| {
-            crate::spectrogram::Stft::of_span(
-                vec![0u8; bins],
-                bins,
-                0,
-                frames.max(1),
-                window_size,
-                sample_rate,
-                frames,
-            )
-        })
-        .collect()
-}
-
-/// [`columns_owed`] of the transform a slot draws, the picture of the whole
-/// take it has, the length of the take when its list changed since, and the
-/// analysis the view asks for.
-pub(crate) fn columns_owed_of(
-    held: &Stft,
-    overview: Option<&Stft>,
-    stale: Option<usize>,
-    nav: &View,
-    width: f64,
-    (window, hop, wintype): (usize, usize, i32),
+/// [`tiles_owed`] over `grid`, with the tiles `held` of it, `None` where what
+/// is drawn is of another analysis or of the take before an edit.
+///
+/// A picture of a list is two: **the span shown**, at about a column to the
+/// pixel and never finer than the analysis's own hop, since a column narrower
+/// than that would be one more window a few frames from the last, which
+/// measures nothing a window on the analysis's grid did not; and **the whole
+/// take**, coarse, which is drawn wherever nothing finer is held. What is on
+/// screen is owed first and then what is beside it ([`Reach`]), so a pan or a
+/// zoom out at a hand's pace finds its tiles here.
+///
+/// The whole take comes ahead of the view where the files have it summarized,
+/// which answers it in a few milliseconds, and after an edit, whose windows
+/// the answerer mostly holds already and whose old picture would be drawn at
+/// the old length. It comes last where a summary of the analysis is being
+/// kept (`worth`), which it waits for and is then read from. Any other
+/// analysis reads and analyzes every frame of the take for it, so it is never
+/// owed but by a view that shows all of it.
+pub(crate) fn tiles_owed_of(
+    grid: &Grid,
+    held: Option<&Index>,
+    (edited, worth): (bool, bool),
+    keep: bool,
+    shown: &Shown,
     reach: Reach,
 ) -> Option<Owed> {
-    if !held.is_span() || width <= 0.0 || nav.len <= 0.0 {
-        return None;
-    }
-    let total = stale.unwrap_or(held.total_samples());
-    if total == 0 {
-        return None;
-    }
-    // the analysis's own hop: no column is finer
-    let finest = if hop == 0 { window / 2 } else { hop }.max(1);
-    let span = |start: usize, end: usize, hop: usize| {
-        let hop = hop.max(finest);
-        // on the grid of its own hop, so a column's windows are the ones on
-        // the analysis's grid the answerer finds, not the nearest to it
-        let start = start / hop * hop;
-        Owed::Columns(crate::host::columns::ColumnSpan {
-            start,
-            hop,
-            columns: end.saturating_sub(start).div_ceil(hop).max(1) + 1,
-            window,
-            analysis: 0,
-            wintype: 0,
-            keep: false,
-            sample_rate: held.sample_rate(),
-            total,
-        })
-    };
-    // a picture of another analysis than the one asked for is no picture
-    let analyzed = |s: &Stft| s.window_size() == window && s.analysis() == (hop.max(1), wintype);
-    let overview = overview.filter(|o| {
-        stale.is_none() && o.total_samples() == total && o.n_frames() > 1 && analyzed(o)
-    });
-    // With no picture of the whole take of this analysis, the whole take is
-    // asked first where the file's spectral summary answers it, in a few
-    // milliseconds, and after an edit, whose windows the answerer mostly
-    // holds already and whose old picture would be drawn at the old length.
-    // Another analysis reads and analyzes the whole take for it, a second or
-    // more of a long one, so what is on screen comes first and the rest only
-    // when a view shows it.
-    let summarized = window == spectra::WINDOW && (hop == spectra::HOP || hop == 0) && wintype == 0;
-    if overview.is_none() && (summarized || stale.is_some()) {
-        let hop = power_hop(total as f64 / width);
-        return Some(span(0, total, hop.max(spectra::COLUMN_FRAMES)));
-    }
-    let want = power_hop(nav.len / width).max(finest);
-    // the view and `reach` frames past either edge, clamped to the take
-    let span_of = |(before, after): (f64, f64)| {
-        let a = ((nav.start - nav.len * before).floor().max(0.0) as usize).min(total);
-        let b = ((nav.start + nav.len * (1.0 + after)).ceil().max(0.0) as usize).clamp(a, total);
-        (a, b)
-    };
-    // a view at the analysis's own hop is drawn by its windows, one a block,
-    // and no coarser picture stands in for them
-    let coarsest = if want == finest { want } else { want * 2 };
-    let covers = |stft: &Stft, (a, b): (usize, usize)| {
-        let first = stft.origin();
-        let last = first + stft.n_frames().saturating_sub(1) * stft.hop();
-        stft.hop() <= coarsest
-            && (stft.hop() * 2 >= want || stft.origin() == 0 && last + stft.hop() >= total)
-            && first <= a
-            && b.min(total.saturating_sub(1)) <= last
-    };
-    let near = span_of(reach.near());
-    if analyzed(held) && covers(held, near) || overview.is_some_and(|o| covers(o, near)) {
-        return None;
-    }
-    // what is on screen first, when nothing held draws it: a span comes
-    // whole, and one of the view alone comes in half the time of one that
-    // reaches past both edges, which is asked next. A view that follows
-    // moves while it comes, so its first reaches as far ahead as what is
-    // held has to for nothing to be asked: asked for the view alone, it
-    // landed short of a view that had moved on, which asked for itself
-    // alone again, and the columns never caught up with it
-    let (a, b) = if analyzed(held) && covers(held, span_of((0.0, 0.0))) {
-        span_of(reach.far())
+    let whole = if edited || grid.summarized() {
+        Whole::First
+    } else if worth {
+        Whole::Last
     } else {
-        span_of(reach.first())
+        Whole::Never
     };
-    Some(span(a, b, want))
-}
-
-/// **The hop for `per_px` frames a pixel**: the largest power of two under
-/// it, at least one frame. A view a little wider or narrower asks for the
-/// same columns.
-pub(super) fn power_hop(per_px: f64) -> usize {
-    let at_least = per_px.floor().max(1.0) as usize;
-    1 << (usize::BITS - 1 - at_least.leading_zeros())
+    let run = grid.owed(shown, (reach.first(), reach.far()), whole, |tile| {
+        held.is_some_and(|index| index.holds(tile))
+    })?;
+    Some(Owed::Tiles(crate::host::columns::TileRun {
+        grid: *grid,
+        run,
+        keep,
+        together: held.is_none(),
+    }))
 }
 
 /// **How far past either edge of a view what it is owed reaches**, in views.

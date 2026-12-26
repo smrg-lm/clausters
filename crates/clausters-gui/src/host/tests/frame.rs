@@ -1522,12 +1522,13 @@ fn picture_of(host: &crate::host::Host, clock: f64, level: f32) -> Picture {
     )
 }
 
-/// **Only a view that draws its spectrogram owes columns.** One that shows
+/// **Only a view that draws its spectrogram owes tiles.** One that shows
 /// its waveform again keeps the slot of the spectrogram it showed, and asks
 /// nothing for it at any zoom.
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
-fn a_waveform_owes_no_columns_of_the_spectrogram_it_showed() {
+fn a_waveform_owes_no_tiles_of_the_spectrogram_it_showed() {
+    use crate::spectrogram::tiles::{Batch, Grid};
     let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
         eprintln!("no adapter on this machine: nothing to draw offscreen with");
         return;
@@ -1541,9 +1542,13 @@ fn a_waveform_owes_no_columns_of_the_spectrogram_it_showed() {
         );
         let host = host_holding(&def);
         let at = (40, crate::host::widget::element::SlotKey::SELF);
-        let dark = dark_columns(512, 48_000.0, 4_000, 1);
-        let slot = spectrogram_slot(dark, &gpu, &renderers).expect("a slot");
-        let slots = HashMap::from([(at, slot)]);
+        let begun = Batch {
+            grid: Grid::of_take((512, 0, 0), 48_000.0, 4_000),
+            channels: 1,
+            tiles: Vec::new(),
+        };
+        let mut slots = HashMap::new();
+        tiles_into_slot(&mut slots, at, &begun, &gpu, &renderers);
         let inputs = FrameInputs {
             metrics: host.metrics_for(1),
             world: World {
@@ -1557,10 +1562,7 @@ fn a_waveform_owes_no_columns_of_the_spectrogram_it_showed() {
         picture(tree, &inputs, &host.theme, &none, &slots, (400, 300));
         slots[&at].owed.get().is_some()
     };
-    assert!(
-        owes("spectrogram"),
-        "the texture is too coarse for the view"
-    );
+    assert!(owes("spectrogram"), "nothing of what it shows is here");
     assert!(!owes("peak"), "nothing of it is drawn");
 }
 

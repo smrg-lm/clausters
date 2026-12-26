@@ -669,8 +669,7 @@ pub(super) fn draw_timeline_meshes(
         // The frequency axis of whatever texture is here, for its ruler and for
         // the rate a spectral view knows nothing else about.
         let (nyquist, f_lo) = spectro
-            .and_then(|s| s.views.first())
-            .map(|v| (v.stft().nyquist() as f64, v.log_floor() as f64))
+            .map(|s| (s.view.nyquist() as f64, s.view.log_floor() as f64))
             .unwrap_or((24_000.0, 20.0 / 24_000.0));
         let rate = match (item.editor.sample_rate, textured) {
             (r, _) if r > 0.0 => r,
@@ -697,7 +696,7 @@ pub(super) fn draw_timeline_meshes(
         // (and one vertical) however many channels there are.
         let channels = picture_channels(
             wave.map(|s| s.view.num_channels()),
-            spectro.map(|s| s.views.len()),
+            spectro.map(|s| s.view.channels()),
         );
         let (channels, drawn) = item.routed(channels);
         let rows = if look.overlay { 1 } else { channels };
@@ -828,13 +827,12 @@ pub(super) fn draw_timeline_meshes(
                 }),
             );
         }
-        // The same note for a texture of a span, which holds the columns of
+        // The same note for a texture of a list, which holds the tiles of
         // what was last looked at.
         if let Some(slot) = spectro {
-            let analysis = look.look.analysis;
             slot.owed.set(
                 textured
-                    .then(|| columns_owed(slot, &local, body.w as f64, analysis, reach))
+                    .then(|| tiles_owed(slot, &local, body.w as f64, &look.look, look.y, reach))
                     .flatten(),
             );
         }
