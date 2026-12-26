@@ -286,6 +286,7 @@ quoted title lands here, on the link to the entry.
 - [A crossfade is edited on the boxes themselves, in a panel (2026-12-23)](decisions/gui.md#a-crossfade-is-edited-on-the-boxes-themselves-in-a-panel-2026-12-23)
 - [A phase view is the stream's own trail, and its correlation has a time of its own (2026-12-24)](decisions/gui.md#a-phase-view-is-the-streams-own-trail-and-its-correlation-has-a-time-of-its-own-2026-12-24)
 - [The whole host is compact, and a theme is scoped as the keys are (2026-12-26)](decisions/gui.md#the-whole-host-is-compact-and-a-theme-is-scoped-as-the-keys-are-2026-12-26)
+- [Neither look reaches black or white, and a shadow shows on every side (2026-12-26)](decisions/gui.md#neither-look-reaches-black-or-white-and-a-shadow-shows-on-every-side-2026-12-26)
 
 ## [The document and the applications](decisions/apps.md)
 

@@ -553,13 +553,19 @@ fn resolve_style_under(
         None => base.clone(),
     };
     // **A window along a dock's edge is the application's bar or its
-    // footer**, which stand on the chrome's secondary ground
+    // footer**: a bar stands on its menus' ground, as every application's
+    // does, and a footer on the status bar's, the rows inside them with them
     let group = match widget.kind {
         WidgetKind::Window {
-            dock_edge: Some(_), ..
+            dock_edge: Some(edge),
+            ..
         } => {
             let mut t = (*group).clone();
-            t.background = t.secondary;
+            t.background = match edge {
+                DockEdge::Top => t.popup,
+                DockEdge::Bottom => t.status_bar,
+            };
+            t.panel = t.background;
             Arc::new(t)
         }
         _ => group,

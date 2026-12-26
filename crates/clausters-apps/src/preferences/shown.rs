@@ -166,7 +166,7 @@ impl Shown {
         let pages: Vec<Value> = (0..self.sections.len()).map(|s| self.page(s)).collect();
         let list = json!({"type": "layout", "flow": "col", "w": LIST_W, "margin": 0, "gap": 0,
         "pack": true, "children": [
-            {"type": "choice", "view": "list", "id": self.at(Part::List),
+            {"type": "choice", "view": "list", "weight": 1, "id": self.at(Part::List),
                 "options": titles, "index": self.page},
         ]});
         let pages = json!({"type": "layout", "flow": "stack", "weight": 1, "margin": 0,

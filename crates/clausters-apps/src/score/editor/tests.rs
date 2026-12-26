@@ -1709,11 +1709,12 @@ fn the_window_has_the_toolbar_when_its_tools_are_numbered() {
     let children = tree["children"].as_array().unwrap();
     assert_eq!(
         children.len(),
-        3,
-        "the toolbar, the scroll, the status line"
+        4,
+        "the toolbar and its line, the scroll, the status line"
     );
     assert_eq!(children[0]["flow"], "row");
-    assert_eq!(children[1]["type"], "plane");
+    assert_eq!(children[1]["type"], "separator");
+    assert_eq!(children[2]["type"], "plane");
     // the door numbers them by the names it hands out
     let names: Value =
         serde_json::from_str(&call_json(&mut editor, r#"{"verb": "tools"}"#)).unwrap();

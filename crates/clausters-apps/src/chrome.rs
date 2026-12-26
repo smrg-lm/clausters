@@ -1304,6 +1304,12 @@ pub fn depth_fact(format: &str) -> Option<Value> {
     crate::file_list::depth(format).map(|depth| fact("bit_depth", "Bit depth", depth))
 }
 
+/// **A toolbar as it stands at the top of a window**: the row and a line under
+/// it, as under the menu bar over it, so the tools end where the work begins.
+pub fn tools(toolbar: Value) -> [Value; 2] {
+    [toolbar, json!({"type": "separator", "h": "divider_w"})]
+}
+
 /// **A window dressed as `app`**: its menu bar, its toolbar on top, and the
 /// page of its own it opens on in a dock ([`App::page`]), and the key the
 /// host keeps the window's size under ([`App::remember`]), so an editor
@@ -1321,7 +1327,7 @@ pub fn dress(window: &mut Value, app: App, menu: Value, toolbar: Value) {
     if !toolbar.is_null()
         && let Some(Value::Array(children)) = map.get_mut("children")
     {
-        children.insert(0, toolbar);
+        children.splice(0..0, tools(toolbar));
     }
 }
 
@@ -1704,6 +1710,7 @@ pub(crate) mod tests {
         assert_eq!(window["dock_icon"], "keyboard-music");
         assert_eq!(window["remember"], "Notes");
         assert_eq!(window["children"][0]["type"], "layout");
-        assert_eq!(window["children"][1]["id"], 4);
+        assert_eq!(window["children"][1]["type"], "separator");
+        assert_eq!(window["children"][2]["id"], 4);
     }
 }

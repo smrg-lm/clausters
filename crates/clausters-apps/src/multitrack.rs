@@ -535,8 +535,9 @@ mod tests {
         assert_eq!(def["type"], "window");
         assert_eq!(def["flow"], "col");
         let children = def["children"].as_array().unwrap();
-        assert_eq!(children.len(), 3);
-        let (bar, ruler, multitrack) = (&children[0], &children[1], &children[2]);
+        assert_eq!(children.len(), 4);
+        let (bar, ruler, multitrack) = (&children[0], &children[2], &children[3]);
+        assert_eq!(children[1]["type"], "separator", "the tools end in a line");
         assert_eq!(ruler["type"], "field");
         assert_eq!(ruler["id"], 8);
         assert_eq!(multitrack["type"], "multitrack");

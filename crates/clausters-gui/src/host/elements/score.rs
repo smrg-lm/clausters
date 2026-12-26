@@ -333,7 +333,7 @@ impl Element for Score {
         // panel under the engraving, glyphs and fills in ink. The playback
         // cursor goes over it on the live layer, since a clock moves it.
         let (mesh, _, theme) = d.parts();
-        mesh.rect(ctx.rect, theme.panel);
+        mesh.rect(ctx.rect, theme.view_field);
         let colors = ScoreColors {
             ink: theme.text,
             playhead: theme.playhead,
@@ -741,7 +741,7 @@ mod tests {
         let single = |score: &Score| {
             let mut mesh = Mesh::new();
             let theme = clausters_gui_draw::theme::Theme::default();
-            mesh.rect(Rect::new(0.0, 0.0, 400.0, 400.0), theme.panel);
+            mesh.rect(Rect::new(0.0, 0.0, 400.0, 400.0), theme.view_field);
             let colors = ScoreColors {
                 ink: theme.text,
                 playhead: theme.playhead,
@@ -840,7 +840,7 @@ mod tests {
             );
             let mut single = Mesh::new();
             let theme = clausters_gui_draw::theme::Theme::default();
-            single.rect(Rect::new(0.0, 0.0, 400.0, 400.0), theme.panel);
+            single.rect(Rect::new(0.0, 0.0, 400.0, 400.0), theme.view_field);
             score.data.render(
                 &mut single,
                 Rect::new(0.0, 0.0, 400.0, 400.0),

@@ -4317,3 +4317,34 @@ theme differs by are two reserved names in the tables it already has (`dark`,
 **The menu says "This Application Only" in a list of its own** and not as a
 check beside the themes: with a check, the same row would mean two choices, and
 which one is in force where could not be read from the list.
+
+## Neither look reaches black or white, and a shadow shows on every side (2026-12-26)
+
+*Taken with the user looking at the applications in both looks.* The looks
+were the specification's neutrals, and used for hours in an audio editor they
+failed in three ways.
+
+**The dark look was black where it was raised.** The specification takes a
+menu, a dialog and a field to a grey darker than the window's, `#171717`, which
+reads as black; a menu opened from a grey bar was a black sheet, where in the
+light look the two are one ground. The dark greys are now about half again as
+light, in the same order and about the same proportions (`#252525` for a well,
+`#2d2d2d` for the ground, `#383838` for a bar, a panel, a menu and a dialog),
+and a menu stands on its bar's grey, a code editor's bar included.
+
+**The light look had neighbours nobody could tell apart**, and a white that
+tires. A panel was 4 % off the window, a meter's well 6 % off its panel, a
+roll's black-key rows and the lines between groups less. The ground is now
+`#f5f5f5`, the panels `#e1e1e1`, and every pair of grounds that stand side by
+side keeps a step, held by a test in both looks. A line between groups is
+measured by its contrast with its ground, about the same in the two looks,
+and not by a difference of values, which says less the darker the ground is.
+
+**A shadow was drawn in under its surface.** The specification's layers have a
+negative spread, so what they cast shows under a surface's foot and hardly at
+its sides, and at a tenth of black it was lost on a dark ground. What opens
+over a window casts one wide layer that reaches past its four sides and a
+close one at its edge, and how strong it is belongs to each look.
+
+A picture's own colors are not the look's: a spectrogram's map still starts at
+black, since its bottom is silence and the map is chosen in its settings.

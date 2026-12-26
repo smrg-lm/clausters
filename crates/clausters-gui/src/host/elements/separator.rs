@@ -86,6 +86,11 @@ impl Element for Separator {
         (Some(thickness(m)), Some(thickness(m)))
     }
 
+    /// Its line alone: one told a size under its own gives up its pads.
+    fn floor(&self, m: &Metrics, _scale: f32) -> Natural {
+        (Some(m.divider_w), Some(m.divider_w))
+    }
+
     /// It is not a thing to point at: the wheel and the press go to whatever
     /// is around it.
     fn is_bare_surface(&self) -> bool {

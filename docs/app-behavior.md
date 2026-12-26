@@ -1790,6 +1790,11 @@ code that keeps it lives.
   row, each as wide as its caption. The heading of a part is quiet and flush
   with what is under it, and no length of a layout is a number where a size
   role says it.
+- **No ground is black and none is white, and two that stand side by side are
+  told apart.** In both looks: a menu on its bar's ground, a meter's well on
+  its strip, a roll's black-key rows on its white ones. A row of tools ends in
+  a line, as the menu bar over it does. A color of a view is a role of the
+  theme, checked in the two looks.
 - **A dialog keeps its title and its buttons in a window too short for it.**
   Its fields scroll between them (a `plane` that hugs, `forms::dialog`), and
   Tab brings the field it reaches into view.

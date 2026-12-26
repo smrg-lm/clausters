@@ -137,7 +137,7 @@ fn opening_measures_the_file_and_draws_its_list() {
     let def = call(&mut editor, json!({"verb": "window", "widget": 12}));
     let list = editor
         .shared()
-        .told(&def["children"][1]["children"][0]["segments"])
+        .told(&def["children"][2]["children"][0]["segments"])
         .expect("a list by reference");
     let file = list.file(list.tree.iter().next().unwrap().part).unwrap();
     assert_eq!(&*file.path, "/in/take3.wav", "the window draws the list");
@@ -145,7 +145,7 @@ fn opening_measures_the_file_and_draws_its_list() {
         file.peaks.as_deref().unwrap().starts_with("/work/take3-"),
         "the peaks are the working folder's"
     );
-    assert!(def["children"][1].get("buffer").is_none());
+    assert!(def["children"][2].get("buffer").is_none());
 }
 
 /// **A compressed file is decoded at open**: the take is a file of the
@@ -787,8 +787,8 @@ fn the_window_carries_the_meter_and_plays_its_own_take() {
     );
     assert_eq!(
         bare["children"].as_array().unwrap().len(),
-        2,
-        "the toolbar and the take: nothing measures it yet"
+        3,
+        "the toolbar, its line and the take: nothing measures it yet"
     );
     assert_eq!(bare["plays"], true);
     call(
@@ -799,7 +799,7 @@ fn the_window_carries_the_meter_and_plays_its_own_take() {
         &mut editor,
         json!({"verb": "window", "widget": 12, "meter": 13}),
     );
-    let meter = &window["children"][1]["children"][0]["children"][1];
+    let meter = &window["children"][2]["children"][0]["children"][1];
     assert_eq!(meter["type"], "meter");
     assert_eq!(meter["id"], 13);
     assert_eq!(meter["bus"], 40);

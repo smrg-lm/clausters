@@ -849,13 +849,14 @@ pub struct ShadowLayer {
 }
 
 /// Each elevation's layers per pixel of its lift, as `(y, blur, spread,
-/// alpha)`: at the default lifts (1, 4 and 10) they are the
-/// specification's shadows to the pixel, and a lift set by hand deepens or
-/// flattens its level whole.
+/// alpha)`: a lift set by hand deepens or flattens its level whole. What
+/// opens over the window (the second and the third) casts one wide layer
+/// that reaches past its four sides and a close one that draws its edge: a
+/// layer drawn in under the surface showed at its foot alone.
 const SHADOWS: [&[(f32, f32, f32, f32)]; 3] = [
     &[(1.0, 2.0, 0.0, 0.5)],
-    &[(1.0, 1.5, -0.25, 1.0), (0.5, 1.0, -0.5, 1.0)],
-    &[(1.0, 1.5, -0.3, 1.0), (0.4, 0.6, -0.4, 1.0)],
+    &[(1.0, 4.0, 0.0, 1.0), (0.25, 1.0, 0.0, 0.8)],
+    &[(0.8, 2.8, 0.0, 1.0), (0.2, 0.6, 0.0, 0.8)],
 ];
 
 impl Metrics {
@@ -1003,27 +1004,19 @@ mod tests {
         }
     }
 
-    /// **The shadows are the specification's at the default lifts**, and
-    /// follow a lift set by hand and a window's scale.
+    /// **What opens over the window casts its shadow past its four sides**,
+    /// and the layers follow a lift set by hand and a window's scale.
     #[test]
-    fn each_elevation_casts_the_specification_s_layers() {
+    fn a_raised_surface_casts_past_its_four_sides() {
         let m = Metrics::default();
-        let layers = |m: &Metrics, e| {
-            m.shadow(e)
-                .map(|l| (l.y, l.blur, l.spread, l.alpha))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(layers(&m, Elevation::Xs), [(1.0, 2.0, 0.0, 0.5)]);
-        assert_eq!(
-            layers(&m, Elevation::Md),
-            [(4.0, 6.0, -1.0, 1.0), (2.0, 4.0, -2.0, 1.0)]
-        );
-        assert_eq!(
-            layers(&m, Elevation::Lg),
-            [(10.0, 15.0, -3.0, 1.0), (4.0, 6.0, -4.0, 1.0)]
-        );
-        let twice = m.resolved(2.0);
-        assert_eq!(layers(&twice, Elevation::Md)[0], (8.0, 12.0, -2.0, 1.0));
+        for level in [Elevation::Md, Elevation::Lg] {
+            let l = m.shadow(level).next().expect("a layer");
+            // half of a blur falls outside the edge it is drawn round
+            assert!(l.blur * 0.5 + l.spread - l.y > 0.0, "{l:?} at the top");
+            let lift = l.y;
+            let twice = m.resolved(2.0).shadow(level).next().expect("a layer");
+            assert_eq!(twice.y, 2.0 * lift);
+        }
     }
 
     #[test]

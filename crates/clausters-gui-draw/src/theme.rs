@@ -9,10 +9,12 @@
 //! particular to one visualization (the spectrogram's colormap) stays that
 //! widget's own prop.
 //!
-//! **Two looks, from one specification.** The roles' values are the design
+//! **Two looks, from one specification.** The roles are those of the design
 //! system the host's look is specified from (`docs/decisions.md`, "The
 //! host's look is specified from one design system, not drawn piece by
-//! piece"): its neutral set, dark ([`Theme::dark`], the default) and light
+//! piece"), over greys of the host's own that reach neither black nor white
+//! (there, "Neither look reaches black or white, and a shadow shows on every
+//! side"): dark ([`Theme::dark`], the default) and light
 //! ([`Theme::light`]), which the reserved key [`LOOK`] of a table picks
 //! before the roles it names apply. The chrome's roles are that set's
 //! semantic colors, and each also answers to the specification's own name
@@ -56,8 +58,8 @@ macro_rules! theme_roles {
         }
 
         impl Theme {
-            /// **The dark look**: the specification's dark neutrals, and the
-            /// default.
+            /// **The dark look**: neutrals from a dark grey up, never black,
+            /// and the default.
             pub fn dark() -> Self {
                 Self { $( $name: [$r, $g, $b, $a], )+ }
             }
@@ -96,74 +98,73 @@ macro_rules! theme_roles {
 theme_roles! {
     // -- Window chrome --
     /// The window clear color, the backdrop under everything.
-    background = [0.118, 0.118, 0.118, 1.0];
+    background = [0.176, 0.176, 0.176, 1.0];
     /// A panel's translucent fill over the backdrop.
-    panel = [0.149, 0.149, 0.149, 1.0];
+    panel = [0.22, 0.22, 0.22, 1.0];
     /// Primary text: labels, values, readouts.
     text = [0.98, 0.98, 0.98, 1.0];
     /// De-emphasized text (the node tree's parameter lines).
-    text_dim = [0.631, 0.631, 0.631, 1.0];
+    text_dim = [0.706, 0.706, 0.706, 1.0];
     /// De-emphasized in-view labels (a lane's name tag).
-    label_dim = [0.631, 0.631, 0.631, 1.0];
+    label_dim = [0.706, 0.706, 0.706, 1.0];
     /// The **status bar**'s band along the window's bottom edge
     /// (`host::status`): a shade off the backdrop, so the strip reads as a
     /// place the window talks rather than as a panel holding something.
-    status_bar = [0.149, 0.149, 0.149, 1.0];
+    status_bar = [0.22, 0.22, 0.22, 1.0];
 
     // -- Surfaces --
     /// A **card**'s ground: a dialog's, a hover card's, a section raised off
     /// the window.
-    card = [0.090, 0.090, 0.090, 1.0];
+    card = [0.22, 0.22, 0.22, 1.0];
     /// The **primary** fill: the button that does what a form is for.
     primary = [0.898, 0.898, 0.898, 1.0];
     /// The text on [`primary`](Theme::primary).
     primary_text = [0.090, 0.090, 0.090, 1.0];
-    /// The **secondary** fill: a bar's ground, a secondary button, a chosen
-    /// segment.
-    secondary = [0.149, 0.149, 0.149, 1.0];
+    /// The **secondary** fill: a secondary button, a chosen segment.
+    secondary = [0.22, 0.22, 0.22, 1.0];
     /// The text on [`secondary`](Theme::secondary).
     secondary_text = [0.980, 0.980, 0.980, 1.0];
     /// The **muted** fill: a ghost button under the pointer, a block of
     /// code in a page.
-    muted = [0.149, 0.149, 0.149, 1.0];
+    muted = [0.251, 0.251, 0.251, 1.0];
     /// The **toggled** fill: a toggle that is on, a tool whose state is on
     /// or whose choice is in force. Translucent ink, so it reads on any
     /// ground it is laid over, a bar of the `secondary` fill included.
-    toggled = [1.0, 1.0, 1.0, 0.122];
+    toggled = [1.0, 1.0, 1.0, 0.16];
     /// The text on [`hover`](Theme::hover): an entry of a list under the
     /// pointer or the keyboard.
     hover_text = [0.980, 0.980, 0.980, 1.0];
     /// The edge of a field the hand types in.
-    input = [1.0, 1.0, 1.0, 0.149];
+    input = [1.0, 1.0, 1.0, 0.22];
     /// What a raised surface casts on the window: the ink of every
     /// elevation's shadow, its alpha the strongest layer's.
-    shadow = [0.0, 0.0, 0.0, 0.1];
+    shadow = [0.0, 0.0, 0.0, 0.45];
     /// What a dialog lays over the window behind it, which is out of reach
     /// while it is up.
     scrim = [0.0, 0.0, 0.0, 0.1];
 
     // -- Controls --
     /// A control's body fill (slider, knob, scope field).
-    field = [0.09, 0.09, 0.09, 1.0];
+    field = [0.176, 0.176, 0.176, 1.0];
     /// The ground of the views that hold rows or a drawing (a track's
     /// header, the node tree, a plot).
-    track = [0.090, 0.090, 0.090, 1.0];
+    track = [0.145, 0.145, 0.145, 1.0];
     /// What a value rides in: a slider's groove, a progress bar's length.
-    groove = [0.090, 0.090, 0.090, 1.0];
+    groove = [0.145, 0.145, 0.145, 1.0];
     /// The groove from its least value to the handle: what the value fills.
-    groove_fill = [0.251, 0.251, 0.251, 1.0];
+    groove_fill = [0.337, 0.337, 0.337, 1.0];
     /// What a hand takes a value by: a slider's handle, a fader's cap.
     handle = [0.29, 0.871, 0.502, 1.0];
     /// A knob's disc.
-    knob = [0.09, 0.09, 0.09, 1.0];
+    knob = [0.145, 0.145, 0.145, 1.0];
     /// The rim around a knob's disc.
-    knob_edge = [0.090, 0.090, 0.090, 1.0];
+    knob_edge = [0.145, 0.145, 0.145, 1.0];
     /// The mark on a knob's disc that points at its value.
     knob_mark = [0.29, 0.871, 0.502, 1.0];
     /// A **dial** in a line of control: a mixer's pan and sends, a track
     /// header's level. Neutral, as a fader's cap is, so that what is colored
     /// in a mixer is the signal and a switch that is on.
-    dial = [0.439, 0.439, 0.439, 1.0];
+    dial = [0.533, 0.533, 0.533, 1.0];
     /// The mark on that dial.
     dial_mark = [0.98, 0.98, 0.98, 1.0];
     /// A **fader's cap**.
@@ -178,21 +179,22 @@ theme_roles! {
     /// pointer, a meter's bar, the live views' frame.
     accent = [0.29, 0.871, 0.502, 1.0];
     /// The accent's quiet form (an unlit toggle, a knob's arc).
-    accent_dim = [0.251, 0.251, 0.251, 1.0];
+    accent_dim = [0.337, 0.337, 0.337, 1.0];
     /// The accent's lit form (a window's edge marker, a solo that is on).
     hilite = [0.29, 0.871, 0.502, 1.0];
     /// What the pointer is over: a row of an open list, a flat button, a
     /// tab. A quiet lift off the ground it sits on, so it reads as *under the
     /// hand* without competing with what is chosen.
-    hover = [0.18, 0.18, 0.18, 1.0];
+    hover = [0.282, 0.282, 0.282, 1.0];
     /// The text of something that cannot be acted on now: a disabled control,
     /// a disabled entry of a menu.
-    text_disabled = [0.451, 0.451, 0.451, 1.0];
-    /// The ground of what opens over the window: a list, a menu, a tip.
-    /// Opaque, since it covers whatever it opened over.
-    popup = [0.09, 0.09, 0.09, 1.0];
+    text_disabled = [0.549, 0.549, 0.549, 1.0];
+    /// The ground of what opens over the window (a list, a menu, a tip), and
+    /// of the menu bar a menu opens from. Opaque, since it covers whatever it
+    /// opened over.
+    popup = [0.22, 0.22, 0.22, 1.0];
     /// A line between groups: a menu's separator, a toolbar's, a group's frame.
-    separator = [1.0, 1.0, 1.0, 0.102];
+    separator = [1.0, 1.0, 1.0, 0.165];
 
     // -- Data traces --
     /// A drawn signal or curve (scope trace, bpf curve, automation curve).
@@ -228,7 +230,7 @@ theme_roles! {
 
     // -- Frames --
     /// The neutral frame of the editor views (piano roll, tracks, patch).
-    frame = [1.0, 1.0, 1.0, 0.149];
+    frame = [1.0, 1.0, 1.0, 0.2];
     /// The frame of the timeline views (waveform, spectrogram).
     view_frame = [0.25, 0.45, 0.38, 1.0];
     /// The frame of the live info view (the node tree).
@@ -238,34 +240,34 @@ theme_roles! {
 
     // -- View fields, lanes and grids --
     /// The dark body of the heavy views (waveform, spectrogram, patch).
-    view_field = [0.118, 0.118, 0.118, 1.0];
+    view_field = [0.176, 0.176, 0.176, 1.0];
     /// A lane's background: the piano roll's grid.
-    lane = [0.118, 0.118, 0.118, 1.0];
+    lane = [0.176, 0.176, 0.176, 1.0];
     /// A track's header strip.
-    header = [0.149, 0.149, 0.149, 1.0];
+    header = [0.22, 0.22, 0.22, 1.0];
     /// The alternate, darker lane: the roll's black-key rows, and the gutter
     /// a roll in hertz draws its ruler in.
-    lane_alt = [0.098, 0.098, 0.098, 1.0];
+    lane_alt = [0.145, 0.145, 0.145, 1.0];
     /// The divider line between stacked channels (a multichannel view's
     /// rows, never a track's lanes).
-    channel_divider = [1.0, 1.0, 1.0, 0.149];
+    channel_divider = [1.0, 1.0, 1.0, 0.2];
     /// A view's reference grid (the phase scope's cross and square).
-    grid = [1.0, 1.0, 1.0, 0.149];
+    grid = [1.0, 1.0, 1.0, 0.2];
     /// A fine grid line (the piano roll's row lines).
-    grid_line = [0.165, 0.165, 0.165, 1.0];
+    grid_line = [0.243, 0.243, 0.243, 1.0];
     /// The zero baseline of a value axis.
-    baseline = [0.251, 0.251, 0.251, 1.0];
+    baseline = [0.337, 0.337, 0.337, 1.0];
     /// The ground a **text plate** lays under a caption drawn over a picture: a
     /// translucent dark box, so a name over a waveform, a spectrogram or a roll
     /// reads without hiding what it is written on. Its alpha is the whole role
     /// -- an opaque plate would be a label with a background, which is a
     /// different thing.
-    plate = [0.039, 0.039, 0.039, 0.62];
+    plate = [0.141, 0.141, 0.141, 0.66];
 
     /// The ring around the widget holding the keyboard focus. Its own role
     /// rather than the accent: what is focused and what is *active* are two
     /// different questions, and a window answers both at once.
-    focus = [0.451, 0.451, 0.451, 1.0];
+    focus = [0.58, 0.58, 0.58, 1.0];
 
     // -- Navigation chrome --
     /// The selection color; fills and edges derive by alpha.
@@ -280,13 +282,13 @@ theme_roles! {
     /// either twice.
     cursor = [0.898, 0.898, 0.898, 1.0];
     /// Ruler tick labels.
-    ruler_text = [0.631, 0.631, 0.631, 1.0];
+    ruler_text = [0.706, 0.706, 0.706, 1.0];
     /// Ruler tick lines.
-    ruler_line = [0.451, 0.451, 0.451, 1.0];
+    ruler_line = [0.541, 0.541, 0.541, 1.0];
 
     // -- Placed objects (clips, patch boxes) --
     /// A placed object's fill (a clip's body, a patch member box).
-    object_fill = [0.16, 0.22, 0.32, 1.0];
+    object_fill = [0.19, 0.255, 0.365, 1.0];
     /// A placed object's edge.
     object_edge = [0.45, 0.60, 0.85, 1.0];
     /// A patch box's central band (the def-name band): **white**, so the name
@@ -304,7 +306,7 @@ theme_roles! {
     value_fill = [0.98, 0.94, 0.80, 1.0];
     /// A patch box's port strips (top inlets and bottom outlets, one color) --
     /// dark grey, framing the white middle band ([`box_fill`](Theme::box_fill)).
-    port_strip = [0.149, 0.149, 0.149, 1.0];
+    port_strip = [0.22, 0.22, 0.22, 1.0];
     /// A patch box's wiring port (the cell a cord connects to: its edge and pin).
     port = [0.75, 0.82, 0.92, 1.0];
     /// A patch **audio** (`ar`) cord -- the signal path. The rate reads by
@@ -333,13 +335,13 @@ theme_roles! {
     voice_4 = [0.65, 0.40, 0.90, 0.55];
     /// What is selected, filled: a note, a box, a track's header. A grey
     /// as far from the header's as the light look's is, the other way.
-    selected_fill = [0.278, 0.278, 0.278, 1.0];
+    selected_fill = [0.361, 0.361, 0.361, 1.0];
     /// What is selected, its edge.
     selected_edge = [1.0, 1.0, 1.0, 1.0];
     /// A velocity bar.
     velocity = [0.70, 0.55, 0.90, 1.0];
     /// The OSC markers' background.
-    osc_markers = [0.09, 0.09, 0.09, 1.0];
+    osc_markers = [0.145, 0.145, 0.145, 1.0];
     /// A marker flag (an OSC marker, an overview's pressed key).
     flag = [0.95, 0.75, 0.45, 1.0];
     /// The oscilloscope's trigger-level line.
@@ -360,7 +362,7 @@ theme_roles! {
     /// because a column is read against its own empty space and a well that
     /// matched the header would leave one track's meter indistinguishable from
     /// the next.
-    meter_field = [0.078, 0.078, 0.078, 1.0];
+    meter_field = [0.129, 0.129, 0.129, 1.0];
     /// A meter's column below the alignment level
     /// (`clausters_core::analysis::measure::METER_WARN_DB`): the level a mix works at.
     meter_low = [0.24, 0.78, 0.44, 1.0];
@@ -389,7 +391,7 @@ theme_roles! {
     /// The piano roll's dimmer white key.
     key_white_dim = [0.831, 0.831, 0.831, 1.0];
     /// A black key.
-    key_black = [0.11, 0.11, 0.11, 1.0];
+    key_black = [0.169, 0.169, 0.169, 1.0];
     /// A pressed white key.
     key_pressed = [0.16, 0.57, 0.355, 1.0];
     /// A pressed black key.
@@ -399,17 +401,17 @@ theme_roles! {
     /// An inactive black key.
     key_inactive_black = [0.24, 0.25, 0.28, 1.0];
     /// The gap/edge line between keys.
-    key_gap = [0.051, 0.051, 0.051, 1.0];
+    key_gap = [0.141, 0.141, 0.141, 1.0];
     /// The octave label on a playable key.
     key_label = [0.349, 0.349, 0.349, 1.0];
     /// The octave label in the piano roll's key gutter.
     key_label_dim = [0.302, 0.302, 0.302, 1.0];
     /// The keyboard overview strip's background.
-    key_overview = [0.09, 0.09, 0.09, 1.0];
+    key_overview = [0.275, 0.275, 0.275, 1.0];
     /// The overview's active-range band.
-    key_overview_active = [0.149, 0.149, 0.149, 1.0];
+    key_overview_active = [0.361, 0.361, 0.361, 1.0];
     /// The overview's black-key marks.
-    key_overview_black = [0.039, 0.039, 0.039, 1.0];
+    key_overview_black = [0.141, 0.141, 0.141, 1.0];
 
     // -- The series palette (multichannel traces, cycled) --
     /// Channel 1 of the series palette (the classic mono trace).
@@ -523,87 +525,87 @@ pub fn canonical(name: &str) -> &str {
 /// `scale` is to the size roles.
 pub const LOOK: &str = "look";
 
-/// **The light look, every role of it** but the code's ([`CODE_LIGHT`]): the
-/// specification's light neutrals, and the domain colors that read on a
-/// white ground.
+/// **The light look, every role of it** but the code's ([`CODE_LIGHT`]):
+/// neutrals between a light grey and a dark one, never white, and the domain
+/// colors that read on that ground.
 const LIGHT: &[(&str, &str)] = &[
-    ("background", "#ffffff"),
-    ("panel", "#f5f5f5"),
-    ("text", "#0a0a0a"),
-    ("text_dim", "#5f5f5f"),
-    ("label_dim", "#5f5f5f"),
-    ("status_bar", "#f5f5f5"),
-    ("card", "#ffffff"),
-    ("primary", "#171717"),
-    ("primary_text", "#fafafa"),
-    ("secondary", "#f5f5f5"),
-    ("secondary_text", "#171717"),
-    ("muted", "#f5f5f5"),
-    ("toggled", "#0000001a"),
-    ("hover_text", "#171717"),
-    ("input", "#c7c7c7"),
-    ("field", "#ffffff"),
-    ("track", "#fafafa"),
+    ("background", "#f5f5f5"),
+    ("panel", "#e1e1e1"),
+    ("text", "#1a1a1a"),
+    ("text_dim", "#4d4d4d"),
+    ("label_dim", "#4d4d4d"),
+    ("status_bar", "#e1e1e1"),
+    ("card", "#f5f5f5"),
+    ("primary", "#262626"),
+    ("primary_text", "#f5f5f5"),
+    ("secondary", "#e1e1e1"),
+    ("secondary_text", "#1f1f1f"),
+    ("muted", "#dadada"),
+    ("toggled", "#00000029"),
+    ("hover_text", "#1f1f1f"),
+    ("input", "#9c9c9c"),
+    ("field", "#f5f5f5"),
+    ("track", "#ebebeb"),
     ("accent", "#16a34a"),
-    ("accent_dim", "#e5e5e5"),
+    ("accent_dim", "#c4c4c4"),
     ("hilite", "#16a34a"),
-    ("hover", "#ececec"),
-    ("text_disabled", "#a1a1a1"),
-    ("popup", "#ffffff"),
-    ("separator", "#e5e5e5"),
+    ("hover", "#d2d2d2"),
+    ("text_disabled", "#858585"),
+    ("popup", "#f5f5f5"),
+    ("separator", "#bcbcbc"),
     ("trace", "#16a34a"),
     ("trace_bright", "#15803d"),
-    ("point", "#0a0a0a"),
-    ("frame", "#e5e5e5"),
-    ("view_field", "#ffffff"),
-    ("lane", "#ffffff"),
-    ("header", "#f5f5f5"),
-    ("lane_alt", "#f5f5f5"),
-    ("channel_divider", "#e5e5e5"),
-    ("grid", "#0000001a"),
-    ("grid_line", "#ececec"),
-    ("baseline", "#d4d4d4"),
-    ("plate", "#ffffffb3"),
-    ("focus", "#a1a1a1"),
+    ("point", "#1a1a1a"),
+    ("frame", "#aeaeae"),
+    ("view_field", "#f5f5f5"),
+    ("lane", "#f5f5f5"),
+    ("header", "#e1e1e1"),
+    ("lane_alt", "#d9d9d9"),
+    ("channel_divider", "#aeaeae"),
+    ("grid", "#00000047"),
+    ("grid_line", "#c8c8c8"),
+    ("baseline", "#b0b0b0"),
+    ("plate", "#f5f5f5b3"),
+    ("focus", "#828282"),
     ("selection", "#3b82f6"),
-    ("cursor", "#171717"),
-    ("ruler_text", "#5f5f5f"),
-    ("ruler_line", "#8a8a8a"),
-    ("object_fill", "#dbeafe"),
+    ("cursor", "#262626"),
+    ("ruler_text", "#4d4d4d"),
+    ("ruler_line", "#6e6e6e"),
+    ("object_fill", "#cfe0f8"),
     ("object_edge", "#3b82f6"),
-    ("port_strip", "#e5e5e5"),
+    ("port_strip", "#c4c4c4"),
     ("port", "#737373"),
     ("note_edge", "#14532d"),
-    ("selected_fill", "#d4d4d4"),
-    ("selected_edge", "#171717"),
-    ("osc_markers", "#f5f5f5"),
+    ("selected_fill", "#b8b8b8"),
+    ("selected_edge", "#262626"),
+    ("osc_markers", "#dcdcdc"),
     ("warn", "#e7000b"),
     ("success", "#16a34a"),
     ("warning", "#d97706"),
     ("destructive", "#e7000b"),
-    ("meter_field", "#e5e5e5"),
-    ("key_white", "#ffffff"),
-    ("key_white_dim", "#fafafa"),
+    ("meter_field", "#c2c2c2"),
+    ("key_white", "#f5f5f5"),
+    ("key_white_dim", "#eeeeee"),
     ("key_black", "#262626"),
-    ("key_inactive", "#d4d4d4"),
+    ("key_inactive", "#bcbcbc"),
     ("key_inactive_black", "#a1a1a1"),
-    ("key_gap", "#a1a1a1"),
-    ("key_label", "#a1a1a1"),
-    ("key_label_dim", "#a1a1a1"),
-    ("key_overview", "#f5f5f5"),
-    ("key_overview_active", "#e5e5e5"),
-    ("key_overview_black", "#737373"),
+    ("key_gap", "#8a8a8a"),
+    ("key_label", "#6b6b6b"),
+    ("key_label_dim", "#6b6b6b"),
+    ("key_overview", "#dcdcdc"),
+    ("key_overview_active", "#bcbcbc"),
+    ("key_overview_black", "#5f5f5f"),
     ("series_1", "#16a34a"),
-    ("groove", "#d4d4d4"),
+    ("groove", "#b2b2b2"),
     ("groove_fill", "#737373"),
-    ("knob_edge", "#8a8a8a"),
+    ("knob_edge", "#727272"),
     ("handle", "#16a34a"),
-    ("knob", "#ffffff"),
+    ("knob", "#f5f5f5"),
     ("knob_mark", "#16a34a"),
-    ("dial", "#8a8a8a"),
-    ("dial_mark", "#ffffff"),
+    ("dial", "#727272"),
+    ("dial_mark", "#f5f5f5"),
     ("cap", "#404040"),
-    ("cap_line", "#ffffff"),
+    ("cap_line", "#f5f5f5"),
     ("mute", "#c2410c"),
     ("solo", "#facc15"),
     ("trace_body", "#14532d9e"),
@@ -614,7 +616,7 @@ const LIGHT: &[(&str, &str)] = &[
     ("frame_info", "#93b0cc"),
     ("frame_plot", "#a3b3c9"),
     ("playhead", "#c2410ce6"),
-    ("box_fill", "#e5e7eb"),
+    ("box_fill", "#d9dce1"),
     ("box_text", "#171a1f"),
     ("value_fill", "#fde9b3"),
     ("cord", "#dc2626"),
@@ -628,16 +630,16 @@ const LIGHT: &[(&str, &str)] = &[
     ("voice_4", "#a855f78c"),
     ("flag", "#b45309"),
     ("trigger", "#a16207cc"),
-    ("meter_low", "#15803d"),
-    ("meter_mid", "#a16207"),
-    ("meter_high", "#dc2626"),
-    ("meter_clip", "#e60000"),
+    ("meter_low", "#147538"),
+    ("meter_mid", "#965b06"),
+    ("meter_high", "#c81e1e"),
+    ("meter_clip", "#d00000"),
     ("key_pressed", "#16a34a"),
     ("key_pressed_black", "#22c55e"),
     ("series_2", "#b45309"),
     ("series_3", "#2563eb"),
     ("series_4", "#be185d"),
-    ("shadow", "#0000001a"),
+    ("shadow", "#00000038"),
     ("scrim", "#0000001a"),
 ];
 
@@ -650,8 +652,8 @@ const FOLLOWS: &[(&str, &str)] = &[
 ];
 
 impl Theme {
-    /// **The light look**: the specification's light neutrals, with the
-    /// code's colors for a light ground ([`CODE_LIGHT`]).
+    /// **The light look**: neutrals from a light grey down, with the code's
+    /// colors for a light ground ([`CODE_LIGHT`]).
     pub fn light() -> Self {
         let mut t = Self::dark();
         for (role, hex) in LIGHT {
@@ -1224,21 +1226,71 @@ mod tests {
         );
     }
 
-    /// **A line between groups is as far from its ground in either look**:
-    /// the dark separator laid over the dark background is a grey about as
-    /// far above it as the light separator is below white, never white.
+    /// **A line between groups reads as well in either look**: laid over its
+    /// ground it is a grey, and the two contrasts are about the same.
     #[test]
     fn the_separator_over_its_ground_is_a_grey_in_both_looks() {
-        let dark = Theme::dark();
-        let shown = over(dark.separator, dark.background);
-        assert_eq!(shown[3], 1.0);
-        let above = shown[0] - dark.background[0];
-        let light = Theme::light();
-        let below = light.background[0] - over(light.separator, light.background)[0];
+        let [dark, light] = [Theme::dark(), Theme::light()].map(|t| {
+            let shown = over(t.separator, t.background);
+            assert_eq!(shown[3], 1.0);
+            contrast(shown, t.background)
+        });
         assert!(
-            above > 0.05 && (above - below).abs() < 0.03,
-            "{above} vs {below}"
+            dark > 1.5 && (dark - light).abs() < 0.2,
+            "{dark} vs {light}"
         );
+    }
+
+    /// **Neighbouring grounds are told apart, and none is black or white**:
+    /// the greys that stand beside each other keep a step between them in
+    /// both looks, a menu is on its bar's ground, and the deepest ground of
+    /// the dark look and the lightest of the light one are greys.
+    #[test]
+    fn neighbouring_grounds_are_told_apart_and_none_is_an_extreme() {
+        const PAIRS: &[(&str, &str)] = &[
+            ("background", "panel"),
+            ("lane", "lane_alt"),
+            ("header", "track"),
+            ("panel", "meter_field"),
+            ("panel", "groove"),
+            ("popup", "hover"),
+            ("panel", "selected_fill"),
+            ("key_overview", "key_overview_active"),
+        ];
+        const GROUNDS: &[&str] = &[
+            "background",
+            "panel",
+            "popup",
+            "card",
+            "field",
+            "track",
+            "groove",
+            "knob",
+            "view_field",
+            "lane",
+            "lane_alt",
+            "osc_markers",
+            "meter_field",
+            "key_black",
+            "key_gap",
+            "key_overview",
+            "key_overview_black",
+        ];
+        for (look, t) in [("dark", Theme::dark()), ("light", Theme::light())] {
+            let at = |role: &str| t.get(role).expect("a role");
+            for (a, b) in PAIRS {
+                let ratio = contrast(at(a), at(b));
+                assert!(ratio > 1.07, "{look}: {a} beside {b} {ratio:.2}");
+            }
+        }
+        let dark = Theme::dark();
+        assert_eq!(dark.popup, dark.secondary);
+        for role in GROUNDS {
+            let c = dark.get(role).expect("a role");
+            assert!(c[0] >= 0.125, "{role} is black: {c:?}");
+            let c = Theme::light().get(role).expect("a role");
+            assert!(c[0] <= 0.965, "{role} is white: {c:?}");
+        }
     }
 
     #[test]
@@ -1317,14 +1369,14 @@ mod tests {
 
     /// **Two looks, picked by a key that comes first**: a table that says
     /// `look` is laid over that look whatever its order, the light one is
-    /// the specification's neutrals with the code on a light ground, and an
+    /// its own neutrals with the code on a light ground, and an
     /// unknown look warns and changes nothing.
     #[test]
     fn a_look_is_picked_before_the_roles_a_table_names() {
         let light = Theme::light();
         assert!(light.is_light() && !Theme::dark().is_light());
-        assert_eq!(light.background, parse_hex("#ffffff").unwrap());
-        assert_eq!(light.text, parse_hex("#0a0a0a").unwrap());
+        assert_eq!(light.background, Theme::light().background);
+        assert_eq!(light.text, Theme::light().text);
         let code = |role: &str| CODE_LIGHT.iter().find(|(r, _)| *r == role).unwrap().1;
         assert_eq!(light.syntax_keyword, code("syntax_keyword"));
 

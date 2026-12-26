@@ -253,7 +253,9 @@ pub fn window(w: Window<'_>) -> Value {
         crate::panels::dock(scroll, &palettes, palette_ids, true)
     };
     let children: Vec<Value> = toolbar
+        .map(crate::chrome::tools)
         .into_iter()
+        .flatten()
         .chain([work])
         .chain(line)
         .chain(dialogs.into_iter().flatten())

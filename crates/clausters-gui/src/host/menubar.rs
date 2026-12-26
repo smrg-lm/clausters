@@ -323,7 +323,9 @@ mod tests {
         );
         assert_eq!(rest.w, 800.0 - 2.0 * (m.footer_inset - m.pad));
         let theme = footer.theme.as_deref().expect("a window's theme");
-        assert_eq!(theme.background, theme.secondary);
+        assert_eq!(theme.background, theme.status_bar);
+        let theme = bar_window.theme.as_deref().expect("a window's theme");
+        assert_eq!(theme.background, theme.popup, "its menus' ground");
     }
 
     #[test]

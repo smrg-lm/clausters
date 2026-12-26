@@ -139,76 +139,76 @@ the notation:
 
 | Role | Dark | Light | What it colors |
 | --- | --- | --- | --- |
-| `background` | `#1e1e1e` | `#ffffff` | The window clear color, the backdrop under everything. |
-| `panel` | `#262626` | `#f5f5f5` | A panel's translucent fill over the backdrop. |
-| `text` | `#fafafa` | `#0a0a0a` | Primary text: labels, values, readouts. |
-| `text_dim` | `#a1a1a1` | `#5f5f5f` | De-emphasized text (the node tree's parameter lines). |
-| `label_dim` | `#a1a1a1` | `#5f5f5f` | De-emphasized in-view labels (a lane's name tag). |
-| `status_bar` | `#262626` | `#f5f5f5` | The **status bar**'s band along the window's bottom edge: a shade off the backdrop, so the strip reads as a place the window talks rather than as a panel holding something. |
-| `card` | `#171717` | `#ffffff` | A **card**'s ground: a dialog's, a hover card's, a section raised off the window. |
-| `primary` | `#e5e5e5` | `#171717` | The **primary** fill: the button that does what a form is for. |
-| `primary_text` | `#171717` | `#fafafa` | The text on `primary`. |
-| `secondary` | `#262626` | `#f5f5f5` | The **secondary** fill: a bar's ground, a secondary button, a chosen segment. |
-| `secondary_text` | `#fafafa` | `#171717` | The text on `secondary`. |
-| `muted` | `#262626` | `#f5f5f5` | The **muted** fill: a ghost button under the pointer, a block of code in a page. |
-| `toggled` | `#ffffff1f` | `#0000001a` | The **toggled** fill: a toggle that is on, a tool whose state is on or whose choice is in force; translucent, so it reads on any ground, a bar of the `secondary` fill included. |
-| `hover_text` | `#fafafa` | `#171717` | The text on `hover`: an entry of a list under the pointer or the keyboard. |
-| `input` | `#ffffff26` | `#c7c7c7` | The edge of a field the hand types in. |
-| `shadow` | `#0000001a` | `#0000001a` | What a raised surface casts on the window: the ink of every elevation's shadow, its alpha the strongest layer's. |
+| `background` | `#2d2d2d` | `#f5f5f5` | The window clear color, the backdrop under everything. |
+| `panel` | `#383838` | `#e1e1e1` | A panel's translucent fill over the backdrop. |
+| `text` | `#fafafa` | `#1a1a1a` | Primary text: labels, values, readouts. |
+| `text_dim` | `#b4b4b4` | `#4d4d4d` | De-emphasized text (the node tree's parameter lines). |
+| `label_dim` | `#b4b4b4` | `#4d4d4d` | De-emphasized in-view labels (a lane's name tag). |
+| `status_bar` | `#383838` | `#e1e1e1` | The **status bar**'s band along the window's bottom edge: a shade off the backdrop, so the strip reads as a place the window talks rather than as a panel holding something. |
+| `card` | `#383838` | `#f5f5f5` | A **card**'s ground: a dialog's, a hover card's, a section raised off the window. |
+| `primary` | `#e5e5e5` | `#262626` | The **primary** fill: the button that does what a form is for. |
+| `primary_text` | `#171717` | `#f5f5f5` | The text on `primary`. |
+| `secondary` | `#383838` | `#e1e1e1` | The **secondary** fill: a bar's ground, a secondary button, a chosen segment. |
+| `secondary_text` | `#fafafa` | `#1f1f1f` | The text on `secondary`. |
+| `muted` | `#404040` | `#dadada` | The **muted** fill: a ghost button under the pointer, a block of code in a page. |
+| `toggled` | `#ffffff29` | `#00000029` | The **toggled** fill: a toggle that is on, a tool whose state is on or whose choice is in force; translucent, so it reads on any ground, a bar of the `secondary` fill included. |
+| `hover_text` | `#fafafa` | `#1f1f1f` | The text on `hover`: an entry of a list under the pointer or the keyboard. |
+| `input` | `#ffffff38` | `#9c9c9c` | The edge of a field the hand types in. |
+| `shadow` | `#00000073` | `#00000038` | What a raised surface casts on the window: the ink of every elevation's shadow, its alpha the strongest layer's. |
 | `scrim` | `#0000001a` | `#0000001a` | What a dialog lays over the window behind it, which is out of reach while it is up. |
-| `field` | `#171717` | `#ffffff` | A control's body fill (slider, knob, scope field). |
-| `track` | `#171717` | `#fafafa` | The ground of the views that hold rows or a drawing (a track's header, the node tree, a plot). |
-| `groove` | `#171717` | `#d4d4d4` | What a value rides in: a slider's groove, a progress bar's length. |
-| `groove_fill` | `#404040` | `#737373` | The groove from its least value to the handle: what the value fills. |
+| `field` | `#2d2d2d` | `#f5f5f5` | A control's body fill (slider, knob, scope field). |
+| `track` | `#252525` | `#ebebeb` | The ground of the views that hold rows or a drawing (a track's header, the node tree, a plot). |
+| `groove` | `#252525` | `#b2b2b2` | What a value rides in: a slider's groove, a progress bar's length. |
+| `groove_fill` | `#565656` | `#737373` | The groove from its least value to the handle: what the value fills. |
 | `handle` | `#4ade80` | `#16a34a` | What a hand takes a value by: a slider's handle, a fader's cap. Under the pointer and while it is held it is drawn nearer the text's color. |
-| `knob` | `#171717` | `#ffffff` | A knob's disc. |
-| `knob_edge` | `#171717` | `#8a8a8a` | The rim around a knob's disc. |
+| `knob` | `#252525` | `#f5f5f5` | A knob's disc. |
+| `knob_edge` | `#252525` | `#727272` | The rim around a knob's disc. |
 | `knob_mark` | `#4ade80` | `#16a34a` | The mark on a knob's disc that points at its value. |
-| `dial` | `#707070` | `#8a8a8a` | A dial in a line of controls: a mixer's pan and sends, a track header's dials. Neutral, as a fader's cap is, so that what is colored in a mixer is the signal and a switch that is on. |
-| `dial_mark` | `#fafafa` | `#ffffff` | The mark on that dial. |
+| `dial` | `#888888` | `#727272` | A dial in a line of controls: a mixer's pan and sends, a track header's dials. Neutral, as a fader's cap is, so that what is colored in a mixer is the signal and a switch that is on. |
+| `dial_mark` | `#fafafa` | `#f5f5f5` | The mark on that dial. |
 | `cap` | `#d4d4d4` | `#404040` | A fader's cap. |
-| `cap_line` | `#171717` | `#ffffff` | The line across a fader's cap, at the level it says. |
+| `cap_line` | `#171717` | `#f5f5f5` | The line across a fader's cap, at the level it says. |
 | `mute` | `#f08a3c` | `#c2410c` | A mute switch that is on. |
 | `solo` | `#f2cc40` | `#facc15` | A solo switch that is on. |
 | `accent` | `#4ade80` | `#16a34a` | The color that carries a widget's function: a meter's bar, what is done of a progress bar, the live views' frame. A container's `color` sets it, and `handle` and `knob_mark` with it. |
-| `accent_dim` | `#404040` | `#e5e5e5` | The accent's quiet form (an unlit toggle). |
+| `accent_dim` | `#565656` | `#c4c4c4` | The accent's quiet form (an unlit toggle). |
 | `hilite` | `#4ade80` | `#16a34a` | The accent's lit form (a window's edge marker, a solo that is on). |
-| `hover` | `#2e2e2e` | `#ececec` | What the pointer is over: a row of an open list, a flat button, a tab. |
-| `text_disabled` | `#737373` | `#a1a1a1` | The text of something that cannot be acted on now: a disabled control, a disabled entry of a menu. |
-| `popup` | `#171717` | `#ffffff` | The ground of what opens over the window: a list, a menu, a tip. Opaque, since it covers what it opened over. |
-| `separator` | `#ffffff1a` | `#e5e5e5` | A line between groups: a menu's separator, a toolbar's, a group's frame; between a dock's panes, laid over `background`. |
+| `hover` | `#484848` | `#d2d2d2` | What the pointer is over: a row of an open list, a flat button, a tab. |
+| `text_disabled` | `#8c8c8c` | `#858585` | The text of something that cannot be acted on now: a disabled control, a disabled entry of a menu. |
+| `popup` | `#383838` | `#f5f5f5` | The ground of what opens over the window: a list, a menu, a tip. Opaque, since it covers what it opened over. |
+| `separator` | `#ffffff2a` | `#bcbcbc` | A line between groups: a menu's separator, a toolbar's, a group's frame; between a dock's panes, laid over `background`. |
 | `trace` | `#66d99e` | `#16a34a` | A drawn signal or curve (scope trace, bpf curve, automation curve). |
 | `trace_bright` | `#73e6a8` | `#15803d` | The brighter trace of the phase scope's beam. |
 | `trace_body` | `#d9f0b39e` | `#14532d9e` | The measured body drawn inside a signal's envelope (an RMS layer). Translucent by role: a body is read *against* the peaks it sits in. |
 | `trace_signal` | `#fa8c59f2` | `#c2410cf2` | **The reconstruction** drawn over a signal's samples (the `signal` measure): the band-limited waveform between them. An ink of its own because it is read *against* the samples it is drawn over, the analog waveform in a colour apart from the digital samples, and warm so it does not read as another channel. |
 | `trace_loudness` | `#8cc7faf2` | `#1d4ed8f2` | **The loudness curve** drawn over a signal (the `momentary` and `short` measures): what a meter would have read at each point of the take. An ink of its own, and cool where the reconstruction is warm, because it is the one layer that does *not* measure the same axis as the picture under it -- it is read against its own LU scale and against the target line, not against the samples it crosses. |
 | `trace_guide` | `#7394b88c` | `#475569b3` | **The loudness target and the edges of its scale**: the line a delivery specification names (EBU R 128's -23 LUFS) and the bounds of the strip the curve is drawn in. Quiet, because a guide is read *behind* the curve it is a reference for. |
-| `point` | `#fafafa` | `#0a0a0a` | A curve's grabbable break-point. |
-| `frame` | `#ffffff26` | `#e5e5e5` | The neutral frame of the editor views (piano roll, tracks, patch). |
+| `point` | `#fafafa` | `#1a1a1a` | A curve's grabbable break-point. |
+| `frame` | `#ffffff33` | `#aeaeae` | The neutral frame of the editor views (piano roll, tracks, patch). |
 | `view_frame` | `#407361` | `#86b39b` | The frame of the timeline views (waveform, spectrogram). |
 | `frame_info` | `#4d7399` | `#93b0cc` | The frame of the live info view (the node tree). |
 | `frame_plot` | `#738cb3` | `#a3b3c9` | The frame of the measuring plot. |
-| `view_field` | `#1e1e1e` | `#ffffff` | The dark body of the heavy views (waveform, spectrogram, patch). |
-| `lane` | `#1e1e1e` | `#ffffff` | A lane's background (a track lane, the piano roll's grid). |
-| `header` | `#262626` | `#f5f5f5` | A track's header strip. |
-| `lane_alt` | `#191919` | `#f5f5f5` | The alternate, darker lane (black-key rows, the velocity lane). |
-| `channel_divider` | `#ffffff26` | `#e5e5e5` | The divider line between stacked channels. |
-| `grid` | `#ffffff26` | `#0000001a` | A view's reference grid (the phase scope's cross and square). |
-| `grid_line` | `#2a2a2a` | `#ececec` | A fine grid line (the piano roll's row lines). |
-| `baseline` | `#404040` | `#d4d4d4` | The zero baseline of a value axis. |
-| `plate` | `#0a0a0a9e` | `#ffffffb3` | The ground a **text plate** lays under a caption drawn over a picture (a clip's name over its take, a roll's cursor read-out): a translucent dark box, so the text reads without hiding what it is written on. Its alpha is the whole role. |
-| `focus` | `#737373` | `#a1a1a1` | The ring around the widget holding the keyboard focus. Its own role rather than the accent: what is focused and what is *active* are two different questions, and a window answers both at once. |
+| `view_field` | `#2d2d2d` | `#f5f5f5` | The dark body of the heavy views (waveform, spectrogram, patch). |
+| `lane` | `#2d2d2d` | `#f5f5f5` | A lane's background (a track lane, the piano roll's grid). |
+| `header` | `#383838` | `#e1e1e1` | A track's header strip. |
+| `lane_alt` | `#252525` | `#d9d9d9` | The alternate, darker lane (black-key rows, the velocity lane). |
+| `channel_divider` | `#ffffff33` | `#aeaeae` | The divider line between stacked channels. |
+| `grid` | `#ffffff33` | `#00000047` | A view's reference grid (the phase scope's cross and square). |
+| `grid_line` | `#3e3e3e` | `#c8c8c8` | A fine grid line (the piano roll's row lines). |
+| `baseline` | `#565656` | `#b0b0b0` | The zero baseline of a value axis. |
+| `plate` | `#242424a8` | `#f5f5f5b3` | The ground a **text plate** lays under a caption drawn over a picture (a clip's name over its take, a roll's cursor read-out): a translucent dark box, so the text reads without hiding what it is written on. Its alpha is the whole role. |
+| `focus` | `#949494` | `#828282` | The ring around the widget holding the keyboard focus. Its own role rather than the accent: what is focused and what is *active* are two different questions, and a window answers both at once. |
 | `selection` | `#60a5fa` | `#3b82f6` | The selection color; fills and edges derive by alpha. |
 | `playhead` | `#f28c4de6` | `#c2410ce6` | The playhead line — the one that **sweeps**, whose position is the engine's. |
-| `cursor` | `#e5e5e5` | `#171717` | The **position cursor**: the line a click on the ruler places, where a playback starts and a paste lands. |
-| `ruler_text` | `#a1a1a1` | `#5f5f5f` | Ruler tick labels. |
-| `ruler_line` | `#737373` | `#8a8a8a` | Ruler tick lines. |
-| `object_fill` | `#293852` | `#dbeafe` | A placed object's fill (a clip's body, a patch member box). |
+| `cursor` | `#e5e5e5` | `#262626` | The **position cursor**: the line a click on the ruler places, where a playback starts and a paste lands. |
+| `ruler_text` | `#b4b4b4` | `#4d4d4d` | Ruler tick labels. |
+| `ruler_line` | `#8a8a8a` | `#6e6e6e` | Ruler tick lines. |
+| `object_fill` | `#30415d` | `#cfe0f8` | A placed object's fill (a clip's body, a patch member box). |
 | `object_edge` | `#7399d9` | `#3b82f6` | A placed object's edge. |
-| `box_fill` | `#f2f5f7` | `#e5e7eb` | A patch box's central band (the def-name band): **white**, so the name reads as black text on white (`box_text`) and the box stands out on the dark canvas. Distinct from `object_fill` (a clip's body) — a patch box is its own thing. |
+| `box_fill` | `#f2f5f7` | `#d9dce1` | A patch box's central band (the def-name band): **white**, so the name reads as black text on white (`box_text`) and the box stands out on the dark canvas. Distinct from `object_fill` (a clip's body) — a patch box is its own thing. |
 | `box_text` | `#171a1f` | `#171a1f` | A patch box's central-band text (the def name) — near-black, for the white `box_fill` band. |
 | `value_fill` | `#faf0cc` | `#fde9b3` | A patch **value** box's central band (a `const` literal / parameter box, set apart from the white UGen boxes so a data box reads as data): a pale cream, still black-text (`box_text`). |
-| `port_strip` | `#262626` | `#e5e5e5` | A patch box's port strips (top inlets and bottom outlets, one color) — dark grey, framing the white middle band (`box_fill`). |
+| `port_strip` | `#383838` | `#c4c4c4` | A patch box's port strips (top inlets and bottom outlets, one color) — dark grey, framing the white middle band (`box_fill`). |
 | `port` | `#bfd1eb` | `#737373` | A patch box's wiring port (the cell a cord connects to: its edge and pin). |
 | `cord` | `#f25752` | `#dc2626` | A patch **audio** (`ar`) cord — the signal path. The rate reads by **colour** (all cords share one weight): the three are contrasting primaries — audio **red**, control **blue**, init **yellow** — legible against each other and the dark field. |
 | `cord_control` | `#478ffa` | `#2563eb` | A patch **control** (`kr`) cord (blue). |
@@ -219,34 +219,34 @@ the notation:
 | `voice_2` | `#f28c268c` | `#f28c268c` | The tint over the notes of a staff's second voice, so two voices on one staff read apart; the first voice's is the notes' own ink. |
 | `voice_3` | `#40bf598c` | `#4ade808c` | The third voice's tint. |
 | `voice_4` | `#a666e68c` | `#a855f78c` | The fourth voice's tint. |
-| `selected_fill` | `#474747` | `#d4d4d4` | What is selected, filled: a note, a box, a track's header. |
-| `selected_edge` | `#ffffff` | `#171717` | What is selected, its edge. |
+| `selected_fill` | `#5c5c5c` | `#b8b8b8` | What is selected, filled: a note, a box, a track's header. |
+| `selected_edge` | `#ffffff` | `#262626` | What is selected, its edge. |
 | `velocity` | `#b38ce6` | `#7e22ce` | A velocity bar. |
-| `osc_markers` | `#171717` | `#f5f5f5` | The OSC markers' background. |
+| `osc_markers` | `#252525` | `#dcdcdc` | The OSC markers' background. |
 | `flag` | `#f2bf73` | `#b45309` | A marker flag (an OSC marker, an overview's pressed key). |
 | `trigger` | `#d9cc6680` | `#a16207cc` | The oscilloscope's trigger-level line. |
 | `warn` | `#ff6467` | `#e7000b` | The negative/warning readout (the phase scope's anti-correlation). |
 | `success` | `#4ade80` | `#16a34a` | **Up and well**: a session ready, a thing that worked. |
 | `warning` | `#fbbf24` | `#d97706` | **Under way, or a caution**: a session running code. |
 | `destructive` | `#ff6467` | `#e7000b` | **Down, or failed**: a session stopped, an action that destroys. |
-| `meter_field` | `#141414` | `#e5e5e5` | The well a meter's column stands in: darker than any panel it sits on, because a column is read against its own empty space. |
-| `meter_low` | `#3dc770` | `#15803d` | A meter's column below the alignment level (-18 dBFS): the level a mix works at. |
-| `meter_mid` | `#f2cc40` | `#a16207` | Its column from the alignment level to the hot end (-6 dBFS): headroom being used. Reached at -12 dBFS and held, so a column using its headroom reads amber rather than green with a cast on it. |
-| `meter_high` | `#eb4738` | `#dc2626` | Its column from the hot end (-6 dBFS) to the top: the last decibels, where a peak that grows any further clips. A band and not a ramp, or the column would read amber at -6 and red only at full scale. |
-| `meter_clip` | `#ff382e` | `#e60000` | The lamp above a meter's column: lit once the signal was flattened and left lit until a hand puts it out. Brighter and flatter than `meter_high`, because it is a latched statement about the past and not another band of the level. |
-| `key_white` | `#e5e5e5` | `#ffffff` | A playable white key. |
-| `key_white_dim` | `#d4d4d4` | `#fafafa` | The piano roll's dimmer white key. |
-| `key_black` | `#1c1c1c` | `#262626` | A black key. |
+| `meter_field` | `#212121` | `#c2c2c2` | The well a meter's column stands in: darker than any panel it sits on, because a column is read against its own empty space. |
+| `meter_low` | `#3dc770` | `#147538` | A meter's column below the alignment level (-18 dBFS): the level a mix works at. |
+| `meter_mid` | `#f2cc40` | `#965b06` | Its column from the alignment level to the hot end (-6 dBFS): headroom being used. Reached at -12 dBFS and held, so a column using its headroom reads amber rather than green with a cast on it. |
+| `meter_high` | `#eb4738` | `#c81e1e` | Its column from the hot end (-6 dBFS) to the top: the last decibels, where a peak that grows any further clips. A band and not a ramp, or the column would read amber at -6 and red only at full scale. |
+| `meter_clip` | `#ff382e` | `#d00000` | The lamp above a meter's column: lit once the signal was flattened and left lit until a hand puts it out. Brighter and flatter than `meter_high`, because it is a latched statement about the past and not another band of the level. |
+| `key_white` | `#e5e5e5` | `#f5f5f5` | A playable white key. |
+| `key_white_dim` | `#d4d4d4` | `#eeeeee` | The piano roll's dimmer white key. |
+| `key_black` | `#2b2b2b` | `#262626` | A black key. |
 | `key_pressed` | `#29915b` | `#16a34a` | A pressed white key. |
 | `key_pressed_black` | `#40996b` | `#22c55e` | A pressed black key. |
-| `key_inactive` | `#6b6e75` | `#d4d4d4` | An inactive (out-of-range) white key. |
+| `key_inactive` | `#6b6e75` | `#bcbcbc` | An inactive (out-of-range) white key. |
 | `key_inactive_black` | `#3d4047` | `#a1a1a1` | An inactive black key. |
-| `key_gap` | `#0d0d0d` | `#a1a1a1` | The gap/edge line between keys. |
-| `key_label` | `#595959` | `#a1a1a1` | The octave label on a playable key. |
-| `key_label_dim` | `#4d4d4d` | `#a1a1a1` | The octave label in the piano roll's key gutter. |
-| `key_overview` | `#171717` | `#f5f5f5` | The keyboard overview strip's background. |
-| `key_overview_active` | `#262626` | `#e5e5e5` | The overview's active-range band. |
-| `key_overview_black` | `#0a0a0a` | `#737373` | The overview's black-key marks. |
+| `key_gap` | `#242424` | `#8a8a8a` | The gap/edge line between keys. |
+| `key_label` | `#595959` | `#6b6b6b` | The octave label on a playable key. |
+| `key_label_dim` | `#4d4d4d` | `#6b6b6b` | The octave label in the piano roll's key gutter. |
+| `key_overview` | `#464646` | `#dcdcdc` | The keyboard overview strip's background. |
+| `key_overview_active` | `#5c5c5c` | `#bcbcbc` | The overview's active-range band. |
+| `key_overview_black` | `#242424` | `#5f5f5f` | The overview's black-key marks. |
 | `series_1` | `#4dc78c` | `#16a34a` | Channel 1 of the series palette (the classic mono trace). |
 | `series_2` | `#f2b840` | `#b45309` | Channel 2 of the series palette. |
 | `series_3` | `#73a6f2` | `#2563eb` | Channel 3 of the series palette. |
