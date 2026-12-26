@@ -524,7 +524,7 @@ impl Element for Meter {
     /// far up it goes, so a meter given more width spends it on nothing while a
     /// meter given more height reads better. A widget that wants a wider one
     /// says `w`, the placement prop every widget has.
-    fn natural(&self, m: &clausters_gui_draw::metrics::Metrics, scale: f32) -> Natural {
+    fn natural(&self, m: &clausters_gui_draw::metrics::Metrics, _scale: f32) -> Natural {
         let column = (m.box_side * 0.5).max(3.0);
         let columns =
             self.channels as f32 * column + (self.channels.saturating_sub(1)) as f32 * m.divider_w;
@@ -548,14 +548,10 @@ impl Element for Meter {
         let ladder = self
             .ruler
             .map_or(0.0, |dir| self.axis.ladder(dir).thickness(m));
-        // The body is inset by a pad on each side (`body_rect`).
-        (
-            Some(clausters_gui_draw::metrics::snap_px(
-                columns + ladder + 2.0 * m.pad,
-                scale,
-            )),
-            None,
-        )
+        // The body is inset by a pad on each side (`body_rect`). Every term is
+        // a role of `m`, which is already at the placement's scale: the scale
+        // resolves what the wire declares, and a meter declares no length.
+        (Some((columns + ladder + 2.0 * m.pad).round()), None)
     }
 
     fn draw(&self, _d: &mut Draw, _ctx: &Ctx) {}
@@ -1025,6 +1021,28 @@ mod tests {
             .0
             .unwrap();
         assert!(ruled > one_w, "the ladder asks for its strip too");
+    }
+
+    /// **A window's scale widens a meter once.** The size table it is asked
+    /// with is already at that scale, so its width is the one those roles give
+    /// and the scale handed beside them adds nothing: two columns and their
+    /// ladder at 133 % are not a third wider than their own table says.
+    #[test]
+    fn a_scaled_meter_is_as_wide_as_its_own_table_says() {
+        for scale in [1.0, 4.0 / 3.0, 1.5, 2.0] {
+            let m = Metrics::default().at(scale);
+            let bare = from_props(&props(r#"{"channels":2,"scale":"db"}"#));
+            let column = (m.box_side * 0.5).max(3.0);
+            assert_eq!(
+                bare.natural(&m, scale).0.unwrap(),
+                (2.0 * column + m.divider_w + m.ruler_w + 2.0 * m.pad).round(),
+                "at {scale}"
+            );
+            let read = from_props(&props(
+                r#"{"rate":"control","scale":"linear","min":-60,"max":0,"reading":true}"#,
+            ));
+            assert_eq!(read.natural(&m, scale), read.natural(&m, 1.0), "at {scale}");
+        }
     }
 
     /// **The reading fits under the columns it is written under**, where it
