@@ -893,25 +893,32 @@ impl CodeView {
         let keys_here = ctx.focused && self.bar.focus().is_none();
         let sel_color = with_alpha(theme.selection, if keys_here { 0.35 } else { 0.2 });
         let marks = self.marks(theme, shown.clone(), keys_here);
+        // **What is said of a whole line reaches the view's edge**, under the
+        // scroll bar's slot, whose thumb is drawn over it
+        let left_edge = g.text.x - ctx.metrics.pad;
+        let right_edge = area.x + area.w;
+        let across_view = Rect::new(left_edge, g.text.y, right_edge - left_edge, g.text.h);
+        let over_text = Rect::new(g.text.x, g.text.y, right_edge - g.text.x, g.text.h);
         for n in shown {
             let Some((start, line)) = self.code.line(n) else {
                 break;
             };
             let y = g.text.y + n as f32 * g.row_h - sy;
             let ty = y + (g.row_h - glyph) * 0.5;
-            // the line the caret is on, across the text
+            mesh.set_clip(Some(clip(across_view)));
+            let whole = Rect::new(left_edge, y, right_edge - left_edge, g.row_h);
+            // the line the caret is on, in a grey that is not the gutter's
             if n == caret_line && sel.is_none() {
-                let [r, gr, b, _] = theme.hover;
-                mesh.set_clip(Some(clip(Rect::new(
-                    g.text.x - ctx.metrics.pad,
-                    g.text.y,
-                    g.text.w + ctx.metrics.pad,
-                    g.text.h,
-                ))));
-                mesh.rect(
-                    Rect::new(g.gutter.x + g.gutter.w, y, area.w, g.row_h),
-                    [r, gr, b, 0.45],
-                );
+                mesh.rect(whole, theme.hover);
+            }
+            // what was just evaluated
+            if self.flash.is_some_and(|(a, b, _)| (a..=b).contains(&n)) {
+                mesh.rect(whole, with_alpha(theme.selection, 0.25));
+            }
+            // a rule above a cell's marker
+            if is_cell_marker(line) {
+                let rule = Rect::new(whole.x, y, whole.w, ctx.metrics.divider_w);
+                mesh.rect(rule, theme.separator);
             }
             if self.line_numbers {
                 mesh.set_clip(Some(clip(Rect::new(
@@ -950,32 +957,22 @@ impl CodeView {
                 };
                 (to > from).then_some((from, to))
             };
-            // what was just evaluated, across the text
-            if self.flash.is_some_and(|(a, b, _)| (a..=b).contains(&n)) {
+            // a line selected past its end is selected to the view's edge
+            if let Some((a, b)) = sel
+                && let Some((from, to)) = across(a, b)
+            {
+                let end = if b > start + line.len() {
+                    right_edge
+                } else {
+                    left + to
+                };
+                mesh.set_clip(Some(clip(over_text)));
+                let from = left + from;
                 mesh.rect(
-                    Rect::new(
-                        g.text.x - ctx.metrics.pad,
-                        y,
-                        g.text.w + ctx.metrics.pad,
-                        g.row_h,
-                    ),
-                    with_alpha(theme.selection, 0.25),
+                    Rect::new(from, y, (end - from).max(0.0), g.row_h),
+                    sel_color,
                 );
-            }
-            // a rule above a cell's marker
-            if is_cell_marker(line) {
-                mesh.rect(
-                    Rect::new(
-                        g.text.x - ctx.metrics.pad,
-                        y,
-                        g.text.w + ctx.metrics.pad,
-                        ctx.metrics.divider_w,
-                    ),
-                    theme.separator,
-                );
-            }
-            if let Some((from, to)) = sel.and_then(|(a, b)| across(a, b)) {
-                mesh.rect(Rect::new(left + from, y, to - from, g.row_h), sel_color);
+                mesh.set_clip(Some(clip(g.text)));
             }
             for &(a, b, color) in &marks {
                 if let Some((from, to)) = across(a, b) {

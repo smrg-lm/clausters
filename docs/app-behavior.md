@@ -448,6 +448,12 @@ code that keeps it lives.
   heading and a line of code each end in a line break, the cells of a
   table stand apart by a tab, and what is only drawn (a copy button, a
   list's mark) is not text.
+- **What is said of a whole line reaches the view's edge.** In the code and
+  in the post window, a line selected past its end is marked to the right
+  edge, and so is the line the caret is on in the code; the scroll bar's
+  slot is kept clear of the text and not of the mark, and the thumb is drawn
+  over it. The caret's line is a grey of its own (`hover`), never the
+  gutter's.
 
 ## Views and layers
 

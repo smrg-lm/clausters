@@ -179,6 +179,55 @@ fn a_frame_draws_the_rows_in_view() {
     );
 }
 
+/// **What is said of a whole line reaches the view's edge**: the line the
+/// caret is on, in a grey that is not the gutter's, and a line selected past
+/// its end, both under the scroll bar's slot.
+#[test]
+fn a_whole_line_is_marked_to_the_edge() {
+    let m = Metrics::default();
+    let mut v = view(r#"{"text": "one\ntwo\nthree"}"#);
+    let world = World::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &m,
+        rect: RECT,
+        indent: 0.0,
+        clip: None,
+        scale: 1.0,
+        time: None,
+        focused: true,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        covered: 0.0,
+        header: None,
+    };
+    let g = v.geometry(RECT, 1.0, &m);
+    for look in ["dark", "light"] {
+        let theme = Theme::look(look).unwrap();
+        let pixel = |v: &CodeView, x: f32, row: usize| {
+            let mut mesh = Mesh::new();
+            v.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+            let seen = mesh.rasterize(RECT.w as u32, RECT.h as u32);
+            let y = (g.text.y + (row as f32 + 0.5) * g.row_h) as usize;
+            let at = (y * RECT.w as usize + x as usize) * 4;
+            [seen[at], seen[at + 1], seen[at + 2]]
+        };
+        let edge = RECT.w - 1.0;
+        let middle = g.text.x + g.text.w * 0.5;
+        v.code.place(0, false);
+        let line = pixel(&v, middle, 0);
+        assert_eq!(pixel(&v, edge, 0), line, "{look}: the caret's line");
+        assert_ne!(line, pixel(&v, middle, 1), "{look}: the ground");
+        assert_ne!(line, pixel(&v, 1.0, 1), "{look}: the gutter");
+        // the first line selected with its end, and a part of the second
+        v.code.place(5, true);
+        let selected = pixel(&v, middle, 0);
+        assert_ne!(selected, pixel(&v, middle, 1), "{look}: a part of a line");
+        assert_eq!(pixel(&v, edge, 0), selected, "{look}: a selected line");
+    }
+}
+
 /// **A key and the frame after it, in 5,000 lines of Python**: the edit
 /// told to the tree, the rows in view parsed again and highlighted, and
 /// drawn, with the find bar open on two thousand matches. The first frame

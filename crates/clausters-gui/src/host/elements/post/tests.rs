@@ -209,6 +209,45 @@ fn ten_thousand_lines_at_once_measure_only_the_rows_seen() {
     assert_eq!(seen(&v, &m).last().unwrap(), "line number 9999");
 }
 
+/// **A line selected with its end is marked to the view's edge**, as in the
+/// code view, and the last one to where the selection stops.
+#[test]
+fn a_line_selected_with_its_end_reaches_the_edge() {
+    let m = Metrics::default();
+    let mut v = view(r#"{}"#);
+    write(&mut v, "out", "one\ntwo\n");
+    let at = |line, byte| crate::host::graphics::post::Pos { line, byte };
+    v.sel = Some((at(0, 0), at(1, 2)));
+    let theme = Theme::default();
+    let world = World::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &m,
+        rect: RECT,
+        indent: 0.0,
+        clip: None,
+        scale: 1.0,
+        time: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        covered: 0.0,
+        header: None,
+    };
+    let mut mesh = Mesh::new();
+    v.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+    let seen = mesh.rasterize(RECT.w as u32, RECT.h as u32);
+    let g = v.geometry(RECT, 1.0, &m, None);
+    let pixel = |row: usize| {
+        let y = (g.text.y + (row as f32 + 0.5) * g.row_h) as usize;
+        let at = (y * RECT.w as usize + RECT.w as usize - 1) * 4;
+        [seen[at], seen[at + 1], seen[at + 2]]
+    };
+    assert_ne!(pixel(0), pixel(1), "only the line selected with its end");
+    assert_eq!(pixel(1), pixel(2), "the ground");
+}
+
 /// **The menu clears, and the oldest lines go past `keep`.**
 #[test]
 fn clear_and_keep() {

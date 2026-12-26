@@ -500,9 +500,11 @@ impl PostView {
                     );
                 }
                 if ends {
-                    // a line's end selected: a sliver past its text
+                    // a line's end selected: to the view's edge, as in the
+                    // code view
                     let x = g.text.x + font::width_in(Family::Mono, &shown, g.size);
-                    mesh.rect(Rect::new(x, y, g.size * 2.0, g.row_h), [r, gr, bl, 0.35]);
+                    let w = (area.x + area.w - x).max(0.0);
+                    mesh.rect(Rect::new(x, y, w, g.row_h), [r, gr, bl, 0.35]);
                 }
             }
             for (s, e, kind) in line.spans() {
