@@ -65,6 +65,11 @@
         const canvas = element.querySelector("canvas");
         if (canvas === null) throw new Error("the dock has no canvas in its element");
         await sleep(1500);
+        canvas.focus({ focusVisible: true });
+        const ring = getComputedStyle(canvas).outlineStyle;
+        if (document.activeElement !== canvas || ring !== "none") {
+          throw new Error(`the focused dock is outlined: ${ring}`);
+        }
         const extra = document.querySelectorAll("canvas").length - before - 1;
         log(`canvases: the dock's, and ${extra} more`);
 

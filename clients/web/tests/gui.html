@@ -126,6 +126,13 @@
 
         // Let the host lay the window out on its canvas before touching it.
         await sleep(600);
+        // the browser rings no canvas that holds the keyboard: a window is
+        // framed by nothing, and the focus inside it is the host's to show
+        canvas.focus({ focusVisible: true });
+        const ring = getComputedStyle(canvas).outlineStyle;
+        if (document.activeElement !== canvas || ring !== "none") {
+          throw new Error(`the focused canvas is outlined: ${ring}`);
+        }
 
         // A press on the slider sets its value from where it landed: the
         // widget's band is y 162..272, a quarter along its width.

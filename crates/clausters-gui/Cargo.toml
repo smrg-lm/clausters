@@ -287,6 +287,8 @@ web-sys = { version = "0.3", features = [
     # winit's to change.
     "EventTarget",
     "HtmlElement",
+    # The outline a page gives a focused canvas, taken off (`host::web::canvas`).
+    "CssStyleDeclaration",
     "HtmlInputElement",
     "InputEvent",
     "CompositionEvent",

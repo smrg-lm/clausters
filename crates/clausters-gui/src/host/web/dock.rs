@@ -230,6 +230,7 @@ impl WebApp {
                 return None;
             }
         };
+        super::canvas::no_outline(window.as_ref());
         let buttons = Rc::new(Cell::new(0));
         let mods = crate::host::front::Mods::default();
         let listener = watch_buttons(window.as_ref(), &buttons, mods.cell());

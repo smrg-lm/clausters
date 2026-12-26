@@ -350,6 +350,7 @@ impl WebApp {
             Err(e) => return log(&format!("def {def_id}: cannot open a canvas: {e}")),
         };
         self.by_winit.insert(window.id(), def_id);
+        no_outline(window.as_ref());
         if appending {
             // Nobody reports this canvas' density, so it is read here, as a
             // native window reads its display's: without it the surface was
@@ -488,6 +489,17 @@ impl WebApp {
         if let Err(e) = canvas.blur() {
             log(&format!("def {def}: cannot release the keyboard: {e:?}"));
         }
+    }
+}
+
+/// **A canvas the host draws in has no outline of the browser's**: a page
+/// rings the element that holds the keyboard, and a canvas is a whole window,
+/// so the ring framed it and came and went with the focus. The focus inside
+/// it is the host's to show ([`frame`]'s ring around the widget in hand), as
+/// it is in a native window.
+pub(super) fn no_outline(window: &dyn Window) {
+    if let Some(canvas) = window.canvas() {
+        let _ = canvas.style().set_property("outline", "none");
     }
 }
 
