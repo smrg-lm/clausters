@@ -49,7 +49,7 @@ fn columns_kept_across_a_redefine_are_not_current_for_an_edit() {
     let total = 96_000;
     let slot = || {
         let stft = Stft::of_span(
-            vec![0.5; 257 * 8],
+            vec![128; 257 * 8],
             257,
             0,
             total / 8 + 1,
@@ -132,7 +132,7 @@ fn a_picture_of_an_analysis_left_is_brought_back() {
     let whole = |window: usize| {
         let bins = window / 2 + 1;
         Stft::of_span(
-            vec![0.5; bins * 60],
+            vec![128; bins * 60],
             bins,
             0,
             total / 60 + 1,
@@ -164,7 +164,7 @@ fn a_picture_of_an_analysis_left_is_brought_back() {
 
     let bins = 2049;
     let span = Stft::of_span(
-        vec![0.5; bins * 8],
+        vec![128; bins * 8],
         bins,
         96_000,
         2048,
@@ -505,7 +505,7 @@ fn a_view_that_follows_catches_up_with_its_columns() {
         let bins = window / 2;
         let columns = (b - a) / hop;
         Stft::of_span(
-            vec![0.5; bins * columns],
+            vec![128; bins * columns],
             bins,
             a,
             hop,

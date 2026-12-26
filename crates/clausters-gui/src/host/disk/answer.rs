@@ -1326,7 +1326,7 @@ impl Answerer {
             return Composed::No;
         }
         let bins = kept.bins();
-        let mut out = vec![PowerMean::new(bins); channels];
+        let mut out = vec![Folded::Nothing; channels];
         let mut missing = false;
         let placed: Vec<_> = list
             .tree
@@ -1382,7 +1382,7 @@ impl Answerer {
                         Some(column) => {
                             let weight = stride.min(to - k) as f32;
                             for (into, channel) in out.iter_mut().zip(column) {
-                                into.add_bytes(&channel, weight, 1.0);
+                                into.add(&channel, weight, 1.0);
                             }
                         }
                         None => missing = true,
@@ -1403,7 +1403,7 @@ impl Answerer {
                 for (level, k) in aligned_blocks(head.lens.len(), k0, k1) {
                     match self.summary_column(&name, &head, source, level, k, needs) {
                         Some((block, at)) => {
-                            into.add_bytes(&block[at..at + bins], (1u64 << level) as f32, gain)
+                            into.add(&block[at..at + bins], (1u64 << level) as f32, gain)
                         }
                         None => missing = true,
                     }
@@ -1413,7 +1413,7 @@ impl Answerer {
         if missing {
             return Composed::Need;
         }
-        Composed::Columns(out.iter().map(|m| Arc::from(m.bytes())).collect())
+        Composed::Columns(out.into_iter().map(|m| m.stored(bins)).collect())
     }
 
     /// The head of the spectral summary `name` of the file at `path`, when
@@ -1472,6 +1472,48 @@ impl Answerer {
             },
         });
         None
+    }
+}
+
+/// **What a channel of a column is folded from**: one stored column as it
+/// is, which is its own mean, until a second or a fade makes it one of
+/// powers. A view at the analysis's own hop, or at a level's, reads a stored
+/// column for each of its own, and turning every bin of it into a power and
+/// back gave the byte it started from.
+#[derive(Clone)]
+enum Folded {
+    Nothing,
+    One(Arc<[u8]>, f32),
+    Mean(PowerMean),
+}
+
+impl Folded {
+    /// Folds in a stored column standing for `weight`, its power scaled by
+    /// `gain` ([`PowerMean::add_bytes`]).
+    fn add(&mut self, column: &[u8], weight: f32, gain: f32) {
+        if matches!(self, Self::Nothing) && gain == 1.0 {
+            *self = Self::One(Arc::from(column), weight);
+            return;
+        }
+        if !matches!(self, Self::Mean(_)) {
+            let mut mean = PowerMean::new(column.len());
+            if let Self::One(first, of) = self {
+                mean.add_bytes(first, *of, 1.0);
+            }
+            *self = Self::Mean(mean);
+        }
+        if let Self::Mean(mean) = self {
+            mean.add_bytes(column, weight, gain);
+        }
+    }
+
+    /// The column, `bins` long: the floor where nothing was folded.
+    fn stored(self, bins: usize) -> Arc<[u8]> {
+        match self {
+            Self::Nothing => Arc::from(vec![0u8; bins]),
+            Self::One(column, _) => column,
+            Self::Mean(mean) => Arc::from(mean.bytes()),
+        }
     }
 }
 

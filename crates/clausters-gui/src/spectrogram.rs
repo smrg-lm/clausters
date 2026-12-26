@@ -574,7 +574,7 @@ impl SpectrogramView {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         renderer: &SpectrogramRenderer,
-        mut stft: Stft,
+        stft: Stft,
     ) -> Self {
         // A rolling ring is on the card whole, and written a column at a
         // time. A stored transform is held by the stretch a frame shows
@@ -582,7 +582,6 @@ impl SpectrogramView {
         let texture = if stft.is_rolling() {
             SpectrogramTexture::new(device, queue, renderer, &stft)
         } else {
-            stft.build_pyramid();
             SpectrogramTexture::sized(device, renderer, 1, stft.n_bins())
         };
         Self {
@@ -900,6 +899,9 @@ impl SpectrogramView {
         });
         if covered {
             return;
+        }
+        if want.level > 0 {
+            self.stft.build_pyramid();
         }
         let (w, h) = (want.count.max(1), self.stft.n_bins().max(1));
         if self.held.is_none_or(|held| held.count != want.count) {

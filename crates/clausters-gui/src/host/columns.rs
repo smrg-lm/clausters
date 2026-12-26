@@ -233,14 +233,12 @@ impl ColumnAsks {
         let bins = ask.window / 2;
         let stfts = (0..ask.channels)
             .filter_map(|ch| {
-                let mags: Vec<f32> = ask
-                    .got
-                    .chunks_exact(per_column)
-                    .flat_map(|column| &column[ch * bins..(ch + 1) * bins])
-                    .map(|q| f32::from(*q) / 255.0)
-                    .collect();
+                let mut columns = Vec::with_capacity(ask.got.len() / ask.channels);
+                for column in ask.got.chunks_exact(per_column) {
+                    columns.extend_from_slice(&column[ch * bins..(ch + 1) * bins]);
+                }
                 Stft::of_span(
-                    mags,
+                    columns,
                     bins,
                     ask.start,
                     ask.hop,
@@ -379,8 +377,11 @@ mod tests {
         let stft = &done.stfts[0];
         assert_eq!((stft.n_frames(), stft.n_bins(), stft.origin()), (5, 4, 500));
         assert_eq!(stft.total_samples(), 10_000);
-        assert_eq!(stft.column(0)[0], 1.0);
-        assert_eq!(stft.column(4)[0], 0.0);
+        let mut column = [9u8; 4];
+        stft.level_column(0, 0, &mut column);
+        assert_eq!(column, [255; 4]);
+        stft.level_column(0, 4, &mut column);
+        assert_eq!(column, [0; 4]);
         // Landed, the view may ask again.
         assert!(asks.want(-2, 1, (7, SlotKey::SELF), span(900, 5)).is_some());
     }
@@ -452,7 +453,9 @@ mod tests {
         let (next, done) = asks.on_reply(&reply(0, 1, 255));
         assert!(next.is_none() && done.is_none(), "the old list's");
         let done = asks.on_reply(&reply(0, 1, 0)).1.expect("the new list's");
-        assert_eq!(done.stfts[0].column(0)[0], 0.0);
+        let mut column = [9u8; 4];
+        done.stfts[0].level_column(0, 0, &mut column);
+        assert_eq!(column, [0; 4]);
         // one that never comes is waited for no longer than any
         asks.want(-2, 1, (7, SlotKey::SELF), span(0, 1));
         asks.forget(-2);

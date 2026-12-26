@@ -151,6 +151,10 @@ pub struct Stft {
     window_size: usize,
     sample_rate: f32,
     mags: Vec<f32>,
+    /// **The columns of a transform made of stored ones** ([`Stft::of_span`]),
+    /// a byte a magnitude as they came and as a texture takes them, in
+    /// place of `mags`, which is then empty.
+    stored: Vec<u8>,
     /// Ring capacity in columns, or `0` for a stored transform. A rolling
     /// transform's `mags` is always `capacity * n_bins` long, however few
     /// columns have landed.
@@ -182,6 +186,10 @@ pub struct Stft {
     /// is told to analyze otherwise.
     analysis: (usize, i32),
 }
+
+/// The frames a level of the pyramid stops halving at: a coarser one would
+/// never be asked for.
+const LEVEL_FRAMES: usize = 256;
 
 /// A magnitude as a texture stores it: one byte of the normalized range.
 pub fn quantize(m: f32) -> u8 {
@@ -330,6 +338,7 @@ impl Stft {
             window_size,
             sample_rate,
             mags,
+            stored: Vec::new(),
             capacity: 0,
             head: 0,
             levels: Vec::new(),
@@ -401,6 +410,7 @@ impl Stft {
             window_size,
             sample_rate,
             mags: vec![0.0; capacity * n_bins],
+            stored: Vec::new(),
             capacity,
             head: 0,
             levels: Vec::new(),
@@ -412,7 +422,7 @@ impl Stft {
 
     /// **A stored transform of a span of a longer signal**, from columns
     /// analyzed elsewhere: `columns` frames of `n_bins` normalized
-    /// magnitudes, frame-major, the first starting at sample `origin` and
+    /// magnitudes, a byte each ([`quantize`]), frame-major, the first starting at sample `origin` and
     /// each `hop` after the last, of a signal `total_samples` long.
     ///
     /// What it is for is a signal too long to analyze whole -- a take of
@@ -421,7 +431,7 @@ impl Stft {
     /// when the view moves. `None` when the magnitudes are not `columns *
     /// n_bins` long or there are no bins.
     pub fn of_span(
-        mags: Vec<f32>,
+        stored: Vec<u8>,
         n_bins: usize,
         origin: usize,
         hop: usize,
@@ -429,17 +439,18 @@ impl Stft {
         sample_rate: f32,
         total_samples: usize,
     ) -> Option<Self> {
-        if n_bins == 0 || !mags.len().is_multiple_of(n_bins) {
+        if n_bins == 0 || !stored.len().is_multiple_of(n_bins) {
             return None;
         }
         Some(Self {
             total_samples,
-            n_frames: mags.len() / n_bins,
+            n_frames: stored.len() / n_bins,
             n_bins,
             hop: hop.max(1),
             window_size,
             sample_rate,
-            mags,
+            mags: Vec::new(),
+            stored,
             capacity: 0,
             head: 0,
             levels: Vec::new(),
@@ -484,19 +495,18 @@ impl Stft {
         self.span
     }
 
-    /// Builds the time pyramid of a stored transform (see the field): levels
-    /// halving the frame count until one fits a screen several times over.
-    /// Nothing for a rolling transform, whose ring is its whole picture, and
-    /// nothing a second time.
+    /// Builds the time pyramid of a stored transform (see the field): the
+    /// levels [`Self::levels`] counts. Nothing for a rolling transform, whose
+    /// ring is its whole picture, and nothing a second time. It folds every
+    /// magnitude of the transform, so whoever draws it builds it when a view
+    /// first shows a level, and never for one drawn by its own columns.
     pub fn build_pyramid(&mut self) {
-        if self.capacity > 0 || !self.levels.is_empty() || self.n_bins == 0 {
+        if !self.levels.is_empty() || self.levels() == 0 {
             return;
         }
         let bins = self.n_bins;
         let mut frames = self.n_frames;
-        // Down to a level a narrow view still has more columns of than
-        // pixels; below that a coarser one would never be asked for.
-        while frames > 256 {
+        while frames > LEVEL_FRAMES {
             let next = frames.div_ceil(2);
             let mut level = vec![0u8; next * bins];
             let below = self.levels.last();
@@ -509,6 +519,9 @@ impl Stft {
                     }
                     match below {
                         Some(texels) => mean.add_bytes(&texels[k * bins..(k + 1) * bins], 1.0, 1.0),
+                        None if self.mags.is_empty() => {
+                            mean.add_bytes(&self.stored[k * bins..(k + 1) * bins], 1.0, 1.0);
+                        }
                         None => mean.add_magnitudes(self.column(k), 1.0),
                     }
                 }
@@ -519,25 +532,35 @@ impl Stft {
         }
     }
 
-    /// How many levels the pyramid has above the transform's own columns.
+    /// How many levels the pyramid has above the transform's own columns,
+    /// built or not: they halve the frame count down to one a narrow view
+    /// still has more columns of than pixels ([`LEVEL_FRAMES`]).
     pub fn levels(&self) -> usize {
-        self.levels.len()
+        if self.capacity > 0 || self.n_bins == 0 {
+            return 0;
+        }
+        (0..)
+            .take_while(|&l| self.level_frames(l) > LEVEL_FRAMES)
+            .count()
     }
 
     /// How many columns level `level` has (`0` = the transform's own).
     pub fn level_frames(&self, level: usize) -> usize {
-        match level.checked_sub(1).and_then(|l| self.levels.get(l)) {
-            Some(texels) => texels.len() / self.n_bins.max(1),
-            None => self.n_frames,
-        }
+        (0..level).fold(self.n_frames, |frames, _| frames.div_ceil(2))
     }
 
-    /// Column `frame` of level `level`, quantized, into `out` (`n_bins` long).
+    /// Column `frame` of level `level`, quantized, into `out` (`n_bins`
+    /// long); a level over the transform's own is there once
+    /// [`Self::build_pyramid`] has run.
     pub fn level_column(&self, level: usize, frame: usize, out: &mut [u8]) {
         match level.checked_sub(1).and_then(|l| self.levels.get(l)) {
             Some(texels) => {
                 let at = frame * self.n_bins;
                 out.copy_from_slice(&texels[at..at + self.n_bins]);
+            }
+            None if self.mags.is_empty() => {
+                let at = frame * self.n_bins;
+                out.copy_from_slice(&self.stored[at..at + self.n_bins]);
             }
             None => {
                 for (o, m) in out.iter_mut().zip(self.column(frame)) {
@@ -586,7 +609,9 @@ impl Stft {
         &self.mags
     }
 
-    /// Logical column `i` (0 = the oldest retained), whichever texel it lives in.
+    /// Logical column `i` (0 = the oldest retained), whichever texel it lives
+    /// in, of a transform analyzed here: one made of stored columns
+    /// ([`Self::of_span`]) is read by [`Self::level_column`].
     pub fn column(&self, i: usize) -> &[f32] {
         let at = self.texel_of(i) * self.n_bins;
         &self.mags[at..at + self.n_bins]
@@ -710,6 +735,7 @@ impl Stft {
             window_size,
             sample_rate,
             mags,
+            stored: Vec::new(),
             capacity: 0,
             head: 0,
             levels: Vec::new(),
@@ -784,6 +810,37 @@ mod tests {
         // a texture's worth of frames.
         assert_eq!(hop_capped(48_000, 1024, 512), 512);
         assert_eq!(max_frames(1 << 16), MIN_FRAMES);
+    }
+
+    /// **A transform made of stored columns gives them back as they came**,
+    /// counts its levels before any is folded, and folds them as one
+    /// analyzed here does. One stored column is its own mean, which is what
+    /// lets a reader hand it over without folding it.
+    #[test]
+    fn stored_columns_are_kept_as_they_are() {
+        let bins = 256;
+        let frames = 1100;
+        let byte = |f: usize, b: usize| ((f * 7 + b) % 256) as u8;
+        let columns: Vec<u8> = (0..frames * bins)
+            .map(|i| byte(i / bins, i % bins))
+            .collect();
+        let mut stft = Stft::of_span(columns, bins, 0, 64, 2 * bins, 48_000.0, 1 << 20).unwrap();
+        assert_eq!((stft.n_frames(), stft.levels()), (frames, 3));
+        assert_eq!(stft.level_frames(3), 138);
+        let mut column = vec![0u8; bins];
+        stft.level_column(0, 9, &mut column);
+        assert!((0..bins).all(|b| column[b] == byte(9, b)));
+        let mut mean = PowerMean::new(bins);
+        mean.add_bytes(&column, 3.0, 1.0);
+        assert_eq!(mean.bytes(), column, "one column is its own mean");
+        stft.build_pyramid();
+        let mut other = vec![0u8; bins];
+        stft.level_column(0, 8, &mut other);
+        mean.clear();
+        mean.add_bytes(&other, 1.0, 1.0);
+        mean.add_bytes(&column, 1.0, 1.0);
+        stft.level_column(1, 4, &mut other);
+        assert_eq!(other, mean.bytes());
     }
 
     /// **Each level of the pyramid is the mean power of the frames it stands

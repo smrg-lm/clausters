@@ -713,6 +713,11 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             })
         })
     };
+    let column_of = |c: usize| {
+        let mut column = vec![0u8; 256];
+        stft.level_column(0, c, &mut column);
+        column
+    };
     let (hann, gain) = clausters_core::analysis::stft::analysis_window(512);
     let (mut w, mut sp, mut col) = (vec![0.0; 512], vec![0.0; 256], vec![0.0; 256]);
     for c in 0..stft.n_frames() {
@@ -739,21 +744,12 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             mean.add_bytes(&bytes, 1.0, 1.0);
         }
         let want = mean.bytes();
-        let got: Vec<u8> = stft
-            .column(c)
-            .iter()
-            .map(|m| clausters_core::analysis::stft::quantize(*m))
-            .collect();
-        assert_eq!(got, want, "column {c}");
+        assert_eq!(column_of(c), want, "column {c}");
     }
     // The low part is loudest near 1 kHz, the high one near 6 kHz.
     let loudest = |c: usize| {
-        let col = stft.column(c);
-        (0..col.len())
-            .max_by(|&i, &j| col[i].total_cmp(&col[j]))
-            .unwrap() as f32
-            * 48_000.0
-            / 512.0
+        let col = column_of(c);
+        (0..col.len()).max_by_key(|&i| col[i]).unwrap() as f32 * 48_000.0 / 512.0
     };
     assert!((loudest(10) - 1_000.0).abs() < 200.0, "{}", loudest(10));
     assert!((loudest(stft.n_frames() - 20) - 6_000.0).abs() < 200.0);
@@ -808,7 +804,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     assert_eq!(close.start, frames / close.hop * close.hop, "{close:?}");
     let of = |ask: &crate::host::columns::ColumnSpan| {
         crate::spectrogram::Stft::of_span(
-            vec![0.0; ask.columns * 256],
+            vec![0; ask.columns * 256],
             256,
             ask.start,
             ask.hop,

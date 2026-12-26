@@ -220,7 +220,7 @@ pub(crate) fn dark_columns(
     (0..channels.max(1))
         .filter_map(|_| {
             crate::spectrogram::Stft::of_span(
-                vec![0.0; bins],
+                vec![0u8; bins],
                 bins,
                 0,
                 frames.max(1),
