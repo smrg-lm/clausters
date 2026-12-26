@@ -1213,3 +1213,113 @@ finished work, where a pending item reads as done.
     per platform with the measurement above.
   A port that has not passed these ships no workers by default, and
   `--workers` is the opt-in.
+
+What follows was found on 2026-12-26 by driving the server from random walks
+and hostile arguments (the `api-exploration` skill), each confirmed on a fresh
+server, the ones that end it on a release build. In order of what they do.
+
+- ⬜ **A node freed and made again at once under its id cannot be addressed**
+  *(design error)*. `/node_free 1001` and right after it `/synth_new d 1001`:
+  the new synth sounds, and `/node_set 1001`, `/node_free 1001` and the tree
+  answer that there is none, so only its group's end stops it. The garbage of
+  the old node takes the new one's entry: `collect_freed`
+  (`osc/server/lifecycle.rs`) forgets by id, and `forget_freed_synth`
+  (`osc/translate/mod.rs`) compares the incarnation for a plugin alone. Every
+  one of 59 reuses in three servers. *Test missing*: an id freed and used
+  again before the garbage is read, for a synth, a group and a FaustDef.
+- ⬜ **A panic in a buffer job leaves the server deaf** *(design error, and
+  three programming errors that reach it)*. The `nrt` thread dies and nothing
+  says so: no `/fail`, and no buffer command nor `/server_sync` answers again,
+  so every client hangs at its next barrier. It is reached by `/buffer_read`
+  with a start past the buffer's end (`server/nrt.rs:874`), `/buffer_gen copy`
+  with a destination past it (`dsp/wavetable.rs:343`) and `/buffer_spectral`
+  with a window of 0 or less (`server/nrt.rs:957`). The three are checked where
+  the command is read; the thread answers a job that panics with its `/fail`
+  and goes on. *Test missing*: a job made to panic, and the barrier after it.
+- ⬜ **An argument's size ends the server** *(design error: a number from the
+  wire reaches an allocation with no ceiling)*. Memory or the network thread
+  goes with: `/node_fill`, `/node_mapRange` and `/node_mapAudioRange` with a
+  huge count, `/bus_getRange`, `/buffer_alloc`; a control that is never a
+  bus's, sent as one (`/node_set 1001 bus 3e38`); and the inputs that size a
+  UGen's memory, `Limiter`'s duration, `PitchShift`'s window and `Gendy1`'s
+  points. A count is held to what it indexes (a node's controls, the buses,
+  a frame) and refused by name; a UGen's memory has the ceiling its `/ugen_query`
+  row can state. *Test missing*: each command with the largest count there is.
+- ⬜ **A command refused halfway leaves the tree and the sound apart**
+  *(design error)*. `/node_free 1001 x` answers `/fail`, and the tree has no
+  1001 while it goes on sounding: `handle_via_translate` moves the mirror as it
+  reads the arguments and drops the engine's commands when one fails. The same
+  for `/node_run`, `/node_before`, `/node_after`, `/node_order`, `/group_head`,
+  `/group_tail`, `/group_new`, `/group_name`, `/group_sortMode`,
+  `/node_setRange` and `/node_fill`; and in a timed bundle the part that was
+  read is sent, so a command does one thing now and another scheduled. A
+  command is read whole before any of it is done. *Test missing*: every command
+  that takes a list, with its last element wrong, the tree and the engine
+  compared.
+- ⬜ **A node the engine has no room for stays in the tree** *(design error)*.
+  With the node table (`--max-nodes`) or a group (`--max-graph-children`) full
+  the engine rejects the synth and the client is told, and the tree goes on
+  listing it: 24 nodes where 19 run. Moving a node into a full group
+  (`/group_tail`) says nothing at all, and the tree has it inside while the
+  engine left it where it was, so freeing the group leaves it sounding. The
+  mirror knows both capacities and refuses first. *Test missing*: each table
+  filled, one more, and the two trees compared.
+- ⬜ **A rejected `/synth_new` changes what the live node answers to**
+  *(programming error)*. An id in use is refused, and by then `node_defs` has
+  the refused def's controls: `/node_set` by name writes another control of the
+  node that lives. A synth the engine rejected leaves its entry too, so
+  `/node_set` on a node that never was answers `/done`. *Test missing*: a
+  second def on a live id, then a set by name.
+- ⬜ **A graph freed with its parent never gives its buses back**
+  *(programming error)*. A graph's private buses return when the graph itself is
+  freed by id, and leak when its parent is freed, emptied with `/group_freeAll`
+  or replaced; in time, "out of private buses for GraphDef".
+  `Garbage::FreedGroup` forgets no graph. *Test missing*: a small server and a
+  graph made and freed by each route until it would have run out.
+- ⬜ **A lane plays its notes twice on the way into a loop** *(programming
+  error)*. With the position before the loop's start, a note inside the loop
+  sounds as two on the first pass, twice as loud. `ahead`
+  (`osc/server/lanes.rs`) answers a span up to the loop's end and another from
+  its start to that same end, and `feed` marks an event queued only after
+  gathering both. Every one of 16 loops entered from before. *Test missing*:
+  `ahead` with the position before the loop, and the note counted.
+- ⬜ **A timed transport command takes a transport that does not exist**
+  *(programming error)*. `/transport_play 5` on a server of two is refused, and
+  the same in `/sched_at` or a timed bundle is dropped in silence. *Test
+  missing*: the two forms compared, for each transport command.
+- ⬜ **What no datagram carries gets no answer over UDP** *(programming
+  error)*. `/buffer_getRange` and `/bus_getRange` whose reply is past what UDP
+  carries send nothing, not even `/fail`, and the client waits for ever.
+  `/server_query` states the ceiling for streamed buses alone. *Test missing*:
+  a range past a datagram over UDP.
+- ⬜ **A control bus past the last is taken without a word** *(to decide: the
+  audio side documents its clamp, this one documents nothing)*. `/bus_set 64`
+  on a server of 64 is silent, where `/buffer_set` past the pool fails; and
+  `/buffer_get` on a buffer past the pool answers as on one that is empty.
+- ⬜ **A stopped transport's position moves inside a block** *(programming
+  error)*. `TransportPos` outside the governed group reads the position plus
+  the offset of the slice whenever an event cuts the block, and returns at the
+  next: `frozen_total` is credited at the block's end, and `view_of` reads the
+  clock before it. A held picture of a take trembles by up to 63 samples under
+  a scheduled event. *Test missing*: the position recorded with a stopped
+  transport and an event in the middle of a block.
+- ⬜ **Unmapping a control answers its old value** *(programming error)*.
+  `/node_map 1001 amp -1` leaves the control at what the bus last gave, as
+  written, and `/synth_get` answers what had been set before the map.
+- ⬜ **Launching with a size out of range is not said** *(programming
+  errors)*. A count past 2^32 wraps to 0 or aborts in the allocator with a
+  backtrace (`--audio-buses`, `--max-nodes`, `--taps` and others), a size
+  raised to its least or lowered to its most runs with another number in
+  silence (`--max-frame 1000` is 65536), and a port already in use is "Address
+  already in use (os error 98)" without the port. Each is a line at boot: the
+  flag, what was asked for, what runs. *Test missing*: every numeric flag at 0,
+  at its most and past it.
+- ⬜ **A def with a name no file can have is answered `/done` and is gone at
+  the next start** *(minor)*. 300 characters: the write fails, in the log
+  alone.
+- ⬜ **A NaN out of a UGen's own defaults** *(minor, to decide)*. `Div` of
+  nothing, `BBandPass` and `BBandStop` at `kr`, and `NRand` with a count of 0
+  give NaN with the values `/ugen_query` states as defaults, and one NaN on a
+  bus silences what is after it.
+- ⬜ **`/buffer_gen copy` from or to a negative frame is taken as 0**
+  *(minor)*, where every other write refuses it.

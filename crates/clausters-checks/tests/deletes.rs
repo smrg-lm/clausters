@@ -101,6 +101,10 @@ const DELETES: &[(&str, &str)] = &[
     ),
     // scripts, where a folder goes whole
     (
+        ".agents/skills/api-exploration/shrink.py",
+        "the folder of tries it made, by a name of its own",
+    ),
+    (
         ".agents/skills/feature-matrix/check.sh",
         "the build folders it made under target/",
     ),
