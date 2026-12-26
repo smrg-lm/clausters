@@ -6,6 +6,7 @@
 use super::super::in_place::InPlace;
 use super::Item;
 use crate::host::files::{Change, Tool, join, stem_len};
+use crate::host::widget::TextSize;
 use crate::host::widget::in_place::InPlaceField;
 
 /// What a new folder is called until something is typed.
@@ -26,7 +27,7 @@ pub(super) struct Naming {
 impl Naming {
     /// `entry`'s name to be typed over: a file's stem selected, so its
     /// extension stays, and a folder's whole name.
-    pub fn rename(entry: Item, size: f32) -> Naming {
+    pub fn rename(entry: Item, size: TextSize) -> Naming {
         let selected = if entry.dir {
             entry.name.chars().count()
         } else {
@@ -42,7 +43,7 @@ impl Naming {
 
     /// A folder's to be made in `folder`, its name one that no entry `taken`
     /// has.
-    pub fn folder(folder: String, taken: impl Fn(&str) -> bool, size: f32) -> Naming {
+    pub fn folder(folder: String, taken: impl Fn(&str) -> bool, size: TextSize) -> Naming {
         let mut name = NEW_FOLDER.to_string();
         let mut n = 2;
         while taken(&name) {
@@ -59,7 +60,7 @@ impl Naming {
 
     /// A file's to be made in `folder`: its name is the hand's to type, from
     /// an empty field.
-    pub fn file(folder: String, size: f32) -> Naming {
+    pub fn file(folder: String, size: TextSize) -> Naming {
         Naming {
             field: InPlace::new("", (0, 0), size),
             folder,

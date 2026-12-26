@@ -470,7 +470,7 @@ fn the_bar_is_pressed() {
     let mut v = view(r#"{"text": "Ab ab AB"}"#);
     let mut clip = Clip::default();
     press(&mut v, &mut clip, CTRL, &[Key::Char('f')]);
-    let layout = v.bar.layout(RECT, 1.0, &m).unwrap();
+    let layout = v.bar.layout(RECT, &m).unwrap();
     let centre = |part: Part| {
         let r = layout.rect_of(part).unwrap();
         (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5))

@@ -41,6 +41,7 @@ use crate::host::graphics::docs::markdown::{Block, Run, parse, pictures, slugify
 use crate::host::graphics::textedit::{self, Caret};
 use crate::host::pointer::Pointer;
 use crate::host::popup::{Flow, NoteLine, rows_of};
+use crate::host::widget::TextSize;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Key, KeyInput, Verb};
 use crate::host::widget::parse as props;
 use crate::host::widget::size::{Natural, control_box, text_box};
@@ -207,7 +208,7 @@ type Kept = (Page, f32, f32, u64, Rc<Laid>);
 /// The documentation panel.
 #[derive(Debug, Clone)]
 pub struct DocsView {
-    text_size: f32,
+    text_size: TextSize,
     books: Vec<Book>,
     /// Every document's Markdown, by its path.
     documents: HashMap<String, String>,
@@ -604,7 +605,7 @@ impl DocsView {
         }
         // a picture's pixels at the page's scale: its size over the panel's
         // own text size is the display's
-        let scale = size / self.text_size.max(0.01);
+        let scale = size / self.text_size.declared().max(0.01);
         let pictures = |url: &str| {
             let file = self.picture_file(url)?;
             let mut pictures = self.pictures.borrow_mut();
@@ -675,8 +676,8 @@ impl DocsView {
     /// `header`, the slot of its window's header, when its window took the
     /// strip as its header ([`crate::host::header`]).
     fn geometry(&self, rect: Rect, scale: f32, m: &Metrics, header: Option<Rect>) -> Geometry {
-        let ui = font::DEFAULT_SIZE * scale;
-        let size = self.text_size * scale;
+        let ui = m.text_scale;
+        let size = self.text_size.at(m, scale);
         let row = control_box(ui, m);
         let (strip, mut top) = match header {
             Some(slot) => (slot, rect.y),
@@ -1816,13 +1817,16 @@ impl Element for DocsView {
             }
             return Some(Events::none());
         }
-        let page = self
+        // the page as it was last laid out, its width and its text's size
+        let (page, size) = self
             .laid
             .borrow()
             .as_ref()
-            .map_or(400.0, |(_, w, _, _, _)| *w)
-            .max(1.0);
-        let line = font::line_advance(self.text_size) * 1.4;
+            .map_or((400.0, self.text_size.declared()), |(_, w, size, _, _)| {
+                (*w, *size)
+            });
+        let page = page.max(1.0);
+        let line = font::line_advance(size) * 1.4;
         let s = self.scroll.get();
         let to = match key {
             Key::Up => s - line,

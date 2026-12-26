@@ -65,7 +65,7 @@ const MAX_ROWS_SHARE: f32 = 0.5;
 /// The size the tabs over the lane are written at: a control's, at the
 /// window's scale.
 fn tab_size(m: &Metrics) -> f32 {
-    clausters_gui_draw::font::DEFAULT_SIZE * m.ui_scale
+    m.text_scale
 }
 
 /// **The share of a roll one lane takes** when its owner shows one at a time

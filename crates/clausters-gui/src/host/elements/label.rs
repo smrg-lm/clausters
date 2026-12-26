@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::host::graphics::controls;
 use crate::host::widget::element::{Ctx, Element, Marks, Needs, Shown, Shows};
 use crate::host::widget::size::{Natural, ellipsis_w, line_box, text_box};
-use crate::host::widget::{Align, TimeCount, parse};
+use crate::host::widget::{Align, TextSize, TimeCount, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
@@ -27,7 +27,7 @@ use clausters_gui_draw::metrics::Metrics;
 #[derive(Debug, Clone)]
 pub struct Label {
     pub text: String,
-    pub text_size: f32,
+    pub text_size: TextSize,
     pub wrap: bool,
     pub align: Align,
     pub live: bool,
@@ -124,7 +124,7 @@ impl Label {
     fn size(&self, m: &Metrics, scale: f32) -> f32 {
         match self.variant.size(m).filter(|_| !self.sized) {
             Some(size) => size,
-            None => self.text_size * scale,
+            None => self.text_size.at(m, scale),
         }
     }
 
@@ -332,12 +332,12 @@ mod tests {
             r#"{"text":"hi","text_size":3.5,"wrap":1,"align":"center"}"#,
         ));
         assert_eq!(l.text, "hi");
-        assert_eq!(l.text_size, 3.5);
+        assert_eq!(l.text_size, TextSize::Scale(3.5));
         assert!(l.wrap);
         assert_eq!(l.align, Align::Center);
 
         let l = from_props(&props(r#"{"text":"hi"}"#));
-        assert_eq!(l.text_size, clausters_gui_draw::font::DEFAULT_SIZE);
+        assert_eq!(l.text_size, TextSize::default());
         assert!(!l.wrap);
         assert_eq!(l.align, Align::Start);
     }
@@ -443,7 +443,10 @@ mod tests {
     fn only_an_unwrapped_label_knows_its_height() {
         let m = Metrics::default();
         let one = from_props(&props(r#"{"text":"hi"}"#));
-        assert_eq!(one.natural(&m, 1.0).1, Some(line_box(one.text_size, &m)));
+        assert_eq!(
+            one.natural(&m, 1.0).1,
+            Some(line_box(one.text_size.at(&m, 1.0), &m))
+        );
         assert_eq!(
             from_props(&props(r#"{"text":"hi","wrap":1}"#))
                 .natural(&m, 1.0)

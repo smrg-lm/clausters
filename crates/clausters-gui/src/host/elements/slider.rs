@@ -97,7 +97,7 @@ impl Slider {
         if !self.readout {
             return grip;
         }
-        let size = self.range.text_size * scale;
+        let size = self.range.text_size.at(m, scale);
         let inside = clausters_gui_draw::font::width(&format!("{:.2}", self.range.max), size).max(
             clausters_gui_draw::font::width(&format!("{:.2}", self.range.min), size),
         ) + 3.0 * m.pad;
@@ -118,7 +118,7 @@ impl Slider {
             rect,
             self.range.label.is_some(),
             self.readout,
-            self.range.text_size * scale,
+            self.range.text_size.at(m, scale),
             m,
         );
         let strip = self
@@ -142,7 +142,7 @@ impl Slider {
             track,
             self.vertical,
             self.readout,
-            self.range.text_size * ctx.scale,
+            self.range.text_size.at(ctx.metrics, ctx.scale),
             control::touch(ctx, self.drag.holds()),
         );
     }
@@ -231,7 +231,7 @@ impl Element for Slider {
     /// its grip and a least travel (`controls::slider_travel`), nor than its
     /// read-out.
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.range.text_size * scale;
+        let size = self.range.text_size.at(m, scale);
         let along = controls::slider_travel(m).max(controls::readout_w(&self.range, size, m))
             + m.handle_grip.max(m.handle_thick);
         if self.vertical {
@@ -478,7 +478,7 @@ mod tests {
         );
         // as wide as its read-out under it, a value with two decimals whole
         let (w, h) = s.natural(&m, 1.0);
-        let shown = clausters_gui_draw::font::width("1.00", s.range.text_size);
+        let shown = clausters_gui_draw::font::width("1.00", s.range.text_size.declared());
         assert!(w.unwrap() >= shown.max(slider_across(&m)), "{w:?}");
         assert_eq!(h, None);
         // and as its grip alone with none

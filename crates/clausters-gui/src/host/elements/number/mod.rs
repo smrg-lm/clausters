@@ -109,7 +109,7 @@ impl Number {
         if !self.stepper || self.shows_none() {
             return None;
         }
-        let size = self.range.text_size * input.scale;
+        let size = self.range.text_size.at(input.metrics, input.scale);
         let body = self.body(input);
         let (up, down) = controls::stepper_cells(body, size, input.metrics);
         if up.contains(at.0, at.1) {
@@ -240,7 +240,7 @@ impl Number {
 
     /// The box it is drawn as.
     fn body(&self, input: &Input) -> Rect {
-        let size = self.range.text_size * input.scale;
+        let size = self.range.text_size.at(input.metrics, input.scale);
         controls::field_box(input.rect, self.range.label.is_some(), size, input.metrics)
     }
 
@@ -257,7 +257,7 @@ impl Number {
 
     /// The part of `time` under `x`, where the field drew it.
     fn part_at(&self, time: &Time, x: f64, input: &Input) -> usize {
-        let size = self.range.text_size * input.scale;
+        let size = self.range.text_size.at(input.metrics, input.scale);
         let body = self.body(input);
         let run = controls::figure_run(body, size, self.stepper, input.metrics);
         time.part_at(x as f32, |at| {
@@ -316,10 +316,10 @@ impl Number {
             d,
             &self.range,
             ctx.rect,
-            self.range.text_size * ctx.scale,
+            self.range.text_size.at(ctx.metrics, ctx.scale),
             self.stepper,
             &Figure {
-                room: self.room(self.range.text_size * ctx.scale),
+                room: self.room(self.range.text_size.at(ctx.metrics, ctx.scale)),
                 ..self.figure()
             },
         );
@@ -502,7 +502,7 @@ impl Element for Number {
     /// its label.
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
         let label = self.range.label.as_deref().map_or(0.0, |t| {
-            controls::caption_w(t, self.range.text_size * scale, m)
+            controls::caption_w(t, self.range.text_size.at(m, scale), m)
         });
         let w = self.floor(m, scale).0.map(|w| w.max(label));
         (w, self.natural(m, scale).1)
@@ -514,7 +514,7 @@ impl Element for Number {
     /// And it is never narrower than its widest value: a number cut to an
     /// ellipsis shows a wrong number.
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.range.text_size * scale;
+        let size = self.range.text_size.at(m, scale);
         let reading = match &self.time {
             Some(time) => controls::figures_w(&time.ends(), size, m),
             None if self.change => {
@@ -1159,7 +1159,7 @@ mod tests {
         let run = Rect::new(0.0, 0.0, 200.0, 24.0);
         let end = |value: &str| {
             let n = bars(&format!(r#","value":{value}"#));
-            let size = n.range.text_size;
+            let size = n.range.text_size.declared();
             let text = shown(&n);
             controls::figure_x(run, text, n.room(size), text.len(), size)
         };
@@ -1188,7 +1188,7 @@ mod tests {
             time: None,
             header: None,
         };
-        let size = n.range.text_size;
+        let size = n.range.text_size.declared();
         let run = controls::figure_run(n.body(&input), size, false, &m);
         let x = |n: &Number, at: usize| {
             f64::from(controls::figure_x(run, shown(n), n.room(size), at, size)) + 1.0

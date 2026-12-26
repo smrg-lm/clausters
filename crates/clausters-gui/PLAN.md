@@ -335,7 +335,7 @@ too large, and it covered the light look only where the specification reaches.
   A time and a fader's level also keep the place of their last figure while
   they gain or lose one at the front.
 
-- ⬜ **ST15 — Every color, length and shape is a role.** The light look states
+- ✅ **ST15 — Every color, length and shape is a role.** The light look states
   every role, each audio one at 3:1 or more with the ground it is drawn on, a
   test holding both looks to it; a note's velocity mixes its fill with the
   row's ground, so a soft note is pale in the light look and never black. The

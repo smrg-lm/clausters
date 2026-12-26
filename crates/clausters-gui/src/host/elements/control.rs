@@ -484,7 +484,7 @@ mod tests {
             default: None,
             reads: None,
             label: None,
-            text_size: 2.0,
+            text_size: crate::host::widget::TextSize::Scale(2.0),
         }
     }
 

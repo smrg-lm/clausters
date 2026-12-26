@@ -56,7 +56,7 @@ impl Knob {
             d,
             &self.range,
             ctx.rect,
-            self.range.text_size * ctx.scale,
+            self.range.text_size.at(ctx.metrics, ctx.scale),
             control::touch(ctx, self.drag.holds()),
         );
     }
@@ -130,7 +130,7 @@ impl Element for Knob {
     /// sizes itself to its body, so a body narrower than the disc it keeps
     /// in height would shrink the one part a hand aims at.
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.range.text_size * scale;
+        let size = self.range.text_size.at(m, scale);
         (
             Some(
                 (controls::knob_disc_d(&self.range, m) + body_inset(m)).max(controls::readout_w(
@@ -153,7 +153,7 @@ impl Element for Knob {
     /// is the right answer to "how much of the row do you want" -- a row of
     /// knobs spreads -- and the wrong one to "how big are you".
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.range.text_size * scale;
+        let size = self.range.text_size.at(m, scale);
         let label = self
             .range
             .label
@@ -180,7 +180,7 @@ impl Element for Knob {
     /// grabbing the value and turning it. The disc is read off the same
     /// `knob_disc` the drawing places it with, so the two cannot disagree.
     fn hit_area(&self, input: &Input) -> HitArea {
-        let size = self.range.text_size * input.scale;
+        let size = self.range.text_size.at(input.metrics, input.scale);
         let body = controls::knob_body(&self.range, input.rect, size, input.metrics);
         let (cx, cy, r) = controls::knob_disc(body, size, input.metrics);
         HitArea::Disc { cx, cy, r }
@@ -195,7 +195,7 @@ impl Element for Knob {
         if let Some(reset) = control::reset(&mut self.range, input) {
             return reset;
         }
-        let size = self.range.text_size * input.scale;
+        let size = self.range.text_size.at(input.metrics, input.scale);
         let body_h = controls::knob_body(&self.range, input.rect, size, input.metrics).h;
         self.drag.press(&self.range, body_h, at)
     }

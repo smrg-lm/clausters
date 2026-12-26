@@ -41,8 +41,8 @@ use crate::host::type_ahead::TypeAhead;
 use crate::host::widget::element::{
     Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, PointTip, Proxy,
 };
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, label_strip};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -93,7 +93,7 @@ pub(crate) struct Rows {
     /// column or with none yet): else a header is a title and a press on it
     /// does nothing, since a mark would say an order nobody made.
     orders: bool,
-    pub text_size: f32,
+    pub text_size: TextSize,
     /// How far the list is scrolled, in pixels. A `Cell` because it is
     /// settled where the list's height is known -- at the draw -- the way an
     /// open list keeps its hovered row in view.
@@ -337,7 +337,7 @@ impl Rows {
             Self::body(rect, m),
             &self.columns,
             shown,
-            self.text_size * scale,
+            self.text_size.at(m, scale),
             scale,
             m,
         )
@@ -360,7 +360,7 @@ impl Rows {
         let (x, w) = *g.columns.get(c)?;
         let lead = table::Lead::of(&self.rows);
         let indent = match self.rows.get(i) {
-            Some(row) if c == 0 => Geometry::indent(row, lead, self.text_size * scale, m),
+            Some(row) if c == 0 => Geometry::indent(row, lead, self.text_size.at(m, scale), m),
             _ => 0.0,
         };
         Some((Rect::new(x + indent, row.y, w - indent, row.h), g.list))
@@ -401,14 +401,17 @@ impl Rows {
         let i = shown[k];
         let row = &self.rows[i];
         if row.open.is_some() {
-            let size = self.text_size * input.scale;
+            let size = self.text_size.at(input.metrics, input.scale);
             let mark = g.disclosure(g.row(k, scroll), row.depth, size, input.metrics);
             if mark.contains(at.0, at.1) {
                 return Some(Hit::Disclosure(i));
             }
         }
         if row.check.is_some() {
-            let (size, lead) = (self.text_size * input.scale, table::Lead::of(&self.rows));
+            let (size, lead) = (
+                self.text_size.at(input.metrics, input.scale),
+                table::Lead::of(&self.rows),
+            );
             let check = g.check(g.row(k, scroll), row, lead, size, input.metrics);
             if check.contains(at.0, at.1) {
                 return Some(Hit::Check(i));
@@ -447,7 +450,7 @@ impl Rows {
 
     /// **A cell cut by its column says its text whole**, under the pointer.
     pub(crate) fn tip(&self, at: (f64, f64), input: &Input) -> Option<PointTip> {
-        let (m, size) = (input.metrics, self.text_size * input.scale);
+        let (m, size) = (input.metrics, self.text_size.at(input.metrics, input.scale));
         let g = self.geometry(input.rect, input.scale, m);
         let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
         let k = g.row_at(self.shown.len(), scroll, at.0, at.1)?;
@@ -785,7 +788,7 @@ impl Rows {
                 hover,
                 sort: self.sort,
                 scroll,
-                size: self.text_size * ctx.scale,
+                size: self.text_size.at(ctx.metrics, ctx.scale),
                 empty,
                 under,
                 gap,
@@ -870,7 +873,7 @@ pub(super) fn build(
 impl Table {
     /// The cell under the label strip, which is what the rows are placed in.
     fn under_label(&self, rect: Rect, scale: f32, m: &Metrics) -> Rect {
-        let size = self.rows.text_size * scale;
+        let size = self.rows.text_size.at(m, scale);
         let strip = controls::label_height(rect.h, self.label.is_some(), size, m);
         Rect::new(rect.x, rect.y + strip, rect.w, (rect.h - strip).max(0.0))
     }
@@ -948,7 +951,7 @@ impl Element for Table {
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        let size = self.rows.text_size * ctx.scale;
+        let size = self.rows.text_size.at(ctx.metrics, ctx.scale);
         controls::label_strip(d, self.label.as_deref(), ctx.rect, size);
         let rect = self.under_label(ctx.rect, ctx.scale, ctx.metrics);
         let inner = Ctx { rect, ..*ctx };
@@ -965,7 +968,7 @@ impl Element for Table {
         if !self.fit {
             return (None, None);
         }
-        let size = self.rows.text_size * scale;
+        let size = self.rows.text_size.at(m, scale);
         let row = table::row_h(size, m);
         let header = if self.rows.columns.iter().any(|c| !c.title.is_empty()) {
             row
@@ -1164,7 +1167,7 @@ mod tests {
         let m = Metrics::default();
         let long = "The Whole Name Of A Take That No Panel Has Room For, 24 bit.wav";
         let t = table(&format!(r#"{{"rows":[["{long}"],["short"]]}}"#));
-        let row = f64::from(table::row_h(t.rows.text_size, &m));
+        let row = f64::from(table::row_h(t.rows.text_size.declared(), &m));
         let first = f64::from(t.rows.cell(0, 0, input(&m).rect, 1.0, &m).unwrap().0.y);
         let tip = |y: f64| t.tip_at((20.0, y), &input(&m)).map(|tip| tip.text);
         assert_eq!(tip(first + 1.0).as_deref(), Some(long));
@@ -1486,7 +1489,7 @@ mod tests {
             g.row(1, 0.0),
             &t.rows.rows()[1],
             table::Lead::of(t.rows.rows()),
-            t.rows.text_size,
+            t.rows.text_size.declared(),
             &m,
         );
         let at = (f64::from(check.x + 2.0), f64::from(check.y + check.h * 0.5));

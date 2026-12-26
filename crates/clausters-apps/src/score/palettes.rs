@@ -864,7 +864,7 @@ pub const WIDTH: f64 = 204.0;
 /// **The size an entry's symbol is drawn at**, as its `text_size`: a step over
 /// a tool's ([`super::tools::SYMBOL_SIZE`]), since a palette is where a symbol
 /// is looked for among others like it. The em comes to 30 logical pixels.
-pub const SYMBOL_SIZE: f64 = 3.5;
+pub const SYMBOL_SIZE: &str = "symbol_lg_scale";
 
 /// How many entries a palette lays side by side.
 const COLS: usize = 5;

@@ -124,7 +124,7 @@ impl MarkerList {
                 }
             })
             .collect();
-        let (size, pad) = (self.rows.text_size, Metrics::default().pad);
+        let (size, pad) = (self.rows.text_size.declared(), Metrics::default().pad);
         let wide = |c: usize, title: &str| {
             let title = font::width(title, size);
             let cells = rows.iter().map(|row| font::width(&row.cells[c], size));
@@ -383,7 +383,7 @@ impl Element for MarkerList {
         // the cell typed in is its field's to draw, over one with nothing
         let under = self.typing.as_ref().map(|t| (t.row, t.column));
         self.rows.draw(d, ctx, Some(EMPTY), under, None);
-        let size = self.rows.text_size * ctx.scale;
+        let size = self.rows.text_size.at(ctx.metrics, ctx.scale);
         let outer = d.mesh.clip();
         for row in self.rows.on_screen(ctx.rect, ctx.scale, ctx.metrics) {
             if let Some((cell, list)) =

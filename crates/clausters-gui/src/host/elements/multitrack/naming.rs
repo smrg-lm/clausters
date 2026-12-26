@@ -27,7 +27,7 @@ impl Multitrack {
         };
         self.naming = Some(Naming {
             track: row.name.clone(),
-            field: InPlace::whole(row.shown(), clausters_gui_draw::font::DEFAULT_SIZE),
+            field: InPlace::whole(row.shown(), crate::host::widget::TextSize::default()),
         });
     }
 

@@ -325,6 +325,10 @@ The 114 roles, with the value each takes at `scale = 1.0`:
 | `label_scale` | 1.5 | In-view labels drawn over a surface (a lane's name tag). |
 | `caption_scale` | 1.5 | Reduced text: ruler labels, a clip's caption. |
 | `micro_scale` | 1 | The densest legible mark (a key's octave label). |
+| `clock_scale` | 2 | The clock's figures, over the text of the bar they are in. |
+| `figure_scale` | 1.25 | The selection's figures and their captions, two lines in a tool bar. |
+| `symbol_scale` | 2.5 | A symbol a tool shows, a note's or an accidental's. |
+| `symbol_lg_scale` | 3.5 | A symbol of a palette, where it is looked for among others like it. |
 | `type_xs` | 12 | The smallest size: a key beside its entry, help under a field, the status footer, a count. |
 | `type_sm` | 14 | The interface's size: menus, tabs, buttons, fields, a dialog's text. |
 | `type_base` | 16 | A page's body. |

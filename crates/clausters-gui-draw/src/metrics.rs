@@ -8,7 +8,7 @@
 //! `box_side`, `knob_d`), the chrome family (`ruler_h`, `status_h`, `ruler_w`, `header_w`,
 //! `divider_w`, `focus_ring`, `trace_w`, `point_radius`, `hit_slop`, `label_gap`,
 //! `tick_gap`) and the text family (`text_scale`, `label_scale`,
-//! `caption_scale`, `micro_scale`) -- never by the widget that happens to read
+//! `caption_scale`, `micro_scale`, `clock_scale`) -- never by the widget that happens to read
 //! them, so one number serves every widget that means the same thing by it.
 //!
 //! **The specification's tokens** join them: the design system the host's
@@ -330,6 +330,14 @@ metrics_roles! {
     caption_scale: glyph,
     /// The densest legible mark (a key's octave label).
     micro_scale: glyph,
+    /// The clock's figures, over the text of the bar they are in.
+    clock_scale: fine,
+    /// The selection's figures and their captions, two lines in a tool bar.
+    figure_scale: fine,
+    /// A symbol a tool shows, a note's or an accidental's.
+    symbol_scale: fine,
+    /// A symbol of a palette, where it is looked for among others like it.
+    symbol_lg_scale: fine,
 
     // -- The type scale (pixels to the em, as the specification sizes text) --
     /// The smallest size: a key beside its entry, help under a field, the
@@ -621,6 +629,10 @@ impl Metrics {
             label_scale: text_scale,
             caption_scale,
             micro_scale: glyph(k),
+            clock_scale: fine(2.0 * k),
+            figure_scale: fine(1.25 * k),
+            symbol_scale: fine(2.5 * k),
+            symbol_lg_scale: fine(3.5 * k),
 
             type_xs: fine(12.0 * k),
             type_sm: fine(14.0 * k),

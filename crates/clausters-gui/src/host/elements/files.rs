@@ -246,7 +246,9 @@ fn from_props(props: &Map<String, Value>) -> Files {
         // at -- a fixed number cut "70.2 kB" short at the default size.
         Column {
             title: "size".into(),
-            w: Some(clausters_gui_draw::font::width("000.0 kB", rows.text_size) + CELL_PAD),
+            w: Some(
+                clausters_gui_draw::font::width("000.0 kB", rows.text_size.declared()) + CELL_PAD,
+            ),
         },
         // and the widest date
         Column {
@@ -254,7 +256,7 @@ fn from_props(props: &Map<String, Value>) -> Files {
             w: Some(
                 dates::WIDEST
                     .iter()
-                    .map(|d| clausters_gui_draw::font::width(d, rows.text_size))
+                    .map(|d| clausters_gui_draw::font::width(d, rows.text_size.declared()))
                     .fold(0.0, f32::max)
                     + CELL_PAD,
             ),
@@ -366,7 +368,7 @@ impl Files {
     /// The height of the line that says the storage's use, under the rows,
     /// where the storage says it: none on the disk.
     fn usage_height(&self, rect_h: f32, scale: f32, m: &Metrics) -> f32 {
-        let size = self.rows.text_size * scale;
+        let size = self.rows.text_size.at(m, scale);
         if self.chooser.usage().is_none() {
             return 0.0;
         }
@@ -1074,7 +1076,7 @@ impl Element for Files {
             naming.field.draw(d, at, Some(list), ctx.scale);
         }
         if let (Some(usage), true) = (self.chooser.usage(), rect.h < ctx.rect.h) {
-            let size = self.rows.text_size * ctx.scale;
+            let size = self.rows.text_size.at(ctx.metrics, ctx.scale);
             let (mesh, m, theme) = d.parts();
             clausters_gui_draw::font::text_ellipsis_in(
                 mesh,
@@ -1757,7 +1759,7 @@ mod tests {
         assert_eq!(f.selected_entry().as_deref(), Some("/work/synths"));
         // its mark opens the one in it
         let g = f.rows.geometry(input(&m).rect, 1.0, &m);
-        let mark = g.disclosure(g.row(2, 0.0), 1, f.rows.text_size, &m);
+        let mark = g.disclosure(g.row(2, 0.0), 1, f.rows.text_size.declared(), &m);
         let at = |r: Rect| (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5));
         f.press(at(mark), &input(&m));
         serve(&mut f, WORK);
@@ -2242,7 +2244,9 @@ mod tests {
     fn the_size_column_holds_the_widest_size_it_writes() {
         let f = chooser(r#"{"path":"takes"}"#);
         let w = f.rows.columns[1].w.unwrap();
-        assert!(w > clausters_gui_draw::font::width(&size_text(999 << 10), f.rows.text_size));
+        assert!(
+            w > clausters_gui_draw::font::width(&size_text(999 << 10), f.rows.text_size.declared())
+        );
     }
 
     #[test]

@@ -69,8 +69,8 @@ use crate::host::popup::{Note, Own, OwnList};
 use crate::host::widget::element::{
     Carry, Claim, Ctx, Element, Events, Input, Key, KeyInput, Live, Mods, Needs, Verb,
 };
-use crate::host::widget::parse;
 use crate::host::widget::size::Natural;
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::Metrics;
@@ -100,7 +100,7 @@ const TICK_SLICE: std::time::Duration = std::time::Duration::from_micros(2500);
 #[derive(Debug, Clone)]
 pub struct CodeView {
     code: Code,
-    text_size: f32,
+    text_size: TextSize,
     line_numbers: bool,
     /// Where the view is scrolled to, in pixels from the text's top left.
     scroll: Cell<(f32, f32)>,
@@ -189,11 +189,11 @@ impl CodeView {
     /// Where the text and its gutter are: the element's rect, above the
     /// bar while it is open.
     fn geometry(&self, rect: Rect, scale: f32, m: &Metrics) -> Geometry {
-        let rect = match self.bar.layout(rect, scale, m) {
+        let rect = match self.bar.layout(rect, m) {
             Some(l) => Rect::new(rect.x, rect.y, rect.w, (l.strip.y - rect.y).max(1.0)),
             None => rect,
         };
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         let cell = font::cell_in(Family::Mono, size).max(1.0);
         let digits = self.code.lines().to_string().len().max(3) as f32;
         let gutter_w = if self.line_numbers {
@@ -1034,7 +1034,7 @@ impl CodeView {
             crate::host::graphics::controls::scroll_thumb(mesh, bar.thumb, ctx.metrics, theme);
         }
         mesh.set_clip(kept);
-        if let Some(layout) = self.bar.layout(area, ctx.scale, ctx.metrics) {
+        if let Some(layout) = self.bar.layout(area, ctx.metrics) {
             let note = self.bar.note(
                 self.code.text(),
                 self.code.revision(),
@@ -1316,7 +1316,7 @@ impl Element for CodeView {
     /// arrow over the bar's buttons, the scroll bars and the line numbers,
     /// which a press selects whole.
     fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
-        if let Some(layout) = self.bar.layout(input.rect, input.scale, input.metrics)
+        if let Some(layout) = self.bar.layout(input.rect, input.metrics)
             && layout.strip.contains(at.0, at.1)
         {
             return Some(match layout.part_at(at) {
@@ -1332,7 +1332,7 @@ impl Element for CodeView {
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
-        if let Some(layout) = self.bar.layout(input.rect, input.scale, input.metrics)
+        if let Some(layout) = self.bar.layout(input.rect, input.metrics)
             && layout.strip.contains(at.0, at.1)
         {
             let part = self
@@ -1395,7 +1395,7 @@ impl Element for CodeView {
     }
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
-        if let Some(layout) = self.bar.layout(input.rect, input.scale, input.metrics)
+        if let Some(layout) = self.bar.layout(input.rect, input.metrics)
             && self.bar.drag(&layout, at, input.metrics)
         {
             return Events::none();

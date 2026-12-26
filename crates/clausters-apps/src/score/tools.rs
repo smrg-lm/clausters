@@ -70,7 +70,7 @@ const VALUE_CODES: [&str; 7] = ["E1D2", "E1D3", "E1D5", "E1D7", "E1D9", "E1DB", 
 /// icon has to a caption, so that an accidental stands as tall as a capital
 /// and a half and a note with its stem and its flags stays inside the bar.
 /// The em comes to 22 logical pixels.
-pub const SYMBOL_SIZE: f64 = 2.5;
+pub const SYMBOL_SIZE: &str = "symbol_scale";
 
 /// The augmentation dot, a quarter rest and the triplet's figure.
 const DOT: &str = "E1E7";

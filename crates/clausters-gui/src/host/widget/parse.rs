@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::Rate;
+use super::{Rate, TextSize};
 use crate::spectrogram::FreqScale;
 
 /// Coerce a `/gui_set` value that carries an array (either already a JSON array,
@@ -189,33 +189,18 @@ pub(crate) fn index_suffix(key: &str, prefix: &str) -> Option<usize> {
     key.strip_prefix(prefix).and_then(|s| s.parse().ok())
 }
 
-/// The `text_size` property: the glyph scale text draws at (font-pixels per
-/// cell pixel over the embedded 5x7 font), clamped to a legible range.
-pub(crate) fn text_size(props: &serde_json::Map<String, Value>) -> f32 {
-    clamp_text_size(number(
-        props,
-        "text_size",
-        clausters_gui_draw::font::DEFAULT_SIZE,
-    ))
+/// The `text_size` property ([`TextSize`]): what the text is written at, the
+/// table's own size where the def names none.
+pub(crate) fn text_size(props: &serde_json::Map<String, Value>) -> TextSize {
+    props
+        .get("text_size")
+        .and_then(TextSize::parse)
+        .unwrap_or_default()
 }
 
-/// Clamped to a legible range, and quantized to what the face this build draws
-/// with can actually render evenly -- half-steps of the cell for the bitmap,
-/// the number itself once a typeface is loaded (see
-/// [`font::quantize_size`](clausters_gui_draw::font::quantize_size)).
-pub(crate) fn clamp_text_size(s: f32) -> f32 {
-    clausters_gui_draw::font::quantize_size(s.clamp(1.0, 16.0))
-}
-
-/// Sets a `text_size` slot from a numeric JSON value, clamped.
-pub(crate) fn set_size(slot: &mut f32, v: &Value) -> bool {
-    match v.as_f64() {
-        Some(x) => {
-            *slot = clamp_text_size(x as f32);
-            true
-        }
-        None => false,
-    }
+/// Sets a `text_size` slot from its JSON value.
+pub(crate) fn set_size(slot: &mut TextSize, v: &Value) -> bool {
+    TextSize::parse(v).map(|size| *slot = size).is_some()
 }
 
 /// The `label` property as an owned string, if present.

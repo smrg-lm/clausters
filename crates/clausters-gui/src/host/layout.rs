@@ -654,7 +654,8 @@ fn symbol_fit<'w>(
     let mut fit = 1.0f32;
     for (c, r) in kids.iter().zip(rects) {
         if let Some((caption, text_size)) = symbol(c) {
-            let need = clausters_gui_draw::font::width(&caption, text_size * space.unit);
+            let need =
+                clausters_gui_draw::font::width(&caption, text_size.at(&space.metrics, space.unit));
             let room = (r.w - 2.0 * space.metrics.pad).max(0.0);
             if need > room && need > 0.0 {
                 fit = fit.min(room / need);

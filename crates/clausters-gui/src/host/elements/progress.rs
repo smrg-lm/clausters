@@ -11,8 +11,8 @@ use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::controls;
 use crate::host::widget::element::{Ctx, Element, Live, Needs};
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, body_inset, label_strip};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
@@ -27,7 +27,7 @@ pub struct Progress {
     /// `0..1`, or `None` for the indeterminate form.
     pub value: Option<f32>,
     pub label: Option<String>,
-    pub text_size: f32,
+    pub text_size: TextSize,
     /// Where the indeterminate band is in its sweep, `0..1`, advanced by the
     /// tick.
     phase: f64,
@@ -79,7 +79,7 @@ pub fn fill(bar: Rect, value: Option<f32>, phase: f64) -> Rect {
 
 impl Progress {
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
-        let size = self.text_size * ctx.scale;
+        let size = self.text_size.at(ctx.metrics, ctx.scale);
         paint(
             d,
             ctx.rect,
@@ -150,7 +150,7 @@ impl Element for Progress {
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         let label = label_strip(self.label.is_some(), size, m);
         // With a label it is a labelled control and lines up with the others;
         // bare it is only its bar.

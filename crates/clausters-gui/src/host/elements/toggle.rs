@@ -19,8 +19,8 @@ use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
     Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Needs,
 };
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -33,7 +33,7 @@ use super::switch_value;
 pub struct Toggle {
     pub value: bool,
     pub label: Option<String>,
-    pub text_size: f32,
+    pub text_size: TextSize,
     /// The two values the state stands for on the wire.
     pub on: f32,
     pub off: f32,
@@ -103,11 +103,11 @@ impl Toggle {
             match self.lone_symbol() {
                 Some((caption, _)) => controls::symbol_size(
                     &caption,
-                    self.text_size * ctx.scale,
+                    self.text_size.at(ctx.metrics, ctx.scale),
                     ctx.text_fit,
                     ctx.metrics,
                 ),
-                None => self.text_size * ctx.scale,
+                None => self.text_size.at(ctx.metrics, ctx.scale),
             },
         );
     }
@@ -182,7 +182,7 @@ impl Element for Toggle {
 
     /// Drawn as a button, its caption may be a lone symbol, which shares its
     /// container's fit ([`Element::lone_symbol`]).
-    fn lone_symbol(&self) -> Option<(String, f32)> {
+    fn lone_symbol(&self) -> Option<(String, TextSize)> {
         if self.view != ToggleView::Button {
             return None;
         }
@@ -194,7 +194,7 @@ impl Element for Toggle {
     /// box's own side is the floor its height cannot go under -- and drawn as
     /// a button it is one, as tall as a button.
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        let row = control_box(self.text_size * scale, m).max(m.check_w);
+        let row = control_box(self.text_size.at(m, scale), m).max(m.check_w);
         (
             None,
             Some(match self.view {
@@ -208,7 +208,7 @@ impl Element for Toggle {
     /// Its mark whole -- the box, or the switch, or a button's caption cut to
     /// an ellipsis -- and its label cut to nothing: the mark is the control.
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         let h = control_box(size, m).max(m.check_w);
         let w = match self.view {
             ToggleView::Button => controls::caption_floor(
@@ -225,7 +225,7 @@ impl Element for Toggle {
     /// The box, and the label beside it when there is one -- the row the drawing
     /// lays out, measured.
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         let h = self.natural(m, scale).1.unwrap_or(m.button_h);
         let text = controls::button_text(self.label.as_deref().or(Some("")), self.icon);
         let text = text.trim_end();
@@ -270,7 +270,7 @@ impl Element for Toggle {
             input.rect,
             self.view,
             self.label.as_deref(),
-            self.text_size * input.scale,
+            self.text_size.at(input.metrics, input.scale),
             input.metrics,
         ))
     }

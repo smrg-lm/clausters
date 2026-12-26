@@ -25,13 +25,6 @@ pub struct Times {
     pub tempo: bool,
 }
 
-/// How large the clock is drawn, over the toolbar's own text.
-const CLOCK_SIZE: f64 = 2.0;
-
-/// How large the selection's figures and their captions are, under it: two
-/// lines in a row that is hardly taller than its tools.
-const FIGURE_SIZE: f64 = 1.25;
-
 impl Times {
     /// A field over the ruler that shows `what`.
     fn field(&self, what: &str, tip: &str) -> Value {
@@ -49,7 +42,7 @@ impl Times {
     #[must_use]
     pub fn clock(&self) -> Vec<Value> {
         let mut clock = self.field("playhead", "Play cursor");
-        clock["text_size"] = json!(CLOCK_SIZE);
+        clock["text_size"] = json!("clock_scale");
         let mut out = vec![clock];
         if self.tempo {
             out.push(self.reading("tempo", "tempo_w", "Tempo at the play cursor"));
@@ -71,7 +64,7 @@ impl Times {
         .map(|(what, caption, tip)| {
             let mut field = self.field(what, tip);
             field["label"] = json!(caption);
-            field["text_size"] = json!(FIGURE_SIZE);
+            field["text_size"] = json!("figure_scale");
             field["h"] = json!("figure_h");
             field
         })

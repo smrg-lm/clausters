@@ -302,9 +302,9 @@ impl Bar {
 
     /// **The strip and its parts**, at the bottom of `area`; none while the
     /// bar is closed.
-    pub fn layout(&self, area: Rect, scale: f32, m: &Metrics) -> Option<Layout> {
+    pub fn layout(&self, area: Rect, m: &Metrics) -> Option<Layout> {
         let mode = self.mode?;
-        let size = font::DEFAULT_SIZE * scale;
+        let size = m.text_scale;
         // **as the documentation's find bar**: each row `find_h` high, its
         // fields and its controls `find_field_h` high in its middle
         let line = m.find_h.max(m.find_field_h);

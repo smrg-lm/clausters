@@ -36,6 +36,7 @@ use clausters_gui_draw::rect::Rect;
 use super::text::Text;
 use crate::host::clipboard::Clip;
 use crate::host::graphics::textedit::Caret;
+use crate::host::widget::TextSize;
 use crate::host::widget::element::{Element, Events, Input, Key, KeyInput, Verb};
 use crate::host::widget::in_place::{InPlaceField, Typed};
 
@@ -78,7 +79,7 @@ impl InPlace {
     /// `value`, its characters `selected` (`[start, end)`) selected, so
     /// what is typed first replaces them, at `size` (the size a field's text
     /// is given in, at scale 1).
-    pub fn new(value: &str, selected: (usize, usize), size: f32) -> InPlace {
+    pub fn new(value: &str, selected: (usize, usize), size: TextSize) -> InPlace {
         InPlace {
             field: Text::line(value, selected, size),
             initial: value.to_string(),
@@ -87,7 +88,7 @@ impl InPlace {
     }
 
     /// `value`, selected whole.
-    pub fn whole(value: &str, size: f32) -> InPlace {
+    pub fn whole(value: &str, size: TextSize) -> InPlace {
         InPlace::new(value, (0, value.chars().count()), size)
     }
 

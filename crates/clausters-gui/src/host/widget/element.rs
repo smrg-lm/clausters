@@ -146,7 +146,7 @@ pub struct Ctx<'a> {
     /// The placement's zoom -- 1.0 outside a `plane` workspace. The metrics
     /// already carry it, so it is needed for exactly one thing: the element's
     /// **own** `text_size` prop, which is a number the script sent and no table
-    /// resolved (`self.text_size * scale`), matching what
+    /// resolved (`self.text_size.at(m, scale)`), matching what
     /// [`natural`](Element::natural) measured.
     pub scale: f32,
     /// The container's coordinate system, when this element was placed inside
@@ -2429,7 +2429,7 @@ pub trait Element: fmt::Debug {
     /// at which the widest of them fits its box -- so a fixed grid of symbols
     /// shrinks them together and keeps their sizes against each other
     /// ([`Ctx::text_fit`]). `None` for everything else, the default.
-    fn lone_symbol(&self) -> Option<(String, f32)> {
+    fn lone_symbol(&self) -> Option<(String, crate::host::widget::TextSize)> {
         None
     }
 

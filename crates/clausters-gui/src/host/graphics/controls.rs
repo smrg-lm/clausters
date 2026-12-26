@@ -11,6 +11,7 @@
 
 use super::meters::db_of;
 use super::textedit;
+use crate::host::values::length::TextSize;
 use crate::host::values::{Align, Range, Warp};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
@@ -289,7 +290,7 @@ pub fn knob_disc(body: Rect, size: f32, m: &Metrics) -> (f32, f32, f32) {
 /// small beside its own caption and read-out -- a disc a hand cannot aim at is
 /// not a control. It is what the knob's floor keeps, on both axes.
 pub fn knob_disc_d(r: &Range, m: &Metrics) -> f32 {
-    m.knob_d * (r.text_size / font::DEFAULT_SIZE).max(1.0)
+    m.knob_d * r.text_size.over_text(m).max(1.0)
 }
 
 /// **Whether a knob in a cell `rect_h` tall draws its label**: only where the
@@ -792,7 +793,7 @@ pub fn symbol_size(caption: &str, size: f32, fit: f32, m: &Metrics) -> f32 {
 /// **The caption an element draws, when it is a lone symbol**, and the size
 /// it is drawn at: what a container shares one fit among
 /// ([`crate::host::widget::Element::lone_symbol`]).
-pub fn as_lone_symbol(caption: String, size: f32) -> Option<(String, f32)> {
+pub fn as_lone_symbol(caption: String, size: TextSize) -> Option<(String, TextSize)> {
     lone_symbol(&caption).map(|_| (caption, size))
 }
 
@@ -1741,13 +1742,13 @@ fn shortest_fitting(r: &Range, avail: f32, size: f32) -> String {
 /// control floats in dead space. Unlabelled, there is nothing to give and this
 /// is zero.
 pub fn label_give(r: &Range, m: &Metrics, scale: f32) -> f32 {
-    metrics::label_strip(r.label.is_some(), r.text_size * scale, m)
+    metrics::label_strip(r.label.is_some(), r.text_size.at(m, scale), m)
 }
 
 /// A number's height, in the field's box a text one is drawn in: its label
 /// strip and the box.
 pub fn field_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
-    let size = r.text_size * scale;
+    let size = r.text_size.at(m, scale);
     metrics::label_strip(r.label.is_some(), size, m) + m.field_h.max(metrics::control_box(size, m))
 }
 
@@ -1756,7 +1757,7 @@ pub fn field_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
 /// one -- the same reservation the drawing makes ([`slider_track`]), so the
 /// groove gets the grip it asked for and the number gets its own row.
 pub fn slider_thick(r: &Range, readout: bool, m: &Metrics, scale: f32) -> f32 {
-    let size = r.text_size * scale;
+    let size = r.text_size.at(m, scale);
     let strip = if readout { readout_h(size, m) } else { 0.0 };
     metrics::label_strip(r.label.is_some(), size, m)
         + metrics::body_inset(m)
@@ -1785,7 +1786,7 @@ pub fn slider_across(m: &Metrics) -> f32 {
 /// A knob's height: the label strip, the body inset, the disc and the read-out
 /// strip the drawing reserves under it.
 pub fn knob_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
-    let size = r.text_size * scale;
+    let size = r.text_size.at(m, scale);
     metrics::label_strip(r.label.is_some(), size, m)
         + metrics::body_inset(m)
         + knob_disc_d(r, m)
@@ -1809,7 +1810,7 @@ mod tests {
                 .unwrap()
                 .clone(),
         );
-        let size = r.text_size;
+        let size = r.text_size.declared();
         let whole = knob_h(&r, &m, 1.0);
         let floor = whole - label_give(&r, &m, 1.0);
         assert!(knob_labelled(&r, whole, size, &m));
@@ -2098,7 +2099,7 @@ mod tests {
             default: None,
             reads: None,
             label: None,
-            text_size: font::DEFAULT_SIZE,
+            text_size: TextSize::default(),
         }
     }
 
@@ -2120,7 +2121,7 @@ mod tests {
             default: None,
             reads: None,
             label: None,
-            text_size: size,
+            text_size: TextSize::default(),
         };
         let fader = range(0.0, 2.0, 0.0);
         for v in [0.46, 1.99, 0.88, 1.0] {
@@ -2205,14 +2206,14 @@ mod tests {
             default: None,
             reads: None,
             label: Some("cutoff".into()),
-            text_size: Metrics::default().text_scale,
+            text_size: TextSize::default(),
         };
         let mut mesh = Mesh::new();
         knob(
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
             &r,
             cell,
-            r.text_size,
+            r.text_size.declared(),
             Touch::Away,
         );
         let bottom = cell.y + cell.h;

@@ -32,8 +32,8 @@ use crate::host::graphics::controls;
 use crate::host::keymap::Chord;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input};
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 
@@ -84,7 +84,7 @@ fn mode_from(v: &Value) -> Option<Mode> {
 #[derive(Debug, Clone)]
 pub struct Button {
     pub label: Option<String>,
-    pub text_size: f32,
+    pub text_size: TextSize,
     pub mode: Mode,
     /// What the press sends, and what the release sends under [`Mode::Gate`].
     /// `1`/`0` unless the def named another pair.
@@ -157,7 +157,7 @@ impl Button {
     /// The scale its words are drawn at.
     fn face(&self, m: &Metrics, scale: f32) -> f32 {
         if self.sized {
-            self.text_size * scale
+            self.text_size.at(m, scale)
         } else {
             controls::ui_size(clausters_gui_draw::font::Family::UiMedium, m)
         }
@@ -355,7 +355,7 @@ impl Element for Button {
     /// A button is momentary either way: the press *is* the event, so what it
     /// reports between presses is the `on` it last sent rather than a state it
     /// keeps.
-    fn lone_symbol(&self) -> Option<(String, f32)> {
+    fn lone_symbol(&self) -> Option<(String, TextSize)> {
         controls::as_lone_symbol(
             controls::button_text(self.label.as_deref(), self.icon),
             self.text_size,

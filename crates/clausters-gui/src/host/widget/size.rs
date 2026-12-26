@@ -1215,7 +1215,9 @@ mod tests {
             r#"{"id":1,"type":"choice","label":"wave","options":["a","b"]}"#,
             r#"{"id":1,"type":"text","label":"name"}"#,
         ] {
-            let size = crate::host::widget::Range::parse(&Default::default()).text_size;
+            let size = crate::host::widget::Range::parse(&Default::default())
+                .text_size
+                .declared();
             let strip = label_strip(true, size, &m);
             let (want, floor) = (wants(json).1.unwrap(), keeps(json).1.unwrap());
             assert!(
@@ -1581,9 +1583,10 @@ mod tests {
     /// and drawn at 2.0 had nothing left for its disc, which collapsed to a dot.
     #[test]
     fn a_natural_size_is_measured_at_the_scale_its_text_draws_at() {
-        let m = Metrics::default().resolved(2.0);
         let size = clausters_gui_draw::font::DEFAULT_SIZE;
         for scale in [1.0, 2.0, 4.0] {
+            // the table of a placement at that scale, as the layout gives it
+            let m = Metrics::default().resolved(scale);
             let drawn = size * scale;
             let label = kind(r#"{"type":"label","text":"a"}"#)
                 .natural_size(&m, scale)

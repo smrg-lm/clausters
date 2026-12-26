@@ -964,7 +964,7 @@ fn dial_range(port: &str) -> Range {
         default: None,
         reads: None,
         label: None,
-        text_size: 1.0,
+        text_size: crate::host::widget::TextSize::Scale(1.0),
     }
 }
 

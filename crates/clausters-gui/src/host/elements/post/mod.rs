@@ -32,8 +32,8 @@ use crate::host::graphics::textedit::Unit;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Key, KeyInput, Verb};
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::Metrics;
@@ -48,7 +48,7 @@ const CLEAR: char = '\u{232B}';
 #[derive(Debug, Clone)]
 pub struct PostView {
     post: Post,
-    text_size: f32,
+    text_size: TextSize,
     wrap: bool,
     autoscroll: bool,
     /// Whether it carries its strip of tools (`tools`): clear and
@@ -134,10 +134,10 @@ impl PostView {
     /// Where its parts are in `rect`; its strip of tools along its top, or
     /// in `header`, the slot of its window's header.
     fn geometry(&self, rect: Rect, scale: f32, m: &Metrics, header: Option<Rect>) -> Geometry {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         let bar_w = m.scrollbar_w;
         let pad = m.pad;
-        let ui = font::DEFAULT_SIZE * scale;
+        let ui = m.text_scale;
         let row = control_box(ui, m);
         let (strip, rect) = match (self.tools, header) {
             (false, _) => (None, rect),

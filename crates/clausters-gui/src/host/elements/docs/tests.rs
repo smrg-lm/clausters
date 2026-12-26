@@ -340,7 +340,7 @@ fn a_picture_a_page_names_is_read_and_laid_out() {
     let shown = pictures(&laid);
     // at the page's scale (its size over the panel's own text size), and
     // narrowed to the page in proportion
-    let scale = 2.0 / v.text_size;
+    let scale = 2.0 / v.text_size.declared();
     assert_eq!(
         shown[0],
         ("../img/dot.png".into(), 10.0 * scale, 6.0 * scale)

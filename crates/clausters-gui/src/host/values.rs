@@ -4,7 +4,10 @@
 //! contents. Reading them from a props map is the tree's (`host::widget`'s
 //! props); what they are is here, below every view that draws with one.
 
+pub mod length;
+
 use clausters_core::math::{fader, warp};
+use length::TextSize;
 
 /// Horizontal alignment of a `label`'s text inside its rect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,7 +194,7 @@ pub struct Range {
     pub reads: Option<i32>,
     pub label: Option<String>,
     /// The glyph scale the control's label and value read-out draw at.
-    pub text_size: f32,
+    pub text_size: TextSize,
 }
 
 /// **The window a placement shows of the data behind it**: where in the source

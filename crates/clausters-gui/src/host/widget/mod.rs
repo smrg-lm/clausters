@@ -54,7 +54,6 @@ pub mod docked;
 pub mod element;
 pub mod in_place;
 pub mod kept;
-pub mod length;
 pub mod own;
 pub(crate) mod parse;
 mod props;
@@ -67,9 +66,9 @@ pub mod takes;
 #[cfg(test)]
 mod tests;
 
+pub use crate::host::values::length::{Length, TextSize};
 pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
 pub use element::{Claim, Element, Held, Needs};
-pub use length::Length;
 pub use props::{
     Align, Anchor, Axis, BRUSH, Change, DockEdge, DrawnLine, EditorProps, Flow, GestureMap,
     GesturePlan, GestureStep, Group, Layout, Marker, MenuShown, Place, Range, Rate, Ruler,

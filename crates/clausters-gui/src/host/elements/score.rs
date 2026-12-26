@@ -503,7 +503,7 @@ impl Element for Score {
         {
             self.typing = Some(Typing {
                 id: id.to_string(),
-                field: InPlace::whole(text, clausters_gui_draw::font::DEFAULT_SIZE),
+                field: InPlace::whole(text, crate::host::widget::TextSize::default()),
             });
             return Claim::take();
         }

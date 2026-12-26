@@ -30,8 +30,8 @@ use crate::host::widget::element::{
     Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs,
     PopupRequest,
 };
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, label_strip};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -46,7 +46,7 @@ pub struct Choice {
     /// does not reach.
     asked: usize,
     pub label: Option<String>,
-    pub text_size: f32,
+    pub text_size: TextSize,
     /// The `view` prop: the picture -- a combobox by default, or a radio
     /// group, a segmented control, tabs, a pager, a list
     /// ([`crate::host::graphics::choice`]). The data, the value and the event
@@ -141,7 +141,7 @@ impl Choice {
             self.view,
             rect,
             self.label.is_some(),
-            self.text_size * scale,
+            self.text_size.at(m, scale),
             m,
         )
     }
@@ -157,7 +157,7 @@ impl Choice {
             self.view,
             &self.options,
             self.body_in(rect, scale, m),
-            self.text_size * scale,
+            self.text_size.at(m, scale),
             m,
         )
     }
@@ -213,7 +213,7 @@ impl Choice {
 impl Choice {
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
-        let size = self.text_size * ctx.scale;
+        let size = self.text_size.at(ctx.metrics, ctx.scale);
         // The part under the pointer, read off the same parts the press reads.
         let hover = ctx
             .hovered
@@ -321,7 +321,7 @@ impl Element for Choice {
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         (
             None,
             Some(
@@ -338,7 +338,7 @@ impl Element for Choice {
     /// Across, its body keeps its arrows and marks and cuts its options to an
     /// ellipsis ([`choice::body_min_w`]).
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         (
             Some(choice::body_min_w(self.view, self.options.len(), size, m) + 2.0 * m.pad),
             Some(
@@ -353,7 +353,7 @@ impl Element for Choice {
     /// not resize when the reader picks a shorter one. A label over it may be
     /// wider still.
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         let body = choice::body_w(self.view, &self.options, size, m) + 2.0 * m.pad;
         let label = self
             .label
@@ -393,7 +393,7 @@ impl Element for Choice {
     /// -- the air beside a short row of tabs -- it is still this control's and
     /// does nothing.
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
-        let size = self.text_size * input.scale;
+        let size = self.text_size.at(input.metrics, input.scale);
         let parts = self.parts(input);
         let Some(part) = choice::part_at(&parts, at.0, at.1) else {
             return Claim::take();
@@ -457,7 +457,7 @@ impl Element for Choice {
         if self.view != View::Combo || self.options.is_empty() {
             return None;
         }
-        let size = self.text_size * input.scale;
+        let size = self.text_size.at(input.metrics, input.scale);
         Some(Events::none().and_popup(self.list(0, self.body(input), size)))
     }
 

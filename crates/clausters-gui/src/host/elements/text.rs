@@ -40,8 +40,8 @@ use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
     Claim, Control, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, Verb,
 };
-use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box, label_strip, text_box};
+use crate::host::widget::{TextSize, parse};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -56,7 +56,7 @@ const FLOOR_TEXT: &str = "0000";
 pub struct Text {
     pub value: String,
     pub label: Option<String>,
-    pub text_size: f32,
+    pub text_size: TextSize,
     /// Whether Enter inserts a newline and the field draws a block of rows
     /// (a text *surface*) instead of one scrolling line.
     pub multiline: bool,
@@ -182,7 +182,7 @@ fn byte_at(s: &str, n: usize) -> usize {
 impl Text {
     /// **A line typed in place** ([`super::in_place::InPlace`]): it holds
     /// `value`, the characters `selected` (`[start, end)`) selected.
-    pub(super) fn line(value: &str, selected: (usize, usize), text_size: f32) -> Text {
+    pub(super) fn line(value: &str, selected: (usize, usize), text_size: TextSize) -> Text {
         let mut props = Map::new();
         props.insert("value".into(), Value::from(value));
         let mut text = from_props(&props);
@@ -225,7 +225,7 @@ impl Text {
             input.rect,
             &self.value,
             self.label.is_some(),
-            self.text_size * input.scale,
+            self.text_size.at(input.metrics, input.scale),
             self.multiline,
             self.caret,
             at.0,
@@ -255,7 +255,7 @@ impl Text {
     /// and the selection only while it is `focused`, since unfocused the
     /// value is text like any other.
     pub(super) fn draw_in(&self, d: &mut Draw, rect: Rect, scale: f32, focused: bool) {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(d.m, scale);
         let width = controls::field_text_w(rect, self.label.is_some(), size, d.m);
         self.drawn.set((width, size));
         controls::field_with(
@@ -263,7 +263,7 @@ impl Text {
             &self.value,
             self.label.as_deref(),
             rect,
-            self.text_size * scale,
+            self.text_size.at(d.m, scale),
             self.multiline,
             focused.then_some(self.caret),
             controls::FieldLook {
@@ -509,7 +509,7 @@ impl Element for Text {
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         (
             None,
             // A multiline field is a text *surface*: its height is the caller's,
@@ -528,7 +528,7 @@ impl Element for Text {
     /// Across, a field may be narrow: what it holds scrolls in it, so a few
     /// characters' room is enough to type into. A multiline one keeps a line.
     fn floor(&self, m: &Metrics, scale: f32) -> Natural {
-        let size = self.text_size * scale;
+        let size = self.text_size.at(m, scale);
         (
             Some(text_box(FLOOR_TEXT, size, m)),
             Some(if self.multiline {
@@ -577,7 +577,7 @@ impl Element for Text {
         HitArea::Rect(controls::field_box(
             input.rect,
             self.label.is_some(),
-            self.text_size * input.scale,
+            self.text_size.at(input.metrics, input.scale),
             input.metrics,
         ))
     }

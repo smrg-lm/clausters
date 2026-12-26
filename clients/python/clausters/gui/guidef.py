@@ -246,8 +246,13 @@ from .param import Param, param
 #: the host's table (`"button_h"`), or several names, which is their sum.
 Length = Union[float, str, Sequence[str]]
 
+#: The size a text is written at: a glyph scale, or the name of a text role of
+#: the host's table (`"caption_scale"`).
+TextSize = Union[float, str]
+
 __all__ = [
     "Length",
+    "TextSize",
     "page_json",
     "score_view",
     "View",
@@ -1713,15 +1718,17 @@ BUTTON_VARIANTS = ("default", "outline", "secondary", "ghost", "destructive", "l
 BUTTON_SIZES = ("default", "sm", "xs", "lg")
 
 
-def label(text: str = "", *, text_size: float | None = None, wrap: bool | None = None,
+def label(text: str = "", *, text_size: "TextSize | None" = None, wrap: bool | None = None,
           align: str | None = None, live: bool | None = None, color: str | None = None,
           dot: str | None = None, muted: bool | None = None, variant: str | None = None,
           ruler: int | None = None, shows: str | None = None,
           id: int | None = None, **props) -> View:
     """Static ``label`` text, passed positionally: ``label("hello")``.
 
-    ``text_size`` is the glyph scale over the host's font (default 1.5 --
-    every text-bearing widget takes it). A host drawing with its embedded
+    ``text_size`` is a text role of the host's sizes (``"caption_scale"``;
+    without one it is ``"text_scale"``, so a density or a theme resizes the
+    text) or a number, the glyph scale over the host's font -- every
+    text-bearing widget takes it. A host drawing with its embedded
     bitmap face quantizes it to half-steps, so a glyph's own pixels stay
     equal; one built with a rasterizer takes it as sent. ``wrap=True``
     word-wraps the text to the label's width; off, a single line that
@@ -1769,7 +1776,7 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
          max: float | None = None, curve: float | None = None, step: float | None = None,
          warp: str | None = None, value: float | None = None,
          default: float | None = None,
-         text_size: float | None = None, color: str | None = None,
+         text_size: "TextSize | None" = None, color: str | None = None,
          id: int | None = None, **props) -> View:
     """A rotary ``knob`` over a continuous range. ``text_size`` scales its
     label and value read-out.
@@ -1799,7 +1806,7 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
            default: float | None = None,
            vertical: bool = False,
            ruler: str | None = None, readout: bool | None = None,
-           text_size: float | None = None, color: str | None = None,
+           text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A continuous ``slider`` over a range. ``vertical=True`` lays it out along
     the y axis (min at the bottom, max at the top) instead of horizontally.
@@ -1863,7 +1870,7 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
            end: float | None = None, shows: str | None = None,
            change: bool | None = None, mixed: bool | None = None,
            exact: bool | None = None,
-           text_size: float | None = None, color: str | None = None,
+           text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A draggable numeric read-out over a range. ``text_size`` scales its
     label and value. A vertical drag moves it one ``step`` a pixel (a
@@ -1928,7 +1935,7 @@ def button(control=None, *, label: str | None = None, mode: str | None = None,
            verb: str | None = None, default: bool | None = None,
            variant: str | None = None, size: str | None = None,
            chord: str | None = None,
-           text_size: float | None = None, color: str | None = None,
+           text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A push ``button``, whose **press is the event**. ``text_size`` scales its
     face label.
@@ -2036,7 +2043,7 @@ def button(control=None, *, label: str | None = None, mode: str | None = None,
 def toggle(control=None, *, label: str | None = None, value: bool | None = None,
            on: float | None = None, off: float | None = None,
            view: str | None = None, icon: str | None = None,
-           text_size: float | None = None, color: str | None = None,
+           text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A boolean ``toggle``. ``value`` is its state; what it *sends* is ``on``
     or ``off``, ``1``/``0`` by default (OSC has no bool). ``text_size`` scales
@@ -2073,7 +2080,7 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     return _built_from(node("toggle", id=id, **extra, **props), control)
 
 
-def text(*, value: str | None = None, label: str | None = None, text_size: float | None = None,
+def text(*, value: str | None = None, label: str | None = None, text_size: "TextSize | None" = None,
          multiline: bool | None = None, invalid: bool | None = None,
          placeholder: str | None = None, select=None, color: str | None = None,
          id: int | None = None, **props) -> View:
@@ -2125,7 +2132,7 @@ def row(*cells, depth: int | None = None, open: bool | None = None,
 
 
 def table(*, rows=None, columns=None, selected=None, multiple: bool | None = None,
-          sort=None, label: str | None = None, text_size: float | None = None,
+          sort=None, label: str | None = None, text_size: "TextSize | None" = None,
           fit: bool | None = None, carry: dict | None = None,
           drops: str | None = None, type_ahead: bool | None = None,
           ruler: int | None = None, shows: str | None = None,
@@ -2191,7 +2198,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
 def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool | None = None,
           sort=None, show_hidden: bool | None = None, tools=None,
           tree: bool | None = None, actions=None,
-          text_size: float | None = None, color: str | None = None, id: int | None = None,
+          text_size: "TextSize | None" = None, color: str | None = None, id: int | None = None,
           **props) -> View:
     """A **file chooser**: the entries of directory ``path``, drawn by the host.
 
@@ -2362,7 +2369,7 @@ CHOICE_VIEWS = ("combo", "radio", "segmented", "tabs", "pager", "list")
 
 def choice(options=(), *, index: int | None = None, label: str | None = None,
            view: str | None = None, values=None,
-           text_size: float | None = None,
+           text_size: "TextSize | None" = None,
            color: str | None = None, id: int | None = None, **props) -> View:
     """One of several: a ``choice`` over ``options`` (a list of strings),
     emitting the chosen ``index`` -- or, with ``values`` (a number per option),
@@ -2532,7 +2539,7 @@ def separator(*, line: bool | None = None, id: int | None = None, **props) -> Vi
 
 
 def progress(value: float | None = None, *, label: str | None = None,
-             text_size: float | None = None, color: str | None = None,
+             text_size: "TextSize | None" = None, color: str | None = None,
              id: int | None = None, **props) -> View:
     """A ``progress`` bar over ``value`` in ``0..1``.
 
@@ -2546,7 +2553,7 @@ def progress(value: float | None = None, *, label: str | None = None,
 
 def code(text: str = "", *, language: str | None = None,
          indent: "int | str | None" = None, line_numbers: bool | None = None,
-         paragraph: bool | None = None, text_size: float | None = None,
+         paragraph: bool | None = None, text_size: "TextSize | None" = None,
          base: str | None = None, id: int | None = None, **props) -> View:
     """A ``code`` editor: ``text`` in the monospaced face, with its line
     numbers, the line the caret is on, a selection and the caret, scrolled on
@@ -2621,7 +2628,7 @@ def code(text: str = "", *, language: str | None = None,
 
 
 def docs(*, books=None, documents=None, roots=None, folder: str | None = None,
-         text_size: float | None = None, id: int | None = None, **props) -> View:
+         text_size: "TextSize | None" = None, id: int | None = None, **props) -> View:
     """A ``docs`` panel: the documentation of a set of books, read as an
     editor's documentation panel reads it.
 
@@ -2663,7 +2670,7 @@ def docs(*, books=None, documents=None, roots=None, folder: str | None = None,
 
 def post(*, keep: int | None = None, wrap: bool | None = None,
          autoscroll: bool | None = None, tools: bool | None = None,
-         text_size: float | None = None,
+         text_size: "TextSize | None" = None,
          id: int | None = None, **props) -> View:
     """A ``post`` window: the lines a session writes, as it writes them.
 

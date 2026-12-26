@@ -670,6 +670,12 @@ export class View implements GuiNode {
 export type Length = number | string | string[];
 
 /**
+ * The size a text is written at: a glyph scale, or the name of a text role of
+ * the host's table (`"caption_scale"`).
+ */
+export type TextSize = number | string;
+
+/**
  * The options every widget takes: the client-side `id`/`name`, the place
  * props the container's layout applies (each a {@link Length}, all live via
  * `set`), the leaf style prop, and any wire prop this client does not name.
@@ -2171,10 +2177,11 @@ export function scroll(
 // ---- the light controls ----
 
 /**
- * Static `label` text. `textSize` is the glyph scale over the host's font
- * (default 1.5 -- every text-bearing widget takes it; a host drawing with its
- * embedded 5x7 face quantizes it to half-steps, one built with a rasterizer
- * takes it as sent); `wrap` word-
+ * Static `label` text. `textSize` is a text role of the host's sizes
+ * (`"caption_scale"`; without one it is `"text_scale"`, so a density or a
+ * theme resizes the text) or a number, the glyph scale over the host's font --
+ * every text-bearing widget takes it; a host drawing with its embedded 5x7 face quantizes it to half-steps, one built with a rasterizer
+ * takes it as sent. `wrap` word-
  * wraps to the label's width (off, an overflowing line clips with an
  * ellipsis); `align` places each line: `"start"` (the default), `"center"` or
  * `"end"`.
@@ -2196,7 +2203,7 @@ export function scroll(
 export function label(
     text = "",
     options: WidgetOptions & {
-        textSize?: number;
+        textSize?: TextSize;
         wrap?: boolean;
         align?: string;
         live?: boolean;
@@ -2277,7 +2284,7 @@ export interface RangeOptions extends WidgetOptions {
      * the control's default. Without one, a double click is a press.
      */
     default?: number;
-    textSize?: number;
+    textSize?: TextSize;
 }
 
 function rangeProps(options: RangeOptions): [Props, Props] {
@@ -2649,7 +2656,7 @@ export interface ButtonOptions extends WidgetOptions {
      * edits with (`Ctrl+A`) stays the field's.
      */
     chord?: string;
-    textSize?: number;
+    textSize?: TextSize;
 }
 
 /**
@@ -2745,7 +2752,7 @@ export interface ToggleOptions extends WidgetOptions {
     view?: "check" | "switch" | "button";
     /** An icon's name or one character drawn with the label, as on {@link button}. */
     icon?: string;
-    textSize?: number;
+    textSize?: TextSize;
 }
 
 /**
@@ -2805,7 +2812,7 @@ export function text(
          * once and kept nowhere, as a key is.
          */
         select?: readonly [number, number] | number;
-        textSize?: number;
+        textSize?: TextSize;
     } = {},
 ): View {
     const { value, label: name, multiline, invalid, placeholder, select, textSize, ...rest } =
@@ -2912,7 +2919,7 @@ export function table(
         multiple?: boolean;
         sort?: readonly [number, "up" | "down"] | readonly [];
         label?: string;
-        textSize?: number;
+        textSize?: TextSize;
         fit?: boolean;
         carry?: CarrySpec;
         drops?: string;
@@ -3041,7 +3048,7 @@ export function files(
     path = ".",
     options: WidgetOptions & {
         filter?: readonly string[];
-        textSize?: number;
+        textSize?: TextSize;
         multiple?: boolean;
         parent?: boolean;
         sort?: readonly [number, "up" | "down"];
@@ -3211,7 +3218,7 @@ export function choice(
         label?: string;
         view?: (typeof CHOICE_VIEWS)[number];
         values?: readonly number[];
-        textSize?: number;
+        textSize?: TextSize;
     } = {},
 ): View {
     const { index, label: text, view: look, values, textSize, ...others } = rest;
@@ -3446,7 +3453,7 @@ export function code(
         indent?: number | "tab";
         lineNumbers?: boolean;
         paragraph?: boolean;
-        textSize?: number;
+        textSize?: TextSize;
         /** The folder a path dropped on it is written from. */
         base?: string;
     } = {},
@@ -3507,7 +3514,7 @@ export function docs(
         documents?: Record<string, string | null>;
         roots?: Record<string, string>;
         folder?: string;
-        textSize?: number;
+        textSize?: TextSize;
     } = {},
 ): View {
     const { books, documents, roots, folder, textSize, ...rest } = options;
@@ -3552,7 +3559,7 @@ export function post(
         wrap?: boolean;
         autoscroll?: boolean;
         tools?: boolean;
-        textSize?: number;
+        textSize?: TextSize;
     } = {},
 ): View {
     const { keep, wrap, autoscroll, tools, textSize, ...rest } = options;
