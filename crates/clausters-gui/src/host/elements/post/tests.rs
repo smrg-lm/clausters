@@ -283,3 +283,94 @@ fn a_live_text_size_is_clamped_as_the_defs() {
         assert_eq!(live.text_size, from_def.text_size);
     }
 }
+
+/// What is seen in a post window `w` by `h`: the text of each row.
+fn seen_in(v: &PostView, m: &Metrics, w: f32, h: f32) -> Vec<String> {
+    let g = v.geometry(Rect::new(0.0, 0.0, w, h), 1.0, m, None);
+    v.drawn.set(Some(g));
+    v.visible(&g)
+        .into_iter()
+        .map(|(n, a, b, _)| v.post.line(n).unwrap().text[a..b].to_string())
+        .collect()
+}
+
+/// **A reader who is not following keeps their text at any size**: in the
+/// middle of a line of many rows, step by step to another width and back,
+/// and a window made taller at the end shows no room under it.
+#[test]
+fn another_size_keeps_what_is_read() {
+    let m = Metrics::default();
+    let mut v = view(r#"{"autoscroll": 0}"#);
+    let long: String = (0..2000).map(|i| format!("w{i} ")).collect();
+    for i in 0..40 {
+        write(&mut v, "out", &format!("line {i}\n"));
+    }
+    write(&mut v, "out", &format!("{long}\n"));
+    for i in 0..40 {
+        write(&mut v, "out", &format!("after {i}\n"));
+    }
+    let g = geometry(&v, &m);
+    v.stand((40, 9), &g);
+    let before = seen_in(&v, &m, 400.0, 200.0);
+    let word = before[0].split(' ').next().unwrap().to_string();
+    assert!(word.starts_with('w') && word != "w0", "{word}");
+    for step in (0..60).chain((0..60).rev()) {
+        let w = 400.0 + 7.0 * step as f32;
+        let rows = seen_in(&v, &m, w, 200.0 + step as f32);
+        let held = rows[0].split(' ').any(|x| x == word);
+        assert!(held, "at {w}: {word} not in {:?}", rows[0]);
+    }
+    assert_eq!(seen_in(&v, &m, 400.0, 200.0), before);
+    // at the end, a taller window shows more above and nothing under it
+    let end = v.end_top(&g);
+    v.stand(end, &g);
+    let short = seen_in(&v, &m, 400.0, 200.0);
+    let tall = seen_in(&v, &m, 400.0, 400.0);
+    assert!(tall.len() > short.len() + 5 && tall.last() == short.last());
+    assert_eq!(seen_in(&v, &m, 400.0, 200.0), short);
+}
+
+/// **Autoscroll off never follows**: turned off it leaves the view where it
+/// is, what is written after stays below, a clear does not follow again, and
+/// the end is gone to and not followed.
+#[test]
+fn autoscroll_off_leaves_the_view_where_it_is() {
+    let m = Metrics::default();
+    let mut v = view(r#"{}"#);
+    for i in 0..100 {
+        write(&mut v, "out", &format!("line {i}\n"));
+    }
+    let at = |v: &PostView| seen_in(v, &m, 400.0, 200.0);
+    let before = at(&v);
+    assert_eq!(before.last().unwrap(), "line 99");
+    v.toggle_autoscroll();
+    assert_eq!(at(&v), before, "the button moves nothing");
+    write(&mut v, "out", "line 100\nline 101\n");
+    // what was empty at the foot fills, and no row moves
+    assert!(at(&v).starts_with(&before), "nor does a write");
+    let mut clip = Clip::default();
+    let mut ki = KeyInput {
+        mods: Mods::default(),
+        clipboard: &mut clip,
+        cursor: None,
+        range: None,
+        now_ms: 0.0,
+    };
+    v.key(&Key::End, &mut ki);
+    let end = at(&v);
+    assert_eq!(end.last().unwrap(), "line 101");
+    write(&mut v, "out", "line 102\n");
+    assert!(at(&v).starts_with(&end), "the end is gone to, not followed");
+    v.clear();
+    for i in 0..100 {
+        write(&mut v, "out", &format!("again {i}\n"));
+    }
+    assert_eq!(at(&v)[0], "again 0");
+    v.toggle_autoscroll();
+    assert_eq!(at(&v).last().unwrap(), "again 99", "on, it follows");
+    // the prop, as the button
+    let before = at(&v);
+    v.set("autoscroll", &Value::from(0));
+    write(&mut v, "out", "more\n");
+    assert!(at(&v).starts_with(&before));
+}

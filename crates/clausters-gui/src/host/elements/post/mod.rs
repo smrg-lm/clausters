@@ -17,10 +17,13 @@
 //!
 //! **It follows the end** while the reader is at it: a write shows the
 //! newest lines, a reader who scrolls up stays where they read, and coming
-//! back down to the end follows again. `autoscroll` off never follows.
+//! back down to the end follows again. `autoscroll` off never follows: the
+//! rows seen stay where they are, whatever is written after them. **A reader
+//! who is not following keeps their text at any size**: what is held is the
+//! first letter seen, not a row, which another width would put elsewhere.
 
 use crate::host::scroll::{self, Notch};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use clausters_core::wire::osc::OscType;
@@ -57,8 +60,12 @@ pub struct PostView {
     tools: bool,
     /// Whether the newest line is in view and a write keeps it there.
     follow: bool,
-    /// The first row seen, while not following: a line and a row of it.
+    /// **The first letter seen**, while not following: a line and a byte of
+    /// it, the row that holds it the first one shown.
     top: (u64, usize),
+    /// Where it was last drawn, which what comes with no place of its own (a
+    /// key, a verb, a prop) reads what is seen by.
+    drawn: Cell<Option<Geometry>>,
     /// The selection: where it was started and where it reaches.
     sel: Option<(Pos, Pos)>,
     /// What a press selected and by what unit, while a drag grows it.
@@ -120,6 +127,7 @@ impl PostView {
             tools: false,
             follow: true,
             top: (0, 0),
+            drawn: Cell::new(None),
             sel: None,
             held: None,
             thumb: None,
@@ -211,12 +219,29 @@ impl PostView {
         ((g.text.h / g.row_h).floor() as usize).max(1)
     }
 
-    /// **The first row seen**: where the reader left it, or -- following --
-    /// the row that puts the last line's last row at the bottom.
+    /// **The first row seen**: the one that holds the letter the reader left
+    /// at the top, and no further down than the end -- or, following, the end
+    /// ([`Self::end_top`]).
     fn top_now(&self, g: &Geometry) -> (u64, usize) {
-        if !self.follow {
-            return self.clamp_top(self.top);
+        let end = self.end_top(g);
+        if self.follow {
+            return end;
         }
+        let first = self.post.first();
+        let last = self.post.end().saturating_sub(1).max(first);
+        let (line, byte) = match self.top {
+            (line, _) if line < first => (first, 0),
+            (line, _) if line > last => (last, 0),
+            top => top,
+        };
+        let rows = self.rows_of(line, g);
+        let row = rows.iter().rposition(|&from| from <= byte).unwrap_or(0);
+        (line, row).min(end)
+    }
+
+    /// The row that puts the last line's last row at the bottom: the first
+    /// one seen while following, and the furthest down any view goes.
+    fn end_top(&self, g: &Geometry) -> (u64, usize) {
         let mut left = Self::seen(g);
         let mut n = self.post.end();
         while n > self.post.first() {
@@ -230,13 +255,24 @@ impl PostView {
         (self.post.first(), 0)
     }
 
-    fn clamp_top(&self, (line, row): (u64, usize)) -> (u64, usize) {
-        if line < self.post.first() {
-            (self.post.first(), 0)
-        } else if line >= self.post.end() {
-            (self.post.end().saturating_sub(1).max(self.post.first()), 0)
-        } else {
-            (line, row)
+    /// **The view left at row `row` of line `n`**, not following.
+    fn stand(&mut self, (n, row): (u64, usize), g: &Geometry) {
+        let byte = self.rows_of(n, g).get(row).copied().unwrap_or(0);
+        self.top = (n, byte);
+        self.follow = false;
+    }
+
+    /// Autoscroll turned on, which goes to the end, or off, which leaves the
+    /// view where it is.
+    fn set_autoscroll(&mut self, on: bool) {
+        self.autoscroll = on;
+        if !on && self.follow {
+            match self.drawn.get() {
+                Some(g) => self.stand(self.top_now(&g), &g),
+                None => self.follow = false,
+            }
+        } else if on {
+            self.follow = true;
         }
     }
 
@@ -289,22 +325,11 @@ impl PostView {
                 }
             }
         }
-        self.top = (n, row);
-        self.follow = false;
         // at or past where following would put it: follow again
-        let end = self.top_now_following(g);
-        if (n, row) >= end && self.autoscroll {
-            self.follow = true;
-        } else if (n, row) > end {
-            self.top = end;
-        }
+        let end = self.end_top(g);
+        self.stand((n, row).min(end), g);
+        self.follow = (n, row) >= end && self.autoscroll;
         self.top_now(g) != before || by == 0
-    }
-
-    fn top_now_following(&self, g: &Geometry) -> (u64, usize) {
-        let mut probe = self.clone();
-        probe.follow = true;
-        probe.top_now(g)
     }
 
     /// The place in the text under `(x, y)`, in the window's pixels.
@@ -360,7 +385,8 @@ impl PostView {
         self.post.clear();
         self.sel = None;
         self.held = None;
-        self.follow = true;
+        self.follow = self.autoscroll;
+        self.top = (self.post.first(), 0);
         self.rows.borrow_mut().lines.clear();
     }
 
@@ -371,7 +397,7 @@ impl PostView {
     fn bar(&self, g: &Geometry, m: &Metrics) -> Option<controls::ScrollBar> {
         let first = self.post.first();
         let (top, _) = self.top_now(g);
-        let (end, _) = self.top_now_following(g);
+        let (end, _) = self.end_top(g);
         let rows = self.visible(g);
         let seen = rows.last().map_or(0, |r| r.0 + 1) - rows.first().map_or(0, |r| r.0);
         controls::ScrollBar::new(
@@ -387,8 +413,7 @@ impl PostView {
     /// Autoscroll turned the other way, and the owner told
     /// (`"autoscroll" <0|1>`), so it keeps what the reader chose.
     fn toggle_autoscroll(&mut self) -> Events {
-        self.autoscroll = !self.autoscroll;
-        self.follow = self.autoscroll;
+        self.set_autoscroll(!self.autoscroll);
         Events::message(vec![
             OscType::String("autoscroll".into()),
             OscType::Int(i32::from(self.autoscroll)),
@@ -400,13 +425,9 @@ impl PostView {
     /// autoscroll says.
     fn scroll_to(&mut self, offset: f32, g: &Geometry) {
         let n = self.post.first() + offset.max(0.0).round() as u64;
-        self.top = (n, 0);
-        self.follow = false;
-        let end = self.top_now_following(g);
-        if self.top >= end {
-            self.top = end;
-            self.follow = self.autoscroll;
-        }
+        let end = self.end_top(g);
+        self.stand((n, 0).min(end), g);
+        self.follow = (n, 0) >= end && self.autoscroll;
     }
 
     /// **Its strip of tools**: clear and autoscroll, on the strip's ground
@@ -448,6 +469,7 @@ impl PostView {
 
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         let g = self.geometry(ctx.rect, ctx.scale, ctx.metrics, ctx.header);
+        self.drawn.set(Some(g));
         if let Some(s) = &g.strip {
             self.paint_strip(d, ctx, s);
         }
@@ -588,14 +610,7 @@ impl Element for PostView {
             "keep" => v.as_u64().map(|n| self.post.set_keep(n as usize)).is_some(),
             "wrap" => parse::truthy(v).map(|b| self.wrap = b).is_some(),
             "tools" => parse::truthy(v).map(|b| self.tools = b).is_some(),
-            "autoscroll" => parse::truthy(v)
-                .map(|b| {
-                    self.autoscroll = b;
-                    if b {
-                        self.follow = true;
-                    }
-                })
-                .is_some(),
+            "autoscroll" => parse::truthy(v).map(|b| self.set_autoscroll(b)).is_some(),
             "text_size" => parse::set_size(&mut self.text_size, v),
             // the props a def carries that are the schema's
             "id" | "type" | "name" => true,
@@ -766,7 +781,10 @@ impl Element for PostView {
                 _ => None,
             },
             Key::End if input.mods.ctrl || !self.follow => {
-                self.follow = true;
+                match self.drawn.get() {
+                    Some(g) if !self.autoscroll => self.stand(self.end_top(&g), &g),
+                    _ => self.follow = self.autoscroll,
+                }
                 Some(Events::none())
             }
             Key::Home => {

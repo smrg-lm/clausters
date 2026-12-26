@@ -465,7 +465,10 @@ code that keeps it lives.
 - **A text that wraps keeps its place when its width changes.** The line at
   the top of a documentation page is the one at the top after its window is
   resized, its text zoomed or a picture of it read, and dragging the window
-  back ends where it began (`docs::layout::Place`). What a page measures is
+  back ends where it began (`docs::layout::Place`). So is the post window's
+  while it does not follow its output, by the first letter seen
+  (`PostView::top`). Turning autoscroll off leaves the rows seen where they
+  are, and nothing written, cleared or gone to follows until it is on. What a page measures is
   measured once, and another width only says where each word goes.
 
 ## Views and layers
