@@ -1218,27 +1218,6 @@ What follows was found on 2026-12-26 by driving the server from random walks
 and hostile arguments (the `api-exploration` skill), each confirmed on a fresh
 server, the ones that end it on a release build. In order of what they do.
 
-- ⬜ **A node freed and made again at once under its id cannot be addressed**
-  *(design error)*. `/node_free 1001` and right after it `/synth_new d 1001`:
-  the new synth sounds, and `/node_set 1001`, `/node_free 1001` and the tree
-  answer that there is none, so only its group's end stops it. The garbage of
-  the old node takes the new one's entry: `collect_freed`
-  (`osc/server/lifecycle.rs`) forgets by id, and `forget_freed_synth`
-  (`osc/translate/mod.rs`) compares the incarnation for a plugin alone. Every
-  one of 59 reuses in three servers. A program that numbers its own nodes meets
-  it. The two clients give an id again only after its `/node_end`, and 500
-  synths freed and made again from a Python script did not meet it.
-  *Test missing*: an id freed and used again before the garbage is read, for a
-  synth, a group and a FaustDef.
-- ⬜ **A panic in a buffer job leaves the server deaf** *(design error, and
-  three programming errors that reach it)*. The `nrt` thread dies and nothing
-  says so: no `/fail`, and no buffer command nor `/server_sync` answers again,
-  so every client hangs at its next barrier. It is reached by `/buffer_read`
-  with a start past the buffer's end (`server/nrt.rs:874`), `/buffer_gen copy`
-  with a destination past it (`dsp/wavetable.rs:343`) and `/buffer_spectral`
-  with a window of 0 or less (`server/nrt.rs:957`). The three are checked where
-  the command is read; the thread answers a job that panics with its `/fail`
-  and goes on. *Test missing*: a job made to panic, and the barrier after it.
 - ⬜ **An argument's size ends the server** *(design error: a number from the
   wire reaches an allocation with no ceiling)*. Memory or the network thread
   goes with: `/node_fill`, `/node_mapRange` and `/node_mapAudioRange` with a
@@ -1259,26 +1238,6 @@ server, the ones that end it on a release build. In order of what they do.
   command is read whole before any of it is done. *Test missing*: every command
   that takes a list, with its last element wrong, the tree and the engine
   compared.
-- ⬜ **A node the engine has no room for stays in the tree** *(design error)*.
-  With the node table (`--max-nodes`) or a group (`--max-graph-children`) full
-  the engine rejects the synth and the client is told, and the tree goes on
-  listing it: 24 nodes where 19 run. Moving a node into a full group
-  (`/group_tail`) says nothing at all, and the tree has it inside while the
-  engine left it where it was, so freeing the group leaves it sounding. The
-  mirror knows both capacities and refuses first. *Test missing*: each table
-  filled, one more, and the two trees compared.
-- ⬜ **A rejected `/synth_new` changes what the live node answers to**
-  *(programming error)*. An id in use is refused, and by then `node_defs` has
-  the refused def's controls: `/node_set` by name writes another control of the
-  node that lives. A synth the engine rejected leaves its entry too, so
-  `/node_set` on a node that never was answers `/done`. *Test missing*: a
-  second def on a live id, then a set by name.
-- ⬜ **A graph freed with its parent never gives its buses back**
-  *(programming error)*. A graph's private buses return when the graph itself is
-  freed by id, and leak when its parent is freed, emptied with `/group_freeAll`
-  or replaced; in time, "out of private buses for GraphDef".
-  `Garbage::FreedGroup` forgets no graph. *Test missing*: a small server and a
-  graph made and freed by each route until it would have run out.
 - ⬜ **A lane plays its notes twice on the way into a loop** *(programming
   error)*. With the position before the loop's start, a note inside the loop
   sounds as two on the first pass, twice as loud. `ahead`
@@ -1324,5 +1283,3 @@ server, the ones that end it on a release build. In order of what they do.
   nothing, `BBandPass` and `BBandStop` at `kr`, and `NRand` with a count of 0
   give NaN with the values `/ugen_query` states as defaults, and one NaN on a
   bus silences what is after it.
-- ⬜ **`/buffer_gen copy` from or to a negative frame is taken as 0**
-  *(minor)*, where every other write refuses it.

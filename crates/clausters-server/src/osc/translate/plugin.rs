@@ -245,6 +245,11 @@ impl CmdTranslator {
                 }
             });
     }
+    /// The processor of `node` replaced by another: the same node, which will
+    /// come back as `birth`.
+    pub(crate) fn reborn(&mut self, node: i32, birth: Birth) {
+        self.born.insert(node, birth);
+    }
     pub(crate) fn retire_plugin_note(&mut self, node: i32, token: i32) {
         self.plugin_note_queues.retain(|(instance, ..), queue| {
             if *instance == node {

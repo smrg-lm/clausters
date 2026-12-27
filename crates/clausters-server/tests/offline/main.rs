@@ -54,6 +54,7 @@ mod meters;
 mod midi;
 mod mixer_graph;
 mod mpe;
+mod node_ids;
 mod noise;
 mod nrt_session;
 mod ops;

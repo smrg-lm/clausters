@@ -137,24 +137,8 @@ impl CmdTranslator {
         } else {
             return Err("node ID must be positive or -1".into());
         };
-        let (usage, bus_controls) = def.usage(&controls);
-        let usage = usage.clamp_audio(self.audio_bus_count);
-        self.node_defs.insert(id, def);
-        cmds.push(Cmd::AddSynth {
-            id,
-            target: *target,
-            action,
-            synth: Box::new(node),
-            usage: crate::dsp::StageMask::of(&usage),
-        });
-        let body = MirrorBody::Synth {
-            def_name: name.clone(),
-            controls,
-            usage,
-            bus_controls,
-            maps: Vec::new(),
-        };
-        if let Ok(parent) = self.mirror.insert(id, body, *target, action) {
+        let made: (Box<dyn SynthNode>, NodeDef) = (Box::new(node), def);
+        if let Some(parent) = self.admit_synth(id, name, made, controls, *target, action, cmds) {
             self.resort_from(Some(parent), cmds);
         }
         Ok(())

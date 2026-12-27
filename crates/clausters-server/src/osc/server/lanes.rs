@@ -1090,7 +1090,7 @@ impl EventLanes {
                                 ],
                             };
                             if let Err(why) = t.translate(&message, &mut release) {
-                                forget_unrun(t, &start);
+                                t.forget_unrun(&start);
                                 return Err(why);
                             }
                         }
@@ -1352,25 +1352,12 @@ impl EventLanes {
     /// never ran, the nodes it would have made are forgotten.
     pub fn spent(&mut self, tag: EventLaneTag, start: &[Cmd], fired: bool, t: &mut CmdTranslator) {
         if !fired {
-            forget_unrun(t, start);
+            t.forget_unrun(start);
         }
         if let Some(lane) = self.lanes.get_mut(&tag.lane)
             && lane.generation == tag.generation
         {
             lane.queued.remove(&tag.event);
-        }
-    }
-}
-
-/// **Commands that were built and never ran** -- a cleared timed bundle, an
-/// unrun lane entry: the nodes they would have made never existed, so the
-/// mirror forgets them and a server-minted id goes back to its range. A
-/// shell that ran is empty and has nothing here.
-pub fn forget_unrun(t: &mut CmdTranslator, cmds: &[Cmd]) {
-    for cmd in cmds {
-        if let Cmd::AddSynth { id, .. } | Cmd::AddGroup { id, .. } = cmd {
-            t.forget_unrun_node(*id);
-            t.release_node_id(*id);
         }
     }
 }
@@ -1526,9 +1513,9 @@ impl OscServer {
         self.lanes.spent(tag, start, fired, &mut self.translator);
     }
 
-    /// [`forget_unrun`], with this server's translator.
+    /// [`CmdTranslator::forget_unrun`], with this server's translator.
     pub(in crate::osc::server) fn forget_unrun(&mut self, cmds: &[Cmd]) {
-        forget_unrun(&mut self.translator, cmds);
+        self.translator.forget_unrun(cmds);
     }
 }
 

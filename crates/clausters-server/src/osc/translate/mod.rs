@@ -30,7 +30,7 @@ use crate::dsp::{
 #[cfg(feature = "faust")]
 use crate::faust::synth::{FaustDef, FaustSynth};
 use crate::midi::{ChannelVoiceMessage, MidiBinding, MidiBindings, convert};
-use crate::node::{AddAction, Group, Place, SynthNode};
+use crate::node::{AddAction, Birth, Group, Place, ROOT_NODE_ID, SynthNode};
 #[cfg(feature = "synth")]
 use crate::osc::graph::ugen_usage;
 use crate::osc::graph::{BusUsage, GroupOrder, MirrorBody, TreeMirror};
@@ -301,6 +301,17 @@ impl NodeDef {
     }
 }
 
+/// A node on its way into the engine, as the tables here will hold it
+/// ([`CmdTranslator::admit_synth`]).
+struct Contender {
+    birth: Birth,
+    /// `None` for a group.
+    def: Option<NodeDef>,
+    body: MirrorBody,
+    target: i32,
+    action: AddAction,
+}
+
 /// A def's spare instance, keyed by def name, with the def it was built for.
 #[cfg(all(
     any(feature = "plugin-clap", feature = "plugin-vst3"),
@@ -373,6 +384,18 @@ pub struct CmdTranslator {
     /// Mirror of which def each live node was built from. Maintained from
     /// `/synth_new` and from collected garbage (see [`CmdTranslator::forget_node`]).
     pub node_defs: HashMap<i32, NodeDef>,
+    /// **Which node each id names here**: the one the mirror, `node_defs` and
+    /// every other table by id describe. An end or a rejection that comes back
+    /// from the engine is of this one or of another the id has named, and only
+    /// the first forgets anything ([`CmdTranslator::forget_ended`]).
+    born: HashMap<i32, Birth>,
+    /// The nodes asked for under an id that is still taken here, oldest first.
+    /// The engine decides: the one before may have ended by itself and not be
+    /// back yet, and then the newcomer lives; else it is rejected, and the
+    /// node that lives is untouched by the attempt.
+    contenders: HashMap<i32, Vec<Contender>>,
+    /// The serial of the next group ([`Birth::Group`]).
+    next_group: u64,
     /// Registry of the server's auto node-id range (`/synth_new -1`, GraphDef
     /// members): ids return on `/node_end` (or on engine rejection), so the
     /// range recycles instead of counting up. Sized by the node-id partition
@@ -563,6 +586,9 @@ impl CmdTranslator {
             #[cfg(feature = "synth")]
             synth_defs,
             node_defs: HashMap::new(),
+            born: HashMap::new(),
+            contenders: HashMap::new(),
+            next_group: 1,
             auto_ids: Registry::new(partition.auto_base, partition.auto_capacity),
             #[cfg(feature = "faust")]
             faust_defs: HashMap::new(),
@@ -630,8 +656,134 @@ impl CmdTranslator {
     }
 
     /// A non-root group sized to the configured `--max-graph-children`.
-    fn new_group(&self) -> Group {
-        Group::with_capacity(self.limits.max_group_children)
+    fn new_group(&mut self) -> Group {
+        let serial = self.next_group;
+        self.next_group += 1;
+        Group {
+            serial,
+            ..Group::with_capacity(self.limits.max_group_children)
+        }
+    }
+
+    /// **A synth goes to the engine as node `id`, and its place here with
+    /// it**: every synth's one way in. Answers its parent when the id is its
+    /// own from now on, and `None` while another node holds it
+    /// ([`Self::contenders`]).
+    #[allow(clippy::too_many_arguments)]
+    fn admit_synth(
+        &mut self,
+        id: i32,
+        def_name: &str,
+        (synth, def): (Box<dyn SynthNode>, NodeDef),
+        controls: Vec<f32>,
+        target: i32,
+        action: AddAction,
+        cmds: &mut Vec<Cmd>,
+    ) -> Option<i32> {
+        let (usage, bus_controls) = def.usage(&controls);
+        let usage = usage.clamp_audio(self.audio_bus_count);
+        let birth = Birth::of_synth(synth.as_ref());
+        cmds.push(Cmd::AddSynth {
+            id,
+            target,
+            action,
+            synth,
+            usage: crate::dsp::StageMask::of(&usage),
+        });
+        let body = MirrorBody::Synth {
+            def_name: def_name.to_string(),
+            controls,
+            usage,
+            bus_controls,
+            maps: Vec::new(),
+        };
+        self.admit(
+            id,
+            Contender {
+                birth,
+                def: Some(def),
+                body,
+                target,
+                action,
+            },
+        )
+    }
+
+    /// [`Self::admit_synth`], for a group.
+    fn admit_group(
+        &mut self,
+        id: i32,
+        auto: bool,
+        target: i32,
+        action: AddAction,
+        cmds: &mut Vec<Cmd>,
+    ) -> Option<i32> {
+        let group = self.new_group();
+        let birth = Birth::of_group(&group);
+        cmds.push(Cmd::AddGroup {
+            id,
+            target,
+            action,
+            group,
+        });
+        self.admit(
+            id,
+            Contender {
+                birth,
+                def: None,
+                body: MirrorBody::group(auto),
+                target,
+                action,
+            },
+        )
+    }
+
+    fn admit(&mut self, id: i32, node: Contender) -> Option<i32> {
+        if self.mirror.get(id).is_some() {
+            self.contenders.entry(id).or_default().push(node);
+            return None;
+        }
+        // The one before was freed and is not back yet: what is still kept of
+        // it goes now, since its end will no longer be this id's.
+        if self.born.contains_key(&id) {
+            self.forget_node(id);
+        }
+        self.born.insert(id, node.birth);
+        if let Some(def) = node.def {
+            self.node_defs.insert(id, def);
+        }
+        self.mirror
+            .insert(id, node.body, node.target, node.action)
+            .ok()
+    }
+
+    /// **The engine is done with a node**: freed, or never let in. Forgets it
+    /// if the id still names it here, and answers whether it did; the first of
+    /// those that waited for the id then has it.
+    pub fn forget_ended(&mut self, id: i32, birth: Birth) -> bool {
+        if self.born.get(&id) != Some(&birth) {
+            if let Some(waiting) = self.contenders.get_mut(&id) {
+                waiting.retain(|node| node.birth != birth);
+                if waiting.is_empty() {
+                    self.contenders.remove(&id);
+                }
+            }
+            return false;
+        }
+        self.forget_node(id);
+        if let Some(mut waiting) = self.contenders.remove(&id) {
+            let next = waiting.remove(0);
+            if !waiting.is_empty() {
+                self.contenders.insert(id, waiting);
+            }
+            self.admit(id, next);
+        }
+        true
+    }
+
+    /// Whether the id of an ended node already names another.
+    pub fn renamed(&self, id: i32, ended: Birth) -> bool {
+        self.born.get(&id).is_some_and(|now| *now != ended)
     }
 
     /// Total defs of both families, for `/server_status.reply`.
@@ -817,25 +969,6 @@ impl CmdTranslator {
             .unwrap_or_default()
     }
 
-    /// Forget a freed processor only if its isolated generation still matches.
-    /// A node ID can already have been reused before garbage is collected.
-    pub fn forget_freed_synth(&mut self, id: i32, incarnation: u64) {
-        #[cfg(all(
-            any(feature = "plugin-clap", feature = "plugin-vst3"),
-            target_os = "linux"
-        ))]
-        if matches!(self.node_defs.get(&id), Some(NodeDef::Plugin(_, current, ..)) if *current != incarnation)
-        {
-            return;
-        }
-        #[cfg(not(all(
-            any(feature = "plugin-clap", feature = "plugin-vst3"),
-            target_os = "linux"
-        )))]
-        let _ = incarnation;
-        self.forget_node(id);
-    }
-
     /// Drops the mirror entries of a node the engine freed or rejected -- and,
     /// for a GraphDef's slot or instance, what `/node_free` would have dropped:
     /// its translator state and its private buses.
@@ -854,6 +987,7 @@ impl CmdTranslator {
         self.compensation_identity.remove(&id);
         self.compensation_objects.remove(&id);
         self.node_defs.remove(&id);
+        self.born.remove(&id);
         self.mirror.remove(id);
         self.free_graph_node(id);
         // A slot whose members have all ended has nothing left to run -- a
@@ -880,6 +1014,22 @@ impl CmdTranslator {
         std::mem::take(&mut self.emptied_slots)
     }
 
+    /// **Commands that were built and never ran** -- a cleared timed bundle, an
+    /// unrun lane entry: the nodes they would have made never existed, so the
+    /// mirror forgets them and a server-minted id goes back to its range. A
+    /// shell that ran is empty and has nothing here.
+    pub fn forget_unrun(&mut self, cmds: &[Cmd]) {
+        for cmd in cmds {
+            let (id, birth) = match cmd {
+                Cmd::AddSynth { id, synth, .. } => (*id, Birth::of_synth(synth.as_ref())),
+                Cmd::AddGroup { id, group, .. } => (*id, Birth::of_group(group)),
+                _ => continue,
+            };
+            self.forget_refused(id, birth);
+            self.release_node_id(id);
+        }
+    }
+
     /// **Forgets a node that never ran**: [`Self::forget_node`], and a
     /// member's `ends` with it.
     ///
@@ -888,9 +1038,11 @@ impl CmdTranslator {
     /// every edit, and a stale `ends` would free whatever group took the id
     /// next. (A node the engine freed keeps its `ends` until its `/node_end`,
     /// which is what reads it.)
-    pub fn forget_unrun_node(&mut self, id: i32) {
-        self.graph_ends.remove(&id);
-        self.forget_node(id);
+    pub fn forget_refused(&mut self, id: i32, birth: Birth) {
+        if self.born.get(&id) == Some(&birth) {
+            self.graph_ends.remove(&id);
+        }
+        self.forget_ended(id, birth);
     }
 
     /// Re-sorts every auto group on the ancestor chain starting at `group`,
@@ -1248,6 +1400,17 @@ impl CmdTranslator {
             return Err(format!(
                 "group {dest} is auto-sorted (/group_sortMode): manual moves are disabled there"
             ));
+        }
+        // The engine leaves a node where it is when the group it would go to
+        // is full, and has no answer for a move: it is given here.
+        let room = match dest {
+            ROOT_NODE_ID => self.limits.max_nodes,
+            _ => self.limits.max_group_children,
+        };
+        if self.mirror.parent(id) != Some(dest)
+            && self.mirror.children(dest).is_some_and(|c| c.len() >= room)
+        {
+            return Err(format!("group {dest} is full ({room} nodes)"));
         }
         cmds.push(Cmd::MoveNode { id, target, place });
         if let Some((old_parent, new_parent)) = self.mirror.move_node(id, target, place) {

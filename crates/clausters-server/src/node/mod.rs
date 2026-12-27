@@ -297,6 +297,29 @@ pub struct Group {
     /// `/group_parallel`: children run in dependency stages on the worker
     /// pool instead of strictly in order.
     pub parallel: bool,
+    /// Which of the groups its id has named this is ([`Birth`]).
+    pub serial: u64,
+}
+
+/// **Which node this is, of those its id has named.** An id is given again as
+/// soon as its node is freed, while the old one is still on its way out of the
+/// audio thread, so what comes back about a node says which it was. A synth is
+/// told by where it lives, which no other has while it does; a group, by the
+/// serial it was made with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Birth {
+    Synth(usize),
+    Group(u64),
+}
+
+impl Birth {
+    pub fn of_synth(synth: &dyn SynthNode) -> Self {
+        Birth::Synth(std::ptr::from_ref(synth).cast::<()>().addr())
+    }
+
+    pub fn of_group(group: &Group) -> Self {
+        Birth::Group(group.serial)
+    }
 }
 
 impl Group {
@@ -321,6 +344,7 @@ impl Group {
         Self {
             children: Vec::with_capacity(capacity.max(1)),
             parallel: false,
+            serial: 0,
         }
     }
 }
@@ -474,6 +498,7 @@ impl NodeTree {
             kind: NodeKind::Group(Group {
                 children: Vec::with_capacity(max_nodes),
                 parallel: false,
+                serial: 0,
             }),
             paused: false,
             transport: NO_TRANSPORT,

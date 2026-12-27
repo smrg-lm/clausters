@@ -31,7 +31,9 @@ use crate::dsp::buffer::{Buffer, BufferPool, empty_pool_with};
 use crate::dsp::{
     Buses, ControlBuses, Limits, NUM_AUDIO_BUSES, NUM_CONTROL_BUSES, ProcessCtx, ReplyMsg,
 };
-use crate::node::{AddAction, FreedNode, Group, NodeKind, NodeTree, Place, Reject, SynthNode};
+use crate::node::{
+    AddAction, Birth, FreedNode, Group, NodeKind, NodeTree, Place, Reject, SynthNode,
+};
 use crate::server::clock_axis::{PositionAnchor, TransportPosition};
 use crate::server::device_epoch::DeviceEpoch;
 use crate::server::ipc::Segment;
@@ -349,6 +351,19 @@ pub fn report_rejected(id: i32, why: Reject, who: &str) {
     }
 }
 
+impl Garbage {
+    /// The node the engine would not take, if this is one, and why.
+    pub fn rejection(&self) -> Option<(i32, Birth, Reject)> {
+        match self {
+            Garbage::RejectedSynth { id, synth, why } => {
+                Some((*id, Birth::of_synth(synth.as_ref()), *why))
+            }
+            Garbage::RejectedGroup { id, group, why } => Some((*id, Birth::of_group(group), *why)),
+            _ => None,
+        }
+    }
+}
+
 /// Heap memory leaving the audio thread to be dropped on the network side.
 pub enum Garbage {
     /// A replaced endpoint, without a node death or id release.
@@ -514,6 +529,8 @@ pub struct NodeEvent {
     pub id: i32,
     pub parent_id: i32,
     pub is_group: bool,
+    /// Which node of that id it was, on its end; `None` on its start.
+    pub birth: Option<Birth>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -595,7 +612,8 @@ impl GarbageSink<'_> {
                 synth,
                 cost,
             } => {
-                self.event(id, parent_id, false);
+                let birth = Birth::of_synth(synth.as_ref());
+                self.event(id, parent_id, false, birth);
                 self.push(Garbage::FreedSynth { id, synth, cost });
             }
             FreedNode::Group {
@@ -603,7 +621,8 @@ impl GarbageSink<'_> {
                 parent_id,
                 group,
             } => {
-                self.event(id, parent_id, true);
+                let birth = Birth::of_group(&group);
+                self.event(id, parent_id, true, birth);
                 self.push(Garbage::FreedGroup { id, group });
             }
         }
@@ -616,6 +635,7 @@ impl GarbageSink<'_> {
             id,
             parent_id,
             is_group,
+            birth: None,
         });
     }
 
@@ -630,12 +650,13 @@ impl GarbageSink<'_> {
         }
     }
 
-    fn event(&mut self, id: i32, parent_id: i32, is_group: bool) {
+    fn event(&mut self, id: i32, parent_id: i32, is_group: bool, birth: Birth) {
         let _ = self.events_tx.push(NodeEvent {
             kind: NodeEventKind::End,
             id,
             parent_id,
             is_group,
+            birth: Some(birth),
         });
     }
 

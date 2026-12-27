@@ -1136,9 +1136,7 @@ fn a_slot_that_never_ran_is_forgotten_with_its_graph() {
         .copied()
         .find(|id| !t.graph_voices.contains_key(id) && !t.graph_instances.contains_key(id))
         .unwrap();
-    for id in &made {
-        t.forget_unrun_node(*id);
-    }
+    t.forget_unrun(&cmds);
     assert!(t.graph_voices.is_empty(), "the slot is gone");
     assert_eq!(t.graph_instances.len(), instances, "and its note graph");
     assert!(t.graph_instances[&800].voices.is_empty());

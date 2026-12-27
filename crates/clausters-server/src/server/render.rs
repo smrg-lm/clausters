@@ -25,6 +25,7 @@ use rosc::{OscMessage, OscType};
 
 use crate::dsp::buffer::Buffer;
 use crate::dsp::{Limits, NUM_AUDIO_BUSES, ReplyKind};
+use crate::node::Birth;
 use crate::osc::args::json_payload;
 use crate::osc::server::lanes::{EventLanes, Standing};
 #[cfg(feature = "faust")]
@@ -1179,19 +1180,26 @@ impl Renderer {
             match g {
                 Garbage::RetiredCompensation(_) => {}
                 Garbage::FreedSynth { id, synth, .. } => {
-                    self.translator.forget_freed_synth(id, synth.incarnation())
+                    self.translator
+                        .forget_ended(id, Birth::of_synth(synth.as_ref()));
+                }
+                Garbage::FreedGroup { id, group } => {
+                    self.translator.forget_ended(id, Birth::of_group(&group));
                 }
                 Garbage::SpentBundle(_) => {}
                 Garbage::RejectedBundle(_) => self.dropped = true,
-                Garbage::RejectedSynth { id, why, .. } | Garbage::RejectedGroup { id, why, .. } => {
+                rejected @ (Garbage::RejectedSynth { .. } | Garbage::RejectedGroup { .. }) => {
+                    let Some((id, birth, why)) = rejected.rejection() else {
+                        continue;
+                    };
+                    self.translator.forget_refused(id, birth);
                     self.translator.release_node_id(id);
                     crate::server::engine::report_rejected(id, why, "nrt render");
                 }
                 Garbage::EventLaneSpent {
                     tag, start, fired, ..
                 } => self.lanes.spent(tag, &start, fired, &mut self.translator),
-                Garbage::FreedGroup { .. }
-                | Garbage::RetiredSynth(_)
+                Garbage::RetiredSynth(_)
                 | Garbage::FreedBuffer(_)
                 | Garbage::TransportEnded { .. }
                 | Garbage::TransportRan { .. }

@@ -894,6 +894,7 @@ impl OscServer {
     ) -> Result<(), &'static str> {
         let generation = crate::node::SynthNode::incarnation(synth.as_ref());
         let admin = synth.administration();
+        let birth = crate::node::Birth::of_synth(synth.as_ref());
         self.send_all([Cmd::RestartSynth {
             id,
             expected,
@@ -901,6 +902,7 @@ impl OscServer {
         }])
         .map_err(|_| "command FIFO full")?;
         self.translator.retire_plugin_generation(id, expected);
+        self.translator.reborn(id, birth);
         self.translator.node_defs.insert(
             id,
             crate::osc::translate::NodeDef::Plugin(def, generation, admin),

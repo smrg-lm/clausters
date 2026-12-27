@@ -14,7 +14,7 @@ use rosc::OscType;
 
 use super::{CmdTranslator, NodeDef};
 use crate::node::AddAction;
-use crate::osc::graph::{GroupOrder, MirrorBody};
+use crate::osc::graph::GroupOrder;
 use crate::server::engine::Cmd;
 
 /// **A control a typed door writes**: by its index in the def, or by its
@@ -77,24 +77,8 @@ impl CmdTranslator {
                 }
             }
         }
-        let (usage, bus_controls) = def.usage(&values);
-        let usage = usage.clamp_audio(self.audio_bus_count);
-        self.node_defs.insert(id, def);
-        cmds.push(Cmd::AddSynth {
-            id,
-            target,
-            action,
-            synth,
-            usage: crate::dsp::StageMask::of(&usage),
-        });
-        let body = MirrorBody::Synth {
-            def_name: name.to_string(),
-            controls: values,
-            usage,
-            bus_controls,
-            maps: Vec::new(),
-        };
-        if let Ok(parent) = self.mirror.insert(id, body, target, action) {
+        let made = (synth, def);
+        if let Some(parent) = self.admit_synth(id, name, made, values, target, action, cmds) {
             self.resort_from(Some(parent), cmds);
         }
         Ok(id)
@@ -120,17 +104,11 @@ impl CmdTranslator {
         if let Some(name) = name {
             self.mirror.check_new_name(target, action, name)?;
         }
-        cmds.push(Cmd::AddGroup {
-            id,
-            target,
-            action,
-            group: self.new_group(),
-        });
         // An empty group has no bus usage: no re-sort needed.
-        let _ = self
-            .mirror
-            .insert(id, MirrorBody::group(false), target, action);
-        if let Some(name) = name {
+        let admitted = self.admit_group(id, false, target, action, cmds).is_some();
+        if let Some(name) = name
+            && admitted
+        {
             self.mirror.set_name(id, name)?;
         }
         Ok(())

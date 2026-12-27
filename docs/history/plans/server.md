@@ -4900,3 +4900,73 @@ should confirm before the fix.
   pedal gives it, for a voice of a graph. Reading a lane's MIDI is a struct of
   its own (`Reading`), since the notes, the zones, the programs and the pedals
   went through it as separate arguments.
+
+- ✅ **A panic in a buffer job leaves the server deaf** *(design error, and
+  three programming errors that reach it)*. The `nrt` thread dies and nothing
+  says so: no `/fail`, and no buffer command nor `/server_sync` answers again,
+  so every client hangs at its next barrier. It is reached by `/buffer_read`
+  with a start past the buffer's end (`server/nrt.rs:874`), `/buffer_gen copy`
+  with a destination past it (`dsp/wavetable.rs:343`) and `/buffer_spectral`
+  with a window of 0 or less (`server/nrt.rs:957`). The three are checked where
+  the command is read; the thread answers a job that panics with its `/fail`
+  and goes on. *Test missing*: a job made to panic, and the barrier after it.
+  **Fixed (2026-12-26):** a worker's job runs inside `server::answered`, which
+  turns a panic into the job's own `/fail`, for the buffer thread and for the
+  Faust compiler's, and the thread goes on. The three that reached it are
+  refused where the command is read: a start outside its buffer (`place_in`,
+  for `/buffer_read` and for both sides of `/buffer_gen copy`) and a window
+  there is no transform for.
+
+- ✅ **A node freed and made again at once under its id cannot be addressed**
+  *(design error)*. `/node_free 1001` and right after it `/synth_new d 1001`:
+  the new synth sounds, and `/node_set 1001`, `/node_free 1001` and the tree
+  answer that there is none, so only its group's end stops it. The garbage of
+  the old node takes the new one's entry: `collect_freed`
+  (`osc/server/lifecycle.rs`) forgets by id, and `forget_freed_synth`
+  (`osc/translate/mod.rs`) compares the incarnation for a plugin alone. Every
+  one of 59 reuses in three servers. A program that numbers its own nodes meets
+  it. The two clients give an id again only after its `/node_end`, and 500
+  synths freed and made again from a Python script did not meet it.
+  *Test missing*: an id freed and used again before the garbage is read, for a
+  synth, a group and a FaustDef.
+  **Fixed (2026-12-26):** what comes back from the engine says which node it
+  was (`node::Birth`: a synth by where it lives, a group by its serial), and
+  only an end of the node the id names now forgets anything
+  (`CmdTranslator::forget_ended`). Every synth and group goes in by one door
+  (`admit_synth`, `admit_group`), where the five places that built one each
+  kept the tables of their own.
+
+- ✅ **A node the engine has no room for stays in the tree** *(design error)*.
+  With the node table (`--max-nodes`) or a group (`--max-graph-children`) full
+  the engine rejects the synth and the client is told, and the tree goes on
+  listing it: 24 nodes where 19 run. Moving a node into a full group
+  (`/group_tail`) says nothing at all, and the tree has it inside while the
+  engine left it where it was, so freeing the group leaves it sounding. The
+  mirror knows both capacities and refuses first. *Test missing*: each table
+  filled, one more, and the two trees compared.
+  **Fixed (2026-12-26):** a rejection forgets the node it names, by the same
+  identity, so the tree goes back to what runs; and a move into a full group,
+  which the engine cannot answer, is refused in the translator.
+
+- ✅ **A rejected `/synth_new` changes what the live node answers to**
+  *(programming error)*. An id in use is refused, and by then `node_defs` has
+  the refused def's controls: `/node_set` by name writes another control of the
+  node that lives. A synth the engine rejected leaves its entry too, so
+  `/node_set` on a node that never was answers `/done`. *Test missing*: a
+  second def on a live id, then a set by name.
+  **Fixed (2026-12-26):** a node asked for under an id that is taken waits
+  apart (`contenders`) and touches no table; it takes them if the one before
+  turns out to have ended, and is dropped if the engine rejects it.
+
+- ✅ **A graph freed with its parent never gives its buses back**
+  *(programming error)*. A graph's private buses return when the graph itself is
+  freed by id, and leak when its parent is freed, emptied with `/group_freeAll`
+  or replaced; in time, "out of private buses for GraphDef".
+  `Garbage::FreedGroup` forgets no graph. *Test missing*: a small server and a
+  graph made and freed by each route until it would have run out.
+  **Fixed (2026-12-26):** `Garbage::FreedGroup` forgets the group as a freed
+  synth is forgotten, and with it its graph and buses.
+
+- ✅ **`/buffer_gen copy` from or to a negative frame is taken as 0**
+  *(minor)*, where every other write refuses it.
+  **Fixed (2026-12-26):** refused, by the same check as a start past the end.

@@ -8,6 +8,7 @@
 //! blocking recv to wait on.
 
 use super::*;
+use crate::node::Birth;
 
 impl OscServer {
     pub fn bind(
@@ -492,14 +493,24 @@ impl OscServer {
             match g {
                 Garbage::RetiredCompensation(_) => {}
                 Garbage::FreedSynth { id, synth, cost } => {
+                    let birth = Birth::of_synth(synth.as_ref());
+                    // the tree's entry is another node's when the id was
+                    // given again
+                    let renamed = self.translator.renamed(id, birth);
                     let def = self.translator.mirror.synth_info(id).map(|(def, _)| def);
                     let def = def
+                        .filter(|_| !renamed)
                         .map(Box::from)
                         .or_else(|| self.translator.mirror.take_synth_epitaph(id));
                     self.profile.retire(def, cost);
-                    self.translator.forget_freed_synth(id, synth.incarnation());
+                    self.translator.forget_ended(id, birth);
                 }
-                Garbage::FreedGroup { id, .. } => {
+                Garbage::FreedGroup { id, group } => {
+                    self.translator.forget_ended(id, Birth::of_group(&group));
+                    if self.translator.mirror.get(id).is_some() {
+                        // another group has the id, and what is bound to it
+                        continue;
+                    }
                     // A governed group that has been freed cannot govern
                     // anything: unbind rather than leave the transport pointing
                     // at a node that no longer exists.
@@ -554,9 +565,13 @@ impl OscServer {
                 Garbage::EventLaneSpent {
                     tag, start, fired, ..
                 } => self.lane_spent(tag, &start, fired),
-                Garbage::RejectedSynth { id, why, .. } | Garbage::RejectedGroup { id, why, .. } => {
-                    // Don't touch the mirror: on a duplicate-ID rejection the
-                    // original node is still alive under this ID. The rejected
+                rejected @ (Garbage::RejectedSynth { .. } | Garbage::RejectedGroup { .. }) => {
+                    let Some((id, birth, why)) = rejected.rejection() else {
+                        continue;
+                    };
+                    // On a duplicate-ID rejection the original node is still
+                    // alive under this ID, and is not the one forgotten; a
+                    // node the tree had no room for is. The rejected
                     // id never became a node -- return it to its registry, and
                     // tell the `/server_notify` clients (the rejection is async, so
                     // there is no requester to reply to): a client registry
@@ -568,6 +583,7 @@ impl OscServer {
                     // died. What the reason changes is the **log**: a target
                     // freed inside the emission headroom is a re-cued pass, not
                     // a fault, and it used to warn on every press of stop.
+                    self.translator.forget_refused(id, birth);
                     self.translator.release_node_id(id);
                     report_rejected(id, why, "engine");
                     let args = vec![
@@ -582,9 +598,9 @@ impl OscServer {
         while let Some(ev) = self.handle.pop_event() {
             // A replaced/free generation can report its death after this ID
             // already names another node. Never release or notify the new ID.
-            if ev.kind == NodeEventKind::End
-                && !ev.is_group
-                && self.translator.mirror.get(ev.id).is_some()
+            if ev
+                .birth
+                .is_some_and(|ended| self.translator.renamed(ev.id, ended))
             {
                 continue;
             }

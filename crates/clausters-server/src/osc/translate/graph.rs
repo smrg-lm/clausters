@@ -161,28 +161,9 @@ impl CmdTranslator {
                     *slot = value;
                 }
             }
-            let (usage, bus_controls) = ndef.usage(&controls);
-            let usage = usage.clamp_audio(self.audio_bus_count);
-            self.node_defs.insert(node_id, ndef);
-            cmds.push(Cmd::AddSynth {
-                id: node_id,
-                target: parent,
-                action: AddAction::Tail,
-                synth,
-                usage: crate::dsp::StageMask::of(&usage),
-            });
-            let _ = self.mirror.insert(
-                node_id,
-                MirrorBody::Synth {
-                    def_name: member.def.clone(),
-                    controls,
-                    usage,
-                    bus_controls,
-                    maps: Vec::new(),
-                },
-                parent,
-                AddAction::Tail,
-            );
+            let made = (synth, ndef);
+            let tail = AddAction::Tail;
+            self.admit_synth(node_id, &member.def, made, controls, parent, tail, cmds);
             node_of.insert(mi, node_id);
         }
         // `/node_map` wiring, once every member exists.
@@ -501,15 +482,7 @@ impl CmdTranslator {
             children,
             ..
         } = plan;
-        cmds.push(Cmd::AddGroup {
-            id: group_id,
-            target: parent,
-            action,
-            group: self.new_group(),
-        });
-        let _ = self
-            .mirror
-            .insert(group_id, MirrorBody::group(true), parent, action);
+        self.admit_group(group_id, true, parent, action, cmds);
         if def.parallel {
             let _ = self.mirror.set_parallel(group_id, true);
             cmds.push(Cmd::SetGroupParallel {
