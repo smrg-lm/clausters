@@ -1556,12 +1556,16 @@ fn a_text_of_the_page_is_written_moved_and_described() {
     // written over the staff, a tempo with its speed
     let mut seen = out.version;
     let first = editor.held().sheet().unwrap().staves[0].voices[0].items[0].id();
-    editor.event(&gesture("element", &[json!(format!("n{first}"))]), seen);
+    let mut press = gesture("element", &[json!(format!("n{first}"))]);
+    press.args[2] = json!(seen);
+    editor.event(&press, seen);
     for verb in [
         json!({"action": "lyric", "verse": 2, "text": "the-"}),
         json!({"action": "control", "kind": "tempo", "text": "Slow", "bpm": 60.0}),
     ] {
-        seen = editor.act(&verb, seen).version;
+        let out = editor.act(&verb, seen);
+        assert!(out.changed, "{:?}", out.answer);
+        seen = out.version;
     }
     for (element, text) in [
         (format!("a-syl-n{first}-2"), "thy"),
@@ -2246,7 +2250,11 @@ fn a_dialog_with_nothing_to_act_on_says_so_before_it_opens() {
     let mut editor = with_dialogs();
     let opened = |editor: &mut ScoreEditor, name: &str| {
         let out = editor.event(&pick(&format!("dialog:{name}"), None), 1);
-        (editor.dialogs.up().is_some(), out.refused)
+        let why = match out.answer {
+            Some(Answer::Ack { reason, .. } | Answer::Push { reason, .. }) => reason,
+            _ => None,
+        };
+        (editor.dialogs.up().is_some(), why)
     };
     let (up, why) = opened(&mut editor, "ending");
     assert_eq!(
@@ -3749,7 +3757,10 @@ fn a_file_of_open_recent_is_named_for_the_holder() {
     let window = editor.window(IDS, Chrome::default());
     let file = window["menu"][0]["menu"].as_array().unwrap().clone();
     let recent = file.iter().find(|e| e.get("recent").is_some()).unwrap();
-    assert_eq!(recent["recent"], json!(["mei", "musicxml", "xml", "abc"]));
+    assert_eq!(
+        recent["recent"],
+        json!(["mei", "musicxml", "xml", "abc", "pae"])
+    );
 }
 
 /// **The files a score editor reads, let go over the score or around it,
