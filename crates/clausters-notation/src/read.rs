@@ -73,14 +73,7 @@ pub fn mei_to_sheet(mei: &str) -> Result<Sheet, String> {
                 }
                 reader.beam_groups(child);
             }
-            "section" => {
-                if child.attribute("type") == Some("multirests") {
-                    reader.sheet.grid.multirests = true;
-                }
-                for node in child.children().filter(Node::is_element) {
-                    reader.section_child(node);
-                }
-            }
+            "section" => reader.section_child(child),
             _ => {}
         }
     }
@@ -147,6 +140,16 @@ impl Reader {
                         self.sheet.grid.keys.push((self.measure, key.clone()));
                     }
                     self.key = key;
+                }
+            }
+            // A section holds sections: the engraver wraps what a repeat or
+            // an expansion plays again in one of its own.
+            "section" => {
+                if node.attribute("type") == Some("multirests") {
+                    self.sheet.grid.multirests = true;
+                }
+                for inner in node.children().filter(Node::is_element) {
+                    self.section_child(inner);
                 }
             }
             "ending" => {
@@ -2350,6 +2353,46 @@ mod tests {
         assert!(mei.contains("right=\"rptstart\""));
         let sheet = mei_to_sheet(&mei).unwrap();
         assert_eq!(sheet.grid.barlines, vec![(1, "rptstart".to_string())]);
+    }
+
+    /// **A section inside a section is read as if it were not one**: the
+    /// engraver's reading of a MusicXML or an ABC file with a repeat puts the
+    /// measures in sections of their own, beside the expansion that orders
+    /// them, with a change of key or of meter between two of them.
+    #[test]
+    fn measures_in_nested_sections_are_read() {
+        let measure = |n: usize, right: &str, pname: &str| {
+            format!(
+                "<measure n=\"{n}\"{right}><staff n=\"1\"><layer n=\"1\">\
+                 <note dur=\"1\" pname=\"{pname}\" oct=\"4\"/></layer></staff></measure>"
+            )
+        };
+        let mei = format!(
+            "<mei xmlns=\"http://www.music-encoding.org/ns/mei\"><music><body><mdiv><score>\
+             <scoreDef><staffGrp><staffDef n=\"1\" lines=\"5\"><clef shape=\"G\" line=\"2\"/>\
+             <meterSig count=\"4\" unit=\"4\"/></staffDef></staffGrp></scoreDef>\
+             <section><expansion plist=\"#a #a #b\"/>\
+             <section xml:id=\"a\">{}{}</section>\
+             <scoreDef><keySig sig=\"1f\"/><meterSig count=\"2\" unit=\"4\"/></scoreDef>\
+             <section xml:id=\"b\"><section>{}</section></section>\
+             </section></score></mdiv></body></music></mei>",
+            measure(1, "", "c"),
+            measure(2, " right=\"rptend\"", "d"),
+            measure(3, "", "e"),
+        );
+        let sheet = mei_to_sheet(&mei).unwrap();
+        assert_eq!(sheet.staves[0].voices[0].items.len(), 3);
+        assert_eq!(sheet.grid.barlines, [(1, "rptend".to_string())]);
+        assert_eq!(sheet.grid.keys, [(2, "F".to_string())]);
+        assert_eq!(
+            sheet
+                .grid
+                .meters
+                .iter()
+                .map(|m| (m.measure, m.count))
+                .collect::<Vec<_>>(),
+            [(0, 4), (2, 2)]
+        );
     }
 
     /// **A document names its notes its own way**, and its ties and lines
