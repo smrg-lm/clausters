@@ -13,6 +13,10 @@ use serde_json::Value;
 /// The most roles one length adds up.
 const TERMS: usize = 4;
 
+/// The longest length there is, in logical pixels: past any content a hand
+/// scrolls through, and short of where adding a pixel to an `f32` is lost.
+const LONGEST: f32 = 1_000_000.0;
+
 /// A declared length: see the module.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Length {
@@ -33,7 +37,9 @@ impl Length {
             Metrics::NAMES.iter().position(|role| *role == name)
         };
         match v {
-            Value::Number(n) => n.as_f64().map(|n| Length::Px(n as f32)),
+            Value::Number(n) => n
+                .as_f64()
+                .map(|n| Length::Px((n as f32).clamp(-LONGEST, LONGEST))),
             Value::String(_) => Some(Length::Roles([Some(place(v)?), None, None, None])),
             Value::Array(names) if (1..=TERMS).contains(&names.len()) => {
                 let mut roles = [None; TERMS];

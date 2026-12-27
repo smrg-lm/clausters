@@ -886,7 +886,7 @@ pub(super) fn build(
         rows: Rows::from_props(props),
         label: parse::label(props),
         fit: props.get("fit").and_then(parse::truthy).unwrap_or(false),
-        lines: props.get("lines").and_then(Value::as_f64),
+        lines: props.get("lines").and_then(parse::line_count),
         carry: props.get("carry").and_then(carrying_of),
         pressed: None,
         drops: props
@@ -982,7 +982,7 @@ impl Element for Table {
             }
             "fit" => parse::truthy(v).map(|b| self.fit = b).is_some(),
             "lines" => {
-                self.lines = v.as_f64();
+                self.lines = parse::line_count(v);
                 self.lines.is_some()
             }
             "drops" => {
@@ -1260,7 +1260,7 @@ mod tests {
         Table {
             rows: Rows::from_props(&props),
             label: None,
-            lines: props.get("lines").and_then(Value::as_f64),
+            lines: props.get("lines").and_then(parse::line_count),
             fit: props.get("fit").is_some_and(|v| v.as_f64() == Some(1.0)),
             carry: props.get("carry").and_then(carrying_of),
             pressed: None,

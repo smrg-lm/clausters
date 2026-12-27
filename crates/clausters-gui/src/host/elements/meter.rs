@@ -210,9 +210,12 @@ fn floor_of(props: &Map<String, Value>) -> f32 {
 fn from_props(props: &Map<String, Value>) -> Meter {
     let rate = Rate::parse(props.get("rate").and_then(Value::as_str));
     let axis = axis_of(props, rate);
-    let channels = (parse::int_prop(props, "channels", 1).max(1) as usize).min(MAX_CHANNELS);
+    let channels = props
+        .get("channels")
+        .and_then(parse::channel_count)
+        .map_or(1, |n| n.min(MAX_CHANNELS));
     let mut meter = Meter {
-        bus: parse::int_prop(props, "bus", 0),
+        bus: props.get("bus").and_then(parse::bus).unwrap_or(0),
         rate,
         channels,
         axis,
@@ -418,9 +421,8 @@ impl Element for Meter {
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
-            "bus" => match v.as_i64() {
-                Some(n) => {
-                    let bus = n as i32;
+            "bus" => match parse::bus(v) {
+                Some(bus) => {
                     if self.bus != bus {
                         self.bus = bus;
                         // Levels, held peaks and clip lamps belong to this source.
@@ -432,9 +434,9 @@ impl Element for Meter {
                 None => false,
             },
             "rate" => parse::set_rate(&mut self.rate, v),
-            "channels" => match v.as_i64() {
+            "channels" => match parse::channel_count(v) {
                 Some(n) => {
-                    self.channels = (n.max(1) as usize).min(MAX_CHANNELS);
+                    self.channels = n.min(MAX_CHANNELS);
                     self.resize();
                     true
                 }

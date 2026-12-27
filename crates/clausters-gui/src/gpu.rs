@@ -100,8 +100,9 @@ impl Gpu {
             })
             .await
             .map_err(|e| format!("cannot create the GPU device: {e}"))?;
+        let (width, height) = fitting(&device, size.width, size.height);
         let mut config = surface
-            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+            .get_default_config(&adapter, width, height)
             .ok_or_else(|| "the surface is unsupported by this GPU adapter".to_string())?;
         let offered = surface.get_capabilities(&adapter).formats;
         match plain_format(config.format, &offered) {
@@ -201,11 +202,12 @@ impl Gpu {
         // The format a page's surface and most windows' take: a plain one, so
         // the theme's numbers reach the picture as they are.
         let format = wgpu::TextureFormat::Rgba8Unorm;
+        let (width, height) = fitting(&device, width, height);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
-            width: width.max(1),
-            height: height.max(1),
+            width,
+            height,
             present_mode: wgpu::PresentMode::Fifo,
             desired_maximum_frame_latency: 2,
             alpha_mode: wgpu::CompositeAlphaMode::Opaque,
@@ -301,8 +303,7 @@ impl Gpu {
     /// it draws is what a window of its own would draw.
     pub(crate) fn pane(dock: &Gpu, width: u32, height: u32) -> Self {
         let mut config = dock.config.clone();
-        config.width = width.max(1);
-        config.height = height.max(1);
+        (config.width, config.height) = fitting(&dock.device, width, height);
         let mut gpu = Self {
             shown: None,
             device: dock.device.clone(),
@@ -368,7 +369,11 @@ impl Gpu {
     /// **What this draws is `width` by `height` from its next frame on**,
     /// which configures the surface ([`Self::next_frame`]).
     pub(crate) fn resize(&mut self, width: u32, height: u32) {
-        if width > 0 && height > 0 && (self.config.width, self.config.height) != (width, height) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        let (width, height) = fitting(&self.device, width, height);
+        if (self.config.width, self.config.height) != (width, height) {
             self.config.width = width;
             self.config.height = height;
             self.unfit.set(true);
@@ -440,6 +445,14 @@ async fn new_instance() -> wgpu::Instance {
     static KEPT: std::sync::OnceLock<wgpu::Instance> = std::sync::OnceLock::new();
     KEPT.get_or_init(wgpu::Instance::default);
     wgpu::Instance::default()
+}
+
+/// `width` by `height` as `device` can draw it: a side is never more than its
+/// largest texture, past which wgpu ends the program. A window asked to be
+/// wider -- a def's `w`, a floor its content raised -- is drawn that far.
+fn fitting(device: &wgpu::Device, width: u32, height: u32) -> (u32, u32) {
+    let most = device.limits().max_texture_dimension_2d;
+    (width.clamp(1, most), height.clamp(1, most))
 }
 
 /// The device limits to request. The web caps to the WebGL2 downlevel set so
@@ -528,6 +541,19 @@ mod tests {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod threads {
+    /// **A size no texture has is drawn as far as one goes**, asked for at
+    /// the start or later. With no adapter there is nothing to check.
+    #[test]
+    fn a_size_past_the_largest_texture_is_held_to_it() {
+        let Ok(mut gpu) = pollster::block_on(super::Gpu::offscreen(1_000_000_000, 8, 4)) else {
+            return;
+        };
+        let most = gpu.device.limits().max_texture_dimension_2d;
+        assert_eq!((gpu.config.width, gpu.config.height), (most, 8));
+        gpu.resize(8, u32::MAX);
+        assert_eq!((gpu.config.width, gpu.config.height), (8, most));
+    }
+
     /// **Devices opened and dropped on several threads at once do not
     /// crash.** Each drop of the last instance unloaded the Vulkan drivers,
     /// under a device another thread was creating; the host's own tests

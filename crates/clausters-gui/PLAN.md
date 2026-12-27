@@ -1401,16 +1401,6 @@ What follows was found on 2026-12-26 by driving the host through its protocol
 at random (`gui_walk.py` of the `api-exploration` skill), each confirmed alone
 on a fresh headless host. In order of what they do.
 
-- ⬜ **A number with no ceiling stops the host** *(design error: the reader of
-  a prop checks its type and not its size)*. `/gui_set channels 1000000` on a
-  view of samples never draws again, and the largest count ends the host in the
-  allocator; a window's `min_w`, or a field's `label_w`, past what a texture can
-  be leaves the window with no picture and `/gui_capture` with no answer; a
-  table's `lines` at its least panics (`min > max` in a clamp). Counts are held
-  to what the widget can show where they are read, and lengths to the largest
-  surface there is; a capture that cannot be made answers with its reason, as
-  the reference says. *Test missing*: every number prop at its two ends, then a
-  picture.
 - ⬜ **Lowering `max` leaves the value out of its range** *(programming
   error)*. A knob, a slider or a number at 3 given `/gui_set max 2` goes on
   holding 3, draws its handle past the end and answers 3; built with that `max`

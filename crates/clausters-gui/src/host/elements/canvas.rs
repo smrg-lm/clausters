@@ -87,7 +87,7 @@ impl Element for Canvas {
                     parse::set_f(&mut self.params[i], v)
                 } else if let Some(i) = parse::index_suffix(key, "bus").filter(|i| *i < PARAM_COUNT)
                 {
-                    v.as_i64().map(|n| self.buses[i] = n as i32).is_some()
+                    parse::bus(v).map(|n| self.buses[i] = n).is_some()
                 } else {
                     false
                 }

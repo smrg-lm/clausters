@@ -15903,3 +15903,22 @@ module of its own.
   so the search bar and the plain field, which keep a span of their own,
   cannot leave it either. `the_text_changes_during_a_drag` goes through every
   way the text changes.
+
+- ✅ **A number with no ceiling stops the host** *(design error: the reader of
+  a prop checks its type and not its size)*. `/gui_set channels 1000000` on a
+  view of samples never draws again, and the largest count ends the host in the
+  allocator; a window's `min_w`, or a field's `label_w`, past what a texture can
+  be leaves the window with no picture and `/gui_capture` with no answer; a
+  table's `lines` at its least panics (`min > max` in a clamp). Counts are held
+  to what the widget can show where they are read, and lengths to the largest
+  surface there is; a capture that cannot be made answers with its reason, as
+  the reference says. *Test missing*: every number prop at its two ends, then a
+  picture.
+  **Fixed (2026-12-26):** the worst of it was wider than it was written: any
+  def whose window came out past the card's largest texture (`w`, `min_w`, a
+  child's floor, a `label_w`) ended the host. `Gpu` holds what it draws to
+  that texture wherever it takes a size (`fitting`, `src/gpu.rs`), a length is
+  at most a million logical pixels (`values/length.rs`), and a count of
+  channels, a bus and a height in lines are each read by one function of
+  `widget/parse.rs` that holds them, for the def and for `/gui_set` alike; an
+  integer past 32 bits is the nearest one and no longer wraps.

@@ -277,16 +277,13 @@ pub(crate) fn signal_element(
             .map_err(|_e| crate::host::diag::warn!("signal {id:?}: {_e}"))
             .ok()
     });
-    let channels = segments.as_ref().map(|l| l.channels).unwrap_or_else(|| {
-        props
-            .get("channels")
-            .and_then(Value::as_u64)
-            .map(|n| (n as usize).max(1))
-            .unwrap_or(1)
-    });
+    let channels = segments
+        .as_ref()
+        .map(|l| l.channels)
+        .unwrap_or_else(|| props.get("channels").and_then(channel_count).unwrap_or(1));
     el.source = if p.live {
         signal::Source::Bus(signal::Bus {
-            bus: int_prop(props, "bus", 0),
+            bus: props.get("bus").and_then(bus).unwrap_or(0),
             rate: Rate::parse(props.get("rate").and_then(Value::as_str)),
             channels,
             window_ms: number(props, "window_ms", p.window_ms),

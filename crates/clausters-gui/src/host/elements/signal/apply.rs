@@ -11,6 +11,7 @@
 //! what a claimed slot is built from marks the slot dirty. Both are properties
 //! of *which prop moved*, which is knowable nowhere else.
 
+use crate::host::widget::parse;
 use serde_json::Value;
 
 use crate::spectrogram::FreqScale;
@@ -30,10 +31,9 @@ impl SignalElement {
         let handled = match key {
             // The source.
             "bus" => match self.source.bus_mut() {
-                Some(b) => v
-                    .as_i64()
+                Some(b) => parse::bus(v)
                     .map(|n| {
-                        b.bus = n as i32;
+                        b.bus = n;
                         // what another bus sounded is no longer shown
                         if n < 0 {
                             self.live = super::LiveState::default();
@@ -69,9 +69,8 @@ impl SignalElement {
                 }
                 None => false,
             },
-            "channels" => match v.as_i64() {
+            "channels" => match parse::channel_count(v) {
                 Some(n) => {
-                    let n = (n as usize).max(1);
                     match &mut self.source {
                         Source::Bus(b) => b.channels = n,
                         Source::Data(d) => d.channels = n,

@@ -116,8 +116,35 @@ pub(crate) fn int_prop(props: &serde_json::Map<String, Value>, key: &str, defaul
     props
         .get(key)
         .and_then(Value::as_i64)
-        .map(|n| n as i32)
+        .map(narrow)
         .unwrap_or(default)
+}
+
+/// `n` as the nearest `i32`, where a cast would come out on the other side.
+fn narrow(n: i64) -> i32 {
+    n.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+/// The most channels a widget shows: every audio bus of a server at its
+/// default size. A count sizes memory and rows, so none is taken past it.
+const MAX_CHANNELS: i64 = 1024;
+
+/// A count of channels, between one and [`MAX_CHANNELS`].
+pub(crate) fn channel_count(v: &Value) -> Option<usize> {
+    v.as_i64().map(|n| n.clamp(1, MAX_CHANNELS) as usize)
+}
+
+/// A bus index, negative for none. Held far enough from the last `i32` that
+/// the buses beside it, one per channel, have an index too.
+pub(crate) fn bus(v: &Value) -> Option<i32> {
+    v.as_i64()
+        .map(|n| narrow(n.min(i64::from(i32::MAX) - MAX_CHANNELS)))
+}
+
+/// A height counted in lines, which is never less than none nor more than a
+/// layout can place.
+pub(crate) fn line_count(v: &Value) -> Option<f64> {
+    v.as_f64().map(|n| n.clamp(0.0, 10_000.0))
 }
 
 /// An `f64` property, defaulted when absent or non-numeric -- for sample
@@ -424,4 +451,44 @@ pub(crate) fn progress_of(value: Option<&Value>, label: Option<&Value>) -> Optio
         .unwrap_or_default()
         .to_string();
     Some((fraction.clamp(0.0, 1.0) as f32, label))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// **A number from the wire is held to what the host can count, place and
+    /// allocate**, however large it is: the ends of what a message carries.
+    #[test]
+    fn numbers_past_any_use_are_held() {
+        let far = [
+            json!(i64::MAX),
+            json!(i32::MAX),
+            json!(1e30),
+            json!(i64::MIN),
+            json!(-1e30),
+        ];
+        for v in &far {
+            if let Some(n) = channel_count(v) {
+                assert!((1..=1024).contains(&n), "{v}: {n} channels");
+            }
+            if let Some(n) = bus(v) {
+                assert!(n.checked_add(1024).is_some(), "{v}: bus {n}");
+            }
+            let lines = line_count(v).unwrap();
+            assert!((0.0..=10_000.0).contains(&lines), "{v}: {lines} lines");
+            let props = json!({"n": v});
+            let n = int_prop(props.as_object().unwrap(), "n", 0);
+            assert_eq!(n > 0, v.as_f64().unwrap() > 0.0 && v.is_i64(), "{v}: {n}");
+            let Some(crate::host::values::length::Length::Px(px)) =
+                crate::host::values::length::Length::parse(v)
+            else {
+                panic!("{v} is a length");
+            };
+            assert!(px.abs() <= 1_000_000.0, "{v}: {px} px");
+        }
+        assert_eq!(bus(&json!(-1)), Some(-1), "none is none");
+        assert_eq!(channel_count(&json!(6)), Some(6));
+    }
 }

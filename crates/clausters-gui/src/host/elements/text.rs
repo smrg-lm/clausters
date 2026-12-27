@@ -154,7 +154,7 @@ fn from_props(props: &Map<String, Value>) -> Text {
         label: parse::label(props),
         caption: controls::CaptionPlace::of(props),
         text_size: parse::text_size(props),
-        lines: props.get("lines").and_then(Value::as_f64),
+        lines: props.get("lines").and_then(parse::line_count),
         multiline: props
             .get("multiline")
             .and_then(parse::truthy)
@@ -478,7 +478,7 @@ impl Element for Text {
             "label_w" => self.caption.set(v),
             "text_size" => parse::set_size(&mut self.text_size, v),
             "lines" => {
-                self.lines = v.as_f64();
+                self.lines = parse::line_count(v);
                 self.lines.is_some()
             }
             "multiline" => parse::truthy(v).map(|b| self.multiline = b).is_some(),
