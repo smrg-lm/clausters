@@ -76,6 +76,8 @@ Each is a slab built once at startup, not a live limit. A client sizes its own
 allocators from these, so a server launched with other numbers is worth
 [querying](schemas.md) rather than assuming.
 
+A size out of its range runs with the nearest one there is, and a line at boot says which: `--max-nodes 0 is not from 1 to 262144: running with 1`.
+
 | Flag | Value | Default | What it does |
 | --- | --- | --- | --- |
 | `--audio-buses` | count | `128` | Audio buses; also the hard maximum. |

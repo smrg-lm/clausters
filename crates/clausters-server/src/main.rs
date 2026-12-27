@@ -246,14 +246,29 @@ struct LiveLine {
 fn power_of_two(value: &str) -> Result<usize, String> {
     let n: usize = value.parse().map_err(|e| format!("{e}"))?;
     if !n.is_power_of_two() {
+        let above = n.checked_next_power_of_two().unwrap_or(1 << 63);
         return Err(format!(
-            "{n} is not a power of two (try {} or {})",
-            n.next_power_of_two() / 2,
-            n.next_power_of_two()
+            "{n} is not a power of two (try {} or {above})",
+            (above / 2).max(1)
         ));
     }
     Ok(n)
 }
+
+/// **A size asked for at launch, held to what the server can run with**, and
+/// said when that is not what was asked for: `asked` for the option `name`
+/// (its flag, or the same field of a configuration file), from `least` to
+/// `most`.
+fn held(name: &str, asked: usize, least: usize, most: usize) -> usize {
+    let runs = asked.clamp(least, most);
+    if runs != asked {
+        tracing::warn!("{name} {asked} is not from {least} to {most}: running with {runs}");
+    }
+    runs
+}
+
+/// The most DSP helper threads a server starts.
+const MOST_WORKERS: usize = 256;
 
 /// The virtual MIDI port's default name. A server off the default OSC port
 /// carries the port in the name, so two servers on one machine open two
@@ -280,7 +295,7 @@ fn nrt_main(args: &[String]) -> Result<(), String> {
         cfg.channels = channels;
     }
     if let Some(workers) = line.workers {
-        cfg.workers = workers;
+        cfg.workers = held("--workers", workers, 0, MOST_WORKERS);
     }
     cfg.seed = line.seed.or(cfg.seed);
     let (format, stats_json, progress) = (line.format, line.stats, line.progress);
@@ -371,6 +386,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     let cfg = clausters_core::formats::config::Config::load_from(place.start.as_deref()).server;
     let workers = line.workers.or(cfg.workers).unwrap_or(0);
+    let workers = held("--workers", workers, 0, MOST_WORKERS);
     let seed: Option<u64> = line.seed.or(cfg.seed);
     let shm_path: Option<String> = fronts.shm().map(str::to_string).or(cfg.shm.clone());
     // `--data-dir` is the one folder there is; the config names the user's,
@@ -390,14 +406,22 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .max_frame()
         .or(cfg.max_frame)
         .unwrap_or(clausters::osc::DEFAULT_MAX_FRAME);
+    let max_frame = held(
+        "--max-frame",
+        max_frame,
+        clausters::osc::LEAST_MAX_FRAME,
+        1 << 30,
+    );
     let max_clients: usize = line
         .max_clients
         .or(cfg.max_clients)
         .unwrap_or(clausters::osc::DEFAULT_MAX_CLIENTS);
+    let max_clients = held("--max-clients", max_clients, 0, 1 << 16);
     let max_stream_buses: usize = line
         .max_stream_buses
         .or(cfg.max_stream_buses)
         .unwrap_or(clausters::osc::DEFAULT_MAX_STREAM_BUSES);
+    let max_stream_buses = held("--max-stream-buses", max_stream_buses, 0, 1 << 16);
     // Enabled-ness now, the name later: the default name carries the port (see
     // `default_midi_name`), which is only known once the binds are settled.
     let midi_setting = match &line.midi {
@@ -416,14 +440,22 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .audio_buses
         .or(cfg.audio_buses)
         .unwrap_or(DEFAULT_AUDIO_BUSES);
-    let mut control_buses = line
+    let audio_buses = held("--audio-buses", audio_buses, 1, 1 << 16);
+    let control_buses = line
         .control_buses
         .or(cfg.control_buses)
         .unwrap_or(DEFAULT_CONTROL_BUSES);
+    let mut control_buses = held(
+        "--control-buses",
+        control_buses,
+        1,
+        clausters::dsp::MOST_BUSES,
+    );
     let taps = line
         .taps
         .or(cfg.taps)
         .unwrap_or(clausters::server::ipc::DEFAULT_TAPS);
+    let taps = held("--taps", taps, 0, 1024);
     let tap_frames = line
         .tap_frames
         .or(cfg.tap_frames)
@@ -431,7 +463,9 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // Hardware I/O channel counts (scsynth `-o`/`-i`). `outputs = None` follows
     // the device default; `inputs = 0` opens no input device.
     let outputs: Option<usize> = line.outputs.or(cfg.outputs);
+    let outputs = outputs.map(|n| held("--outputs", n, 1, 1024));
     let inputs: usize = line.inputs.or(cfg.inputs).unwrap_or(0);
+    let inputs = held("--inputs", inputs, 0, 1024);
     // **Which devices this server holds and what it calls itself.** An audio
     // application is routed by hand and expected to come back under the same
     // name; see `backend::Devices`.
@@ -469,29 +503,54 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // Boot-time pool sizes, flag over config over the compiled defaults
     // (clamped later in the engine). Each is a slab built once at startup.
     let mut limits = Limits::default();
-    let sizes = [
-        (line.max_nodes.or(cfg.max_nodes), &mut limits.max_nodes),
+    type Size<'a> = (&'a str, usize, usize, Option<usize>, &'a mut usize);
+    let sizes: [Size; 6] = [
         (
+            "--max-nodes",
+            1,
+            1 << 18,
+            line.max_nodes.or(cfg.max_nodes),
+            &mut limits.max_nodes,
+        ),
+        (
+            "--max-buffers",
+            0,
+            1 << 20,
             line.max_buffers.or(cfg.max_buffers),
             &mut limits.max_buffers,
         ),
         (
+            "--max-graph-children",
+            1,
+            1 << 16,
             line.max_graph_children.or(cfg.max_graph_children),
             &mut limits.max_group_children,
         ),
         (
+            "--max-ugen-inputs",
+            1,
+            clausters::dsp::MAX_UGEN_INPUTS,
             line.max_ugen_inputs.or(cfg.max_ugen_inputs),
             &mut limits.max_ugen_inputs,
         ),
-        (line.transports.or(cfg.transports), &mut limits.transports),
         (
+            "--transports",
+            1,
+            clausters_core::wire::shm::MAX_TRANSPORTS,
+            line.transports.or(cfg.transports),
+            &mut limits.transports,
+        ),
+        (
+            "--event-buses",
+            1,
+            1 << 16,
             line.event_buses.or(cfg.event_buses),
             &mut limits.event_buses,
         ),
     ];
-    for (asked, size) in sizes {
+    for (name, least, most, asked, size) in sizes {
         if let Some(n) = asked {
-            *size = n;
+            *size = held(name, n, least, most);
         }
     }
 
@@ -514,9 +573,16 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
-    // The ring must be a power of two of at least one block; round up quietly.
-    let tap_frames = tap_frames.max(clausters::server::engine::BLOCK_SIZE);
-    let tap_frames = tap_frames.next_power_of_two();
+    // Each ring is a power of two of at least one block, and all of them
+    // together are a quarter of a gigabyte at most.
+    let most = ((1usize << 26) / taps.max(1)).next_power_of_two() / 2;
+    let tap_frames = held(
+        "--tap-frames",
+        tap_frames,
+        clausters::server::engine::BLOCK_SIZE,
+        most.max(clausters::server::engine::BLOCK_SIZE),
+    )
+    .next_power_of_two();
     // Taps live in the segment. With `--shm` the mapped file carries them; a
     // server without `--shm` but with taps gets an in-memory segment so
     // `/bus_tapStream` still works (nothing else changes: the control buses just
@@ -629,7 +695,13 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         return Err("the engine's command queue is full at boot".into());
     }
     handle.generators().note_seed(seed);
-    let mut osc = OscServer::bind(udp_bind, info, handle)?;
+    // Which of the fronts could not open, and where: the system's own words
+    // name no address.
+    let taken = |front: &str, at: std::net::SocketAddr| {
+        let front = front.to_string();
+        move |e: std::io::Error| format!("cannot listen on {front} {at}: {e}")
+    };
+    let mut osc = OscServer::bind(udp_bind, info, handle).map_err(taken("UDP", udp_bind))?;
     // Before the listeners: the TCP/WS hubs capture the ceiling when they bind.
     osc.set_max_frame(max_frame);
     osc.set_max_clients(max_clients);
@@ -680,11 +752,11 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         shared = Some(segment);
     }
     if let Some(bind) = tcp_bind {
-        let bound = osc.listen_tcp(bind)?;
+        let bound = osc.listen_tcp(bind).map_err(taken("TCP", bind))?;
         tracing::info!("OSC on TCP {bound} (length-prefixed)");
     }
     if let Some(bind) = ws_bind {
-        let bound = osc.listen_ws(bind)?;
+        let bound = osc.listen_ws(bind).map_err(taken("WebSocket", bind))?;
         tracing::info!("OSC on WebSocket {bound} (ws://, browser-reachable)");
     }
     if let Some(name) = &midi_port {
@@ -732,7 +804,15 @@ fn realtime_main(_args: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::nrt_main;
+    use super::{held, nrt_main};
+
+    /// A size out of range runs with the nearest one there is.
+    #[test]
+    fn a_size_is_held_to_its_range() {
+        assert_eq!(held("--max-nodes", 0, 1, 1 << 18), 1);
+        assert_eq!(held("--max-nodes", 1 << 33, 1, 1 << 18), 1 << 18);
+        assert_eq!(held("--max-nodes", 1000, 1, 1 << 18), 1000);
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()
