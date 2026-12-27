@@ -208,6 +208,13 @@ windows = { version = "0.62", features = [
 windows-core = "0.62"
 
 # The desktop's trash on the others: the freedesktop.org one and macOS's.
+# The desktop's light or dark preference and its changes, asked of the
+# settings portal (`host::gui`, the look the reader left to the system). The
+# other platforms' windows say it themselves.
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.11.1", default-features = false, features = ["async-std"] }
+futures-util = "0.3"
+
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 trash = "5.4"
 
@@ -216,10 +223,6 @@ trash = "5.4"
 # safe Rust face. Only the port is target-gated off wasm -- the crate itself is
 # a dependency of every target, above, and a page's device is Web MIDI.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# The desktop's light or dark preference and its changes, asked of the
-# settings portal (`host::gui`, the look the reader left to the system).
-ashpd = { version = "0.11.1", default-features = false, features = ["async-std"] }
-futures-util = "0.3"
 # **The engine an editing application holds** (`host::audio_editor`): the
 # audio editor this host owns plays on an engine in this process, on the
 # machine's output, spoken to with built commands. A page's is in its

@@ -3303,6 +3303,7 @@ fn an_audio_window_asks_unless_its_client_keeps_the_work() {
 /// Save renders over the opened file, and only the confirmed write lets the
 /// window go. A write that fails leaves the window, its work and the file on
 /// disk as they were, and Cancel leaves them too.
+#[cfg(unix)]
 #[test]
 fn an_audio_window_s_close_form_waits_for_the_write_in_the_host() {
     use std::os::unix::fs::PermissionsExt;

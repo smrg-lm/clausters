@@ -16,6 +16,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::super::BulkLoader;
+#[cfg(unix)]
 use crate::peaks::MultiPyramid;
 use crate::waveform::WaveformData;
 

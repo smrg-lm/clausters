@@ -727,8 +727,9 @@ written by the host as its list opens, so every application's View menu
 lists them (Theme) and says the same; a status bar's section names
 `theme_toggle` for its switch. A script's `look` is the one in force until a
 reader chooses again. **The system's** follows what the platform
-prefers -- the desktop's settings portal natively, `prefers-color-scheme` in
-a page -- as it changes; until the platform says, and in a headless host,
+prefers -- natively the desktop's settings portal on Linux and what the
+windows are told on Windows and macOS, `prefers-color-scheme` in a page -- as
+it changes; until the platform says, and in a headless host,
 it leaves the look as it is. A host where nobody has chosen draws the look
 its configuration names, as it always has.
 

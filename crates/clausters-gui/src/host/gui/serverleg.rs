@@ -3,6 +3,7 @@
 //! into the node-tree store), the `/server_notify` registration and the node-tree
 //! re-query, and placing a finished buffer download into its waiting views.
 
+#[cfg(unix)]
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -12,13 +13,19 @@ use tracing::{debug, warn};
 #[cfg(feature = "standalone")]
 use crate::host::ServerLink;
 use crate::host::activity::Count;
-use crate::host::fetch::{BufferFetches, WaveWant};
+use crate::host::fetch::BufferFetches;
+#[cfg(unix)]
+use crate::host::fetch::WaveWant;
+#[cfg(unix)]
 use crate::host::frame;
 use crate::host::front::SlotsMut;
 use crate::host::front::leg::ServerLeg;
 use crate::host::instance::Leg;
 use crate::host::replies::Front;
-use crate::host::widget::element::{Loaded, SlotKey, SlotKind};
+#[cfg(unix)]
+use crate::host::widget::element::SlotKind;
+use crate::host::widget::element::{Loaded, SlotKey};
+#[cfg(unix)]
 use crate::waveform::WaveformData;
 
 use super::app::App;

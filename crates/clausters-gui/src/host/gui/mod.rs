@@ -47,7 +47,9 @@ use std::time::{Duration, Instant};
 use clausters_net::tcp::TcpConn;
 use clausters_net::ws::WsConn;
 use clausters_net::{ClientSlots, Event, Inflight};
-use tracing::{info, warn};
+#[cfg(unix)]
+use tracing::info;
+use tracing::warn;
 use winit::event_loop::{ControlFlow, EventLoop, EventLoopProxy};
 
 use super::{BusSource, ClientId, Host};
@@ -117,6 +119,10 @@ pub enum UserEvent {
 /// page reads it, and one with no settings portal says nothing, which leaves
 /// the look as it is. Only a host on a display asks: a headless one draws the
 /// look it was given, every run.
+///
+/// Linux's alone: Windows and macOS say it through the window library, at the
+/// start and as it changes (`app.rs`, `system_theme` and `ThemeChanged`).
+#[cfg(target_os = "linux")]
 fn follow_color_scheme(proxy: &Proxy) {
     let proxy = proxy.clone();
     let spawned = std::thread::Builder::new()
@@ -265,6 +271,7 @@ pub fn run(
 
     let (proxy, events) = Proxy::shown(&event_loop);
     let mut host = host;
+    #[cfg(target_os = "linux")]
     follow_color_scheme(&proxy);
     spawn_disk(&mut host, &proxy)?;
     set_app_wake(&mut host, &proxy);
@@ -379,6 +386,7 @@ pub fn run_local(
         EventLoop::new().map_err(|e| format!("cannot create the window event loop ({e})"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let (proxy, events) = Proxy::shown(&event_loop);
+    #[cfg(target_os = "linux")]
     follow_color_scheme(&proxy);
     spawn_disk(&mut host, &proxy)?;
     set_app_wake(&mut host, &proxy);

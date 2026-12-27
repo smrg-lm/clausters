@@ -179,6 +179,30 @@ struct Saving {
 /// runs on its host's main thread, between two of its own events.
 const STATE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The segment at `path`, made there or adopted, claimed by this process.
+#[cfg(all(feature = "realtime", unix))]
+fn served_segment(path: &std::path::Path) -> Result<Arc<clausters::server::ipc::Segment>, String> {
+    use clausters::server::ipc::{Regions, Segment};
+    let (segment, _) = Segment::open_or_create(path, Regions::default())
+        .map_err(|e| format!("the segment at {}: {e}", path.display()))?;
+    if !segment.claim_control() {
+        return Err(format!(
+            "the segment at {} is served by another process",
+            path.display()
+        ));
+    }
+    Ok(segment)
+}
+
+/// A segment is mapped from a file on Unix alone (`docs/ipc.md`).
+#[cfg(all(feature = "realtime", not(unix)))]
+fn served_segment(path: &std::path::Path) -> Result<Arc<clausters::server::ipc::Segment>, String> {
+    Err(format!(
+        "the segment at {}: this platform has none to map",
+        path.display()
+    ))
+}
+
 /// **The engine an application holds**: the server that serves it, whose
 /// translator builds the application's commands and whose loop takes back
 /// what the engine hands over, and the device it runs on when it has one.
@@ -380,27 +404,15 @@ impl AppEngine {
     /// (made there, or adopted when it is there and nobody serves it), whose
     /// ring a client reaches the engine through, served as a server's is
     /// ([`Self::serve`]); the file is removed when the engine goes. Refused
-    /// when another process serves the segment. Its parallel groups run over
+    /// when another process serves the segment, and on a platform with no
+    /// segment to map (Windows). Its parallel groups run over
     /// `workers` DSP threads, none included ([`workers`] is the default), and
     /// fork only while a callback's load asks for it (`docs/parallel.md`).
     #[cfg(feature = "realtime")]
     pub fn open_at(shm: Option<&std::path::Path>, workers: usize) -> Result<AppEngine, String> {
         use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
-        use clausters::server::ipc::{IpcPeer, Regions, Role, Segment};
-        let segment = match shm {
-            Some(path) => {
-                let (segment, _) = Segment::open_or_create(path, Regions::default())
-                    .map_err(|e| format!("the segment at {}: {e}", path.display()))?;
-                if !segment.claim_control() {
-                    return Err(format!(
-                        "the segment at {} is served by another process",
-                        path.display()
-                    ));
-                }
-                Some(segment)
-            }
-            None => None,
-        };
+        use clausters::server::ipc::{IpcPeer, Role};
+        let segment = shm.map(served_segment).transpose()?;
         let (backend, handle) = clausters::server::backend::start(
             workers,
             segment.clone(),

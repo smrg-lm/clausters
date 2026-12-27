@@ -273,6 +273,8 @@ pub(super) struct App {
     /// the samples of that view had been written when its summary was last
     /// refreshed. What moves it is a recording, and the
     /// difference is exactly the span to re-read.
+    // read over the mapped samples, which are Unix's alone (`serverleg.rs`)
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) frontiers: HashMap<(i32, i32), u64>,
     /// Next scheduled re-query of the server's node tree (the `/node_set` poll).
     pub(super) next_query: Instant,
@@ -589,12 +591,21 @@ impl App {
                 self.apply(lp, ClientId::Local, effects);
             }
             UserEvent::LocalQuit => lp.exit(),
-            UserEvent::SystemDark(dark) => {
-                for def in self.host.set_system_dark(dark) {
-                    self.redraw(def);
-                }
-            }
+            UserEvent::SystemDark(dark) => self.follow_dark(dark),
         }
+    }
+
+    /// The desktop prefers dark, or light: every window whose look follows
+    /// the system's is drawn again.
+    fn follow_dark(&mut self, dark: bool) {
+        for def in self.host.set_system_dark(dark) {
+            self.redraw(def);
+        }
+    }
+
+    /// The platform's own word for it, where its windows say it.
+    fn follow_theme(&mut self, theme: winit::window::Theme) {
+        self.follow_dark(theme == winit::window::Theme::Dark);
     }
 
     /// After handling events, schedule the next wake-up: a ~30 fps repaint for
@@ -1040,6 +1051,10 @@ impl Drop for Shown {
 impl ApplicationHandler for Shown {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.app.start(Loop::Shown(event_loop));
+        // what the platform prefers, where its windows know it
+        if let Some(theme) = event_loop.system_theme() {
+            self.app.follow_theme(theme);
+        }
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
@@ -1151,6 +1166,7 @@ impl App {
                     ws.repaint();
                 }
             }
+            WindowEvent::ThemeChanged(theme) => self.follow_theme(theme),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 // The letter under a chord, the typed character otherwise --
                 // see `key_pressed`.

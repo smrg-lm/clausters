@@ -37,7 +37,6 @@ use clausters_gui::host::ClientId;
 // feature); these are only needed on that path.
 #[cfg(feature = "standalone")]
 use clausters_core::wire::osc::encode;
-#[cfg(unix)]
 use clausters_gui::host::HeadClock;
 #[cfg(feature = "standalone")]
 use clausters_gui::host::ServerLink;
