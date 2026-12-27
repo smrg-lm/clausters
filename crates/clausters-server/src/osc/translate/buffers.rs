@@ -120,13 +120,17 @@ pub fn parse_buffer_msg(
             };
             let current = allocated(mirror, index)?;
             let mut tail = Args::after(args, 2);
+            let file_start = tail.opt_int()?.unwrap_or(0).max(0) as usize;
+            let num_frames = tail.opt_int()?.unwrap_or(-1) as i64;
+            let buf_start = tail.opt_int()?.unwrap_or(0);
+            let buf_start = place_in(buf_start, "bufStart", index, current.frames(), "frames")?;
             (
                 index,
                 NrtJob::Read {
                     path,
-                    file_start: tail.opt_int()?.unwrap_or(0).max(0) as usize,
-                    num_frames: tail.opt_int()?.unwrap_or(-1) as i64,
-                    buf_start: tail.opt_int()?.unwrap_or(0).max(0) as usize,
+                    file_start,
+                    num_frames,
+                    buf_start,
                     current,
                     channels,
                 },
@@ -366,6 +370,16 @@ pub fn parse_buffer_msg(
     Ok((index, job))
 }
 
+/// Where a run starts in a buffer `len` long, named `what` when it is refused:
+/// before the first or past the end is a mistake and not a short run, as every
+/// other write of a buffer says.
+fn place_in(at: i32, what: &str, index: i32, len: usize, unit: &str) -> Result<usize, String> {
+    usize::try_from(at)
+        .ok()
+        .filter(|at| *at <= len)
+        .ok_or_else(|| format!("{what} {at} is outside buffer {index} ({len} {unit})"))
+}
+
 /// Parses a `/buffer_gen bufnum cmd ...` command into the buffer index and the NRT
 /// job that fills it. The named `cmd` selects a generator (`sine1`/`sine2`/
 /// `sine3`/`cheby`) or `copy`; the flag int and the trailing floats are pulled
@@ -408,9 +422,9 @@ pub fn parse_buffer_gen(
             };
             readable(&src, *src_buf)?;
             GenCommand::Copy {
-                dst_start: (*dst_start).max(0) as usize,
+                dst_start: place_in(*dst_start, "dstStart", index, current.len(), "samples")?,
+                src_start: place_in(*src_start, "srcStart", *src_buf, src.len(), "samples")?,
                 src,
-                src_start: (*src_start).max(0) as usize,
                 num: *num as i64,
             }
         }

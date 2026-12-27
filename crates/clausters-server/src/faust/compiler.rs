@@ -44,7 +44,7 @@ impl CompilerThread {
                     // The bracket is the compilation; waiting for the next
                     // request is not work (`server::meters`).
                     let busy = crate::server::meters::stamp();
-                    let outcome = run_request(&req);
+                    let outcome = crate::server::answered(|| run_request(&req));
                     meters.add(crate::server::meters::Role::Faust, 0, busy.elapsed_nanos());
                     let result = CompileResult {
                         name: req.name,

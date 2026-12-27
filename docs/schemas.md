@@ -1226,6 +1226,7 @@ Buffer readers **and writers** are **mono** (one output per UGen, unlike scsynth
 /buffer_alloc     bufnum frames [channels=1] [sampleRate=0]   # zeroed buffer; 0 = the server's rate
 /buffer_allocRead bufnum path [fileStart=0] [numFrames=0=all] # shape from the file
 /buffer_read      bufnum path [fileStart=0] [numFrames=-1=all] [bufStart=0]
+                      (bufStart is a frame of the buffer; one outside it is refused)
 /buffer_allocReadChannel bufnum path fileStart numFrames channel...  # shape from the file, selected channels
 /buffer_readChannel      bufnum path fileStart numFrames bufStart channel...
 /buffer_write     bufnum path [header="wav"] [format="int16"|"int8"|"int24"|"int32"|"float"|"double"] [numFrames=-1] [startFrame=0]
@@ -1300,7 +1301,7 @@ The `flags` int packs three bits, `normalize`(1) + `wavetable`(2) + `clear`(4) �
 | `sine2` | flags, (freq amp)… | partials at arbitrary (possibly fractional) harmonic numbers |
 | `sine3` | flags, (freq amp phase)… | as `sine2` with a per-partial phase in radians |
 | `cheby` | flags, amp… | a waveshaping transfer function `Σ amp[k]·(T_{k+1}(x) − T_{k+1}(0))` of Chebyshev polynomials over `x∈[−1,1]`, each shifted to pass through 0 at `x = 0` so a silent input stays silent (`amp[0]` weights `T₁`, the linear/passthrough term), sampled as scsynth's: in wavetable form its pairs span `[−1, 1]` inclusive; read by `Shaper` |
-| `copy` | dstStart srcBufnum srcStart numSamples | overlays `numSamples` of another buffer onto this one (`numSamples < 0` = to the end of the shorter side) |
+| `copy` | dstStart srcBufnum srcStart numSamples | overlays `numSamples` of another buffer onto this one (`numSamples < 0` = to the end of the shorter side); a start outside its buffer is refused |
 | `env` | level0, (level time shape curve)… | discretizes a break-point envelope across the whole buffer (see below); no flags |
 
 `env` fills the buffer with a **break-point curve** — the buffer-world form of an automation curve. The arguments are the same decomposition an `EnvGen` carries: an initial `level0`, then one `(level, time, shape, curve)` quad per segment, where `shape` is the envelope-shape number (0 step, 1 linear, 2 exponential, 3 sine, 4 welch, 5 custom-`curve`, 6 squared, 7 cubed, 8 hold) and `curve` is read only by the custom shape. Each output sample evaluates the segment it falls in through the **same shared math** (`clausters-core`'s `envshape`) the `EnvGen` UGen plays, so a curve drawn or edited on a client (the `bpf` editor) and this buffer read identically. Segment `time`s are **relative** — only their proportions matter, since the buffer holds the curve *shape*; playback rate maps it onto real time (e.g. a `PlayBuf` whose rate spans the buffer over the desired duration). The mono curve is written to every channel. A client reads it back onto a control bus to drive `/node_map`-ed controls.

@@ -29,6 +29,9 @@ use std::time::Duration;
 use crate::dsp::buffer::Buffer;
 
 pub enum NrtJob {
+    /// A job that panics, to see that one that does is answered.
+    #[cfg(test)]
+    Fault,
     /// `/buffer_alloc` (and `/buffer_zero`, which knows the shape from the mirror):
     /// a fresh zeroed buffer.
     Alloc {
@@ -360,7 +363,7 @@ impl NrtChain {
             },
             (other, _) => other,
         };
-        let mut outcome = run_job(job);
+        let mut outcome = crate::server::answered(|| run_job(job));
         // written into the queue's own buffer: installed again
         if let (Some(queued), Ok(NrtAction::Wrote { .. })) = (queued, &outcome) {
             outcome = Ok(NrtAction::Install(queued));
@@ -867,6 +870,7 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
             }
             let channels = current.channels();
             let mut data = current.to_vec();
+            let buf_start = buf_start.min(current.frames());
             let take = file
                 .frames()
                 .min(current.frames().saturating_sub(buf_start));
@@ -940,6 +944,8 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
             size,
         } => spectral(&base, &region, edit, size),
         NrtJob::Free => Ok(NrtAction::Clear),
+        #[cfg(test)]
+        NrtJob::Fault => panic!("a fault made on purpose"),
         NrtJob::Store { path, bytes } => clausters_core::platform::files::write(&path, &bytes)
             .map(|()| NrtAction::None)
             .map_err(|e| format!("{path}: {e}")),
@@ -950,6 +956,12 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
 /// the samples that changed are written, once every channel is edited, so a
 /// refusal writes nothing.
 fn spectral(base: &Buffer, region: &Region, edit: Edit, size: usize) -> Result<NrtAction, String> {
+    if !spectral::SIZES.contains(&size) {
+        let (least, most) = (spectral::SIZES.start(), spectral::SIZES.end());
+        return Err(format!(
+            "a window of {size} samples: from {least} to {most}"
+        ));
+    }
     let (frames, channels) = (base.frames(), base.channels().max(1));
     // no more than the edit reads: a window's reach of a window's reach, and
     // what its background is measured over
@@ -1509,4 +1521,34 @@ fn write_wav(
         at += n;
     }
     writer.finalize()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A job that panics is a job that failed**, and the ones after it run:
+    /// the thread outlives it.
+    #[test]
+    fn a_job_that_panics_is_answered_and_the_next_one_runs() {
+        let thread = NrtThread::spawn(None, crate::server::meters::Meters::new(0));
+        let request = |job| NrtRequest {
+            cmd: "/buffer_free",
+            index: 0,
+            client: ClientId::Tcp(1),
+            chained: false,
+            job,
+            queued: crate::server::meters::stamp(),
+        };
+        let wait = Duration::from_secs(10);
+        for _ in 0..2 {
+            assert!(thread.submit(request(NrtJob::Fault)).is_ok());
+            let failed = thread.recv_result_timeout(wait).expect("an answer");
+            let said = failed.outcome.map(|_| ()).expect_err("it failed");
+            assert!(said.contains("on purpose"), "{said}");
+        }
+        assert!(thread.submit(request(NrtJob::Free)).is_ok());
+        let next = thread.recv_result_timeout(wait).expect("an answer");
+        assert!(matches!(next.outcome, Ok(NrtAction::Clear)));
+    }
 }

@@ -331,6 +331,7 @@ fn copy_samples(
     num: i64,
 ) -> Vec<f32> {
     let mut data = current.to_vec();
+    let dst_start = dst_start.min(data.len());
     let dst_avail = data.len().saturating_sub(dst_start);
     let src_avail = src.len().saturating_sub(src_start);
     let mut take = dst_avail.min(src_avail);

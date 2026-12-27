@@ -429,3 +429,54 @@ fn a_region_of_a_spectrum_is_edited_in_place() {
     assert_eq!(fails(&mut s).len(), 2);
     assert_eq!(read_back(&mut s, 0, 256), before);
 }
+
+/// **A run that starts outside its buffer is refused**, and a window of a
+/// size there is none of: the buffer keeps what it held and the next command
+/// is answered.
+#[test]
+fn a_run_that_starts_outside_the_buffer_is_refused() {
+    let mut s = session(1);
+    let int = OscType::Int;
+    for index in [0, 1] {
+        send(&mut s, "/buffer_alloc", vec![int(index), int(64), int(1)]);
+    }
+    send(
+        &mut s,
+        "/buffer_fill",
+        vec![int(0), int(0), int(64), OscType::Float(0.5)],
+    );
+    assert_eq!(fails(&mut s), Vec::<String>::new());
+    let copy = |to: i32, from: i32| {
+        let name = OscType::String("copy".into());
+        vec![int(0), name, int(to), int(1), int(from), int(-1)]
+    };
+    let read = |to: i32| {
+        let path = OscType::String("no such file".into());
+        vec![int(0), path, int(0), int(-1), int(to)]
+    };
+    let window = |size: i32| {
+        let mut args = vec![int(0), OscType::String("erase".into()), int(0)];
+        args.push(OscType::Long(64));
+        args.extend([0.0, 24_000.0].map(OscType::Double));
+        args.extend([OscType::Float(0.0), int(size)]);
+        args
+    };
+    for (addr, args) in [
+        ("/buffer_gen", copy(65, 0)),
+        ("/buffer_gen", copy(-1, 0)),
+        ("/buffer_gen", copy(0, 65)),
+        ("/buffer_gen", copy(0, -1)),
+        ("/buffer_read", read(65)),
+        ("/buffer_read", read(-1)),
+        ("/buffer_spectral", window(0)),
+        ("/buffer_spectral", window(-1)),
+        ("/buffer_spectral", window(i32::MAX)),
+    ] {
+        send(&mut s, addr, args.clone());
+        assert_eq!(fails(&mut s).len(), 1, "{addr} {args:?}");
+        assert_eq!(read_back(&mut s, 0, 64), vec![0.5; 64], "{addr} {args:?}");
+    }
+    // where the buffer ends there is room for nothing, and it is a place
+    send(&mut s, "/buffer_gen", copy(64, 0));
+    assert_eq!(fails(&mut s), Vec::<String>::new());
+}
