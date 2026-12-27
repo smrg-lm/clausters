@@ -15,6 +15,7 @@ use clausters_document::multitrack::recording::Pass;
 use clausters_document::{Beat, EventSequence, NodeId, Point};
 use clausters_editing::notes_playback::map;
 use clausters_editing::pedal::is_pedal;
+use serde_json::{Value, json};
 
 /// How near two instants are one, in seconds.
 const SAME: f64 = 1e-6;
@@ -45,6 +46,96 @@ pub fn tempo_from(map: &TempoMap, from: f64) -> TempoMap {
     let later = map.breakpoints().into_iter().filter(|p| p.beats > from);
     points.extend(later.map(|p| step(p.beats - from, p.tempo)));
     TempoMap::from_breakpoints(&points).unwrap_or_else(|_| TempoMap::new(map.tempo_at(from)))
+}
+
+/// **The notes of a recording still being played**, for a view of them: what
+/// comes in paired into notes as it does, and each look at them only what is
+/// new since the last one. The file it leaves is what is written
+/// ([`take_of`]); this is drawn meanwhile.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Coming {
+    /// How many messages were read.
+    read: usize,
+    /// Which pass over the timeline is shown, and where it starts, in
+    /// samples of the recording.
+    pass: (usize, f64),
+    /// The notes let go in it and the ones held: start and end in samples of
+    /// the recording, pitch, velocity and channel.
+    settled: Vec<[f64; 5]>,
+    held: Vec<[f64; 5]>,
+    /// How many of those let go were said.
+    said: usize,
+}
+
+impl Coming {
+    /// How many messages it has read.
+    pub(crate) fn read(&self) -> usize {
+        self.read
+    }
+
+    /// What came in since.
+    pub(crate) fn take(&mut self, messages: &[(i64, [u8; 3])]) {
+        self.read += messages.len();
+        for (at, [status, key, velocity]) in messages {
+            let (at, key) = (*at as f64, f64::from(*key));
+            let channel = f64::from(status & 15);
+            let strikes = status & 0xF0 == 0x90 && *velocity > 0;
+            if !strikes && !matches!(status & 0xF0, 0x80 | 0x90) {
+                continue;
+            }
+            // a key struck again lets go of the stroke before it
+            let there = (self.held.iter()).position(|n| n[2] == key && n[4] == channel);
+            if let Some(there) = there {
+                let mut note = self.held.remove(there);
+                note[1] = at;
+                if at > 0.0 && note[0] >= self.pass.1 {
+                    self.settled.push(note);
+                }
+            }
+            if strikes {
+                let velocity = f64::from(*velocity);
+                self.held.push([at.max(0.0), 0.0, key, velocity, channel]);
+            }
+        }
+    }
+
+    /// **The notes of `passes` since they were last asked for**, up to the
+    /// pass under way, as pieces of what a window draws of them (its `grown`
+    /// prop): the pass each is of, and `at`, where it starts, `to`, how long
+    /// it is, `first`, how many of the notes said before stand, and the
+    /// `notes` after them, flat quintuples of start, length, pitch, velocity
+    /// and channel. Times are of an axis of `axis` units a second, a pass'
+    /// seconds being of a recording at `rate` samples a second.
+    ///
+    /// The notes held are said each time, last, so what was said of them does
+    /// not stand.
+    pub(crate) fn pieces(&mut self, passes: &[Pass], rate: f64, axis: f64) -> Vec<(usize, Value)> {
+        let mut out = Vec::new();
+        for (n, pass) in passes.iter().enumerate().skip(self.pass.0.max(1) - 1) {
+            let from = pass.read * rate;
+            let to = from + (pass.span.end.0 - pass.span.start.0) * rate;
+            if self.pass != (n + 1, from) {
+                self.pass = (n + 1, from);
+                self.settled.retain(|note| note[0] >= from);
+                self.said = 0;
+            }
+            let first = std::mem::replace(&mut self.said, self.settled.len());
+            let held = (self.held.iter()).map(|note| [note[0], to, note[2], note[3], note[4]]);
+            let notes: Vec<f64> = (self.settled[first..].iter().copied())
+                .chain(held)
+                .filter(|note| note[0] >= from && note[0] < to)
+                .flat_map(|[start, end, pitch, velocity, channel]| {
+                    let secs = |samples: f64| samples / rate * axis;
+                    let (start, end) = (secs(start - from), secs(end.min(to) - start));
+                    [start, end, pitch, velocity, channel]
+                })
+                .collect();
+            let (at, to) = (pass.span.start.0 * axis, (to - from) / rate * axis);
+            let piece = json!({"at": at, "to": to, "first": first, "notes": notes});
+            out.push((n + 1, piece));
+        }
+        out
+    }
 }
 
 /// **`take` in the format of `sequence`**, which it is laid into: what the

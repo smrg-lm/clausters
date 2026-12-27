@@ -401,6 +401,7 @@ impl MultitrackEditor {
         dialogs: Option<&[Value]>,
         f: impl FnOnce(&Window<'_>) -> T,
     ) -> T {
+        self.stated.set(self.stated.get() + 1);
         // read before the multitrack is held, since it reads it too
         let lanes = self.lanes_shown();
         let params = self.header_params();

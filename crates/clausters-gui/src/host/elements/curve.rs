@@ -315,6 +315,25 @@ impl Curve {
         self.points = points;
     }
 
+    /// **The curve from `from` to `to` is `points`** (flat `time value shape
+    /// curve` quads), both ends included, and what it was outside them: a
+    /// span of it written while it is drawn.
+    pub(crate) fn write_span(&mut self, from: f64, to: f64, flat: &[f64]) {
+        let inside = flat.as_chunks::<4>().0.iter().map(|q| BpfPoint {
+            time: q[0].max(0.0),
+            value: (q[1] as f32).clamp(self.min, self.max),
+            shape: q[2] as i32,
+            curve: q[3] as f32,
+        });
+        let a = self.points.partition_point(|p| p.time < from);
+        let b = self.points.partition_point(|p| p.time <= to).max(a);
+        let mut points = Vec::with_capacity(self.points.len() + flat.len() / 4);
+        points.extend_from_slice(&self.points[..a]);
+        points.extend(inside);
+        points.extend_from_slice(&self.points[b..]);
+        self.state(points);
+    }
+
     /// The container reported its points as they stand: what moves after this is
     /// what its release reports.
     pub(crate) fn told(&mut self) {

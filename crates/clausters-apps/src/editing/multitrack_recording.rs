@@ -24,6 +24,7 @@
 
 use std::collections::HashSet;
 
+use clausters_core::analysis::peaks::measure::SUMMARY_BUCKET;
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
@@ -36,18 +37,19 @@ use clausters_editing::metronome::Counts;
 use clausters_editing::pass::Pass;
 use clausters_editing::playback::MultitrackPlayback;
 use clausters_editing::recorder::{Input, Player, TakeOut};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::multitrack_operations::{Landed, SaveTo};
 use super::multitrack_runs::{Tracks, effect, meters_of};
 use super::stretch::Stretch;
-use super::{Caller, Editing, Member, MemberId, Raised, Ran};
+use super::{Buckets, Caller, Editing, Following, Member, MemberId, Raised, Ran};
 use crate::closing::Leaving;
 use crate::multitrack::editor::recording::{Drawn, UnderWay};
 use crate::multitrack::import::{self, AUDIO, File, Held, Importing};
 use crate::multitrack::operations::Command;
 use crate::multitrack::sequences::{self, SEQUENCES};
 use crate::multitrack::{rendering, sources};
+use crate::notes::recorded::Coming;
 
 /// How long a file runs past the last sample it is read to, in seconds: what
 /// the engine may still hold of it as it is closed.
@@ -63,6 +65,8 @@ const GONE: u64 = 1024;
 const RETRIES: f64 = 60.0;
 /// What is refused while a recording that ended has not landed.
 const STILL_WRITTEN: &str = "the last recording is still being written";
+/// How often what is being written is drawn, in seconds.
+pub(super) const GROWS: f64 = 0.1;
 /// A span with no end, in seconds.
 const OPEN: f64 = 1e9;
 
@@ -73,6 +77,8 @@ struct Take {
     name: String,
     path: String,
     of: What,
+    /// The notes of it that came in, as the window draws them.
+    coming: Coming,
 }
 
 /// **What a file holds.**
@@ -163,6 +169,29 @@ fn left_out(track: &Track, name: &str, inputs: usize) -> Option<String> {
     let missing = recording::inputs_missing(track, inputs);
     let named: Vec<String> = missing.iter().map(|i| (i + 1).to_string()).collect();
     (!named.is_empty()).then(|| format!("{name}: the device has no input {}", named.join(", ")))
+}
+
+/// A correction, as the effect that sets it.
+pub(super) fn set(correction: clausters_editing::conversation::Correction) -> serde_json::Value {
+    json!({"kind": "set", "widget": correction.widget, "props": correction.props})
+}
+
+/// **Buckets of a take as a piece of its box**, which reads `long` frames of
+/// the file from `read` on: counted from the bucket that is in, and none
+/// outside them, which are of a pass before this one, of what the input was
+/// late by or of what the file goes on for after it.
+fn sound_piece(new: &Buckets, (read, long): (f64, f64)) -> Option<Value> {
+    let bucket = SUMMARY_BUCKET as f64;
+    let base = (read.max(0.0) / bucket) as usize;
+    let first = new.first.max(base);
+    let end = ((read + long) / bucket).ceil() as usize;
+    let of = |n: usize| (n.saturating_sub(new.first) * new.channels * 3).min(new.stats.len());
+    let stats = new
+        .stats
+        .get(of(first)..of(end))
+        .filter(|s| !s.is_empty())?;
+    Some(json!({"channels": new.channels, "first": first - base,
+        "start": read - (base * SUMMARY_BUCKET) as f64, "stats": stats}))
 }
 
 fn say(ran: &mut Ran, reason: impl Into<String>) {
@@ -288,6 +317,7 @@ impl Editing {
                     path: import::unique(&place, SEQUENCES, &file, &mut chosen),
                     name,
                     of: What::Notes(None),
+                    coming: Coming::default(),
                 });
                 continue;
             }
@@ -309,6 +339,7 @@ impl Editing {
                 name,
                 path,
                 of: What::Sound,
+                coming: Coming::default(),
             });
         }
         for (folder, sound) in [(AUDIO, true), (SEQUENCES, false)] {
@@ -543,13 +574,141 @@ impl Editing {
         matches!(self.member(member), Some(Member::Multitrack(e)) if e.is_recording())
     }
 
+    /// Whether anything is drawn in member `member`'s window as it is
+    /// written: a take, notes, a curve under a hand.
+    fn grows(&self, member: MemberId) -> bool {
+        matches!(self.member(member), Some(Member::Multitrack(e)) if e.writing() || e.grows())
+    }
+
+    /// **What grew in member `member`'s window**, drawn as it is written: ten
+    /// times a second of the engine's, whatever the turns are, and what is
+    /// recorded as far as it was measured.
+    fn draw_grown(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        caller: &mut dyn Caller,
+        ran: &mut Ran,
+    ) {
+        let Some(clock) = self.engine.as_ref().map(|engine| engine.clock()) else {
+            return;
+        };
+        // a take that landed, or that nobody records any more, is let go at once
+        let over = tracks.recording.is_none()
+            && matches!(self.member(member), Some(Member::Multitrack(e)) if e.grows());
+        if !over && clock.abs_diff(tracks.grown_at) < (GROWS * tracks.rate) as u64 {
+            return;
+        }
+        tracks.grown_at = clock;
+        let (names, boxes) = self.boxes_grown(member, tracks, caller);
+        let now = self.multitrack_position(tracks);
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            let said = editor.set_growing(names);
+            for correction in said.into_iter().chain(editor.grown(now, boxes)) {
+                ran.effects.push(set(correction));
+            }
+        }
+    }
+
+    /// **The boxes being recorded in member `member`'s window**, by name, and
+    /// what each grew by since it was last asked: a box a track, over the
+    /// pass under way, where the regions it leaves will lie.
+    fn boxes_grown(
+        &self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        caller: &mut dyn Caller,
+    ) -> (Vec<String>, Vec<Value>) {
+        let (Some(engine), Some(Member::Multitrack(editor)), Some(recording)) =
+            (&self.engine, self.member(member), &mut tracks.recording)
+        else {
+            return Default::default();
+        };
+        let shown: Vec<String> = editor.growing().to_vec();
+        let (mut names, mut pieces) = (Vec::new(), Vec::new());
+        let (time, within) = (&recording.time, recording.within);
+        let latency = engine.round_trip();
+        let most = match recording.stage {
+            Stage::Rolling => u64::MAX,
+            Stage::Arriving { lasted, .. } | Stage::Closing { lasted, .. } => lasted,
+        };
+        let sounds = recording.takes.iter().filter(|take| take.is_sound());
+        let paths: Vec<&str> = sounds.map(|take| take.path.as_str()).collect();
+        let mut measured = caller.measured(&paths).into_iter();
+        for take in &mut recording.takes {
+            let track = take.track.0.to_string();
+            let name = |pass: usize| format!("{track}.{pass}");
+            let grown = match take.of {
+                What::Sound => measured.next().flatten().and_then(|new| {
+                    let until = (new.first + new.stats.len() / (new.channels * 3)) * SUMMARY_BUCKET;
+                    let lasted = (until as u64).saturating_sub(latency).min(most);
+                    let passes = time.passes(lasted, latency, within, tracks.rate);
+                    let pass = passes.last()?;
+                    let length = pass.span.end.0 - pass.span.start.0;
+                    let read = (pass.read * tracks.rate, length * tracks.rate);
+                    let mut piece = sound_piece(&new, read)?;
+                    piece["at"] = json!(pass.span.start.0 * editor.rate());
+                    piece["rate"] = json!(tracks.rate / editor.rate());
+                    Some((passes.len(), piece))
+                }),
+                What::Notes(Some(id)) => {
+                    engine.midi_since(id, take.coming.read()).and_then(|came| {
+                        take.coming.take(&came.messages);
+                        let lasted = (came.now.max(0) as u64).min(most);
+                        let passes = time.passes(lasted, 0, within, tracks.rate);
+                        let coming = &mut take.coming;
+                        coming.pieces(&passes, tracks.rate, editor.rate()).pop()
+                    })
+                }
+                _ => None,
+            };
+            if let Some((pass, mut piece)) = grown {
+                piece["at"] = json!(piece["at"].as_f64().map(f64::round));
+                piece["name"] = json!(name(pass));
+                piece["track"] = json!(track);
+                names.push(name(pass));
+                pieces.push(piece);
+            } else {
+                // what there is of it stands
+                let of = format!("{track}.");
+                names.extend(shown.iter().find(|n| n.starts_with(&of)).cloned());
+            }
+        }
+        (names, pieces)
+    }
+
+    /// The files being recorded, for the caller to measure as they are
+    /// written.
+    fn following(&self) -> Vec<Following> {
+        let mut out = Vec::new();
+        for (member, tracks) in &self.tracks {
+            let (Some(Member::Multitrack(editor)), Some(recording)) =
+                (self.member(*member), &tracks.recording)
+            else {
+                continue;
+            };
+            let Some(place) = editor.made_place() else {
+                continue;
+            };
+            out.extend(
+                (recording.takes.iter())
+                    .filter(|t| t.is_sound())
+                    .map(|take| Following {
+                        recording: u64::from(*member),
+                        path: take.path.clone(),
+                        peaks: place.peaks_for(&take.path),
+                        every: editor.piece_length(),
+                    }),
+            );
+        }
+        out
+    }
+
     /// What member `member`'s window draws of a recording.
     fn draw_recording(&mut self, member: MemberId, drawn: Option<Drawn>, ran: &mut Ran) {
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             for correction in editor.draw_recording(drawn) {
-                ran.effects
-                    .push(json!({"kind": "set", "widget": correction.widget,
-                        "props": correction.props}));
+                ran.effects.push(set(correction));
             }
         }
     }
@@ -620,10 +779,14 @@ impl Editing {
             .tracks
             .iter()
             .filter(|(member, tracks)| {
-                tracks.recording.is_some() || tracks.after.is_some() || self.drawn(**member)
+                tracks.recording.is_some()
+                    || tracks.after.is_some()
+                    || self.drawn(**member)
+                    || self.grows(**member)
             })
             .map(|(member, _)| *member)
             .collect();
+        caller.follow(&self.following());
         let mut out = self.roll_recordings(ids);
         for member in members {
             let Some(mut tracks) = self.tracks.remove(&member) else {
@@ -636,6 +799,7 @@ impl Editing {
                 self.draw_recording(member, None, &mut ran);
                 self.after_recording(member, &mut tracks, caller, ids, &mut ran);
             }
+            self.draw_grown(member, &mut tracks, caller, &mut ran);
             self.tell_take(member, &tracks);
             if self.hear(member, &mut tracks, ids) {
                 ran.effects.push(effect("resync", json!({})));
@@ -707,6 +871,9 @@ impl Editing {
                     .collect();
                 let whole = read == *seen && read.iter().all(|frames| *frames >= needed);
                 *seen = read;
+                // each with its peaks, which are of what was measured already
+                let mut sounds = recording.takes.iter().filter(|take| take.is_sound());
+                let whole = whole && sounds.all(|take| caller.followed(&take.path));
                 if whole || clock >= *until {
                     let last = clock > *until + (RETRIES * rate) as u64;
                     let (lasted, recording) = (*lasted, recording.clone());
@@ -928,9 +1095,7 @@ impl Editing {
         for seat in &mut self.seats {
             if let Member::Multitrack(editor) = &mut seat.member {
                 for correction in editor.set_input_open(open) {
-                    ran.effects
-                        .push(json!({"kind": "set", "widget": correction.widget,
-                            "props": correction.props}));
+                    ran.effects.push(set(correction));
                 }
             }
         }

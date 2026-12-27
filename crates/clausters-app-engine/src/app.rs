@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use clausters_apps::editing::{Caller, Editing, MemberId, call_json};
+use clausters_apps::editing::{Buckets, Caller, Editing, Following, MemberId, call_json};
 use clausters_apps::takes::{Header, Heard, Listen};
 use clausters_core::wire::ids::{IdSpaces, ServerShape};
 use clausters_editing::apply::Step;
@@ -31,6 +31,7 @@ use serde_json::{Value, json};
 pub use clausters_apps::editing::Raised;
 
 use crate::AppEngine;
+use crate::following::Followed;
 use crate::held::Readers;
 use crate::listening::{self, Listening};
 
@@ -83,6 +84,8 @@ pub struct App {
     live: HashMap<MemberId, Vec<Arc<AtomicBool>>>,
     /// The renders handed off and not landed yet, a member each.
     rendering: Vec<MemberId>,
+    /// The files being recorded, measured as they are written.
+    followed: Followed,
     /// The runs whose save waits for a recording to land, by member.
     waiting: HashMap<MemberId, u64>,
     /// Whether a recording is under way, or on its way to its track.
@@ -106,6 +109,7 @@ impl std::fmt::Debug for App {
 /// disk, and the steps carried out on its turn.
 struct Here<'a> {
     live: &'a mut HashMap<MemberId, Vec<Arc<AtomicBool>>>,
+    followed: &'a mut Followed,
 }
 
 impl Caller for Here<'_> {
@@ -132,6 +136,18 @@ impl Caller for Here<'_> {
             live.store(false, Ordering::Release);
         }
     }
+
+    fn follow(&mut self, files: &[Following]) {
+        self.followed.follow(files);
+    }
+
+    fn measured(&mut self, paths: &[&str]) -> Vec<Option<Buckets>> {
+        self.followed.measured(paths)
+    }
+
+    fn followed(&mut self, path: &str) -> bool {
+        self.followed.whole(path)
+    }
 }
 
 impl App {
@@ -146,6 +162,7 @@ impl App {
             notes: channel(),
             live: HashMap::new(),
             rendering: Vec::new(),
+            followed: Followed::default(),
             waiting: HashMap::new(),
             recording: false,
             recorded: false,
@@ -160,6 +177,7 @@ impl App {
     pub fn forget(&mut self, editing: &mut Editing, member: MemberId) {
         let mut here = Here {
             live: &mut self.live,
+            followed: &mut self.followed,
         };
         here.call_off(member);
         for freed in editing.window_gone(member, &mut self.ids) {
@@ -244,6 +262,7 @@ impl App {
             lease,
             &mut Here {
                 live: &mut self.live,
+                followed: &mut self.followed,
             },
             &mut self.ids,
         );
@@ -293,6 +312,7 @@ impl App {
                         lease,
                         &mut Here {
                             live: &mut self.live,
+                            followed: &mut self.followed,
                         },
                         &mut self.ids,
                     );
@@ -314,6 +334,7 @@ impl App {
         let recorded = editing.recordings(
             &mut Here {
                 live: &mut self.live,
+                followed: &mut self.followed,
             },
             &mut self.ids,
         );

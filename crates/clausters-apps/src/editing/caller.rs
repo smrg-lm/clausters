@@ -34,6 +34,49 @@ pub trait Caller {
     /// Calls off member `member`'s renders under way, each before its next
     /// step.
     fn call_off(&mut self, member: MemberId);
+    /// **The files being recorded are `files`**, said on every turn there may
+    /// be any: each is measured as it is written, off the caller's turn, and
+    /// one no longer said is let go. A caller that measures none lands them
+    /// as any file is, measured once they are there.
+    fn follow(&mut self, _files: &[Following]) {}
+    /// **What was measured of each of the files at `paths`** since this was
+    /// last asked, all as of one instant: those of one recording are told as
+    /// far as each other.
+    fn measured(&mut self, paths: &[&str]) -> Vec<Option<Buckets>> {
+        paths.iter().map(|_| None).collect()
+    }
+    /// **The file at `path` is whole**: what is left of it is measured and its
+    /// peaks written. Whether that is done, so there is nothing to wait for.
+    fn followed(&mut self, _path: &str) -> bool {
+        true
+    }
+}
+
+/// **A file being recorded**, to be measured as it is written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Following {
+    /// The file.
+    pub path: String,
+    /// Where its peaks are written once it is whole.
+    pub peaks: String,
+    /// The recording it is of, which others are too: they are measured as far
+    /// as each other, though a disk is given each when it is its turn.
+    pub recording: u64,
+    /// How often it is read, in seconds: how long each piece of it drawn is.
+    pub every: f64,
+}
+
+/// **Buckets of a summary**, of a file still being written: the `first` one's
+/// index in it, and each one's minimum, maximum and mean square, channel by
+/// channel.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Buckets {
+    /// The first one's index.
+    pub first: usize,
+    /// How many channels each has.
+    pub channels: usize,
+    /// Their numbers.
+    pub stats: Vec<f32>,
 }
 
 /// **What an action raised**: its kind (`value`, `command`, `runtime`), and

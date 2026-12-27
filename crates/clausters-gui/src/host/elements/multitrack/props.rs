@@ -208,6 +208,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .unwrap_or(false),
         takes: HashMap::new(),
         views: HashMap::new(),
+        growing: Default::default(),
         next_view: 0,
         listed: HashMap::new(),
         asked: std::collections::HashSet::new(),
@@ -230,7 +231,15 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     // again keeps the boxes and the tracks held, and their owner's own hold
     // is not told back; and the tracks it last had brought into view, which
     // are again only where they are others
-    for key in ["selected", "held_tracks", "held_curves", "reveal"] {
+    // -- and what grows, which a window composed again is told of whole
+    for key in [
+        "selected",
+        "held_tracks",
+        "held_curves",
+        "reveal",
+        "growing",
+        "grown",
+    ] {
         if let Some(v) = props.get(key) {
             made.set(key, v);
         }
@@ -1216,6 +1225,11 @@ impl Multitrack {
                 }
                 None => false,
             },
+            "growing" => {
+                self.set_growing(names_of(v));
+                true
+            }
+            "grown" => self.grow(v),
             "keep_analysis" => {
                 self.keep_analysis = parse::truthy(v).unwrap_or(false);
                 let views = self.views.values_mut().map(|view| &mut view.body);

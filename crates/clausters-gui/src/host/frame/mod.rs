@@ -825,6 +825,27 @@ fn in_hand_of(placed: &[layout::Placed], inputs: &FrameInputs, id: i32) -> Vec<R
         .map_or_else(Vec::new, |p| in_hand_at(p, inputs))
 }
 
+/// **Where what was added to widget `id` since its picture is drawn**, laid
+/// out as `placed` ([`Element::grown`]), cut to what is seen of it: `None`
+/// where it cannot say.
+///
+/// [`Element::grown`]: crate::host::widget::Element::grown
+fn grown_of(placed: &[layout::Placed], inputs: &FrameInputs, id: i32) -> Option<Vec<Rect>> {
+    let Some(p) = placed.iter().find(|p| p.widget.id == Some(id)) else {
+        return Some(Vec::new());
+    };
+    let el = p.widget.kind.as_element()?;
+    let ctx = element_ctx(
+        inputs,
+        p.widget,
+        &p.metrics,
+        (p.rect, p.indent, p.scale, p.clip),
+        (p.text_fit, p.covered),
+    );
+    let seen = |r: Rect| p.clip.map_or(r, |c| c.intersect(r));
+    Some(el.grown(&ctx)?.into_iter().map(seen).collect())
+}
+
 /// **Where what every element of `placed` holds is drawn now**, for those
 /// that hold something: what a frame keeps with its picture, so the next
 /// step of a hand draws again where it was.

@@ -13,9 +13,11 @@ use clausters_core::wire::ids::IdSpaces;
 use clausters_editing::recorder::Player;
 use serde_json::json;
 
+use super::multitrack_recording::{GROWS, set};
 use super::roll_runs::{Roll, effect};
 use super::stretch::Stretch;
 use super::{Editing, Member, MemberId, Ran};
+use crate::notes::recorded::Coming;
 use crate::turn::{Leg, Record};
 
 /// The beats a second its file is counted in: only its seconds are read.
@@ -26,6 +28,21 @@ const TEMPO: f64 = 2.0;
 pub(super) struct Recording {
     id: i64,
     time: Stretch,
+    /// The notes of it that came in, as the window draws them.
+    coming: Coming,
+    /// The engine's clock when they were last drawn.
+    grown_at: u64,
+}
+
+impl Recording {
+    fn new(id: i64, time: Stretch) -> Self {
+        Self {
+            id,
+            time,
+            coming: Coming::default(),
+            grown_at: 0,
+        }
+    }
 }
 
 fn say(ran: &mut Ran, reason: impl Into<String>) {
@@ -96,7 +113,7 @@ impl Editing {
         {
             let time = Stretch::joining(roll.playback.pass(), here, engine.clock(), rate);
             let id = engine.record_midi(transport, time.start)?;
-            roll.recording = Some(Recording { id, time });
+            roll.recording = Some(Recording::new(id, time));
             return Ok(());
         }
         let shared = self
@@ -111,7 +128,7 @@ impl Editing {
             engine.drop_midi(id);
             return Err(why.to_string());
         }
-        roll.recording = Some(Recording { id, time });
+        roll.recording = Some(Recording::new(id, time));
         Ok(())
     }
 
@@ -124,7 +141,7 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) {
-        let Some(Recording { id, mut time }) = roll.recording.take() else {
+        let Some(Recording { id, mut time, .. }) = roll.recording.take() else {
             return;
         };
         self.draw_roll_recording(member, false, ran);
@@ -195,6 +212,7 @@ impl Editing {
             editor.set_recording(on);
             let told = editor.resync_all(version);
             ran.effects.push(effect("echo", json!({ "answer": told })));
+            ran.effects.extend(editor.none_grown().map(set));
         }
     }
 
@@ -213,6 +231,8 @@ impl Editing {
             let mut ran = Ran::default();
             if self.roll_is_over(&mut roll) {
                 self.roll_recorded(member, &mut roll, ids, &mut ran);
+            } else {
+                self.draw_roll_grown(member, &mut roll, &mut ran);
             }
             self.rolls.insert(member, roll);
             if !ran.effects.is_empty() {
@@ -220,6 +240,34 @@ impl Editing {
             }
         }
         out
+    }
+
+    /// **What was played since it was last drawn**, drawn over the roll's
+    /// notes where it will go into them: ten times a second of the engine's,
+    /// and nothing while nothing is played.
+    fn draw_roll_grown(&mut self, member: MemberId, roll: &mut Roll, ran: &mut Ran) {
+        let (Some(engine), Some(Member::Notes(editor)), Some(recording)) = (
+            self.engine.as_ref(),
+            self.member(member),
+            roll.recording.as_mut(),
+        ) else {
+            return;
+        };
+        let clock = engine.clock();
+        if clock.abs_diff(recording.grown_at) < (GROWS * roll.rate) as u64 {
+            return;
+        }
+        recording.grown_at = clock;
+        let coming = &mut recording.coming;
+        let Some(came) = engine.midi_since(recording.id, coming.read()) else {
+            return;
+        };
+        coming.take(&came.messages);
+        let passes = (recording.time).passes(came.now.max(0) as u64, 0, None, roll.rate);
+        let pieces = coming.pieces(&passes, roll.rate, editor.rate());
+        if let Some(Member::Notes(editor)) = self.member_mut(member) {
+            ran.effects.extend(editor.grown(pieces).map(set));
+        }
     }
 
     fn roll_is_over(&self, roll: &mut Roll) -> bool {

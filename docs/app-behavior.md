@@ -1638,6 +1638,19 @@ code that keeps it lives.
   the files, and past it the transport plays on. A recording begins where a
   play would, so from the pause where there is one, and a pre-roll of a bar is
   a bar long, wherever in its bar the recording begins.
+- **What is being written is drawn as it is written, and costs what it adds.**
+  A curve under a hand and the notes played are drawn ten times a second of
+  the engine's clock, and a take by pieces as long as Preferences says, a
+  second unless it says otherwise; between two of them the window draws its
+  play cursor and nothing else. Each piece says only what is new and the frame
+  that shows it draws the strip it reached, however long the recording is and
+  however much the window holds (`grown`, `Element::grown`). A take is measured
+  by one thread for all of them, which tells the takes of a recording as far as
+  each other, reads the files as they grow and asks
+  nothing of what writes them, so no recording waits for its picture; and as it
+  lands its peaks are whole, so the box is drawn at once. What is drawn
+  meanwhile is where it will land and is edited by nobody. A curve that the
+  pass itself makes has no row until the pass ends.
 - **What a recording writes on is settled as it begins.** Arming or letting go
   of a track meanwhile is for the next one, and Record ends the one under way
   whatever is armed. A track that names no inputs records as wide as it plays,

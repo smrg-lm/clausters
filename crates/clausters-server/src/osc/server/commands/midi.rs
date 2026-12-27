@@ -144,6 +144,14 @@ impl OscServer {
         gone.map(drop).ok_or_else(|| format!("no recording {id}"))
     }
 
+    /// **What recording `id` took since its `n`th message**
+    /// ([`Recording::since`]); nothing of one that is not there or has not
+    /// started.
+    pub fn midi_since(&self, id: i64, n: usize, late: u64) -> Option<crate::midi::recording::Came> {
+        let recording = self.recordings.get(&id)?;
+        recording.since(n, self.turn(recording.transport()), late)
+    }
+
     /// **Recording `id` ended, as a Standard MIDI File** ([`Recording::file`]),
     /// its beats counted by `tempo`, or by its transport's own.
     ///

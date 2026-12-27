@@ -64,6 +64,7 @@ pub struct Sync {
     snap: Option<bool>,
     nudge: Option<f64>,
     auto_fade: Option<f64>,
+    recording_piece: Option<f64>,
 }
 
 impl Call {
@@ -108,6 +109,7 @@ impl Call {
                     snap: get("snap").as_bool(),
                     nudge: get("nudge").as_f64(),
                     auto_fade: get("autoFade").as_f64(),
+                    recording_piece: get("recordingPiece").as_f64(),
                 }))
             }
             "grid" => Self::Grid,
@@ -221,6 +223,9 @@ impl Call {
                 }
                 if let Some(snap) = sync.snap {
                     editor.set_snap(snap);
+                }
+                if let Some(seconds) = sync.recording_piece {
+                    editor.set_recorded_piece(seconds);
                 }
                 if let Some(ms) = sync.auto_fade {
                     editor.set_new_fade(ms);

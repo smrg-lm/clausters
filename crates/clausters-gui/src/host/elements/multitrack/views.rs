@@ -205,6 +205,7 @@ impl Multitrack {
         // zoom's level of their pyramids. A spectral picture does not add,
         // so in that view a row that is not measured draws no samples.
         self.sum_slots(ctx, &gains, &mut out);
+        self.growing_slots(ctx, &mut out);
         out
     }
 
@@ -684,15 +685,35 @@ impl Multitrack {
         ctx: &Ctx,
         out: &mut Vec<(SlotKey, SlotFrame)>,
     ) {
-        let Some(view) = self.views.get(&clip.name) else {
-            return;
-        };
+        if let Some(view) = self.views.get(&clip.name) {
+            let rate = self.rate_of(&clip.name);
+            self.view_slots_of(view, clip, rate, cr, local, gains, ctx, out);
+        }
+    }
+
+    /// **`view` drawn in `cr` as the view of box `clip`**, which reads `rate`
+    /// frames of what the view holds per frame of its own.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a box's place on the screen, on its take and in the frame"
+    )]
+    pub(super) fn view_slots_of(
+        &self,
+        view: &BoxView,
+        clip: &Clip,
+        rate: f64,
+        cr: Rect,
+        local: View,
+        gains: &HashMap<&str, &str>,
+        ctx: &Ctx,
+        out: &mut Vec<(SlotKey, SlotFrame)>,
+    ) {
         let Some(frames) = take_frames(&view.body) else {
             return;
         };
         let window = SourceWindow {
             start: clip.place.start,
-            rate: self.rate_of(&clip.name),
+            rate,
             looping: self.wraps(&clip.name),
             ..SourceWindow::default()
         };
@@ -769,6 +790,7 @@ impl Multitrack {
     pub(super) fn view_fills(&mut self) -> Vec<(SlotKey, SlotFill)> {
         self.sync_views();
         let mut out = Vec::new();
+        self.growing_fills(&mut out);
         for view in self.views.values_mut() {
             let key = view.key;
             out.extend(view.body.fills().into_iter().map(|(_, fill)| (key, fill)));

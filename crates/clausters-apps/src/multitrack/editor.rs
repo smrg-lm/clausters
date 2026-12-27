@@ -759,6 +759,13 @@ pub struct MultitrackEditor {
     /// **The hand's passes over controls a curve moves**, open while the
     /// transport rolls in a mode that writes ([`automation_writing`]).
     passes: Vec<automation_writing::Pass>,
+    /// The boxes being recorded, by the names they are drawn by.
+    growing: Vec<String>,
+    /// How long each piece drawn of them is, in seconds, as preferred.
+    recorded_piece: f64,
+    /// How often the curves were stated to the window: what a pass was told
+    /// of before the last time is no longer on the screen.
+    stated: std::cell::Cell<u64>,
     /// **The switches a hand latched over their curves** while the
     /// transport rolls, let go as it stops ([`automation_writing`]).
     latched: Vec<clausters_document::multitrack::parameters::Parameter>,
@@ -964,6 +971,9 @@ impl MultitrackEditor {
             revealed: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
             passes: Vec::new(),
+            growing: Vec::new(),
+            recorded_piece: preferences::PIECES[1],
+            stated: Default::default(),
             latched: Vec::new(),
             arrange_panel: false,
             markers_panel: false,

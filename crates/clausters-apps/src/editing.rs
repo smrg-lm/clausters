@@ -73,7 +73,7 @@ mod roll_recording;
 mod roll_runs;
 mod stretch;
 
-pub use caller::{Caller, PluginTold, Raised, Ran, Render};
+pub use caller::{Buckets, Caller, Following, PluginTold, Raised, Ran, Render};
 pub use door::call_json;
 
 /// The version an unedited context is at. One rather than zero, because zero is

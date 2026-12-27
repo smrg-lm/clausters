@@ -215,6 +215,49 @@ impl MultitrackEditor {
         self.recording_corrections()
     }
 
+    /// **The boxes that are being recorded are `names`** and no other: one let
+    /// go is not drawn any more.
+    pub(crate) fn set_growing(&mut self, names: Vec<String>) -> Vec<Correction> {
+        if self.growing == names {
+            return Vec::new();
+        }
+        self.growing = names;
+        self.recording_corrections()
+    }
+
+    /// The boxes being recorded, by name.
+    pub(crate) fn growing(&self) -> &[String] {
+        &self.growing
+    }
+
+    /// Whether anything recorded is drawn as it comes.
+    pub(crate) fn grows(&self) -> bool {
+        !self.growing.is_empty()
+    }
+
+    /// How long each piece of a take drawn while it is recorded is, in
+    /// seconds.
+    pub(crate) fn piece_length(&self) -> f64 {
+        self.recorded_piece
+    }
+
+    /// **What was written since the window was last told of it**: `boxes`, the
+    /// pieces of what is recorded, and by `now`, in the timeline's seconds,
+    /// those of the curves a hand writes (the widget's `grown`); nothing where
+    /// nothing was.
+    pub(crate) fn grown(&mut self, now: Option<f64>, boxes: Vec<Value>) -> Vec<Correction> {
+        let mut pieces = now.map_or_else(Vec::new, |now| self.curves_grown(now));
+        pieces.extend(boxes);
+        let widget = self.widget.filter(|_| !pieces.is_empty());
+        widget
+            .map(|widget| Correction {
+                widget: i64::from(widget),
+                props: json!({ "grown": pieces }),
+            })
+            .into_iter()
+            .collect()
+    }
+
     /// **The input is open, or not**: what the window's `I`s are drawn by.
     pub(crate) fn set_input_open(&mut self, open: bool) -> Vec<Correction> {
         if self.input_closed != open {
@@ -234,8 +277,9 @@ impl MultitrackEditor {
 
     /// **The multitrack's props of recording**: `armed` and `monitors`, the
     /// tracks by name and how each is monitored, `inputs_wait`, those whose
-    /// input is closed, and `recording`, the span
-    /// being written on each track, in the axis' samples. Beside them, and
+    /// input is closed, `recording`, the span
+    /// being written on each track, in the axis' samples, and `growing`, the
+    /// boxes drawn as they are recorded. Beside them, and
     /// apart from what is recorded, `curves_armed`: the curves a hand writes
     /// into.
     pub(super) fn recording_props(&self) -> Map<String, Value> {
@@ -268,7 +312,8 @@ impl MultitrackEditor {
             .collect();
         let props = json!({"armed": armed, "monitors": monitors,
             "curves_armed": named(&self.curves_armed()),
-            "inputs_wait": named(&waiting), "recording": recording});
+            "inputs_wait": named(&waiting), "recording": recording,
+            "growing": self.growing.join(" ")});
         props.as_object().cloned().unwrap_or_default()
     }
 

@@ -2936,3 +2936,266 @@ fn what_a_frame_of_rects_costs() {
          vertices), the columns a sweep's step moved through {rects_ms:.3} ms"
     );
 }
+
+/// **What is being written is drawn where it was added**: pieces of a take,
+/// of notes and of a curve told to a multitrack are each a frame of parts, a
+/// strip of the window, that comes out as the window drawn whole; and one
+/// told of a window's width costs the same however long the take is.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn what_grows_is_drawn_where_it_was_added() {
+    use crate::host::world::HeadClocks;
+    use serde_json::json;
+    let (w, h) = (900, 640);
+    let Ok(gpu) = pollster::block_on(Gpu::offscreen(w, h, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let mut host = crate::host::Host::new();
+    let def = json!({"type": "window", "children": [{
+        "id": 5, "type": "multitrack", "sample_rate": 48000,
+        "tracks": ["1", "a", 100, 1, "2", "b", 100, 1],
+        "clips": ["9", "1", 0, 48000, 0, "", -1],
+        "curves": ["7", "2", "gain", 0, 1, 60],
+        "points": ["7", 0, 0.5, 1, 0, "7", 400000, 0.5, 1, 0],
+        "playhead_at": 0,
+        "growing": "take played"}, {
+        "id": 6, "type": "notes", "sample_rate": 48000, "min": 48, "max": 72,
+        "notes": [0, 40_000, 55, 90, 0], "playhead_at": 0, "growing": "1"}]});
+    let from = crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+        std::net::Ipv4Addr::LOCALHOST,
+        9000,
+    )));
+    let tell = |host: &mut crate::host::Host, addr: &str, args: Vec<OscType>| {
+        let msg = OscMessage {
+            addr: addr.into(),
+            args,
+        };
+        host.handle_packet(OscPacket::Message(msg), from)
+    };
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+    tell(
+        &mut host,
+        crate::host::protocol::GUI_DEF,
+        vec![OscType::Int(1), OscType::String(def.to_string())],
+    );
+    host.set_timeline_view(5, Some(0.0), Some(480_000.0));
+    host.set_timeline_view(6, Some(0.0), Some(480_000.0));
+    let mut renderers = Renderers::new(&gpu.device, gpu.target());
+    fn inputs_of(host: &crate::host::Host) -> FrameInputs<'_> {
+        FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                clocks: HeadClocks::uniform(1_000.0),
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            damage: host.damage(1),
+            ..FrameInputs::default()
+        }
+    }
+    let mut pane = Gpu::pane(&gpu, w, h);
+    let mut batches = Batches::new(&pane.device, pane.target());
+    let (mut waves, mut spectra) = (HashMap::new(), HashMap::new());
+    let fill = |host: &mut crate::host::Host, waves: &mut _, spectra: &mut _, renderers: &_| {
+        let tree = host.tree_unmarked(1).expect("the window");
+        let mut extents = Vec::new();
+        fill_slots(tree, None, &gpu, renderers, waves, spectra, &mut extents);
+    };
+    // samples: a stretch of buckets from `first` on
+    let samples = |first: usize, n: usize| {
+        let stats: Vec<f64> = (first..first + n)
+            .flat_map(|b| {
+                let v = 0.2 + 0.6 * ((b as f64) * 0.11).sin().abs();
+                [-v, v, v * v / 3.0]
+            })
+            .collect();
+        json!([{"name": "take", "track": "1", "at": 60_000, "rate": 1, "start": 100,
+                "channels": 1, "first": first, "stats": stats}])
+    };
+    let steps = [
+        (5, "a take begun", samples(0, 188)),
+        (5, "its next second", samples(188, 188)),
+        (5, "and one more", samples(376, 188)),
+        (
+            5,
+            "a note held",
+            json!([{"name": "played", "track": "2", "at": 50_000, "first": 0,
+                    "to": 30_000, "notes": [5_000, 25_000, 60, 90, 0]}]),
+        ),
+        (
+            5,
+            "the note let go and another",
+            json!([{"name": "played", "track": "2", "at": 50_000, "first": 0,
+                    "to": 60_000, "notes": [5_000, 30_000, 60, 90, 0, 40_000, 20_000, 62, 70, 0]}]),
+        ),
+        (
+            5,
+            "a curve written",
+            json!([{"curve": "7", "from": 100_000, "to": 130_000, "points":
+                    [100_000, 0.5, 1, 0, 100_000, 0.2, 1, 0, 130_000, 0.9, 1, 0, 130_000, 0.5, 1, 0]}]),
+        ),
+        (
+            5,
+            "and on",
+            json!([{"curve": "7", "from": 130_000, "to": 150_000, "points":
+                    [130_000, 0.9, 1, 0, 150_000, 0.1, 1, 0, 150_000, 0.5, 1, 0]}]),
+        ),
+        (
+            6,
+            "a note held over a roll's",
+            json!([{"name": "1", "at": 20_000, "first": 0, "to": 90_000,
+                    "notes": [5_000, 30_000, 55, 90, 0]}]),
+        ),
+        (
+            6,
+            "held for longer, with another",
+            json!([{"name": "1", "at": 20_000, "first": 0, "to": 90_000,
+                    "notes": [40_000, 9_000, 62, 40, 0, 5_000, 60_000, 55, 90, 0]}]),
+        ),
+    ];
+    let mut draw = |host: &mut crate::host::Host, renderers: &mut Renderers, whole: bool| {
+        fill(host, &mut waves, &mut spectra, renderers);
+        if !whole {
+            batches.want_parts();
+        }
+        let whole = whole || batches.whole_wanted();
+        let drawn = render(
+            &mut pane,
+            renderers,
+            &mut batches,
+            &mut waves,
+            &mut spectra,
+            &mut HashMap::new(),
+            host.window_def(1).expect("the window"),
+            &inputs_of(host),
+            &host.theme,
+            whole,
+        );
+        host.damage_drawn(1);
+        (
+            drawn,
+            batches.drew(),
+            pane.pane_view().expect("a pane").clone(),
+        )
+    };
+    assert_eq!(draw(&mut host, &mut renderers, true).0, Drawn::Whole);
+    for (widget, step, pieces) in steps {
+        let effects = tell(
+            &mut host,
+            crate::host::protocol::GUI_SET,
+            vec![
+                OscType::Int(widget),
+                OscType::String("grown".into()),
+                OscType::String(pieces.to_string()),
+            ],
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, crate::host::HostEffect::RedrawParts(1))),
+            "{step}: {effects:?}"
+        );
+        let (drawn, drew, view) = draw(&mut host, &mut renderers, false);
+        assert_eq!(drawn, Drawn::Parts, "{step}");
+        assert!(drew > 0, "{step}: something is drawn");
+        assert!(
+            drew * 4 < u64::from(w) * u64::from(h),
+            "{step}: {drew} pixels of {}",
+            w * h
+        );
+        assert_whole(&gpu, &mut host, view, (w, h), step);
+    }
+    // a piece off the screen draws nothing
+    let far = samples(564, 4096);
+    host.set_timeline_view(5, Some(0.0), Some(100_000.0));
+    draw(&mut host, &mut renderers, true);
+    tell(
+        &mut host,
+        crate::host::protocol::GUI_SET,
+        vec![
+            OscType::Int(5),
+            OscType::String("grown".into()),
+            OscType::String(far.to_string()),
+        ],
+    );
+    assert_eq!(draw(&mut host, &mut renderers, false).1, 0);
+}
+
+/// The pane at `view` against window 1 drawn whole as it stands.
+#[cfg(not(target_arch = "wasm32"))]
+fn assert_whole(
+    gpu: &Gpu,
+    host: &mut crate::host::Host,
+    view: wgpu::TextureView,
+    (w, h): (u32, u32),
+    step: &str,
+) {
+    use crate::host::dock::{Composer, Overlay, PaneRect};
+    use crate::host::world::HeadClocks;
+    let rect = PaneRect { x: 0, y: 0, w, h };
+    let over = Overlay {
+        chrome: Mesh::new(),
+        floats: Vec::new(),
+        dialogs: Vec::new(),
+    };
+    let readback = Composer::new(&gpu.device, gpu.config.format)
+        .capture(gpu, clear_color(&host.theme), &[(rect, &view)], &over, &[])
+        .expect("the dock reads back");
+    readback.wait(&gpu.device).expect("the card maps it");
+    let parted = readback.pixels().2;
+    let mut alone = Gpu::pane(gpu, w, h);
+    let mut renderers = Renderers::new(&alone.device, alone.target());
+    let mut batches = Batches::new(&alone.device, alone.target());
+    let (mut waves, mut spectra) = (HashMap::new(), HashMap::new());
+    let tree = host.tree_unmarked(1).expect("the window");
+    slots_dropped(tree);
+    fill_slots(
+        tree,
+        None,
+        &alone,
+        &renderers,
+        &mut waves,
+        &mut spectra,
+        &mut Vec::new(),
+    );
+    let inputs = FrameInputs {
+        metrics: host.metrics_for(1),
+        world: World {
+            clocks: HeadClocks::uniform(1_000.0),
+            timelines: host.timelines(),
+            ..World::default()
+        },
+        ..FrameInputs::default()
+    };
+    let readback = capture(
+        &mut alone,
+        &mut renderers,
+        &mut batches,
+        &mut waves,
+        &mut spectra,
+        &mut HashMap::new(),
+        host.window_def(1).expect("the window"),
+        &inputs,
+        &host.theme,
+    )
+    .expect("the window reads back");
+    readback.wait(&alone.device).expect("the card maps it");
+    let whole = readback.pixels().2;
+    let off: Vec<(u32, u32)> = parted
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(whole.as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(_, (a, b))| (0..3).any(|c| a[c].abs_diff(b[c]) > 2))
+        .map(|(i, _)| (i as u32 % w, i as u32 / w))
+        .collect();
+    assert!(
+        off.is_empty(),
+        "{step}: {} pixels differ, the first at {:?}, the last at {:?}",
+        off.len(),
+        off.first(),
+        off.last()
+    );
+}

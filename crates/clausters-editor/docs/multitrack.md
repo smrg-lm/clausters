@@ -422,8 +422,8 @@ to be written.
    curve has nothing to do with them.
 3. Move the control: the header's dial, the mixer's fader, a control of the
    effect. From where you take it to where you let go, the curve takes what
-   your hand does, and past it the curve is as it was. Each pass is one step
-   of the history.
+   your hand does, and past it the curve is as it was. The curve changes on
+   the screen as you move. Each pass is one step of the history.
 
 A switch (a mute, an effect's on or off) has no let-go, so a click on it
 holds until the playback stops. What happens after the hand lets go of any
@@ -1004,7 +1004,10 @@ device does not have is said as the track is armed.
    edit, and a file opened again has nothing armed.
 3. **Record** (`Ctrl+R`, or the round tool of the transport row). The transport
    plays from the cursor, or goes on from a pause, and each armed track draws
-   the span being written. A time range selected bounds the recording: it
+   the span being written, with the notes as they are played and the sound a
+   second at a time. **Preferences** makes that piece shorter or longer, from
+   half a second to ten: longer pieces are less work with many tracks
+   recording at once, and change nothing of what is recorded. A time range selected bounds the recording: it
    begins at the range's start and ends at its end. `Ctrl+R` again ends the recording and lets the transport play on; `Space`
    ends both. Pressed while the transport plays, `Ctrl+R` begins there. A track
    armed or let go of meanwhile is so for the next recording.

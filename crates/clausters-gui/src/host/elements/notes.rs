@@ -170,6 +170,9 @@ pub struct Notes {
     /// other than the one edited, drawn faint and not taken by a press) and
     /// the dynamic it states (`labels`). Empty in MIDI mode.
     written: Written,
+    /// What a recording under way was played, drawn as it comes (`growing`,
+    /// `grown`).
+    growing: played::Growing,
 }
 
 /// The lists a roll in notation mode draws beside its notes.
@@ -291,6 +294,7 @@ impl Written {
 
 mod curves;
 mod picture;
+pub(crate) mod played;
 mod props;
 pub(crate) use props::clipboard_notes;
 use props::*;
@@ -486,6 +490,7 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
             .map(crate::host::menu::parse)
             .unwrap_or_default(),
         written: Written::read(props),
+        growing: Default::default(),
     };
     roll.rebuild_bodies();
     // What arrived is in the domain's unit, and the rows are pitches: a roll in
@@ -503,8 +508,10 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
     }
     // The notes marked, as the owner states them: a window composed again
     // keeps them, and they are not told back.
-    if let Some(v) = props.get("selected") {
-        roll.set("selected", v);
+    for key in ["selected", "growing", "grown"] {
+        if let Some(v) = props.get(key) {
+            roll.set(key, v);
+        }
     }
     roll
 }
@@ -1123,6 +1130,8 @@ impl Element for Notes {
             "max" => v.as_f64().map(|x| self.max = self.row_of(x)).is_some(),
             "snap" => v.as_f64().map(|x| self.snap = x.max(0.0)).is_some(),
             "osc_markers" => truthy(v).map(|b| self.osc_markers = b).is_some(),
+            "growing" => v.as_str().map(|names| self.set_growing(names)).is_some(),
+            "grown" => self.grow(v),
             "midi_in" => truthy(v).map(|b| self.midi_in = b).is_some(),
             "label" => set_label(&mut self.label, v),
             "midi" => v
@@ -1179,6 +1188,7 @@ impl Element for Notes {
                 self.draw_veils(d, r.grid, &nav, axis);
             }
         }
+        self.draw_growing(d, r.grid, &nav, axis);
         if self.hz() {
             pianoroll::draw_hz_ruler(d, r.keyboard, axis);
         } else {
@@ -1295,6 +1305,24 @@ impl Element for Notes {
                 (x1 > x0).then(|| Rect::new(x0 as f32, ctx.rect.y, (x1 - x0) as f32, ctx.rect.h))
             })
             .collect()
+    }
+
+    fn carry_view(&mut self, from: &dyn Element) {
+        if let Some(was) = from.as_any().and_then(|any| any.downcast_ref::<Notes>()) {
+            self.carry_growing(was);
+        }
+    }
+
+    fn grows(&self, key: &str) -> bool {
+        key == "grown"
+    }
+
+    fn grown(&self, ctx: &Ctx) -> Option<Vec<Rect>> {
+        Some(self.grown_rects(ctx))
+    }
+
+    fn grown_drawn(&mut self) {
+        self.growth_drawn();
     }
 
     /// **The columns of the grid its axis' marks moved through**, and the

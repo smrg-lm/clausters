@@ -421,6 +421,7 @@ impl MultitrackEditor {
         &self,
         f: impl FnOnce(&Multitrack, &Look<'_>, &[NodeId]) -> T,
     ) -> T {
+        self.stated.set(self.stated.get() + 1);
         // read before the multitrack is held, since it reads it too
         let lanes = self.lanes_shown();
         let table = self.sources_table();

@@ -1227,6 +1227,8 @@ pub enum SlotFill {
         of: std::sync::Arc<crate::host::disk::List>,
         batch: crate::spectrogram::tiles::Batch,
     },
+    /// The picture under this key is let go: what it drew is gone.
+    Gone,
     /// A [`SlotKind::Texture`] slot's **new columns**, frame-major and oldest
     /// first: a retained time-frequency picture grows forward, so the upload is
     /// what landed since the last fill and costs one texel write per bin --
@@ -1263,6 +1265,7 @@ impl fmt::Debug for SlotFill {
                 .field("rows", &stfts.len())
                 .field("frames", &stfts.first().map(|s| s.n_frames()))
                 .finish(),
+            SlotFill::Gone => f.write_str("Gone"),
             SlotFill::Tiles { batch, .. } => f
                 .debug_struct("Tiles")
                 .field("grid", &batch.grid)
@@ -2287,6 +2290,28 @@ pub trait Element: fmt::Debug {
     fn in_hand(&self, _ctx: &Ctx) -> Vec<Rect> {
         Vec::new()
     }
+
+    /// **Whether a set of prop `key` only adds to the end of what is drawn**
+    /// (a take or a curve being written): the frame that follows draws where
+    /// the element says it was added ([`Self::grown`]) and leaves the rest of
+    /// the picture as it is. `false` by default: a set repaints.
+    ///
+    /// For what is told several times a second while something is recorded,
+    /// where a whole picture each time would take from the recording: the
+    /// prop sizes nothing, and each set of it says only what is new.
+    fn grows(&self, _key: &str) -> bool {
+        false
+    }
+
+    /// **Where what was added since the last picture is drawn**, in the
+    /// window's pixels at `ctx`: none where it is off the screen, and `None`
+    /// for an element that cannot say, which is drawn again whole.
+    fn grown(&self, _ctx: &Ctx) -> Option<Vec<Rect>> {
+        None
+    }
+
+    /// What was added is in the picture now ([`Self::grown`]).
+    fn grown_drawn(&mut self) {}
 
     /// **Where a change of what it reads and does not own is drawn**: given
     /// what its picture was drawn reading ([`Read`]: the pointer, its time

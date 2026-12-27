@@ -11,6 +11,12 @@ use clausters_document::multitrack::DEFAULT_FADE;
 /// How long the boxes of a new multitrack fade in and out, in milliseconds.
 const AUTO_FADE: &str = "auto_fade";
 
+/// How long each piece of a take drawn while it is recorded is.
+const PIECE: &str = "recording_piece";
+
+/// The lengths it may have, in seconds.
+pub(super) const PIECES: [f64; 5] = [0.5, 1.0, 2.0, 5.0, 10.0];
+
 /// What the multitrack editor declares ([`crate::preferences`]).
 #[must_use]
 pub fn sections() -> Vec<Section> {
@@ -52,6 +58,22 @@ pub fn sections() -> Vec<Section> {
             titles::DISPLAY,
             [
                 Row::choice(
+                    PIECE,
+                    "Recorded audio drawn every",
+                    &[
+                        (0.5, "Half a second"),
+                        (1.0, "Second"),
+                        (2.0, "2 seconds"),
+                        (5.0, "5 seconds"),
+                        (10.0, "10 seconds"),
+                    ],
+                    PIECES[1],
+                )
+                .helped(
+                    "How much of a take is drawn at a time while it is recorded: \
+                     longer pieces are less work where many tracks record at once.",
+                ),
+                Row::choice(
                     "samples_view",
                     "Boxes of samples",
                     &[(WAVE, "Waveform"), (SPECTROGRAM, "Spectrogram")],
@@ -92,6 +114,8 @@ pub fn applied(changed: &serde_json::Map<String, serde_json::Value>) -> Vec<Appl
                 "call": {"verb": "sync", "grid": value}}))),
             AUTO_FADE => out.push(Applied::Act(serde_json::json!({"verb": "verb",
                 "call": {"verb": "sync", "autoFade": value}}))),
+            PIECE => out.push(Applied::Act(serde_json::json!({"verb": "verb",
+                "call": {"verb": "sync", "recordingPiece": value}}))),
             "samples_view" => out.push(Applied::Choose(
                 if value == SPECTROGRAM {
                     "view_spectrogram"
@@ -106,6 +130,15 @@ pub fn applied(changed: &serde_json::Map<String, serde_json::Value>) -> Vec<Appl
     out
 }
 
+/// `said`, where it is a length a piece may have.
+fn piece(said: f64) -> f64 {
+    if PIECES.contains(&said) {
+        said
+    } else {
+        PIECES[1]
+    }
+}
+
 impl MultitrackEditor {
     /// **The window starts as `chosen` says.** Where its passes end is its
     /// playback's, which reads it there.
@@ -118,6 +151,7 @@ impl MultitrackEditor {
         for (_, verb, _) in CONTROLS {
             self.headers.set(verb, chosen.on(MULTITRACK, verb));
         }
+        self.set_recorded_piece(chosen.number(MULTITRACK, PIECE));
         self.samples_view = match chosen.word(MULTITRACK, "samples_view").as_str() {
             SPECTROGRAM => SPECTROGRAM,
             _ => WAVE,
@@ -130,5 +164,10 @@ impl MultitrackEditor {
         if let Some(follow) = Follow::named(&chosen.word(MULTITRACK, "follow")) {
             self.follow = follow;
         }
+    }
+
+    /// Each piece of a take drawn while it is recorded is `seconds` long.
+    pub(crate) fn set_recorded_piece(&mut self, seconds: f64) {
+        self.recorded_piece = piece(seconds);
     }
 }

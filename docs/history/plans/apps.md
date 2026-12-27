@@ -10284,3 +10284,15 @@ spectrogram's settings or a roll's display were remade in each window.
   what a folder holds, in the dark and the light theme, and a curve written by
   a hand with it armed.
   **Done (2026-12-27):** looked at in a headless session, in both themes.
+
+- ✅ **A recording lands as an empty box for some seconds** *(2026-12-27,
+  exploring the editor in a page)*: 2 s for a take of 20 s, 5 s for one of a
+  minute, measured in a browser that draws in software. The box is placed
+  before its peaks are measured (`editing/multitrack_recording.rs`) and the
+  host then sums the samples itself; whether it turns to the peaks once they
+  are whole was not traced.
+  **Fixed (2026-12-27):** a take is measured as it is recorded, by a thread
+  that reads its file as it grows (`clausters_app_engine::following`), and its
+  peaks are written before it lands, so nothing is left to measure and the box
+  is drawn at once. Where no thread can be made (a page that is not isolated)
+  it is measured after it lands, as an imported file is.

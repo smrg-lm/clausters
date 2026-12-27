@@ -49,6 +49,16 @@ struct Taken {
     message: Message,
 }
 
+/// **What came in of a recording under way** ([`Recording::since`]), in
+/// samples from its file's start: before it, what is held as it starts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Came {
+    /// Where the transport is.
+    pub now: i64,
+    /// The messages, in the order they came.
+    pub messages: Vec<(i64, [u8; 3])>,
+}
+
 /// **One recording**, of a transport.
 #[derive(Clone, Debug)]
 pub struct Recording {
@@ -118,6 +128,22 @@ impl Recording {
             return;
         };
         self.taken.push(Taken { clock, message });
+    }
+
+    /// **What it took since its `n`th message**, for a view of what is being
+    /// played: each message as its file will have it (`late` as
+    /// [`Self::file`] is given it), and nothing until its start is known.
+    /// Read, and nothing ended by it.
+    #[must_use]
+    pub fn since(&self, n: usize, turn: Turn, late: u64) -> Option<Came> {
+        let start = self.began? + late as i64;
+        let new = self.taken.get(n..).unwrap_or_default();
+        Some(Came {
+            now: turn.at.clock as i64 - start,
+            messages: (new.iter())
+                .map(|t| (t.clock - start, t.message.bytes()))
+                .collect(),
+        })
     }
 
     /// Whether the transport has not come to the file's start yet: what is

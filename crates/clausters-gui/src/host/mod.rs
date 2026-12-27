@@ -1750,7 +1750,17 @@ impl Host {
     /// **Window `def`'s picture is drawn as it stands**: a whole frame, or one
     /// that drew the parts its marks named.
     pub(crate) fn damage_drawn(&mut self, def: i32) {
-        self.damage.remove(&def);
+        let Some(drawn) = self.damage.remove(&def) else {
+            return;
+        };
+        for &id in drawn.grown() {
+            if let Some(tree) = self.window_defs.unmarked(def)
+                && let Some(widget) = tree.find_mut(id)
+                && let Some(el) = widget.kind.as_element_mut()
+            {
+                el.grown_drawn();
+            }
+        }
     }
 
     /// The typed kind of widget `widget_id` inside window `def_id` -- the whole

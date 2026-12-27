@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use clausters_apps::editing::MemberId;
-use clausters_apps::editing::held::HeldEngine;
+use clausters_apps::editing::held::{Came, HeldEngine};
 use clausters_apps::takes::HeldTake;
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::{IdSpaces, Space};
@@ -301,6 +301,14 @@ impl HeldEngine for Readers {
 
     fn recorded_midi(&mut self, id: i64, tempo: &TempoMap, lead: u64) -> Result<Vec<u8>, String> {
         self.engine().recorded_midi(id, tempo, lead)
+    }
+
+    fn midi_since(&self, id: i64, n: usize) -> Option<Came> {
+        let came = self.engine().midi_since(id, n)?;
+        Some(Came {
+            now: came.now,
+            messages: came.messages,
+        })
     }
 
     fn drop_midi(&mut self, id: i64) {

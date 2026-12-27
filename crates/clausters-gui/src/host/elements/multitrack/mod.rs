@@ -66,6 +66,7 @@ mod draw;
 #[cfg(test)]
 pub(crate) use draw::box_walks;
 mod drop;
+mod growing;
 mod hand;
 mod naming;
 mod nest;
@@ -528,6 +529,9 @@ pub struct Multitrack {
     /// own ([`views`]). Made from the take's body, so the summary is read once
     /// however many boxes show it.
     views: HashMap<String, BoxView>,
+    /// **What is written while the transport rolls**, drawn as it comes
+    /// ([`growing`]).
+    growing: growing::Growing,
     /// The last slot key a view was given; a view keeps its key for as long
     /// as its box is there.
     next_view: i64,
@@ -674,6 +678,7 @@ impl Default for Multitrack {
             keep_analysis: false,
             takes: HashMap::new(),
             views: HashMap::new(),
+            growing: Default::default(),
             next_view: 0,
             listed: HashMap::new(),
             asked: HashSet::new(),
@@ -946,6 +951,15 @@ impl Element for Multitrack {
     }
     fn in_hand(&self, ctx: &Ctx) -> Vec<Rect> {
         self.held_rects(ctx)
+    }
+    fn grows(&self, key: &str) -> bool {
+        key == "grown"
+    }
+    fn grown(&self, ctx: &Ctx) -> Option<Vec<Rect>> {
+        Some(self.grown_rects(ctx))
+    }
+    fn grown_drawn(&mut self) {
+        self.growth_drawn();
     }
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         self.press_at(at, input)
@@ -1440,6 +1454,7 @@ impl Slotted for Multitrack {
             view.begun = None;
             Slotted::slot_dropped(&mut view.body);
         }
+        self.growing_dropped();
     }
 }
 
@@ -1562,6 +1577,7 @@ impl Samples for Multitrack {
         // what the box drew where this element looks for it
         self.carry_views(was);
         self.sync_views();
+        self.carry_growing(was);
         carried
     }
 

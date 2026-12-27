@@ -3890,10 +3890,3 @@ finished work, where a pending item reads as done.
   edit it has nothing to do with. To settle: a selection the last step made gives
   way to the next step's (`step_landing`, `src/audio/editor.rs`), where one the
   hand made stays.
-
-- ⬜ **A recording lands as an empty box for some seconds** *(2026-12-27,
-  exploring the editor in a page)*: 2 s for a take of 20 s, 5 s for one of a
-  minute, measured in a browser that draws in software. The box is placed
-  before its peaks are measured (`editing/multitrack_recording.rs`) and the
-  host then sums the samples itself; whether it turns to the peaks once they
-  are whole was not traced.

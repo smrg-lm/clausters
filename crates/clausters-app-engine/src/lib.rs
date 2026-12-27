@@ -37,6 +37,7 @@ pub use clausters::server::engine::EngineReading;
 pub use clausters::server::engine::{BLOCK_SIZE, Engine, Producer};
 /// A sound file's header, through the decoder the clients read it with.
 pub use clausters::server::nrt::{SoundInfo, probe_audio};
+mod following;
 pub mod held;
 pub mod listening;
 pub mod steps;
@@ -1262,11 +1263,23 @@ impl AppEngine {
         tempo: &TempoMap,
         lead: u64,
     ) -> Result<Vec<u8>, String> {
+        let late = self.midi_late();
+        (self.server).recorded_midi(id, Some(tempo.clone()), late, lead)
+    }
+
+    /// **What recording `id` took since its `n`th message**, at the places
+    /// [`Self::recorded_midi`] writes them, from the recording's start.
+    pub fn midi_since(&self, id: i64, n: usize) -> Option<clausters::midi::recording::Came> {
+        self.server.midi_since(id, n, self.midi_late())
+    }
+
+    /// How late what plays is heard, which what is played along with it is
+    /// taken back by.
+    fn midi_late(&self) -> u64 {
         let handle = self.server.handle();
         let heard = handle.latency().output(handle.device_epoch().get());
-        let late = (heard.unwrap_or(0.0) * f64::from(self.sample_rate)).round() as u64
-            + self.server.translator().late(self.channels) as u64;
-        (self.server).recorded_midi(id, Some(tempo.clone()), late, lead)
+        (heard.unwrap_or(0.0) * f64::from(self.sample_rate)).round() as u64
+            + self.server.translator().late(self.channels) as u64
     }
 
     /// Recording `id` thrown away, if it is there.

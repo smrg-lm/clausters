@@ -265,6 +265,8 @@ pub struct NotesEditor {
     /// Whether a recording is under way, which writes what is played: the roll
     /// paints none of it meanwhile.
     recording: bool,
+    /// The passes of it drawn as they are played.
+    growing: Vec<usize>,
     /// **The grid a note lands on, in beats** ([`crate::DEFAULT_GRID`] until
     /// somebody chooses one): what a drag snaps to and a quantize writes
     /// into the sequence, read through its tempo map. `0` for none.
@@ -512,6 +514,7 @@ impl NotesEditor {
             midi_in: false,
             armed: false,
             recording: false,
+            growing: Vec::new(),
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_lines: true,
@@ -780,6 +783,50 @@ impl NotesEditor {
     /// A recording began, or ended.
     pub(crate) fn set_recording(&mut self, on: bool) {
         self.recording = on;
+    }
+
+    /// **What is being played, drawn as it comes**: `pieces` of the passes
+    /// they are numbered by, over the roll's notes; nothing where nothing was
+    /// played.
+    pub(crate) fn grown(&mut self, pieces: Vec<(usize, Value)>) -> Option<Correction> {
+        let widget = i64::from(self.widget?);
+        let mut told = Vec::new();
+        for (pass, mut piece) in pieces {
+            let mut notes = piece["notes"].as_array().cloned().unwrap_or_default();
+            if notes.is_empty() {
+                continue;
+            }
+            for note in notes.as_chunks_mut::<5>().0 {
+                let keys = Map::from_iter([("midinote".to_string(), note[2].clone())]);
+                note[2] = json!(self.domain.value(&keys));
+            }
+            piece["notes"] = json!(notes);
+            piece["name"] = json!(pass.to_string());
+            if !self.growing.contains(&pass) {
+                self.growing.push(pass);
+            }
+            told.push(piece);
+        }
+        (!told.is_empty()).then(|| Correction {
+            widget,
+            props: json!({"growing": self.grows(), "grown": told}),
+        })
+    }
+
+    /// The passes drawn as they are played, by name.
+    fn grows(&self) -> String {
+        let names: Vec<String> = self.growing.iter().map(usize::to_string).collect();
+        names.join(" ")
+    }
+
+    /// Nothing is being played any more: what was drawn of it goes, which the
+    /// notes it left take the place of.
+    pub(crate) fn none_grown(&mut self) -> Option<Correction> {
+        let widget = i64::from(self.widget?);
+        (!std::mem::take(&mut self.growing).is_empty()).then(|| Correction {
+            widget,
+            props: json!({"growing": ""}),
+        })
     }
 
     /// Whether the roll paints what is played.
@@ -1173,6 +1220,11 @@ impl NotesEditor {
         crate::file::path_given(self, true, path, out)
     }
 
+    /// The units a second of its axis.
+    pub(crate) fn rate(&self) -> f64 {
+        self.rate
+    }
+
     /// The sequence it edits.
     pub fn sequence(&self) -> &Shared {
         &self.sequence
@@ -1217,6 +1269,9 @@ impl NotesEditor {
         }
         if self.paints() {
             drawn.insert("midi_in".into(), json!(1));
+        }
+        if !self.growing.is_empty() {
+            drawn.insert("growing".into(), json!(self.grows()));
         }
         drawn.insert("tool".into(), json!(self.tool));
         let ruler = self.time_ruler(&bars, &self.held());

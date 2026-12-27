@@ -37,6 +37,16 @@ pub struct PluginEdit {
     pub value: f64,
 }
 
+/// **What came in at the MIDI input of a recording under way**, in samples
+/// from its start: before it, what is held as it starts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Came {
+    /// Where the transport is.
+    pub now: i64,
+    /// The messages, in the order they came.
+    pub messages: Vec<(i64, [u8; 3])>,
+}
+
 /// **What the engine told of its plugins since it was last asked.**
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PluginNews {
@@ -136,6 +146,11 @@ pub trait HeldEngine: std::fmt::Debug + Send {
         _lead: u64,
     ) -> Result<Vec<u8>, String> {
         Err("the engine has no MIDI input to record".into())
+    }
+    /// **What recording `id` took since its `n`th message**, for a view of
+    /// what is being played: nothing until it has started.
+    fn midi_since(&self, _id: i64, _n: usize) -> Option<Came> {
+        None
     }
     /// Recording `id` ended and thrown away, if it is there.
     fn drop_midi(&mut self, _id: i64) {}

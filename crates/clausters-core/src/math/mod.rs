@@ -11,6 +11,7 @@
 //!   `linexp`, `lincurve`, ...).
 //! - [`envshape`] -- the envelope segment shapes `EnvGen` plays and an editor
 //!   draws, and a curve's axis.
+//! - [`simplify`] -- a curve kept in few points as its values arrive.
 
 pub mod builtins;
 pub mod envshape;
@@ -18,6 +19,7 @@ pub mod fader;
 pub mod numeric;
 pub mod ratio;
 pub mod rng;
+pub mod simplify;
 pub mod warp;
 
 /// FNV-1a over the text: the same number for the same text in every client and

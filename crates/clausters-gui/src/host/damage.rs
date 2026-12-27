@@ -16,6 +16,12 @@
 //! where what it holds was drawn and is now (`Element::in_hand`) and draws
 //! those rects, where a widget marked otherwise is drawn again whole.
 //!
+//! What is written while it is drawn (a take, a curve) marks its widget
+//! **grown** (`Element::grows`): the frame asks the element where what was
+//! added since the last picture is drawn (`Element::grown`) and draws those
+//! rects. The mark stands beside the others, since what is told the element
+//! once drawn (`Element::grown_drawn`) is owed however the frame drew it.
+//!
 //! The marks are what a frame of parts may draw; whether a frame is one is
 //! the front's to ask, and it asks only where everything the change touched
 //! is marked: every other redraw is a whole frame, whatever the marks say.
@@ -26,6 +32,7 @@ pub(crate) struct Damage {
     whole: bool,
     widgets: Vec<i32>,
     held: Vec<i32>,
+    grown: Vec<i32>,
 }
 
 impl Damage {
@@ -61,6 +68,18 @@ impl Damage {
         }
     }
 
+    /// The widgets something was added to, by id, whatever else is marked.
+    pub(crate) fn grown(&self) -> &[i32] {
+        &self.grown
+    }
+
+    /// Marks widget `id` as added to ([`grown`](Self::grown)).
+    pub(crate) fn grew(&mut self, id: i32) {
+        if !self.grown.contains(&id) {
+            self.grown.push(id);
+        }
+    }
+
     /// Marks all of the window.
     pub(crate) fn all(&mut self) {
         self.whole = true;
@@ -85,6 +104,19 @@ mod tests {
         d.all();
         d.widget(7);
         assert_eq!((d.is_whole(), d.widgets()), (true, &[][..]));
+    }
+
+    /// **What was added to a widget is marked beside whatever else is**: it
+    /// is told once drawn, however it was drawn.
+    #[test]
+    fn a_widget_added_to_stays_marked_as_that() {
+        let mut d = Damage::default();
+        d.grew(4);
+        d.grew(4);
+        assert_eq!((d.widgets(), d.grown()), (&[][..], &[4][..]));
+        d.widget(4);
+        d.all();
+        assert_eq!(d.grown(), &[4][..]);
     }
 
     /// **A hand's step is a mark of its own until something else marks the

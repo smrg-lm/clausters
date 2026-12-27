@@ -425,6 +425,7 @@ impl Multitrack {
                 track::draw_clip_fades(d, cr, &lines);
             }
         }
+        self.paint_growing(d, ctx);
         for &&(n, cr, local) in &shown {
             let clip = self.drawn_box(n);
             // **The base view is what its contents are.** Samples are the
@@ -736,7 +737,7 @@ fn name_rooms(boxes: &[(usize, Rect, View)]) -> Vec<Rect> {
 /// **Whether what is drawn over `rect` reaches `clip`**: a box, its frame
 /// and its fringe, against the clip it is drawn within. What does not is
 /// not drawn at all, so a strip a scroll draws costs the boxes that meet it.
-fn reaches(rect: Rect, clip: Option<Rect>) -> bool {
+pub(super) fn reaches(rect: Rect, clip: Option<Rect>) -> bool {
     const FRINGE: f32 = 2.0;
     clip.is_none_or(|c| {
         rect.x - FRINGE < c.x + c.w

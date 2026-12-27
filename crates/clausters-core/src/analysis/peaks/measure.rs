@@ -59,6 +59,15 @@ impl Measure {
         self.channels
     }
 
+    /// **The buckets closed from the `n`th on**, bucket-major and
+    /// channel-minor (minimum, maximum, mean square): what a view of a signal
+    /// still arriving is given of it.
+    pub fn buckets_from(&self, n: usize) -> &[f32] {
+        (self.stats)
+            .get(n * self.channels * 3..)
+            .unwrap_or_default()
+    }
+
     /// Frames pushed so far.
     pub fn frames(&self) -> u64 {
         self.frames

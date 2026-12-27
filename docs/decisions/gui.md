@@ -4383,3 +4383,36 @@ close one at its edge, and how strong it is belongs to each look.
 
 A picture's own colors are not the look's: a spectrogram's map still starts at
 black, since its bottom is silence and the map is chosen in its settings.
+
+## What is being recorded is told by pieces, and a frame draws the strip they reached (2026-12-27)
+
+A take, the notes played and a curve under a hand are drawn while they are
+written. The owner of the document knows them all, so the plain way was to
+state the picture again: the clips, the notes, the points. Told ten times a
+second that is a message as long as the recording and a frame of the whole
+window each time, which grows with what is recorded and takes from the machine
+that is recording it.
+
+**The owner says what was added and where**, and the widget keeps the rest.
+Three kinds of piece cover what may be written: buckets of a peak summary,
+notes, points of a curve. Each states what its stretch *is*, and not a change
+to make, so a piece told twice, or told again to a window composed anew, is
+harmless.
+
+**The frame draws the strip the pieces reached**, through the same partial
+frame a hand's gesture uses. That holds only if a strip drawn alone is the
+strip of the whole picture, pixel for pixel, so a growing take's columns stand
+on pixels counted from its start: as shares of its width they moved with every
+piece. A test compares the two for each kind of piece.
+
+**A take is measured from its file, not from the engine.** The thread that
+writes a recording cannot wait, and a summary made beside it would have been
+one more thing for it to do per track. The file is readable while it grows, so
+one thread of the application reads every take, as often as a preference says,
+and what it folds is the summary the box needs when it lands. The trade-off is
+that sound is drawn a piece behind.
+
+**A curve is written with the fewest points that draw it**, chosen as the
+values come: a point is kept when a straight line from the last one kept would
+leave some value by more than a five hundredth of the lane's height. The same
+points are drawn and written, so what is seen under the hand is what stays.

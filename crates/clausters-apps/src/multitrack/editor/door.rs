@@ -85,7 +85,8 @@ fn built(multitrack: crate::multitrack::Shared, request: New) -> MultitrackEdito
 ///   form's: `stack`, `dialog`, `save`, `discard`, `cancel`), `asks` (whether
 ///   the window asks before a close loses work), `grid` (beats, `0` for
 ///   none), `autoFade` (milliseconds a new multitrack's boxes fade over, `0`
-///   for none), `snap` (the snap-to-grid switch): the state a caller holds,
+///   for none), `recordingPiece` (seconds, how long each piece of a take drawn
+///   while it is recorded is), `snap` (the snap-to-grid switch): the state a caller holds,
 ///   handed over before the verbs that read it.
 /// - `grid`, answered `{"grid": beats, "snap": bool, "relative": bool}`: the grid a
 ///   box lands on, whether a hand snaps to it, and whether a box moves by

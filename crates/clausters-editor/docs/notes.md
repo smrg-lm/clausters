@@ -226,7 +226,8 @@ at once.
 
 **Record** (`Ctrl+R`, or the round tool of the transport row) plays from the
 position cursor and writes into the sequence what is played on a MIDI
-keyboard, each note where it was heard, beside the notes that were there. On
+keyboard, each note where it was heard, beside the notes that were there. The
+notes are drawn as they are played, and may be edited once it ends. On
 the desktop a keyboard is routed into the port `clausters-gui`, which appears
 while a roll is armed; in a page it is every MIDI input the browser has, which
 it asks for.

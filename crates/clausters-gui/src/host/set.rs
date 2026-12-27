@@ -278,6 +278,8 @@ impl Host {
             // Whether every prop written is one the widget draws on its live
             // layer alone: the window's picture then stands as it is.
             let mut live = true;
+            // ...or one that only adds to the end of what it draws
+            let mut grows = true;
             if let Some(widget) = tree.find_mut(id) {
                 is_timeline = widget.is_timeline();
                 span_before = widget.kind.content_span();
@@ -300,6 +302,7 @@ impl Host {
                             if el.value_prop().is_none() && fresh.contains(k) {
                                 changed = true;
                                 live &= el.live_prop(k);
+                                grows = false;
                             }
                         }
                     } else if !(is_timeline && concerns::is_timeline_key(k)) {
@@ -308,6 +311,11 @@ impl Host {
                             || matches!(
                                 &widget.kind,
                                 widget::WidgetKind::Custom(el) if el.live_prop(k)
+                            );
+                        grows &= !fresh
+                            || matches!(
+                                &widget.kind,
+                                widget::WidgetKind::Custom(el) if el.grows(k)
                             );
                         // The generic place props (`w`/`h`/`weight`/`x`/`y`)
                         // and the style props (`theme`/`color`) apply to any
@@ -358,6 +366,7 @@ impl Host {
                         &widget.kind,
                         widget::WidgetKind::Custom(el) if el.live_prop(k)
                     );
+                    grows = false;
                 }
             }
             if let Some(widget) = tree.find_mut(id)
@@ -376,8 +385,10 @@ impl Host {
             if rescoped {
                 sized = Some(root);
             }
-            // a value the live layer draws moves no size; anything else may
-            if styled || !live {
+            grows &= changed && !styled;
+            // a value the live layer draws moves no size, and neither does
+            // what is added to the end of a picture; anything else may
+            if styled || !(live || grows) {
                 tree.measured.forget();
             }
             // a leaf of a dock shown, hidden or retitled is the dock's to place
@@ -389,7 +400,7 @@ impl Host {
             // dialog or a style cascading down the tree are the window's
             let alone = !styled && !touches_source && !touches_stream && !touches_dialog;
             if changed && !(live && !styled) {
-                damaged = Some((root, !alone));
+                damaged = Some((root, !alone, grows));
             }
             if changed {
                 effects.push(if live && !styled {
@@ -429,8 +440,9 @@ impl Host {
             self.settle_sizes(window);
         }
         match damaged {
-            Some((root, true)) => self.damage_whole(root),
-            Some((root, false)) => self.damage_widget(root, id),
+            Some((root, true, _)) => self.damage_whole(root),
+            Some((root, _, true)) => self.damage.entry(root).or_default().grew(id),
+            Some((root, ..)) => self.damage_widget(root, id),
             None => {}
         }
         // **The last floating thing opened wins**: what the answer opened

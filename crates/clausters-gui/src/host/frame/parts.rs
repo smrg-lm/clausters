@@ -501,6 +501,17 @@ pub(super) fn changed(
             around.extend(shifts.iter().filter_map(|s| s.carries(r)));
         }
     }
+    // what was added to one, where it was; a widget that cannot say is drawn
+    // whole
+    for &id in inputs.damage.map_or(&[][..], |d| d.grown()) {
+        if ids.contains(&id) {
+            continue;
+        }
+        match super::grown_of(&laid.placed, inputs, id) {
+            Some(rects) => around.extend(rects),
+            None => ids.push(id),
+        }
+    }
     let held = super::in_hand_all(&laid.placed, inputs);
     // **the bar says what is under the pointer**, which whatever else the
     // frame draws may change: an element's state, the pointer, the view

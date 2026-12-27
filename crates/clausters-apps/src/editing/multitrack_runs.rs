@@ -73,6 +73,8 @@ pub(super) struct Tracks {
     /// **The players of what comes in that have their plugin's state**, by
     /// track and node (`Editing::hear`).
     pub(super) players: Vec<(u64, i32)>,
+    /// The engine's clock when the window was last told of what grows in it.
+    pub(super) grown_at: u64,
 }
 
 impl Tracks {
@@ -129,6 +131,7 @@ impl Tracks {
             plugin_nodes: HashMap::new(),
             states_given: Vec::new(),
             players: Vec::new(),
+            grown_at: 0,
         })
     }
 }
@@ -1088,7 +1091,7 @@ impl Editing {
     /// Whether the multitrack's transport rolls, as the engine says now.
     /// **Where a rolling transport is**, in seconds of the multitrack;
     /// `None` while it is stopped or on an engine that cannot tell.
-    fn multitrack_position(&self, tracks: &mut Tracks) -> Option<f64> {
+    pub(super) fn multitrack_position(&self, tracks: &mut Tracks) -> Option<f64> {
         if !self.multitrack_rolling(tracks) {
             return None;
         }

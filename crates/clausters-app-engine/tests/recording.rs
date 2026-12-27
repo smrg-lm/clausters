@@ -38,6 +38,12 @@ struct Rig {
     said: Vec<String>,
     /// Whether the window was told to close.
     closed: bool,
+    /// The boxes the window draws as they are recorded, and the pieces it was
+    /// told of them.
+    growing: String,
+    grown: Vec<Value>,
+    /// How often a wait was shown.
+    waits: usize,
 }
 
 impl Rig {
@@ -85,6 +91,9 @@ impl Rig {
             folder,
             said: Vec::new(),
             closed: false,
+            growing: String::new(),
+            grown: Vec::new(),
+            waits: 0,
         }
     }
 
@@ -134,6 +143,15 @@ impl Rig {
 
     fn heard(&mut self, effects: &[Value]) {
         self.closed |= effects.iter().any(|e| e["kind"] == "closeWindow");
+        self.waits += effects.iter().filter(|e| e["kind"] == "progress").count();
+        for props in effects.iter().filter(|e| e["kind"] == "set") {
+            if let Some(names) = props["props"]["growing"].as_str() {
+                self.growing = names.into();
+            }
+            if let Some(pieces) = props["props"]["grown"].as_array() {
+                self.grown.extend(pieces.iter().cloned());
+            }
+        }
         for said in effects.iter().filter(|e| e["kind"] == "say") {
             self.said.push(said["reason"].as_str().unwrap().into());
         }
@@ -795,6 +813,22 @@ fn with_notes() -> Multitrack {
     multitrack
 }
 
+/// The box named `name` as its pieces leave it: where it starts, in seconds,
+/// and its notes, each its second on the timeline, its key and its length.
+fn boxed(grown: &[Value], name: &str) -> (f64, Vec<(f64, f64, f64)>) {
+    let (mut at, mut notes): (f64, Vec<f64>) = (0.0, Vec::new());
+    for piece in grown.iter().filter(|p| p["name"] == name) {
+        at = piece["at"].as_f64().unwrap() / SR;
+        notes.truncate(piece["first"].as_u64().unwrap() as usize * 5);
+        let new = piece["notes"].as_array().unwrap();
+        notes.extend(new.iter().map(|n| n.as_f64().unwrap()));
+    }
+    let notes = notes.as_chunks::<5>().0.iter();
+    let mut notes: Vec<_> = notes.map(|n| (at + n[0] / SR, n[2], n[1] / SR)).collect();
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (at, notes)
+}
+
 /// The notes of `found` at the seconds and with the keys and lengths of
 /// `expected`, within a few blocks.
 fn near(found: &[(f64, f64, f64)], expected: &[(f64, f64, f64)]) {
@@ -928,10 +962,21 @@ fn a_roll_takes_what_is_played() {
     assert!(rig.editing.recording());
     rig.play(60, 0.5, 0.25);
     rig.play(64, 0.25, 0.25);
-    rig.blocks(20);
+    rig.blocks(blocks_of(0.12));
+    // drawn as they were played, where they land: a beat is half a second
+    assert_eq!(rig.growing, "1");
+    near(
+        &boxed(&rig.grown, "1").1,
+        &[(0.5, 60.0, 0.25), (1.0, 64.0, 0.25)],
+    );
+    // and nothing is told while nothing is played
+    let told = rig.grown.len();
+    rig.blocks(blocks_of(0.3));
+    assert_eq!(rig.grown.len(), told);
     // the verb again ends it, and the transport rolls on
     rig.verb("record", json!({}));
     assert!(!rig.editing.recording());
+    assert_eq!(rig.growing, "", "the notes are the roll's");
     assert!(rig.said.is_empty(), "{:?}", rig.said);
     let kept = [(0.0, 48.0), (1.0, 60.0), (2.0, 64.0)];
     let found = rig.rolled();
@@ -1024,6 +1069,94 @@ fn an_armed_roll_is_heard() {
     assert!(!rig.editing.takes_midi());
     rig.blocks(50);
     assert_eq!(rig.blocks(50), 0.0);
+    rig.clear();
+}
+
+/// **What is recorded is drawn as it comes, where it lands**: a take's
+/// buckets and the notes played, each piece what is new; and once the take
+/// lands its peaks are there, so nobody waits for them, and the boxes drawn
+/// meanwhile are let go.
+#[test]
+fn what_is_recorded_is_drawn_as_it_comes() {
+    use clausters_core::analysis::peaks::measure::SUMMARY_BUCKET;
+    let mut rig = Rig::over("grown", with_notes(), &[]);
+    rig.act(json!({"verb": "verb", "call": {"verb": "sync", "recordingPiece": 0.5}}));
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("arm", json!({"track": 3}));
+    rig.act(json!({"verb": "locate", "at": 1.0}));
+    rig.verb("record", json!({}));
+    rig.play(60, 0.5, 0.25);
+    rig.blocks(blocks_of(0.1));
+    rig.midi([0x90, 64, 100]);
+    rig.blocks(blocks_of(0.25));
+    // a key still down is drawn as far as it was held
+    let (at, held) = boxed(&rig.grown, "1.1");
+    assert!((at - 1.0).abs() < 1e-6, "{at}");
+    assert_eq!(held.len(), 2, "{held:?}");
+    assert!((0.1..0.27).contains(&held[1].2), "{held:?}");
+    rig.midi([0x80, 64, 0]);
+    // the file is read on a thread of its own, in its own time
+    let since = std::time::Instant::now();
+    let sound = |rig: &Rig| rig.grown.iter().any(|p| p["name"] == "3.1");
+    while !sound(&rig) {
+        assert!(since.elapsed().as_secs() < 10, "nothing was drawn of it");
+        rig.blocks(10);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(rig.growing, "1.1 3.1");
+    let drawn = boxed(&rig.grown, "1.1").1;
+    rig.stop();
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    assert_eq!((rig.growing.as_str(), rig.waits), ("", 0));
+    let multitrack = rig.multitrack();
+    near(&rig.notes(&comp(&multitrack, 0).regions[0]), &drawn);
+    // the buckets are those of what came in, each once and where it lands
+    let region = &comp(&multitrack, 1).regions[0];
+    let (samples, start) = rig.read(region, "Track 2.wav");
+    let mut next = 0;
+    for piece in rig.grown.iter().filter(|p| p["name"] == "3.1") {
+        let of = |key: &str| piece[key].as_f64().unwrap();
+        assert_eq!((of("at"), of("rate"), of("channels")), (SR, 1.0, 2.0));
+        assert_eq!(of("first") as usize, next);
+        let base = start - of("start") as usize;
+        for (n, bucket) in piece["stats"].as_array().unwrap().chunks(6).enumerate() {
+            let frame = base + (next + n) * SUMMARY_BUCKET;
+            let highest = f64::from(samples[2 * (frame + SUMMARY_BUCKET - 1)]);
+            assert!((bucket[1].as_f64().unwrap() - highest).abs() < 1e-9);
+        }
+        next += piece["stats"].as_array().unwrap().len() / 6;
+    }
+    assert!(next > 100, "{next} buckets");
+    let peaks: Vec<_> = (std::fs::read_dir(rig.folder.join("peaks")).unwrap())
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(peaks.iter().any(|f| f.ends_with(".peaks")), "{peaks:?}");
+    rig.clear();
+}
+
+/// **A round of a loop is drawn from where the loop starts**, in place of the
+/// one before it, with what was played in it.
+#[test]
+fn a_round_of_a_loop_is_drawn_from_its_start() {
+    let mut rig = Rig::over("grown-loop", with_notes(), &[]);
+    rig.verb("arm", json!({"track": 1}));
+    let version = rig.editing.version();
+    rig.act(json!({"verb": "event", "addr": "/gui_event",
+        "args": [7, 0, version, "selection", SR, SR, true]}));
+    rig.verb("loop", json!(1));
+    rig.verb("record", json!({}));
+    rig.play(60, 0.25, 0.25);
+    rig.blocks(blocks_of(0.3));
+    assert_eq!(rig.growing, "1.1");
+    rig.play(62, 0.45, 0.25);
+    rig.blocks(blocks_of(0.2));
+    assert_eq!(rig.growing, "1.2");
+    let (at, first) = boxed(&rig.grown, "1.1");
+    let (again, second) = boxed(&rig.grown, "1.2");
+    assert!((at - 1.0).abs() < 1e-6 && (again - 1.0).abs() < 1e-6);
+    near(&first, &[(1.25, 60.0, 0.25)]);
+    near(&second, &[(1.25, 62.0, 0.25)]);
+    rig.stop();
     rig.clear();
 }
 

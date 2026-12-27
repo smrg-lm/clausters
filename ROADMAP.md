@@ -125,10 +125,6 @@ number, so one coming or going moves none of the others.
 - ⬜ **A plugin whose latency changes while it plays is a fault**, in "Found by use" of
   `crates/clausters-server/PLAN.md`: what is left of exploring the plugins.
 
-- ⬜ **What exploring the editor in a page turned up**, in "Found by use" of
-  `crates/clausters-apps/PLAN.md`: "A recording lands as an empty box for some
-  seconds".
-
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in

@@ -522,6 +522,11 @@ pub(crate) fn fill_slots(
                 spectrograms.insert(id, slot);
                 Extent::Stored(total)
             }),
+            SlotFill::Gone => {
+                waveforms.remove(&id);
+                spectrograms.remove(&id);
+                None
+            }
             SlotFill::Tiles { of, batch } => {
                 // begun by the element, whatever its slot drew before
                 spectrograms.remove(&id);
