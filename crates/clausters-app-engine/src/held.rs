@@ -354,20 +354,8 @@ impl HeldEngine for Readers {
         self.engine().load_plugin_state(node, state)
     }
 
-    fn plugin_edits(&mut self) -> (Vec<clausters_apps::editing::held::PluginEdit>, Vec<String>) {
-        let (edits, refusals) = self.engine().take_plugin_edits();
-        let edits = edits
-            .into_iter()
-            .map(
-                |(within, param, action, value)| clausters_apps::editing::held::PluginEdit {
-                    within,
-                    param,
-                    action,
-                    value,
-                },
-            )
-            .collect();
-        (edits, refusals)
+    fn plugin_news(&mut self) -> clausters_apps::editing::held::PluginNews {
+        self.engine().take_plugin_news()
     }
 
     fn settle_freed(&mut self) {

@@ -542,9 +542,7 @@ impl MultitrackEditor {
                                 .iter()
                                 .any(|t| t.trim && t.target == c.target)
                         })
-                        .filter(|c| {
-                            trims::admits(clausters_document::multitrack::target::port_of(c))
-                        })
+                        .filter(|c| trims::admits(clausters_document::multitrack::target::takes(c)))
                         .map(|c| {
                             let trim = trims::made(NodeId(next), c.target.clone());
                             next += 1;

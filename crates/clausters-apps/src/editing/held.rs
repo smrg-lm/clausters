@@ -37,6 +37,18 @@ pub struct PluginEdit {
     pub value: f64,
 }
 
+/// **What the engine told of its plugins since it was last asked.**
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PluginNews {
+    /// What their own editors moved.
+    pub edits: Vec<PluginEdit>,
+    /// Why an editor asked for did not open.
+    pub refusals: Vec<String>,
+    /// **The ones that failed while they played**, each silent since: its
+    /// node and the groups it is in, as an edit's, and why.
+    pub faults: Vec<(Vec<i32>, String)>,
+}
+
 /// **What an engine the application holds gives its members.**
 pub trait HeldEngine: std::fmt::Debug + Send {
     /// A medium for one playback's ops, over this engine.
@@ -175,11 +187,10 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn load_plugin_state(&mut self, _node: i32, _state: &[u8]) -> bool {
         false
     }
-    /// **What plugins' own editors moved since it was last asked**, in the
-    /// order they moved it, and why an editor asked for did not open. None
-    /// on an engine that hosts no plugins.
-    fn plugin_edits(&mut self) -> (Vec<PluginEdit>, Vec<String>) {
-        (Vec::new(), Vec::new())
+    /// **What it was told of its plugins since it was last asked**, in the
+    /// order told. None on an engine that hosts no plugins.
+    fn plugin_news(&mut self) -> PluginNews {
+        PluginNews::default()
     }
     /// What a client freed has been looked at: every playback that lost a
     /// node has made it again.

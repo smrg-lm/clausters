@@ -188,6 +188,27 @@ impl Control {
             .unwrap_or(0.0)
     }
 
+    /// **Whether it takes its steps and nothing between them**: a list, a
+    /// switch, and a plugin's parameter that says so. A step is otherwise the
+    /// grid a gesture lands on ([`ControlDisplay::step`]).
+    pub fn stepped(&self) -> bool {
+        self.lists()
+            || self.toggles()
+            || (self.step() > 0.0 && self.flags & Parameter::STEPPED != 0)
+    }
+
+    /// Whether its steps have names.
+    fn lists(&self) -> bool {
+        !self.labels.is_empty() && self.step() > 0.0
+    }
+
+    /// Whether it has two values.
+    fn toggles(&self) -> bool {
+        let (min, max, _) = self.range();
+        let step = self.step();
+        step > 0.0 && ((max - min) / step - 1.0).abs() < 1e-9
+    }
+
     /// What its value is measured in: the declared unit, else a named range's.
     pub fn unit(&self) -> &str {
         self.display
@@ -446,14 +467,12 @@ fn row(node: i32, c: &Control) -> Value {
 pub fn widget(c: &Control, value: f64) -> Value {
     let (min, max, exp) = c.range();
     let step = c.step();
-    let lists = !c.labels.is_empty() && step > 0.0;
-    let toggles = step > 0.0 && ((max - min) / step - 1.0).abs() < 1e-9;
-    if lists {
+    if c.lists() {
         let values: Vec<f64> = (0..c.labels.len()).map(|i| min + i as f64 * step).collect();
         let index = ((value - min) / step).round().max(0.0) as usize;
         json!({"type": "choice", "options": c.labels, "values": values,
                "index": index.min(c.labels.len() - 1), "weight": 2})
-    } else if toggles {
+    } else if c.toggles() {
         json!({"type": "toggle", "on": max, "off": min, "value": value >= max, "weight": 2})
     } else if step > 0.0 && (max - min) / step > MAX_DETENTS {
         // More steps than a groove has room for -- a bus number, a count: a
@@ -475,7 +494,7 @@ pub fn widget(c: &Control, value: f64) -> Value {
 pub fn text(c: &Control, value: f64) -> String {
     let (min, _, _) = c.range();
     let step = c.step();
-    if !c.labels.is_empty() && step > 0.0 {
+    if c.lists() {
         let at = ((value - min) / step).round().max(0.0) as usize;
         return c.labels.get(at).cloned().unwrap_or_default();
     }

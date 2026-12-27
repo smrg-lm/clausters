@@ -1347,7 +1347,7 @@ fn set_automation(
     // **A value between a toggle's steps is the nearer step**: what a hand
     // dragging a point of a mute meant (`target::snapped`).
     let snapped =
-        super::target::port_of(curve).and_then(|port| super::target::snapped(port, points));
+        super::target::takes(curve).and_then(|takes| super::target::snapped(&takes, points));
     let points = snapped.as_deref().unwrap_or(points);
     if curve.points == points {
         return Outcome::unchanged(stated);

@@ -15,7 +15,9 @@ use clausters_editing::apply::Step;
 use serde_json::{Value, json};
 
 use super::coordinator::AudioAction;
+use super::held::PluginNews;
 use super::{Editing, Member, MemberId};
+use crate::effects::called;
 use crate::takes::Header;
 use clausters_core::wire::ids::IdSpaces;
 
@@ -293,17 +295,42 @@ impl Editing {
         })
     }
 
+    /// **A plugin that failed as it played**, for the window that sounds it:
+    /// which effect it is and why it is silent.
+    fn plugin_stopped(&self, within: &[i32], why: &str) -> Option<(MemberId, PluginTold)> {
+        let said = |name: &str| PluginTold::Stopped(format!("{name} stopped and is silent: {why}"));
+        if let Some((member, _, _)) = self.heard_effect(within) {
+            return Some((member, said("the process heard")));
+        }
+        self.tracks.iter().find_map(|(member, tracks)| {
+            let (owner, effect) = within.iter().find_map(|node| tracks.effect_at(*node))?;
+            let Some(Member::Multitrack(editor)) = self.member(*member) else {
+                return None;
+            };
+            let name = editor.multitrack().effect(owner, effect).map(called)?;
+            Some((*member, said(&name)))
+        })
+    }
+
     /// **What plugins' own editors moved**, each as the event that tells
     /// the window sounding the effect ([`crate::multitrack::editor::PLUGIN_MOVED`]):
     /// a multitrack, or an audio editor hearing it over a take;
-    /// and why an editor asked for did not open, for the member that asked.
+    /// why an editor asked for did not open, for the member that asked; and
+    /// which plugin stopped as it played, for the window that sounds it.
     /// A node none of them sounds as an effect is nobody's.
     pub fn plugin_edits(&mut self) -> Vec<(MemberId, PluginTold)> {
         let Some(engine) = self.engine.as_mut() else {
             return Vec::new();
         };
-        let (edits, refusals) = engine.plugin_edits();
+        let PluginNews {
+            edits,
+            refusals,
+            faults,
+        } = engine.plugin_news();
         let mut out = Vec::new();
+        for (within, why) in faults {
+            out.extend(self.plugin_stopped(&within, &why));
+        }
         for edit in edits {
             // **Ctrl+Z in a plugin's window is its owner's**: what the
             // editor moved is an edit of the window that sounds the effect,
@@ -462,4 +489,6 @@ pub enum PluginTold {
     Moved(Value),
     /// Why an editor the member asked for did not open.
     Refused(String),
+    /// Which of its effects stopped while it played, and why.
+    Stopped(String),
 }

@@ -1106,101 +1106,125 @@ fn copy_target(member: usize, channel: usize, name: &str) -> Value {
     }
 }
 
-/// **A mono effect on a wider bus**: one instance of `def` per channel, each
-/// an insert on its own channel of the external bus `in` (handed as the
-/// insert's bus, and `out` the same), and every one of `controls` a port that
-/// sets it on all of them. The field's multi-mono, written as a graph so the
-/// chain's slot holds it as it holds any effect.
-pub fn mono_graph(def: &str, controls: &[String], channels: usize) -> Result<Value, String> {
-    check_track(channels, "mono effect")?;
-    let mut members = Vec::new();
-    for channel in 0..channels {
-        members.push(json!({"def": def, "controls": {
-            "in": format!("in:{channel}"), "out": format!("out:{channel}")}}));
-    }
-    let mut surface = serde_json::Map::new();
-    for name in controls {
-        if name == "in" || name == "out" {
-            continue;
-        }
-        let targets: Vec<Value> = (0..channels).map(|m| copy_target(m, m, name)).collect();
-        surface.insert(name.clone(), Value::Array(targets));
-    }
-    Ok(json!({
-        "name": mono_name(def, channels),
-        "buses": [
-            {"name": "in", "rate": "audio", "channels": channels, "external": true},
-            {"name": "out", "rate": "audio", "channels": channels, "external": true},
-        ],
-        "members": members,
-        "surface": surface,
-    }))
-}
-
 /// The name of the graph an effect of `def` on a bus `channels` wide plays
 /// through while its sidechain, `to` wide, is fed by `from` channels.
 pub fn keyed_name(def: &str, channels: usize, from: usize, to: usize) -> String {
     format!("{PREFIX}.key.{from}.{to}.{channels}.{def}")
 }
 
-/// **An effect whose sidechain is fed at another width**: what feeds it
-/// folded from `from` channels to the `to` it reads ([`route_def`]) onto a
-/// bus of the graph's own, and `def` reading it there by its control `key`
-/// -- one instance on the whole bus, or with `mono` one per channel, all of
-/// them listening to the same. Folded onto fewer channels it is scaled back
-/// by what the fold sums, so that what is the same on every channel is
-/// listened to at its own level and not at the sum's. Its ports are
-/// `controls` and `key`, the first bus of what feeds it.
-pub fn keyed_graph(
-    def: &str,
-    controls: &[String],
-    (channels, mono): (usize, bool),
-    key: &str,
-    (from, to): (usize, usize),
-) -> Result<Value, String> {
-    check_track(channels, "keyed effect")?;
-    check_track(from, "sidechain source")?;
-    check_track(to, "sidechain")?;
-    let mut written: serde_json::Map<String, Value> = (0..to)
-        .map(|c| (format!("out{c}"), json!(format!("key:{c}"))))
-        .collect();
+/// The name of the graph that plays a def `width` channels wide on a mono bus.
+pub fn wide_name(def: &str, width: usize) -> String {
+    format!("{PREFIX}.wide.{width}.{def}")
+}
+
+/// What a fold ([`route_def`]) from `from` channels to `to` is scaled by, so
+/// that what is the same on every channel comes out at its own level and not
+/// at the sum's.
+fn fold_gain(from: usize, to: usize) -> f32 {
     let matrix = crate::dsp::channel_matrix::ChannelMatrix::downmix(from, to);
     let summed = (0..to)
         .map(|output| (0..from).map(|input| matrix.gain(output, input)).sum())
         .fold(1.0f32, f32::max);
-    written.insert(GAIN.into(), json!(1.0 / summed));
-    let mut members = vec![json!({"def": route_name(from, to), "controls": written})];
-    let copies = if mono { channels } else { 1 };
-    for copy in 0..copies {
-        let on = |bus: &str| match mono {
-            true => format!("{bus}:{copy}"),
-            false => bus.to_string(),
-        };
-        members.push(json!({"def": def, "controls": {
-            "in": on("in"), "out": on("out"), key: "key"}}));
+    1.0 / summed
+}
+
+/// **An effect fitted to the bus it is on**: `def`, `width` channels wide, on
+/// a bus of `channels`, as a graph the chain's slot holds as it holds any
+/// effect, over the external buses `in` and `out` (an insert's are one). Every
+/// one of `controls` is a port of it.
+///
+/// - **As wide as its bus**, it is one instance on the whole of it.
+/// - **Mono on a wider bus**, one instance for each channel, an insert on its
+///   own, each port setting it on all of them: the field's multi-mono.
+/// - **Wider than a mono bus**, one instance on a bus of the graph's own,
+///   given the channel on each of its own ([`route_def`]) and folded back over
+///   it ([`fold_gain`]), the bus replaced as any insert replaces it.
+///
+/// With `key` (its control, and the channels of what feeds it and of what it
+/// reads) **its sidechain is fed at another width**: folded onto a bus of the
+/// graph's own, where every instance listens to the same. The port of that
+/// name is the first bus of what feeds it.
+pub fn fitted_graph(
+    def: &str,
+    controls: &[String],
+    (channels, width): (usize, usize),
+    key: Option<(&str, (usize, usize))>,
+) -> Result<Value, String> {
+    check_track(channels, "effect")?;
+    check_track(width, "effect's def")?;
+    if width != channels && width != 1 && channels != 1 {
+        return Err(format!(
+            "an effect of {width} channels on a bus of {channels}"
+        ));
     }
+    let external =
+        |name: &str| json!({"name": name, "rate": "audio", "channels": channels, "external": true});
+    let mut buses = vec![external("in"), external("out")];
+    let mut members = Vec::new();
     let mut surface = serde_json::Map::new();
+    let route = |from: usize, to: usize, on: &[(&str, &str, usize)]| {
+        let mut set = serde_json::Map::new();
+        for (control, bus, count) in on {
+            set.extend((0..*count).map(|c| (format!("{control}{c}"), json!(format!("{bus}:{c}")))));
+        }
+        set.insert(GAIN.into(), json!(fold_gain(from, to)));
+        json!({"def": route_name(from, to), "controls": set})
+    };
+    if let Some((key, (from, to))) = key {
+        check_track(from, "sidechain source")?;
+        check_track(to, "sidechain")?;
+        buses.push(json!({"name": "key", "rate": "audio", "channels": to}));
+        members.push(route(from, to, &[("out", "key", to)]));
+        let read = (0..from).map(|c| json!({"member": 0, "control": format!("in{c}"), "add": c}));
+        surface.insert(key.to_string(), read.collect());
+    }
+    let widened = width > channels;
+    if widened {
+        buses.push(json!({"name": "wide", "rate": "audio", "channels": width}));
+        buses.push(json!({"name": "back", "rate": "audio", "channels": channels}));
+        members.push(route(
+            channels,
+            width,
+            &[("in", "in", channels), ("out", "wide", width)],
+        ));
+    }
+    let first = members.len();
+    let copies = if width < channels { channels } else { 1 };
+    for copy in 0..copies {
+        let on = |bus: &str| match copies {
+            _ if widened => "wide".to_string(),
+            1 => bus.to_string(),
+            _ => format!("{bus}:{copy}"),
+        };
+        let mut set = json!({"in": on("in"), "out": on("out")});
+        if let Some((key, _)) = key {
+            set[key] = json!("key");
+        }
+        members.push(json!({"def": def, "controls": set}));
+    }
+    if widened {
+        members.push(route(
+            width,
+            channels,
+            &[("in", "wide", width), ("out", "back", channels)],
+        ));
+        // the blend all at what it is given writes that over the bus
+        members.push(json!({"def": blend_name(channels),
+            "controls": {"dry0": "back:0", "io0": "out:0", "on": 0.0}}));
+    }
     for name in controls {
-        if name == "in" || name == "out" || name == key {
+        if name == "in" || name == "out" || key.is_some_and(|(key, _)| key == name) {
             continue;
         }
-        let targets: Vec<Value> = (1..=copies).map(|m| copy_target(m, m - 1, name)).collect();
-        surface.insert(name.clone(), Value::Array(targets));
+        let targets = (0..copies).map(|copy| copy_target(first + copy, copy, name));
+        surface.insert(name.clone(), targets.collect());
     }
-    let read: Vec<Value> = (0..from)
-        .map(|c| json!({"member": 0, "control": format!("in{c}"), "add": c}))
-        .collect();
-    surface.insert(key.to_string(), Value::Array(read));
-    Ok(json!({
-        "name": keyed_name(def, channels, from, to),
-        "buses": [
-            {"name": "in", "rate": "audio", "channels": channels, "external": true},
-            {"name": "out", "rate": "audio", "channels": channels, "external": true},
-            {"name": "key", "rate": "audio", "channels": to},
-        ],
-        "members": members,
-        "surface": surface,
-    }))
+    let name = match key {
+        Some((_, (from, to))) => keyed_name(def, channels, from, to),
+        None if widened => wide_name(def, width),
+        None => mono_name(def, channels),
+    };
+    Ok(json!({"name": name, "buses": buses, "members": members, "surface": surface}))
 }
 
 /// **The members of a graph's effect slot**, on `bus` (`channels` wide) of

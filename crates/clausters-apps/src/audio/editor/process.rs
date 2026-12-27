@@ -487,7 +487,7 @@ mod tests {
         let mut process = halving();
         process.defs.clear();
         let why = e.process(&process).unwrap_err();
-        assert!(why.contains("not known"), "{why}");
+        assert!(why.contains("no def of that name"), "{why}");
         let mut editing = Editing::default();
         let id = editing.join("take", Member::Audio(Box::new(editor())));
         let asked = editing.act(

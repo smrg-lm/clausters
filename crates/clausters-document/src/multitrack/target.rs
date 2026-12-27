@@ -86,6 +86,86 @@ pub fn port_of<T: crate::timebase::Axis>(automation: &Automation<T>) -> Option<&
     CurveTarget::read(&automation.target)?.port()
 }
 
+/// **The values a curve's parameter takes**, and so what its segments may be:
+/// a port of the strip's by the strip's table, and a control of an effect's
+/// that has steps (a switch, a list) by what the curve keeps of its def's
+/// ([`ControlFacts::step`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Takes {
+    /// What the port takes.
+    Port(&'static Port),
+    /// Every `step` from `min` to `max`, and nothing between.
+    Steps {
+        /// The lowest.
+        min: f64,
+        /// The highest.
+        max: f64,
+        /// From each to the next.
+        step: f64,
+    },
+}
+
+impl Takes {
+    /// Whether it has values between any two of its own.
+    pub fn continuous(&self) -> bool {
+        matches!(self, Self::Port(port) if port.domain == ports::Domain::Continuous)
+    }
+
+    /// Whether a segment may have `shape`: any on a continuous parameter,
+    /// and one that jumps on the others ([`Port::admits_shape`]).
+    pub fn admits_shape(&self, shape: i32) -> bool {
+        match self {
+            Self::Port(port) => port.admits_shape(shape),
+            Self::Steps { .. } => STEPS.admits_shape(shape),
+        }
+    }
+
+    /// The shape of a segment nobody chose ([`Port::default_shape`]).
+    pub fn default_shape(&self) -> i32 {
+        match self {
+            Self::Port(port) => port.default_shape(),
+            Self::Steps { .. } => STEPS.default_shape(),
+        }
+    }
+
+    /// `value` as the parameter takes it ([`Port::snap`]): the nearest step,
+    /// and itself where it is one but for a control's single precision.
+    pub fn snap(&self, value: f64) -> f64 {
+        match self {
+            Self::Port(port) => port.snap(value),
+            Self::Steps { min, max, step } => {
+                let near = (min + ((value - min) / step).round() * step).clamp(*min, *max);
+                match (near - value).abs() < step * 1e-3 {
+                    true => value,
+                    false => near,
+                }
+            }
+        }
+    }
+}
+
+/// How a control with steps is drawn over: as a stepped port of the strip's.
+const STEPS: Port = Port {
+    name: "",
+    domain: ports::Domain::Stepped,
+    unit: "",
+    min: 0.0,
+    max: 1.0,
+    initial: 0.0,
+    values: &[],
+};
+
+/// What the parameter `automation` drives takes, where it is known: `None`
+/// for a control of an effect's with no steps, which takes any value.
+pub fn takes<T: crate::timebase::Axis>(automation: &Automation<T>) -> Option<Takes> {
+    if let Some(port) = port_of(automation) {
+        return Some(Takes::Port(port));
+    }
+    let of = |key: &str| automation.target.0.get(key).and_then(Value::as_f64);
+    let (min, max, step) = (of("min")?, of("max")?, of("step")?);
+    (step > 0.0 && max > min).then_some(Takes::Steps { min, max, step })
+}
+
 /// The shape of the segment `point` starts, as a point carries it: `shape`
 /// in its data, and linear where it states none.
 fn shape_of<T: crate::timebase::Axis>(point: &Point<T>) -> i32 {
@@ -100,7 +180,7 @@ fn shape_of<T: crate::timebase::Axis>(point: &Point<T>) -> i32 {
 /// **Why `points` cannot be a curve of `port`**, or `None` when they can: a
 /// segment of a shape the port does not take. The last point starts no
 /// segment, so its shape is nobody's.
-fn refusal(port: &Port, points: &[Point<Second>]) -> Option<&'static str> {
+fn refusal(port: &Takes, points: &[Point<Second>]) -> Option<&'static str> {
     let starts = points.len().saturating_sub(1);
     points[..starts]
         .iter()
@@ -109,8 +189,8 @@ fn refusal(port: &Port, points: &[Point<Second>]) -> Option<&'static str> {
 }
 
 /// **The points as the port takes them**, when any value moved: each snapped
-/// to the port's values ([`Port::snap`]). `None` when every value was one.
-pub fn snapped(port: &Port, points: &[Point<Second>]) -> Option<Vec<Point<Second>>> {
+/// to the parameter's values ([`Takes::snap`]). `None` when every value was one.
+pub fn snapped(port: &Takes, points: &[Point<Second>]) -> Option<Vec<Point<Second>>> {
     let moved = points.iter().any(|p| port.snap(p.value) != p.value);
     moved.then(|| {
         points
@@ -125,10 +205,10 @@ pub fn snapped(port: &Port, points: &[Point<Second>]) -> Option<Vec<Point<Second
 
 /// **The points with every segment in a shape the port takes**: on a toggle
 /// or a stepped port, a point whose segment would ramp is given the port's
-/// own shape ([`Port::default_shape`], a hold). What a verb that cuts a
+/// own shape ([`Takes::default_shape`], a hold). What a verb that cuts a
 /// curve (`super::area`) writes its new points with, since a cut point says
 /// no shape and would read as a ramp. Unchanged on a continuous port.
-pub fn conformed(port: &Port, points: &mut [Point<Second>]) {
+pub fn conformed(port: &Takes, points: &mut [Point<Second>]) {
     for point in points.iter_mut() {
         if port.admits_shape(shape_of(point)) {
             continue;
@@ -154,13 +234,13 @@ pub fn conformed(port: &Port, points: &mut [Point<Second>]) {
 pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), &'static str> {
     let changed = |curve: &Automation<Second>| multitrack.automation(curve.id) != Some(curve);
     let whole = |curve: &Automation<Second>| -> Result<(), &'static str> {
-        let Some(port) = port_of(curve).filter(|_| changed(curve)) else {
+        let Some(port) = takes(curve).filter(|_| changed(curve)) else {
             return Ok(());
         };
-        if let Some(reason) = refusal(port, &curve.points) {
+        if let Some(reason) = refusal(&port, &curve.points) {
             return Err(reason);
         }
-        if snapped(port, &curve.points).is_some() {
+        if snapped(&port, &curve.points).is_some() {
             return Err("a curve of a toggle or a stepped port takes only its values");
         }
         Ok(())
@@ -175,8 +255,8 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), &
             .flat_map(|region| &region.automation)
             .try_for_each(whole),
         MultitrackIntent::SetAutomation { automation, points } => {
-            let port = multitrack.automation(*automation).and_then(port_of);
-            match port.and_then(|port| refusal(port, points)) {
+            let port = multitrack.automation(*automation).and_then(takes);
+            match port.and_then(|port| refusal(&port, points)) {
                 Some(reason) => Err(reason),
                 None => Ok(()),
             }
@@ -199,6 +279,11 @@ pub struct ControlFacts {
     /// keeps it beside the range, and its lane is drawn as its control turns.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exp: bool,
+    /// **From each value it takes to the next**, for a control that has none
+    /// between, a switch or a list: the curve keeps it beside the range and
+    /// goes in steps ([`Takes`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<f64>,
     /// What a person reads for it, its effect's name with it: two effects
     /// may both have a `freq`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,6 +298,7 @@ impl ControlFacts {
                 value,
                 range: None,
                 exp: false,
+                step: None,
                 name: None,
             }),
             None => serde_json::from_value(said.clone()).ok(),
@@ -220,12 +306,15 @@ impl ControlFacts {
     }
 
     /// Writes what `made`, a curve over the control, keeps of them.
-    fn told(&self, made: &mut Automation<Second>) {
+    pub fn told(&self, made: &mut Automation<Second>) {
         if let (Some((min, max)), Some(target)) = (self.range, made.target.0.as_object_mut()) {
             target.insert("min".into(), Value::from(min));
             target.insert("max".into(), Value::from(max));
             if self.exp {
                 target.insert("warp".into(), Value::from("exp"));
+            }
+            if let Some(step) = self.step {
+                target.insert("step".into(), Value::from(step));
             }
         }
         if self.name.is_some() {
@@ -249,19 +338,17 @@ pub fn blank_curve(id: crate::NodeId, target: &CurveTarget) -> Automation<Second
 
 /// **The line a curve with no points is drawn as**: flat at `value` from
 /// `0` to `span`, its first segment of the port's shape
-/// ([`Port::default_shape`], so a mute's is a step) or linear for an
-/// effect's control. A hand that moves it, or puts a point on it, writes
+/// ([`Takes::default_shape`], so a mute's is a step) or linear for an
+/// effect's control with no steps. A hand that moves it, or puts a point on it, writes
 /// its points into the curve.
-pub fn resting_line(target: &CurveTarget, value: f64, span: f64) -> Vec<Point<Second>> {
-    let shape = match (&target.owner, ports::strip_port(&target.port)) {
-        (None, Some(port)) => port.default_shape(),
-        _ => clausters_core::math::envshape::SHAPE_LINEAR,
-    };
+pub fn resting_line(takes: Option<Takes>, value: f64, span: f64) -> Vec<Point<Second>> {
+    let linear = clausters_core::math::envshape::SHAPE_LINEAR;
+    let shape = takes.map_or(linear, |takes| takes.default_shape());
     vec![
         Point {
             at: Second(0.0),
             value,
-            data: if shape == clausters_core::math::envshape::SHAPE_LINEAR {
+            data: if shape == linear {
                 Opaque::none()
             } else {
                 Opaque(serde_json::json!({ "shape": shape }))
@@ -347,7 +434,7 @@ pub fn track_points(
         |port| track_value(track, port),
         super::effects::named_among(track, &target),
     )?;
-    Some(resting_line(&target, value, track_span(multitrack)))
+    Some(resting_line(takes(curve), value, track_span(multitrack)))
 }
 
 /// **A region's curve as it is drawn**: its resting line where it has no
@@ -358,7 +445,7 @@ pub fn region_points(region: &Region, curve: &Automation<Second>) -> Option<Vec<
     }
     let target = CurveTarget::read(&curve.target)?;
     let value = resting(&target, |port| region_value(region, port), &region.effects)?;
-    Some(resting_line(&target, value, region.length.0))
+    Some(resting_line(takes(curve), value, region.length.0))
 }
 
 /// **The edit that gives `owner` a curve over its strip's `port`**: a track's
@@ -857,6 +944,7 @@ mod tests {
             value: 0.7,
             range: Some((0.1, 10.0)),
             exp: true,
+            step: None,
             name: Some("darken q".into()),
         };
         let intent = add_curve(&multitrack, NodeId(1), "fx/2/q", Some(&facts)).expect("a curve");
@@ -899,5 +987,49 @@ mod tests {
         tracks[0].pan = -0.5;
         assert!(set(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
         assert_eq!(multitrack.tracks[0].pan, -0.5);
+    }
+
+    /// **A list's or a switch's curve goes in steps**, as a mute's: at rest,
+    /// as a hand moves a point of it, and never by a ramp.
+    #[test]
+    fn a_curve_of_a_control_with_steps_only_steps() {
+        let mut multitrack = muted();
+        let facts = ControlFacts {
+            value: 0.0,
+            range: Some((0.0, 1.0)),
+            exp: false,
+            step: Some(1.0 / 3.0),
+            name: None,
+        };
+        multitrack.tracks[0].effects = vec![crate::multitrack::Effect::new(2, "darken")];
+        let intent = add_curve(&multitrack, NodeId(1), "fx/2/mode", Some(&facts)).unwrap();
+        assert!(set(&mut multitrack, intent).applied);
+        let curve = multitrack.tracks[0].automation.last().unwrap().clone();
+        let taken = takes(&curve).expect("its steps");
+        assert!(!super::super::trims::admits(Some(taken)));
+        let resting = track_points(&multitrack, &multitrack.tracks[0], &curve).unwrap();
+        assert!(taken.admits_shape(shape_of(&resting[0])));
+
+        let points = |shape: i32, value: f64| {
+            let data = Opaque(serde_json::json!({ "shape": shape }));
+            let point = |at, value, data| Point {
+                at: Second(at),
+                value,
+                data,
+            };
+            MultitrackIntent::SetAutomation {
+                automation: curve.id,
+                points: vec![point(0.0, 0.0, data), point(1.0, value, Opaque::none())],
+            }
+        };
+        let hold = taken.default_shape();
+        let ramp = clausters_core::math::envshape::SHAPE_LINEAR;
+        assert!(check(&multitrack, &points(ramp, 1.0)).is_err());
+        assert!(set(&mut multitrack, points(hold, 0.6)).applied);
+        let kept = multitrack.automation(curve.id).unwrap().points[1].value;
+        assert_eq!(kept, 2.0 / 3.0);
+        // a control's own single precision is one of its steps
+        let single = f64::from(2.0f32 / 3.0);
+        assert_eq!(taken.snap(single), single);
     }
 }

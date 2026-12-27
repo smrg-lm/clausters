@@ -86,7 +86,9 @@ port type) or empty; `active` is whether the plugin wants it active by default
 vocabulary. A note port also carries `preferred`, the dialect bit it prefers
 (zero when none), and `channels` (a VST3 event bus's count; 16 for CLAP). A
 parameter's `module` is CLAP's module path or the VST3 unit path, `/`-joined.
-Fields added later default when absent, so a reader takes older rows. Data a
+A CLAP parameter declared in whole
+steps over a range of 1 that names values between its ends is a list held as a
+fraction: its `step` is that fraction and its `labels` those names. Fields added later default when absent, so a reader takes older rows. Data a
 plugin loads from outside (an impulse response, samples) has no standard
 declaration in either format; it lives in the opaque state.
 

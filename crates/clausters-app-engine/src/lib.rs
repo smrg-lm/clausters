@@ -142,14 +142,9 @@ enum Waiting {
 /// **The tag the application's own requests to its engine go by** (a def
 /// it makes for a document that names one, a plugin's editor it opens):
 /// its replies are read for what a plugin's own editor moved and for why an
-/// editor did not open ([`AppEngine::take_plugin_edits`]); the rest, a
+/// editor did not open ([`AppEngine::take_plugin_news`]); the rest, a
 /// def's landing among them, is told otherwise (the defs' stamp).
 pub const OWN_TAG: u32 = u32::MAX;
-
-/// **What a plugin's own editor moved**, as the engine told it
-/// (`/plugin_edit`): the plugin's node and the groups it is in, nearest
-/// first, the parameter's native id, the action and the value.
-pub type PluginEditTold = (Vec<i32>, i64, String, f64);
 
 /// What the application's own tag was told of an edit: the node alone.
 type EditHeard = (i32, i64, String, f64);
@@ -161,6 +156,8 @@ struct Told {
     edits: Vec<EditHeard>,
     /// Why an editor did not open.
     refusals: Vec<String>,
+    /// The plugins that failed as they played: the node and why.
+    faults: Vec<(i32, String)>,
     /// **The state capture asked and not answered yet**: its plugin's node,
     /// the fragments of its image as they come, and its end, `/done` or
     /// `/fail` (one capture at a time, as the protocol asks).
@@ -604,7 +601,7 @@ impl AppEngine {
     /// **Opens or raises the native editor of plugin node `node`**, on this
     /// machine. From the first one the application listens to its own tag
     /// ([`OWN_TAG`]) and is told what an editor moves: its notifications
-    /// asked for, and kept for [`Self::take_plugin_edits`]. Whether it opened
+    /// asked for, and kept for [`Self::take_plugin_news`]. Whether it opened
     /// is told later, a refusal among the edits' reasons.
     pub fn open_plugin_editor(&mut self, node: i32) {
         use clausters_core::wire::osc::OscType;
@@ -696,34 +693,51 @@ impl AppEngine {
         true
     }
 
-    /// **What plugins' own editors moved since it was last asked**, and why
-    /// an editor it asked for did not open, each in the order told. Each
-    /// edit names the plugin's node and then the groups it is in, nearest
-    /// first, so a holder finds the node it made (an effect's slot) among
-    /// them.
-    pub fn take_plugin_edits(&mut self) -> (Vec<PluginEditTold>, Vec<String>) {
+    /// **What the application's own tag was told of plugins** since the last
+    /// call: what their editors moved, why one did not open, and the ones
+    /// that failed as they played, whose windows cannot otherwise tell their
+    /// silence from the music's. It listens from the first plugin there is.
+    pub fn take_plugin_news(&mut self) -> clausters_apps::editing::held::PluginNews {
+        use clausters_apps::editing::held::{PluginEdit, PluginNews};
+        if self.told.is_none() {
+            if !self.server.translator().holds_plugins() {
+                return PluginNews::default();
+            }
+            self.listen();
+        }
         let Some(told) = &self.told else {
-            return (Vec::new(), Vec::new());
+            return PluginNews::default();
         };
-        let (edits, refusals) = {
+        let (edits, refusals, faults) = {
             let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
             (
                 std::mem::take(&mut told.edits),
                 std::mem::take(&mut told.refusals),
+                std::mem::take(&mut told.faults),
             )
         };
         let mirror = &self.server.translator().mirror;
-        let edits = edits
-            .into_iter()
-            .map(|(node, param, action, value)| {
-                let mut within = vec![node];
-                while let Some(parent) = within.last().and_then(|n| mirror.parent(*n)) {
-                    within.push(parent);
-                }
-                (within, param, action, value)
-            })
-            .collect();
-        (edits, refusals)
+        let within = |node: i32| {
+            let mut within = vec![node];
+            while let Some(parent) = within.last().and_then(|n| mirror.parent(*n)) {
+                within.push(parent);
+            }
+            within
+        };
+        PluginNews {
+            edits: (edits.into_iter())
+                .map(|(node, param, action, value)| PluginEdit {
+                    within: within(node),
+                    param,
+                    action,
+                    value,
+                })
+                .collect(),
+            refusals,
+            faults: (faults.into_iter())
+                .map(|(node, why)| (within(node), why))
+                .collect(),
+        }
     }
 
     /// **The plugin node `node` is or holds**: itself, or the first plugin
@@ -2021,6 +2035,16 @@ fn keep_told(bytes: &[u8], told: &Mutex<Told>) {
                 && saving.ended.is_none()
             {
                 saving.ended = Some(Ok(()));
+            }
+        }
+        "/node_fault" => {
+            if let (Some(node), Some(OscType::String(kind)), Some(OscType::String(why))) = (
+                number(message.args.first()),
+                message.args.get(1),
+                message.args.get(3),
+            ) && kind == "Plugin"
+            {
+                told.faults.push((node as i32, why.clone()));
             }
         }
         "/fail" => {

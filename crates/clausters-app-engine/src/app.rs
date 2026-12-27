@@ -348,7 +348,8 @@ impl App {
                 clausters_apps::editing::PluginTold::Moved(event) => {
                     self.act(editing, member, event, 0, None)
                 }
-                clausters_apps::editing::PluginTold::Refused(why) => Ran {
+                clausters_apps::editing::PluginTold::Refused(why)
+                | clausters_apps::editing::PluginTold::Stopped(why) => Ran {
                     member,
                     token: 0,
                     effects: vec![json!({"kind": "say", "reason": why})],

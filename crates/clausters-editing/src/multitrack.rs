@@ -884,6 +884,22 @@ pub fn warps(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **The curves that only step**, as flat `curve count` pairs, each with how
+/// many steps its range has: those of an effect's switch or list, as their
+/// targets say. A strip's say it by their port.
+pub fn stepped(multitrack: &Multitrack) -> Vec<Value> {
+    picture::curves(multitrack)
+        .iter()
+        .chain(&picture::layers(multitrack))
+        .filter_map(|curve| {
+            let of = |key: &str| curve.target.0.get(key).and_then(Value::as_f64);
+            let count = ((of("max")? - of("min")?) / of("step")?).round();
+            Some([json!(curve.automation.0.to_string()), json!(count as i64)])
+        })
+        .flatten()
+        .collect()
+}
+
 /// **Which folder holds each track**, as flat `track folder` pairs by id:
 /// the document's containment ([`Track::children`]), which the view folds.
 /// A track no folder holds is not here.
@@ -1121,6 +1137,7 @@ const PROPS: &[&str] = &[
     "colors",
     "targets",
     "warps",
+    "stepped",
     "notes",
 ];
 
@@ -1149,6 +1166,7 @@ const OF_BOXES: &[&str] = &[
     "colors",
     "targets",
     "warps",
+    "stepped",
     "notes",
     "lane_clips",
 ];
@@ -1232,6 +1250,7 @@ impl<'a> Drawing<'a> {
             "colors" => colors(multitrack, self.boxes()).into(),
             "targets" => targets(multitrack).into(),
             "warps" => warps(multitrack).into(),
+            "stepped" => stepped(multitrack).into(),
             "notes" => notes_of(self.boxes(), look).into(),
             "lanes_shown" => {
                 let names: Vec<String> = self.shown.iter().map(|t| t.0.to_string()).collect();
@@ -2977,9 +2996,13 @@ mod tests {
         assert_eq!(drawn[3..5], [json!(-1.0), json!(1.0)]);
         assert_eq!(drawn[5], json!(CURVE_H), "and it has a row of its own");
         assert!(warps(&multitrack).is_empty(), "drawn straight");
+        assert!(stepped(&multitrack).is_empty(), "takes any value");
         multitrack.tracks[0].automation[0].target =
             Opaque(json!({"min": 100.0, "max": 1e4, "warp": "exp"}));
         assert_eq!(warps(&multitrack)[1], "exp");
+        multitrack.tracks[0].automation[0].target =
+            Opaque(json!({"min": 0.0, "max": 1.0, "step": 0.25}));
+        assert_eq!(stepped(&multitrack)[1], 4);
         assert_eq!(layers(&multitrack).len(), 5, "a layer has no height");
     }
 

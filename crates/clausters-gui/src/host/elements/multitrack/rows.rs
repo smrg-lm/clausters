@@ -663,7 +663,8 @@ impl Multitrack {
     /// strip's table: a toggle's or a stepped port's (a mute's) as steps, and
     /// a level's by the fader's law, so its point stands where the dial and
     /// the fader of the same value do; an effect's control as its curve says
-    /// (`warps`), so an octave of a frequency is as tall wherever it is. A
+    /// (`warps` and `stepped`), so an octave of a frequency is as tall
+    /// wherever it is and a list's is steps. A
     /// segment goes straight in the control's own unit, as it sounds, and is
     /// drawn bent where the lane is.
     pub(super) fn mark_ports(&mut self) {
@@ -672,9 +673,12 @@ impl Multitrack {
                 .targets
                 .get(name)
                 .and_then(|port| clausters_core::graphs::mixer::ports::strip_port(port));
-            let steps = port.is_some_and(|port| {
-                port.domain != clausters_core::graphs::mixer::ports::Domain::Continuous
-            });
+            let steps = match self.stepped.get(name) {
+                Some(count) => *count as u32,
+                None => u32::from(port.is_some_and(|port| {
+                    port.domain != clausters_core::graphs::mixer::ports::Domain::Continuous
+                })),
+            };
             let level = port.is_some_and(|port| port.is_level());
             body.set("steps", &Value::from(steps));
             let warp = self.warps.get(name).map_or("linear", String::as_str);

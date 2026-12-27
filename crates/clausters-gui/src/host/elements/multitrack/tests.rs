@@ -3580,7 +3580,7 @@ fn a_mute_curve_steps_and_a_box_takes_its_track_s_color() {
             "colors": ["noise", "#ff0000"]}"##,
     ));
     assert!(mt.set("targets", &serde_json::json!(["5", "mute", "6", "pan"])));
-    assert!(mt.bodies["5"].steps() && !mt.bodies["6"].steps());
+    assert_eq!((mt.bodies["5"].steps(), mt.bodies["6"].steps()), (1, 0));
     let clip = mt.clips[0].clone();
     assert_eq!(mt.box_color(&clip), mt.colors.get("noise").copied());
     let header = mt.header(&mt.tracks[0].clone(), 100.0);
@@ -3614,6 +3614,10 @@ fn a_gain_curve_is_read_by_the_fader_s_law() {
     assert!(mt.set("warps", &serde_json::json!(["6", "exp"])));
     assert_eq!(mt.bodies["6"].law(), crate::host::values::Warp::Ratios);
     assert!(mt.set("warps", &serde_json::json!([])));
+    // and a list's goes in steps, as its curve says
+    assert!(mt.set("stepped", &serde_json::json!(["6", 4])));
+    assert_eq!(mt.bodies["6"].steps(), 4);
+    assert!(mt.set("stepped", &serde_json::json!([])));
     // and the pointer reads it in decibels, by the header's name for it
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);

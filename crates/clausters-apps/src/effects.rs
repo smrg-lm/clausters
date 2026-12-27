@@ -930,16 +930,28 @@ impl Effects {
                 widget["id"] = json!(id(&control_name(n)));
                 // its name whole, and what the status line says it moved by
                 widget["tip"] = json!(control.label());
-                // as tall as its control: a row that said no height would
+                let text = json!({"type": "label", "id": id(&text_name(n)),
+                                  "text": text, "widest": widest(control)});
+                // **its name has a line to itself**, with its value: beside
+                // its control the panel has no room for a plugin's names,
+                // which begin alike. A switch has its name on it.
+                let switch = widget["type"] == "toggle";
+                let named = match switch {
+                    true => {
+                        widget["label"] = json!(control.label());
+                        widget["weight"] = json!(3);
+                        widget.take()
+                    }
+                    false => json!({"type": "label", "text": control.label(), "weight": 3}),
+                };
+                // as tall as what it holds: a row that said no height would
                 // leave the panel with none, and nothing to scroll
-                controls.push(
-                    json!({"type": "layout", "flow": "row", "hug": true, "children": [
-                        {"type": "label", "text": control.label(), "weight": 1},
-                        widget,
-                        {"type": "label", "id": id(&text_name(n)),
-                         "text": text, "widest": widest(control)},
-                    ]}),
-                );
+                controls.push(json!({"type": "layout", "flow": "row", "hug": true,
+                                     "children": [named, text]}));
+                if let Some(props) = widget.as_object_mut() {
+                    props.remove("weight");
+                    controls.push(widget);
+                }
             }
             if page.is_empty() {
                 controls.push(json!({"type": "label", "text": "No control to set."}));
@@ -1652,7 +1664,11 @@ mod tests {
             View::default()
         });
         assert_eq!(sections[2].0, "verb");
-        assert_eq!(sections[2].1.len(), 1, "room alone");
+        let [named, control] = &sections[2].1[..] else {
+            panic!("room alone: {:?}", sections[2].1)
+        };
+        assert_eq!(named["children"][0]["text"], "room");
+        assert_eq!(control["type"], "slider");
         let shown = fx.corrections(&ids, &[verb], &[], &|_, _| View::default());
         let ctl = ids["fx:ctl:0"];
         assert!(

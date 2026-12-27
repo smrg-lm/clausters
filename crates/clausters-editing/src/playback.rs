@@ -70,7 +70,7 @@ impl Synced {
         voiced: &BTreeSet<NodeId>,
         defs: &HashMap<String, nodes::EffectDef>,
         tables: &mut Tables,
-    ) -> (nodes::Plan, Vec<(String, u64)>) {
+    ) -> (nodes::Plan, Vec<nodes::LeftOut>) {
         let mut plan = match &self.feeds {
             Some(feeds) => nodes::plan_fed(&self.multitrack, rate, voiced, feeds, tables),
             None => nodes::plan_voiced(&self.multitrack, rate, &self.sources, voiced, tables),
@@ -179,7 +179,7 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     effect_defs: HashMap<String, nodes::EffectDef>,
     /// **The effects the last plan left out**, by holder and id: a def the
     /// store does not hold, or one as wide as nothing its bus is.
-    unplayed: Vec<(String, u64)>,
+    unplayed: Vec<nodes::LeftOut>,
     /// **The tables of its curves**, kept from a plan to the next, which makes
     /// the ones that moved ([`Tables`]).
     tables: Tables,
@@ -287,9 +287,9 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.effect_defs = defs;
     }
 
-    /// The effects the last sync left out, by holder (`track/<id>`,
-    /// `region/<id>`, `master`) and id: what a window says is not heard.
-    pub fn unplayed(&self) -> &[(String, u64)] {
+    /// The effects the last sync left out, each with why: what a window says
+    /// is not heard.
+    pub fn unplayed(&self) -> &[nodes::LeftOut] {
         &self.unplayed
     }
 

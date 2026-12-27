@@ -497,6 +497,107 @@ fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// **An effect wider than its mono track is heard on it**: given the track
+/// on both of its channels and folded back at the level of one, replacing
+/// what it was given; its sidechain of two channels fed by the track, by a
+/// bus, or by none.
+#[test]
+fn a_stereo_effect_sounds_on_a_mono_track() {
+    use clausters_document::multitrack::Effect;
+
+    let path = constant("widened", 0.5);
+    let pair = |sidechain: bool| {
+        HashMap::from([(
+            "pair".to_string(),
+            EffectDef {
+                inputs: 2,
+                outputs: 2,
+                controls: vec!["in".into(), "out".into(), "left".into()],
+                sidechain: sidechain.then(|| SidechainInput {
+                    control: "sidechain".into(),
+                    channels: 2,
+                    unconnected: false,
+                }),
+                ..EffectDef::default()
+            },
+        )])
+    };
+    // each channel at a level of its own, the left one a control
+    let spec = serde_json::json!({
+        "name": "pair",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                     {"name": "left", "default": 1.0}, {"name": "sidechain", "default": 0.0}],
+        "ugens": [
+            {"kind": "In", "inputs": [{"control": 0}]},
+            {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+            {"kind": "Add", "inputs": [{"control": 0}, {"const": 1.0}]},
+            {"kind": "In", "inputs": [{"ugen": 2}]},
+            {"kind": "Mul", "inputs": [{"ugen": 3}, {"const": 0.5}]},
+            {"kind": "Add", "inputs": [{"control": 1}, {"const": 1.0}]},
+            {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]},
+            {"kind": "ReplaceOut", "inputs": [{"ugen": 5}, {"ugen": 4}]}
+        ]
+    });
+    let multitrack = |bypass: bool| {
+        let mut heard = track(10, 0.0, 1.0);
+        let mut effect = Effect::new(1, "pair");
+        effect.values.insert("left".into(), 0.25);
+        effect.bypass = bypass;
+        heard.effects = vec![effect];
+        Multitrack {
+            channels: 1,
+            tracks: vec![heard],
+            ..Multitrack::default()
+        }
+    };
+    let mix = Render::mixdown();
+    for sidechain in [false, true] {
+        let sends = vec![def(&spec.to_string())];
+        let (samples, channels) = rendered_with(
+            &multitrack(false),
+            &mix,
+            0,
+            &path,
+            &(),
+            pair(sidechain),
+            sends,
+        );
+        let level = at(&samples, channels, 0.25, 0);
+        let average = 0.5 * (0.25 + 0.5) / 2.0;
+        assert!((level - average).abs() < 1e-3, "{sidechain}: {level}");
+    }
+
+    // with no def of its name, the render says which it is, whose and why,
+    // and a bypassed one is not asked for
+    let refused = |bypass: bool| {
+        let jobs = render::plan(&multitrack(bypass), &mix).expect("it plans");
+        let notes = placed_notes(&jobs[0].multitrack, &());
+        let to = Output {
+            path: String::new(),
+            peaks: String::new(),
+            format: "float".into(),
+            label: "Render".into(),
+        };
+        score(
+            &jobs[0],
+            SR,
+            Vec::new(),
+            notes,
+            HashMap::new(),
+            Vec::new(),
+            &to,
+        )
+        .err()
+    };
+    let why = refused(false).expect("refused");
+    assert!(
+        why.contains("\"pair\" of Track 1") && why.contains("no def of that name"),
+        "{why}"
+    );
+    assert_eq!(refused(true), None);
+    std::fs::remove_file(path).unwrap();
+}
+
 /// The sequence that source 2 is: a note of half amplitude from one second to
 /// two, and another from three to five, by a def that sounds a constant.
 struct Notes(clausters_document::EventSequence);

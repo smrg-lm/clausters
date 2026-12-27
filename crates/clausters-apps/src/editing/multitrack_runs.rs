@@ -1748,7 +1748,7 @@ impl Editing {
                 restore_plugin_states(engine.as_mut(), tracks, &multitrack);
             }
         }
-        let unplayed: Vec<(String, u64)> = tracks.playback.unplayed().to_vec();
+        let unplayed = tracks.playback.unplayed().to_vec();
         tracks.sounded = true;
         // **The boxes of notes**: what they play, on the transport's lane
         if reach.notes

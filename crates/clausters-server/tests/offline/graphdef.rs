@@ -1433,7 +1433,9 @@ fn a_def_says_how_many_channels_of_reduction_it_writes() {
     for def in comps {
         t.d_recv(&[OscType::String(def)]).unwrap();
     }
-    let both = clausters_core::graphs::mixer::mono_graph("comp", &["reduction".into()], 2).unwrap();
+    let both =
+        clausters_core::graphs::mixer::fitted_graph("comp", &["reduction".into()], (2, 1), None)
+            .unwrap();
     let name = both["name"].as_str().unwrap().to_string();
     t.d_graph(&[OscType::String(both.to_string())]).unwrap();
     for (name, channels) in [("comp", 1), (name.as_str(), 2), ("level", 0)] {

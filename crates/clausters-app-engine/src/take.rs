@@ -1412,7 +1412,7 @@ mod tests {
     /// there is none of its shape.
     #[test]
     fn a_file_put_in_the_place_of_one_that_is_gone_goes_on_playing() {
-        let path = file("replaced", 48_000, 256);
+        let path = file("put-in-place", 48_000, 256);
         let layout = Arc::new(Layout::open(&path).unwrap());
         let mut files = Files {
             open: Vec::new(),

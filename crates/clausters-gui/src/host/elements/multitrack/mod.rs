@@ -404,6 +404,9 @@ pub struct Multitrack {
     /// **How the range of a curve is drawn**, by the curve's name, where it is
     /// not straight: the `warps` prop, by the names a control's `warp` has.
     pub(super) warps: HashMap<String, String>,
+    /// The curves of an effect's control that takes its steps and nothing
+    /// between, each with how many its range has (the `stepped` prop).
+    pub(super) stepped: HashMap<String, f64>,
     /// **The controls of each owner's effects a curve may drive** (the
     /// `fx_ports` prop): offered by the context menu beside the strip's
     /// ports, each with the value its curve starts at.
@@ -608,6 +611,7 @@ impl Default for Multitrack {
             colors: HashMap::new(),
             targets: HashMap::new(),
             warps: HashMap::new(),
+            stepped: HashMap::new(),
             fx_ports: Vec::new(),
             item_menus: HashMap::new(),
             fixed: false,

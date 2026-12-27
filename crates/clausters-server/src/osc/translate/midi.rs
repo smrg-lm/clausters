@@ -553,6 +553,21 @@ impl CmdTranslator {
         Err(format!("node {id} is not a Voices node"))
     }
 
+    /// Whether it holds a plugin's def, which a node may be of.
+    pub fn holds_plugins(&self) -> bool {
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        let held = !self.plugin_defs.is_empty();
+        #[cfg(not(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        )))]
+        let held = false;
+        held
+    }
+
     /// Whether node `id` is a plugin's.
     pub fn plugin_node(&self, id: i32) -> bool {
         #[cfg(all(

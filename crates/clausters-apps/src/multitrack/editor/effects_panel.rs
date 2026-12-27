@@ -14,6 +14,7 @@ use crate::effects::{Said, Source, View};
 use clausters_core::graphs::plugin_catalog;
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::INSTRUMENT;
+use clausters_document::multitrack::nodes::LeftOut;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::routing::mint_send;
 use clausters_document::multitrack::target::ControlFacts;
@@ -131,10 +132,9 @@ impl MultitrackEditor {
         event.addr == "/gui_event" && crate::effects::asks_settings(self.dialogs.name(widget), tag)
     }
 
-    /// **The effects the last sound left out**, by holder and id: a def
-    /// nobody holds, or one too wide for its bus. What the chain shows as
-    /// not heard.
-    pub fn set_unplayed(&mut self, unplayed: Vec<(String, u64)>) {
+    /// **The effects the last sound left out**, each with why: what the chain
+    /// shows as not heard.
+    pub fn set_unplayed(&mut self, unplayed: Vec<LeftOut>) {
         self.fx_unplayed = unplayed;
     }
 
@@ -166,7 +166,7 @@ impl MultitrackEditor {
                     rows.extend([
                         json!(owner.0.to_string()),
                         json!(format!("fx/{}/{}", effect.id, control.name)),
-                        json!(format!("{name} {}", control.label())),
+                        json!(curve_name(control.label(), &name)),
                     ]);
                 }
             }
@@ -200,7 +200,8 @@ impl MultitrackEditor {
             value: control.default,
             range: Some((min, max)),
             exp,
-            name: Some(format!("{name} {}", control.label())),
+            step: control.stepped().then(|| control.step()),
+            name: Some(curve_name(control.label(), name)),
         })
     }
 
@@ -350,12 +351,12 @@ impl MultitrackEditor {
         let mut choice = self.chains_offered();
         choice["type"] = json!("choice");
         choice["id"] = json!(self.dialogs.ids.get(OWNER));
-        let holder = owner_path(owner);
-        let unheard: Vec<u64> = self
-            .fx_unplayed
-            .iter()
-            .filter(|(h, _)| *h == holder)
-            .map(|(_, id)| *id)
+        let unheard: Vec<String> = (self.fx_unplayed.iter())
+            .filter(|left| left.holder == owner)
+            .filter_map(|left| {
+                let effect = chain.iter().find(|e| e.id == left.effect)?;
+                Some(format!("{}: {}", crate::effects::called(effect), left.why))
+            })
             .collect();
         let view = |effect: u64, control: &str| self.view_of(owner, effect, control);
         let mut parts = self.fx.sections(
@@ -366,15 +367,8 @@ impl MultitrackEditor {
             &view,
         );
         if !unheard.is_empty() {
-            let names: Vec<String> = chain
-                .iter()
-                .filter(|e| unheard.contains(&e.id))
-                .map(crate::effects::called)
-                .collect();
-            parts[1].1.push(crate::forms::help(&format!(
-                "Not heard: {} (no def of that name, an instrument, or too wide for the bus).",
-                names.join(", ")
-            )));
+            let said = format!("Not heard. {}.", unheard.join("; "));
+            parts[1].1.push(crate::forms::help(&said));
         }
         if self.plays_a_render(owner) {
             parts[1].1.insert(0, crate::forms::help(FROZEN));
@@ -898,13 +892,9 @@ impl MultitrackEditor {
     }
 }
 
-/// The holder a chain's owner is in the playback's words: `master`,
-/// `track/<id>`, `region/<id>`.
-fn owner_path(owner: ChainOwner) -> String {
-    match owner {
-        ChainOwner::Master => "master".into(),
-        ChainOwner::Track(id) => format!("track/{}", id.0),
-        ChainOwner::Region(id) => format!("region/{}", id.0),
-        ChainOwner::Processes(id) => format!("processes/{}", id.0),
-    }
+/// **What a curve over the control `label` of the effect `name` is called**:
+/// the control first, since a row too short for it cuts the end, and the
+/// effect is what several of its curves share.
+fn curve_name(label: &str, name: &str) -> String {
+    format!("{label} ({name})")
 }

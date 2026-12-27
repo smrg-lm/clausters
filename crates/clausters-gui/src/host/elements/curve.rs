@@ -99,11 +99,13 @@ pub struct Curve {
     /// point is neither added nor removed, and only the two sloped sides take
     /// a press -- the flat top is the box's, so a press on it moves the box.
     trapezoid: bool,
-    /// **A curve that only steps**: a toggle's (a mute's), off at its
-    /// `min` and on at its `max`. Every segment holds its value until the
-    /// next point (`envshape`'s hold), a point lands on one end or the
-    /// other, and a segment is not bent, since a step has no curvature.
-    steps: bool,
+    /// **A curve that only steps**, by how many steps its range has: one for
+    /// a toggle's (a mute's), off at its `min` and on at its `max`, more for
+    /// a list's, and none for a curve that takes any value. Every segment
+    /// holds its value until the next point (`envshape`'s hold), a point
+    /// lands on a step, and a segment is not bent, since a step has no
+    /// curvature.
+    steps: u32,
 }
 
 /// The parts of a standalone curve's rectangle ([`Curve::regions`]).
@@ -213,7 +215,7 @@ fn from_props(props: &Map<String, Value>) -> Curve {
         body: false,
         frames: false,
         trapezoid: props.get("trapezoid").and_then(truthy).unwrap_or(false),
-        steps: props.get("steps").and_then(truthy).unwrap_or(false),
+        steps: props.get("steps").and_then(step_count).unwrap_or(0),
     }
 }
 
@@ -227,21 +229,27 @@ fn standalone_chrome(props: &Map<String, Value>) -> EditorProps {
     editor
 }
 
+/// How many steps `steps` says a curve's range has: a count, or whether it is
+/// a toggle's.
+fn step_count(v: &Value) -> Option<u32> {
+    match v.as_f64() {
+        Some(n) => Some(n.max(0.0) as u32),
+        None => truthy(v).map(u32::from),
+    }
+}
+
 impl Curve {
     /// **A curve that only steps, kept so** ([`Curve::steps`]): each point at
-    /// the nearer end of the range, and each segment a hold. Nothing on a
+    /// the nearest step of the range, and each segment a hold. Nothing on a
     /// curve that is not one.
     fn stepped(&mut self) {
-        if !self.steps {
+        if self.steps == 0 {
             return;
         }
-        let middle = 0.5 * (self.min + self.max);
+        let (steps, range) = (self.steps as f32, self.max - self.min);
         for point in &mut self.points {
-            point.value = if point.value >= middle {
-                self.max
-            } else {
-                self.min
-            };
+            let at = ((point.value - self.min) / range * steps).round();
+            point.value = self.min + range * (at.clamp(0.0, steps) / steps);
             if point.shape != clausters_core::math::envshape::SHAPE_STEP {
                 point.shape = clausters_core::math::envshape::SHAPE_HOLD;
             }
@@ -266,7 +274,7 @@ impl Curve {
 
     /// Whether the curve only steps ([`Curve::steps`]).
     #[cfg(test)]
-    pub(crate) fn steps(&self) -> bool {
+    pub(crate) fn steps(&self) -> u32 {
         self.steps
     }
 
@@ -742,7 +750,7 @@ impl Element for Curve {
                 .as_str()
                 .map(|name| self.warp = Warp::from_name(name))
                 .is_some(),
-            "steps" => truthy(v).map(|b| self.steps = b).is_some(),
+            "steps" => step_count(v).map(|n| self.steps = n).is_some(),
             "label" => set_label(&mut self.label, v),
             // The selected segment, by the point that starts it; a negative
             // index, or one past the last segment, is none.
@@ -981,7 +989,7 @@ impl Element for Curve {
         // back to it.
         // A trapezoid's sloped sides are small and always its own, so they
         // take a press whether or not the layer is the active one.
-        if (self.trapezoid || (self.active(input.time) && !self.steps))
+        if (self.trapezoid || (self.active(input.time) && self.steps == 0))
             && let Some(index) = self.grab_segment(&ax, at, input.metrics)
         {
             // **A trapezoid's top is the region's level**, raised and lowered
@@ -1525,7 +1533,7 @@ mod tests {
         let rect = Rect::new(0.0, 0.0, 120.0, 120.0);
         let field = controls::body_rect(rect, false, &m);
         let mut c = ramp();
-        c.steps = true;
+        c.steps = 1;
         let mut ctrl = input(&m, rect, None);
         ctrl.mods = Mods {
             ctrl: true,
@@ -1544,6 +1552,13 @@ mod tests {
                 .iter()
                 .all(|p| p.shape == clausters_core::math::envshape::SHAPE_HOLD)
         );
+        // a list of four lands on the nearest of its own
+        let mut list = ramp();
+        list.steps = 3;
+        list.points[1].value = list.min + 0.6 * (list.max - list.min);
+        list.stepped();
+        let third = (list.max - list.min) / 3.0;
+        assert!((list.points[1].value - (list.min + 2.0 * third)).abs() < 1e-5);
     }
 
     /// A segment drag bends it, measured from the press.

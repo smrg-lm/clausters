@@ -418,7 +418,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
                 });
             }
         }
-        let routes = chain.iter().filter_map(PlannedEffect::key_route);
+        let routes = chain.iter().flat_map(PlannedEffect::routes);
         self.chains.key_routes(routes, &mut ops);
         if !ops.is_empty() {
             ops.push(Op::Barrier);
@@ -1219,6 +1219,7 @@ mod tests {
             defaults: Default::default(),
             bypass: false,
             channels: 2,
+            widened: 0,
             key: None,
             sidechain: None,
             reduction: 2,

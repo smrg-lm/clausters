@@ -210,3 +210,22 @@ sounds the effect.
   have a field to type in.
 - **Not a floating window a plugin manages itself**: it has no parent of ours to
   take a key from.
+
+## An effect wider than a mono bus is folded back onto it (2026-12-27)
+
+Context: most plugins are stereo and a track over mono takes is mono. The panel
+offered them there and the chain left them out, since a def reads as many
+channels as it has.
+
+Decision: on a mono bus, an effect with as many channels out as in is played by
+a graph that gives it the track on every channel and writes the average of what
+it makes over the track.
+
+- **The track stays mono.** Making it stereo for the effect would change its
+  pan, its meters, its sends and what it is frozen to, from an insertion in its
+  chain, and back again as the effect is removed.
+- **The average and not the sum**: an effect that does nothing gives back the
+  level it was given. What it does only between its two channels, a widening,
+  is lost, and is heard on a stereo track.
+- **Only from one channel.** A stereo effect on a wider bus has no one answer
+  to which channels are its pairs, so it is still left out, with the reason.

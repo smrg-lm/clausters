@@ -199,6 +199,34 @@ impl HostHandlers for Host {
         builder.register::<HostParams>();
     }
 }
+/// **The steps a parameter has between the two it declares**, by what it
+/// calls them: a plugin written for another format says a list as whole steps
+/// over a range of 1, which would make a switch of it, and holds it as a
+/// fraction. They are the names met going over the range, and `None` when that
+/// is two or more than a list holds, as a value read as a number is. They are
+/// empty when an even step does not land on each, by the plugin's own
+/// rounding, and then no list can choose them.
+fn steps_between(min: f64, max: f64, read: &mut impl FnMut(f64) -> String) -> Option<Vec<String>> {
+    const READ: usize = 4 * MAX_LABELS;
+    let mut names: Vec<String> = Vec::new();
+    for n in 0..=READ {
+        let name = read(min + (max - min) * n as f64 / READ as f64);
+        if names.last() != Some(&name) {
+            names.push(name);
+        }
+        if names.len() > MAX_LABELS {
+            return None;
+        }
+    }
+    if names.len() < 3 {
+        return None;
+    }
+    let last = names.len() - 1;
+    let even = (names.iter().enumerate())
+        .all(|(n, name)| read(min + (max - min) * n as f64 / last as f64) == *name);
+    Some(if even { names } else { Vec::new() })
+}
+
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
@@ -402,36 +430,46 @@ impl FormatInstance for Clap {
                 let p = ext
                     .get_info(&handle, i, &mut buffer)
                     .ok_or("invalid CLAP parameter")?;
+                let (id, min, max) = (p.id, p.min_value, p.max_value);
+                let mut flags = p.flags.bits();
+                let mut read = |value: f64| {
+                    let mut text = [0u8; 256];
+                    ext.value_to_text(&handle, id, value, &mut text)
+                        .map(|v| String::from_utf8_lossy(v).into_owned())
+                        .unwrap_or_default()
+                };
+                let stepped = flags & Parameter::STEPPED != 0;
+                let list = stepped && flags & Parameter::LIST != 0;
+                // A list's steps are named once here, at discovery, so a
+                // generic view shows them without asking the plugin again.
+                let named = match stepped && (max - min - 1.0).abs() < 1e-9 {
+                    true => steps_between(min, max, &mut read),
+                    false => None,
+                };
+                let whole = (p.default_value - p.default_value.round()).abs() < 1e-6;
+                let continuous = stepped && (!whole || named.is_some());
+                let (step, labels) = if let Some(named) = named.filter(|n| !n.is_empty()) {
+                    flags |= Parameter::LIST;
+                    ((max - min) / (named.len() - 1) as f64, named)
+                } else if continuous {
+                    flags &= !(Parameter::STEPPED | Parameter::LIST);
+                    (0.0, Vec::new())
+                } else if list && max - min < MAX_LABELS as f64 {
+                    let last = (max - min).round() as usize;
+                    (1.0, (0..=last).map(|n| read(min + n as f64)).collect())
+                } else {
+                    (if stepped { 1.0 } else { 0.0 }, Vec::new())
+                };
                 parameters.push(Parameter {
-                    id: p.id.get(),
+                    id: id.get(),
                     name: text(p.name),
                     module: text(p.module),
-                    flags: p.flags.bits(),
-                    min: p.min_value,
-                    max: p.max_value,
-                    step: if p.flags.bits() & Parameter::STEPPED != 0 {
-                        1.0
-                    } else {
-                        0.0
-                    },
+                    flags,
+                    min,
+                    max,
+                    step,
                     default: p.default_value,
-                    // A list's steps are named once here, at discovery, so a
-                    // generic view shows them without asking the plugin again.
-                    labels: if p.flags.bits() & (Parameter::STEPPED | Parameter::LIST)
-                        == Parameter::STEPPED | Parameter::LIST
-                        && p.max_value - p.min_value < MAX_LABELS as f64
-                    {
-                        (0..=(p.max_value - p.min_value).round() as usize)
-                            .map(|n| {
-                                let mut text = [0u8; 256];
-                                ext.value_to_text(&handle, p.id, p.min_value + n as f64, &mut text)
-                                    .map(|v| String::from_utf8_lossy(v).into_owned())
-                                    .unwrap_or_default()
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    },
+                    labels,
                 });
             }
         }
@@ -1138,5 +1176,30 @@ impl OutputEventBuffer for Collector<'_> {
             return Err(TryPushError::new());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::steps_between;
+
+    /// **A list held as a fraction gives its names**; a switch and a value
+    /// read as a number have none, and names no even step lands on say so.
+    #[test]
+    fn a_list_over_a_range_of_one_is_read_by_its_names() {
+        let kinds = ["Feed-forward", "Feed-back", "External", "Link"];
+        let mut list = |v: f64| kinds[(v * 3.0).round() as usize].to_string();
+        let named = steps_between(0.0, 1.0, &mut list).unwrap();
+        assert_eq!(named, kinds);
+        let mut switch = |v: f64| if v < 0.5 { "Off" } else { "On" }.to_string();
+        assert_eq!(steps_between(0.0, 1.0, &mut switch), None);
+        let mut number = |v: f64| format!("{v:.3}");
+        assert_eq!(steps_between(0.0, 1.0, &mut number), None);
+        assert_eq!(steps_between(0.0, 1.0, &mut |_| String::new()), None);
+        let mut uneven = |v: f64| {
+            let at = usize::from(v > 0.1) + usize::from(v > 0.2);
+            ["a", "b", "c"][at].to_string()
+        };
+        assert_eq!(steps_between(0.0, 1.0, &mut uneven), Some(Vec::new()));
     }
 }

@@ -128,6 +128,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
         warps: parse_name_pairs("warps", props.get("warps")),
+        stepped: parse_pairs(props, "stepped", |n| n >= 1.0),
         folders: parse_folders(props.get("folders")),
         folder_sums: parse_folder_sums(props.get("folder_sums")),
         reaching: props.get("reaching").map(parse_reaching),
@@ -512,7 +513,7 @@ pub(super) fn parse_routes(v: &Value) -> HashMap<String, Option<Vec<i32>>> {
 }
 
 /// **A prop of flat `box number` pairs**, each number `keep` keeps by box
-/// name: the `rates` and the `snaps`.
+/// name: the `rates`, the `snaps`; or by curve, the `stepped`.
 pub(super) fn parse_pairs(
     props: &Map<String, Value>,
     key: &str,
@@ -1031,6 +1032,13 @@ impl Multitrack {
             }
             "targets" => {
                 self.targets = parse_targets(Some(v));
+                self.mark_ports();
+                true
+            }
+            "stepped" => {
+                self.stepped = parse_pairs(&parse::as_array_props("stepped", v), "stepped", |n| {
+                    n >= 1.0
+                });
                 self.mark_ports();
                 true
             }

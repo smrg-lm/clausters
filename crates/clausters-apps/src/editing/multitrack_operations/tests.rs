@@ -14,6 +14,9 @@ thread_local! {
     /// **Whether the fixture's transport rolls, and where it is**, in
     /// samples: per test, since each runs on a thread of its own.
     static ROLLING: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    /// The plugins that fail next, by their nodes, and why.
+    static PLUGIN_FAULTS: std::cell::RefCell<Vec<(Vec<i32>, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// What a plugin's own editor moves next, as the engine tells it.
     static PLUGIN_EDITS: std::cell::RefCell<Vec<crate::editing::held::PluginEdit>> =
         const { std::cell::RefCell::new(Vec::new()) };
@@ -111,8 +114,12 @@ impl HeldEngine for Engine {
         EDITORS_OPENED.with_borrow_mut(|opened| opened.push(node));
         Ok(())
     }
-    fn plugin_edits(&mut self) -> (Vec<crate::editing::held::PluginEdit>, Vec<String>) {
-        (PLUGIN_EDITS.take(), Vec::new())
+    fn plugin_news(&mut self) -> crate::editing::held::PluginNews {
+        crate::editing::held::PluginNews {
+            edits: PLUGIN_EDITS.take(),
+            faults: PLUGIN_FAULTS.take(),
+            ..Default::default()
+        }
     }
     fn presets(&self) -> clausters_document::multitrack::presets::ByDef {
         PRESETS.with_borrow(Clone::clone)
@@ -4723,6 +4730,14 @@ fn a_plugins_own_editor_moves_its_effects_parameter() {
 
     // the plugin is a member of the effect's slot: the engine names it and
     // the groups it is in
+    // one that fails as it plays is named in the window that sounds it
+    PLUGIN_FAULTS.set(vec![(vec![slot + 1000, slot], "it died".into())]);
+    let told = f.editing.plugin_edits();
+    let [(_, crate::editing::PluginTold::Stopped(said))] = &told[..] else {
+        panic!("{told:?}")
+    };
+    assert!(said.starts_with("verb stopped") && said.ends_with("it died"));
+
     let moved = |action: &str, value: f64| PluginEdit {
         within: vec![slot + 1000, slot],
         param: 7,
@@ -6074,7 +6089,11 @@ fn a_process_over_an_unknown_def_is_refused() {
     let Some(Err(raised)) = &ran.end else {
         panic!("{:?}", ran.end)
     };
-    assert!(raised.message.contains("not known"), "{}", raised.message);
+    assert!(
+        raised.message.contains("no def of that name"),
+        "{}",
+        raised.message
+    );
 }
 
 /// **File > Export > Mixdown... asks its axes, then where**: the form
@@ -6309,7 +6328,7 @@ fn a_process_inserted_as_an_effect_is_a_render() {
     let said = ran
         .effects
         .iter()
-        .any(|e| e["kind"] == "say" && e["reason"].to_string().contains("not known"));
+        .any(|e| e["kind"] == "say" && e["reason"].to_string().contains("no def of that name"));
     assert!(said, "{:?}", ran.effects);
 }
 
@@ -6952,7 +6971,7 @@ fn a_curve_over_an_effects_control_is_drawn_over_its_range() {
     );
     f.gesture(40, 4, "curve", json!([track.0.to_string(), port]));
     let curves = f.editor().picture(40)["curves"].clone();
-    assert_eq!(curves[2], json!("verb mode"), "{curves}");
+    assert_eq!(curves[2], json!("mode (verb)"), "{curves}");
     assert_eq!((&curves[3], &curves[4]), (&json!(0.0), &json!(2.0)));
 }
 

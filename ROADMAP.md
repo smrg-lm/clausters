@@ -118,14 +118,8 @@ number, so one coming or going moves none of the others.
   `/gui_pointer` does not send, and what a partial redraw leaves behind, which a
   capture cannot show since it draws the window whole.
 
-- ⬜ **What exploring the plugins turned up**, in "Found by use" of
-  `crates/clausters-apps/PLAN.md` but where another plan is named, by what it does to
-  a user: "An effect that is not heard stops every mixdown, and says the wrong
-  reason"; "A plugin whose latency changes while it plays is a fault"
-  *(`crates/clausters-server/PLAN.md`)*; "A curve over a switch or a list of an effect
-  is a ramp"; "A plugin's list is drawn as a switch"; "A stereo plugin on a mono track
-  is offered and cannot sound", which opens on a decision; "Long names are cut to
-  where they say nothing".
+- ⬜ **A plugin whose latency changes while it plays is a fault**, in "Found by use" of
+  `crates/clausters-server/PLAN.md`: what is left of exploring the plugins.
 
 - ⬜ **What exploring the editor in a page turned up**, in "Found by use" of
   `crates/clausters-apps/PLAN.md`: "A recording lands as an empty box for some

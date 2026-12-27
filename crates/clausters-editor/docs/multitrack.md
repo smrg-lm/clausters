@@ -487,10 +487,17 @@ heard through the track's effects and fader. What a box adds to its own sound
 muted plays none. The row is not shown on a track that holds only samples.
 
 Each change of a chain is one step of the history. A curve can drive any
-control of an effect, as it drives a track's volume. An effect a chain names
-that the engine does not hold, or one too wide for where it is, is listed
-under the chain as not heard. An effect made for one channel on a wider
-track or box works on each channel apart.
+control of an effect, as it drives a track's volume; one over a switch or a
+list goes in steps, as a mute's does, and lands on the values it has. An
+effect that is not heard is listed under the chain with the reason: the
+engine has no def of that name, or it has more channels than a track or box
+that is not mono. A render that would leave one out is refused with the same
+reason, unless the effect is bypassed. A plugin that stops while it plays is
+named on the status bar.
+
+An effect made for one channel on a wider track or box works on each channel
+apart. An effect of two channels on a mono one is given the same on both, and
+what it makes of them is averaged back to one.
 
 ## The mixer
 

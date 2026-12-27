@@ -289,7 +289,7 @@ fn a_mute_curve_cut_by_an_area_still_steps() {
     ] {
         let after = applied(mt.clone(), &intents);
         let mute = &after.tracks[0].automation[1];
-        let port = target::port_of(mute).unwrap();
+        let port = target::takes(mute).unwrap();
         for point in &mute.points[..mute.points.len() - 1] {
             let shape = point
                 .data

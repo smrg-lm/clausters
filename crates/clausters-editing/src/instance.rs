@@ -1162,7 +1162,7 @@ impl Instance {
     }
 
     /// **The routes keyed effects fold their sidechain through**
-    /// (`mixer::keyed_graph`), sent once each.
+    /// (`mixer::fitted_graph`), sent once each.
     pub(crate) fn key_routes(
         &mut self,
         routes: impl IntoIterator<Item = (usize, usize)>,
@@ -4117,6 +4117,7 @@ mod tests {
 #[cfg(test)]
 mod chain_tests {
     use super::*;
+    use clausters_document::multitrack::nodes::{LeftOut, Unfit};
     use std::collections::HashMap;
 
     use clausters_document::multitrack::nodes::{EffectDef, plan};
@@ -4277,7 +4278,11 @@ mod chain_tests {
         let mut silent = plan(&multitrack, 48_000.0, &HashMap::new());
         assert_eq!(
             silent.fit_effects(&defs(0)),
-            vec![("track/1".into(), INSTRUMENT)]
+            [LeftOut {
+                holder: ChainOwner::Track(NodeId(1)),
+                effect: INSTRUMENT,
+                why: Unfit::NoOutput,
+            }]
         );
         let ops = instance.reconcile(&silent, 1.0, 1);
         assert!(
@@ -4463,7 +4468,14 @@ mod chain_tests {
         let multitrack = with_chain(vec![Effect::new(1, "hp"), Effect::new(2, "nothing")]);
         let mut plan = plan(&multitrack, 48_000.0, &HashMap::new());
         let left = plan.fit_effects(&defs());
-        assert_eq!(left, vec![("track/1".to_string(), 2)]);
+        assert_eq!(
+            left,
+            [LeftOut {
+                holder: ChainOwner::Track(NodeId(1)),
+                effect: 2,
+                why: Unfit::Unknown,
+            }]
+        );
         let mut instance = Instance::new();
         let ops = instance.reconcile(&plan, 1.0, 1);
         let graph = mixer::mono_name("hp", 2);

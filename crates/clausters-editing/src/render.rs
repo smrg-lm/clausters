@@ -23,6 +23,8 @@ use std::sync::Arc;
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape, Space};
 use clausters_core::wire::osc::{OscMessage, OscType, score};
 use clausters_document::NodeId;
+use clausters_document::multitrack::Multitrack;
+use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{EffectDef, PlannedFeed};
 use clausters_document::multitrack::read::PlacedList;
 use clausters_document::multitrack::render::Job;
@@ -108,6 +110,25 @@ pub struct Output {
     pub label: String,
 }
 
+/// Whose chain `holder` is, as a person knows it: a track by its name or its
+/// place, a box by its name.
+fn holder_named(multitrack: &Multitrack, holder: ChainOwner) -> String {
+    let named = |name: Option<&String>| name.filter(|name| !name.is_empty()).cloned();
+    match holder {
+        ChainOwner::Master => "the master".into(),
+        ChainOwner::Track(id) => {
+            let place = multitrack.tracks.iter().position(|track| track.id == id);
+            named(multitrack.track(id).and_then(|track| track.name.as_ref()))
+                .unwrap_or_else(|| format!("Track {}", place.unwrap_or(0) + 1))
+        }
+        ChainOwner::Region(id) | ChainOwner::Processes(id) => {
+            let region = multitrack.locate(id).map(|(_, _, region)| region);
+            named(region.and_then(|region| region.name.as_ref()))
+                .map_or_else(|| "a box".into(), |name| format!("the box {name}"))
+        }
+    }
+}
+
 /// **The render a job is**, at `rate`: its score and what it reads.
 ///
 /// `takes` are what the job's tracks read, `notes` what its boxes of notes
@@ -164,12 +185,19 @@ pub fn render(
         .sync_fed(&job.multitrack, rate, &feeds, 1.0, &mut ids)
         .map_err(|e| e.to_string())?;
     steps.extend(playback.notes(notes, &mut ids).map_err(|e| e.to_string())?);
-    let left = playback.unplayed();
+    // one that is bypassed is heard as what it is given, in it or out of it
+    let left: Vec<String> = (playback.unplayed().iter())
+        .filter_map(|left| {
+            let effect = job.multitrack.effect(left.holder, left.effect)?;
+            let name = effect.name.as_ref().unwrap_or(&effect.def);
+            let of = holder_named(&job.multitrack, left.holder);
+            (!effect.bypass).then(|| format!("\"{name}\" of {of} ({})", left.why))
+        })
+        .collect();
     if !left.is_empty() {
-        let named: Vec<String> = left.iter().map(|(_, id)| format!("effect {id}")).collect();
         return Err(format!(
-            "the render would leave out {}: a def it names is not known",
-            named.join(", ")
+            "the render would leave out {}; bypass it to render without it",
+            left.join(", ")
         ));
     }
     let from = (job.from * rate).round().max(0.0) as u64;

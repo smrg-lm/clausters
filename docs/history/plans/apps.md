@@ -10206,3 +10206,49 @@ spectrogram's settings or a roll's display were remade in each window.
   that changed takes 0.014, 0.05 and 0.6 ms where the whole took 0.09, 0.57
   and 6.5. What is left of an edit's sound is placing the notes and rendering
   their keys, 5 ms at 5000.
+
+- ✅ **An effect that is not heard stops every mixdown, and says the wrong
+  reason** *(2026-12-27, exploring the plugins)*. With a plugin the server
+  refuses or that faulted, a render ends in "a def it names is not known",
+  names neither the plugin nor its track, and bypassing it does not help. The
+  message names the effect and the track, and what a bypass leaves out is not
+  asked of the render. Nor does the window say that a plugin faulted while it
+  played. No test covers either.
+  **Fixed (2026-12-27):** what does not fit is left out with its reason
+  (`nodes::Unfit`), which the panel, and the render with the names of the
+  effect and its track, say. A render does not ask for one that is bypassed.
+  The engine tells the window that sounds a plugin when it stops and why.
+
+- ✅ **A plugin's list is drawn as a switch** *(2026-12-27, exploring the
+  plugins)*. "Sidechain type" and "Filter type" of a compressor show a switch
+  over a value of 0.667. The cause was not looked for: either the parameter's
+  steps are lost on the way from the format or the panel chooses by the range
+  alone.
+  **Fixed (2026-12-27):** the plugin declares whole steps over a range of 1
+  and holds the list as a fraction, which read as a switch. Where it names
+  something between the two ends, the steps are found by their names as it is
+  scanned.
+
+- ✅ **A curve over a switch or a list of an effect is a ramp** *(2026-12-27,
+  exploring the plugins)*: it passes through values the parameter does not
+  have, where it is drawn and where it is played. It goes in steps.
+  **Fixed (2026-12-27):** the curve keeps the control's step beside its range,
+  and the rule a mute's curve has (`target::Takes`) reads it: its segments
+  hold, its points land on a value, and a trim over it is refused. A curve
+  made before is as it was.
+
+- ✅ **A stereo plugin on a mono track is offered and cannot sound**
+  *(2026-12-27, exploring the plugins)*. Insert accepts it, and the line under
+  it gives several guesses instead of the reason. **To decide**: whether the
+  menu leaves it out, or the track is made stereo by it.
+  **Fixed (2026-12-27):** decided for neither: it plays there, given the track
+  on every channel and averaged back (`mixer::fitted_graph`;
+  `docs/decisions/plugins.md`, "An effect wider than a mono bus is folded
+  back onto it").
+
+- ✅ **Long names are cut to where they say nothing** *(2026-12-27, exploring
+  the plugins)*: the rows of curves all read "plugin sidechain compressor ...",
+  and the controls of a page "Filter ...". The part they share is what is to
+  be left out.
+  **Fixed (2026-12-27):** a curve is named by its control first, with the
+  effect after it, and a control's name has a line of the panel to itself.

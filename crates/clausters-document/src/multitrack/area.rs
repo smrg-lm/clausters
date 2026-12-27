@@ -404,8 +404,8 @@ fn splice(
 ) {
     curve.points = super::nodes::splice_points(&curve.points, start, end, inside, length);
     super::curve_regions::spliced(&mut curve.regions, start, end, length);
-    if let Some(port) = target::port_of(curve) {
-        target::conformed(port, &mut curve.points);
+    if let Some(takes) = target::takes(curve) {
+        target::conformed(&takes, &mut curve.points);
     }
 }
 

@@ -31,7 +31,7 @@ use super::*;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{splice_points, value_at};
 use clausters_document::multitrack::parameters::Parameter;
-use clausters_document::multitrack::target::{CurveTarget, conformed};
+use clausters_document::multitrack::target::{ControlFacts, CurveTarget, conformed, takes};
 use clausters_document::multitrack::{Automation, AutomationMode, Track};
 use clausters_document::timebase::Second;
 use clausters_document::{NodeId, Opaque, Point};
@@ -176,7 +176,10 @@ impl MultitrackEditor {
             let Some(track) = tracks.iter_mut().find(|t| t.id == pass.track) else {
                 continue;
             };
-            write_pass(track, pass, end, &mut fresh);
+            let CurveTarget { owner, port } = &pass.target;
+            let facts = (owner.as_ref())
+                .and_then(|owner| self.control_facts(pass.track, &format!("{owner}/{port}")));
+            write_pass(track, pass, facts.as_ref(), end, &mut fresh);
         }
         if tracks == multitrack.tracks {
             return Vec::new();
@@ -185,8 +188,15 @@ impl MultitrackEditor {
     }
 }
 
-/// **`pass` written into its curve on `track`**, ending at `end`.
-fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
+/// **`pass` written into its curve on `track`**, ending at `end`; one made
+/// for it keeps what `facts` says of its control.
+fn write_pass(
+    track: &mut Track,
+    pass: &Pass,
+    facts: Option<&ControlFacts>,
+    end: f64,
+    fresh: &mut u64,
+) {
     let Some(&(start, _)) = pass.values.first() else {
         return;
     };
@@ -242,6 +252,9 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
             } else {
                 let mut made = Automation::new(id, target);
                 made.visible = true;
+                if let Some(facts) = facts {
+                    facts.told(&mut made);
+                }
                 made
             };
             track.automation.push(made);
@@ -252,8 +265,8 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
     curve.points = splice_points(&curve.points, start, end, &inside, end - start);
     // a toggle's or a stepped port's curve only steps, a point the splice
     // cut included
-    if let Some(port) = pass.target.port() {
-        conformed(port, &mut curve.points);
+    if let Some(takes) = takes(curve) {
+        conformed(&takes, &mut curve.points);
     }
 }
 
@@ -287,6 +300,7 @@ mod tests {
         write_pass(
             &mut track,
             &pass(AutomationMode::Touch, &[(2.0, 0.5), (3.0, 0.25)]),
+            None,
             3.0,
             &mut fresh,
         );
@@ -304,6 +318,7 @@ mod tests {
         write_pass(
             &mut track,
             &pass(AutomationMode::Latch, &[(2.0, 0.5)]),
+            None,
             6.0,
             &mut fresh,
         );
@@ -324,6 +339,7 @@ mod tests {
         write_pass(
             &mut track,
             &pass(AutomationMode::Trim, &[(2.0, 0.5), (3.0, 0.5)]),
+            None,
             3.0,
             &mut fresh,
         );

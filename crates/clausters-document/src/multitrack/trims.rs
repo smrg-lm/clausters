@@ -14,11 +14,11 @@
 //! writes that fold into the main curve and takes the trim away, as one
 //! edit.
 
-use clausters_core::graphs::mixer::ports::{Domain, Port};
+use clausters_core::graphs::mixer::ports::Port;
 
 use super::edit::MultitrackIntent;
 use super::nodes::value_at;
-use super::target::{CurveTarget, port_of};
+use super::target::{CurveTarget, Takes, port_of};
 use super::{Automation, Multitrack};
 use crate::NodeId;
 use crate::Point;
@@ -48,10 +48,10 @@ pub fn range(port: Option<&Port>) -> (f64, f64) {
     }
 }
 
-/// **Whether a curve over `port` may have a trim**: any but a toggle's or a
-/// stepped port's.
-pub fn admits(port: Option<&Port>) -> bool {
-    port.is_none_or(|p| p.domain == Domain::Continuous)
+/// **Whether a curve may have a trim**, by what its parameter takes: any but
+/// a toggle's or a stepped one's.
+pub fn admits(takes: Option<Takes>) -> bool {
+    takes.is_none_or(|takes| takes.continuous())
 }
 
 /// **A value with a trim added**: `trim` decibels over a gain, an offset

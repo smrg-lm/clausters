@@ -3850,30 +3850,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **An effect that is not heard stops every mixdown, and says the wrong
-  reason** *(2026-12-27, exploring the plugins)*. With a plugin the server
-  refuses or that faulted, a render ends in "a def it names is not known",
-  names neither the plugin nor its track, and bypassing it does not help. The
-  message names the effect and the track, and what a bypass leaves out is not
-  asked of the render. Nor does the window say that a plugin faulted while it
-  played. No test covers either.
-- ⬜ **A plugin's list is drawn as a switch** *(2026-12-27, exploring the
-  plugins)*. "Sidechain type" and "Filter type" of a compressor show a switch
-  over a value of 0.667. The cause was not looked for: either the parameter's
-  steps are lost on the way from the format or the panel chooses by the range
-  alone.
-- ⬜ **A curve over a switch or a list of an effect is a ramp** *(2026-12-27,
-  exploring the plugins)*: it passes through values the parameter does not
-  have, where it is drawn and where it is played. It goes in steps.
-- ⬜ **A stereo plugin on a mono track is offered and cannot sound**
-  *(2026-12-27, exploring the plugins)*. Insert accepts it, and the line under
-  it gives several guesses instead of the reason. **To decide**: whether the
-  menu leaves it out, or the track is made stereo by it.
-- ⬜ **Long names are cut to where they say nothing** *(2026-12-27, exploring
-  the plugins)*: the rows of curves all read "plugin sidechain compressor ...",
-  and the controls of a page "Filter ...". The part they share is what is to
-  be left out.
-
 - ⬜ **A recording lands as an empty box for some seconds** *(2026-12-27,
   exploring the editor in a page)*: 2 s for a take of 20 s, 5 s for one of a
   minute, measured in a browser that draws in software. The box is placed

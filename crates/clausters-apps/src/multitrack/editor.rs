@@ -690,7 +690,7 @@ pub struct MultitrackEditor {
     parameter_ids: crate::parameters::Ids,
     structure: i64,
     /// The effects the last sound left out, by holder and id.
-    fx_unplayed: Vec<(String, u64)>,
+    fx_unplayed: Vec<clausters_document::multitrack::nodes::LeftOut>,
     /// **Whether the mixer is shown**, under the tracks ([`mixer_panel`]).
     mixer_panel: bool,
     /// Whether the mixer shows the routing grid.

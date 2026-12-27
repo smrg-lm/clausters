@@ -34,7 +34,7 @@ use clausters_core::graphs::mixer;
 use clausters_core::graphs::plugin_catalog::REDUCTION;
 use clausters_core::timing::tempomap::TempoMap;
 
-use crate::multitrack::effects::INSTRUMENT;
+use crate::multitrack::effects::{ChainOwner, INSTRUMENT};
 use crate::multitrack::tables::{Of, Placed, Table, Tables};
 use crate::multitrack::{Automation, Content, Multitrack, Track};
 use crate::timebase::Axis;
@@ -268,9 +268,9 @@ fn is_zero(n: &usize) -> bool {
 pub struct PlannedEffect {
     /// The effect, by its id in its chain.
     pub id: u64,
-    /// **The def the slot holds**: the effect's own, or for a mono def on
-    /// a wider bus the graph that plays it on each channel
-    /// (`mixer::mono_graph`, made by [`Plan::fit_effects`]).
+    /// **The def the slot holds**: the effect's own, or for one of another
+    /// width than its bus the graph that fits it (`mixer::fitted_graph`,
+    /// made by [`Plan::fit_effects`]).
     pub def: String,
     /// The values of its controls, by name.
     pub ports: Vec<(String, f32)>,
@@ -293,6 +293,10 @@ pub struct PlannedEffect {
     /// one ([`Plan::fit_effects`]).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub reduction: usize,
+    /// **How wide its def is where its bus is mono** and it is played wider
+    /// than it, folded back (`mixer::fitted_graph`); none otherwise.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub widened: usize,
 }
 
 impl PlannedEffect {
@@ -309,9 +313,17 @@ impl PlannedEffect {
     }
 
     /// The widths of the route its sidechain is folded through
-    /// (`mixer::keyed_graph`), when it is fed at another width.
+    /// (`mixer::fitted_graph`), when it is fed at another width.
     pub fn key_route(&self) -> Option<(usize, usize)> {
         self.fed().filter(|(from, to)| from != to)
+    }
+
+    /// **The widths of every route its graph folds through**: its
+    /// sidechain's, and there and back where it is wider than its bus.
+    pub fn routes(&self) -> impl Iterator<Item = (usize, usize)> + use<> {
+        let wide = (self.widened > 0).then_some((self.channels, self.widened));
+        let back = wide.map(|(bus, def)| (def, bus));
+        self.key_route().into_iter().chain(wide).chain(back)
     }
 }
 
@@ -380,6 +392,7 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
                 .map(|bus| PlannedRoute { bus, channels: 0 }),
             sidechain: None,
             reduction: 0,
+            widened: 0,
         })
         .collect()
 }
@@ -517,7 +530,7 @@ pub struct Plan {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub master_effects: Vec<PlannedEffect>,
     /// **The graphs a mono effect on a wider bus is played through**
-    /// (`mixer::mono_graph`), each sent before the slot that holds it.
+    /// (`mixer::fitted_graph`), each sent before the slot that holds it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphs: Vec<serde_json::Value>,
     /// **The routes its keyed effects fold their sidechain through**
@@ -540,23 +553,28 @@ pub struct Plan {
 impl Plan {
     /// **Every effect fitted to the bus it is an insert on**, as `defs` says
     /// each def is: one as wide as its bus is inserted as it is, a mono one
-    /// on a wider bus is played on each channel by a graph of its own
-    /// (`mixer::mono_graph`, added to [`Plan::graphs`]), and one `defs` does
+    /// on a wider bus is played on each channel and a wider one on a mono bus
+    /// is given it on every channel and folded back, by a graph of its own
+    /// (`mixer::fitted_graph`, added to [`Plan::graphs`]), and one `defs` does
     /// not know, or of another width, is left out -- it would read or write
     /// channels its bus has not. A track's instrument takes its width from its
     /// def, and one that writes nothing, or more than a track may be, is left
-    /// out too. Answers the ones left out, by holder and id.
-    pub fn fit_effects(&mut self, defs: &HashMap<String, EffectDef>) -> Vec<(String, u64)> {
+    /// out too. Answers the ones left out.
+    pub fn fit_effects(&mut self, defs: &HashMap<String, EffectDef>) -> Vec<LeftOut> {
         let mut graphs: Vec<serde_json::Value> = Vec::new();
         let mut left = Vec::new();
         let mut unmade = Vec::new();
-        let mut fit = |holder: String, chain: &mut Vec<PlannedEffect>| {
+        let mut fit = |holder: ChainOwner, chain: &mut Vec<PlannedEffect>| {
             let out = fit_chain(chain, defs, &mut graphs);
-            left.extend(out.into_iter().map(|id| (holder.clone(), id)));
+            left.extend(out.into_iter().map(|(effect, why)| LeftOut {
+                holder,
+                effect,
+                why,
+            }));
         };
         for track in &mut self.tracks {
-            let holder = format!("track/{}", track.track.0);
-            fit(holder.clone(), &mut track.effects);
+            let holder = ChainOwner::Track(track.track);
+            fit(holder, &mut track.effects);
             if let Some(instrument) = &mut track.instrument {
                 let def = defs.get(&instrument.def);
                 instrument.channels = def.map_or(0, |d| d.outputs);
@@ -567,19 +585,31 @@ impl Plan {
                         self.strips.push(pair);
                     }
                 } else {
+                    let why = match def {
+                        None => Unfit::Unknown,
+                        Some(_) if instrument.channels == 0 => Unfit::NoOutput,
+                        Some(def) => Unfit::Width {
+                            def: def.outputs,
+                            bus: track.channels,
+                        },
+                    };
                     track.instrument = None;
-                    unmade.push((holder, INSTRUMENT));
+                    unmade.push(LeftOut {
+                        holder,
+                        effect: INSTRUMENT,
+                        why,
+                    });
                 }
             }
             for clip in &mut track.clips {
-                fit(format!("region/{}", clip.region.0), &mut clip.effects);
+                fit(ChainOwner::Region(clip.region), &mut clip.effects);
             }
         }
-        fit("master".into(), &mut self.master_effects);
+        fit(ChainOwner::Master, &mut self.master_effects);
         self.graphs = graphs;
         self.routes = self
             .chains_mut()
-            .flat_map(|chain| chain.iter().filter_map(PlannedEffect::key_route))
+            .flat_map(|chain| chain.iter().flat_map(PlannedEffect::routes))
             .collect();
         left.extend(unmade);
         left
@@ -625,64 +655,119 @@ fn planned_route(multitrack: &Multitrack, bus: NodeId) -> Option<PlannedRoute> {
     })
 }
 
+/// **Why an effect is not heard**: what its def is to the bus it is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unfit {
+    /// Nobody holds a def of its name.
+    Unknown,
+    /// An effect's def that reads no audio, as an instrument's.
+    NoInput,
+    /// An instrument's def that writes no audio.
+    NoOutput,
+    /// It is `def` channels wide and its bus is `bus`, and neither is one.
+    Width {
+        /// The def's channels.
+        def: usize,
+        /// The bus's.
+        bus: usize,
+    },
+}
+
+impl std::fmt::Display for Unfit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unknown => write!(f, "the server has no def of that name"),
+            Self::NoInput => write!(f, "it takes no audio, as an instrument does"),
+            Self::NoOutput => write!(f, "it gives no audio"),
+            Self::Width { def, bus } => write!(f, "it has {def} channels and its bus {bus}"),
+        }
+    }
+}
+
+/// **An effect left out of what is played**: whose chain it is in, its id
+/// there, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The holder of its chain.
+    pub holder: ChainOwner,
+    /// Its id in it.
+    pub effect: u64,
+    /// Why.
+    pub why: Unfit,
+}
+
 /// **One chain fitted to the bus it is on**, by the rule of
-/// [`Plan::fit_effects`], the graphs a mono effect plays through added to
-/// `graphs` once each. Answers the ids of the effects left out.
+/// [`Plan::fit_effects`], the graphs an effect of another width plays through
+/// added to `graphs` once each. Answers the ids of the effects left out, each
+/// with why.
 pub fn fit_chain(
     chain: &mut Vec<PlannedEffect>,
     defs: &HashMap<String, EffectDef>,
     graphs: &mut Vec<serde_json::Value>,
-) -> Vec<u64> {
+) -> Vec<(u64, Unfit)> {
     let mut left = Vec::new();
-    chain.retain_mut(|effect| {
-        let Some(def) = defs.get(&effect.def) else {
-            left.push(effect.id);
-            return false;
-        };
-        let whole = def.inputs == effect.channels;
-        if !whole && def.inputs != 1 {
-            left.push(effect.id);
-            return false;
-        }
-        effect.defaults.clone_from(&def.defaults);
-        effect.sidechain.clone_from(&def.sidechain);
-        effect.reduction = match def.reduction {
-            0 => 0,
-            said if whole => said,
-            _ => effect.channels,
-        };
-        // a control a def does not list is a port of the graph still
-        let mut controls = def.controls.clone();
-        let reduction = (def.reduction > 0).then(|| REDUCTION.to_string());
-        let unlisted = def.sidechain.iter().map(|side| side.control.clone());
-        for control in unlisted.chain(reduction) {
-            if !controls.contains(&control) {
-                controls.push(control);
+    chain.retain_mut(|effect| match fit(effect, defs) {
+        Ok(None) => true,
+        Ok(Some(graph)) => {
+            effect.def = graph["name"].as_str().unwrap_or_default().to_string();
+            if !graphs.iter().any(|g| g["name"] == graph["name"]) {
+                graphs.push(graph);
             }
+            true
         }
-        let made = match (&def.sidechain, effect.key_route()) {
-            // fed at another width: folded to its own beside it
-            (Some(side), Some(route)) => mixer::keyed_graph(
-                &effect.def,
-                &controls,
-                (effect.channels, !whole),
-                &side.control,
-                route,
-            ),
-            _ if whole => return true,
-            _ => mixer::mono_graph(&effect.def, &controls, effect.channels),
-        };
-        let Ok(graph) = made else {
-            left.push(effect.id);
-            return false;
-        };
-        effect.def = graph["name"].as_str().unwrap_or_default().to_string();
-        if !graphs.iter().any(|g| g["name"] == graph["name"]) {
-            graphs.push(graph);
+        Err(why) => {
+            left.push((effect.id, why));
+            false
         }
-        true
     });
     left
+}
+
+/// One effect told what its def says of it, and the graph it plays through
+/// where it is not inserted as it is.
+fn fit(
+    effect: &mut PlannedEffect,
+    defs: &HashMap<String, EffectDef>,
+) -> Result<Option<serde_json::Value>, Unfit> {
+    let def = defs.get(&effect.def).ok_or(Unfit::Unknown)?;
+    let (width, bus) = (def.inputs, effect.channels);
+    let unfit = Unfit::Width { def: width, bus };
+    let whole = width == bus;
+    // folded back from as many channels as it was given
+    let widened = !whole && bus == 1 && def.outputs == width;
+    if width == 0 {
+        return Err(Unfit::NoInput);
+    }
+    if !whole && !widened && width != 1 {
+        return Err(unfit);
+    }
+    effect.widened = if widened { width } else { 0 };
+    effect.defaults.clone_from(&def.defaults);
+    effect.sidechain.clone_from(&def.sidechain);
+    effect.reduction = match def.reduction {
+        0 => 0,
+        said if whole || widened => said,
+        _ => bus,
+    };
+    // a control a def does not list is a port of the graph still
+    let mut controls = def.controls.clone();
+    let reduction = (def.reduction > 0).then(|| REDUCTION.to_string());
+    let unlisted = def.sidechain.iter().map(|side| side.control.clone());
+    for control in unlisted.chain(reduction) {
+        if !controls.contains(&control) {
+            controls.push(control);
+        }
+    }
+    // fed at another width: folded to its own beside it
+    let key = (def.sidechain.as_ref())
+        .zip(effect.key_route())
+        .map(|(side, route)| (side.control.as_str(), route));
+    if whole && key.is_none() {
+        return Ok(None);
+    }
+    mixer::fitted_graph(&effect.def, &controls, (bus, width), key)
+        .map(Some)
+        .map_err(|_| unfit)
 }
 
 /// **The port of its holder's strip an automation drives**, or `None` for one
