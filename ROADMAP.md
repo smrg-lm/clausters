@@ -125,6 +125,10 @@ number, so one coming or going moves none of the others.
 - ⬜ **A plugin whose latency changes while it plays is a fault**, in "Found by use" of
   `crates/clausters-server/PLAN.md`: what is left of exploring the plugins.
 
+- ⬜ **The packaged host and code editor have no plugins**, in "Found by use" of
+  `clients/python/PLAN.md`: a wheel always has them, by decision, and only its
+  server does.
+
 - ⬜ **What exploring the editor in a page turned up**, in "Found by use" of
   `crates/clausters-apps/PLAN.md`: "A recording lands as an empty box for some
   seconds".
@@ -245,6 +249,10 @@ named, by what it does to a user.
 - ⬜ **A VST3 plugin's gain reduction, read in decibels**
   *(`crates/clausters-server/PLAN.md`, Future directions)*. Not scheduled: the
   meter it feeds is there, and shows a CLAP plugin's.
+
+- ⬜ **A CLAP plugin's own presets, listed and loaded**
+  *(`crates/clausters-server/PLAN.md`, Future directions)*. Three questions come
+  first, written in the entry; a VST3 plugin's programs are listed already.
 
 - ⬜ **An edit waited for in one turn of the threads**
   *(`clients/web/PLAN.md`, Future directions)*. To evaluate, not scheduled: it
