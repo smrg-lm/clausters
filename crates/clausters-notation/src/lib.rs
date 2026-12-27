@@ -51,6 +51,7 @@ mod said;
 mod score;
 mod svg;
 mod tuplet;
+mod unread;
 
 pub use admits::{Admits, Part, admits};
 pub use any::AnyEngraver;
@@ -97,3 +98,4 @@ pub use score::{
 };
 pub use svg::{DisplayList, Prim, svg_to_display_list};
 pub use tuplet::{TUPLET, TupletSpan, around, divide, scale_at, spans, spread};
+pub use unread::is_mei;

@@ -3857,15 +3857,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **What a score read from another format loses is not said** *(2026-12-27,
-  exploring the scores)*. The engraver converts an ABC, a Plaine & Easie or a
-  MusicXML to MEI, and its reader leaves things out: an ABC's first and second
-  endings are gone, and the value its tempo counts, so `Q:3/8=110` plays at 110
-  quarters. The window opens the page as if it were whole. The engraver logs
-  part of it, and `clausters_verovio::complaints` returns that log with no
-  caller: the import takes it, compares what it can count (the endings, the
-  tempo) and says the rest on the status line.
-
 - ⬜ **A system break after an ending is not drawn** *(2026-12-27, exploring the
   scores)*. The break is in the model and in the MEI, and the engraver ignores
   one that follows an `<ending>` when it lays the systems out by itself

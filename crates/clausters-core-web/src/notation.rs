@@ -105,6 +105,11 @@ impl clausters_notation::Engraver for JsEngraver {
             .and_then(|v| v.as_f64())
             .map_or(1, |n| n as i32)
     }
+
+    fn said(&self) -> Vec<String> {
+        let log = self.text("said", &[]).unwrap_or_default();
+        log.lines().map(str::to_string).collect()
+    }
 }
 
 /// A loaded score, held open in Rust so it can be edited and re-engraved -- the

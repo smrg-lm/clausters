@@ -70,6 +70,8 @@ async function run(call: Call): Promise<unknown> {
             return toolkit.setOptions(String(call.a));
         case "pageCount":
             return toolkit.pageCount();
+        case "said":
+            return toolkit.said();
         default:
             return null;
     }

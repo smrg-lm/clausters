@@ -205,7 +205,7 @@ fn moved(was: &Things, now: &Things) -> (Things, Things) {
 #[test]
 fn a_file_nobody_edited_is_written_byte_for_byte() {
     let file = song();
-    let sequence = read(&file, None).unwrap();
+    let sequence = read(&file, None).unwrap().sequence;
     let over = write_over(&file, &sequence).unwrap();
     assert_eq!(over.lost, None);
     assert!(over.contents == file);
@@ -222,7 +222,7 @@ fn a_new_rolls_own_file_is_written_over_whole() {
     sequence.read_midi_meters(4, &[(0, 3, 4)]);
     let over = write_over(&file, &sequence).unwrap();
     assert_eq!(over.lost, None);
-    let read = read(&over.contents, None).unwrap();
+    let read = read(&over.contents, None).unwrap().sequence;
     assert_eq!(read.meters(), sequence.meters());
 }
 
@@ -231,7 +231,7 @@ fn a_new_rolls_own_file_is_written_over_whole() {
 #[test]
 fn an_edited_note_changes_its_own_messages_alone() {
     let file = song();
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     let mut note = note_at(&sequence, 62);
     note.data.0["midinote"] = json!(65);
     edited(
@@ -256,7 +256,7 @@ fn an_edited_note_changes_its_own_messages_alone() {
     );
     assert!(over.contents.windows(11).any(|w| w == b"XFIH\0\0\0\x03abc"));
     // saved over again, it goes on from there
-    let mut again = read(&over.contents, None).unwrap();
+    let mut again = read(&over.contents, None).unwrap().sequence;
     let id = note_at(&again, 35).id;
     edited(&mut again, json!({"intent": "remove", "id": id}));
     let twice = write_over(&over.contents, &again).unwrap();
@@ -269,7 +269,7 @@ fn an_edited_note_changes_its_own_messages_alone() {
 #[test]
 fn a_note_made_goes_to_the_nearest_track_of_its_channel() {
     let file = song();
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     for (at, key) in [(3.5, 40), (0.25, 64)] {
         edited(
             &mut sequence,
@@ -291,7 +291,7 @@ fn a_note_made_goes_to_the_nearest_track_of_its_channel() {
 #[test]
 fn a_curve_drawn_is_written_in_the_range_the_file_sets() {
     let file = song();
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     let bend = sequence
         .automation
         .iter_mut()
@@ -304,7 +304,7 @@ fn a_curve_drawn_is_written_in_the_range_the_file_sets() {
     let (goes, comes) = moved(&things(&file)[1], &things(&over.contents)[1]);
     assert_eq!(goes, [(480, vec![0xE0, 0, 96])]);
     assert_eq!(comes, [(480, vec![0xE0, 0, 0])]);
-    let back = read(&over.contents, None).unwrap();
+    let back = read(&over.contents, None).unwrap().sequence;
     assert_eq!(back.automation, sequence.automation);
 }
 
@@ -313,7 +313,7 @@ fn a_curve_drawn_is_written_in_the_range_the_file_sets() {
 #[test]
 fn what_cannot_be_kept_is_said() {
     let file = song();
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     for curve in &mut sequence.automation {
         if curve.target.0["bend"] == json!(true) {
             curve.points[1].value = 24.0;
@@ -321,7 +321,7 @@ fn what_cannot_be_kept_is_said() {
     }
     let over = write_over(&file, &sequence).unwrap();
     assert!(over.lost.unwrap().contains("the parameters it sets"));
-    let back = read(&over.contents, None).unwrap();
+    let back = read(&over.contents, None).unwrap().sequence;
     let bend = &back.automation[2].points[1];
     assert!(
         (bend.value - 24.0).abs() < 0.01,
@@ -333,7 +333,7 @@ fn what_cannot_be_kept_is_said() {
 #[test]
 fn the_tempo_is_changed_where_it_was() {
     let file = song();
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     sequence.tempo_map = Some(clausters_core::timing::tempomap::TempoMap::new(1.0));
     let over = write_over(&file, &sequence).unwrap();
     assert_eq!(over.lost, None);
@@ -359,7 +359,7 @@ fn a_coarse_file_is_made_finer_for_an_edit_between_its_ticks() {
         ]],
     );
     let resolution = |bytes: &[u8]| u16::from_be_bytes([bytes[12], bytes[13]]);
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     let add = |sequence: &mut EventSequence, at: f64| {
         edited(
             sequence,
@@ -399,7 +399,7 @@ fn an_mpe_file_keeps_its_names_and_its_markers() {
             ],
         ],
     );
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     assert!(matches!(sequence.midi, Some(MidiSpec::Mpe { .. })));
     let id = note_at(&sequence, 64).id;
     edited(&mut sequence, json!({"intent": "remove", "id": id}));
@@ -408,7 +408,7 @@ fn an_mpe_file_keeps_its_names_and_its_markers() {
     let now = things(&over.contents);
     assert_eq!(now[0], things(&file)[0]);
     assert_eq!(now[1][0], (0, meta(0x03, b"Lead")));
-    let back = read(&over.contents, None).unwrap();
+    let back = read(&over.contents, None).unwrap().sequence;
     assert_eq!(back.events.len(), 1);
     assert_eq!(back.events[0].automation.len(), 1, "the note's own bend");
 }
@@ -439,7 +439,7 @@ fn a_curve_point_moved_in_an_mpe_file_keeps_the_file() {
     body.sort_by_key(|(tick, _)| *tick);
     let file = smf(480, &[body]);
     // the first note and the sixth are one after another on one channel
-    let whole = read(&file, None).unwrap();
+    let whole = read(&file, None).unwrap().sequence;
     let mut lost = Vec::new();
     for (note, kind, by) in [0, 1].into_iter().flat_map(|note| {
         [0, 1, 2]
@@ -454,7 +454,7 @@ fn a_curve_point_moved_in_an_mpe_file_keeps_the_file() {
             points[at].value += 0.05;
             let over = write_over(&file, &sequence).unwrap();
             lost.extend(over.lost.map(|why| (note, kind, by, at, why)));
-            let back = read(&over.contents, None).unwrap();
+            let back = read(&over.contents, None).unwrap().sequence;
             // its curves' points, and no more: their ids are given at reading
             let curves = |s: &EventSequence| {
                 let own = s.events[5].automation.iter();
@@ -488,7 +488,7 @@ fn a_clip_keeps_what_is_no_note_s() {
         (960, vec![0x4080_3E00, 0]),
     ];
     let file = clausters_midi::write_clip_ump(&packets, 480);
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     assert_eq!(write_over(&file, &sequence).unwrap().contents, file);
     let id = note_at(&sequence, 62).id;
     edited(&mut sequence, json!({"intent": "remove", "id": id}));
@@ -533,7 +533,7 @@ fn many_edits_lose_nothing_of_the_file() {
         seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
         (seed >> 16) % n
     };
-    let mut sequence = read(&file, None).unwrap();
+    let mut sequence = read(&file, None).unwrap().sequence;
     for _ in 0..300 {
         let at = roll(sequence.events.len().max(1) as u32) as usize;
         let picked = sequence.events.get(at).cloned();

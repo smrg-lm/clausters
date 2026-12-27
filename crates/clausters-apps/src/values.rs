@@ -97,7 +97,7 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
     };
     if let Some(file) = request.get("sequence_read") {
         return Some(bytes(file).and_then(|file| {
-            let sequence = crate::notes::file::read(&file, None)?;
+            let sequence = crate::notes::file::read(&file, None)?.sequence;
             serde_json::to_value(sequence).map_err(|e| e.to_string())
         }));
     }

@@ -4,6 +4,12 @@ The score editor edits a symbolic score: staves, notes and the marks written
 on them, engraved as pages. It saves MEI, and reads MEI, MusicXML, ABC and
 Plaine & Easie.
 
+A score of another format is converted as it opens, and the conversion does
+not take everything: an ABC's first and second endings, or the tunes after the
+first in a file of several. What was not read is said on the status line as the
+window opens, so write it again before saving; the file you opened is left as
+it is.
+
 ## The window
 
 - **The page** is the score engraved on its paper, A4 until another is chosen,

@@ -2977,9 +2977,12 @@ impl crate::file::FileWindow for NotesEditor {
         Ok((contents, revision))
     }
 
-    fn read_file(&self, bytes: &[u8]) -> Result<Vec<u8>, String> {
-        let sequence = super::file::read(bytes, self.scores.0.as_ref())?;
-        serde_json::to_vec(&sequence).map_err(|e| e.to_string())
+    fn read_file(&self, bytes: &[u8]) -> Result<crate::file::Read, String> {
+        let read = super::file::read(bytes, self.scores.0.as_ref())?;
+        Ok(crate::file::Read {
+            contents: serde_json::to_vec(&read.sequence).map_err(|e| e.to_string())?,
+            unread: read.unread,
+        })
     }
 
     /// An empty sequence written for MIDI 1.0.

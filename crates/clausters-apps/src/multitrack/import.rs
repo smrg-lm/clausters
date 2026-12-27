@@ -338,8 +338,9 @@ pub fn midi(
         }
         let stem = stem(path);
         let whole = || -> Result<Vec<(String, EventSequence, Option<sequences::Read>)>, String> {
-            let sequence =
-                crate::notes::file::read(&bytes, None).map_err(|why| format!("{path}: {why}"))?;
+            let sequence = (crate::notes::file::read(&bytes, None)
+                .map_err(|why| format!("{path}: {why}"))?)
+            .sequence;
             let read = sequences::Read {
                 path: path.clone(),
                 sequence: sequence.clone(),

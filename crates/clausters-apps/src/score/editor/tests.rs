@@ -3074,7 +3074,7 @@ fn a_document_that_does_not_read_is_refused_and_the_score_stays() {
     if editor.read_document("").is_err() {
         assert_eq!(editor.held().mei(), before);
     }
-    let written = editor.read_document(&before).expect("it reads");
+    let (written, _) = editor.read_document(&before).expect("it reads");
     assert!(written.contains("<mei") || !written.is_empty());
     assert_eq!(editor.held().mei(), before, "reading it moved nothing");
 }

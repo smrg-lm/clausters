@@ -527,6 +527,9 @@ struct App {
     /// answered as the window appears acts on the file at once, and an edit
     /// of a file still opening is refused.
     opening: HashMap<i32, (u64, Vec<(ClientId, i32)>)>,
+    /// What the file a window was opened over holds that its reading left out,
+    /// until the window is there to say it.
+    unread: HashMap<i32, String>,
     next_token: u64,
     out: Said,
     /// **The document a quit is saving**: its window and which of its files,
@@ -714,7 +717,10 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         let sheet = score
             .sheet()
             .ok_or("the score has no model to read a sequence from")?;
-        clausters_document::events::score::played(sheet)
+        Ok(clausters_apps::notes::file::Reading {
+            sequence: clausters_document::events::score::played(sheet)?,
+            unread: score.unread().to_vec(),
+        })
     }));
     let mut state = App {
         app,
@@ -723,6 +729,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         windows: HashMap::new(),
         asked: HashMap::new(),
         opening: HashMap::new(),
+        unread: HashMap::new(),
         next_token: 1,
         out,
         quit_saves: None,
@@ -1457,6 +1464,12 @@ impl App {
             _ => sheet_to_mei(&voice_to_sheet(&[], "4/4", "G2", "C")).map_err(|e| e.to_string())?,
         };
         let score = engraved(&contents)?;
+        if let Some(path) = &path {
+            let held = score.lock().unwrap_or_else(|e| e.into_inner());
+            self.unread.extend(
+                clausters_apps::file::unread_said(path, held.unread()).map(|l| (def_id, l)),
+            );
+        }
         // **a page over a sequence**: the sequence the script handed over, or
         // that of the window it stands beside, whose order it joins
         let sequence = self.sequence_of(&mut request, over)?;
@@ -1625,10 +1638,12 @@ impl App {
         if let Some(path) = &path {
             let bytes =
                 clausters_core::platform::files::read(path).map_err(|e| format!("{path}: {e}"))?;
-            let sequence =
+            let read =
                 clausters_apps::notes::file::read(&bytes, self.editing.score_reader().as_ref())
                     .map_err(|e| format!("{path}: {e}"))?;
-            request["sequence"] = serde_json::to_value(sequence).map_err(|e| e.to_string())?;
+            self.unread
+                .extend(clausters_apps::file::unread_said(path, &read.unread).map(|l| (def_id, l)));
+            request["sequence"] = serde_json::to_value(read.sequence).map_err(|e| e.to_string())?;
         }
         let sequence = self
             .sequence_of(&mut request, over)?
@@ -1834,6 +1849,13 @@ impl App {
         self.said(def_id, first, true);
     }
 
+    /// What the file window `def_id` was opened over holds that its reading
+    /// left out, said in the window once.
+    fn unread_said(&mut self, def_id: i32) -> Option<Value> {
+        let line = self.unread.remove(&def_id)?;
+        Some(json!({"kind": "say", "reason": line, "news": true}))
+    }
+
     /// **A window's file opened**, by its own token: when the open waits on
     /// work (its takes read into the engine), the openers' answers wait
     /// with it ([`App::opening`]).
@@ -1934,6 +1956,7 @@ impl App {
                     end: ran.end,
                 };
                 first.effects.extend(ran.effects);
+                first.effects.extend(self.unread_said(def_id));
                 return self.said(def_id, first, true);
             }
             #[cfg(feature = "notation")]
@@ -1953,6 +1976,7 @@ impl App {
                     end: ran.end,
                 };
                 first.effects.extend(ran.effects);
+                first.effects.extend(self.unread_said(def_id));
                 return self.said(def_id, first, true);
             }
             AppKind::Audio => {}

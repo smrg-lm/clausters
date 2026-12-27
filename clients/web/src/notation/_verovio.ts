@@ -77,6 +77,7 @@ async function verovioModule(): Promise<VerovioModule> {
  */
 export class Toolkit {
     private readonly ptr: number;
+    private log = "";
     private readonly fns: Record<string, (...a: unknown[]) => unknown>;
 
     private constructor(module: VerovioModule) {
@@ -97,6 +98,8 @@ export class Toolkit {
                 "string",
             ]),
             getVersion: cw("getVersion", "string", ["number"]),
+            getLog: cw("getLog", "string", ["number"]),
+            enableLogToBuffer: module.cwrap("enableLogToBuffer", null, ["number"]),
         };
         this.ptr = this.fns.constructor?.() as number;
     }
@@ -124,7 +127,19 @@ export class Toolkit {
     // ---- the six the port reads ----
 
     loadData(data: string): boolean {
-        return Boolean(this.fns.loadData?.(this.ptr, data));
+        this.log = "";
+        if (data.includes("<mei")) return Boolean(this.fns.loadData?.(this.ptr, data));
+        // what it says of a document it converts is kept, as natively
+        this.fns.enableLogToBuffer?.(1);
+        const loaded = Boolean(this.fns.loadData?.(this.ptr, data));
+        this.log = (this.fns.getLog?.(this.ptr) as string) ?? "";
+        this.fns.enableLogToBuffer?.(0);
+        return loaded;
+    }
+
+    /** What the engraver logged as it read the last document that was not MEI. */
+    said(): string {
+        return this.log;
     }
 
     renderSvg(page: number): string {

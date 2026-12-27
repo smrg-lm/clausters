@@ -314,6 +314,7 @@ impl Editing {
         if let Some(why) = editor.no_file() {
             return Err(why.into());
         }
+        let mut unread = None;
         let command = match &change {
             FileChange::New => Command::Replace {
                 contents: editor.blank()?,
@@ -323,10 +324,12 @@ impl Editing {
             FileChange::Open(path) => {
                 let bytes = clausters_core::platform::files::read(path)
                     .map_err(|e| format!("{path}: {e}"))?;
+                let document = editor
+                    .read_file(&bytes)
+                    .map_err(|e| format!("{path}: {e}"))?;
+                unread = crate::file::unread_said(path, &document.unread);
                 Command::Replace {
-                    contents: editor
-                        .read_file(&bytes)
-                        .map_err(|e| format!("{path}: {e}"))?,
+                    contents: document.contents,
                     path: Some(path.clone()),
                     read: Some(bytes),
                 }
@@ -376,6 +379,10 @@ impl Editing {
         // a gesture made against the document it let go of is refused, and one
         // made after is not
         ran.effects.push(self.told_version());
+        if let Some(line) = unread {
+            ran.effects
+                .push(effect("say", json!({"reason": line, "news": true})));
+        }
         Ok(())
     }
 }

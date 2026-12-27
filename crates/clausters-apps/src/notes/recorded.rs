@@ -28,7 +28,7 @@ const TICK: f64 = 1.0 / 480.0;
 /// # Errors
 /// Bytes that are no MIDI file.
 pub fn take_of(bytes: &[u8]) -> Result<Option<EventSequence>, String> {
-    let sequence = super::file::read(bytes, None)?;
+    let sequence = super::file::read(bytes, None)?.sequence;
     let played = !sequence.events.is_empty() || !sequence.automation.is_empty();
     Ok(played.then_some(sequence))
 }

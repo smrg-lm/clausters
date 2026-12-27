@@ -27,7 +27,26 @@ use crate::forms::FileType;
 /// **A score's text read as the sequence it plays as**: the engraver the
 /// application holds (MEI, MusicXML, ABC -- whatever it reads), handed in as
 /// a mark's outlines are ([`super::OutlineSource`]).
-pub type ScoreReader = Arc<dyn Fn(&str) -> Result<EventSequence, String> + Send + Sync>;
+pub type ScoreReader = Arc<dyn Fn(&str) -> Result<Reading, String> + Send + Sync>;
+
+/// **A file read as a sequence.**
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading {
+    pub sequence: EventSequence,
+    /// What the file says that the sequence does not, a clause each: what an
+    /// engraver leaves out as it converts a score of another format.
+    pub unread: Vec<String>,
+}
+
+impl From<EventSequence> for Reading {
+    /// One read whole.
+    fn from(sequence: EventSequence) -> Self {
+        Self {
+            sequence,
+            unread: Vec::new(),
+        }
+    }
+}
 
 /// **The engraver's reading, where the application holds one**, kept by a
 /// roll that reads its own files.
@@ -102,10 +121,25 @@ pub fn is_sequence(head: &[u8]) -> bool {
 /// # Errors
 /// When the bytes are no file of these, another application's file, or a score
 /// with no engraver to read it.
-pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence, String> {
+pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<Reading, String> {
+    match held(bytes)? {
+        Some(sequence) => Ok(sequence.into()),
+        None => {
+            let text = std::str::from_utf8(bytes).map_err(|_| "neither a MIDI file nor a score")?;
+            let scores = scores.ok_or(
+                "not a MIDI file, and this application holds no engraver, so it reads no score",
+            )?;
+            scores(text)
+        }
+    }
+}
+
+/// The sequence of a file that needs no engraver, read whole; `None` for one
+/// that is not of these.
+fn held(bytes: &[u8]) -> Result<Option<EventSequence>, String> {
     if bytes.starts_with(b"SMF2CLIP") {
         let read = clausters_midi::read_clip(bytes)?;
-        return EventSequence::from_ump(read.ppq, &read.events);
+        return EventSequence::from_ump(read.ppq, &read.events).map(Some);
     }
     if bytes.starts_with(b"MThd") {
         let read = clausters_midi::read_smf(bytes)?;
@@ -113,15 +147,12 @@ pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence,
         let mut sequence = EventSequence::from_midi(read.ppq, &read.events, &tempo)?;
         sequence.read_midi_markers(read.ppq, &read.marks.markers);
         sequence.read_midi_meters(read.ppq, &meters_of(&read));
-        return Ok(sequence);
+        return Ok(Some(sequence));
     }
     if is_sequence(bytes) {
-        return read_own(bytes);
+        return read_own(bytes).map(Some);
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| "neither a MIDI file nor a score")?;
-    let scores = scores
-        .ok_or("not a MIDI file, and this application holds no engraver, so it reads no score")?;
-    scores(text)
+    Ok(None)
 }
 
 /// A file's meters as a sequence reads them.
@@ -399,7 +430,7 @@ mod tests {
     /// reader here takes, so its extension is in no kind a roll opens.
     #[test]
     fn a_roll_offers_no_compressed_musicxml() {
-        let reader: ScoreReader = Arc::new(|_| Ok(EventSequence::new(Vec::new())));
+        let reader: ScoreReader = Arc::new(|_| Ok(EventSequence::new(Vec::new()).into()));
         assert!(read(b"PK\x03\x04\x14\x00\x00\x00\xff\xfe", Some(&reader)).is_err());
         for kind in crate::kinds::ROLLS {
             assert!(
@@ -431,7 +462,7 @@ mod tests {
             let sequence = two_notes(Some(spec));
             let bytes = write(&sequence).unwrap();
             assert!(bytes.starts_with(header));
-            let back = read(&bytes, None).unwrap();
+            let back = read(&bytes, None).unwrap().sequence;
             assert_eq!(back.events.len(), 2);
             assert_eq!(back.format(), Format::Midi(spec));
         }
@@ -457,7 +488,7 @@ mod tests {
         sequence.tempo_map = Some(clausters_core::timing::tempomap::TempoMap::new(1.5));
         let bytes = write(&sequence).unwrap();
         assert!(is_sequence(&bytes) && !is_midi(&bytes));
-        assert_eq!(read(&bytes, None).unwrap(), sequence);
+        assert_eq!(read(&bytes, None).unwrap().sequence, sequence);
         assert_eq!(extension(Format::Events), "clseq");
         assert_eq!(written(Format::Events), [EVENTS]);
         let refused = crate::multitrack::file::MultitrackFile::read_slice(&bytes).unwrap_err();
@@ -478,9 +509,16 @@ mod tests {
         assert!(refused.contains("engraver"), "{refused}");
         let reader: ScoreReader = Arc::new(|text: &str| {
             assert_eq!(text, "<mei/>");
-            Ok(two_notes(None))
+            Ok(two_notes(None).into())
         });
-        assert_eq!(read(b"<mei/>", Some(&reader)).unwrap().events.len(), 2);
+        assert_eq!(
+            read(b"<mei/>", Some(&reader))
+                .unwrap()
+                .sequence
+                .events
+                .len(),
+            2
+        );
     }
 
     /// **A page is written as MEI**, which reads back as a page.

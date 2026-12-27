@@ -23,6 +23,7 @@ trait Erased {
     fn midi_values(&self, xml_id: &str) -> Option<String>;
     fn set_options(&self, options: &str) -> bool;
     fn page_count(&self) -> i32;
+    fn said(&self) -> Vec<String>;
 }
 
 impl<E> Erased for E
@@ -56,6 +57,9 @@ where
     }
     fn page_count(&self) -> i32 {
         Engraver::page_count(self)
+    }
+    fn said(&self) -> Vec<String> {
+        Engraver::said(self)
     }
 }
 
@@ -107,6 +111,9 @@ impl Engraver for AnyEngraver {
     }
     fn page_count(&self) -> i32 {
         self.0.page_count()
+    }
+    fn said(&self) -> Vec<String> {
+        self.0.said()
     }
 }
 

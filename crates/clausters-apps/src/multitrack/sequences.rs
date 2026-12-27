@@ -76,7 +76,7 @@ pub fn head(path: &str) -> Vec<u8> {
 pub fn open(
     path: &str,
     scores: Option<&crate::notes::file::ScoreReader>,
-) -> Result<EventSequence, String> {
+) -> Result<crate::notes::file::Reading, String> {
     let bytes = clausters_core::platform::files::read(path).map_err(|e| format!("{path}: {e}"))?;
     crate::notes::file::read(&bytes, scores).map_err(|e| format!("{path}: {e}"))
 }
@@ -105,7 +105,7 @@ fn merged_over(was: &Read, sequence: &EventSequence) -> Option<Vec<u8>> {
     if !(original.starts_with(b"MThd") || original.starts_with(b"SMF2CLIP")) {
         return crate::notes::file::write(sequence).ok();
     }
-    let now = crate::notes::file::read(&original, None).ok()?;
+    let now = crate::notes::file::read(&original, None).ok()?.sequence;
     if now != was.sequence {
         return None;
     }
@@ -392,7 +392,7 @@ mod tests {
             out.extend(body);
             out
         };
-        let read_of = |bytes: &[u8]| crate::notes::file::read(bytes, None).unwrap();
+        let read_of = |bytes: &[u8]| crate::notes::file::read(bytes, None).unwrap().sequence;
         std::fs::write(&path, smf(60, b"verse")).unwrap();
         let was = Read {
             path: at.clone(),

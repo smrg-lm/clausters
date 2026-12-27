@@ -47,6 +47,9 @@ pub struct Resolved {
     /// The renders that measure the peaks a take has not got yet, each with
     /// the source it is for and where it writes.
     pub measure: Vec<(SourceId, String, Step)>,
+    /// What each score read as a sequence says that the sequence does not,
+    /// said ([`crate::file::unread_said`]).
+    pub unread: Vec<String>,
     /// The sources that are not there, and why.
     pub unresolved: Vec<(SourceId, String)>,
 }
@@ -246,9 +249,12 @@ pub fn resolve(
             Location::File { path } => {
                 let path = place.located(path);
                 let sequence = || {
-                    sequences::open(&path, scores).map(|sequence| sequences::Read {
-                        path: path.clone(),
-                        sequence,
+                    sequences::open(&path, scores).map(|reading| {
+                        let read = sequences::Read {
+                            path: path.clone(),
+                            sequence: reading.sequence,
+                        };
+                        (read, crate::file::unread_said(&path, &reading.unread))
                     })
                 };
                 let read = if crate::notes::file::is_sequence(&sequences::head(&path)) {
@@ -267,7 +273,8 @@ pub fn resolve(
                     }
                 };
                 match read {
-                    Some(Ok(read)) => {
+                    Some(Ok((read, unread))) => {
+                        resolved.unread.extend(unread);
                         resolved.sequences.insert(*id, read.sequence.clone());
                         resolved.read.insert(*id, read);
                     }

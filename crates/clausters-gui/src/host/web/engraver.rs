@@ -129,6 +129,10 @@ impl Engraver for WorkerEngraver {
     fn page_count(&self) -> i32 {
         self.call("pageCount", Value::Null).as_i64().unwrap_or(1) as i32
     }
+    fn said(&self) -> Vec<String> {
+        let log = self.text("said", Value::Null);
+        log.lines().map(str::to_string).collect()
+    }
 }
 
 /// **A symbolic score read by the page's engraver**, from an application's

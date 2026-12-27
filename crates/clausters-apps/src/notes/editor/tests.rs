@@ -2009,7 +2009,7 @@ fn the_roll_s_ruler_marks_the_sequence() {
         )]
     );
     let file = crate::notes::file::midi_file(&held, false);
-    let read = crate::notes::file::read(&file, None).unwrap();
+    let read = crate::notes::file::read(&file, None).unwrap().sequence;
     assert_eq!(read.markers_said(), held.markers_said());
     let out = e.event(&marks(vec![]), 3);
     assert_eq!(

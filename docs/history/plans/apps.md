@@ -10307,3 +10307,18 @@ spectrogram's settings or a roll's display were remade in each window.
   and never of who made the selection. The view keeps which selection a step
   made; the next step replaces it or lets it go, and an edit made over it keeps
   it as the hand's.
+
+- ✅ **What a score read from another format loses is not said** *(2026-12-27,
+  exploring the scores)*. The engraver converts an ABC, a Plaine & Easie or a
+  MusicXML to MEI, and its reader leaves things out: an ABC's first and second
+  endings are gone, and the value its tempo counts, so `Q:3/8=110` plays at 110
+  quarters. The window opens the page as if it were whole. The engraver logs
+  part of it, and `clausters_verovio::complaints` returns that log with no
+  caller: the import takes it, compares what it can count (the endings, the
+  tempo) and says the rest on the status line.
+  **Fixed (2026-12-27):** a design error: the engraver's port had no way to
+  answer its log, and nothing held the text against what was read of it.
+  `clausters_notation::unread` does, for the endings, the tempo and the tunes of
+  an ABC and the endings of a MusicXML. The tempo is given back to the model, so
+  `Q:3/8=110` plays at a dotted quarter, and what is still missing is said on the
+  status line of the page, the roll or the multitrack that opens the file.

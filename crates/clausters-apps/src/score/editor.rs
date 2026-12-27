@@ -2006,8 +2006,9 @@ impl ScoreEditor {
 
     /// **The document `data` as the window would hold it**, written from its
     /// model where it has one, so a press names an item at once; or why it
-    /// does not read. The score is left as it was.
-    pub(crate) fn read_document(&self, data: &str) -> Result<String, String> {
+    /// does not read; and what of it the score leaves out
+    /// (`clausters_notation::Score::unread`). The score is left as it was.
+    pub(crate) fn read_document(&self, data: &str) -> Result<(String, Vec<String>), String> {
         let mut held = self.held();
         let before = held.mei();
         if !held.load(data) {
@@ -2016,8 +2017,9 @@ impl ScoreEditor {
         }
         let written = held.sheet().and_then(|sheet| sheet_to_mei(sheet).ok());
         let mei = written.unwrap_or_else(|| held.mei());
+        let unread = held.unread().to_vec();
         held.load(&before);
-        Ok(mei)
+        Ok((mei, unread))
     }
 
     /// **The document File > New makes**: one staff in the treble clef, common
@@ -3808,7 +3810,11 @@ impl crate::file::FileWindow for ScoreEditor {
     /// ([`clausters_notation::dropped`]).
     fn more_in(&self, bytes: &[u8]) -> Option<String> {
         let original = std::str::from_utf8(bytes).ok()?;
-        let written = self.read_document(original).ok()?;
+        // one of another format is never written over
+        if !clausters_notation::is_mei(original) {
+            return None;
+        }
+        let (written, _) = self.read_document(original).ok()?;
         let dropped = clausters_notation::dropped(original, &written);
         (!dropped.is_empty()).then(|| {
             let names: Vec<String> = dropped.iter().map(|n| format!("<{n}>")).collect();
@@ -3854,9 +3860,13 @@ impl crate::file::FileWindow for ScoreEditor {
         Ok((mei.clone(), mei))
     }
 
-    fn read_file(&self, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    fn read_file(&self, bytes: &[u8]) -> Result<crate::file::Read, String> {
         let data = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
-        self.read_document(data).map(String::into_bytes)
+        let (mei, unread) = self.read_document(data)?;
+        Ok(crate::file::Read {
+            contents: mei.into_bytes(),
+            unread,
+        })
     }
 
     fn blank(&self) -> Result<Vec<u8>, String> {

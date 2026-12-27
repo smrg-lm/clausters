@@ -206,11 +206,12 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
     /// When the document cannot be written in its format.
     fn write_file(&self, path: &str) -> Result<(Vec<u8>, Vec<u8>), String>;
     /// **A file's bytes as the window holds a document**, what
-    /// [`Command::Replace`] carries; the window is left as it was.
+    /// [`Command::Replace`] carries, and what of them the document leaves out;
+    /// the window is left as it was.
     ///
     /// # Errors
     /// When the bytes are not a document the window reads.
-    fn read_file(&self, bytes: &[u8]) -> Result<Vec<u8>, String>;
+    fn read_file(&self, bytes: &[u8]) -> Result<Read, String>;
     /// The document File > New makes, as the window holds one.
     ///
     /// # Errors
@@ -221,6 +222,22 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
     /// **The form that asks where the document is saved**, opened holding the
     /// file it has: the reason it cannot be, or the corrections that show it.
     fn ask_where(&mut self) -> (Option<String>, Vec<Correction>);
+}
+
+/// **A file's bytes, read as a window's document.**
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Read {
+    /// The document, as the window holds one.
+    pub contents: Vec<u8>,
+    /// What the file says that the document does not, a clause each.
+    pub unread: Vec<String>,
+}
+
+/// **The line that says what the file at `path` holds that its reading left
+/// out**, or `None` for one read whole.
+#[must_use]
+pub fn unread_said(path: &str, unread: &[String]) -> Option<String> {
+    (!unread.is_empty()).then(|| format!("{}: {}", crate::files::name(path), unread.join("; ")))
 }
 
 /// **Save**: the document goes to its file, which the turn's outcome names

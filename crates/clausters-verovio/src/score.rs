@@ -68,6 +68,10 @@ impl Engraver for Toolkit {
     fn page_count(&self) -> i32 {
         Toolkit::page_count(self)
     }
+
+    fn said(&self) -> Vec<String> {
+        Toolkit::said(self)
+    }
 }
 
 /// Open `data` (a score in any format verovio auto-detects) on a fresh toolkit
@@ -99,6 +103,29 @@ mod tests {
     /// what proves the two reach the same editor action.
     const KEY_UP: i32 = 38;
     use clausters_notation::{Slot, voice_to_mei};
+
+    /// **What a conversion leaves out is given back or said**: an ABC's tempo
+    /// counts the value its field names, in the model and in what sounds, and
+    /// its endings, which the engraver drops without a word, are said. An MEI
+    /// opened after it has nothing to say.
+    #[test]
+    fn an_abc_keeps_its_tempo_and_says_its_endings_are_not_there() {
+        let abc = "X:1\nT:Jig\nM:6/8\nL:1/8\nQ:3/8=110\nK:G\n\
+                   |:GAB cde|1 gfe dcB:|2 gfe g3|]\n";
+        let mut score = open(abc, &EngraveOptions::default()).expect("the abc opens");
+        let bpm = score.sheet().expect("a model").controls[0].bpm;
+        assert_eq!(bpm, Some(165.0));
+        assert_eq!(
+            score.unread(),
+            ["its first and second endings were not read"]
+        );
+        // an eighth of a 6/8 at a dotted quarter = 110 is a sixth of 1090.9 ms
+        let notes = score.display_list(1).notes;
+        let eighth = notes[1].t - notes[0].t;
+        assert!((eighth - 60_000.0 / 330.0).abs() < 1.0, "{eighth}");
+        assert!(score.load(&phrase()));
+        assert!(score.unread().is_empty());
+    }
 
     /// The two-bar fixture: a C major scale in quarter notes, written by the
     /// core's own encoder. Going in through MEI rather than through typed score

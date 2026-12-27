@@ -154,6 +154,8 @@ fn resources_under(root: &std::path::Path) -> Option<String> {
 /// reach a method without them.
 pub(crate) struct Toolkit {
     ptr: *mut c_void,
+    /// What it logged as it read the last document that was not MEI.
+    said: std::cell::RefCell<Vec<String>>,
 }
 
 impl Toolkit {
@@ -172,7 +174,10 @@ impl Toolkit {
         if ptr.is_null() {
             return Err(EngraveError::Toolkit);
         }
-        Ok(Self { ptr })
+        Ok(Self {
+            ptr,
+            said: Default::default(),
+        })
     }
 
     /// verovio's version string.
@@ -191,11 +196,44 @@ impl Toolkit {
     }
 
     /// Load and lay out score data in any format verovio auto-detects; returns
-    /// whether it loaded.
+    /// whether it loaded. What it says of a document it converts is kept
+    /// ([`Toolkit::said`]), and an MEI's goes to the error stream.
     pub fn load_data(&self, data: &str) -> Result<bool, EngraveError> {
+        if !clausters_notation::is_mei(data) {
+            let (loaded, said) = self.load_saying(data)?;
+            self.said.replace(said);
+            return Ok(loaded);
+        }
+        self.said.borrow_mut().clear();
         let c = CString::new(data).map_err(|_| EngraveError::NulByte)?;
         // SAFETY: live toolkit, valid C string.
         Ok(unsafe { vrvToolkit_loadData(self.ptr, c.as_ptr()) })
+    }
+
+    /// The same, with the lines verovio logs while it loads and lays out.
+    pub fn load_saying(&self, data: &str) -> Result<(bool, Vec<String>), EngraveError> {
+        let c = CString::new(data).map_err(|_| EngraveError::NulByte)?;
+        // SAFETY: a process-wide switch of the library's, held under the lock
+        // every call into it takes.
+        unsafe { enableLogToBuffer(true) };
+        // SAFETY: live toolkit, valid C string.
+        let loaded = unsafe { vrvToolkit_loadData(self.ptr, c.as_ptr()) };
+        // SAFETY: live toolkit; the returned pointer is copied at once.
+        let log = unsafe { cstr_to_string(vrvToolkit_getLog(self.ptr)) };
+        // SAFETY: as above.
+        unsafe { enableLogToBuffer(false) };
+        let said = log
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect();
+        Ok((loaded, said))
+    }
+
+    /// What verovio logged as it read the last document that was not MEI.
+    pub fn said(&self) -> Vec<String> {
+        self.said.borrow().clone()
     }
 
     /// Render a laid-out page to an SVG string (no XML declaration, matching the
@@ -320,23 +358,11 @@ pub fn complaints(data: &str, opts: &EngraveOptions) -> Result<Vec<String>, Engr
     let _guard = ffi_lock();
     let tk = Toolkit::new(resources.as_deref())?;
     tk.set_options(&options)?;
-    // SAFETY: a process-wide switch of the library's, held under the lock
-    // every call into it takes.
-    unsafe { enableLogToBuffer(true) };
-    let loaded = tk.load_data(data);
-    // SAFETY: live toolkit; the returned pointer is copied at once.
-    let log = unsafe { cstr_to_string(vrvToolkit_getLog(tk.ptr)) };
-    // SAFETY: as above.
-    unsafe { enableLogToBuffer(false) };
-    if !loaded? {
+    let (loaded, said) = tk.load_saying(data)?;
+    if !loaded {
         return Err(EngraveError::Load);
     }
-    Ok(log
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_string)
-        .collect())
+    Ok(said)
 }
 
 /// The verovio options JSON: the fixed defaults plus the caller's scale/width,

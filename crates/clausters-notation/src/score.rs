@@ -94,6 +94,12 @@ pub trait Engraver {
     fn page_count(&self) -> i32 {
         1
     }
+
+    /// `vrvToolkit_getLog`: what the engraver logged as it read the document
+    /// last loaded, a line each. Nothing, for an engraver that keeps no log.
+    fn said(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The engraver's options for one page, as the JSON object it is configured
@@ -196,6 +202,9 @@ pub struct Score<E: Engraver> {
     /// The layout options last asked for ([`Score::relayout`]): what a page
     /// view puts back after laying the score out with its breaks written.
     options: Option<String>,
+    /// What the document last loaded says that its reading does not
+    /// ([`Score::unread`]).
+    unread: Vec<String>,
 }
 
 impl<E: Engraver> Score<E> {
@@ -205,22 +214,26 @@ impl<E: Engraver> Score<E> {
     /// Constructing the engraver -- a resource path, options, whatever the
     /// binding needs -- happens before this and belongs to the binding.
     pub fn open(engraver: E, data: &str) -> Option<Self> {
-        let sheet = {
-            let _guard = engraver.lock();
-            if !engraver.load_data(data) {
-                return None;
-            }
-            // The engraver normalizes whatever it loaded, so this reads one
-            // encoding whatever the caller typed -- which is what makes a score
-            // opened as ABC editable by the same verbs as one built in code.
-            mei_to_sheet(&engraver.mei()).ok()
-        };
-        Some(Self {
+        let mut score = Self {
             engraver,
-            sheet,
+            sheet: None,
             drawn: false,
             options: None,
-        })
+            unread: Vec::new(),
+        };
+        let read = {
+            let _guard = score.engraver.lock();
+            score.read_locked(data)
+        };
+        read.then_some(score)
+    }
+
+    /// **What the document last loaded says that the score does not**, in a
+    /// reader's words, a clause each: an engraver leaves things out as it
+    /// converts another format. Empty for a document in MEI.
+    #[must_use]
+    pub fn unread(&self) -> &[String] {
+        &self.unread
     }
 
     /// This score engraved into a [`Page`] -- from the live document, so it
@@ -400,9 +413,7 @@ impl<E: Engraver> Score<E> {
     /// a score joins an undo order that also holds curves, samples and notes.
     pub fn load(&mut self, mei: &str) -> bool {
         let _guard = self.engraver.lock();
-        let ok = self.load_locked(mei);
-        self.resync_locked();
-        ok
+        self.read_locked(mei)
     }
 
     /// This score as the **model**, or `None` when the document could not be
@@ -594,6 +605,35 @@ impl<E: Engraver> Score<E> {
     fn load_locked(&mut self, mei: &str) -> bool {
         self.drawn = false;
         self.engraver.load_data(mei)
+    }
+
+    /// **`data` read into the engraver and into the model**, in any format the
+    /// engraver reads: what its conversion left out and the text says is given
+    /// back to the model, and the page written from it; the rest is kept to be
+    /// said ([`Score::unread`]). `false` when the engraver refused it.
+    fn read_locked(&mut self, data: &str) -> bool {
+        self.unread.clear();
+        let ok = self.load_locked(data);
+        let said = if ok && !crate::is_mei(data) {
+            self.engraver.said()
+        } else {
+            Vec::new()
+        };
+        // the engraver normalizes whatever it loaded, so this reads one
+        // encoding whatever the caller typed: a score opened as ABC is edited
+        // by the same verbs as one built in code
+        self.resync_locked();
+        let Some(sheet) = self.sheet.as_mut().filter(|_| ok) else {
+            return ok;
+        };
+        let was = sheet.clone();
+        self.unread = crate::unread::recover(data, &said, sheet);
+        if *sheet != was
+            && let Ok(mei) = sheet_to_mei(sheet)
+        {
+            self.load_locked(&mei);
+        }
+        ok
     }
 
     /// Read the model back out of whatever the engraver now holds.

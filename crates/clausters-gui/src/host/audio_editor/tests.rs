@@ -3113,6 +3113,44 @@ fn a_score_the_host_opens_saves_where_it_was_told() {
     assert_eq!(std::fs::read_to_string(&read).unwrap(), before);
 }
 
+/// **What the engraver leaves out of a score of another format is said**,
+/// as the window opens over it, as another is opened in it, and in a roll;
+/// a score read whole says nothing.
+#[cfg(feature = "score")]
+#[test]
+fn what_a_score_of_another_format_loses_is_said() {
+    let folder = std::env::temp_dir().join(format!("host-unread-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, music: &str| {
+        let path = folder.join(name);
+        std::fs::write(&path, format!("X:1\nM:4/4\nL:1/4\nK:C\n{music}\n")).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let lossy = write("ends.abc", "|:C D E F|1 G A B c:|2 c4|]");
+    let whole = write("whole.abc", "C D E F|");
+    let mut host = host();
+    let page = host
+        .open_score_saving_to(Some(&lossy), None, "score")
+        .unwrap();
+    let said = |h: &Host, id: i32| {
+        let statuses = h.statuses();
+        let line = statuses.get(&id).and_then(|status| status.last());
+        line.is_some_and(|l| l.text == "ends.abc: its first and second endings were not read")
+    };
+    until(&mut host, "the page never said it", |h| said(h, page));
+    for (path, lost) in [(&whole, false), (&lossy, true)] {
+        ask(
+            &mut host,
+            page,
+            json!({"do": {"verb": "open_file", "path": path}}),
+        );
+        assert_eq!(said(&host, page), lost, "{path}");
+    }
+    let roll = host.open_roll_file(Some(&lossy), None, "roll").unwrap();
+    until(&mut host, "the roll never said it", |h| said(h, roll));
+}
+
 /// **A page over a sequence and a roll over it are one order**, through
 /// the door: the page is opened beside the roll, an edit in either walks
 /// back from the other, each with its own conversation and transport, and

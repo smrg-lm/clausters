@@ -368,6 +368,7 @@ impl Editing {
             .map(|(id, why)| json!({"source": id.0, "reason": why}))
             .collect();
         let measured = std::mem::take(&mut resolved.measure);
+        let unread = std::mem::take(&mut resolved.unread);
         self.change_document(
             member,
             crate::multitrack::operations::Command::Open(Box::new(
@@ -378,6 +379,11 @@ impl Editing {
             )),
             ran,
         )?;
+        if !unread.is_empty() {
+            let line = unread.join("; ");
+            ran.effects
+                .push(effect("say", json!({"reason": line, "news": true})));
+        }
         if !measured.is_empty() {
             self.measure_multitrack(member, measured, ran)?;
         }
