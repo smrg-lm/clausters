@@ -5,7 +5,7 @@
 //! queries here answer from the mirror in the same turn.
 
 use super::super::*;
-use crate::osc::translate::{allocated, mirror_buffer, readable};
+use crate::osc::translate::{allocated, mirror_buffer, pooled, readable};
 use clausters_core::wire::osc::{push_sample, sample_blob};
 
 impl OscServer {
@@ -203,7 +203,7 @@ impl OscServer {
         from: ClientId,
     ) -> Answer {
         let bufnum = args.int()?;
-        let buffer = mirror_buffer(&self.translator.buffers, bufnum);
+        let buffer = pooled(&self.translator.buffers, bufnum)?;
         if let Some(b) = buffer.as_deref() {
             readable(b, bufnum)?;
         }
@@ -241,7 +241,7 @@ impl OscServer {
     ) -> Answer {
         let bufnum = args.int()?;
         args.expect_groups_of(2, "(start, count) pairs")?;
-        let buffer = mirror_buffer(&self.translator.buffers, bufnum);
+        let buffer = pooled(&self.translator.buffers, bufnum)?;
         if let Some(b) = buffer.as_deref() {
             readable(b, bufnum)?;
         }

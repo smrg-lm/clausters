@@ -114,6 +114,7 @@ impl OscServer {
             handle.control_buses().len(),
             handle.limits,
         );
+        translator.control_buses = Some(handle.control_buses().clone());
         // The disk threads of the synths it builds are this server's workers,
         // and its synths draw from the engine's generators.
         translator.set_meters(Arc::clone(&meters));

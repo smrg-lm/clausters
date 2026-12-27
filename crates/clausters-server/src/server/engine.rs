@@ -1182,6 +1182,7 @@ impl Engine {
                 offset = at;
             }
             self.cursor = offset;
+            self.settle_frozen(offset);
             let phase = stamp();
             match due {
                 Due::Edge(k, edge) => self.cross_edge(k, edge, offset),
@@ -1364,7 +1365,9 @@ impl Engine {
     }
 
     /// **What a queue ran on sample `offset` may have rolled or stopped any
-    /// transport**: each frozen run is closed or opened at this exact sample.
+    /// transport**: each frozen run is closed or opened at this exact sample,
+    /// and one that goes on is credited up to it, so a stopped transport's
+    /// clock stands still for what reads it inside the block.
     /// A bundle holding both a stop and a resume nets to no frozen time, which
     /// is right: they land on the same sample.
     fn settle_frozen(&mut self, offset: usize) {
@@ -1374,8 +1377,12 @@ impl Engine {
                     t.frozen_total += (offset - from) as u64;
                     t.frozen_from = None;
                 }
+                (Some(from), false) => {
+                    t.frozen_total += (offset - from) as u64;
+                    t.frozen_from = Some(offset);
+                }
                 (None, false) => t.frozen_from = Some(offset),
-                _ => {}
+                (None, true) => {}
             }
         }
     }

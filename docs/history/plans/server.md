@@ -5013,3 +5013,75 @@ should confirm before the fix.
   **Fixed (2026-12-26):** decided: refused, as a buffer past the pool is. The
   five `/bus_*` commands read through one function, for the immediate form and
   the timed one.
+
+- ✅ **A lane plays its notes twice on the way into a loop** *(programming
+  error)*. With the position before the loop's start, a note inside the loop
+  sounds as two on the first pass, twice as loud. `ahead`
+  (`osc/server/lanes.rs`) answers a span up to the loop's end and another from
+  its start to that same end, and `feed` marks an event queued only after
+  gathering both. Every one of 16 loops entered from before. *Test missing*:
+  `ahead` with the position before the loop, and the note counted.
+  **Fixed (2026-12-26):** the span that wraps ends where the pass began, and
+  before the loop that leaves nothing: the whole first pass is ahead already
+  (`ahead`).
+
+- ✅ **A timed transport command takes a transport that does not exist**
+  *(programming error)*. `/transport_play 5` on a server of two is refused, and
+  the same in `/sched_at` or a timed bundle is dropped in silence. *Test
+  missing*: the two forms compared, for each transport command.
+  **Fixed (2026-12-26):** both forms ask `Limits::transport`, which answers
+  the one refusal.
+
+- ✅ **What no datagram carries gets no answer over UDP** *(programming
+  error)*. `/buffer_getRange` and `/bus_getRange` whose reply is past what UDP
+  carries send nothing, not even `/fail`, and the client waits for ever.
+  `/server_query` states the ceiling for streamed buses alone. *Test missing*:
+  a range past a datagram over UDP.
+  **Fixed (2026-12-26):** `reply` holds a packet to what its carrier takes, a
+  datagram or the ring, and answers `/fail` with both sizes.
+
+- ✅ **A stopped transport's position moves inside a block** *(programming
+  error)*. `TransportPos` outside the governed group reads the position plus
+  the offset of the slice whenever an event cuts the block, and returns at the
+  next: `frozen_total` is credited at the block's end, and `view_of` reads the
+  clock before it. A held picture of a take trembles by up to 63 samples under
+  a scheduled event. *Test missing*: the position recorded with a stopped
+  transport and an event in the middle of a block.
+  **Fixed (2026-12-26):** `settle_frozen` credits a frozen run at every cut of
+  the block, before what the cut is for is applied, so `view_of` reads a clock
+  that stands still.
+
+- ✅ **Unmapping a control answers its old value** *(programming error)*.
+  `/node_map 1001 amp -1` leaves the control at what the bus last gave, as
+  written, and `/synth_get` answers what had been set before the map.
+  **Fixed (2026-12-26):** undoing a map to a control bus leaves the mirror at
+  what the bus holds, as the synth is left (`map_control`).
+
+- ✅ **Launching with a size out of range is not said** *(programming
+  errors)*. A count past 2^32 wraps to 0 or aborts in the allocator with a
+  backtrace (`--audio-buses`, `--max-nodes`, `--taps` and others), a size
+  raised to its least or lowered to its most runs with another number in
+  silence (`--max-frame 1000` is 65536), and a port already in use is "Address
+  already in use (os error 98)" without the port. Each is a line at boot: the
+  flag, what was asked for, what runs. *Test missing*: every numeric flag at 0,
+  at its most and past it.
+  **Fixed (2026-12-26):** every size goes through `held`, which gives the
+  nearest one in range and says it at boot; a front that cannot listen is
+  named with its address. Launched with each of the 16 numeric flags at 0, at
+  2^33 and at 2^63.
+
+- ✅ **A def with a name no file can have is answered `/done` and is gone at
+  the next start** *(minor)*. 300 characters: the write fails, in the log
+  alone.
+  **Fixed (2026-12-26):** a record's stem past 200 bytes keeps its start and
+  ends in a hash of the whole name (`records::sanitize_name`), so it is
+  written and read back as any other.
+
+- ✅ **A NaN out of a UGen's own defaults** *(minor, to decide)*. `Div` of
+  nothing, `BBandPass` and `BBandStop` at `kr`, and `NRand` with a count of 0
+  give NaN with the values `/ugen_query` states as defaults, and one NaN on a
+  bus silences what is after it.
+  **Fixed (2026-12-26):** `Div` divides by 1 when nothing is given, `NRand`
+  draws once at least, and the width of a band near the Nyquist frequency is
+  held below where it overflows. A test makes every UGen at its defaults, at
+  each rate.

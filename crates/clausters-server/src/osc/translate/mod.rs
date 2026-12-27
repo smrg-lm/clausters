@@ -67,7 +67,7 @@ mod queries;
 pub(crate) mod voices;
 
 pub use buffers::{BUFFER_JOBS, parse_buffer_gen, parse_buffer_msg};
-pub(crate) use buffers::{allocated, mirror_buffer, readable};
+pub(crate) use buffers::{allocated, mirror_buffer, pooled, readable};
 
 /// What a live node was built from, mirrored per node ID so `/node_set` can
 /// resolve control names off the audio thread.
@@ -342,6 +342,9 @@ pub struct CmdTranslator {
         allow(dead_code)
     )]
     control_bus_count: usize,
+    /// The control buses themselves, for a server that has them: what a
+    /// control mapped to one was left at when the map is undone.
+    pub(crate) control_buses: Option<crate::dsp::ControlBuses>,
     compensation_report: crate::dsp::compensation::Report,
     compensation_dirty: bool,
     /// The mirror's revision the current plan was built from; `None` before
@@ -576,6 +579,7 @@ impl CmdTranslator {
             next_compensation_identity: 0,
             audio_bus_count: audio_buses,
             control_bus_count: control_buses,
+            control_buses: None,
             compensation_report: Default::default(),
             compensation_dirty: false,
             compensation_revision: None,
@@ -1223,6 +1227,14 @@ impl CmdTranslator {
             bus,
             audio,
         });
+        // Undone, the control stays at what the bus last gave, which is what
+        // a query answers from here on.
+        if bus < 0
+            && let Some(was) = self.mirror.control_bus(node, index)
+            && let Some(buses) = &self.control_buses
+        {
+            self.mirror.set_control(node, index, buses.get(was));
+        }
         self.mirror.set_map(node, index, bus, audio)
     }
 
@@ -1465,6 +1477,11 @@ impl CmdTranslator {
             }
         }
         Ok(())
+    }
+
+    /// What the server was booted with.
+    pub(crate) fn limits(&self) -> Limits {
+        self.limits
     }
 
     /// **What `/bus_set`, `/bus_setRange` or `/bus_fill` writes**: each
@@ -2164,7 +2181,7 @@ impl CmdTranslator {
                     ));
                 };
                 cmds.push(Cmd::TransportRun {
-                    transport: usize::try_from(*k).map_err(|_| format!("no transport {k}"))?,
+                    transport: self.limits.transport(*k)?,
                     rolling: msg.addr == "/transport_play",
                 });
                 Ok(())

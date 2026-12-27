@@ -141,7 +141,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
     desc(
         "Div",
         Fixed(2),
-        I_AB,
+        &[inp("a", 0.0), inp("b", 1.0)],
         Ar,
         R_KR_AR,
         Normal,

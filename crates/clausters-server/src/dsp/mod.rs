@@ -352,6 +352,19 @@ impl Default for Limits {
 }
 
 impl Limits {
+    /// Transport `id` of a server with these limits, or why there is none.
+    pub fn transport(&self, id: i32) -> Result<usize, String> {
+        usize::try_from(id)
+            .ok()
+            .filter(|k| *k < self.transports)
+            .ok_or_else(|| {
+                format!(
+                    "no transport {id} (this server has {}, from 0)",
+                    self.transports
+                )
+            })
+    }
+
     /// Clamps each field to a usable minimum and the ugen-input hard ceiling,
     /// so an out-of-range CLI/config value degrades instead of panicking. The
     /// node slab keeps at least the root; a group keeps room for one child.
@@ -523,10 +536,10 @@ pub struct BusUsage {
     pub generators: u64,
 }
 
-/// Past the most buses a server can be booted with. A bus index comes from a
-/// control, which can hold any number, and the sets are as long as the
-/// highest index in them.
-const MOST_BUSES: usize = 1 << 20;
+/// The most buses of a kind a server can be booted with. A bus index comes
+/// from a control, which can hold any number, and the sets of buses are as
+/// long as the highest index in them.
+pub const MOST_BUSES: usize = 1 << 20;
 
 fn bit_set(bits: &mut Vec<u64>, index: usize) {
     let index = index.min(MOST_BUSES - 1);

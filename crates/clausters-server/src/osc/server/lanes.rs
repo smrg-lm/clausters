@@ -633,10 +633,9 @@ fn ahead(
         Some((start, stop)) if position < stop && start < stop => {
             let first = (position, stop.min(position + window));
             let left = window.saturating_sub(stop - position);
-            // What is left wraps, up to where this pass began, or the loop's
-            // end when the position is before the loop.
-            let limit = if position >= start { position } else { stop };
-            let second = (start, (start + left).min(limit));
+            // What is left wraps, up to where this pass began: nothing when
+            // the position is before the loop, whose whole pass is ahead.
+            let second = (start, (start + left).min(position));
             [first, second].into_iter().filter(|(a, b)| a < b).collect()
         }
         _ => {
@@ -1542,6 +1541,9 @@ mod tests {
             ahead(15, 50, Some((10, 30)), None),
             vec![(15, 30), (10, 15)]
         );
+        // On the way into the loop its first pass is ahead, once.
+        assert_eq!(ahead(5, 50, Some((10, 30)), None), vec![(5, 30)]);
+        assert_eq!(ahead(0, 20, Some((10, 30)), None), vec![(0, 20)]);
         // Past the loop's end the position runs on, as the engine's does.
         assert_eq!(ahead(120, 50, Some((0, 100)), None), vec![(120, 170)]);
     }

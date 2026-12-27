@@ -73,7 +73,7 @@ use crate::osc::args::{Answer, Args};
 pub const DEFAULT_PORT: u16 = 57110;
 
 /// Largest UDP datagram we accept.
-const RECV_BUF_SIZE: usize = 65536;
+const RECV_BUF_SIZE: usize = crate::osc::LEAST_MAX_FRAME;
 
 /// How long `recv_from` blocks before we take a garbage-collection pass.
 const GC_INTERVAL: Duration = Duration::from_millis(100);
@@ -608,7 +608,7 @@ impl OscServer {
     /// carries less than a datagram. Call before [`Self::listen_tcp`] /
     /// [`Self::listen_ws`]: the hubs capture the ceiling when they bind.
     pub fn set_max_frame(&mut self, bytes: usize) {
-        self.max_frame = bytes.max(RECV_BUF_SIZE);
+        self.max_frame = bytes.max(crate::osc::LEAST_MAX_FRAME);
     }
 
     /// The engine's handle, for what reads it directly: its readings, its
@@ -928,6 +928,21 @@ impl OscServer {
             Err(e) => return warn!("failed to encode {addr}: {e}"),
         };
         self.profile.reply(addr, bytes.len());
+        // A packet its carrier has no room for is said, where the client can
+        // ask for less or by another door, and never dropped in silence.
+        let most = match to {
+            ClientId::Udp(_) => MAX_DATAGRAM,
+            ClientId::Ring(_) => clausters_core::wire::shm::RING_CAPACITY - 64,
+            _ => usize::MAX,
+        };
+        if bytes.len() > most && addr != "/fail" {
+            let why = format!(
+                "the reply is {} bytes and this transport carries {most}: ask for less at a \
+                 time, or over TCP",
+                bytes.len()
+            );
+            return self.fail(to, addr.strip_suffix(".reply").unwrap_or(addr), why);
+        }
         match to {
             ClientId::Udp(addr_to) => {
                 // A headless server has no UDP clients; dropped if so.
@@ -976,6 +991,9 @@ impl OscServer {
         }
     }
 }
+
+/// The most a UDP datagram carries, over IPv4.
+const MAX_DATAGRAM: usize = 65_507;
 
 /// The `/ugen_query.reply` argument vectors for a `/ugen_query`: the whole catalog
 /// when `names` is empty, otherwise one per requested kind -- an unknown one

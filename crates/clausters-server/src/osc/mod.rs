@@ -55,6 +55,10 @@ impl std::fmt::Display for ClientId {
 /// docs for the rationale).
 pub use clausters_core::wire::osc::DEFAULT_MAX_FRAME;
 
+/// The least the frame ceiling can be: what the server receives a datagram
+/// into, so that no transport carries less than UDP.
+pub const LEAST_MAX_FRAME: usize = 65536;
+
 /// The `/bus_stream` bus ceiling's default, shared with the GUI host through
 /// the core for the same reason (see the constant's own docs).
 pub use clausters_core::wire::osc::DEFAULT_MAX_STREAM_BUSES;

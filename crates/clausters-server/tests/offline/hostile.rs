@@ -255,3 +255,132 @@ fn a_ugen_past_its_most_memory_is_refused_by_name() {
     s.settle_for(8);
     assert_eq!(fails(&s), Vec::<String>::new());
 }
+
+/// A transport that is not there is refused in a timed bundle as it is now.
+#[test]
+fn a_transport_that_is_not_there_is_refused_in_both_forms() {
+    let mut s = session(|config| config.limits.transports = 2);
+    for addr in ["/transport_play", "/transport_stop"] {
+        for id in [2, HUGE, -1] {
+            send(&s, addr, vec![OscType::Int(id)]);
+            timed(&s, addr, vec![OscType::Int(id)]);
+            s.settle_for(4);
+            let said = fails(&s);
+            assert_eq!(said.len(), 2, "{addr} {id}: {said:?}");
+            assert_eq!(said[0], said[1]);
+        }
+    }
+}
+
+/// A slot of the pool with no buffer reads as silence, and one past the pool
+/// is refused, as a write to it is.
+#[test]
+fn a_buffer_past_the_pool_is_refused() {
+    let mut s = session(|config| config.limits.max_buffers = 8);
+    for (addr, tail) in [("/buffer_get", vec![0]), ("/buffer_getRange", vec![0, 4])] {
+        for (index, refused) in [(7, 0), (8, 1), (-1, 1), (HUGE, 1)] {
+            let args: Vec<i32> = std::iter::once(index).chain(tail.clone()).collect();
+            ints(&s, addr, &args);
+            s.settle_for(4);
+            assert_eq!(fails(&s).len(), refused, "{addr} {index}");
+        }
+    }
+}
+
+/// **A control unmapped answers what it was left at**, which is what sounds.
+#[test]
+fn a_control_unmapped_answers_what_the_bus_left() {
+    let mut s = session(|_| {});
+    synth(&s, "flat", 100, 0);
+    send(&s, "/bus_set", mix(&[I(5), F(0.75)]));
+    send(&s, "/node_map", mix(&[I(100), S("level"), I(5)]));
+    assert_eq!(level(&mut s), 0.75);
+    send(&s, "/node_map", mix(&[I(100), S("level"), I(-1)]));
+    send(&s, "/bus_set", mix(&[I(5), F(0.0)]));
+    assert_eq!(level(&mut s), 0.75);
+    replies(&s);
+    send(&s, "/synth_get", mix(&[I(100), S("level")]));
+    s.settle_for(4);
+    let said = replies(&s);
+    assert_eq!(said[0].args[2], OscType::Float(0.75), "{said:?}");
+}
+
+/// **A stopped transport stands still inside a block**, however many times a
+/// scheduled event cuts it.
+#[test]
+fn a_stopped_transports_position_does_not_move() {
+    let mut s = session(|_| {});
+    let def = r#"{"name": "position", "ugens": [
+        {"kind": "TransportPos", "inputs": [{"const": 0.0}]},
+        {"kind": "Out", "inputs": [{"const": 0.0}, {"ugen": 0}]}]}"#;
+    send(&s, "/def_send", vec![word("synth"), word(def)]);
+    synth(&s, "position", 100, 0);
+    ints(&s, "/group_new", &[130, 0, 0]);
+    ints(&s, "/transport_group", &[0, 130]);
+    send(&s, "/transport_locateSample", mix(&[I(0), I(1000)]));
+    let stands = level(&mut s);
+    assert_eq!((stands, fails(&s)), (1000.0, Vec::new()));
+    let inner = OscPacket::Message(OscMessage {
+        addr: "/bus_set".into(),
+        args: mix(&[I(5), F(1.0)]),
+    });
+    let blob = OscType::Blob(encoder::encode(&inner).expect("encode"));
+    let now = s.frames() as i64;
+    for at in [100, 117, 140, 300] {
+        send(&s, "/sched_at", vec![OscType::Long(now + at), blob.clone()]);
+    }
+    s.settle_for(4);
+    let heard = s.run_to_vec(512).expect("runs");
+    assert!(heard.iter().all(|x| *x == 1000.0), "{heard:?}");
+    // and what it lost to being stopped is counted once
+    ints(&s, "/transport_play", &[0]);
+    s.settle_for(4);
+    assert_eq!(fails(&s), Vec::<String>::new());
+    let heard = s.run_to_vec(512).expect("runs");
+    let first = heard.iter().position(|x| *x != 1000.0).expect("it rolls");
+    for (i, x) in heard.iter().enumerate().skip(first) {
+        assert_eq!(*x, 1001.0 + (i - first) as f32, "{i} from {first}");
+    }
+    assert_eq!(fails(&s), Vec::<String>::new());
+}
+
+/// **A UGen at its own defaults gives numbers**: what a client's palette
+/// makes when nothing has been set.
+#[test]
+fn every_ugen_at_its_defaults_is_finite() {
+    use clausters::dsp::registry::{Arity, ExecMode, all};
+    let mut made = 0;
+    for kind in all() {
+        let (Arity::Fixed(_), ExecMode::Normal) = (kind.arity, kind.exec) else {
+            continue;
+        };
+        for rate in ["ir", "kr", "ar"] {
+            let inputs: Vec<String> = kind
+                .inputs
+                .iter()
+                .map(|input| format!(r#"{{"const": {:?}}}"#, input.default))
+                .collect();
+            let def = format!(
+                r#"{{"name": "alone", "ugens": [
+                    {{"kind": "{}", "rate": "{rate}", "inputs": [{}]}},
+                    {{"kind": "K2A", "inputs": [{{"ugen": 0}}]}},
+                    {{"kind": "Out", "inputs": [{{"const": 0.0}}, {{"ugen": 1}}]}}]}}"#,
+                kind.name,
+                inputs.join(",")
+            );
+            let mut s = session(|_| {});
+            send(&s, "/def_send", vec![word("synth"), word(&def)]);
+            s.settle_for(4);
+            if !fails(&s).is_empty() {
+                // not at this rate, or not without a chain or a stream
+                continue;
+            }
+            synth(&s, "alone", 100, 0);
+            s.settle_for(4);
+            let heard = s.run_to_vec(1024).expect("runs");
+            assert!(heard.iter().all(|x| x.is_finite()), "{} {rate}", kind.name);
+            made += 1;
+        }
+    }
+    assert!(made > 200, "{made} made");
+}

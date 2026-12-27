@@ -641,6 +641,18 @@ pub(crate) fn mirror_buffer(mirror: &BufferPool, index: i32) -> Option<Arc<Buffe
         .and_then(|b| b.as_ref().map(Arc::clone))
 }
 
+/// [`mirror_buffer`] for a command that reads an empty slot as silence: only
+/// a slot the pool does not have is refused.
+pub(crate) fn pooled(mirror: &BufferPool, index: i32) -> Result<Option<Arc<Buffer>>, String> {
+    match usize::try_from(index) {
+        Ok(i) if i < mirror.len() => Ok(mirror_buffer(mirror, index)),
+        _ => Err(format!(
+            "no buffer {index}: the server has {}",
+            mirror.len()
+        )),
+    }
+}
+
 /// [`mirror_buffer`] for a command that needs the buffer to be there: the one
 /// refusal every command gives for an empty slot.
 pub(crate) fn allocated(mirror: &BufferPool, index: i32) -> Result<Arc<Buffer>, String> {

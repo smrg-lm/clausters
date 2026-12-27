@@ -415,12 +415,18 @@ pub fn slot_name(i: usize) -> String {
 
 /// A note graph's name: what it holds, hashed.
 fn note_name(graph: &Value) -> String {
-    format!("{PREFIX}.note.{:016x}", fnv(&graph.to_string()))
+    format!(
+        "{PREFIX}.note.{:016x}",
+        crate::math::fnv(&graph.to_string())
+    )
 }
 
 /// A channel graph's name: what it holds, hashed.
 fn channel_name(graph: &Value) -> String {
-    format!("{PREFIX}.channel.{:016x}", fnv(&graph.to_string()))
+    format!(
+        "{PREFIX}.channel.{:016x}",
+        crate::math::fnv(&graph.to_string())
+    )
 }
 
 /// **A note or channel graph's name, scoped to whoever sends it**: the
@@ -437,14 +443,6 @@ pub fn scoped(name: &str, scope: i32) -> String {
         Some(rest) => format!("{PREFIX}.{scope}.{rest}"),
         None => name.to_string(),
     }
-}
-
-/// FNV-1a over the text: a name that is the same for the same content in every
-/// client and every run, which is all a def's name has to be here.
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
 }
 
 #[cfg(test)]

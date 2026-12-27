@@ -32,16 +32,7 @@ impl OscServer {
     /// from the argument after it -- `/transport_end 5` would be a mark at 5
     /// or transport 5's mark cleared.
     pub(in crate::osc::server) fn transport_arg(&self, args: &mut Args) -> Result<usize, String> {
-        let id = args.int()?;
-        usize::try_from(id)
-            .ok()
-            .filter(|k| *k < self.transports.len())
-            .ok_or_else(|| {
-                format!(
-                    "no transport {id} (this server has {}, from 0)",
-                    self.transports.len()
-                )
-            })
+        self.translator.limits().transport(args.int()?)
     }
 
     /// The tempo of transport `k`'s own grid, from its first beat on; 120

@@ -24,7 +24,8 @@ use super::files::{self, Metadata};
 /// Maps an arbitrary record name to a safe file stem by percent-encoding any
 /// character outside `[A-Za-z0-9._-]`. Lossy is fine: the real name is stored
 /// inside the record; this only has to avoid collisions and illegal path
-/// characters.
+/// characters. A stem past [`LONGEST_STEM`] keeps its start and ends in a
+/// hash of the whole name, since a file system refuses a longer file name.
 pub fn sanitize_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for b in name.bytes() {
@@ -34,8 +35,16 @@ pub fn sanitize_name(name: &str) -> String {
             out.push_str(&format!("%{b:02X}"));
         }
     }
+    if out.len() > LONGEST_STEM {
+        out.truncate(LONGEST_STEM - 17);
+        out.push_str(&format!("-{:016x}", crate::math::fnv(name)));
+    }
     out
 }
+
+/// The longest stem a record's file has: a file name is at most 255 bytes,
+/// and a record is written beside itself under a longer, temporary one.
+const LONGEST_STEM: usize = 200;
 
 /// The file a JSON record named `name` is kept in: its safe stem, `.json`.
 pub fn file_name(name: &str) -> String {
@@ -182,6 +191,10 @@ mod tests {
     fn a_name_is_a_safe_stem() {
         assert_eq!(sanitize_name("My Inst/2"), "My%20Inst%2F2");
         assert_eq!(sanitize_name("a.b-c_1"), "a.b-c_1");
+        // A long name is a file all the same, and not another's.
+        let (a, b) = ("\u{e9}".repeat(300), "\u{e9}".repeat(301));
+        assert_eq!(sanitize_name(&a).len(), LONGEST_STEM);
+        assert_ne!(sanitize_name(&a), sanitize_name(&b));
         assert_eq!(file_name("../x"), "..%2Fx.json");
     }
 

@@ -4403,3 +4403,16 @@ fn server_seed_sets_and_reports_the_seed() {
     assert_eq!(reply.args, vec![OscType::String("1956".into())]);
     server.quit();
 }
+
+/// **A reply no datagram carries is refused**, where the client would wait
+/// for one that never comes.
+#[test]
+fn a_reply_past_a_datagram_is_refused_over_udp() {
+    let server = TestServer::spawn();
+    server.send("/bus_getRange", vec![OscType::Int(0), OscType::Int(16384)]);
+    let said = server.recv_until("/fail");
+    assert_eq!(said.args[0], OscType::String("/bus_getRange".into()));
+    server.send("/bus_getRange", vec![OscType::Int(0), OscType::Int(8192)]);
+    assert_eq!(server.recv_until("/bus_getRange.reply").args.len(), 8194);
+    server.quit();
+}

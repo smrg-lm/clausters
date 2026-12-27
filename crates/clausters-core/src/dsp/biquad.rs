@@ -239,7 +239,10 @@ impl Biquad {
                 }
             }
             SvfMode::BBandPass | SvfMode::BBandStop => {
-                let alpha = w.sin() * ((0.346_573_590_279_97 * rq * w) / w.sin()).sinh();
+                // Held below where the width of a band near the Nyquist
+                // frequency overflows, long past the band being all there is.
+                let width = (0.346_573_590_279_97 * rq * w) / w.sin();
+                let alpha = w.sin() * width.min(40.0).sinh();
                 let b0rz = 1.0 / (1.0 + alpha);
                 let b1 = w.cos() * 2.0 * b0rz;
                 let b2 = (1.0 - alpha) * -b0rz;

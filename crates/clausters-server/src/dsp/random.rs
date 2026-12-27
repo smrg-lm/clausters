@@ -88,10 +88,10 @@ impl UGen for Once {
                     OnceKind::Mean => {
                         let n = inputs[2][0] as i32;
                         let mut sum = 0.0f32;
-                        for _ in 0..n.max(0) {
+                        for _ in 0..n.max(1) {
                             sum += g.frand();
                         }
-                        (sum / n as f32) * (hi - lo) + lo
+                        (sum / n.max(1) as f32) * (hi - lo) + lo
                     }
                 });
                 self.value = Some(v);
