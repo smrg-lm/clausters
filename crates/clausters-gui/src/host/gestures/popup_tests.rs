@@ -953,6 +953,31 @@ fn a_context_menu_performs_the_window_s_actions() {
     assert!(emitted(&effects, 1).iter().any(|args| args.contains(&said)));
 }
 
+/// **A verb the window behind a dialog has disabled is not refused there**: it
+/// was not asked of it, and once the dialog is gone it is.
+#[test]
+fn a_disabled_verb_behind_a_dialog_says_nothing() {
+    for (open, said) in [(1, false), (0, true)] {
+        let mut host = host_from(&format!(
+            r#"{{"type":"window","actions":{{
+                  "save":{{"kind":"command","target":{{"kind":"window"}},"enabled":false,
+                         "reason":"no file is open"}}}},
+                "children":[
+                {{"id":10,"type":"layout","modal":1,"open":{open},"w":300,"h":200,"children":[
+                    {{"id":11,"type":"button","label":"OK","default":1}}]}}]}}"#
+        ));
+        let mut g = Gestures::default();
+        let mut ctx = ctx();
+        ctx.ctrl = true;
+        g.press_key(&mut host, &ctx, Key::Char('s'), None);
+        let statuses = host.statuses();
+        let refused = statuses
+            .get(&1)
+            .is_some_and(|s| s.lines().any(|l| l.text.contains("no file is open")));
+        assert_eq!(refused, said, "a dialog up: {open}");
+    }
+}
+
 /// **An icon with more to choose from says so**, whichever button opens it:
 /// a word needs no mark, nor does an icon with nothing behind it.
 #[test]

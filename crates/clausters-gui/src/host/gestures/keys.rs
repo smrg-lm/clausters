@@ -343,16 +343,6 @@ impl Gestures {
         pointer: Option<(f64, f64)>,
         clipboard: &mut Clip,
     ) -> Vec<GestureEffect> {
-        // **An action that cannot be taken now is not performed**, whichever
-        // way it was asked for -- a key, a tool, a menu entry, a client's
-        // `/gui_verb` -- exactly as its disabled entry cannot be picked. A
-        // paste is read against the platform's clipboard as it is now. An
-        // action refused only for an empty selection goes on: the selection
-        // is the host's first, so the owner's reading may predate the sweep,
-        // and the owner refuses it again if nothing is selected. The refusal
-        // is said on the status line with its reason, since a key or a verb
-        // that silently does nothing teaches that it sometimes does not work
-        // -- a paste of text another program copied over a take, above all.
         // **The look is the host's**: chosen here for every window, from
         // whichever window asked, and no owner hears it
         if crate::host::look::chooses(name) {
@@ -383,16 +373,6 @@ impl Gestures {
         if matches!(name, "paste" | "mix") {
             clipboard.refresh();
         }
-        if let Some(state) = host.action_state(ctx.def_id, name, clipboard)
-            && !state.enabled
-            && !state.unselected
-        {
-            let why = state
-                .reason
-                .unwrap_or_else(|| "it is not available now".to_string());
-            host.refuse_verb(ctx.def_id, name, &why);
-            return vec![GestureEffect::Redraw(ctx.def_id)];
-        }
         // **A name typed in place takes the text's verbs**, before anything
         // behind it: its undo, its cut, copy and paste, its select all
         let mut typed = Vec::new();
@@ -411,6 +391,26 @@ impl Gestures {
                 None => self.command_to(host, ctx, id, name, clipboard),
             };
             return done.unwrap_or_default();
+        }
+        // **An action that cannot be taken now is not performed**, whichever
+        // way it was asked for -- a key, a tool, a menu entry, a client's
+        // `/gui_verb` -- exactly as its disabled entry cannot be picked. A
+        // paste is read against the platform's clipboard as it is now. An
+        // action refused only for an empty selection goes on: the selection
+        // is the host's first, so the owner's reading may predate the sweep,
+        // and the owner refuses it again if nothing is selected. The refusal
+        // is said on the status line with its reason, since a key or a verb
+        // that silently does nothing teaches that it sometimes does not work
+        // -- a paste of text another program copied over a take, above all.
+        if let Some(state) = host.action_state(ctx.def_id, name, clipboard)
+            && !state.enabled
+            && !state.unselected
+        {
+            let why = state
+                .reason
+                .unwrap_or_else(|| "it is not available now".to_string());
+            host.refuse_verb(ctx.def_id, name, &why);
+            return vec![GestureEffect::Redraw(ctx.def_id)];
         }
         if let Some(verb) = Verb::named(name) {
             // **A paste reads the platform's clipboard first**: what another

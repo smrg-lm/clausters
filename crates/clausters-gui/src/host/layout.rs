@@ -1482,7 +1482,8 @@ mod tests {
         let effect = serde_json::from_value(serde_json::json!({"id": 1, "def": "verb"})).unwrap();
         let shown = fx.sections(&ids, "Track 1", &[effect], &[], &|_, _| View::default());
         let rows = &shown[2].1;
-        assert_eq!(rows.len(), 4);
+        // a line for each control's name and one for what sets it
+        assert_eq!(rows.len(), 8);
         let w = tree(
             &serde_json::json!({"type": "window", "children": [
                 {"id": 2, "type": "layout", "flow": "col", "children": rows}]})

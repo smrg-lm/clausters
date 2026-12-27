@@ -1849,7 +1849,8 @@ code that keeps it lives.
   work them.
 - **A dialog is modal for verbs as for the pointer.** While one is up, a key,
   a menu entry or a tool reaches only the element focused inside it -- a
-  field's undo is the field's -- and never the object behind it.
+  field's undo is the field's -- and never the object behind it, which does not
+  refuse one it has disabled either.
 - **A dialog takes the keys as it comes up and gives them back.** Its first
   field has them, else its default button; Tab comes round inside it; as it
   goes they return to what had them. Escape, its close button and a press
