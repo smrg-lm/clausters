@@ -661,7 +661,25 @@ pub fn ops_over(
         return Ok(vec![Op::SetGroups { groups }]);
     }
     if ids.is_empty() && measures.is_none() {
-        return Err("select a note first".into());
+        let measured = matches!(
+            action,
+            Action::Measures { .. }
+                | Action::Barline { .. }
+                | Action::Break { .. }
+                | Action::Meter { .. }
+                | Action::BeamGroups { .. }
+                | Action::Key { .. }
+                | Action::Ending { .. }
+                | Action::Navigation { .. }
+                | Action::MeasureRepeat
+                | Action::Clef { .. }
+        );
+        let what = if measured {
+            "a measure or a note"
+        } else {
+            "a note"
+        };
+        return Err(format!("select {what} first"));
     }
     // the measures the selection covers, 1-based, for the verbs asked of
     // them: those its items are in and those it names by their staff
@@ -1170,14 +1188,7 @@ pub fn ops_over(
             need_notes("a syllable")?;
             let id = notes[0];
             let mut marks = marks_of(id);
-            let at = verse.max(&1) - 1;
-            while marks.lyrics.len() <= at {
-                marks.lyrics.push(String::new());
-            }
-            marks.lyrics[at] = text.trim().to_string();
-            while marks.lyrics.last().is_some_and(String::is_empty) {
-                marks.lyrics.pop();
-            }
+            super::selection::set_syllable(&mut marks, *verse, text);
             vec![Op::SetMarks { id, marks }]
         }
         Action::BeatRepeat => {

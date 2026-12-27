@@ -106,17 +106,21 @@ number, so one coming or going moves none of the others.
 
 ## Tests and reviews pending
 
-- ⬜ **What the explorations of the applications have not reached**: files of another
-  rate or format, and files dropped from the desktop; notes recorded from a keyboard
-  of MPE or MIDI 2.0, and with the pressure of a key or a bend but for one try; the
-  roll's curves, channels and notation mode; a score opened from its own file; an
-  effect that is a plugin with its programs, its editor and its meter; a recording
-  along a plugin that is late; a region of the spectrum heard alone with a process in
-  hand or over a long stretch, and one copied between two windows; long work cancelled
-  by a hand; the walks over the multitrack after the fixes of its takes, stems and
-  plugins; the server, the clients' own surface, what is heard, the wheel, which
+- ⬜ **What the explorations of the applications have not reached**: files dropped
+  from the desktop; a recording along a plugin that is late; a region of the
+  spectrum heard alone with a process in hand or over a long stretch, and one copied
+  between two windows; long work cancelled by a hand; a page of notation edited in
+  the roll; the server, the clients' own surface, what is heard, the wheel, which
   `/gui_pointer` does not send, and what a partial redraw leaves behind, which a
   capture cannot show since it draws the window whole.
+
+- ⬜ **What exploring the notes, the files and the scores left open**, in
+  `crates/clausters-apps/PLAN.md`. In "Found by use", by what it does to a user:
+  "What a score read from another format loses is not said", "A system break after an
+  ending is not drawn", "What an undo selects outlives the next undo", "A press that
+  lets the selection go takes the drag after it" and "Syllables are spaced for a face
+  they are not drawn in". In "Future directions": "A ramp drawn across a curve's lane
+  in the roll".
 
 - ⬜ **A plugin whose latency changes while it plays is a fault**, in "Found by use" of
   `crates/clausters-server/PLAN.md`: what is left of exploring the plugins.

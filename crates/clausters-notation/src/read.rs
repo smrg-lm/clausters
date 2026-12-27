@@ -1020,7 +1020,8 @@ fn read_items(
             }
             // A measure rest is as long as its measure, which the layer does not
             // know; `fill_measure_rests` sizes it once the grid is built.
-            "mRest" => out.push(Item::Rest {
+            // One nothing is drawn for is the same silence.
+            "mRest" | "mSpace" => out.push(Item::Rest {
                 id: id_of(child),
                 dur: Ratio::ZERO,
             }),
@@ -1138,6 +1139,15 @@ fn marks_of(node: Node) -> Marks {
         lyrics: lyrics_of(node),
         ..Marks::default()
     }
+}
+
+/// **The speed a metronome mark states**, in quarter notes a minute: `mm` of
+/// the value `mm.unit` names, with its `mm.dots`; a quarter where none does.
+fn metronome<'a>(attr: &dyn Fn(&str) -> Option<&'a str>) -> Option<f64> {
+    let said = |name: &str| attr(name).and_then(|v| v.parse::<f64>().ok());
+    let unit = said("mm.unit").filter(|unit| *unit > 0.0).unwrap_or(4.0);
+    let dotted = 2.0 - 0.5_f64.powf(said("mm.dots").unwrap_or(0.0).max(0.0));
+    Some(said("mm")? * 4.0 / unit * dotted).filter(|bpm| bpm.is_finite() && *bpm > 0.0)
 }
 
 /// The lyrics an element carries, verse by verse: a syllable continued by a
@@ -1402,7 +1412,9 @@ fn apply_attachments(sheet: &mut Sheet, attached: &[Attached], elements: &[usize
                     kind: a.name.clone(),
                     on: from,
                     text: a.text.clone(),
-                    bpm: attr("midi.bpm").and_then(|b| b.parse().ok()),
+                    bpm: attr("midi.bpm")
+                        .and_then(|b| b.parse().ok())
+                        .or_else(|| metronome(&attr)),
                 });
                 None
             }
@@ -1620,6 +1632,28 @@ mod tests {
     fn quarters(n: usize) -> Sheet {
         let voice: Vec<Slot> = (0..n).map(|_| Slot::note(vec![60], 8)).collect();
         voice_to_sheet(&voice, "4/4", "G2", "C")
+    }
+
+    /// **A metronome mark is a speed**, whatever value it counts: what another
+    /// program writes, which states no `midi.bpm`.
+    #[test]
+    fn a_metronome_mark_is_read_in_quarters() {
+        let mut sheet = quarters(4);
+        sheet.assign_ids();
+        let on = sheet.staves[0].voices[0].items[0].id();
+        let sheet = crate::edit::add_control(sheet, "tempo", on, "Jig".into(), Some(132.0));
+        let mei = sheet_to_mei(&sheet.unwrap()).unwrap();
+        for (said, bpm) in [
+            ("mm=\"110\" mm.unit=\"4\" mm.dots=\"1\"", 165.0),
+            ("mm=\"60\" mm.unit=\"2\"", 120.0),
+            ("mm=\"90\"", 90.0),
+            ("mm=\"60\" midi.bpm=\"132\"", 132.0),
+        ] {
+            let other = mei.replace("midi.bpm=\"132\"", said);
+            assert_ne!((said, &other), ("", &mei));
+            let read = mei_to_sheet(&other).unwrap();
+            assert_eq!(read.controls[0].bpm, Some(bpm), "{said}");
+        }
     }
 
     /// The reader's one real obligation: what was written comes back.

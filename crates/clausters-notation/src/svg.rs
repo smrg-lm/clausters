@@ -380,19 +380,26 @@ fn walk(
             .any(|c| c == "spanning")
             .then(|| tokens.find_map(|c| c.strip_prefix("id-")))?
     });
+    // **What is written beside a note is whole under its own id**: a syllable,
+    // which MEI has inside its note, and a rehearsal mark, whose text is in a
+    // part the engraver gives an id. A line between notes is no such one, since
+    // a tuplet has its notes inside it.
+    let beside = own
+        .and_then(crate::attachment_id)
+        .is_some_and(|found| !matches!(found, crate::Attachment::Spanner { .. }));
     let nid: Option<&str> = match own {
-        Some(own) if !owned => {
+        Some(own) if !owned || beside => {
             let class = node.attribute("class").unwrap_or("");
             if let Some(kind) = class.split_whitespace().next() {
                 kinds.insert(own.to_string(), kind.to_string());
             }
-            owned = is_element_class(class);
             // Where ownership begins is exactly where a sounding element does,
             // so this is the one place that knows, and it says so here rather
             // than leaving a renderer to guess from a box.
-            if owned {
+            if !owned && is_element_class(class) {
                 elements.push(own.to_string());
             }
+            owned = owned || beside || is_element_class(class);
             Some(own)
         }
         _ => mei_id,
@@ -500,8 +507,9 @@ fn walk(
             // carrying the id of the text it was written from, while the
             // `<text>` around it carries none -- so without this every title,
             // composer and footnote answered to the head they sit in, and a
-            // press on one could not say which it was.
-            let block = block_id(node);
+            // press on one could not say which it was. Inside a mark that is
+            // whole under its own id the block is a part of it.
+            let block = block_id(node).filter(|_| !owned);
             if let Some(block) = block {
                 kinds.insert(block.to_string(), "rend".to_string());
             }

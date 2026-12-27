@@ -38,8 +38,8 @@ Plaine & Easie.
 | Click on a staff, off the notes | selects the measure, an empty one too, on that staff |
 | `Ctrl` and a click | adds a note to the selection, or takes it out |
 | `Shift` and a click | extends the selection to there, across the staves between; from a measure to another, every measure between |
-| Click on a slur, a dynamic, a hairpin, an ornament or a tempo mark | selects it |
-| Double click on a text of the page | types over it, where it is drawn, as a text field: a click in it places the caret, a double click selects a word, `Shift` and a click or a drag select, `Ctrl+Z` undoes the typing, `Enter`, `Tab` or a click elsewhere writes it and `Escape` leaves it as it was |
+| Click on a slur, a dynamic, a hairpin, an ornament, a syllable or a tempo mark | selects it |
+| Double click on a text of the page, a syllable, a fingering, a chord symbol, or a tempo, direction or rehearsal mark | types over it, where it is drawn, as a text field: a click in it places the caret, a double click selects a word, `Shift` and a click or a drag select, `Ctrl+Z` undoes the typing, `Enter`, `Tab` or a click elsewhere writes it and `Escape` leaves it as it was |
 
 A tempo mark, a direction or a rehearsal mark stands at a point of the music:
 writing over the note or the rest under it leaves it there. A measure selected
@@ -223,7 +223,7 @@ it is one step of the history.
 **File → New** makes a score of one staff in the treble clef, common time and
 C major, with four empty bars and no file. **Export MIDI...** and **Export
 Clip...** write what the score plays as a Standard MIDI File or a MIDI 2.0 Clip
-File. A score read from MusicXML or ABC is saved as MEI, so its first Save asks
+File. A score read from another format is saved as MEI, so its first Save asks
 where.
 
 ## Playing

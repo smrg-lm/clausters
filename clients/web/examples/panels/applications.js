@@ -59,8 +59,8 @@ await r.close();
 s.close();
 
 /*
-- Measures > Insert After on the score's window says "select a note first"
-  with nothing selected: the pick is the score editor's.
+- Measures > Insert After on the score's window says "select a measure or
+  a note first" with nothing selected: the pick is the score editor's.
 - Restart takes the session's windows away with it, but the applications':
   they stay, with what was done in them, and the next session takes them.
 */

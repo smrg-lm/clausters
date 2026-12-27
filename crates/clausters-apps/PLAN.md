@@ -3815,6 +3815,13 @@ holds what is open.
   no verb either. A new track records the sound card until an instrument is put on it
   from the effects' panel, and neither a menu nor the manual's "Recording" says so.
 
+- ⬜ **A ramp drawn across a curve's lane in the roll** *(2026-12-27, exploring
+  the notes of MPE)*. A drag across the velocities draws a ramp and, with the
+  pencil, a freehand stroke; over a controller's or a bend's lane the same drag
+  goes to the sweep, and a curve is made point by point with `Ctrl`. The
+  velocities' gesture is the one to extend (`press_velocity`, `drag_ramp` in the
+  host's `elements/notes/curves.rs`).
+
 - ⬜ **A gain that raises, among the audio editor's processes** *(2026-12-24,
   exploring the audio editor's processes)*. The gain curve goes from 0 to 1, by
   decision ("it attenuates and never boosts", `src/audio/editor/envelope.rs`), so a
@@ -3849,6 +3856,40 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **What a score read from another format loses is not said** *(2026-12-27,
+  exploring the scores)*. The engraver converts an ABC, a Plaine & Easie or a
+  MusicXML to MEI, and its reader leaves things out: an ABC's first and second
+  endings are gone, and the value its tempo counts, so `Q:3/8=110` plays at 110
+  quarters. The window opens the page as if it were whole. The engraver logs
+  part of it, and `clausters_verovio::complaints` returns that log with no
+  caller: the import takes it, compares what it can count (the endings, the
+  tempo) and says the rest on the status line.
+
+- ⬜ **A system break after an ending is not drawn** *(2026-12-27, exploring the
+  scores)*. The break is in the model and in the MEI, and the engraver ignores
+  one that follows an `<ending>` when it lays the systems out by itself
+  (`CastOffSystemsFunctor::VisitSb`). With `encoded` breaks it is read, which
+  would have the crate write every break of the page.
+
+- ⬜ **A press that lets the selection go takes the drag after it** *(2026-12-27,
+  exploring the scores)*. On blank paper the first drag with something selected
+  only deselects, and the second scrolls the page: the element's claim cannot
+  report and decline the gesture at once. It is settled with "A sweep over blank
+  paper selects what it covers", under "What a score editor's hand expects and
+  this one has not" in "Future directions".
+
+- ⬜ **Syllables are spaced for a face they are not drawn in** *(2026-12-27,
+  exploring the scores)*. The engraver lays the lyrics out with the widths of its
+  own serif face and the host draws them in Inter, so long syllables touch and a
+  dash falls under a letter.
+
+- ⬜ **What an undo selects outlives the next undo** *(2026-12-27, exploring files
+  of other formats)*. In the audio editor an undone cut selects what comes back,
+  as `docs/app-behavior.md` says; a second undo leaves that span selected, over an
+  edit it has nothing to do with. To settle: a selection the last step made gives
+  way to the next step's (`step_landing`, `src/audio/editor.rs`), where one the
+  hand made stays.
 
 - ⬜ **A recording lands as an empty box for some seconds** *(2026-12-27,
   exploring the editor in a page)*: 2 s for a take of 20 s, 5 s for one of a

@@ -946,6 +946,7 @@ fn project(
 
     let items = &voice.items;
     let all = units(items, spanners);
+    let second = place.1 > 0 && items.iter().any(Item::sounds);
     for (u, unit) in all.iter().enumerate() {
         let (first, last) = match unit {
             Unit::Item(at) => (*at, *at),
@@ -1056,7 +1057,12 @@ fn project(
                     if pos == 0 && take == bar {
                         part += 1;
                         let id = element_id(item.id(), (part > 1).then_some(part));
-                        measures[measure].push(Cell::of(*at, *at, format!("<mRest{id}/>")));
+                        // **a second voice with notes draws nothing in a
+                        // measure it is silent in**, the rule its end is kept
+                        // with: a line written into one bar is not a rest in
+                        // every bar before it
+                        let kind = if second { "mSpace" } else { "mRest" };
+                        measures[measure].push(Cell::of(*at, *at, format!("<{kind}{id}/>")));
                     } else {
                         for (value, dots) in parts(take) {
                             part += 1;
@@ -2145,6 +2151,8 @@ pub enum Attachment {
     Spanner { kind: String, from: u64, to: u64 },
     /// One of an item's [`Marks`], by the field's name ([`MARKS`]).
     Mark { mark: String, item: u64 },
+    /// The syllable of an item in a verse, counted from 1.
+    Syllable { item: u64, verse: usize },
     /// A [`Control`](super::model::Control): its kind and the item it is at.
     Control { kind: String, on: u64 },
 }
@@ -2175,6 +2183,14 @@ fn mark_id(mark: &str, item: u64) -> String {
     format!("a-{mark}-n{item}")
 }
 
+/// The id the syllable of `item` in `verse` is written under.
+fn syllable_id(item: u64, verse: usize) -> String {
+    format!("a-{SYLLABLE}-n{item}-{verse}")
+}
+
+/// What a syllable's id names it by.
+const SYLLABLE: &str = "syl";
+
 /// The id what is written at `on` is written under.
 fn control_id(kind: &str, on: u64) -> String {
     format!("a-{kind}-n{on}")
@@ -2183,7 +2199,8 @@ fn control_id(kind: &str, on: u64) -> String {
 /// **What the engraved element `element_id` is of the model's**, where it is
 /// something written beside the notes -- `a-slur-2-11` is the slur from item
 /// 2 to item 11, `a-dynamic-n3` the dynamic of item 3, `a-tempo-n5` the tempo
-/// mark at item 5 -- or `None` where it was not written as one.
+/// mark at item 5, `a-syl-n3-2` item 3's syllable in the second verse -- or
+/// `None` where it was not written as one.
 ///
 /// The emitter's own spelling, read back where it is written, as
 /// [`item_id`](super::item_id) reads an item's: a part of one line in another
@@ -2196,6 +2213,10 @@ pub fn attachment_id(element_id: &str) -> Option<Attachment> {
     let first = parts.next()?;
     if let Some(item) = first.strip_prefix('n') {
         let item: u64 = item.parse().ok()?;
+        if kind == SYLLABLE {
+            let verse = parts.next()?.parse().ok()?;
+            return Some(Attachment::Syllable { item, verse });
+        }
         return if CONTROLS.contains(&kind) {
             Some(Attachment::Control {
                 kind: kind.to_string(),
@@ -2576,8 +2597,9 @@ fn verses_xml(id: u64, marks: Option<&Marks>, words: &Words) -> String {
                         .map(|w| format!(" wordpos=\"{w}\""))
                         .unwrap_or_default();
                     format!(
-                        "<verse n=\"{}\"><syl{place}{con}>{}</syl></verse>",
+                        "<verse n=\"{0}\"><syl xml:id=\"{1}\"{place}{con}>{2}</syl></verse>",
                         n + 1,
+                        syllable_id(id, n + 1),
                         escape(text)
                     )
                 })
@@ -3478,6 +3500,34 @@ mod emission {
         assert!(runs[0].contains("<multiRest num=\"3\"/>"), "{}", runs[0]);
         let first = "<slur xml:id=\"a-slur-3-7\" staff=\"1\" startid=\"#n3\" tstamp2=\"1m+5\"/>";
         assert!(runs[0].contains(first), "{}", runs[0]);
+    }
+
+    /// **...and the measures before it too**, which are read back as the same
+    /// silence, so what is written in the third bar stays there.
+    #[test]
+    fn a_second_voice_that_starts_late_leaves_the_measures_before_it_empty() {
+        let first = voice(vec![note(Step::C, Ratio::from(4), 1)]);
+        let late = Item::Rest {
+            id: 2,
+            dur: Ratio::from(2),
+        };
+        let second = voice(vec![late, note(Step::E, Ratio::new(1, 2), 3)]);
+        let mine = sheet(vec![Staff {
+            clef: "G2".into(),
+            voices: vec![first, second],
+            ..Staff::default()
+        }]);
+        let mei = sheet_to_mei(&mine).expect("writes it");
+        assert_eq!(mei.matches("<mSpace").count(), 3, "{mei}");
+        assert!(!mei.contains("<mRest"), "{mei}");
+        let read = super::super::mei_to_sheet(&mei).expect("reads it");
+        let (staff, voice, at) = read.locate(3).expect("the note");
+        let before = &read.staves[staff].voices[voice].items[..at];
+        let onset = before.iter().fold(Ratio::ZERO, |t, item| t + item.dur());
+        assert_eq!(onset, Ratio::from(2));
+        let again = sheet_to_mei(&read).expect("again");
+        assert_eq!(again.matches("<mSpace").count(), 3, "{again}");
+        assert!(!again.contains("<mRest"), "{again}");
     }
 
     #[test]

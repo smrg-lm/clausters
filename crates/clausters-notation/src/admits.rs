@@ -22,6 +22,10 @@ pub struct Admits {
     /// draws the ledger lines a notehead needs on the way -- what a written
     /// pitch is, and nothing else on a page is.
     pub pitch: bool,
+    /// A double click types over what it says, where it is drawn: a text of
+    /// the page, a syllable, what is written over the staff, a fingering, a
+    /// chord symbol.
+    pub text: bool,
     /// What of the score it is, which says what can be asked of it.
     pub part: Part,
 }
@@ -54,6 +58,10 @@ pub enum Part {
 pub fn admits(kind: &str) -> Admits {
     Admits {
         pitch: kind == "note",
+        text: matches!(
+            kind,
+            "rend" | "pgHead" | "pgFoot" | "syl" | "dir" | "tempo" | "reh" | "fing" | "harm"
+        ),
         part: match kind {
             "" | "note" | "chord" | "rest" | "mRest" | "multiRest" | "beam" | "beatRpt" => {
                 Part::Item

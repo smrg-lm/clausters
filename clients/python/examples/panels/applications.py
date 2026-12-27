@@ -62,8 +62,8 @@ s.close()
 
 """
 - A page tab's cross closes its application, asking first if it has changes.
-- Measures > Insert After on the score's page says "select a note first" with
-  nothing selected: the pick is the score editor's.
+- Measures > Insert After on the score's page says "select a measure or a note
+  first" with nothing selected: the pick is the score editor's.
 - Session > Restart takes the session's windows with it, but the
   applications': they stay, with what was done in them, and the next session
   takes them (`app_windows`, `open_app(window=...)`); what the bar's buttons

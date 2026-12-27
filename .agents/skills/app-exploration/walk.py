@@ -60,7 +60,7 @@ AVOID = ("close", "quit", "open", "save", "new", "import", "export", "record", "
          "repeat", "snapshot", "keys", "docs", "manual", "file", "recent", "project",
          "process", "panel", "ruler", "overview", "theme", "view_", "zoom", "follow", "rewind", "locate",
          "flatten", "crop_to", "collect",
-         "header_")  # which controls a header shows is the view's, not the file's
+         "header_", "grid")  # what a header and the grid show is the view's, not the file's
 KEYS = [("e", ""), ("j", ""), ("q", ""), ("m", ""), ("Delete", ""), ("c", "ctrl"), ("v", "ctrl"),
         ("x", "ctrl"), ("d", "ctrl"), ("a", "ctrl"), ("Left", "alt"), ("Right", "alt"),
         ("g", "ctrl"), ("g", "ctrl+shift"), ("g", ""), ("z", "ctrl"),

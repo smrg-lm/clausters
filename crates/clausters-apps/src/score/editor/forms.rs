@@ -12,7 +12,8 @@ use clausters_notation::Op;
 
 use crate::forms::{Said, corrections};
 
-use super::super::dialogs::{self, Form, Open};
+use super::super::dialogs::{self, File, Form, Open};
+use super::super::verbs;
 use super::{Outcome, ScoreEditor};
 
 impl ScoreEditor {
@@ -35,20 +36,37 @@ impl ScoreEditor {
                     }
                 }
             }
-            Form::Param(param) => [("value".to_string(), param.initial().to_string())].into(),
+            Form::Param(param) => {
+                if let Some(why) = self.lacks_selection(param) {
+                    return (Some(why), Vec::new());
+                }
+                [("value".to_string(), param.initial().to_string())].into()
+            }
             Form::Page => dialogs::page_of(&self.setup()),
             Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
-            // an export is a file of its own: it opens asking, where a save
-            // offers the score's
+            // an export is a file of its own and an open another one: they
+            // open asking, where a save offers the score's
             Form::File(file) => {
-                let offered = match file.format() {
-                    Some(_) => String::new(),
-                    None => crate::file::FileWindow::offered_path(self).unwrap_or_default(),
-                };
+                let offered = match file {
+                    File::SaveAs => crate::file::FileWindow::offered_path(self),
+                    File::Open | File::ExportMidi | File::ExportClip => None,
+                }
+                .unwrap_or_default();
                 [(crate::forms::PATH.to_string(), offered)].into()
             }
         };
         (None, corrections(self.dialogs.open(form, values)))
+    }
+
+    /// **Why `param`'s verb would be refused with nothing selected**, asked
+    /// before its dialog opens and not of what was typed in it.
+    fn lacks_selection(&self, param: dialogs::Param) -> Option<String> {
+        if self.entry || !self.selection.is_empty() {
+            return None;
+        }
+        let action = serde_json::from_value(param.action(param.initial()).ok()?).ok()?;
+        let held = self.held();
+        verbs::ops_over(held.sheet()?, &[], &verbs::Scope::default(), &action).err()
     }
 
     /// **A widget of the dialogs reported**: a field's text is kept, `Cancel`

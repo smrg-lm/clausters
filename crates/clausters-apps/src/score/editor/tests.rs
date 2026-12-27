@@ -1552,9 +1552,36 @@ fn a_text_of_the_page_is_written_moved_and_described() {
         editor.held().sheet().unwrap().header.notes,
         vec!["* changed".to_string()]
     );
-    // an element that is no page text writes nothing
-    let seen = out.version;
-    assert!(!editor.event(&typed("n1", "x", seen), seen).changed);
+    // and a text of the music: a syllable, which keeps its dash, and what is
+    // written over the staff, a tempo with its speed
+    let mut seen = out.version;
+    let first = editor.held().sheet().unwrap().staves[0].voices[0].items[0].id();
+    editor.event(&gesture("element", &[json!(format!("n{first}"))]), seen);
+    for verb in [
+        json!({"action": "lyric", "verse": 2, "text": "the-"}),
+        json!({"action": "control", "kind": "tempo", "text": "Slow", "bpm": 60.0}),
+    ] {
+        seen = editor.act(&verb, seen).version;
+    }
+    for (element, text) in [
+        (format!("a-syl-n{first}-2"), "thy"),
+        (format!("a-tempo-n{first}"), "Grave"),
+    ] {
+        let out = editor.event(&typed(&element, text, seen), seen);
+        assert!(out.changed, "{element}: {:?}", out.answer);
+        seen = out.version;
+    }
+    assert_eq!(first_marks(&editor).lyrics, ["", "thy-"]);
+    {
+        let held = editor.held();
+        let tempo = &held.sheet().unwrap().controls[0];
+        assert_eq!((&*tempo.text, tempo.bpm), ("Grave", Some(60.0)));
+    }
+    // an element that is no text to type over says so
+    let out = editor.event(&typed("n1", "x", seen), seen);
+    assert!(!out.changed);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("typing over it"), "{told}");
     editor.act(
         &json!({"action": "text", "field": "title", "text": "A title"}),
         seen,
@@ -2210,6 +2237,29 @@ fn a_form_that_cannot_be_read_stays_up_and_says_why() {
     let out = editor.event(&said("page:ok", "click"), 1);
     assert_eq!(out.record.expect("an entry").label, "page setup");
     assert_eq!(editor.setup().margins, [127, 127, 127, 200]);
+}
+
+/// **A dialog whose verb wants a selection says so before it opens**, and
+/// names a measure where one serves; with one, or for the whole page, it opens.
+#[test]
+fn a_dialog_with_nothing_to_act_on_says_so_before_it_opens() {
+    let mut editor = with_dialogs();
+    let opened = |editor: &mut ScoreEditor, name: &str| {
+        let out = editor.event(&pick(&format!("dialog:{name}"), None), 1);
+        (editor.dialogs.up().is_some(), out.refused)
+    };
+    let (up, why) = opened(&mut editor, "ending");
+    assert_eq!(
+        (up, why.as_deref()),
+        (false, Some("select a measure or a note first"))
+    );
+    let (up, why) = opened(&mut editor, "fingering");
+    assert_eq!((up, why.as_deref()), (false, Some("select a note first")));
+    assert_eq!(opened(&mut editor, "transpose"), (true, None));
+    editor.event(&said("param:cancel", "click"), 1);
+    let first = editor.held().sheet().unwrap().staves[0].voices[0].items[0].id();
+    editor.event(&gesture("element", &[json!(format!("n{first}"))]), 1);
+    assert_eq!(opened(&mut editor, "ending"), (true, None));
 }
 
 #[test]

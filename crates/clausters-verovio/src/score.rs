@@ -242,6 +242,52 @@ mod tests {
         assert!(clausters_notation::admits("note").pitch);
     }
 
+    /// **Each text a hand types over is drawn under its own name**, a syllable
+    /// too, which is inside its note: the press finds the text and not the
+    /// note it is written at.
+    #[test]
+    fn the_texts_written_over_are_drawn_under_their_own_ids() {
+        use clausters_notation::{
+            Marks, Prim, add_control, set_marks, sheet_to_mei, voice_to_sheet,
+        };
+
+        let voice: Vec<Slot> = (0..4).map(|i| Slot::note(vec![60 + i], 8)).collect();
+        let mut sheet = voice_to_sheet(&voice, "4/4", "G2", "C");
+        sheet.assign_ids();
+        let on = sheet.staves[0].voices[0].items[1].id();
+        let marks = Marks {
+            lyrics: vec!["Slow".into(), "Fast".into()],
+            fingering: Some("3".into()),
+            harmony: Some("Am".into()),
+            ..Marks::default()
+        };
+        sheet = set_marks(sheet, on, marks).unwrap();
+        for (kind, text) in [("tempo", "Lento"), ("dir", "dolce"), ("reh", "B")] {
+            sheet = add_control(sheet, kind, on, text.into(), None).unwrap();
+        }
+        let mei = sheet_to_mei(&sheet).unwrap();
+        let page = open(&mei, &EngraveOptions::default())
+            .unwrap()
+            .display_list(1);
+        for (id, said) in [
+            (format!("a-syl-n{on}-1"), "Slow"),
+            (format!("a-syl-n{on}-2"), "Fast"),
+            (format!("a-fingering-n{on}"), "3"),
+            (format!("a-harmony-n{on}"), "Am"),
+            (format!("a-tempo-n{on}"), "Lento"),
+            (format!("a-dir-n{on}"), "dolce"),
+            (format!("a-reh-n{on}"), "B"),
+        ] {
+            let kind = page.draw.kinds.get(&id).map_or("", String::as_str);
+            assert!(clausters_notation::admits(kind).text, "{id} is a {kind:?}");
+            let drawn =
+                page.draw.prims.iter().any(
+                    |p| matches!(p, Prim::Text { s, id: Some(at), .. } if *at == id && s == said),
+                );
+            assert!(drawn, "{said} under {id}");
+        }
+    }
+
     /// Two hundred bars of quarters: more than one page of A4 holds.
     fn long_score() -> Score {
         let voice: Vec<Slot> = (0..800).map(|i| Slot::note(vec![60 + i % 12], 8)).collect();

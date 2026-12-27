@@ -18,6 +18,7 @@
 //! Everything here is pure, as the verbs are: a sheet and a selection in,
 //! operations or a sentence out.
 
+use super::verbs::Action;
 use clausters_notation::{Attachment, Item, Marks, Op, Sheet, attachment_id, said};
 
 /// What of the selection is written beside the notes, each once, in the
@@ -41,7 +42,7 @@ pub fn anchors(attached: &[Attachment]) -> Vec<u64> {
     for found in attached {
         let items = match found {
             Attachment::Spanner { from, to, .. } => vec![*from, *to],
-            Attachment::Mark { item, .. } => vec![*item],
+            Attachment::Mark { item, .. } | Attachment::Syllable { item, .. } => vec![*item],
             Attachment::Control { on, .. } => vec![*on],
         };
         for id in items {
@@ -51,6 +52,48 @@ pub fn anchors(attached: &[Attachment]) -> Vec<u64> {
         }
     }
     out
+}
+
+/// Writes `text` as the syllable of `marks` in `verse`, counted from 1; an
+/// empty one takes it away.
+pub fn set_syllable(marks: &mut Marks, verse: usize, text: &str) {
+    let at = verse.max(1) - 1;
+    if marks.lyrics.len() <= at {
+        marks.lyrics.resize(at + 1, String::new());
+    }
+    marks.lyrics[at] = text.trim().to_string();
+    while marks.lyrics.last().is_some_and(String::is_empty) {
+        marks.lyrics.pop();
+    }
+}
+
+/// **What typing `text` over an engraved text says**: the verb that writes it
+/// and the item it is aimed at, or `None` for a text that is not written by
+/// typing over it. A tempo keeps its speed, and a syllable the dash that
+/// carries it into the next.
+pub fn typed_over(sheet: &Sheet, found: &Attachment, text: &str) -> Option<(u64, Action)> {
+    let text = text.trim();
+    Some(match found {
+        Attachment::Syllable { item, verse } => {
+            let was = marks_of(sheet, *item)?.lyrics;
+            let was = was.get(verse.checked_sub(1)?).map_or("", String::as_str);
+            let goes_on = was.ends_with('-') && !text.is_empty() && !text.ends_with('-');
+            let text = format!("{text}{}", if goes_on { "-" } else { "" });
+            let verse = *verse;
+            (*item, Action::Lyric { verse, text })
+        }
+        Attachment::Control { kind, on } => {
+            let mut written = sheet.controls.iter();
+            let was = written.find(|c| c.kind == *kind && c.on == *on)?;
+            let (kind, text, bpm) = (kind.clone(), text.to_string(), was.bpm);
+            (*on, Action::Control { kind, text, bpm })
+        }
+        Attachment::Mark { mark, item } if matches!(&**mark, "fingering" | "harmony") => {
+            let (mark, value) = (mark.clone(), text.into());
+            (*item, Action::Mark { mark, value })
+        }
+        _ => return None,
+    })
 }
 
 /// **Taking away what is selected**: the line, the sign, or the one mark of
@@ -70,7 +113,7 @@ pub fn removal(sheet: &Sheet, attached: &[Attachment]) -> Vec<Op> {
                 kind: kind.clone(),
                 on: *on,
             }),
-            Attachment::Mark { mark, item } => {
+            Attachment::Mark { item, .. } | Attachment::Syllable { item, .. } => {
                 let at = match marked.iter().position(|(id, _)| id == item) {
                     Some(at) => at,
                     None => {
@@ -81,7 +124,13 @@ pub fn removal(sheet: &Sheet, attached: &[Attachment]) -> Vec<Op> {
                         marked.len() - 1
                     }
                 };
-                clear(&mut marked[at].1, mark);
+                match found {
+                    Attachment::Mark { mark, .. } => clear(&mut marked[at].1, mark),
+                    Attachment::Syllable { verse, .. } => {
+                        set_syllable(&mut marked[at].1, *verse, "");
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -197,6 +246,12 @@ pub fn describe(sheet: &Sheet, found: &Attachment) -> String {
                 "{name} at {}: \"{text}\" -- Delete takes it away",
                 item_named(sheet, *on)
             )
+        }
+        Attachment::Syllable { item, verse } => {
+            let lyrics = marks_of(sheet, *item).unwrap_or_default().lyrics;
+            let said = verse.checked_sub(1).and_then(|at| lyrics.get(at));
+            let (said, item) = (said.map_or("", String::as_str), item_named(sheet, *item));
+            format!("syllable of {item}, verse {verse}: {said} -- Delete takes it away")
         }
         Attachment::Mark { mark, item } => {
             let marks = marks_of(sheet, *item).unwrap_or_default();

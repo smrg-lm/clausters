@@ -2681,7 +2681,8 @@ impl ScoreEditor {
                 let element = values.first().map(text).unwrap_or_default();
                 let written = values.get(1).map(text).unwrap_or_default();
                 let Some((field, index)) = field_of(&element) else {
-                    return (None, Vec::new());
+                    let reason = self.typed_over(&element, &written, out).err();
+                    return (reason, self.corrections());
                 };
                 let mut request = json!({"action": "text", "field": field, "text": written});
                 if field == NOTE {
@@ -2704,6 +2705,20 @@ impl ScoreEditor {
             }
             _ => (None, Vec::new()),
         }
+    }
+
+    /// **What was typed over `element` of the score**, written: a syllable, a
+    /// tempo, a direction, a rehearsal mark, a fingering or a chord symbol.
+    fn typed_over(&mut self, element: &str, text: &str, out: &mut Outcome) -> Result<(), String> {
+        const NOT_TYPED: &str = "this text is not written by typing over it";
+        let found = clausters_notation::attachment_id(element).ok_or(NOT_TYPED)?;
+        let (ops, action) = {
+            let held = self.held();
+            let sheet = held.sheet().ok_or("this document has no model to edit")?;
+            let (item, action) = selection::typed_over(sheet, &found, text).ok_or(NOT_TYPED)?;
+            (verbs::ops(sheet, &[item], &action)?, action)
+        };
+        self.edit(&ops, &action.done(&ops), out)
     }
 
     /// **A press during note entry**, written: into the chord of a note of

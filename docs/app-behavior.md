@@ -2130,6 +2130,9 @@ code that keeps it lives.
 - **What a document's format cannot say is refused before it is asked**: a
   conversion or a curve with no spelling there is a disabled entry with the
   reason, never one that answers with it.
+- **A second voice is silent without a rest.** A page draws nothing in a
+  whole measure a second voice has no note in, before its first and after its
+  last; within a measure it writes in, its rests are drawn.
 - **An application that opens files opens without one, and outlives its
   last.** Where an application holds files or documents of its own -- opens,
   adds and closes them -- it opens with none, its window keeping the menu bar,

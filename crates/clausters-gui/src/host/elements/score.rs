@@ -491,14 +491,15 @@ impl Element for Score {
         // **A double click on a text of the page types over it, where it is
         // drawn**: a name typed in place, the whole of it selected, as a
         // field's is when it is entered. Only on a page that edits, and only
-        // a text -- a title, a name, a footnote -- which is what the page
-        // draws as a string. While it is open the host drives it: a press on
+        // a text its owner writes that way (the core's `admits`) -- a title, a
+        // footnote, a syllable, a direction. While it is open the host drives it: a press on
         // it is the field's, a press elsewhere on the page writes it and is
         // all that press does, so the second press of a double click on
         // another text takes that one up.
         if self.data.editable
             && input.clicks >= 2
             && let Some(id) = picked.as_deref()
+            && self.data.admits(id).text
             && let Some(text) = self.data.text_of(id)
         {
             self.typing = Some(Typing {
