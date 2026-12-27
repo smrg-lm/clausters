@@ -2046,6 +2046,11 @@ pub enum Claim {
     /// Not this element's: hand the press back to the chain, exactly as a
     /// lane's empty space or a patcher's bare canvas does.
     Decline,
+    /// **Reported, and handed back**: the press did something here (it let a
+    /// selection go) and nothing of it is dragged, so what follows is the
+    /// chain's, as after a [`Decline`](Self::Decline) -- the drag of a page
+    /// pans it, whatever the press selected.
+    Pass(Events),
     /// Consumed. The window is redrawn, whatever else the claim asks for, and
     /// the press is **held**: motion reaches [`Element::drag`] and the button
     /// coming up reaches [`Element::release`], however long that takes.

@@ -673,6 +673,10 @@ impl Multitrack {
         // the layer moved to a curve that left the press to what is under it
         let mut take = match claim {
             Claim::Take(take) => take,
+            Claim::Pass(events) => Take {
+                events,
+                ..Take::default()
+            },
             Claim::Decline => Take::default(),
         };
         take.events = take.events.and(self.layer_args());

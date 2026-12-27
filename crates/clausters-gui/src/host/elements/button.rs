@@ -484,7 +484,7 @@ mod tests {
     fn on_press(b: &mut Button, m: &Metrics) -> (Vec<Vec<OscType>>, Vec<String>) {
         match b.press((10.0, 10.0), &input(m)) {
             Claim::Take(Take { events, .. }) => parts(events),
-            Claim::Decline => panic!("a button takes its press"),
+            Claim::Pass(_) | Claim::Decline => panic!("a button takes its press"),
         }
     }
 

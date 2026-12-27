@@ -805,9 +805,14 @@ impl Gestures {
         for id in host.parameters.held() {
             super::effects::let_go(host, out, ctx.def_id, id);
         }
-        let claim = element::press(host, ctx, at, cx, cy).unwrap_or(Claim::Decline);
-        let Claim::Take(take) = claim else {
-            return false;
+        let take = match element::press(host, ctx, at, cx, cy).unwrap_or(Claim::Decline) {
+            Claim::Take(take) => take,
+            Claim::Pass(events) => {
+                element::report(host, out, ctx, at.id, events);
+                out.push(GestureEffect::Parts(ctx.def_id));
+                return false;
+            }
+            Claim::Decline => return false,
         };
         // An element that asked for a **marquee** gets the machine's, not a
         // drag of its own: the press is where its bare canvas is, and

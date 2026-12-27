@@ -10339,3 +10339,16 @@ spectrogram's settings or a roll's display were remade in each window.
   one, as the host already read it, in the one function the systems, the step
   and the staves are all measured by (`svg::staff_lines`). Held by
   `a_system_break_after_an_ending_stands`.
+
+- ✅ **A press that lets the selection go takes the drag after it** *(2026-12-27,
+  exploring the scores)*. On blank paper the first drag with something selected
+  only deselects, and the second scrolls the page: the element's claim cannot
+  report and decline the gesture at once. It is settled with "A sweep over blank
+  paper selects what it covers", under "What a score editor's hand expects and
+  this one has not" in "Future directions".
+  *Fixed 2026-12-27.* A design error in the vocabulary of a press: an element
+  took one or declined it, and a page that lets its selection go does
+  something and holds nothing. A claim has a third answer, `Claim::Pass`, what
+  the press did and the press handed back, so the drag that follows is the
+  plane's and the pointer over the paper is its open hand. A sweep that selects
+  is a tool of its own and stays where it was, in "Future directions".

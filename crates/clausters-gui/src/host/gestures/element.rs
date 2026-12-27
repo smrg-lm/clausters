@@ -298,8 +298,14 @@ pub(super) fn click(
     cx: f64,
     cy: f64,
 ) -> bool {
-    let Some(Claim::Take(take)) = press(host, ctx, at, cx, cy) else {
-        return false;
+    let take = match press(host, ctx, at, cx, cy) {
+        Some(Claim::Take(take)) => take,
+        Some(Claim::Pass(events)) => {
+            report(host, out, ctx, at.id, events);
+            out.push(GestureEffect::Parts(ctx.def_id));
+            return false;
+        }
+        _ => return false,
     };
     report(host, out, ctx, at.id, take.events);
     if let Some(events) = with(host, ctx, at, |el, input| el.release((cx, cy), true, input)) {

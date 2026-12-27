@@ -3857,13 +3857,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A press that lets the selection go takes the drag after it** *(2026-12-27,
-  exploring the scores)*. On blank paper the first drag with something selected
-  only deselects, and the second scrolls the page: the element's claim cannot
-  report and decline the gesture at once. It is settled with "A sweep over blank
-  paper selects what it covers", under "What a score editor's hand expects and
-  this one has not" in "Future directions".
-
 - ⬜ **Syllables are spaced for a face they are not drawn in** *(2026-12-27,
   exploring the scores)*. The engraver lays the lyrics out with the widths of its
   own serif face and the host draws them in Inter, so long syllables touch and a

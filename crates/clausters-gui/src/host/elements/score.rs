@@ -476,7 +476,7 @@ impl Element for Score {
         if self.carries(picked, mode) {
             return Some(Pointer::Grab);
         }
-        self.reselects(picked, mode).then_some(Pointer::Default)
+        (picked.is_some() && self.reselects(picked, mode)).then_some(Pointer::Default)
     }
 
     fn held_pointer(&self, _input: &Input) -> Option<Pointer> {
@@ -564,6 +564,7 @@ impl Element for Score {
             // page's, so it goes back to the chain.
             (false, false) => Claim::Decline,
             (true, _) => {
+                let blank = picked.is_none();
                 let mut report = vec![
                     OscType::String("element".into()),
                     OscType::String(picked.unwrap_or_default()),
@@ -572,7 +573,15 @@ impl Element for Score {
                 if let Some(word) = mode.word() {
                     report.push(OscType::String(word.into()));
                 }
-                Claim::events(Events::message(report))
+                let report = Events::message(report);
+                // letting the selection go leaves the drag to whoever holds
+                // the page: the first one over blank paper pans it as the
+                // next do
+                if blank {
+                    Claim::Pass(report)
+                } else {
+                    Claim::events(report)
+                }
             }
             (false, true) => Claim::take(),
         }
@@ -1445,11 +1454,14 @@ mod tests {
             "a query answers what is selected now"
         );
 
-        // Blank paper clears it, and says so.
-        let claim = score.press(at(&score, input.rect, 900.0, 380.0), &input);
+        // Blank paper clears it, and says so; the drag that follows is the
+        // container's, which pans the page.
+        let paper = at(&score, input.rect, 900.0, 380.0);
+        assert_eq!(score.pointer(paper, &input), None);
+        let claim = score.press(paper, &input);
         assert_eq!(
             claim,
-            Claim::events(Events::message(vec![
+            Claim::Pass(Events::message(vec![
                 OscType::String("element".into()),
                 OscType::String(String::new()),
             ]))
@@ -1901,7 +1913,7 @@ mod tests {
         let claim = score.press(at(&score, input.rect, 700.0, 380.0), &input);
         assert_eq!(
             claim,
-            Claim::events(Events::message(vec![
+            Claim::Pass(Events::message(vec![
                 OscType::String("element".into()),
                 OscType::String(String::new()),
             ])),

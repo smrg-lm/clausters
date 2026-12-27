@@ -440,11 +440,15 @@ fn a_score_says_what_a_press_on_it_does() {
     assert_eq!(g.pointer(), Pointer::Grabbing, "carried");
     g.release(&mut page, &ctx, note.0, note.1);
     assert_eq!(g.pointer(), Pointer::Grab);
-    assert_eq!(
-        over(&mut g, &mut page, paper),
-        Pointer::Default,
-        "a press on paper lets go of the note"
+    // a press on paper lets go of the note, and the drag it starts pans
+    assert_eq!(over(&mut g, &mut page, paper), Pointer::Grab);
+    let out = g.press(&mut page, &ctx, paper.0, paper.1);
+    assert!(
+        out.iter().any(|e| format!("{e:?}").contains("element")),
+        "the note is let go: {out:?}"
     );
+    assert_eq!(g.pointer(), Pointer::Grabbing, "and the page is held");
+    g.release(&mut page, &ctx, paper.0, paper.1);
 
     let mut page = host(r#""entry":true,"#);
     let mut g = Gestures::default();

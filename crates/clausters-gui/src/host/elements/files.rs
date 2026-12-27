@@ -2305,6 +2305,7 @@ mod tests {
     fn claimed(claim: Claim) -> Events {
         match claim {
             Claim::Take(take) => take.events,
+            Claim::Pass(events) => events,
             Claim::Decline => Events::none(),
         }
     }
