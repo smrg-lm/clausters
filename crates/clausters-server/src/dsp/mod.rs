@@ -987,6 +987,13 @@ impl Buses {
     ///
     /// # Safety
     /// As [`Buses::audio_mut`].
+    #[cfg(any(
+        feature = "faust",
+        all(
+            target_os = "linux",
+            any(feature = "plugin-clap", feature = "plugin-vst3")
+        )
+    ))]
     pub(crate) unsafe fn put(&self, bus: usize, offset: usize, from: &[f32], insert: bool) {
         let span = offset..offset + from.len();
         if insert {

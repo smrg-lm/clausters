@@ -644,6 +644,65 @@ fn a_band_shorter_than_its_strips_scrolls_down_to_their_foot() {
     assert!(moved.x < strip.x, "across, with nothing below");
 }
 
+/// **A line said with no gesture to draw it asks for the bar it is on**: the
+/// window's own, or the dock's footer that speaks for it, once.
+#[test]
+fn a_line_said_late_draws_the_bar_it_is_said_on() {
+    use crate::host::status::Line;
+    let mut host = banded(r#"{"type":"window","children":[]}"#);
+    let said = |host: &Host, why: &str| {
+        let mut effects = Vec::new();
+        host.say_late(1, Line::of_reason(None, why), &mut effects);
+        (effects.iter())
+            .map(|e| match e {
+                crate::host::HostEffect::Redraw(def) => *def,
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(said(&host, "one"), [1]);
+    host.set_status_away(1, true);
+    host.set_status_voice(9, Some(1));
+    host.status_drawn(9);
+    assert_eq!(said(&host, "two"), [9]);
+}
+
+/// **A strip whose column leaves its height to the band scrolls down too**: a
+/// mixer's fader is as tall as it is given, so what is below is measured by
+/// the least it stands in.
+#[test]
+fn a_band_of_faders_scrolls_down_to_their_foot() {
+    let mut host = banded(
+        r#"{"type":"window","w":400,"h":300,"margin":0,"status":0,"children":[
+            {"id":5,"type":"dock","children":[
+              {"id":10,"type":"label","text":"work"},
+              {"id":14,"type":"plane","flow":"row","axis":"x","zoom":0,"bars":1,"margin":6,
+                "title":"Mixer","panel":"band","children":[
+                  {"id":24,"type":"layout","flow":"col","w":60,"children":[
+                    {"id":25,"type":"slider","weight":1,"min_h":500},
+                    {"id":26,"type":"button","h":30}]}]}]}]}"#,
+    );
+    let seen = |host: &Host, id: i32| {
+        (host.layout_window(1, 400, 300).unwrap().iter())
+            .find(|p| p.widget.id == Some(id))
+            .map(|p| p.rect)
+            .unwrap()
+    };
+    let mixer = seen(&host, 14);
+    let foot = |host: &Host| {
+        let at = seen(host, 26);
+        at.y + at.h
+    };
+    assert!(foot(&host) > mixer.y + mixer.h, "its foot is cut");
+    let mut ctx = ctx();
+    (ctx.fb_w, ctx.fb_h) = (400, 300);
+    let at = (f64::from(mixer.x) + 100.0, f64::from(mixer.y) + 20.0);
+    for _ in 0..40 {
+        Gestures::default().wheel(&mut host, &ctx, at.0, at.1, -1.0);
+    }
+    assert!(foot(&host) <= mixer.y + mixer.h, "{}", foot(&host));
+}
+
 /// **A band hidden and shown again is as tall as a hand left it**, the
 /// window composed again in between, and once its layout is kept and laid.
 #[test]

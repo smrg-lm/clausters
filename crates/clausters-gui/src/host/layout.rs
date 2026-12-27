@@ -826,6 +826,14 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
         (Some(h), Some(tall)) => Some(h.max(tall)),
         (h, tall) => h.or(tall),
     };
+    let strip = layout == Layout::Row && view.axis == Axis::X && view.row;
+    let flow_h = match strip {
+        true => {
+            let least = widget.flowed_floor(metrics, natural).1;
+            Some(flow_h.map_or(least, |h| h.max(least)))
+        }
+        false => flow_h,
+    };
     let (flow_w, flow_h) = (flow_w.map(|w| w / natural), flow_h.map(|h| h / natural));
     let along = |wanted: Option<f32>, visible: f32, flows: bool| {
         wanted.filter(|_| flows).map(|w| w.max(visible))

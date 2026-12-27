@@ -436,6 +436,21 @@ impl Widget {
         }
     }
 
+    /// **The least the children a `scroll` flows stand in**, for the way
+    /// across the flow of a strip whose content leaves it to the layout
+    /// ([`Self::flowed_content`] is `None`): a strip of faders is as tall as
+    /// it is given, and never under this.
+    pub(crate) fn flowed_floor(&self, m: &Metrics, scale: f32) -> (f32, f32) {
+        match &self.kind {
+            WidgetKind::Scroll { layout, flow, .. }
+                if matches!(layout, Layout::Row | Layout::Col) =>
+            {
+                compose_min(&self.flow_children(), *layout, *flow, m, scale)
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
     /// How tall the column a `scroll` flows is at width `w`, its texts
     /// wrapped to it; `None` for any other.
     pub(crate) fn column_h(&self, w: f32, m: &Metrics, scale: f32) -> Option<f32> {

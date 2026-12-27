@@ -1027,6 +1027,35 @@ pub(crate) mod tests {
         }
     }
 
+    /// **A track's meter asks for a frame as its bus moves**, with nothing
+    /// playing to ask for one, and one standing still asks for none.
+    #[test]
+    fn a_track_s_meter_moves_with_nothing_playing() {
+        let mut window = tree(
+            r#"{"type":"window","children":[{"id":4,"type":"multitrack",
+                "tracks":["noise","",100,1],"meters":["noise",8,-1,1]}]}"#,
+        );
+        let buses = std::sync::Arc::new(StreamedBuses::default());
+        let source = StreamedSource {
+            buses: buses.clone(),
+            taps: Default::default(),
+        };
+        let histories = HashMap::new();
+        let live = super::super::widget::element::Live {
+            bus: Some(&source),
+            sample_rate: 48_000.0,
+            dt: 1.0 / 30.0,
+            histories: &histories,
+        };
+        let mut tick = || tick_tree(&mut window, &live);
+        tick();
+        assert_eq!(tick(), Moved::default());
+        buses.set(8, 0.5);
+        let moved = tick();
+        assert!(moved.live && !moved.picture, "{moved:?}");
+        assert_eq!(tick(), Moved::default());
+    }
+
     /// **A meter moving beside a still element that draws into the picture
     /// keeps the picture.** The tick read whether anything moved and
     /// whether anything fed drew into the picture, each for the whole tree,

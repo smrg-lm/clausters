@@ -127,7 +127,10 @@ impl Host {
         else {
             return diag::warn!("the storage's dialog: the host's widget ids are spent");
         };
-        let asked = json!({"mode": "manage", "title": "OPFS", "path": "/", "open": 1});
+        // it is made anew each time, so where it was left is the host's to say
+        let left = (self.recent.lock().ok()).and_then(|r| r.here().map(str::to_string));
+        let path = left.unwrap_or_else(|| "/".into());
+        let asked = json!({"mode": "manage", "title": "OPFS", "path": path, "open": 1});
         let mut node = storage_node(id, asked);
         self.present_file_dialogs(&mut node);
         if let Some(shown) = self.file_dialogs.get_mut(&id) {

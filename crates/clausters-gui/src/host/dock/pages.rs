@@ -80,7 +80,7 @@ impl Dock {
                 let marked = apps[i]
                     .and_then(|app| self.titles.get(&app))
                     .is_some_and(|t| t.starts_with(UNSAVED_MARK));
-                if marked && paths[i].is_some() {
+                if marked {
                     label.insert(0, UNSAVED_MARK);
                 }
                 label
@@ -412,7 +412,9 @@ impl Dock {
         self.page = to;
         self.grip = None;
         self.hot = None;
-        self.pointer = None;
+        // a bar along an edge is on every page: what the pointer is over
+        // stays so, and is told when it goes
+        self.pointer = self.pointer.filter(|&p| self.edge_of(p).is_some());
         self.refocus();
         self.arrange();
         // a page whose layout measures as the last one's still shows other

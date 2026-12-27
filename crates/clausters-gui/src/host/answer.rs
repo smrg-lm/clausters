@@ -43,10 +43,13 @@ impl Host {
         if let Some(reason) = reason.filter(|r| !r.is_empty())
             && let Some(last) = settled.last()
         {
-            self.say(
-                last.def_id,
-                status::Line::of_reason(Some(last.widget_id), &reason),
-            );
+            // the answer to a window that came back says what it found, and
+            // refuses nothing
+            let line = match last.news {
+                true => status::Line::of_owner(&reason),
+                false => status::Line::of_reason(Some(last.widget_id), &reason),
+            };
+            self.say_late(last.def_id, line, effects);
         }
         diag::debug!("retired {} pending edit(s)", settled.len());
         for p in &settled {

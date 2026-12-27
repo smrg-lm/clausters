@@ -433,12 +433,14 @@ pub(crate) trait Docked: Front {
         let mut handed = Handed::default();
         // what the bars show, carried out once the shells are let go
         let mut told = Vec::new();
+        let mut fronted = Vec::new();
         let mut moved = false;
         for which in self.shells().which() {
             let Some(shell) = self.shells_mut().get_mut(which) else {
                 continue;
             };
             let dirty = shell.layout.take_dirty();
+            fronted.extend(shell.layout.fronted());
             let panes = shell.layout.panes();
             if dirty.floated {
                 for def in self.host_mut().floated(None, None) {
@@ -502,6 +504,12 @@ pub(crate) trait Docked: Front {
             handed.take(dirty);
         }
         self.apply_gesture_effects(told);
+        // a pane that came forward is a window that did
+        for (def, active) in fronted {
+            if self.window_open(def) {
+                self.activate(def, active);
+            }
+        }
         self.settle_status();
         if moved {
             self.tree_changed();

@@ -127,6 +127,11 @@ number, so one coming or going moves none of the others.
   is offered and cannot sound", which opens on a decision; "Long names are cut to
   where they say nothing".
 
+- ⬜ **What exploring the editor in a page turned up**, in "Found by use" of
+  `crates/clausters-apps/PLAN.md`: "A recording lands as an empty box for some
+  seconds"; "The line about the microphone stays after it is given"; "Each turn of a
+  loop warns while it records".
+
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in

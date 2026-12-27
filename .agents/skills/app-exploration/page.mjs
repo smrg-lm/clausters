@@ -182,8 +182,11 @@ async function step(line) {
   } else if (verb === "hover" || verb === "move") await move(a[0], a[1], mods(2));
   else if (verb === "press") await press(a[0], a[1], mods(2));
   else if (verb === "release") await release(a[0], a[1], mods(2));
-  else if (verb === "wheel") await mouse("mouseWheel", a[0], a[1], { deltaX: 0, deltaY: Number(a[2]), modifiers: bits(mods(3)) });
-  else if (verb === "key") await key(a[0], mods(1));
+  else if (verb === "wheel") {
+    // the wheel turns where the pointer is
+    await mouse("mouseMoved", a[0], a[1], {});
+    await mouse("mouseWheel", a[0], a[1], { deltaX: 0, deltaY: Number(a[2]), modifiers: bits(mods(3)) });
+  } else if (verb === "key") await key(a[0], mods(1));
   else if (verb === "type") for (const c of line.slice(5)) await key(c === " " ? "space" : c, /[A-Z]/.test(c) ? "shift" : "");
   else if (verb === "wait") await sleep(Number(a[0]) * 1000);
   else if (verb === "choose") chosen = line.slice(7).split(",").map((path) => resolve(path.trim()));

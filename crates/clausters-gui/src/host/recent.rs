@@ -247,6 +247,20 @@ impl Recent {
         }
     }
 
+    /// **A hand went to folder `folder` in a dialog**, whether or not it chose
+    /// anything there: the next dialog starts in it.
+    pub fn went(&mut self, folder: &str) {
+        if !folder.is_empty() {
+            self.here = Some(normal(folder, true));
+        }
+    }
+
+    /// The folder a hand went to last in this run.
+    #[must_use]
+    pub fn here(&self) -> Option<&str> {
+        self.here.as_deref()
+    }
+
     /// **`path` used**: first in the list, once -- a file opened or saved,
     /// or with `folder` a folder chosen.
     pub fn used(&mut self, path: &str, folder: bool) {

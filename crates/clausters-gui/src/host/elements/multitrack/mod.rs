@@ -38,9 +38,9 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, ControlPart, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Read,
-    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, StackSeen, Swept, Take,
-    TimeSpace, Verb,
+    Carry, Claim, ControlPart, Ctx, Element, Events, Input, KeyInput, Live, Loaded, Needs, OnAxis,
+    Read, Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, StackSeen, Swept,
+    Take, TimeSpace, Verb,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -249,6 +249,8 @@ pub struct Multitrack {
     /// Empty is the ordinary state: a multitrack nobody is playing has no meters,
     /// and a header with nothing to read draws no strip.
     meters: HashMap<String, TrackMeter>,
+    /// The height each meter's columns and marks stood at, at the last tick.
+    metered: Vec<[u16; 2]>,
     /// **Which boxes wrap**, by name -- the `loops` prop, a name set exactly as
     /// `hidden` is.
     ///
@@ -614,6 +616,7 @@ impl Default for Multitrack {
             held_tracks: Vec::new(),
             told_tracks: None,
             meters: HashMap::new(),
+            metered: Vec::new(),
             zoom: HashMap::new(),
             curve_zoom: HashMap::new(),
             header_px: None,
@@ -1094,6 +1097,33 @@ impl Element for Multitrack {
             live: true,
             ..Needs::default()
         }
+    }
+
+    /// **Whether a meter's column or its mark stands at another height**: with
+    /// nothing playing, an armed track is heard and nothing else asks for the
+    /// frame. What a curve drives is the host's to say (`host::parameters`).
+    fn tick(&mut self, live: &Live) -> bool {
+        use clausters_core::analysis::measure::{METER_FLOOR_DB, meter_fraction};
+        let step = |bus: i32| match bus {
+            0.. => (meter_fraction(live.control(bus), METER_FLOOR_DB) * 1024.0).round() as u16,
+            _ => 0,
+        };
+        // in the tracks' order, which a map does not keep
+        let shown: Vec<[u16; 2]> = (self.tracks.iter())
+            .filter_map(|track| self.meters.get(&track.name))
+            .flat_map(|meter| (0..meter.channels as i32).map(move |channel| (meter, channel)))
+            .map(|(meter, channel)| {
+                let mark = if meter.mark < 0 {
+                    -1
+                } else {
+                    meter.mark + channel
+                };
+                [step(meter.level + channel), step(mark)]
+            })
+            .collect();
+        let moved = shown != self.metered;
+        self.metered = shown;
+        moved
     }
 
     /// **The plan a hand on the stack runs.** The element first -- that is a

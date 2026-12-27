@@ -164,6 +164,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         held_tracks: Vec::new(),
         told_tracks: None,
         meters: parse_meters(props),
+        metered: Vec::new(),
         zoom: HashMap::new(),
         curve_zoom: HashMap::new(),
         header_px: props.get("header_w").and_then(header_w),

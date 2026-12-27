@@ -1208,7 +1208,7 @@ fn an_applications_page_tab_says_its_file() {
     for (id, title, tip) in [
         (7, "piece.mei - Score", "/work/one/piece.mei"),
         (8, "*piece.mei - Score", "/work/two/piece.mei"),
-        (9, "Score", ""),
+        (9, "*Score", ""),
     ] {
         assert!(ws.add_on(id, Some("Score")));
         ws.describe(
@@ -1223,7 +1223,12 @@ fn an_applications_page_tab_says_its_file() {
     }
     assert_eq!(
         ws.page_labels(),
-        [FIRST_PAGE, "piece.mei - one", "*piece.mei - two", "Score 3"]
+        [
+            FIRST_PAGE,
+            "piece.mei - one",
+            "*piece.mei - two",
+            "*Score 3"
+        ]
     );
     assert_eq!(
         ws.page_names(),
@@ -1249,6 +1254,44 @@ fn an_applications_page_tab_says_its_file() {
     let tab = ws.page_tab(3).expect("its tab");
     ws.moved(f64::from(tab.x + 6.0), f64::from(tab.y + 4.0));
     assert!(!ws.waiting());
+}
+
+/// **A pane is told as its page or its tab comes to the front and goes from
+/// it**, and as the keyboard comes to it from another, once each; one just
+/// added did not come back.
+#[test]
+fn a_pane_that_comes_to_the_front_is_told_once() {
+    let mut ws = dock((900, 400), 4.0, &[1, 2]);
+    assert!(ws.add_on(7, Some("Audio")));
+    assert_eq!(ws.fronted(), [], "nothing was told of before");
+    assert!(ws.show_page(FIRST_PAGE));
+    assert_eq!(ws.fronted(), [(7, false), (1, true), (2, true)]);
+    assert_eq!(ws.fronted(), []);
+    let was = ws.focus().expect("one has the keyboard");
+    let other = 3 - was;
+    let at = ws.rect(other).expect("shown");
+    ws.moved(f64::from(at.x + 5), f64::from(at.y + 5));
+    ws.pressed();
+    ws.released();
+    assert_eq!(ws.fronted(), [(other, true)], "the keyboard came to it");
+    assert!(ws.show_page("Audio"));
+    assert_eq!(ws.fronted(), [(1, false), (2, false), (7, true)]);
+}
+
+/// **A bar along an edge the pointer is over is told as it leaves**, the
+/// page changed under it meanwhile by a button of its own.
+#[test]
+fn a_bar_is_left_after_its_button_changed_the_page() {
+    let mut ws = dock((900, 400), 4.0, &[1]);
+    ws.add_edge(10, Edge::Top, 40);
+    assert!(ws.add_on(7, Some("Tracks")));
+    assert!(ws.show_page(FIRST_PAGE));
+    ws.moved(20.0, 10.0);
+    assert_eq!(ws.pressed(), Some(10));
+    assert!(ws.show_page("Tracks"));
+    assert_eq!(ws.released(), Some(10), "its button is let go of");
+    let left = ws.moved(200.0, 200.0).left;
+    assert_eq!(left, Some(10));
 }
 
 /// **A carry over a panel's tabs is over the gap where a tab would open**:

@@ -758,6 +758,9 @@ impl Drawn {
         // let go of in the folder left, whose files the name says
         self.let_go(|_| false, answer);
         self.dir = to.clone();
+        if let Ok(mut recent) = self.recent.lock() {
+            recent.went(&to);
+        }
         self.last = Some(to);
         self.names = None;
         self.says_where(answer);

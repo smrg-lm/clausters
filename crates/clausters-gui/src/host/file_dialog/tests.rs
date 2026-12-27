@@ -865,6 +865,32 @@ fn the_storage_opens_over_a_window_and_goes_as_it_closes() {
     assert!(host.dialog(1).is_none(), "and it does not come back");
 }
 
+/// **The storage opens again where it was left**, though each time it is
+/// another dialog, and the next file dialog starts there.
+#[test]
+fn the_storage_opens_again_in_the_folder_it_was_left_in() {
+    let mut host = Host::new();
+    let window = r#"{"type":"window","children":[{"id":2,"type":"text"}]}"#;
+    host.define(1, GuiNode::parse(window.as_bytes()).unwrap());
+    let mut effects = Vec::new();
+    let shown = |host: &Host| {
+        let id = host.storage_over(1).expect("the storage's dialog");
+        let base = host.file_dialogs[&id].base;
+        let files = host.registry.get(base + FILES).expect("its chooser");
+        (base, files.props["path"].clone())
+    };
+    host.open_storage(1, &mut effects);
+    let (base, at) = shown(&host);
+    assert_eq!(at, "/");
+    let into = host.event_message(base + FILES, 0, vec![s("path"), s("/song")]);
+    assert!(host.file_dialog_event(&into));
+    let close = host.event_message(base + ACCEPT, 0, vec![s("click")]);
+    assert!(host.file_dialog_event(&close));
+    host.open_storage(1, &mut effects);
+    assert_eq!(shown(&host).1, "/song");
+    assert_eq!(places::start(&host.recent), Some("/song".into()));
+}
+
 /// A window's files are the disk's, so its host offers no storage to manage,
 /// whoever asks for the verb.
 #[test]

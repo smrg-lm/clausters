@@ -1,9 +1,9 @@
 //! The host's methods over a window's status line
 //! ([`crate::host::status`]).
 
-use crate::host::Host;
 use crate::host::menu::Entry;
 use crate::host::status::*;
+use crate::host::{Host, HostEffect};
 use clausters_gui_draw::rect::Rect;
 use std::collections::HashMap;
 
@@ -35,6 +35,22 @@ impl Host {
             .say(line);
     }
 
+    /// **[`Self::say`] of what comes with no gesture to draw it**, an answer
+    /// or the end of a run: the bar it is said on is drawn again, the dock's
+    /// footer where the window has none of its own.
+    pub(crate) fn say_late(&self, def_id: i32, line: Line, effects: &mut Vec<HostEffect>) {
+        self.say(def_id, line);
+        if self.status_away(def_id) {
+            effects.extend(
+                (self.status_footers().into_iter())
+                    .filter(|&footer| self.status_moved(footer))
+                    .map(HostEffect::Redraw),
+            );
+        } else {
+            effects.push(HostEffect::Redraw(def_id));
+        }
+    }
+
     /// **Says what `args`, reported to the owner of window `def_id`, did**: its
     /// `line`, or, where a report says none, what its owner did with it, once
     /// it answers ([`Self::say_did`]).
@@ -61,11 +77,11 @@ impl Host {
     /// where the report itself said nothing: a list or a dialog reports what
     /// was pressed, and only its owner knows what that did.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    pub(crate) fn say_did(&self, def_id: i32, what: &str) {
+    pub(crate) fn say_did(&self, def_id: i32, what: &str, effects: &mut Vec<HostEffect>) {
         let waits = (self.status.borrow().get(&def_id)).is_some_and(|s| s.unsaid);
         if waits {
             self.unsaid(def_id, false);
-            self.say(def_id, Line::of_owner(what));
+            self.say_late(def_id, Line::of_owner(what), effects);
         }
     }
 

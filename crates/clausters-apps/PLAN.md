@@ -3873,3 +3873,20 @@ finished work, where a pending item reads as done.
   the plugins)*: the rows of curves all read "plugin sidechain compressor ...",
   and the controls of a page "Filter ...". The part they share is what is to
   be left out.
+
+- ⬜ **A recording lands as an empty box for some seconds** *(2026-12-27,
+  exploring the editor in a page)*: 2 s for a take of 20 s, 5 s for one of a
+  minute, measured in a browser that draws in software. The box is placed
+  before its peaks are measured (`editing/multitrack_recording.rs`) and the
+  host then sums the samples itself; whether it turns to the peaks once they
+  are whole was not traced. The panel shown meanwhile says "Open", which is
+  not what is being done.
+- ⬜ **The line about the microphone stays after it is given** *(2026-12-27,
+  exploring the editor in a page)*: "the browser is asking for the microphone"
+  stands on the status bar with the track armed and heard. What opens the
+  input tells the engine and no window (`clausters-gui/src/host/web/apps_engine.rs`).
+- ⬜ **Each turn of a loop warns while it records** *(2026-12-27, exploring the
+  editor in a page)*: the lane sends the synth that writes the file again and
+  the server refuses the id, which is how one file is opened once
+  (`clausters-editing/src/recorder.rs`). It is right, and it is logged as a
+  fault, twice a turn.

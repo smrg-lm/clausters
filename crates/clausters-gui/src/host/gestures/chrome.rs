@@ -338,6 +338,9 @@ impl Gestures {
                 OscType::Int(active as i32),
             ],
         );
+        if let Some(GestureEffect::Emit { seq, .. }) = out.last() {
+            host.outbox.borrow_mut().note_news(*seq);
+        }
         Some(out)
     }
 

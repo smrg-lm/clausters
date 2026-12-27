@@ -1195,7 +1195,8 @@ impl Editing {
         self.sound(member, tracks, Reach::ALL, ids);
         ran.effects.push(effect("resync", json!({})));
         if let Some(reason) = crate::on_disk::said(&[], &[], &again) {
-            ran.effects.push(effect("say", json!({"reason": reason})));
+            ran.effects
+                .push(effect("say", json!({"reason": reason, "news": true})));
         }
         self.measure_gone_peaks(member, ran);
     }

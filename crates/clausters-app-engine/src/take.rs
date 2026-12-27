@@ -1058,13 +1058,40 @@ impl Files {
     /// interleaved; none when it does not read, which plays as silence.
     fn read(&mut self, layout: &Arc<Layout>, first: u64, frames: usize) -> &[f32] {
         self.span.clear();
+        let whole = layout.frames.saturating_sub(first).min(frames as u64);
         if self.open(layout)
             && let Some((_, reader)) = self.open.first_mut()
-            && reader.read(first, frames, &mut self.span).is_err()
+            && !matches!(reader.read(first, frames, &mut self.span), Ok(n) if n as u64 == whole)
         {
-            self.span.clear();
+            self.read_anew(layout, first, frames);
         }
         &self.span
+    }
+
+    /// **The file opened again, where another took its place**: a page's
+    /// handle on a file is no good once a save put another at its path, so
+    /// what plays goes on over the one that is there, until the take is
+    /// handed over again. Only one of the same shape; any other is silent.
+    fn read_anew(&mut self, layout: &Arc<Layout>, first: u64, frames: usize) {
+        self.span.clear();
+        let Ok(now) = Layout::open(&layout.path) else {
+            return;
+        };
+        let same = Layout {
+            frames: layout.frames,
+            ..now.clone()
+        } == **layout;
+        if !same {
+            return;
+        }
+        if let Ok(mut reader) = Reader::open(&now)
+            && reader.read(first, frames, &mut self.span).is_ok()
+            && let Some(held) = self.open.first_mut()
+        {
+            held.1 = reader;
+        } else {
+            self.span.clear();
+        }
     }
 }
 
@@ -1378,6 +1405,33 @@ mod tests {
         let pace = Arc::clone(feed.pace());
         drop(feed);
         pace.wait_filled();
+    }
+
+    /// **A file whose handle is no good is opened again at its path**: what
+    /// plays goes on over the one a save put there, and is silent only while
+    /// there is none of its shape.
+    #[test]
+    fn a_file_put_in_the_place_of_one_that_is_gone_goes_on_playing() {
+        let path = file("replaced", 48_000, 256);
+        let layout = Arc::new(Layout::open(&path).unwrap());
+        let mut files = Files {
+            open: Vec::new(),
+            span: Vec::new(),
+        };
+        let played = files.read(&layout, 8, 4).to_vec();
+        assert_eq!(played.len(), 4);
+        let cut = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        cut.set_len(layout.data_offset).unwrap();
+        assert!(files.read(&layout, 8, 4).is_empty(), "nothing to read");
+        let saved = file("saved", 48_000, 256);
+        std::fs::rename(&saved, &path).unwrap();
+        assert_eq!(files.read(&layout, 8, 4), played);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            files.read(&layout, 16, 4).len(),
+            4,
+            "read from what it holds"
+        );
     }
 
     /// A mono float file at `rate`, each frame told apart.

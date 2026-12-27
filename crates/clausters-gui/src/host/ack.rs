@@ -75,6 +75,9 @@ pub struct Pending {
     /// selected or of where a view stands leaves nothing that an answer has to
     /// come to.
     pub edits: bool,
+    /// Whether it only told that the window came back, so what the answer
+    /// says is news and no refusal.
+    pub news: bool,
 }
 
 /// What an owner said: how far it has processed, and what state that left.
@@ -120,6 +123,7 @@ impl Outbox {
             owner,
             about: Waiting::Act(None),
             edits: true,
+            news: false,
         });
         seq
     }
@@ -131,6 +135,13 @@ impl Outbox {
             pending.edits = false;
         }
         seq
+    }
+
+    /// The report stamped `seq` told that the window came back.
+    pub fn note_news(&mut self, seq: i32) {
+        if let Some(pending) = self.pending.iter_mut().rev().find(|p| p.seq == seq) {
+            pending.news = true;
+        }
     }
 
     /// Says what the edit stamped `seq` is of.

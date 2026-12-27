@@ -130,7 +130,7 @@ says.
 ## A file another program changed
 
 A window looks at its files on the disk **when it comes back to the front**,
-and never while it stays there. For each file another program changed since
+its page or its tab shown again included, and never while it stays there. For each file another program changed since
 the window read or saved it:
 
 - **If the window has no unsaved changes in it**, the file is read again, and

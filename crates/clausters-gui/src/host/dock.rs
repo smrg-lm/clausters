@@ -37,7 +37,7 @@
 //! laid out in the rectangles it measures and drawn by the window's own
 //! frame. The host's `--dock` is this element at the root, over windows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -388,6 +388,10 @@ pub struct Dock {
     hot: Option<Hot>,
     /// The pane the keyboard goes to: the one last pressed in.
     focus: Option<i32>,
+    /// Whether each pane was shown when their owners were last told
+    /// ([`Dock::fronted`]), and which had the keyboard.
+    told: BTreeMap<i32, bool>,
+    told_focus: Option<i32>,
     /// **The menu open over the dock**: a panel's or a page's.
     menu: Option<bar::DockMenu>,
     /// A floating panel's: one window taken out of the dock, with its bar
@@ -443,6 +447,8 @@ impl Dock {
             carry_gap: None,
             at: None,
             pointer: None,
+            told: BTreeMap::new(),
+            told_focus: None,
             grip: None,
             hot: None,
             focus: None,
@@ -556,6 +562,35 @@ impl Dock {
                 .groups
                 .iter()
                 .any(|g| !g.folded && g.panes.get(g.active) == Some(&def_id))
+    }
+
+    /// **The panes that came to the front since the last call, or went from
+    /// it** (`false`): shown or put behind another tab or page, and the one
+    /// the keyboard went to. It is what a window of its own would be told by
+    /// the desktop as a hand goes from one to another. A pane new here is
+    /// not one that came back.
+    pub(crate) fn fronted(&mut self) -> Vec<(i32, bool)> {
+        let now: BTreeMap<i32, bool> = (self.panes().into_iter())
+            .map(|pane| (pane, self.shown(pane)))
+            .collect();
+        if now == self.told && self.focus == self.told_focus {
+            return Vec::new();
+        }
+        let told = std::mem::replace(&mut self.told, now);
+        let mut out: Vec<(i32, bool)> = (self.told.iter())
+            .filter(|&(pane, shown)| told.get(pane).is_some_and(|was| was != shown))
+            .map(|(&pane, &shown)| (pane, shown))
+            .collect();
+        // what went is told before what came
+        out.sort_by_key(|&(_, shown)| shown);
+        let was = std::mem::replace(&mut self.told_focus, self.focus);
+        if let Some(pane) = self.focus.filter(|_| was != self.focus)
+            && told.get(&pane) == Some(&true)
+            && self.told.get(&pane) == Some(&true)
+        {
+            out.push((pane, true));
+        }
+        out
     }
 
     /// The surface's size.

@@ -1092,7 +1092,10 @@ impl Host {
                     // all, which ends where nobody is looking at a log
                     if say && let Some(Err(raised)) = &end {
                         diag::warn!("audio: {}", raised.message);
-                        self.say(def_id, status::Line::of_reason(None, &raised.message));
+                        let line = status::Line::of_reason(None, &raised.message);
+                        let mut drawn = Vec::new();
+                        self.say_late(def_id, line, &mut drawn);
+                        self.pending_effects.extend(drawn);
                     }
                     self.perform_audio(def_id, effects, actions);
                 }
@@ -1395,11 +1398,16 @@ impl Host {
                 }
                 "say" => {
                     let why = effect["reason"].as_str().unwrap_or_default();
-                    self.say(def_id, status::Line::of_reason(None, why));
+                    // news, which refuses nothing, is no refusal
+                    let line = match effect["news"].as_bool() {
+                        Some(true) => status::Line::of_owner(why),
+                        _ => status::Line::of_reason(None, why),
+                    };
+                    self.say_late(def_id, line, &mut fx);
                 }
                 "did" => {
                     let what = effect["text"].as_str().unwrap_or_default();
-                    self.say_did(def_id, what);
+                    self.say_did(def_id, what, &mut fx);
                 }
                 "clipboard" => {
                     let doc = effect["document"].as_str().unwrap_or_default();
