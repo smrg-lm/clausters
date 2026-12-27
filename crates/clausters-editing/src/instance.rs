@@ -818,6 +818,9 @@ struct RouteState {
     output: Option<(u64, usize, usize)>,
     #[serde(default)]
     output_ports: Ports,
+    /// The curve its output's pan is mapped to: the track's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_pan: Option<u64>,
     #[serde(default)]
     sends: BTreeMap<u64, SendState>,
 }
@@ -1392,6 +1395,8 @@ impl Instance {
         let output = track.output.map(|r| (r.bus.0, r.channels, channels));
         let mut out_ports: Ports = hand_ports(&[("pan", track.pan)], &strip_curves(curves));
         out_ports.insert("gain".into(), Port::Number(1.0));
+        let driven = curves.iter().find(|c| c.is_strip() && c.port == "pan");
+        let driven = driven.filter(|_| output.is_some()).map(|c| c.id.0);
         if state.output != output {
             if state.output.is_some() {
                 ops.push(Op::Free {
@@ -1413,7 +1418,15 @@ impl Instance {
                 });
             }
             state.output = output;
+            // the map goes with the node it was on
+            state.output_pan = None;
         } else if output.is_some() {
+            if state.output_pan.is_some() && driven.is_none() {
+                ops.push(Op::Unmap {
+                    handle: output_handle(id),
+                    port: "pan".into(),
+                });
+            }
             let moved = moved(&out_ports, &state.output_ports);
             if !moved.is_empty() {
                 ops.push(Op::Set {
@@ -1423,6 +1436,17 @@ impl Instance {
             }
         }
         state.output_ports = out_ports;
+        // **a pan's curve is heard where the track's signal is placed**: over a
+        // bus that is this strip and not the track's own, so it is mapped here
+        // as well, to the bus the curve writes
+        if let Some(curve) = driven.filter(|_| state.output_pan != driven) {
+            ops.push(Op::Map {
+                handle: output_handle(id),
+                port: "pan".into(),
+                bus: curve_bus_handle(curve),
+            });
+        }
+        state.output_pan = driven;
         // its sends
         let mut sends = BTreeMap::new();
         for send in &track.sends {

@@ -250,14 +250,7 @@ pub fn prepare(
                 format,
                 render,
             } if job.replaces == render::Replaces::Nothing => {
-                let to = match render.destination {
-                    Destination::File => path.clone(),
-                    _ => format!(
-                        "{}/{}.wav",
-                        path.trim_end_matches('/'),
-                        job_file_name(&job.name)
-                    ),
-                };
+                let to = file_of(render, path, job);
                 if !chosen.insert(to.clone()) {
                     return Err(format!("two files of the render are both {to}"));
                 }
@@ -478,6 +471,30 @@ fn stretches(multitrack: &Multitrack) -> bool {
         .flat_map(|t| t.take_lanes.iter())
         .flat_map(|l| l.regions.iter())
         .any(|r| !r.muted && !r.as_tape())
+}
+
+/// **The file `job` of `render` writes** under the path it was given: the
+/// file, or the one named after the job in the folder.
+fn file_of(render: &render::Render, path: &str, job: &render::Job) -> String {
+    match render.destination {
+        Destination::File => path.to_string(),
+        _ => format!(
+            "{}/{}.wav",
+            path.trim_end_matches('/'),
+            job_file_name(&job.name)
+        ),
+    }
+}
+
+/// **The files `render` of `multitrack` would write to `path`**, in the order
+/// of its jobs: what is asked about before one that is there is lost.
+pub(crate) fn files_of(
+    multitrack: &Multitrack,
+    render: &render::Render,
+    path: &str,
+) -> Result<Vec<String>, String> {
+    let jobs = render::plan(multitrack, render)?;
+    Ok(jobs.iter().map(|job| file_of(render, path, job)).collect())
 }
 
 /// A job's name as a file's: what a path cannot hold made a dash.

@@ -342,6 +342,10 @@ impl Element for Slider {
         true
     }
 
+    fn turns(&self) -> bool {
+        true
+    }
+
     fn reports_focus(&self) -> bool {
         false
     }

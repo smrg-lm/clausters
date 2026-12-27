@@ -6108,6 +6108,74 @@ fn a_mixdown_from_the_menu_asks_its_axes_then_its_file() {
     assert_eq!(render.format, "float");
 }
 
+/// **File > Export > Stems... is of every track as it opens, and never
+/// writes over a file without asking**: with nothing held it takes in
+/// everything; a folder that holds one of its names is asked about, another
+/// folder keeps it; and one a source is read from is refused, whoever asks.
+#[test]
+fn stems_ask_before_they_replace_and_never_write_over_a_source() {
+    let mut f = Fixture::new();
+    f.one_region("menu-stems");
+    let ids = f.windowed(true);
+    let up = |ran: &Ran, id: i32| {
+        let answers = ran.effects.iter().map(|e| &e["answer"]["corrections"]);
+        answers
+            .filter_map(Value::as_array)
+            .flatten()
+            .any(|c| c["widget"] == id && c["props"]["open"] == 1)
+    };
+    let named = |f: &mut Fixture, name: &str| {
+        let mut tracks = f.editor().multitrack().tracks.clone();
+        tracks[0].name = Some(name.into());
+        edit(f, json!({"intent": "settracks", "tracks": tracks}));
+    };
+    named(&mut f, "drums");
+    let folder = f.folder.join("st");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("drums.wav"), "kept").unwrap();
+    let into = json!(["", folder.to_string_lossy()]);
+
+    f.gesture(39, 1, "stems", json!([]));
+    let form = f.gesture(ids["render:ok"], 2, "click", json!([]));
+    assert!(up(&form, ids["render_folder"]), "{form:?}");
+    let asked = f.gesture(ids["render_folder"], 3, "chosen", into.clone());
+    assert!(asked.render.is_none(), "nothing written before the answer");
+    assert!(up(&asked, ids["render_over"]), "{asked:?}");
+    assert!(json!(asked.effects).to_string().contains("drums.wav"));
+    let other = f.gesture(ids["render_over:discard"], 4, "click", json!([]));
+    assert!(other.render.is_none() && up(&other, ids["render_folder"]));
+    f.gesture(ids["render_folder"], 5, "chosen", into.clone());
+    let batch = f
+        .gesture(ids["render_over:ok"], 6, "click", json!([]))
+        .render
+        .expect("carried out");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert_eq!(render.path, folder.join("drums.wav").to_string_lossy());
+    f.land(batch.run, Ok(()));
+
+    // the folder the take is read from, the track named as its file
+    let take = std::path::PathBuf::from(&*f.editor().take(SourceId(1)).unwrap().path);
+    named(&mut f, &take.file_stem().unwrap().to_string_lossy());
+    let beside = take.parent().unwrap().to_string_lossy().into_owned();
+    f.gesture(39, 7, "stems", json!([]));
+    f.gesture(ids["render:ok"], 8, "click", json!([]));
+    let refused = f.gesture(ids["render_folder"], 9, "chosen", json!(["", beside]));
+    assert!(refused.render.is_none());
+    assert!(json!(refused.effects).to_string().contains("plays"));
+    for (destination, path) in [
+        ("file_per_track", beside),
+        ("file", take.to_string_lossy().into()),
+    ] {
+        let ran = f.import(json!({"verb": "render", "render": {
+            "scope": {"kind": "session"}, "tap": "master",
+            "destination": destination, "originals": "kept"}, "path": path}));
+        assert!(ran.render.is_none());
+        assert!(matches!(ran.end, Some(Err(_))), "{destination}");
+    }
+}
+
 /// **A track's menu's Freeze freezes it, and Unfreeze unfreezes it at
 /// once**, and the window is told which tracks are frozen; a group's
 /// freezes the tracks it holds.
@@ -7400,6 +7468,53 @@ fn an_undone_insert_takes_its_row_from_the_effects_panel() {
     );
     let redone = f.import(json!({"verb": "redo"}));
     assert!(redone.effects.iter().any(|e| e["kind"] == "publish"));
+}
+
+/// **A strip's effects follow an undo with the mixer alone shown**: each is a
+/// widget of the strip, so the window is composed again.
+#[test]
+fn an_undone_insert_leaves_the_mixer_s_strip() {
+    for owner in ["master", "track"] {
+        let mut f = Fixture::new();
+        f.one_region("undone strip");
+        f.windowed(true);
+        f.gesture(39, 2, "toggle_panel:mixer", json!([]));
+        let owner = match owner {
+            "track" => json!({"track": f.editor().multitrack().tracks[0].id.0}),
+            master => json!(master),
+        };
+        let insert = json!([{"owner": owner, "def": "verb"}]);
+        f.gesture(39, 3, "insert_effect", insert);
+        for verb in ["undo", "redo"] {
+            let walked = f.import(json!({ "verb": verb }));
+            let publish = walked.effects.iter().any(|e| e["kind"] == "publish");
+            assert!(publish, "{verb} over {owner}");
+        }
+    }
+}
+
+/// **A track a hand adds is what it holds**, whichever panel has the window
+/// composed again by it, and the boxes held no longer are.
+#[test]
+fn a_track_added_by_a_hand_is_held_with_a_panel_open() {
+    for panel in ["", "links", "mixer", "routing", "effects"] {
+        let mut f = Fixture::new();
+        let region = f.one_region("held");
+        f.windowed(true);
+        if !panel.is_empty() {
+            f.gesture(39, 2, &format!("toggle_panel:{panel}"), json!([]));
+        }
+        let track = f.editor().multitrack().tracks[0].id.0.to_string();
+        f.gesture(40, 3, "marked", json!([region.to_string()]));
+        let rows = json!([track, "", 100, 0, "track 9", "", 100, 0]);
+        f.gesture(40, 4, "tracks", rows);
+        let made = f.editor().multitrack().tracks[1].id;
+        assert_eq!(f.editor().held_tracks(), [made], "{panel}");
+        let window = f.editor().clone().window(40, 41);
+        let drawn = find(&window, &|n| n["id"] == 40).expect("the tracks");
+        assert_eq!(drawn["held_tracks"], json!([made.0.to_string()]), "{panel}");
+        assert_eq!(drawn["selected"], json!([]), "{panel}");
+    }
 }
 
 /// **The effect chosen is chosen by its id**: a move undone leaves it the one

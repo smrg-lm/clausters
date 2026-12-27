@@ -49,6 +49,9 @@ pub enum Form {
     RenderFile,
     /// The folder a render to a file per track or per box writes into.
     RenderFolder,
+    /// **Whether a render into a folder replaces files that are there**, which
+    /// the folder's dialog cannot know: it names them.
+    RenderOver,
     /// **The device inputs a track records**, typed from one.
     RecordInputs,
     /// The file a track's template is saved to.
@@ -102,7 +105,7 @@ pub const TIERS: &[&str] = &["As heard, in real time", "Phase vocoder, offline v
 pub const SCOPES: &[&str] = &[
     "Everything",
     "The time range",
-    "The tracks of the boxes held",
+    "The tracks held",
     "The boxes held",
 ];
 /// Where the sound is taken, in the order of `render::Tap`.
@@ -174,6 +177,7 @@ impl Spec for Form {
             Form::Render => "render",
             Form::RenderFile => "render_file",
             Form::RenderFolder => "render_folder",
+            Form::RenderOver => "render_over",
             Form::RecordInputs => "record_inputs",
             Form::SaveTemplate | Form::OpenTemplate => "template",
         }
@@ -192,6 +196,7 @@ impl Spec for Form {
             Form::Render => "Render",
             Form::RenderFile => "Render to a file",
             Form::RenderFolder => "Render into a folder",
+            Form::RenderOver => crate::closing::REPLACED.title,
             Form::RecordInputs => "Record inputs",
             Form::SaveTemplate => "Save the track as a template",
             Form::OpenTemplate => "New track from a template",
@@ -242,6 +247,7 @@ impl Spec for Form {
             | Form::Repeat
             | Form::Strip
             | Form::Render
+            | Form::RenderOver
             | Form::RecordInputs => return None,
         })
     }
@@ -270,6 +276,7 @@ impl Spec for Form {
     fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
         match self {
             Form::Over => Some((crate::closing::OVER, "")),
+            Form::RenderOver => Some((crate::closing::REPLACED, "")),
             Form::Changed => Some((crate::on_disk::CHANGED, "")),
             _ => None,
         }
@@ -281,7 +288,7 @@ impl Spec for Form {
             Form::SaveAs => "Save",
             Form::ImportAudio | Form::ImportMidi => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
-            Form::Over | Form::Changed => "OK",
+            Form::Over | Form::Changed | Form::RenderOver => "OK",
             Form::Repeat => "Repeat",
             Form::Strip => "Strip",
             Form::Render => "Render",
@@ -302,7 +309,7 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 16] = [
+const FORMS: [Form; 17] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -316,6 +323,7 @@ const FORMS: [Form; 16] = [
     Form::Render,
     Form::RenderFile,
     Form::RenderFolder,
+    Form::RenderOver,
     Form::RecordInputs,
     Form::SaveTemplate,
     Form::OpenTemplate,

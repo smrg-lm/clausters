@@ -333,6 +333,10 @@ impl Element for Knob {
         true
     }
 
+    fn turns(&self) -> bool {
+        true
+    }
+
     fn reports_focus(&self) -> bool {
         false
     }

@@ -580,7 +580,18 @@ impl MultitrackEditor {
         self.exclusive_solo(&mut payloads);
         // and the quick link's mix
         self.quick_mix(&mut payloads);
+        let stood: Vec<_> = self.multitrack().tracks.iter().map(|t| t.id).collect();
         let (why, mut corrections) = self.landed(payloads, label, Drawn::Hand, out);
+        // **a track a hand added is what it holds**: the window drew it held
+        // under a name of its own, and composed again it is told what is held
+        if tag == "tracks" && why.is_none() {
+            let made: Vec<_> = (self.multitrack().tracks.iter().map(|t| t.id))
+                .filter(|id| !stood.contains(id))
+                .collect();
+            if !made.is_empty() {
+                corrections.extend(self.hold_tracks(made));
+            }
+        }
         // **The boxes the owner put elsewhere than the hand drew them**: the
         // others of a group moved by one of its members, a box cut away
         // behind another, one carried past another and over it. The window reports every box it draws, so one it

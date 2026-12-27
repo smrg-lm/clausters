@@ -122,6 +122,15 @@ impl MultitrackEditor {
             .or_else(|| self.doc.read.get(&source).map(|read| read.path.clone()))
     }
 
+    /// **Whether file `path` is one a source of this multitrack reads**,
+    /// placed or not, however the path is written.
+    pub(super) fn plays_file(&self, path: &str) -> bool {
+        let known = self.doc.takes.keys().chain(self.doc.read.keys());
+        known
+            .filter_map(|id| self.located(*id))
+            .any(|held| crate::on_disk::same_file(&held, path))
+    }
+
     /// **The source of this multitrack that is file `path`**, if one is.
     pub(super) fn holding(&self, path: &str) -> Option<SourceId> {
         let mut ids: Vec<SourceId> = self

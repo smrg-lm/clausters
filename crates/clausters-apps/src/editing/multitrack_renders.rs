@@ -109,6 +109,16 @@ impl Editing {
                 caller.delete(&files);
             }
         }
+        // a render to files never writes over a sound the multitrack reads
+        if let Asked::Render {
+            render,
+            path: Some(path),
+            ..
+        } = asked
+            && let Some(Member::Multitrack(editor)) = self.member(member)
+        {
+            editor.files_of(render, path)?;
+        }
         for folder in rendering.folders() {
             clausters_core::platform::files::create_dir_all(&folder)
                 .map_err(|e| format!("{folder}: {e}"))?;

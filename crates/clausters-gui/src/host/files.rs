@@ -845,6 +845,8 @@ impl Chooser {
             Status::Failed(why) => Some(why),
             _ if self.passing(&self.root.entries).next().is_some() => None,
             Status::Asking | Status::Waiting => Some("listing..."),
+            // a folder chooser over files, or a kind the folder has none of
+            Status::Listed if !self.root.entries.is_empty() => Some("(nothing of this kind)"),
             Status::Listed => Some("(empty)"),
         }
     }

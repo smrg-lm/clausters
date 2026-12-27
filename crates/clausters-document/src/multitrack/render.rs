@@ -374,7 +374,7 @@ pub fn plan(multitrack: &Multitrack, render: &Render) -> Result<Vec<Job>, String
             });
         }
         Destination::FilePerTrack => {
-            for &track in &tracks {
+            for &track in tracks.iter().filter(|t| sounds(&played, **t)) {
                 let span = match span {
                     Some(span) => span,
                     None => match span_of(track) {
@@ -484,6 +484,16 @@ pub fn for_join(multitrack: &Multitrack, region: NodeId) -> Result<Job, String> 
         held.matrix = None;
     }
     Ok(job)
+}
+
+/// **Whether `track` has a signal of its own**: a VCA's track and a folder
+/// that sums nothing have none, and a file of one would be the tracks it
+/// scales or holds.
+fn sounds(multitrack: &Multitrack, track: NodeId) -> bool {
+    !super::links::is_vca(multitrack, track)
+        && multitrack
+            .track(track)
+            .is_some_and(|t| !t.is_folder() || t.sums())
 }
 
 /// Every track, in order.

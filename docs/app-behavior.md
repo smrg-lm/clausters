@@ -1736,7 +1736,10 @@ code that keeps it lives.
   it does over the view (`panels::Panel::showing`). *(After a press in a list the
   loop's and the views' letters did nothing, `Home` in the history went to its
   first entry, and nothing on the screen said that the list had the keys.)* A
-  list in a dialog keeps them, since nothing behind it can be meant.
+  list in a dialog keeps them, since nothing behind it can be meant. A fader
+  and a dial leave `Home` and `End` too once a press has turned them, and keep
+  the arrows, which step them; one reached with Tab shows its ring and keeps
+  them all.
 - **An edit is in the history; a view state is not.** Cuts, pastes, strokes,
   curve points and Apply are history entries; which layer is shown, which
   channels are folded, which folders of a multitrack are folded, the scroll

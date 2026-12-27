@@ -1278,6 +1278,28 @@ fn a_press_on_a_control_gives_it_the_focus_without_saying_so() {
     assert!(said.iter().all(|args| args[0] != focus), "{said:?}");
 }
 
+/// **`Home` after a fader is turned by hand is the window's**, which nothing
+/// on the screen denies: the arrows still step it, and one the keyboard
+/// reached goes to its ends.
+#[test]
+fn a_control_a_press_turned_leaves_home_and_end_to_the_window() {
+    let mut host = host_from(PANEL);
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    let r = rect_of(&host, &ctx, 7);
+    click(&mut g, &mut host, &ctx, mid(r));
+    press_key(&mut g, &mut host, &ctx, Key::Right);
+    let turned = value_of(&host, 7);
+    for key in [Key::Home, Key::End] {
+        press_key(&mut g, &mut host, &ctx, key);
+        assert_eq!(value_of(&host, 7), turned);
+    }
+    press_key(&mut g, &mut host, &ctx, Key::Tab);
+    host.focus(1, 7);
+    press_key(&mut g, &mut host, &ctx, Key::Home);
+    assert_ne!(value_of(&host, 7), turned, "reached by the keyboard");
+}
+
 // ---- what a container shows of itself ----
 
 const SECTION: &str = r#"{"type":"window","margin":0,"flow":"col","status":false,"children":[

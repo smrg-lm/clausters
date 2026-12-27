@@ -358,8 +358,14 @@ fn named(args: &Args) -> Option<Vec<NodeId>> {
 pub(super) type Shown = (String, &'static str, Map<String, Value>);
 
 /// What the mixer's widgets are made from: each track of the page with the
-/// sends its strip shows and whether it has an instrument's row, how many strips there are, and the routing's.
-type Layout = (Vec<(u64, bool, Vec<u64>)>, usize, Vec<Option<NodeId>>);
+/// sends and the effects its strip shows and whether it has an instrument's
+/// row, the master's effects, how many buses there are, and the links' VCAs.
+type Layout = (
+    Vec<(u64, bool, Vec<u64>, Vec<u64>)>,
+    Vec<u64>,
+    usize,
+    Vec<Option<NodeId>>,
+);
 
 /// A strip's switch: its part, its words, its tip and the port of the track
 /// it shows.
@@ -1257,7 +1263,7 @@ impl MultitrackEditor {
     }
 
     /// What the mixer's composition depends on: the tracks of the page, the
-    /// sends each shows, the buses.
+    /// sends and the effects each shows, the master's, the buses.
     fn mixer_layout(&self) -> Layout {
         let multitrack = self.multitrack();
         (
@@ -1268,9 +1274,11 @@ impl MultitrackEditor {
                         t.id.0,
                         self.instrument_row(&multitrack, t.id).is_some(),
                         sends,
+                        t.effects.iter().map(|e| e.id).collect(),
                     )
                 })
                 .collect(),
+            multitrack.master.effects.iter().map(|e| e.id).collect(),
             multitrack.buses.len(),
             // a link added or gone is a row, a VCA a strip
             multitrack.links.iter().map(|l| l.vca).collect(),

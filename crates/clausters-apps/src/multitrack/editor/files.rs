@@ -133,6 +133,15 @@ impl MultitrackEditor {
             Said::Apart if matches!(open.form, dialogs::Form::Over | dialogs::Form::Changed) => {
                 self.open_save_as()
             }
+            // the files stay, and the folder is chosen again
+            Said::Apart if open.form == dialogs::Form::RenderOver => {
+                let mut corrections = crate::forms::corrections(self.dialogs.hide());
+                corrections.extend(crate::forms::corrections(
+                    self.dialogs
+                        .open(dialogs::Form::RenderFolder, Default::default()),
+                ));
+                (None, corrections)
+            }
             // the file another program changed, read again over this
             // window's work
             Said::Accept if open.form == dialogs::Form::Changed => {
@@ -177,7 +186,10 @@ impl MultitrackEditor {
             Said::Accept
                 if matches!(
                     open.form,
-                    dialogs::Form::Render | dialogs::Form::RenderFile | dialogs::Form::RenderFolder
+                    dialogs::Form::Render
+                        | dialogs::Form::RenderFile
+                        | dialogs::Form::RenderFolder
+                        | dialogs::Form::RenderOver
                 ) =>
             {
                 self.render_answered(&open, out)

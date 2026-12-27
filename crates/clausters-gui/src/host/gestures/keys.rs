@@ -147,7 +147,15 @@ impl Gestures {
         // The element's own arm first; then, for Space and Enter, the
         // keyboard's press -- do what a click on this control does.
         let pressed = matches!(key, Key::Enter | Key::Char(' '));
+        // a fader a hand has let go of shows no focus, so the ends are the
+        // window's cursor's
+        let ends = matches!(key, Key::Home | Key::End)
+            && !host.focus_ring_shown()
+            && crate::host::chrome::modal_start(&placed).is_none();
         let (events, selected, submits) = element::with(host, ctx, at, |el, placed| {
+            if ends && el.turns() {
+                return (None, None, false);
+            }
             let events = el
                 .key(&key, &mut input)
                 .or_else(|| pressed.then(|| el.activate(placed)).flatten());

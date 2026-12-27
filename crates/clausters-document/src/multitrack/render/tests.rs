@@ -80,6 +80,34 @@ fn stems_solo_each_track_through_the_master() {
     assert_eq!(jobs[0].name, "drums");
 }
 
+/// **A file per track is of the tracks that have a signal**: a VCA's and a
+/// folder's would be the tracks they scale and hold. A group sums its own, so
+/// it has one.
+#[test]
+fn a_file_per_track_leaves_out_a_vca_and_a_folder() {
+    let mut multitrack = multitrack();
+    multitrack.tracks.push(Track::new(NodeId(5), NodeId(6)));
+    let mut folder = Track::new(NodeId(7), NodeId(8));
+    folder.folder = true;
+    multitrack.tracks.push(folder);
+    let mut group = Track::new(NodeId(9), NodeId(20)).named("group");
+    group.feed = crate::multitrack::Feed::Bus(NodeId(50));
+    multitrack.tracks.push(group);
+    let mut set = crate::multitrack::LinkSet::new(NodeId(30), vec![NodeId(1)]);
+    set.vca = Some(NodeId(5));
+    multitrack.links.push(set);
+    let all = multitrack.tracks.iter().map(|t| t.id).collect();
+    let mut everything = Render::stems(Vec::new());
+    everything.scope = Scope::Session;
+    for render in [Render::stems(all), everything] {
+        let jobs = plan(&multitrack, &render).unwrap();
+        let names: Vec<_> = jobs.iter().map(|job| job.name.as_str()).collect();
+        assert_eq!(names, ["drums", "bass", "group"]);
+    }
+    let vca = Render::stems(vec![NodeId(5)]);
+    assert!(plan(&multitrack, &vca).is_err());
+}
+
 #[test]
 fn a_glue_renders_each_track_s_clips_and_lands_one_region_in_their_place() {
     let multitrack = multitrack();

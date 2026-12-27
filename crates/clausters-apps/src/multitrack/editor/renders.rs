@@ -53,11 +53,13 @@ const TIERS: [Tier; 2] = [Tier::RealTime, Tier::Offline];
 const ORIGINALS: [Originals; 3] = [Originals::Kept, Originals::Muted, Originals::Removed];
 
 /// **A render the form asked, waiting for where it writes**: its axes and
-/// its sample format.
+/// its sample format, and the folder chosen while what it would replace there
+/// is asked about.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Pending {
     pub render: Render,
     pub format: String,
+    pub into: Option<String>,
 }
 
 impl MultitrackEditor {
@@ -114,11 +116,15 @@ impl MultitrackEditor {
             }
             "mixdown" => return self.ask_render(Render::mixdown()),
             "stems" => {
-                let mut tracks = self.held_tracks();
-                if tracks.is_empty() {
-                    tracks = self.multitrack().tracks.iter().map(|t| t.id).collect();
-                }
-                return self.ask_render(Render::stems(tracks));
+                // with no track held they are everything, as the form then
+                // says, and it is read again when it is answered
+                let tracks = self.held_tracks();
+                let scope = tracks.is_empty().then_some(Scope::Session);
+                let stems = Render::stems(tracks);
+                return self.ask_render(Render {
+                    scope: scope.unwrap_or(stems.scope),
+                    ..stems
+                });
             }
             "render_in_place" if held.is_empty() => {
                 return (Some("no box is held".into()), Vec::new());
@@ -217,17 +223,44 @@ impl MultitrackEditor {
         let hidden = crate::forms::corrections(self.dialogs.hide());
         if matches!(
             open.form,
-            dialogs::Form::RenderFile | dialogs::Form::RenderFolder
+            dialogs::Form::RenderFile | dialogs::Form::RenderFolder | dialogs::Form::RenderOver
         ) {
             let Some(pending) = self.rendering.take() else {
                 return (None, hidden);
             };
-            let Some(path) = open.path() else {
+            let over = open.form == dialogs::Form::RenderOver;
+            let Some(path) = pending
+                .into
+                .clone()
+                .filter(|_| over)
+                .or_else(|| open.path())
+            else {
                 return (
                     Some("a render to files is written somewhere".into()),
                     hidden,
                 );
             };
+            // a save's dialog asks about the file it names; a folder's knows
+            // none of the names, so what is there is asked about here
+            if open.form == dialogs::Form::RenderFolder {
+                let files = match self.files_of(&pending.render, &path) {
+                    Ok(files) => files,
+                    Err(why) => return (Some(why), hidden),
+                };
+                if let Some(says) = replaced(&files) {
+                    self.rendering = Some(Pending {
+                        into: Some(path),
+                        ..pending
+                    });
+                    let values = [(crate::forms::SAYS.to_string(), says)];
+                    let mut corrections = hidden;
+                    corrections.extend(crate::forms::corrections(
+                        self.dialogs
+                            .open(dialogs::Form::RenderOver, values.into_iter().collect()),
+                    ));
+                    return (None, corrections);
+                }
+            }
             out.render = Some(Box::new(Asked::Render {
                 render: pending.render,
                 path: Some(path),
@@ -262,12 +295,30 @@ impl MultitrackEditor {
         } else {
             dialogs::Form::RenderFolder
         };
-        self.rendering = Some(Pending { render, format });
+        self.rendering = Some(Pending {
+            render,
+            format,
+            into: None,
+        });
         let mut corrections = hidden;
         corrections.extend(crate::forms::corrections(
             self.dialogs.open(form, Default::default()),
         ));
         (None, corrections)
+    }
+
+    /// **The files `render` would write to `path`**, or why it cannot: a
+    /// render never writes over a file the multitrack reads, which would be
+    /// lost with every box that plays it.
+    pub(crate) fn files_of(&self, render: &Render, path: &str) -> Result<Vec<String>, String> {
+        let files = crate::multitrack::rendering::files_of(&self.multitrack(), render, path)?;
+        match files.iter().find(|file| self.plays_file(file)) {
+            Some(file) => Err(format!(
+                "{} is a sound this multitrack plays: render to another place",
+                crate::files::name(file)
+            )),
+            None => Ok(files),
+        }
     }
 
     /// **The render the form states**, over what the window holds now.
@@ -284,7 +335,7 @@ impl MultitrackEditor {
             "tracks" => {
                 let tracks = self.held_tracks();
                 if tracks.is_empty() {
-                    return Err("no box is held on a track".into());
+                    return Err("no track is held".into());
                 }
                 Scope::Tracks { tracks }
             }
@@ -308,4 +359,22 @@ impl MultitrackEditor {
             tier: TIERS[pick(dialogs::TIER, dialogs::TIERS)],
         })
     }
+}
+
+/// **What is said before `files` are written**: the ones that are there, by
+/// name, or `None` where none is.
+fn replaced(files: &[String]) -> Option<String> {
+    let there: Vec<_> = files
+        .iter()
+        .filter(|file| clausters_core::platform::files::exists(file))
+        .collect();
+    let first = crate::files::name(there.first()?);
+    Some(match there.len() {
+        1 => format!("\"{first}\" is in that folder, and what it holds now is lost."),
+        n => format!(
+            "\"{first}\" and {} more of this render's files are in that folder, \
+             and what they hold now is lost.",
+            n - 1
+        ),
+    })
 }

@@ -149,6 +149,15 @@ pub const OVER: Question = Question {
     loses: true,
 };
 
+/// **What is asked before files in a folder are written over**, by a verb
+/// that names them itself: another folder keeps them.
+pub const REPLACED: Question = Question {
+    title: "Replace the files there?",
+    accept: "Replace",
+    apart: "Another folder...",
+    loses: true,
+};
+
 impl Question<'_> {
     /// The props that say it, for the dialog and for its three buttons by
     /// name: what a dialog is built with, and what one that asks several

@@ -2912,6 +2912,14 @@ pub trait Element: fmt::Debug {
         true
     }
 
+    /// **Whether a press turns it**, as a fader and a dial are turned: with the
+    /// focus a press left there, which nothing shows, `Home` and `End` are the
+    /// window's and not its two ends. A dialog's, and one the keyboard
+    /// reached, keep them.
+    fn turns(&self) -> bool {
+        false
+    }
+
     /// **The focus left this element**: what it was in the middle of is
     /// settled, and whatever that comes to is reported like a key's answer.
     ///

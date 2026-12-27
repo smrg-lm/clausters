@@ -803,7 +803,12 @@ already chosen:
 
 **File → Export → Mixdown...** renders the master over everything to one
 file, and **Stems...** each track through the master, a file each, aligned
-from the start. **Edit → Render in place...** renders the boxes held where
+from the start: the tracks held, or every one where none is. A VCA's track and
+a folder that sums nothing have no signal and no file; a group has one, which
+is the sum of its tracks', so the files of everything add up to more than the
+mix where there are groups. Files of the same name in the folder are asked
+about before they are replaced, and a render never writes over a sound the
+multitrack plays. **Edit → Render in place...** renders the boxes held where
 they are, muting them, and **Edit → Glue** makes them one box per track, as
 they sound. What lands on the multitrack is one step of the history, its
 files in the multitrack's folder.

@@ -1206,6 +1206,65 @@ fn sends_outputs_a_group_and_a_solo_are_heard() {
     );
 }
 
+/// **A pan's curve is heard through a bus as straight to the master**: with
+/// the track's output moved to a group, with the curve drawn once it is
+/// there, and once it is gone the track is back where the hand left it.
+#[test]
+fn a_pan_curve_is_heard_through_a_group() {
+    use clausters_document::multitrack::{Automation, Bus, Feed, Output};
+    use clausters_document::{Opaque, Point};
+
+    let (mut s, long) = routed_session(2, 1, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let mut pan = Automation::new(NodeId(90), Opaque(serde_json::json!({"port": "pan"})));
+    pan.points = vec![Point {
+        at: Second(0.0),
+        value: -1.0,
+        data: Opaque::none(),
+    }];
+    let mut group = Track::new(NodeId(60), NodeId(61));
+    group.feed = Feed::Bus(NodeId(50));
+    let mut multitrack = Multitrack {
+        channels: 2,
+        buses: vec![Bus::new(NodeId(50), 2).named("group")],
+        tracks: vec![source_track(10, 1, long), group],
+        ..Multitrack::default()
+    };
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let mut heard = |s: &mut NrtSession, multitrack: &Multitrack, play: bool| {
+        let steps = playback
+            .sync(multitrack, SR, &sources, 1.0, &mut ids)
+            .unwrap();
+        run(s, steps);
+        if play {
+            run(s, playback.play(false, View::default()));
+        }
+        let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+        *out.as_chunks::<2>().0.last().expect("a frame")
+    };
+    let left = |[l, r]: [f32; 2]| l > 0.4 && r.abs() < 0.01;
+
+    multitrack.tracks[0].automation = vec![pan.clone()];
+    assert!(left(heard(&mut s, &multitrack, true)), "to the master");
+    multitrack.tracks[0].output = Output::Bus(NodeId(50));
+    let through = heard(&mut s, &multitrack, false);
+    assert!(left(through), "through the group: {through:?}");
+    multitrack.tracks[0].automation.clear();
+    let [l, r] = heard(&mut s, &multitrack, false);
+    assert!((l - r).abs() < 0.01 && l > 0.3, "the centre: {l} {r}");
+    multitrack.tracks[0].automation = vec![pan];
+    let drawn = heard(&mut s, &multitrack, false);
+    assert!(left(drawn), "drawn over the group: {drawn:?}");
+}
+
 /// **A loop of buses is heard around it**, a block late a turn, and once it is
 /// broken what is left is what the same routing made anew sounds.
 #[test]
