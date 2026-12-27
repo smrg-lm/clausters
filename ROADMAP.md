@@ -172,10 +172,6 @@ Each is owned by its plan:
   UMP-over-our-own-transport direction has no date. It is listed so that
   "unscheduled" reads as a decision rather than an oversight.
 
-- ⬜ **An OSC score is a source, as a sound file is, and a session holds
-  none inside** *(`crates/clausters-document/PLAN.md`, Found by use)*. **The
-  design:** what of a note for the server an OSC score keeps.
-
 ### The widgets the applications lack
 
 Every control and every view that a hand looks for and does not find, whether

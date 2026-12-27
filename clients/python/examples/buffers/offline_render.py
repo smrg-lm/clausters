@@ -26,7 +26,8 @@ import sys
 
 from clausters import Session
 from clausters.base import Routine
-from clausters.seq import pbind, pseq, pwhite
+from clausters.render import render_score
+from clausters.seq import EventSequence, pbind, pseq, pwhite
 
 #: Where a run leaves its file when no path is given: ``examples/out/``, the
 #: git-ignored directory every generator in this tree writes to -- beside the
@@ -96,9 +97,34 @@ def run(path: str = str(OUT / "offline_render.wav")):
     return stats
 
 
+# %% [markdown]
+# ## The score as events, and back
+# What was rendered is an OSC score: commands at seconds. `from_osc_score` reads
+# one as a sequence of events -- each synth started and released a note, with
+# its pitch and its length, and any other command (the closing `/node_free`) an
+# event with its message -- which a roll edits and a script changes.
+# `to_osc_score` writes the commands again.
+
+# %%
+def events(path: str = str(OUT / "offline_render_higher.wav")):
+    """The phrase's score read as events, moved up a fifth and rendered."""
+    take = EventSequence.from_osc_score(session.server.interface.score)
+    for event in take.events:
+        if event.get("type") == "note":
+            print(f"{event.at:5.2f} s  {event.get('freq'):7.2f} Hz  "
+                  f"{event.get('sustain'):.2f} s")
+            event["freq"] = event.get("freq") * 1.5
+        else:
+            print(f"{event.at:5.2f} s  {event.get('addr')} {event.get('args')}")
+    stats = render_score(take.to_osc_score().bytes(), sample_rate=SR, path=path)
+    print(f"wrote {path}: {stats.duration:.2f} s, a fifth higher")
+    return stats
+
+
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     run(next((a for a in sys.argv[1:] if not a.startswith("-")),
              str(OUT / "offline_render.wav")))
+    events()
 else:
-    print("score ready - run('out.wav') to render it")
+    print("score ready - run('out.wav') to render it, events() to read it as notes")

@@ -11,6 +11,7 @@
 //! (`add_action`, `has_gate`). A client whose idiom spells a key otherwise
 //! translates it at its door.
 
+use crate::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::wire::midi::Message;
@@ -281,25 +282,119 @@ pub fn sustain_of(keys: &Map<String, Value>) -> f64 {
     )
 }
 
-/// One argument of a rendered OSC message, typed as the wire carries it.
+/// One argument of an OSC message, typed as the wire carries it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Arg {
     Str(String),
     Int(i32),
     Float(f32),
+    Long(i64),
+    Double(f64),
+    Blob(Vec<u8>),
 }
 
 impl Arg {
-    /// The argument as a door carries it: `[tag, value]`, the tag `"s"`, `"i"`
-    /// or `"f"`, so a float with an integral value stays a float.
+    /// The argument as a door carries it: `[tag, value]`, the tag the wire's
+    /// (`"s"`, `"i"`, `"f"`, `"h"`, `"d"` or `"b"`, a blob's value its bytes),
+    /// so a float with an integral value stays a float.
     #[must_use]
     pub fn tagged(&self) -> Value {
         match self {
-            Self::Str(s) => Value::from(vec![Value::from("s"), Value::from(s.as_str())]),
-            Self::Int(i) => Value::from(vec![Value::from("i"), Value::from(*i)]),
-            Self::Float(f) => Value::from(vec![Value::from("f"), Value::from(f64::from(*f))]),
+            Self::Str(s) => serde_json::json!(["s", s]),
+            Self::Int(i) => serde_json::json!(["i", i]),
+            Self::Float(f) => serde_json::json!(["f", f64::from(*f)]),
+            Self::Long(h) => serde_json::json!(["h", h]),
+            Self::Double(d) => serde_json::json!(["d", d]),
+            Self::Blob(b) => serde_json::json!(["b", b]),
         }
     }
+
+    /// **The argument as an event's `args` and a lane's message write it**:
+    /// the plain value where that says its type -- an integer an int32, a
+    /// number with a fraction a float, a text -- and [`Self::tagged`] where it
+    /// would not.
+    #[must_use]
+    pub fn written(&self) -> Value {
+        match self {
+            Self::Str(s) => Value::from(s.as_str()),
+            Self::Int(i) => Value::from(*i),
+            Self::Float(f) if f.is_finite() && f.fract() != 0.0 => Value::from(f64::from(*f)),
+            _ => self.tagged(),
+        }
+    }
+
+    /// Reads one [`Self::written`], or [`Self::tagged`]: a number past what an
+    /// int32 counts is an int64, and a boolean the 1 or 0 the wire carries.
+    /// `None` for what no argument is.
+    #[must_use]
+    pub fn read(value: &Value) -> Option<Self> {
+        let int = |n: i64| i32::try_from(n).map_or(Self::Long(n), Self::Int);
+        match value {
+            Value::Number(n) => match n.as_i64() {
+                Some(n) => Some(int(n)),
+                None => n.as_f64().map(|n| Self::Float(n as f32)),
+            },
+            Value::String(s) => Some(Self::Str(s.clone())),
+            Value::Bool(b) => Some(Self::Int(i32::from(*b))),
+            Value::Array(pair) => {
+                let [Value::String(tag), value] = pair.as_slice() else {
+                    return None;
+                };
+                match tag.as_str() {
+                    "s" => value.as_str().map(|s| Self::Str(s.into())),
+                    "i" => value.as_f64().map(|n| Self::Int(n as i32)),
+                    "f" => value.as_f64().map(|n| Self::Float(n as f32)),
+                    "h" => value
+                        .as_i64()
+                        .or_else(|| value.as_f64().map(|n| n as i64))
+                        .map(Self::Long),
+                    "d" => value.as_f64().map(Self::Double),
+                    "b" => serde_json::from_value(value.clone()).ok().map(Self::Blob),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The argument `arg` is, or `None` for a type no command takes.
+    #[must_use]
+    pub fn of(arg: &OscType) -> Option<Self> {
+        Some(match arg {
+            OscType::String(s) => Self::Str(s.clone()),
+            OscType::Int(i) => Self::Int(*i),
+            OscType::Float(f) => Self::Float(*f),
+            OscType::Long(h) => Self::Long(*h),
+            OscType::Double(d) => Self::Double(*d),
+            OscType::Blob(b) => Self::Blob(b.clone()),
+            OscType::Bool(b) => Self::Int(i32::from(*b)),
+            _ => return None,
+        })
+    }
+}
+
+impl From<Arg> for OscType {
+    fn from(arg: Arg) -> Self {
+        match arg {
+            Arg::Str(s) => Self::String(s),
+            Arg::Int(i) => Self::Int(i),
+            Arg::Float(f) => Self::Float(f),
+            Arg::Long(h) => Self::Long(h),
+            Arg::Double(d) => Self::Double(d),
+            Arg::Blob(b) => Self::Blob(b),
+        }
+    }
+}
+
+/// **An OSC event as its message**: its `addr` and its `args`
+/// ([`Arg::read`]), one that is no argument left out. `None` for an event
+/// that names no address.
+#[must_use]
+pub fn osc_message(keys: &Map<String, Value>) -> Option<(String, Vec<Arg>)> {
+    let addr = keys.get("addr").and_then(Value::as_str)?;
+    let args = keys.get("args").and_then(Value::as_array);
+    let args = args.into_iter().flatten().filter_map(Arg::read).collect();
+    Some((addr.to_string(), args))
 }
 
 /// A note rendered for a synth: the message that starts it, the one that ends

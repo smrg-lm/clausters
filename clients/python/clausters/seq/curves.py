@@ -51,15 +51,18 @@ class _Note:
     """A sounding note: where it starts and ends on its axis, and its own
     curves as written."""
 
-    __slots__ = ("node", "start", "beat", "off", "channel", "freq", "curves")
+    __slots__ = ("node", "start", "beat", "off", "channel", "instrument",
+                 "freq", "curves")
 
-    def __init__(self, node, start, beat, off, channel, freq, curves):
+    def __init__(self, node, start, beat, off, channel, instrument, freq, curves):
         self.node = node
         self.start = start
         #: The beat it started on -- its curves' zero. Seconds with no clock.
         self.beat = beat
         self.off = off
         self.channel = channel
+        #: The def it plays, for a channel's curve that keeps to one.
+        self.instrument = instrument
         self.freq = freq
         self.curves = curves
 
@@ -144,7 +147,8 @@ class _Axis:
             "sample_rate": self.emitter.sample_rate(self.clock),
             "from": start, "to": to, "start": first,
             "notes": [{"node": n.node, "start": n.start, "off": n.off,
-                       "channel": n.channel, "freq": n.freq, "curves": n.curves,
+                       "channel": n.channel, "instrument": n.instrument,
+                       "freq": n.freq, "curves": n.curves,
                        **self._position(n.beat, start, to)} for n in notes],
             "channels": [{"id": c.id, "start": c.start, "target": c.target,
                           "points": c.points,
@@ -352,7 +356,9 @@ class CurveEmitter:
                    else when.at(sustain).secs())
             note = _Note(int(node), start, beat,
                          off if math.isfinite(off) else None,
-                         int(event.get("channel", 0) or 0), float(event.freq()), written)
+                         int(event.get("channel", 0) or 0),
+                         str(event.get("instrument") or "default"),
+                         float(event.freq()), written)
             self._notes[note.node] = axis
             return axis.begin(note)
 

@@ -68,6 +68,11 @@ pub fn answer(request: &Value) -> Value {
 ///   "extension"}`, the file of its format -- over `over`, the file it was
 ///   read from, when there is one, which keeps what the file holds that the
 ///   sequence has no place for ([`crate::notes::file::write_over`]);
+/// - `{"sequence_osc_score": <sequence>, "sample_rate": hertz}`:
+///   `{"bundles": [[seconds, [byte, ...]]]}`, the sequence as the bundles of
+///   an OSC score, each encoded (`clausters_editing::osc_score`);
+/// - `{"osc_score_sequence": [byte, ...]}`: the sequence an OSC score's file
+///   says;
 /// - `{"saved_over": path}`: whether a score, which is written as MEI, is
 ///   saved over the file at `path` when no other is named
 ///   ([`crate::kinds::saved_over`]);
@@ -84,7 +89,9 @@ pub fn answer(request: &Value) -> Value {
 fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
     use crate::multitrack::sequences;
     use crate::multitrack::sources::Place;
+    use clausters_core::wire::osc::score;
     use clausters_document::EventSequence;
+    use clausters_editing::osc_score;
     let bytes = |value: &Value| -> Result<Vec<u8>, String> {
         serde_json::from_value(value.clone()).map_err(|e| format!("not bytes: {e}"))
     };
@@ -112,6 +119,24 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
                     Ok(json!({ "bytes": bytes, "extension": extension }))
                 }),
         );
+    }
+    if let Some(sequence) = request.get("sequence_osc_score") {
+        let rate = request.get("sample_rate").and_then(Value::as_f64);
+        return Some(
+            serde_json::from_value::<EventSequence>(sequence.clone())
+                .map_err(|e| format!("not a sequence: {e}"))
+                .map(|sequence| {
+                    let entries = osc_score::from_sequence(&sequence, rate.unwrap_or(48_000.0));
+                    let entries = entries.into_iter().map(|e| (e.time, e.messages));
+                    json!({ "bundles": score::packets(entries) })
+                }),
+        );
+    }
+    if let Some(file) = request.get("osc_score_sequence") {
+        return Some(bytes(file).and_then(|file| {
+            let sequence = osc_score::to_sequence(&score::read(&file)?)?;
+            serde_json::to_value(sequence).map_err(|e| e.to_string())
+        }));
     }
     if let Some(path) = request.get("saved_over") {
         let path = path.as_str().unwrap_or_default();

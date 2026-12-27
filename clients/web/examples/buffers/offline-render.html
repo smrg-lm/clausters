@@ -37,6 +37,12 @@ any other session. The <i>server's</i> seed is a separate one, reported as
 <code>stats.seed</code>: hand it to the next render and the take repeats sample
 for sample.
 
+<b>Read the score as events</b> takes what was rendered, an OSC score, as a
+sequence of events (<code>EventSequence.fromOscScore</code>): each synth started
+and released is a note, and any other command an event with its message. The
+notes are moved up a fifth, written as a score again
+(<code>toOscScore</code>) and rendered; <b>hear it</b> then plays that one.
+
 Nothing here needs a gesture except hearing it: an offline render has no
 <code>AudioContext</code> to unlock. That is the point of it -- the session is
 evaluated, not performed. The take is written to
@@ -50,13 +56,14 @@ over HTTP (<code>python3 -m http.server</code>) and open
       <div class="row">
         <button id="render">render the phrase</button>
         <button id="hear" disabled>hear it</button>
+        <button id="events" disabled>read the score as events, a fifth higher</button>
       </div>
 
       <pre id="log"></pre>
     </main>
 
     <script type="module">
-      import { Buffer, Routine, Server, Session, play, seq } from "../../dist/index.js";
+      import { Buffer, Routine, Server, Session, play, render, seq } from "../../dist/index.js";
       import { opfs } from "../../dist/page.js";
 
       const $ = (id) => document.getElementById(id);
@@ -82,6 +89,7 @@ over HTTP (<code>python3 -m http.server</code>) and open
       const TAIL = 1.0;                    // the release (0.3 s at 2 beats/s), and room
 
       let take = null;
+      let score = null;
 
       // ---- the offline session ----
       // Same `pbind` API as live, but the clock drives a score the engine's own
@@ -103,6 +111,7 @@ over HTTP (<code>python3 -m http.server</code>) and open
         const stats = await session.render({ sampleRate: SR, channels: 2, path: "out/offline_render.wav" });
         log(`wrote ${stats.path}`);
         const elapsed = (performance.now() - started) / 1000;
+        score = session.server.connection.score;
         session.deactivate();
         session.close();
         const peak = Math.max(...stats.peak);
@@ -113,11 +122,35 @@ over HTTP (<code>python3 -m http.server</code>) and open
         return stats;
       }
 
+      // ---- the score as events, and back ----
+      // What was rendered is an OSC score: commands at seconds. `fromOscScore`
+      // reads one as a sequence of events -- each synth started and released a
+      // note, with its pitch and its length, and any other command (the closing
+      // `/node_free`) an event with its message -- which a roll edits and a
+      // script changes. `toOscScore` writes the commands again.
+      async function events() {
+        const take = seq.EventSequence.fromOscScore(score);
+        for (const event of take.events) {
+          if (event.get("type") === "note") {
+            log(`${event.at.toFixed(2)} s  ${event.get("freq").toFixed(2)} Hz  `
+              + `${event.get("sustain").toFixed(2)} s`);
+            event.set("freq", event.get("freq") * 1.5);
+          } else {
+            log(`${event.at.toFixed(2)} s  ${event.get("addr")} ${event.get("args")}`);
+          }
+        }
+        const path = "out/offline_render_higher.wav";
+        const stats = await render(take.toOscScore().bytes(), { sampleRate: SR, path });
+        log(`wrote ${path}: ${stats.duration.toFixed(2)} s, a fifth higher`);
+        return stats;
+      }
+
       async function renderIt() {
         $("render").disabled = true;
         log("rendering...");
         take = await renderPhrase();
         $("hear").disabled = false;
+        $("events").disabled = false;
         $("render").disabled = false;
       }
 
@@ -133,6 +166,8 @@ over HTTP (<code>python3 -m http.server</code>) and open
       }
 
       $("render").onclick = () => renderIt().catch((e) => log(`error: ${e}`));
+      $("events").onclick = () => events().then((stats) => { take = stats; })
+        .catch((e) => log(`error: ${e}`));
       $("hear").onclick = () => hear().catch((e) => log(`error: ${e}`));
     </script>
   </body>

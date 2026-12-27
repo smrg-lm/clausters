@@ -9,8 +9,9 @@ alike.
 
 import pytest
 
-from clausters.base import TempoMap
-from clausters.seq import Event, EventSequence
+from clausters.base import OscScore, TempoMap
+from clausters.base._osclib import message
+from clausters.seq import Event, EventSequence, OscItem
 
 
 def _sequence():
@@ -543,3 +544,34 @@ def test_the_pitch_line_is_a_run_from_each_attack():
         [first._id, second._id], [third._id]]
     assert runs[0]["points"] == [(0.0, 60.0), (1.0, 60.0), (1.0, 62.0), (2.0, 62.0)]
     assert runs[1]["points"] == [(3.0, 64.0), (4.0, 64.0)]
+
+
+def test_a_sequence_is_an_osc_score_and_a_score_a_sequence():
+    seq = EventSequence([
+        (0.0, OscItem("/bus_set", 3, ["f", 1.0])),
+        (0.0, Event(midinote=69, amp=0.5, sustain=1.0)),
+        (1.0, Event(instrument="pluck", freq=220.0, amp=0.25, sustain=1.0, cutoff=800)),
+        (4.0, Event(type="rest", dur=0.0)),
+    ], tempo_map=TempoMap(2.0))
+    score = seq.to_osc_score()
+    assert isinstance(score, OscScore)
+    assert [at for at, _ in score.bundles] == [0.0, 0.0, 0.5, 0.5, 1.0, 2.0]
+    assert score.end == 2.0
+    # a beat a second, and the same commands again
+    back = EventSequence.from_osc_score(score)
+    assert [(e.at, e.get("type")) for e in back.events] == [
+        (0.0, "osc"), (0.0, "note"), (0.5, "note"), (2.0, "rest")]
+    assert back.events[0].get("args") == [3, ["f", 1.0]]
+    assert back.events[2].get("instrument") == "pluck"
+    assert back.events[2].get("cutoff") == 800 and back.events[2].get("sustain") == 0.5
+    assert back.to_osc_score().bytes() == score.bytes()
+    assert EventSequence.from_osc_score(score.bytes()).data() == back.data()
+    with pytest.raises(ValueError):
+        EventSequence.from_osc_score(b"\x00\x00\x00\x08nothing")
+
+
+def test_an_argument_says_its_type_where_its_value_would_not():
+    assert message("/a", ["f", 1], ["h", 2], ["b", [1, 2]]) == message(
+        "/a", 1.0, ["h", 2], b"\x01\x02")
+    with pytest.raises(TypeError, match="unsupported"):
+        message("/a", ["q", 1])

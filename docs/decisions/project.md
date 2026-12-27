@@ -701,6 +701,32 @@ it holds, as a MIDI file is told by its header, and a reader of either refuses
 the other's by name. Writing MIDI is a conversion, as going to notation is, with
 a verb for it.
 
+## An OSC score is a render's instructions, not a sequence's file (2026-12-26)
+
+A session was to point at an OSC score for each of its sequences for the
+server, as it points at a sound file or a MIDI file, since that is the server's
+own offline format. It was dropped when what a score keeps was written out. **A
+score is a list of commands at times**, made for an offline render: it has no
+place for a beat, a tempo, how a pitch or a length was written, which note goes
+on into which, a curve, a marker or a page. A sequence saved as one would come
+back as another, which is what its own file was made to end. And a score holds
+what no sequence is about: any command at all, the defs and the buffers of the
+render among them. So neither is the file of the other, a sequence no file
+holds stays in its session, and no save writes a score.
+
+**They are converted, both ways, by a verb each** (`to_osc_score`,
+`from_osc_score`), as a sequence goes to a MIDI file and to a page, and each
+says what it leaves out. The rules are `clausters_editing::osc_score`, over the
+render of a note, the pedal and the curves a client plays by.
+
+**Reading a score back, a note is asked of the render and not recognized.** A
+synth started and released becomes a note only when that note, rendered, is the
+very messages it was read from; anything else stays an event with its message.
+A list of what a note's messages look like would drift from the render that
+writes them, and one it matched wrongly would change what is heard. For the
+same reason a synth another command names stays commands: a note has no node id
+for that command to find.
+
 ## The project's folder is listed again, not watched, and the disk keeps what is in it (2026-12-04)
 
 The code editor's tree could have watched its folder through the platform's

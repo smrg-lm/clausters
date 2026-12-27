@@ -374,13 +374,7 @@ impl EventLaneData {
             let addr = addr.as_str().ok_or("a message's address is a string")?;
             let args = args
                 .iter()
-                .map(|a| match a {
-                    Value::Number(n) if n.is_i64() => Arg::Int(n.as_i64().unwrap_or(0) as i32),
-                    Value::Number(n) => Arg::Float(n.as_f64().unwrap_or(0.0) as f32),
-                    Value::String(s) => Arg::Str(s.clone()),
-                    Value::Bool(b) => Arg::Int(i32::from(*b)),
-                    other => Arg::Str(other.to_string()),
-                })
+                .map(|a| Arg::read(a).unwrap_or_else(|| Arg::Str(a.to_string())))
                 .collect();
             data.messages.push(EventLaneMessage {
                 position: sample(position, "a message's position")?,
@@ -508,11 +502,7 @@ impl Serialize for EventLaneMessage {
         out.serialize_element(&self.position)?;
         out.serialize_element(&self.addr)?;
         for arg in &self.args {
-            match arg {
-                Arg::Str(s) => out.serialize_element(s),
-                Arg::Int(i) => out.serialize_element(i),
-                Arg::Float(f) => out.serialize_element(&f64::from(*f)),
-            }?;
+            out.serialize_element(&arg.written())?;
         }
         out.end()
     }

@@ -68,6 +68,8 @@ interface Note {
     beat: number;
     off: number | null;
     channel: number;
+    /** The def it plays, for a channel's curve that keeps to one. */
+    instrument: string | null;
     freq: number;
     curves: Written[];
 }
@@ -191,6 +193,7 @@ class Axis {
                 start: n.start,
                 off: n.off,
                 channel: n.channel,
+                instrument: n.instrument,
                 freq: n.freq,
                 curves: n.curves,
                 ...this.position(n.beat, start, to),
@@ -450,6 +453,7 @@ export class CurveEmitter {
             beat,
             off: Number.isFinite(off) ? off : null,
             channel: Math.trunc(Number(event.get("channel") ?? 0)) || 0,
+            instrument: String(event.get("instrument") ?? "default"),
             freq: event.freq(),
             curves: written,
         };

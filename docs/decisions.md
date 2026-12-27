@@ -451,6 +451,7 @@ quoted title lands here, on the link to the entry.
 - [A relative path in a command is the client's, and one in a def is the def's (2026-12-04)](decisions/project.md#a-relative-path-in-a-command-is-the-clients-and-one-in-a-def-is-the-defs-2026-12-04)
 - [What a multitrack keeps is in the project of its file, whatever project the program is in (2026-12-04)](decisions/project.md#what-a-multitrack-keeps-is-in-the-project-of-its-file-whatever-project-the-program-is-in-2026-12-04)
 - [A sequence for the server has a file of its own, and no save converts (2026-12-04)](decisions/project.md#a-sequence-for-the-server-has-a-file-of-its-own-and-no-save-converts-2026-12-04)
+- [An OSC score is a render's instructions, not a sequence's file (2026-12-26)](decisions/project.md#an-osc-score-is-a-renders-instructions-not-a-sequences-file-2026-12-26)
 - [The project's folder is listed again, not watched, and the disk keeps what is in it (2026-12-04)](decisions/project.md#the-projects-folder-is-listed-again-not-watched-and-the-disk-keeps-what-is-in-it-2026-12-04)
 - [A page keeps its defs at its storage's root, and its engine keeps them through a copy in memory (2026-12-04)](decisions/project.md#a-page-keeps-its-defs-at-its-storages-root-and-its-engine-keeps-them-through-a-copy-in-memory-2026-12-04)
 - [The GUI host is documented in the workspace's book, not in a book of its own (2026-12-13)](decisions/project.md#the-gui-host-is-documented-in-the-workspaces-book-not-in-a-book-of-its-own-2026-12-13)

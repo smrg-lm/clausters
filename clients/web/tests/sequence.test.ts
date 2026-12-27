@@ -14,7 +14,8 @@ import test from "node:test";
 
 import { loadCore } from "../src/base/core.ts";
 import { TempoMap } from "../src/base/time.ts";
-import { Event } from "../src/seq/event.ts";
+import { OscScore } from "../src/base/connection.ts";
+import { Event, OscItem } from "../src/seq/event.ts";
 import { Automation } from "../src/document.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
@@ -634,4 +635,29 @@ test("the pitch line is a run from each attack", () => {
     ]);
     assert.deepEqual(runs[0]!.points, [[0, 60], [1, 60], [1, 62], [2, 62]]);
     assert.deepEqual(runs[1]!.points, [[3, 64], [4, 64]]);
+});
+
+test("a sequence is an OSC score and a score a sequence", () => {
+    const seq = new EventSequence([
+        [0.0, OscItem("/bus_set", 3, ["f", 1.0])],
+        [0.0, new Event({ midinote: 69, amp: 0.5, sustain: 1.0 })],
+        [1.0, new Event({ instrument: "pluck", freq: 220.0, amp: 0.25, sustain: 1.0, cutoff: 800 })],
+        [4.0, new Event({ type: "rest", dur: 0.0 })],
+    ], { tempoMap: new TempoMap(2.0) });
+    const score = seq.toOscScore();
+    assert.ok(score instanceof OscScore);
+    assert.equal(score.length, 6);
+    assert.equal(score.end, 2.0);
+    // a beat a second, and the same commands again
+    const back = EventSequence.fromOscScore(score);
+    const events = [...back.events];
+    assert.deepEqual(events.map((e) => [e.at, e.get("type")]), [
+        [0.0, "osc"], [0.0, "note"], [0.5, "note"], [2.0, "rest"]]);
+    assert.deepEqual(events[0].get("args"), [3, ["f", 1.0]]);
+    assert.equal(events[2].get("instrument"), "pluck");
+    assert.equal(events[2].get("cutoff"), 800);
+    assert.equal(events[2].get("sustain"), 0.5);
+    assert.deepEqual(back.toOscScore().bytes(), score.bytes());
+    assert.deepEqual(EventSequence.fromOscScore(score.bytes()).data(), back.data());
+    assert.throws(() => EventSequence.fromOscScore(Uint8Array.from([0, 0, 0, 8, 1])));
 });

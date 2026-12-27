@@ -46,6 +46,7 @@ pub mod multitrack;
 pub mod note_curves;
 pub mod notes;
 pub mod notes_playback;
+pub mod osc_score;
 pub mod parameter;
 pub mod pass;
 pub mod pedal;

@@ -54,7 +54,7 @@ pub fn curve_control(target: &Value) -> Option<String> {
 
 /// The def a curve's target keeps to (`{"control", "instrument"}`): the notes
 /// of its scope that play another are not reached. `None` for every note.
-fn curve_instrument(target: &Value) -> Option<&str> {
+pub fn curve_instrument(target: &Value) -> Option<&str> {
     target.get("instrument")?.as_str()
 }
 

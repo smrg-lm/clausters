@@ -2132,6 +2132,44 @@ one before made.
   has a velocity and an amplitude"). A line all at 71 is still unmarked and
   comes back at an `mf`'s 80.
 
+- ✅ **An OSC score is a source, as a sound file is, and a session holds
+  none inside** *(found 2026-09-29, with the user, designing
+  `crates/clausters-apps/PLAN.md` `X3.10`; its MIDI half became `O38` on
+  2026-12-03, by the user's decision)*. A sequence of the `events` format (a
+  client's, for the server, whose notes carry any key and whose events may
+  be OSC messages) has no file that says all of it, so after `O38` it is
+  still kept inside the session as `Location::Events`. The server's own
+  offline format, the OSC score, is the file it would be: a source the
+  session points at, as it points at samples and at a MIDI file.
+  - **An event is one kind**: a note for the server, a MIDI message or an OSC
+    message, never two at once (its `type` already says which). A sequence
+    that mixes MIDI and OSC events is saved as **two files**, a `.mid` and an
+    OSC score, rather than as one format that says both.
+  - **An `EventSequence` is neither recorded nor a source.** It is the
+    client's representation of what a `Timeline`'s instructions render to --
+    the events in beats that the clients and the crate edit and play (as a
+    lane's data, which the server reads and never edits). What is recorded
+    and stored is a file: samples, MIDI, an OSC score.
+
+  **Open:** what of a note for the server an OSC score keeps (its def, its
+  controls, its release are messages, its identity and its pairing are not),
+  and so whether a sequence read back from one is the one that was written;
+  `O38`'s answers for ids and for writing are the starting point.
+
+  **Fixed (2026-12-26):** the decision changed, with the user: an OSC score is
+  not the file a sequence is kept in. It is a render's list of commands and
+  cannot say what a sequence does (beats, tempo, lines, curves, how a pitch
+  was written), and it holds any command at all, which a sequence's file is
+  not about. A sequence for the server already has a file of its own, which
+  holds it whole, and one no file holds stays in its session as
+  `Location::Events`; no save writes a score, and a sequence that mixes MIDI
+  and OSC events is one file. What was built is the conversion both ways,
+  `EventSequence.to_osc_score` and `from_osc_score` in both clients over
+  `clausters_editing::osc_score`, each saying what it leaves out; a score read
+  back gives notes only where a note plays as the very commands it was read
+  from. `docs/decisions/project.md`, "An OSC score is a render's instructions,
+  not a sequence's file".
+
 ## Open decisions: the entries that were dropped
 
 - ✅ **What is the second document: the application, and not the arrangement?**

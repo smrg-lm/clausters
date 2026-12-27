@@ -41,7 +41,7 @@ use clausters_core::graphs::mixer::CURVE_STEP;
 use clausters_document::Point;
 use clausters_document::multitrack::nodes::value_at;
 
-use crate::note_curves::{curve_channel, curve_control};
+use crate::note_curves::{curve_channel, curve_control, curve_instrument};
 
 /// `ln(0.001)`: the glide converges to within -60 dB over the lag, as the
 /// server's `Lag` does.
@@ -70,6 +70,10 @@ pub struct Note {
     pub at: f64,
     pub rate: f64,
     pub channel: i64,
+    /// The def it plays, for a channel's curve that keeps to one
+    /// (`{"control", "instrument"}`); none, and every curve of its channel
+    /// reaches it.
+    pub instrument: Option<String>,
     /// The frequency it was started with, which a bend multiplies.
     pub freq: Option<f64>,
     pub curves: Vec<Curve>,
@@ -148,7 +152,10 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn reaches(&self, note: &Note) -> bool {
+        let plays = note.instrument.as_deref();
         self.channel.is_none_or(|c| c == note.channel)
+            && curve_instrument(&self.spec.target)
+                .is_none_or(|def| plays.is_none_or(|plays| plays == def))
     }
 
     fn at(&self, t: f64, from: f64) -> f64 {

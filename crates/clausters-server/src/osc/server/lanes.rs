@@ -36,7 +36,6 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::dsp::event_bus::{BusEvent, Kind, lane_source};
-use clausters_core::events::event::render::Arg;
 use clausters_core::events::event_lane::{
     EventLaneAmend, EventLaneData, EventLaneDestination, EventLaneMidi, EventLaneNote,
     EventLaneUmp, Release,
@@ -182,15 +181,7 @@ fn parse_events(json: &[u8], zones: Decoder) -> Result<Vec<(u64, EventLaneEvent)
     let data = EventLaneData::from_json(json)?;
     let mut events: Vec<(u64, EventLaneEvent)> = data.notes.into_iter().map(note_event).collect();
     for message in data.messages {
-        let args = message
-            .args
-            .into_iter()
-            .map(|arg| match arg {
-                Arg::Int(i) => OscType::Int(i),
-                Arg::Float(f) => OscType::Float(f),
-                Arg::Str(s) => OscType::String(s),
-            })
-            .collect();
+        let args = message.args.into_iter().map(OscType::from).collect();
         events.push((
             message.position,
             EventLaneEvent::Message(OscMessage {

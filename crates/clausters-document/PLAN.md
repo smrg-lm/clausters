@@ -1369,29 +1369,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-
-
-- ⬜ **An OSC score is a source, as a sound file is, and a session holds
-  none inside** *(found 2026-09-29, with the user, designing
-  `crates/clausters-apps/PLAN.md` `X3.10`; its MIDI half became `O38` on
-  2026-12-03, by the user's decision)*. A sequence of the `events` format (a
-  client's, for the server, whose notes carry any key and whose events may
-  be OSC messages) has no file that says all of it, so after `O38` it is
-  still kept inside the session as `Location::Events`. The server's own
-  offline format, the OSC score, is the file it would be: a source the
-  session points at, as it points at samples and at a MIDI file.
-  - **An event is one kind**: a note for the server, a MIDI message or an OSC
-    message, never two at once (its `type` already says which). A sequence
-    that mixes MIDI and OSC events is saved as **two files**, a `.mid` and an
-    OSC score, rather than as one format that says both.
-  - **An `EventSequence` is neither recorded nor a source.** It is the
-    client's representation of what a `Timeline`'s instructions render to --
-    the events in beats that the clients and the crate edit and play (as a
-    lane's data, which the server reads and never edits). What is recorded
-    and stored is a file: samples, MIDI, an OSC score.
-
-  **Open:** what of a note for the server an OSC score keeps (its def, its
-  controls, its release are messages, its identity and its pairing are not),
-  and so whether a sequence read back from one is the one that was written;
-  `O38`'s answers for ids and for writing are the starting point.

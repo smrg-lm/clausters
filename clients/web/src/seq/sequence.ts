@@ -19,6 +19,7 @@ import {
     event_of_midi as coreEventOfMidi,
 } from "../core/clausters_core_web.js";
 import { midiReadClip, midiReadSmf, midiWriteClipUmp, midiWriteSmfTempo, requireCore } from "../base/core.ts";
+import { OscScore } from "../base/connection.ts";
 import { absolutePath, readFileAt, writeFileAt } from "../base/files.ts";
 import { documentAnswer } from "../document/format.ts";
 import { Moment } from "../base/moment.ts";
@@ -851,6 +852,49 @@ export class EventSequence {
             meters: read.meters,
         });
         return sequence;
+    }
+
+    /**
+     * The sequence as an OSC score ({@link OscScore}): the commands an offline
+     * render runs to play it (`render(score.bytes())`), beat 0 at second 0.
+     * **It is a copy that says less.** A note is the commands that start and
+     * release it, on a node of its own; a voice's line one node set again at
+     * each note; its curves and the sequence's the values a client would set,
+     * one a block at `sampleRate`; an `"osc"` event its message, whatever
+     * command it is. What a score has no place for is left out: the beats and
+     * the tempo map, a pitch as it was written, the page, the markers, the
+     * meters, and the `"midi"` events, which `toSmf` writes.
+     *
+     * A def or a buffer the server does not have is sent by the score as by
+     * anything else: as an `"osc"` event of the sequence (`OscItem`). It
+     * ends with the last release, or with the rest after it; what rings on
+     * past that needs a later bundle. {@link EventSequence.fromOscScore} reads
+     * one back.
+     */
+    toOscScore({ sampleRate = 48_000 }: { sampleRate?: number } = {}): OscScore {
+        const request = { sequence_osc_score: this.data(), sample_rate: sampleRate };
+        const { bundles } = documentAnswer(request).value as { bundles: [number, number[]][] };
+        const score = new OscScore();
+        for (const [seconds, packet] of bundles) score.add(seconds, Uint8Array.from(packet));
+        return score;
+    }
+
+    /**
+     * The sequence an OSC score says, a beat a second: `score` is an
+     * {@link OscScore} or the bytes of its file. A synth, or a node's note,
+     * that is started and released is a note when that note plays as the very
+     * commands it was read from: with its pitch and its level (`freq` and
+     * `amp`) among its controls, and no other command naming its node.
+     * **Every other command is an `"osc"` event** with its message, at its
+     * time -- a def sent, a buffer allocated, a synth nobody releases, a note
+     * whose controls move while it sounds --, so what the sequence says is
+     * what the score did, and `toOscScore` writes it again. A lane plays of
+     * those the ones a timed bundle takes. Throws for bytes that are no score,
+     * and for an argument of a type no command of the server takes.
+     */
+    static fromOscScore(score: OscScore | Uint8Array): EventSequence {
+        const bytes = score instanceof OscScore ? score.bytes() : score;
+        return EventSequence.fromData(documentAnswer({ osc_score_sequence: Array.from(bytes) }).value);
     }
 
     /**

@@ -114,17 +114,23 @@ pub fn frame<'a>(bundles: impl IntoIterator<Item = (f64, &'a [u8])>) -> Vec<u8> 
     out
 }
 
-/// **Writes a score file** from `(seconds, messages)` entries: each a bundle
-/// stamped at its time from the start ([`pack_timetag`]), [`frame`]d.
-pub fn write(events: impl IntoIterator<Item = (f64, Vec<OscMessage>)>) -> Vec<u8> {
-    let bundles: Vec<(f64, Vec<u8>)> = events
+/// `(seconds, messages)` entries as the bundles of a score, each stamped at
+/// its time from the start ([`pack_timetag`]) and encoded.
+pub fn packets(events: impl IntoIterator<Item = (f64, Vec<OscMessage>)>) -> Vec<(f64, Vec<u8>)> {
+    events
         .into_iter()
         .map(|(at, messages)| {
             let packet = encode(&OscPacket::Bundle(bundle(pack_timetag(at), messages)))
                 .expect("a bundle of messages encodes");
             (at, packet)
         })
-        .collect();
+        .collect()
+}
+
+/// **Writes a score file** from `(seconds, messages)` entries: their
+/// [`packets`], [`frame`]d.
+pub fn write(events: impl IntoIterator<Item = (f64, Vec<OscMessage>)>) -> Vec<u8> {
+    let bundles = packets(events);
     frame(bundles.iter().map(|(at, p)| (*at, p.as_slice())))
 }
 

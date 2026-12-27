@@ -236,7 +236,7 @@ pub fn voice_of(keys: &Map<String, Value>) -> Option<Voice> {
             let value = match value {
                 Arg::Float(f) => f64::from(*f),
                 Arg::Int(i) => f64::from(*i),
-                Arg::Str(_) => continue,
+                _ => continue,
             };
             controls.push((name.clone(), value));
         }
@@ -378,26 +378,12 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
                 }
             }
             Type::Osc => {
-                let Some(addr) = event.keys.get("addr").and_then(Value::as_str) else {
+                let Some((addr, args)) = render::osc_message(&event.keys) else {
                     continue;
                 };
-                let args = event
-                    .keys
-                    .get("args")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|arg| match arg {
-                        Value::Number(n) if n.is_i64() => n.as_i64().map(|i| Arg::Int(i as i32)),
-                        Value::Number(n) => n.as_f64().map(|f| Arg::Float(f as f32)),
-                        Value::String(s) => Some(Arg::Str(s.clone())),
-                        Value::Bool(b) => Some(Arg::Int(i32::from(*b))),
-                        _ => None,
-                    })
-                    .collect();
                 data.messages.push(EventLaneMessage {
                     position: sample(event.start),
-                    addr: addr.to_string(),
+                    addr,
                     args,
                 });
             }

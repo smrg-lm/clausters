@@ -61,9 +61,12 @@ _IMMEDIATE = 1
 def message(addr: str, *args) -> bytes:
     """Encodes one OSC message. Supports int (`i`, or `h` past what an int32
     counts), `Int64` (`h`), float (`f`), `Float64` (`d`), str (`s`) and bytes
-    (`b`) arguments."""
+    (`b`) arguments, and an explicit ``[tag, value]`` pair of one of those tags
+    where the value's own type would be read as another."""
     tags, layout, values = [], ["<"], []
     for a in args:
+        if isinstance(a, (list, tuple)):
+            a = _tagged(a)
         if isinstance(a, bool):
             raise TypeError("OSC has no bool tag here; use int")
         if isinstance(a, Int64):
@@ -90,6 +93,17 @@ def message(addr: str, *args) -> bytes:
     if packet is None:
         raise ValueError(f"the core could not encode a message to {addr!r}")
     return packet
+
+
+_TAGS = {"i": int, "h": Int64, "f": float, "d": Float64, "s": str, "b": bytes}
+
+
+def _tagged(pair):
+    """The argument an explicit ``[tag, value]`` pair says."""
+    tag, value = pair if len(pair) == 2 else (None, None)
+    if not isinstance(tag, str) or tag not in _TAGS:
+        raise TypeError(f"unsupported OSC argument: {pair!r}")
+    return _TAGS[tag](value)
 
 
 def _string(s: str) -> bytes:

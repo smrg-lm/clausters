@@ -638,6 +638,55 @@ class EventSequence:
         sequence._seq.call("loadump", ppq=read["ppq"], events=read["events"])
         return sequence
 
+    # ---- OSC scores ----
+
+    def to_osc_score(self, *, sample_rate: float = 48_000.0):
+        """The sequence as an OSC score (`clausters.OscScore`): the commands an
+        offline render runs to play it (`clausters.render.render_score`),
+        beat 0 at second 0. **It is a copy that says less.** A note is the
+        commands that start and release it, on a node of its own; a voice's
+        line one node set again at each note; its curves and the sequence's
+        the values a client would set, one a block at ``sample_rate``; an
+        ``"osc"`` event its message, whatever command it is. What a score has
+        no place for is left out: the beats and the `tempo_map`, a pitch as it
+        was written, the page, the `markers`, the `meters`, and the
+        ``"midi"`` events, which `to_smf` writes.
+
+        A def or a buffer the server does not have is sent by the score as by
+        anything else: as an ``"osc"`` event of the sequence
+        (`clausters.seq.OscItem`). It ends with the last release, or with the
+        rest after it; what rings on past that needs a later bundle.
+        `from_osc_score` reads one back."""
+        from ..base import OscScore
+
+        answer = _native.document_value({"sequence_osc_score": self.data(),
+                                         "sample_rate": float(sample_rate)})
+        score = OscScore()
+        for seconds, packet in answer["value"]["bundles"]:
+            score.add(seconds, bytes(packet))
+        return score
+
+    @classmethod
+    def from_osc_score(cls, score) -> "EventSequence":
+        """The sequence an OSC score says, a beat a second: ``score`` is a
+        `clausters.OscScore` or the bytes of its file. A synth, or a node's
+        note, that is started and released is a note when that note plays as
+        the very commands it was read from: with its pitch and its level
+        (``freq`` and ``amp``) among its controls, and no other command naming
+        its node. **Every other command is an ``"osc"`` event** with its
+        message, at its time -- a def sent, a buffer allocated, a synth nobody
+        releases, a note whose controls move while it sounds --, so what the
+        sequence says is what the score did, and `to_osc_score` writes it
+        again. A lane plays of those the ones a timed bundle takes.
+
+        Raises:
+            ValueError: bytes that are no score, or an argument of a type no
+                command of the server takes.
+        """
+        data = score if isinstance(score, (bytes, bytearray)) else score.bytes()
+        answer = _native.document_value({"osc_score_sequence": list(data)})
+        return cls.from_data(answer["value"])
+
     # ---- its file ----
 
     @classmethod
