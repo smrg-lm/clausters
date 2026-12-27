@@ -174,9 +174,13 @@ impl MultitrackEditor {
         let Some(gone) = self.doc.sums.remove(&track) else {
             return Vec::new();
         };
-        let peaks = gone.file.peaks.map(|p| p.to_string());
+        let kept = gone
+            .file
+            .peaks
+            .iter()
+            .flat_map(|p| crate::multitrack::sources::kept_of(p));
         std::iter::once(gone.file.path.to_string())
-            .chain(peaks)
+            .chain(kept)
             .collect()
     }
 

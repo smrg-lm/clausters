@@ -4398,15 +4398,14 @@ fn a_box_turns_from_its_waveform_to_its_spectrogram_keeping_its_take() {
     );
     let fills = mt.fills();
     assert!(
-        fills
-            .iter()
-            .any(|(k, f)| *k == key && matches!(f, SlotFill::Tiles(b) if b.tiles.is_empty())),
+        fills.iter().any(|(k, f)| *k == key
+            && matches!(f, SlotFill::Tiles { batch, .. } if batch.tiles.is_empty())),
         "the box's spectrogram is begun"
     );
     assert!(
         mt.fills()
             .iter()
-            .all(|(_, f)| !matches!(f, SlotFill::Tiles(_))),
+            .all(|(_, f)| !matches!(f, SlotFill::Tiles { .. })),
         "once"
     );
     assert!(mt.set("view", &Value::from("trace")));
@@ -4454,7 +4453,7 @@ fn turning_the_view_back_asks_for_nothing_it_had_read() {
         let begun = mt.fills();
         let begun = begun
             .iter()
-            .filter(|(_, f)| matches!(f, SlotFill::Tiles(_)))
+            .filter(|(_, f)| matches!(f, SlotFill::Tiles { .. }))
             .count();
         (asked.len(), begun)
     };
@@ -4478,6 +4477,54 @@ fn turning_the_view_back_asks_for_nothing_it_had_read() {
     // and a card that let go of the pictures has them begun again
     crate::host::widget::element::Slotted::slot_dropped(&mut mt);
     assert_eq!(read(&mut mt, -8).1, 1);
+}
+
+/// **A window composed again looks for each box's picture where it was
+/// drawn**: the views keep their keys, whatever order the boxes come in
+/// now, and begin their spectrograms over the same lists, which is what
+/// finds the old ones.
+#[test]
+fn a_window_composed_again_keeps_the_keys_its_pictures_are_under() {
+    use crate::host::widget::element::SlotFill;
+    let build = |clips: &str| {
+        let mut mt = from_props(&props(&format!(
+            r#"{{"tracks": ["one", "", 100, 1], "view": "spectrogram", "keep_analysis": 1,
+                "clips": [{clips}],
+                "lists": {{"1": {{"channels": 1, "sample_rate": 48000.0, "parts": [
+                    {{"path": "/take.wav", "start": 0, "frames": 1000,
+                     "source_channels": 1, "source_frames": 1000, "source_rate": 48000.0}}]}}}}}}"#
+        )));
+        for body in mt.secondary_samples() {
+            assert!(body.name_list(-7));
+        }
+        mt
+    };
+    let (a, b) = (
+        r#""a", "one", 0, 400, 0, "", 1"#,
+        r#""b", "one", 500, 400, 0, "", 1"#,
+    );
+    let begun = |mt: &mut Multitrack| {
+        let mut lists = Vec::new();
+        for (key, fill) in mt.fills() {
+            if let SlotFill::Tiles { of, .. } = fill {
+                lists.push((key, of));
+            }
+        }
+        lists.sort_by_key(|(key, _)| *key);
+        lists
+    };
+    let mut was = build(&format!("{a}, {b}"));
+    let drawn = begun(&mut was);
+    assert_eq!(drawn.len(), 2);
+    let mut now = build(&format!(r#"{b}, "c", "one", 950, 40, 0, "", 1, {a}"#));
+    now.carry_resolved(&was);
+    assert_eq!(now.views["a"].key, was.views["a"].key);
+    assert_eq!(now.views["b"].key, was.views["b"].key);
+    assert!(!was.views.values().any(|v| v.key == now.views["c"].key));
+    let again = begun(&mut now);
+    for (key, of) in &drawn {
+        assert!(again.contains(&(*key, of.clone())), "the same picture");
+    }
 }
 
 /// **A box is drawn again only when what it is drawn from moves**: a frame

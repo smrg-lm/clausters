@@ -94,6 +94,10 @@ pub(crate) struct SpectrogramSlot {
     /// their way: drawn as a bar over a picture that has nothing to show yet
     /// ([`Self::empty`]).
     pub(crate) progress: std::cell::Cell<Option<f32>>,
+    /// **The list it was begun over** by an element that draws several
+    /// ([`SlotFill::Tiles`]), which is what says that the element composed
+    /// again draws the same one ([`carry_spectrograms`]).
+    pub(crate) of: Option<std::sync::Arc<crate::host::disk::List>>,
 }
 
 impl SpectrogramSlot {
@@ -104,7 +108,17 @@ impl SpectrogramSlot {
             stale: std::cell::Cell::new(None),
             carried: std::cell::Cell::new(false),
             progress: std::cell::Cell::new(None),
+            of: None,
         }
+    }
+
+    /// **Whether it was only begun, over the take whose tiles `held` has**:
+    /// the same list analyzed the same way, so the tiles are its own.
+    fn begun_over(&self, held: &Self) -> bool {
+        self.empty()
+            && self.of.is_some()
+            && self.of == held.of
+            && self.view.list() == held.view.list()
     }
 
     /// **Whether it has nothing to show yet**: a list none of whose tiles
@@ -227,12 +241,24 @@ pub(crate) fn carry_slots<V>(
 
 /// [`carry_slots`] for the textures, each kept one marked so the fetch the
 /// new tree makes leaves its tiles current ([`SpectrogramSlot::carried`]).
+///
+/// **A picture the new tree only began, over the list it was of, is the old
+/// one**: a multitrack's box begins its spectrogram again when its window is
+/// composed again, and the tiles of a file that did not change are not
+/// asked for twice.
 pub(crate) fn carry_spectrograms(
     before: &HashMap<i32, i32>,
     now: &[(i32, i32, bool)],
-    old: HashMap<SlotAt, SpectrogramSlot>,
+    mut old: HashMap<SlotAt, SpectrogramSlot>,
     into: &mut HashMap<SlotAt, SpectrogramSlot>,
 ) {
+    for (at, slot) in into.iter_mut() {
+        if old.get(at).is_some_and(|held| slot.begun_over(held))
+            && let Some(held) = old.remove(at)
+        {
+            *slot = held;
+        }
+    }
     for at in carry_slots(before, now, old, into) {
         if let Some(slot) = into.get(&at) {
             slot.carried.set(true);
@@ -496,10 +522,13 @@ pub(crate) fn fill_slots(
                 spectrograms.insert(id, slot);
                 Extent::Stored(total)
             }),
-            SlotFill::Tiles(batch) => {
+            SlotFill::Tiles { of, batch } => {
                 // begun by the element, whatever its slot drew before
                 spectrograms.remove(&id);
                 let total = tiles_into_slot(spectrograms, id, &batch, gpu, renderers);
+                if let Some(slot) = spectrograms.get_mut(&id) {
+                    slot.of = Some(of);
+                }
                 Some(Extent::Stored(total))
             }
             SlotFill::Columns {

@@ -288,6 +288,8 @@ impl MultitrackEditor {
         let mut props = Map::new();
         // how a box of samples is drawn: its take's waveform or spectrogram
         props.insert("view".into(), json!(self.samples_view));
+        // and what that spectrogram analyzes, kept beside the take's peaks
+        props.insert("keep_analysis".into(), json!(1));
         // The time range is drawn where the hand sweeps one, so a span set
         // from the client shows as the band a sweep leaves.
         let (start, len) = self

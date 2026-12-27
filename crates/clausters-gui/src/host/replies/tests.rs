@@ -873,7 +873,8 @@ fn a_spectral_boxs_tiles_are_asked_and_placed_under_its_key() {
         .and_then(|el| el.slotted_mut())
         .map(|s| s.fills())
         .expect("the multitrack fills");
-    let [(key, crate::host::widget::element::SlotFill::Tiles(begun))] = &fills[..] else {
+    let [(key, crate::host::widget::element::SlotFill::Tiles { batch: begun, .. })] = &fills[..]
+    else {
         panic!("one fill, the box's picture begun: {}", fills.len())
     };
     assert_eq!(*key, box_key, "under the box's key");

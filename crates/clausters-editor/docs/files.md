@@ -170,7 +170,9 @@ the other program.
   in the project of the document's file, and beside the file when it is in no
   project. A multitrack in a project keeps them in the project's `audio/`,
   `sequences/` and `peaks/`, so two multitracks of the project share a take and
-  its peaks.
+  its peaks. What is measured of a sound once is kept there and read from then
+  on: the waveform's peaks and, beside them, what a spectrogram draws. Both can
+  be deleted, and are made again when a window needs them.
 - **A def** goes in the project the program is in, and in your data folder
   with none.
 

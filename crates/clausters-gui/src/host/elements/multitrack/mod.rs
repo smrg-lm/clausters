@@ -504,6 +504,11 @@ pub struct Multitrack {
     /// normal case, and a box that wanted its own would be a prop nobody has
     /// asked for. It reaches the bodies through the element they are.
     pub(crate) view: Presentation,
+    /// **Whether the analysis its spectral view draws is kept** beside each
+    /// take's peaks (the `keep_analysis` prop, as a `signal`'s): made once a
+    /// take, off the frames, and read from the disk from then on. Its owner
+    /// deletes it with the peaks.
+    pub(super) keep_analysis: bool,
     /// **The take bodies, by server buffer number** -- what a box's picture is
     /// drawn from, one entry however many boxes read it.
     ///
@@ -666,6 +671,7 @@ impl Default for Multitrack {
             editor: EditorProps::body(),
             label: None,
             view: Presentation::Signal,
+            keep_analysis: false,
             takes: HashMap::new(),
             views: HashMap::new(),
             next_view: 0,
@@ -1447,7 +1453,7 @@ impl Multitrack {
             if self.listed.get(source) == Some(list) {
                 continue;
             }
-            if let Some(body) = props::take_list_body(list, view) {
+            if let Some(body) = props::take_list_body(list, view, self.keep_analysis) {
                 self.takes.insert(*source, body);
                 self.unshown.remove(source);
             }
@@ -1552,9 +1558,10 @@ impl Samples for Multitrack {
             }
             carried = true;
         }
-        if carried {
-            self.sync_views();
-        }
+        // **a box keeps the key its picture is under**, so the front finds
+        // what the box drew where this element looks for it
+        self.carry_views(was);
+        self.sync_views();
         carried
     }
 

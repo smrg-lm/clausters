@@ -1020,9 +1020,10 @@ code that keeps it lives.
   The whole take, analyzed as the file's spectral summary, is read
   from the summary. The audio editor's views keep their analysis: the first
   time a view asks for an analysis, each file's summary of it is made beside
-  the peaks, and every ask after it is read from that summary; a view of a
-  few seconds is analyzed meanwhile, and one that shows much of the take
-  waits for the summary. The summary is deleted with the peaks. **A view
+  the peaks, and every ask after it is read from that summary; a
+  multitrack's boxes keep theirs the same way, and a window composed again
+  asks for nothing it had drawn. A view of a few seconds is analyzed
+  meanwhile, and one that shows much of the take waits for the summary. The summary is deleted with the peaks. **A view
   with nothing to show yet** (opened, or turned to the spectrogram) draws a
   bar of how far its columns or the summary they wait for have got, never
   an empty picture; once it has a picture, what comes after is made behind

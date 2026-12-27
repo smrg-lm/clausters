@@ -1174,9 +1174,7 @@ impl Editing {
                 continue;
             };
             let peaks = place.peaks_for(&path);
-            let mut of_before = crate::audio::editor::spectra_beside(&peaks, &[]);
-            of_before.push(peaks.clone());
-            caller.delete(&of_before);
+            caller.delete(&crate::multitrack::sources::kept_of(&peaks));
             let file = TakeFile {
                 path: path.as_str().into(),
                 peaks: Some(peaks.as_str().into()),

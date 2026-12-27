@@ -181,6 +181,7 @@ impl MultitrackEditor {
         props.insert("link".into(), json!(id));
         props.insert("sample_rate".into(), json!(self.rate));
         props.insert("view".into(), json!(self.samples_view));
+        props.insert("keep_analysis".into(), json!(1));
         if let Some(lists) = self.lists() {
             props.insert("lists".into(), lists);
         }

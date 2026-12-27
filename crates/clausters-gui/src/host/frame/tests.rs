@@ -78,6 +78,51 @@ fn tiles_kept_across_a_redefine_are_not_current_for_an_edit() {
     assert_eq!(kept[&at].stale.get(), None, "another view's edit");
 }
 
+/// **A picture only begun over the list the old one was of is the old
+/// one**: a multitrack composed again begins its boxes' spectrograms again,
+/// under the keys they had, and no tile of a file that did not change is
+/// asked for twice. Another list's, or one with no old picture, stays begun.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_spectrogram_begun_again_over_its_list_keeps_its_tiles() {
+    use crate::host::widget::element::SlotKey;
+    let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let renderers = Renderers::new(&gpu.device, gpu.target());
+    let list = |path: &str| {
+        let said = serde_json::json!({"channels": 1, "sample_rate": 48000.0, "parts": [
+            {"path": path, "start": 0, "frames": 96_000, "source_channels": 1,
+             "source_frames": 96_000, "source_rate": 48000.0}]});
+        crate::host::disk::List::parse(&said).expect("a list")
+    };
+    let slot = |path: &str, begun: bool| {
+        let mut batch = whole_take((1024, 512, 0), 96_000);
+        if begun {
+            batch.tiles.clear();
+        }
+        let mut slot = SpectrogramSlot::new(SpectrogramView::of_batch(
+            &gpu.device,
+            &gpu.queue,
+            &renderers.spectrogram,
+            &batch,
+        ));
+        slot.of = Some(list(path));
+        slot
+    };
+    let (a, b, c) = ((1, SlotKey(0)), (1, SlotKey(1)), (1, SlotKey(2)));
+    let old = HashMap::from([(a, slot("/a.wav", false)), (b, slot("/b.wav", false))]);
+    let mut into = HashMap::from([
+        (a, slot("/a.wav", true)),
+        (b, slot("/other.wav", true)),
+        (c, slot("/a.wav", true)),
+    ]);
+    carry_spectrograms(&HashMap::new(), &[], old, &mut into);
+    assert!(!into[&a].empty(), "the tiles it had");
+    assert!(into[&b].empty() && into[&c].empty(), "another picture");
+}
+
 /// **A span is drawn to the take's edges it reaches**: a run read back
 /// from the take's first frame is drawn from the start and one whose
 /// windows reach the end to it, as a whole transform is, where they once

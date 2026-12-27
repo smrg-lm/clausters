@@ -325,6 +325,18 @@ fn made_of(peaks: &str, path: &str, info: &Header) -> bool {
         })
 }
 
+/// **The files kept of what the peaks at `peaks` were measured from**: the
+/// peaks, the spectral summary beside them and the analysis the boxes'
+/// spectrogram draws up close (`keep_analysis`), which is the summary's
+/// with every window kept. They go together.
+pub(crate) fn kept_of(peaks: &str) -> Vec<String> {
+    use clausters_core::analysis::spectra::{Analysis, HOP, WINDOW};
+    let drawn = Analysis::of(WINDOW, HOP, Analysis::SUMMARY.wintype);
+    let mut files = crate::audio::editor::spectra_beside(peaks, &[drawn]);
+    files.push(peaks.to_string());
+    files
+}
+
 /// **The render that measures the peaks of the file at `path`**, whose
 /// header is `info`, into the `peaks/` of a multitrack at `place`: the peaks'
 /// path and the step. Read before the file is there too, for a file a step
@@ -392,6 +404,17 @@ mod tests {
         assert_eq!(Place::default().named("/home/u/a.wav"), "/home/u/a.wav");
         assert!(s.peaks_for("/s/takes/a.wav").starts_with("/s/peaks/a-"));
         assert!(s.writes_over("/s/rolls/a.mid") && !s.writes_over("/home/u/a.mid"));
+    }
+
+    /// **What is measured of a take goes whole**: its peaks, the summary
+    /// beside them and the analysis its spectrogram kept.
+    #[test]
+    fn the_files_kept_of_a_take_go_together() {
+        let kept = kept_of("/s/peaks/a-1.peaks");
+        assert_eq!(kept.len(), 3);
+        assert_eq!(kept[2], "/s/peaks/a-1.peaks");
+        assert!(kept[..2].iter().all(|p| p.ends_with(".spectra")));
+        assert_ne!(kept[0], kept[1]);
     }
 
     /// **In a project what a multitrack keeps is the project's**, and every

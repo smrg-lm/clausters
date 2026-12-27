@@ -3815,8 +3815,12 @@ summary included, where analyzing it beside the summary took 1.1 s; a view
 of a few seconds is analyzed at once as before. The application that sets `keep_analysis` is the
 one that deletes it: the audio editor notes every analysis its settings came
 to and deletes each summary by that exact name with the peaks, so nothing is
-deleted by a pattern and a view that keeps nothing (the multitrack's) leaves
-nothing behind. A summary that failed to be written is not made again in
+deleted by a pattern and a view that keeps nothing leaves nothing behind.
+**The multitrack keeps its boxes' analysis too** (2026-12-27; it kept nothing
+until then): seen closer than the spectral summary reaches, every box was
+analyzed from its samples again each time it was looked at, though its file
+had not changed. It has one analysis, the spectrogram's own, so its file has
+one name (`multitrack::sources::kept_of`). A summary that failed to be written is not made again in
 the session, since a folder that refuses it would be analyzed again at every
 ask.
 

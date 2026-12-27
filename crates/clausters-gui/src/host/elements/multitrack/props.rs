@@ -46,10 +46,17 @@ pub(super) fn take_body(bufnum: i32, view: Presentation) -> SignalElement {
 
 /// **The body a take drawn from its file is drawn through**: the signal
 /// element over `list` (a `segments` list, the take's file and its peaks),
-/// in the presentation the widget asked for. `None` for a list that does not
-/// read.
-pub(super) fn take_list_body(list: &Value, view: Presentation) -> Option<SignalElement> {
+/// in the presentation the widget asked for, its analysis kept beside its
+/// peaks where `keep` says so. `None` for a list that does not read.
+pub(super) fn take_list_body(
+    list: &Value,
+    view: Presentation,
+    keep: bool,
+) -> Option<SignalElement> {
     let mut props = Map::new();
+    if keep {
+        props.insert("keep_analysis".into(), Value::from(true));
+    }
     props.insert("segments".into(), list.clone());
     props.insert("view".into(), Value::from(view.name()));
     crate::host::elements::build::signal_element(&props, &[]).ok()
@@ -195,6 +202,10 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .and_then(Value::as_str)
             .and_then(Presentation::parse)
             .unwrap_or(Presentation::Signal),
+        keep_analysis: props
+            .get("keep_analysis")
+            .and_then(parse::truthy)
+            .unwrap_or(false),
         takes: HashMap::new(),
         views: HashMap::new(),
         next_view: 0,
@@ -1205,6 +1216,17 @@ impl Multitrack {
                 }
                 None => false,
             },
+            "keep_analysis" => {
+                self.keep_analysis = parse::truthy(v).unwrap_or(false);
+                let views = self.views.values_mut().map(|view| &mut view.body);
+                for body in (self.takes.values_mut())
+                    .chain(self.unshown.values_mut())
+                    .chain(views)
+                {
+                    body.set(key, v);
+                }
+                true
+            }
             // **The spans a join is drawn from**, replaced whole like every
             // other list here.
             // **Where each track's level is read from.** Set like every other

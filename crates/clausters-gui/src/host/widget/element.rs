@@ -1222,7 +1222,11 @@ pub enum SlotFill {
     Texture(Vec<crate::spectrogram::Stft>),
     /// A [`SlotKind::Texture`] slot's tiles, of a take analyzed where it is
     /// looked at: with none, a picture its first draw asks tiles for.
-    Tiles(crate::spectrogram::tiles::Batch),
+    Tiles {
+        /// The list they are the tiles of.
+        of: std::sync::Arc<crate::host::disk::List>,
+        batch: crate::spectrogram::tiles::Batch,
+    },
     /// A [`SlotKind::Texture`] slot's **new columns**, frame-major and oldest
     /// first: a retained time-frequency picture grows forward, so the upload is
     /// what landed since the last fill and costs one texel write per bin --
@@ -1259,7 +1263,7 @@ impl fmt::Debug for SlotFill {
                 .field("rows", &stfts.len())
                 .field("frames", &stfts.first().map(|s| s.n_frames()))
                 .finish(),
-            SlotFill::Tiles(batch) => f
+            SlotFill::Tiles { batch, .. } => f
                 .debug_struct("Tiles")
                 .field("grid", &batch.grid)
                 .field("tiles", &batch.tiles.len())

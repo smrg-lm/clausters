@@ -82,6 +82,26 @@ impl Multitrack {
         }
     }
 
+    /// **A view for each box `was` drew**, under the key it had: what its
+    /// pictures are kept by where the window is composed again.
+    pub(super) fn carry_views(&mut self, was: &Multitrack) {
+        // the keys this one gave out are nobody's yet, and may be theirs
+        self.views.clear();
+        for (name, view) in &was.views {
+            let Some(take) = self.takes.get(&view.source) else {
+                continue;
+            };
+            let view = BoxView {
+                key: view.key,
+                source: view.source,
+                body: fresh(take),
+                begun: None,
+            };
+            self.views.insert(name.clone(), view);
+        }
+        self.next_view = self.next_view.max(was.next_view);
+    }
+
     /// **Every view of take `source` takes it as it now stands** -- its
     /// summary arrived, or arrived again after the take changed. What a view
     /// had read past the summary was of the take before, and goes with it.
@@ -133,7 +153,7 @@ impl Multitrack {
                 continue;
             }
             let made = match self.listed.get(&source) {
-                Some(list) => props::take_list_body(list, view),
+                Some(list) => props::take_list_body(list, view, self.keep_analysis),
                 None => self
                     .takes
                     .get(&source)
@@ -779,7 +799,13 @@ impl Multitrack {
                     channels: list.channels,
                     tiles: Vec::new(),
                 };
-                out.push((key, SlotFill::Tiles(begun)));
+                out.push((
+                    key,
+                    SlotFill::Tiles {
+                        of: list,
+                        batch: begun,
+                    },
+                ));
                 view.begun = view.body.source_buffer();
             }
         }
