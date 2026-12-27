@@ -46,6 +46,7 @@ struct Signals {
     resize: std::sync::atomic::AtomicU64,
     flush: AtomicBool,
     hints: AtomicBool,
+    steps: editor::Steps,
 }
 struct Shared(Arc<Signals>);
 impl SharedHandler<'_> for Shared {
@@ -251,6 +252,7 @@ pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, Str
         resize: 0.into(),
         flush: AtomicBool::new(false),
         hints: AtomicBool::new(false),
+        steps: Default::default(),
     });
     let host = HostInfo::new(
         "Clausters",
@@ -792,6 +794,7 @@ impl FormatInstance for Clap {
                 WindowEvent::Resize(width, height) => {
                     let _ = self.editor(EditorCommand::Resize { width, height });
                 }
+                WindowEvent::Step(kind) => self.signals.steps.ask(kind),
             }
         }
         if self.signals.callback.swap(false, Ordering::AcqRel) {
@@ -855,6 +858,7 @@ impl FormatProcessor for Audio {
         Box::new(self.processor.into_stopped())
     }
     fn editor_events(&mut self, result: &mut EventList) -> Result<(), String> {
+        self.signals.steps.tell(result);
         if !self.signals.flush.swap(false, Ordering::AcqRel) {
             return Ok(());
         }

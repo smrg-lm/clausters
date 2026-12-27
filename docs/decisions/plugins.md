@@ -175,3 +175,26 @@ instead of three readers.
 **A bypassed effect that is late goes on running.** Pausing it, as any other
 bypassed effect is, would drop its latency from its track alone, and dropping it
 from the plan would shift everything that plays, with a click, at each bypass.
+
+## A plugin's window gives its undo keys to whoever owns the edits (2026-12-26)
+
+Context: what a hand moves in a plugin's own editor is an edit of the
+multitrack, with one entry of its history for each gesture, but Ctrl+Z pressed
+there went to the plugin. A plugin's window asks the X server for its keys, so
+an event its parent merely listens for never comes, and neither format has a
+call that answers for every plugin whether it used a key.
+
+Decision: the helper takes Ctrl+Z and Ctrl+Shift+Z from the parent window with a
+passive grab, which the X server looks at before the window that has the
+keyboard, whatever that window asks for. They travel as events of the audio
+plane, as the editor's other edits do, and are told in `/plugin_edit` as the
+actions `undo` and `redo`; the application steps the history of the window that
+sounds the effect.
+
+- **Always, and with no switch for a plugin**: a plugin with a history of its
+  own loses its keys, and keeps its buttons. Two histories over one parameter
+  would each undo half of a gesture.
+- **Only those two**: the space bar and the letters are the plugin's, which may
+  have a field to type in.
+- **Not a floating window a plugin manages itself**: it has no parent of ours to
+  take a key from.

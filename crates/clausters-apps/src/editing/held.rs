@@ -22,7 +22,8 @@ use clausters_editing::apply::Medium;
 /// tells it (`/plugin_edit`): where the node is, the parameter by its
 /// native id (the control `param:<id>`), what the hand did (`begin`,
 /// `parameter`, `end`, `modulation`) and the value, in the plugin's own
-/// units.
+/// units; or a step of the history asked for there (`undo`, `redo`), which
+/// is no parameter's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PluginEdit {
     /// The plugin's node, then the groups it is in, nearest first: the
@@ -30,7 +31,7 @@ pub struct PluginEdit {
     pub within: Vec<i32>,
     /// The parameter's native id.
     pub param: i64,
-    /// `begin`, `parameter`, `end` or `modulation`.
+    /// `begin`, `parameter`, `end`, `modulation`, `undo` or `redo`.
     pub action: String,
     /// The value; zero for a gesture's `begin` and `end`.
     pub value: f64,

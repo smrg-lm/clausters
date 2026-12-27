@@ -1,6 +1,8 @@
 //! X11 parent windows and bounded main-thread callback registrations.
 use crate::format::EditorState;
+use clausters_core::wire::plugin_shm::{Event, EventKind, EventList};
 use std::ffi::CString;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use x11_dl::xlib;
 
@@ -28,7 +30,54 @@ pub(crate) struct Window {
 pub(crate) enum WindowEvent {
     Close,
     Resize(u32, u32),
+    /// The undo's key, or the redo's.
+    Step(EventKind),
 }
+
+/// **The steps of the history asked for in the window**, from the main thread
+/// that reads its keys to the audio thread that tells the server.
+#[derive(Default)]
+pub(crate) struct Steps {
+    undo: AtomicU32,
+    redo: AtomicU32,
+}
+impl Steps {
+    pub fn ask(&self, kind: EventKind) {
+        let asked = if kind == EventKind::Redo {
+            &self.redo
+        } else {
+            &self.undo
+        };
+        asked.fetch_add(1, Ordering::Release);
+    }
+    /// What was asked, into `result`; what does not fit waits for the next.
+    pub fn tell(&self, result: &mut EventList) {
+        for (asked, kind) in [(&self.undo, EventKind::Undo), (&self.redo, EventKind::Redo)] {
+            while asked.load(Ordering::Acquire) > 0 {
+                let event = Event {
+                    kind: kind as u32,
+                    note_id: -1,
+                    port: -1,
+                    channel: -1,
+                    key: -1,
+                    ..Event::default()
+                };
+                if !result.push(event) {
+                    return;
+                }
+                asked.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+    }
+}
+
+/// Caps Lock and Num Lock, which are modifiers to X: a grab names each state.
+const LOCKS: [u32; 4] = [
+    0,
+    xlib::LockMask,
+    xlib::Mod2Mask,
+    xlib::LockMask | xlib::Mod2Mask,
+];
 impl Window {
     pub fn new(title: &str, width: u32, height: u32) -> Result<Self, String> {
         if !EditorState::valid_size(width, height) {
@@ -54,7 +103,7 @@ impl Window {
             // The plugin attaches over its own connection: the parent must
             // exist on the server before its id is handed over.
             (x.XSync)(display, 0);
-            Ok(Self {
+            let window = Self {
                 x,
                 display,
                 id,
@@ -66,7 +115,37 @@ impl Window {
                     width,
                     height,
                 },
-            })
+            };
+            window.take_history_keys();
+            Ok(window)
+        }
+    }
+    /// **Ctrl+Z and Ctrl+Shift+Z are taken from the plugin**: what an editor
+    /// moves is its owner's edit, so its undo is too. A grab on the parent is
+    /// looked at before the window that has the keyboard, so it holds
+    /// whatever the plugin's own window asks for.
+    fn take_history_keys(&self) {
+        // SAFETY: live main-thread window and display.
+        unsafe {
+            (self.x.XUngrabKey)(self.display, xlib::AnyKey, xlib::AnyModifier, self.id);
+            let code = (self.x.XKeysymToKeycode)(self.display, x11_dl::keysym::XK_z.into());
+            if code == 0 {
+                return;
+            }
+            for shift in [0, xlib::ShiftMask] {
+                for lock in LOCKS {
+                    (self.x.XGrabKey)(
+                        self.display,
+                        i32::from(code),
+                        xlib::ControlMask | shift | lock,
+                        self.id,
+                        0,
+                        xlib::GrabModeAsync,
+                        xlib::GrabModeAsync,
+                    );
+                }
+            }
+            (self.x.XFlush)(self.display);
         }
     }
     pub fn resize_hints(&mut self, horizontal: bool, vertical: bool) {
@@ -138,6 +217,20 @@ impl Window {
                         if event.client_message.data.get_long(0) as u64 == self.delete =>
                     {
                         events.push(WindowEvent::Close)
+                    }
+                    // only the keys grabbed come here
+                    xlib::KeyPress => {
+                        let shifted = event.key.state & xlib::ShiftMask != 0;
+                        events.push(WindowEvent::Step(if shifted {
+                            EventKind::Redo
+                        } else {
+                            EventKind::Undo
+                        }));
+                    }
+                    // another keyboard: the letter may be on another key
+                    xlib::MappingNotify => {
+                        (self.x.XRefreshKeyboardMapping)(&mut event.mapping);
+                        self.take_history_keys();
                     }
                     xlib::ConfigureNotify => {}
                     _ => {}
@@ -212,5 +305,93 @@ pub(crate) fn fd_ready(fd: i32, events: i16) -> i16 {
         descriptor.revents
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steps_asked_are_told_once_and_wait_for_room() {
+        let steps = Steps::default();
+        steps.ask(EventKind::Undo);
+        steps.ask(EventKind::Undo);
+        steps.ask(EventKind::Redo);
+        let kinds = |list: &EventList| -> Vec<u32> {
+            list.values[..list.count as usize]
+                .iter()
+                .map(|e| e.kind)
+                .collect()
+        };
+        let mut told = EventList::default();
+        steps.tell(&mut told);
+        assert_eq!(kinds(&told), [11, 11, 12]);
+        let mut full = EventList::default();
+        while full.push(told.values[0]) {}
+        steps.ask(EventKind::Undo);
+        steps.tell(&mut full);
+        let mut next = EventList::default();
+        steps.tell(&mut next);
+        assert_eq!(kinds(&next), [11], "it waited");
+    }
+
+    /// The keys, pressed in a child window that asks for every key itself, as
+    /// the plugin toolkits' do.
+    #[test]
+    #[ignore = "opens a native window; run by hand with --ignored"]
+    fn the_history_s_keys_are_taken_before_the_plugin_s_window() {
+        let mut window = Window::new("undo keys", 200, 100).unwrap();
+        window.show();
+        let test = x11_dl::xtest::Xf86vmode::open().unwrap();
+        // SAFETY: a second connection of this test's own, as a plugin's is.
+        unsafe {
+            let x = xlib::Xlib::open().unwrap();
+            let display = (x.XOpenDisplay)(std::ptr::null());
+            let child = (x.XCreateSimpleWindow)(display, window.id, 0, 0, 200, 100, 0, 0, 0);
+            (x.XSelectInput)(display, child, xlib::KeyPressMask | xlib::KeyReleaseMask);
+            (x.XMapRaised)(display, child);
+            (x.XSync)(display, 0);
+            std::thread::sleep(Duration::from_millis(400));
+            (x.XSetInputFocus)(display, child, xlib::RevertToParent, xlib::CurrentTime);
+            (x.XSync)(display, 0);
+            let code = |sym: u32| u32::from((x.XKeysymToKeycode)(display, u64::from(sym)));
+            let (ctrl, shift, z, a) = (
+                code(x11_dl::keysym::XK_Control_L),
+                code(x11_dl::keysym::XK_Shift_L),
+                code(x11_dl::keysym::XK_z),
+                code(x11_dl::keysym::XK_a),
+            );
+            for keys in [&[ctrl, z][..], &[ctrl, shift, z], &[ctrl, a], &[z]] {
+                for &key in keys {
+                    (test.XTestFakeKeyEvent)(display, key, 1, 0);
+                }
+                for &key in keys.iter().rev() {
+                    (test.XTestFakeKeyEvent)(display, key, 0, 0);
+                }
+            }
+            (x.XSync)(display, 0);
+            std::thread::sleep(Duration::from_millis(200));
+            let mut plugin = Vec::new();
+            while (x.XPending)(display) > 0 {
+                let mut event: xlib::XEvent = std::mem::zeroed();
+                (x.XNextEvent)(display, &mut event);
+                if event.get_type() == xlib::KeyPress && event.key.keycode != ctrl {
+                    plugin.push(event.key.keycode);
+                }
+            }
+            (x.XCloseDisplay)(display);
+            let steps: Vec<_> = window
+                .events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    WindowEvent::Step(kind) => Some(kind),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(steps, [EventKind::Undo, EventKind::Redo]);
+            assert!(plugin.contains(&a), "the other keys are the plugin's");
+            assert_eq!(plugin.iter().filter(|&&key| key == z).count(), 1);
+        }
     }
 }

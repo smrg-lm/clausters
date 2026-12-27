@@ -11,9 +11,82 @@ mod plugin_live;
 #[path = "common/vst3_fixture.rs"]
 mod vst3_fixture;
 use plugin_live::Live;
+/// Ctrl+Z, then Ctrl+Shift+Z, pressed in the editor's window, which is found
+/// by its title and given the keyboard.
+fn press_the_history_s_keys(title: &str) {
+    use x11_dl::{keysym, xlib, xtest};
+    /// The window of `title` at or under `window`, the lowest there is: a
+    /// window manager's frame has the title too.
+    unsafe fn named(
+        x: &xlib::Xlib,
+        display: *mut xlib::Display,
+        window: xlib::Window,
+        title: &str,
+    ) -> Option<xlib::Window> {
+        let (mut root, mut parent, mut children, mut n) = (0, 0, std::ptr::null_mut(), 0);
+        let mut below = Vec::new();
+        // SAFETY: queries on a live display; what they answer is freed here.
+        unsafe {
+            (x.XQueryTree)(
+                display,
+                window,
+                &mut root,
+                &mut parent,
+                &mut children,
+                &mut n,
+            );
+            if !children.is_null() {
+                below.extend_from_slice(std::slice::from_raw_parts(children, n as usize));
+                (x.XFree)(children.cast());
+            }
+            let mut below = below.into_iter();
+            if let Some(found) = below.find_map(|child| named(x, display, child, title)) {
+                return Some(found);
+            }
+            let mut name = std::ptr::null_mut();
+            if (x.XFetchName)(display, window, &mut name) == 0 || name.is_null() {
+                return None;
+            }
+            let same = std::ffi::CStr::from_ptr(name).to_bytes() == title.as_bytes();
+            (x.XFree)(name.cast());
+            same.then_some(window)
+        }
+    }
+    let x = xlib::Xlib::open().unwrap();
+    let test = xtest::Xf86vmode::open().unwrap();
+    // SAFETY: a connection of this test's own, on one thread.
+    unsafe {
+        let display = (x.XOpenDisplay)(std::ptr::null());
+        let root = (x.XDefaultRootWindow)(display);
+        let window = named(&x, display, root, title).expect("the editor's window");
+        (x.XSetInputFocus)(display, window, xlib::RevertToParent, xlib::CurrentTime);
+        (x.XSync)(display, 0);
+        let code = |sym: u32| u32::from((x.XKeysymToKeycode)(display, u64::from(sym)));
+        let (ctrl, shift, z) = (
+            code(keysym::XK_Control_L),
+            code(keysym::XK_Shift_L),
+            code(keysym::XK_z),
+        );
+        for keys in [&[ctrl, z][..], &[ctrl, shift, z]] {
+            for &key in keys {
+                (test.XTestFakeKeyEvent)(display, key, 1, 0);
+            }
+            for &key in keys.iter().rev() {
+                (test.XTestFakeKeyEvent)(display, key, 0, 0);
+            }
+        }
+        (x.XCloseDisplay)(display);
+    }
+}
 /// Without `window`, only what needs no window: the def, the node, the
 /// closed editor's query and argument checks. With it, the editor is opened.
-fn exercise(format: &str, path: &std::path::Path, identity: &str, channels: u32, window: bool) {
+fn exercise(
+    format: &str,
+    path: &std::path::Path,
+    identity: &str,
+    channels: u32,
+    window: Option<&str>,
+) {
     let live = Live::new();
     let reference = serde_json::json!({"format":format,"path":path,"id":identity,
         "inputs":[{"id":0,"channels":channels,"bus":4}],"outputs":[{"id":0,"channels":channels,"bus":0}]});
@@ -62,9 +135,9 @@ fn exercise(format: &str, path: &std::path::Path, identity: &str, channels: u32,
         vec![OscType::Int(42), OscType::Int(0), OscType::Int(200)],
     );
     assert_eq!(live.recv().addr, "/fail");
-    if !window {
+    let Some(title) = window else {
         return;
-    }
+    };
     assert!(
         std::env::var_os("DISPLAY").is_some(),
         "this test opens a window: run it on a display"
@@ -92,6 +165,22 @@ fn exercise(format: &str, path: &std::path::Path, identity: &str, channels: u32,
             changed = true;
         }
     }
+    // The history's keys are the owner's, and are told as no parameter's.
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    press_the_history_s_keys(title);
+    let mut steps = Vec::new();
+    while steps.len() < 2 {
+        assert!(std::time::Instant::now() < until, "told {steps:?}");
+        let message = live.recv();
+        if message.addr == "/plugin_edit"
+            && let OscType::String(action) = &message.args[2]
+            && matches!(action.as_str(), "undo" | "redo")
+        {
+            assert_eq!(message.args[..2], [OscType::Int(42), OscType::Int(0)]);
+            steps.push(action.clone());
+        }
+    }
+    assert_eq!(steps, ["undo", "redo"]);
     // Unsubscribe after consuming any already queued gesture notifications.
     live.send("/server_notify", vec![OscType::Int(0)]);
     loop {
@@ -162,7 +251,7 @@ fn clap_editor_is_addressed_through_the_existing_node() {
         clap_fixture(),
         "org.clausters.fixture.gain",
         1,
-        false,
+        None,
     );
 }
 #[cfg(feature = "plugin-clap")]
@@ -174,7 +263,7 @@ fn clap_editor_controls_and_notifications_share_the_existing_node() {
         clap_fixture(),
         "org.clausters.fixture.gain",
         1,
-        true,
+        Some("gain"),
     );
 }
 #[cfg(feature = "plugin-vst3")]
@@ -182,11 +271,17 @@ const VST3_ID: &str = "6E33225254224A00AA69301AF318797D";
 #[cfg(feature = "plugin-vst3")]
 #[test]
 fn vst3_editor_is_addressed_through_the_existing_node() {
-    exercise("vst3", vst3_fixture::fixture(), VST3_ID, 2, false);
+    exercise("vst3", vst3_fixture::fixture(), VST3_ID, 2, None);
 }
 #[cfg(feature = "plugin-vst3")]
 #[test]
 #[ignore = "opens a native window; run by hand with --ignored"]
 fn vst3_editor_controls_and_notifications_share_the_existing_node() {
-    exercise("vst3", vst3_fixture::fixture(), VST3_ID, 2, true);
+    exercise(
+        "vst3",
+        vst3_fixture::fixture(),
+        VST3_ID,
+        2,
+        Some("Clausters VST3 fixture"),
+    );
 }

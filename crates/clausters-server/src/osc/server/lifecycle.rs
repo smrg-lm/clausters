@@ -682,6 +682,24 @@ impl OscServer {
                         {
                             continue;
                         }
+                        // the history's keys, pressed in the editor: no
+                        // parameter's
+                        if let Some(step) = match values[1] as u32 {
+                            11 => Some("undo"),
+                            12 => Some("redo"),
+                            _ => None,
+                        } {
+                            self.notify(
+                                "/plugin_edit",
+                                vec![
+                                    OscType::Int(msg.node_id),
+                                    OscType::Int(0),
+                                    OscType::String(step.into()),
+                                    OscType::Float(0.0),
+                                ],
+                            );
+                            continue;
+                        }
                         let native = msg.id as u32;
                         let Some(index) = def.info.parameters.iter().position(|p| p.id == native)
                         else {

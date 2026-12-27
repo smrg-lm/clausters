@@ -4761,14 +4761,13 @@ fn a_plugins_own_editor_moves_its_effects_parameter() {
         Some(0.6),
         "the editor's last value is the effect's"
     );
-    f.editing.start(
-        f.member,
-        &json!({"verb":"undo"}),
-        None,
-        &mut f.disk,
-        &mut f.ids,
-    );
-    assert_eq!(value(&f), None, "the gesture was one entry");
+    // the undo and the redo pressed in the plugin's window are the
+    // multitrack's
+    for (step, left) in [("undo", None), ("redo", Some(0.6)), ("undo", None)] {
+        PLUGIN_EDITS.set(vec![moved(step, 0.0)]);
+        carry(&mut f);
+        assert_eq!(value(&f), left, "{step}: the gesture was one entry");
+    }
 
     // over a curve, the editor's gesture holds the parameter
     f.gesture(

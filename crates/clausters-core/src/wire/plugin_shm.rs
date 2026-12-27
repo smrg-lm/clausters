@@ -12,7 +12,7 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// Plugin segment ABI, checked independently of the embed and core C ABIs.
-pub const PLUGIN_ABI_VERSION: u32 = 3;
+pub const PLUGIN_ABI_VERSION: u32 = 4;
 /// Engine frames per published job.
 pub const FRAMES: usize = 64;
 /// Fixed slot count: no reuse while a helper owns a slot. It bounds the
@@ -118,6 +118,11 @@ pub enum EventKind {
     GestureBegin = 9,
     /// Native parameter edit gesture ended.
     GestureEnd = 10,
+    /// The undo's key, pressed in the plugin's editor: the owner's step, and
+    /// no parameter's.
+    Undo = 11,
+    /// The redo's key, likewise.
+    Redo = 12,
 }
 /// An event contains values only: native pointers/cookies are resolved by helpers.
 #[repr(C)]
@@ -143,9 +148,13 @@ pub struct Event {
     pub value: f64,
 }
 impl Event {
+    /// Whether it asks for a step of the owner's history.
+    pub fn is_step(&self) -> bool {
+        self.kind == EventKind::Undo as u32 || self.kind == EventKind::Redo as u32
+    }
     fn valid(self) -> bool {
         self.offset < FRAMES as u32
-            && (1..=10).contains(&self.kind)
+            && (1..=12).contains(&self.kind)
             && self.reserved == 0
             && self.value.is_finite()
             && self.port >= -1

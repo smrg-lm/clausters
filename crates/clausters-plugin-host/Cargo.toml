@@ -33,4 +33,6 @@ x11-dl = { version = "2.21", optional = true }
 audio_thread_priority = { version = "0.35", optional = true, default-features = false, features = ["with_dbus"] }
 
 [dev-dependencies]
+# The test extension presses the keys the editor's window takes.
+x11-dl = "2.21"
 assert_no_alloc = { workspace = true }

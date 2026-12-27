@@ -947,6 +947,12 @@ code that keeps it lives.
 - **A history step keeps the cursor on the take.** An undo or a redo that
   shortens the take under the position cursor or a selection puts them at its
   new end, and the window is told so with the restored list.
+- **Undo and redo in a plugin's window are the window's that hears it.** What
+  the plugin's editor moves is an edit of the multitrack or of the audio
+  editor, so Ctrl+Z and Ctrl+Shift+Z step that history, and the plugin does not
+  get them. *(Found 2026-12-10: the keys went to the plugin, which did nothing
+  with them.)* Checked by `a_plugins_own_editor_moves_its_effects_parameter`
+  and, with the keys pressed, by the by-hand tests of the plugin's editors.
 - **An undo or a redo touches neither the cursor nor the selection.** Both stay
   as they are when the step is asked, whatever they were when the edit was
   made, and so does a region of the spectrum, the play cursor and a pause: a

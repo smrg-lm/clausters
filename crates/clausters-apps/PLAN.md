@@ -3850,23 +3850,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **An undo pressed in a plugin's own editor is the plugin's**
-  *(2026-12-10, the user, checking the plugin editor)*. The editor is a
-  native window the plugin draws, and while it has the keyboard Ctrl+Z
-  goes to the plugin, which does nothing with it; the multitrack's undo
-  works only from its own window. **The question:** whether the helper's
-  window passes on the keys the plugin does not take (CLAP has no such
-  call; a VST3 view answers `onKeyDown` with whether it used the key, and
-  an X11 child that selects no key events lets them through to its
-  parent) to the engine, and the engine to the window's owner as its key
-  table would read them.
-  *Found 2026-12-11, looking for the field's answer:* the X11 path reaches
-  only a plugin whose child window selects no key events, and the common
-  plugin toolkits select them, so the case this entry is about is the one
-  that path does not cover. A key the helper's window does get has no way
-  to the server but the audio plane's events, which edits travel by (a key
-  kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
-  by hand, with a display and real plugins.
 
 - ⬜ **A lane takes its notes whole** *(2026-12-20, closing the cost of an
   edit of one note)*. What plays a sequence is handed all of it on each edit

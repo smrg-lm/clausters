@@ -172,6 +172,7 @@ struct Shared {
     /// The controller changed parameter values itself (a preset, a state).
     values_changed: AtomicBool,
     values: Vec<(u32, AtomicU64)>,
+    steps: editor::Steps,
 }
 struct Host {
     shared: Arc<Shared>,
@@ -517,6 +518,7 @@ pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, Str
         let component: ComPtr<IComponent> = create(factory, &class.cid)?;
         let shared = Arc::new(Shared {
             restart: AtomicBool::new(false),
+            steps: Default::default(),
             values_changed: AtomicBool::new(false),
             values: (0..MAX_PARAMETERS)
                 .map(|_| (u32::MAX, AtomicU64::new(0)))
@@ -626,6 +628,7 @@ pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, Str
         let parameters = instance.parameters()?;
         let shared = Arc::new(Shared {
             restart: AtomicBool::new(false),
+            steps: Default::default(),
             values_changed: AtomicBool::new(false),
             values: parameters
                 .iter()
@@ -1232,6 +1235,7 @@ impl FormatInstance for Instance {
                 WindowEvent::Resize(width, height) => {
                     let _ = self.editor(EditorCommand::Resize { width, height });
                 }
+                WindowEvent::Step(kind) => self.shared.steps.ask(kind),
             }
         }
         if self.shared.values_changed.swap(false, Ordering::AcqRel) {
@@ -1490,6 +1494,7 @@ impl FormatProcessor for Processor {
         self
     }
     fn editor_events(&mut self, result: &mut EventList) -> Result<(), String> {
+        self.shared.steps.tell(result);
         for _ in 0..EVENTS {
             let Ok(event) = self.edits.pop() else {
                 break;

@@ -167,6 +167,10 @@ serde_json = { workspace = true }
 # the test that generates both clients' builders from them.
 toml = "0.8"
 
+# The by-hand test of a plugin's editor presses keys in its window.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11-dl = "2.21"
+
 # The command line's shared flags and parser (`clausters_core::formats::config::cli`),
 # for the binary; a page has no command line.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

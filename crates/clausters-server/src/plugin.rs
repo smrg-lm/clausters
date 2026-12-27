@@ -1116,6 +1116,15 @@ impl SynthNode for PluginSynth {
             let mut events = EventList::default();
             self.audio.receive(&mut self.output, &mut events);
             for event in events.values.iter().take(events.count as usize) {
+                // the history's keys, pressed in its editor: nothing of its
+                // own changes, and whoever owns the edits is told
+                if event.is_step() {
+                    if !self.control_events.push(*event) {
+                        self.fail(Failure::Capacity);
+                        break;
+                    }
+                    continue;
+                }
                 if matches!(event.kind, 4 | 8 | 9 | 10)
                     && event.note_id == -1
                     && event.port == -1

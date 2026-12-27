@@ -136,6 +136,7 @@ quoted title lands here, on the link to the entry.
 - [A plugin's processing thread is real-time only where the plugin's threads can be (2026-10-14)](decisions/plugins.md#a-plugins-processing-thread-is-real-time-only-where-the-plugins-threads-can-be-2026-10-14)
 - [Delay compensation belongs to the server bus graph](decisions/plugins.md#delay-compensation-belongs-to-the-server-bus-graph)
 - [A multitrack is compensated because its order is said to be right (2026-12-24)](decisions/plugins.md#a-multitrack-is-compensated-because-its-order-is-said-to-be-right-2026-12-24)
+- [A plugin's window gives its undo keys to whoever owns the edits (2026-12-26)](decisions/plugins.md#a-plugins-window-gives-its-undo-keys-to-whoever-owns-the-edits-2026-12-26)
 
 ## [The clients and their bindings](decisions/clients.md)
 

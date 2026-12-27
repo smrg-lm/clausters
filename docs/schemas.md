@@ -217,7 +217,12 @@ restart and state-generation replacement close it; a replacement starts closed.
 
 Editor/output changes produce `/plugin_edit <node:int> <native-param-id:int>
 <action:string> <value:float>` for `/server_notify` subscribers. Actions are
-`parameter`, `modulation`, `begin` and `end`; gesture values are zero. Native
+`parameter`, `modulation`, `begin` and `end`; gesture values are zero. The
+undo's key and the redo's, Ctrl+Z and Ctrl+Shift+Z, are taken before the plugin
+in the window the helper provides, whatever the plugin does with them, and
+arrive as the actions `undo` and `redo` with a parameter ID and a value of zero:
+what an editor moves is its owner's edit, so its history is the owner's too. A
+floating window a CLAP plugin manages itself keeps every key. Native
 parameter IDs use their 32-bit bit pattern in the OSC int. Parameter values use
 the adapter-native domain and the server's ordinary float precision. Global
 parameter edits update `/synth_get` and `/synth_getRange` queries and current

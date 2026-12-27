@@ -234,10 +234,8 @@ named, by what it does to a user.
 
 - ⬜ **The multitrack's open entries that are no widget**. "The chain of
   sections played live" *(`crates/clausters-apps/PLAN.md`, Future
-  directions)* is the one to take. Two wait on something named: "An undo
-  pressed in a plugin's own editor is the plugin's"
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*, on its question; and "A
-  UGen over the stretch tiers" *(`crates/clausters-server/PLAN.md`, Future
+  directions)* is the one to take. One waits on something named: "A UGen
+  over the stretch tiers" *(`crates/clausters-server/PLAN.md`, Future
   directions)*, on a use.
 
 - ⬜ **A lane takes its notes whole** *(`crates/clausters-apps/PLAN.md`, Found

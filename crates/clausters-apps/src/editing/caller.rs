@@ -305,7 +305,15 @@ impl Editing {
         let (edits, refusals) = engine.plugin_edits();
         let mut out = Vec::new();
         for edit in edits {
+            // **Ctrl+Z in a plugin's window is its owner's**: what the
+            // editor moved is an edit of the window that sounds the effect,
+            // which steps back as from a key of its own
+            let steps = matches!(edit.action.as_str(), "undo" | "redo");
             if let Some((member, window, effect)) = self.heard_effect(&edit.within) {
+                if steps {
+                    out.push((member, PluginTold::Moved(json!({"verb": edit.action}))));
+                    continue;
+                }
                 let moved = json!({"effect": effect, "control": format!("param:{}", edit.param),
                     "action": edit.action, "value": edit.value});
                 let tag = crate::multitrack::editor::PLUGIN_MOVED;
@@ -324,6 +332,10 @@ impl Editing {
             let Some((member, (owner, effect))) = found else {
                 continue;
             };
+            if steps {
+                out.push((member, PluginTold::Moved(json!({"verb": edit.action}))));
+                continue;
+            }
             let Some(Member::Multitrack(editor)) = self.member(member) else {
                 continue;
             };
@@ -445,7 +457,8 @@ fn refused() -> Ran {
 /// ([`Editing::plugin_edits`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PluginTold {
-    /// A move, as the action that tells the member's window of it.
+    /// A move, as the action that tells the member's window of it, or the
+    /// step of the history asked for.
     Moved(Value),
     /// Why an editor the member asked for did not open.
     Refused(String),

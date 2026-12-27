@@ -2824,9 +2824,9 @@ fails the current segment rather than changing its negotiated layout in place.
 The parent kills and reaps a hung helper before unmapping/unlinking its segment;
 instance retirement is an administrative operation, never an audio operation.
 
-The control handshake (version `4`) requires an exact match of the audio ABI,
+The control handshake (version `6`) requires an exact match of the audio ABI,
 frames, slots, event and span capacities. The independent
-`PLUGIN_ABI_VERSION = 3` identifies the segment boundary; it changes neither
+`PLUGIN_ABI_VERSION = 4` identifies the segment boundary; it changes neither
 the existing embed IPC ABI nor the core C ABI. An attach checks magic, version,
 byte length, structure sizes, alignment, configuration and generation before
 payload access. The shared header and slots are `repr(C)` and aligned to 64
