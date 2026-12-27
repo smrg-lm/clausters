@@ -1026,3 +1026,38 @@ fn an_armed_roll_is_heard() {
     assert_eq!(rig.blocks(50), 0.0);
     rig.clear();
 }
+
+/// **An input's level has buses of its own**: the track's strip plays silence
+/// while it records and goes on saying so on its own, so a meter read in the
+/// middle of a block never falls to nothing between the two.
+#[test]
+fn an_input_is_metered_where_nothing_else_writes() {
+    let mut rig = Rig::new("meter");
+    rig.act(json!({"verb": "play", "range": null, "looping": false}));
+    rig.blocks(20);
+    let shown = |rig: &Rig| {
+        let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+            panic!("a multitrack member");
+        };
+        let meters = editor.picture(7)["meters"].clone();
+        let meters = meters.as_array().unwrap().as_chunks::<4>().0;
+        let of = meters.iter().find(|m| m[0] == "1").expect("track 1's");
+        of[1].as_u64().unwrap() as usize
+    };
+    let strip = shown(&rig);
+    // the stop still fading out as the recording is asked for
+    rig.act(json!({"verb": "stop", "mark": 0.0}));
+    rig.recorded(1.0);
+    let input = shown(&rig);
+    assert_ne!(input, strip);
+    let now = (rig.fed as f64 / RAMP) as f32;
+    let level = |bus: usize| (rig.control)(bus);
+    assert!((level(input) - now).abs() < now * 0.05, "{}", level(input));
+    assert!(level(strip) < now * 0.05, "{}", level(strip));
+    rig.stop();
+    rig.verb("arm", json!({"track": 1}));
+    rig.blocks(1);
+    assert_eq!(shown(&rig), strip, "let go, the track's own");
+    assert_eq!(comp(&rig.multitrack(), 0).regions.len(), 1, "and it landed");
+    rig.clear();
+}

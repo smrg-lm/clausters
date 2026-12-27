@@ -39,7 +39,7 @@ use clausters_editing::recorder::{Input, Player, TakeOut};
 use serde_json::json;
 
 use super::multitrack_operations::{Landed, SaveTo};
-use super::multitrack_runs::{Tracks, effect};
+use super::multitrack_runs::{Tracks, effect, meters_of};
 use super::stretch::Stretch;
 use super::{Caller, Editing, Member, MemberId, Raised, Ran};
 use crate::closing::Leaving;
@@ -637,7 +637,9 @@ impl Editing {
                 self.after_recording(member, &mut tracks, caller, ids, &mut ran);
             }
             self.tell_take(member, &tracks);
-            self.hear(member, &mut tracks, ids);
+            if self.hear(member, &mut tracks, ids) {
+                ran.effects.push(effect("resync", json!({})));
+            }
             self.tracks.insert(member, tracks);
             if !ran.effects.is_empty() || ran.render.is_some() || ran.end.is_some() {
                 out.push((member, ran));
@@ -951,13 +953,19 @@ impl Editing {
     /// **What is heard and metered of the inputs, as things now are**: an
     /// armed track's level while it does not play what it holds, and its sound
     /// as its track's `monitor` says, at the track's gain and pan and silent
-    /// where the track is.
-    pub(super) fn hear(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
+    /// where the track is. Whether a track's level is read elsewhere for it,
+    /// which the window is told.
+    pub(super) fn hear(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        ids: &mut IdSpaces,
+    ) -> bool {
         let (Some(engine), Some(Member::Multitrack(editor))) = (
             self.engine.as_mut(),
             self.seats.get(member as usize).map(|s| &s.member),
         ) else {
-            return;
+            return false;
         };
         let taking: Vec<(NodeId, bool)> = editor.taking().collect();
         let open = engine.inputs();
@@ -1017,6 +1025,11 @@ impl Editing {
             if state.is_none_or(|state| engine.load_plugin_state(node, &state)) {
                 tracks.players.push((track, node));
             }
+        }
+        drop(multitrack);
+        match self.member_mut(member) {
+            Some(Member::Multitrack(editor)) => editor.set_meters(meters_of(tracks)),
+            _ => false,
         }
     }
 }

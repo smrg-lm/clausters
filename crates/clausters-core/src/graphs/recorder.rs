@@ -42,9 +42,10 @@ pub fn input_name(inputs: usize, outputs: usize, meters: usize) -> String {
 ///
 /// `amp0` and `amp1` are the levels on the two outputs, zero while the input is
 /// only metered; an input past the second goes on the outputs in turn, and a
-/// single one on both. The meter is the track's run of buses as its strip
-/// writes it: a level per channel from the bus `level` on, then a mark per
-/// channel, which waits. A single input shows on every channel.
+/// single one on both. The meter is a run of buses laid out as a track's, and
+/// the input's own, since the strip goes on writing the track's: a level per
+/// channel from the bus `level` on, then a mark per channel, which waits. A
+/// single input shows on every channel.
 #[must_use]
 pub fn input_def(inputs: usize, outputs: usize, meters: usize) -> Value {
     let inputs = inputs.max(1);

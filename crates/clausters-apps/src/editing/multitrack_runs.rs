@@ -202,6 +202,19 @@ fn refused(kind: &str, message: impl Into<String>) -> Ran {
     }
 }
 
+/// **Where the window reads each track's level**, and the master's last.
+pub(super) fn meters_of(tracks: &Tracks) -> Vec<crate::multitrack::Meter> {
+    let master = tracks.playback.master_meter().into_iter();
+    let master = master.map(|(bus, channels)| (crate::multitrack::MASTER_METER, bus, channels));
+    (tracks.playback.meters().into_iter().chain(master))
+        .map(|(track, bus, channels)| crate::multitrack::Meter {
+            track,
+            bus,
+            channels,
+        })
+        .collect()
+}
+
 impl Editing {
     /// Start an action in this member's editing order. Multitrack storage and
     /// measurements may wait on their identified operation; edits and
@@ -249,7 +262,9 @@ impl Editing {
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             editor.disarm_refused();
         }
-        self.hear(member, &mut tracks, ids);
+        if self.hear(member, &mut tracks, ids) {
+            ran.effects.push(effect("resync", json!({})));
+        }
         self.tracks.insert(member, tracks);
         self.compose_moved(member, &composed, &mut ran);
         ran
@@ -1755,25 +1770,6 @@ impl Editing {
             let placed = editor.placed_notes();
             let _ = tracks.playback.notes(placed, ids);
         }
-        // the meters the window reads, once their buses are made
-        let meters =
-            tracks
-                .playback
-                .meters()
-                .into_iter()
-                .map(|(track, bus, channels)| crate::multitrack::Meter {
-                    track,
-                    bus,
-                    channels,
-                })
-                .chain(tracks.playback.master_meter().map(|(bus, channels)| {
-                    crate::multitrack::Meter {
-                        track: crate::multitrack::MASTER_METER,
-                        bus,
-                        channels,
-                    }
-                }))
-                .collect();
         let loudness = tracks.playback.loudness();
         let curve_buses = tracks.playback.curve_buses();
         let readings = tracks.playback.effect_readings();
@@ -1789,7 +1785,7 @@ impl Editing {
             // (a track as wide as another box) changes what the views read:
             // they are composed again
             let mut moved = editor.set_curve_buses(curve_buses);
-            moved |= editor.set_meters(meters);
+            moved |= editor.set_meters(meters_of(tracks));
             moved |= editor.set_effect_readings(readings);
             moved |= editor.set_loudness(loudness);
             editor.set_unplayed(unplayed);

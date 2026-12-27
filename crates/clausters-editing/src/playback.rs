@@ -661,31 +661,19 @@ impl<M: Medium> MultitrackPlayback<M> {
         if self.synced.is_none() {
             return Ok(Vec::new());
         }
-        let meters = self.meters();
-        let meter = |track: u64| {
-            let (_, bus, channels) = meters.iter().find(|(id, ..)| *id == track)?;
-            Some((*bus, *channels))
+        let strips = self.instance.meters();
+        let meters = |track: u64| {
+            let strip = strips.iter().find(|(id, ..)| *id == track);
+            strip.map_or(0, |(_, _, channels)| *channels)
         };
-        let stood = self.recorder.standing();
-        let mut steps = self.recorder.hear(
+        self.recorder.hear(
             &mut self.applier,
             ids,
             crate::instance::TRANSPORT,
             inputs,
             self.outputs,
-            &meter,
-        )?;
-        // the meter of an input that is no longer heard falls
-        let stands = self.recorder.standing();
-        let gone = |track: &u64| stood.contains(track) && !stands.contains(track);
-        let fills: Vec<Op> = (self.instance.meters().into_iter())
-            .filter(|(track, ..)| gone(track))
-            .map(|(_, handle, _)| Op::FillBus { handle, value: 0.0 })
-            .collect();
-        if !fills.is_empty() {
-            steps.extend(self.applier.apply(fills, ids)?);
-        }
-        Ok(steps)
+            &meters,
+        )
     }
 
     /// **The nodes that play the notes that come in**, by track
@@ -1003,13 +991,16 @@ impl<M: Medium> MultitrackPlayback<M> {
     }
 
     /// The meters the multitrack writes, as `(track id, first bus, channels)`: a run
-    /// of `2 * channels`, the level first and the mark after it.
+    /// of `2 * channels`, the level first and the mark after it. A track whose
+    /// input stands ([`Self::hear`]) is read on its input's.
     pub fn meters(&self) -> Vec<(u64, i32, usize)> {
+        let inputs = self.recorder.metered(&self.applier);
         self.instance
             .meters()
             .into_iter()
             .filter_map(|(track, handle, channels)| {
-                let (bus, _) = self.applier.bus(&handle)?;
+                let input = inputs.get(&track).copied();
+                let bus = input.or_else(|| Some(self.applier.bus(&handle)?.0))?;
                 Some((track, bus, channels))
             })
             .collect()

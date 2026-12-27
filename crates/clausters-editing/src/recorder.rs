@@ -111,6 +111,8 @@ struct Standing {
     def: String,
     ports: Ports,
     player: Option<Player>,
+    /// Whether it has a meter.
+    metered: bool,
 }
 
 impl Standing {
@@ -122,6 +124,11 @@ impl Standing {
         };
         self.def == now.def && made(self) == made(now)
     }
+}
+
+/// The run of buses track `track`'s input writes its level on.
+fn metered(track: u64) -> String {
+    format!("{INPUTS}/{track}/meter")
 }
 
 /// The handle of track `track`'s input.
@@ -306,10 +313,13 @@ impl Recorder {
     }
 
     /// **Meters and sounds `inputs`, and no other**: a node per track, made,
-    /// told what moved or freed. `meter` is the run of buses a track's meter
-    /// is on, and how many channels it has. Their group goes after node
-    /// `after`, whose strips write the same meters: what comes in is what an
-    /// armed track shows while it records, over a strip that plays nothing.
+    /// told what moved or freed. `meters` is how many channels a track's meter
+    /// has. Their group goes after node `after`.
+    ///
+    /// **An input's level is on buses of its own** ([`Self::metered`]), which
+    /// are what a view of the track reads while it stands: its strip goes on
+    /// writing its own, and a bus with two writers reads as one or the other
+    /// by when in a block it is looked at.
     #[allow(clippy::too_many_arguments)]
     pub fn hear<M: Medium>(
         &mut self,
@@ -318,10 +328,10 @@ impl Recorder {
         after: &str,
         inputs: &[Input],
         outputs: usize,
-        meter: &dyn Fn(u64) -> Option<(i32, usize)>,
+        meters: &dyn Fn(u64) -> usize,
     ) -> Result<Vec<Step>, IdError> {
         let mut wanted: BTreeMap<u64, Standing> = BTreeMap::new();
-        let mut ops = Vec::new();
+        let (mut ops, mut made) = (Vec::new(), Vec::new());
         for one in inputs {
             let channels = match &one.player {
                 Some(player) => player.channels,
@@ -330,7 +340,7 @@ impl Recorder {
             if channels == 0 {
                 continue;
             }
-            let (level, meters) = meter(one.track).unwrap_or((0, 0));
+            let meters = meters(one.track);
             let name = defs::input_name(channels, outputs, meters);
             if !self.sent.contains(&name) {
                 ops.extend([
@@ -357,12 +367,31 @@ impl Recorder {
             }
             ports.insert("amp0".into(), Port::from(left as f32));
             ports.insert("amp1".into(), Port::from(right as f32));
-            ports.insert("level".into(), Port::from(level as f32));
+            let level = match meters {
+                0 => Port::from(0.0),
+                _ => Port::Bus {
+                    bus: metered(one.track),
+                    offset: 0,
+                },
+            };
+            ports.insert("level".into(), level);
             let standing = Standing {
                 def: name,
                 ports,
                 player: one.player.clone(),
+                metered: meters > 0,
             };
+            if standing.metered
+                && !self
+                    .inputs
+                    .get(&one.track)
+                    .is_some_and(|h| h.stays(&standing))
+            {
+                made.push(Op::Bus {
+                    handle: metered(one.track),
+                    channels: 2 * meters,
+                });
+            }
             wanted.insert(one.track, standing);
         }
         if wanted == self.inputs {
@@ -377,7 +406,12 @@ impl Recorder {
                 let handle = played(*track);
                 ops.extend([freed(&player(*track)), Op::FreeBus { handle }]);
             }
+            if held.metered {
+                let handle = metered(*track);
+                ops.push(Op::FreeBus { handle });
+            }
         }
+        ops.extend(made);
         if !wanted.is_empty() && !self.grouped {
             ops.push(Op::Group {
                 handle: INPUTS.into(),
@@ -420,9 +454,13 @@ impl Recorder {
         medium.apply(ops, ids)
     }
 
-    /// **The tracks whose input stands**, metered.
-    pub fn standing(&self) -> Vec<u64> {
-        self.inputs.keys().copied().collect()
+    /// **Where the level of each input that stands is written**, in `medium`,
+    /// by track: the first bus of a run as a track's own meter has.
+    pub fn metered<M: Medium>(&self, medium: &M) -> BTreeMap<u64, i32> {
+        (self.inputs.iter())
+            .filter(|(_, held)| held.metered)
+            .filter_map(|(track, _)| Some((*track, medium.bus(&metered(*track))?.0)))
+            .collect()
     }
 
     /// **The nodes that play each track's notes as they come in**, in
@@ -441,7 +479,7 @@ impl Recorder {
         ids: &mut IdSpaces,
     ) -> Result<Vec<Step>, IdError> {
         let mut steps = self.close(medium, ids)?;
-        steps.extend(self.hear(medium, ids, "", &[], 0, &|_| None)?);
+        steps.extend(self.hear(medium, ids, "", &[], 0, &|_| 0)?);
         Ok(steps)
     }
 }

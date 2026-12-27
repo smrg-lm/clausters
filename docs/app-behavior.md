@@ -1663,7 +1663,10 @@ code that keeps it lives.
   input. The MIDI input is held the same way, by a track of notes or
   a roll armed or heard. A recording that cannot be made says why and nothing rolls.
 - **An armed track's meter shows its input** while the track does not play what
-  it holds, its strip stopped or silent.
+  it holds, its strip stopped or silent. The input writes its level on buses of
+  its own and the meter is read there meanwhile: a bus has one writer.
+  *(Found 2026-12-27: the strip wrote its silence and the input its level on one
+  bus in each block, and a meter read between the two flickered.)*
 - **The loop switch is each window's.** A key or a tool flips it from where
   that window has it (its owner's `loop` reading), and a play carries that
   window's: the host's one switch had been flipped from wherever another

@@ -844,7 +844,7 @@ impl<M: Medium> NotesPlayback<M> {
             .into_iter()
             .collect();
         let outputs = self.metronome.outputs();
-        let none = |_| None;
+        let none = |_| 0;
         steps.extend((self.recorder).hear(
             &mut self.applier,
             ids,
