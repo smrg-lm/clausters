@@ -5085,3 +5085,11 @@ should confirm before the fix.
   draws once at least, and the width of a band near the Nyquist frequency is
   held below where it overflows. A test makes every UGen at its defaults, at
   each rate.
+
+- ✅ **`lcm` of the least integer and -1 ended the program** *(programming
+  error, found 2026-12-26 by the walk over the two clients)*. `lcm(-1e19, -1)`
+  divides the least `i64` by -1, which has no answer in one: a panic in every
+  build, on the audio thread where an operator UGen does it, and an abort of
+  the process where a client's builtin does. **Fixed (2026-12-26):** the
+  division saturates, as the product after it did. A test gives every operator
+  every pair of the ends of the numbers.

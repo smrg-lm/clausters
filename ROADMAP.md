@@ -104,23 +104,6 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-## Fixes
-
-- ⬜ **What the walks over the server found** *(`crates/clausters-server/PLAN.md`,
-  Found by use, the entries of 2026-12-26)*. In the order they are written: the
-  first six are what an ordinary client meets or what ends the server, and three
-  of those (a command refused halfway, a full table, a rejected `/synth_new`)
-  have one shape, the network thread's books changed before the command is
-  known to be good, so they are taken together. "A control bus past
-  the last is taken without a word" and "A NaN out of a UGen's own defaults"
-  wait on a decision.
-
-- ⬜ **What the walks over the host and the clients found**
-  *(`crates/clausters-gui/PLAN.md`, `clients/web/PLAN.md` and
-  `clients/python/PLAN.md`, Found by use, the entries of 2026-12-26)*. "Typing
-  in the code editor with the button still down ends the program" first, since
-  it loses work.
-
 ## Tests and reviews pending
 
 - ⬜ **What the explorations of the applications have not reached**: the multitrack's

@@ -800,7 +800,8 @@ pub fn apply_binary(op: BinaryOp, a: f32, b: f32) -> f32 {
                 // saturation makes the worst case a finite number instead of a
                 // debug-build panic -- this runs on the audio thread.
                 let g = gcd_i64(x, y);
-                (x / g).saturating_mul(y) as f32
+                // (the division saturates too: the least integer over -1)
+                x.saturating_div(g).saturating_mul(y) as f32
             }
         }
         // scsynth's `sc_hypotx`: `|a| + |b| - (sqrt(2) - 1)*min(|a|, |b|)`.
@@ -1474,6 +1475,44 @@ mod tests {
             let l = apply_binary(Lcm, a, b);
             assert_eq!(g * l, a * b, "gcd*lcm == a*b for ({a}, {b})");
         }
+    }
+
+    /// Every operator answers every pair of numbers there is: none of them
+    /// panics on what no integer holds.
+    #[test]
+    fn no_operator_panics_at_the_ends_of_the_numbers() {
+        let ends = [
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            31.0,
+            -33.0,
+            0.5,
+            1e10,
+            -1e10,
+            1e19,
+            -1e19,
+            f32::MAX,
+            f32::MIN,
+            f32::MIN_POSITIVE,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NAN,
+        ];
+        for op in (0..).map_while(BinaryOp::from_u32) {
+            for a in ends {
+                for b in ends {
+                    apply_binary(op, a, b);
+                }
+            }
+        }
+        for op in (0..).map_while(UnaryOp::from_u32) {
+            for x in ends {
+                apply_unary(op, x);
+            }
+        }
+        assert!(apply_binary(BinaryOp::Lcm, -1e19, -1.0).is_finite());
     }
 
     /// `hypot_apx` is the cheap approximation, reproduced from scsynth's

@@ -1213,8 +1213,3 @@ finished work, where a pending item reads as done.
     per platform with the measurement above.
   A port that has not passed these ships no workers by default, and
   `--workers` is the opt-in.
-
-What follows was found on 2026-12-26 by driving the server from random walks
-and hostile arguments (the `api-exploration` skill), each confirmed on a fresh
-server, the ones that end it on a release build. In order of what they do.
-
