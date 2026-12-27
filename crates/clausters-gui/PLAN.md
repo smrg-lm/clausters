@@ -1396,30 +1396,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-What follows was found on 2026-12-26 by driving the host through its protocol
-at random (`gui_walk.py` of the `api-exploration` skill), each confirmed alone
-on a fresh headless host. In order of what they do.
-
-- ⬜ **Lowering `max` leaves the value out of its range** *(programming
-  error)*. A knob, a slider or a number at 3 given `/gui_set max 2` goes on
-  holding 3, draws its handle past the end and answers 3; built with that `max`
-  it holds 2. The same for `min`. `control::set` writes the bound and does not
-  bring the value in. *Test missing*: the props of a control set in every
-  order, against the same built.
-- ⬜ **A meter's `bits` does nothing when it is set** *(programming error)*.
-  The set lays the `floor_db` in force beside it (`elements/meter.rs`), and
-  `floor_of` reads that one first. Built with `bits` it works.
-- ⬜ **A curve's `duration` set does not reach what is seen** *(programming
-  error)*. The view goes on showing the span it had, although it was showing
-  the whole of the curve; built with it, the whole is shown.
-- ⬜ **A prop that is not live is taken in silence** *(design error)*.
-  `navigable` on a plot, `ruler` on a number that was built without one and
-  `flow: "stack"` are read only when the widget is built; a `/gui_set` of one
-  changes nothing, says nothing, and `/gui_query` answers as if it had. Either
-  the widget is built again with it, or the set is refused in words.
-- ⬜ **Launch options out of range are not said** *(minor)*. `--headless-scale`
-  at 0, below it or not a number, `--max-frame 100` and `--follow-block nan` run
-  with something else in silence; two applications asked for at once
-  (`--audio --roll`) open one; and `--save-to` with none is ignored. A port in
-  use, a missing file and a file that is broken are answered well.

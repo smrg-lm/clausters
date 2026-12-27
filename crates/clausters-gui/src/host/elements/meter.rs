@@ -104,6 +104,9 @@ pub struct Meter {
     pub figure: bool,
     /// The `frame` prop: whether it stands on a ground of its own.
     pub frame: bool,
+    /// The props its axis and its ladder are read from, as they were given
+    /// ([`AXIS`] and `ruler`).
+    stated: Map<String, Value>,
     /// What each channel reads, advanced once per tick. The element's own, so
     /// a window that repaints twice does not fall twice.
     state: Vec<ChannelState>,
@@ -165,6 +168,9 @@ pub(super) fn build(
 ) -> Result<Box<dyn Element>, String> {
     Ok(Box::new(from_props(props)))
 }
+
+/// The props [`axis_of`] reads, together.
+const AXIS: [&str; 6] = ["min", "max", "scale", "floor_db", "bits", "origin"];
 
 /// The axis the props describe. A **level is an amplitude**, so an audio bus is
 /// read in decibels unless the widget was given a range of its own; a control
@@ -245,6 +251,11 @@ fn from_props(props: &Map<String, Value>) -> Meter {
         label: parse::label(props),
         figure: props.get("view").and_then(figured).unwrap_or(false),
         frame: props.get("frame").and_then(parse::truthy).unwrap_or(false),
+        stated: AXIS
+            .iter()
+            .chain(&["ruler"])
+            .filter_map(|key| Some((key.to_string(), props.get(*key)?.clone())))
+            .collect(),
         state: vec![ChannelState::at_rest(axis); channels],
         shown: Vec::new(),
         quiet: true,
@@ -294,6 +305,18 @@ pub(super) fn side_of(v: &Value, default: Option<RulerDir>) -> Option<RulerDir> 
 }
 
 impl Meter {
+    /// **The axis read again from every prop that states it**, as the
+    /// constructor reads it: one of them set is read beside the others as they
+    /// were given, and never beside what they came to.
+    fn read_axis(&mut self) {
+        let axis = axis_of(&self.stated, self.rate);
+        if std::mem::discriminant(&axis) != std::mem::discriminant(&self.axis) {
+            self.state.fill(ChannelState::at_rest(axis));
+        }
+        self.axis = axis;
+        self.ruler = ruler_of(&self.stated, axis);
+    }
+
     /// Keeps one state per channel, so a `/gui_set channels` neither drops a
     /// column's mark nor reads past the end of the table.
     fn resize(&mut self) {
@@ -433,7 +456,11 @@ impl Element for Meter {
                 }
                 None => false,
             },
-            "rate" => parse::set_rate(&mut self.rate, v),
+            "rate" => {
+                let taken = parse::set_rate(&mut self.rate, v);
+                self.read_axis();
+                taken
+            }
             "channels" => match parse::channel_count(v) {
                 Some(n) => {
                     self.channels = n.min(MAX_CHANNELS);
@@ -442,33 +469,13 @@ impl Element for Meter {
                 }
                 None => false,
             },
-            "min" | "max" | "scale" | "floor_db" | "bits" | "origin" => {
-                let mut props = Map::new();
-                props.insert(key.to_string(), v.clone());
-                // The axis is read from these props together, so one of
-                // them arriving alone is read against what the others are now.
-                let (min, max) = match self.axis {
-                    MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => (min, max),
-                    MeterAxis::Decibels { floor_db } => {
-                        props.entry("floor_db").or_insert(Value::from(floor_db));
-                        (0.0, 1.0)
-                    }
-                };
-                props.entry("min").or_insert(Value::from(min));
-                props.entry("max").or_insert(Value::from(max));
-                if matches!(self.axis, MeterAxis::Hanging { .. }) {
-                    props.entry("origin").or_insert(Value::from("top"));
+            key if AXIS.contains(&key) => {
+                if v.is_null() {
+                    self.stated.remove(key);
+                } else {
+                    self.stated.insert(key.to_string(), v.clone());
                 }
-                if key != "scale" {
-                    props.insert(
-                        "scale".into(),
-                        Value::from(match self.axis {
-                            MeterAxis::Decibels { .. } => "db",
-                            _ => "linear",
-                        }),
-                    );
-                }
-                self.axis = axis_of(&props, self.rate);
+                self.read_axis();
                 true
             }
             "hold" => parse::set_f(&mut self.hold, v),
@@ -478,7 +485,8 @@ impl Element for Meter {
                 true
             }
             "ruler" => {
-                self.ruler = side_of(v, self.ruler);
+                self.stated.insert(key.to_string(), v.clone());
+                self.ruler = ruler_of(&self.stated, self.axis);
                 true
             }
             "peak" => match v.as_str().and_then(Peak::parse) {
@@ -923,6 +931,38 @@ mod tests {
             -40.0,
             "a stated floor wins over a resolution's"
         );
+    }
+
+    /// **A meter set is the meter built**, whichever of the props its axis is
+    /// read from comes last.
+    #[test]
+    fn an_axis_set_is_the_axis_built() {
+        let given = [
+            ("bits", Value::from(16)),
+            ("floor_db", Value::from(-40)),
+            ("min", Value::from(0.5)),
+            ("max", Value::from(2.0)),
+            ("scale", Value::from("linear")),
+            ("scale", Value::from("db")),
+            ("origin", Value::from("top")),
+            ("rate", Value::from("control")),
+            ("ruler", Value::from("left")),
+        ];
+        for (first, a) in &given {
+            for (then, b) in &given {
+                let mut set = from_props(&Map::new());
+                assert!(set.set(first, a) && set.set(then, b), "{first} {then}");
+                let mut props = Map::new();
+                props.insert(first.to_string(), a.clone());
+                props.insert(then.to_string(), b.clone());
+                let built = from_props(&props);
+                assert_eq!(
+                    (format!("{:?}", set.axis), format!("{:?}", set.ruler)),
+                    (format!("{:?}", built.axis), format!("{:?}", built.ruler)),
+                    "{first} {a}, then {then} {b}"
+                );
+            }
+        }
     }
 
     #[test]

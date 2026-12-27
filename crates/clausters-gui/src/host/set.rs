@@ -200,6 +200,11 @@ impl Host {
             .collect();
         let kept: Vec<(String, Value)> =
             props.iter().filter(|(k, _)| !writes(k)).cloned().collect();
+        let mut stood = self
+            .registry
+            .get(id)
+            .map(|w| w.props.clone())
+            .unwrap_or_default();
         if !self.registry.set(id, kept) {
             return false;
         }
@@ -260,6 +265,9 @@ impl Host {
         let mut sized = None;
         // The marks of a list stated again, told to whoever follows them
         let mut marks = Vec::new();
+        // What nothing took: a prop read only as the widget is built, one it
+        // has not, or a value that is none of its.
+        let mut declined: Vec<String> = Vec::new();
         let answers = self.answers(id);
         if let Some(root) = self.registry.root_of(id)
             && let Some(tree) = self.window_defs.unmarked(root)
@@ -319,16 +327,26 @@ impl Host {
                             && applied
                             && id == root
                             && matches!(k.as_str(), "keys" | "metrics");
+                        // (a type this host does not know is a document alone)
+                        if fresh
+                            && !applied
+                            && !matches!(widget.kind, widget::WidgetKind::Unknown(_))
+                        {
+                            declined.push(k.clone());
+                        }
                         styled |= fresh && style;
                         changed |= fresh && applied;
                     }
                 }
                 if let widget::WidgetKind::Custom(el) = &mut widget.kind {
+                    // a value a bound moved past is brought in, and is its
+                    // parameter's where the parameter is its own
+                    let settled = el.set_whole() && self.parameters.name_of(id) == id;
                     if states.is_some() && el.value_prop().is_none() {
                         self.parameters.join_parts(id, &mut **el);
                     } else {
                         self.parameters
-                            .set(id, &mut **el, states.is_some(), answers);
+                            .set(id, &mut **el, states.is_some() || settled, answers);
                     }
                     opened = el.take_opened();
                 }
@@ -392,6 +410,15 @@ impl Host {
                     effects.push(HostEffect::Retitle(root));
                 }
             }
+        }
+        // **A set nothing took is refused in words, and is not kept**: a
+        // query answers what the widget is, never what it was asked to be.
+        for key in declined {
+            self.registry.restore(id, &key, stood.remove(&key));
+            diag::warn!(
+                "{GUI_SET} {id}: {key} is not set: this widget reads it only as it is built, \
+                 has no such prop, or has none of that value"
+            );
         }
         if let Some(def_id) = self.registry.root_of(id) {
             for args in marks {
@@ -463,6 +490,12 @@ impl Host {
             // the same rule a dragged clip follows, for the same reason. And
             // once the take runs past the right edge, the axis pages forward to
             // where it is still being written.
+            //
+            // A length that is *stated* is no writing: a view of the whole of
+            // it goes on being one.
+            if let Some(span) = span_after.filter(|_| fresh.contains("duration")) {
+                self.set_timeline_total(id, span.ceil().max(0.0) as usize);
+            }
             let ended = self.timeline_nav(id).map_or(0, |(_, total)| total);
             self.sync_track_totals_keeping_view();
             self.follow_timeline_end(id, ended, effects);
@@ -606,6 +639,90 @@ mod tests {
         );
         host.damage_drawn(1);
         host
+    }
+
+    /// The window a def of one widget gives, `10` over `props`.
+    fn holding(props: Value) -> Host {
+        let mut host = Host::new();
+        let mut child = props;
+        child["id"] = json!(10);
+        let def = json!({"type": "window", "children": [child]}).to_string();
+        host.define(
+            1,
+            crate::host::guidef::GuiNode::parse(def.as_bytes()).expect("a def"),
+        );
+        host
+    }
+
+    fn set(host: &mut Host, props: &[(&str, Value)]) {
+        let props = props
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect();
+        assert!(host.set_props(10, props, &mut Vec::new()));
+    }
+
+    /// **A control set is the control built**: a bound moved past the value
+    /// brings it in, in whatever order the props of the set come.
+    #[test]
+    fn a_control_set_holds_what_the_same_built_holds() {
+        for kind in ["knob", "slider", "number"] {
+            for (props, holds) in [
+                (vec![("max", json!(2.0))], 2.0),
+                (vec![("min", json!(5.0))], 5.0),
+                (vec![("value", json!(20.0)), ("max", json!(30.0))], 20.0),
+                (vec![("min", json!(20.0)), ("max", json!(0.0))], 3.0),
+                (vec![("value", json!(20.0))], 10.0),
+            ] {
+                for back in [false, true] {
+                    let mut props = props.clone();
+                    if back {
+                        props.reverse();
+                    }
+                    let mut host = holding(json!({"type": kind, "value": 3, "min": 0, "max": 10}));
+                    set(&mut host, &props);
+                    let value = host.stands(10).get("value").and_then(Value::as_f64);
+                    assert_eq!(value, Some(holds), "{kind} {props:?}");
+                }
+            }
+        }
+    }
+
+    /// **A prop nothing takes is not kept**: a query answers what the widget
+    /// is, and one the widget has is not lost by a value that is none.
+    #[test]
+    fn a_set_nothing_takes_leaves_the_document_as_it_was() {
+        let signal = json!({"type": "signal", "data": [0.0, 1.0], "navigable": 0});
+        for (def, key, asked, stands) in [
+            (signal, "navigable", json!(1), json!(0)),
+            (json!({"type": "number"}), "ruler", json!(3), Value::Null),
+            (
+                json!({"type": "layout", "flow": "row"}),
+                "flow",
+                json!("stack"),
+                json!("row"),
+            ),
+        ] {
+            let mut host = holding(def);
+            set(&mut host, &[(key, asked), ("tip", json!("said"))]);
+            let now = host.stands(10);
+            assert_eq!(now.get(key).cloned().unwrap_or_default(), stands, "{key}");
+            assert_eq!(now.get("tip"), Some(&json!("said")), "the rest of it is");
+        }
+    }
+
+    /// **A curve's length stated again is shown whole**, where the whole was
+    /// shown.
+    #[test]
+    fn a_curve_shown_whole_is_shown_whole_at_another_length() {
+        let curve = json!({"type": "curve", "points": [0.0, 0.0, 1, 0.0, 1.0, 1.0, 1, 0.0],
+                           "duration": 100.0});
+        for to in [200.0, 50.0] {
+            let mut host = holding(curve.clone());
+            set(&mut host, &[("duration", json!(to))]);
+            let (nav, total) = host.timeline_nav(10).expect("an axis");
+            assert_eq!((nav.start, nav.len, total), (0.0, to, to as usize));
+        }
     }
 
     /// **A set that writes what a widget stands at marks nothing and asks

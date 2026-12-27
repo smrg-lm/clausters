@@ -239,10 +239,46 @@ fn refusal(e: &clap::Error, usage: &str) -> String {
     format!("{what}\n{usage}")
 }
 
+/// **A size asked for at launch, held to what the program can run with**: what
+/// it runs with, and what is said when that is not what was asked for. `asked`
+/// for the option `name` (its flag, or the same field of a configuration
+/// file), from `least` to `most`; what is no number runs with the least.
+pub fn held<N: PartialOrd + Copy + std::fmt::Display>(
+    name: &str,
+    asked: N,
+    least: N,
+    most: N,
+) -> (N, Option<String>) {
+    let runs = if asked > most {
+        most
+    } else if asked >= least {
+        return (asked, None);
+    } else {
+        least
+    };
+    let said = format!("{name} {asked} is not from {least} to {most}: running with {runs}");
+    (runs, Some(said))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr};
+
+    /// A size out of range runs with the nearest one there is, and says so.
+    #[test]
+    fn a_size_is_held_to_its_range() {
+        use super::held;
+        assert_eq!(held("--max-nodes", 1000, 1, 1 << 18), (1000, None));
+        let (runs, said) = held("--max-nodes", 1_usize << 33, 1, 1 << 18);
+        assert_eq!(runs, 1 << 18);
+        assert_eq!(
+            said.as_deref(),
+            Some("--max-nodes 8589934592 is not from 1 to 262144: running with 262144")
+        );
+        assert_eq!(held("--max-nodes", 0, 1, 1 << 18).0, 1);
+        assert_eq!(held("--follow-block", f64::NAN, 0.0, 60.0).0, 0.0);
+    }
 
     #[derive(clap::Parser, Debug)]
     struct Line {

@@ -186,6 +186,10 @@ impl Element for Knob {
         }
     }
 
+    fn set_whole(&mut self) -> bool {
+        control::settle(&mut self.range)
+    }
+
     /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
         if control::on_live_layer(self.range.reads.is_some(), false) {

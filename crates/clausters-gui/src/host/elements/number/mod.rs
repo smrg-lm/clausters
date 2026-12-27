@@ -501,6 +501,11 @@ impl Element for Number {
         }
     }
 
+    /// A time's ends hold the hand, and not what its script states.
+    fn set_whole(&mut self) -> bool {
+        self.time.is_none() && control::settle(&mut self.range)
+    }
+
     /// In the picture, unless it moves on its own
     /// ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {

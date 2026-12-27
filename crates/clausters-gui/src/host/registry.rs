@@ -235,6 +235,17 @@ impl Registry {
         }
         true
     }
+
+    /// Puts prop `key` of widget `id` back at `was`, or takes it out where it
+    /// had none.
+    pub fn restore(&mut self, id: i32, key: &str, was: Option<Value>) {
+        if let Some(widget) = self.widgets.get_mut(&id) {
+            match was {
+                Some(was) => widget.props.insert(key.to_string(), was),
+                None => widget.props.remove(key),
+            };
+        }
+    }
 }
 
 #[cfg(test)]

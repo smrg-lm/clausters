@@ -255,14 +255,11 @@ fn power_of_two(value: &str) -> Result<usize, String> {
     Ok(n)
 }
 
-/// **A size asked for at launch, held to what the server can run with**, and
-/// said when that is not what was asked for: `asked` for the option `name`
-/// (its flag, or the same field of a configuration file), from `least` to
-/// `most`.
+/// [`cli::held`], with what it says in the log.
 fn held(name: &str, asked: usize, least: usize, most: usize) -> usize {
-    let runs = asked.clamp(least, most);
-    if runs != asked {
-        tracing::warn!("{name} {asked} is not from {least} to {most}: running with {runs}");
+    let (runs, said) = cli::held(name, asked, least, most);
+    if let Some(said) = said {
+        tracing::warn!("{said}");
     }
     runs
 }
@@ -804,15 +801,7 @@ fn realtime_main(_args: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{held, nrt_main};
-
-    /// A size out of range runs with the nearest one there is.
-    #[test]
-    fn a_size_is_held_to_its_range() {
-        assert_eq!(held("--max-nodes", 0, 1, 1 << 18), 1);
-        assert_eq!(held("--max-nodes", 1 << 33, 1, 1 << 18), 1 << 18);
-        assert_eq!(held("--max-nodes", 1000, 1, 1 << 18), 1000);
-    }
+    use super::nrt_main;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()

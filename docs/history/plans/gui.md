@@ -15922,3 +15922,48 @@ module of its own.
   channels, a bus and a height in lines are each read by one function of
   `widget/parse.rs` that holds them, for the def and for `/gui_set` alike; an
   integer past 32 bits is the nearest one and no longer wraps.
+
+- ✅ **Lowering `max` leaves the value out of its range** *(programming
+  error)*. A knob, a slider or a number at 3 given `/gui_set max 2` goes on
+  holding 3, draws its handle past the end and answers 3; built with that `max`
+  it holds 2. The same for `min`. `control::set` writes the bound and does not
+  bring the value in. *Test missing*: the props of a control set in every
+  order, against the same built.
+  **Fixed (2026-12-26):** `Element::set_whole` is called once every prop of a
+  set is in, and a control brings its value inside its range there, whatever
+  the order they came in. The test sets each bound and the value in both
+  orders against the same built.
+
+- ✅ **A meter's `bits` does nothing when it is set** *(programming error)*.
+  The set lays the `floor_db` in force beside it (`elements/meter.rs`), and
+  `floor_of` reads that one first. Built with `bits` it works.
+  **Fixed (2026-12-26):** the meter keeps the props its axis is read from as
+  they were given, and one set is read beside the others by the constructor's
+  own rule. The test sets every pair of them in both orders against the same
+  built.
+
+- ✅ **A curve's `duration` set does not reach what is seen** *(programming
+  error)*. The view goes on showing the span it had, although it was showing
+  the whole of the curve; built with it, the whole is shown.
+  **Fixed (2026-12-26):** a length that is stated refits a view that was
+  showing the whole (`Host::set_timeline_total`); one that is written into
+  goes on keeping its window.
+
+- ✅ **A prop that is not live is taken in silence** *(design error)*.
+  `navigable` on a plot, `ruler` on a number that was built without one and
+  `flow: "stack"` are read only when the widget is built; a `/gui_set` of one
+  changes nothing, says nothing, and `/gui_query` answers as if it had. Either
+  the widget is built again with it, or the set is refused in words.
+  **Fixed (2026-12-26):** the set is refused in words and not kept, so a query
+  answers what the widget is. Building it again was the other way, and would
+  lose what a hand made of the widget; a def of it says the same thing on
+  purpose.
+
+- ✅ **Launch options out of range are not said** *(minor)*. `--headless-scale`
+  at 0, below it or not a number, `--max-frame 100` and `--follow-block nan` run
+  with something else in silence; two applications asked for at once
+  (`--audio --roll`) open one; and `--save-to` with none is ignored. A port in
+  use, a missing file and a file that is broken are answered well.
+  **Fixed (2026-12-26):** every size goes through `cli::held`, the rule the
+  server's line has; two programs asked for at once, and `--save-to` with none
+  that writes a file, are refused.

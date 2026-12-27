@@ -414,6 +414,40 @@ fn parse_clock(v: &str) -> Result<HeadClock, String> {
     }
 }
 
+/// [`cli::held`], with what it says in the log.
+fn held<N: PartialOrd + Copy + std::fmt::Display>(name: &str, asked: N, least: N, most: N) -> N {
+    let (runs, said) = cli::held(name, asked, least, most);
+    if let Some(said) = said {
+        tracing::warn!("{said}");
+    }
+    runs
+}
+
+/// **What a line asks to open is one thing**, and `--save-to` is where one
+/// that writes a file writes it.
+fn one_front(line: &Line) -> Result<(), String> {
+    let asked: Vec<&str> = [
+        ("--audio", line.audio.is_some()),
+        ("--score", line.score.is_some()),
+        ("--multitrack", line.multitrack.is_some()),
+        ("--roll", line.roll.is_some()),
+        ("--standalone", line.standalone.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, on)| on.then_some(name))
+    .collect();
+    if asked.len() > 1 {
+        return Err(format!(
+            "{} are each a program to open: name one",
+            asked.join(" and ")
+        ));
+    }
+    if line.save_to.is_some() && !matches!(asked[..], ["--score" | "--multitrack" | "--roll"]) {
+        return Err("--save-to goes with --multitrack, --score or --roll".into());
+    }
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     // The line's answers are `Option`s, resolved against the config file (the
     // compiled default is the last fallback). Precedence per option: flag >
@@ -421,6 +455,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let Some(line) = cli::parse::<Line>(args, USAGE)? else {
         return Ok(());
     };
+    one_front(&line)?;
     let fronts = &line.fronts;
     let standalone_flag = line.standalone.is_some();
     // Where this host is: the folder of the file it is launched over, else
@@ -454,8 +489,8 @@ fn run(args: &[String]) -> Result<(), String> {
     let max_frame = fronts
         .max_frame()
         .or(cfg.gui.max_frame)
-        .unwrap_or(clausters_core::wire::osc::DEFAULT_MAX_FRAME)
-        .max(65536);
+        .unwrap_or(clausters_core::wire::osc::DEFAULT_MAX_FRAME);
+    let max_frame = held("--max-frame", max_frame, 65536, 1 << 30);
     let server = line.server.clone().or_else(|| cfg.gui.server.clone());
     let shm = fronts
         .shm()
@@ -468,8 +503,8 @@ fn run(args: &[String]) -> Result<(), String> {
     let msaa = line
         .msaa
         .or(cfg.gui.msaa)
-        .unwrap_or(clausters_gui::host::DEFAULT_MSAA)
-        .max(1);
+        .unwrap_or(clausters_gui::host::DEFAULT_MSAA);
+    let msaa = held("--msaa", msaa, 1, 16);
     // The host's look, in the layers it is made of: a --theme file, then the
     // configuration's [gui.theme] and [gui.metrics] (whose reserved `scale`
     // key generates the sizes at another density). Unknown roles, bad colors
@@ -500,9 +535,10 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
     // How much recorded audio a picture waits for before it re-reads its
-    // summary. Zero or less means every tick, which is what it did before the
+    // summary. Zero means every tick, which is what it did before the
     // block existed and what a measurement wants.
     let follow_block = line.follow_block.or(cfg.gui.follow_block).unwrap_or(0.0);
+    let follow_block = held("--follow-block", follow_block, 0.0, 3600.0);
     // The data folders: a flag, or the bundle's folder when one is booted,
     // names the only one there is; otherwise a project's goes over the user's,
     // which the gui section may name.
@@ -520,7 +556,12 @@ fn run(args: &[String]) -> Result<(), String> {
         metrics,
         keys,
         msaa,
-        headless_scale: line.headless_scale.unwrap_or(1.0),
+        headless_scale: held(
+            "--headless-scale",
+            line.headless_scale.unwrap_or(1.0),
+            0.5,
+            8.0,
+        ),
         dock: line.dock,
         follow_block,
         workers: line.workers,

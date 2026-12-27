@@ -61,6 +61,14 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
     }
 }
 
+/// **The value brought inside its range**, once every prop of a set is in: a
+/// bound moved past it leaves it at the bound, as building it there does.
+/// Whether it moved.
+pub(super) fn settle(r: &mut Range) -> bool {
+    let inside = r.value.clamp(r.min.min(r.max), r.min.max(r.max));
+    std::mem::replace(&mut r.value, inside) != inside
+}
+
 /// **A double click puts a control back at its default** *(asked by the
 /// user 2026-12-10; the field's programs differ on the gesture, Ctrl, Alt or a
 /// double click, and the double click is the one that takes no modifier the

@@ -3357,6 +3357,14 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **Every prop of a set is in**: what one of them leaves out of place by
+    /// another is put right here, once and in no order of theirs (a value past
+    /// a bound that moved). Answers whether what it is the control of moved.
+    /// `false` by default, where no prop bounds another.
+    fn set_whole(&mut self) -> bool {
+        false
+    }
+
     /// **Whether `key` goes before the rest of a set it comes in**: what another
     /// key of the same set is read by, the names of a list beside the list.
     /// `false` by default, since the keys of a set are in no order.
