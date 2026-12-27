@@ -26,12 +26,18 @@ const ended = (error: unknown): void => {
     if (!(error instanceof StopStream)) throw error;
 };
 
+/**
+ * `i` as an index of a list of `n`, counted round it in either direction: `-1`
+ * is the last. JavaScript's `%` keeps the sign of what it divides.
+ */
+const wrapped = (i: number, n: number): number => ((i % n) + n) % n;
+
 /** The items in order, `repeats` times, starting at `offset`. */
 export const pseq = pattern(
     function* pseq(inval: unknown, items: readonly unknown[], repeats: number = 1, offset: number = 0) {
         const n = items.length;
         for (let r = 0; r < repeats; r++) {
-            for (let i = 0; i < n; i++) inval = yield* embed(items[(i + offset) % n], inval);
+            for (let i = 0; i < n; i++) inval = yield* embed(items[wrapped(i + offset, n)], inval);
         }
         return inval;
     },
@@ -45,7 +51,7 @@ export const pseq = pattern(
 export const pser = pattern(
     function* pser(inval: unknown, items: readonly unknown[], length: number = 1, offset: number = 0) {
         for (let i = 0; i < length; i++) {
-            inval = yield* embed(items[(i + offset) % items.length], inval);
+            inval = yield* embed(items[wrapped(i + offset, items.length)], inval);
         }
         return inval;
     },
@@ -77,16 +83,17 @@ export const pxrand = pattern(
 
 /**
  * A random item, `length` times, chosen with the relative `weights` (they need
- * not sum to 1); `weights` may be a pattern of weight arrays.
+ * not sum to 1), or all alike where none are given; `weights` may be a pattern
+ * of weight arrays.
  */
 export const pwrand = pattern(
     function* pwrand(
         inval: unknown,
         items: readonly unknown[],
-        weights: readonly number[] | Pattern<readonly number[]>,
+        weights?: readonly number[] | Pattern<readonly number[]>,
         length: number = INF,
     ) {
-        const weightLists = asStream(weights);
+        const weightLists = asStream(weights ?? items.map(() => 1));
         try {
             for (let i = 0; i < length; i++) {
                 const w = weightLists.next(inval) as readonly number[];
@@ -100,7 +107,7 @@ export const pwrand = pattern(
     { events: overEvents },
 ) as <T>(
     items: ListItems<T>,
-    weights: readonly number[] | Pattern<readonly number[]>,
+    weights?: readonly number[] | Pattern<readonly number[]>,
     length?: number,
 ) => ListPattern<T>;
 
@@ -139,7 +146,7 @@ export const pslide = pattern(
                 const len = Math.trunc(lengths.next(inval) as number);
                 for (let j = 0; j < len; j++) {
                     let item: unknown;
-                    if (wrap) item = items[(((pos + j) % n) + n) % n];
+                    if (wrap) item = items[wrapped(pos + j, n)];
                     else if (pos + j >= 0 && pos + j < n) item = items[pos + j];
                     else return inval;
                     inval = yield* embed(item, inval);
@@ -189,7 +196,7 @@ export const pwalk = pattern(
                     direction = directionStream.next(inval) as number;
                     step = Math.abs(step) * (builtins.sign(direction) as number);
                 }
-                index = (((index + step) % n) + n) % n;
+                index = wrapped(index + step, n);
             }
         } catch (error) {
             ended(error);
@@ -218,7 +225,7 @@ export const place = pattern(function* place(
     const n = items.length;
     for (let j = 0; j < repeats; j++) {
         for (let i = 0; i < n; i++) {
-            let item = items[(i + offset) % n];
+            let item = items[wrapped(i + offset, n)];
             if (Array.isArray(item)) item = item[j % item.length];
             inval = yield* embed(item, inval);
         }
@@ -242,7 +249,7 @@ export const placep = pattern(
             let value: unknown;
             let got = true;
             try {
-                value = streams[(offset + index) % n]!.next(inval);
+                value = streams[wrapped(offset + index, n)]!.next(inval);
             } catch (error) {
                 ended(error);
                 got = false;
@@ -288,7 +295,7 @@ export const pswitch = pattern(
         try {
             for (;;) {
                 const i = Math.trunc(indices.next(inval) as number);
-                inval = yield* embed(items[((i % n) + n) % n], inval);
+                inval = yield* embed(items[wrapped(i, n)], inval);
             }
         } catch (error) {
             ended(error);
@@ -313,7 +320,7 @@ export const pswitch1 = pattern(function* pswitch1(
     try {
         for (;;) {
             const i = Math.trunc(indices.next(inval) as number);
-            inval = yield streams[((i % n) + n) % n]!.next(inval);
+            inval = yield streams[wrapped(i, n)]!.next(inval);
         }
     } catch (error) {
         ended(error);

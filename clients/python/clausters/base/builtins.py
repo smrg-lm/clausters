@@ -62,9 +62,17 @@ def _extend(seq, n):
     return [seq[i % length] for i in _py.range(n)]
 
 
+def _length(*seqs):
+    """How many values lists widened to each other give: the longest one's,
+    and none where one of them is empty, which has nothing to repeat."""
+    lengths = [len(s) for s in seqs]
+    return _py.max(lengths) if _py.all(lengths) else 0
+
+
 def _unop(op, x):
     if _is_seq(x):
-        return list(_native.unary(op, [float(v) for v in x]))
+        x = [float(v) for v in x]
+        return list(_native.unary(op, x)) if x else []
     return _native.unary(op, float(x))
 
 
@@ -83,8 +91,10 @@ def _binop(op, a, b):
     a_seq, b_seq = _is_seq(a), _is_seq(b)
     if not a_seq and not b_seq:
         return _native.binary(op, float(a), float(b))
+    if not _length(*(v for v, q in ((a, a_seq), (b, b_seq)) if q)):
+        return []
     if a_seq and b_seq:
-        n = _py.max(len(a), len(b))
+        n = _length(a, b)
         a, b = _extend(a, n), _extend(b, n)
         return list(_native.binary(op, [float(v) for v in a], [float(v) for v in b]))
     # one scalar, one list: the core broadcasts the length-1 operand
@@ -98,7 +108,9 @@ def _boundop(op, x, lo, hi):
     seqs = [_is_seq(v) for v in args]
     if not _py.any(seqs):
         return _native.bound(op, float(x), float(lo), float(hi))
-    n = _py.max(len(v) for v, q in zip(args, seqs) if q)
+    n = _length(*(v for v, q in zip(args, seqs) if q))
+    if not n:
+        return []
     # A sequence extends cyclically (sc3's rule); a scalar is a constant the
     # core broadcasts.
     x, lo, hi = (
@@ -466,7 +478,7 @@ def blend(a, b, frac=0.5):
     seqs = [_is_seq(v) for v in args]
     if not _py.any(seqs):
         return _native.calc(_Calc.BLEND, float(a), float(b), float(frac))
-    n = _py.max(len(v) for v, q in zip(args, seqs) if q)
+    n = _length(*(v for v, q in zip(args, seqs) if q))
     cols = [_extend(v, n) if q else [v] * n for v, q in zip(args, seqs)]
     return [_native.calc(_Calc.BLEND, float(x), float(y), float(f))
             for x, y, f in zip(*cols)]
@@ -654,6 +666,8 @@ def _map(op, x, in_lo, in_hi, out_lo, out_hi, curve=0.0, clip="minmax"):
     mode = _Clip[clip.upper()] if isinstance(clip, str) else _Clip(clip)
     if _is_seq(x):
         x = [float(v) for v in x]
+        if not x:
+            return []
     return _native.map_range(op, mode, x, float(in_lo), float(in_hi),
                              float(out_lo), float(out_hi), float(curve))
 

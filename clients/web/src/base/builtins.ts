@@ -151,6 +151,15 @@ const isSeq = (x: Num): x is readonly number[] => Array.isArray(x);
 const extend = (seq: readonly number[], n: number): number[] =>
     Array.from({ length: n }, (_, i) => seq[i % seq.length]!);
 
+/**
+ * How many values lists widened to each other give: the longest one's, and
+ * none where one of them is empty, which has nothing to repeat.
+ */
+const widest = (...seqs: readonly (readonly number[])[]): number => {
+    const lengths = seqs.map((s) => s.length);
+    return lengths.includes(0) ? 0 : Math.max(...lengths);
+};
+
 function unop(op: string, x: Num): Num {
     if (isSeq(x)) return x.map((v) => coreUnary(op, v));
     return coreUnary(op, x);
@@ -161,7 +170,7 @@ function binop(op: string, a: Num, b: Num): Num {
     const bSeq = isSeq(b);
     if (!aSeq && !bSeq) return coreBinary(op, a, b);
     if (aSeq && bSeq) {
-        const n = Math.max(a.length, b.length);
+        const n = widest(a, b);
         const [x, y] = [extend(a, n), extend(b, n)];
         return x.map((v, i) => coreBinary(op, v, y[i]!));
     }
@@ -236,7 +245,7 @@ function boundop(op: string, x: Num, lo: Num, hi: Num): Num {
     const args = [x, lo, hi];
     const seqs = args.filter(isSeq);
     if (seqs.length === 0) return coreBound(op, x as number, lo as number, hi as number);
-    const n = Math.max(...seqs.map((v) => v.length));
+    const n = widest(...seqs);
     // A sequence extends cyclically (sc3's rule); a number is a constant.
     const [xs, los, his] = args.map((v) => (isSeq(v) ? extend(v, n) : null));
     const at = (v: Num, s: number[] | null | undefined, i: number): number =>
@@ -471,7 +480,7 @@ export const blend = lifted("blend", (a: Num, b: Num, frac: Num = 0.5): Num => {
     const args = [a, b, frac];
     const seqs = args.filter(isSeq);
     if (seqs.length === 0) return coreCalc("blend", Float64Array.from(args as number[]));
-    const n = Math.max(...seqs.map((v) => v.length));
+    const n = widest(...seqs);
     const cols = args.map((v) => (isSeq(v) ? extend(v, n) : Array<number>(n).fill(v as number)));
     return Array.from({ length: n }, (_, i) =>
         coreCalc("blend", Float64Array.from([cols[0]![i]!, cols[1]![i]!, cols[2]![i]!])),

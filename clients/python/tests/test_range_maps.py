@@ -116,3 +116,13 @@ def test_an_exponential_input_end_at_zero_takes_the_same_rule():
     `log(0)`."""
     assert B.explin(0.0, 0, 1, 0, 1) == pytest.approx(0.0)
     assert math.isfinite(B.expexp(0.0, 0, 1, 1, 100))
+
+
+@pytest.mark.parametrize("answer", [
+    lambda b: b.sqrt([]), lambda b: b.clip2([], 2), lambda b: b.clip2(2, []),
+    lambda b: b.clip2([], [1]), lambda b: b.clip([], 0, 1), lambda b: b.clip(1, [], [2]),
+    lambda b: b.linlin([], 0, 1, 0, 2), lambda b: b.blend([], [1, 2], 0.5),
+])
+def test_an_empty_list_gives_an_empty_list(answer):
+    from clausters.base import builtins
+    assert answer(builtins) == []

@@ -186,7 +186,7 @@ export interface LufsOptions {
  * and a `meter` widget at `rate: "control"` with a plain scale in LUFS.
  */
 export const lufs = (
-    channels: readonly Channel[],
+    channels: readonly Channel[] = [],
     { reading = "momentary", reset = 0.0, gate = 1.0 }: LufsOptions = {},
 ): Ugen => new Ugen("Lufs", [LOUDNESS[reading], reset, gate, ...channels]);
 
@@ -208,7 +208,7 @@ export interface SendPeakRmsOptions {
  * Output is silence; pass it as a `SynthDef` root.
  */
 export const sendPeakRms = (
-    signals: readonly Channel[],
+    signals: readonly Channel[] = [],
     { replyRate = 20.0, peakLag = 3.0, cmd = "/reply", replyId = -1 }: SendPeakRmsOptions = {},
 ): Ugen => new Ugen("SendPeakRMS", [replyRate, peakLag, replyId, ...signals], { label: cmd });
 

@@ -1,6 +1,7 @@
 import { AbstractObject } from "../../base/absobject.ts";
 import type { Composed, Fan } from "../../base/absobject.ts";
 // The fused arithmetic that mirrors the wire is generated; `mix` folds through it.
+import { BINARY, UNARY } from "../../base/builtins.ts";
 import { sum3, sum4 } from "./_generated/graph.ts";
 export * from "./_generated/graph.ts";
 
@@ -280,6 +281,18 @@ export class Ugen extends SynthLeaf {
         super();
         this.kind = kind;
         this.inputs = [...inputs];
+        const given: [string, unknown][] = [
+            ...this.inputs.map((x, i): [string, unknown] => [`input ${i}`, x]),
+            ...Object.entries(extra.static ?? {}),
+        ];
+        for (const [name, x] of given) {
+            if (typeof x === "number" && !Number.isFinite(x)) {
+                throw new TypeError(
+                    `${name} of ${kind} is ${x}: a constant is a finite number ` +
+                        "(arithmetic on a plain array is NaN; a list of channels is chans(...))",
+                );
+            }
+        }
         this.rate = extra.rate;
         this.op = extra.op;
         this.label = extra.label;
@@ -433,9 +446,8 @@ function checkChannel(m: unknown): Channel {
 
 // The four arithmetic selectors on two plain numbers are exactly JS's `+ - *
 // /`, bit-identical to the core's builtins, so a constant pair folds here.
-// Any other selector between two constants would need the core's builtins
-// table, which the web client does not carry yet -- refuse rather than
-// diverge numerically from the server.
+// Any other selector between two constants is the core's own builtin, the one
+// the server computes with.
 // `min`/`max` fold beside them for a different reason: they *select* an
 // operand rather than compute one, so there is no rounding to disagree about
 // and the precision question does not arise. (`abs`, in `channelUnop` below,
@@ -458,26 +470,21 @@ const NUMERIC_FOLD: Record<string, (a: number, b: number) => number> = {
 export function channelBinop(a: Channel, selector: string, b: Channel): Channel {
     if (isLeaf(a)) return a.composeWith(selector, b);
     if (isLeaf(b)) return b.rcomposeWith(selector, a);
-    const fold = NUMERIC_FOLD[selector];
-    if (fold === undefined) {
-        throw new TypeError(
-            `'${selector}' between two constants needs the core's builtins, ` +
-                "which this client does not carry yet: compute it in JS, or " +
-                "make one side a graph node",
-        );
-    }
-    return fold(a, b);
+    const [x, y] = [checkChannel(a) as number, checkChannel(b) as number];
+    const fold = NUMERIC_FOLD[selector] ?? BINARY[selector];
+    if (fold === undefined) throw new TypeError(`no binary operator '${selector}'`);
+    return fold(x, y);
 }
 
 /** @internal -- the unary counterpart of `channelBinop`. */
 export function channelUnop(m: Channel, selector: string): Channel {
     if (isLeaf(m)) return m.unopWith(selector);
-    if (selector === "neg") return -m;
-    if (selector === "abs") return Math.abs(m);
-    throw new TypeError(
-        `'${selector}' on a constant needs the core's builtins, which this ` +
-            "client does not carry yet: compute it in JS, or make it a node",
-    );
+    const x = checkChannel(m) as number;
+    if (selector === "neg") return -x;
+    if (selector === "abs") return Math.abs(x);
+    const fold = UNARY[selector];
+    if (fold === undefined) throw new TypeError(`no unary operator '${selector}'`);
+    return fold(x);
 }
 
 /**

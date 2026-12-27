@@ -5593,3 +5593,40 @@ sound.
   application had open kept a render of the page from reading it, so a file is
   opened read-only until something is written to it (`syncAccess`,
   `clients/web/src/engine/opfs.ts`). `disk.html` runs on both engines.
+
+- ✅ **A pattern with a negative offset starts from nothing** *(programming
+  error)*. `pseq([1, 2, 3], 1, -1)` gives `undefined, 1, 2` where the Python
+  client gives `3, 1, 2`; `pser` and `place` the same, and `placep` raises.
+  `(i + offset) % n` is negative in JavaScript (`seq/patterns/listpatterns.ts`).
+  One wrapped index in the module, used by the four. *Test missing*: the
+  offsets of `gen-pattern-vectors.py` are all positive.
+  **Fixed (2026-12-26):** one `wrapped` index in the module, used by every
+  pattern that counts round a list; the offsets below zero are in the vectors.
+
+- ✅ **A list where one signal goes becomes a def with `null` in it**
+  *(design error)*. `svfMorph([saw(200), saw(300)])` builds a def whose inputs
+  are `null`, where the Python client raises a `TypeError` in the line that is
+  wrong. JavaScript's arithmetic on a list is `NaN` and JSON writes it `null`.
+  A constant that is not a finite number is refused where an input is read,
+  for every builder. *Test missing*: each builder with a list in each input,
+  against what the Python client does.
+  **Fixed (2026-12-26):** a constant or a static field that is not finite is
+  refused as the UGen is made, in both clients, and an operator refuses an
+  operand that is no signal. The test gives every builder a list in each
+  place.
+
+- ✅ **An operator between two constants raises for the ones the core has**
+  *(a replacement left half done)*. `dup(0.5).clip2(1)` says the builtins are
+  not carried yet, and they are, in `base/builtins.ts`; the Python client
+  gives the number.
+  **Fixed (2026-12-26):** they are the core's builtins.
+
+- ✅ **`lufs()` and `sendPeakRms()` need what the Python client has a default
+  for** *(minor)*.
+  **Fixed (2026-12-26):** both take no signals, as the Python client's do.
+
+- ✅ **A builtin over an empty list differed between the clients** *(programming
+  error, found 2026-12-26 by the walk over the two clients)*. `sqrt([])` and
+  `clip2([], 2)` raised in the Python client and gave `[]` here, and
+  `clip2([], [1])` gave `[NaN]` here. **Fixed (2026-12-26):** a list widened to
+  an empty one is empty, in both.

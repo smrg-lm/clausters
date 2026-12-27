@@ -147,6 +147,7 @@ const CASES: Record<string, () => Pattern<unknown>> = {
     pser_offset: () => pser([1, 2, 3], 5, 2),
     pxrand: () => pxrand([1, 2, 3], 8),
     pwrand: () => pwrand([1, 2, 3], [1, 0, 3], 8),
+    pwrand_alike: () => pwrand([1, 2, 3], undefined, 8),
     pshuffle: () => pshuffle([1, 2, 3, 4], 2),
     pslide: () => pslide([1, 2, 3, 4, 5], 3, 3, 1),
     pslide_nowrap: () => pslide([1, 2, 3], 4, 2, 1, 0, false),
@@ -154,6 +155,10 @@ const CASES: Record<string, () => Pattern<unknown>> = {
     pwalk_random: () => pwalk([1, 2, 3, 4, 5]),
     place: () => place([1, [2, 3], [4, 5, 6]], 3),
     placep: () => placep<number>([pseq([1, 2]), pseq([10, 20, 30])], 5),
+    pseq_back: () => pseq([1, 2, 3], 2, -1),
+    pser_back: () => pser([1, 2, 3], 5, -4),
+    place_back: () => place([1, [2, 3], [4, 5, 6]], 3, -1),
+    placep_back: () => placep<number>([pseq([1, 2]), pseq([10, 20, 30])], 5, -1),
     ptuple: () => ptuple<number>([pseq([1, 2]), pseq([10, 20, 30])], 2),
     pswitch: () => pswitch<number>([pseq([1, 2]), 9], pseq([0, 1, 0])),
     pswitch1: () => pswitch1<number>([pseq([1, 2, 3]), pseq([10, 20])], pseq([0, 1, 0, 1])),
@@ -259,3 +264,8 @@ for (const [name, expected] of Object.entries(vectors)) {
         });
     });
 }
+
+test("pclump refuses a group with no end, where the reference client does", () => {
+    const endless = pclump(pseq([1, 2], Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY);
+    assert.throws(() => endless[Symbol.iterator]().next(), /not Infinity/);
+});

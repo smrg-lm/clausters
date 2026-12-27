@@ -211,10 +211,6 @@ finished work, where a pending item reads as done.
 
 - ⬜ Whether a separate `cdylib` for `clausters-ffi` is preferable, or exposing its C-ABI from the same `libclausters` (initial preference: separate, so as not to couple client and server embed).
 
-- ⬜ **`pwrand` with no weights always gives the first item** *(minor)*. Found
-  on 2026-12-26 by the walk over both clients. `weights` has a default that
-  weighs nothing, so `pwrand([1, 2, 3])` is `1, 1, 1, ...`; the web client asks
-  for the weights. It is required, or its default weighs all alike, in both.
 
 ## Future directions (a design that is not a fix)
 

@@ -803,3 +803,9 @@ def test_the_duty_drivers_carry_their_own_clock():
     assert len(by_kind["Duty"]["inputs"]) == 4
     assert len(by_kind["TDuty"]["inputs"]) == 5
     assert by_kind["Duty"]["inputs"][0] == {"const": 0.25}
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_constant_that_is_not_finite_is_refused_where_it_is_written(bad):
+    with pytest.raises(TypeError, match="input 0 of Sine .* finite number"):
+        sine(bad)

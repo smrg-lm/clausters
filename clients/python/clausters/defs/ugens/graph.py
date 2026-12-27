@@ -153,6 +153,11 @@ class Ugen(_Node):
     def __init__(self, kind: str, inputs, rate=None, op=None, label=None, static=None):
         self.kind = kind
         self.inputs = list(inputs)
+        given = [(f"input {i}", x) for i, x in enumerate(self.inputs)]
+        for name, x in [*given, *(static or {}).items()]:
+            if isinstance(x, float) and not _math.isfinite(x):
+                raise TypeError(
+                    f"{name} of {kind} is {x}: a constant is a finite number")
         self.rate = None if rate is None else str(rate)
         self.op = None if op is None else str(op)
         self.label = None if label is None else str(label)

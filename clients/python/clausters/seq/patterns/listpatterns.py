@@ -56,10 +56,11 @@ def pxrand(inval, items=(), length=INF):
 
 
 @pattern(events=_over_events)
-def pwrand(inval, items=(), weights=(), length=INF):
+def pwrand(inval, items=(), weights=None, length=INF):
     """A random item, ``length`` times, chosen with the relative ``weights``
-    (they need not sum to 1); ``weights`` may be a pattern of weight lists."""
-    weight_lists = as_stream(weights)
+    (they need not sum to 1), or all alike where none are given; ``weights``
+    may be a pattern of weight lists."""
+    weight_lists = as_stream([1.0] * len(items) if weights is None else weights)
     try:
         for _ in _counting(length):
             inval = yield from embed(

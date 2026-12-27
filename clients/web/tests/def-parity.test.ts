@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import * as B from "../src/base/builtins.ts";
 import { loadCore } from "../src/base/core.ts";
 import { FaustDef } from "../src/defs/faustdef.ts";
 import { GraphDef } from "../src/defs/graphdef.ts";
@@ -83,6 +84,7 @@ import {
     whiteNoise,
 } from "../src/defs/ugens/index.ts";
 import type { Channel } from "../src/defs/ugens/index.ts";
+import * as U from "../src/defs/ugens/index.ts";
 import {
     binIndex,
     binfreq,
@@ -527,4 +529,52 @@ test("a modulated delaytime must state how long the line is", async () => {
     ).spec();
     const line = spec.ugens.find((u) => u.kind === "DelayL");
     assert.equal(line?.max_delay, 0.5);
+});
+
+test("a list where one signal goes never reaches the wire as null", () => {
+    const pair = () => [U.saw(200), U.saw(300)];
+    const builders = Object.entries(U as Record<string, unknown>).filter(
+        (entry): entry is [string, (...args: unknown[]) => unknown] =>
+            typeof entry[1] === "function" && /^[a-z]/.test(entry[0]),
+    );
+    let refused = 0;
+    for (const [name, build] of builders) {
+        for (let at = 0; at < 8; at++) {
+            const args: unknown[] = Array.from({ length: at }, () => 1);
+            let text = "";
+            try {
+                const built = build(...args, pair());
+                if (!(built instanceof U.Ugen)) continue;
+                text = new SynthDef("listed", built).dumpDef();
+            } catch (error) {
+                assert.ok(error instanceof Error, `${name} at ${at}`);
+                refused += 1;
+                continue;
+            }
+            assert.ok(!text.includes("null"), `${name} at ${at}: ${text}`);
+        }
+    }
+    assert.ok(refused > 100, `${refused} refused`);
+    assert.throws(() => U.svfMorph(pair() as never), TypeError);
+    assert.throws(() => U.sine(Number.NaN), /input 0 of Sine is NaN/);
+    assert.throws(() => U.sine(Number.POSITIVE_INFINITY), /a constant is a finite number/);
+});
+
+test("an operator between two constants is the core's builtin", () => {
+    assert.deepEqual([...U.dup(0.5).clip2(0.25)], [0.25, 0.25]);
+    assert.deepEqual([...U.dup(69).midicps()], [440, 440]);
+});
+
+test("lufs and sendPeakRms take no signals, as the reference client's do", () => {
+    assert.deepEqual(U.lufs().inputs, [0, 0, 1]);
+    assert.deepEqual(U.sendPeakRms().inputs, [20, 3, -1]);
+});
+
+test("an empty list gives an empty list, whatever it is widened to", () => {
+    for (const answer of [
+        B.sqrt([]), B.clip2([], 2), B.clip2(2, []), B.clip2([], [1]), B.clip([], 0, 1),
+        B.clip(1, [], [2]), B.linlin([], 0, 1, 0, 2), B.blend([], [1, 2], 0.5),
+    ]) {
+        assert.deepEqual(answer, []);
+    }
 });

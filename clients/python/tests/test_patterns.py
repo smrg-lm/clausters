@@ -430,3 +430,12 @@ def test_the_time_patterns_read_the_clock():
     assert [e["data"]["x"] for e in stepped["events"]] == [1, 1, 2, 2]
     ramp = pbind(dur=0.25, x=pseg([0, 1], 1)).render_events().data()
     assert [round(e["data"]["x"], 6) for e in ramp["events"]] == [0, 0.25, 0.5, 0.75]
+
+
+def test_pwrand_with_no_weights_weighs_all_alike():
+    from clausters import seq
+    from clausters.base import main
+
+    main.seed(5)
+    drawn = list(seq.pwrand([1, 2, 3], length=300))
+    assert all(70 < drawn.count(n) < 130 for n in (1, 2, 3))

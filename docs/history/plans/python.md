@@ -6774,3 +6774,9 @@ lives in each language. These are value and time written in both.
   the same way, with no local formula. Should one crossing per scalar
   ever be measured too slow, the answer is a cheaper crossing (more
   values per call), never the rule written again.
+
+- ✅ **`pwrand` with no weights always gives the first item** *(minor)*. Found
+  on 2026-12-26 by the walk over both clients. `weights` has a default that
+  weighs nothing, so `pwrand([1, 2, 3])` is `1, 1, 1, ...`; the web client asks
+  for the weights. It is required, or its default weighs all alike, in both.
+  **Fixed (2026-12-26):** none given weighs all alike, in both clients.

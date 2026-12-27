@@ -202,26 +202,3 @@ finished work, where a pending item reads as done.
   settle:** what the open waits for when it takes that long (the module
   compiled, the workers started, or a message lost), and whether the read
   ahead covers a storage worker that is late, rather than a longer wait.
-
-What follows was found on 2026-12-26 by giving both clients the same random
-programs (`client_walk.py` of the `api-exploration` skill).
-
-- ⬜ **A pattern with a negative offset starts from nothing** *(programming
-  error)*. `pseq([1, 2, 3], 1, -1)` gives `undefined, 1, 2` where the Python
-  client gives `3, 1, 2`; `pser` and `place` the same, and `placep` raises.
-  `(i + offset) % n` is negative in JavaScript (`seq/patterns/listpatterns.ts`).
-  One wrapped index in the module, used by the four. *Test missing*: the
-  offsets of `gen-pattern-vectors.py` are all positive.
-- ⬜ **A list where one signal goes becomes a def with `null` in it**
-  *(design error)*. `svfMorph([saw(200), saw(300)])` builds a def whose inputs
-  are `null`, where the Python client raises a `TypeError` in the line that is
-  wrong. JavaScript's arithmetic on a list is `NaN` and JSON writes it `null`.
-  A constant that is not a finite number is refused where an input is read,
-  for every builder. *Test missing*: each builder with a list in each input,
-  against what the Python client does.
-- ⬜ **An operator between two constants raises for the ones the core has**
-  *(a replacement left half done)*. `dup(0.5).clip2(1)` says the builtins are
-  not carried yet, and they are, in `base/builtins.ts`; the Python client
-  gives the number.
-- ⬜ **`lufs()` and `sendPeakRms()` need what the Python client has a default
-  for** *(minor)*.

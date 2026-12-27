@@ -258,6 +258,7 @@ export const pclump = pattern(function* pclump(inval: unknown, source: unknown, 
         for (;;) {
             group = [];
             const size = Math.trunc(sizes.next(inval) as number);
+            if (!Number.isFinite(size)) throw new RangeError(`pclump gathers a whole number of values, not ${size}`);
             for (let i = 0; i < size; i++) group.push(stream.next(inval));
             inval = yield group;
         }
