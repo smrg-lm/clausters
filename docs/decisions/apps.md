@@ -3408,3 +3408,26 @@ a pause, everything the transport governs starts again on its own memory.
 - **An engine's command and no message**, as the cue is: only an application's
   playback asks it. A plugin gets its format's reset, on its audio thread; a
   format with none is told that processing stops and starts.
+
+## A take played at another speed is metered as it is heard (2026-12-27)
+
+**Context.** A file whose peaks are at -0.7 dBFS lit the clip lamps of the
+audio editor by 0.5 and 2 dB when it was played at 0.5x. The speed keeps the
+pitch by the phase vocoder of `clausters_core::dsp::stretch`, and the question
+was whether it changes the level.
+
+**Measured.** Two recordings of minutes, read at 0.25x, 0.5x and 2x: the RMS of
+each channel stays within 0.3 dB of the take's at 0.5x and within 0.6 dB at any
+speed, so there is no error of gain. The peaks move both ways, by up to 1 dB in
+those recordings. The vocoder keeps the magnitude of each partial and
+integrates a new phase for it, so partials that met in a peak no longer do and
+others meet; a signal limited close to full scale, whose peaks were brought
+down by moving exactly that sum, has the most room to rise.
+
+**Decision.** The meter goes on reading what is heard, at any speed, and the
+manual says so. The sound card is given what the meter reads, so a lamp lit
+there is a true one, and the listening gain is what avoids it. Bringing the
+level down on its own was the other candidate: it would play a take quieter at
+0.5x than at 1x for a peak that most takes do not have, and a limiter would
+change what is listened to closely. The same is so of a box stretched in the
+multitrack, whose track's meter and render read the stretched samples.

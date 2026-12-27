@@ -17,6 +17,7 @@ mod dock;
 mod files;
 mod follow;
 mod kept;
+mod lamps;
 mod look;
 mod panel;
 pub(super) mod parameters;

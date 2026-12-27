@@ -41,7 +41,9 @@ use serde_json::{Map, Value};
 use crate::host::graphics::meters::{self, ChannelRead, MeterAxis, MeterView, Zones};
 use crate::host::pointer::Pointer;
 use crate::host::widget::RulerDir;
-use crate::host::widget::element::{Claim, Ctx, Element, Input, Live, Needs, PointTip};
+use crate::host::widget::element::{
+    Claim, Ctx, Element, Input, Live, Metered, Needs, PointTip, Take,
+};
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Rate, parse};
 use clausters_gui_draw::draw::Draw;
@@ -61,6 +63,11 @@ const HOLD: f32 = 1.5;
 #[derive(Debug, Clone)]
 pub struct Meter {
     pub bus: i32,
+    /// **What it is a meter of** (the `source` prop): a name of its owner's
+    /// for what the buses carry -- a file, a track. Stated, the clip lamps
+    /// are that source's and stay lit while the meter reads another bus or
+    /// none; not stated, they are the bus's.
+    pub source: Option<String>,
     /// Audio rate reads each bus's published block level; control rate reads
     /// the control bus's current value.
     pub rate: Rate,
@@ -222,6 +229,7 @@ fn from_props(props: &Map<String, Value>) -> Meter {
         .map_or(1, |n| n.min(MAX_CHANNELS));
     let mut meter = Meter {
         bus: props.get("bus").and_then(parse::bus).unwrap_or(0),
+        source: props.get("source").and_then(source_name),
         rate,
         channels,
         axis,
@@ -262,6 +270,15 @@ fn from_props(props: &Map<String, Value>) -> Meter {
     };
     meter.resize();
     meter
+}
+
+/// The `source` prop: a name, or a number read as one; `None` for no source.
+fn source_name(v: &Value) -> Option<String> {
+    match v {
+        Value::String(name) => Some(name.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
 }
 
 /// Whether a `view` names the figure alone; `None` for no view there is.
@@ -353,11 +370,35 @@ impl Meter {
         self.peak == Peak::True && self.rate == Rate::Control
     }
 
-    /// Puts every lamp out -- the hand's verb, and the only one the widget has.
-    fn clear(&mut self) {
+    /// Puts every lamp out. Answers whether one was lit.
+    fn clear(&mut self) -> bool {
+        let lit = self.state.iter().any(|ch| ch.latch.lit());
         for ch in &mut self.state {
             ch.latch.clear();
         }
+        lit
+    }
+
+    /// **The levels and the held peaks at rest**, with the lamps kept or put
+    /// out with them.
+    fn rest(&mut self, lamps: bool) {
+        for ch in &mut self.state {
+            let latch = ch.latch;
+            *ch = ChannelState::at_rest(self.axis);
+            if lamps {
+                ch.latch = latch;
+            }
+        }
+        self.quiet = true;
+    }
+
+    /// The buses its columns read, or `None` while it reads none.
+    fn metered(&self) -> Option<Metered> {
+        (self.bus >= 0).then_some(Metered {
+            rate: self.rate,
+            bus: self.bus,
+            channels: self.channels,
+        })
     }
 
     /// **What the columns show**, by channel: the level's and the mark's
@@ -448,14 +489,22 @@ impl Element for Meter {
                 Some(bus) => {
                     if self.bus != bus {
                         self.bus = bus;
-                        // Levels, held peaks and clip lamps belong to this source.
-                        self.state.fill(ChannelState::at_rest(self.axis));
-                        self.quiet = true;
+                        // the levels are the bus's, and so are the lamps of
+                        // a meter that names no source
+                        self.rest(self.source.is_some());
                     }
                     true
                 }
                 None => false,
             },
+            "source" => {
+                let source = source_name(v);
+                if self.source != source {
+                    self.source = source;
+                    self.rest(false);
+                }
+                true
+            }
             "rate" => {
                 let taken = parse::set_rate(&mut self.rate, v);
                 self.read_axis();
@@ -641,8 +690,8 @@ impl Element for Meter {
             .iter()
             .filter_map(|read| meters::lamp_text(read.clipped?, 2))
             .collect();
-        (!overs.is_empty()).then(|| PointTip {
-            text: format!("Clipped, dB over full scale: {}", overs.join(", ")),
+        meters::overs_said(&overs).map(|text| PointTip {
+            text,
             anchor: input.rect,
         })
     }
@@ -656,10 +705,41 @@ impl Element for Meter {
     /// and the reason the mark is latched at all: a reader clears it when they
     /// have seen it, and what happens after that is news. It reports nothing --
     /// the latch is the reader's state, not the multitrack's -- so a window full of
-    /// meters is silent on the wire however much it is clicked.
+    /// meters is silent on the wire however much it is clicked. Whatever else
+    /// shows the same buses puts its lamps out with it.
     fn press(&mut self, _at: (f64, f64), _input: &Input) -> Claim {
         self.clear();
-        Claim::take()
+        Claim::Take(Take {
+            lamps_out: self.metered(),
+            ..Take::default()
+        })
+    }
+
+    fn lamps_out(&mut self, metered: Metered) -> bool {
+        self.metered() == Some(metered) && self.clear()
+    }
+
+    /// **A new pass is listened to afresh.** The lamps stay through a pause,
+    /// a stop and the end of a pass, which is when they are read.
+    fn pass_began(&mut self) {
+        self.clear();
+    }
+
+    /// The lamps lit, and what the columns showed, over the same source.
+    fn carry_view(&mut self, from: &dyn Element) {
+        if let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Meter>())
+            && was.source == self.source
+            && (self.source.is_some() || was.bus == self.bus)
+            && was.rate == self.rate
+        {
+            self.state.clone_from(&was.state);
+            self.resize();
+            self.quiet = was.quiet;
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 
     fn needs(&self) -> Needs {
@@ -1096,7 +1176,39 @@ mod tests {
             time: None,
             header: None,
         };
-        assert_eq!(m.press((0.0, 0.0), &input), Claim::take());
+        let Claim::Take(take) = m.press((0.0, 0.0), &input) else {
+            panic!("a press on a meter is its own");
+        };
+        assert!(m.reads()[0].clipped.is_none());
+        // and whatever else shows that bus puts its own out
+        let mut beside = from_props(&props("{}"));
+        let mut other = from_props(&props(r#"{"bus":4}"#));
+        for meter in [&mut beside, &mut other] {
+            tick(meter, &Fixed(1.2, 0.0), 0.1);
+        }
+        let metered = take.lamps_out.expect("the bus it reads");
+        assert!(beside.lamps_out(metered) && beside.reads()[0].clipped.is_none());
+        assert!(!other.lamps_out(metered) && other.reads()[0].clipped.is_some());
+    }
+
+    /// **The lamps of a meter that names its source are the source's**: they
+    /// stay while it reads no bus, which is an editor's meter once its file
+    /// stops, and go with another source or a pass that begins.
+    #[test]
+    fn a_source_s_lamps_outlive_the_bus() {
+        let mut m = from_props(&props(r#"{"bus":5,"source":"7"}"#));
+        tick(&mut m, &Fixed(1.2, 0.0), 0.1);
+        assert!(m.set("bus", &Value::from(-1)));
+        assert!(m.set("source", &Value::from(7)), "a number is its name");
+        tick(&mut m, &Fixed(1.2, 0.0), 0.1);
+        let read = m.reads()[0];
+        assert_eq!(read.level, 0.0, "the level is the bus's");
+        assert!(read.clipped.is_some());
+        assert!(m.set("source", &Value::from(8)));
+        assert!(m.reads()[0].clipped.is_none(), "another file's meter");
+        assert!(m.set("bus", &Value::from(5)));
+        tick(&mut m, &Fixed(1.2, 0.0), 0.1);
+        m.pass_began();
         assert!(m.reads()[0].clipped.is_none());
     }
 

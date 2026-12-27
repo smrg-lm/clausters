@@ -165,6 +165,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         held_tracks: Vec::new(),
         told_tracks: None,
         meters: parse_meters(props),
+        lamps: HashMap::new(),
         metered: Vec::new(),
         zoom: HashMap::new(),
         curve_zoom: HashMap::new(),
@@ -262,6 +263,17 @@ pub(crate) struct TrackMeter {
     pub(super) mark: i32,
     /// How many channels the track has, which is how long each run is.
     pub(super) channels: usize,
+}
+
+impl TrackMeter {
+    /// The buses its levels are read from.
+    pub(super) fn metered(&self) -> Metered {
+        Metered {
+            rate: crate::host::widget::Rate::Control,
+            bus: self.level,
+            channels: self.channels,
+        }
+    }
 }
 
 /// The `params` prop: the flat `track port id` triple array, the declared

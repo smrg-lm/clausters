@@ -3154,6 +3154,7 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
           scale: str | None = None, floor_db: float | None = None,
           bits: int | None = None, hold: float | None = None,
           decay: float | None = None, clip: int | None = None,
+          source: "str | int | None" = None,
           ruler: "bool | str | None" = None, readout: bool | None = None,
           reading: bool | None = None, peak: str | None = None,
           min: float | None = None,
@@ -3191,7 +3192,11 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
     decibels per second (20, the field's rate). ``hold=0`` draws no mark.
 
     **The clip lamp** sits over the column and stays lit once the signal was
-    flattened, until it is clicked or the pass starts again. What counts as an
+    flattened, through a pause and a stop, until it is clicked or the transport
+    the window reads starts to roll again. It is the lamp of what the bus
+    carries: another ``bus`` puts it out, unless ``source`` names what the
+    meter is of (a file, a track), and then another ``source`` does and the
+    bus may change under it. What counts as an
     over is a **run** of samples at full scale, which only something walking
     samples can see: point ``clip`` at the first of ``channels`` control buses
     written by the `clip_count` UGen and the widget differences the count. With
@@ -3265,7 +3270,8 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
         raise ValueError(
             f"unknown meter view {view!r}; use \"columns\" or \"figure\"")
     extra = _drop_none(channels=channels, view=view, scale=scale, floor_db=floor_db,
-                       bits=bits, hold=hold, decay=decay, clip=clip, peak=peak,
+                       bits=bits, hold=hold, decay=decay, clip=clip,
+                       source=None if source is None else str(source), peak=peak,
                        min=min, max=max, origin=origin, label=label, color=color)
     if readout is not None:
         extra["readout"] = 1 if readout else 0

@@ -4122,7 +4122,11 @@ export function plot(
  * second (20, the field's rate). `hold` of 0 draws no mark.
  *
  * **The clip lamp** sits over the column and stays lit once the signal was
- * flattened, until it is clicked or the pass starts again. What counts as an
+ * flattened, through a pause and a stop, until it is clicked or the transport
+ * the window reads starts to roll again. It is the lamp of what the bus
+ * carries: another `bus` puts it out, unless `source` names what the meter is
+ * of (a file, a track), and then another `source` does and the bus may change
+ * under it. What counts as an
  * over is a **run** of samples at full scale, which only something walking
  * samples can see: point `clip` at the first of `channels` control buses
  * written by the `clipCount` UGen and the widget differences the count.
@@ -4196,6 +4200,7 @@ export function meter(
         hold?: number;
         decay?: number;
         clip?: number;
+        source?: string | number;
         ruler?: boolean | "left" | "right";
         readout?: boolean;
         reading?: boolean;
@@ -4223,6 +4228,7 @@ export function meter(
         hold,
         decay,
         clip,
+        source,
         ruler,
         readout,
         reading,
@@ -4251,6 +4257,7 @@ export function meter(
             ["hold", hold],
             ["decay", decay],
             ["clip", clip],
+            ["source", source === undefined ? undefined : String(source)],
             ["ruler", strip(ruler)],
             ["readout", flag(readout)],
             ["reading", flag(reading)],

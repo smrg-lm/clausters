@@ -654,8 +654,10 @@ impl MultitrackEditor {
             out.push((format!("{PREFIX}:{who}:fx"), "button", add));
             out
         };
-        let meter = |bus: i64, channels: usize| {
+        // the clip lamps are the strip's, whatever buses it is given
+        let meter = |of: &str, bus: i64, channels: usize| {
             props(&[
+                ("source", json!(of)),
                 ("bus", json!(bus)),
                 ("rate", json!("control")),
                 ("scale", json!("db")),
@@ -718,7 +720,11 @@ impl MultitrackEditor {
             level(self.shows_port(Parameter::strip(ChainOwner::Master, GAIN))),
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
-        out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
+        out.push((
+            format!("{MASTER}:meter"),
+            "meter",
+            meter(MASTER, bus, channels),
+        ));
         // **the loudness of what it plays**, in LUFS, and its range
         for (n, (part, caption, tip, (min, max))) in LOUDNESS.into_iter().enumerate() {
             let Some(bus) = self.loudness else { break };
@@ -920,7 +926,11 @@ impl MultitrackEditor {
                 level(self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN))),
             ));
             let (bus, channels) = self.meter_of(track.id.0);
-            out.push((at("meter"), "meter", meter(bus, channels)));
+            out.push((
+                at("meter"),
+                "meter",
+                meter(&track.id.0.to_string(), bus, channels),
+            ));
             // where the meter reads the strip, one of the taps a send reads at
             let point = TAPS
                 .iter()

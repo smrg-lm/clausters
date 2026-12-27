@@ -448,6 +448,7 @@ impl Host {
             self.tree_changed(root, false, effects);
         }
         self.drawn_clocks.remove(&id);
+        self.rolled.retain(|(def, _), _| *def != id);
         self.forget_activity(id);
         // what its widgets keep is taken before the window goes
         self.remember_window(id);

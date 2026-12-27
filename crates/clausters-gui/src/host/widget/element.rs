@@ -2032,6 +2032,8 @@ pub struct Swept {
 }
 
 /// What an element did with a press it was offered.
+// one a press, handed back and read at once: never held, nor in a list
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Claim {
     /// Not this element's: hand the press back to the chain, exactly as a
@@ -2085,6 +2087,20 @@ pub struct Take {
     /// there the sweep also sets the axis' own span, which is the group's and
     /// not the element's.
     pub marquee: bool,
+    /// **The clip lamps a hand put out with this press**, which every other
+    /// element over the same buses puts out too
+    /// ([`Element::lamps_out`]): a track's lamp in its header and on its
+    /// strip in the mixer are one over, seen once.
+    pub lamps_out: Option<Metered>,
+}
+
+/// **The buses a meter reads**: `channels` adjacent ones from `bus`, at
+/// `rate`, which says of which of the two tables they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Metered {
+    pub rate: crate::host::widget::Rate,
+    pub bus: i32,
+    pub channels: usize,
 }
 
 impl Claim {
@@ -3147,6 +3163,19 @@ pub trait Element: fmt::Debug {
     /// bar is drawn; none by default.
     fn status_items(&self) -> Vec<super::Section> {
         Vec::new()
+    }
+
+    /// **The transport this element is read against started to roll**: a
+    /// play, or one resumed. What it kept of the pass before goes, which is a
+    /// meter's clip lamps. Not told of a loop that turns back, which is one
+    /// pass.
+    fn pass_began(&mut self) {}
+
+    /// **A hand put out the clip lamps over `metered`** in some element of a
+    /// window that reads the same buses ([`Take::lamps_out`]). Answers
+    /// whether one of this element's went out.
+    fn lamps_out(&mut self, _metered: Metered) -> bool {
+        false
     }
 
     /// **What the hand marked, when it changed since the element last said

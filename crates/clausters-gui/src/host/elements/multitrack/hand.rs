@@ -286,6 +286,15 @@ impl Multitrack {
                     ..Take::default()
                 })
             }
+            // **the lamps go out**, here and on the strip of the mixer
+            track::HeaderPart::Meters => {
+                let name = &self.tracks[track].name;
+                self.lamps.remove(name);
+                Claim::Take(Take {
+                    lamps_out: self.meters.get(name).map(TrackMeter::metered),
+                    ..Take::default()
+                })
+            }
             track::HeaderPart::Dial(dial) => {
                 let Some(cell) = parts.dials.get(dial).copied().flatten() else {
                     return Claim::Decline;

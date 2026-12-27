@@ -146,6 +146,9 @@ pub struct MeterAt {
     pub bus: i32,
     /// How many channels, one column each.
     pub channels: usize,
+    /// The file it is a meter of, whose clip lamps it keeps while the file is
+    /// not playing.
+    pub file: i64,
 }
 
 /// **What the take takes when it is carried over**: sound files, which a
@@ -376,6 +379,7 @@ pub fn window(w: &Window<'_>) -> Value {
             "type": "meter",
             "id": meter.widget,
             "bus": meter.bus,
+            "source": meter.file.to_string(),
             "rate": "control",
             // A control bus reads linearly unless told: this one carries an
             // amplitude, read in decibels with its ladder.
@@ -599,6 +603,7 @@ mod tests {
                 widget: 7,
                 bus: 0,
                 channels: 2,
+                file: 1,
             }),
             size: (1000, 520),
             bare: true,

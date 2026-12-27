@@ -168,7 +168,7 @@ fn a_metered_track_declares_its_buses_and_reads_them() {
         header: None,
     };
     let live = mt.live_header(&mt.tracks[0], &ctx);
-    assert_eq!(live.meters, vec![(1.0, 1.0), (0.0, 0.0)]);
+    assert_eq!(live.meters, vec![read(1.0), read(0.0)]);
     assert!(
         mt.live_header(&mt.tracks[1], &ctx).meters.is_empty(),
         "a track with no meter draws no strip"
@@ -186,9 +186,97 @@ fn a_metered_track_declares_its_buses_and_reads_them() {
     ));
     assert_eq!(
         mt.live_header(&mt.tracks[1], &ctx).meters,
-        vec![(1.0, 1.0), (0.0, 0.0)],
+        vec![read(1.0), read(0.0)],
         "the track that was told about later has its strip"
     );
+}
+
+/// One channel at `level`, its mark with it and its lamp out.
+fn read(level: f32) -> crate::host::graphics::meters::ChannelRead {
+    crate::host::graphics::meters::ChannelRead {
+        level,
+        mark: level,
+        clipped: None,
+    }
+}
+
+/// **A track that clipped says so in its header until a hand or a new pass
+/// puts it out**: the lamp outlives the level, a press on the strip clears
+/// that track's alone, and names its buses for whatever else shows them.
+#[test]
+fn a_header_s_lamp_stays_until_a_press_or_a_pass() {
+    struct Buses(f32);
+    impl crate::host::seams::BusSource for Buses {
+        fn control(&self, index: usize) -> f32 {
+            if index == 10 || index == 21 {
+                self.0
+            } else {
+                0.0
+            }
+        }
+        fn level(&self, _bus: i32) -> f32 {
+            0.0
+        }
+    }
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 1, "two", "", 100, 1],
+            "meters": ["one", 10, 12, 2, "two", 20, 22, 2]}"#,
+    ));
+    let histories = HashMap::new();
+    let tick = |mt: &mut Multitrack, level: f32| {
+        mt.tick(&Live {
+            bus: Some(&Buses(level)),
+            sample_rate: 48_000.0,
+            dt: 0.03,
+            histories: &histories,
+        })
+    };
+    let lit = |mt: &Multitrack, track: &str| {
+        mt.lamps
+            .get(track)
+            .map_or_else(Vec::new, |l| l.iter().map(|l| l.lit()).collect())
+    };
+    tick(&mut mt, 0.9);
+    assert!(lit(&mt, "one").is_empty() && lit(&mt, "two").is_empty());
+    assert!(tick(&mut mt, 1.25), "a lamp lit is news");
+    tick(&mut mt, 0.0);
+    assert_eq!(lit(&mt, "one"), [true, false]);
+    assert_eq!(lit(&mt, "two"), [false, true]);
+
+    let metrics = clausters_gui_draw::metrics::Metrics::default();
+    let mut input = input(&metrics, Rect::new(0.0, 0.0, 800.0, 300.0), 48_000.0);
+    input.indent = mt.gutter(&metrics);
+    let band = crate::host::timeline::gutter_band(
+        mt.track_rects(input.rect, input.metrics)[0],
+        input.indent,
+    );
+    let strip = track::header_parts(band, &mt.header(&mt.tracks[0], input.indent), &metrics)
+        .meters
+        .expect("a strip");
+    let at = (
+        f64::from(strip.x + strip.w * 0.5),
+        f64::from(strip.y + strip.h * 0.5),
+    );
+    assert_eq!(
+        mt.header_readout(at, input.rect, input.indent, &metrics)
+            .as_deref(),
+        Some("Clipped, dB over full scale: +1.94")
+    );
+    let Claim::Take(take) = mt.press_at(at, &input) else {
+        panic!("a press on the strip is its own");
+    };
+    let metered = take.lamps_out.expect("the buses are named");
+    assert_eq!((metered.bus, metered.channels), (10, 2));
+    assert!(take.events.is_empty(), "the lamps are the reader's");
+    assert!(lit(&mt, "one").is_empty());
+    assert_eq!(lit(&mt, "two"), [false, true], "the other track's stays");
+    // the mixer's strip of the other one was pressed
+    assert!(mt.lamps_out(Metered { bus: 20, ..metered }));
+    assert!(lit(&mt, "two").is_empty());
+
+    tick(&mut mt, 1.25);
+    mt.pass_began();
+    assert!(lit(&mt, "one").is_empty() && lit(&mt, "two").is_empty());
 }
 
 /// **The strip is laid out from the channel count alone**, which is what
@@ -224,7 +312,7 @@ fn a_meter_takes_its_width_from_the_channels_and_not_from_the_level() {
     let mut quiet = mt.header(&mt.tracks[0], 0.0);
     let loud = {
         let mut h = quiet.clone();
-        h.meters = vec![(1.0, 1.0); 2];
+        h.meters = vec![read(1.0); 2];
         h
     };
     assert_eq!(

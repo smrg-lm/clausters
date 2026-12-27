@@ -472,6 +472,17 @@ impl Multitrack {
                 let folded = self.folded.as_ref()?.contains(&track.name);
                 (if folded { "Unfold" } else { "Fold" }, Held::Nothing)
             }
+            // what clipped and by how much, once something has
+            track::HeaderPart::Meters => {
+                let overs: Vec<String> = self
+                    .lamps
+                    .get(&track.name)?
+                    .iter()
+                    .filter(|lamp| lamp.lit())
+                    .filter_map(|lamp| meters::lamp_text(lamp.max(), 2))
+                    .collect();
+                return meters::overs_said(&overs);
+            }
             track::HeaderPart::Body => return None,
         };
         crate::host::status::control_said(Some(name), held)
@@ -808,7 +819,7 @@ impl Multitrack {
                 .meters
                 .get(&track.name)
                 .filter(|_| strip && self.offers(headers::METER))
-                .map_or_else(Vec::new, |m| vec![(0.0, 0.0); m.channels]),
+                .map_or_else(Vec::new, |m| vec![Default::default(); m.channels]),
         }
     }
 
@@ -897,6 +908,33 @@ impl Multitrack {
         }
     }
 
+    /// **Each track's clip lamps advanced by what its meter reads now**.
+    /// Answers whether one lit or went further over.
+    pub(super) fn tick_lamps(&mut self, live: &Live) -> bool {
+        let mut moved = false;
+        self.lamps
+            .retain(|track, _| self.meters.contains_key(track));
+        for (track, meter) in &self.meters {
+            if meter.level < 0 || live.bus.is_none() {
+                continue;
+            }
+            let levels = (0..meter.channels as i32).map(|c| live.control(meter.level + c));
+            // a track that never clipped keeps no lamp
+            let over = levels.clone().any(|level| level.abs() >= CLIP_CEILING);
+            if !over && !self.lamps.contains_key(track) {
+                continue;
+            }
+            let lamps = self.lamps.entry(track.clone()).or_default();
+            lamps.resize(meter.channels, ClipLatch::new());
+            for (lamp, level) in lamps.iter_mut().zip(levels) {
+                let was = (lamp.lit(), lamp.max());
+                lamp.tick(level, None, CLIP_CEILING);
+                moved |= was != (lamp.lit(), lamp.max());
+            }
+        }
+        moved
+    }
+
     /// The same header with the **levels read**, which only a draw can do: the
     /// values are in the shared segment and are one atomic load each, so a
     /// meter costs a frame's read rather than a message.
@@ -907,14 +945,19 @@ impl Multitrack {
         };
         for (channel, slot) in header.meters.iter_mut().enumerate() {
             let channel = channel as i32;
-            *slot = (
-                ctx.world.level(meter.level + channel, Rate::Control),
-                if meter.mark < 0 {
+            *slot = ChannelRead {
+                level: ctx.world.level(meter.level + channel, Rate::Control),
+                mark: if meter.mark < 0 {
                     0.0
                 } else {
                     ctx.world.level(meter.mark + channel, Rate::Control)
                 },
-            );
+                clipped: self
+                    .lamps
+                    .get(&track.name)
+                    .and_then(|lamps| lamps.get(channel as usize))
+                    .and_then(|lamp| lamp.lit().then(|| lamp.max())),
+            };
         }
         header
     }

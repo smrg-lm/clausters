@@ -835,6 +835,10 @@ impl Gestures {
         });
         element::report(host, out, ctx, at.id, take.events);
         out.push(GestureEffect::Parts(ctx.def_id));
+        if let Some(metered) = take.lamps_out {
+            let shown = host.lamps_out(ctx.def_id, metered);
+            out.extend(shown.into_iter().map(GestureEffect::Redraw));
+        }
         true
     }
 

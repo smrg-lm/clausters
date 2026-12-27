@@ -28,7 +28,11 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   dial for its **volume**, its **mute** and **solo** switches, an **A** that
   shows or hides the track's automation rows under it, and two dials for its
   **pan** and **width**, then an **R** that arms it and an **I** for its
-  input ([Recording](#recording)), with its meter along the right. Where the header is
+  input ([Recording](#recording)), with its meter along the right, a clip lamp
+  over each channel. A lamp lights when the track passed full scale and stays
+  lit after the playback stops: a click on the meter puts it out, there and in
+  the mixer, during a playback or after it, and the next play puts out every
+  one. The status bar says by how many decibels it passed. Where the header is
   too narrow for all of them, the last are not drawn: a wider header shows
   them. View → Track Headers chooses which are shown at all, and the
   preferences which a new window starts with. On a track with no
@@ -543,7 +547,8 @@ pan or a send's level puts it back at its default: unity, or the centre.
   from silence at its foot to 6 dB over unity, its levels marked at its
   groove, the longest mark at unity: around unity a decibel takes the same
   travel all along, and less the further down it is. The numbers beside it are
-  the meter's. The field under it says the level and is typed into:
+  the meter's, whose clip lamps are the header's: they stay until a click on
+  the meter or the next play, the master's too. The field under it says the level and is typed into:
   click it, type a level in decibels (`-6`, `0`, `-inf` for silence) and
   press `Enter`. A level a curve is driving is not typed over: the field says
   so, and the fader, held, writes over the curve. The fader's handle is held

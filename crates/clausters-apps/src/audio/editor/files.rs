@@ -1451,7 +1451,11 @@ mod ownership_tests {
             .iter()
             .find(|c| c["widget"] == 12)
             .unwrap();
-        assert_eq!(meter["props"], json!({"bus":-1,"channels":1}));
+        assert_eq!(
+            meter["props"],
+            json!({"bus":-1,"channels":1,"source":editor.focused_file().to_string()}),
+            "the file shown, whose lamps the stop leaves lit"
+        );
         let stopped = call(
             &mut editor,
             json!({"verb":"playing", "file":null, "meters":{"bus":-1,"channels":1}}),
@@ -1462,7 +1466,11 @@ mod ownership_tests {
             .iter()
             .find(|c| c["widget"] == 12)
             .unwrap();
-        assert_eq!(meter["props"], json!({"bus":-1,"channels":1}));
+        assert_eq!(
+            meter["props"],
+            json!({"bus":-1,"channels":1,"source":editor.focused_file().to_string()}),
+            "the file shown, whose lamps the stop leaves lit"
+        );
     }
 
     /// **The meter is drawn before the playback says where it writes**: the
@@ -1488,7 +1496,8 @@ mod ownership_tests {
         );
         assert_eq!(
             out["corrections"],
-            json!([{"widget":12, "props":{"bus":7,"channels":1}}])
+            json!([{"widget":12, "props":{"bus":7,"channels":1,
+                "source":editor.focused_file().to_string()}}])
         );
         let mut empty = new_json(r#"{"empty": true}"#).unwrap();
         let tree = call(

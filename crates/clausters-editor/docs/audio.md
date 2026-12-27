@@ -20,16 +20,27 @@ list of open files, and shows one at a time.
   all. A click on a channel's value ruler chooses that channel for editing
   ([Editing some of the channels](#editing-some-of-the-channels)).
 - **The value ruler and the meter**, on the right. The meter shows the levels
-  of the file shown while it plays.
+  of the file shown while it plays. The **clip lamp** over each channel lights
+  when something passed full scale, says by how many decibels, and stays lit
+  after the playback ends or is stopped. A click on the meter puts the lamps
+  out, during a playback or after it, and so does the next play.
 
 ### Listening to it
 
 Two knobs beside the clock change how the take is heard, and nothing of the
-take: a save, the meter and the statistics read it as it is.
+take: a save and the statistics read it as it is.
 
-- **Listening gain**, from silence (`-inf`) to +6 dB.
+- **Listening gain**, from silence (`-inf`) to +6 dB, after the meter, which
+  goes on saying what the take is.
 - **Playback speed**, from 0.25x to 4x, at the same pitch: to listen closely to
-  a passage, or to go over a long one.
+  a passage, or to go over a long one. **The meter reads what is heard**, and
+  at another speed than 1x its peaks are not the take's: keeping the pitch
+  puts the partials of the sound together with other phases, so a peak comes
+  out higher or lower while the level heard is the same. A take mastered close
+  to full scale can light the clip lamps by one to three decibels at 0.5x and
+  have no peak over it. What is over full scale is cut by the sound card, and
+  the listening gain brought down avoids it. The statistics read the take's own
+  peaks.
 
 The gain follows the knob. The speed changes when the knob is let go of, or when
 the wheel over it stops, and what plays goes on from where it is; while paused,

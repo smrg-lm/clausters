@@ -85,14 +85,15 @@ pub struct Header {
     pub input_waits: bool,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
-    /// left them ([`clausters_core::analysis::measure::Ballistics`]).
+    /// left them ([`clausters_core::analysis::measure::Ballistics`]), and the
+    /// clip lamp over them.
     ///
     /// Empty when the track is not metered, which is the ordinary case: a multitrack
     /// nobody is playing has no meters to read. The *length* is what the layout
     /// depends on, so a hit test builds this with the same number of silent
     /// entries the drawing reads live values into -- otherwise a press would
     /// land on pixels the strip had moved.
-    pub meters: Vec<(f32, f32)>,
+    pub meters: Vec<meters::ChannelRead>,
     /// The track's own color, drawn as a strip down the band's left edge;
     /// `None` draws none.
     pub color: Option<clausters_gui_draw::theme::Tint>,
@@ -184,9 +185,7 @@ pub struct HeaderParts {
     pub arm: Option<Rect>,
     /// The monitor switch, when the track offers it.
     pub monitor: Option<Rect>,
-    /// The meter strip along the right edge, when the track is metered. Not a
-    /// [`HeaderPart`]: it is the one thing in the band a hand cannot press, so
-    /// a press over it falls through to the band itself.
+    /// The meter strip along the right edge, when the track is metered.
     pub meters: Option<Rect>,
 }
 
@@ -216,6 +215,9 @@ pub enum HeaderPart {
     /// **The monitor switch**: whether the track's input is heard, in turn
     /// off, auto and on.
     Monitor,
+    /// **The meter strip**: a press on it puts its clip lamps out, as one on a
+    /// `meter` does.
+    Meters,
     /// **The band itself**, where no control is -- what makes the track
     /// pointable at. A header is a surface and not just a shelf for three
     /// buttons: the space beside them is how a track is selected, and how one
@@ -334,6 +336,8 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Arm)
     } else if over(parts.monitor) {
         Some(HeaderPart::Monitor)
+    } else if over(parts.meters) {
+        Some(HeaderPart::Meters)
     } else if band.contains(x, y) {
         Some(HeaderPart::Body)
     } else {
@@ -494,13 +498,14 @@ pub fn draw_meters(d: &mut Draw, rect: Rect, header: &Header, indent: f32) {
 /// The column stands in decibels ([`clausters_core::analysis::measure::meter_fraction`])
 /// and is drawn by [`meters::draw_column`], the one column in this host -- so a
 /// track's meter, a `meter` widget and a mixer's strip read alike, down to
-/// where the green becomes red.
+/// where the green becomes red. Its clip lamp is a `meter`'s too
+/// ([`meters::draw_bare_lamp`]), over the column and with no figure.
 fn draw_meter_strip(
     mesh: &mut clausters_gui_draw::paint::Mesh,
     m: &Metrics,
     theme: &clausters_gui_draw::theme::Theme,
     rect: Option<Rect>,
-    channels: &[(f32, f32)],
+    channels: &[meters::ChannelRead],
 ) {
     let Some(rect) = rect else { return };
     if channels.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 {
@@ -509,15 +514,28 @@ fn draw_meter_strip(
     let gaps = (channels.len() - 1) as f32 * m.divider_w;
     let column = ((rect.w - gaps) / channels.len() as f32).max(1.0);
     let scale = meters::Scale::decibels();
-    for (i, &(level, mark)) in channels.iter().enumerate() {
+    let lamp = meters::bare_lamp_h(rect.h, m);
+    let over = rect;
+    let rect = Rect::new(
+        rect.x,
+        rect.y + lamp + m.divider_w,
+        rect.w,
+        rect.h - lamp - m.divider_w,
+    );
+    for (i, read) in channels.iter().enumerate() {
         let x = rect.x + i as f32 * (column + m.divider_w);
+        meters::draw_bare_lamp(
+            &mut Draw::new(mesh, m, theme),
+            Rect::new(x, over.y, column, lamp),
+            read.clipped.is_some(),
+        );
         meters::draw_column(
             mesh,
             m,
             theme,
             Rect::new(x, rect.y, column, rect.h),
-            measure::meter_fraction(level, measure::METER_FLOOR_DB),
-            measure::meter_fraction(mark, measure::METER_FLOOR_DB),
+            measure::meter_fraction(read.level, measure::METER_FLOOR_DB),
+            measure::meter_fraction(read.mark, measure::METER_FLOOR_DB),
             scale,
         );
     }

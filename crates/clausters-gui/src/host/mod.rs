@@ -956,6 +956,9 @@ pub struct Host {
     /// What each window's playheads read on the last frame tick that found
     /// them moved ([`Host::playheads_moved`]).
     drawn_clocks: HashMap<i32, world::HeadClocks>,
+    /// Whether each transport a window reads rolled at the window's last tick
+    /// ([`Host::passes_begun`]).
+    rolled: HashMap<(i32, usize), bool>,
     /// **Each counter's last block, and the line drawn from it**, so a
     /// rolling one is carried between the blocks that publish it
     /// ([`clocks::Glide`]). Interior, because a reading is taken through
@@ -1013,6 +1016,7 @@ impl Host {
             head_clock: HeadClock::default(),
             head_clocks: HashMap::new(),
             drawn_clocks: HashMap::new(),
+            rolled: HashMap::new(),
             glides: std::cell::RefCell::new(HashMap::new()),
             window_defs: Default::default(),
             damage: HashMap::new(),

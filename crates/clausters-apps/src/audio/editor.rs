@@ -2152,6 +2152,7 @@ impl AudioEditor {
             widget: id,
             bus,
             channels,
+            file: self.file.id.0,
         });
         // only a meter the window draws is corrected afterwards
         self.window_state.meter_widget = meter.map(|m| m.widget);
@@ -2374,7 +2375,7 @@ impl AudioEditor {
         };
         vec![Correction {
             widget: i64::from(widget),
-            props: json!({"bus": bus, "channels": channels}),
+            props: json!({"source": self.file.id.0.to_string(), "bus": bus, "channels": channels}),
         }]
     }
 

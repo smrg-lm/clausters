@@ -28,9 +28,11 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use clausters_apps::track_headers as headers;
+use clausters_core::analysis::measure::{CLIP_CEILING, ClipLatch};
 
 use crate::host::elements::notes::Notes;
 use crate::host::elements::signal::{Presentation, SignalElement};
+use crate::host::graphics::meters::{self, ChannelRead};
 use crate::host::graphics::multitrack as stack;
 use crate::host::graphics::track;
 use crate::host::held::{self, Hold};
@@ -38,9 +40,9 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, ControlPart, Ctx, Element, Events, Input, KeyInput, Live, Loaded, Needs, OnAxis,
-    Read, Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, StackSeen, Swept,
-    Take, TimeSpace, Verb,
+    Carry, Claim, ControlPart, Ctx, Element, Events, Input, KeyInput, Live, Loaded, Metered, Needs,
+    OnAxis, Read, Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, StackSeen,
+    Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -249,6 +251,10 @@ pub struct Multitrack {
     /// Empty is the ordinary state: a multitrack nobody is playing has no meters,
     /// and a header with nothing to read draws no strip.
     meters: HashMap<String, TrackMeter>,
+    /// **The clip lamps of the tracks' meters**, by track, one per channel:
+    /// advanced by the tick, and lit until a hand puts them out or a pass
+    /// begins, as a `meter`'s are.
+    lamps: HashMap<String, Vec<ClipLatch>>,
     /// The height each meter's columns and marks stood at, at the last tick.
     metered: Vec<[u16; 2]>,
     /// **Which boxes wrap**, by name -- the `loops` prop, a name set exactly as
@@ -620,6 +626,7 @@ impl Default for Multitrack {
             held_tracks: Vec::new(),
             told_tracks: None,
             meters: HashMap::new(),
+            lamps: HashMap::new(),
             metered: Vec::new(),
             zoom: HashMap::new(),
             curve_zoom: HashMap::new(),
@@ -788,6 +795,7 @@ impl Element for Multitrack {
         self.curve_zoom.clone_from(&was.curve_zoom);
         self.zoom_rows();
         self.scroll = was.scroll;
+        self.lamps.clone_from(&was.lamps);
         self.drawn_h.set(was.drawn_h.get());
         self.covered.set(was.covered.get());
         // what the owner asked to be seen since is, and once
@@ -1127,7 +1135,25 @@ impl Element for Multitrack {
             .collect();
         let moved = shown != self.metered;
         self.metered = shown;
-        moved
+        moved | self.tick_lamps(live)
+    }
+
+    fn lamps_out(&mut self, metered: Metered) -> bool {
+        let of: Vec<String> = self
+            .meters
+            .iter()
+            .filter(|(_, meter)| meter.metered() == metered)
+            .map(|(track, _)| track.clone())
+            .collect();
+        let mut out = false;
+        for lamps in of.iter().filter_map(|track| self.lamps.remove(track)) {
+            out |= lamps.iter().any(|lamp| lamp.lit());
+        }
+        out
+    }
+
+    fn pass_began(&mut self) {
+        self.lamps.clear();
     }
 
     /// **The plan a hand on the stack runs.** The element first -- that is a
@@ -1332,7 +1358,7 @@ impl OnAxis for Multitrack {
                 .map(|_| Monitor::Off),
             input_waits: false,
             meters: vec![
-                (0.0, 0.0);
+                ChannelRead::default();
                 if self.offers(headers::METER) {
                     widest
                 } else {

@@ -157,7 +157,7 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
             })
             .collect(),
         curves: Some(false),
-        meters: vec![(0.0, 0.0); 2],
+        meters: vec![Default::default(); 2],
         color: None,
     };
     let parts = crate::host::graphics::track::header_parts(band, &header, host.metrics_for(1));

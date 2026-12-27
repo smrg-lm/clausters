@@ -78,8 +78,14 @@ code that keeps it lives.
   file restores live metering without restarting playback. Mono, stereo and
   multichannel switches resize the existing meter in both directions
   (`AudioEditorPlayback::meters` and the audio application's `playing`
-  corrections). Changing a meter's bus clears the previous source's levels,
-  held peaks and clip lamps immediately.
+  corrections). Another file viewed clears the levels, the held peaks and the
+  clip lamps immediately (the meter's `source`).
+- **A clip lamp stays until it is seen.** Lit while something plays, it stays
+  through a pause, a stop and the end of a pass, which is when it is read. A
+  click on the meter puts it out, during a pass or after it, and so does the
+  next play. A track's lamp in its header and the one on its strip in the
+  mixer are over the same signal, and a click on either puts out both
+  (`Take::lamps_out`, `Host::passes_begun`).
 - **Playback connects only negotiated hardware outputs.** A multichannel
   audio file keeps its channels separate for editing and metering. Its first
   channels feed the available device outputs; remaining channels go to a

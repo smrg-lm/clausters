@@ -567,6 +567,10 @@ pub(crate) fn tick_window(
     dt: f64,
 ) -> Option<live::Moved> {
     let own = host.source_of(def);
+    host.passes_begun(
+        def,
+        window_source(own.as_deref(), front).map(|(bus, _)| bus),
+    );
     let ticked = host.tree_ticked(def)?;
     Some(tick_live(
         ticked,

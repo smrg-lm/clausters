@@ -2063,6 +2063,24 @@ fn draw_lamp(d: &mut Draw, cell: Rect, clipped: Option<f32>, numbered: Option<La
     );
 }
 
+/// **What the lit lamps of a meter say**, whole: how far past full scale each
+/// channel went (`overs`, [`lamp_text`]); `None` with none lit.
+pub(crate) fn overs_said(overs: &[String]) -> Option<String> {
+    (!overs.is_empty()).then(|| format!("Clipped, dB over full scale: {}", overs.join(", ")))
+}
+
+/// **The lamp of a bare column**, lit or dark, with no figure: a track
+/// header's, whose columns are too thin to write in.
+pub(crate) fn draw_bare_lamp(d: &mut Draw, cell: Rect, lit: bool) {
+    draw_lamp(d, cell, lit.then_some(1.0), None);
+}
+
+/// The height of a [bare lamp](draw_bare_lamp) over a column in a strip `h`
+/// tall: a `meter`'s own, and tall enough to be seen on a short track.
+pub(crate) fn bare_lamp_h(h: f32, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
+    lamp_h(h, m).max(m.pad).min(h * 0.25)
+}
+
 /// The width a lamp's figure is written in: the lamp less a hairline each side.
 fn lamp_room(cell: Rect, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
     (cell.w - m.divider_w * 2.0).max(0.0)
