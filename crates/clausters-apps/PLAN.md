@@ -3811,15 +3811,6 @@ holds what is open.
   velocities' gesture is the one to extend (`press_velocity`, `drag_ramp` in the
   host's `elements/notes/curves.rs`).
 
-- ⬜ **The punch and what is recorded, in sight** *(2026-12-24, exploring the
-  recording)*. Once the selection it was made from is gone, nothing on the ruler
-  says where the punch is, in a file opened again either: only its switch is lit,
-  and "the punch is behind where the recording starts" cannot be understood. A
-  hidden track that is armed records and only the list of the tracks says so. To
-  settle: a span on the ruler, as the loop's, whether a hand moves its ends, and
-  what the status line says as a recording begins and ends, which is "Record" for
-  both.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

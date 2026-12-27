@@ -68,6 +68,9 @@ pub(crate) fn draw_time_ruler(
     {
         crate::host::changes::draw(d, lane, nav, changes);
     }
+    for punch in &editor.punch {
+        draw_punch(d, split.ticks, nav, punch);
+    }
     ruler::Ruler::new(time_scale(editor, rate, end <= 0.0), editor.dir)
         .over_axis((0.0, end))
         .draw(
@@ -91,6 +94,30 @@ pub(crate) fn draw_time_ruler(
             editor.marks(),
             editor.dir,
         );
+    }
+}
+
+/// **Where a recording is kept, on the row of the ticks**: the span in the ink
+/// of what is recorded, under the numbers, with a line where it starts and
+/// where it ends, which a hand moves.
+fn draw_punch(d: &mut Draw, ticks: Rect, nav: &View, punch: &crate::host::widget::Span) {
+    let (mesh, m, theme) = d.parts();
+    let x_of = |t: f64| ticks.x + ticks.w * ((t - nav.start) / nav.len.max(1e-9)) as f32;
+    let (x0, x1) = (x_of(punch.start), x_of(punch.end));
+    let (l, r) = (x0.max(ticks.x), x1.min(ticks.x + ticks.w));
+    if r <= l {
+        return;
+    }
+    let ink = theme.warn;
+    mesh.rect(
+        Rect::new(l, ticks.y, r - l, ticks.h),
+        clausters_gui_draw::theme::with_alpha(ink, 0.35),
+    );
+    let edge = m.divider_w * 2.0;
+    for x in [x0, x1 - edge] {
+        if x >= ticks.x && x + edge <= ticks.x + ticks.w {
+            mesh.rect(Rect::new(x, ticks.y, edge, ticks.h), ink);
+        }
     }
 }
 

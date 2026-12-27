@@ -91,6 +91,7 @@ const X_AXIS: &[(&str, &str)] = &[
     ("markers", "markers"),
     ("spans", "spans"),
     ("changes", "changes"),
+    ("punch", "punch"),
     ("follow", "follow"),
     ("overviews", "overviews"),
 ];

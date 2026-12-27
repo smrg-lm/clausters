@@ -458,6 +458,25 @@ pub(crate) fn parse_changes(v: &Value) -> Option<Vec<Change>> {
     )
 }
 
+/// Parses a `punch`: `[start, end]`, or its JSON string; an empty array is no
+/// punch. `None` is a value that is not one.
+fn parse_punch(v: &Value) -> Option<Vec<Span>> {
+    let ends: Vec<f64> = match v {
+        Value::String(s) => serde_json::from_str(s).ok()?,
+        v => serde_json::from_value(v.clone()).ok()?,
+    };
+    match ends[..] {
+        [] => Some(Vec::new()),
+        [start, end] if end > start => Some(vec![Span {
+            start: start.max(0.0),
+            end,
+            label: String::new(),
+            color: None,
+        }]),
+        _ => None,
+    }
+}
+
 /// Parses the `spans` prop: a flat `[start, end, label, color, ...]` list,
 /// as [`parse_markers`] reads its triples. A span that ends before it starts
 /// is dropped.
@@ -820,11 +839,16 @@ pub struct EditorProps {
     /// **The changes of its tempo and its meter** ([`Change`]), `None` when the
     /// axis states none: a ruler given them keeps a lane for them.
     pub changes: Option<Vec<Change>>,
+    /// **Where a recording is kept on this axis**, one span or none, drawn on
+    /// the row of the ticks: the `punch` prop, `start end`.
+    pub punch: Vec<Span>,
     /// **The marker a hand carries along the ruler**, and the one it left there
     /// until it is answered.
     pub held_marker: Hold<Marker>,
     /// The span an edge of which it moves, the same way.
     pub held_span: Hold<Span>,
+    /// The punch an end of which it moves, the same way.
+    pub held_punch: Hold<Span>,
     /// The change it carries, the same way.
     pub held_change: Hold<Change>,
     /// **The owner's list a ruler's secondary button opens**, after the
@@ -841,6 +865,7 @@ impl EditorProps {
     pub(crate) fn answered(&mut self) {
         self.held_marker.answered();
         self.held_span.answered();
+        self.held_punch.answered();
         self.held_change.answered();
     }
 
@@ -950,8 +975,10 @@ impl EditorProps {
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
             changes: props.get("changes").and_then(parse_changes),
+            punch: props.get("punch").and_then(parse_punch).unwrap_or_default(),
             held_marker: Hold::default(),
             held_span: Hold::default(),
+            held_punch: Hold::default(),
             held_change: Hold::default(),
             ruler_menu: props
                 .get("ruler_menu")
@@ -1224,6 +1251,14 @@ impl EditorProps {
                 Some(mut spans) => {
                     self.held_span.adopt(&mut spans);
                     self.spans = Some(spans);
+                    true
+                }
+                None => false,
+            },
+            "punch" => match parse_punch(v) {
+                Some(mut punch) => {
+                    self.held_punch.adopt(&mut punch);
+                    self.punch = punch;
                     true
                 }
                 None => false,

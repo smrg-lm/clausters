@@ -16,7 +16,7 @@ use super::super::held::{Hold, Thing};
 use super::super::interact::{self, Hit};
 use super::super::protocol::frames_arg;
 use super::super::widget::element::{FreqAxis, Shown, Shows, ValueAxis};
-use super::super::widget::{DrawnLine, ScrollView, Widget, WidgetKind};
+use super::super::widget::{DrawnLine, ScrollView, Span, Widget, WidgetKind};
 use super::effects::{emit, emit_view, parts_all, redraw_all, report};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
@@ -566,7 +566,7 @@ pub(super) fn marker_tab(
 }
 
 /// **What a press on a ruler's lanes holds**: a marker, to carry along the
-/// axis, or one edge of a span, to move.
+/// axis, or one edge of a span or of the punch, to move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Grip {
     /// A marker.
@@ -575,6 +575,10 @@ pub(super) enum Grip {
     SpanStart,
     /// Its end.
     SpanEnd,
+    /// Where the punch starts.
+    PunchStart,
+    /// Where it ends.
+    PunchEnd,
     /// A change of the tempo or the meter.
     Change,
 }
@@ -665,8 +669,77 @@ pub(super) fn span_under(
     })
 }
 
+/// **The end of the punch under `(cx, cy)`**, on the row of the ticks of ruler
+/// strip widget `id`, within half the hit slop of it: the nearer one where the
+/// two are that close.
+fn punch_under(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+    (cx, cy): (f64, f64),
+) -> Option<Grip> {
+    let editor = host.widget_kind(def_id, id)?.editor()?;
+    let punch = editor.punch.first()?;
+    let m = host.metrics_for(def_id);
+    let ticks = editor.split_strip(strip, m).ticks;
+    if !ticks.contains(cx, cy) {
+        return None;
+    }
+    let (start, len, _) = group_view(host, id)?;
+    let away = |t: f64| {
+        let x = f64::from(ticks.x) + f64::from(ticks.w) * (t - start) / len.max(1e-9);
+        (cx - x).abs()
+    };
+    let (from, to) = (away(punch.start), away(punch.end));
+    let grip = if from < to {
+        Grip::PunchStart
+    } else {
+        Grip::PunchEnd
+    };
+    (from.min(to) <= f64::from(m.hit_slop) * 0.5).then_some(grip)
+}
+
+/// **Whether a press at `(cx, cy)` on ruler strip widget `id` takes an edge**
+/// that moves along the axis, a span's or the punch's.
+pub(super) fn edge_under(host: &Host, def_id: i32, id: i32, strip: Rect, at: (f64, f64)) -> bool {
+    matches!(
+        grip_under(host, def_id, id, strip, at),
+        Some((
+            Grip::SpanStart | Grip::SpanEnd | Grip::PunchStart | Grip::PunchEnd,
+            _
+        ))
+    )
+}
+
+/// What a press at `at` on ruler strip widget `id` would take, and its place in
+/// the list it is of.
+fn grip_under(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+    at: (f64, f64),
+) -> Option<(Grip, usize)> {
+    if let Some(i) = marker_under(host, def_id, id, strip, at) {
+        return Some((Grip::Marker, i));
+    }
+    if let Some((i, change)) = change_under(host, def_id, id, strip, at) {
+        return change.moves.then_some((Grip::Change, i));
+    }
+    if let Some(grip) = punch_under(host, def_id, id, strip, at) {
+        return Some((grip, 0));
+    }
+    match span_under(host, def_id, id, strip, at)? {
+        (i, Some(true)) => Some((Grip::SpanStart, i)),
+        (i, Some(false)) => Some((Grip::SpanEnd, i)),
+        (_, None) => None,
+    }
+}
+
 /// **What a press at `(cx, cy)` on ruler strip widget `id` takes**: a marker's
-/// tag, a change's that may be moved, or a span's edge, and the time it is at.
+/// tag, a change's that may be moved, a span's edge or an end of the punch, and
+/// the time it is at.
 /// The ruler keeps the thing itself ([`crate::host::held`]), since its owner
 /// may state them again under the hand.
 pub(super) fn grip_taken(
@@ -676,18 +749,7 @@ pub(super) fn grip_taken(
     strip: Rect,
     at: (f64, f64),
 ) -> Option<(Grip, f64)> {
-    let (grip, index) = match marker_under(host, def_id, id, strip, at) {
-        Some(i) => (Grip::Marker, i),
-        None => match change_under(host, def_id, id, strip, at) {
-            Some((i, change)) if change.moves => (Grip::Change, i),
-            Some(_) => return None,
-            None => match span_under(host, def_id, id, strip, at)? {
-                (i, Some(true)) => (Grip::SpanStart, i),
-                (i, Some(false)) => (Grip::SpanEnd, i),
-                (_, None) => return None,
-            },
-        },
-    };
+    let (grip, index) = grip_under(host, def_id, id, strip, at)?;
     let editor = host
         .tree_unmarked(def_id)
         .and_then(|t| t.find_mut(id))
@@ -706,6 +768,15 @@ pub(super) fn grip_taken(
                 span.start
             } else {
                 span.end
+            }
+        }
+        Grip::PunchStart | Grip::PunchEnd => {
+            editor.held_punch.take(&editor.punch, &[index]);
+            let punch = &editor.punch[index];
+            if grip == Grip::PunchStart {
+                punch.start
+            } else {
+                punch.end
             }
         }
         Grip::Change => {
@@ -748,16 +819,16 @@ pub(super) fn carry_grip(host: &mut Host, def_id: i32, id: i32, grip: Grip, time
         hold.follow(list, &[at]);
         true
     }
+    let starts = |s: &mut Span| s.start = time.min(s.end - 1.0);
+    let ends = |s: &mut Span| s.end = time.max(s.start + 1.0);
     match grip {
         Grip::Marker => carried(&mut editor.held_marker, editor.markers.as_mut(), |m| {
             m.time = time;
         }),
-        Grip::SpanStart => carried(&mut editor.held_span, editor.spans.as_mut(), |s| {
-            s.start = time.min(s.end - 1.0);
-        }),
-        Grip::SpanEnd => carried(&mut editor.held_span, editor.spans.as_mut(), |s| {
-            s.end = time.max(s.start + 1.0);
-        }),
+        Grip::SpanStart => carried(&mut editor.held_span, editor.spans.as_mut(), starts),
+        Grip::SpanEnd => carried(&mut editor.held_span, editor.spans.as_mut(), ends),
+        Grip::PunchStart => carried(&mut editor.held_punch, Some(&mut editor.punch), starts),
+        Grip::PunchEnd => carried(&mut editor.held_punch, Some(&mut editor.punch), ends),
         Grip::Change => carried(&mut editor.held_change, editor.changes.as_mut(), |c| {
             c.time = time;
         }),
@@ -793,6 +864,11 @@ pub(super) fn grip_gone(
             editor.held_span.let_go(moved);
             (lost, "spans", "the section in the hand is no longer there")
         }
+        Grip::PunchStart | Grip::PunchEnd => {
+            let lost = editor.held_punch.lost();
+            editor.held_punch.let_go(moved);
+            (lost, "punch", "the punch in the hand is no longer there")
+        }
         Grip::Change => {
             let lost = editor.held_change.lost();
             // told by its place, which is the one it has in the list now
@@ -823,7 +899,7 @@ pub(super) fn grip_gone(
 }
 
 /// **The ruler's list `grip` is in, reported** as it stands now: the
-/// markers, or the spans.
+/// markers, the spans or the punch.
 fn report_grip(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i32, grip: Grip) {
     let Some(editor) = host.widget_kind(def_id, id).and_then(|k| k.editor()) else {
         return;
@@ -837,6 +913,11 @@ fn report_grip(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i
         Grip::SpanStart | Grip::SpanEnd => {
             let spans = editor.spans.clone().unwrap_or_default();
             set_spans(host, out, def_id, id, spans);
+        }
+        Grip::PunchStart | Grip::PunchEnd => {
+            let args = crate::host::markers::punch_report(&editor.punch);
+            emit(host, out, def_id, id, args);
+            out.push(GestureEffect::Redraw(def_id));
         }
         // told alone, as it was let go
         Grip::Change => {}

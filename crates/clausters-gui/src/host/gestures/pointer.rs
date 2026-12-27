@@ -191,6 +191,13 @@ fn step_pointer(
         }
         interact::Coords::Layout => return None,
     };
+    // an edge on a ruler that a press takes before any step does
+    if frame.ruler && !(ctx.shift || ctx.ctrl || ctx.alt) {
+        let strip = crate::host::frame::ruler_strip(frame.rect, axis.body);
+        if super::nav::edge_under(host, ctx.def_id, id, strip, (x, y)) {
+            return Some(Pointer::ColResize);
+        }
+    }
     // a pan takes the axis wherever it is grabbed; the rest need a place on it
     if step == GestureStep::Pan {
         return Some(Pointer::Grab);

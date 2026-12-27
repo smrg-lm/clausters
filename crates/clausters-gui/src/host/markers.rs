@@ -321,6 +321,17 @@ pub fn report(markers: &[Marker]) -> Vec<OscType> {
         .collect()
 }
 
+/// **A ruler's punch as its owner is told it**: `start end`, after its tag.
+pub fn punch_report(punch: &[Span]) -> Vec<OscType> {
+    std::iter::once(OscType::String("punch".into()))
+        .chain(
+            punch
+                .iter()
+                .flat_map(|p| [OscType::Double(p.start), OscType::Double(p.end)]),
+        )
+        .collect()
+}
+
 /// **A ruler's spans as its owner is told them**: `start end label color`
 /// per span, after its tag.
 pub fn spans_report(spans: &[Span]) -> Vec<OscType> {

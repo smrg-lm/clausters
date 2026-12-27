@@ -43,7 +43,7 @@ use clausters_core::timing::tempoclock::{
     samples_to_secs, samples_to_secs_over, secs_to_samples, secs_to_samples_over,
 };
 use clausters_core::timing::tempomap::TempoMap;
-use clausters_document::multitrack::edit::MultitrackIntent;
+use clausters_document::multitrack::edit::{MultitrackIntent, SpanKind};
 use clausters_document::multitrack::effects::NOTE_CONTROLS;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
@@ -1021,6 +1021,44 @@ pub fn spans(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
         .collect()
 }
 
+/// **Where a recording is kept, as the ruler draws it**: `start end`, or
+/// nothing where the multitrack has no punch.
+pub fn punch(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    multitrack
+        .punch
+        .iter()
+        .flat_map(|p| [p.start.0, p.end.0])
+        .map(|secs| json!(look.frame_at(secs)))
+        .collect()
+}
+
+/// **The punch a hand moved on the ruler, as an edit**: an end it did not move
+/// stays exactly where it was.
+fn read_punch(multitrack: &Multitrack, values: &[Value], look: &Look<'_>) -> Vec<MultitrackIntent> {
+    let (Some(held), [start, end]) = (multitrack.punch, values) else {
+        return Vec::new();
+    };
+    let read = |value: &Value, was: Second| {
+        let at = number(value);
+        if (at - look.frame_at(was.0)).abs() < 1.0 {
+            was
+        } else {
+            Second(look.secs_at(at))
+        }
+    };
+    let span = clausters_document::multitrack::Span {
+        start: read(start, held.start),
+        end: read(end, held.end),
+    };
+    if span == held || span.end.0 <= span.start.0 {
+        return Vec::new();
+    }
+    vec![MultitrackIntent::SetRange {
+        range: SpanKind::Punch,
+        span: Some(span),
+    }]
+}
+
 /// **The ruler's markers as edits** ([`crate::markers::read`]): each
 /// change the multitrack's own intent.
 fn read_markers(
@@ -1875,7 +1913,12 @@ pub fn label(multitrack: &Multitrack, intent: &MultitrackIntent) -> String {
         MultitrackIntent::SetComment { .. } => "comment on a track",
         MultitrackIntent::SetMarker { .. } => "place a marker",
         MultitrackIntent::RemoveMarker { .. } => "remove a marker",
-        MultitrackIntent::SetRange { .. } => "set the range",
+        MultitrackIntent::SetRange { range, span } => match (range, span) {
+            (SpanKind::Punch, None) => "take the punch away",
+            (SpanKind::Punch, Some(_)) if multitrack.punch.is_some() => "move the punch",
+            (SpanKind::Punch, Some(_)) => "set the punch",
+            (SpanKind::Loop, _) => "set the range",
+        },
         MultitrackIntent::SetTempoMap { .. } => "set the tempo",
         MultitrackIntent::SetMeterMap { .. } => "set the meter",
         MultitrackIntent::SetDefaults { .. } => "set the multitrack's defaults",
@@ -2051,6 +2094,7 @@ pub fn answers(tag: &str) -> bool {
             | "stretch"
             | "markers"
             | "spans"
+            | "punch"
     )
 }
 
@@ -2152,6 +2196,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
         "markers" => Reading::of(read_markers(multitrack, values, look)),
         "spans" => Reading::of(read_spans(multitrack, values, look)),
+        "punch" => Reading::of(read_punch(multitrack, values, look)),
         "shown" => Reading::of(shown(multitrack, values)),
         // **A curve asked for by its owner and port** (`owner port
         // [facts]`), what the def says of an effect's control

@@ -1638,7 +1638,8 @@ code that keeps it lives.
   sample is rewritten. A take already on the track stays in its lane; each pass
   of a loop is a lane of its own, and the last that reached the end is played,
   since one stopped early is a pass let go of. A punch cuts the regions, never
-  the files, and past it the transport plays on. A recording begins where a
+  the files, and past it the transport plays on. The ruler draws it while there
+  is one, whatever is selected, and a hand moves its ends. A recording begins where a
   play would, so from the pause where there is one, and a pre-roll of a bar is
   a bar long, wherever in its bar the recording begins.
 - **What is being written is drawn as it is written, and costs what it adds.**
@@ -1658,6 +1659,9 @@ code that keeps it lives.
   of a track meanwhile is for the next one, and Record ends the one under way
   whatever is armed. A track that names no inputs records as wide as it plays,
   and an input the device has not is said, never recorded as silence.
+- **A recording says where it goes as it begins and as it lands**, by the names
+  of its tracks, with those out of sight marked, since a hidden track that is
+  armed records as any other does.
 - **What is played lands where it was heard.** A note recorded from a MIDI
   input is placed by the instant its port took it, not by when a thread read
   it, and a take of notes is laid out as a file of sound is: on a track, a box

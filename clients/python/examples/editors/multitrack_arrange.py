@@ -25,7 +25,8 @@ multitrack's time, and **View > Arrange** lists what it makes:
   the third, a wedge on its tag, and the bar lines down the tracks spread with
   it (**View > Grid lines**). A **metronome** clicks their beats, and
   an **armed** track records the device's inputs, or a track of notes what is
-  played at the MIDI input, counted in, and kept to a span by the **punch**.
+  played at the MIDI input, counted in, and kept to a span by the **punch**,
+  which the ruler shows and a drag of either end moves.
 - The master's strip in the **mixer** shows its **loudness** in LUFS beside
   its fader, the momentary and short-term readings.
 

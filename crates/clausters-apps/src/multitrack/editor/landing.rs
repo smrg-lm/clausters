@@ -332,7 +332,7 @@ impl MultitrackEditor {
             _ => None,
         };
         corrections.extend(picture);
-        // the markers and the sections the ruler names, when the edit moved
+        // the markers, the sections and the punch the ruler draws, when the edit moved
         // them: by a verb as much as by a hand on the strip
         if marks.is_some_and(|marks| marks != self.ruler_marks()) {
             corrections.extend(self.marks_corrections());

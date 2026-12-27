@@ -53,7 +53,7 @@ pub struct Reach {
     pub effects: bool,
     /// A property of a region.
     pub properties: bool,
-    /// What the timeline holds of its own: markers, sections, the tempo.
+    /// What the timeline holds of its own: markers, sections, the punch, the tempo.
     pub timeline: bool,
 }
 
@@ -169,7 +169,9 @@ impl Reach {
                 ..Self::NONE
             },
             // the timeline's own, which its ruler draws
-            MultitrackIntent::SetMarker { .. } | MultitrackIntent::RemoveMarker { .. } => Self {
+            MultitrackIntent::SetMarker { .. }
+            | MultitrackIntent::RemoveMarker { .. }
+            | MultitrackIntent::SetRange { .. } => Self {
                 timeline: true,
                 ..Self::NONE
             },

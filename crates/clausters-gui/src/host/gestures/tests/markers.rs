@@ -351,6 +351,77 @@ fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
     assert_eq!((span.start, span.end), (24000.0, 72000.0));
 }
 
+/// **The punch is moved by its ends**, on the row of the ticks: a drag from
+/// one moves it alone and is reported once, as the punch, when the hand lets
+/// go; the pointer over it says so, and a press beside it is the ruler's own.
+/// Stated empty, there is none to take.
+#[test]
+fn the_punch_is_moved_by_its_ends() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"col","children":[
+            {"id":60,"type":"field","link":9,"sample_rate":48000,
+             "markers":[], "spans":[], "punch":[12000, 24000]},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 1],
+             "clips":["a","one",0,48000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let strip = placed_rect(&host, &ctx, 60);
+    let editor = |host: &Host| {
+        let widget = host.window_def(1).and_then(|t| t.find(60)).unwrap();
+        widget.kind.editor().cloned().unwrap()
+    };
+    let ticks = editor(&host).split_strip(strip, host.metrics_for(1)).ticks;
+    let y = f64::from(ticks.y + ticks.h * 0.5);
+    let found =
+        interact::hit(&host, 1, 800, 400, f64::from(strip.x + 400.0), y, &|_, _| 1).unwrap();
+    let (_, axis) = interact::time_of(&found.chain).unwrap();
+    let x_of = |t: f64| {
+        f64::from(axis.body.x) + f64::from(axis.body.w) * (t - axis.nav.start) / axis.nav.len
+    };
+    assert_eq!(
+        g.pointer_at(&mut host, &ctx, x_of(24000.0), y),
+        crate::host::pointer::Pointer::ColResize
+    );
+    assert_ne!(
+        g.pointer_at(&mut host, &ctx, x_of(18000.0), y),
+        crate::host::pointer::Pointer::ColResize
+    );
+    let carry = |g: &mut Gestures, host: &mut Host, from: f64, to: f64| {
+        let mut out = g.press(host, &ctx, x_of(from), y);
+        out.extend(g.drag_to(host, &ctx, x_of((from + to) / 2.0), y));
+        out.extend(g.drag_to(host, &ctx, x_of(to), y));
+        out.extend(g.release(host, &ctx, x_of(to), y));
+        out
+    };
+    let moved = carry(&mut g, &mut host, 24000.0, 36000.0);
+    assert!(has_emit_tag(&moved, 60, "punch"), "reported on release");
+    let punch = editor(&host).punch[0].clone();
+    assert_eq!(punch.start, 12000.0, "the other end stays");
+    assert!((punch.end - 36000.0).abs() < 100.0, "{}", punch.end);
+
+    // an end stops at the other one
+    let moved = carry(&mut g, &mut host, 12000.0, 40000.0);
+    assert!(has_emit_tag(&moved, 60, "punch"));
+    let punch = editor(&host).punch[0].clone();
+    assert_eq!(punch.start, punch.end - 1.0);
+
+    // taken away by its owner
+    let taken = host
+        .window_def_mut(1)
+        .and_then(|t| t.find_mut(60))
+        .and_then(|w| w.kind.editor_mut())
+        .unwrap()
+        .apply("punch", &serde_json::json!("[]"));
+    assert!(taken);
+    assert!(editor(&host).punch.is_empty());
+    let pressed = carry(&mut g, &mut host, 36000.0, 38000.0);
+    assert!(!has_emit_tag(&pressed, 60, "punch"));
+}
+
 /// **The ruler's context menu is what it was opened over**, then the
 /// owner's lists. Over a marker: its card (standing where the menu was
 /// opened), its removal and the cursor taken

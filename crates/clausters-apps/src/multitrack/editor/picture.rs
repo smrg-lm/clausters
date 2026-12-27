@@ -493,7 +493,7 @@ impl MultitrackEditor {
     }
 
     /// **What the ruler draws of the timeline**: its markers, its spans (the
-    /// sections), and the tempo and the bars it counts by, with their changes.
+    /// sections), its punch, and the tempo and the bars it counts by, with their changes.
     pub(super) fn ruler_marks(&self) -> Map<String, Value> {
         let Some(ruler) = self.ruler else {
             return Map::new();
@@ -502,6 +502,7 @@ impl MultitrackEditor {
         let keys = [
             "markers",
             "spans",
+            "punch",
             "changes",
             "tempo_map",
             "bars",

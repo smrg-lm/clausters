@@ -10402,3 +10402,21 @@ spectrogram's settings or a roll's display were remade in each window.
   the gain goes on from the measure; that road is the one a cut takes after its copy,
   made general (`Continued`). A form is answered before the work it asked for begins,
   so it goes down at once.
+
+- ✅ **The punch and what is recorded, in sight** *(2026-12-24, exploring the
+  recording)*. Once the selection it was made from is gone, nothing on the ruler
+  says where the punch is, in a file opened again either: only its switch is lit,
+  and "the punch is behind where the recording starts" cannot be understood. A
+  hidden track that is armed records and only the list of the tracks says so. To
+  settle: a span on the ruler, as the loop's, whether a hand moves its ends, and
+  what the status line says as a recording begins and ends, which is "Record" for
+  both.
+  **Done 2026-12-27.** The time ruler takes a `punch`, drawn on the row of its
+  ticks in the ink of what is recorded, whatever is selected and in a file opened
+  again; a hand moves either end, one entry each, and an end that was not moved
+  stays exactly where it was. It is no span of the sections' lane, where it would
+  lie over them. A recording says `recording on <tracks>` as it begins and
+  `recorded on <tracks>` once it lands, the tracks out of sight marked, and one
+  all outside the punch says that; a roll says how many notes it recorded. What
+  is refused past the punch says what to do. "The input is open" was said as a
+  refusal and is news. A change of the punch reaches the ruler alone.

@@ -13,7 +13,7 @@ use clausters_core::wire::ids::IdSpaces;
 use clausters_editing::recorder::Player;
 use serde_json::json;
 
-use super::multitrack_recording::{GROWS, set};
+use super::multitrack_recording::{GROWS, set, tell};
 use super::roll_runs::{Roll, effect};
 use super::stretch::Stretch;
 use super::{Editing, Member, MemberId, Ran};
@@ -87,6 +87,7 @@ impl Editing {
             say(ran, why);
         } else {
             self.draw_roll_recording(member, true, ran);
+            tell(ran, "recording what is played".into());
         }
     }
 
@@ -160,6 +161,11 @@ impl Editing {
             Err(why) => return say(ran, format!("nothing was recorded: {why}")),
         };
         let passes = time.passes(lasted, 0, None, roll.rate);
+        let line = match take.events.len() {
+            0 => "recorded the controllers".to_string(),
+            1 => "recorded 1 note".to_string(),
+            notes => format!("recorded {notes} notes"),
+        };
         let boxes = self.boxes_end(&shared);
         let mut unheard = false;
         let change = {
@@ -188,6 +194,7 @@ impl Editing {
                     self.moved();
                 }
                 self.handle_told(member, roll, &shared, ids, ran);
+                tell(ran, line);
                 if unheard {
                     say(ran, PAST_THE_BOX);
                 }

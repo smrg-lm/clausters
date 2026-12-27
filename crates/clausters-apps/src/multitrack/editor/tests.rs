@@ -683,6 +683,36 @@ fn a_section_verb_from_the_ruler_acts_on_its_span() {
     assert_eq!(sections[0].span.start, Second(0.0), "the other one stays");
 }
 
+/// **The punch stands on the ruler while there is one**: set by its verb, told
+/// to the strip alone, moved by a hand as one entry whose other end stays
+/// exactly where it was, and taken away.
+#[test]
+fn the_ruler_draws_the_punch_and_a_hand_moves_it() {
+    let mut ed = curved();
+    ed.window(40, 41);
+    assert_eq!(ed.picture(41)["punch"], json!([]));
+    let third = 1.0 / 3.0;
+    let args = vec![json!({"start": third, "end": 2.0})];
+    let out = ed.event(&event(39, 1, 1, "punch", args), 1);
+    let drawn = ed.picture(41)["punch"].clone();
+    assert_eq!(drawn[1], json!(2.0 * SR));
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains(r#""punch":["#), "{told}");
+
+    let edited = vec![drawn[0].clone(), json!(3.0 * SR)];
+    let out = ed.event(&event(41, 9, 9, "punch", edited.clone()), 9);
+    let record = out.record.expect("one entry");
+    assert_eq!(record.label, "move the punch");
+    let punch = ed.multitrack().punch.unwrap();
+    assert_eq!((punch.start, punch.end), (Second(third), Second(3.0)));
+    let again = ed.event(&event(41, 10, 10, "punch", edited), 10);
+    assert!(again.record.is_none(), "where it was: no edit");
+    for leg in record.legs.iter().rev() {
+        assert!(ed.apply(&leg.backward).applied);
+    }
+    assert_eq!(ed.multitrack().punch.unwrap().end, Second(2.0), "undone");
+}
+
 /// **The ruler names what the multitrack names on its timeline**: the
 /// markers and a section added by a verb, told to the strip at once; and
 /// a marker a hand leaves on it, renames or takes away is the
@@ -1630,7 +1660,8 @@ fn a_locate_places_the_cursor_and_edits_nothing() {
     );
     assert_eq!(
         Value::Object(ruler),
-        json!({ "cursor": 4.0 * SR, "ruler": "beats", "follow": "off", "markers": [], "spans": [] }),
+        json!({ "cursor": 4.0 * SR, "ruler": "beats", "follow": "off", "markers": [], "spans": [],
+                "punch": [] }),
         "the ruler reports the editor's own copy, and what the multitrack names"
     );
 }

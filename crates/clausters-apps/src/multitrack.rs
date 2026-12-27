@@ -325,6 +325,10 @@ pub fn props(w: &Window<'_>, widget: i32) -> Map<String, Value> {
             "spans".into(),
             Value::Array(projection::spans(w.multitrack, w.look)),
         );
+        out.insert(
+            "punch".into(),
+            Value::Array(projection::punch(w.multitrack, w.look)),
+        );
         out.insert("changes".into(), w.changes());
         return out;
     }
@@ -401,11 +405,16 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
     // `/gui_set` ever swept it.
     axis.insert("playhead_at".into(), json!(0.0));
     axis.insert("cursor".into(), json!(w.cursor_units()));
-    // **what the multitrack names on its timeline**: its sections, the
-    // changes of its tempo and its meter, and its markers, drawn by the strip that rules it
+    // **what the multitrack names on its timeline**: its sections, its punch,
+    // the changes of its tempo and its meter, and its markers, drawn by the
+    // strip that rules it
     axis.insert(
         "spans".into(),
         Value::Array(projection::spans(w.multitrack, w.look)),
+    );
+    axis.insert(
+        "punch".into(),
+        Value::Array(projection::punch(w.multitrack, w.look)),
     );
     axis.insert("changes".into(), w.changes());
     let mut ruler = crate::ruler::TimeRuler {
@@ -718,11 +727,12 @@ mod tests {
         assert_eq!(
             Value::Object(ruler),
             json!({"cursor": 0.0, "ruler": "beats", "follow": "off", "markers": [], "spans": [],
+                   "punch": [],
                    "changes": [0.0, "120", "fixed", 0, 0.0, "4/4", "implied", 0],
                    "tempo_map": props["tempo_map"], "bars": [], "meter_map": []}),
             "the ruler's state is its cursor, the top as a multitrack opens, its unit, \
              how the views follow the cursor, how its time is counted and where that \
-             changes, and the markers and sections it names"
+             changes, and the markers, the sections and the punch it names"
         );
     }
 }

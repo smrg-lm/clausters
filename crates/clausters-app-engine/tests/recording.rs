@@ -35,7 +35,9 @@ struct Rig {
     editing: Editing,
     member: u32,
     folder: PathBuf,
+    /// What was refused, and what was told as news.
     said: Vec<String>,
+    told: Vec<String>,
     /// Whether the window was told to close.
     closed: bool,
     /// The boxes the window draws as they are recorded, and the pieces it was
@@ -90,6 +92,7 @@ impl Rig {
             member,
             folder,
             said: Vec::new(),
+            told: Vec::new(),
             closed: false,
             growing: String::new(),
             grown: Vec::new(),
@@ -153,7 +156,11 @@ impl Rig {
             }
         }
         for said in effects.iter().filter(|e| e["kind"] == "say") {
-            self.said.push(said["reason"].as_str().unwrap().into());
+            let line = said["reason"].as_str().unwrap().to_string();
+            match said["news"] == true {
+                true => self.told.push(line),
+                false => self.said.push(line),
+            }
         }
     }
 
@@ -640,6 +647,37 @@ fn a_track_disarmed_as_it_records_is_ended_by_record() {
     rig.clear();
 }
 
+/// **A recording says where it goes as it begins and as it lands**, a track out
+/// of sight marked as one, and one all outside the punch says that.
+#[test]
+fn a_recording_says_the_tracks_it_is_on() {
+    let mut rig = Rig::new("told");
+    rig.verb("hide_tracks", json!({"tracks": [1], "hidden": true}));
+    rig.recorded(0.3);
+    assert_eq!(rig.told, ["recording on Track 1 (hidden)"]);
+    rig.stop();
+    assert_eq!(rig.told[1..], ["recorded on Track 1 (hidden)"]);
+
+    rig.told.clear();
+    rig.verb("punch", json!({"start": 0.5, "end": 0.75}));
+    rig.act(json!({"verb": "locate", "at": 1.0}));
+    rig.verb("record", json!({}));
+    assert_eq!(
+        rig.said,
+        ["the punch ends before the recording starts: \
+          move the cursor before it, or take it away"]
+    );
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.2));
+    rig.stop();
+    assert_eq!(
+        rig.told[1..],
+        ["nothing of Track 1 (hidden) fell in the punch: its file is a source"]
+    );
+    rig.clear();
+}
+
 #[test]
 fn a_track_made_safe_is_armed_no_more() {
     let mut rig = Rig::new("safe");
@@ -1038,7 +1076,7 @@ fn an_input_that_opens_later_is_told() {
     assert_eq!(rig.said, ["the engine has no input to record"]);
     rig.held.lock().unwrap().set_inputs(2);
     rig.blocks(4);
-    assert_eq!(rig.said[1..], ["the input is open"], "once");
+    assert_eq!(rig.told, ["the input is open"], "once, and no refusal");
     rig.clear();
 }
 

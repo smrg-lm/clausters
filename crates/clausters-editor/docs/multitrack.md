@@ -1039,7 +1039,14 @@ time selected and nothing outside it, so the transport may play from before
 and on after it. While the time range it was made from is still selected, a
 recording begins there: let the selection go (a click beside it)
 to begin at the cursor. The same entry over the same selection, or with nothing
-selected, takes the punch away. The punch is kept with the multitrack.
+selected, takes the punch away. The punch is kept with the multitrack, and the
+ruler shows it over its ticks, in the colour of what is being recorded, whatever
+is selected: drag either end to move it, each drag one edit. A recording that
+would begin past its end is refused.
+
+The status bar says which tracks a recording is on as it begins, and again when
+its boxes have landed. A hidden track that is armed is recorded too, and is
+named there as hidden.
 
 **Count in** counts a bar with the metronome's click before the multitrack
 starts; **Pre-roll** plays a bar's length before the place the recording starts

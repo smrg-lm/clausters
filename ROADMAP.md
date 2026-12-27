@@ -193,14 +193,6 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
 
-**What exploring group 5 turned up**, the tempo, the metronome and the recording,
-in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is
-named, by what it does to a user.
-
-1. **On a question.**
-   - ⬜ One that is missing and not wrong, in "Future directions": "The punch and what
-     is recorded, in sight".
-
 ### The near work
 
 - ⬜ **A file is edited in one format and written back by rules: the sequence is

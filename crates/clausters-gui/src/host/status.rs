@@ -409,6 +409,7 @@ const EDITS: &[(&str, &str)] = &[
     ("join", "Join"),
     ("markers", "Markers edited"),
     ("spans", "Sections edited"),
+    ("punch", "Punch moved"),
     ("change", "Tempo or meter moved"),
     ("change_remove", "Tempo or meter removed"),
 ];

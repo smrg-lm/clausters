@@ -30,7 +30,7 @@ use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
 use clausters_document::events::EventSequence;
 use clausters_document::multitrack::recording::{self, Recorded};
-use clausters_document::multitrack::{Span, Track, counted, routing};
+use clausters_document::multitrack::{Multitrack, Span, Track, counted, routing};
 use clausters_document::timebase::Second;
 use clausters_editing::apply::Medium;
 use clausters_editing::metronome::Counts;
@@ -197,6 +197,35 @@ fn sound_piece(new: &Buckets, (read, long): (f64, f64)) -> Option<Value> {
 fn say(ran: &mut Ran, reason: impl Into<String>) {
     ran.effects
         .push(effect("say", json!({ "reason": reason.into() })));
+}
+
+/// What happened, said in the window: news, and no refusal.
+pub(super) fn tell(ran: &mut Ran, line: String) {
+    ran.effects
+        .push(effect("say", json!({ "reason": line, "news": true })));
+}
+
+/// **The tracks a recording is on, in words**: by name, each one out of sight
+/// marked, and past three of them how many there are.
+pub(super) fn on_tracks(multitrack: &Multitrack, on: &[NodeId]) -> String {
+    let away = routing::out_of_sight(multitrack);
+    let hidden = on.iter().filter(|id| away.contains(id)).count();
+    if on.len() > 3 {
+        return match hidden {
+            0 => format!("{} tracks", on.len()),
+            _ => format!("{} tracks, {hidden} of them hidden", on.len()),
+        };
+    }
+    let tracks = multitrack.tracks.iter().enumerate();
+    let named = tracks.filter(|(_, t)| on.contains(&t.id)).map(|(n, t)| {
+        let hidden = if away.contains(&t.id) {
+            " (hidden)"
+        } else {
+            ""
+        };
+        format!("{}{hidden}", name_of(t, n))
+    });
+    named.collect::<Vec<_>>().join(", ")
 }
 
 impl Editing {
@@ -433,7 +462,8 @@ impl Editing {
         };
         let engine = self.engine.as_ref().ok_or("the window has no engine")?;
         let punched = punch.map(|p| (tracks.frame(p.start.0), tracks.frame(p.end.0)));
-        let behind = "the punch is behind where the recording starts";
+        let behind = "the punch ends before the recording starts: \
+                      move the cursor before it, or take it away";
         let secs = |frame: u64| frame as f64 / tracks.rate;
 
         let rolling = tracks
@@ -548,6 +578,10 @@ impl Editing {
             from: secs(kept),
             to: punch.map(|p| p.end.0),
         };
+        if let Some(Member::Multitrack(editor)) = self.member(member) {
+            let on = on_tracks(&editor.multitrack(), &drawn.tracks);
+            tell(ran, format!("recording on {on}"));
+        }
         tracks.recording = Some(recording);
         self.draw_recording(member, Some(drawn), ran);
         Ok(())
@@ -744,6 +778,7 @@ impl Editing {
                 self.drop_notes(&recording);
             }
             let _ = tracks.playback.end_takes(ids);
+            tell(ran, "the recording ended before it began".into());
         }
         self.draw_recording(member, None, ran);
     }
@@ -1081,7 +1116,7 @@ impl Editing {
             return None;
         }
         let mut ran = Ran::default();
-        say(&mut ran, "the input is open");
+        tell(&mut ran, "the input is open".into());
         self.wants_inputs(member, &mut ran);
         self.input_awaited = None;
         Some((member, ran))
