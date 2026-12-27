@@ -546,6 +546,60 @@ fn the_bar_is_pressed() {
     assert_eq!(v.bar.mode(), None);
 }
 
+/// **The text changes under a held press, and the drag goes on**: a letter
+/// typed, one of two bytes, an undo, the file read again and a shorter text
+/// set all leave the drag selecting places of the text there is.
+#[test]
+fn the_text_changes_during_a_drag() {
+    let m = Metrics::default();
+    let at = |v: &CodeView, column: f32| {
+        let g = v.geometry(RECT, 1.0, &m);
+        let x = g.text.x + g.cell * column + 1.0;
+        (f64::from(x), f64::from(g.text.y + 1.0))
+    };
+    type Way = fn(&mut CodeView, &mut Clip);
+    let ways: [(Way, &str); 6] = [
+        (
+            |v, c| drop(press(v, c, Mods::default(), &typed("x"))),
+            "cdef",
+        ),
+        (
+            |v, c| drop(press(v, c, Mods::default(), &typed("\u{e9}"))),
+            "cdef",
+        ),
+        (
+            |v, c| drop(press(v, c, Mods::default(), &[Key::Backspace])),
+            "def",
+        ),
+        (
+            |v, c| drop(press(v, c, CTRL, &[Key::Char('a'), Key::Backspace])),
+            "",
+        ),
+        (
+            |v, _| v.set("text", &Value::from("\u{e9}")).then_some(()).unwrap(),
+            "",
+        ),
+        (
+            |v, _| assert!(v.code.read_again("\u{e9}\u{e9}abcdef")),
+            "cdef",
+        ),
+    ];
+    for (n, (way, selected)) in ways.into_iter().enumerate() {
+        let mut v = view(r#"{"text": "abcdef"}"#);
+        let mut clip = Clip::default();
+        v.press(at(&v, 2.0), &input(&m, 1));
+        way(&mut v, &mut clip);
+        for column in [0.0, 1.0, 3.0, 40.0] {
+            v.drag(at(&v, column), &input(&m, 1));
+            v.code.occurrences(0..1);
+            assert!(v.code.text().is_char_boundary(v.code.caret().pos));
+        }
+        let got = v.code.selected().unwrap_or_default();
+        assert!(got.ends_with(selected), "way {n}: {got:?}");
+        press(&mut v, &mut clip, Mods::default(), &typed("z"));
+    }
+}
+
 /// **Code is typed as code**: a bracket brings its closer and is typed
 /// over, and Ctrl+/ comments the line and uncomments it.
 #[test]

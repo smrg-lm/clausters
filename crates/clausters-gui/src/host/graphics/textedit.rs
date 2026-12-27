@@ -400,6 +400,8 @@ pub fn unit_at(value: &str, pos: usize, unit: Unit) -> (usize, usize) {
 /// The caret a press made with `held` selected and a drag now at `pos`: the
 /// selection keeps the whole of what the press selected and grows by `unit`
 /// toward the pointer, on whichever side it is. An empty one is no selection.
+/// What it answers is a caret of `value`, though the text changed since the
+/// press and `held` is no longer a place of it.
 pub fn extend_by(value: &str, held: (usize, usize), pos: usize, unit: Unit) -> Caret {
     let (start, end) = unit_at(value, pos, unit);
     let (pos, anchor) = if start < held.0 {
@@ -407,10 +409,12 @@ pub fn extend_by(value: &str, held: (usize, usize), pos: usize, unit: Unit) -> C
     } else {
         (end.max(held.1), held.0)
     };
-    Caret {
+    let mut caret = Caret {
         pos,
-        anchor: (pos != anchor).then_some(anchor),
-    }
+        anchor: Some(anchor),
+    };
+    clamp(value, &mut caret);
+    caret
 }
 
 /// Moves the caret to the start of its line -- Home.
@@ -656,6 +660,12 @@ mod tests {
         assert_eq!(held, (4, 7));
         let right = extend_by(v, held, 9, Unit::Word);
         assert_eq!(right.selection(), Some((4, v.len())));
+        // the text got shorter, or its letters longer, with the button down
+        assert_eq!(
+            extend_by("ab", held, 1, Unit::Char).selection(),
+            Some((1, 2))
+        );
+        assert_eq!(extend_by("\u{e9}", (1, 1), 2, Unit::Char).anchor, Some(0));
         let left = extend_by(v, held, 1, Unit::Word);
         assert_eq!(left.selection(), Some((0, 7)));
         assert_eq!(left.pos, 0, "the caret follows the pointer");

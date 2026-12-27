@@ -15882,3 +15882,24 @@ module of its own.
   rounding of a stroke's vertices in a target of another size, and stay: they
   are isolated, and a frame drawn whole clears them. The test runs at four
   heights, one of which failed before.
+
+- ✅ **Typing in the code editor with the button still down ends the program**
+  *(design error)*. In a `code` widget, a press on the text, the button held, a
+  key that writes (an accented letter, or any that leaves the text shorter) and
+  a move of the pointer: the host panics (`graphics/code/mod.rs:1127`,
+  `graphics/textedit.rs:101` and `:111`), and what was not saved goes with it.
+  The drag keeps the span it began on as byte positions (`held` in
+  `elements/code/mod.rs`), and nothing moves them when the text changes, so the
+  next move selects a place that is inside a letter or past the end. A
+  `/gui_set text` that arrives during the drag does the same with no key. The
+  edit maps the drag's span as it maps the caret, or ends the drag. *Test
+  missing*: every way the text changes, during a drag, with a letter of two
+  bytes.
+  **Fixed (2026-12-26):** what a press holds is the text model's
+  (`Code::hold`, `drag_to`, `graphics/code/mod.rs`), beside the caret, and
+  every change of the text, an undo and a read again carry it as they carry
+  the caret; a text set whole lets it go. The one function every field grows a
+  selection with (`textedit::extend_by`) answers a caret of the text there is,
+  so the search bar and the plain field, which keep a span of their own,
+  cannot leave it either. `the_text_changes_during_a_drag` goes through every
+  way the text changes.

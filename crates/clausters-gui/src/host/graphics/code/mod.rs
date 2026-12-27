@@ -236,6 +236,10 @@ pub struct Code {
     /// Where the closing brackets and quotes typing put stand: one typed is
     /// typed over them. Kept while the caret stays on their line.
     closers: Vec<usize>,
+    /// What a press took hold of, and by what unit a drag grows it. Here, and
+    /// not in the view the press is on, because an edit moves it as it moves
+    /// the caret: text can be typed, or arrive, while the button is down.
+    held: Option<((usize, usize), Unit)>,
 }
 
 impl Default for Code {
@@ -259,6 +263,7 @@ impl Code {
             indent: Indent::default(),
             syntax: RefCell::new(Syntax::new(Language::default())),
             closers: Vec::new(),
+            held: None,
         };
         code.set_text(text);
         code
@@ -277,6 +282,7 @@ impl Code {
         self.base = self.rev;
         self.syntax.get_mut().reset();
         self.closers.clear();
+        self.held = None;
         self.reindex();
     }
 
@@ -445,6 +451,7 @@ impl Code {
                 *p < at
             }
         });
+        carry(&mut self.held, at, cut, put);
         let change = Change {
             at,
             removed: removed.to_string(),
@@ -481,6 +488,7 @@ impl Code {
                     .edit(&self.text, c.at, &c.removed, &c.inserted);
                 self.text
                     .replace_range(c.at..c.at + c.removed.len(), &c.inserted);
+                carry(&mut self.held, c.at, c.removed.len(), c.inserted.len());
             }
             self.caret = step.changes.last().map_or(self.caret, |c| c.after);
             self.rev = step.rev;
@@ -492,6 +500,7 @@ impl Code {
                     .edit(&self.text, c.at, &c.inserted, &c.removed);
                 self.text
                     .replace_range(c.at..c.at + c.inserted.len(), &c.removed);
+                carry(&mut self.held, c.at, c.inserted.len(), c.removed.len());
             }
             self.caret = step.changes.first().map_or(self.caret, |c| c.before);
             self.rev = self.history.last().map_or(self.base, |s| s.rev);
@@ -1233,8 +1242,32 @@ impl Code {
         textedit::unit_at(&self.text, at, unit)
     }
 
-    /// A selection grown from what a press held to `at`, by `unit`.
-    pub fn extend(&mut self, held: (usize, usize), at: usize, unit: Unit) {
+    /// **A press takes hold of `span`**, and the selection goes from it to
+    /// `at`; [`drag_to`](Self::drag_to) grows it by `unit` from there.
+    pub fn hold(&mut self, span: (usize, usize), at: usize, unit: Unit) {
+        self.held = Some((span, unit));
+        self.extend(span, at, Unit::Char);
+        self.keep_closers();
+    }
+
+    /// The selection grown from what the press holds, if anything, to `at`.
+    pub fn drag_to(&mut self, at: usize) {
+        if let Some((span, unit)) = self.held {
+            self.extend(span, at, unit);
+        }
+    }
+
+    /// Whether a press holds a place of the text.
+    pub fn is_held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// The press let go.
+    pub fn let_go(&mut self) {
+        self.held = None;
+    }
+
+    fn extend(&mut self, held: (usize, usize), at: usize, unit: Unit) {
         self.caret = textedit::extend_by(&self.text, held, at, unit);
         self.history.end_run();
     }
@@ -1281,6 +1314,19 @@ fn scan_bracket(bytes: &[u8], at: usize) -> Option<usize> {
         }
     }
     None
+}
+
+/// What a press holds, after `cut` bytes at `at` became `put`: what is past
+/// them moves with its text, and what was inside them is where they were.
+fn carry(held: &mut Option<((usize, usize), Unit)>, at: usize, cut: usize, put: usize) {
+    let map = |p: usize| match p {
+        p if p <= at => p,
+        p if p >= at + cut => p + put - cut,
+        _ => at,
+    };
+    if let Some((span, _)) = held {
+        *span = (map(span.0), map(span.1));
+    }
 }
 
 /// **What changed between `before` and `after`**: the byte where they part,

@@ -1401,18 +1401,6 @@ What follows was found on 2026-12-26 by driving the host through its protocol
 at random (`gui_walk.py` of the `api-exploration` skill), each confirmed alone
 on a fresh headless host. In order of what they do.
 
-- ⬜ **Typing in the code editor with the button still down ends the program**
-  *(design error)*. In a `code` widget, a press on the text, the button held, a
-  key that writes (an accented letter, or any that leaves the text shorter) and
-  a move of the pointer: the host panics (`graphics/code/mod.rs:1127`,
-  `graphics/textedit.rs:101` and `:111`), and what was not saved goes with it.
-  The drag keeps the span it began on as byte positions (`held` in
-  `elements/code/mod.rs`), and nothing moves them when the text changes, so the
-  next move selects a place that is inside a letter or past the end. A
-  `/gui_set text` that arrives during the drag does the same with no key. The
-  edit maps the drag's span as it maps the caret, or ends the drag. *Test
-  missing*: every way the text changes, during a drag, with a letter of two
-  bytes.
 - ⬜ **A number with no ceiling stops the host** *(design error: the reader of
   a prop checks its type and not its size)*. `/gui_set channels 1000000` on a
   view of samples never draws again, and the largest count ends the host in the

@@ -115,8 +115,6 @@ pub struct CodeView {
     page: Cell<usize>,
     /// The widest line, in cells, while the text has not changed.
     widest: Cell<Option<usize>>,
-    /// What a press selected and by what unit, while a drag grows it.
-    held: Option<((usize, usize), Unit)>,
     /// Whether the text was dirty when last reported.
     was_dirty: bool,
     /// Find and replace, and going to a line.
@@ -170,7 +168,6 @@ impl CodeView {
             center: Cell::new(false),
             page: Cell::new(20),
             widest: Cell::new(None),
-            held: None,
             was_dirty: false,
             bar: Bar::default(),
             block: Block::default(),
@@ -1368,26 +1365,17 @@ impl Element for CodeView {
             let line = self.code.line_of(pos);
             let (start, text) = self.code.line(line).unwrap_or((0, ""));
             let end = (start + text.len() + 1).min(self.code.text().len());
-            self.code.set_caret(Caret {
-                pos: end,
-                anchor: Some(start),
-            });
-            self.held = Some(((start, end), Unit::Line));
+            self.code.hold((start, end), end, Unit::Line);
             return Claim::take();
         }
         if input.mods.shift && input.clicks == 1 {
             let from = self.code.caret().anchor.unwrap_or(self.code.caret().pos);
-            self.code.extend((from, from), pos, Unit::Char);
-            self.held = Some(((from, from), Unit::Char));
+            self.code.hold((from, from), pos, Unit::Char);
             return Claim::take();
         }
         let unit = Unit::of_clicks(input.clicks);
         let span = self.code.unit_at(pos, unit);
-        self.code.extend(span, pos, Unit::Char);
-        if unit == Unit::Char {
-            self.code.place(pos, false);
-        }
-        self.held = Some((span, unit));
+        self.code.hold(span, pos, unit);
         Claim::take()
     }
 
@@ -1415,9 +1403,9 @@ impl Element for CodeView {
             }
             return Events::none();
         }
-        let Some((span, unit)) = self.held else {
+        if !self.code.is_held() {
             return Events::none();
-        };
+        }
         let (sx, sy) = self.scroll.get();
         // past an edge, the text comes to the pointer
         let dy = if (at.1 as f32) < g.text.y {
@@ -1429,12 +1417,12 @@ impl Element for CodeView {
         };
         self.scroll.set((sx, sy + dy));
         let pos = self.pos_at(at, &g);
-        self.code.extend(span, pos, unit);
+        self.code.drag_to(pos);
         Events::none()
     }
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
-        self.held = None;
+        self.code.let_go();
         self.thumb = None;
         self.bar.release();
         Events::none()
