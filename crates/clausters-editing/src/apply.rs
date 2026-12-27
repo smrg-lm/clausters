@@ -927,6 +927,16 @@ impl Applier {
                     index: None,
                 });
             }
+            Op::LaneAmend { lane, data } => {
+                steps.push(send(
+                    "/lane_amend",
+                    vec![OscType::Int(lane), OscType::String(data)],
+                ));
+                steps.push(Step::AwaitDone {
+                    command: "/lane_amend".into(),
+                    index: None,
+                });
+            }
             Op::LaneFree { lane } => {
                 steps.push(send("/lane_free", vec![OscType::Int(lane)]));
                 steps.push(Step::AwaitDone {

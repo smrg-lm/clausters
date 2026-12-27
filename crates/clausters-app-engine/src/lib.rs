@@ -131,6 +131,8 @@ enum Waiting {
     LaneSet {
         lane: i32,
         data: String,
+        /// Whether `data` is what changed of its notes (`/lane_amend`).
+        amends: bool,
     },
     LaneFree {
         lane: i32,
@@ -926,11 +928,14 @@ impl AppEngine {
                     let _ = self.server.handle_mut().send(cmd);
                 }
             }
-            Some(Waiting::LaneSet { lane, data }) => {
-                match self
-                    .lanes
-                    .set(lane, data.as_bytes(), self.server.translator_mut())
-                {
+            Some(Waiting::LaneSet { lane, data, amends }) => {
+                let (json, translator) = (data.as_bytes(), self.server.translator_mut());
+                let set = if amends {
+                    self.lanes.amend(lane, json, translator)
+                } else {
+                    self.lanes.set(lane, json, translator)
+                };
+                match set {
                     Ok(cleared) => {
                         if let Some(cmd) = cleared {
                             let _ = self.server.handle_mut().send(cmd);
@@ -1065,6 +1070,17 @@ impl AppEngine {
         self.lane(Waiting::LaneSet {
             lane,
             data: data.to_string(),
+            amends: false,
+        });
+    }
+
+    /// **What changed of lane `lane`'s notes** (`/lane_amend`), as
+    /// [`Self::lane_set`] otherwise.
+    pub fn lane_amend(&mut self, lane: i32, data: &str) {
+        self.lane(Waiting::LaneSet {
+            lane,
+            data: data.to_string(),
+            amends: true,
         });
     }
 
@@ -1850,6 +1866,11 @@ impl EngineMedium {
             Op::LaneSet { lane, data } => {
                 engine.push(std::mem::take(cmds));
                 engine.lane_set(lane, &data);
+                Ok(())
+            }
+            Op::LaneAmend { lane, data } => {
+                engine.push(std::mem::take(cmds));
+                engine.lane_amend(lane, &data);
                 Ok(())
             }
             Op::LaneFree { lane } => {

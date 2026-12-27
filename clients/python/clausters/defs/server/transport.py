@@ -234,15 +234,21 @@ class ServerTransport:
 
     def lane_set(self, lane: int, data: dict, timeout: "float | None" = None):
         """Replace event lane ``lane``'s data whole (``/lane_set``):
-        ``{"notes": [[start, end, voice, {control: value}, "gate" | "free"],
-        ...], "messages": [[position, address, *args], ...], "midi":
+        ``{"notes": [[start, end, voice, {control: value}, "gate" | "free",
+        joins, id], ...], "messages": [[position, address, *args], ...], "midi":
         [[position, *bytes], ...], "ump": [[position, *words], ...]}``,
         every position a sample of the
         transport's position and every list optional. A note's ``voice`` is a
-        def's name, or ``{"graph": id, "slot": name}``, or ``{"plugin": id, "port": native_id}`` for one more of a slot
+        def's name, or ``{"graph": id, "slot": name}`` for one more of a slot
         of a running graph instance, the controls its ports -- how a note
-        carries the curves that shape it. A note is released at ``end`` by
-        ``gate 0`` or by a free; a message is a command the server
+        carries the curves that shape it -- or ``{"node": id}`` for a note of
+        a node that reads notes (a `clausters.defs.node.Voices` or a
+        plugin's), its ``key``, ``velocity``, ``channel`` and ``tuning`` among
+        the controls. A note is released at ``end`` by
+        ``gate 0`` or by a free. The last two are optional: ``id`` names the
+        note in the lane (its index in the list, when it is not given), for
+        `lane_amend`, and ``joins`` is the id of the note this one goes on
+        from, or ``None``. A message is a command the server
         takes in a timed bundle, run as written; a MIDI message plays as though
         it had reached the server's MIDI input there, through its channel's
         ``/midi_bind`` binding, and a ``ump`` entry -- one MIDI 2.0 packet's
@@ -250,17 +256,29 @@ class ServerTransport:
         reaching the note on their channel and key. What sounds
         keeps its release, and the new data is heard from where the position
         is. The notes editor's playback writes it from a
-        `clausters.seq.EventSequence`. A voice may also be
-        `{"plugin": node_id, "port": native_id}` (port optional), with key,
-        velocity and channel controls. It releases its note and keeps the
-        persistent instance. Replacing data releases that lane's plugin notes.
-        """
+        `clausters.seq.EventSequence`."""
         import json
 
         addr, args = self.request("/lane_set", int(lane), json.dumps(data),
                                   timeout=timeout, expect=("/done", "/fail"))
         if addr == "/fail":
             raise CommandError(f"/lane_set failed: {args}")
+        return self
+
+    def lane_amend(self, lane: int, data: dict, timeout: "float | None" = None):
+        """Change some of event lane ``lane``'s notes (``/lane_amend``) and
+        leave the rest of its data as it is: ``{"notes": [[start, end, voice,
+        {control: value}, "gate" | "free", joins, id], ...], "removed": [id,
+        ...]}``. A note is written as `lane_set` takes it, with its ``id``:
+        one the lane holds is replaced, and another is added. A note the lane
+        does not hold cannot be removed, nor joined, and then nothing changes.
+        It is heard as new data is, and takes as long as the notes it names."""
+        import json
+
+        addr, args = self.request("/lane_amend", int(lane), json.dumps(data),
+                                  timeout=timeout, expect=("/done", "/fail"))
+        if addr == "/fail":
+            raise CommandError(f"/lane_amend failed: {args}")
         return self
 
     def lane_free(self, lane: int, timeout: "float | None" = None):
@@ -679,7 +697,8 @@ class Transport:
     def lane_new(self, lane: int, target) -> "Transport":
         """Make event lane ``lane`` on this transport: see
         `ServerTransport.lane_new`. Its data and its end are the server's
-        (`ServerTransport.lane_set`, `ServerTransport.lane_free`)."""
+        (`ServerTransport.lane_set`, `ServerTransport.lane_amend`,
+        `ServerTransport.lane_free`)."""
         self._view.lane_new(lane, target)
         return self
 

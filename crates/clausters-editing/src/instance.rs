@@ -455,6 +455,14 @@ pub enum Op {
         /// Its data.
         data: String,
     },
+    /// **What changed of a lane's notes** (`/lane_amend`), as
+    /// `clausters_core::events::event_lane::EventLaneAmend` reads it.
+    LaneAmend {
+        /// The lane.
+        lane: i32,
+        /// The amendment.
+        data: String,
+    },
     /// A lane freed (`/lane_free`): its notes are released.
     LaneFree {
         /// The lane.

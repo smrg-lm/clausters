@@ -543,9 +543,12 @@ class PlayingServer extends Server {
         this.sendMsg(addr, ...args);
         return { addr: "/done", args: [addr] } as never;
     }
-    /** The note starts of the last `/lane_set`, in samples. */
+    /**
+     * The note starts of the last data a lane was given, in samples: all of
+     * them (`/lane_set`), or those that changed (`/lane_amend`).
+     */
     lane(): number[] | null {
-        const sets = this.sent.filter(([addr]) => addr === "/lane_set");
+        const sets = this.sent.filter(([addr]) => addr === "/lane_set" || addr === "/lane_amend");
         if (sets.length === 0) return null;
         const args = sets.at(-1)![1];
         const json = Array.isArray(args[1]) ? (args[1] as [string, string])[1] : String(args[1]);
@@ -577,8 +580,9 @@ test("play answers the transport the sequence plays on", async () => {
     server.sent = [];
     seq.events.item(1).at = 3.0; // heard from where the position is
     await transport.playing(); // after the calls before it
-    assert.equal(server.sent.filter(([addr]) => addr === "/lane_set").length, 1);
-    assert.deepEqual(server.lane(), [0, 150]);
+    assert.equal(server.sent.filter(([addr]) => addr === "/lane_amend").length, 1);
+    assert.equal(server.sent.filter(([addr]) => addr === "/lane_set").length, 0);
+    assert.deepEqual(server.lane(), [150], "the note that moved, and no other");
 
     assert.equal(await transport.end(), "contents");
     await transport.setEnd(4.0); // an end marker, in its beats

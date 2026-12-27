@@ -3849,13 +3849,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-
-- ⬜ **A lane takes its notes whole** *(2026-12-20, closing the cost of an
-  edit of one note)*. What plays a sequence is handed all of it on each edit
-  (`/lane_set`): placed, written as JSON and read again. Of a note let go of
-  in a roll of 5000, 15.7 ms, that is 8.6, and it is most of what still grows
-  with the sequence; at 500 it is 0.9. **The question:** a command that amends
-  a lane, its notes named by an id the lane does not have today, or the data
-  handed typed where the engine is in the same process. Neither is felt until
-  a sequence is thousands of notes long.

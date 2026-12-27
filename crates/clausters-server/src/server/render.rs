@@ -899,7 +899,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// `/lane_new`, `/lane_set` and `/lane_free`, as the live server takes
+    /// `/lane_new`, `/lane_set`, `/lane_amend` and `/lane_free`, as the live server takes
     /// them: what a lane had queued is cleared before time advances, and the
     /// next block feeds it.
     fn lane_command(&mut self, msg: &OscMessage) -> Result<(), String> {
@@ -911,6 +911,9 @@ impl Renderer {
             }
             ("/lane_set", [OscType::Int(lane), data @ ..]) => {
                 self.lanes.set(*lane, json_payload(data)?, t)?
+            }
+            ("/lane_amend", [OscType::Int(lane), data @ ..]) => {
+                self.lanes.amend(*lane, json_payload(data)?, t)?
             }
             ("/lane_free", [OscType::Int(lane)]) => {
                 if !self.lanes.has(*lane) {
@@ -1103,7 +1106,7 @@ impl Renderer {
                 cmds.push(cmd);
                 Ok(())
             }
-            "/lane_new" | "/lane_set" | "/lane_free" => self.lane_command(msg),
+            "/lane_new" | "/lane_set" | "/lane_amend" | "/lane_free" => self.lane_command(msg),
             _ => self.translator.translate(msg, cmds),
         }
     }

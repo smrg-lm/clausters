@@ -269,16 +269,12 @@ impl Window {
 /// A window and an engine that hear what each edit of `f` reaches.
 struct Told {
     window: Window,
-    /// What the lane of notes was last given.
-    lane: Option<String>,
 }
 
-/// The last data of a lane among `ops`.
-fn lane(ops: &[Op]) -> Option<String> {
-    ops.iter().rev().find_map(|op| match op {
-        Op::LaneSet { data, .. } => Some(data.clone()),
-        _ => None,
-    })
+/// Whether `op` gives a lane its data or what changed of it: a lane that holds
+/// what the multitrack says is given nothing.
+fn of_the_lane(op: &Op) -> bool {
+    matches!(op, Op::LaneSet { .. } | Op::LaneAmend { .. })
 }
 
 impl Told {
@@ -287,7 +283,6 @@ impl Told {
         f.editing.sound_again(&[f.member], &mut f.ids);
         Self {
             window: Window::whole(f),
-            lane: lane(&OPS.take()),
         }
     }
 
@@ -329,22 +324,15 @@ impl Told {
     /// what is behind, a line for each.
     fn behind(&mut self, f: &mut Fixture, after: &str) -> Vec<String> {
         let mut out = self.window.behind(&Window::whole(f));
-        self.lane = lane(&OPS.take()).or(self.lane.take());
+        OPS.take();
         TAKES.set(0);
         f.editing.sound_again(&[f.member], &mut f.ids);
         let ops = OPS.take();
-        let whole = lane(&ops);
-        if whole.is_some() && whole != self.lane {
-            out.push("the notes: another lane".into());
-        }
-        self.lane = whole.or(self.lane.take());
         if TAKES.get() != 0 {
             out.push(format!("the takes: {} read late", TAKES.get()));
         }
         for op in ops {
-            if !matches!(op, Op::LaneSet { .. }) {
-                out.push(format!("the engine: {op:?}"));
-            }
+            out.push(format!("the engine: {op:?}"));
         }
         out.into_iter()
             .map(|line| format!("{after}: {}", line.chars().take(300).collect::<String>()))
@@ -762,8 +750,7 @@ fn an_edit_of_a_sequence_tells_who_shows_it() {
                 assert!(of_notes, "{at}: {said}");
             }
             f.editing.sound_again(&[f.member], &mut f.ids);
-            let again = OPS.take();
-            if lane(&ops) != lane(&again) {
+            if OPS.take().iter().any(of_the_lane) {
                 behind.push(format!("{at}: the notes are another lane"));
             }
         }
@@ -921,7 +908,7 @@ fn a_block_of_a_script_is_told_once() {
         "call": {"verb": "record", "legs": legs}});
     start(&mut f, recorded);
     let sets = OPS.take();
-    let sets = sets.iter().filter(|op| matches!(op, Op::LaneSet { .. }));
+    let sets = sets.iter().filter(|op| of_the_lane(op));
     assert_eq!(sets.count(), 1, "heard once by the multitrack");
     let after = sequence.lock().unwrap().events.clone();
     assert_ne!(after, before);

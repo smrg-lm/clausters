@@ -396,6 +396,9 @@ pub(super) static COMMANDS: &[(&str, Command)] = &[
     }),
     ("/group_sortMode", OscServer::handle_via_translate),
     ("/group_tail", OscServer::handle_via_translate),
+    ("/lane_amend", |s, _, m, f| {
+        s.handle_lane_amend(Args::new(m), f)
+    }),
     ("/lane_free", |s, _, m, f| {
         s.handle_lane_free(Args::new(m), f)
     }),

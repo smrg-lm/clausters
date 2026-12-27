@@ -193,14 +193,15 @@ impl Counts {
     }
 }
 
-/// A click as its lane's note, at `sample`.
-fn note(sample: u64, bar: bool, rate: f64, outputs: usize) -> EventLaneNote {
+/// A click as its lane's note `id`, at `sample`.
+fn note(id: usize, sample: u64, bar: bool, rate: f64, outputs: usize) -> EventLaneNote {
     let (freq, amp) = if bar {
         (click::BAR_HERTZ, click::AMP.1)
     } else {
         (click::HERTZ, click::AMP.0)
     };
     EventLaneNote {
+        id: id as u32,
         start: sample,
         end: sample + (click::SECS * rate) as u64,
         destination: EventLaneDestination::Def(click::click_name(outputs)),
@@ -420,9 +421,10 @@ impl Metronome {
             let notes = laid.counts.clicks(laid.reach).into_iter();
             let data = EventLaneData {
                 notes: notes
-                    .map(|(beat, bar)| {
+                    .enumerate()
+                    .map(|(i, (beat, bar))| {
                         let secs = laid.counts.map.secs_at(beat).max(0.0);
-                        note((secs * rate).round() as u64, bar, rate, self.outputs)
+                        note(i, (secs * rate).round() as u64, bar, rate, self.outputs)
                     })
                     .collect(),
                 ..EventLaneData::default()
@@ -487,7 +489,10 @@ impl Metronome {
         let data = EventLaneData {
             notes: clicks
                 .into_iter()
-                .map(|(secs, bar)| note((secs * rate).round() as u64, bar, rate, self.outputs))
+                .enumerate()
+                .map(|(i, (secs, bar))| {
+                    note(i, (secs * rate).round() as u64, bar, rate, self.outputs)
+                })
                 .collect(),
             messages: vec![EventLaneMessage {
                 position: end,

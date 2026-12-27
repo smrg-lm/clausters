@@ -38,7 +38,8 @@ use std::collections::{HashMap, HashSet};
 use crate::dsp::event_bus::{BusEvent, Kind, lane_source};
 use clausters_core::events::event::render::Arg;
 use clausters_core::events::event_lane::{
-    EventLaneData, EventLaneDestination, EventLaneMidi, EventLaneUmp, Release,
+    EventLaneAmend, EventLaneData, EventLaneDestination, EventLaneMidi, EventLaneNote,
+    EventLaneUmp, Release,
 };
 use clausters_midi::mpe::{Decoder, MpeEvent, Side};
 
@@ -59,11 +60,15 @@ pub const LOOKAHEAD_SECS: f64 = 0.5;
 enum EventLaneEvent {
     /// A note: a synth of a def, one more of a graph's slot, or a note of a
     /// node, with `controls`, released `length` samples after it starts --
-    /// unless a later note `joins` it, which makes it `held`. `joins` is the
-    /// event, by its index, this note continues, and `line` how long from
-    /// its start until the line it belongs to ends: what a node a line made
-    /// is released at, so a line cut short (a locate into it) still ends.
+    /// unless a later note joins it, which makes it `held`. `id` is the note's
+    /// in the lane and `after` the one it continues, `joins` that note's event
+    /// by its index, and `line` how long from its start until the line it
+    /// belongs to ends: what a node a line made is released at, so a line cut
+    /// short (a locate into it) still ends. The last three are read off the
+    /// others ([`link`]).
     Note {
+        id: u32,
+        after: Option<u32>,
         destination: EventLaneDestination,
         controls: Vec<OscType>,
         length: u64,
@@ -175,50 +180,7 @@ struct EventLane {
 /// `/lane_set` carries) into its events, sorted by position.
 fn parse_events(json: &[u8], zones: Decoder) -> Result<Vec<(u64, EventLaneEvent)>, String> {
     let data = EventLaneData::from_json(json)?;
-    let joined: HashSet<usize> = data.notes.iter().filter_map(|n| n.joins).collect();
-    // Where each note's line ends: the end of the last note joined after it.
-    let mut next: HashMap<usize, usize> = HashMap::new();
-    for (k, note) in data.notes.iter().enumerate() {
-        if let Some(j) = note.joins {
-            next.insert(j, k);
-        }
-    }
-    let line_end = |mut k: usize| {
-        let mut steps = 0;
-        while let Some(&n) = next.get(&k) {
-            k = n;
-            steps += 1;
-            if steps > data.notes.len() {
-                break;
-            }
-        }
-        data.notes[k].end
-    };
-    let lines: Vec<u64> = (0..data.notes.len()).map(line_end).collect();
-    // `(position, note index, event)`: the note index finds each join once
-    // the events are in position order.
-    let mut notes = Vec::new();
-    for (k, note) in data.notes.into_iter().enumerate() {
-        let controls = note
-            .controls
-            .into_iter()
-            .flat_map(|(name, value)| [OscType::String(name), OscType::Float(value as f32)])
-            .collect();
-        notes.push((
-            note.start,
-            Some(k),
-            EventLaneEvent::Note {
-                destination: note.destination,
-                controls,
-                length: note.end.saturating_sub(note.start),
-                release: note.release,
-                joins: note.joins.map(|j| j as u32),
-                held: joined.contains(&k),
-                line: lines[k].saturating_sub(note.start),
-            },
-        ));
-    }
-    let mut events: Vec<(u64, Option<usize>, EventLaneEvent)> = notes;
+    let mut events: Vec<(u64, EventLaneEvent)> = data.notes.into_iter().map(note_event).collect();
     for message in data.messages {
         let args = message
             .args
@@ -231,36 +193,92 @@ fn parse_events(json: &[u8], zones: Decoder) -> Result<Vec<(u64, EventLaneEvent)
             .collect();
         events.push((
             message.position,
-            None,
             EventLaneEvent::Message(OscMessage {
                 addr: message.addr,
                 args,
             }),
         ));
     }
-    events.extend(
-        midi_events(data.midi, data.ump, zones)
-            .into_iter()
-            .map(|(at, e)| (at, None, e)),
-    );
-    events.sort_by_key(|(position, ..)| *position);
-    // A join named a note by its index in the list; the lane names an event
-    // by its index in position order.
-    let mut at_index: HashMap<usize, u32> = HashMap::new();
-    for (i, (_, note, _)) in events.iter().enumerate() {
-        if let Some(k) = note {
-            at_index.insert(*k, i as u32);
+    events.extend(midi_events(data.midi, data.ump, zones));
+    link(&mut events);
+    Ok(events)
+}
+
+/// A note of a lane's data as its event, not yet linked to the others
+/// ([`link`]).
+fn note_event(note: EventLaneNote) -> (u64, EventLaneEvent) {
+    let controls = note
+        .controls
+        .into_iter()
+        .flat_map(|(name, value)| [OscType::String(name), OscType::Float(value as f32)])
+        .collect();
+    let length = note.end.saturating_sub(note.start);
+    (
+        note.start,
+        EventLaneEvent::Note {
+            id: note.id,
+            after: note.joins,
+            destination: note.destination,
+            controls,
+            length,
+            release: note.release,
+            joins: None,
+            held: false,
+            line: length,
+        },
+    )
+}
+
+/// **Puts a lane's events in the order they are played** -- by position, the
+/// notes at one position first and by their ids -- and says of each note which
+/// event it continues, whether another continues it and where its line ends.
+fn link(events: &mut [(u64, EventLaneEvent)]) {
+    events.sort_by_key(|(position, event)| match event {
+        EventLaneEvent::Note { id, .. } => (*position, false, *id),
+        _ => (*position, true, 0),
+    });
+    let joined = |event: &EventLaneEvent| matches!(event, EventLaneEvent::Note { after, .. } if after.is_some());
+    let at: HashMap<u32, usize> = if events.iter().any(|(_, event)| joined(event)) {
+        events
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (_, event))| match event {
+                EventLaneEvent::Note { id, .. } => Some((*id, i)),
+                _ => None,
+            })
+            .collect()
+    } else {
+        HashMap::new()
+    };
+    // Where the line of each note another continues ends: the notes are read
+    // from the last, so a note's own line is known when it is reached.
+    let mut ends: HashMap<usize, u64> = HashMap::new();
+    for i in (0..events.len()).rev() {
+        let (
+            position,
+            EventLaneEvent::Note {
+                after,
+                length,
+                joins,
+                held,
+                line,
+                ..
+            },
+        ) = &mut events[i]
+        else {
+            continue;
+        };
+        let end = ends.get(&i).copied();
+        *held = end.is_some();
+        let end = end.unwrap_or(*position + *length);
+        *line = end.saturating_sub(*position);
+        let to = after.and_then(|id| at.get(&id).copied());
+        *joins = to.map(|to| to as u32);
+        if let Some(to) = to {
+            let known = ends.entry(to).or_insert(end);
+            *known = end.max(*known);
         }
     }
-    Ok(events
-        .into_iter()
-        .map(|(position, _, mut event)| {
-            if let EventLaneEvent::Note { joins, .. } = &mut event {
-                *joins = joins.and_then(|k| at_index.get(&(k as usize)).copied());
-            }
-            (position, event)
-        })
-        .collect())
 }
 
 /// **A lane's MIDI messages as its events**, read in position order as the
@@ -791,6 +809,54 @@ impl EventLanes {
         Ok(cleared)
     }
 
+    /// **Some of lane `id`'s notes changed** (`EventLaneAmend`'s JSON): the
+    /// ones it names replaced, added or removed and nothing else read again.
+    /// What the lane had queued is cleared (the clear answered) and the notes
+    /// it sounds keep their releases, as when it is set whole. An amendment
+    /// that names a note the lane does not hold changes nothing.
+    pub fn amend(
+        &mut self,
+        id: i32,
+        json: &[u8],
+        t: &mut CmdTranslator,
+    ) -> Result<Option<Cmd>, String> {
+        let amend = EventLaneAmend::from_json(json)?;
+        let lane = self.lanes.get(&id).ok_or_else(|| format!("no lane {id}"))?;
+        let mut held: HashSet<u32> = HashSet::with_capacity(lane.events.len());
+        held.extend(lane.events.iter().filter_map(|(_, event)| match event {
+            EventLaneEvent::Note { id, .. } => Some(*id),
+            _ => None,
+        }));
+        if let Some(gone) = amend.removed.iter().find(|n| !held.remove(n)) {
+            return Err(format!("lane {id} has no note {gone}"));
+        }
+        let changed: HashSet<u32> = amend.notes.iter().map(|n| n.id).collect();
+        held.extend(&changed);
+        let removed: HashSet<u32> = amend.removed.into_iter().collect();
+        let kept = lane.events.iter().filter_map(|(_, event)| match event {
+            EventLaneEvent::Note { id, after, .. } if !changed.contains(id) => {
+                after.filter(|_| !removed.contains(id))
+            }
+            _ => None,
+        });
+        let joins = amend.notes.iter().filter_map(|n| n.joins);
+        if let Some(bad) = joins.chain(kept).find(|j| !held.contains(j)) {
+            return Err(format!(
+                "a note joins note {bad}, which the lane does not hold"
+            ));
+        }
+        let cleared = self.clear(id, false, t);
+        if let Some(lane) = self.lanes.get_mut(&id) {
+            lane.events.retain(|(_, event)| match event {
+                EventLaneEvent::Note { id, .. } => !changed.contains(id) && !removed.contains(id),
+                _ => true,
+            });
+            lane.events.extend(amend.notes.into_iter().map(note_event));
+            link(&mut lane.events);
+        }
+        Ok(cleared)
+    }
+
     /// Whether lane `id` is held.
     pub fn has(&self, id: i32) -> bool {
         self.lanes.contains_key(&id)
@@ -983,6 +1049,7 @@ impl EventLanes {
                 joins,
                 held: kept,
                 line,
+                ..
             } => {
                 if let EventLaneDestination::Node(node) = destination {
                     let Some(def) = t.node_defs.get(&node).filter(|d| d.reads_notes()) else {
@@ -1401,6 +1468,24 @@ impl OscServer {
         }
         self.feed_lane(id);
         self.done(from, "/lane_set");
+        Ok(())
+    }
+
+    /// `/lane_amend <lane:int32> <json>` -- changes the notes of lane `lane`
+    /// the JSON names and leaves the rest of its data as it is; what follows
+    /// is `/lane_set`'s. Replies `/done`.
+    pub(in crate::osc::server) fn handle_lane_amend(
+        &mut self,
+        mut args: Args,
+        from: ClientId,
+    ) -> Answer {
+        let id = args.int()?;
+        let json = crate::osc::args::json_payload(args.rest())?;
+        if let Some(cmd) = self.lanes.amend(id, json, &mut self.translator)? {
+            self.send_lane(cmd)?;
+        }
+        self.feed_lane(id);
+        self.done(from, "/lane_amend");
         Ok(())
     }
 

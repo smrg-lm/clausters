@@ -14,6 +14,8 @@ script sends one lane a four-note figure and then only moves the transport:
   with no message from here;
 - while the loop turns it sends the lane new data -- the same figure a fifth up
   -- and the next pass is the new one, while the note sounding keeps its end;
+- it then changes one note of it, by its id, and removes none: `lane_amend`
+  sends that note alone, and the pass goes on with the others as they were;
 - it stops in the middle of a note, which is released there and rings out,
   as a DAW's stop sends its note-offs;
 - it sends the lane the same figure as **MIDI messages** -- a note-on and a
@@ -29,8 +31,8 @@ device (it boots its own server and plays through the sound card). Run it:
     python3 crates/clausters-server/examples/event_lane.py
 
 `docs/sample-clock.md` ("Events on the transport's position") explains which
-axis a lane is on, and `docs/schemas.md` has `/lane_new`, `/lane_set` and
-`/lane_free`.
+axis a lane is on, and `docs/schemas.md` has `/lane_new`, `/lane_set`,
+`/lane_amend` and `/lane_free`.
 """
 
 import os
@@ -99,6 +101,15 @@ def main():
 
         print("new data mid-loop: the next pass is a fifth up")
         server.lane_set(LANE, figure(transpose=1.5))
+        time.sleep(2.0)
+
+        print("one note changed: the second of each pass is an octave up")
+        start, end, voice, controls, release = figure(transpose=1.5)["notes"][1]
+        controls["freq"] *= 2.0
+        # A note with no id of its own is named by its index in the list. It
+        # goes on from no other, so what it joins is `None`.
+        server.lane_amend(LANE, {"notes": [
+            [start, end, voice, controls, release, None, 1]]})
         time.sleep(2.0)
 
         print("a stop mid-note: the note is released, and its release rings out")

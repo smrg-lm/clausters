@@ -492,13 +492,21 @@ test("the end mark stops a rolling transport and goes back", { skip: !hasServer 
     });
 });
 
-test("an event lane is made on its transport, set and freed", { skip: !hasServer }, async () => {
+test("an event lane is made on its transport, set, amended and freed", { skip: !hasServer }, async () => {
     await withServer(async (server) => {
         const one = server.transportAt(1);
         const governed = new Group({ server });
         await one.group(governed);
         await one.laneNew(7, governed);
         await server.laneSet(7, { notes: [[0, 4_800, "default", { freq: 440 }, "gate"]] });
+        await server.laneAmend(7, {
+            notes: [
+                [0, 9_600, "default", { freq: 330 }, "gate", null, 0],
+                [9_600, 12_000, "default", { freq: 440 }, "gate", null, 1],
+            ],
+        });
+        await server.laneAmend(7, { removed: [1] });
+        await assert.rejects(server.laneAmend(7, { removed: [1] }), CommandError, "it is gone");
         await one.play();
         await sleep(50);
         await one.pause();

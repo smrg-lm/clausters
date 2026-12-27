@@ -3055,9 +3055,12 @@ script's among them.
 is written into it before the comparison, since the roll goes on drawing what
 the hand left. Two numbers are alike within a thousandth of a sample.
 
-**Consequence.** Making the picture still reads every note, and what plays the
-sequence takes its notes whole (`/lane_set`). Both grow with the sequence, at a
-fraction of what they were.
+**Consequence.** Making the picture still reads every note, and so does placing
+the notes for what plays them. Both grow with the sequence, at a fraction of
+what they were. What plays it is given the difference too (`/lane_amend`), found
+the same way: `clausters_core::events::event_lane::EventLaneData::amend`
+compares what the lane holds with what it is to hold, and names the notes that
+differ by an id that is the lane's and nobody else's.
 
 ## A field over several things says how far they are moved (2026-12-23)
 

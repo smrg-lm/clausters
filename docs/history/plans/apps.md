@@ -10190,3 +10190,19 @@ spectrogram's settings or a roll's display were remade in each window.
   effect steps its history. Tested with the keys pressed over a CLAP and a
   VST3 editor (`docs/decisions/plugins.md`, "A plugin's window gives its undo
   keys to whoever owns the edits").
+
+- ✅ **A lane takes its notes whole** *(2026-12-20, closing the cost of an
+  edit of one note)*. What plays a sequence is handed all of it on each edit
+  (`/lane_set`): placed, written as JSON and read again. Of a note let go of
+  in a roll of 5000, 15.7 ms, that is 8.6, and it is most of what still grows
+  with the sequence; at 500 it is 0.9. **The question:** a command that amends
+  a lane, its notes named by an id the lane does not have today, or the data
+  handed typed where the engine is in the same process. Neither is felt until
+  a sequence is thousands of notes long.
+  **Fixed (2026-12-26):** decided with the user, a command that amends. A note
+  of a lane has an id, and `/lane_amend` names the notes that changed and
+  those removed; both playbacks compare what the lane holds with what it is to
+  hold and send that. In release, giving a lane of 50, 500 and 5000 notes one
+  that changed takes 0.014, 0.05 and 0.6 ms where the whole took 0.09, 0.57
+  and 6.5. What is left of an edit's sound is placing the notes and rendering
+  their keys, 5 ms at 5000.

@@ -54,8 +54,13 @@ fn addrs(steps: &[Step]) -> Vec<String> {
 
 /// The data of the `/lane_set` among `steps`.
 fn lane_data(steps: &[Step]) -> Option<Value> {
+    given(steps, "/lane_set")
+}
+
+/// The JSON of the `command` among `steps`.
+fn given(steps: &[Step], command: &str) -> Option<Value> {
     steps.iter().find_map(|step| match step {
-        Step::Send(m) if m.addr == "/lane_set" => match &m.args[1] {
+        Step::Send(m) if m.addr == command => match &m.args[1] {
             OscType::String(json) => serde_json::from_str(json).ok(),
             _ => None,
         },
@@ -155,9 +160,10 @@ fn a_play_is_the_lanes_data_and_the_transports_verbs() {
     assert!(!again.contains(&"/lane_new".to_string()));
 }
 
-/// **An edit is the lane's new data**, and nothing before a play.
+/// **An edit gives the lane what changed**, by the notes' ids, the whole of it
+/// when it holds nothing, and nothing before a play.
 #[test]
-fn an_update_sends_the_lane_its_data() {
+fn an_update_gives_the_lane_what_changed() {
     let mut playback = NotesPlayback::new();
     let mut ids = ids();
     assert!(
@@ -171,13 +177,10 @@ fn an_update_sends_the_lane_its_data() {
     let mut edited = sequence();
     edited.events.pop();
     let steps = playback.update(&edited, SR, &mut ids).unwrap();
-    assert_eq!(
-        lane_data(&steps).unwrap()["notes"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    assert!(lane_data(&steps).is_none());
+    assert_eq!(given(&steps, "/lane_amend"), Some(json!({"removed": [1]})));
+    let again = playback.update(&edited, SR, &mut ids).unwrap();
+    assert!(again.is_empty(), "the lane holds it already: {again:?}");
     assert!(
         !addrs(&steps).contains(&"/transport_end".to_string()),
         "an open pass has no end to follow"

@@ -631,7 +631,7 @@ def test_the_end_mark_is_set_cleared_and_read_back():
     assert srv.transport_state()["end"] is None
 
 
-def test_an_event_lane_is_made_on_its_transport_set_and_freed():
+def test_an_event_lane_is_made_on_its_transport_set_amended_and_freed():
     import json
 
     iface = _FakeInterface()
@@ -645,6 +645,12 @@ def test_an_event_lane_is_made_on_its_transport_set_and_freed():
     srv.lane_set(7, data)
     addr, args = iface.sent[-1]
     assert addr == "/lane_set" and args[0] == 7 and json.loads(args[1]) == data
+    changed = {"notes": [[0, 9600, "default", {"freq": 330.0}, "gate", None, 0]],
+               "removed": [1]}
+    iface.queue_reply("/done", "/lane_amend")
+    srv.lane_amend(7, changed)
+    addr, args = iface.sent[-1]
+    assert addr == "/lane_amend" and args[0] == 7 and json.loads(args[1]) == changed
     iface.queue_reply("/done", "/lane_free")
     srv.lane_free(7)
     assert iface.sent[-1] == ("/lane_free", [7])

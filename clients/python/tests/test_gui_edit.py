@@ -508,9 +508,11 @@ class _PlayingServer(Server):
         return "/done", [addr]
 
     def lane(self):
-        """The note starts of the last `/lane_set`, in samples."""
+        """The note starts of the last data a lane was given, in samples: all
+        of them (`/lane_set`), or those that changed (`/lane_amend`)."""
 
-        data = [json.loads(str(args[1])) for addr, args in self.sent if addr == "/lane_set"]
+        data = [json.loads(str(args[1])) for addr, args in self.sent
+                if addr in ("/lane_set", "/lane_amend")]
         return [note[0] for note in data[-1]["notes"]] if data else None
 
 
@@ -534,8 +536,9 @@ def test_play_answers_the_transport_the_sequence_plays_on():
 
     server.sent.clear()
     seq.events[1].at = 3.0                 # heard from where the position is
-    assert [addr for addr, _ in server.sent].count("/lane_set") == 1
-    assert server.lane() == [0, 150]
+    addrs = [addr for addr, _ in server.sent]
+    assert addrs.count("/lane_amend") == 1 and "/lane_set" not in addrs
+    assert server.lane() == [150], "the note that moved, and no other"
 
     assert transport.end == "contents"
     transport.end = 4.0                    # an end marker, in its beats

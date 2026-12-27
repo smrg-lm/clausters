@@ -309,26 +309,26 @@ export class ServerTransport {
 
     /**
      * Replaces event lane `lane`'s data whole (`/lane_set`): `{notes: [[start,
-     * end, voice, {control: value}, "gate" | "free"], ...], messages:
-     * [[position, address, ...args], ...], midi: [[position, ...bytes],
-     * ...], ump: [[position, ...words], ...]}`, every position a sample of
-     * the transport's position and every
-     * list optional. A note's `voice` is a def's name, or `{graph: id, slot:
-     * name}` for one more of a slot of a running graph instance, the controls
-     * its ports -- how a note carries the curves that shape it. A note is
-     * released at `end` by `gate 0` or by a free; a
-     * message is a command the server takes in a timed bundle, run as
-     * written; a MIDI message plays as though it had reached the server's MIDI
-     * input there, through its channel's `/midi_bind` binding, and a `ump`
-     * entry -- one MIDI 2.0 packet's words -- the same way at its own
-     * resolution, its per-note messages reaching the note on their channel
-     * and key. What sounds
-     * keeps its release, and
-     * the new data is heard from where the position is.
-     * The notes editor's playback writes it from an `EventSequence`.
-     * A voice may also be `{plugin: nodeId, port: nativeId}` (port optional),
-     * with key, velocity and channel controls. It releases its note while
-     * keeping the instance. Replacing data releases that lane's plugin notes.
+     * end, voice, {control: value}, "gate" | "free", joins, id], ...],
+     * messages: [[position, address, ...args], ...], midi: [[position,
+     * ...bytes], ...], ump: [[position, ...words], ...]}`, every position a
+     * sample of the transport's position and every list optional. A note's
+     * `voice` is a def's name, or `{graph: id, slot: name}` for one more of a
+     * slot of a running graph instance, the controls its ports -- how a note
+     * carries the curves that shape it -- or `{node: id}` for a note of a node
+     * that reads notes (a {@link Voices} or a plugin's), its `key`,
+     * `velocity`, `channel` and `tuning` among the controls. A note is
+     * released at `end` by `gate 0` or by a free. The last two are optional:
+     * `id` names the note in the lane (its index in the list, when it is not
+     * given), for `laneAmend`, and `joins` is the id of the note this one goes
+     * on from, or `null`. A message is a command the server takes in a timed
+     * bundle, run as written; a MIDI message plays as though it had reached
+     * the server's MIDI input there, through its channel's `/midi_bind`
+     * binding, and a `ump` entry -- one MIDI 2.0 packet's words -- the same way
+     * at its own resolution, its per-note messages reaching the note on their
+     * channel and key. What sounds keeps its release, and the new data is
+     * heard from where the position is. The notes editor's playback writes it
+     * from an `EventSequence`.
      */
     async laneSet(
         this: Server,
@@ -337,6 +337,25 @@ export class ServerTransport {
         timeout?: number,
     ): Promise<Server> {
         await this.command("/lane_set", [["i", Math.trunc(lane)], ["s", JSON.stringify(data)]], timeout);
+        return this;
+    }
+
+    /**
+     * Changes some of event lane `lane`'s notes (`/lane_amend`) and leaves the
+     * rest of its data as it is: `{notes: [[start, end, voice, {control:
+     * value}, "gate" | "free", joins, id], ...], removed: [id, ...]}`. A note
+     * is written as `laneSet` takes it, with its `id`: one the lane holds is
+     * replaced, and another is added. A note the lane does not hold cannot be
+     * removed, nor joined, and then nothing changes. It is heard as new data
+     * is, and takes as long as the notes it names.
+     */
+    async laneAmend(
+        this: Server,
+        lane: number,
+        data: Record<string, unknown>,
+        timeout?: number,
+    ): Promise<Server> {
+        await this.command("/lane_amend", [["i", Math.trunc(lane)], ["s", JSON.stringify(data)]], timeout);
         return this;
     }
 
@@ -829,7 +848,7 @@ export class Transport {
 
     /**
      * Makes event lane `lane` on this transport: see `Server.laneNew`. Its data
-     * and its end are the server's (`laneSet`, `laneFree`).
+     * and its end are the server's (`laneSet`, `laneAmend`, `laneFree`).
      */
     async laneNew(lane: number, target: NodeLike): Promise<this> {
         await this.view.laneNew(lane, target);

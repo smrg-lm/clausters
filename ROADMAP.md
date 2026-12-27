@@ -238,10 +238,6 @@ named, by what it does to a user.
   over the stretch tiers" *(`crates/clausters-server/PLAN.md`, Future
   directions)*, on a use.
 
-- ⬜ **A lane takes its notes whole** *(`crates/clausters-apps/PLAN.md`, Found
-  by use)*. Not scheduled: it waits on a sequence of thousands of notes edited
-  by hand while something else needs the time.
-
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
 

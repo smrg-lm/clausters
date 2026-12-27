@@ -162,6 +162,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// -- the voices' group before the multitrack, which follows the
     /// transport and which a stop does not freeze.
     lane: Option<(i32, i32)>,
+    /// What that lane was given last.
+    held: crate::notes_playback::LaneHeld,
     /// **The boxes that play notes**, by region, as the last [`Self::notes`]
     /// said: each is a clip of its track, over a bus its voices write.
     voiced: BTreeSet<NodeId>,
@@ -215,6 +217,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             content_end: 0.0,
             fade_sent: None,
             lane: None,
+            held: Default::default(),
             voiced: BTreeSet::new(),
             synced: None,
             curves: NoteCurves::new("mt/notes"),
@@ -295,7 +298,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// in seconds of the multitrack, and the server plays it by the position --
     /// a locate, the loop and a stop are the transport's. The lane is made the
     /// first time there is something to play, named by the tracks' group, and
-    /// sent its data again on every call; a multitrack that never had notes
+    /// given what changed of its data on every call; a multitrack that never had notes
     /// makes nothing.
     ///
     /// **A box of notes is a source of sound inside its track**, as a box of
@@ -354,8 +357,9 @@ impl<M: Medium> MultitrackPlayback<M> {
             .ops(&plan, parent, std::mem::take(&mut self.passed));
         steps.extend(self.applier.apply(ops, ids)?);
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = crate::notes_playback::data(&routed, self.rate, &slots).to_text();
-        steps.extend(self.plain(vec![Op::LaneSet { lane: group, data }]));
+        let data = crate::notes_playback::data(&routed, self.rate, &slots);
+        let given = self.held.give(group, data);
+        steps.extend(self.plain(given.into_iter().collect()));
         Ok(steps)
     }
 
@@ -417,6 +421,7 @@ impl<M: Medium> MultitrackPlayback<M> {
 
     /// Frees the lane, when there is one: its notes are released.
     fn free_lane(&mut self) -> Vec<Step> {
+        self.held.clear();
         let Some((lane, _)) = self.lane.take() else {
             return Vec::new();
         };
@@ -1588,7 +1593,7 @@ mod tests {
             "named by the tracks' group, its notes made where a stop does not freeze them"
         );
         let again = playback.notes(placement.clone(), &mut ids).unwrap();
-        assert_eq!(addrs(&again), ["/lane_set"], "made once");
+        assert!(again.is_empty(), "made once, and given once");
         let closed = addrs(&playback.close(&mut ids).unwrap());
         assert_eq!(
             closed[..3],
@@ -1691,7 +1696,7 @@ mod tests {
 
         // The same notes again: nothing of the box is made twice.
         let again = playback.notes(placement.clone(), &mut ids).unwrap();
-        assert_eq!(addrs(&again), ["/lane_set"]);
+        assert!(again.is_empty());
         // And a sync after it plans the box itself.
         let synced = playback
             .sync(&multitrack, 48_000.0, &HashMap::new(), 1.0, &mut ids)

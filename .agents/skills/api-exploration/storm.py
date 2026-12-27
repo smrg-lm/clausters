@@ -32,6 +32,7 @@ JSON_GRAPH = json.dumps({"name": "g", "buses": [{"name": "m", "rate": "audio", "
 NOTE = json.dumps({"kind": "note_on", "key": 60, "note_id": 7, "velocity": 0.8})
 LANE = json.dumps({"notes": [[0, 4800, "d", {"a": 1.0}]], "messages": [[100, "/bus_set", 1, 2.0]],
                    "midi": [[10, 144, 60, 100], [900, 128, 60, 0]]})
+AMEND = json.dumps({"notes": [[0, 9600, "d", {"a": 0.5}, "gate", None, 0], [50, 90, "d", {}, "free", 0, 1]]})
 GOOD = [
     ("/buffer_alloc", 1, 64, 2), ("/buffer_allocRead", 2, "x.wav", 0, 0), ("/buffer_read", 1, "x.wav", 0, -1, 0),
     ("/buffer_allocReadChannel", 2, "x.wav", 0, -1, 0), ("/buffer_readChannel", 1, "x.wav", 0, -1, 0, 0, 1),
@@ -52,7 +53,7 @@ GOOD = [
     ("/graph_moveSlot", 1301, 1300), ("/group_new", 1500, 0, 1000, "n"), ("/group_deepFree", 1500), ("/group_freeAll", 1500),
     ("/group_head", 1000, 1001), ("/group_tail", 1000, 1001), ("/group_name", 1000, "nn"), ("/group_parallel", 1000, 1),
     ("/group_sortMode", 1000, 1), ("/group_query", "/1000"), ("/group_queryTree", 0, 2), ("/group_dumpGraph", 0),
-    ("/lane_new", 0, 1, 1000), ("/lane_set", 1, LANE), ("/lane_free", 1), ("/midi_bind", 1, "d", 1000, 0, 1), ("/midi_bind", 2, 3),
+    ("/lane_new", 0, 1, 1000), ("/lane_set", 1, LANE), ("/lane_amend", 1, AMEND), ("/lane_free", 1), ("/midi_bind", 1, "d", 1000, 0, 1), ("/midi_bind", 2, 3),
     ("/midi_unbind", 1), ("/midi_map", 1, "cc74", "a"), ("/midi_bindZone", 0, 5, 4), ("/midi_query",), ("/midi_query", 1),
     ("/midi_ump", 0x20903C64), ("/midi_ump", 0x40903C00, 0x7FFF0000), ("/midi_record", 1, 0, 0), ("/midi_recordStop", 1, "m.mid", "", 0),
     ("/node_set", 1001, "a", 1.0), ("/node_setRange", 1001, "a", 1, 1.0), ("/node_fill", 1001, "a", 1, 1.0),

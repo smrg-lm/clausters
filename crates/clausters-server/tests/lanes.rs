@@ -212,6 +212,59 @@ fn an_edit_mid_pass_is_heard_and_a_sounding_note_keeps_its_release() {
 
 /// **A client's own `/sched_clear` leaves a lane alone**: the release of the
 /// note the lane is sounding stays, and the lane goes on playing.
+fn amend_lane(server: &mut ClaustersHeadless, json: &str) {
+    let args = vec![OscType::Int(LANE), OscType::String(json.into())];
+    send(server, "/lane_amend", args);
+}
+
+/// **An amendment changes the notes it names and leaves the others**, heard
+/// as new data is; one that names a note the lane does not hold changes
+/// nothing.
+#[test]
+fn an_amendment_changes_the_notes_it_names() {
+    let mut server = server();
+    set_lane(
+        &mut server,
+        &[(100, 200), (300, 400), (500, 600), (700, 800)],
+    );
+    // Note 1 later and past note 2, note 3 gone, and one more.
+    amend_lane(
+        &mut server,
+        r#"{"notes": [[620, 680, "dc", {}, "free", null, 1],
+                      [900, 950, "dc", {}, "free", null, 9]], "removed": [3]}"#,
+    );
+    for refused in [
+        r#"{"notes": [[0, 50, "dc", {}, "free", null, 5]], "removed": [3]}"#,
+        r#"{"notes": [[0, 50, "dc", {}, "free", 3, 5]]}"#,
+        r#"{"notes": [[0, 50, "dc", {}, "free"]]}"#,
+    ] {
+        amend_lane(&mut server, refused);
+    }
+    play(&mut server);
+    let blocks = 1_000usize.div_ceil(BLOCK_SIZE);
+    assert_eq!(
+        sounding(&pull(&mut server, blocks)),
+        [(100, 200), (500, 600), (620, 680), (900, 950)]
+    );
+}
+
+/// A note an amendment changes while it sounds ends where it was going to,
+/// and the one after it is heard as it is now.
+#[test]
+fn an_amendment_while_it_plays_is_heard_ahead_of_the_position() {
+    let mut server = server();
+    set_lane(&mut server, &[(0, 640), (1_280, 1_300)]);
+    play(&mut server);
+    let first = pull(&mut server, 5);
+    amend_lane(
+        &mut server,
+        r#"{"notes": [[0, 5000, "dc", {}, "free", null, 0],
+                      [1280, 1400, "dc", {}, "free", null, 1]]}"#,
+    );
+    let frames = [first, pull(&mut server, 20)].concat();
+    assert_eq!(sounding(&frames), [(0, 640), (1_280, 1_400)]);
+}
+
 #[test]
 fn a_clients_sched_clear_leaves_the_lane_alone() {
     let mut server = server();

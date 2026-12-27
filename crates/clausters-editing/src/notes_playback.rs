@@ -297,9 +297,9 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
         ..EventLaneData::default()
     };
     let ends = pedal::ends(placement);
-    // Each note's index in the lane, by its event's id, for the joins.
-    let mut by_id: std::collections::HashMap<String, usize> = Default::default();
-    let joined = |keys: &Map<String, Value>, by_id: &std::collections::HashMap<String, usize>| {
+    // Each note's id in the lane, by its event's, for the joins.
+    let mut by_id: std::collections::HashMap<String, u32> = Default::default();
+    let joined = |keys: &Map<String, Value>, by_id: &std::collections::HashMap<String, u32>| {
         keys.get("joins")
             .and_then(Value::as_i64)
             .and_then(|id| by_id.get(&id.to_string()).copied())
@@ -319,11 +319,13 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
                     controls.push(("tuning".to_owned(), note.tuning));
                 }
                 controls.extend(note.controls);
+                let id = data.notes.len() as u32;
                 let joins = joined(&event.keys, &by_id);
                 if !event.id.is_empty() {
-                    by_id.insert(event.id.clone(), data.notes.len());
+                    by_id.insert(event.id.clone(), id);
                 }
                 data.notes.push(EventLaneNote {
+                    id,
                     start: sample(event.start),
                     end: sample(ends[i].max(event.start)),
                     destination: EventLaneDestination::Node(note.node),
@@ -351,11 +353,13 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
                     }
                     None => EventLaneDestination::Def(def),
                 };
+                let id = data.notes.len() as u32;
                 let joins = joined(&event.keys, &by_id);
                 if !event.id.is_empty() {
-                    by_id.insert(event.id.clone(), data.notes.len());
+                    by_id.insert(event.id.clone(), id);
                 }
                 data.notes.push(EventLaneNote {
+                    id,
                     start: sample(event.start),
                     end: sample(ends[i].max(event.start)),
                     destination,
@@ -403,6 +407,40 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
     data
 }
 
+/// **What a lane was given last**, so an edit of its notes sends it the ones
+/// that changed (`/lane_amend`) and not all of them.
+#[derive(Clone, Debug, Default)]
+pub struct LaneHeld(Option<(i32, EventLaneData)>);
+
+impl LaneHeld {
+    /// `data` for lane `lane`, as the op that gives it to it: what changed,
+    /// or all of it for a lane that was given nothing or changed in more than
+    /// some of its notes. `None` when it holds that already.
+    pub fn give(&mut self, lane: i32, mut data: EventLaneData) -> Option<Op> {
+        let held = self.0.take().filter(|(held, _)| *held == lane);
+        let op = match held.and_then(|(_, held)| data.amend(&held)) {
+            Some(amend) if amend.is_empty() => None,
+            Some(amend) => Some(Op::LaneAmend {
+                lane,
+                data: amend.to_text(),
+            }),
+            None => Some(Op::LaneSet {
+                lane,
+                data: data.to_text(),
+            }),
+        };
+        // One the lane refuses it does not hold, and the next is given whole.
+        let taken = data.notes.iter().all(|note| note.check().is_ok());
+        self.0 = taken.then_some((lane, data));
+        op
+    }
+
+    /// The lane was freed or made again: it holds nothing.
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// Which second each beat of `sequence` is: its own map, or a beat a second.
 pub fn map(sequence: &EventSequence) -> TempoMap {
     sequence.tempo_played().into_owned()
@@ -423,6 +461,8 @@ pub struct NotesPlayback<M: Medium = Applier> {
     passes: Passes,
     /// The lane, once it is made: the governed group's id.
     lane: Option<i32>,
+    /// What it was given last.
+    held: LaneHeld,
     /// **What the pass in progress was read off**, in samples: the range and
     /// the position cursor -- where a pass goes back to, which the last play,
     /// a cue or a stop put there.
@@ -469,6 +509,7 @@ impl<M: Medium> NotesPlayback<M> {
             transport: Held::taken(),
             passes: Passes::default(),
             lane: None,
+            held: LaneHeld::default(),
             view: View::default(),
             pass: None,
             end: End::Open,
@@ -625,6 +666,7 @@ impl<M: Medium> NotesPlayback<M> {
         // not this playback's: a pass is open until it is asked otherwise.
         steps.extend(self.command("/transport_end", vec![]));
         self.pass = None;
+        self.held.clear();
         self.lane = Some(group);
         Ok(steps)
     }
@@ -648,8 +690,8 @@ impl<M: Medium> NotesPlayback<M> {
         let ops = self.curves.ops(&plan, EDITOR, pass);
         let mut steps = self.applier.apply(ops, ids)?;
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = data(&placement, rate, &slots).to_text();
-        steps.extend(self.plain(vec![Op::LaneSet { lane, data }]));
+        let given = self.held.give(lane, data(&placement, rate, &slots));
+        steps.extend(self.plain(given.into_iter().collect()));
         Ok(steps)
     }
 
