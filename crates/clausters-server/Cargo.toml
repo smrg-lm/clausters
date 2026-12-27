@@ -75,7 +75,8 @@ pipewire = ["realtime", "cpal/pipewire"]
 # (scsynth, JACK and PipeWire clients alike): without it the callback runs as
 # SCHED_OTHER and scheduling jitter -- not DSP throughput -- breaks the audio
 # at roughly half the machine's capacity. cpal promotes the thread to
-# SCHED_FIFO/RR through RTKit over DBus (`audio_thread_priority`; build-dep
+# SCHED_FIFO/RR through RTKit over DBus (`audio_thread_priority`, which the
+# server asks for its DSP workers with too; build-dep
 # `libdbus-1-dev` on Linux). The binary also arms a SIGXCPU guard so RTKit's
 # RLIMIT_RTTIME watchdog can never kill the server: sustained >100% load
 # demotes the audio thread back to SCHED_OTHER instead (the audio degrades,
@@ -84,7 +85,7 @@ pipewire = ["realtime", "cpal/pipewire"]
 # in `src/server/rt.rs` (no-op stubs off Linux); drop the feature (with
 # `--no-default-features` plus the others) for a build with no DBus dep and
 # no RT watchdog.
-rtprio = ["realtime", "cpal/realtime-dbus"]
+rtprio = ["realtime", "cpal/realtime-dbus", "dep:audio_thread_priority"]
 
 # The DSP benchmark drives UGen graphs directly (and Faust ones with the
 # `faust` feature on top); it has no target in a build without the SynthDef
@@ -151,6 +152,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The promotion to real-time scheduling, for the DSP workers: what cpal uses
+# for the callback thread, at the version it uses.
+audio_thread_priority = { version = "0.35", optional = true, default-features = false, features = ["with_dbus"] }
 clausters-plugin-host = { path = "../clausters-plugin-host", optional = true, default-features = false }
 
 [dev-dependencies]

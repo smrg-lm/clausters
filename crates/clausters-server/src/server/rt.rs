@@ -1,17 +1,24 @@
 //! Experimental real-time tuning, compiled only with the `rtprio` feature --
 //! everything platform-specific the default build must not carry. With the
 //! feature on, cpal promotes the audio callback thread to SCHED_FIFO/RR
-//! (RTKit over DBus via `audio_thread_priority`); this module adds the three
-//! pieces around that promotion:
+//! (RTKit over DBus via `audio_thread_priority`); this module adds the pieces
+//! around that promotion:
 //!
 //! - the **scheduling diagnostic**: the callback thread publishes the policy
 //!   the kernel actually gave it (a promotion can fail silently) and
 //!   [`spawn_diag_report`] logs it shortly after boot;
-//! - **CPU affinity** (`--pin`): [`request_audio_pin`] for the callback
-//!   thread (it pins itself on its first callback -- the thread is spawned
-//!   deep inside cpal/PipeWire) and [`pin_workers`] for the DSP workers;
-//!   `--pin fast` gives both the set [`fastest_cpus`] finds, and the
-//!   diagnostic says which CPU the callback runs on;
+//! - the **core reservation**: while the audio thread computes, nothing but
+//!   the server's own DSP runs on the other hardware thread of its core. Two
+//!   programs on one core share its execution units, and a block that takes
+//!   63 % of its budget alone takes 108 to 118 % beside a busy neighbour, with
+//!   nothing preempting it. [`arrange`] makes the group the kernel's core
+//!   scheduling keeps together, and the callback joins it;
+//! - **where the DSP runs** (`--pin`, [`place`]): the fastest cores of a
+//!   hybrid CPU unless something else was asked for, since the real-time
+//!   scheduler places a thread for latency and not for the core's speed. The
+//!   callback thread moves itself on its first callback (it is spawned deep
+//!   inside cpal/PipeWire) and [`arrange`] moves the workers; the diagnostic
+//!   says which CPU the callback runs on;
 //! - the **SIGXCPU guard**: RTKit imposes `RLIMIT_RTTIME` on the thread it
 //!   promotes, so sustained >100% load -- where the callback no longer sleeps
 //!   between cycles -- makes the kernel raise SIGXCPU, which by default kills
@@ -25,12 +32,50 @@
 //! meter is deliberately *not* here: it is portable and RT-safe, and lives in
 //! `Engine::process_block` unconditionally.
 
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
-/// CPUs the audio callback thread may run on (`--pin`), a bit per CPU over
-/// the first 1024; all clear = no pin. Written by the binary *before* the
-/// backend starts, read by [`RtSetup`] on the thread's first callback.
+/// CPUs the audio callback thread may run on, a bit per CPU over the first
+/// 1024; all clear = anywhere. Written by [`arrange`] *before* the stream
+/// exists, read by [`RtSetup`] on the thread's first callback.
 static PIN_AUDIO: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+
+/// What [`place`] asked for; [`Placement::Fastest`] until it is called.
+static PLACEMENT: std::sync::Mutex<Placement> = std::sync::Mutex::new(Placement::Fastest);
+
+/// The thread that holds the core group the DSP threads share, `0` while
+/// there is none (no kernel support, or [`arrange`] has not run). It is
+/// parked for the life of the process, so the group outlives every stream
+/// and every pool of workers.
+#[cfg(target_os = "linux")]
+static CORE_GROUP: AtomicI32 = AtomicI32::new(0);
+
+/// Whether the audio callback thread is to join the core group: every worker
+/// it waits for is real-time too.
+#[cfg(target_os = "linux")]
+static RESERVE: AtomicBool = AtomicBool::new(false);
+
+/// The DSP workers that were promoted, for the SIGXCPU guard to demote with
+/// the audio thread; `0` = no more.
+#[cfg(target_os = "linux")]
+static WORKER_TIDS: [AtomicI32; 64] = [const { AtomicI32::new(0) }; 64];
+
+/// Whether the audio callback thread joined the core group.
+#[cfg(target_os = "linux")]
+static CORE_RESERVED: AtomicBool = AtomicBool::new(false);
+
+/// Where the audio callback thread and the DSP workers may run (`--pin`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Placement {
+    /// On the machine's fastest cores ([`fastest_cpus`]), the kernel balancing
+    /// them there; anywhere, where the cores do not differ.
+    #[default]
+    Fastest,
+    /// Wherever the kernel puts them.
+    Anywhere,
+    /// The audio thread on the first CPU, the workers round-robin over the
+    /// others.
+    Cpus(Vec<usize>),
+}
 
 /// The CPU the audio callback ran on when the diagnostic was read (`-1`
 /// until then).
@@ -60,12 +105,212 @@ static PRIORITY: AtomicI32 = AtomicI32::new(0);
 #[cfg(target_os = "linux")]
 const SCHED_RESET_ON_FORK: i32 = 0x4000_0000;
 
-/// Requests that the audio callback thread restrict itself to `cpus` on its
-/// first callback (`--pin`: its first value, or the fastest cores for
-/// `--pin fast`). CPUs past 1023 are ignored. Call before the backend starts.
-pub fn request_audio_pin(cpus: &[usize]) {
-    for &cpu in cpus.iter().filter(|&&c| c < 1024) {
-        PIN_AUDIO[cpu / 64].fetch_or(1 << (cpu % 64), Ordering::Relaxed);
+/// Says where the DSP runs. Call before the backend starts.
+pub fn place(placement: Placement) {
+    *PLACEMENT.lock().unwrap_or_else(|e| e.into_inner()) = placement;
+}
+
+/// A thread that computes audio, as the scheduler knows it: what a DSP worker
+/// says of itself when it starts, for [`arrange`] to act on.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+pub struct DspThread {
+    tid: i32,
+    /// What a promotion names the thread by; `None` if the thread could not
+    /// be read, and then it is not promoted.
+    info: Option<audio_thread_priority::RtPriorityThreadInfo>,
+}
+
+#[cfg(target_os = "linux")]
+impl DspThread {
+    /// The calling thread.
+    pub fn current() -> Self {
+        Self {
+            tid: thread_id(),
+            info: audio_thread_priority::get_current_thread_info().ok(),
+        }
+    }
+
+    /// Asks for real-time scheduling for it, by the path the audio callback
+    /// thread is promoted by.
+    fn promote(&self) -> Result<(), String> {
+        let info = self.info.ok_or("the thread could not be read")?;
+        // No frame count: the budget it sets is raised by `lift_rttime`.
+        audio_thread_priority::promote_thread_to_real_time(info, 0, 48_000)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The calling thread's kernel id.
+#[cfg(target_os = "linux")]
+fn thread_id() -> i32 {
+    // SAFETY: gettid never fails.
+    unsafe { libc::syscall(libc::SYS_gettid) as i32 }
+}
+
+/// One core-scheduling call on thread `tid` (`0` = the calling thread).
+#[cfg(target_os = "linux")]
+fn core_group(command: libc::c_int, tid: i32) -> bool {
+    // SAFETY: a scheduling request on a thread of this process; it takes no
+    // pointer.
+    unsafe {
+        libc::prctl(
+            libc::PR_SCHED_CORE,
+            command as libc::c_ulong,
+            tid as libc::c_ulong,
+            libc::PR_SCHED_CORE_SCOPE_THREAD as libc::c_ulong,
+            0 as libc::c_ulong,
+        ) == 0
+    }
+}
+
+/// **Places the threads that compute the audio**, before the stream that runs
+/// them exists: the DSP `workers`, now, and the callback thread, on its first
+/// callback. The device's own start calls it, so a server in a program that
+/// embeds it is arranged as the binary is.
+///
+/// **The workers are real-time as the callback is.** The callback waits for
+/// them inside the block, so a worker any program can take the CPU from makes
+/// the callback as late as that program likes: with ten busy processes beside
+/// a graph on three workers, a block came 35 ms late.
+///
+/// The audio thread and its workers are **one core group**: the kernel runs
+/// no other program on a core's second hardware thread while one of them is
+/// on the first. They share a group rather than having one each, because a
+/// worker held off its core until the callback ended would never be done. A
+/// group is made only of real-time threads -- the kernel weighs an ordinary
+/// one of a group against everybody else's, which takes the CPU from it more
+/// than having no group does -- so a refused promotion leaves the cores
+/// shared.
+///
+/// Only a driver paced by a device is arranged; an offline render has no
+/// deadline to keep and takes no core from anybody.
+#[cfg(target_os = "linux")]
+pub fn arrange(workers: &[DspThread]) {
+    let refused = workers.iter().find_map(|w| w.promote().err());
+    if !workers.is_empty() {
+        lift_rttime();
+    }
+    match &refused {
+        None => {
+            for (slot, tid) in WORKER_TIDS
+                .iter()
+                .zip(workers.iter().map(|w| w.tid).chain(std::iter::repeat(0)))
+            {
+                slot.store(tid, Ordering::Relaxed);
+            }
+        }
+        Some(why) => tracing::warn!(
+            "the DSP workers run WITHOUT real-time scheduling ({why}): expect late blocks \
+             while other programs are busy"
+        ),
+    }
+    RESERVE.store(refused.is_none(), Ordering::Relaxed);
+    let workers: Vec<i32> = workers.iter().map(|w| w.tid).collect();
+    if refused.is_none() {
+        share_cores(&workers);
+    }
+    let placement = PLACEMENT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (audio, pool): (Vec<usize>, Vec<usize>) = match placement {
+        Placement::Anywhere => return,
+        Placement::Fastest => match fastest_cpus() {
+            None => return,
+            Some((fast, why)) => {
+                tracing::debug!("the DSP runs on {why}, CPUs {}", cpu_list(&fast));
+                // More workers than fast cores have room for are left to the
+                // kernel: the slower cores are what they are there to add.
+                if workers.len() < fast.len() {
+                    for &tid in &workers {
+                        move_thread(tid, &fast);
+                    }
+                }
+                (fast, Vec::new())
+            }
+        },
+        Placement::Cpus(cpus) => {
+            let pool = cpus.get(1..).unwrap_or_default().to_vec();
+            (cpus.into_iter().take(1).collect(), pool)
+        }
+    };
+    for (word, bits) in PIN_AUDIO.iter().enumerate() {
+        let here = audio.iter().filter(|&&cpu| cpu / 64 == word);
+        bits.store(
+            here.fold(0, |b, cpu| b | 1 << (cpu % 64)),
+            Ordering::Relaxed,
+        );
+    }
+    if !pool.is_empty() {
+        if workers.is_empty() {
+            tracing::warn!("--pin: no DSP workers to pin (running with --workers 0?)");
+        }
+        for (i, &tid) in workers.iter().enumerate() {
+            let cpu = pool[i % pool.len()];
+            if move_thread(tid, &[cpu]) {
+                tracing::info!("pinned DSP worker (tid {tid}) to CPU {cpu}");
+            } else {
+                tracing::warn!("--pin: could not pin tid {tid} to CPU {cpu}");
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn arrange() {
+    if let Placement::Cpus(_) = *PLACEMENT.lock().unwrap_or_else(|e| e.into_inner()) {
+        tracing::warn!("--pin is only supported on Linux");
+    }
+}
+
+/// Puts `workers` in the process's core group, making it the first time.
+/// Where the kernel has no core scheduling nothing changes.
+#[cfg(target_os = "linux")]
+fn share_cores(workers: &[i32]) {
+    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+    let (done, wait) = std::sync::mpsc::channel();
+    let workers = workers.to_vec();
+    // A thread hands its *own* group to another, so this is a thread's work:
+    // the caller's must not end up in the group.
+    let spawned = std::thread::Builder::new()
+        .name("clausters-core".into())
+        .spawn(move || {
+            let holder = CORE_GROUP.load(Ordering::Acquire);
+            let joined = if holder == 0 {
+                core_group(libc::PR_SCHED_CORE_CREATE, 0)
+            } else {
+                core_group(libc::PR_SCHED_CORE_SHARE_FROM, holder)
+            };
+            if joined {
+                for &tid in &workers {
+                    core_group(libc::PR_SCHED_CORE_SHARE_TO, tid);
+                }
+                if holder == 0 {
+                    CORE_GROUP.store(thread_id(), Ordering::Release);
+                }
+            }
+            let _ = done.send(());
+            if joined && holder == 0 {
+                loop {
+                    std::thread::park();
+                }
+            }
+        });
+    if spawned.is_ok() {
+        let _ = wait.recv();
+    }
+}
+
+/// Restricts thread `tid` (`0` = the calling one) to `cpus`.
+#[cfg(target_os = "linux")]
+fn move_thread(tid: i32, cpus: &[usize]) -> bool {
+    // SAFETY: a plain affinity call on one of our own threads.
+    unsafe {
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        for &cpu in cpus.iter().filter(|&&c| c < 1024) {
+            libc::CPU_SET(cpu, &mut set);
+        }
+        libc::sched_setaffinity(tid, std::mem::size_of::<libc::cpu_set_t>(), &set) == 0
     }
 }
 
@@ -74,8 +319,8 @@ pub fn request_audio_pin(cpus: &[usize]) {
 /// start on ALSA) has already happened.
 const DIAG_AT_CALLBACK: u32 = 64;
 
-/// One-shot per-stream setup running *on* the callback thread: tid + optional
-/// CPU pin on the first callback, scheduling diagnostic at
+/// One-shot per-stream setup running *on* the callback thread: tid, core
+/// group and CPUs on the first callback, scheduling diagnostic at
 /// `DIAG_AT_CALLBACK`, and [`lift_rttime`] after each promotion (the first
 /// callback and every change of the frame count). All cold paths; after
 /// that [`RtSetup::on_callback`] is two compares per callback.
@@ -106,7 +351,7 @@ impl RtSetup {
             return;
         }
         if self.calls == 0 {
-            self.publish_tid_and_pin();
+            self.settle_thread();
         }
         if self.calls == DIAG_AT_CALLBACK {
             self.publish_diag();
@@ -115,11 +360,18 @@ impl RtSetup {
     }
 
     #[cfg(target_os = "linux")]
-    fn publish_tid_and_pin(&self) {
-        // SAFETY: gettid never fails; the affinity syscall targets the
-        // calling thread (tid 0).
+    fn settle_thread(&self) {
+        // SAFETY: the affinity syscall targets the calling thread (tid 0).
         unsafe {
-            AUDIO_TID.store(libc::syscall(libc::SYS_gettid) as i32, Ordering::Relaxed);
+            AUDIO_TID.store(thread_id(), Ordering::Relaxed);
+            let holder = CORE_GROUP.load(Ordering::Acquire);
+            // Real-time only, as `arrange` says of the workers.
+            let real_time = libc::sched_getscheduler(0) & !SCHED_RESET_ON_FORK > 0;
+            let reserved = holder != 0
+                && real_time
+                && RESERVE.load(Ordering::Relaxed)
+                && core_group(libc::PR_SCHED_CORE_SHARE_FROM, holder);
+            CORE_RESERVED.store(reserved, Ordering::Relaxed);
             let mut set: libc::cpu_set_t = std::mem::zeroed();
             let mut any = false;
             for (word, bits) in PIN_AUDIO.iter().enumerate() {
@@ -151,7 +403,7 @@ impl RtSetup {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn publish_tid_and_pin(&self) {}
+    fn settle_thread(&self) {}
 
     #[cfg(not(target_os = "linux"))]
     fn publish_diag(&self) {}
@@ -161,74 +413,6 @@ impl Default for RtSetup {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// Pins the `clausters-dsp-N` worker threads round-robin onto `cpus`
-/// (`--pin`, all CPUs after the first). Runs on the main thread right after
-/// boot: it scans `/proc/self/task` for the workers by thread name. Failures
-/// are logged and ignored -- pinning is a tuning aid, never a boot blocker.
-#[cfg(target_os = "linux")]
-pub fn pin_workers(cpus: &[usize]) {
-    pin_worker_threads(cpus, false);
-}
-
-/// Restricts every `clausters-dsp-N` worker to the whole of `cpus` (`--pin
-/// fast`), leaving the kernel to balance them within it.
-#[cfg(target_os = "linux")]
-pub fn pin_workers_within(cpus: &[usize]) {
-    pin_worker_threads(cpus, true);
-}
-
-#[cfg(target_os = "linux")]
-fn pin_worker_threads(cpus: &[usize], within: bool) {
-    let entries = match std::fs::read_dir("/proc/self/task") {
-        Ok(entries) => entries,
-        Err(e) => return tracing::warn!("--pin: cannot scan threads: {e}"),
-    };
-    let mut tids: Vec<i32> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let tid: i32 = entry.file_name().to_str()?.parse().ok()?;
-            let comm = std::fs::read_to_string(entry.path().join("comm")).ok()?;
-            comm.starts_with("clausters-dsp-").then_some(tid)
-        })
-        .collect();
-    tids.sort_unstable();
-    if tids.is_empty() {
-        tracing::warn!("--pin: no DSP workers to pin (running with --workers 0?)");
-        return;
-    }
-    for (i, tid) in tids.iter().enumerate() {
-        let chosen: &[usize] = if within {
-            cpus
-        } else {
-            std::slice::from_ref(&cpus[i % cpus.len()])
-        };
-        // SAFETY: plain affinity syscall on one of our own thread ids.
-        let rc = unsafe {
-            let mut set: libc::cpu_set_t = std::mem::zeroed();
-            for &cpu in chosen {
-                libc::CPU_SET(cpu, &mut set);
-            }
-            libc::sched_setaffinity(*tid, std::mem::size_of::<libc::cpu_set_t>(), &set)
-        };
-        let named = cpu_list(chosen);
-        if rc == 0 {
-            tracing::info!("pinned DSP worker (tid {tid}) to CPU {named}");
-        } else {
-            tracing::warn!("--pin: could not pin tid {tid} to CPU {named}");
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn pin_workers(_cpus: &[usize]) {
-    tracing::warn!("--pin is only supported on Linux");
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn pin_workers_within(_cpus: &[usize]) {
-    tracing::warn!("--pin is only supported on Linux");
 }
 
 /// `0,1,4-7`: a CPU list the way the kernel writes one.
@@ -266,7 +450,7 @@ fn parse_cpu_list(text: &str) -> Option<Vec<usize>> {
     Some(cpus)
 }
 
-/// The machine's fastest CPUs, for `--pin fast`, and the reason they were
+/// The machine's fastest CPUs, for [`Placement::Fastest`], and the reason they were
 /// chosen; `None` when nothing says the CPUs differ.
 ///
 /// On a hybrid CPU the kernel's real-time scheduler places a SCHED_FIFO/RR
@@ -404,8 +588,9 @@ pub fn adopt_sigxcpu_guard() {}
 
 /// The guard itself. Async-signal-safe only: raw syscalls, no allocation, no
 /// locks, no formatting. The kernel delivers `RLIMIT_RTTIME`'s SIGXCPU to the
-/// offending thread, but demote both the published audio tid and the calling
-/// thread in case they ever differ. Once demoted to SCHED_OTHER the RT clock
+/// process, so the audio thread, its workers and the calling thread are all
+/// demoted: the callback waits for the workers, and they are over the budget
+/// together. Once demoted to SCHED_OTHER the RT clock
 /// no longer accrues, so the signal stops firing.
 #[cfg(target_os = "linux")]
 extern "C" fn on_sigxcpu(_signal: libc::c_int) {
@@ -420,9 +605,15 @@ extern "C" fn on_sigxcpu(_signal: libc::c_int) {
         if tid > 0 {
             libc::sched_setscheduler(tid, policy, &other);
         }
+        for tid in WORKER_TIDS.iter().map(|t| t.load(Ordering::Relaxed)) {
+            if tid == 0 {
+                break;
+            }
+            libc::sched_setscheduler(tid, policy, &other);
+        }
         libc::sched_setscheduler(0, policy, &other);
         const MSG: &[u8] = b"clausters: RT CPU budget exceeded (SIGXCPU): \
-audio thread demoted to SCHED_OTHER, expect glitches until restart\n";
+audio threads demoted to SCHED_OTHER, expect glitches until restart\n";
         libc::write(2, MSG.as_ptr().cast(), MSG.len());
     }
 }
@@ -478,20 +669,22 @@ fn report_core() {
     if cpu < 0 {
         return;
     }
-    let pinned = PIN_AUDIO.iter().any(|w| w.load(Ordering::Relaxed) != 0);
+    let shared = if CORE_RESERVED.load(Ordering::Relaxed) {
+        "; its core is the server's while it computes"
+    } else {
+        "; other programs may share its core"
+    };
     match fastest_cpus() {
-        Some((fast, _)) if fast.contains(&(cpu as usize)) => {
-            tracing::info!(
-                "audio thread on CPU {cpu}, one of the fastest ({})",
-                cpu_list(&fast)
-            );
-        }
-        Some((fast, _)) if !pinned => tracing::info!(
-            "audio thread on CPU {cpu}, a slower core of this hybrid CPU (the fastest are \
-             {}); `--pin fast` keeps it on those",
+        Some((fast, _)) if fast.contains(&(cpu as usize)) => tracing::info!(
+            "audio thread on CPU {cpu}, one of the fastest ({}){shared}",
             cpu_list(&fast)
         ),
-        _ => tracing::info!("audio thread on CPU {cpu}"),
+        Some((fast, _)) => tracing::info!(
+            "audio thread on CPU {cpu}, a slower core of this hybrid CPU (the fastest are \
+             {}){shared}",
+            cpu_list(&fast)
+        ),
+        None => tracing::info!("audio thread on CPU {cpu}{shared}"),
     }
 }
 
@@ -501,6 +694,51 @@ pub fn spawn_diag_report() {}
 #[cfg(test)]
 mod tests {
     use super::{cpu_list, parse_cpu_list};
+
+    /// The core group thread `tid` is in, `0` for none; `None` where the
+    /// kernel has no core scheduling.
+    #[cfg(target_os = "linux")]
+    fn group_of(tid: i32) -> Option<u64> {
+        let mut group = 0u64;
+        // SAFETY: a query that writes the one integer it is given.
+        let rc = unsafe {
+            libc::prctl(
+                libc::PR_SCHED_CORE,
+                libc::PR_SCHED_CORE_GET as libc::c_ulong,
+                tid as libc::c_ulong,
+                libc::PR_SCHED_CORE_SCOPE_THREAD as libc::c_ulong,
+                &mut group as *mut u64,
+            )
+        };
+        (rc == 0).then_some(group)
+    }
+
+    /// The workers of every pool share one group, and the thread that asked
+    /// is not in it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_workers_share_one_core_group_and_the_caller_stays_out() {
+        if group_of(0).is_none() {
+            return; // no core scheduling here: nothing is reserved
+        }
+        let start = || {
+            let (tid, wait) = std::sync::mpsc::channel();
+            let (end, ended) = std::sync::mpsc::channel::<()>();
+            std::thread::spawn(move || {
+                tid.send(super::thread_id()).unwrap();
+                let _ = ended.recv();
+            });
+            (wait.recv().unwrap(), end)
+        };
+        let (one, _a) = start();
+        let (two, _b) = start();
+        super::share_cores(&[one]);
+        super::share_cores(&[two]);
+        let group = group_of(one).unwrap();
+        assert_ne!(group, 0);
+        assert_eq!(group_of(two), Some(group));
+        assert_eq!(group_of(0), Some(0));
+    }
 
     #[test]
     fn a_cpu_list_reads_and_writes_the_kernel_spelling() {

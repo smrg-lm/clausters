@@ -76,7 +76,7 @@ raising them costs memory whether or not you use it.
 
 | Flag | What it does |
 | --- | --- |
-| `--pin <cpu[,cpu…]>` | CPU affinity (Linux, experimental, `rtprio` builds only): the first CPU takes the audio callback thread, the rest are round-robined over the DSP workers |
+| `--pin <where>` | Where the DSP runs (Linux, `rtprio` builds only): `fast`, the default, keeps the audio thread and the workers on the fastest cores of a hybrid CPU; `off` leaves them to the kernel; `<cpu[,cpu…]>` pins the audio callback thread to the first CPU and the workers round-robin to the rest |
 | `-v` / `-vv` / `-vvv` / `-q` | Log verbosity: warn (the default) → info → debug → trace, `-q` for errors only. `RUST_LOG` overrides it, and a client retunes it live with `/server_verbosity` |
 
 The offline renderer is a separate mode with its own flags and no configuration

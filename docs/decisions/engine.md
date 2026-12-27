@@ -795,3 +795,43 @@ message of its own.
   are heard whatever the fade. The owner takes the value the gesture ends at.
 - **Not over OSC**: only an application that holds its engine reads its takes,
   so only it can hand over the new reading with the command.
+
+## The audio thread's core is the server's while it computes (2026-12-26)
+
+Context: 150 synths of ten sines take 63 % of a 64-frame block's budget, and
+now and then a block took over 100 %. The counters said only that it was late.
+A record of each block (its wall and thread time, its core, faults,
+preemptions and the core's frequency) said what it was not: no preemption, no
+fault, no migration. Three to eight consecutive blocks were slow together
+because another program had woken on the second hardware thread of the audio
+thread's core. Beside a neighbour kept busy on purpose, 236 of 12001 blocks
+were late, up to 118 %; beside the same work on another core, none.
+
+A second cause was already known and left to a flag: the real-time scheduler
+places a thread for latency, so it lands on an efficiency core, where the same
+block takes 145 to 175 % of its budget.
+
+Decision: the server arranges its own threads by default. The callback thread
+and its workers are one core-scheduling group, they stay on the fastest cores
+of a hybrid CPU, and the workers are real-time as the callback is. With ten
+busy processes beside it, the load above goes from 2339 late blocks of 7765 to
+13 of 9000, and eight chains on three workers from 595 to none. On a quiet
+machine, none of 30001.
+
+- **On by default, and it was a flag**: the fastest cores were opt-in because
+  they change how the server shares the machine. What the measurements say is
+  that without it the server cannot hold two thirds of a core on a machine
+  that is doing anything else, which is a server's ordinary state. `--pin off`
+  gives the threads back to the kernel.
+- **What it takes from the others**: the second hardware thread of the audio
+  thread's core, for as long as each block computes. Another program's
+  real-time thread waiting on that very CPU waits for the block.
+- **The workers had to be real-time first.** With the group and ordinary
+  workers it was worse than before, 440 late blocks against 159 and one of
+  35 ms: the callback waits inside the block for threads any program can
+  displace. That was a design error the reservation only made visible, and a
+  group is now made of real-time threads or not at all.
+- **One group, not one each**: a worker placed beside the callback would be
+  held off its core until the callback ended, and the callback waits for it.
+- **Not a pinned CPU**: one CPU keeps the thread where its neighbour is busy,
+  and says nothing to the kernel about that neighbour.

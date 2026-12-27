@@ -171,6 +171,10 @@ struct Shared {
     /// at once rather than spinning. Cleared by the next publish.
     rest: AtomicBool,
     shutdown: AtomicBool,
+    /// Each worker's thread as the scheduler knows it, set once it has
+    /// started: what `server::rt` promotes and places the workers by.
+    #[cfg(all(feature = "rtprio", target_os = "linux"))]
+    started: Box<[std::sync::OnceLock<crate::server::rt::DspThread>]>,
 }
 
 // SAFETY: the raw pointers in `job` are only dereferenced under the
@@ -296,6 +300,8 @@ impl WorkerPool {
             work: AtomicU64::new(0),
             rest: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
+            #[cfg(all(feature = "rtprio", target_os = "linux"))]
+            started: (0..workers).map(|_| Default::default()).collect(),
         });
         let threads = (0..workers)
             .map(|i| {
@@ -316,6 +322,14 @@ impl WorkerPool {
 
     pub fn worker_count(&self) -> usize {
         self.threads.len()
+    }
+
+    /// The workers' threads, once every one of them has started. Waits for
+    /// them, so never on the audio thread.
+    #[cfg(all(feature = "rtprio", target_os = "linux"))]
+    pub fn dsp_threads(&self) -> Vec<crate::server::rt::DspThread> {
+        let started = self.shared.iter().flat_map(|s| s.started.iter());
+        started.map(|thread| *thread.wait()).collect()
     }
 
     /// **Sets how stages are forked**, and the period of one block a deadline
@@ -511,6 +525,8 @@ fn worker_main(shared: &Shared, meters: &Meters, me: usize) {
     // Workers process DSP in both RT and NRT renders: same FPU mode as the
     // conductor, or parallel renders would not be sample-identical.
     crate::dsp::denormals::flush_to_zero();
+    #[cfg(all(feature = "rtprio", target_os = "linux"))]
+    let _ = shared.started[me].set(crate::server::rt::DspThread::current());
 
     let mut seen = 0u64;
     'outer: loop {

@@ -76,11 +76,12 @@ usage:
                            the network, so the widening is written down
       --midi [name]        open a virtual MIDI input port (RT only; default
                            name \"clausters\"; connect with aconnect/qpwgraph)
-      --pin <cpu[,cpu..]>  CPU affinity (Linux, experimental; needs a build
-                           with the `rtprio` feature): first CPU for the audio
-                           callback thread, the rest round-robin over the DSP
-                           workers; `--pin fast` keeps the audio thread and
-                           the workers on the fastest cores of a hybrid CPU
+      --pin <where>        where the DSP runs (Linux; needs a build with the
+                           `rtprio` feature): `fast`, the default, keeps the
+                           audio thread and the workers on the fastest cores
+                           of a hybrid CPU; `off` leaves them to the kernel;
+                           <cpu[,cpu..]> pins the audio callback thread to the
+                           first and the workers round-robin to the rest
   clausters --nrt <score.osc> <out.wav> [opts] offline render of a binary score
                            (`-` for the output keeps none of it)
       --rate <hz>          sample rate (default 48000)
@@ -474,25 +475,20 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         client_name: line.client_name.clone().or(cfg.client_name.clone()),
     };
     let list_devices = line.list_devices;
-    // `--pin`: CPU affinity list -- first CPU for the audio callback thread,
-    // the rest round-robin over the DSP workers -- or `fast`, the fastest
-    // cores for all of them. Experimental, Linux only, and only in `rtprio`
-    // builds (see `server::rt`).
+    // `--pin`: where the DSP runs -- `fast` (the default), `off`, or a list,
+    // the first CPU for the audio callback thread and the rest round-robin
+    // over the DSP workers. Linux only, and only in `rtprio` builds (see
+    // `server::rt`).
     #[cfg(feature = "rtprio")]
-    let (pin, pin_fast): (Vec<usize>, bool) = match line.pin.as_deref() {
-        None => (Vec::new(), false),
-        Some("fast") => (Vec::new(), true),
+    let placement = match line.pin.as_deref() {
+        None | Some("fast") => clausters::server::rt::Placement::Fastest,
+        Some("off") => clausters::server::rt::Placement::Anywhere,
         Some(value) => {
             let cpus: Result<Vec<usize>, _> = value.split(',').map(|c| c.trim().parse()).collect();
             let cpus = cpus.map_err(|e| format!("--pin: {e}"))?;
-            if cpus.is_empty() {
-                return Err(format!("--pin needs at least one CPU\n{USAGE}").into());
-            }
-            (cpus, false)
+            clausters::server::rt::Placement::Cpus(cpus)
         }
     };
-    #[cfg(feature = "rtprio")]
-    let mut pin_fast_set: Vec<usize> = Vec::new();
     #[cfg(not(feature = "rtprio"))]
     if line.pin.is_some() {
         return Err("--pin needs a build with the `rtprio` feature (see BUILD.md)".into());
@@ -623,26 +619,11 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // which puts it under RTKit's RLIMIT_RTTIME watchdog: arm the SIGXCPU
     // guard *before* the stream exists so a sustained overload degrades the
     // audio (demotion to SCHED_OTHER) instead of killing the server, and
-    // hand the callback thread its --pin CPU (it pins itself on its first
-    // callback -- the thread is spawned deep inside cpal).
+    // say where the DSP runs, which the backend arranges as it starts.
     #[cfg(feature = "rtprio")]
     {
         clausters::server::rt::install_sigxcpu_guard();
-        if pin_fast {
-            match clausters::server::rt::fastest_cpus() {
-                Some((fast, why)) => {
-                    tracing::info!(
-                        "--pin fast: {why}, CPUs {}",
-                        clausters::server::rt::cpu_list(&fast)
-                    );
-                    clausters::server::rt::request_audio_pin(&fast);
-                    pin_fast_set = fast;
-                }
-                None => tracing::info!("--pin fast: the CPUs do not differ; nothing pinned"),
-            }
-        } else if let Some(&cpu) = pin.first() {
-            clausters::server::rt::request_audio_pin(&[cpu]);
-        }
+        clausters::server::rt::place(placement);
     }
     let (backend, mut handle) = clausters::server::backend::start(
         workers,
@@ -655,20 +636,9 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         inputs,
         &devices,
     )?;
-    // The workers exist now (spawned by the engine); pin them to the CPUs
-    // after the audio thread's, and log the scheduling the callback actually
-    // got once it has run.
+    // Log the scheduling the callback actually got once it has run.
     #[cfg(feature = "rtprio")]
-    {
-        if !pin_fast_set.is_empty() {
-            if workers > 0 {
-                clausters::server::rt::pin_workers_within(&pin_fast_set);
-            }
-        } else if pin.len() > 1 {
-            clausters::server::rt::pin_workers(&pin[1..]);
-        }
-        clausters::server::rt::spawn_diag_report();
-    }
+    clausters::server::rt::spawn_diag_report();
     // Nominal = what we asked for; actual = what the device gave us. They differ
     // only when the host could not honor the requested rate (see backend.rs).
     let nominal = sample_rate.map_or(backend.sample_rate as f64, f64::from);

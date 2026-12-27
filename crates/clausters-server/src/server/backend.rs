@@ -408,6 +408,10 @@ pub fn start(
                 limits,
             );
             engine.set_dispatch(Dispatch::Deadline);
+            #[cfg(all(feature = "rtprio", target_os = "linux"))]
+            crate::server::rt::arrange(&engine.workers().dsp_threads());
+            #[cfg(all(feature = "rtprio", not(target_os = "linux")))]
+            crate::server::rt::arrange();
             // Wire the input ring before the engine is moved into the adapter;
             // the producer is kept to feed the input stream once the output
             // stream is committed (a failed attempt just drops it).

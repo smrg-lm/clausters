@@ -166,10 +166,12 @@ class ServerOptions:
     #: its ports come back under the same name after a restart and a patchbay
     #: can reconnect them.
     client_name: "str | None" = None
-    #: CPU affinity list (``--pin``): first CPU for the audio callback, the
-    #: rest round-robin over the DSP workers; ``"fast"`` keeps them all on the
-    #: fastest cores of a hybrid CPU. Experimental, Linux only, and only
-    #: accepted by a server built with the ``rtprio`` feature.
+    #: Where the DSP runs (``--pin``): ``"fast"``, what the server does when
+    #: this is `None`, keeps the audio callback and the DSP workers on the
+    #: fastest cores of a hybrid CPU; ``"off"`` leaves them to the kernel; a
+    #: list of CPUs pins the callback to the first and the workers round-robin
+    #: to the rest. Linux only, and only accepted by a server built with the
+    #: ``rtprio`` feature.
     pin: "tuple | list | str | None" = None
 
     def args(self) -> list[str]:
