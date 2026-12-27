@@ -460,7 +460,7 @@ fn released(command: &OscMessage) -> Option<Started> {
     match (command.addr.as_str(), command.args.as_slice()) {
         ("/node_free", [OscType::Int(id)]) => Some(Started::Synth(*id)),
         ("/node_set", [OscType::Int(id), OscType::String(gate), value])
-            if gate == "gate" && number(value) == Some(0.0) =>
+            if gate == "gate" && noted_number(value) == Some(0.0) =>
         {
             Some(Started::Synth(*id))
         }
@@ -475,7 +475,9 @@ fn released(command: &OscMessage) -> Option<Started> {
     }
 }
 
-fn number(arg: &OscType) -> Option<f64> {
+/// A number as a note's message carries one: 32 bits, whole or not. One of 64
+/// is no note's, and its message is kept as it is.
+fn noted_number(arg: &OscType) -> Option<f64> {
     match arg {
         OscType::Int(n) => Some(f64::from(*n)),
         OscType::Float(n) => Some(f64::from(*n)),
@@ -519,7 +521,10 @@ fn synth_keys(start: &OscMessage, release: &OscMessage) -> Option<Map<String, Va
         };
         // A control named as a key of an event is that key, and said twice it
         // is one: neither renders back to this message.
-        if keys.insert(name.clone(), number(value)?.into()).is_some() {
+        if keys
+            .insert(name.clone(), noted_number(value)?.into())
+            .is_some()
+        {
             return None;
         }
     }
@@ -567,7 +572,7 @@ fn node_keys(node: i32, start: &OscMessage) -> Option<Map<String, Value>> {
 /// integer the number it is, a control's place among the others left aside,
 /// and a node's events with their numbers as finely as a float32 has them.
 fn meaning(command: &OscMessage) -> (String, Vec<String>) {
-    let said = |arg: &OscType| match number(arg) {
+    let said = |arg: &OscType| match noted_number(arg) {
         Some(n) => format!("{:e}", n as f32),
         None => format!("{arg:?}"),
     };

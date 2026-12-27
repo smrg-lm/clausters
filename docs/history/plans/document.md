@@ -2151,7 +2151,7 @@ one before made.
     lane's data, which the server reads and never edits). What is recorded
     and stored is a file: samples, MIDI, an OSC score.
 
-  **Open:** what of a note for the server an OSC score keeps (its def, its
+  **What was to be decided:** what of a note for the server an OSC score keeps (its def, its
   controls, its release are messages, its identity and its pairing are not),
   and so whether a sequence read back from one is the one that was written;
   `O38`'s answers for ids and for writing are the starting point.
