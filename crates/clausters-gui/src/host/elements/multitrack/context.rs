@@ -55,10 +55,10 @@ const FREEZE: &str = "freeze";
 const UNFREEZE: &str = "unfreeze";
 /// Turns a curve on or off: `curve_enable:<curve>:<1|0>`, reported to the
 /// owner as `curve_enable <curve> <1|0>`.
-const ENABLE: &str = "curve_enable";
+pub(super) const ENABLE: &str = "curve_enable";
 /// Removes a curve: `curve_remove:<curve>`, reported as `curve_remove
 /// <curve>`.
-const REMOVE: &str = "curve_remove";
+pub(super) const REMOVE: &str = "curve_remove";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
@@ -103,10 +103,10 @@ enum Item {
     /// A box, by its index among the clips.
     Box(usize),
     /// A track, a group or a folder, by its index, from its header, its
-    /// row, a take lane of it or one of its automation rows -- that curve's
-    /// own row, by its index among the curves, when it is one, and whether
-    /// it is a take lane's row.
-    Track(usize, Option<usize>, bool),
+    /// row or a take lane of it, and whether it is a take lane's row.
+    Track(usize, bool),
+    /// A curve, by its index among the tracks' curves, from its row.
+    Curve(usize),
     /// The time range, over the tracks' bodies inside it.
     Area,
     /// The stack's empty space, under the last track.
@@ -148,31 +148,27 @@ impl Multitrack {
             .column_at(input.rect, input.metrics, at)
             .map(|(i, _)| i);
         let row = column.map_or_else(|| self.row_kind(input, at.1), |_| None);
-        // **a curve's own row is that curve's first**: whether it drives
-        // what it targets, and its removal, then its track's menu
-        let curve = match row {
-            Some(stack::Row::Curve(n)) if n < self.curves.len() => Some(n),
-            _ => None,
-        };
+        // **a curve's own row is that curve's**, its header with it
+        if let Some(stack::Row::Curve(n)) = row
+            && n < self.curves.len()
+        {
+            return Item::Curve(n);
+        }
         let track = match column.map(stack::Row::TrackRow).or(row) {
             Some(stack::Row::TrackRow(i)) => Some(i),
-            Some(stack::Row::Curve(n)) => self
-                .curves
-                .get(n)
-                .and_then(|c| self.tracks.iter().position(|t| t.name == c.owner)),
             Some(stack::Row::Lane(n)) => self
                 .lanes
                 .get(n)
                 .and_then(|l| self.tracks.iter().position(|t| t.name == l.track)),
-            None => None,
+            Some(stack::Row::Curve(_)) | None => None,
         };
         let lane = matches!(row, Some(stack::Row::Lane(_)));
-        track.map_or(Item::Stack, |i| Item::Track(i, curve, lane))
+        track.map_or(Item::Stack, |i| Item::Track(i, lane))
     }
 
     /// **The menu at `at`, with what it is over held**, as a click holds it:
-    /// a box not held is held alone, a track not held is held alone with
-    /// what a folder holds, and what is held already stays held, so a menu
+    /// a box, a track or a curve not held is held alone, and what is held
+    /// already stays held, so a menu
     /// over one of several boxes acts on all of them. Its own entries
     /// ([`context_of`](Self::context_of)), then the menu of its kind, which
     /// the owner gave (`box_menu`, `track_menu`): the bar's own list, whose
@@ -195,29 +191,33 @@ impl Multitrack {
                 };
                 vec![fade, menu(self, "box_menu")]
             }
-            Item::Track(i, curve, lane) => {
+            Item::Track(i, lane) => {
                 let name = self.tracks[i].name.clone();
                 if !self.held_tracks.contains(&name) {
-                    // **a folder holds the tracks it holds with it**, as a
-                    // press on its header holds them
-                    let mut group = vec![name.clone()];
-                    if self.is_folder(&name) {
-                        group.extend(self.held_by(&name));
-                    }
-                    self.held_tracks = group;
+                    self.let_go_tracks();
+                    self.held_tracks = vec![name];
                     self.selected.clear();
                 }
                 self.track = Some(i);
-                // **a take lane's row and an automation row first offer
-                // what is theirs** of the Track menu, then the whole of it
+                // **a take lane's row first offers what is its own** of the
+                // Track menu, then the whole of it
                 let row = if lane {
                     menu(self, "lane_menu")
-                } else if curve.is_some() {
-                    menu(self, "curve_menu")
                 } else {
                     Vec::new()
                 };
                 vec![row, addressed(menu(self, "track_menu"), ON_TRACK)]
+            }
+            // **a curve's menu is the curve's alone**: its track's is on the
+            // track's header
+            Item::Curve(n) => {
+                let name = self.curves[n].name.clone();
+                if !self.held_curves.contains(&name) {
+                    self.let_go_tracks();
+                    self.selected.clear();
+                    self.held_curves = vec![name];
+                }
+                vec![menu(self, "curve_menu")]
             }
             // **the range stays as it is**, and so does what is held
             Item::Area => vec![addressed(menu(self, "area_menu"), ON_RANGE)],
@@ -303,8 +303,9 @@ impl Multitrack {
     }
 
     /// **The menu at `at`**, of what is under it alone: over a box, that
-    /// box's curves; over a track or one of its automation rows or take
-    /// lanes, the track's curves and its group; under the last track, the
+    /// box's curves; over a track or one of its take lanes, the track's
+    /// curves and its group; over a curve's row, whether it drives what it
+    /// targets, its row hidden and its removal; under the last track, the
     /// panel's: a new track, group or folder, and the rows' heights.
     #[cfg(test)]
     pub(super) fn context_at(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
@@ -313,7 +314,7 @@ impl Multitrack {
 
     /// The entries of `item`'s own, which its menu lists first.
     fn context_of(&self, item: Item) -> Vec<Entry> {
-        let (i, curve_row) = match item {
+        let i = match item {
             Item::Box(clip) => {
                 let owner = &self.clips[clip].name;
                 let mut out = self.curve_checks(&self.layers, owner, "No clip automation");
@@ -334,7 +335,20 @@ impl Multitrack {
                 ];
             }
             Item::Area => return Vec::new(),
-            Item::Track(i, curve, _) => (i, curve.and_then(|n| self.curves.get(n))),
+            Item::Curve(n) => {
+                let curve = &self.curves[n];
+                let mut own = self.curve_switch(curve, "Curve Active");
+                own.push(Entry::action(
+                    "Hide Curve",
+                    &format!("{SHOW}:{}:0", curve.name),
+                ));
+                own.push(Entry::action(
+                    "Remove Curve",
+                    &format!("{REMOVE}:{}", curve.name),
+                ));
+                return own;
+            }
+            Item::Track(i, _) => i,
         };
         let owner = &self.tracks[i].name;
         // **a new row above or below it**, at its level
@@ -355,15 +369,6 @@ impl Multitrack {
         })
         .collect();
         out.insert(0, Entry::action("Rename", &format!("{RENAME}:{owner}")));
-        if let Some(curve) = curve_row {
-            let mut own = self.curve_switch(curve, "Curve Active");
-            own.push(Entry::action(
-                "Remove Curve",
-                &format!("{REMOVE}:{}", curve.name),
-            ));
-            own.push(Entry::separator());
-            out.splice(0..0, own);
-        }
         out.push(Entry::separator());
         if self.has_strip(owner) {
             out.extend(self.curve_checks(&self.curves, owner, "No track automation"));

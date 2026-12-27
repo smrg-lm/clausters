@@ -401,8 +401,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def header_controls(self) -> list:
         """**What the tracks' headers show** after the name, in the order they
         are laid out: ``"gain"``, ``"mute"``, ``"solo"``, ``"automation"``,
-        ``"pan"``, ``"width"``, ``"lanes"``, ``"arm"``, ``"monitor"`` and
-        ``"meter"``. Where a header is too narrow for all of them, the last
+        ``"effects"``, ``"arm"``, ``"monitor"``, ``"pan"``, ``"width"``,
+        ``"lanes"`` and ``"meter"``. Where a header is too narrow for all of them, the last
         are not drawn. Set to the names to show; the View menu's Track Headers, the window's own."""
         return list(self._editor({"verb": "grid"}).get("headers") or [])
 
@@ -918,6 +918,13 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         """**Bypass the effect** ``effect``, or not; the other state when
         ``bypass`` is not given. It is heard as what it is given, faded."""
         return self._effects_verb("bypass_effect", owner, effect=int(effect), bypass=bypass)
+
+    def bypass_effects(self, bypass: "bool | None" = None, *, owner=None) -> bool:
+        """**Bypass every effect of a chain**, or let them be heard again as
+        they were: one bypassed by itself before stays so. The other state
+        when ``bypass`` is not given; the ``E`` of a track's header and of a
+        box. One edit."""
+        return self._effects_verb("bypass_effects", owner, bypass=bypass)
 
     def set_effect(self, effect: int, control: str, value: float, *, owner=None) -> bool:
         """**Set control** ``control`` of the effect ``effect`` to ``value``,
@@ -1562,6 +1569,25 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         if enabled is not None:
             args["enabled"] = bool(enabled)
         return self._timeline_verb("curve_enable", **args)
+
+    def arm_curve(self, curve, on: "bool | None" = None) -> bool:
+        """**Arm** ``curve`` (a track's `clausters.document.Automation`), or
+        let it go; the other state when ``on`` is not given. While the
+        multitrack plays, a hand on what an armed curve moves writes into it.
+        The window's state, apart from `arm`, which is what a recording writes
+        on. Arming turns the curve on, and gives one with no points the line
+        it rests at."""
+        return self._timeline_verb("curve_arm", curve=int(curve.id), on=on)
+
+    @property
+    def curves_armed(self) -> list:
+        """**The curves a hand on their control writes into**, as the
+        `clausters.document.Automation` of each: those armed, and every one of
+        a track whose automation mode writes."""
+        ids = set(self._call("recording").get("curves_armed", []))
+        if self.multitrack is None:
+            return []
+        return [c for t in self.multitrack.tracks for c in t.automation if int(c.id) in ids]
 
     def remove_curve(self, curve) -> bool:
         """**``curve`` removed**, with its points and its regions: what it

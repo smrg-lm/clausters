@@ -21,15 +21,12 @@ pub(super) const FIELD: &str = "track:comment";
 const LINES: usize = 6;
 
 impl MultitrackEditor {
-    /// **The one track held**, or the group held with only what it holds, as
-    /// a press on its header holds it.
+    /// **The one track held**, none where several are.
     fn commented(&self) -> Option<NodeId> {
-        let held = self.held_tracks();
-        let multitrack = self.multitrack();
-        held.iter().copied().find(|&one| {
-            let inside = clausters_document::multitrack::routing::descendants(&multitrack, one);
-            held.iter().all(|t| *t == one || inside.contains(t))
-        })
+        match self.held_tracks()[..] {
+            [one] => Some(one),
+            _ => None,
+        }
     }
 
     /// What the field shows, by its id.

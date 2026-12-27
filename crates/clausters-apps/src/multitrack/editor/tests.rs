@@ -2104,7 +2104,7 @@ fn a_file_closed_leaves_no_cursor_and_nothing_held() {
     assert_eq!(corrections[0].widget, 40);
     assert_eq!(
         corrections[0].props,
-        json!({"cursor": 0.0, "selected": [], "held_tracks": [], "sel_start": 0, "sel_len": 0})
+        json!({"cursor": 0.0, "selected": [], "held_tracks": [], "held_curves": [], "sel_start": 0, "sel_len": 0})
     );
     assert_eq!((ed.cursor(), ed.range()), (0.0, None));
     assert!(ed.held.is_empty() && ed.held_tracks().is_empty());

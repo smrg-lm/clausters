@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::host::actions;
+use clausters_apps::multitrack::editor::{ARM_CURVE, BYPASS_EFFECTS};
 use clausters_editing::verbs::PasteTarget;
 
 /// **What the hand took at the press, kept until it lets go.**
@@ -199,11 +200,15 @@ impl Multitrack {
     /// **A press that asks something of a track**, and moves nothing here: the
     /// owner's to carry out, named by the track.
     fn asks_of(&self, track: usize, asked: &str) -> Claim {
+        Self::asks(asked, &self.tracks[track].name, &[])
+    }
+
+    /// `asked`, of the track, the box or the curve called `name`.
+    fn asks(asked: &str, name: &str, with: &[OscType]) -> Claim {
+        let mut args = vec![OscType::String(asked.into()), OscType::String(name.into())];
+        args.extend_from_slice(with);
         Claim::Take(Take {
-            events: Events::message(vec![
-                OscType::String(asked.into()),
-                OscType::String(self.tracks[track].name.clone()),
-            ]),
+            events: Events::message(args),
             ..Take::default()
         })
     }
@@ -245,6 +250,11 @@ impl Multitrack {
             track::HeaderPart::Arm => self.asks_of(track, headers::ARM),
             track::HeaderPart::Monitor => self.asks_of(track, headers::MONITOR),
             track::HeaderPart::Solo => self.switch_port(track, model::SOLO),
+            // **The whole chain bypassed, or heard again**: the owner's to
+            // edit, answered with `effects`
+            track::HeaderPart::Effects => self.asks_of(track, BYPASS_EFFECTS),
+            // a curve's, in the header of its own row
+            track::HeaderPart::Active | track::HeaderPart::Writes => Claim::Decline,
             // **Show or hide this track's automation rows.** A statement about
             // the track, so it rides the `tracks` report, and the owner answers
             // it by saying which curves are visible -- which is where that fact
@@ -341,28 +351,19 @@ impl Multitrack {
             // tracks of a group were chosen by holding a box on each)*: a
             // plain press holds it alone and lets go of the boxes, one kind of
             // hold at a time; Ctrl adds it to the tracks held or lets go of
-            // it. A folder is held with every track it holds. What the
+            // it. A folder held is held alone, and what it holds is drawn
+            // under it ([`Self::under_held`]). What the
             // owner's verbs over tracks act on, told to it.
             track::HeaderPart::Body => {
                 let name = self.tracks[track].name.clone();
-                // **a folder holds the tracks it holds with it**
-                let mut group = vec![name.clone()];
-                if self.is_folder(&name) {
-                    group.extend(self.held_by(&name));
-                }
-                if input.mods.ctrl {
-                    if self.held_tracks.contains(&name) {
-                        self.held_tracks.retain(|n| !group.contains(n));
-                    } else {
-                        for held in group {
-                            if !self.held_tracks.contains(&held) {
-                                self.held_tracks.push(held);
-                            }
-                        }
-                    }
-                } else {
-                    self.held_tracks = group;
+                self.held_curves.clear();
+                if !input.mods.ctrl {
+                    self.held_tracks = vec![name.clone()];
                     self.selected.clear();
+                } else if self.held_tracks.contains(&name) {
+                    self.held_tracks.retain(|n| *n != name);
+                } else {
+                    self.held_tracks.push(name.clone());
                 }
                 // the one a verb acts on is one of those held
                 self.track = if self.held_tracks.contains(&name) {
@@ -387,14 +388,47 @@ impl Multitrack {
                         held: true,
                     });
                 }
-                Claim::Take(Take {
-                    events: self
-                        .take_track_marks()
-                        .map_or_else(Events::none, Events::message),
-                    ..Take::default()
-                })
+                self.holds_told()
             }
         }
+    }
+
+    /// A press that changed what is held by its header, told at once.
+    fn holds_told(&mut self) -> Claim {
+        let events = self
+            .take_header_marks()
+            .into_iter()
+            .fold(Events::none(), |events, marks| events.and(marks));
+        Claim::Take(Take {
+            events,
+            ..Take::default()
+        })
+    }
+
+    /// **A press on the header of `curve`'s row holds that curve**, alone or
+    /// with the ones held (Ctrl), as a track's header holds its track: one
+    /// kind of thing at a time, so the tracks and the boxes are let go.
+    fn press_curve_header(&mut self, curve: usize, at: (f64, f64), input: &Input) -> Claim {
+        let name = self.curves[curve].name.clone();
+        // **its two switches first**: whether it drives, and whether a hand
+        // on its control writes into it, both the owner's to answer
+        match self.curve_part(curve, at, input.rect, input.indent, input.metrics) {
+            Some(track::HeaderPart::Active) => {
+                let on = i32::from(self.is_off(&name));
+                return Self::asks(context::ENABLE, &name, &[OscType::Int(on)]);
+            }
+            Some(track::HeaderPart::Writes) => return Self::asks(ARM_CURVE, &name, &[]),
+            _ => {}
+        }
+        let held = std::mem::take(&mut self.held_curves);
+        self.let_go_tracks();
+        self.selected.clear();
+        self.held_curves = match held.contains(&name) {
+            _ if !input.mods.ctrl => vec![name],
+            true => held.into_iter().filter(|c| *c != name).collect(),
+            false => held.into_iter().chain([name]).collect(),
+        };
+        self.holds_told()
     }
 
     /// The gesture a curve reads its own geometry from: the rectangle it was
@@ -594,17 +628,16 @@ impl Multitrack {
             return self.press_header(track, part, at, input);
         }
         if at.0 < f64::from(input.rect.x + input.indent) {
-            // **An automation row's header is the track's picture, not the
-            // track.** A curve is drawn in a row of its own under the track it
-            // belongs to, and the band beside it is that row's label -- so a
-            // press there addresses no track: it selects none, lets go of none
-            // and asks for none. The press is consumed rather than declined,
-            // because the header band is this widget's whatever is drawn in it.
-            if matches!(
-                self.row_kind(input, at.1),
-                Some(stack::Row::Curve(_) | stack::Row::Lane(_))
-            ) {
-                return Claim::take();
+            // **An automation row's header is that curve's**, and a take
+            // lane's addresses no track: the press is consumed rather than
+            // declined, because the header band is this widget's whatever is
+            // drawn in it.
+            match self.row_kind(input, at.1) {
+                Some(stack::Row::Curve(n)) if n < self.curves.len() => {
+                    return self.press_curve_header(n, at, input);
+                }
+                Some(stack::Row::Curve(_) | stack::Row::Lane(_)) => return Claim::take(),
+                _ => {}
             }
             // **The band under the last header** is the panel that holds the
             // tracks, where there is no track to point at -- so nothing else
@@ -667,6 +700,10 @@ impl Multitrack {
                 edge_scroll: true,
                 ..Take::default()
             });
+        }
+        // **the switch of a box's effects**, in its name line
+        if let Some(n) = self.effects_switch_at(at, input) {
+            return Self::asks(BYPASS_EFFECTS, &self.clips[n].name, &[]);
         }
         let Some((clip, part)) = self.box_at(input, at) else {
             return Claim::Decline;
@@ -767,6 +804,7 @@ impl Multitrack {
     pub(super) fn let_go_tracks(&mut self) {
         self.track = None;
         self.held_tracks.clear();
+        self.held_curves.clear();
     }
 
     /// **What a rectangle swept over the stack caught.** The marquee's one
@@ -1238,6 +1276,13 @@ impl Multitrack {
         // rule, and the reason the selected track is not merely decoration.
         if verb == Verb::Delete && self.selected.is_empty() && !self.held_track_names().is_empty() {
             return self.remove_track();
+        }
+        // **and so can a curve**, by the header of its row
+        let curves = self.held_curve_names();
+        if verb == Verb::Delete && self.selected.is_empty() && !curves.is_empty() {
+            let mut args = vec![OscType::String(context::REMOVE.into())];
+            args.extend(curves.into_iter().map(OscType::String));
+            return Some(Events::message(args));
         }
         // **Every box, held**: the hand's state, so nothing is reported.
         if verb == Verb::SelectAll {

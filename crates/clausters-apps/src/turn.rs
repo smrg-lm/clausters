@@ -423,7 +423,7 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
         owns: editor.owns(widget, &tag),
         report: matches!(
             tag.as_str(),
-            "press" | "release" | "marked" | "tracks_marked"
+            "press" | "release" | "marked" | "tracks_marked" | "curves_marked"
         ) || crate::transport::moves(&tag)
             || tag != "click" && editor.is_button(widget),
         tag,

@@ -105,10 +105,13 @@ impl Multitrack {
     /// after**: the next one is not in the hand, so another Delete takes
     /// nothing until a track is held.
     pub(super) fn remove_track(&mut self) -> Option<Events> {
-        let names = self.held_track_names();
+        let mut names = self.held_track_names();
         if names.is_empty() {
             return None;
         }
+        // **a group goes with what it holds**, which is drawn held with it
+        let within: Vec<String> = names.iter().flat_map(|name| self.held_by(name)).collect();
+        names.extend(within);
         self.tracks.retain(|t| !names.contains(&t.name));
         self.clips.retain(|c| !names.contains(&c.track));
         self.selected.clear();
@@ -200,7 +203,7 @@ impl Multitrack {
     /// `"tracks_marked"` and their names, for an owner that follows them.
     /// Told at the press that changed them as well as at a gesture's end, so
     /// the owner knows the hold before any edit the same gesture makes.
-    pub(super) fn take_track_marks(&mut self) -> Option<Vec<OscType>> {
+    fn take_track_marks(&mut self) -> Option<Vec<OscType>> {
         if !self.tell_marks {
             return None;
         }
@@ -212,6 +215,49 @@ impl Multitrack {
         args.extend(tracks.iter().cloned().map(OscType::String));
         self.told_tracks = Some(tracks);
         Some(args)
+    }
+
+    /// **What is held by its header, when it changed since it was last
+    /// told**: the tracks ([`take_track_marks`](Self::take_track_marks)) and
+    /// the curves, as `"curves_marked"` and their names.
+    pub(super) fn take_header_marks(&mut self) -> Vec<Vec<OscType>> {
+        let mut said: Vec<_> = self.take_track_marks().into_iter().collect();
+        let curves = self.held_curve_names();
+        // an owner that was never told of one is told of none
+        let told = self.told_curves.get_or_insert_default();
+        if self.tell_marks && *told != curves {
+            told.clone_from(&curves);
+            let mut args = vec![OscType::String("curves_marked".into())];
+            args.extend(curves.into_iter().map(OscType::String));
+            said.push(args);
+        }
+        said
+    }
+
+    /// **The curves held by their rows' headers**, in the rows' order, and
+    /// only those still there.
+    pub(super) fn held_curve_names(&self) -> Vec<String> {
+        self.curves
+            .iter()
+            .filter(|c| self.held_curves.contains(&c.name))
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    /// **Whether a folder over `track` is held**, however far up: what is
+    /// done to the folder reaches it, so it is drawn with it.
+    pub(super) fn under_held(&self, track: &str) -> bool {
+        let mut at = track;
+        for _ in 0..self.tracks.len() {
+            let Some(holder) = self.folders.get(at) else {
+                return false;
+            };
+            if self.held_tracks.contains(holder) {
+                return true;
+            }
+            at = holder;
+        }
+        false
     }
 
     /// **Whether box `name`'s window wraps** -- what the `loops` prop names.

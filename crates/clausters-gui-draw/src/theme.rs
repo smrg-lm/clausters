@@ -175,6 +175,8 @@ theme_roles! {
     mute = [0.941, 0.541, 0.235, 1.0];
     /// A track soloed: its solo switch, on.
     solo = [0.949, 0.8, 0.251, 1.0];
+    /// Effects that are heard: a track's and a box's switch of its chain, on.
+    effects = [0.655, 0.545, 0.980, 1.0];
     /// The color that carries a widget's function: a slider's fill, a knob's
     /// pointer, a meter's bar, the live views' frame.
     accent = [0.29, 0.871, 0.502, 1.0];
@@ -608,6 +610,7 @@ const LIGHT: &[(&str, &str)] = &[
     ("cap_line", "#f5f5f5"),
     ("mute", "#c2410c"),
     ("solo", "#facc15"),
+    ("effects", "#7c3aed"),
     ("trace_body", "#14532d9e"),
     ("trace_signal", "#c2410cf2"),
     ("trace_loudness", "#1d4ed8f2"),
@@ -821,6 +824,7 @@ impl Theme {
             cap_line: quiet(self.cap_line),
             mute: quiet(self.mute),
             solo: quiet(self.solo),
+            effects: quiet(self.effects),
             trace: quiet(self.trace),
             point: quiet(self.point),
             ..self.clone()

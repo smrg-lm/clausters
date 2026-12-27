@@ -507,6 +507,7 @@ impl MultitrackEditor {
             multitrack["tell_marks"] = json!(1);
             multitrack["selected"] = json!(as_names(&self.held));
             multitrack["held_tracks"] = json!(as_names(&self.held_by_header));
+            multitrack["held_curves"] = json!(as_names(&self.curves_held));
             multitrack["reveal"] = json!(as_names(&self.revealed));
         }
     }

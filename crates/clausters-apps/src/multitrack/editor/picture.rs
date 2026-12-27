@@ -198,7 +198,8 @@ impl MultitrackEditor {
         // that or the area of a time range, and a delete a track held too
         for verb in ["split", "join", "copy", "cut", "delete"] {
             let area = matches!(verb, "copy" | "cut" | "delete") && self.range.is_some();
-            let track = verb == "delete" && !self.held_by_header.is_empty();
+            let track = verb == "delete"
+                && !(self.held_by_header.is_empty() && self.curves_held.is_empty());
             if let Some(state) = actions.get_mut(verb)
                 && self.held.is_empty()
                 && !area

@@ -93,6 +93,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     let curves = parse_curves(props);
     let layers = parse_layers(props);
     let mut made = Multitrack {
+        unshown: std::collections::HashMap::new(),
         tracks: parse_tracks(props),
         drawn_px: std::cell::Cell::new(0.0),
         drawn_h: std::cell::Cell::new(0.0),
@@ -113,6 +114,9 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         locked: parse_names(props, "locked").into_iter().collect(),
         frozen: props.get("frozen").map(names_of),
         record_safe: props.get("record_safe").map(names_of).unwrap_or_default(),
+        automating: parse_names(props, "automating"),
+        curves_armed: props.get("curves_armed").map(names_of),
+        effects: props.get("effects").map(chains_of),
         naming: None,
         boxless: parse_names(props, "boxless"),
         automated: props
@@ -163,6 +167,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .unwrap_or(false),
         told: None,
         held_tracks: Vec::new(),
+        held_curves: Vec::new(),
+        told_curves: None,
         told_tracks: None,
         meters: parse_meters(props),
         lamps: HashMap::new(),
@@ -213,7 +219,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     // again keeps the boxes and the tracks held, and their owner's own hold
     // is not told back; and the tracks it last had brought into view, which
     // are again only where they are others
-    for key in ["selected", "held_tracks", "reveal"] {
+    for key in ["selected", "held_tracks", "held_curves", "reveal"] {
         if let Some(v) = props.get(key) {
             made.set(key, v);
         }
@@ -886,6 +892,11 @@ impl Multitrack {
                             .collect()
                     })
                     .unwrap_or_default();
+                // one kind of thing held at a time
+                if !self.held_tracks.is_empty() {
+                    self.held_curves.clear();
+                    self.told_curves = None;
+                }
                 // the one a verb acts on is one of those held, the first in
                 // the stack unless the hand pointed at another of them
                 let held = self.held_track_names();
@@ -900,6 +911,18 @@ impl Multitrack {
                 }
                 // a hold set from outside is the owner's own, not told back
                 self.told_tracks = Some(self.held_track_names());
+                true
+            }
+            // The curves to hold by the headers of their rows, the same way
+            "held_curves" => {
+                let named = parse::as_array_props("held_curves", v);
+                let named = named.get("held_curves").and_then(Value::as_array);
+                self.held_curves = named
+                    .into_iter()
+                    .flatten()
+                    .map(|n| n.as_str().map_or_else(|| n.to_string(), str::to_string))
+                    .collect();
+                self.told_curves = Some(self.held_curve_names());
                 true
             }
             // **Tracks to bring into view**, by name: an act, where every other
@@ -997,6 +1020,18 @@ impl Multitrack {
             }
             "locked" => {
                 self.locked = names_of(v).into_iter().collect();
+                true
+            }
+            "curves_armed" => {
+                self.curves_armed = (!v.is_null()).then(|| names_of(v));
+                true
+            }
+            "automating" => {
+                self.automating = names_of(v);
+                true
+            }
+            "effects" => {
+                self.effects = (!v.is_null()).then(|| chains_of(v));
                 true
             }
             "record_safe" => {
@@ -1205,4 +1240,22 @@ impl Multitrack {
             _ => self.editor.apply(key, v),
         }
     }
+}
+
+/// The `effects` prop: flat `name heard` pairs, `heard` a `1` or a `0`.
+fn chains_of(v: &Value) -> HashMap<String, bool> {
+    let pairs = parse::as_array_props("effects", v);
+    let flat = pairs.get("effects").and_then(Value::as_array);
+    flat.map(Vec::as_slice)
+        .unwrap_or_default()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            let name = pair[0]
+                .as_str()
+                .map_or_else(|| pair[0].to_string(), str::to_string);
+            (name, pair[1].as_f64().is_some_and(|heard| heard != 0.0))
+        })
+        .collect()
 }

@@ -288,7 +288,13 @@ impl Multitrack {
                     &self.header(track, ctx.indent),
                     false,
                     ctx.indent,
-                    self.held_tracks.contains(&track.name),
+                    if self.held_tracks.contains(&track.name) {
+                        track::Hold::Held
+                    } else if self.under_held(&track.name) {
+                        track::Hold::Within
+                    } else {
+                        track::Hold::No
+                    },
                 );
             }
         }
@@ -317,19 +323,15 @@ impl Multitrack {
                     d,
                     *row,
                     Some(&named),
-                    &track::Header {
-                        w: (ctx.indent > 0.0).then_some(ctx.indent),
-                        mute: None,
-                        solo: None,
-                        curves: None,
-                        nest: self.depth(&curve.owner) + 1,
-                        ..track::Header::default()
-                    },
+                    &self.curve_header(curve, ctx.indent),
                     false,
                     ctx.indent,
-                    // A curve's row is the track's picture, not the track: what
-                    // is selected is the track, and its own header says so.
-                    false,
+                    // held apart from its track, by its own header
+                    if self.held_curves.contains(&curve.name) {
+                        track::Hold::Held
+                    } else {
+                        track::Hold::No
+                    },
                 );
                 // **its regions**, each a named band along the row's top over
                 // the span it covers: the ruler's spans, in the row
@@ -372,7 +374,7 @@ impl Multitrack {
                     },
                     false,
                     ctx.indent,
-                    false,
+                    track::Hold::No,
                 );
             }
         }
@@ -498,6 +500,30 @@ impl Multitrack {
         Some((fade_in, fade_out))
     }
 
+    /// What the name line of the box `name` says of it.
+    fn marks_of(&self, name: &str) -> track::ClipMarks {
+        track::ClipMarks {
+            locked: self.locked.contains(name),
+            muted: self.silent.contains(name),
+            effects: self.chain_of(name),
+        }
+    }
+
+    /// **The box whose switch of its effects is under `at`**: what was drawn
+    /// in its name line, the last drawn first.
+    pub(super) fn effects_switch_at(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        self.effects.as_ref().filter(|chains| !chains.is_empty())?;
+        let boxes = self.boxes_on_screen(input.rect, input.indent, input.metrics, input.time);
+        let rooms = name_rooms(&boxes);
+        let over = |(&(n, ..), room): (&(usize, Rect, View), &Rect)| {
+            let marks = self.marks_of(&self.clips[n].name);
+            track::clip_effects_switch(*room, marks, input.metrics)
+                .is_some_and(|r| r.contains(at.0, at.1))
+                .then_some(n)
+        };
+        boxes.iter().zip(&rooms).rev().find_map(over)
+    }
+
     /// **What is drawn over the boxes' pictures**: each box's label
     /// and grip, the curves, the selection and the position cursor -- over
     /// the views of the takes, which the frame draws after the boxes.
@@ -522,11 +548,7 @@ impl Multitrack {
                 std::borrow::Cow::Borrowed(clip.shown())
             };
             // a box locked or muted is marked where its name is
-            let marks = track::ClipMarks {
-                locked: self.locked.contains(&clip.name),
-                muted: self.silent.contains(&clip.name),
-            };
-            track::draw_clip_label(d, room, &label, marks);
+            track::draw_clip_label(d, room, &label, self.marks_of(&clip.name));
             if self.selected.contains(&n) {
                 track::draw_clip_held(d, cr);
             }

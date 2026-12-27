@@ -27,8 +27,11 @@ pub(super) struct BoxView {
     pub key: SlotKey,
     pub source: i32,
     pub body: SignalElement,
-    /// Whether its spectrogram of a list was begun, with no tile yet.
-    pub started: bool,
+    /// **The take its spectrogram was begun over**, by the list's key: what
+    /// its slot holds tiles of, whichever picture is shown. A box turned to
+    /// its waveform and back finds them there; one whose list is another
+    /// begins again.
+    pub begun: Option<i32>,
 }
 
 impl Multitrack {
@@ -60,11 +63,11 @@ impl Multitrack {
             }) {
                 continue;
             }
-            let (key, started) = match held {
-                Some(view) => (view.key, view.started && view.source == clip.source),
+            let (key, begun) = match held {
+                Some(view) => (view.key, view.begun),
                 None => {
                     self.next_view += 1;
-                    (SlotKey(self.next_view), false)
+                    (SlotKey(self.next_view), None)
                 }
             };
             self.views.insert(
@@ -73,7 +76,7 @@ impl Multitrack {
                     key,
                     source: clip.source,
                     body: fresh(take),
-                    started,
+                    begun,
                 },
             );
         }
@@ -94,18 +97,41 @@ impl Multitrack {
         }
     }
 
-    /// **Every box of samples drawn as `view`** now: each take's body made
-    /// again in it, carrying what it had read of the same take as a redefine
-    /// carries it -- a list's key always, and its summary where the new
-    /// picture is of the same form -- and every view of it made afresh. A
-    /// take whose picture changed form is asked for again.
+    /// **Every box of samples drawn as `view`** now: each take's body as it
+    /// was the last time it was drawn so ([`Self::unshown`]), or made in it,
+    /// carrying what it had read of the same take as a redefine carries it --
+    /// a list's key always, and its summary where the new picture is of the
+    /// same form -- and every view of it made afresh. A take is asked for
+    /// the first time a picture of it is shown and not each time: its
+    /// summary is kept here and the tiles of its spectrogram in the slot
+    /// ([`BoxView::begun`]).
     pub(super) fn set_view(&mut self, view: Presentation) {
         if view == self.view {
             return;
         }
         self.view = view;
+        let mut unshown = std::mem::take(&mut self.unshown);
         let sources: Vec<i32> = self.takes.keys().copied().collect();
         for source in sources {
+            // a list's alone: a server buffer is one resource, which the new
+            // body is made from as it stands
+            let kept = unshown.remove(&source).filter(|body| {
+                body.presentation == view
+                    && body.sample_shape().is_some()
+                    && self
+                        .takes
+                        .get(&source)
+                        .is_some_and(|t| t.source_buffer() == body.source_buffer())
+            });
+            if self.listed.contains_key(&source)
+                && let Some(was) = self.takes.get(&source)
+            {
+                self.unshown.insert(source, was.clone());
+            }
+            if let Some(body) = kept {
+                self.takes.insert(source, body);
+                continue;
+            }
             let made = match self.listed.get(&source) {
                 Some(list) => props::take_list_body(list, view),
                 None => self
@@ -127,7 +153,6 @@ impl Multitrack {
         for view in self.views.values_mut() {
             if let Some(take) = self.takes.get(&view.source) {
                 view.body = fresh(take);
-                view.started = false;
             }
         }
     }
@@ -730,7 +755,11 @@ impl Multitrack {
             // **A spectrogram of a list starts with no tile**, as a window's
             // view of a list does: its first draw asks those of what it
             // shows, under this view's key
-            if !view.started
+            // -- once per take: what the slot holds stays there while the
+            // box shows its waveform
+            if view
+                .begun
+                .is_none_or(|key| Some(key) != view.body.source_buffer())
                 && let Some(SlotKind::Texture {
                     window_size,
                     hop,
@@ -751,7 +780,7 @@ impl Multitrack {
                     tiles: Vec::new(),
                 };
                 out.push((key, SlotFill::Tiles(begun)));
-                view.started = true;
+                view.begun = view.body.source_buffer();
             }
         }
         out

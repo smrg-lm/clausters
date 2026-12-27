@@ -391,6 +391,46 @@ impl Multitrack {
         Some((i, part))
     }
 
+    /// The part of the header of `curve`'s row under `at`.
+    pub(super) fn curve_part(
+        &self,
+        curve: usize,
+        at: (f64, f64),
+        rect: Rect,
+        indent: f32,
+        m: &Metrics,
+    ) -> Option<track::HeaderPart> {
+        let stack = self.stack(m);
+        let rows = stack.rects(rect, self.scrolled(rect, m));
+        let row = (0..rows.len()).find(|&i| stack.row(i) == Some(stack::Row::Curve(curve)))?;
+        let band = crate::host::timeline::gutter_band(rows[row], indent);
+        let header = self.curve_header(self.curves.get(curve)?, indent);
+        track::header_hit(band, &header, m, at.0, at.1)
+    }
+
+    /// What the switch of a curve's row under `at` says.
+    fn curve_switch_readout(
+        &self,
+        at: (f64, f64),
+        rect: Rect,
+        indent: f32,
+        m: &Metrics,
+    ) -> Option<String> {
+        use crate::host::widget::element::Held;
+        let stack = self.stack(m);
+        let row = stack.row_at(rect, self.scrolled(rect, m), at.1)?;
+        let Some(stack::Row::Curve(n)) = stack.row(row) else {
+            return None;
+        };
+        let header = self.curve_header(self.curves.get(n)?, indent);
+        let (name, held) = match self.curve_part(n, at, rect, indent, m)? {
+            track::HeaderPart::Active => ("Automation active", header.active?),
+            track::HeaderPart::Writes => ("Armed: a hand on the control writes", header.writes?),
+            _ => return None,
+        };
+        crate::host::status::control_said(Some(name), Held::Switch(held))
+    }
+
     /// **The control of `port` on row `track`, said**: its name and what it
     /// holds, under the pointer and once a hand has moved it.
     pub(super) fn port_said(&self, track: usize, port: &str) -> Option<String> {
@@ -436,6 +476,9 @@ impl Multitrack {
         if let Some(f) = &self.fading {
             return self.port_said(self.track_named(&f.track)?, f.port);
         }
+        if let Some(said) = self.curve_switch_readout(at, rect, indent, m) {
+            return Some(said);
+        }
         let (i, part) = self.header_under(at, rect, indent, m)?;
         let track = &self.tracks[i];
         let header = self.header(track, indent);
@@ -448,13 +491,16 @@ impl Multitrack {
             // the curves drawn, and not the mode they are played by,
             // whose `off` is that none does
             track::HeaderPart::Curves => {
-                let said = if header.curves? {
-                    "Curves shown"
-                } else {
-                    "Curves hidden"
+                let said = match (header.curves?, header.automated) {
+                    (true, true) => "Curves shown, automation active",
+                    (true, false) => "Curves shown",
+                    (false, true) => "Curves hidden, automation active",
+                    (false, false) => "Curves hidden",
                 };
                 (said, Held::Nothing)
             }
+            track::HeaderPart::Effects => (header.effects?.said(), Held::Nothing),
+            track::HeaderPart::Active | track::HeaderPart::Writes => return None,
             track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
             track::HeaderPart::Arm => ("Armed for recording", Held::Switch(header.arm?)),
             track::HeaderPart::Monitor => {
@@ -812,6 +858,11 @@ impl Multitrack {
             // `crates/clausters-gui/PLAN.md`, "The whole interaction vocabulary is
             // provisional".
             curves: (strip && self.offers(headers::AUTOMATION)).then_some(track.curves),
+            automated: self.automating.contains(&track.name),
+            effects: (strip && self.offers(headers::EFFECTS) && self.effects.is_some())
+                .then(|| self.chain_of(&track.name)),
+            active: None,
+            writes: None,
             // **Silent, and the right length**: the strip's width follows the
             // channel count and nothing else, so a hit test lays the header out
             // exactly where the drawing did without reading a bus.
@@ -820,6 +871,31 @@ impl Multitrack {
                 .get(&track.name)
                 .filter(|_| strip && self.offers(headers::METER))
                 .map_or_else(Vec::new, |m| vec![Default::default(); m.channels]),
+        }
+    }
+
+    /// **What the header of a curve's own row offers**: whether it drives what
+    /// it targets, and whether a hand on its control writes into it.
+    pub(super) fn curve_header(
+        &self,
+        curve: &crate::host::structures::clips::Curve,
+        indent: f32,
+    ) -> track::Header {
+        track::Header {
+            w: (indent > 0.0).then_some(indent),
+            nest: self.depth(&curve.owner) + 1,
+            active: Some(!self.is_off(&curve.name)),
+            writes: (self.curves_armed.as_ref()).map(|armed| armed.contains(&curve.name)),
+            ..track::Header::default()
+        }
+    }
+
+    /// The chain of effects of the track or the box called `name`.
+    pub(super) fn chain_of(&self, name: &str) -> track::Chain {
+        match self.effects.as_ref().and_then(|chains| chains.get(name)) {
+            None => track::Chain::Empty,
+            Some(false) => track::Chain::Bypassed,
+            Some(true) => track::Chain::On,
         }
     }
 

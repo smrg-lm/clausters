@@ -401,8 +401,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **What the tracks' headers show** after the name, in the order they are
-     * laid out: `"gain"`, `"mute"`, `"solo"`, `"automation"`, `"pan"`,
-     * `"width"`, `"lanes"`, `"arm"`, `"monitor"` and `"meter"`. Where a header
+     * laid out: `"gain"`, `"mute"`, `"solo"`, `"automation"`, `"effects"`,
+     * `"arm"`, `"monitor"`, `"pan"`, `"width"`, `"lanes"` and `"meter"`. Where a header
      * is too narrow for all of them, the last are not drawn. The View menu's Track Headers, the
      * window's own.
      */
@@ -1056,6 +1056,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      */
     bypassEffect(effect: number, bypass?: boolean, options: { owner?: ChainOwner } = {}): Promise<boolean> {
         return this.effectsVerb("bypass_effect", options.owner, { effect, bypass });
+    }
+
+    /**
+     * **Bypass every effect of a chain**, or let them be heard again as they
+     * were: one bypassed by itself before stays so. The other state when
+     * `bypass` is not given; the `E` of a track's header and of a box. One
+     * edit.
+     */
+    bypassEffects(bypass?: boolean, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("bypass_effects", options.owner, { bypass });
     }
 
     /**
@@ -1870,6 +1880,29 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      */
     enableCurve(curve: Automation, enabled?: boolean): Promise<boolean> {
         return this.timelineVerb("curve_enable", enabled === undefined ? { curve: curve.id } : { curve: curve.id, enabled });
+    }
+
+    /**
+     * **Arm** `curve` (a track's {@link Automation}), or let it go; the other
+     * state when `on` is not given. While the multitrack plays, a hand on what
+     * an armed curve moves writes into it. The window's state, apart from
+     * {@link MultitrackEditor.arm}, which is what a recording writes on.
+     * Arming turns the curve on, and gives one with no points the line it
+     * rests at.
+     */
+    armCurve(curve: Automation, on?: boolean): Promise<boolean> {
+        return this.timelineVerb("curve_arm", { curve: curve.id, on });
+    }
+
+    /**
+     * **The curves a hand on their control writes into**, as the
+     * {@link Automation} of each: those armed, and every one of a track whose
+     * automation mode writes.
+     */
+    async curvesArmed(): Promise<Automation[]> {
+        const ids = new Set(((await this.coreCall("recording")).curves_armed as number[] | undefined) ?? []);
+        if (this.multitrack === null) return [];
+        return [...this.multitrack.tracks].flatMap((t) => [...t.automation]).filter((c) => ids.has(c.id));
     }
 
     /** **`curve` removed**, with its points and its regions: what it targeted plays its own value again. One edit. */

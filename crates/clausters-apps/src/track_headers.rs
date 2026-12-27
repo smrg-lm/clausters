@@ -14,6 +14,8 @@ use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, WIDTH};
 pub const SOLO: &str = "solo";
 /// The switch that shows a track's automation rows.
 pub const AUTOMATION: &str = "automation";
+/// The switch that bypasses a track's effects.
+pub const EFFECTS: &str = "effects";
 /// The switch that shows a track's take lanes.
 pub const LANES: &str = "lanes";
 /// The switch that arms a track.
@@ -26,7 +28,7 @@ pub const METER: &str = "meter";
 /// **The controls of a header, in the order they are laid out**, by the port
 /// each is of or by what it shows, with the verb that shows or hides it and
 /// its name in the preferences.
-pub const CONTROLS: [(&str, &str, &str); 10] = [
+pub const CONTROLS: [(&str, &str, &str); 11] = [
     (GAIN, "header_gain", "Volume in the header"),
     (MUTE, "header_mute", "Mute in the header"),
     (SOLO, "header_solo", "Solo in the header"),
@@ -35,6 +37,7 @@ pub const CONTROLS: [(&str, &str, &str); 10] = [
         "header_automation",
         "Automation switch in the header",
     ),
+    (EFFECTS, "header_effects", "Effects switch in the header"),
     (ARM, "header_arm", "Arm in the header"),
     (MONITOR, "header_monitor", "Input monitoring in the header"),
     (PAN, "header_pan", "Pan in the header"),

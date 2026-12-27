@@ -235,7 +235,9 @@ impl MultitrackEditor {
     /// **The multitrack's props of recording**: `armed` and `monitors`, the
     /// tracks by name and how each is monitored, `inputs_wait`, those whose
     /// input is closed, and `recording`, the span
-    /// being written on each track, in the axis' samples.
+    /// being written on each track, in the axis' samples. Beside them, and
+    /// apart from what is recorded, `curves_armed`: the curves a hand writes
+    /// into.
     pub(super) fn recording_props(&self) -> Map<String, Value> {
         let named = |tracks: &[NodeId]| {
             let names: Vec<String> = tracks.iter().map(|t| t.0.to_string()).collect();
@@ -265,11 +267,12 @@ impl MultitrackEditor {
             .map(|t| t.id)
             .collect();
         let props = json!({"armed": armed, "monitors": monitors,
+            "curves_armed": named(&self.curves_armed()),
             "inputs_wait": named(&waiting), "recording": recording});
         props.as_object().cloned().unwrap_or_default()
     }
 
-    fn recording_corrections(&self) -> Vec<Correction> {
+    pub(super) fn recording_corrections(&self) -> Vec<Correction> {
         let widget = self.widget.map(i64::from);
         widget
             .map(|widget| Correction {

@@ -38,6 +38,7 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "remove_effect",
     "move_effect",
     "bypass_effect",
+    BYPASS_EFFECTS,
     "set_effect",
     SIDECHAIN_VERB,
     "copy_effects",
@@ -46,6 +47,10 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "save_preset",
     "load_preset",
 ];
+
+/// The verb that bypasses a whole chain, or lets it be heard again: the switch
+/// of a track's header and of a box's name line.
+pub const BYPASS_EFFECTS: &str = "bypass_effects";
 
 /// The verb that says what feeds an effect's sidechain.
 pub const SIDECHAIN_VERB: &str = "set_sidechain";
@@ -864,6 +869,27 @@ impl MultitrackEditor {
                 let bypass = args.bypass.unwrap_or(!chain[i].bypass);
                 (crate::effects::bypassed(&chain, i, bypass), None)
             }),
+            BYPASS_EFFECTS if chain.len() <= first => Err("the chain has no effects".into()),
+            BYPASS_EFFECTS => {
+                let heard: Vec<u64> = (chain[first..].iter())
+                    .filter(|e| !e.bypass)
+                    .map(|e| e.id)
+                    .collect();
+                let bypass = args.bypass.unwrap_or(!heard.is_empty());
+                // as it is said to be already
+                if bypass == heard.is_empty() {
+                    return (None, Vec::new());
+                }
+                let (label, kept) = if bypass {
+                    self.chains_bypassed.insert(owner, heard);
+                    ("bypass the effects", Vec::new())
+                } else {
+                    let kept = self.chains_bypassed.remove(&owner);
+                    ("hear the effects", kept.unwrap_or_default())
+                };
+                let effects = crate::effects::all_bypassed(&chain, first, bypass, &kept);
+                Ok((effects, Some(label)))
+            }
             "set_effect" => match (args.control.as_deref(), args.value) {
                 (Some(control), Some(value)) => {
                     at(&chain).map(|i| (crate::effects::set(&chain, i, control, value), None))

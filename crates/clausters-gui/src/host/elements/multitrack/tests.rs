@@ -1521,6 +1521,129 @@ fn a_paste_that_runs_past_the_last_track_says_so() {
     );
 }
 
+/// **An automation row's header is that curve's**: a press holds the curve and
+/// no track, a Delete is of it, its two switches ask the owner, and its menu
+/// is its own.
+#[test]
+fn an_automation_rows_header_holds_its_curve() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = curved();
+    mt.set("tell_marks", &Value::from(true));
+    mt.set("curves_armed", &Value::from(""));
+    mt.set(
+        "curve_menu",
+        &serde_json::json!([{"label": "Add a Trim", "verb": "add_trim"}]),
+    );
+    let indent = mt.gutter(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let name = mt.curves[0].name.clone();
+    let row = mt.stack(&m).rects(rect, 0.0)[1];
+    let band = crate::host::timeline::gutter_band(row, indent);
+    let header = mt.curve_header(&mt.curves[0], indent);
+    assert_eq!((header.active, header.writes), (Some(true), Some(false)));
+    let parts = track::header_parts(band, &header, &m);
+    let middle = |r: Rect| (f64::from(r.x + r.w / 2.0), f64::from(r.y + r.h / 2.0));
+    let said = |claim: Claim| -> Vec<Vec<OscType>> {
+        let Claim::Take(take) = claim else {
+            panic!("the header takes it")
+        };
+        take.events.into_messages()
+    };
+    let word = |s: &str| OscType::String(s.into());
+    for (cell, asked) in [
+        (
+            parts.active,
+            vec![word("curve_enable"), word(&name), OscType::Int(0)],
+        ),
+        (parts.writes, vec![word("curve_arm"), word(&name)]),
+    ] {
+        let at = middle(cell.expect("the switch"));
+        assert_eq!(said(mt.press(at, &inp)), [asked]);
+        assert!(mt.held_curves.is_empty(), "a switch holds nothing");
+    }
+    // the band holds the curve, and lets go of the track
+    mt.held_tracks = vec!["noise".into()];
+    mt.told_tracks = Some(vec!["noise".into()]);
+    let on = middle(parts.label);
+    assert_eq!(
+        said(mt.press(on, &inp)),
+        [
+            vec![word("tracks_marked")],
+            vec![word("curves_marked"), word(&name)]
+        ]
+    );
+    assert!(mt.held_tracks.is_empty() && mt.track.is_none());
+    assert_eq!(mt.held_curves, [name.as_str()]);
+    // its menu: its own entries and the owner's over curves, no track's
+    let menu = mt.context_held(on, &inp);
+    let labels: Vec<&str> = menu.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels[..3], ["Curve Active", "Hide Curve", "Remove Curve"]);
+    assert_eq!(*labels.last().unwrap(), "Add a Trim");
+    assert!(!labels.contains(&"Rename"));
+    // a track's header lets go of it
+    let at = mt.track_rects(rect, &m)[0];
+    let label = track::header_parts(
+        crate::host::timeline::gutter_band(at, indent),
+        &mt.header(&mt.tracks[0], indent),
+        &m,
+    )
+    .label;
+    mt.press(middle(label), &inp);
+    assert!(mt.held_curves.is_empty());
+    assert_eq!(mt.held_tracks, ["noise"]);
+}
+
+/// **A track's `E` and a box's ask for its whole chain**, each where it is
+/// drawn, and its `A` says automation is heard with its curves hidden.
+#[test]
+fn the_switch_of_the_effects_names_whose_they_are() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = multitrack();
+    let indent = mt.gutter(&m);
+    assert_eq!(mt.header(&mt.tracks[0], indent).effects, None);
+    mt.set("effects", &serde_json::json!(["noise", 1, "a", 0]));
+    mt.set("automating", &Value::from("noise"));
+    let indent = mt.gutter(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let header = mt.header(&mt.tracks[0], indent);
+    assert_eq!(header.effects, Some(track::Chain::On));
+    assert!(header.automated);
+    let tone = mt.header(&mt.tracks[1], indent);
+    assert_eq!(tone.effects, Some(track::Chain::Empty));
+    assert!(!tone.automated);
+    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[0], indent);
+    let on_track = track::header_parts(band, &header, &m).effects.expect("E");
+    let (n, cr, _) = mt.boxes_on_screen(rect, indent, &m, inp.time)[0];
+    assert_eq!(mt.clips[n].name, "a");
+    let marks = track::ClipMarks {
+        effects: track::Chain::Bypassed,
+        ..Default::default()
+    };
+    let on_box = track::clip_effects_switch(cr, marks, &m).expect("E");
+    for (r, name) in [(on_track, "noise"), (on_box, "a")] {
+        let at = (f64::from(r.x + r.w / 2.0), f64::from(r.y + r.h / 2.0));
+        let Claim::Take(take) = mt.press(at, &inp) else {
+            panic!("taken")
+        };
+        assert_eq!(
+            take.events.into_messages(),
+            [vec![
+                OscType::String("bypass_effects".into()),
+                OscType::String(name.into())
+            ]]
+        );
+    }
+    assert!(mt.selected.is_empty(), "the switch holds no box");
+}
+
 /// **An automation row's header is the track's picture, not the track.** A
 /// curve is drawn in a row of its own under the track it belongs to, so a
 /// press on the band beside it addresses no track: it selects none, lets go
@@ -3563,16 +3686,19 @@ fn a_curve_s_row_turns_it_off_and_removes_it() {
     let verbs = |mt: &Multitrack| picks(&mt.context_at((150.0, row + 2.0), &inp));
     let menu = verbs(&mt);
     assert_eq!(
-        menu[..2],
+        menu,
         [
             ("curve_enable:5:0".to_string(), Some(true)),
+            ("show:5:0".to_string(), None),
             ("curve_remove:5".to_string(), None)
         ],
-        "{menu:?}"
+        "its own and no track's"
     );
+    let header = f64::from(mt.track_rects(rect, &m)[0].y) + 2.0;
+    let of_track = picks(&mt.context_at((150.0, header), &inp));
     assert!(
-        menu.iter().filter(|(v, _)| v == "curve_remove:5").count() == 2,
-        "and in the track's own curves: {menu:?}"
+        of_track.iter().any(|(v, _)| v == "curve_remove:5"),
+        "and in the track's own curves: {of_track:?}"
     );
     assert_eq!(
         mt.commanded("curve_enable:5:0")
@@ -4288,6 +4414,70 @@ fn a_box_turns_from_its_waveform_to_its_spectrogram_keeping_its_take() {
         mt.picture_slot(key),
         Some(SlotKind::Geometry { .. })
     ));
+}
+
+/// **Each picture of a take is read once, however often the view is
+/// turned**: the summary read for the waveform and the tiles in the slot of
+/// the spectrogram are what turning back draws, with nothing asked and no
+/// spectrogram begun again -- until the take is another list.
+#[test]
+fn turning_the_view_back_asks_for_nothing_it_had_read() {
+    use crate::host::widget::element::SlotFill;
+    let list = |path: &str| {
+        format!(
+            r#"{{"1": {{"channels": 1, "sample_rate": 48000.0, "parts": [
+                {{"path": "{path}", "start": 0, "frames": 1000,
+                 "source_channels": 1, "source_frames": 1000, "source_rate": 48000.0}}]}}}}"#
+        )
+    };
+    let mut mt = from_props(&props(&format!(
+        r#"{{"tracks": ["one", "", 100, 1],
+            "clips": ["a", "one", 0, 1000, 0, "", 1], "lists": {}}}"#,
+        list("/take.wav")
+    )));
+    let read = |mt: &mut Multitrack, key: i32| {
+        for body in mt.secondary_samples() {
+            if body.source_buffer().is_none() {
+                assert!(body.name_list(key));
+            }
+        }
+        let asked = mt.ask_takes(false);
+        for bufnum in &asked {
+            mt.bulk_of(
+                *bufnum,
+                Loaded::Raw {
+                    samples: vec![0.25; 1000],
+                    channels: 1,
+                },
+            );
+        }
+        let begun = mt.fills();
+        let begun = begun
+            .iter()
+            .filter(|(_, f)| matches!(f, SlotFill::Tiles(_)))
+            .count();
+        (asked.len(), begun)
+    };
+    let turn = |mt: &mut Multitrack, view: &str| assert!(mt.set("view", &Value::from(view)));
+    assert_eq!(read(&mut mt, -7), (1, 0), "the waveform's summary");
+    turn(&mut mt, "spectrogram");
+    assert_eq!(read(&mut mt, -7), (1, 1), "the spectrogram, begun");
+    for _ in 0..2 {
+        turn(&mut mt, "trace");
+        assert_eq!(read(&mut mt, -7), (0, 0), "the summary is at hand");
+        assert!(mt.takes[&1].sample_shape().is_some());
+        turn(&mut mt, "spectrogram");
+        assert_eq!(read(&mut mt, -7), (0, 0), "and so are the tiles");
+    }
+    // another list under the same number is another take
+    turn(&mut mt, "trace");
+    assert!(mt.set("lists", &Value::from(list("/other.wav"))));
+    assert_eq!(read(&mut mt, -8), (1, 0));
+    turn(&mut mt, "spectrogram");
+    assert_eq!(read(&mut mt, -8), (1, 1));
+    // and a card that let go of the pictures has them begun again
+    crate::host::widget::element::Slotted::slot_dropped(&mut mt);
+    assert_eq!(read(&mut mt, -8).1, 1);
 }
 
 /// **A box is drawn again only when what it is drawn from moves**: a frame
@@ -5166,14 +5356,20 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     assert_eq!(mt.header(&mt.tracks[0], 100.0).dials.len(), 3);
     mt.set("folder_sums", &serde_json::json!(["f", 0]));
 
-    // a press on the folder's header holds it and what it holds
+    // a press on the folder's header holds it alone, and what it holds is
+    // drawn under it
     let inp = input(&m, rect, len);
     let at = mt.track_rects(rect, &Metrics::default());
     // right of the nesting band, on each track's own header
     let beside = |i: usize| (f64::from(rect.x) + 90.0, f64::from(at[i].y) + 2.0);
     mt.press(beside(0), &inp);
     mt.release(beside(0), true, &inp);
-    assert_eq!(mt.held_tracks, ["f", "noise"]);
+    assert_eq!(mt.held_tracks, ["f"]);
+    assert!(mt.under_held("noise") && !mt.under_held("tone") && !mt.under_held("f"));
+    let mut taken = mt.clone();
+    taken.remove_track().expect("removed");
+    let left: Vec<&str> = taken.tracks.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(left, ["tone"], "it goes with what it holds");
 
     // the menu over the third: into the folder; over the second: out of it
     let verbs = |entries: &[crate::host::menu::Entry]| -> Vec<String> {

@@ -303,7 +303,7 @@ impl Line {
     /// nothing done.
     pub fn holds(args: &[OscType]) -> bool {
         matches!(args.first(), Some(OscType::String(tag))
-            if ["marked", "tracks_marked", "focus"].contains(&tag.as_str()))
+            if ["marked", "tracks_marked", "curves_marked", "focus"].contains(&tag.as_str()))
     }
 
     /// **Verb `verb` not performed, for `why`**, called as its entry in the
@@ -372,7 +372,14 @@ impl Line {
 }
 
 /// The reports that say no edit was made.
-const NO_EDIT: &[&str] = &["refused", "menu", "marked", "tracks_marked", "focus"];
+const NO_EDIT: &[&str] = &[
+    "refused",
+    "menu",
+    "marked",
+    "tracks_marked",
+    "curves_marked",
+    "focus",
+];
 
 /// What the edit reported as `tag` is called ([`EDITS`]).
 fn edit_said(tag: &str) -> Option<&'static str> {

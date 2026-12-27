@@ -285,6 +285,16 @@ pub struct Multitrack {
     /// **The tracks never recorded onto**, by name -- the `record_safe` prop, a
     /// name set as `loops` is: each is marked with a padlock before its name.
     pub(super) record_safe: Vec<String>,
+    /// **The curves armed**, by name -- the `curves_armed` prop: a hand on what
+    /// one moves writes into it. Not given, no curve's row offers the switch.
+    pub(super) curves_armed: Option<Vec<String>>,
+    /// **The tracks some automation of which is heard**, by name -- the
+    /// `automating` prop: the border of their `A`, shown or not.
+    pub(super) automating: Vec<String>,
+    /// **The chains of effects** of the tracks and the boxes that have any, by
+    /// name, and whether some effect of each is heard -- the `effects` prop.
+    /// Not given, no header offers their switch.
+    pub(super) effects: Option<HashMap<String, bool>>,
     /// **A track's name being typed over its header** ([`naming`]): the
     /// window's, until it is given or given up.
     naming: Option<naming::Naming>,
@@ -439,6 +449,11 @@ pub struct Multitrack {
     /// Shift the tracks between. Told to an owner that follows the hand as
     /// `"tracks_marked"`, beside the boxes.
     pub(super) held_tracks: Vec<String>,
+    /// **The curves held by the headers of their rows**, by name: what a
+    /// Delete takes away and the owner's verbs over curves act on.
+    pub(super) held_curves: Vec<String>,
+    /// The curves held as they were last told, `"curves_marked"`.
+    pub(super) told_curves: Option<Vec<String>>,
     /// The tracks it last told, by name.
     pub(super) told_tracks: Option<Vec<String>>,
     /// Which layers are **not drawn**, by curve name. What is hidden is not
@@ -526,6 +541,10 @@ pub struct Multitrack {
     /// leaves this set when its samples are known to have changed under it
     /// ([`Samples::forget_take`]), which is how it is asked for again.
     asked: HashSet<i32>,
+    /// **The takes drawn from their files, in the picture not shown**: the
+    /// body each had when the view was turned, which turning it back puts in
+    /// its place with the summary it had read ([`Self::set_view`]).
+    unshown: HashMap<i32, SignalElement>,
     /// **The roll bodies, by box name** -- a box whose contents are notes rather
     /// than samples.
     ///
@@ -589,6 +608,9 @@ impl Default for Multitrack {
             locked: HashSet::new(),
             frozen: None,
             record_safe: Vec::new(),
+            automating: Vec::new(),
+            curves_armed: None,
+            effects: None,
             naming: None,
             boxless: Vec::new(),
             folders: HashMap::new(),
@@ -624,6 +646,8 @@ impl Default for Multitrack {
             tell_marks: false,
             told: None,
             held_tracks: Vec::new(),
+            held_curves: Vec::new(),
+            told_curves: None,
             told_tracks: None,
             meters: HashMap::new(),
             lamps: HashMap::new(),
@@ -647,6 +671,7 @@ impl Default for Multitrack {
             next_view: 0,
             listed: HashMap::new(),
             asked: HashSet::new(),
+            unshown: HashMap::new(),
             rolls: HashMap::new(),
             contents: 0,
             kept: Default::default(),
@@ -1004,7 +1029,7 @@ impl Element for Multitrack {
         (!self.fixed).then_some(crate::host::widget::element::Holding {
             things: !self.selected.is_empty(),
             area: true,
-            track: !self.held_tracks.is_empty(),
+            track: !self.held_tracks.is_empty() || !self.held_curves.is_empty(),
         })
     }
 
@@ -1193,7 +1218,7 @@ impl Element for Multitrack {
             self.told = Some(names);
             said.push(args);
         }
-        said.extend(self.take_track_marks());
+        said.extend(self.take_header_marks());
         said
     }
 
@@ -1341,6 +1366,14 @@ impl OnAxis for Multitrack {
                 })
                 .collect(),
             curves: self.offers(headers::AUTOMATION).then_some(true),
+            automated: false,
+            effects: self
+                .effects
+                .as_ref()
+                .filter(|_| self.offers(headers::EFFECTS))
+                .map(|_| track::Chain::Empty),
+            active: None,
+            writes: None,
             lanes: self
                 .lanes_shown
                 .as_ref()
@@ -1398,6 +1431,7 @@ impl Slotted for Multitrack {
     /// The card let go of every view's picture: each hands it over again.
     fn slot_dropped(&mut self) {
         for view in self.views.values_mut() {
+            view.begun = None;
             Slotted::slot_dropped(&mut view.body);
         }
     }
@@ -1415,10 +1449,12 @@ impl Multitrack {
             }
             if let Some(body) = props::take_list_body(list, view) {
                 self.takes.insert(*source, body);
+                self.unshown.remove(source);
             }
         }
         for gone in self.listed.keys().filter(|n| !lists.contains_key(n)) {
             self.takes.remove(gone);
+            self.unshown.remove(gone);
         }
         self.listed = lists;
         self.sync_views();
@@ -1467,6 +1503,8 @@ impl Samples for Multitrack {
     }
 
     fn forget_take(&mut self, bufnum: i32) -> bool {
+        self.unshown
+            .retain(|_, body| body.source_buffer() != Some(bufnum));
         self.asked.remove(&bufnum)
     }
 

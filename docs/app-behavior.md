@@ -293,8 +293,8 @@ code that keeps it lives.
   name (`docs/gui-protocol.md`, `remember`). *(Found 2026-12-10: an edit
   unfolded every section beside the tracks, scrolled their column to its
   top and put the mixer back at the master.)*
-- **What the hand holds outlives a window composed again.** The boxes and
-  the tracks held, and the notes marked on a roll, are the host's, told to
+- **What the hand holds outlives a window composed again.** The boxes, the
+  tracks and the curves held, and the notes marked on a roll, are the host's, told to
   the owner as they change (the tracks at the press that changed them, ahead
   of any edit the gesture makes), and the owner states them back with every
   window it composes, so opening a panel or reordering the tracks keeps them
@@ -502,8 +502,8 @@ code that keeps it lives.
   list for that kind of item, the same list the application gave the bar
   (over a box, the multitrack's Edit verbs over what is held and its Region
   menu; over a track, a group or a folder, a paste, its deletion and its Track
-  menu, after its Take lanes over a take lane and its
-  Curves over an automation row; over a time ruler, View > Ruler with its
+  menu, after its Take lanes over a take lane; over an automation row, its
+  header included, the Curves alone; over a time ruler, View > Ruler with its
   Follow and Zoom to fit, and over a section the Track menu's verbs over one
   section, which act on that section and leave the cursor where it is; over
   the audio editor's value ruler, the options of what is on the vertical it
@@ -615,6 +615,24 @@ code that keeps it lives.
   the preferences). *(Found 2026-12-22: one level of nesting dropped the
   automation switch and two the width's dial, because they were laid out
   last.)*
+- **A folder held is held alone, and shows its reach.** A press on a group's
+  or a folder's header holds that one track, so a verb over the tracks held
+  acts on it and not on each it holds; what goes with it (deleted, hidden,
+  frozen) is drawn with a fainter wash of the selection
+  (`track::Hold::Within`), and is not held. An automation row's header holds
+  its curve the same way, one kind of thing at a time
+  (`Multitrack::press_curve_header`). *(Found 2026-12-27: a press on a group
+  held every track in it, all drawn alike, and an automation row could not be
+  held at all.)*
+- **A switch says with its fill what it does, and with its border that there
+  is something.** A track's `A` is filled while its automation rows are
+  shown and bordered in its color while some automation is heard; an `E` is
+  filled while the effects are heard and bordered while there are any
+  (`track::draw_rung_toggle`). What is hidden or bypassed is still announced.
+- **A curve is armed apart from a recording.** The `W` of an automation row
+  arms the curve: a hand on its control writes into it while the multitrack
+  plays, with no track armed and no recording under way, and arming a track
+  to record arms none of its curves (`MultitrackEditor::arm_curves`).
 - **A size a hand changes has an edge to drag.** A track's row, an
   automation row and the headers' width are each dragged by the edge the eye
   sees, the gap beside it included, with the pointer saying so; a wheel with

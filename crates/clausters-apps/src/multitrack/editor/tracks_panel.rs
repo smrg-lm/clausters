@@ -226,6 +226,7 @@ impl MultitrackEditor {
         };
         let mut corrections = self.hold_boxes(Vec::new());
         self.held_by_header = tracks;
+        self.curves_held.clear();
         for folder in &over {
             self.folded.remove(folder);
         }
@@ -268,7 +269,13 @@ impl MultitrackEditor {
             return (Some("no track is held".into()), Vec::new());
         }
         let mut rows = self.multitrack().tracks.clone();
-        let named = |t: &Track| tracks.contains(&t.id);
+        // **a group goes with what it holds**, which is drawn under it
+        let within: Vec<NodeId> = {
+            let multitrack = self.multitrack();
+            let inside = |id: &NodeId| routing::descendants(&multitrack, *id);
+            tracks.iter().flat_map(inside).collect()
+        };
+        let named = |t: &Track| tracks.contains(&t.id) || within.contains(&t.id);
         if !rows.iter().any(named) {
             return (Some("no such track".into()), Vec::new());
         }

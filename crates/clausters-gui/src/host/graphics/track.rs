@@ -15,7 +15,9 @@
 //! track's clips through the same [`View`], so a clip at offset 8 lines up
 //! across tracks. Placement/geometry is display logic -- this stays gui-side.
 
-use clausters_apps::track_headers::{ARM, AUTOMATION, CONTROLS, LANES, METER, MONITOR, SOLO};
+use clausters_apps::track_headers::{
+    ARM, AUTOMATION, CONTROLS, EFFECTS, LANES, METER, MONITOR, SOLO,
+};
 use clausters_core::analysis::measure;
 use clausters_core::graphs::mixer as ports;
 use clausters_document::multitrack::recording::Monitor;
@@ -68,6 +70,15 @@ pub struct Header {
     /// the toggle. `None` on a track with no automation to show or hide -- a
     /// button for rows that do not exist is a button that does nothing.
     pub curves: Option<bool>,
+    /// Whether some automation of the track is heard, shown or not.
+    pub automated: bool,
+    /// **The track's chain of effects**, when the track offers its switch.
+    pub effects: Option<Chain>,
+    /// Whether a curve drives what it targets, in the header of its own row.
+    pub active: Option<bool>,
+    /// Whether a hand on what a curve moves writes into it, in the header of
+    /// its own row. Nothing of what is recorded on the track ([`Self::arm`]).
+    pub writes: Option<bool>,
     /// **How many nesting columns the band's left edge gives up**
     /// ([`nest_w`]): one per folder that holds the track and one
     /// for its own number, drawn by whoever stacks the tracks. The header's
@@ -99,6 +110,35 @@ pub struct Header {
     pub color: Option<clausters_gui_draw::theme::Tint>,
 }
 
+/// The part of a curve's row that is its switch, among the names of
+/// [`CONTROLS`].
+const ACTIVE: &str = "active";
+/// And the part that is its arm.
+const WRITES: &str = "writes";
+
+/// **What a chain of effects is doing**, as its switch shows it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Chain {
+    /// It holds none.
+    #[default]
+    Empty,
+    /// Every one it holds is bypassed.
+    Bypassed,
+    /// Some effect of it is heard.
+    On,
+}
+
+impl Chain {
+    /// What the switch says under a resting pointer.
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Empty => "No effects",
+            Self::Bypassed => "Effects bypassed",
+            Self::On => "Effects heard",
+        }
+    }
+}
+
 /// **How many dials a header lays out**: the strip's volume, pan and width.
 pub const MAX_DIALS: usize = 3;
 
@@ -121,6 +161,9 @@ impl Header {
             || self.solo.is_some()
             || !self.dials.is_empty()
             || self.curves.is_some()
+            || self.effects.is_some()
+            || self.active.is_some()
+            || self.writes.is_some()
             || self.lanes.is_some()
             || self.arm.is_some()
             || self.monitor.is_some()
@@ -151,6 +194,9 @@ impl Header {
             self.mute,
             self.solo,
             self.curves,
+            self.effects.map(|chain| chain == Chain::On),
+            self.active,
+            self.writes,
             self.lanes,
             self.arm,
             self.monitor.map(|m| !m.is_off()),
@@ -179,6 +225,12 @@ pub struct HeaderParts {
     pub dials: [Option<Rect>; MAX_DIALS],
     /// The automation toggle, when the track offers it.
     pub curves: Option<Rect>,
+    /// The effects' switch, when the track offers it.
+    pub effects: Option<Rect>,
+    /// A curve's own switch, in its row's header.
+    pub active: Option<Rect>,
+    /// A curve's arm, in its row's header.
+    pub writes: Option<Rect>,
     /// The take lanes' toggle, when the track offers it.
     pub lanes: Option<Rect>,
     /// The arm toggle, when the track offers it.
@@ -203,6 +255,14 @@ pub enum HeaderPart {
     /// shortest thing that makes a multitrack with automation readable while
     /// the rules that replace it are worked out.
     Curves,
+    /// **The effects' switch**: the whole chain bypassed, or heard again.
+    Effects,
+    /// **A curve's switch**, in its own row: whether it drives what it
+    /// targets.
+    Active,
+    /// **A curve's arm**, in its own row: whether a hand on what it moves
+    /// writes into it.
+    Writes,
     /// **The fold toggle** of a folder: the tracks it holds hidden or shown.
     /// It is in the folder's nesting column rather than among the controls,
     /// so the multitrack that lays the columns out finds it there.
@@ -267,6 +327,9 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         solo: None,
         dials: [None; MAX_DIALS],
         curves: None,
+        effects: None,
+        active: None,
+        writes: None,
         lanes: None,
         arm: None,
         monitor: None,
@@ -286,8 +349,14 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     // -- so each control of a port is a dial, which reads and turns in the
     // space a header actually has, and takes a square cell like the toggles
     // beside it.
-    for (control, ..) in CONTROLS {
+    // **A curve's own two are no choice of a reader's**, so they are none of
+    // the controls named there
+    let named = CONTROLS.iter().map(|(name, ..)| *name);
+    for control in [ACTIVE, WRITES].into_iter().chain(named) {
         let slot = match control {
+            ACTIVE => header.active.map(|_| &mut parts.active),
+            WRITES => header.writes.map(|_| &mut parts.writes),
+            EFFECTS => header.effects.map(|_| &mut parts.effects),
             METER => continue,
             ports::MUTE => header.mute.map(|_| &mut parts.mute),
             SOLO => header.solo.map(|_| &mut parts.solo),
@@ -330,6 +399,12 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Dial(i))
     } else if over(parts.curves) {
         Some(HeaderPart::Curves)
+    } else if over(parts.effects) {
+        Some(HeaderPart::Effects)
+    } else if over(parts.active) {
+        Some(HeaderPart::Active)
+    } else if over(parts.writes) {
+        Some(HeaderPart::Writes)
     } else if over(parts.lanes) {
         Some(HeaderPart::Lanes)
     } else if over(parts.arm) {
@@ -407,6 +482,25 @@ pub(crate) fn draw_toggle(
     super::controls::lit_switch(d, on, Some(letter), None, r, Some(lit), false, size);
 }
 
+/// **A toggle whose border says something its fill does not**: `rung`, a
+/// border of its color wide enough to be read as one, whether the toggle is on
+/// or not. A track's `A` is lit while its automation is shown and rung while
+/// some is heard; a chain's `E` is lit while it is heard and rung while there
+/// is one.
+pub(crate) fn draw_rung_toggle(
+    d: &mut Draw,
+    r: Rect,
+    (on, rung): (bool, bool),
+    letter: &str,
+    lit: clausters_gui_draw::theme::Color,
+) {
+    draw_toggle(d, r, on, letter, lit);
+    if rung {
+        let (mesh, m, _) = d.parts();
+        mesh.round_border(r, 2.0 * m.divider_w, m.radius_md, lit);
+    }
+}
+
 /// Draws a header's controls into `band` (the name is drawn by [`draw`], which
 /// owns the ellipsis against the band it actually got).
 fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
@@ -421,10 +515,10 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
         };
     toggle(parts.mute, header.mute == Some(true), "M", theme.mute);
     toggle(parts.solo, header.solo == Some(true), "S", theme.solo);
-    // **`A` for the automation under this track**, lit when its rows are shown
-    // -- the toggle reads as on when there is something to see, the way the two
-    // beside it read as on when they are doing something.
-    toggle(parts.curves, header.curves == Some(true), "A", theme.accent);
+    // **`A` in a curve's own row**, lit while it drives what it targets
+    // and **`W` beside it**, lit while a hand on what it moves writes into it
+    toggle(parts.active, header.active == Some(true), "A", theme.accent);
+    toggle(parts.writes, header.writes == Some(true), "W", theme.warn);
     // **`L` for the take lanes**, lit while they are shown as rows
     toggle(parts.lanes, header.lanes == Some(true), "L", theme.accent);
     // **`R` for a track armed, and `I` for its input**, brighter while it is
@@ -438,11 +532,30 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
         if always { theme.hilite } else { theme.warning },
     );
     let mut d = Draw::new(mesh, m, theme);
+    // **`A` for the automation under this track**, lit when its rows are shown
+    // -- the toggle reads as on when there is something to see -- and rung
+    // while some of it is heard, shown or not
+    if let Some(r) = parts.curves {
+        let states = (header.curves == Some(true), header.automated);
+        draw_rung_toggle(&mut d, r, states, "A", theme.accent);
+    }
+    // **`E` for the effects**, lit while they are heard and rung while the
+    // chain has any
+    if let (Some(r), Some(chain)) = (parts.effects, header.effects) {
+        draw_chain_switch(&mut d, r, chain);
+    }
     for (dial, cell) in header.dials.iter().zip(parts.dials) {
         if !dial.live {
             draw_dial(&mut d, cell, dial.fraction);
         }
     }
+}
+
+/// **The switch of a chain of effects in `r`**: a track's header's, and the
+/// one in a box's name line.
+fn draw_chain_switch(d: &mut Draw, r: Rect, chain: Chain) {
+    let states = (chain == Chain::On, chain != Chain::Empty);
+    draw_rung_toggle(d, r, states, "E", d.theme.effects);
 }
 
 /// One dial. The same one a `knob` widget draws, and deliberately: a control
@@ -682,6 +795,17 @@ fn local_t(cr: Rect, local: &View, x: f64) -> f64 {
     local.start + local.len * (x - cr.x as f64) / cr.w.max(1.0) as f64
 }
 
+/// **How a header is held**, which its band is drawn by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    /// Not at all.
+    No,
+    /// It is what the hand holds.
+    Held,
+    /// A folder over it is held, so what is done to the folder reaches it.
+    Within,
+}
+
 /// Draws one track into `rect`: the header (with `label` and its
 /// controls) and the track field. **Not** its clips -- those are widgets the
 /// layout places, drawn from their own placements ([`draw_clip`]), so the track
@@ -697,7 +821,7 @@ pub fn draw(
     header: &Header,
     ruler: bool,
     indent: f32,
-    selected: bool,
+    hold: Hold,
 ) {
     let (mesh, m, theme) = d.parts();
     // The header band on the left -- the group's indent, so every member of the
@@ -710,7 +834,7 @@ pub fn draw(
         c.x < band.x + band.w && band.x < c.x + c.w && c.y < band.y + band.h && band.y < c.y + c.h
     });
     if shown {
-        draw_band(mesh, m, theme, rect, band, label, header, indent, selected);
+        draw_band(mesh, m, theme, rect, band, label, header, indent, hold);
     }
     let body = track_body(rect, ruler, indent, m);
     if body.w > 0.0 && body.h > 0.0 {
@@ -718,6 +842,9 @@ pub fn draw(
         mesh.border(body, m.divider_w, theme.frame);
     }
 }
+
+/// How much of a held header's wash one under it has ([`Hold::Within`]).
+const WITHIN_WASH: f32 = 0.4;
 
 /// **The header band of [`draw`]**: its ground, the track's color, the
 /// selection's wash, the name and the controls.
@@ -731,7 +858,7 @@ fn draw_band(
     label: Option<&str>,
     header: &Header,
     indent: f32,
-    selected: bool,
+    hold: Hold,
 ) {
     mesh.rect(band, theme.header);
     let parts = header_parts(band, header, m);
@@ -748,10 +875,19 @@ fn draw_band(
     // **A selected track says so on its header**, in the two roles every
     // selection in this host is drawn in: the wash a held clip has, and its
     // edge. It is a wash over the band rather than a replacement of it, so the
-    // name and the three controls go on reading as themselves.
-    if selected {
-        mesh.rect(band, theme.selected_fill);
-        mesh.border(band, m.divider_w, theme.selected_edge);
+    // name and the three controls go on reading as themselves. **One a held
+    // folder holds has a fainter wash and no edge**: it goes where the folder
+    // goes, and is not what is held.
+    match hold {
+        Hold::Held => {
+            mesh.rect(band, theme.selected_fill);
+            mesh.border(band, m.divider_w, theme.selected_edge);
+        }
+        Hold::Within => {
+            let wash = clausters_gui_draw::theme::with_alpha(theme.selected_fill, WITHIN_WASH);
+            mesh.rect(band, wash);
+        }
+        Hold::No => {}
     }
     if let Some(t) = label {
         font::text_ellipsis(
@@ -1030,6 +1166,8 @@ pub struct ClipMarks {
     pub locked: bool,
     /// It does not sound.
     pub muted: bool,
+    /// Its chain of effects, a switch after the marks where it has any.
+    pub effects: Chain,
 }
 
 /// Draws a clip's **name**, into whichever mesh is painted over its bodies.
@@ -1074,7 +1212,33 @@ pub fn draw_clip_label(d: &mut Draw, cr: Rect, label: &str, marks: ClipMarks) {
         // the next plate a pad clear of this one's
         x = plate.x + plate.w + pad * 1.5;
     }
+    if marks.effects != Chain::Empty
+        && let Some(switch) = clip_effects_switch(cr, marks, d.m)
+    {
+        draw_chain_switch(d, switch, marks.effects);
+        x = switch.x + switch.w + pad;
+    }
     super::plate_text(d, label, x, cr.y + pad, end - x, scale, ink);
+}
+
+/// **Where a box's switch of its effects is**, in its name line: after the
+/// marks and before the name, as tall as a caption's plate. `None` where the
+/// box has no effects, or no room for it. The drawing and the press both read
+/// it here.
+pub fn clip_effects_switch(cr: Rect, marks: ClipMarks, m: &Metrics) -> Option<Rect> {
+    if marks.effects == Chain::Empty {
+        return None;
+    }
+    let (pad, scale) = (m.pad, m.caption_scale);
+    let lock = super::controls::icon("lock", 'L').to_string();
+    let marked = [(marks.locked, lock.as_str()), (marks.muted, "M")]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, mark)| font::width_in(font::Family::Figures, mark, scale) + 2.0 * pad)
+        .sum::<f32>();
+    let side = font::height(scale) + pad;
+    let r = Rect::new(cr.x + pad * 0.5 + marked, cr.y + pad * 0.5, side, side);
+    (r.x + r.w + pad * 0.5 <= cr.x + cr.w && r.y + r.h <= cr.y + cr.h).then_some(r)
 }
 
 /// The **source** sample position an x pixel of a clip's body falls on: the
@@ -1266,7 +1430,7 @@ mod tests {
             &header,
             false,
             120.0,
-            true,
+            Hold::Held,
         );
         let mut alone = Mesh::new();
         alone.set_clip(Some(clip));
@@ -1491,7 +1655,7 @@ mod tests {
             &Header::default(),
             false,
             metrics.header_w,
-            false,
+            Hold::No,
         );
         assert!(!m.is_empty(), "the header and the track field draw");
 

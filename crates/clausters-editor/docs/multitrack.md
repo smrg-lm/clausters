@@ -26,17 +26,22 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   ([times](applications.md#times)), which `OK` keeps. Each is one edit of the multitrack.
 - **The header** has the track's name and, under it and in this order, a
   dial for its **volume**, its **mute** and **solo** switches, an **A** that
-  shows or hides the track's automation rows under it, and two dials for its
-  **pan** and **width**, then an **R** that arms it and an **I** for its
-  input ([Recording](#recording)), with its meter along the right, a clip lamp
+  shows or hides the track's automation rows under it, an **E** that bypasses
+  its effects, an **R** that arms it for recording and an **I** for its
+  input ([Recording](#recording)), and two dials for its **pan** and
+  **width**, with its meter along the right, a clip lamp
   over each channel. A lamp lights when the track passed full scale and stays
   lit after the playback stops: a click on the meter puts it out, there and in
   the mixer, during a playback or after it, and the next play puts out every
   one. The status bar says by how many decibels it passed. Where the header is
   too narrow for all of them, the last are not drawn: a wider header shows
   them. View → Track Headers chooses which are shown at all, and the
-  preferences which a new window starts with. On a track with no
-  curve it opens a volume lane, which draws the track's level as a dimmed
+  preferences which a new window starts with. The **A** is filled while the
+  rows are shown, and has a thick coloured border while some automation of
+  the track is active, shown or hidden. The **E** says the same of the
+  effects: filled while they are heard, only its border coloured while they
+  are bypassed, and plain on a track with none. On a track with no
+  curve the **A** opens a volume lane, which draws the track's level as a dimmed
   resting line and automates nothing: the first point put on the line
   (Ctrl+click) or a point of it dragged starts the automation, and from
   then on the fader follows the curve. A curve added from a menu starts
@@ -315,6 +320,12 @@ a box. A verb that finds nothing to change says so in the status bar.
   held and no time range removes the tracks held, with everything on them,
   and leaves none held; **Delete** in the menu over a header removes them
   with a range there too.
+- A click on a group's or a folder's header holds it alone. What it holds is
+  drawn with a fainter wash, since it goes where the group goes: deleting,
+  hiding or freezing the group does the same to every track in it.
+- A click on the header of an automation row holds that curve, and lets go of
+  the tracks; `Ctrl` and a click adds a curve or lets go of it, and `Delete`
+  removes the curves held with their points.
 - A drag from that space carries the track up or down the stack, and lands
   it where it is let go, one step of the history.
 - A double click there holds the track and opens its name in a field over
@@ -347,15 +358,15 @@ a box. A verb that finds nothing to change says so in the status bar.
   group's last track, still in the group), and puts the track in a group or
   takes it out. Under the last track it makes a **New Track**, a **New
   Group** or a **New Folder** (over the tracks held, or empty) at the end,
-  and sets the rows' heights. Over a curve's own row it starts with that
-  curve: **Curve Active** turns it on or off, and **Remove Curve** removes
-  it; the menu of a box or a track does the same for each of its curves
+  and sets the rows' heights. Over a curve's own row, its header with it, the
+  menu is that curve's: **Curve Active** turns it on or off, **Hide Curve**
+  puts its row away, **Remove Curve** removes it, and after them comes the
+  Track menu's **Curves**, over the curves held; the menu of a box or a track does the same for each of its curves
   under **Active Curves** and **Remove Curve**. Over a curve's point it
   starts with **Remove the Point** (`Ctrl` and a click on it does the same; a
   curve keeps two points, so of two neither is removed), and over a knob of a header with
   **Reset** it (to unity, or the centre). Over a take lane's row the Track
-  menu's **Take lanes** come before the Track menu, and over a curve's row
-  its **Curves**.
+  menu's **Take lanes** come before the Track menu.
 - Inside the **time range** the menu is the range's, over its boxes and its
   curves' rows as over the space between, but over a curve's point, which
   keeps its own: **Play or Stop**, **Loop**, **Zoom to the Selection**
@@ -383,7 +394,28 @@ Every control a curve moves follows the curve while it plays: the header's
 dials and its mute, the strip's fader, pan and mute, a send's level, an
 effect's controls and the inspector's pan and mute of a box. Holding the control
 takes over while you hold it, and letting go gives it back to the curve.
-Holding a control writes nothing.
+What is held is written into the curve only when the curve is armed.
+
+**Recording a gesture into a curve.** The header of an automation row has two
+switches: **A**, whether the curve is active, and **W**, whether it is armed
+to be written.
+
+1. Show the curve (the track's **A**, or **Add ...** in its menu) and press
+   its **W**. Arming turns the curve on, and gives one with no points yet the
+   line it rests at.
+2. Play. There is nothing to arm for recording and no **Record** to press:
+   the **R** of a track and **Record** are for sound and notes, and an armed
+   curve has nothing to do with them.
+3. Move the control: the header's dial, the mixer's fader, a control of the
+   effect. From where you take it to where you let go, the curve takes what
+   your hand does, and past it the curve is as it was. Each pass is one step
+   of the history.
+
+A switch (a mute, an effect's on or off) has no let-go, so a click on it
+holds until the playback stops. What happens after the hand lets go of any
+other is the track's mode, **Track → Automation**: in *Read* an armed curve is
+written as *Touch* does, and *Touch*, *Latch*, *Write* and *Trim* arm every
+curve of the track at once, each **W** lit ([Time, takes and snapshots](#time-takes-and-snapshots)).
 
 A curve over a control of the track's **instrument** moves it in every note
 the instrument plays, while the note sounds, whatever value the note says of
@@ -415,7 +447,10 @@ at its top among the master, the tracks and the box held.
   **Down** move the one chosen, **Remove** takes it out with the curves
   over its controls (one undo brings them all back), and **Bypass** lets
   what it is given through as it is, faded so it does not click; a
-  bypassed effect costs nothing while it is. **Copy settings** and **Paste
+  bypassed effect costs nothing while it is. The **E** of a track's header,
+  and the one a box with effects has beside its name, bypasses the whole
+  chain, and a second press gives it back as it was: an effect bypassed by
+  itself before stays so. **Copy settings** and **Paste
   settings** carry one effect's values onto another of the same def.
 - **Sidechain**, for an effect whose def has one, says what the effect
   listens to beside what it processes, as a compressor that lowers one track
@@ -696,7 +731,7 @@ track goes into one and out of it:
   one it is in.
 - **Track → Take out of the group** takes the tracks held out of theirs.
 
-A press on a group's header holds it with every track it holds. Its mute
+A press on a group's header holds it, and draws what it holds with it. Its mute
 and its solo reach every track it holds, at any depth, and leave each
 track's own toggles as they were.
 
@@ -863,7 +898,8 @@ each is one entry of the history.
   multitrack's and stay in time.
 - **Automation** sets what a track's curves do while it plays. *Off* plays
   the strip's own values and leaves the curves as they are; *Read* plays the
-  curves. In the other modes a hand on a control a curve moves (a header's
+  curves, and writes only into those armed by themselves (the **W** of a
+  curve's row). In the other modes a hand on a control a curve moves (a header's
   fader or pan, a strip's fader or send, a control of an effect in the
   track's chain) writes into the curve while the transport rolls: *Touch*
   while it holds the control, the curve as it was once it lets go; *Latch*
@@ -873,8 +909,10 @@ each is one entry of the history.
   one entry of the history.
 - **Record inputs...** asks which inputs of the device the track records,
   counted from 1.
-- **Curves**: *Add a trim curve* puts a second curve on the port of each
-  curve shown, added to it (in decibels over a level), so a level is moved
+- **Curves** act on the curves held by their rows' headers, or, with none,
+  on those shown on the tracks held: *Turn curves on or off*, *Arm curves to
+  write* and *Remove curves* are a row's own. *Add a trim curve* puts a second curve on the port of each
+  curve, added to it (in decibels over a level), so a level is moved
   over existing automation without redrawing it; *Coalesce the trims* folds
   it into the curve. *Curve region from the selection* makes the selected
   span of the curves shown an object, drawn as a named band along the top

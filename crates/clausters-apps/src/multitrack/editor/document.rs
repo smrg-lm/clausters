@@ -434,6 +434,9 @@ impl MultitrackEditor {
         self.held.clear();
         self.held_by_header.clear();
         self.armed.clear();
+        self.curves_armed.clear();
+        self.curves_held.clear();
+        self.chains_bypassed.clear();
         self.recording = None;
         self.set_under_way(None);
         self.revealed.clear();
@@ -441,7 +444,8 @@ impl MultitrackEditor {
         let mut corrections = self.cursor_corrections();
         for correction in &mut corrections {
             if let Some(props) = correction.props.as_object_mut() {
-                let gone = json!({"selected": [], "held_tracks": [], "sel_start": 0, "sel_len": 0});
+                let gone = json!({"selected": [], "held_tracks": [], "held_curves": [],
+                    "sel_start": 0, "sel_len": 0});
                 props.extend(gone.as_object().cloned().unwrap_or_default());
             }
         }

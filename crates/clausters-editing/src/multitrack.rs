@@ -596,6 +596,37 @@ pub fn resting(multitrack: &Multitrack) -> String {
     names.join(" ")
 }
 
+/// **The tracks some automation of which is heard**, by name,
+/// space-separated: the `automating` prop, which their headers say whether
+/// the curves are shown or not. A curve of a track's is heard while it is on
+/// and has points, and its track plays its automation.
+pub fn automating(multitrack: &Multitrack) -> String {
+    use clausters_document::multitrack::AutomationMode;
+    tracks_named(multitrack, |track| {
+        track.automation_mode != Some(AutomationMode::Off)
+            && track
+                .automation
+                .iter()
+                .any(|curve| curve.enabled && !curve.points.is_empty())
+    })
+}
+
+/// **The chains of effects there are**, as flat `name heard` pairs over the
+/// tracks and the boxes that have any: the `effects` prop. `heard` is `1`
+/// where some effect of the chain is not bypassed, and `0` where every one is.
+pub fn effects(multitrack: &Multitrack) -> Vec<Value> {
+    let tracks = multitrack.tracks.iter().map(|t| (t.id, &t.effects));
+    let boxes = multitrack.regions().map(|r| (r.id, &r.effects));
+    tracks
+        .chain(boxes)
+        .filter(|(_, chain)| !chain.is_empty())
+        .flat_map(|(id, chain)| {
+            let heard = chain.iter().any(|effect| !effect.bypass);
+            [json!(id.0.to_string()), json!(i32::from(heard))]
+        })
+        .collect()
+}
+
 /// The automations a hand has folded away, by name -- **read out of the multitrack**,
 /// because which curves a person had showing is part of reopening the multitrack as
 /// they left it.
@@ -1123,6 +1154,8 @@ const PROPS: &[&str] = &[
     "off",
     "resting",
     "automated",
+    "automating",
+    "effects",
     "loops",
     "frozen",
     "record_safe",
@@ -1236,6 +1269,8 @@ impl<'a> Drawing<'a> {
             "off" => off(multitrack).into(),
             "resting" => resting(multitrack).into(),
             "automated" => automated(multitrack).into(),
+            "automating" => automating(multitrack).into(),
+            "effects" => effects(multitrack).into(),
             "loops" => loops(self.boxes()).into(),
             "frozen" => frozen(multitrack).into(),
             "record_safe" => record_safe(multitrack).into(),

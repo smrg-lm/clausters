@@ -17,6 +17,11 @@
 //!   (made when there is none), each value written as its offset from the
 //!   curve, as the trim adds it (`trims::added`): decibels over a gain.
 //!
+//! **A curve is armed by itself too** ([`MultitrackEditor::arm_curves`]): on
+//! a track whose mode does not write, a hand on what an armed curve moves
+//! writes into it as a touch does. It is no part of a recording: the track
+//! need not be armed for one, and what writes is the transport rolling.
+//!
 //! The span a pass covers is replaced and the curve outside it keeps every
 //! value it had (`nodes::splice_points`).
 //!
@@ -75,6 +80,9 @@ fn targets(curve: &Automation<Second>, target: &CurveTarget, trim: bool) -> bool
     curve.trim == trim && CurveTarget::read(&curve.target).as_ref() == Some(target)
 }
 
+/// The verb that arms curves, or lets them go.
+pub const ARM_CURVE: &str = "curve_arm";
+
 impl MultitrackEditor {
     /// **A hand on a parameter a curve moves**, at `at` seconds of a
     /// rolling transport (`None` while it is stopped): kept in its pass
@@ -100,13 +108,23 @@ impl MultitrackEditor {
             return Vec::new();
         };
         let target = &parameter.target;
-        let mode = self
-            .multitrack()
-            .track(track)
-            .and_then(|t| t.automation_mode)
-            .filter(|m| m.writes())
-            // a switch latches in any mode that writes
-            .map(|m| if latch { AutomationMode::Latch } else { m });
+        let mode = {
+            let multitrack = self.multitrack();
+            let armed = || {
+                multitrack
+                    .curve_of(parameter)
+                    .is_some_and(|curve| self.curves_armed.contains(&curve.id))
+            };
+            multitrack
+                .track(track)
+                .and_then(|t| match t.automation_mode {
+                    Some(mode) if mode.writes() => Some(mode),
+                    Some(AutomationMode::Off) => None,
+                    _ => armed().then_some(AutomationMode::Touch),
+                })
+                // a switch latches in any mode that writes
+                .map(|m| if latch { AutomationMode::Latch } else { m })
+        };
         let Some(mode) = mode else {
             return Vec::new();
         };
@@ -139,6 +157,92 @@ impl MultitrackEditor {
             }
             (None, _) => Vec::new(),
         }
+    }
+
+    /// **The curves a hand on their control writes into** while the multitrack
+    /// plays: those armed, and every one of a track whose mode writes.
+    #[must_use]
+    pub fn curves_armed(&self) -> Vec<NodeId> {
+        self.multitrack()
+            .tracks
+            .iter()
+            .flat_map(|track| {
+                let writes = track.automation_mode.is_some_and(AutomationMode::writes);
+                track.automation.iter().map(move |curve| (writes, curve.id))
+            })
+            .filter(|(writes, id)| *writes || self.curves_armed.contains(id))
+            .map(|(_, id)| id)
+            .collect()
+    }
+
+    /// **`curves` armed, or let go** (`on`; the other state where it is not
+    /// said): a hand on what an armed curve moves writes into it while the
+    /// multitrack plays, for as long as the hand holds it, or as the track's
+    /// mode says where that writes. The window's state and no edit, but for
+    /// what an armed curve needs to be heard under the hand: it is turned on,
+    /// and one with no points is given the line it rests at.
+    pub(super) fn arm_curves(
+        &mut self,
+        curves: &[NodeId],
+        on: Option<bool>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if curves.is_empty() {
+            let why = "a curve is armed: hold one by its header, or show one on a track held";
+            return (Some(why.into()), Vec::new());
+        }
+        let on = on.unwrap_or_else(|| {
+            let armed = self.curves_armed();
+            !curves.iter().all(|id| armed.contains(id))
+        });
+        let multitrack = self.multitrack().clone();
+        let mut tracks = multitrack.tracks.clone();
+        for id in curves {
+            let Some((track, at)) = tracks.iter_mut().find_map(|track| {
+                let at = track.automation.iter().position(|c| c.id == *id)?;
+                Some((track, at))
+            }) else {
+                return (Some("only a track's curve is armed".into()), Vec::new());
+            };
+            match track.automation_mode {
+                Some(AutomationMode::Off) if on => {
+                    return (Some("the track's automation is off".into()), Vec::new());
+                }
+                Some(mode) if mode.writes() && !on => {
+                    let why = "the track's automation mode writes into every curve: \
+                               set it to Read to arm them one by one";
+                    return (Some(why.into()), Vec::new());
+                }
+                _ => {}
+            }
+            if on {
+                let rests = clausters_document::multitrack::target::track_points(
+                    &multitrack,
+                    track,
+                    &track.automation[at],
+                );
+                let curve = &mut track.automation[at];
+                curve.enabled = true;
+                if let Some(line) = rests {
+                    curve.points = line;
+                }
+            }
+        }
+        for id in curves {
+            if on {
+                self.curves_armed.insert(*id);
+            } else {
+                self.curves_armed.remove(id);
+            }
+        }
+        let (reason, mut corrections) = if tracks == multitrack.tracks {
+            (None, Vec::new())
+        } else {
+            let intent = MultitrackIntent::SetTracks { tracks };
+            self.mixed(super::landing::to_payloads(&[intent]), "arm a curve", out)
+        };
+        corrections.extend(self.recording_corrections());
+        (reason, corrections)
     }
 
     /// **The transport stopped at `at`** (`None` where it was not rolling):

@@ -1413,6 +1413,17 @@
  },
  {
   "builder": "meter",
+  "option": "source",
+  "value": 7,
+  "tree": {
+   "type": "meter",
+   "bus": 0,
+   "rate": "audio",
+   "source": "7"
+  }
+ },
+ {
+  "builder": "meter",
   "option": "ruler",
   "value": "beats",
   "tree": {

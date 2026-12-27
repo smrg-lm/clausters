@@ -296,6 +296,7 @@
     },
     "props": {
       "automated": [],
+      "automating": "1",
       "boxless": "",
       "clips": [
         "3",
@@ -316,6 +317,7 @@
         1.0,
         40.0
       ],
+      "effects": [],
       "folder_sums": [],
       "folders": [],
       "frozen": "",
@@ -492,6 +494,7 @@
     "sources": {},
     "props": {
       "automated": [],
+      "automating": "1",
       "boxless": "",
       "clips": [
         "3",
@@ -512,6 +515,7 @@
         1.0,
         40.0
       ],
+      "effects": [],
       "folder_sums": [],
       "folders": [],
       "frozen": "",
@@ -704,6 +708,7 @@
     },
     "props": {
       "automated": [],
+      "automating": "1",
       "boxless": "",
       "clips": [
         "3",
@@ -724,6 +729,7 @@
         1.0,
         40.0
       ],
+      "effects": [],
       "folder_sums": [],
       "folders": [],
       "frozen": "",

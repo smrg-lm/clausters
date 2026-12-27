@@ -272,6 +272,7 @@ impl Call {
             }),
             Self::Recording => json!({
                 "armed": editor.armed().iter().map(|id| id.0).collect::<Vec<_>>(),
+                "curves_armed": editor.curves_armed().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "recording": editor.is_recording(),
             }),
             Self::Mixer => json!({

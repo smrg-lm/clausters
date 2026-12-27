@@ -252,7 +252,7 @@ identity.
 each is read by the same name and set by `setRipple`, `setOverlap`,
 `setFollows`, `setPasteMode` and `setGridRelative`. What the tracks' headers
 show is `editor.header_controls`, a list of names (`"gain"`, `"mute"`,
-`"solo"`, `"automation"`, `"pan"`, `"width"`, `"lanes"`, `"meter"`); on the
+`"solo"`, `"automation"`, `"effects"`, `"arm"`, `"monitor"`, `"pan"`, `"width"`, `"lanes"`, `"meter"`); on the
 web `headerControls()` and `setHeaderControls(names)`. `delete_time()`,
 `insert_time()` and `crop()` (`deleteTime`, `insertTime`, `crop`) act on the
 time range and the rows a hand swept.
@@ -512,6 +512,7 @@ editor.show_panel("effects")
 editor.insert_effect("verb", owner=track)
 editor.set_effect(verb, "room", 0.8, owner=track)
 editor.bypass_effect(verb, owner=track)
+editor.bypass_effects(owner=track)             # the whole chain, or heard again
 editor.set_sidechain(duck, track=kick, owner=track)   # listens to another track
 editor.copy_effects("master", owner=track)
 editor.save_preset(verb, "Big room", owner=track)
@@ -526,6 +527,7 @@ await editor.showPanel("effects");
 await editor.insertEffect("verb", { owner: track });
 await editor.setEffect(verb, "room", 0.8, { owner: track });
 await editor.bypassEffect(verb, undefined, { owner: track });
+await editor.bypassEffects(undefined, { owner: track });  // the whole chain, or heard again
 await editor.setSidechain(duck, { track: kick, owner: track });  // listens to another track
 await editor.copyEffects("master", { owner: track });
 await editor.savePreset(verb, "Big room", { owner: track });
@@ -755,6 +757,7 @@ editor.track_timebase("beats", [track])
 editor.automation_mode("off", [track])
 editor.record_inputs(track, [0, 1])                 # counted from zero
 editor.enable_curve(curve, False)                   # it drives nothing
+editor.arm_curve(curve)                             # a hand on its control writes into it
 editor.add_trim(curve)                              # a trim over the curve
 editor.coalesce_trims(next(c for c in track.automation if c.trim))
 editor.make_curve_region(curve, 0.0, 2.0)
@@ -855,7 +858,7 @@ Beside the members every application shares
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |
 | `track_timebase`, `automation_mode`, `record_inputs`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `record()`, `recording`, `arm(track, on)`, `armed`, `punch(start, end)`, `count_in(bars)`, `pre_roll(bars)` | `record()`, `recording()`, ... | recording |
-| `enable_curve`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
+| `enable_curve`, `arm_curve`, `curves_armed`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |
 | `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
 | `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
@@ -863,7 +866,7 @@ Beside the members every application shares
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
-| `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
+| `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `bypass_effects`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
 | `set_instrument(track, def_name=None, name=None)` | `setInstrument(track, defName, { name })` | the strip's **Instrument**: what plays the track's notes, the default with no def |
 | `set_sidechain(effect, bus=None, track=None, owner=None)` | `setSidechain(effect, { bus, track, owner })` | what an effect listens to: a bus, a track, or with neither its own input |
 | `presets(def_name)`, `save_preset(effect, name, owner=None)`, `load_preset(effect, name, owner=None)` | `presets(defName)`, `savePreset(effect, name, { owner })`, `loadPreset(effect, name, { owner })` | an effect's settings kept by name for its def, and an effect set to one |

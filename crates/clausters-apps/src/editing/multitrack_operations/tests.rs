@@ -5462,11 +5462,10 @@ fn a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script() {
     let both: Vec<String> = tracks.iter().map(u64::to_string).collect();
     f.gesture(40, 15, "tracks_marked", json!(both));
     assert_eq!(shown(&f)["enabled"], json!(false));
-    // a group held with only what it holds is that group
+    // a group is a track as any
     f.gesture(39, 17, "make_group", json!([{"tracks": tracks}]));
     let group = f.editor().multitrack().tracks[0].id.0;
-    let all: Vec<String> = [group].iter().chain(&tracks).map(u64::to_string).collect();
-    f.gesture(40, 18, "tracks_marked", json!(all));
+    f.gesture(40, 18, "tracks_marked", json!([group.to_string()]));
     f.gesture(field, 19, "the drums", json!([]));
     assert_eq!(comments(&f)[0].as_deref(), Some("the drums"));
     f.gesture(39, 20, "undo", json!([]));
@@ -6534,6 +6533,118 @@ fn a_hand_in_touch_writes_the_curve_it_holds() {
     assert_eq!(curve_at(&f, 5.0), 1.0, "the curve after it as it was");
     f.import(json!({"verb": "undo"}));
     assert_eq!(curve_at(&f, 1.5), 1.0, "one entry");
+}
+
+/// **A curve armed by itself is written into by a hand on its control**, on a
+/// track that is not armed for recording and whose mode writes nothing; and
+/// one with no points is given the line it rests at, so a hand on its control
+/// writes from the first pass.
+#[test]
+fn an_armed_curve_is_written_into_whatever_the_track_records() {
+    let mut f = Fixture::new();
+    let measured = f.open("armed", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(false);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let mut tracks = mt(&f).tracks;
+    let (track, level) = (tracks[0].id, tracks[0].level);
+    let id = clausters_document::multitrack::ids::fresh(&mt(&f));
+    tracks[0]
+        .automation
+        .push(clausters_document::multitrack::Automation::new(
+            clausters_document::NodeId(id),
+            clausters_document::Opaque(json!({"port": "gain"})),
+        ));
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    let curve = id.to_string();
+    let points = |f: &Fixture| mt(f).tracks[0].automation[0].points.clone();
+    let at = |f: &Fixture, secs: f64| {
+        clausters_document::multitrack::nodes::value_at(
+            &points(f),
+            clausters_document::timebase::Second(secs),
+        )
+    };
+    assert!(points(&f).is_empty());
+
+    f.gesture(40, 2, "curve_arm", json!([curve]));
+    assert_eq!(f.editor().curves_armed().len(), 1);
+    assert!(f.editor().armed().is_empty(), "nothing is armed to record");
+    assert!(!points(&f).is_empty(), "its resting line");
+    assert!((at(&f, 0.05) - level).abs() < 1e-6, "at the track's level");
+    let gain = format!("track/{}/gain", track.0);
+    let steps = [(Some(960), 0.5), (Some(1_920), 0.25)];
+    f.drags(&gain, 3, &steps, Some(1_920));
+    assert!((at(&f, 0.03) - 0.375).abs() < 1e-6, "{}", at(&f, 0.03));
+    assert_eq!(mt(&f).tracks[0].level, level, "the level itself stays");
+
+    // let go, a hand writes nothing
+    f.gesture(40, 10, "curve_arm", json!([curve]));
+    assert!(f.editor().curves_armed().is_empty());
+    let before = points(&f);
+    f.drags(&gain, 11, &[(Some(960), 0.9)], Some(1_920));
+    assert_eq!(points(&f), before);
+
+    // a mode that writes arms every curve, and one is not let go alone
+    f.gesture(39, 15, "automation_latch", json!([{"tracks": [track.0]}]));
+    assert_eq!(f.editor().curves_armed().len(), 1);
+    f.gesture(40, 16, "curve_arm", json!([curve]));
+    assert_eq!(f.editor().curves_armed().len(), 1);
+
+    // held by its header, it is what a verb over curves acts on
+    f.gesture(39, 17, "automation_read", json!([{"tracks": [track.0]}]));
+    f.gesture(40, 18, "curves_marked", json!([curve]));
+    f.gesture(39, 19, "curve_enable", json!([]));
+    assert!(!mt(&f).tracks[0].automation[0].enabled);
+    f.gesture(40, 20, "curve_remove", json!([curve]));
+    assert!(mt(&f).tracks[0].automation.is_empty());
+}
+
+/// **The switch of a header or of a box bypasses its whole chain**, and gives
+/// it back as it was: an effect bypassed by itself before stays so.
+#[test]
+fn a_chain_is_bypassed_whole_and_given_back_as_it_was() {
+    let mut f = Fixture::new();
+    let measured = f.open("chain", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(false);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let track = mt(&f).tracks[0].id.0;
+    let region = mt(&f).tracks[0].take_lanes[0].regions[0].id.0;
+    let effect = |id: u64, bypass: bool| json!({"id": id, "def": "fx", "bypass": bypass});
+    for owner in [json!({"track": track}), json!({"region": region})] {
+        let effects = json!([effect(1, false), effect(2, true)]);
+        let set = json!({"intent": "seteffects", "owner": owner, "effects": effects});
+        edit(&mut f, set);
+    }
+    let bypassed = |f: &Fixture| -> [Vec<bool>; 2] {
+        let mt = mt(f);
+        let of = |chain: &[clausters_document::multitrack::effects::Effect]| {
+            chain.iter().map(|e| e.bypass).collect()
+        };
+        let track = &mt.tracks[0];
+        [
+            of(&track.effects),
+            of(&track.take_lanes[0].regions[0].effects),
+        ]
+    };
+    let heard = |f: &Fixture| clausters_editing::multitrack::effects(&mt(f));
+    let (t, r) = (track.to_string(), region.to_string());
+    assert_eq!(heard(&f), [json!(t), json!(1), json!(r), json!(1)]);
+    f.gesture(40, 2, "bypass_effects", json!([t]));
+    assert_eq!(bypassed(&f), [vec![true, true], vec![false, true]]);
+    assert_eq!(heard(&f), [json!(t), json!(0), json!(r), json!(1)]);
+    f.gesture(40, 3, "bypass_effects", json!([r]));
+    assert_eq!(bypassed(&f)[1], [true, true]);
+    f.gesture(40, 4, "bypass_effects", json!([t]));
+    assert_eq!(bypassed(&f), [vec![false, true], vec![true, true]]);
+    // and a script says which
+    let args = json!([{"owner": {"track": track}, "bypass": false}]);
+    f.gesture(39, 5, "bypass_effects", args);
+    assert_eq!(bypassed(&f)[0], [false, true], "as it is");
 }
 
 /// **A strip's fader over a curve is a view of the same parameter as the

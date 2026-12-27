@@ -42,6 +42,7 @@ pub const TIMELINE_VERBS: &[&str] = &[
     "set_chain",
     "flatten_chain",
     "curve_enable",
+    ARM_CURVE,
     "curve_remove",
     "add_trim",
     "coalesce_trims",
@@ -123,6 +124,12 @@ pub(super) struct Args {
     /// A curve, by id.
     #[serde(default)]
     pub curve: Option<u64>,
+    /// Curves, by id.
+    #[serde(default)]
+    pub targets: Option<Vec<u64>>,
+    /// Whether a curve is armed; the other state when none is given.
+    #[serde(default)]
+    pub on: Option<bool>,
     /// A curve a copy lands on.
     #[serde(default)]
     pub into: Option<u64>,
@@ -171,10 +178,22 @@ impl MultitrackEditor {
         }
     }
 
-    /// The curves shown on the tracks a verb names, or the curve it names.
+    /// The curves a verb names, else those held by the headers of their rows,
+    /// else those shown on the tracks it names or held.
     fn verb_curves(&self, args: &Args) -> Vec<NodeId> {
         if let Some(curve) = args.curve {
             return vec![NodeId(curve)];
+        }
+        if let Some(curves) = &args.targets {
+            return ids(curves);
+        }
+        if args.track.is_none() && args.tracks.is_none() {
+            let multitrack = self.multitrack();
+            let there = |id: &NodeId| multitrack.automation(*id).is_some();
+            let held: Vec<NodeId> = self.curves_held.iter().copied().filter(there).collect();
+            if !held.is_empty() {
+                return held;
+            }
         }
         let tracks = self.verb_tracks(args);
         self.multitrack()
@@ -228,6 +247,9 @@ impl MultitrackEditor {
         let args = args.unwrap_or_default();
         if tag == SHOW_LANES_VERB {
             return self.show_lanes(args.track.map(NodeId), args.shown);
+        }
+        if tag == ARM_CURVE {
+            return self.arm_curves(&self.verb_curves(&args), args.on, out);
         }
         match self.timeline_edits(tag, &args) {
             // **a verb that changes nothing says so**, as a refusal does: a

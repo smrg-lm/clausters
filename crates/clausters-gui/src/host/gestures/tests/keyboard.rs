@@ -159,6 +159,7 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         curves: Some(false),
         meters: vec![Default::default(); 2],
         color: None,
+        ..Default::default()
     };
     let parts = crate::host::graphics::track::header_parts(band, &header, host.metrics_for(1));
     let cell = parts.curves.expect("the cell the `A` is drawn in");

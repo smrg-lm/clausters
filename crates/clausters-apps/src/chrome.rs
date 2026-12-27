@@ -498,6 +498,7 @@ fn track_menu(app: App) -> Vec<Value> {
 fn curve_verbs(app: App) -> Vec<Value> {
     [
         "curve_enable",
+        "curve_arm",
         "curve_remove",
         "add_trim",
         "coalesce_trims",

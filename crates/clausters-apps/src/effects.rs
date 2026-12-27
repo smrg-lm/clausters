@@ -1334,6 +1334,21 @@ pub fn bypassed(chain: &[Effect], at: usize, bypass: bool) -> Vec<Effect> {
     out
 }
 
+/// **`chain` with every effect from `first` on bypassed, or heard again**:
+/// heard, only those `kept` names, by id, where some of them are still there,
+/// so one bypassed by itself before the whole chain was stays so; every one
+/// where none is.
+#[must_use]
+pub fn all_bypassed(chain: &[Effect], first: usize, bypass: bool, kept: &[u64]) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    let effects = out.get_mut(first..).unwrap_or_default();
+    let remembered = effects.iter().any(|e| kept.contains(&e.id));
+    for effect in effects {
+        effect.bypass = bypass || (remembered && !kept.contains(&effect.id));
+    }
+    out
+}
+
 /// **What the history calls a chain that was `was` and is `now`**: the effect
 /// and what was done to it, by the names the panel shows them by.
 #[must_use]

@@ -369,11 +369,40 @@ impl MultitrackEditor {
             let Ok(curve) = named.parse::<u64>() else {
                 return (Some("no such curve".into()), Vec::new());
             };
-            let mut args = json!({ "curve": curve });
-            if tag == "curve_enable" {
-                args["enabled"] = json!(values.get(1).is_none_or(|v| number(v) != 0.0));
-            }
+            // a Delete names every curve held
+            let args = if tag == "curve_enable" {
+                json!({"curve": curve,
+                       "enabled": values.get(1).is_none_or(|v| number(v) != 0.0)})
+            } else {
+                let every = values
+                    .iter()
+                    .filter_map(|v| crate::turn::text(v).parse().ok());
+                json!({"targets": every.collect::<Vec<u64>>()})
+            };
             return self.timeline_verb(tag, &[args], out);
+        }
+        // **A curve's row armed or let go**
+        if tag == ARM_CURVE && self.widget.map(i64::from) == Some(widget) {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            return match named.parse::<u64>() {
+                Ok(curve) => self.timeline_verb(tag, &[json!({"curve": curve})], out),
+                Err(_) => (Some("no such curve".into()), Vec::new()),
+            };
+        }
+        // **The switch of a track's or a box's effects**: the chain of what it
+        // names, bypassed whole or heard again
+        if tag == effects_panel::BYPASS_EFFECTS && self.widget.map(i64::from) == Some(widget) {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            let id = named.parse().ok().map(clausters_document::NodeId);
+            let Some(id) = id else {
+                return (Some("no such chain".into()), Vec::new());
+            };
+            let owner = if self.multitrack().track(id).is_some() {
+                clausters_document::multitrack::effects::ChainOwner::Track(id)
+            } else {
+                clausters_document::multitrack::effects::ChainOwner::Region(id)
+            };
+            return self.effects_verb(tag, &[json!({"owner": owner})], out);
         }
         // **A track's take lanes' toggle**: the window's state, as a fold
         // is
@@ -486,6 +515,15 @@ impl MultitrackEditor {
             corrections.extend(self.tracks_choice());
             corrections.extend(self.lanes_corrections());
             return (None, corrections);
+        }
+        // and the curves, by the headers of their rows
+        if tag == "curves_marked" && self.widget.map(i64::from) == Some(widget) {
+            self.curves_held = values
+                .iter()
+                .filter_map(|v| turn::text(v).parse::<u64>().ok())
+                .map(clausters_document::NodeId)
+                .collect();
+            return (None, Vec::new());
         }
         // what the hand holds: the panels that show it follow, by corrections
         // alone, since a window composed again would close the menu this press

@@ -239,7 +239,9 @@ pub use region_verbs::{Args as RegionArgs, MEASURING_VERBS, VERBS as REGION_VERB
 mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL, names as inspector_panel_names};
 mod effects_panel;
-pub use effects_panel::{EFFECTS_PANEL, EFFECTS_VERBS, SIDECHAIN_VERB, effects_names};
+pub use effects_panel::{
+    BYPASS_EFFECTS, EFFECTS_PANEL, EFFECTS_VERBS, SIDECHAIN_VERB, effects_names,
+};
 mod mixer_panel;
 pub use mixer_panel::{LINKS_PANEL, MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
 mod crossfade_panel;
@@ -262,6 +264,7 @@ pub use parameters::{Held, PLUGIN_MOVED, PluginMoved};
 pub(crate) mod recording;
 mod tempo;
 mod timeline_verbs;
+pub use automation_writing::ARM_CURVE;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL, names as sources_panel_names,
 };
@@ -720,6 +723,13 @@ pub struct MultitrackEditor {
     headers: crate::track_headers::Shown,
     /// **The tracks armed**: the window's own ([`recording`]).
     armed: std::collections::BTreeSet<clausters_document::NodeId>,
+    /// **The curves armed**, which a hand on their control writes into while
+    /// the multitrack plays: the window's own ([`automation_writing`]).
+    curves_armed: std::collections::BTreeSet<clausters_document::NodeId>,
+    /// **What was heard of each chain bypassed whole**, by the ids of its
+    /// effects, which it is given back as ([`effects_panel`]).
+    chains_bypassed:
+        std::collections::HashMap<clausters_document::multitrack::effects::ChainOwner, Vec<u64>>,
     /// The recording under way, as it is drawn.
     recording: Option<recording::Drawn>,
     /// The take under way, drawn or being written ([`Self::set_under_way`]).
@@ -737,6 +747,9 @@ pub struct MultitrackEditor {
     /// **The tracks the hand holds by their headers**, as the window told
     /// them: what the verbs over tracks act on before the boxes' tracks.
     held_by_header: Vec<clausters_document::NodeId>,
+    /// **The curves the hand holds by the headers of their rows**: what the
+    /// verbs over curves act on before those shown on the tracks held.
+    curves_held: Vec<clausters_document::NodeId>,
     /// The tracks its last edit that made any made, which its window
     /// brought into view.
     revealed: Vec<clausters_document::NodeId>,
@@ -912,6 +925,9 @@ impl MultitrackEditor {
             grid_lines: true,
             headers: crate::track_headers::Shown::default(),
             armed: std::collections::BTreeSet::new(),
+            curves_armed: std::collections::BTreeSet::new(),
+            chains_bypassed: std::collections::HashMap::new(),
+            curves_held: Vec::new(),
             recording: None,
             under_way: None,
             input_closed: false,
