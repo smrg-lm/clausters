@@ -480,3 +480,103 @@ fn validation_errors_point_at_the_offending_node() {
     let err = compile_signal("bad", &nested).err().unwrap();
     assert!(err.contains("$.signals[0].in[1]"), "path missing: {err}");
 }
+
+/// How far two float32 are apart, in units in the last place of the larger:
+/// both not a number, or the same infinity, are 0 apart.
+fn ulps(a: f32, b: f32) -> f32 {
+    if a == b || (a.is_nan() && b.is_nan()) {
+        return 0.0;
+    }
+    if !a.is_finite() || !b.is_finite() {
+        return f32::INFINITY;
+    }
+    // below the smallest normal the server's threads flush to zero
+    let size = a.abs().max(b.abs()).max(f32::MIN_POSITIVE);
+    let ulp = size.to_bits() + 1;
+    (a - b).abs() / (f32::from_bits(ulp) - size)
+}
+
+/// **The higher maths of the two def families are the same functions**: each
+/// op a UGen graph computes with the core's formulas (`builtins::apply_unary`,
+/// `apply_binary`) and a FaustDef with what LLVM links gives the same float32
+/// to within [`ULPS`] units in the last place, over the range a signal has it
+/// in. It is what a client may rely on when it computes a value the server
+/// also will, in either family.
+#[test]
+fn the_higher_maths_agree_with_the_cores() {
+    use clausters::clausters_core::math::builtins::{BinaryOp, UnaryOp, apply_binary, apply_unary};
+    // Measured: the same bits in every op here but `pow` with a constant
+    // exponent, which LLVM takes apart into products and a root and is 3
+    // away. The core's `mod` is not among them: it is the modulo, which keeps
+    // the divisor's sign, and Faust's `fmod` is C's remainder.
+    const ULPS: f32 = 4.0;
+    // `n` values from `from` to `to`, none of them round
+    let ramp = |from: f32, to: f32| -> Vec<f32> {
+        let n = 4096;
+        let at = |i| from + (to - from) * (i as f32 + 0.37) / n as f32;
+        (0..n).map(at).collect()
+    };
+    let unary = [
+        ("sin", -20.0, 20.0),
+        ("cos", -20.0, 20.0),
+        ("tan", -20.0, 20.0),
+        ("asin", -1.0, 1.0),
+        ("acos", -1.0, 1.0),
+        ("atan", -50.0, 50.0),
+        ("exp", -20.0, 20.0),
+        ("exp10", -8.0, 8.0),
+        ("log", 1e-6, 20_000.0),
+        ("log10", 1e-6, 20_000.0),
+        ("sqrt", 0.0, 20_000.0),
+        ("abs", -5.0, 5.0),
+        ("floor", -5.0, 5.0),
+        ("ceil", -5.0, 5.0),
+        ("rint", -5.0, 5.0),
+    ];
+    let mut worst = Vec::new();
+    for (name, from, to) in unary {
+        let op = UnaryOp::from_name(name).unwrap_or_else(|| panic!("no op {name}"));
+        let def = compile_signal(
+            name,
+            &json!({"signals": [un(name, json!({"op": "input", "index": 0}))]}),
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let input = ramp(from, to);
+        let faust = render_with_input(&def, &input);
+        let apart = input
+            .iter()
+            .zip(&faust)
+            .map(|(x, y)| (ulps(apply_unary(op, *x), *y), *x));
+        worst.push((
+            name.to_string(),
+            apart.fold((0.0, 0.0), |a, b| if b.0 > a.0 { b } else { a }),
+        ));
+    }
+    for (name, second, from, to) in [
+        ("pow", 0.37, 0.0, 100.0),
+        ("pow", -2.5, 0.01, 100.0),
+        ("atan2", 0.7, -10.0, 10.0),
+        ("min", 0.7, -10.0, 10.0),
+        ("max", 0.7, -10.0, 10.0),
+    ] {
+        let op = BinaryOp::from_name(name).unwrap_or_else(|| panic!("no op {name}"));
+        let graph = bin(name, json!({"op": "input", "index": 0}), json!(second));
+        let def = compile_signal(name, &json!({ "signals": [graph] }))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let input = ramp(from, to);
+        let faust = render_with_input(&def, &input);
+        let apart = input
+            .iter()
+            .zip(&faust)
+            .map(|(x, y)| (ulps(apply_binary(op, *x, second as f32), *y), *x));
+        worst.push((
+            format!("{name} {second}"),
+            apart.fold((0.0, 0.0), |a, b| if b.0 > a.0 { b } else { a }),
+        ));
+    }
+    let over: Vec<_> = worst
+        .iter()
+        .filter(|(_, (apart, _))| *apart > ULPS)
+        .collect();
+    assert!(over.is_empty(), "ulps apart, and where: {over:?}");
+}

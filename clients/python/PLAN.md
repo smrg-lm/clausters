@@ -94,7 +94,7 @@ clients/
 ### Numeric equivalence — a realistic contract
 
 - Ops the server computes **natively** (`add/sub/mul/div`, `Sine` phase, `WhiteNoise` RNG): refactor the server to use `clausters-core` → **bit-exact by construction** (single source of truth). Mind RT-safety: `#[inline]` functions, no alloc/lock/IO (CLAUDE.md, `crates/clausters-server/tests/rt_safety.rs`).
-- Higher math that in the server exists **only via Faust/LLVM** (`sin`, `log`, etc.): `clausters-core` implements the **same formula/semantics** (libm), but bit-for-bit equality with Faust's LLVM codegen is **not guaranteed**. Contract: same formula + documented tolerance; parity tests with tolerance.
+- Higher math that in the server exists **only via Faust/LLVM** (`sin`, `log`, etc.): `clausters-core` implements the **same formula/semantics** (libm), but bit-for-bit equality with Faust's LLVM codegen is **not guaranteed**. Contract: same formula, within 4 units in the last place of a float32 (about 5e-7 of the value), held by `the_higher_maths_agree_with_the_cores` (`crates/clausters-server/tests/faust_offline/faust_signal.rs`). An oscillator is not one op: its phase is accumulated at another precision in each family, and `faust_parity` states its tolerance.
 
 ### Client package (Python example; the web client mirrors the same structure)
 
@@ -206,10 +206,6 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ Acceptable equivalence level for higher math vs Faust (a concrete tolerance).
-
-- ⬜ Whether a separate `cdylib` for `clausters-ffi` is preferable, or exposing its C-ABI from the same `libclausters` (initial preference: separate, so as not to couple client and server embed).
 
 
 ## Future directions (a design that is not a fix)

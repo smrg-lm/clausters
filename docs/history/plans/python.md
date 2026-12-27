@@ -6780,3 +6780,19 @@ lives in each language. These are value and time written in both.
   weighs nothing, so `pwrand([1, 2, 3])` is `1, 1, 1, ...`; the web client asks
   for the weights. It is required, or its default weighs all alike, in both.
   **Fixed (2026-12-26):** none given weighs all alike, in both clients.
+
+- ✅ Acceptable equivalence level for higher math vs Faust (a concrete
+  tolerance).
+  **Fixed (2026-12-27):** 4 units in the last place of a float32, about 5e-7
+  of the value, measured over the range a signal has each op in: `sin`, `cos`,
+  `tan`, their inverses, `exp`, `exp10`, the logarithms, `sqrt`, the roundings,
+  `min`, `max`, `atan2` and `pow` are the same bits in both families, but for
+  a `pow` with a constant exponent, which LLVM takes apart and is 3 away. The
+  contract is in the plan's "Numeric equivalence", and
+  `the_higher_maths_agree_with_the_cores` holds it.
+
+- ✅ Whether a separate `cdylib` for `clausters-ffi` is preferable, or exposing its C-ABI from the same `libclausters` (initial preference: separate, so as not to couple client and server embed).
+  **Fixed (2026-12-27):** it is separate, and has been since the crate was
+  made: `libclausters_ffi` is the client's core and `libclausters` the server
+  in the process, each loaded on its own, and nothing came to want them as
+  one.
