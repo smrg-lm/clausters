@@ -23,6 +23,12 @@ default = ["score"]
 # beside the multitrack: the host's engraver, which links libverovio. On by
 # default, since the editor is where the applications are hosted.
 score = ["clausters-gui/score", "dep:clausters-verovio"]
+# Native plugins (Linux) in the engine the applications of its windows play
+# through, the host's features of the same names: off by default as they are
+# there, on in the wheel and in `install.sh`, and each needs the helper
+# (`clausters-plugin-host`) beside the binary.
+plugin-clap = ["clausters-gui/plugin-clap"]
+plugin-vst3 = ["clausters-gui/plugin-vst3"]
 
 [dependencies]
 clausters-core = { path = "../clausters-core" }

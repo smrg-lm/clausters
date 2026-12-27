@@ -70,6 +70,11 @@ SHARE="$PREFIX/share/$APP"
 DESKTOP="$PREFIX/share/applications/$APP.desktop"
 ICON="$PREFIX/share/icons/hicolor/128x128/apps/$APP.png"
 BUILT="$ROOT/target/release/$APP"
+# The process a CLAP or VST3 plugin runs in, which the binary finds beside
+# itself. Plugins are hosted on Linux alone so far.
+HELPER=clausters-plugin-host
+PLUGINS=0
+[[ $(uname -s) == Linux ]] && PLUGINS=1
 
 # Data the app creates, under its name (src/native/paths.rs).
 DATA_DIRS=(
@@ -94,7 +99,12 @@ remove_shared() {
 build() {
   command -v cargo >/dev/null || die "cargo (Rust) not found"
   info "Building (cargo build -p $APP --release)..."
-  (cd "$ROOT" && cargo build -p "$APP" --release)
+  if [[ $PLUGINS == 1 ]]; then
+    (cd "$ROOT" && cargo build -p "$APP" --release --features plugin-clap,plugin-vst3 &&
+      cargo build -p "$HELPER" --release --no-default-features --features clap,vst3,rtprio)
+  else
+    (cd "$ROOT" && cargo build -p "$APP" --release)
+  fi
 }
 
 install_app() {
@@ -103,6 +113,13 @@ install_app() {
 
   info "Installing into $PREFIX"
   install -Dm755 "$BUILT" "$BIN"
+  if [[ $PLUGINS == 1 ]]; then
+    if [[ -x $ROOT/target/release/$HELPER ]]; then
+      install -Dm755 "$ROOT/target/release/$HELPER" "$PREFIX/bin/$HELPER"
+    else
+      echo "Note: $HELPER is not built, so no plugin will be listed."
+    fi
+  fi
   # the webview application's book, which the new binary does not read
   rm -rf -- "${PREFIX:?}/lib/$APP"
 
@@ -138,7 +155,7 @@ EOF
 
 uninstall_app() {
   info "Removing the installation from $PREFIX"
-  rm -f "$BIN" "$DESKTOP" "$ICON"
+  rm -f "$BIN" "$PREFIX/bin/$HELPER" "$DESKTOP" "$ICON"
   # and where the webview application kept its book, if it was installed
   rm -rf -- "${PREFIX:?}/lib/$APP"
   remove_shared

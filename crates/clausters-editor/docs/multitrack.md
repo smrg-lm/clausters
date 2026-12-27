@@ -406,6 +406,7 @@ at its top among the master, the tracks and the box held.
   **Analyzers**), then what it does (its tags, *reverb*, *eq* ...), its
   family (SynthDef, FaustDef, GraphDef or plugin) and its name. **Insert**,
   or a double click on a row, adds the one chosen at the end of the chain.
+  Plugins (CLAP and VST3) are available only on Linux for now.
 - **The chain** lists its effects in the order they work. **Up** and
   **Down** move the one chosen, **Remove** takes it out with the curves
   over its controls (one undo brings them all back), and **Bypass** lets

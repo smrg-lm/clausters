@@ -58,7 +58,8 @@ Environment knobs (also honoured by ``setup.py``):
                                  default (``standalone-faust``, or
                                  ``standalone`` where there is no libfaust to
                                  link; with ``,score`` where there is a
-                                 libverovio).
+                                 libverovio, and the plugin features on
+                                 Linux).
 - ``CLAUSTERS_CARGO_FEATURES``   features for the embed library
                                  (default ``embed,realtime``).
 - ``CLAUSTERS_CARGO_PROFILE``    ``release`` (default) or ``debug``.
@@ -106,7 +107,7 @@ _CRATES = {
     # a shell over it rather than a second implementation. Dropped when the
     # machine has no libverovio to link -- see `_ffi_features`.
     "clausters_ffi": ("clausters-ffi", "verovio"),
-    "clausters": ("clausters", "embed,realtime,plugin-clap,plugin-vst3"),  # overridable below
+    "clausters": ("clausters", "embed,realtime"),  # overridable below; the plugins are added
     # `live` is not this crate's default -- the file writers (SMF, MIDI 2.0
     # clip) need no system MIDI -- but the wheel always ships it, because
     # `MidiFunc`/`MidiReceiver` open a virtual port and without the feature a
@@ -270,6 +271,31 @@ def stage_binary(workspace: str, profile: str) -> str | None:
     return bin_name()
 
 
+def plugin_features() -> str:
+    """The features that host native plugins, which every binary with an engine
+    in it is packaged with: the server, the embedded library, the GUI host and
+    the code editor. None on a platform where a plugin cannot be hosted yet."""
+    return "plugin-clap,plugin-vst3" if platform.system() == "Linux" else ""
+
+
+def stage_plugin_helper(workspace: str, profile: str, directory: str,
+                        build: bool = True) -> str | None:
+    """Build the process a plugin runs in and stage it in ``directory``, beside
+    the binary that starts it. Returns its name, or ``None`` on a platform where
+    a plugin cannot be hosted yet."""
+    if not plugin_features():
+        return None
+    name = "clausters-plugin-host"
+    if build:
+        _cargo_build(workspace, name, "clap,vst3,rtprio", profile, True)
+    target = os.environ.get("CARGO_TARGET_DIR") or os.path.join(workspace, "target")
+    os.makedirs(directory, exist_ok=True)
+    staged = os.path.join(directory, name)
+    _stage(os.path.join(target, profile, name), staged)
+    _strip(staged)
+    return name
+
+
 def _gui_features(with_faust: bool, with_verovio: bool = False) -> str:
     """The GUI binary's features: **the standalone host**, with the Faust
     family where there is a libfaust to link.
@@ -291,9 +317,17 @@ def _gui_features(with_faust: bool, with_verovio: bool = False) -> str:
     `score` goes with it where there is a libverovio to link: it is what lets
     the host open a score file on its own (`--score`), with the engraver the
     package already bundles.
+
+    The plugins go with it for the reason the server's do: the applications it
+    opens play through the engine in its own process, so a host without them
+    lists no plugin whatever the server beside it can do.
     """
-    features = "standalone-faust" if with_faust else "standalone"
-    return features + ",score" if with_verovio else features
+    features = ["standalone-faust" if with_faust else "standalone"]
+    if with_verovio:
+        features.append("score")
+    if plugin_features():
+        features.append(plugin_features())
+    return ",".join(features)
 
 
 def _cargo_build_gui(workspace: str, profile: str, with_faust: bool = True,
@@ -720,27 +754,23 @@ def build_and_stage(profile: str = "release", *, allow_skip: bool = False) -> li
         elif features:
             feat = features  # an explicit list is yours to get right
         else:
-            if platform.system() != "Linux":
-                default_feat = default_feat.replace(",plugin-clap,plugin-vst3", "")
-            feat, no_default = _server_features(default_feat, dropped)
+            wanted = ",".join(f for f in (default_feat, plugin_features()) if f)
+            feat, no_default = _server_features(wanted, dropped)
         _cargo_build(workspace, crate, feat, profile, no_default)
     copied = stage(workspace, profile)
     if not copied:
         raise SystemExit("clausters: cargo produced no cdylibs to stage")
     # The standalone server binary (default features), bundled so the wheel's
     # `clausters` command can run a separate (networked / shared-memory) server.
-    _cargo_build_bin(workspace, profile, *_server_features("plugin-clap,plugin-vst3" if platform.system() == "Linux" else "", dropped))
+    _cargo_build_bin(workspace, profile, *_server_features(plugin_features(), dropped))
     binname = stage_binary(workspace, profile)
     if binname:
         copied.append(binname)
-    # The isolated native plugin helper is a matching artifact of server/embed.
-    if platform.system() == "Linux":
-        _cargo_build(workspace, "clausters-plugin-host", "clap,vst3,rtprio", profile, True)
-        os.makedirs(BIN_DIR, exist_ok=True)
-        _stage(os.path.join(workspace, "target", profile, "clausters-plugin-host"),
-               os.path.join(BIN_DIR, "clausters-plugin-host"))
-        _strip(os.path.join(BIN_DIR, "clausters-plugin-host"))
-        copied.append("clausters-plugin-host")
+    # The process a plugin runs in, beside the server and the host: the embedded
+    # library finds it there too.
+    helper = stage_plugin_helper(workspace, profile, BIN_DIR)
+    if helper:
+        copied.append(helper)
     # The visual server (clausters-gui), built last, bundled so the
     # one package is self-contained. Skippable for a light, server-only wheel.
     if not os.environ.get("CLAUSTERS_SKIP_GUI_BUILD"):

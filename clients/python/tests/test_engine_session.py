@@ -5,6 +5,7 @@ which opens its engine at the first ask.
 """
 
 import os
+import platform
 
 import pytest
 
@@ -99,3 +100,18 @@ def test_a_session_cannot_stop_the_hosts_engine(gui_host, engine):
     finally:
         session.close()
     assert gui_host.engine() == engine
+
+
+@pytest.mark.skipif(platform.system() != "Linux", reason="plugins are hosted on Linux alone")
+def test_the_hosts_engine_hosts_plugins(gui_host, engine, tmp_path):
+    # a binary that is no plugin comes back as a row that says so, which takes
+    # a host built with the formats and the helper found beside it: what is
+    # packaged has both
+    (tmp_path / "broken.clap").write_bytes(b"not a plugin")
+    session = Session.live(engine=gui_host)
+    try:
+        rows = session.server.scan_plugins(str(tmp_path), timeout=30.0)
+    finally:
+        session.close()
+    assert [os.path.basename(row["path"]) for row in rows] == ["broken.clap"], rows
+    assert "helper not found" not in str(rows)

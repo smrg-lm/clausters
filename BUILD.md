@@ -77,9 +77,16 @@ The GUI host holds a server in its own process for the applications it
 opens, so it hosts plugins only when it is built to: `clausters-gui` and
 `clausters-app-engine` pass on `plugin-clap` and `plugin-vst3`, off by
 default as the server's are (`cargo build -p clausters-gui --release
---features plugin-clap`), and the helper is found the same way. Without
-them a plugin's effect is not heard, and the effects panel's **Plugin
-editor** says why it opens nothing.
+--features plugin-clap`), and the helper is found the same way. The code
+editor links the host and passes the same two on. Without them a plugin's
+effect is not heard, and the effects panel's **Plugin editor** says why it
+opens nothing.
+
+Off by default is the plain `cargo build`'s: **what is packaged always has
+them** where a plugin can be hosted, which is Linux so far. The Python
+client's wheel builds its server, its embedded library and its GUI host with
+both, the code editor's wheel and `install.sh` the editor, and each puts the
+helper beside the binary that starts it.
 
 The one cost of `faust` being default is a **build dependency**: a plain `cargo
 build` now needs libfaust with the LLVM backend on the machine (the next section

@@ -110,7 +110,9 @@ pip install -e "./clients/python[editor]" ./crates/clausters-editor/wheel
 ```
 
 The wheel carries the binary, its book, the third-party notices and, on
-Linux, libverovio with its data (`_libs/`, which the binary's run path names);
+Linux, the process that hosts the plugins (`clausters-plugin-host`, beside the
+binary, which is built with `plugin-clap` and `plugin-vst3`) and libverovio
+with its data (`_libs/`, which the binary's run path names);
 its version is the workspace's. The Linux tag is the build machine's glibc
 (`manylinux_X_Y`), so the published wheel is built on the oldest Ubuntu CI
 offers.
@@ -229,7 +231,8 @@ when the file is not current.
   past the error.
 - What counts as shipped: the page's npm dependencies (`page/package.json`),
   the faces the GUI host embeds, libverovio, and the crates `cargo about`
-  resolves for every release platform, less the project's own.
+  resolves for every release platform, for the binary with the plugin features
+  the wheel has and for the plugins' helper beside it, less the project's own.
 
 It needs the page's dependencies installed (`npm ci` in `page/`) and `cargo
 about` (`cargo install --locked cargo-about --features cli`; CI pins 0.9.2).

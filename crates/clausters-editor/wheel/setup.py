@@ -4,7 +4,8 @@ Configuration lives in ``pyproject.toml``; this file builds the editor with
 ``cargo build -p clausters-editor --release`` from the repository's root and
 stages, inside ``clausters_editor/``:
 
-- ``bin/clausters-editor``, the binary;
+- ``bin/clausters-editor``, the binary, and on Linux beside it
+  ``bin/clausters-plugin-host``, the process a CLAP or VST3 plugin runs in;
 - ``share/clausters-editor/{docs,licenses}``, its book (which the binary
   finds at ``../share/clausters-editor/docs``) and the third-party notices;
 - ``share/clausters-editor/python/{driver,startup}.py``, its session's
@@ -13,8 +14,8 @@ stages, inside ``clausters_editor/``:
   engraver the binary links (its run path names ``$ORIGIN/../_libs``), on
   Linux.
 
-``CLAUSTERS_EDITOR_SKIP_BUILD=1`` stages the binary already built instead of
-building it; ``CARGO_TARGET_DIR`` says where cargo builds.
+``CLAUSTERS_EDITOR_SKIP_BUILD=1`` stages the binaries already built instead of
+building them; ``CARGO_TARGET_DIR`` says where cargo builds.
 
 The wheel is tagged for its platform (``py3-none-<plat>``): it carries a native
 binary and no CPython extension. On Linux the tag is ``manylinux_X_Y`` with the
@@ -38,8 +39,10 @@ PKG = os.path.join(HERE, "clausters_editor")
 NAME = "clausters-editor"
 EXE = NAME + ".exe" if os.name == "nt" else NAME
 
-# The wheel's platform tag, the client's (`clients/python/wheel_tag.py`).
+# The wheel's platform tag and what hosts a plugin, the client's
+# (`clients/python/wheel_tag.py`, `build_native.py`).
 sys.path.insert(0, os.path.join(ROOT, "clients", "python"))
+import build_native  # noqa: E402
 import wheel_tag  # noqa: E402
 
 def _version():
@@ -107,11 +110,15 @@ def _stage_verovio(binary):
 def stage():
     """Build the editor (unless skipped) and copy it into the package."""
     built = _built()
-    if not os.environ.get("CLAUSTERS_EDITOR_SKIP_BUILD"):
+    building = not os.environ.get("CLAUSTERS_EDITOR_SKIP_BUILD")
+    if building:
         cargo = shutil.which("cargo")
         if cargo is None:
             raise SystemExit("clausters-editor: building the wheel needs cargo")
-        subprocess.check_call([cargo, "build", "-p", NAME, "--release"], cwd=ROOT)
+        cmd = [cargo, "build", "-p", NAME, "--release"]
+        if build_native.plugin_features():
+            cmd += ["--features", build_native.plugin_features()]
+        subprocess.check_call(cmd, cwd=ROOT)
     if not os.path.exists(built):
         raise SystemExit(f"clausters-editor: {built} does not exist; build it first")
 
@@ -120,6 +127,7 @@ def stage():
     os.makedirs(os.path.join(PKG, "bin"))
     shutil.copy2(built, os.path.join(PKG, "bin", EXE))
     _strip(os.path.join(PKG, "bin", EXE))
+    build_native.stage_plugin_helper(ROOT, "release", os.path.join(PKG, "bin"), building)
     share = os.path.join(PKG, "share", NAME)
     shutil.copytree(os.path.join(CRATE, "docs"), os.path.join(share, "docs"))
     shutil.copytree(os.path.join(CRATE, "licenses"), os.path.join(share, "licenses"))

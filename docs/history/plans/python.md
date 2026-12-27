@@ -6796,3 +6796,19 @@ lives in each language. These are value and time written in both.
   made: `libclausters_ffi` is the client's core and `libclausters` the server
   in the process, each loaded on its own, and nothing came to want them as
   one.
+
+- ✅ **The packaged host and code editor have no plugins** *(2026-12-27,
+  exploring the multitrack's plugins)*. The wheel's server was built with
+  `plugin-clap,plugin-vst3` on Linux and brought `clausters-plugin-host`; its
+  `clausters-gui` was built with what `_gui_features` (`build_native.py`) said,
+  which named neither, and `clausters-editor` was built without them too. So
+  the applications opened from an install, whose engine is the one in their own
+  process, listed no plugin, and the manual's "Effects" described them with no
+  word of it.
+  **Fixed (2026-12-27):** what is packaged always has plugins, in every binary
+  with an engine in it, though a plain `cargo build` leaves them out. Which
+  features those are, and the helper beside a binary, are `build_native.py`'s
+  (`plugin_features`, `stage_plugin_helper`), and the code editor's wheel takes
+  them from there; `install.sh` builds the same. The editor's third-party
+  notices cover the plugin crates and the helper's. Linux is the one platform
+  where a plugin can be hosted so far.

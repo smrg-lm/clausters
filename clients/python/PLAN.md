@@ -207,20 +207,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The packaged host and code editor have no plugins** *(2026-12-27,
-  exploring the multitrack's plugins)*. The wheel's server is built with
-  `plugin-clap,plugin-vst3` on Linux and brings `clausters-plugin-host`; its
-  `clausters-gui` is built with what `_gui_features` (`build_native.py`) says,
-  which names neither, and `clausters-editor` is built without them too. So the
-  applications opened from an install, whose engine is the one in their own
-  process, list no plugin, and the manual's "Effects" describes them with no
-  word of it. **Decided: a wheel always has plugins**, in every binary it
-  ships and not only the server, though a plain `cargo build` leaves them out
-  (they are no default feature of any crate). Linux is the one platform where
-  a plugin can be hosted today; on macOS and Windows this comes with "Native
-  plugin hosting on macOS and Windows". To do: both features in the host's and
-  the editor's builds, the helper found from each binary, and a check of the
-  installed package that a plugin is listed.
 
 ## Future directions (a design that is not a fix)
 

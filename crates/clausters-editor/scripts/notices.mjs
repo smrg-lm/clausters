@@ -9,8 +9,9 @@
 //   host keeps them (crates/clausters-gui-draw/assets/fonts);
 // - the engraver's library, libverovio, which the binary links and the wheel
 //   carries beside it;
-// - the binary: the crates `cargo about` resolves for every release target,
-//   configured by `about.toml` and rendered by `about.hbs`.
+// - the binary, with the plugin features the wheel builds it with, and the
+//   plugins' helper beside it: the crates `cargo about` resolves for every
+//   release target, configured by `about.toml` and rendered by `about.hbs`.
 //
 // Identical license texts are written once, with every package that uses it.
 //
@@ -73,22 +74,49 @@ function verovio() {
   return `${rule}\nUsed by:\n  libverovio (LGPL-3.0-only), https://www.verovio.org/\n\n${text}\n`;
 }
 
-/** The binary's crates, by license, but the project's own: a section used
- *  only by `clausters` crates is the project's license, not a third party's. */
-function binary() {
-  const generated = execFileSync("cargo", ["about", "generate", "--locked", "about.hbs"], {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+/** The sections `cargo about` writes for one crate: each a license's name and
+ *  text, with the crates under it. A feature is named with its crate, since
+ *  `cargo metadata` asks every member of the workspace for a bare one. */
+function sections(args) {
+  const generated = execFileSync(
+    "cargo",
+    ["about", "generate", "--locked", "-c", "about.toml", ...args, "about.hbs"],
+    { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+  );
   return generated
     .split(`${rule}\n`)
-    .filter((section) => {
-      const users = section.split("\n\n")[0].split("\n").slice(1).map((l) => l.trim()).filter(Boolean);
-      const own = (u) => /^clausters(-[a-z-]+)? /.test(`${u} `);
-      return section.trim() !== "" && !users.every(own);
-    })
-    .map((section) => `${rule}\n${section}`)
+    .filter((section) => section.trim() !== "")
+    .map((section) => {
+      const end = section.indexOf("\n\n");
+      const [name, ...users] = section.slice(0, end).split("\n");
+      return { name, users: users.map((l) => l.trim()).filter(Boolean), text: section.slice(end) };
+    });
+}
+
+/** The crates of the binary and of the plugins' helper, by license, each text
+ *  once, but the project's own: a section used only by `clausters` crates is
+ *  the project's license, not a third party's. */
+function binaries() {
+  const own = (u) => /^clausters(-[a-z-]+)? /.test(`${u} `);
+  const byText = new Map();
+  for (const section of [
+    ...sections(["--features", "clausters-editor/plugin-clap,clausters-editor/plugin-vst3"]),
+    ...sections([
+      "--manifest-path",
+      "../clausters-plugin-host/Cargo.toml",
+      "--no-default-features",
+      "--features",
+      "clap,vst3,rtprio".replace(/\w+/g, "clausters-plugin-host/$&"),
+    ]),
+  ]) {
+    if (section.users.every(own)) continue;
+    const key = section.name + section.text;
+    const held = byText.get(key);
+    if (held) held.users = [...new Set([...held.users, ...section.users])].sort();
+    else byText.set(key, section);
+  }
+  return [...byText.values()]
+    .map(({ name, users, text }) => `${rule}\n${name}\n${users.map((u) => `  ${u}`).join("\n")}${text}`)
     .join("")
     .trim();
 }
@@ -112,9 +140,10 @@ const text = [
   "",
   verovio(),
   "",
-  "PART 4 -- THE APPLICATION BINARY (Rust crates, every release platform)",
+  "PART 4 -- THE APPLICATION BINARY AND ITS PLUGIN HELPER (Rust crates, every",
+  "release platform)",
   "",
-  binary(),
+  binaries(),
   "",
 ].join("\n");
 
