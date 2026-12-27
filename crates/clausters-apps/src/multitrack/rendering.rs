@@ -16,6 +16,7 @@ use std::sync::Arc;
 use clausters_core::dsp::stretch::{RealTimeStretch, Tier, reading};
 use clausters_core::wire::osc::OscMessage;
 use clausters_document::multitrack::edit::MultitrackIntent;
+use clausters_document::multitrack::effects::DEFAULT_INSTRUMENT;
 use clausters_document::multitrack::nodes::EffectDef;
 use clausters_document::multitrack::read::{self, PlacedSource, SourceShape};
 use clausters_document::multitrack::render::{self, Destination, Job, Render};
@@ -169,9 +170,6 @@ pub struct Held<'a> {
     /// The defs a note or an effect names that the store has no record of.
     pub missing: Vec<String>,
 }
-
-/// The instrument every server has, which no store keeps.
-const DEFAULT_INSTRUMENT: &str = "default";
 
 /// **The render `asked` of `multitrack`**: its jobs planned, a file for
 /// each -- under `place` for one that becomes a source, numbered as an

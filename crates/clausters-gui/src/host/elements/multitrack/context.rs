@@ -27,6 +27,9 @@ const SHOW: &str = "show";
 const CURVE: &str = "curve";
 /// Adds a track: `add_track:<at>`, or bare for one after the held track.
 const ADD_TRACK: &str = "add_track";
+/// The owner's verb that makes a track of notes: after the held track when it
+/// is bare, as [`ADD_TRACK`].
+const ADD_NOTES_TRACK: &str = "add_notes_track";
 /// Every row back at the height its multitrack states.
 const RESET_HEIGHTS: &str = "reset_heights";
 /// Every row at its floor.
@@ -59,9 +62,9 @@ pub(super) const ENABLE: &str = "curve_enable";
 /// Removes a curve: `curve_remove:<curve>`, reported as `curve_remove
 /// <curve>`.
 pub(super) const REMOVE: &str = "curve_remove";
-/// File > Import's two verbs, which land on the held track: the element
-/// names it to the owner, who asks for the files.
-const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
+/// The verbs that bring something onto the held track, File > Import's two
+/// and an empty box of notes: the element names it to the owner.
+const IMPORTS: [&str; 3] = ["import_audio", "import_midi", "add_notes"];
 /// A control of a track's header back at its default, as a double click
 /// puts it: `port_reset:<track>:<port>`.
 const PORT_RESET: &str = "port_reset";
@@ -327,6 +330,10 @@ impl Multitrack {
             Item::Stack => {
                 return vec![
                     Entry::action("New Track", &format!("{ADD_TRACK}:{}", self.tracks.len())),
+                    Entry::action(
+                        "New Track of Notes",
+                        &format!("{BESIDE}:{ADD_NOTES_TRACK}::1"),
+                    ),
                     Entry::action("New Group", MAKE_GROUP),
                     Entry::action("New Folder", MAKE_FOLDER),
                     Entry::separator(),
@@ -354,6 +361,7 @@ impl Multitrack {
         // **a new row above or below it**, at its level
         let mut out: Vec<Entry> = [
             ("New Track", "add_track"),
+            ("New Track of Notes", ADD_NOTES_TRACK),
             ("New Group", MAKE_GROUP),
             ("New Folder", MAKE_FOLDER),
         ]
@@ -597,7 +605,7 @@ impl Multitrack {
         }
         // **a word that names nothing it acts on is the window's verb**, over
         // what is held, but for the few that are the view's own to do whole
-        let whole = [ADD_TRACK, RESET_HEIGHTS, COMPACT];
+        let whole = [ADD_TRACK, ADD_NOTES_TRACK, RESET_HEIGHTS, COMPACT];
         if !name.contains(':') && !whole.contains(&name) && !IMPORTS.contains(&name) {
             return None;
         }
@@ -691,6 +699,14 @@ impl Multitrack {
                 let i = i.parse().ok()?;
                 self.bodies.get_mut(curve)?.remove_point(i).then_some(())?;
                 Some(self.points_event())
+            }
+            ADD_NOTES_TRACK => {
+                let held = self.track.and_then(|t| self.tracks.get(t));
+                Some(Events::message(vec![
+                    OscType::String(ADD_NOTES_TRACK.into()),
+                    OscType::String(held.map_or_else(String::new, |t| t.name.clone())),
+                    OscType::Int(1),
+                ]))
             }
             COMPACT => {
                 self.compact_heights();

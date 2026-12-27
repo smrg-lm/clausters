@@ -10364,3 +10364,25 @@ spectrogram's settings or a roll's display were remade in each window.
   (`CAP_PER_EM`), which makes it as wide as the page was laid out for, and the
   engraver is still followed and not adapted. Held by
   `a_syllable_is_as_wide_as_the_room_it_was_given`.
+
+- ✅ **A box of notes made from nothing** *(2026-12-24, exploring the history as
+  a list)*. A hand has no way to begin a part in the multitrack: a box of notes
+  comes only from File > Import > MIDI File..., and a script places a sequence of
+  its own. To settle: the verb and where it is (a track's menu, a time range), and
+  how long the box is. `X9.1`, the clone, makes one from another and not from
+  nothing.
+
+  *Found 2026-12-25, exploring the notes recorded:* a track of notes to record into has
+  no verb either. A new track records the sound card until an instrument is put on it
+  from the effects' panel, and neither a menu nor the manual's "Recording" says so.
+
+  *Done 2026-12-27.* Two verbs of the Track menu and of both clients. **Add box of
+  notes** (`add_notes`) places an empty sequence on the track held, or on a new
+  one: over the time range, or a bar long from the position cursor, which is what
+  a hand sees of the grid. It goes by the import's road (`import::notes`), so it is
+  one entry of the history and a save writes its file, and it counts from the bar
+  it starts in by the multitrack's tempo and meter, as a recording does. **Add
+  track of notes** (`add_notes_track`), in the menu bar and in a track's own menu,
+  makes a track with the server's own instrument, which is what makes a track
+  record notes, and leaves it held. A box the window made opens its roll for a
+  script too: the client read its own copy of the file's sources and refused it.

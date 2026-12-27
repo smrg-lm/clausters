@@ -197,6 +197,18 @@ pub fn bar_start(meters: &[Meter], beat: f64) -> f64 {
     from + ((beat - from) / length + SAME).floor().max(0.0) * length
 }
 
+/// **The meters from beat `from` on, counted from it**: the one in force there
+/// at 0, and each change after it at how far past it is -- what a sequence
+/// that starts at a bar of the multitrack states.
+#[must_use]
+pub fn meters_from(meters: &[Meter], from: f64) -> Vec<Meter> {
+    let (_, (beats, unit)) = meter_at(meters, from);
+    let later = in_order(meters).into_iter().filter(|m| m.at.0 > from);
+    std::iter::once(Meter::at(Beat(0.0), beats, unit))
+        .chain(later.map(|m| Meter::at(Beat(m.at.0 - from), m.beats, m.unit)))
+        .collect()
+}
+
 /// **`meters` with the meter `asked` for from the bar that holds `beat` on**:
 /// the change there written over, or one more; with `to`, the one in force at
 /// `beat` moved to the bar that holds `to`. The changes after it stay on the

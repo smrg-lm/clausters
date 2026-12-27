@@ -197,9 +197,9 @@ partial redraw leaves) is said in the report, not taken as checked.
 by what it does to a user.
 
 1. **On a question.**
-   - ⬜ Two that are missing and not wrong, in "Future directions" of
-     `crates/clausters-apps/PLAN.md`: "A box of notes made from nothing" and "A
-     gain that raises, among the audio editor's processes".
+   - ⬜ One that is missing and not wrong, in "Future directions" of
+     `crates/clausters-apps/PLAN.md`: "A gain that raises, among the audio
+     editor's processes".
 
 **What exploring group 5 turned up**, the tempo, the metronome and the recording,
 in "Found by use" of `crates/clausters-apps/PLAN.md` but where another plan is

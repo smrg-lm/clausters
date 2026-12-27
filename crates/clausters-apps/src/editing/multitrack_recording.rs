@@ -953,6 +953,7 @@ impl Editing {
                 source,
                 placed: clausters_document::multitrack::import::Imported {
                     source,
+                    start: 0.0,
                     duration,
                     length: Second(duration),
                     name: Some(take.name.clone()),

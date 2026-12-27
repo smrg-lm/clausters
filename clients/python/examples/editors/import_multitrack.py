@@ -29,6 +29,8 @@ What to do in the window:
 - **File > Import > MIDI file...**: choose
   ``import_multitrack-melody.mid``, then a track for each MIDI track or one
   box, and whose tempo map the ruler follows.
+- **Track > Add track of notes** and **Add box of notes** begin a part with no
+  file: the box goes on the track held, over the time range or a bar long.
 - **Ctrl+Z** takes a whole import back, however many tracks it made.
 - **Double click the melody's box** to open its roll; an edit there and a
   save (Ctrl+S) write ``sequences/import_multitrack-melody.mid`` beside the
@@ -121,6 +123,15 @@ editor.import_midi(MELODY_FILE, at=0.0)
 
 # %%
 editor.import_audio(GLIDE, copy=True, at=TAKE_DUR, track=editor.multitrack.tracks[0])
+
+# %% [markdown]
+# ## A part begun from nothing
+# A track of notes, which records what is played at the MIDI input, and an empty
+# box on it to write in: double click it to open its roll.
+
+# %%
+editor.add_notes_track()
+editor.add_notes(editor.multitrack.tracks[-1], 0.0, 2 * TAKE_DUR)
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):

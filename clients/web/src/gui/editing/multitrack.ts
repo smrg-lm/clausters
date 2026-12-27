@@ -40,6 +40,7 @@ import { MultitrackFile } from "./multitrack-file.ts";
 import type { Extra } from "../../document/format.ts";
 import type { WindowHistory, WindowOver } from "../../document/multitrack.ts";
 import type { GuiHost } from "../host.ts";
+import { EventSequence } from "../../seq/sequence.ts";
 import { NotesEditor } from "./events.ts";
 import { Held, HostedEditor, MultitrackTransport } from "./hosted.ts";
 import type { RulerUnit } from "./hosted.ts";
@@ -844,14 +845,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     async openRoll(region: Region): Promise<NotesEditor> {
         const named = (region.content.window ?? {}).source as Extra | undefined;
         const id = typeof named?.source === "number" ? named.source : null;
-        const sequence = this.file === null || id === null ? undefined : this.file.sources?.get(id)?.sequence;
-        if (sequence == null) throw new RangeError("the box holds no notes");
+        const held = this.file === null || id === null ? undefined : this.file.sources?.get(id);
+        if (held !== undefined && held.sequence == null) throw new RangeError("the box holds no notes");
         const answer = (await this.call({ roll: region.ident })) as { window: number };
         const window = Number(answer.window);
         this.#rolls = this.#rolls.filter((roll) => !roll.closed);
         const open = this.#rolls.find((roll) => roll.id === window);
         if (open !== undefined) return open;
-        const roll = new NotesEditor(sequence, { title: `notes ${id}` });
+        // one the window made or brought in, which the file as the page read it
+        // has not: the roll gives the page what the window holds
+        const roll = new NotesEditor(held?.sequence ?? new EventSequence(), { title: `notes ${id}` });
         // the host opened it for this page without a `/gui_app_open`
         const host = this.host as GuiHost;
         host.holdOpen(window);
@@ -1002,6 +1005,26 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         if (options.track !== undefined) args.track = options.track.ident;
         const answer = ((await this.actFollowed("import", args)) ?? {}) as { sources?: number[] };
         return (answer.sources ?? []).map(Number);
+    }
+
+    /**
+     * **An empty box of notes**, to write a part into, as Track > Add box of
+     * notes makes one: from `start` to `end` (seconds), a bar long with no
+     * `end`, and over the window's time range, or from its mark on, with
+     * neither. It goes on `track` (the track held when not given) and takes its
+     * name; with no track held either, on a new one at the end.
+     *
+     * Its sequence counts from the bar the box starts in, by the multitrack's
+     * tempo and meter. One entry of the history. Answers the source the
+     * sequence became.
+     */
+    async addNotes(track?: Track, start?: number, end?: number): Promise<number> {
+        const args: Record<string, unknown> = { kind: "notes" };
+        if (track !== undefined) args.track = track.ident;
+        if (start !== undefined) args.at = Number(start);
+        if (end !== undefined) args.end = Number(end);
+        const answer = ((await this.actFollowed("import", args)) ?? {}) as { sources?: number[] };
+        return Number((answer.sources ?? [])[0]);
     }
 
     // ---- the sources ----
@@ -1367,6 +1390,19 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     addTrack(beside: Track, options: { below?: boolean } = {}): Promise<boolean> {
         return this.mixerVerb("add_track", undefined, {
             beside: beside.ident,
+            below: options.below ?? false,
+        });
+    }
+
+    /**
+     * **A new track of notes**, placed as {@link MultitrackEditor.addTrack}
+     * places a track, or under them all with no `beside`: one with the
+     * server's own instrument, so it records what is played at the MIDI input
+     * and not the sound card. Another instrument is set in its chain. One edit.
+     */
+    addNotesTrack(beside?: Track, options: { below?: boolean } = {}): Promise<boolean> {
+        return this.mixerVerb("add_notes_track", undefined, {
+            beside: beside?.ident,
             below: options.below ?? false,
         });
     }

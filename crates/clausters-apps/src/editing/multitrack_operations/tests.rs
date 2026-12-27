@@ -2746,6 +2746,47 @@ impl Fixture {
     }
 }
 
+/// **A part begun from nothing**: a track of notes made by its verb records
+/// notes, a box made on it over the time range is empty and as long as the
+/// range, and each is an entry of the history.
+#[test]
+fn a_track_and_a_box_of_notes_are_made_from_nothing() {
+    use clausters_document::multitrack::recording::of_notes;
+    let mut f = Fixture::new();
+    f.windowed(true);
+    let had = f.tracks().len();
+    // under the last track, from the menu there
+    f.gesture(40, 1, "add_notes_track", json!(["", 1]));
+    let made = f.editor().multitrack().tracks.last().unwrap().clone();
+    assert_eq!(f.tracks().len(), had + 1);
+    assert!(of_notes(&made, |_| false), "it takes notes, empty");
+    let ran = f.import(json!({"verb": "import", "kind": "notes",
+        "track": made.id.0, "at": 1.0, "end": 3.0}));
+    let source = ran.end.expect("at once").expect("made")["sources"][0]
+        .as_u64()
+        .unwrap();
+    let track = f.editor().multitrack().tracks.last().unwrap().clone();
+    let [region] = &track.take_lanes[0].regions[..] else {
+        panic!("one box")
+    };
+    assert_eq!((region.position.0, region.length.0), (1.0, 2.0));
+    assert_eq!(region.name, track.name);
+    let held = f.editor().sequence(SourceId(source)).expect("a sequence");
+    assert!(held.lock().unwrap().events.is_empty());
+    // the hand's: on the track it holds, the one just made, a bar from the
+    // cursor on
+    assert_eq!(f.editor().held_tracks(), [track.id]);
+    f.gesture(39, 2, "add_notes", json!([]));
+    let regions = |f: &Fixture| {
+        let multitrack = f.editor().multitrack();
+        let track = multitrack.tracks.last().unwrap();
+        track.take_lanes[0].regions.len()
+    };
+    assert_eq!(regions(&f), 2);
+    f.gesture(39, 3, "undo", json!([]));
+    assert_eq!(regions(&f), 1);
+}
+
 /// **A Broadcast Wave keeps its time stamp** *(2026-12-11)*: its time
 /// reference, read at the import, is where a spot to the original time puts
 /// a region over it, counted from a zero at midnight, and the source table

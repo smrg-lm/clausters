@@ -53,6 +53,12 @@ pub const FOLD_VERB: &str = "fold";
 /// Track menu's own *Add track* is the multitrack's, after the track held.
 pub const ADD_TRACK_VERB: &str = "add_track";
 
+/// **The verb that makes a track of notes**, placed as [`ADD_TRACK_VERB`]'s
+/// or, with no track named, under them all: one with the instrument every
+/// server has, so it records what is played at the MIDI input and not the
+/// sound card. Another instrument is chosen in its chain.
+pub const ADD_NOTES_TRACK_VERB: &str = "add_notes_track";
+
 /// **The verb that names a track** (`track`, `name`): a header's name typed
 /// over. An empty name gives it its kind's default, `Track N`, `Group N` or
 /// `Folder N`.
@@ -92,6 +98,7 @@ pub const MIXER_VERBS: &[&str] = &[
     "remove_send",
     NEW_BUS_VERB,
     ADD_TRACK_VERB,
+    ADD_NOTES_TRACK_VERB,
     RENAME_TRACK_VERB,
     COMMENT_TRACK_VERB,
     MAKE_GROUP_VERB,
@@ -1717,12 +1724,13 @@ impl MultitrackEditor {
     }
 
     /// **A track made beside `beside`**, above it or below it and what it
-    /// holds, in the folder that holds it ([`routing::place_beside`]). One
-    /// edit.
+    /// holds, in the folder that holds it ([`routing::place_beside`]), or
+    /// under them all with none; with `notes`, a track of them. One edit.
     fn add_track(
         &mut self,
-        beside: NodeId,
+        beside: Option<NodeId>,
         below: bool,
+        notes: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let (mut tracks, fresh) = {
@@ -1734,13 +1742,37 @@ impl MultitrackEditor {
         };
         let mut track = Track::new(NodeId(fresh), NodeId(fresh + 1));
         track.name = Some(picture::fresh_name("Track", tracks.iter()));
-        if let Err(why) = routing::place_beside(&mut tracks, track, beside, below) {
-            return (Some(why), Vec::new());
+        if notes {
+            use clausters_document::multitrack::effects::{DEFAULT_INSTRUMENT, INSTRUMENT};
+            track.instrument = Some(clausters_document::multitrack::Effect::new(
+                INSTRUMENT,
+                DEFAULT_INSTRUMENT,
+            ));
+        }
+        match beside {
+            Some(beside) => {
+                if let Err(why) = routing::place_beside(&mut tracks, track, beside, below) {
+                    return (Some(why), Vec::new());
+                }
+            }
+            None => tracks.push(track),
         }
         let Ok(payload) = serde_json::to_value(MultitrackIntent::SetTracks { tracks }) else {
             return (None, Vec::new());
         };
-        self.made(vec![payload], "add a track", NodeId(fresh), out)
+        let label = if notes {
+            "add a track of notes"
+        } else {
+            "add a track"
+        };
+        let answered = self.made(vec![payload], label, NodeId(fresh), out);
+        // the hand holds the track it asked for, as `Add track`'s in the host,
+        // so the box of notes made next is on it
+        if notes && self.multitrack().track(NodeId(fresh)).is_some() {
+            let held = self.hold_tracks(vec![NodeId(fresh)]);
+            self.of_made.extend(held);
+        }
+        answered
     }
 
     /// **An edit that makes track `made`**, brought into view once it is
@@ -1939,7 +1971,12 @@ impl MultitrackEditor {
                 let Some(beside) = args.beside else {
                     return (Some("a track is made beside a track".into()), Vec::new());
                 };
-                return self.add_track(NodeId(beside), args.below.unwrap_or(false), out);
+                let below = args.below.unwrap_or(false);
+                return self.add_track(Some(NodeId(beside)), below, false, out);
+            }
+            ADD_NOTES_TRACK_VERB => {
+                let below = args.below.unwrap_or(false);
+                return self.add_track(args.beside.map(NodeId), below, true, out);
             }
             SET_FOLDER_VERB => {
                 let members: Vec<NodeId> = named(&args).unwrap_or_else(|| self.held_tracks());

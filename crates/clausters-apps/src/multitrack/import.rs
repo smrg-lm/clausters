@@ -22,6 +22,7 @@ use std::collections::HashSet;
 
 use clausters_document::EventSequence;
 use clausters_document::multitrack::import::Imported;
+use clausters_document::multitrack::{Multitrack, counted};
 use clausters_document::parts::TakeFile;
 use clausters_document::timebase::Second;
 use clausters_document::{NodeId, SourceId};
@@ -40,6 +41,9 @@ pub enum Kind {
     Audio,
     /// MIDI files, each a sequence or one per MIDI track.
     Midi,
+    /// **No file: a sequence with nothing in it** ([`notes`]), a box to write
+    /// notes into.
+    Notes,
 }
 
 /// **An import asked for**, by the window's forms or by a client's call.
@@ -48,10 +52,16 @@ pub struct Request {
     /// What the files are.
     pub kind: Kind,
     /// The files, in the order they are placed.
+    #[serde(default)]
     pub paths: Vec<String>,
     /// Where they start, in seconds: the window's mark when not said.
     #[serde(default)]
     pub at: Option<f64>,
+    /// For a box of notes made from nothing: where it ends, in seconds. With
+    /// neither end said it is over the time range, or a bar from the mark on
+    /// where there is none.
+    #[serde(default)]
+    pub end: Option<f64>,
     /// The track the first lands on, by id; none puts every file on a new
     /// track at the end.
     #[serde(default)]
@@ -275,6 +285,7 @@ pub fn audio(
             measure,
             placed: Imported {
                 source,
+                start: 0.0,
                 duration: seconds,
                 length: Second(seconds),
                 name: Some(stem),
@@ -384,6 +395,7 @@ pub fn midi(
                 measure: None,
                 placed: Imported {
                     source,
+                    start: 0.0,
                     duration: seconds,
                     length: Second(seconds),
                     name: Some(name),
@@ -402,6 +414,77 @@ pub fn midi(
         recorded: Vec::new(),
     })
 }
+
+/// **A box of notes made from nothing**, over `multitrack` from second `from`
+/// to `to`, or a bar long: a sequence with nothing in it, which a hand fills in
+/// its roll. It counts from the bar the box starts in, by the multitrack's own
+/// tempo and meter, as a recording of notes does, so what is written in it falls
+/// on the bars of the tracks. It lands on `track`, and takes its name; with none, on a new track
+/// at the end.
+///
+/// # Errors
+/// An end that is not after the start.
+pub fn notes(
+    multitrack: &Multitrack,
+    (from, to): (f64, Option<f64>),
+    track: Option<NodeId>,
+    source: SourceId,
+) -> Result<Importing, String> {
+    let map = clausters_editing::multitrack::tempo_map(multitrack);
+    let bar = counted::bar_start(&multitrack.meter, map.beats_at(from));
+    let meters = counted::meters_from(&multitrack.meter, bar);
+    let first = &meters[0];
+    let to = to.unwrap_or_else(|| {
+        let long = counted::bar_length(first.beats, first.unit);
+        map.secs_at(map.beats_at(from) + long)
+    });
+    if to - from < SHORTEST {
+        return Err("a box of notes ends after it starts".into());
+    }
+    let mut sequence = crate::notes::blank();
+    sequence.tempo_map = Some(crate::notes::recorded::tempo_from(&map, bar));
+    let ticks = |beat: f64| (beat * f64::from(PPQ)).round() as u32;
+    let marks: Vec<_> = (meters.iter())
+        .map(|m| (ticks(m.at.0), m.beats, m.unit))
+        .collect();
+    sequence.read_midi_meters(PPQ, &marks);
+    let on = track.and_then(|id| multitrack.track(id));
+    let name = on.and_then(|t| t.name.clone()).unwrap_or_else(|| {
+        clausters_document::multitrack::picture::fresh_name("Notes", multitrack.tracks.iter())
+    });
+    Ok(Importing {
+        files: vec![File {
+            source,
+            stamp: None,
+            held: Held::Sequence {
+                sequence: Box::new(sequence),
+                read: None,
+            },
+            makes: Vec::new(),
+            measure: None,
+            placed: Imported {
+                source,
+                start: (from - map.secs_at(bar)).max(0.0),
+                duration: to - from,
+                length: Second(to - from),
+                name: Some(name),
+                channels: None,
+            },
+        }],
+        at: from,
+        track,
+        label: "add a box of notes".into(),
+        tempo: None,
+        place: true,
+        recorded: Vec::new(),
+    })
+}
+
+/// The shortest box of notes made from nothing, in seconds.
+const SHORTEST: f64 = 0.001;
+
+/// The ticks a beat a multitrack's meters are told to a sequence in.
+const PPQ: u16 = 960;
 
 /// **How long a sequence sounds**, in seconds through its own tempo: until
 /// its last note is released; a beat's length for one with nothing in it,
@@ -500,6 +583,7 @@ pub(crate) mod tests {
             kind: Kind::Audio,
             paths: paths.iter().map(|p| p.to_string()).collect(),
             at: None,
+            end: None,
             track: None,
             copy,
             split: true,
@@ -777,5 +861,46 @@ pub(crate) mod tests {
             &mut |_| Ok(b"RIFF\0\0\0\0WAVE".to_vec()),
         );
         assert!(refused.unwrap_err().contains("neither a MIDI file"));
+    }
+
+    /// A box of notes from nothing is a bar long where no end is said, counts
+    /// from the bar it starts in by the multitrack's tempo and meter, and takes
+    /// its track's name.
+    #[test]
+    fn a_box_of_notes_from_nothing_is_a_bar_of_the_multitrack() {
+        use clausters_document::Beat;
+        use clausters_document::multitrack::{Meter, Tempo, Track};
+        let mut multitrack = Multitrack::new();
+        multitrack
+            .tracks
+            .push(Track::new(NodeId(1), NodeId(2)).named("lead"));
+        multitrack.tempo = vec![Tempo {
+            at: Beat(0.0),
+            tempo: 2.0,
+            ramp: false,
+            extra: Default::default(),
+        }];
+        multitrack.meter = vec![Meter::at(Beat(0.0), 3, 4), Meter::at(Beat(6.0), 4, 4)];
+        // a beat into the second bar of three
+        let made = notes(&multitrack, (2.0, None), Some(NodeId(1)), SourceId(9)).unwrap();
+        let [file] = &made.files[..] else { panic!() };
+        assert_eq!((made.at, made.track), (2.0, Some(NodeId(1))));
+        assert_eq!(file.placed.name.as_deref(), Some("lead"));
+        assert!((file.placed.start - 0.5).abs() < 1e-9, "{:?}", file.placed);
+        assert!((file.placed.length.0 - 1.5).abs() < 1e-9);
+        let Held::Sequence { sequence, read } = &file.held else {
+            panic!()
+        };
+        assert!(sequence.events.is_empty() && read.is_none());
+        assert_eq!(sequence.tempo_map.as_ref().unwrap().tempo_at(0.0), 2.0);
+        assert_eq!(
+            sequence.midi_meters(PPQ),
+            [(0, 3, 4), (3 * u32::from(PPQ), 4, 4)]
+        );
+        // over a span, on a track of its own
+        let made = notes(&multitrack, (0.0, Some(4.0)), None, SourceId(9)).unwrap();
+        assert_eq!(made.files[0].placed.length, Second(4.0));
+        assert_eq!(made.files[0].placed.name.as_deref(), Some("Notes 1"));
+        assert!(notes(&multitrack, (1.0, Some(1.0)), None, SourceId(9)).is_err());
     }
 }

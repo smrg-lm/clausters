@@ -378,6 +378,11 @@ console.log(await editor.fileInfo(sources[0]));  // what the inspector shows
 console.log(await editor.analyze(sources[0]));   // Process → Analyze statistics
 ```
 
+A part is begun from nothing with `add_notes(track, start, end)` (`addNotes`),
+which places an empty box of notes and answers its source, and
+`add_notes_track(beside, below=)` (`addNotesTrack`) makes a track that records
+notes.
+
 A box of notes opens in the notes editor with `open_roll(region)`
 (`openRoll(region)`), as a double click opens it, in the multitrack's history.
 
@@ -851,6 +856,7 @@ Beside the members every application shares
 | `nudge_value` | `nudgeValue()`, `setNudgeValue(seconds)` | how far a nudge and a slip move |
 | `grid`, `snap_to_grid`, `grid_lines`, `ruler`, `follow`, `overview` | `grid()`, `setGrid`, ... | the grid, in beats, and whether its lines are drawn, the ruler, how the views follow the cursor, and the strip with everything |
 | `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
+| `add_notes(track, start, end)`, `add_notes_track(beside, below=...)` | `addNotes`, `addNotesTrack` | the Track menu: an empty box of notes, and a track that records them |
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |

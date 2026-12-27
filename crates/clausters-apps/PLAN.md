@@ -3804,17 +3804,6 @@ holds what is open.
   with no edit is the page it was; and the manual's chapter says what each kind
   of file opens as and is saved as.
 
-- ⬜ **A box of notes made from nothing** *(2026-12-24, exploring the history as
-  a list)*. A hand has no way to begin a part in the multitrack: a box of notes
-  comes only from File > Import > MIDI File..., and a script places a sequence of
-  its own. To settle: the verb and where it is (a track's menu, a time range), and
-  how long the box is. `X9.1`, the clone, makes one from another and not from
-  nothing.
-
-  *Found 2026-12-25, exploring the notes recorded:* a track of notes to record into has
-  no verb either. A new track records the sound card until an instrument is put on it
-  from the effects' panel, and neither a menu nor the manual's "Recording" says so.
-
 - ⬜ **A ramp drawn across a curve's lane in the roll** *(2026-12-27, exploring
   the notes of MPE)*. A drag across the velocities draws a ramp and, with the
   pencil, a freehand stroke; over a controller's or a bend's lane the same drag

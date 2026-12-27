@@ -48,7 +48,9 @@ What to do in the window: <b>File &gt; Import &gt; Audio file...</b>
 folder; click a track header first and the first file lands on that track.
 <b>File &gt; Import &gt; MIDI file...</b> chooses
 <code>import_multitrack-melody.mid</code>, then a track for each MIDI track or
-one box, and whose tempo map the ruler follows. <b>Ctrl+Z</b> takes a whole
+one box, and whose tempo map the ruler follows. <b>Track &gt; Add track of
+notes</b> and <b>Add box of notes</b> begin a part with no file: the box goes on
+the track held, over the time range or a bar long. <b>Ctrl+Z</b> takes a whole
 import back. <b>Double click the melody's box</b> to open its roll; an edit
 there and a save (Ctrl+S) write <code>sequences/import_multitrack-melody.mid</code>
 beside the multitrack, and the file this page wrote stays as it was.</div>
@@ -151,6 +153,12 @@ beside the multitrack, and the file this page wrote stays as it was.</div>
         // The glide again, copied into the multitrack's `audio/` folder and placed
         // on the first track after its first box: the multitrack reads the copy.
         await editor.importAudio(GLIDE, { copy: true, at: TAKE_DUR, track: editor.multitrack.tracks.item(0) });
+
+        // ---- a part begun from nothing ----
+        // A track of notes, which records what is played at the MIDI input, and
+        // an empty box on it to write in: double click it to open its roll.
+        await editor.addNotesTrack();
+        await editor.addNotes(editor.multitrack.tracks.item(-1), 0.0, 2 * TAKE_DUR);
 
         log("File > Import brings in more; Ctrl+Z takes an import back");
         // The script's ending: there `wait()` blocks so the process stays alive

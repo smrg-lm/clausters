@@ -26,8 +26,10 @@ use crate::{Lifetime, NodeId, SourceId, SourceRef};
 pub struct Imported {
     /// The source the region windows, already in the caller's table.
     pub source: SourceId,
-    /// **How much of the source the window reaches**, in the source's own
-    /// units: a take's seconds, a sequence's beats.
+    /// Where in the source the window starts, in seconds: 0 for a file placed
+    /// whole.
+    pub start: f64,
+    /// **How much of the source the window reaches**, in seconds.
     pub duration: f64,
     /// How long the region is, in seconds of the timeline.
     pub length: Second,
@@ -70,7 +72,7 @@ pub fn place(
                 generation: 0,
                 range: None,
             },
-            start: 0.0,
+            start: file.start,
             duration: file.duration,
         };
         let mut region = Region::new(id, at, file.length, Content::window(window));
@@ -133,6 +135,7 @@ mod tests {
     fn file(source: u64, seconds: f64, name: &str) -> Imported {
         Imported {
             source: SourceId(source),
+            start: 0.0,
             duration: seconds,
             length: Second(seconds),
             name: Some(name.into()),

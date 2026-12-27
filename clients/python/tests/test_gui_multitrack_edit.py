@@ -502,6 +502,29 @@ def test_the_file_of_a_sequence_for_the_server_is_imported_and_opened(gui_host, 
     roll.close()
 
 
+def test_a_part_is_begun_from_nothing(gui_host, tmp_path):
+    """**A track of notes and an empty box on it**, on a real host: the box is
+    where it was asked for, its sequence is empty and an undo takes it."""
+    file = MultitrackFile()
+    file.save(str(tmp_path / "work.clmt"))
+    editor = MultitrackEditor(file, title="work")
+    editor.open(gui_host)
+    assert editor.add_notes_track()
+    [track] = file.multitrack.tracks
+    source = editor.add_notes(track, 1.0, 3.0)
+    [region] = file.multitrack.regions()
+    assert (region.position, region.length) == (1.0, 2.0)
+    roll = editor.open_roll(region)
+    assert len(roll.structure) == 0
+    roll.close()
+    editor.save()
+    saved = MultitrackFile.open(str(tmp_path / "work.clmt"))
+    assert saved.sources[source].path.endswith(".mid")
+    editor.undo()
+    assert not list(file.multitrack.regions())
+    editor.close()
+
+
 def test_a_box_of_notes_opens_its_roll_for_the_script(gui_host, tmp_path):
     """**A box's roll, asked by the script**, on a real host: `open_roll`
     answers the roll's notes editor -- the same one while its window is open --

@@ -62,6 +62,30 @@ impl MultitrackEditor {
                 .and_then(|t| t.parse::<u64>().ok());
             return self.ask_import(kind, track);
         }
+        // **A box of notes made from nothing**, on the track the hand holds
+        if tag == ADD_NOTES_VERB
+            && (self.window.map(i64::from) == Some(widget)
+                || self.widget.map(i64::from) == Some(widget))
+        {
+            if !self.has_document() {
+                return (Some("no file is open".into()), Vec::new());
+            }
+            out.import = Some(crate::multitrack::import::Request {
+                kind: crate::multitrack::import::Kind::Notes,
+                paths: Vec::new(),
+                at: None,
+                end: None,
+                track: values
+                    .first()
+                    .map(crate::turn::text)
+                    .and_then(|t| t.parse::<u64>().ok()),
+                copy: false,
+                split: false,
+                tempo: None,
+                place: true,
+            });
+            return (None, Vec::new());
+        }
         // **The menu's pause and stop**, the transport row's two buttons by
         // their verbs
         if self.window.map(i64::from) == Some(widget) && tag == PAUSE_VERB {
@@ -460,17 +484,19 @@ impl MultitrackEditor {
         if matches!(
             tag,
             mixer_panel::ADD_TRACK_VERB
+                | mixer_panel::ADD_NOTES_TRACK_VERB
                 | mixer_panel::MAKE_GROUP_VERB
                 | mixer_panel::MAKE_FOLDER_VERB
         ) && self.widget.map(i64::from) == Some(widget)
         {
-            let Some(beside) = values
+            let beside = values
                 .first()
                 .map(crate::turn::text)
-                .and_then(|t| t.parse::<u64>().ok())
-            else {
+                .and_then(|t| t.parse::<u64>().ok());
+            // only a track of notes is made with none named, under them all
+            if beside.is_none() && tag != mixer_panel::ADD_NOTES_TRACK_VERB {
                 return (Some("no such track".into()), Vec::new());
-            };
+            }
             let below = values.get(1).is_some_and(|v| number(v) != 0.0);
             let args = json!({"tracks": [], "beside": beside, "below": below});
             return self.mixer_verb(tag, &[args], out);

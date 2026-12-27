@@ -351,6 +351,7 @@ impl MultitrackEditor {
                 if let Some(seconds) = self.sequence_seconds(*source) {
                     return Ok(Imported {
                         source: *source,
+                        start: 0.0,
                         duration: seconds,
                         length: Second(seconds),
                         name: Some(self.sequence_name(*source)),
@@ -367,6 +368,7 @@ impl MultitrackEditor {
                 };
                 Ok(Imported {
                     source: *source,
+                    start: 0.0,
                     duration: seconds,
                     length: Second(seconds),
                     name: Some(stem(&take.path)),
@@ -460,6 +462,7 @@ impl MultitrackEditor {
             kind: super::super::import::Kind::Audio,
             paths,
             at: None,
+            end: None,
             track: None,
             copy: false,
             split: true,
@@ -532,6 +535,7 @@ impl MultitrackEditor {
                     kind,
                     paths,
                     at: Some(at),
+                    end: None,
                     track,
                     copy: false,
                     split: true,

@@ -201,12 +201,13 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
 
         Raises `ValueError` for a box that holds no notes.
         """
+        from ...seq import EventSequence
         from .events import NotesEditor
 
         named = (region.content.window or {}).get("source")
         named = named.get("source") if isinstance(named, dict) else None
         held = None if self._file is None or named is None else self._file.source(named)
-        if held is None or held.sequence is None:
+        if held is not None and held.sequence is None:
             raise ValueError("the box holds no notes")
         window = int((self._app_call({"roll": int(region._id)}) or {})["window"])
         rolls = self.__dict__.setdefault("_rolls", [])
@@ -214,7 +215,10 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         for roll in rolls:
             if roll.id == window:
                 return roll
-        roll = NotesEditor(held.sequence, title=f"notes {named}")
+        # one the window made or brought in, which the file as the script read
+        # it has not: the roll gives the script what the window holds
+        sequence = EventSequence() if held is None else held.sequence
+        roll = NotesEditor(sequence, title=f"notes {named}")
         # the host opened it for this client without a `/gui_app_open`
         self._host._hold_open(window)
         roll._hold(self._host, window)
@@ -871,6 +875,28 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         answer = self._do("import", **args) or {}
         return [int(source) for source in answer.get("sources", [])]
 
+    def add_notes(self, track=None, start: "float | None" = None,
+                  end: "float | None" = None) -> int:
+        """**An empty box of notes**, to write a part into, as Track > Add box
+        of notes makes one: from ``start`` to ``end`` (seconds), a bar long
+        with no ``end``, and over the window's time range, or from its mark
+        on, with neither. It goes on ``track`` (a `clausters.document.Track`;
+        the track held when not given) and takes its name; with no track held
+        either, on a new one at the end.
+
+        Its sequence counts from the bar the box starts in, by the
+        multitrack's tempo and meter. One entry of the history. Answers the
+        source the sequence became.
+        """
+        args: "dict[str, object]" = {"kind": "notes"}
+        if track is not None:
+            args["track"] = int(track._id)
+        if start is not None:
+            args["at"] = float(start)
+        if end is not None:
+            args["end"] = float(end)
+        answer = self._do("import", **args) or {}
+        return int(answer["sources"][0])
 
     # ---- the sources ----
 
@@ -1077,6 +1103,15 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         everything it holds, in the group that holds it -- a track's menu's
         *New Track*. One edit."""
         return self._mixer_verb("add_track", beside=int(beside._id), below=bool(below))
+
+    def add_notes_track(self, beside=None, *, below: bool = False) -> bool:
+        """**A new track of notes**, placed as `add_track` places a track, or
+        under them all with no ``beside``: one with the server's own
+        instrument, so it records what is played at the MIDI input and not the
+        sound card. Another instrument is set in its chain. One edit."""
+        return self._mixer_verb(
+            "add_notes_track", beside=None if beside is None else int(beside._id),
+            below=bool(below))
 
     def make_group(self, tracks=None, *, name: "str | None" = None,
                    beside=None, below: bool = False) -> bool:

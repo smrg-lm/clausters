@@ -625,6 +625,8 @@ pub const MULTITRACK: &[Verb] = &[
     verb("timebase_beats", &[], "Fixed on the beats"),
     verb("timebase_stretched", &[], "Fixed on the beats, stretched"),
     verb("add_track", &[], "Add track"),
+    verb("add_notes_track", &[], "Add track of notes"),
+    verb("add_notes", &[], "Add box of notes"),
     // files brought in as sources and placed at the mark, File > Import:
     // each asks which files, then what to do with them
     verb("import_audio", &["Ctrl+Shift+I"], "Audio file..."),

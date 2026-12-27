@@ -96,6 +96,13 @@ click opens it again.
 
 ## Boxes
 
+**An empty box of notes** is made with Track → **Add box of notes**: over the
+time range, or a bar long from the position cursor where none is selected. It
+goes on the track selected, or on a new one, and a double click opens it in the
+notes editor to write in it. Its beats and bars are the multitrack's where it
+was made. Audio comes in by recording or from a file ([Bringing files
+in](#bringing-files-in)).
+
 A box held is drawn in the selection's color with a frame around it, over
 whatever is drawn in it, so a box of a color of its own or under a long fade
 still shows it is held.
@@ -367,11 +374,11 @@ a box. A verb that finds nothing to change says so in the status bar.
   Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
   one per control of its instrument and of each of its effects, named by the
   instrument or the effect and the control, starting at the control's value); over a track it also makes a
-  **New Track**, a **New Group** or a **New Folder** **Above** or **Below**
+  **New Track**, a **New Track of Notes**, a **New Group** or a **New Folder** **Above** or **Below**
   it, at its level (below a group, after what the group holds; below a
   group's last track, still in the group), and puts the track in a group or
   takes it out. Under the last track it makes a **New Track**, a **New
-  Group** or a **New Folder** (over the tracks held, or empty) at the end,
+  Track of Notes**, a **New Group** or a **New Folder** (over the tracks held, or empty) at the end,
   and sets the rows' heights. Over a curve's own row, its header with it, the
   menu is that curve's: **Curve Active** turns it on or off, **Hide Curve**
   puts its row away, **Remove Curve** removes it, and after them comes the
@@ -1055,7 +1062,10 @@ was; a padlock before its name says so. A folder, a track that
 plays a bus and a frozen track cannot be armed either.
 
 **A track of notes records a MIDI input** instead: what is played on it, as a
-file in the `sequences` folder and a box of notes. On the desktop it is the
+file in the `sequences` folder and a box of notes. It is a track with an
+instrument, or one that holds boxes of notes and no other: Track → **Add track
+of notes** makes one with the server's own instrument, and another is set in
+its chain ([Effects](#effects)). On the desktop it is the
 port `clausters-gui`, which appears while such a track is armed or monitored
 and which a keyboard is routed into; in a page it is every MIDI input the
 browser has, which it asks for. The **I** of its header sounds what is played

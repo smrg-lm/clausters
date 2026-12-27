@@ -106,6 +106,10 @@ impl Effect {
     }
 }
 
+/// **The instrument every server has**, which no store keeps: what notes play
+/// where nothing names one.
+pub const DEFAULT_INSTRUMENT: &str = "default";
+
 /// **The id a track's instrument has** where it is named beside the chain it
 /// plays into: no effect's, since an effect's ids start at one ([`mint`]).
 pub const INSTRUMENT: u64 = 0;

@@ -1183,6 +1183,7 @@ impl MultitrackEditor {
                         | VIEW_SPECTROGRAM_VERB
                         | IMPORT_AUDIO_VERB
                         | IMPORT_MIDI_VERB
+                        | ADD_NOTES_VERB
                         | ANALYZE_VERB
                 )
                 || crate::panels::asked(tag).is_some()
@@ -1265,6 +1266,10 @@ pub const IMPORT_AUDIO_VERB: &str = "import_audio";
 
 /// File > Import > MIDI file...: MIDI files brought in.
 pub const IMPORT_MIDI_VERB: &str = "import_midi";
+
+/// Track > Add a box of notes: an empty sequence placed over the time range
+/// ([`super::import::notes`]).
+pub const ADD_NOTES_VERB: &str = "add_notes";
 
 /// **The window's File > Close file**: the window goes on with no multitrack.
 pub const CLOSE_FILE_VERB: &str = "close_file";

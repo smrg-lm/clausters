@@ -253,6 +253,8 @@ impl MultitrackEditor {
         let form = match kind {
             crate::multitrack::import::Kind::Audio => dialogs::Form::ImportAudio,
             crate::multitrack::import::Kind::Midi => dialogs::Form::ImportMidi,
+            // made from nothing: it asks for none
+            crate::multitrack::import::Kind::Notes => return (None, Vec::new()),
         };
         let shown = self.dialogs.open(form, Default::default());
         (None, crate::forms::corrections(shown))
@@ -287,7 +289,7 @@ impl MultitrackEditor {
                         ]
                         .as_slice(),
                     )),
-                    Kind::Audio => None,
+                    Kind::Audio | Kind::Notes => None,
                     Kind::Midi => Some((dialogs::Form::MidiOptions, [].as_slice())),
                 }
             }
@@ -318,6 +320,7 @@ impl MultitrackEditor {
             kind,
             paths,
             at: Some(self.cursor()),
+            end: None,
             track,
             copy: open.form == dialogs::Form::AudioOptions
                 && open.value(dialogs::FILES) == dialogs::COPIED,

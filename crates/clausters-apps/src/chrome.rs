@@ -427,6 +427,8 @@ pub fn menu(app: App, files: bool, saves: bool) -> Value {
 fn track_menu(app: App) -> Vec<Value> {
     vec![
         entry(app, "add_track"),
+        entry(app, "add_notes_track"),
+        entry(app, "add_notes"),
         sep(),
         entry(app, "add_bus"),
         entry(app, "make_group"),
@@ -539,7 +541,7 @@ fn area_verbs(app: App) -> Vec<Value> {
     menu.push(sep());
     menu.extend(entries(&["delete_time", "insert_time", "crop"]));
     menu.push(sep());
-    menu.extend(entries(&["add_section", "make_curve_region"]));
+    menu.extend(entries(&["add_notes", "add_section", "make_curve_region"]));
     menu.push(sep());
     menu.extend(entries(&["trim_to_range", "fill"]));
     menu
@@ -1589,6 +1591,8 @@ pub(crate) mod tests {
         let multitrack = verbs(&menu(App::Multitrack, true, false));
         for verb in [
             "add_track",
+            "add_notes_track",
+            "add_notes",
             "reset_heights",
             "compact_tracks",
             "view_wave",
@@ -1709,7 +1713,16 @@ pub(crate) mod tests {
                     "duplicate",
                 ][..],
             ),
-            ("track_menu", &["paste", "delete", "add_track"][..]),
+            (
+                "track_menu",
+                &[
+                    "paste",
+                    "delete",
+                    "add_track",
+                    "add_notes_track",
+                    "add_notes",
+                ][..],
+            ),
         ] {
             let said = verbs(&multitrack[key]);
             for verb in has {

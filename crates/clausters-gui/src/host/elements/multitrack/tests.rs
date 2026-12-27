@@ -3931,14 +3931,30 @@ fn an_import_names_the_held_track() {
         ]]
     );
     mt.track = Some(1);
-    let held = mt.commanded("import_midi").expect("taken").into_messages();
-    assert_eq!(
-        held,
-        [vec![
-            OscType::String("import_midi".into()),
-            OscType::String("tone".into())
-        ]]
-    );
+    for verb in ["import_midi", "add_notes"] {
+        let held = mt.commanded(verb).expect("taken").into_messages();
+        assert_eq!(
+            held,
+            [vec![
+                OscType::String(verb.into()),
+                OscType::String("tone".into())
+            ]]
+        );
+    }
+    // a track of notes: after the one held, or under them all
+    for (asked, beside) in [
+        ("add_notes_track", "tone"),
+        ("beside:add_notes_track::1", ""),
+    ] {
+        assert_eq!(
+            mt.commanded(asked).expect("taken").into_messages(),
+            [vec![
+                OscType::String("add_notes_track".into()),
+                OscType::String(beside.into()),
+                OscType::Int(1)
+            ]]
+        );
+    }
 }
 
 /// **A box of notes is a window onto a time line that begins**: pulled from
@@ -4896,6 +4912,8 @@ fn freeze_and_unfreeze_are_offered_by_a_track_s_menu() {
     // and so is every verb of the window's but the view's own
     let own = [
         "add_track",
+        "add_notes_track",
+        "add_notes",
         "compact_tracks",
         "reset_heights",
         "import_audio",
@@ -5444,10 +5462,16 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     };
     assert!(!labels(&menu).iter().any(|l| l.contains("Heights")));
     assert_eq!(
-        labels(&menu)[..4],
-        ["Rename", "New Track", "New Group", "New Folder"]
+        labels(&menu)[..5],
+        [
+            "Rename",
+            "New Track",
+            "New Track of Notes",
+            "New Group",
+            "New Folder"
+        ]
     );
-    let beside: Vec<String> = menu[2]
+    let beside: Vec<String> = menu[3]
         .submenu()
         .expect("above and below")
         .iter()
@@ -5469,6 +5493,7 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
         labels(&mt.context_at(under, &inp)),
         [
             "New Track",
+            "New Track of Notes",
             "New Group",
             "New Folder",
             "",

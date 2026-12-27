@@ -270,6 +270,15 @@ impl Editing {
             work: &work,
         };
         let importing = match request.kind {
+            Kind::Notes => {
+                // over the time range, unless one end is said
+                let range = editor.range().filter(|_| request.at.is_none());
+                let to = request.end.or(range.map(|(_, to)| to));
+                let on = (request.track.map(clausters_document::NodeId))
+                    .or_else(|| editor.held_tracks().first().copied());
+                let from = range.map_or(at, |(from, _)| from);
+                import::notes(&multitrack, (from, to), on, fresh())?
+            }
             Kind::Audio => import::audio(request, folders, at, &mut source_of, &mut |p| {
                 caller.header(p)
             })?,

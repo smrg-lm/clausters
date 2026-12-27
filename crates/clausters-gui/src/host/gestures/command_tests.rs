@@ -424,6 +424,7 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         [
             "Rename",
             "New Track",
+            "New Track of Notes",
             "New Group",
             "New Folder",
             "",
@@ -436,12 +437,12 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         ],
         "the track's own entries, and nothing that is not about it"
     );
-    assert!(stack.levels[0].entries[5].marked(), "gain is shown");
-    assert!(!stack.levels[0].entries[6].marked(), "pan is not");
+    assert!(stack.levels[0].entries[6].marked(), "gain is shown");
+    assert!(!stack.levels[0].entries[7].marked(), "pan is not");
     let rows = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap()[0]
         .rows
         .clone();
-    let effects = click(&mut g, &mut host, &ctx, mid(rows[6]));
+    let effects = click(&mut g, &mut host, &ctx, mid(rows[7]));
     assert!(host.popup(1).is_none());
     assert!(
         emitted(&effects).contains(&(
@@ -456,7 +457,7 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
     );
     // ...and the menu opened again says so
     g.context(&mut host, &ctx, at.0, at.1).expect("a menu");
-    assert!(host.popup(1).unwrap().levels[0].entries[6].marked());
+    assert!(host.popup(1).unwrap().levels[0].entries[7].marked());
 }
 
 /// **Over a clip, the clip's own curves**, in a list of their own -- and a
