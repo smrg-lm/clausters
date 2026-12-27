@@ -319,6 +319,10 @@ Each waits for a port to another platform to start, and is one of the things
 that port does: none of it can be done or checked on Linux, the one platform
 the project runs on.
 
+**The first and the last can be asked before a port starts**: the workflow
+`platforms.yml`, run by hand, checks the trash on Windows and macOS and the
+workers on ARM, and has not run yet.
+
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, before the platform is supported (`AGENTS.md`, "Deleting what a

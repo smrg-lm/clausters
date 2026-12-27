@@ -1395,4 +1395,8 @@ finished work, where a pending item reads as done.
   `tests/trash_by_hand.rs` on each, as `AGENTS.md` says ("Deleting what a
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
-  than its bin, where everything has to stay where it is.
+  than its bin, where everything has to stay where it is. The workflow
+  `platforms.yml` (check `trash`, `scripts/check-trash.sh`) runs it on a
+  machine of each, with a share, a bin turned off and one too small on Windows
+  and a disk with nothing writable at its top on macOS; it is written and has
+  not run. A removable drive, and a network one on macOS, are still by hand.

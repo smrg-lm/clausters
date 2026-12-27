@@ -1,0 +1,79 @@
+# The platforms the project is not developed on, asked by hand: Windows, macOS
+# and ARM. Nothing else in CI builds there, so what this answers is what a port
+# has to know before it starts, and what it runs again as it goes on: from the
+# Actions page, `gh workflow run platforms.yml`, or a job of another workflow
+# (`uses: ./.github/workflows/platforms.yml`).
+#
+#   trash     what each desktop's trash does with a file and with one it cannot
+#             keep (scripts/check-trash.sh; AGENTS.md, "Deleting what a reader
+#             has"): no platform deletes anything before this passes on it
+#   workers   the DSP workers' suite on ARM and on each system, and what waking
+#             them takes there (scripts/gate.sh workers). The figures are
+#             printed and judge nothing: a shared runner is not an idle machine
+#
+# Adding a check to a platform is a job here over a script of the repository's.
+
+name: platforms
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: What to run
+        type: choice
+        options: [all, trash, workers]
+        default: all
+      times:
+        description: How many times the workers' suite runs
+        type: string
+        default: "20"
+  workflow_call:
+    inputs:
+      check:
+        type: string
+        default: all
+      times:
+        type: string
+        default: "20"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  trash:
+    name: trash (${{ matrix.os }})
+    if: inputs.check == 'all' || inputs.check == 'trash'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/rust
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/check-trash.sh
+
+  workers:
+    name: workers (${{ matrix.os }})
+    if: inputs.check == 'all' || inputs.check == 'workers'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux and Windows on ARM, Apple Silicon, and Windows on x86
+        os: [ubuntu-26.04-arm, windows-11-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/rust
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/gate.sh workers "$TIMES"
+        env:
+          TIMES: ${{ inputs.times }}

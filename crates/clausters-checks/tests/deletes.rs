@@ -146,6 +146,10 @@ const DELETES: &[(&str, &str)] = &[
         "scripts/look.py",
         "the pictures of its last run, and its temporary folder",
     ),
+    (
+        "scripts/check-trash.sh",
+        "the folder it made for its own disk or trash, whole",
+    ),
     ("scripts/parity-web.sh", "the browser's profile it made"),
     ("scripts/smoke-web.sh", "the browser's profile it made"),
     (

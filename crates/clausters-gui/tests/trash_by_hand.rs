@@ -11,52 +11,72 @@
 //! The folder is on a disk whose files the desktop cannot keep: a network
 //! drive, a disk whose Recycle Bin is turned off, one the user cannot write at
 //! the top of. Every one the platform has is worth a run.
+//!
+//! `scripts/check-trash.sh` runs both, looks in the trash itself and makes the
+//! disks without one that it can.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use clausters_gui::host::trash::to_trash;
 
-/// A folder of this run in `base`, with a file and a folder in it.
-fn filled(base: &Path) -> PathBuf {
-    let root = base.join(format!("clausters-trash-{}", std::process::id()));
-    fs::create_dir_all(root.join("a folder/inside")).unwrap();
-    fs::write(root.join("a file.txt"), "file").unwrap();
-    fs::write(root.join("a folder/inside/one.txt"), "one").unwrap();
-    root
+/// What tells this run's files from another's in a trash both are in:
+/// `CLAUSTERS_TRASH_RUN`, for a script that looks for them after.
+fn run() -> String {
+    std::env::var("CLAUSTERS_TRASH_RUN").unwrap_or_else(|_| std::process::id().to_string())
+}
+
+/// A folder of this run in `base`, and the names of the file and the folder
+/// in it, each file `size` bytes.
+fn filled(base: &Path, size: usize) -> (PathBuf, [String; 2]) {
+    let run = run();
+    let root = base.join(format!("clausters-trash-{run}"));
+    let names = [format!("a file {run}.txt"), format!("a folder {run}")];
+    fs::create_dir_all(root.join(&names[1]).join("inside")).unwrap();
+    fs::write(root.join(&names[0]), "f".repeat(size)).unwrap();
+    fs::write(
+        root.join(&names[1]).join("inside/one.txt"),
+        "o".repeat(size),
+    )
+    .unwrap();
+    (root, names)
 }
 
 #[test]
 #[ignore = "writes in this machine's own trash; run by hand with --ignored"]
 fn the_platform_keeps_what_is_deleted() {
-    let root = filled(Path::new(env!("CARGO_TARGET_TMPDIR")));
-    for name in ["a file.txt", "a folder"] {
+    let (root, names) = filled(Path::new(env!("CARGO_TARGET_TMPDIR")), 4);
+    for name in &names {
         to_trash(&root.join(name)).unwrap();
         assert!(!root.join(name).exists());
     }
     println!(
-        "look in the trash: \"a file.txt\" and \"a folder\", with inside/one.txt in it, of {}; \
+        "look in the trash: \"{}\" and \"{}\", with inside/one.txt in it, of {}; \
          restore them and see that they are back there",
+        names[0],
+        names[1],
         root.display()
     );
 }
 
+/// The files are past the size of the smallest Recycle Bin Windows can be
+/// told to keep, a megabyte, so the same test asks about an item larger than
+/// its bin.
 #[test]
 #[ignore = "wants a folder on a disk with no trash; run by hand with --ignored"]
 fn a_disk_with_no_trash_keeps_its_files() {
+    const SIZE: usize = 3 << 20;
     let Some(base) = std::env::var_os("CLAUSTERS_NO_TRASH") else {
         println!("CLAUSTERS_NO_TRASH names no folder: nothing was checked");
         return;
     };
-    let root = filled(Path::new(&base));
-    for name in ["a file.txt", "a folder"] {
+    let (root, names) = filled(Path::new(&base), SIZE);
+    for name in &names {
         let why = to_trash(&root.join(name)).expect_err("it went somewhere");
         println!("{why}");
     }
-    let kept = |name: &str| fs::read_to_string(root.join(name)).unwrap();
-    assert_eq!(
-        (kept("a file.txt"), kept("a folder/inside/one.txt")),
-        ("file".into(), "one".into())
-    );
+    let kept = |path: PathBuf| fs::read_to_string(root.join(path)).unwrap();
+    assert!(kept((&names[0]).into()) == "f".repeat(SIZE));
+    assert!(kept(Path::new(&names[1]).join("inside/one.txt")) == "o".repeat(SIZE));
     println!("the files are in {}, to remove by hand", root.display());
 }

@@ -199,6 +199,13 @@ that same commit:
   same command locally (`cargo install --locked cargo-audit`) to check before
   pushing. The Python client has no runtime dependencies; clausters-editor
   audits its own lockfiles in its own workflow.
+- **platforms** — a workflow of its own (`platforms.yml`) that runs only when
+  asked (`gh workflow run platforms.yml`), on the systems and processors the
+  project is not developed on: `scripts/check-trash.sh` on Windows and macOS,
+  which a platform passes before anything there deletes a file, and
+  `scripts/gate.sh workers` on ARM, macOS and Windows, the DSP workers' suite
+  many times over and then what waking them takes, printed and not judged. A
+  port adds its checks there, each a script of the repository.
 - **example pairs** — *not a CI job*: `scripts/audit-example-pairs.py`, which
   reads a Python example and its page twin and compares the **ordered sequence
   of calls** each makes on the client surface. The non-divergence rule says the

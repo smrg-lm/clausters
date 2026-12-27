@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The gates CI applies, one command each, so a commit meets locally the gate
-# a workflow applies to it: `.github/workflows/ci.yml`, `release.yml` and
-# `audit.yml` call these and write none of their commands out.
+# a workflow applies to it: `.github/workflows/ci.yml`, `release.yml`,
+# `audit.yml` and `platforms.yml` call these and write none of their commands out.
 #
 #   gate.sh lint                 fmt, clippy over the workspace and over the
 #                                GUI host by itself, the applications' features
@@ -14,6 +14,10 @@
 #                                (clap plugin-clap, vst3 plugin-vst3, ...)
 #   gate.sh gui                  the GUI host's tests, with its engraver, and
 #                                the code editor's
+#   gate.sh workers [TIMES]      the DSP workers on this processor: a parallel
+#                                group is the same samples as a sequential one,
+#                                optimized and TIMES over (20), and then what
+#                                waking them takes, printed and not judged
 #
 # The wasm gate is `scripts/check-wasm.sh`, the books `scripts/check-docs.sh`
 # and the matrix CI does not run `.agents/skills/feature-matrix/check.sh`.
@@ -32,7 +36,7 @@ no_wasm=(--exclude clausters-web --exclude clausters-nrt-web)
 no_host=(--exclude clausters-gui --exclude clausters-editor)
 
 usage() {
-    sed -n '5,18p' "$0" >&2
+    sed -n '5,21p' "$0" >&2
     exit 2
 }
 
@@ -89,6 +93,19 @@ case "$gate" in
         # The code editor links the host, and its default features are the
         # score editor.
         cargo test -p clausters-editor
+        ;;
+    workers)
+        # Optimized, since a processor that orders memory loosely shows a
+        # missing order in the code the compiler moved about, and over and
+        # over, since it shows it once in a while.
+        for ((k = 0; k < ${1:-20}; k++)); do
+            cargo test --quiet --release -p clausters --no-default-features \
+                --features synth --test parallel
+        done
+        cargo test --release -p clausters-app-engine --test multitrack_playback \
+            in_parallel_measured -- --ignored --nocapture
+        cargo test --release -p clausters-app-engine --test multitrack_playback \
+            changing_load_measured -- --ignored --nocapture
         ;;
     *) usage ;;
 esac

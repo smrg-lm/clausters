@@ -1213,3 +1213,7 @@ finished work, where a pending item reads as done.
     per platform with the measurement above.
   A port that has not passed these ships no workers by default, and
   `--workers` is the opt-in.
+  The workflow `platforms.yml` (check `workers`, `scripts/gate.sh workers`)
+  runs the suites and both measurements on ARM under Linux, Windows and macOS
+  and on Windows over x86; it is written and has not run, and its machines are
+  shared ones, so a value is settled on an idle machine of the platform.
