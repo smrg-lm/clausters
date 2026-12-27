@@ -224,6 +224,11 @@ own rows, or every track. **Edit → Paste mode** says what a paste does to
 what is under it: **Merge** goes over it, **Overwrite** clears the span
 first, **Insert** opens time for it and moves on what is after.
 
+Where time opens, closes or is cropped, every take lane of a track goes with
+it, the ones it does not play as well, so a take stays under the version made
+from it. What is taken out leaving its gap, copied or pasted is of the lane
+that plays alone.
+
 ## The Region menu
 
 The **Region** menu acts on the selected boxes. A box of a group is selected
@@ -860,9 +865,11 @@ each is one entry of the history.
   keeps the points.
 - **Take lanes**: *Play the next take lane* has the track play its next
   lane, *Next alternate* (Alt+T) reads the box held of the comp from the
-  next take that covers the same span, cycling through them, *Explode take lanes* makes each lane the track does not
+  next take that covers its span, whole or a part of a take, cycling through
+  them, *Explode take lanes* makes each lane the track does not
   play a track of its own, *Collapse tracks into lanes* makes the held
-  tracks the lanes of the first, and *Crop to the comp* takes away the lanes
+  tracks, with every lane they hold, the lanes of the first of them from the
+  top, and *Crop to the comp* takes away the lanes
   it does not play. *Show or hide the take lanes* draws the lanes the held
   tracks do not play as rows under them (every track's, with none held);
   a track that holds such lanes has an `L` toggle in its header that does
@@ -870,7 +877,8 @@ each is one entry of the history.
   every member. A lane's boxes are veiled: they are takes to choose from,
   not what plays. A drag over a lane promotes the span it sweeps into the
   comp, its ends caught by the lane's box edges, and a click on a box of a
-  lane promotes the whole box. Which lanes are shown is kept with the file.
+  lane promotes the whole box. What the comp held there and no lane has is
+  kept, in a lane of its own. Which lanes are shown is kept with the file.
 - **Sections**: *Section from the selection* names a span of the timeline;
   *Copy the section to the cursor* takes the section under the position
   cursor there with everything it covers, every track and curve, the

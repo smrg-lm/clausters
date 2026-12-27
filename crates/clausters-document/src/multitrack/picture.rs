@@ -143,6 +143,14 @@ pub fn label(track: &Track) -> String {
         .unwrap_or_else(|| format!("Track {}", track.id.0))
 }
 
+/// **What take lane `at` of `track` is called**, on its row and in every
+/// list: its name, or `Lane N` by its place for one that has none, which is
+/// the lane a track is made with. A recording's are named `Take N`.
+pub fn lane_label(track: &Track, at: usize) -> String {
+    let name = track.take_lanes.get(at).and_then(|lane| lane.name.clone());
+    name.unwrap_or_else(|| format!("Lane {}", at + 1))
+}
+
 /// **The name a track is given when it is made or left unnamed**: `Track
 /// N`, `Group N` or `Folder N` by `kind`, the first number no row of
 /// `tracks` is called by, so the ones made one after another are numbered

@@ -873,6 +873,11 @@ impl Multitrack {
         if let Some(mut comping) = self.comping.clone() {
             let t = self.time_at(input, at.0);
             comping.to = t + self.pull_to_lane(input, &comping.lane, t);
+            // a click takes the box under the press, so its start is pulled
+            // once the press is known to be a sweep
+            if !comping.moved {
+                comping.from += self.pull_to_lane(input, &comping.lane, comping.from);
+            }
             comping.moved = true;
             self.comping = Some(comping);
             return Events::none();

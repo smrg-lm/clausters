@@ -1081,11 +1081,7 @@ pub fn lanes(multitrack: &Multitrack) -> Vec<Value> {
             out.extend([
                 json!(lane.id.0.to_string()),
                 json!(track.id.0.to_string()),
-                json!(
-                    lane.name
-                        .clone()
-                        .unwrap_or_else(|| format!("take {}", at + 1))
-                ),
+                json!(picture::lane_label(track, at)),
                 json!(TAKE_H),
             ]);
         }

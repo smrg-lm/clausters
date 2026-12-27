@@ -223,9 +223,7 @@ impl MultitrackEditor {
                     .map(|(i, lane)| {
                         json!([
                             if i == t.active { ">" } else { "" },
-                            lane.name
-                                .clone()
-                                .unwrap_or_else(|| format!("Lane {}", i + 1)),
+                            clausters_document::multitrack::picture::lane_label(t, i),
                             format!("{}", lane.regions.len())
                         ])
                     })

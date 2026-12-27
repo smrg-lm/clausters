@@ -4815,6 +4815,17 @@ fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
         ],
         "pulled onto the box's end"
     );
+    // one begun just inside its box, from its start
+    mt.press((x(203.0), mid(lanes[0])), &inp);
+    mt.drag((x(250.0), mid(lanes[0])), &inp);
+    mt.drag((x(300.0), mid(lanes[0])), &inp);
+    let swept = mt
+        .release((x(300.0), mid(lanes[0])), true, &inp)
+        .into_messages();
+    assert_eq!(
+        swept[0][2..],
+        [OscType::Double(200.0), OscType::Double(300.0)]
+    );
     assert!(mt.selected.is_empty(), "no box is held");
     // a click on the second lane's box: its whole span
     mt.press((x(100.0), mid(lanes[1])), &inp);

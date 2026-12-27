@@ -443,6 +443,17 @@ fn content(multitrack: &mut Multitrack, t: usize) -> Option<&mut Vec<Region>> {
         .map(|lane| &mut lane.regions)
 }
 
+/// **Every take lane of track `t`**, the ones it does not play among them:
+/// what a verb that opens, closes or crops *time* acts on, so a take stays
+/// under the comp it was recorded for. A verb that takes regions out and
+/// leaves their time is the comp's alone ([`content`]).
+fn contents(multitrack: &mut Multitrack, t: usize) -> impl Iterator<Item = &mut Vec<Region>> {
+    multitrack.tracks[t]
+        .take_lanes
+        .iter_mut()
+        .map(|lane| &mut lane.regions)
+}
+
 /// **What a verb over the area found wrong with it**, before it acts.
 fn checked(
     multitrack: &Multitrack,
@@ -466,7 +477,7 @@ fn everything(
     act: &mut dyn FnMut(Lane<'_>, &mut Mint),
 ) {
     for track in &mut multitrack.tracks {
-        if let Some(lane) = track.active_take_lane_mut() {
+        for lane in &mut track.take_lanes {
             act(Lane::Content(&mut lane.regions), mint);
         }
         for curve in &mut track.automation {
@@ -504,6 +515,7 @@ fn followers(
 
 /// **Delete the area**: what is in it goes. With [`Ripple::Off`] the gap
 /// stays; with [`Ripple::Track`] each lane of the area closes its own gap,
+/// a track's content in every take lane it holds,
 /// and while automation follows the curves of its tracks close with their
 /// content; with [`Ripple::All`] every lane of every track and the markers
 /// close the gap of the area's whole span, a marker inside it going.
@@ -531,9 +543,14 @@ pub fn delete(
             for (rect, t, curve) in &lanes {
                 let (s, e) = (rect.start, rect.end);
                 match curve {
+                    None if close => {
+                        for regions in contents(&mut after, *t) {
+                            delete_lane(regions, s, e, true, &mut mint);
+                        }
+                    }
                     None => {
                         if let Some(regions) = content(&mut after, *t) {
-                            delete_lane(regions, s, e, close, &mut mint);
+                            delete_lane(regions, s, e, false, &mut mint);
                         }
                     }
                     Some(c) => {
@@ -560,7 +577,8 @@ pub fn delete(
 
 /// **Insert time over the area**: on each lane of it, as much time as its
 /// rectangle is long opens at its start, a region across that instant cut
-/// there and what is after it moved on. While automation follows, the
+/// there and what is after it moved on; a track's content, in every take
+/// lane it holds. While automation follows, the
 /// curves of a track whose content is in the area open with it; with
 /// [`Ripple::All`] every lane and the markers open the area's whole span.
 pub fn insert(
@@ -586,7 +604,7 @@ pub fn insert(
         let (at, by) = (rect.start, rect.end - rect.start);
         match curve {
             None => {
-                if let Some(regions) = content(&mut after, *t) {
+                for regions in contents(&mut after, *t) {
                     insert_lane(regions, at, by, &mut mint);
                 }
             }
@@ -609,7 +627,8 @@ pub fn insert(
 }
 
 /// **Crop to the area**: on each lane of it, what is outside its rectangle
-/// goes, a region across an edge cut there; nothing moves. A curve keeps its
+/// goes, a region across an edge cut there, in every take lane of a track;
+/// nothing moves. A curve keeps its
 /// span, with a point at each edge on the value it had there, and holds
 /// those values past them.
 pub fn crop(multitrack: &Multitrack, area: &Area) -> Result<Vec<MultitrackIntent>, String> {
@@ -620,7 +639,7 @@ pub fn crop(multitrack: &Multitrack, area: &Area) -> Result<Vec<MultitrackIntent
         let (s, e) = (rect.start, rect.end);
         match curve {
             None => {
-                if let Some(regions) = content(&mut after, *t) {
+                for regions in contents(&mut after, *t) {
                     let (_, mut inside) = split_lane(regions, s, e, &mut mint, true);
                     ordered(&mut inside);
                     *regions = inside;
@@ -745,6 +764,7 @@ pub(super) fn make_room(
                 Lane::Curve(curve) => splice(curve, at.0, at.0, &[], length.0),
             });
             crate::marker::open(&mut multitrack.markers, at, length.0);
+            super::sections::opened(multitrack, at, length);
         }
         PasteMode::Insert => {
             let mut done: Vec<usize> = Vec::new();
@@ -753,7 +773,7 @@ pub(super) fn make_room(
                     continue;
                 }
                 done.push(*t);
-                if let Some(regions) = content(multitrack, *t) {
+                for regions in contents(multitrack, *t) {
                     insert_lane(regions, at, length, mint);
                 }
                 for curve in &mut multitrack.tracks[*t].automation {

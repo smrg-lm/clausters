@@ -141,3 +141,31 @@ fn a_chain_flattened_is_the_timeline() {
     assert!(after.chain.is_empty());
     assert!(flatten(&after).is_err(), "nothing left to flatten");
 }
+
+/// **The lanes a track does not play go with the time**: a section deleted, a
+/// section copied before a take and the chain flattened leave the take where
+/// the comp it was recorded with is.
+#[test]
+fn a_take_goes_with_the_time_as_the_comp_does() {
+    let mut m = song();
+    let mut take = m.tracks[0].take_lanes[0].clone();
+    take.id = NodeId(5);
+    for (n, region) in take.regions.iter_mut().enumerate() {
+        region.id = NodeId(50 + n as u64);
+    }
+    m.tracks[0].take_lanes.push(take);
+    m.chain = vec![NodeId(31), NodeId(30), NodeId(31)];
+    let lane = |m: &Multitrack, at: usize| -> Vec<(f64, f64)> {
+        let regions = &m.tracks[0].take_lanes[at].regions;
+        regions.iter().map(|r| (r.position.0, r.length.0)).collect()
+    };
+    for intents in [
+        delete(&m, NodeId(30)).unwrap(),
+        copy(&m, NodeId(31), Second(0.0)).unwrap(),
+        flatten(&m).unwrap(),
+    ] {
+        let after = applied(&m, &intents).unwrap();
+        assert!(!lane(&after, 1).is_empty());
+        assert_eq!(lane(&after, 1), lane(&after, 0));
+    }
+}

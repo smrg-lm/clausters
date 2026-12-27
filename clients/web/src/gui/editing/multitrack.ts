@@ -1749,7 +1749,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /** **One of the window's timeline verbs**, with what it acts on named; what the hand holds where nothing is. */
     private timelineVerb(verb: string, args: Record<string, unknown> = {}): Promise<boolean> {
-        return this.regionVerb(verb, undefined, args);
+        return this.verbWith(verb, args);
     }
 
     /**

@@ -294,6 +294,15 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("channels_swap", {})
     editor.polarity()
     assert sent() == ("polarity", {})
+    # what a verb of the timeline is given by name is what it acts on
+    class Named:
+        _id = id = 7
+    editor.next_alternate(Named())
+    assert sent() == ("next_alternate", {"regions": [7]})
+    editor.next_alternate()
+    assert sent() == ("next_alternate", {})
+    editor.link_curve_regions([Named(), Named()])
+    assert sent() == ("link_curve_regions", {"regions": [7, 7]})
     editor.set_tempo(2.0, 8.0, ramp=True)
     assert sent() == ("set_tempo", {"tempo": 2.0, "beat": 8.0, "ramp": True})
     editor.set_meter(3, 4, to=12.0)

@@ -411,6 +411,20 @@ fn each_paste_mode_does_what_it_says_to_what_is_under_it() {
         spans(&inserted, 0),
         [(0.0, 3.0), (3.0, 2.0), (5.0, 1.0), (8.0, 2.0)]
     );
+    // over every track, the sections after it go with it
+    let mut named = mt.clone();
+    named.sections = vec![crate::multitrack::sections::Section::new(
+        NodeId(950),
+        Span::new(Second(6.0), Second(8.0)),
+        None,
+    )];
+    let all = Policies {
+        ripple: Ripple::All,
+        ..mode(PasteMode::Insert)
+    };
+    let pasted = copy::paste(&named, &copied, landing, HERE, &|_| None, &all).unwrap();
+    let after = applied(named.clone(), &pasted.intents);
+    assert_eq!(after.sections[0].span.start, Second(8.0));
 }
 
 /// **The overlap policies**, on a move a hand made: layered, both stay;
@@ -510,4 +524,38 @@ fn a_copy_of_regions_takes_its_curves_while_automation_follows() {
     let after = applied(mt.clone(), &pasted.intents);
     assert!(close(value(&after, 2, 0, 2.0), 0.25), "a's gain at 2 on c");
     assert!(close(value(&after, 2, 0, 6.0), 0.5));
+}
+
+/// **A take stays under its comp when time moves**: opened, closed or cropped,
+/// in every lane of the track, under each ripple; taking regions out and
+/// leaving their time is the comp's alone.
+#[test]
+fn time_opened_closed_or_cropped_is_every_take_lane_s() {
+    let mut m = multitrack();
+    let mut take = m.tracks[0].take_lanes[0].clone();
+    take.id = NodeId(900);
+    for (n, region) in take.regions.iter_mut().enumerate() {
+        region.id = NodeId(901 + n as u64);
+        region.automation.clear();
+    }
+    m.tracks[0].take_lanes.push(take);
+    let lane = |m: &Multitrack, at: usize| -> Vec<(f64, f64)> {
+        let regions = &m.tracks[0].take_lanes[at].regions;
+        regions.iter().map(|r| (r.position.0, r.length.0)).collect()
+    };
+    let area = Area::range(&m, Span::new(Second(1.0), Second(3.0)), &[]);
+    let mut after = vec![crop(&m, &area).unwrap()];
+    for ripple in [Ripple::Track, Ripple::All] {
+        after.push(delete(&m, &area, &policies(ripple, false)).unwrap());
+    }
+    for ripple in [Ripple::Off, Ripple::Track, Ripple::All] {
+        after.push(insert(&m, &area, &policies(ripple, false)).unwrap());
+    }
+    for intents in after {
+        let after = applied(m.clone(), &intents);
+        assert_ne!(lane(&after, 0), lane(&m, 0));
+        assert_eq!(lane(&after, 1), lane(&after, 0));
+    }
+    let cut = delete(&m, &area, &policies(Ripple::Off, false)).unwrap();
+    assert_eq!(lane(&applied(m.clone(), &cut), 1), lane(&m, 1));
 }

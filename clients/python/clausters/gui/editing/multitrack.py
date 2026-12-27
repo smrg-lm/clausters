@@ -1455,7 +1455,7 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         """**One of the window's timeline verbs**, with what it acts on
         named; what the hand holds where nothing is."""
         named = {k: v for k, v in args.items() if v is not None}
-        return self._region_verb(verb, None, **named)
+        return self._verb_with(verb, {"regions": None, **named})
 
     def track_timebase(self, base: str, tracks=None) -> bool:
         """**The axis ``tracks``' regions are fixed on** when the tempo map

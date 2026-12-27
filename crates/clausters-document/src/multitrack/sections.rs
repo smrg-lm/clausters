@@ -165,17 +165,7 @@ pub fn copy(
     }
     // **and the lanes the tracks do not play**, each written in its own
     // lane, so the copy has the alternates to comp from
-    for lane in 0..multitrack
-        .tracks
-        .iter()
-        .map(|t| t.take_lanes.len())
-        .max()
-        .unwrap_or(0)
-    {
-        let pasted = alternates(multitrack, &after, lane, section.span, to)?;
-        after = applied(&after, &pasted)?;
-        intents.extend(pasted);
-    }
+    intents.extend(alternates(multitrack, &mut after, section.span, to)?);
     // the markers inside it, and the section itself, new
     let mut mint = super::ids::fresh(&after);
     let mut next = || {
@@ -212,12 +202,31 @@ pub fn copy(
     Ok(intents)
 }
 
+/// **The take lanes the tracks do not play**, over `span` of `multitrack`,
+/// written at `to` in the same lanes of `after`, one place of the lanes at a
+/// time ([`alternates_at`]). Answers the edits, applied to `after`.
+fn alternates(
+    multitrack: &Multitrack,
+    after: &mut Multitrack,
+    span: Span,
+    to: Second,
+) -> Result<Vec<MultitrackIntent>, String> {
+    let lanes = multitrack.tracks.iter().map(|t| t.take_lanes.len()).max();
+    let mut out = Vec::new();
+    for lane in 0..lanes.unwrap_or(0) {
+        let pasted = alternates_at(multitrack, after, lane, span, to)?;
+        *after = applied(after, &pasted)?;
+        out.extend(pasted);
+    }
+    Ok(out)
+}
+
 /// **The take lanes at place `lane` that their tracks do not play**, over
 /// `span` of `multitrack`, written at `to` in the same lanes of `after`:
 /// the copy and the paste of the comp, read as though each of those lanes
 /// were the one its track plays. The edits name the lanes, so they land in
 /// them whichever one plays.
-fn alternates(
+fn alternates_at(
     multitrack: &Multitrack,
     after: &Multitrack,
     lane: usize,
@@ -345,6 +354,7 @@ pub fn flatten(multitrack: &Multitrack) -> Result<Vec<MultitrackIntent>, String>
             after = applied(&after, &pasted.intents)?;
             pasted_all.extend(pasted.intents);
         }
+        pasted_all.extend(alternates(multitrack, &mut after, section.span, at)?);
         let by = at - section.span.start;
         markers.extend(
             multitrack

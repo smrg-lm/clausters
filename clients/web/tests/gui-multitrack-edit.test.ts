@@ -378,6 +378,14 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["channels_swap", {}]);
     await editor.polarity();
     assert.deepEqual(sent(), ["polarity", {}]);
+    // what a verb of the timeline is given by name is what it acts on
+    const named = { ident: 7, id: 7 } as any;
+    await editor.nextAlternate(named);
+    assert.deepEqual(sent(), ["next_alternate", { regions: [7] }]);
+    await editor.nextAlternate();
+    assert.deepEqual(sent(), ["next_alternate", {}]);
+    await editor.linkCurveRegions([named, named]);
+    assert.deepEqual(sent(), ["link_curve_regions", { regions: [7, 7] }]);
     await editor.setTempo(2, 8, { ramp: true });
     assert.deepEqual(sent(), ["set_tempo", { tempo: 2, beat: 8, ramp: true }]);
     await editor.setMeter(3, 4, undefined, { to: 12 });

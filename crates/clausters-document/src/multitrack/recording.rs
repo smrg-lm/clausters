@@ -18,8 +18,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::area::{Mint, ordered, split_lane};
+use super::comping::{keep_lost, take};
 use super::edit::MultitrackIntent;
-use super::{Content, Multitrack, Region, Span, TakeLane, Track, Window};
+use super::{Content, Multitrack, Region, Span, Track, Window};
 use crate::timebase::Second;
 use crate::{Lifetime, NodeId, SourceId, SourceRef};
 
@@ -199,32 +200,6 @@ fn region(recorded: &Recorded, pass: &Pass, id: NodeId) -> Region {
     region
 }
 
-/// **Whether `whole` shows all that `part` does**, at the same instants: the
-/// same samples under as long a window or a longer one.
-fn shows(whole: &Region, part: &Region) -> bool {
-    let (Some(a), Some(b)) = (whole.content.as_window(), part.content.as_window()) else {
-        return whole.content == part.content
-            && whole.position == part.position
-            && whole.length == part.length;
-    };
-    let offset = |window: &Window, region: &Region| window.start - region.position.0;
-    a.source.source == b.source.source
-        && (offset(a, whole) - offset(b, part)).abs() < 1e-6
-        && whole.position.0 <= part.position.0 + 1e-6
-        && whole.end().0 >= part.end().0 - 1e-6
-}
-
-/// A take lane of `regions`, called after how many the track has.
-fn take(track: &mut Track, id: NodeId, regions: Vec<Region>) {
-    let n = track.take_lanes.len();
-    track.take_lanes.push(TakeLane {
-        id,
-        name: Some(format!("Take {n}")),
-        regions,
-        extra: Default::default(),
-    });
-}
-
 /// **The tracks as `recorded` leaves them**, one intent, so one undo takes
 /// the recording back (its files stay sources of the multitrack).
 ///
@@ -253,28 +228,7 @@ pub fn land(multitrack: &Multitrack, recorded: &[Recorded]) -> Result<Multitrack
             .filter(|r| r.position < last.span.end && r.end() > last.span.start)
             .cloned()
             .collect();
-        // **what the comp loses is kept**, unless a lane has it already: the
-        // take a promote wrote it from
-        let holds = |kept: &Region| {
-            track
-                .take_lanes
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != track.active)
-                .any(|(_, lane)| lane.regions.iter().any(|r| shows(r, kept)))
-        };
-        let lost: Vec<Region> = under.iter().filter(|r| !holds(r)).cloned().collect();
-        if !lost.is_empty() {
-            let id = mint.next();
-            let mut copies = lost;
-            for copy in &mut copies {
-                copy.id = mint.next();
-                for curve in &mut copy.automation {
-                    curve.id = mint.next();
-                }
-            }
-            take(track, id, copies);
-        }
+        keep_lost(track, &under, &mut mint);
         if recorded.passes.len() > 1 || !under.is_empty() {
             for pass in &recorded.passes {
                 let (id, placed) = (mint.next(), mint.next());
