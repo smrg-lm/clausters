@@ -3883,10 +3883,3 @@ finished work, where a pending item reads as done.
   exploring the scores)*. The engraver lays the lyrics out with the widths of its
   own serif face and the host draws them in Inter, so long syllables touch and a
   dash falls under a letter.
-
-- ⬜ **What an undo selects outlives the next undo** *(2026-12-27, exploring files
-  of other formats)*. In the audio editor an undone cut selects what comes back,
-  as `docs/app-behavior.md` says; a second undo leaves that span selected, over an
-  edit it has nothing to do with. To settle: a selection the last step made gives
-  way to the next step's (`step_landing`, `src/audio/editor.rs`), where one the
-  hand made stays.

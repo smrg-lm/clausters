@@ -1930,7 +1930,7 @@ impl Editing {
                         if let Some((before, result)) = editor.over_file(target, |editor| {
                             let before = editor.before_step();
                             let result = payloads.last().and_then(|p| {
-                                let moved = editor.step_landing(&p.0).map(|(moved, _)| moved);
+                                let moved = editor.step_landing(&p.0).and_then(|(moved, _)| moved);
                                 editor.apply(&p.0).then(|| (editor.playback_file(), moved))
                             });
                             (before, result)

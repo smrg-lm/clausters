@@ -994,7 +994,10 @@ code that keeps it lives.
   each undone paste, further from the audio it had been placed on with every
   step. Found 2026-12-26: each half of an entry then said a cursor and a
   selection of its own, so an undo put back those of the edit over the ones
-  just made, or none, and ended a pause.)*
+  just made, or none, and ended a pause.)* **A selection a step made lasts until
+  the next step**, which has its own or none; edited, it is the hand's and
+  stays. *(Found 2026-12-27: a second undo left what the first had selected over
+  an edit it had nothing to do with.)*
 - **A pan or a zoom draws from what is held, never from nothing.** A view
   zoomed past its take's summary holds a finer summary, or the samples, over
   what it shows and half a view past either edge, and asks for the next span

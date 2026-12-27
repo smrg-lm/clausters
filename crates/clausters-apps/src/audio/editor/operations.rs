@@ -545,10 +545,13 @@ impl Application for AudioEditor {
                             draft.file.next_revision.max(draft.file.revision);
                         // **a step leaves the cursor and the selection where
                         // they are**, on the frames they were on
-                        if let Some((_, (at, selected))) = self.step_landing(&payload.0) {
+                        if let Some((moved, (at, selected))) = self.step_landing(&payload.0) {
                             landing = Some((at, selected));
-                            outcome.cue = Some(at);
-                            outcome.locate = Some(draft.secs_at(at as f64));
+                            // one that moves no time leaves a pause as it is
+                            if moved.is_some() {
+                                outcome.cue = Some(at);
+                                outcome.locate = Some(draft.secs_at(at as f64));
+                            }
                             let (from, to) = selected.unwrap_or((at, at));
                             let from = draft.secs_at(from as f64);
                             let len = draft.secs_at(to as f64) - from;
@@ -719,8 +722,14 @@ impl Application for AudioEditor {
                         editor.file.rates.extend(contents.rates);
                         editor.file.opened = contents.opened;
                         editor.file.silence = false;
-                        if let Some((at, selected)) = contents.landing {
-                            editor.stand_at(at, selected);
+                        if !contents.restored {
+                            // what is selected was edited: it is the hand's
+                            editor.file.presentation.stepped = None;
+                        }
+                        match contents.landing {
+                            Some(stands) if contents.restored => editor.stand_stepped(stands),
+                            Some((at, selected)) => editor.stand_at(at, selected),
+                            None => {}
                         }
                         if contents.viewport.is_some() {
                             editor.file.presentation.viewport = contents.viewport;

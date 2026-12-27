@@ -782,6 +782,18 @@ fn a_step_leaves_the_cursor_and_the_selection() {
     act(json!(["redo"]));
     act(json!(["selection", 30.0, 5.0, true]));
     assert_eq!(act(json!(["undo"])), other);
+    // **what a step selected goes with the next one**, unless it was edited
+    act(json!(["reverse", 50.0, 5.0]));
+    act(json!(["selection", 10.0, 20.0, true]));
+    act(json!(["cut", 10.0, 20.0]));
+    assert_eq!(act(json!(["undo"])), selected, "what the cut took");
+    let after = act(json!(["undo"]));
+    assert_eq!(after[1]["end"], 100, "the reverse is not of that stretch");
+    act(json!(["redo"]));
+    act(json!(["redo"]));
+    assert_eq!(act(json!(["undo"])), selected);
+    act(json!(["reverse", 10.0, 20.0]));
+    assert_eq!(act(json!(["undo"])), selected, "edited: it is the hand's");
 }
 
 /// **A step over the gain curve shows it**: an Apply undone has the curve in

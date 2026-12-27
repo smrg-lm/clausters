@@ -1170,6 +1170,10 @@ struct AudioFileViewState {
     /// first frame when a file opens, as in any audio editor.
     cursor: u64,
     selection: Option<(u64, u64)>,
+    /// The selection the last step of the history made, until an edit is made
+    /// of it: the next step's, or none, takes its place, where one a hand made
+    /// stays.
+    stepped: Option<(u64, u64)>,
     /// The region of the spectrum the selection was swept with.
     region: Option<region::Region>,
     viewport: Option<(f64, f64)>,
@@ -1352,6 +1356,7 @@ impl AudioEditor {
                     edit_layer: "take".into(),
                     cursor: 0,
                     selection: None,
+                    stepped: None,
                     region: None,
                     viewport: None,
                     vertical: BTreeMap::new(),
@@ -2471,8 +2476,8 @@ impl AudioEditor {
             self.file.revision = self.file.next_revision;
         }
         self.file.dirty = self.file.revision != self.file.saved_revision;
-        if let Some((_, (at, selected))) = self.step_landing(payload) {
-            self.stand_at(at, selected);
+        if let Some((_, stands)) = self.step_landing(payload) {
+            self.stand_stepped(stands);
         }
         self.keep_on_take();
         self.ensure_envelope();
@@ -2482,17 +2487,36 @@ impl AudioEditor {
     /// **Where a step that moves the take's time leaves the cursor and the
     /// selection**: each on the frames it was on. With nothing selected, the
     /// stretch its edit was made over is selected again as it is taken back.
-    /// `None` for a step that moves none, which leaves both alone.
-    pub(crate) fn step_landing(&self, payload: &Value) -> Option<(Shift, Stands)> {
+    /// `None` for a step that moves none, which leaves both alone but for a
+    /// selection the step before it made, which goes.
+    pub(crate) fn step_landing(&self, payload: &Value) -> Option<(Option<Shift>, Stands)> {
         let half = payload.get("edit").unwrap_or(payload);
-        let moved = Shift::read(half.get("moved")?)?;
         let presentation = &self.file.presentation;
+        let held = self.held_selection();
+        let Some(moved) = half.get("moved").and_then(Shift::read) else {
+            return (held != presentation.selection).then_some((None, (presentation.cursor, held)));
+        };
         let edge = |i: usize| half["selection"][i].as_u64();
-        let selected = match presentation.selection {
+        let selected = match held {
             Some(span) => moved.carried_span(span),
             None => edge(0).zip(edge(1)),
         };
-        Some((moved, (moved.carried(presentation.cursor), selected)))
+        Some((Some(moved), (moved.carried(presentation.cursor), selected)))
+    }
+
+    /// The selection but one the last step of the history made.
+    fn held_selection(&self) -> Option<(u64, u64)> {
+        let presentation = &self.file.presentation;
+        presentation
+            .selection
+            .filter(|span| presentation.stepped != Some(*span))
+    }
+
+    /// Stands where a step of the history lands ([`Self::step_landing`]).
+    pub(super) fn stand_stepped(&mut self, (at, selected): Stands) {
+        let made = self.held_selection().is_none();
+        self.stand_at(at, selected);
+        self.file.presentation.stepped = selected.filter(|_| made);
     }
 
     /// The position cursor at `at` with `selected` selected: the band of a
