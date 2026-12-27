@@ -3133,22 +3133,37 @@ fn what_a_score_of_another_format_loses_is_said() {
     let page = host
         .open_score_saving_to(Some(&lossy), None, "score")
         .unwrap();
-    let said = |h: &Host, id: i32| {
+    let again = write("again.abc", "|:C D E F|1 G A B c:|2 c4|]");
+    // the files a window said it of, in the order it opened them
+    let said = |h: &Host, id: i32| -> Vec<String> {
         let statuses = h.statuses();
-        let line = statuses.get(&id).and_then(|status| status.last());
-        line.is_some_and(|l| l.text == "ends.abc: its first and second endings were not read")
+        let lines = statuses.get(&id).into_iter().flat_map(|s| s.lines());
+        lines
+            .filter_map(|l| {
+                l.text
+                    .strip_suffix(": its first and second endings were not read")
+            })
+            .map(str::to_string)
+            .collect()
     };
-    until(&mut host, "the page never said it", |h| said(h, page));
-    for (path, lost) in [(&whole, false), (&lossy, true)] {
+    until(&mut host, "the page never said it", |h| {
+        said(h, page) == ["ends.abc"]
+    });
+    for (path, files) in [
+        (&whole, vec!["ends.abc"]),
+        (&again, vec!["ends.abc", "again.abc"]),
+    ] {
         ask(
             &mut host,
             page,
             json!({"do": {"verb": "open_file", "path": path}}),
         );
-        assert_eq!(said(&host, page), lost, "{path}");
+        assert_eq!(said(&host, page), files, "{path}");
     }
     let roll = host.open_roll_file(Some(&lossy), None, "roll").unwrap();
-    until(&mut host, "the roll never said it", |h| said(h, roll));
+    until(&mut host, "the roll never said it", |h| {
+        said(h, roll) == ["ends.abc"]
+    });
 }
 
 /// **A page over a sequence and a roll over it are one order**, through
