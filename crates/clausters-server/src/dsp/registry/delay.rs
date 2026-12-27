@@ -281,7 +281,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         &[
             inp("signal", 0.0),
             inp("trig", 1.0),
-            inp("maxdelaytime", 0.2),
+            inp("maxdelaytime", 0.2).at_most(MAX_LINE_SECONDS),
             inp("delaytime", 0.2),
             inp("decaytime", 1.0),
             inp("coef", 0.5),
@@ -293,7 +293,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         Fixed(5),
         &[
             inp("signal", 0.0),
-            inp("window_size", 0.2),
+            inp("window_size", 0.2).at_most(MAX_WINDOW_SECONDS),
             inp("pitch_ratio", 1.0),
             inp("pitch_dispersion", 0.0),
             inp("time_dispersion", 0.0),

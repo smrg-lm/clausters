@@ -1218,26 +1218,6 @@ What follows was found on 2026-12-26 by driving the server from random walks
 and hostile arguments (the `api-exploration` skill), each confirmed on a fresh
 server, the ones that end it on a release build. In order of what they do.
 
-- ⬜ **An argument's size ends the server** *(design error: a number from the
-  wire reaches an allocation with no ceiling)*. Memory or the network thread
-  goes with: `/node_fill`, `/node_mapRange` and `/node_mapAudioRange` with a
-  huge count, `/bus_getRange`, `/buffer_alloc`; a control that is never a
-  bus's, sent as one (`/node_set 1001 bus 3e38`); and the inputs that size a
-  UGen's memory, `Limiter`'s duration, `PitchShift`'s window and `Gendy1`'s
-  points. A count is held to what it indexes (a node's controls, the buses,
-  a frame) and refused by name; a UGen's memory has the ceiling its `/ugen_query`
-  row can state. *Test missing*: each command with the largest count there is.
-- ⬜ **A command refused halfway leaves the tree and the sound apart**
-  *(design error)*. `/node_free 1001 x` answers `/fail`, and the tree has no
-  1001 while it goes on sounding: `handle_via_translate` moves the mirror as it
-  reads the arguments and drops the engine's commands when one fails. The same
-  for `/node_run`, `/node_before`, `/node_after`, `/node_order`, `/group_head`,
-  `/group_tail`, `/group_new`, `/group_name`, `/group_sortMode`,
-  `/node_setRange` and `/node_fill`; and in a timed bundle the part that was
-  read is sent, so a command does one thing now and another scheduled. A
-  command is read whole before any of it is done. *Test missing*: every command
-  that takes a list, with its last element wrong, the tree and the engine
-  compared.
 - ⬜ **A lane plays its notes twice on the way into a loop** *(programming
   error)*. With the position before the loop's start, a note inside the loop
   sounds as two on the first pass, twice as loud. `ahead`
@@ -1254,10 +1234,6 @@ server, the ones that end it on a release build. In order of what they do.
   carries send nothing, not even `/fail`, and the client waits for ever.
   `/server_query` states the ceiling for streamed buses alone. *Test missing*:
   a range past a datagram over UDP.
-- ⬜ **A control bus past the last is taken without a word** *(to decide: the
-  audio side documents its clamp, this one documents nothing)*. `/bus_set 64`
-  on a server of 64 is silent, where `/buffer_set` past the pool fails; and
-  `/buffer_get` on a buffer past the pool answers as on one that is empty.
 - ⬜ **A stopped transport's position moves inside a block** *(programming
   error)*. `TransportPos` outside the governed group reads the position plus
   the offset of the slice whenever an event cuts the block, and returns at the

@@ -325,6 +325,7 @@ impl GroupOrder {
     }
 }
 
+#[derive(Clone)]
 pub enum MirrorBody {
     Group {
         children: Vec<i32>,
@@ -372,6 +373,7 @@ impl MirrorBody {
     }
 }
 
+#[derive(Clone)]
 pub struct MirrorNode {
     pub parent: i32,
     pub body: MirrorBody,
@@ -381,6 +383,7 @@ pub struct MirrorNode {
 /// stream. Best-effort by design: a command the engine later rejects is
 /// rolled back when the rejection comes home through the garbage FIFO
 /// ([`remove`](TreeMirror::remove) is idempotent for that reason).
+#[derive(Clone)]
 pub struct TreeMirror {
     nodes: HashMap<i32, MirrorNode>,
     /// The names of groups that have left the tree but whose `/node_end` has

@@ -20,6 +20,9 @@
 #[cfg(feature = "synth")]
 #[path = "../common/bench.rs"]
 mod bench;
+#[cfg(feature = "synth")]
+#[path = "../common/driven.rs"]
+mod driven;
 #[path = "../common/signal.rs"]
 mod signal;
 #[cfg(feature = "synth")]
@@ -46,6 +49,7 @@ mod golden;
 mod granular;
 mod graphdef;
 mod group_nset;
+mod hostile;
 mod info;
 mod lfugens;
 mod lines;

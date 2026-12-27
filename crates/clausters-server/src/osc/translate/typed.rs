@@ -12,7 +12,7 @@
 use crate::server::defstore::DefKind;
 use rosc::OscType;
 
-use super::{CmdTranslator, NodeDef};
+use super::{CmdTranslator, ControlWrite, NodeDef};
 use crate::node::AddAction;
 use crate::osc::graph::GroupOrder;
 use crate::server::engine::Cmd;
@@ -174,14 +174,13 @@ impl CmdTranslator {
             }
             return Ok(());
         }
-        self.for_each_target(id, cmds, |t, node, def, cmds| {
-            let mut hit = false;
+        self.for_each_target(id, cmds, |of, writes| {
             for (control, value) in controls {
-                if let Some(index) = control.index(def) {
-                    hit |= t.write_control(node, index, *value, cmds);
+                if let Some(index) = control.index(of.def) {
+                    writes.push(ControlWrite::Set(index, *value));
                 }
             }
-            Ok(hit)
+            Ok(())
         })
     }
 }

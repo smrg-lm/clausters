@@ -310,7 +310,10 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
     ),
     plain(
         "RunningSum",
-        &[inp("signal", 0.0), inp("numsamp", 40.0)],
+        &[
+            inp("signal", 0.0),
+            inp("numsamp", 40.0).at_most(16_777_216.0),
+        ],
         |c, _| Box::new(RunningSum::new(c.constant(1, 40.0))),
     ),
     plain(

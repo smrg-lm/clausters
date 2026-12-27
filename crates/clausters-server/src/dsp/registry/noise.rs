@@ -477,7 +477,7 @@ const I_GENDY1: &[UGenInput] = &[
     inp("maxfreq", 660.0),
     inp("ampscale", 0.5),
     inp("durscale", 0.5),
-    inp("init_cps", 12.0),
+    inp("init_cps", 12.0).at_most(65_536.0),
     inp("knum", 12.0),
 ];
 const I_GENDY2: &[UGenInput] = &[
@@ -489,7 +489,7 @@ const I_GENDY2: &[UGenInput] = &[
     inp("maxfreq", 660.0),
     inp("ampscale", 0.5),
     inp("durscale", 0.5),
-    inp("init_cps", 12.0),
+    inp("init_cps", 12.0).at_most(65_536.0),
     inp("knum", 12.0),
     inp("a", 1.17),
     inp("c", 0.31),
@@ -502,6 +502,6 @@ const I_GENDY3: &[UGenInput] = &[
     inp("freq", 440.0),
     inp("ampscale", 0.5),
     inp("durscale", 0.5),
-    inp("init_cps", 12.0),
+    inp("init_cps", 12.0).at_most(65_536.0),
     inp("knum", 12.0),
 ];

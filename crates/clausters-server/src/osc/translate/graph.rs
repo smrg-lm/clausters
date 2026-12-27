@@ -45,6 +45,9 @@ impl CmdTranslator {
     fn alloc_graph_ids(&mut self, id_arg: i32, members: usize) -> Result<(i32, Vec<i32>), String> {
         let group_id = if id_arg == -1 {
             self.alloc_auto_id()?
+        } else if self.mirror.get(id_arg).is_some() {
+            // Its members would go into the node that has the id.
+            return Err(format!("node id {id_arg} is in use"));
         } else {
             id_arg
         };

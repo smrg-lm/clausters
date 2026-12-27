@@ -323,6 +323,10 @@ pub struct UGenInput {
     /// The declared default is therefore **wire contract**: changing it later
     /// changes what every def leaning on the fill sounds like.
     pub optional: bool,
+    /// The largest constant a def may give it, for an input that sizes the
+    /// instance's memory; `f32::MAX` for the rest. A larger one is refused
+    /// when the def is sent, by name.
+    pub most: f32,
 }
 
 /// A named input slot the def must give (keeps the `UGENS` rows readable).
@@ -331,8 +335,17 @@ const fn inp(name: &'static str, default: f32) -> UGenInput {
         name,
         default,
         optional: false,
+        most: f32::MAX,
     }
 }
+
+/// The longest private line a UGen may ask for, in seconds: half an hour. A
+/// longer one is a buffer's, which the `Buf*` family reads.
+pub const MAX_LINE_SECONDS: f32 = 1800.0;
+
+/// The longest window a UGen may look ahead or cut its input into, in
+/// seconds.
+const MAX_WINDOW_SECONDS: f32 = 60.0;
 
 /// A named slot of the kind's **optional tail**: a def may stop before it, and
 /// the compiler fills `default` in. See [`UGenInput::optional`] for the rule
@@ -342,6 +355,15 @@ const fn inp_opt(name: &'static str, default: f32) -> UGenInput {
         name,
         default,
         optional: true,
+        most: f32::MAX,
+    }
+}
+
+impl UGenInput {
+    /// The same slot, held to `most`: for an input that sizes the memory the
+    /// instance allocates, which no number on the wire may size freely.
+    const fn at_most(self, most: f32) -> Self {
+        Self { most, ..self }
     }
 }
 

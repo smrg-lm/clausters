@@ -523,7 +523,13 @@ pub struct BusUsage {
     pub generators: u64,
 }
 
+/// Past the most buses a server can be booted with. A bus index comes from a
+/// control, which can hold any number, and the sets are as long as the
+/// highest index in them.
+const MOST_BUSES: usize = 1 << 20;
+
 fn bit_set(bits: &mut Vec<u64>, index: usize) {
+    let index = index.min(MOST_BUSES - 1);
     let word = index / 64;
     if word >= bits.len() {
         bits.resize(word + 1, 0);

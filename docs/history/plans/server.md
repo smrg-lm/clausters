@@ -4970,3 +4970,46 @@ should confirm before the fix.
 - ✅ **`/buffer_gen copy` from or to a negative frame is taken as 0**
   *(minor)*, where every other write refuses it.
   **Fixed (2026-12-26):** refused, by the same check as a start past the end.
+
+- ✅ **An argument's size ends the server** *(design error: a number from the
+  wire reaches an allocation with no ceiling)*. Memory or the network thread
+  goes with: `/node_fill`, `/node_mapRange` and `/node_mapAudioRange` with a
+  huge count, `/bus_getRange`, `/buffer_alloc`; a control that is never a
+  bus's, sent as one (`/node_set 1001 bus 3e38`); and the inputs that size a
+  UGen's memory, `Limiter`'s duration, `PitchShift`'s window and `Gendy1`'s
+  points. A count is held to what it indexes (a node's controls, the buses,
+  a frame) and refused by name; a UGen's memory has the ceiling its `/ugen_query`
+  row can state. *Test missing*: each command with the largest count there is.
+  **Fixed (2026-12-26):** each count is held to what it indexes before
+  anything is made of it: a synth's controls (`ControlsOf::range`), the
+  control buses (`CmdTranslator::control_bus_range`), a set of buses
+  (`BusUsage`). An input that sizes a UGen's memory states its most in its
+  descriptor (`UGenInput::most`) and the def that passes it is refused by the
+  input's name; a buffer is allocated so that no memory for it is its `/fail`
+  (`Buffer::try_zeroed`).
+
+- ✅ **A command refused halfway leaves the tree and the sound apart**
+  *(design error)*. `/node_free 1001 x` answers `/fail`, and the tree has no
+  1001 while it goes on sounding: `handle_via_translate` moves the mirror as it
+  reads the arguments and drops the engine's commands when one fails. The same
+  for `/node_run`, `/node_before`, `/node_after`, `/node_order`, `/group_head`,
+  `/group_tail`, `/group_new`, `/group_name`, `/group_sortMode`,
+  `/node_setRange` and `/node_fill`; and in a timed bundle the part that was
+  read is sent, so a command does one thing now and another scheduled. A
+  command is read whole before any of it is done. *Test missing*: every command
+  that takes a list, with its last element wrong, the tree and the engine
+  compared.
+  **Fixed (2026-12-26):** every list is read whole before any of it is done.
+  The control commands gather their writes for every synth first
+  (`for_each_target`), the ones that change the tree put it back when an
+  element is refused (`all_or_none`), and `translate` takes back the commands
+  of a refused message, so a timed bundle schedules nothing of it. On a group,
+  a range is what each synth has of it, as `/node_set` does.
+
+- ✅ **A control bus past the last is taken without a word** *(to decide: the
+  audio side documents its clamp, this one documents nothing)*. `/bus_set 64`
+  on a server of 64 is silent, where `/buffer_set` past the pool fails; and
+  `/buffer_get` on a buffer past the pool answers as on one that is empty.
+  **Fixed (2026-12-26):** decided: refused, as a buffer past the pool is. The
+  five `/bus_*` commands read through one function, for the immediate form and
+  the timed one.

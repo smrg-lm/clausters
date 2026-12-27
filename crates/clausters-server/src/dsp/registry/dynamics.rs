@@ -72,4 +72,8 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
     ),
 ];
 
-const I_LOOKAHEAD: &[UGenInput] = &[inp("signal", 0.0), inp("level", 1.0), inp("dur", 0.01)];
+const I_LOOKAHEAD: &[UGenInput] = &[
+    inp("signal", 0.0),
+    inp("level", 1.0),
+    inp("dur", 0.01).at_most(MAX_WINDOW_SECONDS),
+];

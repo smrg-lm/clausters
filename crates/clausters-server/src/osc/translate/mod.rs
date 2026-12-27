@@ -31,6 +31,7 @@ use crate::dsp::{
 use crate::faust::synth::{FaustDef, FaustSynth};
 use crate::midi::{ChannelVoiceMessage, MidiBinding, MidiBindings, convert};
 use crate::node::{AddAction, Birth, Group, Place, ROOT_NODE_ID, SynthNode};
+use crate::osc::args::Args;
 #[cfg(feature = "synth")]
 use crate::osc::graph::ugen_usage;
 use crate::osc::graph::{BusUsage, GroupOrder, MirrorBody, TreeMirror};
@@ -1143,24 +1144,49 @@ impl CmdTranslator {
         self.mirror.get(id).is_none() && !self.node_defs.contains_key(&id)
     }
 
-    /// The walk every control command shares: refuse an unknown `id`, then
-    /// run `per_node` once for each synth it targets ([`Self::control_targets`])
-    /// with that synth's def, and re-analyze a synth whose bus usage the writes
-    /// changed (`per_node` returns whether they did).
+    /// The walk every control command shares: refuse an unknown `id`, read
+    /// what the command asks of each synth it targets
+    /// ([`Self::control_targets`]) against that synth's def, and only then
+    /// write it, so a command refused at its last argument has done nothing.
+    /// A synth whose bus usage the writes changed is analyzed again.
     fn for_each_target(
         &mut self,
         id: i32,
         cmds: &mut Vec<Cmd>,
-        mut per_node: impl FnMut(&mut Self, i32, &NodeDef, &mut Vec<Cmd>) -> Result<bool, String>,
+        read: impl Fn(&ControlsOf, &mut Vec<ControlWrite>) -> Result<(), String>,
     ) -> Result<(), String> {
         if self.node_unknown(id) {
             return Err(format!("node {id} not found"));
         }
+        let mut asked = Vec::new();
         for node in self.control_targets(id) {
-            let Some(def) = self.node_defs.get(&node).cloned() else {
+            let Some(def) = self.node_defs.get(&node) else {
                 continue;
             };
-            if per_node(self, node, &def, cmds)? {
+            let count = match self.mirror.synth_info(node) {
+                Some((_, controls)) => controls.len(),
+                None => def.control_defaults().len(),
+            };
+            let of = ControlsOf {
+                def,
+                count: count as u32,
+                alone: node == id,
+            };
+            let mut writes = Vec::new();
+            read(&of, &mut writes)?;
+            asked.push((node, writes));
+        }
+        for (node, writes) in asked {
+            let mut hit = false;
+            for write in writes {
+                hit |= match write {
+                    ControlWrite::Set(index, value) => self.write_control(node, index, value, cmds),
+                    ControlWrite::Map { index, bus, audio } => {
+                        self.map_control(node, index, bus, audio, cmds)
+                    }
+                };
+            }
+            if hit {
                 self.reanalyze_and_resort(node, cmds);
             }
         }
@@ -1215,16 +1241,16 @@ impl CmdTranslator {
             return Err("expected: id, then control/bus pairs".into());
         };
         let pairs = &msg.args[1..];
-        self.for_each_target(*id, cmds, |t, node, def, cmds| {
-            let mut hit = false;
+        self.for_each_target(*id, cmds, |of, writes| {
             for pair in pairs.chunks(2) {
-                if let (Some(index), Some(bus)) =
-                    (control_key(&pair[0], def), pair.get(1).and_then(int_value))
-                {
-                    hit |= t.map_control(node, index, bus, audio, cmds);
+                if let (Some(index), Some(bus)) = (
+                    control_key(&pair[0], of.def),
+                    pair.get(1).and_then(int_value),
+                ) {
+                    writes.push(ControlWrite::Map { index, bus, audio });
                 }
             }
-            Ok(hit)
+            Ok(())
         })
     }
 
@@ -1240,25 +1266,26 @@ impl CmdTranslator {
             return Err("expected: id, then (control, numControls, values...) groups".into());
         };
         let groups = &msg.args[1..];
-        self.for_each_target(*id, cmds, |t, node, def, cmds| {
-            let mut hit = false;
+        self.for_each_target(*id, cmds, |of, writes| {
             let mut rest = groups;
             while !rest.is_empty() {
                 let [ctrl, OscType::Int(count), tail @ ..] = rest else {
                     return Err("expected (control, numControls, values...) groups".into());
                 };
-                let count = usize::try_from(*count).map_err(|_| "numControls must be >= 0")?;
-                if tail.len() < count {
+                let given = usize::try_from(*count).map_err(|_| "numControls must be >= 0")?;
+                if tail.len() < given {
                     return Err("fewer values than numControls".into());
                 }
-                let base = control_key(ctrl, def).ok_or("unknown control")?;
-                for (offset, value) in tail[..count].iter().enumerate() {
-                    let value = float_value(value).ok_or("expected number values")?;
-                    hit |= t.write_control(node, base + offset as u32, value, cmds);
+                let values = tail[..given]
+                    .iter()
+                    .map(|v| float_value(v).ok_or("expected number values"))
+                    .collect::<Result<Vec<f32>, _>>()?;
+                for (index, value) in of.range(ctrl, *count)?.zip(values) {
+                    writes.push(ControlWrite::Set(index, value));
                 }
-                rest = &tail[count..];
+                rest = &tail[given..];
             }
-            Ok(hit)
+            Ok(())
         })
     }
 
@@ -1273,20 +1300,17 @@ impl CmdTranslator {
         if !triples.len().is_multiple_of(3) {
             return Err("expected (control, numControls, value) triples".into());
         }
-        self.for_each_target(*id, cmds, |t, node, def, cmds| {
-            let mut hit = false;
+        self.for_each_target(*id, cmds, |of, writes| {
             for group in triples.chunks(3) {
                 let [ctrl, OscType::Int(count), val] = group else {
                     return Err("expected (control, numControls, value) triples".into());
                 };
-                let count = u32::try_from(*count).map_err(|_| "numControls must be >= 0")?;
                 let value = float_value(val).ok_or("expected number value")?;
-                let base = control_key(ctrl, def).ok_or("unknown control")?;
-                for offset in 0..count {
-                    hit |= t.write_control(node, base + offset, value, cmds);
+                for index in of.range(ctrl, *count)? {
+                    writes.push(ControlWrite::Set(index, value));
                 }
             }
-            Ok(hit)
+            Ok(())
         })
     }
 
@@ -1307,21 +1331,21 @@ impl CmdTranslator {
         if !groups.len().is_multiple_of(3) {
             return Err("expected (control, busIndex, numControls) groups".into());
         }
-        self.for_each_target(*id, cmds, |t, node, def, cmds| {
-            let mut hit = false;
+        self.for_each_target(*id, cmds, |of, writes| {
             for group in groups.chunks(3) {
                 let [ctrl, OscType::Int(bus), OscType::Int(count)] = group else {
                     return Err("expected int busIndex and numControls".into());
                 };
-                let count = u32::try_from(*count).map_err(|_| "numControls must be >= 0")?;
-                let base = control_key(ctrl, def).ok_or("unknown control")?;
-                for offset in 0..count {
+                for (offset, index) in of.range(ctrl, *count)?.enumerate() {
                     // -1 unbinds every control in the range; else buses advance.
-                    let bus = if *bus < 0 { -1 } else { *bus + offset as i32 };
-                    hit |= t.map_control(node, base + offset, bus, audio, cmds);
+                    let bus = match *bus {
+                        ..0 => -1,
+                        first => first.saturating_add(offset as i32),
+                    };
+                    writes.push(ControlWrite::Map { index, bus, audio });
                 }
             }
-            Ok(hit)
+            Ok(())
         })
     }
 
@@ -1346,15 +1370,15 @@ impl CmdTranslator {
                 return Err("addAction must be 0 (head), 1 (tail), 2 (before) or 3 (after)".into());
             }
         };
-        for node in nodes {
-            let OscType::Int(id) = node else {
-                return Err("expected int node IDs".into());
-            };
-            self.move_one(*id, anchor, place, cmds)?;
-            place = Place::After;
-            anchor = *id;
-        }
-        Ok(())
+        let nodes = int_rows::<1>(nodes, "expected int node IDs")?;
+        self.all_or_none(nodes.len(), |t| {
+            for [id] in nodes {
+                t.move_one(id, anchor, place, cmds)?;
+                place = Place::After;
+                anchor = id;
+            }
+            Ok(())
+        })
     }
 
     /// `/group_head` / `/group_tail groupID nodeID...`: moves each node to the head/tail
@@ -1368,13 +1392,34 @@ impl CmdTranslator {
         if msg.args.is_empty() || !msg.args.len().is_multiple_of(2) {
             return Err("expected (groupID, nodeID) pairs".into());
         }
-        for pair in msg.args.chunks(2) {
-            let [OscType::Int(group), OscType::Int(id)] = pair else {
-                return Err("expected int (groupID, nodeID) pairs".into());
-            };
-            self.move_one(*id, *group, place, cmds)?;
+        let pairs = int_rows(&msg.args, "expected int (groupID, nodeID) pairs")?;
+        self.all_or_none(pairs.len(), |t| {
+            for [group, id] in pairs {
+                t.move_one(id, group, place, cmds)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// **Does all of a list of `len` changes to the tree, or none.** Whether
+    /// one is refused can depend on the ones before it (a group that fills, a
+    /// name that is taken), so they are done in order and the tree is put
+    /// back as it was when one fails; the commands go with the refusal
+    /// ([`Self::translate`]). A list of one is refused before it does
+    /// anything, and keeps no copy.
+    fn all_or_none(
+        &mut self,
+        len: usize,
+        run: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let before = (len > 1).then(|| self.mirror.clone());
+        let done = run(self);
+        if done.is_err()
+            && let Some(mirror) = before
+        {
+            self.mirror = mirror;
         }
-        Ok(())
+        done
     }
 
     /// One node move shared by `/node_order`, `/node_before`, `/node_after`,
@@ -1422,66 +1467,65 @@ impl CmdTranslator {
         Ok(())
     }
 
-    /// `/bus_setRange busIndex numBuses val...`: sets a consecutive range of control
-    /// buses (one or more `(busIndex, numBuses, values...)` groups). The
-    /// **immediate** form writes the shared atomics on the network thread; the
-    /// scheduled form (this) ships `Cmd::SetControlBus` per bus.
-    fn set_control_bus_n(
-        &mut self,
-        msg: &rosc::OscMessage,
-        cmds: &mut Vec<Cmd>,
-    ) -> Result<(), String> {
-        let mut rest = msg.args.as_slice();
-        while !rest.is_empty() {
-            let [OscType::Int(base), OscType::Int(count), tail @ ..] = rest else {
-                return Err("expected (busIndex, numBuses, values...) groups".into());
-            };
-            if *base < 0 {
-                return Err("bus index must be non-negative".into());
+    /// **What `/bus_set`, `/bus_setRange` or `/bus_fill` writes**: each
+    /// control bus and its value, the whole message read, or why it is
+    /// refused. The immediate form writes them on the network thread, and the
+    /// timed one ships a `Cmd::SetControlBus` for each.
+    pub fn bus_writes(&self, msg: &rosc::OscMessage) -> Result<Vec<(usize, f32)>, String> {
+        let mut args = Args::new(msg);
+        let mut out = Vec::new();
+        match msg.addr.as_str() {
+            "/bus_set" => {
+                args.expect_groups_of(2, "(busIndex, value) pairs")?;
+                while !args.is_empty() {
+                    let index = args.index()?;
+                    self.control_bus_range(index, 1)?;
+                    out.push((index, args.float()?));
+                }
             }
-            let count = usize::try_from(*count).map_err(|_| "numBuses must be >= 0")?;
-            if tail.len() < count {
-                return Err("fewer values than numBuses".into());
+            "/bus_setRange" => {
+                if args.is_empty() {
+                    return Err("expected (busIndex, numBuses, values...) groups".into());
+                }
+                while !args.is_empty() {
+                    let (base, count) = (args.index()?, args.index()?);
+                    if args.len() < count {
+                        return Err(format!(
+                            "numBuses is {count} but only {} values follow",
+                            args.len()
+                        ));
+                    }
+                    for index in self.control_bus_range(base, count)? {
+                        out.push((index, args.float()?));
+                    }
+                }
             }
-            for (offset, value) in tail[..count].iter().enumerate() {
-                let value = float_value(value).ok_or("expected number values")?;
-                cmds.push(Cmd::SetControlBus {
-                    index: *base as usize + offset,
-                    value,
-                });
+            _ => {
+                args.expect_groups_of(3, "(busIndex, numBuses, value) triples")?;
+                while !args.is_empty() {
+                    let (base, count, value) = (args.index()?, args.index()?, args.float()?);
+                    out.extend(self.control_bus_range(base, count)?.map(|i| (i, value)));
+                }
             }
-            rest = &tail[count..];
         }
-        Ok(())
+        Ok(out)
     }
 
-    /// `/bus_fill busIndex numBuses value...`: fills a consecutive range of
-    /// control buses with one value (groups of `(busIndex, numBuses, value)`).
-    fn fill_control_bus(
-        &mut self,
-        msg: &rosc::OscMessage,
-        cmds: &mut Vec<Cmd>,
-    ) -> Result<(), String> {
-        if msg.args.is_empty() || !msg.args.len().is_multiple_of(3) {
-            return Err("expected (busIndex, numBuses, value) triples".into());
+    /// The `count` control buses from `base`, or a refusal when the server
+    /// has not that many.
+    pub fn control_bus_range(
+        &self,
+        base: usize,
+        count: usize,
+    ) -> Result<std::ops::Range<usize>, String> {
+        let held = self.control_bus_count;
+        match base.checked_add(count) {
+            Some(end) if end <= held => Ok(base..end),
+            _ if count == 1 => Err(format!("no control bus {base}: the server has {held}")),
+            _ => Err(format!(
+                "no {count} control buses from {base}: the server has {held}"
+            )),
         }
-        for group in msg.args.chunks(3) {
-            let [OscType::Int(base), OscType::Int(count), val] = group else {
-                return Err("expected int busIndex and numBuses".into());
-            };
-            if *base < 0 {
-                return Err("bus index must be non-negative".into());
-            }
-            let count = usize::try_from(*count).map_err(|_| "numBuses must be >= 0")?;
-            let value = float_value(val).ok_or("expected number value")?;
-            for offset in 0..count {
-                cmds.push(Cmd::SetControlBus {
-                    index: *base as usize + offset,
-                    value,
-                });
-            }
-        }
-        Ok(())
     }
 
     /// `/node_ugenCmd nodeID ugenIndex commandName args...`: a typed command addressed
@@ -1671,6 +1715,12 @@ impl CmdTranslator {
     pub fn translate(&mut self, msg: &rosc::OscMessage, cmds: &mut Vec<Cmd>) -> Result<(), String> {
         let begin = cmds.len();
         let result = self.translate_command(msg, cmds);
+        // A refused command does nothing: the part of it that was read goes
+        // back, or in a timed bundle it would be sent with the rest.
+        if result.is_err() {
+            let undone = cmds.split_off(begin);
+            self.forget_unrun(&undone);
+        }
         self.prepare_compensation(cmds, begin);
         result
     }
@@ -1954,22 +2004,16 @@ impl CmdTranslator {
             "/midi_map" => self.midi_map(msg, cmds),
             "/midi_ump" => self.midi_ump(msg, cmds),
             "/node_free" => {
-                for arg in &msg.args {
-                    let OscType::Int(id) = arg else {
-                        return Err("expected int node IDs".into());
-                    };
-                    self.free_node(*id, cmds);
+                for [id] in int_rows(&msg.args, "expected int node IDs")? {
+                    self.free_node(id, cmds);
                 }
                 Ok(())
             }
             "/node_run" => {
                 // Pairs of (nodeID, flag): flag 0 pauses the node, non-zero
                 // resumes it. A paused node stays in the tree (no mirror change).
-                for pair in msg.args.chunks(2) {
-                    let [OscType::Int(id), OscType::Int(flag)] = pair else {
-                        return Err("expected int (nodeID, flag) pairs".into());
-                    };
-                    self.run_node(*id, *flag != 0, cmds)?;
+                for [id, flag] in int_rows(&msg.args, "expected int (nodeID, flag) pairs")? {
+                    self.run_node(id, flag != 0, cmds)?;
                 }
                 Ok(())
             }
@@ -1979,13 +2023,13 @@ impl CmdTranslator {
                 } else {
                     Place::After
                 };
-                for pair in msg.args.chunks(2) {
-                    let [OscType::Int(id), OscType::Int(target)] = pair else {
-                        return Err("expected int (nodeID, targetID) pairs".into());
-                    };
-                    self.move_one(*id, *target, place, cmds)?;
-                }
-                Ok(())
+                let pairs = int_rows(&msg.args, "expected int (nodeID, targetID) pairs")?;
+                self.all_or_none(pairs.len(), |t| {
+                    for [id, target] in pairs {
+                        t.move_one(id, target, place, cmds)?;
+                    }
+                    Ok(())
+                })
             }
             // `/group_new (id, addAction, targetID [, name])...` -- a group is
             // born named, in one message, because that is when a client knows
@@ -1994,6 +2038,7 @@ impl CmdTranslator {
             // cursor rather than in fixed chunks: a string right after a
             // triple is that group's label.
             "/group_new" => {
+                let mut groups = Vec::new();
                 let mut i = 0;
                 while i < msg.args.len() {
                     let Some(
@@ -2011,27 +2056,29 @@ impl CmdTranslator {
                     let name = match msg.args.get(i) {
                         Some(OscType::String(name)) => {
                             i += 1;
-                            Some(name.clone())
+                            Some(name.as_str())
                         }
                         _ => None,
                     };
                     let action = AddAction::from_i32(*action).ok_or("add action must be 0-4")?;
-                    self.add_group(*id, action, *target, name.as_deref(), cmds)?;
+                    groups.push((*id, action, *target, name));
                 }
-                Ok(())
+                self.all_or_none(groups.len(), |t| {
+                    for (id, action, target, name) in groups {
+                        t.add_group(id, action, target, name, cmds)?;
+                    }
+                    Ok(())
+                })
             }
             "/group_freeAll" | "/group_deepFree" => {
-                for arg in &msg.args {
-                    let OscType::Int(id) = arg else {
-                        return Err("expected int group IDs".into());
-                    };
+                for [id] in int_rows(&msg.args, "expected int group IDs")? {
                     if msg.addr == "/group_freeAll" {
-                        cmds.push(Cmd::FreeAllInGroup { id: *id });
-                        self.mirror.free_all(*id);
+                        cmds.push(Cmd::FreeAllInGroup { id });
+                        self.mirror.free_all(id);
                     } else {
-                        cmds.push(Cmd::DeepFreeGroup { id: *id });
-                        self.mirror.deep_free(*id);
-                        self.free_graph_node(*id);
+                        cmds.push(Cmd::DeepFreeGroup { id });
+                        self.mirror.deep_free(id);
+                        self.free_graph_node(id);
                     }
                 }
                 Ok(())
@@ -2044,13 +2091,15 @@ impl CmdTranslator {
                 if msg.args.is_empty() || !msg.args.len().is_multiple_of(2) {
                     return Err("expected (groupID, name) pairs".into());
                 }
-                for pair in msg.args.chunks(2) {
-                    let [OscType::Int(group), OscType::String(name)] = pair else {
-                        return Err("expected (int groupID, string name) pairs".into());
-                    };
-                    self.mirror.set_name(*group, name)?;
-                }
-                Ok(())
+                self.all_or_none(msg.args.len() / 2, |t| {
+                    for pair in msg.args.chunks(2) {
+                        let [OscType::Int(group), OscType::String(name)] = pair else {
+                            return Err("expected (int groupID, string name) pairs".into());
+                        };
+                        t.mirror.set_name(*group, name)?;
+                    }
+                    Ok(())
+                })
             }
             // `/group_parallel groupID mode` -- mode 1 runs the group's
             // children in dependency stages on the engine's worker pool
@@ -2059,17 +2108,15 @@ impl CmdTranslator {
                 if msg.args.is_empty() || !msg.args.len().is_multiple_of(2) {
                     return Err("expected (groupID, mode) pairs".into());
                 }
-                for pair in msg.args.chunks(2) {
-                    let [OscType::Int(group), OscType::Int(mode)] = pair else {
-                        return Err("expected int (groupID, mode) pairs".into());
-                    };
-                    self.mirror.set_parallel(*group, *mode != 0)?;
-                    cmds.push(Cmd::SetGroupParallel {
-                        id: *group,
-                        parallel: *mode != 0,
-                    });
-                }
-                Ok(())
+                let pairs = int_rows(&msg.args, "expected int (groupID, mode) pairs")?;
+                self.all_or_none(pairs.len(), |t| {
+                    for [id, mode] in pairs {
+                        let parallel = mode != 0;
+                        t.mirror.set_parallel(id, parallel)?;
+                        cmds.push(Cmd::SetGroupParallel { id, parallel });
+                    }
+                    Ok(())
+                })
             }
             // `/group_sortMode groupID mode` -- mode 1 sorts the group's
             // children by their bus connections now and on every future
@@ -2079,13 +2126,13 @@ impl CmdTranslator {
                 if msg.args.is_empty() || !msg.args.len().is_multiple_of(2) {
                     return Err("expected (groupID, mode) pairs".into());
                 }
-                for pair in msg.args.chunks(2) {
-                    let [OscType::Int(group), OscType::Int(mode)] = pair else {
-                        return Err("expected int (groupID, mode) pairs".into());
-                    };
-                    self.order_group(*group, GroupOrder::of(*mode)?, cmds)?;
-                }
-                Ok(())
+                let pairs = int_rows(&msg.args, "expected int (groupID, mode) pairs")?;
+                self.all_or_none(pairs.len(), |t| {
+                    for [group, mode] in pairs {
+                        t.order_group(group, GroupOrder::of(mode)?, cmds)?;
+                    }
+                    Ok(())
+                })
             }
             // The immediate form writes the shared atomics on the network
             // thread, but a scheduled write must land at its exact sample on
@@ -2099,24 +2146,11 @@ impl CmdTranslator {
                 }
                 Ok(())
             }
-            "/bus_set" => {
-                for pair in msg.args.chunks(2) {
-                    let (OscType::Int(index), Some(value)) = (&pair[0], float_value(&pair[1]))
-                    else {
-                        return Err("expected (busIndex, value) pairs".into());
-                    };
-                    if *index < 0 {
-                        return Err("bus index must be non-negative".into());
-                    }
-                    cmds.push(Cmd::SetControlBus {
-                        index: *index as usize,
-                        value,
-                    });
-                }
+            "/bus_set" | "/bus_setRange" | "/bus_fill" => {
+                let writes = self.bus_writes(msg)?.into_iter();
+                cmds.extend(writes.map(|(index, value)| Cmd::SetControlBus { index, value }));
                 Ok(())
             }
-            "/bus_setRange" => self.set_control_bus_n(msg, cmds),
-            "/bus_fill" => self.fill_control_bus(msg, cmds),
             "/node_ugenCmd" => self.ugen_command(msg, cmds),
             // **Several transports on one sample**, or one started by what
             // another plays (a count before a pass): what a timed bundle or a
@@ -2164,6 +2198,59 @@ pub fn control_key(arg: &OscType, def: &NodeDef) -> Option<u32> {
         OscType::Int(i) if *i >= 0 => Some(*i as u32),
         _ => None,
     }
+}
+
+/// One control of one synth, as a control command asks for it.
+enum ControlWrite {
+    Set(u32, f32),
+    Map { index: u32, bus: i32, audio: bool },
+}
+
+/// The controls of one synth a control command reaches, to read what it asks
+/// for against.
+struct ControlsOf<'a> {
+    def: &'a NodeDef,
+    count: u32,
+    /// Whether the command names this synth, and not a group it is in.
+    alone: bool,
+}
+
+impl ControlsOf<'_> {
+    /// The `count` controls from `ctrl`. A synth named by itself has them all
+    /// or the command is refused; one in a group takes those it has, as
+    /// `/node_set` leaves out a synth with no such control.
+    fn range(&self, ctrl: &OscType, count: i32) -> Result<std::ops::Range<u32>, String> {
+        let count = u32::try_from(count).map_err(|_| "numControls must be >= 0")?;
+        let base = match control_key(ctrl, self.def) {
+            Some(base) => base,
+            None if self.alone => return Err("unknown control".into()),
+            None => return Ok(0..0),
+        };
+        let end = base.saturating_add(count);
+        if self.alone && end > self.count {
+            return Err(format!(
+                "no {count} controls from {base}: the synth has {}",
+                self.count
+            ));
+        }
+        Ok(base..end.min(self.count))
+    }
+}
+
+/// `args` in rows of `N` ints, all of them read, or `what` was expected.
+fn int_rows<const N: usize>(args: &[OscType], what: &str) -> Result<Vec<[i32; N]>, String> {
+    if !args.len().is_multiple_of(N) {
+        return Err(what.into());
+    }
+    args.chunks(N)
+        .map(|row| {
+            let mut out = [0; N];
+            for (slot, arg) in out.iter_mut().zip(row) {
+                *slot = int_value(arg).ok_or(what)?;
+            }
+            Ok(out)
+        })
+        .collect()
 }
 
 pub use crate::osc::args::float_value;

@@ -83,6 +83,20 @@ pub struct Buffer {
     frontier: Option<std::sync::Arc<dyn Frontier>>,
 }
 
+/// The bytes the machine can give without swapping, where it says so: Linux
+/// grants a reservation past them and ends the process when it is written.
+fn available_memory() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let said = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let line = said.lines().find(|l| l.starts_with("MemAvailable:"))?;
+        let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+        Some(kb << 10)
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
 /// Where a buffer says **how far it has been written**.
 ///
 /// A trait rather than a segment handle because `dsp` knows nothing about the
@@ -274,6 +288,27 @@ impl Buffer {
 
     pub fn zeroed(frames: usize, channels: usize, sample_rate: f64) -> Self {
         Self::new(vec![0.0; frames * channels], channels, frames, sample_rate)
+    }
+
+    /// [`Self::zeroed`], or why there is no such buffer: a shape asked for
+    /// over the wire can be past what the machine has, and an allocation that
+    /// fails ends the process.
+    pub fn try_zeroed(frames: usize, channels: usize, sample_rate: f64) -> Result<Self, String> {
+        let mut data: Vec<f32> = Vec::new();
+        let bytes = (frames as u64)
+            .saturating_mul(channels as u64)
+            .saturating_mul(4);
+        let samples = frames.checked_mul(channels);
+        if available_memory().is_some_and(|free| bytes > free)
+            || samples.is_none_or(|n| data.try_reserve_exact(n).is_err())
+        {
+            return Err(format!(
+                "no memory for {frames} frames of {channels} channels ({} MB)",
+                bytes >> 20
+            ));
+        }
+        data.resize(frames * channels, 0.0);
+        Ok(Self::new(data, channels, frames, sample_rate))
     }
 
     pub fn frames(&self) -> usize {

@@ -10,6 +10,7 @@ Every command in this reference is spelled by one rule, and knowing it means mos
 
 Three corollaries carry most of the vocabulary:
 
+- **A command is done whole or refused whole.** A message that takes a list is read to its end before any of it is done: when its last element is wrong it answers `/fail` and nothing has changed, and in a timed bundle nothing of it is scheduled.
 - **A reply is `<command>.reply`.** Every answer the server sends back is the command's own address plus that suffix — `/node_query` → `/node_query.reply`, `/bus_get` → `/bus_get.reply`, `/server_status` → `/server_status.reply`. A stream pushes under the same address as its subscription's reply (`/bus_stream` → `/bus_stream.reply`). The exceptions are the three answers that belong to no single command: `/done` and `/fail` (which name the command in their first argument) and the node notifications (`/node_start`, `/node_end`, `/node_trigger`, `/node_fault`), which nothing asked for. One command answers under another's address on purpose: `/synth_get`/`/synth_getRange` reply `/node_set`, the very message that writes those controls back (see below).
 - **The resource is what is addressed, not what it holds.** `/node_ugenCmd` reaches a UGen *inside a node*, so it is a `node` command; `/ugen_query` reads the catalog of UGen kinds, so it is a `ugen` command. Both control buses and audio buses are `bus` — one index space each, one namespace.
 - **A range is `Range`.** Where scsynth appends an `n` for "n consecutive", the action ends in `Range`: `/node_setRange`, `/bus_getRange`, `/buffer_getRange`.
@@ -361,7 +362,7 @@ A `busIndex` of `-1` removes the mapping (the control keeps its last value); a l
 
 ### Ranges of controls (`/node_setRange`, `/node_fill`, `/node_mapRange`, `/node_mapAudioRange`)
 
-The `-n` variants address **consecutive** controls in one message, for defs with array-like control blocks. `/node_setRange id ctl numControls value...` sets `numControls` controls starting at `ctl` (by name or index) from the value list; several `(ctl, numControls, values...)` groups may follow. `/node_fill id ctl numControls value` fills such a range with a single value (repeatable in `(ctl, numControls, value)` triples). `/node_mapRange id ctl busIndex numControls` maps `numControls` consecutive controls to `numControls` **consecutive** buses starting at `busIndex` (`busIndex = -1` unbinds the whole range); `/node_mapAudioRange` is the audio-bus form. Like `/node_set`/`/node_map`, all four accept a **group** id and propagate down its subtree, and clearing/setting a control that is used as a bus index re-sorts auto/parallel groups.
+The `-n` variants address **consecutive** controls in one message, for defs with array-like control blocks. `/node_setRange id ctl numControls value...` sets `numControls` controls starting at `ctl` (by name or index) from the value list; several `(ctl, numControls, values...)` groups may follow. `/node_fill id ctl numControls value` fills such a range with a single value (repeatable in `(ctl, numControls, value)` triples). `/node_mapRange id ctl busIndex numControls` maps `numControls` consecutive controls to `numControls` **consecutive** buses starting at `busIndex` (`busIndex = -1` unbinds the whole range); `/node_mapAudioRange` is the audio-bus form. Like `/node_set`/`/node_map`, all four accept a **group** id and propagate down its subtree, and clearing/setting a control that is used as a bus index re-sorts auto/parallel groups. A range past the last control of the synth it names is refused; in a group, each synth takes the controls of the range it has.
 
 ### Reading control values (`/synth_get`, `/synth_getRange`)
 
@@ -418,7 +419,7 @@ All of these are disabled into an **auto-sorted group** (`/group_sortMode … 1`
 
 ### Control buses (`/bus_set`, `/bus_setRange`, `/bus_fill`, `/bus_get`, `/bus_getRange`, `/bus_stream`)
 
-Control buses are shared `f32` slots any client or synth reads and writes — the glue between `/bus_set` and `/node_map`. `/bus_set bus value...` writes single buses (pairs); `/bus_setRange bus numBuses value...` writes a **consecutive range** from a value list (repeatable groups); `/bus_fill bus numBuses value` fills a range with one value (repeatable triples). `/bus_get bus...` reads single buses, replying `/bus_get.reply (bus value)...`; `/bus_getRange bus numBuses...` reads ranges, replying `/bus_getRange.reply (bus numBuses value...)...`. Unset buses read `0.0`. The immediate forms write the shared atomics on the network thread; inside a **timed bundle** the writes travel to the audio thread so they land on the exact scheduled sample.
+Control buses are shared `f32` slots any client or synth reads and writes — the glue between `/bus_set` and `/node_map`. `/bus_set bus value...` writes single buses (pairs); `/bus_setRange bus numBuses value...` writes a **consecutive range** from a value list (repeatable groups); `/bus_fill bus numBuses value` fills a range with one value (repeatable triples). `/bus_get bus...` reads single buses, replying `/bus_get.reply (bus value)...`; `/bus_getRange bus numBuses...` reads ranges, replying `/bus_getRange.reply (bus numBuses value...)...`. Unset buses read `0.0`, and a bus past the last (`--control-buses`) is refused, in all of them. The immediate forms write the shared atomics on the network thread; inside a **timed bundle** the writes travel to the audio thread so they land on the exact scheduled sample.
 
 Beyond scsynth, **`/bus_stream periodMs bus...`** subscribes the sending client to a **periodic snapshot** of the listed buses: the server acks `/done /bus_stream`, sends one `/bus_stream.reply (bus value)...` immediately, and keeps sending one every `periodMs` (clamped to a 10 ms floor) without further requests. It is the network counterpart of reading the control buses from the shared-memory segment, for clients that cannot map it — a browser GUI's meters and scopes over WebSocket. One subscription per client, **replaced** by each new `/bus_stream`; `periodMs <= 0` (or an empty bus list) cancels.
 
@@ -1206,6 +1207,8 @@ Resonance travels as **`rq`**, the reciprocal of Q, as in scsynth. That is not a
 
 **The delay family is one line (deviation from scsynth).** `DelayN/L/C`, `CombN/L/C` and `AllpassN/L/C` are the same circular buffer with two independent parameters: how a fractional tap is interpolated, and what is fed back. Measured through a half-sample delay at 9 kHz, `L` loses about 1.6 dB and `C` about 0.36 dB — four-point interpolation is not a brick wall, but that is the gap that justifies paying for `C` on a modulated delay.
 
+**An input that sizes memory has a most.** A def that gives a larger constant is refused by the input's name: 1800 s for a delay's `max_delay` and `Pluck`'s `maxdelaytime` (a longer line is a buffer's), 60 s for the window of `Limiter`, `Normalizer`, `PitchShift` and `BeatTrack2`, 10000 m for `GVerb`'s `maxroomsize`, 65536 points for the `Gendy` family, 16777216 samples for `RunningSum`, 65536 frames for `Onsets`' `medianspan`, and 1024 channels for `LocalIn`.
+
 The line is **synth-private memory**, allocated when the synth is built and sized from the static `max_delay` field (in seconds) and the server's sample rate — memory no other node can reach, which is what a per-voice delay wants. Unlike scsynth, `max_delay` is **static configuration and not an input**: it sizes an allocation, so it belongs with `fft_size` and `partitions` rather than among the signals, and it defaults to 0.2 s if the def omits it. A `delaytime` past it is clamped, never wrapped.
 
 **The `BufDelay*` family is the same nine over a pool buffer** (the rows above), for the case the private line cannot serve: a line whose contents are addressable — recorded into, read by another node, resampled, saved. One implementation serves both, parameterised by where the samples live, so the two families cannot drift apart in their arithmetic. Which to reach for is a question about the *line*, not about the sound: private if nothing else needs to see it, a buffer if something does.
@@ -1223,7 +1226,7 @@ Buffer readers **and writers** are **mono** (one output per UGen, unlike scsynth
 ## Buffers (`/buffer_*`)
 
 ```text
-/buffer_alloc     bufnum frames [channels=1] [sampleRate=0]   # zeroed buffer; 0 = the server's rate
+/buffer_alloc     bufnum frames [channels=1] [sampleRate=0]   # zeroed buffer; 0 = the server's rate; /fail when there is no memory for it
 /buffer_allocRead bufnum path [fileStart=0] [numFrames=0=all] # shape from the file
 /buffer_read      bufnum path [fileStart=0] [numFrames=-1=all] [bufStart=0]
                       (bufStart is a frame of the buffer; one outside it is refused)

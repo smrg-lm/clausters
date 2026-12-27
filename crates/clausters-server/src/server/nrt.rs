@@ -836,11 +836,11 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
             frames,
             channels,
             sample_rate,
-        } => Ok(NrtAction::Install(Arc::new(Buffer::zeroed(
+        } => Ok(NrtAction::Install(Arc::new(Buffer::try_zeroed(
             frames,
             channels,
             sample_rate,
-        )))),
+        )?))),
         NrtJob::AllocRead {
             path,
             file_start,

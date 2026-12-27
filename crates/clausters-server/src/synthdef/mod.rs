@@ -35,7 +35,7 @@ use crate::dsp::pvprog;
 use clausters_core::math::builtins;
 
 use crate::dsp::registry::{
-    Arity, ExecMode, OpFamily, SpectralRole, UGenConfig, UGenDescriptor, lookup,
+    Arity, ExecMode, MAX_LINE_SECONDS, OpFamily, SpectralRole, UGenConfig, UGenDescriptor, lookup,
 };
 use crate::dsp::spectral::{MIN_HOP, resolve_fft_size, resolve_frame, resolve_hop};
 use crate::dsp::{MAX_UGEN_INPUTS, Rate};
@@ -383,6 +383,10 @@ impl SynthDef {
 /// gigabyte, which a def's typo must not allocate by accident.
 const MAX_LOCAL_SAMPLES: usize = 1 << 27;
 
+/// How many channels of its own a synth may feed back through
+/// (`LocalIn`/`LocalOut`): each is a block of its memory.
+const MAX_LOCAL_CHANNELS: f32 = 1024.0;
+
 /// Validates a spec and resolves it into its compiled form. Errors are meant
 /// to travel back to the client in `/fail`, so they name the offending node.
 pub fn compile(spec: SynthDefSpec) -> Result<SynthDef, String> {
@@ -424,11 +428,12 @@ pub fn compile(spec: SynthDefSpec) -> Result<SynthDef, String> {
         // buffer can be sized and routed at compile time.
         if matches!(desc.exec, ExecMode::LocalIn | ExecMode::LocalOut) {
             let channel = match u.inputs[0] {
-                InputSpec::Const(x) if x.is_finite() && x >= 0.0 => x as usize,
+                InputSpec::Const(x) if (0.0..MAX_LOCAL_CHANNELS).contains(&x) => x as usize,
                 _ => {
                     return Err(format!(
-                        "ugens[{i}] ({}): channel index (input 0) must be a non-negative constant",
-                        u.kind
+                        "ugens[{i}] ({}): channel index (input 0) must be a non-negative constant, at most {}",
+                        u.kind,
+                        MAX_LOCAL_CHANNELS - 1.0
                     ));
                 }
             };
@@ -478,6 +483,15 @@ pub fn compile(spec: SynthDefSpec) -> Result<SynthDef, String> {
                 InputSpec::Const(x) => {
                     if !x.is_finite() {
                         return Err(format!("ugens[{i}].inputs[{k}]: non-finite constant"));
+                    }
+                    if let Some(input) = desc.inputs.get(k)
+                        && x > input.most
+                    {
+                        return Err(format!(
+                            "ugens[{i}] ({}): {} {x} is past its most, {}: it sizes the memory \
+                             of each instance",
+                            u.kind, input.name, input.most
+                        ));
                     }
                     constants.push(x);
                     InputRef::Const(constants.len() - 1)
@@ -1112,6 +1126,15 @@ fn ugen_config(i: usize, u: &UGenSpec, desc: &UGenDescriptor) -> Result<UGenConf
         audio_inputs: Vec::new(),
         local_buffer: None,
     };
+    // A delay's line is sized by its `max_delay`.
+    if let Some(longest) = u.max_delay
+        && !(0.0..=MAX_LINE_SECONDS).contains(&longest)
+    {
+        return Err(format!(
+            "ugens[{i}] ({}): max_delay {longest} must be from 0 to {} seconds",
+            u.kind, MAX_LINE_SECONDS
+        ));
+    }
     // Any kind that takes an `fft_size` (the spectral chain's FFT, the
     // partitioned convolver) must name a supported transform size.
     if let Some(sz) = u.fft_size

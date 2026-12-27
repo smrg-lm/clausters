@@ -347,15 +347,13 @@ pub(super) static COMMANDS: &[(&str, Command)] = &[
     ("/buffer_write", OscServer::handle_buffer_cmd),
     ("/buffer_zero", OscServer::handle_buffer_cmd),
     ("/bus_event", OscServer::handle_via_translate),
-    ("/bus_fill", |s, _, m, _| s.handle_bus_fill(Args::new(m))),
+    ("/bus_fill", |s, _, m, _| s.handle_bus_write(m)),
     ("/bus_get", |s, _, m, f| s.handle_bus_get(Args::new(m), f)),
     ("/bus_getRange", |s, _, m, f| {
         s.handle_bus_get_range(Args::new(m), f)
     }),
-    ("/bus_set", |s, _, m, _| s.handle_bus_set(Args::new(m))),
-    ("/bus_setRange", |s, _, m, _| {
-        s.handle_bus_set_range(Args::new(m))
-    }),
+    ("/bus_set", |s, _, m, _| s.handle_bus_write(m)),
+    ("/bus_setRange", |s, _, m, _| s.handle_bus_write(m)),
     ("/bus_stream", |s, _, m, f| {
         s.handle_bus_stream(Args::new(m), f)
     }),

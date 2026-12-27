@@ -42,7 +42,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
             inp("drylevel", 1.0),
             inp("earlyreflevel", 0.7),
             inp("taillevel", 0.5),
-            inp("maxroomsize", 300.0),
+            inp("maxroomsize", 300.0).at_most(10_000.0),
             inp_opt("chan", 0.0),
         ],
         |c, ctx| {
