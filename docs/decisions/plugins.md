@@ -167,6 +167,18 @@ kept it out.
 - **A plan was held to the whole tree**, so a note's start suspended the delays
   until the next block. It is held to the nodes it is about.
 
+**A FaustDef and a plugin replace the bus they read, and sum into any other.**
+Neither says how it writes, only where. They summed always, so an effect of a
+chain was heard over the sound it had been given, and the planner, which was
+told of a sum, took the node for a loop and left its latency uncounted. The
+bus of the main input is the one worked on in place; a sidechain is only read.
+The alternative, a control that says which, would have every client set it to
+the one value that is ever right.
+
+**A plugin is run over a block of silence as it loads.** Some know their
+latency only then and ask to be restarted, which in the middle of the sound is
+a fault. The reset after it is what lets the time they are given start over.
+
 **What is heard late is counted where it matters, and shown nowhere.** The end
 mark, the recording and a render each take it from the plan. The alternative,
 running a latency ahead of the position, would move every curve and every note

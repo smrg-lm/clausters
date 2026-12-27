@@ -160,14 +160,14 @@ impl FaustBody {
         }
         for (i, buf) in self.out_bufs.iter().enumerate() {
             let bus = (self.out_bus + i).min(NUM_AUDIO_BUSES - 1);
+            // a bus its input reads is worked on in place
+            let read = self.in_bus..self.in_bus + self.main_inputs;
             // SAFETY: stage disjointness -- no other thread touches this bus
-            // while we sum into it.
-            for (d, s) in unsafe { ctx.buses.audio_mut(bus) }[offset..offset + frames]
-                .iter_mut()
-                .zip(&buf.0[..frames])
-            {
-                *d += s;
-            }
+            // while we write it.
+            unsafe {
+                ctx.buses
+                    .put(bus, offset, &buf.0[..frames], read.contains(&bus))
+            };
         }
     }
 

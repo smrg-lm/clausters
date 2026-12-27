@@ -148,7 +148,8 @@ The path names the binary on the server filesystem; `id` selects one native
 plugin in that binary. Every audio port must occur exactly once in its
 respective direction, with its native `id` and matching `channels`. Rows may
 be in any order. `bus` defaults to zero; the port reads or sums its consecutive
-channels there. A **negative** `bus` leaves the port unconnected: an input
+channels there. A main output on the buses the main input reads is an insert:
+it takes the place of what it was given, as a FaustDef's does. A **negative** `bus` leaves the port unconnected: an input
 reads silence and an output writes nowhere. The clients build references
 through the shared core, where a bus number routes the main port and leaves
 auxiliary ones unconnected. This includes sidechains and additional outputs, without a
@@ -258,7 +259,9 @@ event list overflowed), 2 starved (eight results in a row missed their block:
 the helper died or hung, or the device callback grew past the pipeline), 3
 processing, 4 protocol (an invalid event, a changed surface, or a restart the
 plugin asks for because its buses, latency, MIDI controller map or -- in CLAP --
-whole parameter list changed; new parameter values, titles or a VST3 parameter
+whole parameter list changed, except what it asks for before a node plays it: a
+plugin that knows its latency only once it has processed is run over a block of
+silence as it loads, and restarted there; new parameter values, titles or a VST3 parameter
 ID remap table are absorbed live). A burst of parameter changes waits for room in later
 blocks, and a burst of releases is deferred, rather than either failing. Recovery is explicit; nodes never restart by themselves.
 
@@ -1337,7 +1340,7 @@ The `flags` int packs three bits, `normalize`(1) + `wavetable`(2) + `clear`(4) �
 A Faust synth exposes, in this order:
 
 1. every UI element of the def (`hslider`, `vslider`, `nentry`, `button`, `checkbox`) addressed by its **label**;
-2. two reserved names: `out` — first output bus (default 0, hardware left) — and `in` — first input bus, for defs that process signal. A def with N outputs writes (sums) to buses `out .. out+N-1`; same for inputs.
+2. two reserved names: `out` — first output bus (default 0, hardware left) — and `in` — first input bus, for defs that process signal. A def with N outputs writes to buses `out .. out+N-1`, and reads its inputs from `in ..` likewise. What it writes is **added** to what a bus holds, except on a bus its own inputs read (a sidechain is not one of them), where it takes the place of what it was given: with `out` equal to `in` the def is an insert, as a SynthDef with `In` and `ReplaceOut` on one bus is.
 
 ```text
 /synth_new fsine 2000 1 0 freq 330 out 1

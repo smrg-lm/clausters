@@ -135,7 +135,7 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
             _ => None,
         })
         .collect();
-    assert_eq!(plugins.len(), 17);
+    assert_eq!(plugins.len(), 19);
     let gain = plugins
         .iter()
         .find(|p| p.id.ends_with(".gain") && p.path.ends_with("fixture.clap"))
@@ -243,6 +243,23 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
         )
         .is_err()
     );
+}
+/// **A plugin that asks for a restart once it knows its latency has it before
+/// it plays**: what it is loaded with is the latency it settled on, and it goes
+/// on sounding.
+#[test]
+fn a_plugin_that_settles_its_latency_is_restarted_before_it_plays() {
+    let mut instance = load("fixture", "settles", false);
+    assert_eq!(instance.metadata().latency, 23);
+    let mut producer = instance.producer().unwrap();
+    let mut output = [0.0; FRAMES];
+    let mut events = EventList::default();
+    for seq in 0..24 {
+        let job = Job::full(seq * FRAMES as i64);
+        producer.process(&job, &[1.0; FRAMES], &mut output, &mut events);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(output, [0.5; FRAMES]);
 }
 #[test]
 fn gain_delay_and_split_samples_keep_declared_pipeline_latency() {

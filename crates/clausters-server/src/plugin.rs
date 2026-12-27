@@ -243,18 +243,31 @@ impl PluginDef {
         let name = self.aliases.get(name).map_or(name, String::as_str);
         self.names.iter().position(|n| n == name).map(|n| n as u32)
     }
-    /// Exactly the bus sets that processing reads and sums into.
+    /// Exactly the bus sets that processing reads and writes, and which of
+    /// them it works on in place.
     pub fn usage(&self, values: &[f32]) -> (BusUsage, Vec<u32>) {
         let mut usage = BusUsage::default();
         let mut indices = Vec::new();
         let mut index = self.info.parameters.len();
+        let main_input = self.info.main_input().map(|p| p.id);
+        let main_output = self.info.main_output().map(|p| p.id);
+        let mut worked = 0..0;
         for (read, ports) in [(true, &self.info.inputs), (false, &self.info.outputs)] {
             for port in ports {
                 // A negative bus leaves the port unconnected.
                 let first = values.get(index).copied().unwrap_or(0.0);
-                for channel in 0..port.channels as usize {
-                    if first >= 0.0 {
-                        usage.mark_bus((first as usize).saturating_add(channel), read, !read);
+                if first >= 0.0 {
+                    let from = first as usize;
+                    let buses = from..from.saturating_add(port.channels as usize);
+                    for bus in buses.clone() {
+                        usage.mark_bus(bus, read, !read);
+                        // worked on in place, as `process` writes it
+                        if !read && Some(port.id) == main_output && worked.contains(&bus) {
+                            usage.mark_replaced(bus);
+                        }
+                    }
+                    if read && Some(port.id) == main_input {
+                        worked = buses;
                     }
                 }
                 indices.push(index as u32);
@@ -1272,10 +1285,18 @@ impl SynthNode for PluginSynth {
         let range = ctx.offset..ctx.offset + ctx.frames;
         let mut control = self.def.info.parameters.len();
         let mut channel = 0;
+        // the buses its main input reads, which its main output works on in
+        // place: the two are one path, and a sidechain is not of it
+        let mut worked = 0..0;
+        let main_input = self.def.info.main_input().map(|p| p.id);
+        let main_output = self.def.info.main_output().map(|p| p.id);
         for port in &self.def.info.inputs {
             // An unconnected (negative) or missing bus reads silence.
             let connected = self.values[control] >= 0.0;
             let first = self.values[control].max(0.0) as usize;
+            if connected && Some(port.id) == main_input {
+                worked = first..first.saturating_add(port.channels as usize);
+            }
             for ch in 0..port.channels as usize {
                 let staged =
                     &mut self.input[channel * FRAMES + range.start..channel * FRAMES + range.end];
@@ -1294,15 +1315,13 @@ impl SynthNode for PluginSynth {
             let connected = self.values[control] >= 0.0;
             let first = self.values[control].max(0.0) as usize;
             for ch in 0..port.channels as usize {
-                if connected && first.saturating_add(ch) < ctx.buses.audio_count() {
+                let bus = first.saturating_add(ch);
+                if connected && bus < ctx.buses.audio_count() {
+                    let made =
+                        &self.output[channel * FRAMES + range.start..channel * FRAMES + range.end];
+                    let insert = Some(port.id) == main_output && worked.contains(&bus);
                     // SAFETY: the scheduler owns these buses through this node's StageMask.
-                    for (dst, src) in unsafe { ctx.buses.audio_mut(first.saturating_add(ch)) }
-                        [range.clone()]
-                    .iter_mut()
-                    .zip(&self.output[channel * FRAMES + range.start..channel * FRAMES + range.end])
-                    {
-                        *dst += src;
-                    }
+                    unsafe { ctx.buses.put(bus, range.start, made, insert) };
                 }
                 channel += 1;
             }

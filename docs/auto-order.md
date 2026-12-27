@@ -25,7 +25,7 @@ Per def, the server records which audio buses each node **reads** (`In`, a Faust
 - So is a bus index that is **arithmetic over constants and controls** — a binary op of them (`BinaryOpUGen`, or its aliases `Add`, `Sub`, `Mul`), nested as deep as it goes. That is how a def with one `out` control writes its second channel (`out + 1`): the value is worked out from the node's current controls, and a `/node_set` on any control in it re-analyzes.
 - A bus index computed by any other **signal** (a UGen wire) cannot be analyzed: the node is marked **dynamic** and acts as a conservative barrier — it keeps its position and nothing is sorted across it.
 
-A node that writes a bus another reads must run first; that is the whole DAG. `ReplaceOut` counts as read+write (it consumes what is on the bus), so an insert fx (`In 16 … ReplaceOut 16`) lands after the sources summing into 16 and before the readers. Pure summing writers to the same bus get no edge between each other — mixing commutes.
+A node that writes a bus another reads must run first; that is the whole DAG. `ReplaceOut` counts as read+write (it consumes what is on the bus), so an insert fx (`In 16 … ReplaceOut 16`) lands after the sources summing into 16 and before the readers; a Faust def or a plugin whose `out` is its `in` is one too. Pure summing writers to the same bus get no edge between each other — mixing commutes.
 
 Two things the sort deliberately does **not** do:
 

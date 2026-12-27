@@ -20,6 +20,8 @@ typedef struct {
     _Atomic double gain;
     bool held;
     float delay[7];
+    const clap_host_t *host;
+    uint32_t late, told;
 } Fixture;
 
 static const char *const fx_features[] = {"audio-effect", "utility", "mono", NULL};
@@ -30,21 +32,28 @@ static const clap_plugin_descriptor_t descriptors[] = {
     DESC("gain", fx_features), DESC("delay", fx_features),
     DESC("instrument", instrument_features), DESC("crash", fx_features),
     DESC("hang", fx_features), DESC("error", fx_features),
-    DESC("comp", fx_features)
+    DESC("comp", fx_features), DESC("settles", fx_features)
 };
+#define KINDS (sizeof(descriptors) / sizeof(descriptors[0]))
 static Fixture *data(const clap_plugin_t *p) { return p->plugin_data; }
 static bool init(const clap_plugin_t *p) { (void)p; return true; }
 static void destroy(const clap_plugin_t *p) { free(data(p)); }
 static bool activate(const clap_plugin_t *p, double rate, uint32_t min, uint32_t max) {
-    (void)p; return rate > 0 && min > 0 && max <= 64;
+    data(p)->told = data(p)->late;
+    return rate > 0 && min > 0 && max <= 64;
 }
 static void noop(const clap_plugin_t *p) { (void)p; }
 static void reset(const clap_plugin_t *p) {
     Fixture *f = data(p); f->held = false; f->cursor = 0;
-    memset(f->delay, 0, sizeof(f->delay)); f->gain = 0.5;
+    memset(f->delay, 0, sizeof(f->delay));
 }
 static clap_process_status process(const clap_plugin_t *p, const clap_process_t *ctx) {
     Fixture *f = data(p);
+    if (f->kind == 7) {
+        /* Its latency is known once it has processed, and asks for a restart. */
+        f->late = 23;
+        if (f->told != f->late) f->host->request_restart(f->host);
+    }
     if (ctx->steady_time >= 128) {
         if (f->kind == 3) raise(SIGKILL);
         if (f->kind == 4) for (;;) pause();
@@ -107,7 +116,9 @@ static bool note_get(const clap_plugin_t *p, uint32_t index, bool input,
     *info = (clap_note_port_info_t){.id = 0, .supported_dialects = CLAP_NOTE_DIALECT_CLAP,
         .preferred_dialect = CLAP_NOTE_DIALECT_CLAP}; strcpy(info->name, "Notes"); return true;
 }
-static uint32_t latency_get(const clap_plugin_t *p) { return data(p)->kind == 1 ? 7 : 0; }
+static uint32_t latency_get(const clap_plugin_t *p) {
+    return data(p)->kind == 1 ? 7 : data(p)->told;
+}
 static const clap_plugin_audio_ports_t audio_ports = {port_count, port_get};
 static const clap_plugin_note_ports_t note_ports = {note_count, note_get};
 static const clap_plugin_latency_t latency = {latency_get};
@@ -165,17 +176,17 @@ static const void *extension(const clap_plugin_t *p, const char *id) {
     if (!strcmp(id, CLAP_EXT_PARAMS)) return &params;
     return NULL;
 }
-static uint32_t count(const clap_plugin_factory_t *f) { (void)f; return 7; }
+static uint32_t count(const clap_plugin_factory_t *f) { (void)f; return KINDS; }
 static const clap_plugin_descriptor_t *descriptor(const clap_plugin_factory_t *f, uint32_t i) {
-    (void)f; return i < 7 ? &descriptors[i] : NULL;
+    (void)f; return i < KINDS ? &descriptors[i] : NULL;
 }
 static const clap_plugin_t *create(const clap_plugin_factory_t *factory,
                                   const clap_host_t *host, const char *id) {
     (void)factory;
     if (!clap_version_is_compatible(host->clap_version)) return NULL;
-    for (unsigned i = 0; i < 7; ++i) if (!strcmp(id, descriptors[i].id)) {
+    for (unsigned i = 0; i < KINDS; ++i) if (!strcmp(id, descriptors[i].id)) {
         Fixture *f = calloc(1, sizeof(*f)); if (!f) return NULL;
-        f->kind = i; f->gain = 0.5;
+        f->kind = i; f->gain = 0.5; f->host = host;
         f->api = (clap_plugin_t){&descriptors[i], f, init, destroy, activate,
             noop, init, noop, reset, process, extension, noop};
         return &f->api;

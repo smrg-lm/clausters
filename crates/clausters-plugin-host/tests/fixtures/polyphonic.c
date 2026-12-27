@@ -65,11 +65,13 @@ static clap_process_status poly_process(const clap_plugin_t *p, const clap_proce
     }
     return CLAP_PROCESS_CONTINUE;
 }
+/* The only call after which the time may go back. */
+static void poly_reset(const clap_plugin_t *p) { reset(p); previous_end = -1; }
 static const clap_plugin_t *poly_create(const clap_plugin_factory_t *factory, const clap_host_t *host, const char *id) {
     const clap_plugin_t *base = create(factory, host, id);
     if (!base) return NULL;
     clap_plugin_t *p = &data(base)->api;
-    p->get_extension = poly_extension; p->process = poly_process;
+    p->get_extension = poly_extension; p->process = poly_process; p->reset = poly_reset;
     memset(held, 0, sizeof(held)); volume = 1; previous_end = -1;
     return p;
 }

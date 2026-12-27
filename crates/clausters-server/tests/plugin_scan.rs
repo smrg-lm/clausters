@@ -125,7 +125,7 @@ fn scan_capability_validation_and_barrier() {
                         else {
                             panic!("invalid fragment")
                         };
-                        assert_eq!(*count, 8);
+                        assert_eq!(*count, 9);
                         if *index == -1 {
                             manifest = true;
                             assert!(bytes.is_empty());
@@ -147,7 +147,7 @@ fn scan_capability_validation_and_barrier() {
                 }
             }
             assert!(done && manifest);
-            assert_eq!(entries.len(), 8);
+            assert_eq!(entries.len(), 9);
             assert!(
                 entries
                     .iter()

@@ -106,19 +106,26 @@ number, so one coming or going moves none of the others.
 
 ## Tests and reviews pending
 
-- ⬜ **What the explorations of the applications have not reached**: the multitrack's
-  links, routing and stems, its take lanes but for a take promoted, and a time range
-  over several tracks; a recording in a page, and one along a plugin that is late;
-  notes recorded from a keyboard of MPE or MIDI 2.0, and with the pressure of a key
-  or a bend but for one try; an effect that is a plugin, with its programs, its
-  editor and its meter; a curve over a switch or a list of an effect; a region of
-  the spectrum heard alone with a process in hand or over a long stretch, and one
-  copied between two windows; files of another rate or format, and files dropped
-  from the desktop; the history past its 256 entries; the roll's curves, channels
-  and notation mode; a score opened from its own file; long work cancelled by a
-  hand; the server, the clients' own surface, the pages in a browser, what is heard,
-  the wheel, which `/gui_pointer` does not send, and what a partial redraw leaves
-  behind, which a capture cannot show since it draws the window whole.
+- ⬜ **What the explorations of the applications have not reached**: files of another
+  rate or format, and files dropped from the desktop; notes recorded from a keyboard
+  of MPE or MIDI 2.0, and with the pressure of a key or a bend but for one try; the
+  roll's curves, channels and notation mode; a score opened from its own file; an
+  effect that is a plugin with its programs, its editor and its meter; a recording
+  along a plugin that is late; a region of the spectrum heard alone with a process in
+  hand or over a long stretch, and one copied between two windows; long work cancelled
+  by a hand; the walks over the multitrack after the fixes of its takes, stems and
+  plugins; the server, the clients' own surface, what is heard, the wheel, which
+  `/gui_pointer` does not send, and what a partial redraw leaves behind, which a
+  capture cannot show since it draws the window whole.
+
+- ⬜ **What exploring the plugins turned up**, in "Found by use" of
+  `crates/clausters-apps/PLAN.md` but where another plan is named, by what it does to
+  a user: "An effect that is not heard stops every mixdown, and says the wrong
+  reason"; "A plugin whose latency changes while it plays is a fault"
+  *(`crates/clausters-server/PLAN.md`)*; "A curve over a switch or a list of an effect
+  is a ramp"; "A plugin's list is drawn as a switch"; "A stereo plugin on a mono track
+  is offered and cannot sound", which opens on a decision; "Long names are cut to
+  where they say nothing".
 
 ## Milestones left hanging
 

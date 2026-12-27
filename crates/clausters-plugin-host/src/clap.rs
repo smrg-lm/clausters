@@ -31,15 +31,19 @@ use std::cell::RefCell;
 use std::ffi::{CStr, CString};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
 use std::thread::{self, ThreadId};
 
 /// The parent's size while an editor that reports none yet attaches to it.
 const PROVISIONAL_EDITOR: (u32, u32) = (640, 480);
+thread_local! {
+    /// Whether this thread runs a processor, which is what makes it the plugin's
+    /// audio thread: the one a plugin is tried on, then the one it plays on.
+    static AUDIO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 struct Signals {
     main: ThreadId,
-    audio: OnceLock<ThreadId>,
     callback: AtomicBool,
     restart: AtomicBool,
     gui: std::sync::atomic::AtomicU32,
@@ -63,7 +67,7 @@ impl HostThreadCheckImpl for Shared {
         thread::current().id() == self.0.main
     }
     fn is_audio_thread(&self) -> bool {
-        self.0.audio.get() == Some(&thread::current().id())
+        AUDIO.get()
     }
 }
 impl HostGuiImpl for Shared {
@@ -245,7 +249,6 @@ pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, Str
     }
     let signals = Arc::new(Signals {
         main: thread::current().id(),
-        audio: OnceLock::new(),
         callback: AtomicBool::new(false),
         restart: AtomicBool::new(false),
         gui: 0.into(),
@@ -843,7 +846,7 @@ fn pckn(e: WireEvent) -> Pckn {
 }
 impl FormatProcessor for Audio {
     fn start(&mut self) -> Result<(), String> {
-        let _ = self.signals.audio.set(thread::current().id());
+        AUDIO.set(true);
         self.processor.ensure_processing_started().map_err(error)?;
         Ok(())
     }

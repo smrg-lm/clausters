@@ -104,6 +104,42 @@ fn exact_due_audio_slices_native_controls_maps_and_latency_without_allocations()
     // The live instance retains its reference and helper after freeing the def.
     assert_eq!(synth.latency(), 256);
 }
+/// **A plugin whose output is the bus it reads is an insert**: what it makes
+/// takes the place of what it was given; onto another bus it is added to what
+/// is there.
+#[test]
+fn a_plugin_works_on_the_bus_it_reads_in_place() {
+    for (out, held) in [(4.0, 0.5), (0.0, 1.5)] {
+        let (usage, _) = def("gain").usage(&[0.5, 4.0, out]);
+        assert_eq!(usage.replaces(out as usize), out == 4.0);
+        let mut synth = PluginSynth::new(def("gain"), 48000.0, 0).unwrap();
+        synth.set_control(2, out);
+        let mut buses = Buses::new(ControlBuses::new(16), 16);
+        for _ in 0..16 {
+            buses.clear_audio();
+            // SAFETY: this test is the sole bus owner.
+            unsafe { buses.audio_mut(4) }.fill(1.0);
+            unsafe { buses.audio_mut(0) }.fill(1.0);
+            let mut ctx = ProcessCtx {
+                sample_rate: 48000.0,
+                full_sample_rate: 48000.0,
+                buses: &buses,
+                buffers: &[],
+                local_buffers: &[],
+                offset: 0,
+                frames: 64,
+                transport: TransportCtx::default(),
+                server: clausters::dsp::ServerFacts::default(),
+            };
+            synth.prepare_slice(&ctx, true);
+            synth.process(&mut ctx);
+            synth.finish_block();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        let heard = buses.audio(out as usize);
+        assert!(heard.iter().all(|x| *x == held), "{out}: {}", heard[0]);
+    }
+}
 #[test]
 fn capacity_and_process_death_latch_a_single_node_fault() {
     for kind in ["gain", "crash", "hang", "error"] {

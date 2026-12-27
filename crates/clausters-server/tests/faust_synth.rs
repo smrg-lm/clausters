@@ -346,6 +346,22 @@ fn input_buses_feed_faust_synths() {
     );
 }
 
+/// **A Faust def whose output is the bus it reads is an insert**: a gain of a
+/// half over the bus of a sine leaves the half, and not the sine and a half.
+#[test]
+fn a_faust_synth_works_on_the_bus_it_reads_in_place() {
+    let sine = compile_def("fsine", SINE_SRC);
+    let gain = compile_def("fgain", GAIN_SRC);
+    let (mut engine, mut handle) = engine_pair(SR, CHANNELS);
+    handle.send(add_faust(1000, &sine, &[])).ok().unwrap();
+    let insert = add_faust(1001, &gain, &[("in", 0.0), ("out", 0.0)]);
+    handle.send(insert).ok().unwrap();
+    let left = render_channel(&mut engine, 750, 0);
+    let expected_rms = 0.2 * 0.5 * std::f32::consts::FRAC_1_SQRT_2;
+    let heard = rms(&left);
+    assert!((heard - expected_rms).abs() < 0.005, "{heard}");
+}
+
 #[cfg(feature = "synth")]
 #[test]
 fn ugen_and_faust_synths_mix_on_the_same_bus() {

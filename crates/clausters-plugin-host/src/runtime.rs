@@ -8,7 +8,7 @@ use crate::mapping::Mapping;
 use crate::protocol::{self, Handshake, Request, Response};
 use clausters_core::wire::plugin_shm::{Config, Failure, Producer};
 #[cfg(any(feature = "clap", feature = "vst3"))]
-use clausters_core::wire::plugin_shm::{EventList, FRAMES, SPAN_CLEARS};
+use clausters_core::wire::plugin_shm::{EventList, FRAMES, Job, SPAN_CLEARS};
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -877,6 +877,58 @@ fn plugin_threads_may_be_realtime() -> bool {
     // SAFETY: getrlimit writes one rlimit for this process.
     unsafe { libc::getrlimit(libc::RLIMIT_RTPRIO, &mut limit) == 0 && limit.rlim_cur > 0 }
 }
+/// How many times a plugin is activated anew before it is taken as it is.
+#[cfg(any(feature = "clap", feature = "vst3"))]
+const SETTLES: usize = 4;
+
+/// **`instance` activated with what it asks of its host already done**: some
+/// plugins know their latency only once they have processed, and ask to be
+/// restarted for it. Each is run over a block of silence and, while it asks,
+/// deactivated and activated again, so the restart comes before a node plays
+/// it and not in the middle of the sound. It starts from silence either way.
+#[cfg(any(feature = "clap", feature = "vst3"))]
+fn settled(
+    instance: &mut dyn FormatInstance,
+    config: Config,
+) -> Result<Box<dyn FormatProcessor>, String> {
+    for _ in 0..SETTLES {
+        let processor = instance.activate(config)?;
+        let ran = std::thread::Builder::new()
+            .name("plugin-audio".into())
+            .spawn(move || tried(processor, config))
+            .map_err(|e| e.to_string())?;
+        let stopped = ran.join().map_err(|_| "plugin audio thread panicked")?;
+        instance.main_callback();
+        let again = instance.restart_requested();
+        instance.deactivate(stopped)?;
+        if !again {
+            break;
+        }
+    }
+    instance.activate(config)
+}
+
+/// `processor` run over one block of silence and stopped, on the thread that
+/// is its audio one for that long. What fails here fails again, and is told,
+/// where a node plays it.
+#[cfg(any(feature = "clap", feature = "vst3"))]
+fn tried(mut processor: Box<dyn FormatProcessor>, config: Config) -> Box<dyn std::any::Any + Send> {
+    clausters_core::dsp::denormals::flush_to_zero();
+    if processor.start().is_ok() {
+        let _ = processor.process(
+            Job::full(0).spans[0],
+            0,
+            &vec![0.0; config.inputs as usize * FRAMES],
+            &mut vec![0.0; config.outputs as usize * FRAMES],
+            &EventList::default(),
+            &mut EventList::default(),
+        );
+        // the time it is given starts over, which only a reset makes legal
+        processor.reset();
+    }
+    processor.stop()
+}
+
 #[cfg(any(feature = "clap", feature = "vst3"))]
 fn audio_worker(
     mapping: Arc<Mapping>,
@@ -1188,7 +1240,7 @@ fn handle(request: Request, loaded: &mut Option<Loaded>) -> Result<Response, Str
                     instance.load_state(&bytes)?;
                     let _ = instance.restart_requested();
                 }
-                let processor = instance.activate(config)?;
+                let processor = settled(&mut *instance, config)?;
                 let worker = audio_worker(Arc::clone(&mapping), processor)?;
                 let mut plugin = Loaded {
                     instance,

@@ -190,7 +190,8 @@ fn static_value(
     }
 }
 
-/// Faust synths read `in..in+inputs` and sum into `out..out+outputs`; the
+/// Faust synths read `in..in+inputs` and write `out..out+outputs`, summing into
+/// the buses they do not read; the
 /// two reserved controls (and `sidechain`, for a def that declares one, whose
 /// buses its last inputs read) sit after the UI params (see `faust::synth`), so
 /// they are always static bus indexes.
@@ -212,6 +213,10 @@ pub fn faust_usage(def: &FaustDef, controls: &[f32]) -> (BusUsage, Vec<u32>) {
     let inb = first(controls.get(np + 1).copied().unwrap_or(0.0), main);
     for i in 0..main {
         usage.mark_bus(inb + i, true, false);
+        // worked on in place, as `FaustBody::process` writes it
+        if (out..out + def.num_outputs).contains(&(inb + i)) {
+            usage.mark_replaced(inb + i);
+        }
     }
     let mut routing = vec![np as u32, np as u32 + 1];
     if side > 0 {

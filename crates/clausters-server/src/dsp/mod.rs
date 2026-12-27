@@ -980,6 +980,26 @@ impl Buses {
         unsafe { self.audio_mut(bus) }
     }
 
+    /// **`from` written to audio bus `bus`, from sample `offset` on**, by a def
+    /// that names its output bus and not how it writes it (a FaustDef, a
+    /// plugin's): added to what is there, or in its place where the node is
+    /// an `insert`, whose own input that is.
+    ///
+    /// # Safety
+    /// As [`Buses::audio_mut`].
+    pub(crate) unsafe fn put(&self, bus: usize, offset: usize, from: &[f32], insert: bool) {
+        let span = offset..offset + from.len();
+        if insert {
+            let held = unsafe { self.audio_replace(bus) };
+            held[span].copy_from_slice(from);
+        } else {
+            let held = unsafe { self.audio_mut(bus) };
+            for (d, s) in held[span].iter_mut().zip(from) {
+                *d += s;
+            }
+        }
+    }
+
     /// A stack-local view; pointers cannot outlive the exclusive node visit.
     pub(crate) unsafe fn compensated(parent: &Buses, delay: &mut compensation::NodeDelay) -> Self {
         Self {
