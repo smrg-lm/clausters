@@ -1031,6 +1031,15 @@
  },
  {
   "builder": "knob",
+  "option": "suffix",
+  "value": "q",
+  "tree": {
+   "type": "knob",
+   "suffix": "q"
+  }
+ },
+ {
+  "builder": "knob",
   "option": "text_size",
   "value": "caption_scale",
   "tree": {
@@ -1793,6 +1802,15 @@
   "tree": {
    "type": "number",
    "exact": 1
+  }
+ },
+ {
+  "builder": "number",
+  "option": "suffix",
+  "value": "q",
+  "tree": {
+   "type": "number",
+   "suffix": "q"
   }
  },
  {
@@ -3744,6 +3762,15 @@
   "tree": {
    "type": "slider",
    "readout": true
+  }
+ },
+ {
+  "builder": "slider",
+  "option": "suffix",
+  "value": "q",
+  "tree": {
+   "type": "slider",
+   "suffix": "q"
   }
  },
  {
