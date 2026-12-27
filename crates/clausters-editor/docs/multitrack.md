@@ -228,8 +228,22 @@ one: it selects boxes.
   the curve of the same parameter on the track it lands on, and says on the
   status line which ones found none.
 
-**Edit → Ripple** says what closes up behind a delete: nothing, each track's
-own rows, or every track. **Edit → Paste mode** says what a paste does to
+**Edit → Ripple** says what closes up behind a delete or a cut, of the boxes
+selected or of a time range:
+
+- **No ripple**: nothing moves, and the gap stays.
+- **Ripple per track**: on each track that lost something, what comes after
+  moves back by the time left empty; its curves too, while **Automation
+  follows edits** is on.
+- **Ripple all tracks**: what comes after moves back on every track, with the
+  curves, the markers and the sections; a marker inside the time that closes
+  goes.
+
+A box deleted under a ripple closes only the time no other box of its track
+covers, and never cuts or removes a box you did not select. Moving a box and
+dragging its edges never ripple.
+
+**Edit → Paste mode** says what a paste does to
 what is under it: **Merge** goes over it, **Overwrite** clears the span
 first, **Insert** opens time for it and moves on what is after.
 

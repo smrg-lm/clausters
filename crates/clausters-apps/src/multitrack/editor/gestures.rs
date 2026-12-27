@@ -222,7 +222,7 @@ impl MultitrackEditor {
         }
         // **The area's verbs**: over the time range and the rows a sweep left
         if (self.window.map(i64::from) == Some(widget) && policy::AREA_VERBS.contains(&tag))
-            || (tag == "delete" && self.widget.map(i64::from) == Some(widget))
+            || (tag == "delete" && values.is_empty() && self.widget.map(i64::from) == Some(widget))
         {
             return self.area_verb(widget, tag, out);
         }
@@ -501,7 +501,9 @@ impl MultitrackEditor {
             };
             return self.mixer_verb(tag, &[json!({"track": track})], out);
         }
-        if matches!(tag, "copy" | "cut" | "paste") && self.widget.map(i64::from) == Some(widget) {
+        if matches!(tag, "copy" | "cut" | "delete" | "paste")
+            && self.widget.map(i64::from) == Some(widget)
+        {
             return self.clipboard_verb(widget, tag, values, out);
         }
         // the tracks the hand holds by their headers

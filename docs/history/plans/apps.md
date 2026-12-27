@@ -10266,3 +10266,21 @@ spectrogram's settings or a roll's display were remade in each window.
   fault, twice a turn.
   **Fixed (2026-12-27):** the lane is emptied once its synths are made
   (`Recorder::started`), so a turn finds nothing to ask for.
+
+- ✅ **Ripple does nothing to the boxes held** *(2026-12-27, used by hand)*. The
+  policy acted on a time range swept on the ruler and on an insert paste; a
+  delete or a cut of the boxes held left the gap whatever it said, so it read
+  as broken. A design error: the boxes' verbs were written before the policy
+  and were never told it, and a Delete was the picture's, which reported the
+  boxes left.
+  **Fixed (2026-12-27):** a delete is asked of the owner as a cut is, and both
+  take the regions out with `area::remove`, which closes the time the lane no
+  longer covers, per track or on all of them, and cuts or removes no region
+  that was not held. A move and a trim do not ripple: the policy is of what
+  deletes and what opens time.
+
+- ✅ **The headers' new switches have not been looked at in a running window**
+  *(2026-12-27)*: the `A` and `E` borders, a curve's `W`, the fainter wash of
+  what a folder holds, in the dark and the light theme, and a curve written by
+  a hand with it armed.
+  **Done (2026-12-27):** looked at in a headless session, in both themes.

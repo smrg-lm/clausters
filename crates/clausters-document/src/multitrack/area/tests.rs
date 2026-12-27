@@ -208,6 +208,62 @@ fn a_delete_rippled_per_track_closes_its_lanes() {
     );
 }
 
+/// **Regions removed close the time they leave**, as the ripple says: none
+/// of it with no ripple, on their own tracks per track, and everywhere over
+/// all tracks. No region that was not named goes or is cut, whatever time
+/// closes under it.
+#[test]
+fn regions_removed_close_the_time_they_leave() {
+    let mt = multitrack();
+    let after = |ripple, follows| {
+        applied(
+            mt.clone(),
+            &remove(&mt, &[NodeId(10)], &policies(ripple, follows)),
+        )
+    };
+    let off = after(Ripple::Off, true);
+    assert_eq!(spans(&off, 0), [(6.0, 2.0)], "the gap stays");
+    assert_eq!(off.tracks[0].automation, mt.tracks[0].automation);
+    let track = after(Ripple::Track, false);
+    assert_eq!(spans(&track, 0), [(2.0, 2.0)]);
+    assert!(
+        close(value(&track, 0, 0, 4.0), 0.5),
+        "the curve did not move"
+    );
+    assert_eq!(spans(&track, 1), spans(&mt, 1));
+    let follows = after(Ripple::Track, true);
+    assert!(close(value(&follows, 0, 0, 2.0), 0.75));
+    let all = after(Ripple::All, false);
+    assert_eq!(spans(&all, 0), [(2.0, 2.0)]);
+    let (was, now) = (spans(&mt, 1), spans(&all, 1));
+    assert_eq!(was.len(), now.len(), "none of another track's goes");
+    for ((from, length), (to, kept)) in was.iter().zip(&now) {
+        let moved = if *from >= 4.0 { from - 4.0 } else { 0.0 };
+        assert!(
+            close(*to, moved) && close(*length, *kept),
+            "{was:?} {now:?}"
+        );
+    }
+}
+
+/// **Only what is left empty closes**: time another region of the lane
+/// still covers stays, and a region over the middle of one removed leaves
+/// a span to close on each side.
+#[test]
+fn what_another_region_covers_does_not_close() {
+    let mut mt = multitrack();
+    let regions = &mut mt.tracks[0].take_lanes[0].regions;
+    // 10 is 0..4 and 11 is 6..8: one over 1..2 of the first
+    let mut over = regions[1].clone();
+    (over.id, over.position, over.length) = (NodeId(77), Second(1.0), Second(1.0));
+    regions.insert(1, over);
+    let after = applied(
+        mt.clone(),
+        &remove(&mt, &[NodeId(10)], &policies(Ripple::Track, false)),
+    );
+    assert_eq!(spans(&after, 0), [(0.0, 1.0), (3.0, 2.0)]);
+}
+
 /// **A ripple over all tracks closes the gap everywhere**: every track's
 /// content and curves, and the markers, one inside the span removed.
 #[test]

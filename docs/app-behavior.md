@@ -629,6 +629,11 @@ code that keeps it lives.
   shown and bordered in its color while some automation is heard; an `E` is
   filled while the effects are heard and bordered while there are any
   (`track::draw_rung_toggle`). What is hidden or bypassed is still announced.
+- **A policy the window shows is told to every verb it names.** The ripple is
+  what closes up behind a delete or a cut, of a time range and of boxes alike
+  (`area::delete`, `area::remove`); a delete of boxes closes only the time
+  they leave empty and touches no box that was not held. *(Found 2026-12-27:
+  the boxes' delete left its gap under every ripple.)*
 - **A curve is armed apart from a recording.** The `W` of an automation row
   arms the curve: a hand on its control writes into it while the multitrack
   plays, with no track armed and no recording under way, and arming a track

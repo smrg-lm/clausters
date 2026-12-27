@@ -425,7 +425,7 @@ impl Multitrack {
         let header = self.curve_header(self.curves.get(n)?, indent);
         let (name, held) = match self.curve_part(n, at, rect, indent, m)? {
             track::HeaderPart::Active => ("Automation active", header.active?),
-            track::HeaderPart::Writes => ("Armed: a hand on the control writes", header.writes?),
+            track::HeaderPart::Writes => ("Armed to write", header.writes?),
             _ => return None,
         };
         crate::host::status::control_said(Some(name), Held::Switch(held))

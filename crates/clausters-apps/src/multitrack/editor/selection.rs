@@ -5,10 +5,11 @@
 use super::*;
 
 impl MultitrackEditor {
-    /// **Copy, cut and paste of boxes**: the regions whole, asked of the
+    /// **Copy, cut, delete and paste of boxes**: the regions whole, asked of the
     /// multitrack rather than of the picture, so every property a region has
-    /// travels with it (`clausters_document::multitrack::copy`). A copy and
-    /// a cut name the boxes held; a paste names where the block lands, the
+    /// travels with it (`clausters_document::multitrack::copy`). A copy, a
+    /// cut and a delete name the boxes held, and what the last two leave
+    /// closes as the ripple says (`area::remove`); a paste names where the block lands, the
     /// instant (a frame of the window's axis) and the track the window chose
     /// (`-1`: the one it came from), and the clipboard it read. The window keeps what is its own: where the
     /// block lands, and the refusal of one that does not fit.
@@ -89,6 +90,13 @@ impl MultitrackEditor {
                 Err(why) => (Some(why), self.resync(widget)),
             };
         }
+        if tag == "delete" {
+            let label = match held.len() {
+                1 => "delete a box",
+                _ => "delete boxes",
+            };
+            return self.remove_boxes(&held, label, out);
+        }
         let Some(content) = copy::copy(
             &self.multitrack(),
             &held,
@@ -109,11 +117,19 @@ impl MultitrackEditor {
         if tag == "copy" {
             return (None, Vec::new());
         }
-        let payloads = copy::cut(&self.multitrack(), &held)
-            .iter()
-            .map(|intent| serde_json::to_value(intent).unwrap_or_default())
-            .collect();
-        self.edited(payloads, "cut the boxes".into(), out)
+        self.remove_boxes(&held, "cut the boxes", out)
+    }
+
+    /// The boxes `held` taken out, under the window's policies.
+    fn remove_boxes(
+        &mut self,
+        held: &[clausters_document::NodeId],
+        label: &str,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let intents =
+            clausters_document::multitrack::area::remove(&self.multitrack(), held, &self.policies);
+        self.edited(to_payloads(&intents), label.into(), out)
     }
 
     /// **A verb over the area a sweep left**: delete time (the gap closed,

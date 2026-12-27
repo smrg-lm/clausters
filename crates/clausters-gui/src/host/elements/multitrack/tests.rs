@@ -2382,12 +2382,12 @@ fn the_key_verbs_act_on_the_held_set_and_report_the_multitrack() {
 
     let removed = mt
         .verb(Verb::Delete, &mut ki(&mut clipboard))
-        .expect("they went");
+        .expect("asked of the owner");
     assert_eq!(
         removed.into_messages()[0][0],
-        OscType::String("clips".into())
+        OscType::String("delete".into())
     );
-    assert!(mt.clips.is_empty());
+    assert!(!mt.clips.is_empty(), "the owner takes them out");
     assert!(mt.selected.is_empty());
 
     // With nothing held, the keys are not this widget's.

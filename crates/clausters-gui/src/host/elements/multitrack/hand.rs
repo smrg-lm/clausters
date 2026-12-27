@@ -1310,25 +1310,27 @@ impl Multitrack {
                 })
             }
             Verb::Join => Some(self.join_event()),
-            Verb::Delete => {
-                let held = std::mem::take(&mut self.selected);
-                boxes::discard(self, &held).then(|| self.clips_event())
-            }
             // **A copy is the regions whole, asked of the owner**, which holds
             // them: the boxes held are named, and the owner puts the regions
-            // on the clipboard with every property they have (and, for a cut,
-            // takes them out). What a box is drawn with is not all it is.
-            Verb::Copy | Verb::Cut => {
+            // on the clipboard with every property they have. What a box is
+            // drawn with is not all it is. **A cut and a delete are asked
+            // the same way**: the owner takes the regions out, and closes the
+            // time they leave where its ripple says so.
+            Verb::Copy | Verb::Cut | Verb::Delete => {
                 let names: Vec<OscType> = self
                     .selected
                     .iter()
                     .filter_map(|&i| self.clips.get(i))
                     .map(|clip| OscType::String(clip.name.clone()))
                     .collect();
-                if verb == Verb::Cut {
+                if verb != Verb::Copy {
                     self.selected.clear();
                 }
-                let tag = if verb == Verb::Cut { "cut" } else { "copy" };
+                let tag = match verb {
+                    Verb::Cut => "cut",
+                    Verb::Delete => "delete",
+                    _ => "copy",
+                };
                 let mut args = vec![OscType::String(tag.into())];
                 args.extend(names);
                 Some(Events::message(args))

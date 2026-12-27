@@ -1,6 +1,6 @@
 use super::*;
 use crate::intent::{Against, Rules};
-use crate::multitrack::area::Policies;
+use crate::multitrack::area::{self, Policies};
 use crate::multitrack::behaviour;
 use crate::multitrack::edit::apply;
 use crate::multitrack::{Defaults, Track};
@@ -212,12 +212,15 @@ fn a_cut_states_the_take_lanes_without_the_regions() {
     let mut multitrack = multitrack();
     // a region locked whole is not cut
     assert!(
-        cut(&multitrack, &[NodeId(10)])
+        area::remove(&multitrack, &[NodeId(10)], &Policies::default())
             .iter()
             .any(|i| crate::multitrack::lock::check(&multitrack, i).is_err())
     );
     multitrack.tracks[0].take_lanes[0].regions[0].lock = crate::multitrack::Lock::OPEN;
-    let after = applied(multitrack.clone(), &cut(&multitrack, &[NodeId(10)]));
+    let after = applied(
+        multitrack.clone(),
+        &area::remove(&multitrack, &[NodeId(10)], &Policies::default()),
+    );
     assert!(after.tracks[0].take_lanes[0].regions.is_empty());
     assert_eq!(after.tracks[1], multitrack.tracks[1]);
 }

@@ -3897,19 +3897,3 @@ finished work, where a pending item reads as done.
   before its peaks are measured (`editing/multitrack_recording.rs`) and the
   host then sums the samples itself; whether it turns to the peaks once they
   are whole was not traced.
-
-- ⬜ **Ripple does nothing to the boxes held** *(2026-12-27, used by hand)*. The
-  policy acts on a time range swept on the ruler (delete, cut, delete time) and
-  on an insert paste; a delete or a cut of the boxes held leaves the gap
-  whatever it says, so it reads as broken. A design error: the boxes' verbs were
-  written before the policy and never told it (`copy::cut` in
-  `clausters-document`, `cut_or_copy` and the `Remove` a Delete sends in
-  `src/multitrack/editor`). To do: a delete and a cut of boxes close the gap
-  they leave, on their track or on all of them with the markers, the automation
-  going too while it follows; then whether a move and a trim ripple as well.
-  The manual's "Edit → Ripple" changes with it.
-
-- ⬜ **The headers' new switches have not been looked at in a running window**
-  *(2026-12-27)*: the `A` and `E` borders, a curve's `W`, the fainter wash of
-  what a folder holds, in the dark and the light theme, and a curve written by
-  a hand with it armed. The suites cover what they do and not how they look.

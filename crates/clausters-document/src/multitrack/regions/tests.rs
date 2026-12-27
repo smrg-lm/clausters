@@ -765,7 +765,14 @@ fn no_verb_leaves_a_crossfade_its_overlap_does_not_have() {
     assert_eq!(crossed_for(&longer), (Some(2.0), Some(2.0)), "stretched");
     let shorter = run(&m, stretch(&m, &ids(&[10]), 0.5, &layered));
     assert_eq!(crossed_for(&shorter), (None, None), "stretched clear");
-    let cut = run(&m, Ok(crate::multitrack::copy::cut(&m, &ids(&[10]))));
+    let cut = run(
+        &m,
+        Ok(crate::multitrack::area::remove(
+            &m,
+            &ids(&[10]),
+            &crate::multitrack::area::Policies::default(),
+        )),
+    );
     assert_eq!(crossed_for(&cut), (None, None), "the other cut out");
 }
 

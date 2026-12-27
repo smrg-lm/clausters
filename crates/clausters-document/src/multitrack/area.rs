@@ -575,6 +575,125 @@ pub fn delete(
     Ok(stated(multitrack, &after))
 }
 
+/// **Regions taken out**, what a delete and a cut of them do: they go
+/// whole, wherever they are, and the ripple closes the time they leave
+/// empty. With [`Ripple::Off`] nothing moves; with [`Ripple::Track`] each
+/// track closes what its playing lane no longer covers, its curves with it
+/// while automation follows; with [`Ripple::All`] every lane, every curve,
+/// the markers and the sections close what any of the tracks left.
+///
+/// **No other region goes or is cut**, which is where it is not [`delete`]
+/// over their spans: time another region of the lane still covers stays, and
+/// a region of another track over time that closes keeps its length.
+pub fn remove(
+    multitrack: &Multitrack,
+    regions: &[NodeId],
+    policies: &Policies,
+) -> Vec<MultitrackIntent> {
+    let mut after = multitrack.clone();
+    for lane in after.tracks.iter_mut().flat_map(|t| &mut t.take_lanes) {
+        lane.regions.retain(|r| !regions.contains(&r.id));
+    }
+    let left: Vec<Vec<(Second, Second)>> = multitrack
+        .tracks
+        .iter()
+        .map(|track| {
+            let lane = track.active_take_lane();
+            emptied(lane.map_or(&[], |lane| &lane.regions), regions)
+        })
+        .collect();
+    match policies.ripple {
+        Ripple::Off => {}
+        Ripple::Track => {
+            for (track, gaps) in after.tracks.iter_mut().zip(&left) {
+                for (s, e) in gaps.iter().rev() {
+                    for lane in &mut track.take_lanes {
+                        close_up(&mut lane.regions, *s, *e);
+                    }
+                    if policies.follows {
+                        for curve in &mut track.automation {
+                            splice(curve, s.0, e.0, &[], 0.0);
+                        }
+                    }
+                }
+            }
+        }
+        Ripple::All => {
+            let mut mint = Mint::new(multitrack);
+            for (s, e) in joined(left.concat()).into_iter().rev() {
+                everything(&mut after, &mut mint, &mut |lane, _| match lane {
+                    Lane::Content(regions) => close_up(regions, s, e),
+                    Lane::Curve(curve) => splice(curve, s.0, e.0, &[], 0.0),
+                });
+                crate::marker::close(&mut after.markers, s, e);
+                super::sections::closed(&mut after, s, e);
+            }
+        }
+    }
+    stated(multitrack, &after)
+}
+
+/// Spans in order, those that touch or overlap joined into one.
+fn joined(mut spans: Vec<(Second, Second)>) -> Vec<(Second, Second)> {
+    spans.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+    let mut out: Vec<(Second, Second)> = Vec::new();
+    for (s, e) in spans {
+        match out.last_mut() {
+            Some(last) if s <= last.1 => {
+                if e > last.1 {
+                    last.1 = e;
+                }
+            }
+            _ => out.push((s, e)),
+        }
+    }
+    out
+}
+
+/// **The time a lane no longer covers once `gone` are out of it**: where
+/// they were and none of those that stay is.
+fn emptied(lane: &[Region], gone: &[NodeId]) -> Vec<(Second, Second)> {
+    let spans = |held: bool| {
+        joined(
+            lane.iter()
+                .filter(|r| gone.contains(&r.id) == held)
+                .map(|r| (r.position, r.end()))
+                .collect(),
+        )
+    };
+    let stay = spans(false);
+    let mut out = Vec::new();
+    for (mut s, e) in spans(true) {
+        for (p, q) in &stay {
+            if *q <= s || *p >= e {
+                continue;
+            }
+            if *p > s {
+                out.push((s, *p));
+            }
+            s = *q;
+        }
+        if e > s {
+            out.push((s, e));
+        }
+    }
+    out
+}
+
+/// **A lane's regions moved by time closed from `start` to `end`**, whole:
+/// one after it goes back by its length, and one that starts inside it to
+/// where it starts.
+fn close_up(regions: &mut [Region], start: Second, end: Second) {
+    for region in regions.iter_mut() {
+        if region.position >= end {
+            region.position -= end - start;
+        } else if region.position > start {
+            region.position = start;
+        }
+    }
+    ordered(regions);
+}
+
 /// **Insert time over the area**: on each lane of it, as much time as its
 /// rectangle is long opens at its start, a region across that instant cut
 /// there and what is after it moved on; a track's content, in every take

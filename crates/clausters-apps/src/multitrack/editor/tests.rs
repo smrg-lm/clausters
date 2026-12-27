@@ -520,6 +520,23 @@ fn a_copy_of_boxes_carries_the_regions_whole() {
     assert!(ed.multitrack().locate(NodeId(13)).is_none());
 }
 
+/// **A delete of boxes leaves its gap or closes it, as the ripple says**:
+/// the box after it stays with none and moves back with the ripple per
+/// track, each delete one entry.
+#[test]
+fn a_delete_of_boxes_closes_its_gap_under_the_ripple() {
+    for (ripple, at) in [("ripple_off", 4.0), ("ripple_track", 2.0)] {
+        let mut ed = editor();
+        menu(&mut ed, ripple, 1);
+        let out = ed.event(&event(40, 2, 1, "delete", vec![json!("12")]), 1);
+        assert_eq!(out.record.expect("one entry").label, "delete a box");
+        let mt = ed.multitrack();
+        assert!(mt.locate(NodeId(12)).is_none());
+        let next = mt.locate(NodeId(13)).expect("the box after it").2;
+        assert_eq!(next.position, Second(at), "{ripple}");
+    }
+}
+
 /// The editor's multitrack with a gain curve on each track, shown: a
 /// ramp from 0 to 1 over eight seconds on the first, flat at 1 on the
 /// second. Its rows are the first track, its curve, the second, its

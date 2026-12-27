@@ -171,18 +171,6 @@ fn block(
     }
 }
 
-/// **What a cut of `regions` takes out**: each take lane that held one,
-/// stated whole without it. The copy is [`copy`]'s; a cut is the two. A cut
-/// of an area is the area's delete ([`area::delete`]), under the ripple the
-/// caller says.
-pub fn cut(multitrack: &Multitrack, regions: &[NodeId]) -> Vec<MultitrackIntent> {
-    let mut after = multitrack.clone();
-    for lane in after.tracks.iter_mut().flat_map(|t| &mut t.take_lanes) {
-        lane.regions.retain(|r| !regions.contains(&r.id));
-    }
-    area::stated(multitrack, &after)
-}
-
 /// **Where a paste lands**: the instant the block's start goes to, and the
 /// track its topmost row goes to (`None`: the track it came from).
 #[derive(Debug, Clone, Copy, PartialEq)]
