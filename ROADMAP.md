@@ -125,6 +125,10 @@ number, so one coming or going moves none of the others.
 - ⬜ **A plugin whose latency changes while it plays is a fault**, in "Found by use" of
   `crates/clausters-server/PLAN.md`: what is left of exploring the plugins.
 
+- ⬜ **Ripple does nothing to the boxes held**, then **The headers' new
+  switches have not been looked at in a running window**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The first is a verb that
+  reads as broken; the second needs only the window.
 - ⬜ **What exploring the editor in a page turned up**, in "Found by use" of
   `crates/clausters-apps/PLAN.md`: "A recording lands as an empty box for some
   seconds".
