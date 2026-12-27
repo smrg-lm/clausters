@@ -10149,3 +10149,18 @@ spectrogram's settings or a roll's display were remade in each window.
   its edit was made over; - *the list of files* marks each one with unsaved work
   as the title marks the window. The manual says the four things of recording,
   of the tail of an echo and of a note inside another in a file of MIDI.
+
+- ✅ **The multitrack's position cursor stays on its second when the tempo
+  changes** *(2026-12-25, checking a ramp turned on by script)*.
+  `docs/app-behavior.md` and the manual say that the cursor stays on its beat,
+  and the roll's does (`Roll::cursor` is in beats, and `roll_update` stands the
+  transport on it again). The multitrack editor keeps its cursor in seconds
+  (`src/multitrack/editor.rs`), so with the cursor at bar 3 of 120 beats a
+  minute, a ramp down to 60 written before it leaves it at `2:3.296`. The fix
+  is the roll's: a cursor kept by its beat, with the transport stood there
+  again by any step that changes the tempo map, an undo and a redo included.
+  **Fixed (2026-12-26):** the multitrack's cursor is kept by its beat
+  (`multitrack/editor/cursor.rs`), as the roll's is. Whatever changes the
+  tempo map, an undo and a redo included, tells the window where the beat now
+  falls and stands a stopped transport there; one that rolls or is paused
+  stays where it is and goes back to the cursor's new place.

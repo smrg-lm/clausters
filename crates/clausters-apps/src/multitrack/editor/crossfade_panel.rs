@@ -305,7 +305,7 @@ impl MultitrackEditor {
             PLAY_IT if tag == "click" => {
                 let from = (crossing.start.get() - AROUND).max(0.0);
                 out.transport = Some(TransportVerb::PlayStop {
-                    mark: self.cursor,
+                    mark: self.cursor(),
                     range: Some((from, crossing.end.get() + AROUND)),
                     looping: self.looping,
                 });

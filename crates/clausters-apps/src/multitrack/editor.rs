@@ -243,6 +243,7 @@ pub use effects_panel::{EFFECTS_PANEL, EFFECTS_VERBS, SIDECHAIN_VERB, effects_na
 mod mixer_panel;
 pub use mixer_panel::{LINKS_PANEL, MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
 mod crossfade_panel;
+mod cursor;
 pub use crossfade_panel::{CROSSFADE_PANEL, crossfade_names};
 mod links_panel;
 pub use links_panel::LINK_VERBS;
@@ -587,9 +588,9 @@ pub struct MultitrackEditor {
     transport: Transport,
     title: String,
     size: (i64, i64),
-    /// **The position cursor, in seconds**: always somewhere, the start of
-    /// the timeline when a multitrack opens, as in any multitrack editor.
-    cursor: f64,
+    /// **The position cursor**: always somewhere, the start of the timeline
+    /// when a multitrack opens, as in any multitrack editor.
+    cursor: cursor::Cursor,
     /// The time range a sweep left, `[start, end)` in seconds, while there is
     /// one: what the space bar plays.
     range: Option<(f64, f64)>,
@@ -883,7 +884,7 @@ impl MultitrackEditor {
             transport: Transport::Absent,
             title: String::new(),
             size: (0, 0),
-            cursor: 0.0,
+            cursor: Default::default(),
             range: None,
             policies: Default::default(),
             window: None,

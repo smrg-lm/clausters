@@ -143,6 +143,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// position cursor in samples: a pass over no selection ends where the
     /// multitrack does, so it is read again when that moves.
     view: Option<View>,
+    /// The position cursor as last placed, in samples ([`Self::stands`]).
+    cursor: u64,
     /// The pass in progress as last asked of the transport, so it is asked
     /// again only when it moves.
     pass: Option<Pass>,
@@ -206,6 +208,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             rate: 48_000.0,
             passes: Passes::default(),
             view: None,
+            cursor: 0,
             pass: None,
             end: End::Open,
             measured: false,
@@ -557,6 +560,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// located, cued -- tracks the application reads stream from disk, and
     /// the play waits until they hold the frames it starts on -- and rolled.
     pub fn play(&mut self, looping: bool, view: View) -> Vec<Step> {
+        self.cursor = view.cursor;
         let (start, pass) = self.space(looping, view);
         self.view = Some(view);
         self.pass = Some(pass);
@@ -743,6 +747,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// on from it, its pass ending as the view says; stopped, the transport
     /// stands on it ([`Passes::place`]).
     pub fn place(&mut self, frame: u64, view: View) -> Vec<Step> {
+        self.cursor = view.cursor;
         let pass = self.space(self.passes.looping(), view).1;
         if self.passes.rolling() {
             self.view = Some(view);
@@ -774,6 +779,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// next play starts from it, not from where the pass got to.
     pub fn stop(&mut self, back: u64) -> Vec<Step> {
         let mut ops = self.metronome.call_off();
+        self.cursor = back;
         ops.extend(self.passes.stop(self.transport.get(), back, &samples));
         ops.extend(self.zeroed());
         self.plain(ops)
@@ -790,8 +796,34 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// stopped transport stands on it, and a rolling one is left alone
     /// ([`Passes::cue`]).
     pub fn cue(&mut self, frame: u64) -> Vec<Step> {
+        self.cursor = frame;
         let ops = self.passes.cue(self.transport.get(), frame, &samples);
         self.plain(ops)
+    }
+
+    /// **The position cursor is at `frame`, whose time may be another now**: a
+    /// change of tempo keeps it on its beat, so a stopped transport goes where
+    /// that beat is. One that rolls or is paused stays where it is, and goes
+    /// back to the cursor's new place. Nothing where the time is the same.
+    pub fn stands(&mut self, frame: u64) -> Vec<Step> {
+        if frame == self.cursor {
+            return Vec::new();
+        }
+        if !self.passes.rolling() && !self.passes.paused() {
+            return self.cue(frame);
+        }
+        self.cursor = frame;
+        match self.view {
+            Some(view) => {
+                let view = View {
+                    cursor: frame,
+                    ..view
+                };
+                self.view = Some(view);
+                self.set_pass(self.passes.looping(), view)
+            }
+            None => Vec::new(),
+        }
     }
 
     /// **A pass over no selection ends where the multitrack now does**: read
@@ -1392,6 +1424,25 @@ mod tests {
             args_of(&let_go, "/transport_locateSample"),
             Some(vec![OscType::Long(48_000)])
         );
+    }
+
+    /// **A cursor whose beat changed its time takes a stopped transport with
+    /// it**, and leaves one that rolls or is paused where it is.
+    #[test]
+    fn a_stopped_transport_stands_where_the_cursor_s_beat_went() {
+        let mut playback = synced(5.0);
+        playback.place(48_000, at(1.0));
+        assert!(playback.stands(48_000).is_empty(), "its time is the same");
+        let stood = playback.stands(96_000);
+        assert_eq!(
+            args_of(&stood, "/transport_locateSample"),
+            Some(vec![OscType::Long(96_000)])
+        );
+        playback.play(false, at(2.0));
+        assert!(args_of(&playback.stands(24_000), "/transport_locateSample").is_none());
+        playback.pause();
+        assert!(playback.stands(72_000).is_empty());
+        assert!(playback.paused(), "a pause goes on");
     }
 
     /// **A locate is the second's sample**, and a tempo in the multitrack

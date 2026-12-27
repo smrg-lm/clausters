@@ -322,6 +322,7 @@ impl MultitrackEditor {
         for widget in [self.widget, self.ruler].into_iter().flatten() {
             corrections.extend(self.resync(i64::from(widget)));
         }
+        corrections.extend(self.cursor_moved());
         corrections.extend(self.panels_corrections());
         conversation::answer(0, version, None, corrections)
     }
@@ -419,7 +420,7 @@ impl MultitrackEditor {
             follow: self.follow,
             overview: self.overview_of(widget),
             link: self.link,
-            cursor: self.cursor,
+            cursor: self.cursor_in(&tempo),
             meters: &self.meters,
             params: &params,
             transport: self.transport,

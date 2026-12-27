@@ -2424,6 +2424,27 @@ fn a_meter_lands_on_the_bar_of_the_cursor() {
     }
 }
 
+/// **A tempo changed keeps the cursor on its beat**, and the window is told
+/// where that is now, by the edit and by the step that takes it back; an edit
+/// that moves no time says nothing of the cursor, which the host may have
+/// moved since.
+#[test]
+fn a_cursor_keeps_its_beat_through_a_tempo_and_its_undo() {
+    let mut ed = editor();
+    let asked = json!({"tempo": 2.0, "beat": 0.0});
+    ed.event(&event(39, 2, 1, "set_tempo", vec![asked]), 1);
+    ed.event(&event(41, 3, 1, "locate", vec![json!(4.0 * SR)]), 1);
+    let said = |answer: &Outcome| told(answer, 40).and_then(|props| props.get("cursor").cloned());
+    let asked = json!({"tempo": 1.0, "beat": 0.0});
+    let out = ed.event(&event(39, 4, 1, "set_tempo", vec![asked]), 1);
+    assert_eq!((ed.cursor(), ed.cursor_beat()), (8.0, 8.0));
+    assert_eq!(said(&out), Some(json!(8.0 * SR)));
+    let asked = json!({"beats": 3, "beat": 0.0});
+    let out = ed.event(&event(39, 5, 1, "set_meter", vec![asked]), 1);
+    assert!(out.changed);
+    assert_eq!(said(&out), None);
+}
+
 /// **A tempo carried on the ruler is one edit**, on the line of the grid it was
 /// let go near, and the ruler is told its changes again, a refused one's too:
 /// it had drawn the tag where the hand left it.

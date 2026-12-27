@@ -55,17 +55,6 @@ impl MultitrackEditor {
         Some(field.to_string())
     }
 
-    /// The position cursor, in beats.
-    pub(super) fn cursor_beat(&self) -> f64 {
-        let at = self.cursor * self.rate;
-        let sample = if (at - at.round()).abs() < 1e-3 {
-            at.round()
-        } else {
-            at
-        };
-        projection::tempo_map(&self.multitrack()).beat_on_sample(sample, self.rate)
-    }
-
     /// **One of the panel's verbs**, from the window or a script: at the
     /// position cursor where no beat is named.
     pub(super) fn tempo_verb(

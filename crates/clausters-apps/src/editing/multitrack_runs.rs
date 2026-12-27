@@ -1778,6 +1778,13 @@ impl Editing {
         let loudness = tracks.playback.loudness();
         let curve_buses = tracks.playback.curve_buses();
         let readings = tracks.playback.effect_readings();
+        // **the position cursor kept its beat**, whose instant a change of tempo
+        // moved: a stopped transport stands there again
+        if let Some(Member::Multitrack(editor)) = self.member(member) {
+            let frame = tracks.frame(editor.cursor());
+            self.multitrack_rolling(tracks);
+            tracks.playback.stands(frame);
+        }
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             // **a curve made or gone, or a strip made again on other buses**
             // (a track as wide as another box) changes what the views read:

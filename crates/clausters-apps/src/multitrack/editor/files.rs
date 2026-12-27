@@ -305,7 +305,7 @@ impl MultitrackEditor {
         out.import = Some(Request {
             kind,
             paths,
-            at: Some(self.cursor),
+            at: Some(self.cursor()),
             track,
             copy: open.form == dialogs::Form::AudioOptions
                 && open.value(dialogs::FILES) == dialogs::COPIED,

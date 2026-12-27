@@ -418,7 +418,7 @@ impl MultitrackEditor {
         let released = self.replace_document_binding();
         self.document_open = false;
         self.displayed_document = None;
-        self.cursor = 0.0;
+        self.cursor_to_start();
         self.range = None;
         self.told = None;
         released
@@ -429,7 +429,7 @@ impl MultitrackEditor {
     /// held. The host keeps each over a window composed again, since an edit
     /// moves none of them, so it is told.
     pub(crate) fn let_go_presentation(&mut self, version: i64) -> Answer {
-        self.cursor = 0.0;
+        self.cursor_to_start();
         self.range = None;
         self.held.clear();
         self.held_by_header.clear();
@@ -451,7 +451,7 @@ impl MultitrackEditor {
     /// A transition invalidates content events drawn for the previous binding.
     pub(crate) fn binding_changed(&mut self, version: i64) {
         self.conversation.raise_floor(version);
-        self.cursor = 0.0;
+        self.cursor_to_start();
         self.range = None;
         self.told = None;
     }

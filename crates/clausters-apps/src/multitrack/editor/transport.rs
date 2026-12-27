@@ -94,17 +94,6 @@ impl MultitrackEditor {
         self.controls
     }
 
-    /// The position cursor, in seconds.
-    pub fn cursor(&self) -> f64 {
-        self.cursor
-    }
-
-    /// Places the position cursor, in seconds -- a caller's own verb, like a
-    /// rewind.
-    pub fn set_cursor(&mut self, secs: f64) {
-        self.cursor = secs.max(0.0);
-    }
-
     /// **Rewind**: the position cursor back at the top, and a stopped
     /// transport cued there. The cursor's own verb, not the transport's -- it is
     /// where the next play starts, and stop goes back to it rather than to the
@@ -145,30 +134,16 @@ impl MultitrackEditor {
     /// The cursor put back at the top and the transport cued there; answers the
     /// correction that tells the host where the cursor now is.
     pub(super) fn rewound(&mut self, out: &mut Outcome) -> Vec<Correction> {
-        self.cursor = 0.0;
+        self.cursor_to_start();
         out.cursor = Some(0.0);
         out.transport = Some(TransportVerb::Cue { secs: 0.0 });
         self.cursor_corrections()
     }
 
-    /// The correction that tells the host where the position cursor now is.
-    pub(super) fn cursor_corrections(&self) -> Vec<Correction> {
-        let Some(widget) = self.widget else {
-            return Vec::new();
-        };
-        // The host owns where the cursor *is*, so it is told rather than left
-        // to find out on the next redraw.
-        let units = self.composed(widget, self.ruler.unwrap_or(i32::MIN), None, |w| {
-            w.cursor_units()
-        });
-        vec![Correction {
-            widget: i64::from(widget),
-            props: json!({ "cursor": units }),
-        }]
-    }
-
     /// A stop, back to the mark the position cursor is on.
     pub(super) fn stopped(&self) -> TransportVerb {
-        TransportVerb::Stop { mark: self.cursor }
+        TransportVerb::Stop {
+            mark: self.cursor(),
+        }
     }
 }

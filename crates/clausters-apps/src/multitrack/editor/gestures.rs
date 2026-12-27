@@ -24,7 +24,7 @@ impl MultitrackEditor {
         // under the pointer to aim it at.
         if self.window.map(i64::from) == Some(widget) && tag == PLAY_KEY {
             out.transport = Some(TransportVerb::PlayStop {
-                mark: self.cursor,
+                mark: self.cursor(),
                 range: self.range,
                 looping: values.first().is_some_and(|v| number(v) != 0.0),
             });

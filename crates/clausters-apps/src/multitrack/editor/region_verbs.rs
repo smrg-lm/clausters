@@ -306,7 +306,7 @@ impl MultitrackEditor {
         let policies: Policies = self.policies;
         // the instant a script names, or the position cursor, which a window
         // always has
-        let cursor = Second(args.at.unwrap_or(self.cursor));
+        let cursor = Second(args.at.unwrap_or(self.cursor()));
         let width = |source: SourceId| self.take(source).map(|t| t.channels as usize);
         Ok(match tag {
             "nudge" | "nudge_earlier" | "nudge_later" => {

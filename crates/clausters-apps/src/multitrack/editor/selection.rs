@@ -197,7 +197,7 @@ impl MultitrackEditor {
             // what it means for a transport is the caller's.
             "locate" if !values.is_empty() => {
                 let secs = self.secs_at(number(&values[0]));
-                self.cursor = secs;
+                self.set_cursor(secs);
                 out.locate = Some(secs);
             }
             "selection" => {
@@ -210,7 +210,7 @@ impl MultitrackEditor {
                 // repeats over the new span.
                 let released = values.last().and_then(Value::as_bool) == Some(true);
                 if released && let Some((start, _)) = self.range {
-                    self.cursor = start;
+                    self.set_cursor(start);
                     out.locate = Some(start);
                 }
                 out.follow = Some(released);

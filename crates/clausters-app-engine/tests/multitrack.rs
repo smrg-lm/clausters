@@ -526,6 +526,48 @@ fn a_track_s_width_is_the_document_s_whatever_it_plays() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **A tempo takes a stopped transport to where the cursor's beat now is**,
+/// and so does the step of the history that takes it back.
+#[test]
+fn a_stopped_transport_follows_the_cursor_s_beat_through_a_tempo() {
+    use clausters_app_engine::app::App;
+    use clausters_apps::editing::Editing;
+    use serde_json::json;
+
+    let multitrack = multitrack(region(0.0, 0.5, 0.0, 1.0, false));
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let mut app = App::new(Arc::clone(&app_engine));
+    let mut editing = Editing::new();
+    app.hold(&mut editing);
+    let opened = app.call(
+        &mut editing,
+        &json!({"verb": "openMultitrack", "key": "mt",
+            "multitrack": serde_json::to_value(&multitrack).unwrap(), "rate": SR}),
+    );
+    let member = opened["member"].as_u64().expect("opened") as u32;
+    let mut act = |action: serde_json::Value| {
+        let ran = app.act(&mut editing, member, action, 1, None);
+        assert!(!matches!(ran.end, Some(Err(_))), "{:?}", ran.end);
+        let _ = blocks(&mut engine, &app_engine, &mut app, &mut editing, 4_096);
+        let transport = app.query(&mut editing, member, "transport")["transport"]
+            .as_u64()
+            .expect("a transport") as usize;
+        app_engine.lock().unwrap().transport_position(transport)
+    };
+    act(json!({"verb": "open"}));
+    let tempo = |tempo: f64| {
+        json!({"verb": "handle", "call": {"verb": "apply",
+            "intent": {"intent": "settempomap", "tempo": [{"at": 0.0, "tempo": tempo}]}}})
+    };
+    act(tempo(2.0));
+    let half = (SR / 2.0) as u64;
+    assert_eq!(act(json!({"verb": "locate", "at": 0.5})), half);
+    assert_eq!(act(tempo(1.0)), 2 * half, "beat 1 is at one second");
+    assert_eq!(act(json!({"verb": "undo"})), half);
+    assert_eq!(act(json!({"verb": "redo"})), 2 * half);
+}
+
 /// **Another multitrack in the window starts at the start**: the transport
 /// goes back with the position cursor on New, Close and Open, whatever place
 /// the last one left it at.
