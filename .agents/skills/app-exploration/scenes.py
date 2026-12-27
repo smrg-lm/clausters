@@ -140,9 +140,208 @@ def audio_studio(host, files):
     return audio(host, files)
 
 
+def multitrack_plugins(host, files):
+    """The short multitrack in an engine that holds effects which are native
+    plugins, one of the machine's catalog for each thing an effect does."""
+    from clausters import PluginDef, Session
+    session = Session.live(engine=host)
+    effects = [p for p in session.server.plugins(timeout=120.0).effects()
+               if p.channels == "stereo" and len(p.outputs) == 1]
+    for word in ("sidechain compressor", "filter", "chorus", "limiter", "gate", "artistic delay"):
+        found = sorted((p for p in effects if p.name.lower().startswith(word)),
+                       key=lambda p: len(p.parameters))
+        if found:
+            PluginDef(f"plugin {word}", found[0]).send(session.server, timeout=30.0)
+            print(word, "is", found[0].name, len(found[0].parameters), flush=True)
+    session.server.sync()
+    KEEP.append(session)
+    return host.open_app("multitrack", {"path": str(files / "multitrack/edit_multitrack.clmt")})
+
+
+def multitrack_formats(host, files):
+    """The short multitrack, with a folder "incoming" beside it of sound files
+    of other rates, depths, channels and formats, to be imported."""
+    _incoming(files / "multitrack/incoming")
+    return multitrack(host, files)
+
+
+def audio_formats(host, files):
+    """The audio editor with nothing in it, and the same folder "incoming"."""
+    _incoming(files / "incoming")
+    return host.open_app("audio", {})
+
+
+def _incoming(folder):
+    """The same plucked scale, one note a second from the C at 261.6 Hz, in
+    every format: a file that plays at a wrong speed shows a wrong length."""
+    import subprocess
+    import wave
+    import numpy
+    if folder.exists():
+        return
+    folder.mkdir(parents=True)
+    rate = 48000
+    at = numpy.arange(rate) / rate
+    steps = (0, 2, 4, 5, 7, 9, 11, 12)
+    notes = [numpy.sin(2 * numpy.pi * 261.626 * 2 ** (n / 12) * at) * numpy.exp(-4 * at) for n in steps]
+    left = 0.6 * numpy.concatenate(notes)
+    right = 0.3 * numpy.concatenate(notes[::-1])
+    source = folder / "scale-48k-16.wav"
+    with wave.open(str(source), "wb") as out:
+        out.setparams((2, 2, rate, 0, "NONE", ""))
+        out.writeframes((numpy.stack([left, right], 1) * 32767).astype("<i2").tobytes())
+    for name, options in {
+        "scale-44k-24.wav": ["-ar", "44100", "-c:a", "pcm_s24le"],
+        "scale-96k-float.wav": ["-ar", "96000", "-c:a", "pcm_f32le"],
+        "scale-22k-mono.wav": ["-ar", "22050", "-ac", "1"],
+        "scale-8k-8bit.wav": ["-ar", "8000", "-ac", "1", "-c:a", "pcm_u8"],
+        "scale-44k.aiff": ["-ar", "44100"],
+        "scale-44k.flac": ["-ar", "44100"],
+        "scale-44k.mp3": ["-ar", "44100", "-b:a", "192k"],
+        "scale-48k.ogg": ["-c:a", "libvorbis"],
+        "scale-51.wav": ["-ac", "6"],
+    }.items():
+        done = subprocess.run(["ffmpeg", "-v", "error", "-i", str(source), *options, str(folder / name)],
+                              capture_output=True, text=True)
+        if done.returncode:
+            print("not made:", name, done.stderr[-200:], flush=True)
+    (folder / "broken.wav").write_bytes(source.read_bytes()[:3000])
+    (folder / "not-a-sound.wav").write_text("this is a text file\n")
+
+
+def notes_midi(host, files):
+    """A roll from a MIDI file of several channels, with programs, a pedal, a
+    bend and a pressure in it, with an MPE file and a score beside it."""
+    folder = files / "midi"
+    folder.mkdir(exist_ok=True)
+    _midi_files(folder)
+    return host.open_app("notes", {"path": str(folder / "band.mid")})
+
+
+def _midi_files(folder):
+    def ticks(n):
+        out = [n & 0x7F]
+        while n := n >> 7:
+            out.insert(0, 0x80 | n & 0x7F)
+        return bytes(out)
+
+    def track(name, events):
+        data, now = b"\x00\xff\x03" + ticks(len(name)) + name.encode(), 0
+        for when, message in sorted(events, key=lambda e: e[0]):
+            data += ticks(when - now) + message
+            now = when
+        data += b"\x00\xff\x2f\x00"
+        return b"MTrk" + len(data).to_bytes(4, "big") + data
+
+    def write(path, tracks):
+        path.write_bytes(b"MThd" + (6).to_bytes(4, "big") + (1).to_bytes(2, "big")
+                         + len(tracks).to_bytes(2, "big") + (480).to_bytes(2, "big") + b"".join(tracks))
+
+    def note(channel, key, at, length, velocity=90):
+        return [(int(at * 480), bytes([0x90 | channel, key, velocity])),
+                (int((at + length) * 480), bytes([0x80 | channel, key, 0]))]
+
+    def bend(channel, at, value):
+        value = 8192 + int(value * 8191)
+        return (int(at * 480), bytes([0xE0 | channel, value & 0x7F, value >> 7]))
+
+    tempo = [(0, b"\xff\x51\x03" + (500000).to_bytes(3, "big")), (0, b"\xff\x58\x04\x04\x02\x18\x08"),
+             (3840, b"\xff\x51\x03" + (600000).to_bytes(3, "big")), (3840, b"\xff\x06\x05verse")]
+    lead = [(0, bytes([0xC0, 73]))]
+    for i, key in enumerate((72, 74, 76, 79, 76, 74, 72, 67, 72, 76, 79, 84, 79, 76, 74, 72)):
+        lead += note(0, key, i, 0.9, 60 + 4 * i)
+    lead += [bend(0, 3.0 + i / 8, i / 8) for i in range(8)] + [bend(0, 4.0, 0.0)]
+    bass = [(0, bytes([0xC1, 33]))]
+    for i in range(8):
+        bass += note(1, (36, 41, 43, 36)[i % 4], 2 * i, 1.8)
+    keys = [(0, bytes([0xC2, 4]))]
+    for i in range(4):
+        for key in (60, 64, 67):
+            keys += note(2, key + (0, 5, 7, 0)[i], 4 * i, 3.5, 70)
+        keys += [(1920 * i, bytes([0xB2, 64, 127])), (1920 * i + 1700, bytes([0xB2, 64, 0]))]
+    keys += [(480 + 60 * i, bytes([0xD2, 10 * i])) for i in range(12)] + [(1300, bytes([0xD2, 0]))]
+    drums = []
+    for i in range(16):
+        drums += note(9, 36 if i % 2 == 0 else 38, i, 0.1, 100) + note(9, 42, i + 0.5, 0.1, 60)
+    write(folder / "band.mid", [track("band", tempo), track("lead", lead), track("bass", bass),
+                                track("keys", keys), track("drums", drums)])
+    # MPE: the lower zone's configuration, then a channel of its own per note.
+    mpe = [(0, bytes([0xB0, 101, 0])), (0, bytes([0xB0, 100, 6])), (0, bytes([0xB0, 6, 15]))]
+    for i, key in enumerate((60, 64, 67, 71, 72, 67, 64, 60)):
+        channel = 1 + i % 5
+        mpe += [bend(channel, i, 0.0)] + note(channel, key, i, 1.5)
+        mpe += [bend(channel, i + j / 8, j / 8 * 2 / 48) for j in range(1, 9)]
+        mpe += [(int((i + j / 8) * 480), bytes([0xD0 | channel, 15 * j])) for j in range(8)]
+        mpe += [(int((i + j / 8) * 480), bytes([0xB0 | channel, 74, 64 + 7 * j])) for j in range(8)]
+    write(folder / "slides-mpe.mid", [track("slides", tempo[:2] + mpe)])
+
+
 def multitrack_new(host, files):
     """The multitrack editor with nothing in it."""
     return host.open_app("multitrack", {})
+
+
+def score_files(host, files):
+    """A score of two staves from a MusicXML file of another program's kind,
+    with a tune in ABC beside it."""
+    folder = files / "scores"
+    folder.mkdir(exist_ok=True)
+    (folder / "duet.musicxml").write_text(_duet())
+    (folder / "jig.abc").write_text(
+        "X:1\nT:A jig\nC:Traditional\nM:6/8\nL:1/8\nQ:3/8=110\nK:D\n"
+        "|:DFA dAF|GBd gdB|A2F DEF|1 E2C A,3:|2 EDC D3|]\n"
+        "|:f2d AFA|g2e cde|~f3 afd|1 ecA d3:|2 ecA d2z|]\n")
+    return host.open_app("score", {"path": str(folder / "duet.musicxml")})
+
+
+def _duet() -> str:
+    """Eight measures for a flute and a cello: slurs, ties, dynamics, words
+    under the notes, a repeat, a change of key and one of meter."""
+    kinds = {1: "eighth", 2: "quarter", 4: "half", 6: "half", 8: "whole"}
+
+    def note(name, octave, length, extra="", marks="", words=""):
+        step, alter = (name[0], {"#": "1", "b": "-1"}.get(name[1:], ""))
+        pitch = "<rest/>" if name == "R" else (
+            f"<pitch><step>{step}</step>" + (f"<alter>{alter}</alter>" if alter else "")
+            + f"<octave>{octave}</octave></pitch>")
+        dot = "<dot/>" if length == 6 else ""
+        return (f"<note>{pitch}<duration>{length}</duration>{extra}<voice>1</voice>"
+                f"<type>{kinds[length]}</type>{dot}"
+                + (f"<notations>{marks}</notations>" if marks else "")
+                + (f"<lyric><syllabic>single</syllabic><text>{words}</text></lyric>" if words else "") + "</note>")
+
+    def loud(word):
+        return (f"<direction placement=\"below\"><direction-type><dynamics><{word}/></dynamics>"
+                "</direction-type></direction>")
+
+    start, stop = '<slur type="start" number="1"/>', '<slur type="stop" number="1"/>'
+    first = ("<attributes><divisions>2</divisions><key><fifths>{}</fifths></key>"
+             "<time><beats>4</beats><beat-type>4</beat-type></time>"
+             "<clef><sign>{}</sign><line>{}</line></clef></attributes>")
+    waltz = "<attributes><key><fifths>-1</fifths></key><time><beats>3</beats><beat-type>4</beat-type></time></attributes>"
+    back = '<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>'
+    flute = [
+        first.format(1, "G", 2) + loud("p") + note("G", 4, 2, marks=start, words="Slow") + note("A", 4, 2)
+        + note("B", 4, 2, marks=stop, words="the") + note("D", 5, 2, words="night"),
+        note("E", 5, 4) + note("D", 5, 4),
+        note("C", 5, 2) + note("B", 4, 1) + note("A", 4, 1) + note("G", 4, 4, '<tie type="start"/>', '<tied type="start"/>'),
+        note("G", 4, 4, '<tie type="stop"/>', '<tied type="stop"/>') + note("R", 0, 4) + back,
+        waltz + loud("f") + note("F", 5, 2) + note("E", 5, 2) + note("D", 5, 2),
+        note("Bb", 4, 4) + note("C", 5, 2), note("A", 4, 2, marks="<articulations><staccato/></articulations>")
+        + note("G", 4, 2, marks="<articulations><accent/></articulations>") + note("E", 4, 2), note("F", 4, 6)]
+    cello = [
+        first.format(1, "F", 4) + note("G", 2, 4) + note("D", 3, 4), note("C", 3, 4) + note("G", 2, 4),
+        note("A", 2, 4) + note("D", 3, 4), note("G", 2, 8) + back,
+        waltz + note("D", 3, 6), note("G", 2, 6), note("C", 3, 6), note("F", 2, 6)]
+    parts = "".join(f'<part id="P{i}">' + "".join(f'<measure number="{n}">{body}</measure>'
+                    for n, body in enumerate(measures, 1)) + "</part>"
+                    for i, measures in ((1, flute), (2, cello)))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0">'
+            "<work><work-title>Duet</work-title></work>"
+            '<identification><creator type="composer">Nobody</creator></identification><part-list>'
+            '<score-part id="P1"><part-name>Flute</part-name></score-part>'
+            '<score-part id="P2"><part-name>Cello</part-name></score-part></part-list>'
+            f"{parts}</score-partwise>\n")
 
 
 def score_new(host, files):

@@ -16,6 +16,8 @@ if [ "$OPEN" -ge 4 ] || [ "$FREE" -lt 8 ]; then
   echo "refused: $OPEN sessions open, $FREE GB free. Stop one of yours (do.sh NAME stop), or wait"
   exit 1
 fi
+# A plugin draws its own window on whatever display it finds: a session has none.
+unset DISPLAY WAYLAND_DISPLAY
 LOG="$WORK/$1.log"
 setsid "$WORK/venv/bin/python" "$HERE/hand.py" serve "$1" "$2" "${3:-host}" > "$LOG" 2>&1 < /dev/null 9>&- &
 P=$!

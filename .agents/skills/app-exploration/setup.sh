@@ -14,7 +14,7 @@ cd "$REPO"
 
 echo "the host"
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_OPT_LEVEL=2 nice -n 10 cargo build -q -j "$JOBS" \
-  -p clausters-gui --features standalone-faust,score --target-dir "$WORK/build-opt"
+  -p clausters-gui --features standalone-faust,score,plugin-clap,plugin-vst3 --target-dir "$WORK/build-opt"
 cp "$WORK/build-opt/debug/clausters-gui" "$WORK/bin/$NAME"
 
 echo "the library the client binds"

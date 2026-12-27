@@ -19,7 +19,10 @@ Steps (coordinates are pixels of the picture of the window acted on):
     press X Y [MODS] / move X Y [MODS] / release X Y [MODS]   a drag by parts
     path X Y X Y ... [MODS]     one drag through every point, in a line drawn by hand
     play NOTE@AT:LENGTH:VELOCITY ...   a MIDI keyboard, from now: 60@0:0.5 64@0.5:0.4:90 ;
-                                cNUMBER=VALUE@AT a controller: c64=127@0 presses the pedal.
+                                cNUMBER=VALUE@AT a controller: c64=127@0 presses the pedal;
+                                b=VALUE@AT a bend, from -1 to 1; p=VALUE@AT a pressure, to 127.
+                                Each ends in /CHANNEL to be on another than 1, as a
+                                keyboard of MPE plays: 60@0:1/2 b=0.1@0.3/2 p=90@0.4/2
                                 Comes back at once, while it goes on playing
     key KEY [MODS]              key E ; key z ctrl ; key Delete ; key space
     type TEXT
@@ -80,15 +83,22 @@ def phrase(words: list) -> bytes:
     """What `play` says, as a MIDI file of a millisecond a tick."""
     events = []
     for word in words:
+        word, _, channel = word.partition("/")
+        on = int(channel or 1) - 1
         what, _, when = word.partition("@")
         at, length, velocity = ([*when.split(":")] + ["", "", ""])[:3]
         start = round(float(at or 0.0) * 1000)
-        if what.startswith("c"):
-            number, value = what[1:].split("=")
-            events.append((start, bytes([0xB0, int(number), int(value)])))
+        name, _, value = what.partition("=")
+        if name == "b":
+            bend = max(0, min(16383, 8192 + round(float(value) * 8192)))
+            events.append((start, bytes([0xE0 | on, bend & 0x7F, bend >> 7])))
+        elif name == "p":
+            events.append((start, bytes([0xD0 | on, int(value)])))
+        elif name.startswith("c"):
+            events.append((start, bytes([0xB0 | on, int(name[1:]), int(value)])))
         else:
-            events.append((start, bytes([0x90, int(what), int(velocity or 90)])))
-            events.append((start + round(float(length or 0.4) * 1000), bytes([0x80, int(what), 0])))
+            events.append((start, bytes([0x90 | on, int(what), int(velocity or 90)])))
+            events.append((start + round(float(length or 0.4) * 1000), bytes([0x80 | on, int(what), 0])))
 
     def ticks(n: int) -> bytes:
         out = [n & 0x7F]

@@ -40,6 +40,10 @@ pedal (controller 64) for a second. The seconds count from the step. It comes ba
 at once and goes on playing, so give the next step a `wait` that covers it; you
 play in seconds, not on the beat, and a note comes some tenths of a second after
 you ask, the time of a picture.
+The same keyboard bends and presses: `b=0.5@0.3` is a bend of half its range up,
+0.3 seconds from the step, and `p=90@0.4` a pressure. Ended in `/2`, a word is on
+channel 2 (`60@0:1/2 b=0.5@0.3/2`), as a keyboard of MPE plays, which gives every
+note a channel of its own from 2 on.
 
 A very faint line at the foot that names a widget by its number ("... widget 12
 did not take it") is a note of the build you use, not the program's: ignore it.
