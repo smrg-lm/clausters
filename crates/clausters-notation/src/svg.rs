@@ -218,8 +218,8 @@ pub fn svg_to_display_list(svg: &str) -> DisplayList {
     // id and a class too, and nothing on the page answers to it.
     let drawn: std::collections::BTreeSet<&str> = prims.iter().filter_map(Prim::id).collect();
     kinds.retain(|id, _| drawn.contains(id.as_str()));
-    let step = staff_step(&prims);
-    let systems = super::cursors::staff_systems(&prims)
+    let step = staff_step(&prims, &kinds);
+    let systems = super::cursors::staff_systems(&prims, &kinds)
         .into_iter()
         .map(|(y0, y1)| [r(y0, 1), r(y1, 1)])
         .collect();
@@ -749,24 +749,55 @@ fn viewbox(node: Node) -> [f64; 2] {
 
 // -- staff geometry ---------------------------------------------------------
 
-/// The page-y of every staff line, ascending. A staff line is a wide horizontal
-/// `line` prim -- the one geometry the same on every system, the ruler both the
-/// system clustering and the diatonic step are measured against.
-pub(super) fn staff_line_ys(prims: &[Prim]) -> Vec<f64> {
-    let mut ys: Vec<f64> = prims
+/// What each id of a page is, by the engraver's class for it.
+pub(super) type Kinds = BTreeMap<String, String>;
+
+/// **The horizontal strokes that are staff lines**, each its length and its
+/// page-y: the lines the engraver draws under a staff's id, where the page says
+/// what its ids are, and otherwise the ones `long` says are. A line over the
+/// staff is as long as one of its own (an ending's, an octave's), so length
+/// alone took it for a staff. A measure's ledger lines are drawn under the
+/// staff's id too, and are the ones that do not run its whole width.
+fn staff_lines(prims: &[Prim], kinds: &Kinds, long: impl Fn(f64, f64) -> bool) -> Vec<f64> {
+    let horizontals: Vec<(f64, f64, Option<&str>)> = prims
         .iter()
         .filter_map(|p| match p {
-            Prim::Line { pts, .. }
-                if pts.len() == 2
-                    && (pts[0][1] - pts[1][1]).abs() < 1.0
-                    && (pts[0][0] - pts[1][0]).abs() > 500.0 =>
-            {
-                Some(r(pts[0][1], 1))
+            Prim::Line { pts, id, .. } if pts.len() == 2 && (pts[0][1] - pts[1][1]).abs() < 1.0 => {
+                let staff = id
+                    .as_deref()
+                    .filter(|id| kinds.get(*id).is_some_and(|kind| kind == "staff"));
+                Some(((pts[0][0] - pts[1][0]).abs(), pts[0][1], staff))
             }
             _ => None,
         })
         .collect();
-    ys.sort_by(|a, b| a.total_cmp(b));
+    let mut widest: BTreeMap<&str, f64> = BTreeMap::new();
+    for (len, _, id) in &horizontals {
+        if let Some(id) = id {
+            let w = widest.entry(id).or_insert(0.0);
+            *w = w.max(*len);
+        }
+    }
+    let longest = horizontals.iter().fold(0.0f64, |m, (len, ..)| m.max(*len));
+    let mut ys: Vec<f64> = horizontals
+        .into_iter()
+        .filter(|(len, _, id)| match id {
+            Some(id) => *len >= widest[id] - 0.5,
+            None => widest.is_empty() && long(*len, longest),
+        })
+        .map(|(_, y, _)| y)
+        .collect();
+    ys.sort_by(f64::total_cmp);
+    ys
+}
+
+/// The page-y of every staff line, ascending ([`staff_lines`]): the ruler both
+/// the system clustering and the diatonic step are measured against.
+pub(super) fn staff_line_ys(prims: &[Prim], kinds: &Kinds) -> Vec<f64> {
+    let mut ys: Vec<f64> = staff_lines(prims, kinds, |len, _| len > 500.0)
+        .into_iter()
+        .map(|y| r(y, 1))
+        .collect();
     ys.dedup();
     ys
 }
@@ -775,8 +806,8 @@ pub(super) fn staff_line_ys(prims: &[Prim]) -> Vec<f64> {
 /// move is one step). Measured from the drawing (the median gap within a system)
 /// so any producer gets it right; falls back to verovio's default `unit` (9 x
 /// the definition factor 10 = 90) when the page has no staff to measure.
-fn staff_step(prims: &[Prim]) -> f64 {
-    let ys = staff_line_ys(prims);
+fn staff_step(prims: &[Prim], kinds: &Kinds) -> f64 {
+    let ys = staff_line_ys(prims, kinds);
     let mut gaps: Vec<f64> = ys
         .windows(2)
         .map(|w| w[1] - w[0])
@@ -918,7 +949,7 @@ impl DisplayList {
             top += h + gap;
         }
         out.vb[1] = (top - gap).max(0.0);
-        out.systems = super::cursors::staff_systems(&out.prims)
+        out.systems = super::cursors::staff_systems(&out.prims, &out.kinds)
             .into_iter()
             .map(|(y0, y1)| [r(y0, 1), r(y1, 1)])
             .collect();
@@ -940,23 +971,9 @@ impl DisplayList {
     /// noteheads), both an order of magnitude shorter, so the threshold has
     /// room either way.
     pub fn staves(&self) -> Vec<Staff> {
-        let horizontals: Vec<(f64, f64)> = self
-            .prims
-            .iter()
-            .filter_map(|p| match p {
-                Prim::Line { pts, .. } if pts.len() == 2 && (pts[0][1] - pts[1][1]).abs() < 1.0 => {
-                    Some(((pts[0][0] - pts[1][0]).abs(), pts[0][1]))
-                }
-                _ => None,
-            })
-            .collect();
-        let longest = horizontals.iter().fold(0.0f64, |m, (len, _)| m.max(*len));
-        let mut ys: Vec<f64> = horizontals
-            .into_iter()
-            .filter(|(len, _)| *len >= 0.5 * longest && longest > 0.0)
-            .map(|(_, y)| y)
-            .collect();
-        ys.sort_by(f64::total_cmp);
+        let mut ys = staff_lines(&self.prims, &self.kinds, |len, longest| {
+            len >= 0.5 * longest && longest > 0.0
+        });
         ys.dedup_by(|a, b| (*a - *b).abs() < 0.5);
         let gap = 2.5 * self.step;
         let mut out: Vec<Staff> = Vec::new();

@@ -614,6 +614,15 @@ impl Default for Grid {
 }
 
 impl Grid {
+    /// Whether a system break is written at measure `m` right after an ending,
+    /// which an engraver laying the systems out by itself does not follow.
+    pub(crate) fn breaks_after_ending(&self, m: usize) -> bool {
+        self.breaks
+            .iter()
+            .any(|(b, kind)| *b == m && kind != "page")
+            && self.endings.iter().any(|(_, last, _)| last + 1 == m)
+    }
+
     /// A grid of one meter throughout -- the v1 case, and what a caller who has
     /// only a `"4/4"` string means.
     pub fn uniform(count: i64, unit: i64) -> Grid {

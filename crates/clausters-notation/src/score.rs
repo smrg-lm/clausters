@@ -262,15 +262,20 @@ impl<E: Engraver> Score<E> {
     /// all of those breaks written ([`sheet_to_mei_paged`]), in `encoded`
     /// mode, which is the drawing -- one document, so a line across a page
     /// turn is drawn open at the edge on both sides, as the engraver draws one
-    /// across a system, and every page carries its running elements.
+    /// across a system, and every page carries its running elements. A system
+    /// break written after an ending, which the engraver follows in that mode
+    /// alone, is laid out the same way.
     pub fn pages(&mut self, gap: f64, frame: bool) -> Page {
         let _guard = self.engraver.lock();
         let runs = self
             .sheet
             .as_ref()
             .filter(|_| frame)
-            .and_then(|sheet| sheet_to_mei_pages(sheet).ok())
-            .filter(|runs| runs.len() > 1);
+            .filter(|sheet| {
+                let grid = &sheet.grid;
+                (grid.breaks.iter()).any(|(m, kind)| kind == "page" || grid.breaks_after_ending(*m))
+            })
+            .and_then(|sheet| sheet_to_mei_pages(sheet).ok());
         let paged = runs.and_then(|runs| self.paged_locked(&runs));
         let pages = match paged {
             Some(pages) => pages,

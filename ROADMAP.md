@@ -116,8 +116,7 @@ number, so one coming or going moves none of the others.
 
 - ⬜ **What exploring the notes, the files and the scores left open**, in
   `crates/clausters-apps/PLAN.md`. In "Found by use", by what it does to a user:
-  "A system break after an ending is not drawn", "A press that lets the selection go
-  takes the drag after it" and "Syllables are spaced for a face they are not drawn in". In "Future
+  "A press that lets the selection go takes the drag after it" and "Syllables are spaced for a face they are not drawn in". In "Future
   directions": "A ramp drawn across a curve's lane in the roll".
 
 ## Milestones left hanging

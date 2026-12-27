@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::svg::{DisplayList, Prim, r, staff_line_ys};
+use super::svg::{DisplayList, Kinds, Prim, r, staff_line_ys};
 
 /// One timemap entry as the engraver emits it: the onset in milliseconds and
 /// the ids that start sounding there. The other fields verovio writes (`qstamp`,
@@ -45,8 +45,8 @@ pub struct Cursor {
 /// cursor, so the track only ever names positions the host can actually reach.
 pub fn cursor_track(dl: &DisplayList, timemap: &[TimemapEntry]) -> Vec<Cursor> {
     let positions = id_positions(&dl.prims);
-    let systems = staff_systems(&dl.prims);
-    let pad = stem_room(&dl.prims);
+    let systems = staff_systems(&dl.prims, &dl.kinds);
+    let pad = stem_room(&dl.prims, &dl.kinds);
     let mut track: Vec<Cursor> = timemap
         .iter()
         .filter_map(|entry| {
@@ -102,8 +102,8 @@ fn id_positions(prims: &[Prim]) -> BTreeMap<&str, (f64, f64)> {
 /// what makes them one system. So the lines are grouped into staves by their own
 /// even spacing -- five lines, one gap, no guessing -- and staves are joined into
 /// a system when a line is drawn through them.
-pub(super) fn staff_systems(prims: &[Prim]) -> Vec<(f64, f64)> {
-    let ys = staff_line_ys(prims);
+pub(super) fn staff_systems(prims: &[Prim], kinds: &Kinds) -> Vec<(f64, f64)> {
+    let ys = staff_line_ys(prims, kinds);
     if ys.is_empty() {
         return Vec::new();
     }
@@ -145,8 +145,8 @@ fn line_spacing(ys: &[f64]) -> f64 {
 /// staff's height and a little. It was a share of the *system's* height, which
 /// is the same number on a single staff and three times it on a grand staff,
 /// where the line ran from the title down into the next system.
-fn stem_room(prims: &[Prim]) -> f64 {
-    let ys = staff_line_ys(prims);
+fn stem_room(prims: &[Prim], kinds: &Kinds) -> f64 {
+    let ys = staff_line_ys(prims, kinds);
     if ys.len() < 2 {
         return 400.0;
     }

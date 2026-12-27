@@ -3857,12 +3857,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A system break after an ending is not drawn** *(2026-12-27, exploring the
-  scores)*. The break is in the model and in the MEI, and the engraver ignores
-  one that follows an `<ending>` when it lays the systems out by itself
-  (`CastOffSystemsFunctor::VisitSb`). With `encoded` breaks it is read, which
-  would have the crate write every break of the page.
-
 - ⬜ **A press that lets the selection go takes the drag after it** *(2026-12-27,
   exploring the scores)*. On blank paper the first drag with something selected
   only deselects, and the second scrolls the page: the element's claim cannot

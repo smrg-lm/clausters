@@ -10322,3 +10322,20 @@ spectrogram's settings or a roll's display were remade in each window.
   an ABC and the endings of a MusicXML. The tempo is given back to the model, so
   `Q:3/8=110` plays at a dotted quarter, and what is still missing is said on the
   status line of the page, the roll or the multitrack that opens the file.
+
+- ✅ **A system break after an ending is not drawn** *(2026-12-27, exploring the
+  scores)*. The break is in the model and in the MEI, and the engraver ignores
+  one that follows an `<ending>` when it lays the systems out by itself
+  (`CastOffSystemsFunctor::VisitSb`). With `encoded` breaks it is read, which
+  would have the crate write every break of the page.
+  *Fixed 2026-12-27.* A programming error in two places. The breaks a score
+  carries were handed to the engraver as hints, which it follows only after a
+  measure: where one follows an ending the page is now laid out twice, first
+  with the break written as the ending's last thing and the engraver's own
+  breaks read back, and then as those say (`Grid::breaks_after_ending`), which
+  is how a page break already went. And once the endings stood on their own
+  system the measure of the staves counted an ending's bracket as one, since it
+  went by the length of a stroke: a staff line is now what the engraver says is
+  one, as the host already read it, in the one function the systems, the step
+  and the staves are all measured by (`svg::staff_lines`). Held by
+  `a_system_break_after_an_ending_stands`.

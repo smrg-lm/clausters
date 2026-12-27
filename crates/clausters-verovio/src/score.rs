@@ -411,6 +411,43 @@ mod tests {
         );
     }
 
+    /// **One written after an ending stands too**, though the engraver does
+    /// not follow it there when it lays the systems out by itself: after the
+    /// first ending and after the last, each ending drawn once and on its own
+    /// system.
+    #[test]
+    fn a_system_break_after_an_ending_stands() {
+        use clausters_notation::{
+            PageSetup, Prim, Sheet, View, layout_options, sheet_to_mei, voice_to_sheet,
+        };
+
+        let voice: Vec<Slot> = (0..16).map(|i| Slot::note(vec![60 + i % 8], 8)).collect();
+        let mut sheet: Sheet = voice_to_sheet(&voice, "4/4", "G2", "C");
+        sheet.grid.endings = vec![(1, 1, "1".into()), (2, 2, "2".into())];
+        for (at, systems) in [(vec![2], 2), (vec![3], 2), (vec![2, 3], 3), (vec![1], 2)] {
+            sheet.grid.breaks = at.iter().map(|m| (*m, "system".to_string())).collect();
+            let mut score =
+                open(&sheet_to_mei(&sheet).unwrap(), &EngraveOptions::default()).expect("opens");
+            assert!(score.relayout(&layout_options(&PageSetup::default(), View::Page)));
+            let page = score.pages(1000.0, true);
+            assert_eq!(page.draw.systems.len(), systems, "{at:?}");
+            assert_eq!(drawn(&page, "ending"), 2, "{at:?}: each ending once");
+            // each bar a break is written at is under the one before it
+            let staff_of = |bar: usize| {
+                page.draw.prims.iter().find_map(|prim| match prim {
+                    Prim::Line { pts, id, .. } if *id == Some(format!("m{}s1", bar + 1)) => {
+                        Some(pts[0][1])
+                    }
+                    _ => None,
+                })
+            };
+            for bar in 1..4 {
+                let under = staff_of(bar).unwrap() > staff_of(bar - 1).unwrap() + 100.0;
+                assert_eq!(under, at.contains(&bar), "{at:?}: bar {bar}");
+            }
+        }
+    }
+
     /// **Everything the model grew survives the engraver.** Every edit is
     /// written, loaded and read back from the engraver's own normalized
     /// document, so a mark verovio rewrites in a spelling the reader does not

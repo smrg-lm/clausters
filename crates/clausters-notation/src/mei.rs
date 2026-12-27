@@ -367,6 +367,9 @@ pub fn sheet_to_mei_paged(sheet: &Sheet) -> Result<String, String> {
     Ok(documents(sheet, Cut::Paged)?.remove(0))
 }
 
+/// What closes an ending's measures.
+const ENDING_END: &str = "\n   </ending>";
+
 /// What a writing of the score is cut into.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cut {
@@ -557,6 +560,17 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
             let mut body: Vec<String> = Vec::new();
             for &(at, k) in pieces.iter().filter(|(at, _)| (first..end).contains(at)) {
                 let mut xml = piece_xml(at, k, first);
+                // **a run is laid out by the engraver**, which follows a
+                // system break only straight after a measure: one after an
+                // ending goes inside it, where the layout alone reads it
+                if cut == Cut::Runs
+                    && grid.breaks_after_ending(at)
+                    && let (Some(before), Some(own)) = (body.last_mut(), xml.strip_prefix("<sb/>"))
+                    && let Some(inside) = before.strip_suffix(ENDING_END)
+                {
+                    *before = format!("{inside}<sb/>{ENDING_END}");
+                    xml = own.to_string();
+                }
                 if let Some((_, _, label)) = grid.endings.iter().find(|(a, _, _)| *a == at) {
                     xml = format!(
                         "   <ending xml:id=\"e{}\" n=\"{}\">\n{xml}",
@@ -565,7 +579,7 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
                     );
                 }
                 if grid.endings.iter().any(|(_, b, _)| *b >= at && *b < at + k) {
-                    xml.push_str("\n   </ending>");
+                    xml.push_str(ENDING_END);
                 }
                 body.push(xml);
             }
