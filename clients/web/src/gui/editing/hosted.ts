@@ -229,7 +229,7 @@ export abstract class HostedEditor extends WindowVerbs {
         if (!this.chrome) options.chrome = false;
         if (beside !== null) options.over = beside.id;
         if (this.keeps) options.keeps = true;
-        const window = await resolved.openApp(this.app, options, 5.0, { element: stage });
+        const window = await resolved.openApp(this.app, options, null, { element: stage });
         return this.hold(resolved, window);
     }
 

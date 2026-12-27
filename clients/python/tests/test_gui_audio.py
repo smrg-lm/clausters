@@ -40,7 +40,7 @@ class FakeHost:
     def _sent(self, path):
         return str(path)
 
-    def open_app(self, app, options=None, timeout=5.0):
+    def open_app(self, app, options=None, timeout=None):
         self.calls.append(("open", app, dict(options or {})))
         self._open.add(7)
         return 7

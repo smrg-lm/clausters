@@ -790,3 +790,27 @@ test("GuiHost: a handle on a carrier handed to it renews the windows it holds", 
     assert.equal(renewals(), 2, "holding nothing, it stops renewing");
     gui.stop();
 });
+
+test("GuiHost: an open waits for its file as long as it takes", async (t) => {
+    // No live host: what is held is that the client puts no limit on an open,
+    // which is answered once the takes nobody measured are read whole.
+    await loadCore();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let listener: ((packet: Uint8Array) => void) | null = null;
+    const gui = new GuiHost({
+        connection: {
+            send: () => {},
+            addReply: (fn: (packet: Uint8Array) => void) => {
+                listener = fn;
+            },
+            removeReply: () => {},
+        } as unknown as Connection,
+    });
+    const late = gui.openApp("multitrack", { path: "long.json" });
+    const limited = assert.rejects(gui.openApp("multitrack", {}, 5.0), /within 5s/);
+    t.mock.timers.tick(600_000);
+    await limited;
+    listener!(encodeMessage("/gui_app_reply", [["i", 1], ["s", JSON.stringify({ ok: { window: 9 } })]]));
+    assert.equal(await late, 9);
+    gui.stop();
+});

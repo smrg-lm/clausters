@@ -188,6 +188,7 @@ quoted title lands here, on the link to the entry.
 - [The web client holds its working folder by what it has (2026-10-24)](decisions/web.md#the-web-client-holds-its-working-folder-by-what-it-has-2026-10-24)
 - [The applications in a page are a second build of the host, on a pinned nightly (2026-10-24)](decisions/web.md#the-applications-in-a-page-are-a-second-build-of-the-host-on-a-pinned-nightly-2026-10-24)
 - [A page whose engine has threads reads its lists with the native reader (2026-10-25)](decisions/web.md#a-page-whose-engine-has-threads-reads-its-lists-with-the-native-reader-2026-10-25)
+- [Firefox is not asked how late its output is (2026-12-27)](decisions/web.md#firefox-is-not-asked-how-late-its-output-is-2026-12-27)
 
 ## [The GUI host: widgets, drawing and views](decisions/gui.md)
 

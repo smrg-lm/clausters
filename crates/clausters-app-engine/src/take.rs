@@ -22,8 +22,10 @@
 //! through, and publishes the epoch once the first frames are in -- the
 //! protocol `clausters::dsp::fed` states. [`TakeFeed::set`] puts a new list
 //! in place after an edit, and every reader fades into it from where it is.
+//! With nothing to render the thread opens the files a play from there would
+//! read first ([`TakeRead::ahead`]), so the play does not wait for them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
@@ -32,7 +34,7 @@ use clausters_apps::takes::HeardGain;
 use clausters_core::platform::threads::Spawned;
 
 use clausters::dsp::ListWrap;
-use clausters::dsp::fed::{Fed, Feeder, feed};
+use clausters::dsp::fed::{FED_RING_SAMPLES, Fed, Feeder, feed};
 use clausters_core::dsp::resample::Interpolator;
 use clausters_core::dsp::stretch::grains::{self, Grains};
 use clausters_core::dsp::stretch::vocoder::{Input, Stretched};
@@ -288,6 +290,16 @@ impl ReadList {
         Some((span, layout))
     }
 
+    /// Adds the files frames `a..b` are read from to `out`, in order.
+    fn reads(&self, a: u64, b: u64, out: &mut Vec<Arc<Layout>>) {
+        let mut parts = Vec::new();
+        if let Some(root) = self.tree.root() {
+            self.crossing(root, 0, (a, b), &mut parts);
+        }
+        let of = |part: &Part| self.layouts.get(&part.source.source).cloned();
+        out.extend(parts.into_iter().filter_map(|(_, _, part)| of(part)));
+    }
+
     /// Renders `n` frames of channel `channel` from `at` into `out`; a span
     /// past the end, or of a file that does not read, is silence.
     fn render(&self, at: u64, n: usize, channel: usize, out: &mut Vec<f32>, files: &mut Files) {
@@ -538,6 +550,21 @@ impl PlacedRead {
         let from = self.regions.partition_point(|r| r.first() < low);
         let to = self.regions.partition_point(|r| r.first() < b);
         (from..to).filter(move |&i| self.regions[i].end() > a)
+    }
+
+    /// Adds the files frames `a..b` are read from to `out`, in order.
+    fn reads(&self, a: u64, b: u64, out: &mut Vec<Arc<Layout>>) {
+        for i in self.crossing(a, b) {
+            let region = &self.regions[i];
+            match &*self.sources[i] {
+                Source::File(layout) => out.push(Arc::clone(layout)),
+                Source::Parts(list) => {
+                    let (lo, hi) = (region.first().max(a), region.end().min(b));
+                    let (s0, s1) = region.source_span(lo, region.run_end(lo, hi));
+                    list.reads(s0 as u64, s1 as u64, out);
+                }
+            }
+        }
     }
 
     /// **Renders `n` frames of channel `channel` from `at` into `out`**:
@@ -927,6 +954,34 @@ impl TakeRead {
         }
     }
 
+    /// **The files a play from frame `from` reads first**: the ones a ring's
+    /// length from there crosses, each once and in the order they are come
+    /// to, no more than the thread keeps open.
+    fn ahead(&self, from: u64) -> VecDeque<Arc<Layout>> {
+        let (from, ring) = (from.min(self.frames()), FED_RING_SAMPLES as u64);
+        let to = (from + ring).min(self.frames());
+        let mut found = Vec::new();
+        match self {
+            TakeRead::Parts(list) => list.reads(from, to, &mut found),
+            TakeRead::Placed(list) => list.reads(from, to, &mut found),
+            TakeRead::Backwards(list) => {
+                let total = list.frames();
+                list.reads(total - to, total - from, &mut found);
+                found.reverse();
+            }
+        }
+        let mut ahead: VecDeque<Arc<Layout>> = VecDeque::new();
+        for layout in found {
+            if ahead.len() == OPEN_FILES {
+                break;
+            }
+            if !ahead.iter().any(|a| Arc::ptr_eq(a, &layout)) {
+                ahead.push_back(layout);
+            }
+        }
+        ahead
+    }
+
     fn render(&self, at: u64, n: usize, channel: usize, out: &mut Vec<f32>, files: &mut Files) {
         match self {
             TakeRead::Parts(list) => list.render(at, n, channel, out, files),
@@ -978,29 +1033,36 @@ struct Files {
 }
 
 impl Files {
-    /// Frames `first..first + frames` of the file `layout` describes,
-    /// interleaved; none when it does not read, which plays as silence.
-    fn read(&mut self, layout: &Arc<Layout>, first: u64, frames: usize) -> &[f32] {
+    /// **Opens the file `layout` describes**, or finds it open, and puts it
+    /// first; whether it is open.
+    fn open(&mut self, layout: &Arc<Layout>) -> bool {
         let found = (self.open.iter()).position(|(of, _)| Arc::ptr_eq(of, layout));
         let reader = match found {
-            Some(i) => Some(self.open.remove(i).1),
+            Some(i) => self.open.remove(i).1,
             None => match Reader::open(layout) {
-                Ok(reader) => Some(reader),
+                Ok(reader) => reader,
                 Err(e) => {
                     tracing::warn!("take reader: {e}; the part is silent");
-                    None
+                    return false;
                 }
             },
         };
+        // one of the same path is of a file that is no longer there
+        self.open.retain(|(of, _)| of.path != layout.path);
+        self.open.insert(0, (Arc::clone(layout), reader));
+        self.open.truncate(OPEN_FILES);
+        true
+    }
+
+    /// Frames `first..first + frames` of the file `layout` describes,
+    /// interleaved; none when it does not read, which plays as silence.
+    fn read(&mut self, layout: &Arc<Layout>, first: u64, frames: usize) -> &[f32] {
         self.span.clear();
-        if let Some(mut reader) = reader {
-            if reader.read(first, frames, &mut self.span).is_err() {
-                self.span.clear();
-            }
-            // one of the same path is of a file that is no longer there
-            self.open.retain(|(of, _)| of.path != layout.path);
-            self.open.insert(0, (Arc::clone(layout), reader));
-            self.open.truncate(OPEN_FILES);
+        if self.open(layout)
+            && let Some((_, reader)) = self.open.first_mut()
+            && reader.read(first, frames, &mut self.span).is_err()
+        {
+            self.span.clear();
         }
         &self.span
     }
@@ -1218,6 +1280,12 @@ impl Drop for TakeFeed {
 
 /// The reading thread: each turn, every channel's latest request taken and a
 /// chunk rendered from where it left off, until nothing is left to do.
+///
+/// **A list put in place has its files opened before anything asks for a
+/// frame**, one a turn that has nothing to render: opening is the slow part of
+/// a first read (in a page it goes through the storage's own thread, tens of
+/// milliseconds each and hundreds on a loaded machine), and a play that starts
+/// has the frames its cue waited for and no more ([`TakeRead::ahead`]).
 fn serve(mut feeders: Vec<Feeder>, placed: Arc<Handed>, stop: Arc<AtomicBool>, pace: &Pace) {
     /// Says the reader ended however it leaves, a panic included.
     struct Ended<'a>(&'a Pace);
@@ -1238,8 +1306,10 @@ fn serve(mut feeders: Vec<Feeder>, placed: Arc<Handed>, stop: Arc<AtomicBool>, p
         span: Vec::new(),
     };
     let mut frames = Vec::new();
+    let mut ahead = VecDeque::new();
     while !stop.load(Ordering::Acquire) {
         if let Some(new) = placed.take() {
+            ahead = new.ahead(served[0].next.unwrap_or(0));
             list = Some(new);
         }
         let mut worked = false;
@@ -1282,6 +1352,10 @@ fn serve(mut feeders: Vec<Feeder>, placed: Arc<Handed>, stop: Arc<AtomicBool>, p
             worked = true;
         }
         if !worked {
+            if let Some(layout) = ahead.pop_front() {
+                files.open(&layout);
+                continue;
+            }
             pace.rest();
             std::thread::park_timeout(PARK);
         }
@@ -1455,6 +1529,58 @@ mod tests {
         assert_eq!(read.read(4, 4, 0), vec![-0.5; 4], "the polarity inverted");
         assert_eq!(read.read(4, 4, 1), vec![0.375; 4], "the sum of both");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// **A take handed over has its files open before anything plays it**, the
+    /// ones a play from its start reads first, each once: a play that starts
+    /// waits for no opening. One further on than a ring holds is left for
+    /// when it is come to.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_take_handed_over_has_its_first_files_open() {
+        let ring = FED_RING_SAMPLES as u64;
+        let paths: Vec<String> = ["first", "second", "far"]
+            .iter()
+            .map(|name| wide_file(&format!("ahead-{name}"), 48_000, 64, 1, |_, _| 0.5))
+            .collect();
+        let mut headers = Headers::default();
+        let mut region = |path: &str, at: u64| {
+            let mut cut = plain_cut(64.0, 1);
+            cut.at = at as f64;
+            let list = placed_over(path, 64, 1, 48_000.0, cut);
+            PlacedRead::over(&list, 1, &mut headers, &Arc::default()).unwrap()
+        };
+        // one track of the regions: the second file twice, the last past a ring
+        let mut track = region(&paths[0], 0);
+        for (path, at) in [(1, 64), (1, 128), (2, ring + 64)] {
+            let one = region(&paths[path], at);
+            track.regions.extend(one.regions);
+            track.sources.extend(one.sources);
+            track.stretched.extend(one.stretched);
+            track.frames = one.frames;
+        }
+        let track = Arc::new(track);
+        let names = |list: &TakeRead, from: u64| -> Vec<String> {
+            let ahead = list.ahead(from);
+            ahead.iter().map(|l| l.path.clone()).collect()
+        };
+        let list = TakeRead::from(Arc::clone(&track));
+        assert_eq!(names(&list, 0), paths[..2]);
+        assert_eq!(names(&list, 200), paths[2..]);
+        assert!(names(&list, track.frames() + 9).is_empty(), "past the end");
+
+        let feed = TakeFeed::start(1);
+        feed.set(track);
+        feed.pace().wait_filled();
+        let held: Vec<_> = std::fs::read_dir("/proc/self/fd")
+            .unwrap()
+            .filter_map(|e| std::fs::read_link(e.ok()?.path()).ok())
+            .collect();
+        let open = |path: &String| held.iter().filter(|h| h.ends_with(path)).count();
+        assert_eq!(paths.iter().map(open).collect::<Vec<_>>(), [1, 1, 0]);
+        for path in &paths {
+            let _ = std::fs::remove_file(path);
+        }
     }
 
     /// **A file replaced at its path is read as it is now** by the take handed

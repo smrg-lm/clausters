@@ -422,6 +422,22 @@ def test_profile_is_what_moved_between_two_readings():
     assert "10 widgets placed per whole frame" in report
 
 
+def test_an_open_waits_for_its_file_as_long_as_it_takes(monkeypatch):
+    """No limit on an open, which is answered once the takes nobody measured
+    are read whole; one a script gives is kept."""
+    host = GuiHost(interface=_Recorder())
+    waits = []
+
+    def answer(answers, timeout):
+        waits.append(timeout)
+        return answers, [len(waits), '{"ok": {"window": 9}}']
+
+    monkeypatch.setattr(host, "_answer", answer)
+    assert host.open_app("multitrack", {"path": "long.json"}) == 9
+    assert host.open_app("multitrack", {}, 5.0) == 9
+    assert waits == [None, 5.0]
+
+
 def test_open_app_answers_the_window_and_call_app_its_answer():
     """``/gui_app_open`` answers the window an application opened in, and a
     ``/gui_app_call`` the value it answered, matched by seq: a stale answer

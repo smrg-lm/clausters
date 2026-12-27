@@ -1026,3 +1026,23 @@ samples played as silence for want of a frame).
 Rejected: teaching the host-fed reader the fed stream, which would have made
 three implementations of one reader's real-time half where two already had
 to agree.
+
+## Firefox is not asked how late its output is (2026-12-27)
+
+Context: a take recorded in a page is placed earlier by how late what was
+played along with it is heard, which the page reads from its AudioContext as
+`outputLatency` when a track is first armed. Under Firefox the page stopped for
+good there, once in about twelve runs with other browsers starting beside it.
+
+The read is what never returns, and it is the browser's: a page with an
+oscillator and nothing else hangs in its first `outputLatency` in 2 of 40 runs
+on an idle machine and 7 of 48 on a busy one (Firefox 162, Linux), and never in
+a later read. It is synchronous, so the page's thread stays in it and no
+timeout reaches it. Reading once before the context runs made it rarer (3 of
+188) and did not end it. A worker has no AudioContext to ask
+from, where only the worker would be lost.
+
+So Firefox is not asked, and the 40 ms it answers here when it does answer are
+taken: a recording there is placed to within what its device differs from
+that. Every other browser is asked. The read returns to Firefox when that page
+passes some hundreds of runs.

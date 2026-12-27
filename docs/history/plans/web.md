@@ -5630,3 +5630,27 @@ sound.
   `clip2([], 2)` raised in the Python client and gave `[]` here, and
   `clip2([], [1])` gave `[NaN]` here. **Fixed (2026-12-26):** a list widened to
   an empty one is empty, in both.
+
+- ✅ **`multitrack-editor.html` fails once in a while under Firefox**
+  *(2026-12-20, running the pages for the gui plan's `Y12`)*. Two failures,
+  each in a page that passes the rest of the time, on a machine doing little
+  else. **"no /gui_app_reply 1 within 5s"**: the first window of an
+  application did not open in the time `openApp` waits; once in a whole run,
+  and once in twelve runs of the commit before. **"the loop played 11776
+  samples of silence"**: the engine ran out of frames read from the page's
+  storage, once in six runs, and not again in twelve of each commit. **To
+  settle:** what the open waits for when it takes that long (the module
+  compiled, the workers started, or a message lost), and whether the read
+  ahead covers a storage worker that is late, rather than a longer wait.
+  **Fixed (2026-12-27):** both were the page's and neither lost a message, and
+  a third was found looking for them. **The open** is answered once the take's
+  file is open, and a take nobody measured is read whole for that, so its time
+  is the file's: `open_app` and `openApp` wait with no limit unless given one,
+  as every other verb of an application does, and so do the windows that call
+  them. **The silence**: a play waits for the first 85 ms to be read, and then
+  the reader still had to open the files that follow, up to half a second each
+  on a busy machine; a reader handed a list now opens the files a play from
+  there reads first, before anything plays
+  (`a_take_handed_over_has_its_first_files_open`). **The page that stopped**
+  while arming a track for recording: Firefox's first read of `outputLatency`
+  never returns in some pages, so it is not asked (`docs/decisions/web.md`).

@@ -51,7 +51,7 @@ class FakeHost:
     def _sent(self, path):
         return str(path)
 
-    def open_app(self, app, options=None, timeout=5.0):
+    def open_app(self, app, options=None, timeout=None):
         options = dict(options or {})
         self.calls.append(("open", app, options))
         if "snapshot" in options:

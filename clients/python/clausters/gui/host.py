@@ -1139,7 +1139,7 @@ class GuiHost:
         return sent(path, self._osc, self.target[0])
 
     def open_app(self, app: str, options: "dict | None" = None,
-                 timeout: float = 5.0) -> int:
+                 timeout: "float | None" = None) -> int:
         """``/gui_app_open``: **open an application this host owns**, and
         answer the window it opened in, the handle `call_app` names.
 
@@ -1151,7 +1151,10 @@ class GuiHost:
         options say ``"keeps": True``: the script keeps what the window edits.
 
         Raises the error the host answered with (`ValueError` for options it
-        cannot take), and `clausters.errors.ReplyTimeout` past ``timeout``.
+        cannot take), and `clausters.errors.ReplyTimeout` past ``timeout``,
+        which has no limit by default: the window is answered once its file is
+        open, and a take nobody measured is read whole for that, as long as it
+        is.
         """
         answer = self._app_request("/gui_app_open", str(app), json.dumps(dict(options or {})),
                                    timeout=timeout)

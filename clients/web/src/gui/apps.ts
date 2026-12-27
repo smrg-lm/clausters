@@ -197,6 +197,17 @@ async function startEngine(
 }
 
 /**
+ * How late what `context` plays is heard, in seconds.
+ *
+ * **Firefox is not asked**: the first read of `outputLatency` never returns in
+ * some pages, about one in twenty, and the page's thread stays in it. What it
+ * answers where it does is taken instead, 40 ms.
+ */
+function outputLatency(context: AudioContext): number {
+    return navigator.userAgent.includes("Firefox/") ? 0.04 : context.outputLatency || 0;
+}
+
+/**
  * **The microphone, into the applications' engine**: asked of the browser when
  * a track is first armed or monitored, with none of the processing a call
  * wants, and what became of it answered to the engine with how late what is
@@ -218,7 +229,7 @@ async function openInput(glue: HostGlue, channels: number): Promise<void> {
         });
         context.createMediaStreamSource(stream).connect(node);
         const read = (stream.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined)?.latency;
-        answer(channels, context.baseLatency + (context.outputLatency || 0) + (read ?? 0));
+        answer(channels, context.baseLatency + outputLatency(context) + (read ?? 0));
     } catch (error) {
         console.warn(`clausters: no input for the applications: ${String(error)}`);
         answer(-1, 0);

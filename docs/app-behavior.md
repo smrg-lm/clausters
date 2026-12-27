@@ -1599,7 +1599,8 @@ code that keeps it lives.
   let go holds to the end of what is played.
 - **A recording is one edit, placed where it was played.** What a file holds is
   late by the device's round trip and by what the effects that play add to
-  it, and by nothing a person sees: the region
+  it (in a page under Firefox the device's part is taken as 40 ms, since the
+  browser cannot be asked safely), and by nothing a person sees: the region
   starts where the transport was and reads its file that much later, and no
   sample is rewritten. A take already on the track stays in its lane; each pass
   of a loop is a lane of its own, and the last that reached the end is played,

@@ -1594,12 +1594,14 @@ export class GuiHost {
      * declares.
      *
      * Rejects with the error the host answered with (a `RangeError` for
-     * options it cannot take), and with `ReplyTimeout` past `timeout`.
+     * options it cannot take), and with `ReplyTimeout` past `timeout`, which
+     * has no limit by default: the window is answered once its file is open,
+     * and a take nobody measured is read whole for that, as long as it is.
      */
     async openApp(
         app: string,
         options: Record<string, unknown> = {},
-        timeout = 5.0,
+        timeout: number | null = null,
         { element }: { element?: Stage | null } = {},
     ): Promise<number> {
         if (element != null && this.page === null) {

@@ -219,10 +219,6 @@ named, by what it does to a user.
   roll's files, decided with the user; the two fixes of the conversion to
   notation come before it.
 
-- ⬜ **`multitrack-editor.html` fails once in a while under Firefox**
-  *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
-  one a reader of the page meets.
-
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
   engine is booted again with another configuration")*. Two questions
