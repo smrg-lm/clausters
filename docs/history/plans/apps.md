@@ -10352,3 +10352,15 @@ spectrogram's settings or a roll's display were remade in each window.
   the press did and the press handed back, so the drag that follows is the
   plane's and the pointer over the paper is its open hand. A sweep that selects
   is a tool of its own and stays where it was, in "Future directions".
+
+- ✅ **Syllables are spaced for a face they are not drawn in** *(2026-12-27,
+  exploring the scores)*. The engraver lays the lyrics out with the widths of its
+  own serif face and the host draws them in Inter, so long syllables touch and a
+  dash falls under a letter.
+  *Fixed 2026-12-27.* A design error: the text of a page was drawn with its
+  capitals at the height a serif's have, and the host's face has larger small
+  letters for its capitals, so it came a tenth wider than the room it was
+  given. It is drawn with its small letters at the serif's height
+  (`CAP_PER_EM`), which makes it as wide as the page was laid out for, and the
+  engraver is still followed and not adapted. Held by
+  `a_syllable_is_as_wide_as_the_room_it_was_given`.

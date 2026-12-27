@@ -244,9 +244,15 @@ pub enum Prim {
 
 /// The height of a line of capitals to the em, for the text of a page: what
 /// turns the font size an engraver names into the body box the host's own
-/// scale is set by. A text face's is between 0.66 (a Times) and 0.73 (the
-/// sans a host usually loads); the page is laid out for the first.
-pub(crate) const CAP_PER_EM: f32 = 0.7;
+/// scale is set by.
+///
+/// The page is laid out with the widths of a serif, whose small letters are
+/// 0.45 of its em. The face a host draws has larger ones for its capitals,
+/// three quarters of them, so it is set by the small letters: at the height of
+/// the serif's its syllables are as wide as the room they were given, a few
+/// hundredths less on average, where its capitals at the serif's height (0.66)
+/// were a tenth wider and long syllables touched.
+pub(crate) const CAP_PER_EM: f32 = 0.6;
 
 /// Where a text primitive's `x` falls in the string it places.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -3856,8 +3856,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ **Syllables are spaced for a face they are not drawn in** *(2026-12-27,
-  exploring the scores)*. The engraver lays the lyrics out with the widths of its
-  own serif face and the host draws them in Inter, so long syllables touch and a
-  dash falls under a letter.

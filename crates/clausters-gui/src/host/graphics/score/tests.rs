@@ -1037,3 +1037,25 @@ fn the_indexes_answer_what_a_walk_over_the_page_answers() {
     }
     assert_eq!(data.boxes_of("nothing").count(), 0);
 }
+
+/// **A syllable takes the room the page gave it**: the widths are the ones the
+/// engraver spaced these words with, of the serif it measures by.
+#[cfg(feature = "font-atlas")]
+#[test]
+fn a_syllable_is_as_wide_as_the_room_it_was_given() {
+    use clausters_gui_draw::font::atlas;
+    assert!(atlas::set_face(atlas::INTERFACE));
+    for (word, given) in [
+        ("through", 3.111),
+        ("strength", 3.222),
+        ("schlecht", 3.276),
+        ("straight", 3.0),
+    ] {
+        let drawn = clausters_gui_draw::font::width(word, 1.0) * CAP_PER_EM
+            / clausters_gui_draw::font::GLYPH_H as f32;
+        assert!(
+            (0.8..=1.04).contains(&(drawn / given)),
+            "{word}: {drawn} em drawn in {given}"
+        );
+    }
+}
