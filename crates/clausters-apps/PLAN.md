@@ -3811,14 +3811,6 @@ holds what is open.
   velocities' gesture is the one to extend (`press_velocity`, `drag_ramp` in the
   host's `elements/notes/curves.rs`).
 
-- ⬜ **A gain that raises, among the audio editor's processes** *(2026-12-24,
-  exploring the audio editor's processes)*. The gain curve goes from 0 to 1, by
-  decision ("it attenuates and never boosts", `src/audio/editor/envelope.rs`), so a
-  phrase recorded too quiet can only be met by lowering the others, and the Process
-  menu has no gain and no normalize; the multitrack's Normalize is of a box. To
-  settle: a gain and a normalize over the selection, or the curve's range up to the
-  +6 dB of the mixer's levels. The manual says nothing of the range today.
-
 - ⬜ **The punch and what is recorded, in sight** *(2026-12-24, exploring the
   recording)*. Once the selection it was made from is gone, nothing on the ruler
   says where the punch is, in a file opened again either: only its switch is lit,

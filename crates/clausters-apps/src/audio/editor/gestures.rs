@@ -145,9 +145,10 @@ impl AudioEditor {
             return match self.copy_span(values, out) {
                 Ok(()) => {
                     if tag == "copy_cut" && out.clipboard.is_some() {
-                        out.clipboard_cut = Some(FinishCut {
+                        out.continued = Some(Continued {
                             file: self.focused_file(),
                             before_revision: self.file.revision,
+                            gesture: "cut".into(),
                             values: values.to_vec(),
                             seq: 0,
                         });
@@ -192,6 +193,7 @@ impl AudioEditor {
             "paste" => self.paste(values, &mut landing),
             "mix" => self.mix(values, &mut landing),
             "reverse" => self.reverse(values),
+            "gain" => self.level(values),
             _ => return (None, Vec::new()),
         };
         let landed = self.land_edited(tag, values, edited, out);

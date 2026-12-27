@@ -723,6 +723,8 @@ fn selection_verbs(app: App) -> Vec<Value> {
 /// panel beside the take; and what is done with the one in hand.
 fn process_verbs(app: App) -> Vec<Value> {
     vec![
+        entry(app, "gain"),
+        entry(app, "normalize"),
         entry(app, "reverse"),
         sep(),
         entry(app, "spectral_attenuate"),
@@ -1558,6 +1560,8 @@ pub(crate) mod tests {
         assert_eq!(
             processes,
             [
+                "gain",
+                "normalize",
                 "reverse",
                 "spectral_attenuate",
                 "spectral_boost",

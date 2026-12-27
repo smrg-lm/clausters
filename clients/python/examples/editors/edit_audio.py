@@ -212,6 +212,25 @@ def cancel():
 
 
 # %% [markdown]
+# ## The level of the selection
+#
+# The curve goes from silence to the level the take has. Process -> Gain...
+# makes the selection louder or quieter, and Process -> Normalize... puts its
+# loudest sample where it is asked. Both act on what is selected and are one
+# undo step.
+
+# %%
+def louder():
+    """Raise the selection by 6 dB."""
+    editor.gain(6.0)
+
+
+def normalize():
+    """Put the selection's loudest sample at -1 dB."""
+    editor.normalize(-1.0)
+
+
+# %% [markdown]
 # ## Hear it, and read what it is made of
 #
 # The editor plays on its own engine, in the host's process: its transport

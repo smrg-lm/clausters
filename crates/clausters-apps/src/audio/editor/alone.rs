@@ -221,9 +221,10 @@ impl AudioEditor {
             out.clipboard = Some(self.copy_alone(&alone).to_json());
         }
         if used == Use::Cut {
-            out.clipboard_cut = Some(FinishCut {
+            out.continued = Some(Continued {
                 file: self.focused_file(),
                 before_revision: alone.key.revision,
+                gesture: "cut".into(),
                 values: alone.key.region.values(),
                 seq,
             });

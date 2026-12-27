@@ -150,6 +150,8 @@ The verdict is one of three:
 | `audio` | `apply` | `AudioEditor.apply` | `AudioEditor.apply` | **api** — the process in hand (`in_hand`) rendered: the gain curve over the take, or the list of effects over the selection; `apply_envelope` and `process` render each with no panel shown |
 | `audio` | `reset_process` | `AudioEditor.reset_process` | `AudioEditor.resetProcess` | **api** |
 | `audio` | `cancel_process` | `AudioEditor.cancel_process` | `AudioEditor.cancelProcess` | **api** |
+| `audio` | `gain` | `AudioEditor.gain` | `AudioEditor.gain` | **api**: `gain(db)`; the window's verb asks how much in a form |
+| `audio` | `normalize` | `AudioEditor.normalize` | `AudioEditor.normalize` | **api**: `normalize(target)`, in dB, full scale when none; the window's verb asks where in a form |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
 | `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over a list of effects, which `AudioEditor.processes` reads and sets (`processes()`, `setProcesses`) |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |

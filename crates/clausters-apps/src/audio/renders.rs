@@ -320,6 +320,27 @@ pub fn gain(list: &List, curve: &[GainPoint], out: &Output) -> Step {
     )
 }
 
+/// **The whole list at another level**: each channel times `gain`.
+pub fn level(list: &List, gain: f64, out: &Output) -> Step {
+    let mut def = Def::new();
+    let channels: Vec<usize> = (0..list.channels)
+        .map(|c| {
+            let read = def.list_channel(LIST, c);
+            def.scaled(read, gain as f32)
+        })
+        .collect();
+    let def = def.finish("ae.level", &channels);
+    render(
+        Vec::new(),
+        vec![fed(LIST, list, false)],
+        def,
+        list.frames(),
+        list.rate,
+        list.channels,
+        out,
+    )
+}
+
 /// The `EnvGen` inputs of a gain curve from time 0: the gate held open, no
 /// release and no loop, a step to the first point's level held to it, and a
 /// segment between each two points.

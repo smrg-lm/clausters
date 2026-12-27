@@ -38,7 +38,7 @@ pub(super) const NOTHING_TO_MEASURE: &str =
 
 /// Whether `verb` takes the whole of a stretch of time, never a band of it.
 pub(super) fn takes_time(verb: &str) -> bool {
-    matches!(verb, "reverse" | "apply")
+    matches!(verb, "gain" | "normalize" | "reverse" | "apply")
 }
 
 /// **How a render over a region is made**: what `/buffer_spectral` does

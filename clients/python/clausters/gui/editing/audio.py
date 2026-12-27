@@ -193,6 +193,22 @@ class AudioEditor(HostedEditor):
         """Paste onto what is there, mixed with it: the window's ``mix`` (`verb`)."""
         return self.verb("mix")
 
+    def gain(self, db: float) -> bool:
+        """**Raise the selection by ``db`` decibels**, or lower it with a
+        negative one, rendered into a file the list then names: the window's
+        ``gain``, which asks how much. The samples are 32-bit float, so what
+        goes past full scale is kept until a save in integers cuts it. Raises
+        `ValueError` with nothing selected; answers whether the take changed."""
+        return self._edit("gain", db=float(db))
+
+    def normalize(self, target: float = 0.0) -> bool:
+        """**Move the selection's level so its loudest sample is at
+        ``target``** dB, full scale by default: the window's ``normalize``,
+        which asks where. Every channel edited moves by the same gain, the one
+        its loudest sample needs. Raises `ValueError` with nothing selected;
+        answers whether the take changed, which a silent selection does not."""
+        return self._edit("normalize", db=float(target))
+
     def reverse(self) -> bool:
         """Play the selection backwards, rendered into a file the list then
         names: the window's ``reverse`` (`verb`). Refused with nothing

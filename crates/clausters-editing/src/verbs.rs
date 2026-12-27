@@ -416,6 +416,9 @@ pub const AUDIO: &[Verb] = &[
     verb("show_all_channels", &[], "Show all channels"),
     verb("edit_all_channels", &[], "Edit all channels"),
     choice("views", "view_wave", &["W"], "Waveform"),
+    // the level of the selection, each asked how much in a form
+    verb("gain", &[], "Gain..."),
+    verb("normalize", &[], "Normalize..."),
     verb("reverse", &[], "Reverse"),
     // the processes set in a panel of their own, one in hand at a time: the
     // gain curve over the take, and a list of effects

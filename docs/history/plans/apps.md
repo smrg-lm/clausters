@@ -10386,3 +10386,19 @@ spectrogram's settings or a roll's display were remade in each window.
   makes a track with the server's own instrument, which is what makes a track
   record notes, and leaves it held. A box the window made opens its roll for a
   script too: the client read its own copy of the file's sources and refused it.
+
+- ✅ **A gain that raises, among the audio editor's processes** *(2026-12-24,
+  exploring the audio editor's processes)*. The gain curve goes from 0 to 1, by
+  decision ("it attenuates and never boosts", `src/audio/editor/envelope.rs`), so a
+  phrase recorded too quiet can only be met by lowering the others, and the Process
+  menu has no gain and no normalize; the multitrack's Normalize is of a box. To
+  settle: a gain and a normalize over the selection, or the curve's range up to the
+  +6 dB of the mixer's levels. The manual says nothing of the range today.
+
+  *Done 2026-12-27.* The curve keeps its range, which the manual now says, and the
+  Process menu and both clients have two verbs over the selection, each asking its
+  decibels in a form: `gain(db)` and `normalize(target)`. A normalize measures the
+  span exactly, not from its peaks, whose blocks reach past the selection's ends, and
+  the gain goes on from the measure; that road is the one a cut takes after its copy,
+  made general (`Continued`). A form is answered before the work it asked for begins,
+  so it goes down at once.

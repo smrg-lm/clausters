@@ -132,6 +132,8 @@ impl AudioEditor {
                         | "apply"
                         | "reset_process"
                         | "cancel_process"
+                        | "gain"
+                        | "normalize"
                         | "reverse"
                 ) || name.starts_with("spectral_")
                 {
@@ -149,8 +151,10 @@ impl AudioEditor {
                 if let Some(why) = self.banded(name) {
                     state.refuse(why);
                 }
-                let over_a_selection = matches!(name, "cut" | "copy" | "delete" | "reverse")
-                    || name.starts_with("spectral_")
+                let over_a_selection = matches!(
+                    name,
+                    "cut" | "copy" | "delete" | "gain" | "normalize" | "reverse"
+                ) || name.starts_with("spectral_")
                     || (name == "apply" && self.in_hand() == Some(InHand::Effects));
                 if over_a_selection && !selected {
                     state.refuse_unselected();

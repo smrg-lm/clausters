@@ -145,12 +145,13 @@ impl Session {
             Task::PublishClipboard { document, ready } => {
                 Flow::Await(Await::Clipboard { document, ready }, Resume::Clipboard)
             }
-            // a cut's second half, once its copy is on the clipboard
-            Task::Cut(outcome) => {
-                let Some(cut) = outcome.clipboard_cut.clone() else {
+            // the edit that waited: a cut once its copy is on the clipboard, a
+            // gain once the span is measured
+            Task::Continue(outcome) => {
+                let Some(next) = outcome.continued.clone() else {
                     return Flow::Next;
                 };
-                let continued = editing.prepare_finish_cut(member, &cut);
+                let continued = editing.prepare_continued(member, &next);
                 let version = continued.version;
                 let mut next = arms::audio_outcome(continued.outcome);
                 use clausters_editing::conversation::Answer as Told;

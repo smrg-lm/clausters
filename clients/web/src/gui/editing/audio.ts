@@ -315,6 +315,24 @@ export class AudioEditor extends HostedEditor {
     mix(): Promise<boolean> { return this.verb("mix"); }
 
     /**
+     * **Raise the selection by `db` decibels**, or lower it with a negative
+     * one, rendered into a file the list then names: the window's `gain`,
+     * which asks how much. The samples are 32-bit float, so what goes past
+     * full scale is kept until a save in integers cuts it. Rejects with a
+     * `RangeError` with nothing selected; resolves whether the take changed.
+     */
+    gain(db: number): Promise<boolean> { return this.editAct("gain", { db: Number(db) }); }
+
+    /**
+     * **Move the selection's level so its loudest sample is at `target`** dB,
+     * full scale by default: the window's `normalize`, which asks where. Every
+     * channel edited moves by the same gain, the one its loudest sample needs.
+     * Rejects with a `RangeError` with nothing selected; resolves whether the
+     * take changed, which a silent selection does not.
+     */
+    normalize(target = 0.0): Promise<boolean> { return this.editAct("normalize", { db: Number(target) }); }
+
+    /**
      * Play the selection backwards, rendered into a file the list then
      * names: the window's `reverse`. Refused with nothing selected.
      */

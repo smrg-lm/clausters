@@ -402,4 +402,26 @@ def test_a_script_does_to_a_take_what_a_hand_does(gui_host, tmp_path):
     for _ in range(3):
         assert editor.undo()
     assert len(editor.parts) == 1
+
+    # the level of what is selected: nothing without a selection, and a
+    # normalize to the loudest sample of the span alone
+    for refused in (lambda: editor.gain(6.0), editor.normalize):
+        with pytest.raises(ValueError, match="select the span"):
+            refused()
+    assert editor.draw([(10, 0.5), (14, -0.5)])
+    assert editor.move_sample(400, 0.9)
+    editor.transport.span = (0.0, 100 / SR)
+    assert editor.normalize(-6.0)
+    assert editor.history_entries[-1] == "normalize to -6 dB"
+    held = editor.read()[0].read()
+    assert max(map(abs, held[:100])) == pytest.approx(10 ** (-6 / 20), abs=1e-6)
+    assert held[400] == pytest.approx(0.9), "what is not selected is as it was"
+    assert not editor.normalize(-6.0) or abs(max(editor.read()[0].read()[:100])) < 0.502
+    assert editor.gain(12.0)
+    assert editor.history_entries[-1] == "gain +12 dB"
+    assert max(editor.read()[0].read()[:100]) == pytest.approx(10 ** (6 / 20), abs=1e-5)
+    editor.transport.span = (500 / SR, 600 / SR)
+    entries = len(editor.history_entries)
+    assert editor.normalize() is False, "a silent span has no gain"
+    assert len(editor.history_entries) == entries
     editor.close()

@@ -129,6 +129,8 @@ behind the dialog; in its name field it undoes the typing.
         <button id="hear" disabled>hear</button>
         <button id="apply" disabled>apply</button>
         <button id="cancel" disabled>cancel</button>
+        <button id="louder" disabled>louder</button>
+        <button id="normalize" disabled>normalize</button>
         <button id="play" disabled>play the take</button>
         <button id="listen" disabled>half speed, 6 dB down</button>
         <button id="parts" disabled>what it is made of</button>
@@ -230,6 +232,13 @@ behind the dialog; in its name field it undoes the typing.
         $("apply").onclick = () => editor.apply();
         $("cancel").disabled = false;
         $("cancel").onclick = () => editor.cancelProcess();
+
+        // The level of the selection: the curve goes from silence to the level
+        // the take has, and these raise it. Each is one undo step.
+        $("louder").disabled = false;
+        $("louder").onclick = () => editor.gain(6.0).catch((e) => log(`${e}`));
+        $("normalize").disabled = false;
+        $("normalize").onclick = () => editor.normalize(-1.0).catch((e) => log(`${e}`));
 
         $("play").disabled = false;
         // The editor plays on its own engine: its transport is the one the

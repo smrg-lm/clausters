@@ -143,6 +143,8 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
             | "delete"
             | "draw"
             | "apply"
+            | "gain"
+            | "normalize"
             | "reverse"
             | "paint"
     ) || crate::audio::spectral::EDITS
@@ -216,15 +218,19 @@ pub struct Shape {
     pub format: &'static str,
 }
 
-/// **A cut's second half**, committed once its copy is on the clipboard:
-/// the span the copy took from the file, at the revision it took it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "verb", rename = "finish_cut", rename_all = "camelCase")]
-pub struct FinishCut {
-    /// The file cut.
+/// **An edit that waited for something of the take to be made first**, over
+/// the file it was of and at the revision it was then: a cut once its copy is
+/// on the clipboard, a normalize once the span is measured, and the edit a
+/// form asked for once the form is down.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "verb", rename = "continue", rename_all = "camelCase")]
+pub struct Continued {
+    /// The file it is of.
     pub file: i64,
-    /// Its revision when the copy was taken.
+    /// Its revision when what it waits for was asked.
     pub before_revision: u64,
+    /// The edit, as a gesture's tag.
+    pub gesture: String,
     /// The gesture's values.
     pub values: Vec<Value>,
     /// The gesture's message.
@@ -377,9 +383,10 @@ pub struct Outcome {
     /// The producing operation has published this document in its composition.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub clipboard_ready: bool,
-    /// A cut continuation, committed only after copy and publication succeed.
+    /// The edit that goes on from this one, once what it did has succeeded: a
+    /// copy published, a span measured.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub clipboard_cut: Option<FinishCut>,
+    pub continued: Option<Continued>,
 }
 
 turn::turned!(Outcome);
@@ -874,13 +881,15 @@ impl Converse for AudioEditor {
         // the steps that write the file.
         if matches!(
             message.tag.as_str(),
-            "save" | "save_as" | "new_file" | "open_file"
+            "save" | "save_as" | "new_file" | "open_file" | "gain" | "normalize"
         ) {
             out.turn = Kind::Route;
             let (reason, corrections) = match message.tag.as_str() {
                 "save" => self.save_from_window(out),
                 "save_as" => self.open_form(dialogs::Form::SaveAs),
                 "open_file" => self.open_form(dialogs::Form::Open),
+                "gain" => self.open_form(dialogs::Form::Gain),
+                "normalize" => self.open_form(dialogs::Form::Normalize),
                 _ => self.open_form(dialogs::Form::New),
             };
             out.answer = Some(conversation::answer(
@@ -2639,6 +2648,7 @@ mod channels;
 mod door;
 mod envelope;
 mod in_hand;
+mod level;
 mod listening;
 pub use alone::Use;
 pub use in_hand::InHand;

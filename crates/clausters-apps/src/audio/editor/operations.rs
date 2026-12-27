@@ -54,12 +54,12 @@ pub enum Command {
     /// **Render a list of effects over the selection**, or the whole take
     /// with none ([`super::process`]).
     Process(Box<super::process::Process>),
-    /// Finish removal from the original object after a successful copy.
-    FinishCut {
-        file: i64,
-        revision: u64,
-        values: Vec<Value>,
-    },
+    /// The edit that waited for what it needs of the file to be made: a cut
+    /// after its copy, a gain after its measure.
+    Continue(super::Continued),
+    /// **Measure the selection, and go on as the gain** that puts its loudest
+    /// sample at so many decibels ([`super::level`]).
+    Normalize(f64),
     /// Put a recorded take back; the history cursor is confirmed by its owner.
     Restore(Opaque),
 }
@@ -135,6 +135,8 @@ enum Change {
     },
     /// A region rendered alone, for the use it was asked for.
     Isolated(Box<super::alone::Isolated>),
+    /// A span's level measured, for the gain that normalizes it.
+    Measured(super::level::Measured),
 }
 
 /// Unpublished change for one file, with no previous composition snapshot.
@@ -164,7 +166,8 @@ impl Command {
             Command::Paste(_)
             | Command::ApplyGain
             | Command::Process(_)
-            | Command::FinishCut { .. } => true,
+            | Command::Continue(_)
+            | Command::Normalize(_) => true,
             _ => false,
         }
     }
@@ -449,6 +452,16 @@ impl Application for AudioEditor {
                 }
                 Change::Isolated(Box::new(isolated))
             }
+            Command::Normalize(target) => {
+                let (step, measured) = draft.measure_level(target)?;
+                access = Access::Snapshot(0);
+                batches.push(Batch {
+                    member: request.member,
+                    server: request.server,
+                    steps: vec![step],
+                });
+                Change::Measured(measured)
+            }
             command => {
                 // what a step of the history leaves selected
                 let mut landing = None;
@@ -510,20 +523,8 @@ impl Application for AudioEditor {
                         ));
                         outcome.planned_steps.clone()
                     }
-                    Command::FinishCut {
-                        file,
-                        revision,
-                        values,
-                    } => {
-                        if file != self.focused_file() || revision != self.file.revision {
-                            return Err("the cut target changed while the copy was pending".into());
-                        }
-                        let (reason, corrections) = draft.gesture(
-                            i64::from(draft.window_state.widget.unwrap_or_default()),
-                            "cut",
-                            &values,
-                            &mut outcome,
-                        );
+                    Command::Continue(next) => {
+                        let (reason, corrections) = draft.go_on(&next, &mut outcome)?;
                         outcome.answer = Some(conversation::answer(
                             0,
                             outcome.version,
@@ -565,6 +566,7 @@ impl Application for AudioEditor {
                     | Command::Write { .. }
                     | Command::Analyze
                     | Command::Isolate(_)
+                    | Command::Normalize(_)
                     | Command::WindowSave(_) => {
                         unreachable!()
                     }
@@ -594,7 +596,7 @@ impl Application for AudioEditor {
         if let Some(Answer::Ack { seq, .. } | Answer::Push { seq, .. }) = &mut outcome.answer {
             *seq = request.seq;
         }
-        if let Some(continuation) = outcome.clipboard_cut.as_mut() {
+        if let Some(continuation) = outcome.continued.as_mut() {
             continuation.seq = request.seq;
         }
         outcome.steps = None;
@@ -683,6 +685,7 @@ impl Application for AudioEditor {
                     | Change::Written { .. }
                     | Change::Analyzed { .. }
                     | Change::Isolated(_)
+                    | Change::Measured(_)
             ) && current != Some(delta.expected_revision))
         {
             return self.abort(
@@ -702,6 +705,7 @@ impl Application for AudioEditor {
                         | Change::Written { .. }
                         | Change::Analyzed { .. }
                         | Change::Isolated(_)
+                        | Change::Measured(_)
                 ) && editor.file.revision != delta.expected_revision
                 {
                     return false;
@@ -818,6 +822,15 @@ impl Application for AudioEditor {
                             delta.outcome.version,
                             reason,
                             editor.inspector_corrections(),
+                        ));
+                    }
+                    Change::Measured(measured) => {
+                        let reason = editor.land_level(measured, &mut delta.outcome).err();
+                        delta.outcome.answer = Some(conversation::answer(
+                            0,
+                            delta.outcome.version,
+                            reason,
+                            Vec::new(),
                         ));
                     }
                     Change::Isolated(isolated) => {

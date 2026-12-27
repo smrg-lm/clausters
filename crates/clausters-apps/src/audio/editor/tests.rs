@@ -26,7 +26,7 @@ fn save(editor: &mut AudioEditor, request: Value) -> Value {
 /// A mono take of 100 frames in buffer 3 at 44.1 kHz, drawn through the join
 /// in buffer 9, open in window 900 with its picture in widget 12, and buffers
 /// 20 and 21 handed over for new takes.
-fn opened(channels: u32) -> AudioEditor {
+pub(super) fn opened(channels: u32) -> AudioEditor {
     let mut editor = new_json(
         &json!({"path":"/in/take3.wav","workspace":"/work", "frames": 100, "channels": channels, "rate": 44100})
         .to_string(),
@@ -1324,16 +1324,16 @@ fn a_copy_names_the_span_s_files_and_a_paste_elsewhere_reads_them() {
 fn a_cut_waits_for_copy_completion_and_checks_its_original_target() {
     let mut editor = opened(1);
     let prepared = event(&mut editor, json!([12, 1, 0, "copy_cut", 10, 20]));
-    assert!(prepared["clipboardCut"].is_object());
+    assert!(prepared["continued"].is_object());
     assert!(!prepared["changed"].as_bool().unwrap_or(false));
     assert_eq!(spans(&mut editor), [span("take3", 0, 100)]);
-    let completed = editor.act(&prepared["clipboardCut"], 0);
+    let completed = editor.act(&prepared["continued"], 0);
     assert!(completed.changed);
     assert_eq!(
         spans(&mut editor),
         [span("take3", 0, 10), span("take3", 30, 100)]
     );
-    let duplicate = editor.act(&prepared["clipboardCut"], 1);
+    let duplicate = editor.act(&prepared["continued"], 1);
     assert!(!duplicate.changed);
     assert_eq!(
         spans(&mut editor),

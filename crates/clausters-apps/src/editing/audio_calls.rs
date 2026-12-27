@@ -139,15 +139,6 @@ impl Editing {
         Ok(outcome)
     }
 
-    /// **A cut's second half committed**, once its copy is on the clipboard.
-    pub(crate) fn prepare_finish_cut(
-        &mut self,
-        member: MemberId,
-        cut: &audio::FinishCut,
-    ) -> Turned {
-        self.prepare_audio_cut(member, cut)
-    }
-
     /// **Audio member `member`'s playback holds what it reads**: the takes
     /// its files are read from, rooted while it plays them. Answers what
     /// nothing reaches any more.

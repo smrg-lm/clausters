@@ -1804,3 +1804,38 @@ fn the_effects_in_hand_are_inserted_on_what_plays() {
     act(&mut editing, json!({"verb": "hide_panel:processes"}));
     assert!(nodes(&editing).is_empty());
 }
+
+/// **A form that asks for an edit is answered before the edit is made**: the
+/// dialog goes down as OK is pressed, the span is measured, and the gain it
+/// comes to lands as one entry of the history.
+#[test]
+fn a_normalize_answers_its_form_and_then_measures_and_renders() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let (member, ids) = asking(&mut client, &mut editing);
+    let said = |seq: i64, editing: &Editing, name: &str, rest: &[Value]| {
+        let mut args = vec![json!(ids[name]), json!(seq), json!(editing.version())];
+        args.extend_from_slice(rest);
+        json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args})
+    };
+    let selects = json!({"verb": "event", "addr": "/gui_event", "window": true,
+        "args": [12, 1, editing.version(), "selection", 10, 20]});
+    client.run(&mut editing, member, selects);
+    let asked = verb_of_window(2, &editing, "normalize");
+    client.run(&mut editing, member, asked);
+    let typed = said(3, &editing, "normalize:db", &[json!("-6")]);
+    client.run(&mut editing, member, typed);
+    client.effects.clear();
+    let pressed = said(4, &editing, "normalize:ok", &[json!("click")]);
+    let measuring = client.begin(&mut editing, member, pressed);
+    assert_ne!(measuring["done"], true, "{measuring}");
+    let told = client.effects.iter().find(|e| e["kind"] == "echo").unwrap();
+    assert_eq!(told["answer"]["seq"], 4, "before the measure lands");
+    let corrected = told["answer"]["corrections"].as_array().unwrap();
+    assert!(
+        corrected
+            .iter()
+            .any(|c| c.to_string().contains("\"open\":")),
+        "the form goes down: {told}"
+    );
+}

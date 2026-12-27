@@ -33,6 +33,10 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
+    /// By how many decibels the selection is raised, or lowered.
+    Gain,
+    /// Where the loudest sample of the selection goes, in decibels.
+    Normalize,
 }
 
 /// What the close form asks.
@@ -48,6 +52,8 @@ impl Spec for Form {
             Form::Close => "close",
             Form::Over => "over",
             Form::Changed => "changed",
+            Form::Gain => "gain",
+            Form::Normalize => "normalize",
         }
     }
 
@@ -60,6 +66,8 @@ impl Spec for Form {
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
+            Form::Gain => "Gain",
+            Form::Normalize => "Normalize",
         }
     }
 
@@ -71,6 +79,8 @@ impl Spec for Form {
                 ("format", "Bit depth"),
             ],
             Form::Depth => vec![("format", "Bit depth")],
+            Form::Gain => vec![(DB, "Gain (dB), below 0 to lower")],
+            Form::Normalize => vec![(DB, "Peak (dB), 0 for full scale")],
             Form::SaveAs | Form::Open | Form::Close | Form::Over | Form::Changed => Vec::new(),
         }
     }
@@ -96,7 +106,13 @@ impl Spec for Form {
         match self {
             Form::Open => Some(FileRequest::open(AUDIO, true)),
             Form::SaveAs => Some(FileRequest::save(WRITES)),
-            Form::New | Form::Depth | Form::Close | Form::Over | Form::Changed => None,
+            Form::New
+            | Form::Depth
+            | Form::Close
+            | Form::Over
+            | Form::Changed
+            | Form::Gain
+            | Form::Normalize => None,
         }
     }
 
@@ -104,7 +120,9 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs | Form::Depth => "Save",
-            Form::New | Form::Close | Form::Over | Form::Changed => "OK",
+            Form::New | Form::Close | Form::Over | Form::Changed | Form::Gain | Form::Normalize => {
+                "OK"
+            }
         }
     }
 }
@@ -112,6 +130,9 @@ impl Spec for Form {
 /// The kinds of file an audio editor opens and writes, and the one it
 /// writes a take as ([`crate::kinds`]).
 pub use crate::kinds::{AUDIO, AUDIO_WRITES as WRITES, WAV};
+
+/// The field of the forms that ask for a level.
+pub const DB: &str = "db";
 
 /// What the bit-depth field shows for [`FLOAT`].
 const FLOAT_NAME: &str = FORMATS[1].0;
@@ -186,7 +207,7 @@ pub fn chosen_format(open: &Open) -> Result<&'static str, String> {
 }
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 7] = [
+const FORMS: [Form; 9] = [
     Form::New,
     Form::SaveAs,
     Form::Open,
@@ -194,6 +215,8 @@ const FORMS: [Form; 7] = [
     Form::Depth,
     Form::Over,
     Form::Changed,
+    Form::Gain,
+    Form::Normalize,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.
@@ -308,9 +331,9 @@ mod tests {
         let held = forms::dialogs(&FORMS, &ids).expect("numbered");
         assert_eq!(
             held.len(),
-            7,
-            "a new file, a save, an open, the close form, the depth, the one over a file \
-             and the one of a file changed on disk"
+            9,
+            "a new file, a save, an open, the close form, the depth, the one over a file, \
+             the one of a file changed on disk, the gain and the normalize"
         );
         let of = |name: &str| held.iter().find(|d| d["id"] == ids[name]).unwrap();
         assert_eq!(of("new")["title"], "New");

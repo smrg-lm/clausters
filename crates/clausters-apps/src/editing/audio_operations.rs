@@ -150,7 +150,7 @@ impl Editing {
             return Err("the member is not an audio application".into());
         };
         let object = match &command {
-            Command::FinishCut { file, .. } => Some(*file),
+            Command::Continue(next) => Some(next.file),
             _ => None,
         };
         // **A file is not edited while it plays**, its markers aside
@@ -299,11 +299,11 @@ impl Editing {
                 };
                 Command::Process(Box::new(self.audio_process(processes)))
             }
-            "finish_cut" => Command::FinishCut {
-                file: request["file"].as_i64()?,
-                revision: request["beforeRevision"].as_u64()?,
-                values: request["values"].as_array()?.clone(),
-            },
+            // **the selection's level**: raised or lowered by `db`, or to
+            // where its loudest sample is at `db`
+            "gain" => Command::Continue(editor.goes_on("gain", vec![request["db"].clone()])),
+            "normalize" => Command::Normalize(request["db"].as_f64().unwrap_or(0.0)),
+            "continue" => Command::Continue(serde_json::from_value(request.clone()).ok()?),
             _ => return None,
         };
         Some(self.prepare_audio_turn(member, command, request["seq"].as_i64().unwrap_or(0)))
@@ -398,14 +398,19 @@ impl Editing {
         self.read_audio_catalog(member);
     }
 
-    /// [`Self::prepare_audio_action`]'s `finish_cut`, typed.
-    pub(super) fn prepare_audio_cut(&mut self, member: MemberId, cut: &audio::FinishCut) -> Turned {
-        let command = Command::FinishCut {
-            file: cut.file,
-            revision: cut.before_revision,
-            values: cut.values.clone(),
+    /// **The edit that waited, prepared** once what it waited for is made.
+    pub(super) fn prepare_continued(
+        &mut self,
+        member: MemberId,
+        next: &audio::Continued,
+    ) -> Turned {
+        let command = match next.gesture.as_str() {
+            "normalize" => {
+                Command::Normalize(next.values.first().and_then(Value::as_f64).unwrap_or(0.0))
+            }
+            _ => Command::Continue(next.clone()),
         };
-        self.prepare_audio_turn(member, command, cut.seq)
+        self.prepare_audio_turn(member, command, next.seq)
     }
 
     fn prepare_audio_turn(&mut self, member: MemberId, command: Command, seq: i64) -> Turned {

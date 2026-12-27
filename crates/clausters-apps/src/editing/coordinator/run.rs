@@ -222,8 +222,10 @@ pub(super) enum Task {
     },
     /// The clipboard document a copy left, published.
     PublishClipboard { document: String, ready: bool },
-    /// A cut committed once its copy is on the clipboard.
-    Cut(Box<Outcome>),
+    /// The edit that waited for what `Outcome` made ([`Continued`]).
+    ///
+    /// [`Continued`]: crate::audio::editor::Continued
+    Continue(Box<Outcome>),
     /// Files read and added, one at a time.
     Read(VecDeque<Wanted>),
     /// A read file added to the editor.

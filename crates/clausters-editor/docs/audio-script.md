@@ -87,6 +87,8 @@ editor.paste()                  # at the cursor, which goes to its end
 editor.transport.span = (0.0, 0.5)
 editor.mix()                    # what was copied, added to what is there
 editor.reverse()
+editor.gain(-3.0)               # 3 dB lower
+editor.normalize(-1.0)          # its loudest sample at -1 dB
 editor.transport.span = (3.0, 3.2)
 editor.delete()
 editor.select_all()
@@ -102,6 +104,8 @@ await editor.paste();           // at the cursor, which goes to its end
 await editor.transport.setSpan([0.0, 0.5]);
 await editor.mix();             // what was copied, added to what is there
 await editor.reverse();
+await editor.gain(-3.0);        // 3 dB lower
+await editor.normalize(-1.0);   // its loudest sample at -1 dB
 await editor.transport.setSpan([3.0, 3.2]);
 await editor.delete();
 await editor.selectAll();
@@ -382,7 +386,7 @@ Beside the members every application shares
 | `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
 | `listening`, `set_listening(gain, speed)` | `listening()`, `setListening({ gain, speed })` | the listening gain, a factor, and the playback speed |
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
-| `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
+| `mix()`, `gain(db)`, `normalize(target)`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `region`, `select_region(start, end, low, high, mask)` | `region()`, `selectRegion(start, end, { low, high, mask })` | the region of the spectrum selected |
 | `spectral_attenuate(db, window)`, `spectral_boost(db, window)`, `spectral_erase(window)`, `spectral_fill(window)` | `spectralAttenuate({ db, window })`, ... | the region edited alone |
 | `hear_region(on)`, `hearing_region`, `measure_region()` | `hearRegion(on)`, `hearingRegion()`, `measureRegion()` | the region heard alone, and measured |

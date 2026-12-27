@@ -125,12 +125,18 @@ impl Session {
                 document,
                 ready: outcome.clipboard_ready,
             });
-            if outcome.clipboard_cut.is_some() {
-                tasks.push(Task::Cut(outcome.clone()));
+            if outcome.continued.is_some() {
+                tasks.push(Task::Continue(outcome.clone()));
             }
             tasks.push(Task::Catch(Handler::Clipboard {
                 answer: outcome.answer.clone(),
             }));
+        } else if outcome.continued.is_some() {
+            // answered now and not once the edit lands: the form that asked for
+            // it goes down before the work begins
+            let answer = outcome.answer.take();
+            tasks.push(effect("echo", json!({"answer": answer})));
+            tasks.push(Task::Continue(outcome.clone()));
         }
         if lease {
             tasks.push(Task::Finally(Cleanup::Lease));
@@ -219,7 +225,7 @@ impl Session {
         if let Some(at) = outcome.locate {
             tasks.push(effect("locate", json!({"at": at})));
         }
-        if outcome.clipboard_cut.is_none() {
+        if outcome.continued.is_none() {
             tasks.push(effect("echo", json!({"answer": outcome.answer})));
         }
         if let Some(said) = &outcome.notice {

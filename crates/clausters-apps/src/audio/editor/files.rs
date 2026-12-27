@@ -654,6 +654,7 @@ impl AudioEditor {
                 };
                 [(forms::PATH.to_string(), own)].into()
             }
+            Form::Gain | Form::Normalize => [(dialogs::DB.to_string(), "0".to_string())].into(),
             Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
         };
         (
@@ -917,6 +918,18 @@ impl AudioEditor {
                     Err(why) => Some(why),
                 },
                 Form::Open => open_paths(open.paths(), out),
+                // the edit goes on once the form is down
+                Form::Gain | Form::Normalize => {
+                    let typed = open.value(dialogs::DB).trim().replace(',', ".");
+                    match super::level::decibels(typed.parse().ok()) {
+                        Ok(db) => {
+                            out.continued =
+                                Some(self.goes_on(forms::Spec::prefix(open.form), vec![json!(db)]));
+                            None
+                        }
+                        Err(why) => Some(why),
+                    }
+                }
                 // answered above
                 Form::Close | Form::Over | Form::Changed => None,
                 // **where, then the depth**: the path chosen is kept by the

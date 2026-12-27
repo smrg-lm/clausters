@@ -204,7 +204,7 @@ A region is also a sound of its own:
 What you hear and copy reaches a little past the region, up to one analysis
 window on each side, because the sound of its edges does.
 
-**Reverse** and the processes take whole stretches of time, so they are refused
+**Gain**, **Normalize**, **Reverse** and the processes take whole stretches of time, so they are refused
 while a region is selected. To process a region alone, copy it into a new file,
 process it there, copy it whole and mix it back with the cursor at the region's
 start: it lands where it was, since the block pasted remembers how much of it
@@ -230,7 +230,9 @@ writes the markers back into the file as its cue points, each with its name
 
 ## The gain curve
 
-Process → Gain envelope shows a gain curve over the take, puts it in your
+Process → Gain envelope shows a gain curve over the take, from silence at the
+bottom to the level the take has at the top (to make something louder, use
+[Gain or Normalize](#gain-and-normalize)), puts it in your
 hand, and shows its panel beside the take; the same entry puts the curve and
 the panel away, and the hand edits the take again. A curve put away unapplied
 is the one shown the next time. It follows what is cut and pasted, as the
@@ -248,6 +250,22 @@ as the take plays, and it changes nothing until it is applied, over the whole
 take. Applied, it is written into the samples and the curve goes back to
 unity, hidden, its panel with it. One undo brings the curve back, shown and in
 your hand; so does the undo of a point, of a Reset or of a Cancel.
+
+## Gain and Normalize
+
+Both change the level of the selection, in one step of the history, and ask for
+a number of decibels first.
+
+- **Process → Gain...** raises the selection by that much, or lowers it with a
+  number below 0.
+- **Process → Normalize...** raises or lowers it so that its loudest sample is
+  at the peak you ask for, `0` being full scale. Every channel you edit moves
+  by the same amount, so their balance stays. A silent selection is left as it
+  is, and the status bar says so.
+
+A gain can take the sound past full scale. Nothing is lost while you edit, and
+lowering it again gives back what was there; what is still past full scale is cut
+when the take is saved in integers (16 or 24 bits), and kept in 32-bit float.
 
 ## Processes
 
