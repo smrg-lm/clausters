@@ -88,6 +88,8 @@ pub struct Input {
 pub struct Recorder {
     /// The takes' lane, by its group's node, while they are written.
     lane: Option<i32>,
+    /// Where they start, until they have ([`Self::started`]).
+    starts: Option<u64>,
     /// The node ids the takes' synths have.
     nodes: Vec<i32>,
     /// The defs of the takes being written.
@@ -261,7 +263,25 @@ impl Recorder {
             },
         ]));
         self.lane = Some(lane);
+        self.starts = Some(at);
         Ok(steps)
+    }
+
+    /// Where the takes asked for start, until they were said to have
+    /// ([`Self::started`]).
+    #[must_use]
+    pub fn starts(&self) -> Option<u64> {
+        self.starts
+    }
+
+    /// **The takes are being written**: the lane that made their synths is
+    /// emptied, or a loop that comes round to it would ask for each again.
+    pub fn started<M: Medium>(&mut self, medium: &mut M) -> Vec<Step> {
+        let (Some(lane), Some(_)) = (self.lane, self.starts.take()) else {
+            return Vec::new();
+        };
+        let data = EventLaneData::default().to_text();
+        medium.apply_plain(vec![Op::LaneSet { lane, data }])
     }
 
     /// **The takes ended**: their synths freed, which closes their files.
@@ -273,6 +293,7 @@ impl Recorder {
         let Some(lane) = self.lane.take() else {
             return Ok(Vec::new());
         };
+        self.starts = None;
         let names = std::mem::take(&mut self.defs);
         let steps = medium.apply(
             vec![Op::LaneFree { lane }, freed(TAKES), Op::FreeDef { names }],
@@ -422,5 +443,49 @@ impl Recorder {
         let mut steps = self.close(medium, ids)?;
         steps.extend(self.hear(medium, ids, "", &[], 0, &|_| None)?);
         Ok(steps)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::apply::Applier;
+    use clausters_core::wire::ids::{IdShare, ServerShape};
+
+    /// **What made the takes' synths is asked for once**: once they have
+    /// started, a loop that comes round to it finds nothing to make.
+    #[test]
+    fn takes_that_started_are_not_made_again() {
+        let (mut medium, mut ids) = (
+            Applier::new(crate::apply::Endpoint::default()),
+            IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE),
+        );
+        let stands = Op::Follow {
+            handle: "g".into(),
+            transport: 9,
+        };
+        medium.apply(vec![stands], &mut ids).unwrap();
+        let mut recorder = Recorder::default();
+        assert!(recorder.started(&mut medium).is_empty());
+        let take = TakeOut {
+            inputs: vec![0],
+            path: "/take.wav".into(),
+        };
+        let sets = |steps: &[Step]| -> Vec<bool> {
+            (steps.iter())
+                .filter_map(|step| match step {
+                    Step::Send(m) if m.addr == "/lane_set" => {
+                        Some(format!("{m:?}").contains("/synth_new"))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let opened = recorder.open(&mut medium, &mut ids, 9, "g", 100, &[take], 2);
+        assert_eq!(sets(&opened.unwrap()), [true]);
+        assert_eq!(recorder.starts(), Some(100));
+        assert_eq!(sets(&recorder.started(&mut medium)), [false]);
+        assert!(recorder.writing() && recorder.starts().is_none());
+        assert!(recorder.started(&mut medium).is_empty(), "once");
     }
 }

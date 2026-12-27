@@ -982,6 +982,21 @@ fn a_monitor_saved_in_a_file_waits_for_the_input() {
     rig.clear();
 }
 
+/// **An input that opens after it was asked for is said to be open**, as a
+/// browser's is once the person allows it.
+#[test]
+fn an_input_that_opens_later_is_told() {
+    let mut rig = Rig::new("allowed");
+    rig.held.lock().unwrap().set_inputs(0);
+    rig.verb("arm", json!({"track": 1}));
+    rig.blocks(4);
+    assert_eq!(rig.said, ["the engine has no input to record"]);
+    rig.held.lock().unwrap().set_inputs(2);
+    rig.blocks(4);
+    assert_eq!(rig.said[1..], ["the input is open"], "once");
+    rig.clear();
+}
+
 /// **A roll closed while it is armed listens no more**: the input it opened
 /// is let go of with its window.
 #[test]

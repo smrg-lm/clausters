@@ -639,6 +639,17 @@ impl<M: Medium> MultitrackPlayback<M> {
         )
     }
 
+    /// **The takes asked for started**, once the pass has played `played`
+    /// samples from `from` ([`Recorder::started`]). Nothing before.
+    pub fn takes_started(&mut self, from: u64, played: u64) -> Vec<Step> {
+        match self.recorder.starts() {
+            Some(at) if played > at.saturating_sub(from) => {
+                self.recorder.started(&mut self.applier)
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// **The takes being written ended**, and their files closed.
     pub fn end_takes(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         self.recorder.close(&mut self.applier, ids)

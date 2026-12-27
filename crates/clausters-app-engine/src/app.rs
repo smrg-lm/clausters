@@ -324,6 +324,9 @@ impl App {
             out.push(self.went(member, token.unwrap_or(0), ran, None));
         }
         self.recording = editing.recording();
+        if let Some((member, ran)) = editing.input_opened() {
+            out.push(self.went(member, 0, ran, None));
+        }
         // **A play that began with notes nobody can sound** says so
         for (member, reason) in editing.unfound() {
             out.push(Ran {

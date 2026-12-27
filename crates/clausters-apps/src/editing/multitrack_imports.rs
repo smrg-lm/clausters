@@ -377,10 +377,18 @@ impl Editing {
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);
         self.seen(member, made, ran);
+        let recorded = !importing.recorded.is_empty();
         let measured: Vec<_> = importing
             .files
             .into_iter()
             .filter_map(|f| f.measure.map(|(peaks, step)| (f.source, peaks, step)))
+            .map(|(source, peaks, mut step)| {
+                // what the progress names is what was done
+                if let (true, Step::Measure { label, .. }) = (recorded, &mut step) {
+                    *label = "Record".into();
+                }
+                (source, peaks, step)
+            })
             .collect();
         if !measured.is_empty() {
             let folders: Vec<String> = measured

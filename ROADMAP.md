@@ -123,8 +123,7 @@ number, so one coming or going moves none of the others.
 
 - ⬜ **What exploring the editor in a page turned up**, in "Found by use" of
   `crates/clausters-apps/PLAN.md`: "A recording lands as an empty box for some
-  seconds"; "The line about the microphone stays after it is given"; "Each turn of a
-  loop warns while it records".
+  seconds".
 
 ## Milestones left hanging
 

@@ -606,6 +606,10 @@ impl Editing {
         if recording.time.seen(engine.as_ref(), transport) {
             tracks.playback.set_rolling(true);
         }
+        if recording.time.began.is_some() {
+            let played = recording.time.lasted(engine.clock());
+            (tracks.playback).takes_started(recording.time.start, played);
+        }
     }
 
     /// **The recordings under way, looked at**: one whose pass ended, one
@@ -883,8 +887,12 @@ impl Editing {
         };
         let inputs = match engine.open_input() {
             Ok(inputs) => inputs,
-            Err(why) => return say(ran, why),
+            Err(why) => {
+                self.input_awaited = Some(member);
+                return say(ran, why);
+            }
         };
+        self.input_awaited = None;
         self.input_told(ran);
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return;
@@ -897,6 +905,21 @@ impl Editing {
                 say(ran, why);
             }
         }
+    }
+
+    /// **An input that opened after it was asked for**, as a browser's does
+    /// once the person allows it: the window told it was not yet is told it
+    /// is, and which of its tracks it has nothing for.
+    pub fn input_opened(&mut self) -> Option<(MemberId, Ran)> {
+        let member = self.input_awaited?;
+        if self.engine.as_ref().is_none_or(|e| e.inputs() == 0) {
+            return None;
+        }
+        let mut ran = Ran::default();
+        say(&mut ran, "the input is open");
+        self.wants_inputs(member, &mut ran);
+        self.input_awaited = None;
+        Some((member, ran))
     }
 
     /// **Every multitrack's window told whether the input is open**, which the

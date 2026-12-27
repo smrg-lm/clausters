@@ -10252,3 +10252,17 @@ spectrogram's settings or a roll's display were remade in each window.
   be left out.
   **Fixed (2026-12-27):** a curve is named by its control first, with the
   effect after it, and a control's name has a line of the panel to itself.
+
+- ✅ **The line about the microphone stays after it is given** *(2026-12-27,
+  exploring the editor in a page)*: "the browser is asking for the microphone"
+  stands on the status bar with the track armed and heard. What opens the
+  input tells the engine and no window (`clausters-gui/src/host/web/apps_engine.rs`).
+  **Fixed (2026-12-27):** the window told to wait for the input is told when it
+  opens (`Editing::input_opened`), with the tracks it has nothing for.
+- ✅ **Each turn of a loop warns while it records** *(2026-12-27, exploring the
+  editor in a page)*: the lane sends the synth that writes the file again and
+  the server refuses the id, which is how one file is opened once
+  (`clausters-editing/src/recorder.rs`). It is right, and it is logged as a
+  fault, twice a turn.
+  **Fixed (2026-12-27):** the lane is emptied once its synths are made
+  (`Recorder::started`), so a turn finds nothing to ask for.

@@ -550,6 +550,8 @@ pub struct Editing {
     /// **The member that last asked for a plugin's own editor**: whom a
     /// refusal the engine tells later is said to.
     plugin_editors_asked: Option<MemberId>,
+    /// **The member told the input is not open yet** ([`Self::input_opened`]).
+    input_awaited: Option<MemberId>,
     /// The plugin defs asked of the engine for a document that names them:
     /// each is made once, however many syncs find it missing.
     plugins_asked: std::collections::BTreeSet<String>,
@@ -602,6 +604,7 @@ impl Editing {
             tree_seen: 0,
             defs_seen: 0,
             plugin_editors_asked: None,
+            input_awaited: None,
             plugins_asked: std::collections::BTreeSet::new(),
             shared: Default::default(),
             outlines: Default::default(),
