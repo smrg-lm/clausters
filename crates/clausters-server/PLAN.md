@@ -1225,8 +1225,11 @@ server, the ones that end it on a release build. In order of what they do.
   the old node takes the new one's entry: `collect_freed`
   (`osc/server/lifecycle.rs`) forgets by id, and `forget_freed_synth`
   (`osc/translate/mod.rs`) compares the incarnation for a plugin alone. Every
-  one of 59 reuses in three servers. *Test missing*: an id freed and used
-  again before the garbage is read, for a synth, a group and a FaustDef.
+  one of 59 reuses in three servers. A program that numbers its own nodes meets
+  it. The two clients give an id again only after its `/node_end`, and 500
+  synths freed and made again from a Python script did not meet it.
+  *Test missing*: an id freed and used again before the garbage is read, for a
+  synth, a group and a FaustDef.
 - ⬜ **A panic in a buffer job leaves the server deaf** *(design error, and
   three programming errors that reach it)*. The `nrt` thread dies and nothing
   says so: no `/fail`, and no buffer command nor `/server_sync` answers again,

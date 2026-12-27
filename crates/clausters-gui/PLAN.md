@@ -1396,3 +1396,52 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+What follows was found on 2026-12-26 by driving the host through its protocol
+at random (`gui_walk.py` of the `api-exploration` skill), each confirmed alone
+on a fresh headless host. In order of what they do.
+
+- ⬜ **Typing in the code editor with the button still down ends the program**
+  *(design error)*. In a `code` widget, a press on the text, the button held, a
+  key that writes (an accented letter, or any that leaves the text shorter) and
+  a move of the pointer: the host panics (`graphics/code/mod.rs:1127`,
+  `graphics/textedit.rs:101` and `:111`), and what was not saved goes with it.
+  The drag keeps the span it began on as byte positions (`held` in
+  `elements/code/mod.rs`), and nothing moves them when the text changes, so the
+  next move selects a place that is inside a letter or past the end. A
+  `/gui_set text` that arrives during the drag does the same with no key. The
+  edit maps the drag's span as it maps the caret, or ends the drag. *Test
+  missing*: every way the text changes, during a drag, with a letter of two
+  bytes.
+- ⬜ **A number with no ceiling stops the host** *(design error: the reader of
+  a prop checks its type and not its size)*. `/gui_set channels 1000000` on a
+  view of samples never draws again, and the largest count ends the host in the
+  allocator; a window's `min_w`, or a field's `label_w`, past what a texture can
+  be leaves the window with no picture and `/gui_capture` with no answer; a
+  table's `lines` at its least panics (`min > max` in a clamp). Counts are held
+  to what the widget can show where they are read, and lengths to the largest
+  surface there is; a capture that cannot be made answers with its reason, as
+  the reference says. *Test missing*: every number prop at its two ends, then a
+  picture.
+- ⬜ **Lowering `max` leaves the value out of its range** *(programming
+  error)*. A knob, a slider or a number at 3 given `/gui_set max 2` goes on
+  holding 3, draws its handle past the end and answers 3; built with that `max`
+  it holds 2. The same for `min`. `control::set` writes the bound and does not
+  bring the value in. *Test missing*: the props of a control set in every
+  order, against the same built.
+- ⬜ **A meter's `bits` does nothing when it is set** *(programming error)*.
+  The set lays the `floor_db` in force beside it (`elements/meter.rs`), and
+  `floor_of` reads that one first. Built with `bits` it works.
+- ⬜ **A curve's `duration` set does not reach what is seen** *(programming
+  error)*. The view goes on showing the span it had, although it was showing
+  the whole of the curve; built with it, the whole is shown.
+- ⬜ **A prop that is not live is taken in silence** *(design error)*.
+  `navigable` on a plot, `ruler` on a number that was built without one and
+  `flow: "stack"` are read only when the widget is built; a `/gui_set` of one
+  changes nothing, says nothing, and `/gui_query` answers as if it had. Either
+  the widget is built again with it, or the set is refused in words.
+- ⬜ **Launch options out of range are not said** *(minor)*. `--headless-scale`
+  at 0, below it or not a number, `--max-frame 100` and `--follow-block nan` run
+  with something else in silence; two applications asked for at once
+  (`--audio --roll`) open one; and `--save-to` with none is ignored. A port in
+  use, a missing file and a file that is broken are answered well.

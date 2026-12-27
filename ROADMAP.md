@@ -115,6 +115,12 @@ number, so one coming or going moves none of the others.
   the last is taken without a word" and "A NaN out of a UGen's own defaults"
   wait on a decision.
 
+- ⬜ **What the walks over the host and the clients found**
+  *(`crates/clausters-gui/PLAN.md`, `clients/web/PLAN.md` and
+  `clients/python/PLAN.md`, Found by use, the entries of 2026-12-26)*. "Typing
+  in the code editor with the button still down ends the program" first, since
+  it loses work.
+
 ## Tests and reviews pending
 
 - ⬜ **What the explorations of the applications have not reached**: the multitrack's
