@@ -529,15 +529,15 @@ impl Notes {
                 dur: reach,
                 ..*note
             };
-            let Some(boxed) = pianoroll::note_rect(grid, &nav, 0.0, &tail, axis) else {
+            let Some(boxed) = pianoroll::note_box(grid, &nav, 0.0, &tail, axis) else {
                 continue;
             };
             let place = if layer.pitch {
-                // The bend's range, in the plane: the curve's `max` at the top.
-                let top = axis.y(note.pitch + layer.max as f32, grid).max(grid.y);
-                let bottom = axis
-                    .y(note.pitch + layer.min as f32, grid)
-                    .min(grid.y + grid.h);
+                // The bend's range, in the plane: the curve's `max` at the top,
+                // whether the window shows it or not, so a value is at its
+                // pitch.
+                let top = axis.y(note.pitch + layer.max as f32, grid);
+                let bottom = axis.y(note.pitch + layer.min as f32, grid);
                 Rect::new(boxed.x, top, boxed.w, (bottom - top).max(1.0))
             } else {
                 boxed
@@ -585,11 +585,19 @@ impl Notes {
         self.draw_velocities(d, ctx);
         self.draw_lane_tabs(d, ctx);
         self.draw_divider(d, ctx);
+        // a note's curve is cut at the grid, as its box is
+        let grid = self.regions(ctx.rect, ctx.indent, ctx.metrics).grid;
         for (name, rect, space) in
             self.curves_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
         {
             if let Some(body) = self.bodies.get(name) {
+                let kept = d.mesh.clip();
+                if self.layers.iter().any(|layer| layer.name == name) {
+                    d.mesh
+                        .set_clip(Some(kept.map_or(grid, |k| k.intersect(grid))));
+                }
                 body.draw_body(d, rect, &space);
+                d.mesh.set_clip(kept);
             }
         }
     }
@@ -622,6 +630,7 @@ impl Notes {
             return Some(reading);
         }
         let drawn = self.curves_on_screen(rect, indent, m, time);
+        let grid = self.regions(rect, indent, m).grid;
         let active = drawn
             .iter()
             .filter(|(name, ..)| self.layer.as_deref() == Some(*name));
@@ -636,6 +645,9 @@ impl Notes {
             let Some(body) = self.bodies.get(*name) else {
                 continue;
             };
+            if row.is_none() && !grid.contains(at.0, at.1) {
+                continue;
+            }
             let Some((value, on_point)) = body.hover_value(at, *place, *space, m, row.is_some())
             else {
                 continue;
@@ -843,8 +855,9 @@ impl Notes {
     fn curve_under(&self, at: (f64, f64), input: &Input) -> Option<(String, Rect, TimeSpace)> {
         let drawn = self.curves_on_screen(input.rect, input.indent, input.metrics, input.time);
         let rows = self.shown_rows().len();
+        let grid = self.regions(input.rect, input.indent, input.metrics).grid;
         let wants = |i: usize, name: &str, rect: Rect, space: TimeSpace| {
-            if !rect.contains(at.0, at.1) {
+            if !rect.contains(at.0, at.1) || (i >= rows && !grid.contains(at.0, at.1)) {
                 return false;
             }
             if i < rows || input.mods.ctrl {

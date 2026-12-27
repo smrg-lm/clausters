@@ -15,7 +15,8 @@ is the sequence's, so two rolls over one sequence are always in the same mode.
 
 - **In MIDI mode** a note is what MIDI says it is: its start and length, its
   velocity, its channel and its curves. Edit → Channel chooses the channel the
-  roll edits; the others are drawn faint and not taken.
+  roll edits; the others are drawn faint and not taken, and the lanes offered are
+  that channel's curves and those of every channel.
 - **In notation mode** each note is on a staff and in a voice, and the roll is
   a view of the page: a note lands on the grid of the reading and its length
   on a written value, its velocity is shown and edited as the dynamic nearest
@@ -143,7 +144,14 @@ removes it if it covers it whole, in the same step of the history.
 | Select by pitch, channel, voice or staff | | selects every note that shares it with a selected one |
 | Curves | | adds a curve of the channel (modulation, expression, bend, pressure) or of each selected note (bend, pressure, timbre), as the format allows; removes the curve shown |
 
-With nothing selected, a transposition moves every note the roll edits. The
+**Copy, cut and paste** carry the whole note: its keys, its curves and its
+joins, to another place or to another roll. Pasted into a sequence of another
+format a note is written as that format says it, and a paste into MIDI 1.0 leaves
+the curves of a note it cannot say, and says so. A **Convert to** that the
+sequence's curves have no spelling in is disabled, with the reason.
+
+With nothing selected, a transposition moves every note the roll edits, and
+`Ctrl+A` selects those: the channel's, or the voice's. The
 view follows the selected notes where one takes them past the pitches shown. A MIDI
 format has no joins: there `J` makes notes of one pitch one note, and refuses
 notes of different pitches.
@@ -166,7 +174,8 @@ takes the curve's value there; where several notes start together it passes
 through the loudest, and the others hang from it. A point is dragged to change
 the notes that start there at that velocity (the selection's together, when it
 is selected), and a drag across the lane draws a ramp; with the pencil it
-draws freehand. **View → Display settings** draws the velocities as a bar for
+draws freehand. A curve of the sequence is edited by its points instead: `Ctrl`
+and a click adds one, and a drag moves it. **View → Display settings** draws the velocities as a bar for
 each note instead.
 
 A sustain pedal (controller 64) is heard as one: a note that ends while it is

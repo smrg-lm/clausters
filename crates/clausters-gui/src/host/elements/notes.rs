@@ -755,7 +755,7 @@ impl Notes {
     /// them: the roll names the cut and the notes, and draws what comes
     /// back. Only a bare roll cuts what it draws.
     fn split_at(&mut self, at: f64) -> Events {
-        if self.joins.is_some() && self.ids {
+        if self.owned() {
             let inside = self
                 .selected
                 .iter()
@@ -772,6 +772,29 @@ impl Notes {
         }
         self.selected = cut;
         self.notes_event()
+    }
+
+    /// The notes a hand takes: none of a voice or a channel other than the one
+    /// edited.
+    fn taken(&self) -> Vec<usize> {
+        (0..self.notes.len())
+            .filter(|i| !self.written.dimmed(*i))
+            .collect()
+    }
+
+    /// The notes a verb is of: the selected ones, or with none every one
+    /// [taken](Self::taken).
+    fn asked(&self) -> Vec<usize> {
+        match self.selected.is_empty() {
+            true => self.taken(),
+            false => self.selected.clone(),
+        }
+    }
+
+    /// Whether an owner holds the sequence these notes are of: one that names
+    /// them and says how they join.
+    fn owned(&self) -> bool {
+        self.joins.is_some() && self.ids
     }
 
     /// **`tag` with the ids of the selected notes**: what an owner's edit over
@@ -843,10 +866,13 @@ impl Notes {
             nav,
             axis,
             note: (region == Region::Grid)
-                .then(|| pianoroll::note_hit(r.grid, &nav, 0.0, &self.notes, axis, fx, fy))
-                .flatten()
-                // a note of a voice other than the one edited is not taken
-                .filter(|hit| !self.written.dimmed(hit.index)),
+                .then(|| {
+                    // a note of a voice other than the one edited is not taken,
+                    // and hides none that is
+                    let kept = |i: usize| !self.written.dimmed(i);
+                    pianoroll::note_hit(r.grid, &nav, 0.0, &self.notes, axis, fx, fy, &kept)
+                })
+                .flatten(),
         }
     }
 
@@ -1129,17 +1155,30 @@ impl Element for Notes {
         let rate = self.rate(ctx.world.sample_rate);
         crate::host::grid::draw(d, r.grid, &nav, rate, &self.editor);
         self.draw_slurs(d, r.grid, &nav, axis, true);
-        pianoroll::draw_notes(
-            d,
-            r.grid,
-            r.grid,
-            &nav,
-            0.0,
-            &self.notes,
-            axis,
-            true,
-            &self.selected,
-        );
+        // **what is not in hand first, veiled**: a note taken is over one that
+        // is not, wherever the two meet
+        for faint in [true, false] {
+            let kept = |i: usize| self.written.dimmed(i) == faint;
+            if faint && !(0..self.notes.len()).any(kept) {
+                continue;
+            }
+            pianoroll::draw_notes(
+                d,
+                r.grid,
+                r.grid,
+                &nav,
+                0.0,
+                &self.notes,
+                axis,
+                true,
+                &self.selected,
+                &kept,
+            );
+            self.draw_written(d, r.grid, &nav, axis, &kept);
+            if faint {
+                self.draw_veils(d, r.grid, &nav, axis);
+            }
+        }
         if self.hz() {
             pianoroll::draw_hz_ruler(d, r.keyboard, axis);
         } else {
@@ -1149,8 +1188,6 @@ impl Element for Notes {
             let compass = (self.min, self.max);
             pianoroll::draw_out_of_range(d, r.grid, &nav, 0.0, &self.notes, axis, compass);
         }
-        self.draw_written(d, r.grid, &nav, axis);
-        self.draw_veils(d, r.grid, &nav, axis);
         self.draw_lines(d, r.grid, &nav, axis);
         self.draw_slurs(d, r.grid, &nav, axis, false);
         if self.osc_markers {
@@ -1385,6 +1422,7 @@ impl Element for Notes {
             Pitches::rows(lo, hi),
             false,
             &[],
+            &|_| true,
         );
         pianoroll::draw_pitch_labels(d, rect, lo, hi);
     }
@@ -1858,16 +1896,17 @@ impl Element for Notes {
         match verb {
             // **Every note, marked**: the picture's, so nothing is reported.
             Verb::SelectAll => {
-                self.selected = (0..self.notes.len()).collect();
+                self.selected = self.taken();
                 Some(Events::none())
             }
             // Quantize the selected onsets (all of them when nothing is
             // selected) to the note grid -- the same grid a drag snaps to.
             Verb::Quantize => {
                 let grid = self.quantize_grid();
+                let asked = self.asked();
                 Some(if !grid.is_set() {
                     Events::refused("quantize", "this roll has no grid to quantize to")
-                } else if notes::quantize_notes(&mut self.notes, &self.selected, &grid) {
+                } else if notes::quantize_notes(&mut self.notes, &asked, &grid) {
                     self.notes_event()
                 } else {
                     Events::refused("quantize", "these notes are already on the grid")
@@ -1899,7 +1938,7 @@ impl Element for Notes {
                 // of one pitch that touch become one there with their curves,
                 // and any other pair goes on into the next without a new
                 // attack -- what the boxes here do not hold.
-                if self.joins.is_some() && self.ids {
+                if self.owned() {
                     return Some(self.selection_event("join"));
                 }
                 let before = self.notes.len();
@@ -1923,6 +1962,12 @@ impl Element for Notes {
             // between rolls and windows -- and rides it in the same JSON form a
             // `/gui_set notes` accepts, which is the carrier every non-scalar
             // already uses.
+            // **Where an owner holds the sequence the copy is its to make**:
+            // what a note is drawn with is not all it is.
+            Verb::Copy | Verb::Cut if self.owned() => {
+                let tag = if verb == Verb::Cut { "cut" } else { "copy" };
+                (!self.selected.is_empty()).then(|| self.selection_event(tag))
+            }
             Verb::Copy | Verb::Cut => {
                 let block = notes::copy_notes(&self.notes, &self.selected);
                 if block.is_empty() {
@@ -1943,6 +1988,18 @@ impl Element for Notes {
             }
             // A paste that adds is a paste here: pasted notes are laid over
             // what is there either way.
+            Verb::Paste | Verb::Mix if self.owned() => {
+                let why = crate::host::actions::unfit(PasteTarget::Notes, false, input.clipboard);
+                if let Some(why) = why {
+                    return Some(Events::refused("paste", &why));
+                }
+                let doc = input.clipboard.doc()?.to_json();
+                Some(Events::message(vec![
+                    OscType::String("paste".into()),
+                    OscType::Double(self.anchor(input).max(0.0)),
+                    OscType::String(doc),
+                ]))
+            }
             Verb::Paste | Verb::Mix => {
                 let Some(block) = clipboard_notes(input.clipboard) else {
                     let why =

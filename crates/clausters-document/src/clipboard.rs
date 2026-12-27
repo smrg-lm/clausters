@@ -160,6 +160,17 @@ pub enum Content {
         /// The sheet, as the notation layer writes it.
         sheet: serde_json::Value,
     },
+    /// **Notes of a sequence, whole**: every key and every curve each one
+    /// has, so a copy of a note slides as the note does.
+    Events {
+        /// The sequence they make alone, in the format of the one they were
+        /// taken from, the first of them on beat 0.
+        sequence: crate::events::EventSequence,
+        /// **The same notes as a roll with no sequence behind it takes them**:
+        /// its `notes` list (`start dur pitch velocity channel`), on the axis
+        /// of the roll they were copied from.
+        notes: Vec<f64>,
+    },
     /// Data at constant rate: an audio block, a control block.
     Samples {
         /// How many channels are interleaved in the blob.
@@ -251,6 +262,7 @@ impl Content {
             Content::Elements { .. } => "elements",
             Content::Regions { .. } => "regions",
             Content::Score { .. } => "score",
+            Content::Events { .. } => "events",
             Content::Samples { .. } => "samples",
             Content::Spectral { .. } => "spectral",
             Content::Segments { .. } => "segments",
@@ -451,6 +463,7 @@ impl Clipboard {
             }
             Content::Text { .. }
             | Content::Elements { .. }
+            | Content::Events { .. }
             | Content::Regions { .. }
             | Content::Score { .. }
             | Content::Segments { .. }
@@ -471,6 +484,7 @@ impl Clipboard {
             | Content::Buffer { sample_rate, .. } => Some(*sample_rate),
             Content::Text { .. }
             | Content::Elements { .. }
+            | Content::Events { .. }
             | Content::Regions { .. }
             | Content::Score { .. } => None,
         }
@@ -495,6 +509,7 @@ impl Clipboard {
                 .checked_mul(*values_per_bin as usize),
             Content::Text { .. }
             | Content::Elements { .. }
+            | Content::Events { .. }
             | Content::Regions { .. }
             | Content::Score { .. }
             | Content::Segments { .. }
@@ -511,6 +526,7 @@ impl Clipboard {
                 rows.iter().all(|row| row.regions.is_empty()) && curves.is_empty()
             }
             Content::Score { sheet } => sheet.is_null(),
+            Content::Events { sequence, .. } => sequence.events.is_empty(),
             Content::Samples {
                 channels, frames, ..
             } => *channels == 0 || *frames == 0,

@@ -580,14 +580,17 @@ impl EventSequence {
     /// the spec cannot say. A tempo ramp is written as the step at its
     /// breakpoint -- a file's tempo only steps.
     pub fn to_midi(&self, ppq: u16) -> Midi {
-        self.midi_within(ppq, &Default::default())
+        self.midi_within(ppq, &Default::default(), false)
     }
 
     /// **The sequence as the MIDI that goes over a file's** `events`:
     /// [`to_midi`](Self::to_midi) in the bend ranges the file sets, so what
-    /// was read from it is said with the messages it has, whoever wrote it.
+    /// was read from it is said with the messages it has, whoever wrote it --
+    /// and, in an MPE zone, with each note on the channel the file has it on
+    /// while no other note holds it, since a channel's curves are its
+    /// notes'.
     pub fn to_midi_over(&self, ppq: u16, events: &[(u32, Vec<u8>)]) -> Midi {
-        self.midi_within(ppq, &midi::bend_ranges(events))
+        self.midi_within(ppq, &midi::bend_ranges(events), true)
     }
 
     /// **The tempo it plays at**: its map's, or a beat a second where it states
@@ -611,9 +614,14 @@ impl EventSequence {
         std::borrow::Cow::Owned(copy)
     }
 
-    fn midi_within(&self, ppq: u16, ranges: &std::collections::HashMap<u8, f64>) -> Midi {
+    fn midi_within(
+        &self,
+        ppq: u16,
+        ranges: &std::collections::HashMap<u8, f64>,
+        placed: bool,
+    ) -> Midi {
         let tick = |beat: f64| (beat * f64::from(ppq)).round().max(0.0) as u32;
-        let events: Vec<(u32, Vec<u8>)> = midi::write(&self.said_struck(), ranges)
+        let events: Vec<(u32, Vec<u8>)> = midi::write(&self.said_struck(), ranges, placed)
             .into_iter()
             .map(|(at, bytes)| (tick(at), bytes))
             .collect();
@@ -1272,10 +1280,9 @@ impl EventSequence {
                 }
             }
             EventsIntent::Automation { mut automation } => {
-                if let Some(spec) = self.midi
-                    && !spec.says_channel(&automation.target.0)
+                if let Some(why) = (self.midi).and_then(|s| s.refuses_channel(&automation.target.0))
                 {
-                    return Err(spec.refusal("a curve of the sequence", &automation.target.0));
+                    return Err(why);
                 }
                 automation.id = self.take_in_curve(automation.id, Holder::Curve)?;
                 added = Some(automation.id.0);
@@ -1305,10 +1312,8 @@ impl EventSequence {
             }
             EventsIntent::EventAutomation { id, mut automation } => {
                 let i = self.index(id).ok_or_else(|| no_event(id))?;
-                if let Some(spec) = self.midi
-                    && !spec.says_note(&automation.target.0)
-                {
-                    return Err(spec.refusal("a note's curve", &automation.target.0));
+                if let Some(why) = (self.midi).and_then(|s| s.refuses_note(&automation.target.0)) {
+                    return Err(why);
                 }
                 automation.id = self.take_in_curve(automation.id, Holder::NoteCurve(id))?;
                 added = Some(automation.id.0);
@@ -1581,6 +1586,20 @@ impl MidiSpec {
         }
     }
 
+    /// Why a curve over a channel with this target cannot be said, where it
+    /// cannot.
+    #[must_use]
+    pub fn refuses_channel(&self, target: &Value) -> Option<String> {
+        (!self.says_channel(target)).then(|| self.refusal("a curve of the sequence", target))
+    }
+
+    /// Why a curve over one note with this target cannot be said, where it
+    /// cannot.
+    #[must_use]
+    pub fn refuses_note(&self, target: &Value) -> Option<String> {
+        (!self.says_note(target)).then(|| self.refusal("a note's curve", target))
+    }
+
     /// Why `what` over `target` cannot be said in this spec.
     fn refusal(&self, what: &str, target: &Value) -> String {
         let kind = match CurveKind::of(target) {
@@ -1595,28 +1614,15 @@ impl MidiSpec {
 }
 
 impl EventSequence {
-    /// The first curve the sequence holds that `spec` cannot say, as why.
-    fn unsayable(&self, spec: MidiSpec) -> Option<String> {
-        if let Some(curve) = self
-            .automation
-            .iter()
-            .find(|l| !spec.says_channel(&l.target.0))
-        {
-            return Some(spec.refusal("a curve of the sequence", &curve.target.0));
-        }
-        self.events.iter().find_map(|event| {
-            event
-                .automation
-                .iter()
-                .find(|c| !spec.says_note(&c.target.0))
-                .map(|c| {
-                    format!(
-                        "{} (event {})",
-                        spec.refusal("a note's curve", &c.target.0),
-                        event.id
-                    )
-                })
-        })
+    /// Why `spec` cannot say the sequence: the first curve it holds that has
+    /// no spelling there.
+    #[must_use]
+    pub fn unsayable(&self, spec: MidiSpec) -> Option<String> {
+        let mut channels = self.automation.iter();
+        let mut notes = self.events.iter().flat_map(|e| &e.automation);
+        channels
+            .find_map(|c| spec.refuses_channel(&c.target.0))
+            .or_else(|| notes.find_map(|c| spec.refuses_note(&c.target.0)))
     }
 }
 

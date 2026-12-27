@@ -1737,6 +1737,24 @@ fn the_midi_mode_edits_the_channel_chosen() {
     assert_eq!(e.actions(false, false)["channel_2"].checked, Some(true));
     let props = call_json(&mut e, r#"{"verb": "props", "widget": 40}"#);
     assert!(props.contains("\"dimmed\":[1,0]"), "{props}");
+    // the lanes are the channel's curves and those of every channel, each
+    // named with the channel it is on
+    for (name, target) in [
+        ("dynamics", json!({"cc": 11, "channel": 0})),
+        ("dynamics", json!({"cc": 11, "channel": 1})),
+        ("all", json!({"cc": 1})),
+    ] {
+        let curve = json!({"id": 0, "name": name, "target": target, "visible": true,
+            "points": [{"at": 0.0, "value": 1.0}]});
+        let intent = json!({"intent": "automation", "automation": curve});
+        e.held()
+            .edit(serde_json::from_value(intent).unwrap())
+            .unwrap();
+    }
+    let labels = |e: &NotesEditor| -> Vec<String> {
+        e.lanes().into_iter().map(|(_, label)| label).collect()
+    };
+    assert_eq!(labels(&e), ["velocity", "dynamics ch 2", "all"]);
     call_json(&mut e, r#"{"verb": "sync", "channel": null}"#);
     assert_eq!(e.editing().channel, None);
     // under MPE a channel is one note's
@@ -1749,6 +1767,19 @@ fn the_midi_mode_edits_the_channel_chosen() {
         members: 15,
     });
     let mut zone = editor(Arc::new(Mutex::new(mpe)));
+    // what no format says is refused before it is asked
+    let actions = zone.actions(false, false);
+    assert!(!actions["curve_bend"].enabled && actions["note_bend"].enabled);
+    assert!(
+        actions["convert_midi1"].enabled,
+        "nothing it cannot say yet"
+    );
+    let note = zone.held().events[0].id;
+    let ids = vec![json!(note)];
+    zone.event(&gesture("note_bend", ids), 1);
+    let actions = zone.actions(false, false);
+    assert!(!actions["convert_midi1"].enabled, "a note's bend");
+    assert!(actions["convert_midi2"].enabled);
     let out = zone.event(&window_verb("channel_2"), 1);
     let told = serde_json::to_string(&out.answer).unwrap();
     assert!(told.contains("under MPE"), "{told}");
@@ -2298,4 +2329,32 @@ fn a_tempo_typed_is_an_entry_and_the_cursor_keeps_its_beat() {
         assert!(told.contains(&cursor), "{cursor}: {told}");
         says(&mut e, vec![json!("end"), json!(7)]);
     }
+}
+
+/// **A copy and a cut put the notes on the clipboard whole, and a paste writes
+/// them there** and selects them, each one entry.
+#[test]
+fn notes_travel_by_the_clipboard_whole() {
+    let sequence = shared();
+    let mut e = editor(sequence.clone());
+    let before = sequence.lock().unwrap().clone();
+    let out = e.event(&gesture("copy", vec![json!(1)]), 1);
+    assert!(out.record.is_none() && !out.changed);
+    let copied = out.clipboard.expect("a copy");
+    let out = e.event(&gesture("cut", vec![json!(1)]), 1);
+    assert_eq!(out.clipboard.as_deref(), Some(copied.as_str()));
+    assert_eq!(out.record.expect("an entry").label, "cut");
+    assert!(sequence.lock().unwrap().get(1).is_none());
+
+    let out = e.event(&gesture("paste", vec![json!(0.0), json!(copied)]), 2);
+    assert_eq!(out.record.expect("an entry").label, "paste");
+    let now = sequence.lock().unwrap().clone();
+    let new: Vec<_> = (now.events.iter())
+        .filter(|event| before.get(event.id).is_none())
+        .collect();
+    assert_eq!(new.len(), 1);
+    assert_eq!(new[0].data, before.get(1).unwrap().data);
+    assert_eq!(e.marked, [new[0].id], "what was pasted is selected");
+    let out = e.event(&gesture("copy", vec![]), 3);
+    assert!(out.clipboard.is_none());
 }

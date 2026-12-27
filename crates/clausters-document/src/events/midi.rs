@@ -415,7 +415,14 @@ fn sampled<T: PartialEq>(
 /// A bend goes as far as its channel's range, which is MIDI's own two
 /// semitones unless `ranges` says the file sets another: one that goes farther
 /// than that sets the range it needs (RPN 0), and loses nothing.
-pub(super) fn write(sequence: &EventSequence, ranges: &HashMap<u8, f64>) -> Vec<(f64, Vec<u8>)> {
+///
+/// A note of an MPE zone takes the member channel free longest; with `placed`,
+/// its own where it states a member no other note holds then.
+pub(super) fn write(
+    sequence: &EventSequence,
+    ranges: &HashMap<u8, f64>,
+    placed: bool,
+) -> Vec<(f64, Vec<u8>)> {
     let spec = match sequence.midi {
         Some(MidiSpec::Midi2) => MidiSpec::Mpe {
             upper: false,
@@ -457,11 +464,17 @@ pub(super) fn write(sequence: &EventSequence, ranges: &HashMap<u8, f64>) -> Vec<
         let channel = if is_note && !free_at.is_empty() {
             // The member free longest; with every one busy, the one free
             // soonest.
+            let own = (keys.get("channel").and_then(Value::as_f64))
+                .filter(|_| placed)
+                .map(|c| c as u8);
             let free = free_at
                 .iter()
                 .enumerate()
                 .filter(|(_, (_, free))| *free <= at)
-                .min_by(|a, b| a.1.1.total_cmp(&b.1.1))
+                .min_by(|a, b| {
+                    let other = |member: u8| own != Some(member);
+                    (other(a.1.0).cmp(&other(b.1.0))).then(a.1.1.total_cmp(&b.1.1))
+                })
                 .or_else(|| {
                     free_at
                         .iter()

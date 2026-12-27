@@ -28,6 +28,10 @@ pub struct Outcome {
     /// the roll, which its holder opens beside this window, left as it is.
     #[serde(skip)]
     pub opens: Vec<String>,
+    /// **What to put on the clipboard**, when the turn copied or cut: the
+    /// document holding the notes, whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<String>,
     /// What to send the host.
     pub answer: Option<Answer>,
     /// The stamp a [`Kind::Step`] is answered with.
@@ -791,12 +795,20 @@ impl NotesEditor {
         undo: bool,
         redo: bool,
     ) -> std::collections::BTreeMap<&'static str, clausters_editing::verbs::ActionState> {
-        let format = self.held().format();
-        let notation = format == events::Format::Notation;
-        let channel_refused = {
-            let held = self.held();
-            roll::channel_refused(&held, Mode::of(&held))
-        };
+        let held = self.held();
+        let notation = held.format() == events::Format::Notation;
+        let channel_refused = roll::channel_refused(&held, Mode::of(&held));
+        // what the sequence's format, or the one a copy is asked in, has no
+        // spelling for
+        let unsaid: std::collections::BTreeMap<&str, String> = (roll::lanes::CURVE_VERBS.iter())
+            .filter_map(|verb| Some((*verb, roll::lanes::refused(&held, verb)?)))
+            .chain(
+                CONVERSIONS
+                    .iter()
+                    .filter_map(|verb| Some((*verb, conversion_refused(verb, &held)?))),
+            )
+            .collect();
+        drop(held);
         crate::chrome::grid_actions(
             crate::chrome::App::Notes,
             !self.view,
@@ -845,8 +857,8 @@ impl NotesEditor {
                     "the sequence is not written as notation: convert a copy to edit a page",
                 );
             }
-            if let Some(why) = conversion_refused(verb, format) {
-                state.refuse(&why);
+            if let Some(why) = unsaid.get(verb) {
+                state.refuse(why);
             }
             if roll::CHANNEL_VERBS.contains(&verb)
                 && let Some(why) = channel_refused
@@ -1022,8 +1034,7 @@ impl NotesEditor {
         out: &mut Outcome,
         shown: &mut Vec<Correction>,
     ) -> Option<String> {
-        let format = self.held().format();
-        if let Some(why) = conversion_refused(verb, format) {
+        if let Some(why) = conversion_refused(verb, &self.held()) {
             return Some(why);
         }
         if verb == "convert_notation" {
@@ -1289,10 +1300,16 @@ impl NotesEditor {
         }
     }
 
+    /// The sequence's lanes, of the channel edited ([`roll::lanes`]).
+    fn lanes(&self) -> Vec<(String, String)> {
+        let channel = self.editing().channel;
+        roll::lanes(&self.held(), channel)
+    }
+
     /// **The lanes offered as tabs**: the sequence's, but those the display
     /// takes off.
     fn lanes_offered(&self) -> Vec<(String, String)> {
-        roll::lanes(&self.held())
+        self.lanes()
             .into_iter()
             .filter(|(name, _)| self.display.shows_lane(name))
             .collect()
@@ -1363,7 +1380,7 @@ impl NotesEditor {
     /// holds beyond its boxes ([`display`]).
     /// The names of the lanes the display panel has a switch for.
     fn display_lane_names(&self) -> Vec<String> {
-        roll::lanes(&self.held())
+        self.lanes()
             .into_iter()
             .take(display::LANE_SLOTS)
             .map(|(name, _)| name)
@@ -1390,7 +1407,7 @@ impl NotesEditor {
         use crate::panels::{Edge, Panel};
         let ids = &self.dialogs.ids;
         let events = self.panel.then(|| self.events_contents()).flatten();
-        let lanes = roll::lanes(&self.held());
+        let lanes = self.lanes();
         let display = self
             .display_panel
             .then(|| self.display.panel(ids, &lanes, self.notation()))
@@ -1453,7 +1470,7 @@ impl NotesEditor {
         if !self.display_panel {
             return Vec::new();
         }
-        let lanes = roll::lanes(&self.held());
+        let lanes = self.lanes();
         let notation = self.notation();
         self.display
             .corrections(&self.dialogs.ids, &lanes, notation)
@@ -1481,7 +1498,7 @@ impl NotesEditor {
             .first()
             .cloned()
             .or_else(|| tag.parse::<f64>().ok().map(Value::from));
-        let lanes = roll::lanes(&self.held());
+        let lanes = self.lanes();
         let Some(request) = value.and_then(|v| display::Display::read(name, &v, &lanes)) else {
             return (None, Vec::new());
         };
@@ -2036,9 +2053,32 @@ impl NotesEditor {
             corrections.extend(self.panel_corrections());
             return (None, corrections);
         }
+        if matches!(tag, "copy" | "cut") {
+            // **the notes whole**, as the sequence has them and not as the
+            // roll draws them
+            if tag == "cut" && !self.editable {
+                return (Some(crate::notes::READ_ONLY.into()), Vec::new());
+            }
+            let copied = {
+                let held = self.held();
+                let axis = Axis::of(&held, self.rate);
+                roll::copies::copy(&held, values, &axis, &self.domain)
+            };
+            let Some(copied) = copied else {
+                return (Some("nothing is selected".into()), Vec::new());
+            };
+            out.clipboard = Some(copied.to_json());
+            if tag == "copy" {
+                return (None, Vec::new());
+            }
+        }
+        if tag == "paste" {
+            return self.pasted(widget, values, out);
+        }
         if !matches!(
             tag,
             "notes"
+                | "cut"
                 | "osc"
                 | "points"
                 | "join"
@@ -2054,6 +2094,32 @@ impl NotesEditor {
             return (None, Vec::new());
         }
         self.written(None, widget, tag, values, out)
+    }
+
+    /// **The clipboard's notes written at a position**, and selected.
+    fn pasted(
+        &mut self,
+        widget: i64,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let held = |of: &Self| -> std::collections::HashSet<u64> {
+            of.held().events.iter().map(|e| e.id).collect()
+        };
+        let before = held(self);
+        let (said, mut corrections) = self.written(None, widget, "paste", values, out);
+        let mut new: Vec<u64> = held(self).difference(&before).copied().collect();
+        if new.is_empty() {
+            return (said, corrections);
+        }
+        new.sort_unstable();
+        corrections.push(Correction {
+            widget,
+            props: json!({ "selected": new }),
+        });
+        self.mark(new);
+        corrections.extend(self.panel_corrections());
+        (said, corrections)
     }
 
     /// **A report of the roll written into the sequence**: one edit, one entry.
@@ -2105,9 +2171,13 @@ impl NotesEditor {
                 None => sequence.edit(intent),
             };
             match edited {
-                Ok(change) => change
-                    .applied
-                    .then(|| (recorded(&change, &intake.label), change.renumbered)),
+                Ok(change) => change.applied.then(|| {
+                    (
+                        recorded(&change, &intake.label),
+                        change.renumbered,
+                        intake.said,
+                    )
+                }),
                 Err(why) => {
                     drop(sequence);
                     return (Some(why), self.resync_widget(widget));
@@ -2115,8 +2185,8 @@ impl NotesEditor {
             }
         };
         let mut said = None;
-        if let Some((record, renumbered)) = edited {
-            said = events::ids::describe(&renumbered);
+        if let Some((record, renumbered, left_out)) = edited {
+            said = left_out.or_else(|| events::ids::describe(&renumbered));
             self.gestures.interrupted();
             out.record = Some(record);
             out.changed = true;
@@ -2889,10 +2959,11 @@ fn spec_of(verb: &str) -> Option<(events::MidiSpec, &'static str)> {
     })
 }
 
-/// **Why conversion `verb` is refused over a sequence in `format`**: it is
-/// written so already. `None` for a conversion that makes a copy in another
+/// **Why conversion `verb` is refused over `sequence`**: it is written so
+/// already, or holds a curve the other format has no spelling for. `None` for a conversion that makes a copy in another
 /// format, or a verb that is no conversion.
-fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
+fn conversion_refused(verb: &str, sequence: &EventSequence) -> Option<String> {
+    let format = sequence.format();
     let same = match verb {
         "convert_notation" => format == events::Format::Notation,
         "convert_events" => format == events::Format::Events,
@@ -2919,6 +2990,7 @@ fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
         };
         format!("the sequence is written as {name} already")
     })
+    .or_else(|| sequence.unsayable(spec_of(verb)?.0))
 }
 
 pub mod preferences;

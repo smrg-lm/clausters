@@ -7,7 +7,11 @@ use super::*;
 /// the same flat quintuple JSON a `/gui_set notes` takes, so a block copied out
 /// of one roll pastes into another and a field's text pastes into neither.
 pub(crate) fn clipboard_notes(clip: &crate::host::clipboard::Clip) -> Option<Vec<notes::Note>> {
-    let value: Value = serde_json::from_str(&clip.text()).ok()?;
+    use clausters_document::clipboard::Content;
+    let value: Value = match clip.doc().map(|doc| &doc.content) {
+        Some(Content::Events { notes, .. }) => Value::from(notes.clone()),
+        _ => serde_json::from_str(&clip.text()).ok()?,
+    };
     let notes = parse_notes(&parse::as_array_props("notes", &value));
     (!notes.is_empty()).then_some(notes)
 }

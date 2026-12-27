@@ -18,12 +18,13 @@ impl Notes {
         grid: Rect,
         nav: &View,
         axis: pianoroll::Pitches,
+        kept: &dyn Fn(usize) -> bool,
     ) {
         if self.written.voices.len() != 2 * self.notes.len() {
             return;
         }
         let (mesh, m, theme) = d.parts();
-        for (i, n) in self.notes.iter().enumerate() {
+        for (i, n) in self.notes.iter().enumerate().filter(|(i, _)| kept(*i)) {
             let Some(r) = pianoroll::note_rect(grid, nav, 0.0, n, axis) else {
                 continue;
             };
@@ -300,16 +301,20 @@ impl Notes {
                 )
             }
         };
-        let note = pianoroll::note_hit(
-            grid,
-            &nav,
-            0.0,
-            &self.notes,
-            self.axis(m),
-            cx as f32,
-            cy as f32,
-        )
-        .map(|hit| hit.index);
+        let under = |faint: bool| {
+            pianoroll::note_hit(
+                grid,
+                &nav,
+                0.0,
+                &self.notes,
+                self.axis(m),
+                cx as f32,
+                cy as f32,
+                &|i| self.written.dimmed(i) == faint,
+            )
+        };
+        // the one in sight: a note taken is over one that is not
+        let note = under(false).or_else(|| under(true)).map(|hit| hit.index);
         let value = match (curve, note) {
             (Some(curve), _) => curve,
             // A note's channel is counted from 1, the way MIDI shows one.

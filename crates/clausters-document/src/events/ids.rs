@@ -295,6 +295,41 @@ impl EventSequence {
         }
     }
 
+    /// **Events of another sequence as this one would hold them**, more of its
+    /// own: each and each of its curves under an id the counter has not given
+    /// out, and a join between two of them kept. One to a note that did not
+    /// come is dropped.
+    #[must_use]
+    pub fn numbered(&self, events: &[super::Event]) -> Vec<super::Event> {
+        let mut next = self.next_id;
+        let mut mint = || {
+            next += 1;
+            next
+        };
+        let mut out = events.to_vec();
+        let mut now: HashMap<u64, u64> = HashMap::new();
+        for event in &mut out {
+            let was = std::mem::replace(&mut event.id, mint());
+            if was != 0 {
+                now.insert(was, event.id);
+            }
+            for curve in &mut event.automation {
+                curve.id = NodeId(mint());
+            }
+        }
+        for event in &mut out {
+            if let serde_json::Value::Object(keys) = &mut event.data.0
+                && let Some(joins) = keys.get("joins").and_then(serde_json::Value::as_u64)
+            {
+                match now.get(&joins) {
+                    Some(id) => keys.insert("joins".into(), serde_json::json!(id)),
+                    None => keys.remove("joins"),
+                };
+            }
+        }
+        out
+    }
+
     /// **One event coming in**: its id kept when nothing else holds it, else
     /// minted, and each of its curves the same against the space and against
     /// each other. What [`super::EventsIntent::Add`] takes an event in by.

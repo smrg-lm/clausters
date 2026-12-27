@@ -623,26 +623,33 @@ pub fn staff_voice(keys: &Map<String, Value>) -> [usize; 2] {
 /// How tall a sequence curve's row under the plane is drawn.
 pub const CURVE_H: f64 = 40.0;
 
-/// **What a curve is drawn over**: its label, its value range
-/// ([`crate::points::range`]), and whether it is a bend (drawn in the plane
-/// when it is a note's). The target says what it moves -- `{"cc": n}`,
-/// `{"bend": ...}`, `{"pressure": ...}`, `{"timbre": ...}`, `{"control":
-/// name}` -- and a name on the curve wins over the label it gives. A sequence curve's `channel` (the notes' own count,
-/// from 0) is the channel it acts on, and none is every channel.
 /// **The lanes a roll can show, one at a time**: the notes' velocities, then
 /// each of the sequence's curves -- `(name, label)`, a curve's name its id.
+/// With one `channel` edited, its curves and those of every channel.
 #[must_use]
-pub fn lanes(sequence: &EventSequence) -> Vec<(String, String)> {
+pub fn lanes(sequence: &EventSequence, channel: Option<u8>) -> Vec<(String, String)> {
+    let taken = |curve: &&Automation<Beat>| {
+        let on = curve.target.0.get("channel").and_then(Value::as_f64);
+        channel.is_none_or(|edited| on.is_none_or(|on| on == f64::from(edited)))
+    };
     std::iter::once(("velocity".to_string(), "velocity".to_string()))
         .chain(
             sequence
                 .automation
                 .iter()
+                .filter(taken)
                 .map(|curve| (curve.id.0.to_string(), curve_look(curve).0)),
         )
         .collect()
 }
 
+/// **What a curve is drawn over**: its label, its value range
+/// ([`crate::points::range`]), and whether it is a bend (drawn in the plane
+/// when it is a note's). The target says what it moves -- `{"cc": n}`,
+/// `{"bend": ...}`, `{"pressure": ...}`, `{"timbre": ...}`, `{"control":
+/// name}` -- and a name on the curve wins over the label it gives. A sequence
+/// curve's `channel` (the notes' own count, from 0) is the channel it acts on,
+/// said after either, and none is every channel.
 fn curve_look<T: TimeAxis>(curve: &Automation<T>) -> (String, f64, f64, bool) {
     let target = curve.target.0.as_object();
     let has = |key: &str| target.is_some_and(|t| t.contains_key(key));
@@ -667,11 +674,12 @@ fn curve_look<T: TimeAxis>(curve: &Automation<T>) -> (String, f64, f64, bool) {
     let (min, max) = crate::points::range(&curve.target.0);
     // A curve's channel is part of what it is on, as in MIDI, and shown the
     // way MIDI shows a channel: counted from 1.
+    let label = curve.name.clone().unwrap_or(label);
     let label = match read("channel") {
         Some(channel) => format!("{label} ch {}", channel + 1.0),
         None => label,
     };
-    (curve.name.clone().unwrap_or(label), min, max, pitch)
+    (label, min, max, pitch)
 }
 
 /// A point as the wire carries it, `at` already in view units.
@@ -873,6 +881,10 @@ fn same(a: f64, b: f64) -> bool {
 /// `axis` where the roll drew the beats, `editing` how the roll edits. The
 /// strip the hand did not touch is carried through untouched.
 ///
+/// `cut` with the ids of the selected notes takes them away, and `paste` with
+/// a position and the clipboard's document writes its notes there
+/// ([`copies`]).
+///
 /// `join` and `unjoin` with the ids of the selected notes are the roll's own
 /// two verbs over a line (`Join`, `Unjoin`).
 pub fn intake(
@@ -913,6 +925,20 @@ pub fn intake(
             serde_json::to_value(&intent).unwrap_or(Value::Null),
             "split",
         );
+    }
+    if tag == "cut" {
+        let ids = copies::ids(values);
+        if ids.is_empty() {
+            return Intake::refused("nothing is selected");
+        }
+        let intent = EventsIntent::WriteEvents {
+            events: Vec::new(),
+            without: ids,
+        };
+        return Intake::edit(serde_json::to_value(&intent).unwrap_or(Value::Null), "cut");
+    }
+    if tag == "paste" {
+        return copies::paste(sequence, values, axis, domain, editing);
     }
     if TRANSPOSITIONS.contains(&tag) {
         return transpose(sequence, tag, values, domain, editing);
@@ -1229,6 +1255,11 @@ fn transpose(
     )
 }
 
+/// Why a build with no notation layer edits no page.
+#[cfg(not(feature = "notation"))]
+const NO_NOTATION: &str =
+    "the roll's notation mode needs the notation layer, which this build leaves out";
+
 /// **A gesture of the roll in notation mode**, read by the rules of notation
 /// (`notation`), or refused where the build has no notation layer.
 fn notation_intake(
@@ -1246,9 +1277,20 @@ fn notation_intake(
     #[cfg(not(feature = "notation"))]
     {
         let _ = (sequence, tag, values, axis, domain, editing);
-        Intake::refused(
-            "the roll's notation mode needs the notation layer, which this build leaves out",
-        )
+        Intake::refused(NO_NOTATION)
+    }
+}
+
+/// [`notation_intake`], of notes of a page pasted on this one.
+fn notation_paste(sequence: &EventSequence, events: Vec<Event>, editing: &Editing) -> Intake {
+    #[cfg(feature = "notation")]
+    {
+        notation::paste(sequence, events, editing)
+    }
+    #[cfg(not(feature = "notation"))]
+    {
+        let _ = (sequence, events, editing);
+        Intake::refused(NO_NOTATION)
     }
 }
 
@@ -1461,16 +1503,23 @@ fn pitch_lines(
     if value(0.0).is_none() || !says_more {
         return Vec::new();
     }
-    let drawn: HashSet<u64> = drawn.iter().copied().collect();
+    let ids: HashSet<u64> = drawn.iter().copied().collect();
+    let written: HashMap<u64, f64> = (sequence.events.iter())
+        .filter(|event| ids.contains(&event.id))
+        .filter_map(|event| Some((event.id, domain.value(event.keys())?)))
+        .collect();
     clausters_document::events::sounding::pitch_runs(sequence)
         .into_iter()
-        .filter(|run| run.notes.iter().all(|id| drawn.contains(id)))
+        .filter(|run| run.notes.iter().all(|id| ids.contains(id)))
+        // **a note held off its own pitch says more than its box**, as one
+        // that moves does
         .filter(|run| {
+            let own = run.notes.first().and_then(|id| written.get(id));
             run.notes.len() > 1
-                || run
-                    .points
-                    .windows(2)
-                    .any(|pair| (pair[0][1] - pair[1][1]).abs() > 1e-9)
+                || own.is_none_or(|own| {
+                    let off = |midi: f64| value(midi).is_some_and(|v| !same(v, *own));
+                    run.points.iter().any(|point| off(point[1]))
+                })
         })
         .map(|run| {
             run.points
@@ -1671,6 +1720,7 @@ fn markers(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Option<Ev
     Some(EventsIntent::WriteEvents { events, without })
 }
 
+pub mod copies;
 pub mod lanes;
 pub mod notation;
 

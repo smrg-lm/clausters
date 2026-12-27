@@ -52,6 +52,19 @@ fn target_of(verb: &str) -> Option<(Value, f64)> {
     })
 }
 
+/// **Why the sequence's format refuses the curve `verb` adds**, or `None`
+/// where it can say it, and for a verb that adds none.
+#[must_use]
+pub fn refused(sequence: &EventSequence, verb: &str) -> Option<String> {
+    let (target, _) = target_of(verb)?;
+    let spec = sequence.midi?;
+    if verb.starts_with("note_") {
+        spec.refuses_note(&target)
+    } else {
+        spec.refuses_channel(&target)
+    }
+}
+
 /// A curve over `target`, at `value` from its start.
 fn curve(target: Value, value: f64) -> Automation<Beat> {
     let mut curve = Automation::new(NodeId(0), Opaque(target));

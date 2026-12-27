@@ -46,6 +46,9 @@ pub struct Intake {
     /// Why a gesture this domain understands cannot be written, as the sentence
     /// the user is shown.
     pub refusal: Option<String>,
+    /// What an edit that was written left out, as the sentence the user is
+    /// shown.
+    pub said: Option<String>,
     /// What an undo menu calls this gesture.
     pub label: String,
 }

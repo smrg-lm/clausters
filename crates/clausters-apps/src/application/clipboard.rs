@@ -59,9 +59,12 @@ impl Exchange {
     ) -> Result<String, String> {
         let mut doc = document;
         // **A copy of regions names the sources of the multitrack it is of**,
-        // which that multitrack keeps, and a passage of a score is all there:
-        // nothing is held for either.
-        if matches!(doc.content, Content::Regions { .. } | Content::Score { .. }) {
+        // which that multitrack keeps, and a passage of a score or a
+        // block of notes is all there: nothing is held for any of them.
+        if matches!(
+            doc.content,
+            Content::Regions { .. } | Content::Score { .. } | Content::Events { .. }
+        ) {
             let raw = doc.to_json();
             self.published = Some(doc);
             return Ok(raw);

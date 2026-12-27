@@ -2120,6 +2120,16 @@ code that keeps it lives.
   window adds files rather than replacing one, so its New and Open let nothing
   go; it asks about the file it shows, Close file about that one, and a close
   brings each file with changes into view in turn.
+- **With one channel or one voice edited, a roll acts on it alone.** The notes
+  of the others are drawn faint and under the ones edited, and take no press,
+  no *Select all* and no quantize; a faint note over one that is edited hides
+  it neither from the eye nor from the pointer. The lanes offered are the
+  channel's curves and those of every channel. The clipboard carries whole
+  notes, keys, curves and joins, and a paste says what the format it lands in
+  could not keep.
+- **What a document's format cannot say is refused before it is asked**: a
+  conversion or a curve with no spelling there is a disabled entry with the
+  reason, never one that answers with it.
 - **An application that opens files opens without one, and outlives its
   last.** Where an application holds files or documents of its own -- opens,
   adds and closes them -- it opens with none, its window keeping the menu bar,

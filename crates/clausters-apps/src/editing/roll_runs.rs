@@ -183,6 +183,10 @@ impl Editing {
                 }
                 // **files let go over the roll**, for the host to open, each
                 // in a roll of its own
+                // **a copy or a cut of notes**, on the clipboard
+                if let Some(document) = &outcome.clipboard {
+                    self.on_clipboard(member, document, ran);
+                }
                 if !outcome.opens.is_empty() {
                     ran.effects.push(effect(
                         "open_files",

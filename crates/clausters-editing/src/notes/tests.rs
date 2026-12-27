@@ -1283,3 +1283,146 @@ fn a_slur_taken_away_leaves_no_empty_list() {
     let unslurred = in_notation(&slurred, "slur", &ids[1..], &editing).unwrap();
     assert_eq!(unslurred.notation, s.notation);
 }
+
+/// **A paste writes the notes whole**, keys and curves, at the position and in
+/// the channel edited: beside what they were copied from, once they were cut,
+/// and in another sequence. A join between two of them stays theirs.
+#[test]
+fn a_paste_writes_the_notes_copied_with_all_they_have() {
+    let axis = Axis::constant(100.0);
+    let mut s = curved();
+    s.edit(EventsIntent::Join { ids: vec![1, 2] }).unwrap();
+    let whole = |e: &Event| {
+        let points: Vec<_> = e.automation.iter().map(|a| a.points.clone()).collect();
+        (e.data.0["instrument"].clone(), points)
+    };
+    let ids = [json!(1), json!(2)];
+    let doc = copies::copy(&s, &ids, &axis, &YDomain::midi()).unwrap();
+    let clausters_document::clipboard::Content::Events { notes, .. } = &doc.content else {
+        panic!("notes");
+    };
+    assert_eq!(notes.len(), 10, "and as a roll with no sequence takes them");
+    let at = [json!(500.0), json!(doc.to_json())];
+    let cut = answered(&s, "cut", &ids, &Editing::default()).unwrap();
+    assert_eq!(cut.events.len(), s.events.len() - 2);
+    for into in [&s, &cut, &EventSequence::default()] {
+        let intake = intake(
+            into,
+            "paste",
+            &at,
+            &axis,
+            &YDomain::midi(),
+            &Editing::default(),
+        );
+        assert_eq!((intake.label.as_str(), &intake.said), ("paste", &None));
+        let after = applied(into, &intake);
+        assert_eq!(after.events.len(), into.events.len() + 2);
+        let [first, second] = &after.events[after.events.len() - 2..] else {
+            unreachable!()
+        };
+        assert_eq!((first.at.0, second.at.0), (5.0, 6.0));
+        assert_eq!(whole(first), whole(&s.events[0]));
+        assert_eq!(second.data.0["joins"], json!(first.id));
+        assert!(into.get(first.id).is_none(), "an id of its own");
+    }
+
+    let edited = Editing {
+        channel: Some(3),
+        ..Editing::default()
+    };
+    let after = answered(&EventSequence::default(), "paste", &at, &edited).unwrap();
+    assert!(after.events.iter().all(|e| e.data.0["channel"] == json!(3)));
+}
+
+/// **A paste into a format that cannot say a note's curves says so**, and
+/// writes the notes without them.
+#[test]
+fn a_paste_says_what_a_format_leaves_out() {
+    let axis = Axis::constant(100.0);
+    let doc = copies::copy(&curved(), &[json!(1)], &axis, &YDomain::midi()).unwrap();
+    let at = [json!(0.0), json!(doc.to_json())];
+    let into = |midi| EventSequence {
+        midi: Some(midi),
+        ..EventSequence::default()
+    };
+    let pasted = |midi| {
+        let s = into(midi);
+        let intake = intake(
+            &s,
+            "paste",
+            &at,
+            &axis,
+            &YDomain::midi(),
+            &Editing::default(),
+        );
+        (applied(&s, &intake).events.remove(0), intake.said)
+    };
+    let (note, said) = pasted(clausters_document::events::MidiSpec::Midi1);
+    assert!(note.automation.is_empty());
+    assert_eq!(
+        said.unwrap(),
+        "pasted without the notes' curves, which MIDI 1.0 cannot say"
+    );
+    let (note, said) = pasted(clausters_document::events::MidiSpec::Midi2);
+    assert_eq!((note.automation.len(), said), (1, None));
+}
+
+/// **Notes of a page keep what is written of them**, and those of a roll with
+/// no sequence are written as drawn ones are.
+#[cfg(feature = "notation")]
+#[test]
+fn a_paste_on_a_page_keeps_what_is_written() {
+    let page = |events| EventSequence {
+        page: true,
+        ..EventSequence::new(events)
+    };
+    let s = page(vec![Event::new(
+        0.0,
+        json!({"midinote": 66, "dur": 1.0, "value": [1, 4], "staff": 0, "voice": 0,
+               "pitches": [{"step": "f", "alter": 1, "octave": 4}],
+               "articulations": ["stacc"]}),
+    )]);
+    let ids = [json!(s.events[0].id)];
+    let doc = copies::copy(&s, &ids, &Axis::constant(1.0), &YDomain::midi()).unwrap();
+    let paste = |doc: String| {
+        answered(&s, "paste", &[json!(2.0), json!(doc)], &notation_editing())
+            .unwrap()
+            .events
+            .remove(1)
+    };
+    let note = paste(doc.to_json());
+    assert_eq!(note.at.0, 2.0);
+    for key in ["value", "pitches", "articulations"] {
+        assert_eq!(note.data.0[key], s.events[0].data.0[key], "{key}");
+    }
+    let note = paste("[7.0, 1.0, 60.0, 90.0, 0.0]".into());
+    assert_eq!((note.at.0, &note.data.0["value"]), (2.0, &json!([1, 4])));
+    assert!(
+        answered(
+            &s,
+            "paste",
+            &[json!(0.0), json!("hola")],
+            &notation_editing()
+        )
+        .is_err()
+    );
+}
+
+/// **A note held off its own pitch has its line**, though nothing in it moves.
+#[test]
+fn a_held_bend_draws_its_pitch() {
+    let mut seq = EventSequence::new(vec![Event::new(
+        0.0,
+        json!({"midinote": 60, "sustain": 1.0, "channel": 1}),
+    )]);
+    let line = |seq: &EventSequence| {
+        let axis = Axis::constant(100.0);
+        project(seq, &YDomain::midi(), &axis, &Editing::default()).lines
+    };
+    for (value, drawn) in [(0.0, 0), (1.0, 1)] {
+        let curve = json!({"id": 0, "target": {"bend": true}, "visible": true,
+            "points": [{"at": 0.0, "value": value}]});
+        seq.events[0].automation = vec![serde_json::from_value(curve).unwrap()];
+        assert_eq!(line(&seq).len(), drawn, "bent by {value}");
+    }
+}

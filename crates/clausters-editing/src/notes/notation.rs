@@ -71,7 +71,7 @@ fn stated(keys: &Map<String, Value>) -> Option<f64> {
 }
 
 #[cfg(feature = "notation")]
-pub use gated::intake;
+pub use gated::{intake, paste};
 
 #[cfg(feature = "notation")]
 mod gated {
@@ -340,6 +340,54 @@ mod gated {
         let mut after = sequence.clone();
         after.edit(EventsIntent::SetEvents { events })?;
         Ok(after)
+    }
+
+    /// **Notes of a page pasted on this one**, `events` at the beats they are to
+    /// start on: their written values, spelling and marks kept, the first on
+    /// the reading's grid. Those of one voice go to the voice edited; those of
+    /// several keep the voices they had where the page has the staves.
+    pub fn paste(sequence: &EventSequence, mut events: Vec<Event>, editing: &Editing) -> Intake {
+        let interp = default_interpretation();
+        let grid = Grid::of(&Transcription::of(sequence), sequence);
+        let first = events.iter().map(|e| e.at.0).fold(f64::INFINITY, f64::min);
+        let by = grid.onset(first) - first;
+        let staves: usize = (sequence.parts_read().iter())
+            .map(|part| part.staves.max(1))
+            .sum();
+        let voices: BTreeSet<[usize; 2]> = events.iter().map(|e| staff_voice(e.keys())).collect();
+        let several = voices.len() > 1 && voices.iter().all(|[staff, _]| *staff < staves.max(1));
+        for event in &mut events {
+            event.at = Beat(event.at.0 + by);
+            let mut keys = event.keys().clone();
+            let voice = if several {
+                staff_voice(&keys)
+            } else {
+                editing.voice
+            };
+            keys.insert("staff".into(), json!(voice[0]));
+            keys.insert("voice".into(), json!(voice[1]));
+            keys.insert("channel".into(), json!(channel_of(sequence, voice)));
+            event.data = Opaque(Value::Object(keys));
+        }
+        let mut all = sequence.events.clone();
+        all.extend(events);
+        if editing.monophonic {
+            monophonic(sequence, &mut all, true);
+        }
+        let mut after = sequence.clone();
+        let realized = refuse_overlaps(sequence, &all)
+            .and_then(|()| after.edit(EventsIntent::SetEvents { events: all }))
+            .and_then(|_| clausters_document::events::realize::realize(&after, &interp));
+        match realized {
+            Ok(after) => {
+                let intent = amend::between(sequence, &after).0;
+                Intake::edit(
+                    serde_json::to_value(&intent).unwrap_or(Value::Null),
+                    "paste",
+                )
+            }
+            Err(why) => Intake::refused(why),
+        }
     }
 
     /// **Two notes of one voice may not overlap** where its part writes its

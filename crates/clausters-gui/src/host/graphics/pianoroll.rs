@@ -325,7 +325,8 @@ pub fn draw_grid_background(d: &mut Draw, grid: Rect, lo: f32, hi: f32) {
 /// primitive both the widget and the clip body use. When `color_velocity` the
 /// note fill brightens with velocity. `selected` indices draw highlighted (the
 /// multi-note selection; the clip body passes none). `axis` is where a note
-/// sits and how tall it is ([`Pitches`]).
+/// sits and how tall it is ([`Pitches`]). Only the notes `kept` says by index
+/// are drawn.
 #[allow(clippy::too_many_arguments)] // one time-and-pitch mapping, all scalars
 pub fn draw_notes(
     d: &mut Draw,
@@ -337,6 +338,7 @@ pub fn draw_notes(
     axis: Pitches,
     color_velocity: bool,
     selected: &[usize],
+    kept: &dyn Fn(usize) -> bool,
 ) {
     let (mesh, m, theme) = d.parts();
     if grid.w <= 0.0 || grid.h <= 0.0 {
@@ -344,7 +346,7 @@ pub fn draw_notes(
     }
     let h = axis.note_height(grid);
     let (x_lo, x_hi) = (grid.x, grid.x + grid.w);
-    for (i, n) in notes.iter().enumerate() {
+    for (i, n) in notes.iter().enumerate().filter(|(i, _)| kept(*i)) {
         // x maps through `field` -- the pixel domain the shared `nav` spans (the
         // lane body for a clip, the grid itself for the dedicated view) -- then
         // clamps to the clip's own `grid` bounds, exactly as `track::draw_curve`
@@ -659,6 +661,15 @@ pub fn note_rect(grid: Rect, nav: &View, offset: f64, n: &Note, axis: Pitches) -
     Some(Rect::new(x0, y, x1 - x0, h))
 }
 
+/// **[`note_rect`] with its whole height**, past the grid's edge where the
+/// window cuts it: what a value inside the box is measured on.
+pub fn note_box(grid: Rect, nav: &View, offset: f64, n: &Note, axis: Pitches) -> Option<Rect> {
+    let shown = note_rect(grid, nav, offset, n, axis)?;
+    let h = axis.note_height(grid);
+    let y = axis.y(axis.anchor(n.pitch), grid) - h * 0.5;
+    Some(Rect::new(shown.x, y, shown.w, h))
+}
+
 /// The narrowest a note is drawn, and pressed, in pixels: one as short as a
 /// click, or of no length, is still a note to find.
 const LEAST_W: f32 = 3.0;
@@ -671,7 +682,7 @@ fn note_span(grid: Rect, nav: &View, offset: f64, n: &Note) -> (f32, f32) {
 }
 
 /// The note under `(x, y)` in the grid, if any -- the last drawn (topmost) match
-/// wins. Returns the edge part when the cursor is within `EDGE_PX` of a wide
+/// wins, among those `kept` says by index. Returns the edge part when the cursor is within `EDGE_PX` of a wide
 /// enough note's start/end, else the body.
 #[allow(clippy::too_many_arguments)] // one time-and-pitch mapping, all scalars
 pub fn note_hit(
@@ -682,10 +693,11 @@ pub fn note_hit(
     axis: Pitches,
     x: f32,
     y: f32,
+    kept: &dyn Fn(usize) -> bool,
 ) -> Option<NoteHit> {
     let h = axis.note_height(grid);
     let mut found: Option<NoteHit> = None;
-    for (i, n) in notes.iter().enumerate() {
+    for (i, n) in notes.iter().enumerate().filter(|(i, _)| kept(*i)) {
         if !axis.visible(n.pitch) {
             continue; // scrolled out of the pitch window: not drawn, not grabbable
         }
@@ -741,6 +753,7 @@ mod tests {
                 Pitches::rows(60.0, 71.0),
                 true,
                 &[],
+                &|_| true,
             );
             mesh.colors_by_y().next().expect("drawn").1
         };
@@ -757,7 +770,7 @@ mod tests {
         let r = note_rect(grid(), &nav(), 0.0, &n, axis).expect("drawn");
         assert_eq!(r.w, LEAST_W);
         let (x, y) = (r.x + 1.0, r.y + r.h * 0.5);
-        assert!(note_hit(grid(), &nav(), 0.0, &[n], axis, x, y).is_some());
+        assert!(note_hit(grid(), &nav(), 0.0, &[n], axis, x, y, &|_| true).is_some());
     }
 
     fn nav() -> View {
@@ -802,12 +815,34 @@ mod tests {
         let x = (to_x(100.0, &nv, g) + to_x(500.0, &nv, g)) as f32 * 0.5;
         // Inside a window holding it: the row is hit at its own y.
         let yc = pitch_to_y(84.0, 72.0, 96.0, g);
-        assert!(note_hit(g, &nv, 0.0, &notes, Pitches::rows(72.0, 96.0), x, yc).is_some());
+        assert!(
+            note_hit(
+                g,
+                &nv,
+                0.0,
+                &notes,
+                Pitches::rows(72.0, 96.0),
+                x,
+                yc,
+                &|_| true
+            )
+            .is_some()
+        );
         // Zoomed onto 48..72, the note is a whole octave above the top row.
         assert!(!pitch_visible(84.0, 48.0, 72.0));
         for y in [g.y, g.y + 1.0, g.y + g.h * 0.5, g.y + g.h - 1.0] {
             assert!(
-                note_hit(g, &nv, 0.0, &notes, Pitches::rows(48.0, 72.0), x, y).is_none(),
+                note_hit(
+                    g,
+                    &nv,
+                    0.0,
+                    &notes,
+                    Pitches::rows(48.0, 72.0),
+                    x,
+                    y,
+                    &|_| true
+                )
+                .is_none(),
                 "grabbed at y {y}"
             );
         }
@@ -852,10 +887,30 @@ mod tests {
         let x1 = to_x(500.0, &nv, g) as f32;
         let yc = pitch_to_y(60.0, 24.0, 96.0, g);
         // Near the start edge.
-        let h = note_hit(g, &nv, 0.0, &notes, Pitches::rows(24.0, 96.0), x0 + 1.0, yc).unwrap();
+        let h = note_hit(
+            g,
+            &nv,
+            0.0,
+            &notes,
+            Pitches::rows(24.0, 96.0),
+            x0 + 1.0,
+            yc,
+            &|_| true,
+        )
+        .unwrap();
         assert_eq!(h.part, Part::Start);
         // Near the end edge.
-        let h = note_hit(g, &nv, 0.0, &notes, Pitches::rows(24.0, 96.0), x1 - 1.0, yc).unwrap();
+        let h = note_hit(
+            g,
+            &nv,
+            0.0,
+            &notes,
+            Pitches::rows(24.0, 96.0),
+            x1 - 1.0,
+            yc,
+            &|_| true,
+        )
+        .unwrap();
         assert_eq!(h.part, Part::End);
         // In the middle -> body.
         let h = note_hit(
@@ -866,6 +921,7 @@ mod tests {
             Pitches::rows(24.0, 96.0),
             (x0 + x1) * 0.5,
             yc,
+            &|_| true,
         )
         .unwrap();
         assert_eq!(h.part, Part::Body);
@@ -878,7 +934,8 @@ mod tests {
                 &notes,
                 Pitches::rows(24.0, 96.0),
                 x0 - 20.0,
-                yc
+                yc,
+                &|_| true
             )
             .is_none()
         );
@@ -939,7 +996,7 @@ mod tests {
         let notes = vec![Note::new(0.0, 500.0, 60.37)];
         let x = to_x(100.0, &nv, g) as f32;
         let on_row = rows.y(60.0, g);
-        assert!(note_hit(g, &nv, 0.0, &notes, rows, x, on_row).is_some());
+        assert!(note_hit(g, &nv, 0.0, &notes, rows, x, on_row, &|_| true).is_some());
     }
 
     /// **A key a compass cannot hold is marked at its edge**, and one inside it

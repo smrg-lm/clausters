@@ -413,6 +413,66 @@ fn an_mpe_file_keeps_its_names_and_its_markers() {
     assert_eq!(back.events[0].automation.len(), 1, "the note's own bend");
 }
 
+/// **A point of a note's curve moved is written over the file it came
+/// from**, wherever between two others and between two ticks a hand leaves it.
+#[test]
+fn a_curve_point_moved_in_an_mpe_file_keeps_the_file() {
+    let bend = |tick: u32, channel: u8, value: u16| {
+        let (low, high) = ((value & 0x7F) as u8, (value >> 7) as u8);
+        (tick, vec![0xE0 | channel, low, high])
+    };
+    let mut body = vec![
+        (0, meta(0x03, b"slides")),
+        (0, vec![0xB0, 101, 0]),
+        (0, vec![0xB0, 100, 6]),
+        (0, vec![0xB0, 6, 15]),
+    ];
+    for i in 0..6_u32 {
+        let (at, channel) = (i * 480, 1 + (i % 5) as u8);
+        body.push(bend(at, channel, 8192));
+        body.push((at, vec![0x90 | channel, 60 + i as u8, 90]));
+        body.push((at + 720, vec![0x80 | channel, 60 + i as u8, 0]));
+        body.extend((1..=8).map(|j| bend(at + 60 * j, channel, 8192 + 43 * j as u16)));
+        body.extend((0..8).map(|j| (at + 60 * j, vec![0xD0 | channel, 15 * j as u8])));
+        body.extend((0..8).map(|j| (at + 60 * j, vec![0xB0 | channel, 74, 64 + 7 * j as u8])));
+    }
+    body.sort_by_key(|(tick, _)| *tick);
+    let file = smf(480, &[body]);
+    // the first note and the sixth are one after another on one channel
+    let whole = read(&file, None).unwrap();
+    let mut lost = Vec::new();
+    for (note, kind, by) in [0, 1].into_iter().flat_map(|note| {
+        [0, 1, 2]
+            .into_iter()
+            .flat_map(move |kind| [0.0, 0.0417, 0.125].map(|by| (note, kind, by)))
+    }) {
+        for at in 0..whole.events[note].automation[kind].points.len() {
+            let mut sequence = whole.clone();
+            let points = &mut sequence.events[note].automation[kind].points;
+            let next = points.get(at + 1).map_or(f64::MAX, |p| p.at.0);
+            points[at].at.0 = (points[at].at.0 + by).min(next);
+            points[at].value += 0.05;
+            let over = write_over(&file, &sequence).unwrap();
+            lost.extend(over.lost.map(|why| (note, kind, by, at, why)));
+            let back = read(&over.contents, None).unwrap();
+            // its curves' points, and no more: their ids are given at reading
+            let curves = |s: &EventSequence| {
+                let own = s.events[5].automation.iter();
+                let mut said: Vec<(String, Vec<(f64, f64)>)> = own
+                    .map(|c| {
+                        let points = c.points.iter().map(|p| (p.at.0, p.value));
+                        (c.target.0.to_string(), points.collect())
+                    })
+                    .collect();
+                said.sort_by(|a, b| a.0.cmp(&b.0));
+                said
+            };
+            assert_eq!(curves(&back), curves(&whole), "{note} {kind} {by} {at}");
+        }
+    }
+    assert!(lost.is_empty(), "{lost:#?}");
+}
+
 /// **A clip keeps the packets no sequence has a place for**: its name, its
 /// signature, a registered controller.
 #[test]

@@ -2163,3 +2163,97 @@ fn a_key_held_through_an_answer_ends_its_own_note() {
     assert_eq!((held.start, held.dur), (200.0, 500.0));
     assert_eq!(r.notes.iter().find(|n| n.id == 1).unwrap().dur, 100.0);
 }
+
+/// **A roll whose owner holds the sequence copies through it**: the notes are
+/// named, and a paste hands over the document and the position. A roll with
+/// none takes the same copy as the notes it draws.
+#[test]
+fn a_copy_is_the_owners_where_it_holds_the_sequence() {
+    let mut clipboard = crate::host::clipboard::Clip::default();
+    let notes = r#""notes":[0.0,50.0,60.0,100.0,0.0, 100.0,50.0,62.0,100.0,0.0]"#;
+    let mut r = roll(&format!(r#"{{{notes},"note_ids":[7,9],"joins":[]}}"#));
+    let mut input = KeyInput {
+        mods: Mods::default(),
+        clipboard: &mut clipboard,
+        cursor: Some(100.0),
+        range: None,
+        now_ms: 0.0,
+    };
+    let said = |events: Option<Events>| -> Vec<OscType> {
+        events.unwrap().into_messages().into_iter().next().unwrap()
+    };
+    assert!(r.verb(Verb::Copy, &mut input).is_none(), "nothing selected");
+    r.selected = vec![1];
+    for (verb, tag) in [(Verb::Copy, "copy"), (Verb::Cut, "cut")] {
+        let expected = vec![OscType::String(tag.into()), OscType::Double(9.0)];
+        assert_eq!(said(r.verb(verb, &mut input)), expected);
+    }
+    assert_eq!(r.notes.len(), 2, "the owner takes it away");
+    let document = r#"{"content":{"kind":"events","sequence":{"events":[{"at":0.0,"data":{"midinote":64}}]},"notes":[5.0,10.0,64.0,90.0,2.0]}}"#;
+    input.clipboard.set_text(document);
+    let pasted = said(r.verb(Verb::Paste, &mut input));
+    assert_eq!(
+        pasted[..2],
+        [OscType::String("paste".into()), OscType::Double(100.0)]
+    );
+
+    let mut bare = roll(&format!("{{{notes}}}"));
+    assert!(bare.verb(Verb::Paste, &mut input).is_some());
+    assert_eq!((bare.notes[2].pitch, bare.notes[2].start), (64.0, 100.0));
+}
+
+/// **What takes every note takes those of the channel or the voice edited**.
+#[test]
+fn every_note_is_every_note_taken() {
+    let mut clipboard = crate::host::clipboard::Clip::default();
+    let mut input = KeyInput {
+        mods: Mods::default(),
+        clipboard: &mut clipboard,
+        cursor: None,
+        range: None,
+        now_ms: 0.0,
+    };
+    let mut r = roll(
+        r#"{"notes":[0.0,50.0,60.0,100.0,0.0, 100.0,50.0,62.0,100.0,1.0],
+                "note_ids":[7,9],"joins":[],"dimmed":[0,1]}"#,
+    );
+    assert!(r.verb(Verb::SelectAll, &mut input).is_some());
+    assert_eq!(r.selected, [0]);
+}
+
+/// **A note faint under a channel's or a voice's veil hides none that is
+/// taken**, whichever of the two is later in the list.
+#[test]
+fn a_faint_note_hides_none_that_is_taken() {
+    let m = Metrics::default();
+    for (dimmed, taken) in [("[0,1]", 0), ("[1,0]", 1)] {
+        let r = roll(&format!(
+            r#"{{"notes":[0.0,50.0,60.0,100.0,0.0,0.0,50.0,60.0,100.0,1.0],
+                "note_ids":[7,9],"dimmed":{dimmed}}}"#
+        ));
+        let grid = r.regions(rect(), keyboard_w(), &m).grid;
+        let at = (
+            grid.x as f64 + 0.25 * grid.w as f64,
+            r.axis(&m).y(60.0, grid) as f64,
+        );
+        let hit = r.hit(at, &input(&m, rect(), axis(100.0)));
+        assert_eq!(hit.note.map(|n| n.index), Some(taken), "{dimmed}");
+    }
+}
+
+/// **A bend is measured on its whole range**, whatever of it the window
+/// shows: a value is at its pitch, and the drawing is cut at the grid.
+#[test]
+fn a_bend_past_the_window_keeps_its_pitches() {
+    let m = Metrics::default();
+    let r = roll(
+        r#"{"notes":[0.0,50.0,60.0,100.0,0.0],"note_ids":[7],"min":54.0,"max":72.0,
+                "layers":["b","7","bend",-48.0,48.0,true]}"#,
+    );
+    let placed = r.curves_on_screen(rect(), keyboard_w(), &m, axis(100.0));
+    let grid = r.regions(rect(), keyboard_w(), &m).grid;
+    let (_, bend, _) = placed.iter().find(|(n, ..)| *n == "b").unwrap();
+    let y = r.axis(&m).y(108.0, grid);
+    assert!((bend.y - y).abs() < 0.5, "{bend:?} from {y}");
+    assert!(bend.y < grid.y && bend.y + bend.h > grid.y + grid.h);
+}
