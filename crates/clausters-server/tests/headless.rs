@@ -780,3 +780,45 @@ fn a_midi_file_leaves_for_the_host_to_write() {
             .any(|m| m.addr == "/done" && m.args[0] == OscType::String("/midi_recordStop".into()))
     );
 }
+
+/// **An answer larger than the reply ring arrives whole and in order.** Every
+/// reply of a query is sent within one turn, while the client cannot read, so
+/// what the ring has no room for waits in the server and goes as it is drained.
+/// A stream's snapshots do not wait: a client that is behind wants the newest.
+#[test]
+fn an_answer_larger_than_the_ring_waits_for_room() {
+    let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();
+    server
+        .buffer_load(1, 1, SR, &(0..60_000).map(|i| i as f32).collect::<Vec<_>>())
+        .unwrap();
+    let spans = 30;
+    for i in 0..spans {
+        assert!(server.send(&msg(
+            "/buffer_getRange",
+            vec![OscType::Int(1), OscType::Int(i * 2000), OscType::Int(2000)],
+        )));
+    }
+    assert!(server.send(&msg("/server_sync", vec![OscType::Int(9)])));
+    pull(&mut server, 4);
+    assert!(server.backlog() > 0, "240 kB do not fit a ring of 64");
+    let mut got = Vec::new();
+    for _ in 0..40 {
+        got.extend(replies(&server));
+        pull(&mut server, 1);
+    }
+    assert_eq!(server.backlog(), 0);
+    let starts: Vec<i32> = got
+        .iter()
+        .filter(|m| m.addr == "/buffer_getRange.reply")
+        .map(|m| match m.args[1] {
+            OscType::Int(start) => start,
+            ref other => panic!("a start: {other:?}"),
+        })
+        .collect();
+    assert_eq!(starts, (0..spans).map(|i| i * 2000).collect::<Vec<_>>());
+    assert!(got.last().is_some_and(|m| m.addr == "/server_sync.reply"));
+
+    server.send(&msg("/bus_stream", vec![OscType::Int(10), OscType::Int(3)]));
+    pull(&mut server, (60.0 * SR) as usize / BLOCK_SIZE);
+    assert_eq!(server.backlog(), 0, "snapshots nobody reads are dropped");
+}

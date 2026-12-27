@@ -178,9 +178,10 @@ impl OscServer {
     /// next call takes it, in order. Used by the pulled [`OscServer::step`],
     /// where the turn is borrowed from the audio callback.
     pub(in crate::osc::server) fn drain_ring_limited(&mut self, limit: usize) -> Flow {
-        if self.ipc.is_none() {
+        let Some(ipc) = &self.ipc else {
             return Flow::Continue;
-        }
+        };
+        self.ring_backlog.get_mut().flush(|p, b| ipc.push(p, b));
         let mut handled = 0;
         loop {
             if handled >= limit {

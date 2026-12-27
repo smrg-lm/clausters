@@ -159,6 +159,7 @@ impl OscServer {
             tap_buf: Vec::new(),
             clock,
             ipc: None,
+            ring_backlog: Default::default(),
             handed: None,
             ring_packets: 0,
             local_sinks: Vec::new(),
@@ -416,8 +417,9 @@ impl OscServer {
 
     /// Work this server has accepted and not yet done: ring packets are not
     /// counted (they sit in the ring, which knows its own depth), buffer jobs
-    /// are, and so are Faust compilations the page's host still owes. Non-zero
-    /// means a following turn has something to do.
+    /// are, and so are Faust compilations the page's host still owes and the
+    /// replies waiting for room in the ring. Non-zero means a following turn
+    /// has something to do.
     pub fn backlog(&self) -> usize {
         // The page's Faust compiler is a queue this server owns; a native one
         // is a thread that answers on its own and is nobody's backlog.
@@ -425,7 +427,7 @@ impl OscServer {
         let waiting = self.faust_compiler.backlog();
         #[cfg(not(all(feature = "faust", target_arch = "wasm32")))]
         let waiting = 0;
-        self.nrt.pending() + waiting
+        self.nrt.pending() + waiting + self.ring_backlog.borrow().waiting.len()
     }
 
     /// One housekeeping pass: the garbage the audio thread handed back, and

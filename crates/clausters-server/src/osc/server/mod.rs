@@ -209,6 +209,10 @@ pub struct OscServer {
     clock: TimeSource,
     /// The shared-memory / in-process ring endpoint, when attached.
     ipc: Option<crate::server::ipc::IpcPeer>,
+    /// **What the ring had no room for yet**, in order ([`RingBacklog`]):
+    /// each turn puts what fits. Behind a cell because every reply is sent
+    /// through a shared borrow.
+    ring_backlog: std::cell::RefCell<RingBacklog>,
     /// **What is the embedding application's**, for a server an application
     /// holds in its process ([`OscServer::embedded`]): what the engine hands
     /// back that is the application's to act on, kept until it takes it
@@ -881,7 +885,7 @@ impl OscServer {
     /// Sends `addr` to every `/server_notify` client.
     fn notify(&self, addr: &str, args: Vec<OscType>) {
         for (client, _) in &self.clients {
-            self.reply(*client, addr, args.clone());
+            self.send_reply(*client, addr, args.clone(), Late::Follows);
         }
     }
 
@@ -889,7 +893,7 @@ impl OscServer {
     /// that caused it and already knows.
     fn notify_but(&self, writer: ClientId, addr: &str, args: Vec<OscType>) {
         for (client, _) in self.clients.iter().filter(|(c, _)| *c != writer) {
-            self.reply(*client, addr, args.clone());
+            self.send_reply(*client, addr, args.clone(), Late::Follows);
         }
     }
 
@@ -919,6 +923,14 @@ impl OscServer {
     }
 
     fn reply(&self, to: ClientId, addr: &str, args: Vec<OscType>) {
+        let late = match addr {
+            "/bus_stream.reply" | "/bus_tapStream.reply" => Late::Dropped,
+            _ => Late::Waits,
+        };
+        self.send_reply(to, addr, args, late);
+    }
+
+    fn send_reply(&self, to: ClientId, addr: &str, args: Vec<OscType>, late: Late) {
         let packet = OscPacket::Message(OscMessage {
             addr: addr.into(),
             args,
@@ -979,15 +991,76 @@ impl OscServer {
             ClientId::Ring(peer) => {
                 // Tagged for the peer that asked, so the embedder's demux hands
                 // it to that client and not to whoever else shares the segment.
-                // Backpressure, not loss: a full reply ring means the client
-                // stopped draining; dropping the reply is all we can do
-                // without blocking the server.
-                if let Some(ipc) = &self.ipc
-                    && !ipc.push(peer, &bytes)
-                {
-                    warn!("reply ring full: dropping {addr}");
+                if let Some(ipc) = &self.ipc {
+                    let mut backlog = self.ring_backlog.borrow_mut();
+                    if !backlog.send(|p, b| ipc.push(p, b), peer, bytes, late) {
+                        warn!("reply ring full: dropping {addr}");
+                    }
                 }
             }
+        }
+    }
+}
+
+/// What becomes of a reply the ring has no room for.
+#[derive(Clone, Copy, PartialEq)]
+enum Late {
+    /// It waits: an answer somebody asked for, and a piece of a recording's
+    /// overview, which no later one repeats.
+    Waits,
+    /// It keeps its place among the ones waiting and does not begin the wait:
+    /// a notice, which a client that reads nothing would pile up for ever.
+    Follows,
+    /// It is dropped: a snapshot of a bus, which the next one replaces.
+    Dropped,
+}
+
+/// The most the replies waiting for the ring may hold, in bytes: several times
+/// the largest answer there is (the catalog of a few hundred plugins), and a
+/// bound on what a client that stopped reading makes the server keep.
+const MAX_RING_BACKLOG: usize = 64 * 1024 * 1024;
+
+/// **The replies a full ring has no room for yet.** The ring holds 64 KiB and
+/// an answer of many replies -- a catalog, a tree, a saved state -- may be
+/// larger than that, sent whole within one turn while the client cannot read:
+/// they wait here, in order, and go as the client drains.
+#[derive(Default)]
+struct RingBacklog {
+    waiting: std::collections::VecDeque<(u32, Vec<u8>)>,
+    bytes: usize,
+}
+
+impl RingBacklog {
+    /// Puts one reply in the ring by `push`, or behind the ones already
+    /// waiting, as `late` says. Answers false when it was dropped.
+    fn send(
+        &mut self,
+        push: impl Fn(u32, &[u8]) -> bool,
+        peer: u32,
+        bytes: Vec<u8>,
+        late: Late,
+    ) -> bool {
+        let first = self.waiting.is_empty();
+        if first && push(peer, &bytes) {
+            return true;
+        }
+        let waits = late == Late::Waits || (late == Late::Follows && !first);
+        if !waits || self.bytes + bytes.len() > MAX_RING_BACKLOG {
+            return false;
+        }
+        self.bytes += bytes.len();
+        self.waiting.push_back((peer, bytes));
+        true
+    }
+
+    /// Puts what fits of the ones waiting.
+    fn flush(&mut self, push: impl Fn(u32, &[u8]) -> bool) {
+        while let Some((peer, bytes)) = self.waiting.front() {
+            if !push(*peer, bytes) {
+                return;
+            }
+            self.bytes -= bytes.len();
+            self.waiting.pop_front();
         }
     }
 }
