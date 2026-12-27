@@ -122,9 +122,6 @@ number, so one coming or going moves none of the others.
   they are not drawn in". In "Future directions": "A ramp drawn across a curve's lane
   in the roll".
 
-- ⬜ **A plugin whose latency changes while it plays is a fault**, in "Found by use" of
-  `crates/clausters-server/PLAN.md`: what is left of exploring the plugins.
-
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in

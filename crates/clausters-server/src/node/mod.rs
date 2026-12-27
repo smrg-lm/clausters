@@ -67,6 +67,11 @@ pub trait SynthNode: Send {
     fn control_state(&self, _index: usize) -> Option<(f32, ControlMap)> {
         None
     }
+    /// The value of control `index` the processor behind this node was last
+    /// told, for one told of changes alone: a plugin.
+    fn told(&self, _index: usize) -> Option<f32> {
+        None
+    }
     /// Restore controls from the actual processor at the replacement boundary.
     fn restore_controls_from(&mut self, _prior: &dyn SynthNode) {}
     /// Unknown indices must be ignored, like scsynth.

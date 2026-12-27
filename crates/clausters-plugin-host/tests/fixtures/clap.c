@@ -20,6 +20,8 @@ typedef struct {
     _Atomic double gain;
     bool held;
     float delay[7];
+    float ahead[23];
+    unsigned at;
     const clap_host_t *host;
     uint32_t late, told;
 } Fixture;
@@ -32,14 +34,17 @@ static const clap_plugin_descriptor_t descriptors[] = {
     DESC("gain", fx_features), DESC("delay", fx_features),
     DESC("instrument", instrument_features), DESC("crash", fx_features),
     DESC("hang", fx_features), DESC("error", fx_features),
-    DESC("comp", fx_features), DESC("settles", fx_features)
+    DESC("comp", fx_features), DESC("settles", fx_features),
+    DESC("lookahead", fx_features)
 };
 #define KINDS (sizeof(descriptors) / sizeof(descriptors[0]))
 static Fixture *data(const clap_plugin_t *p) { return p->plugin_data; }
 static bool init(const clap_plugin_t *p) { (void)p; return true; }
 static void destroy(const clap_plugin_t *p) { free(data(p)); }
 static bool activate(const clap_plugin_t *p, double rate, uint32_t min, uint32_t max) {
-    data(p)->told = data(p)->late;
+    Fixture *f = data(p);
+    f->told = f->late;
+    memset(f->ahead, 0, sizeof(f->ahead)); f->at = 0;
     return rate > 0 && min > 0 && max <= 64;
 }
 static void noop(const clap_plugin_t *p) { (void)p; }
@@ -75,6 +80,10 @@ static clap_process_status process(const clap_plugin_t *p, const clap_process_t 
         }
         float x = ctx->audio_inputs_count ? ctx->audio_inputs[0].data32[0][i] : 0;
         float y = x * (float)f->gain;
+        if (f->kind == 8 && f->told) {
+            float was = f->ahead[f->at]; f->ahead[f->at] = y; y = was;
+            f->at = (f->at + 1) % 23;
+        }
         if (f->kind == 1) {
             y = f->delay[f->cursor]; f->delay[f->cursor] = x;
             f->cursor = (f->cursor + 1) % 7;
@@ -86,6 +95,11 @@ static clap_process_status process(const clap_plugin_t *p, const clap_process_t 
                 0.25f + (float)((double)ctx->transport->song_pos_seconds / CLAP_SECTIME_FACTOR) : 0.0f;
         }
         ctx->audio_outputs[0].data32[0][i] = y;
+    }
+    if (f->kind == 8) {
+        /* A control moves its latency, which only an activation may change. */
+        f->late = f->gain > 0.7 ? 23 : 0;
+        if (f->told != f->late) f->host->request_restart(f->host);
     }
     if (f->kind == 6) {
         /* What it takes away, told by the parameter only it writes. */
@@ -122,7 +136,7 @@ static uint32_t latency_get(const clap_plugin_t *p) {
 static const clap_plugin_audio_ports_t audio_ports = {port_count, port_get};
 static const clap_plugin_note_ports_t note_ports = {note_count, note_get};
 static const clap_plugin_latency_t latency = {latency_get};
-static uint32_t param_count(const clap_plugin_t *p) { return data(p)->kind == 0 || data(p)->kind == 6 ? 1 : 0; }
+static uint32_t param_count(const clap_plugin_t *p) { return data(p)->kind == 0 || data(p)->kind == 6 || data(p)->kind == 8 ? 1 : 0; }
 static bool param_info(const clap_plugin_t *p, uint32_t index, clap_param_info_t *info) {
     if (index >= param_count(p)) return false;
     *info = (clap_param_info_t){.id = 0, .flags = CLAP_PARAM_IS_AUTOMATABLE,

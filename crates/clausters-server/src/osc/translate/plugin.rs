@@ -32,6 +32,14 @@ fn wildcard() -> i32 {
 fn wildcard_key() -> i16 {
     -1
 }
+/// A plugin node on its way to another processor ([`CmdTranslator::move_plugin`]).
+pub(crate) struct PluginMove {
+    id: i32,
+    from: u64,
+    to: u64,
+    admin: Arc<crate::plugin::PluginAdmin>,
+    birth: Birth,
+}
 impl CmdTranslator {
     pub(super) fn plugin_event(
         &mut self,
@@ -244,6 +252,65 @@ impl CmdTranslator {
                     true
                 }
             });
+    }
+    /// **Moves plugin node `id` to `synth`**, which takes the place of the
+    /// generation that plays it: the command that does it, for a caller to
+    /// send, and [`Self::plugin_moved`] once it has.
+    pub(crate) fn move_plugin(
+        &self,
+        id: i32,
+        synth: Box<crate::plugin::PluginSynth>,
+    ) -> Result<(Cmd, PluginMove), &'static str> {
+        let Some(NodeDef::Plugin(_, expected, _)) = self.node_defs.get(&id) else {
+            return Err("plugin node no longer exists");
+        };
+        let moved = PluginMove {
+            id,
+            from: *expected,
+            to: synth.incarnation(),
+            admin: synth.administration(),
+            birth: Birth::of_synth(synth.as_ref()),
+        };
+        let cmd = Cmd::RestartSynth {
+            id,
+            expected: *expected,
+            synth,
+        };
+        Ok((cmd, moved))
+    }
+    /// What a move that was sent leaves: the node's def and generation.
+    pub(crate) fn plugin_moved(&mut self, moved: PluginMove, def: Arc<crate::plugin::PluginDef>) {
+        self.retire_plugin_generation(moved.id, moved.from);
+        self.reborn(moved.id, moved.birth);
+        self.node_defs
+            .insert(moved.id, NodeDef::Plugin(def, moved.to, moved.admin));
+    }
+    /// The restart plugin node `id` asked for, offline: nothing runs between
+    /// two blocks, so it is made here and its commands go to `cmds`.
+    pub(crate) fn renew_offline(&mut self, id: i32, cmds: &mut Vec<Cmd>) -> Result<(), String> {
+        let Some(NodeDef::Plugin(def, _, admin)) = self.node_defs.get(&id) else {
+            return Ok(());
+        };
+        let def = Arc::clone(def);
+        if !admin.renews() {
+            return Ok(());
+        }
+        let depth = def.reference.depth;
+        let renewed = crate::plugin::PluginSynth::renewed(
+            Arc::clone(&def),
+            admin,
+            self.sample_rate,
+            depth,
+            true,
+        )?;
+        if let Some(synth) = renewed {
+            let begin = cmds.len();
+            let (cmd, moved) = self.move_plugin(id, Box::new(synth))?;
+            cmds.push(cmd);
+            self.prepare_compensation(cmds, begin);
+            self.plugin_moved(moved, def);
+        }
+        Ok(())
     }
     /// The processor of `node` replaced by another: the same node, which will
     /// come back as `birth`.

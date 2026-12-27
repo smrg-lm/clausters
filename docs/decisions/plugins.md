@@ -177,7 +177,7 @@ the one value that is ever right.
 
 **A plugin is run over a block of silence as it loads.** Some know their
 latency only then and ask to be restarted, which in the middle of the sound is
-a fault. The reset after it is what lets the time they are given start over.
+a gap. The reset after it is what lets the time they are given start over.
 
 **What is heard late is counted where it matters, and shown nowhere.** The end
 mark, the recording and a render each take it from the plan. The alternative,
@@ -229,3 +229,24 @@ it makes over the track.
   is lost, and is heard on a stereo track.
 - **Only from one channel.** A stereo effect on a wider bus has no one answer
   to which channels are its pairs, so it is still left out, with the reason.
+
+## A plugin that asks for a restart gets it in its own process (2026-12-27)
+
+Context: a control that moves a plugin's latency, a lookahead, has the plugin
+ask to be deactivated and activated again, the only moment either format lets
+the latency change. The request ended the node with a fault, since a segment's
+layout cannot change under it.
+
+Decision: the helper activates the instance it has again, over a new segment,
+and the node moves to it as it does to a loaded state's. The alternative was
+the way a state is loaded: a spare process given a copy of the state. It closes
+the plugin's window under the hand that is moving the control, reads an
+instrument's samples again, and loses what a plugin with no state extension
+holds. The cost is a gap of the activation plus the new latency, which any
+answer has: nothing processes while a plugin is not active.
+
+**The node goes on until it is replaced.** The plugin keeps the latency it was
+activated with, so the plan in force stays true meanwhile.
+
+**A plugin that always asks is taken as it is** after four restarts that left
+its latency as it was, or it would never sound.

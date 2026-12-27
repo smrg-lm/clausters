@@ -5,7 +5,7 @@
 use clausters_core::graphs::plugin_catalog::REDUCTION;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use crate::dsp::event_bus::Expression;
 use crate::dsp::events::{BusEvent, Kind};
@@ -192,6 +192,12 @@ impl PluginDef {
             self.initial_state
                 .then_some(self.reference.state.as_slice()),
         )?;
+        self.check_instance(&instance)?;
+        Ok(instance)
+    }
+    /// Whether `instance` has the ports and the parameters a node of this def
+    /// is played by.
+    fn check_instance(&self, instance: &Instance) -> Result<(), String> {
         let info = instance.metadata();
         let ports = |ports: &[clausters_plugin_host::format::AudioPort]| {
             ports.iter().map(|p| (p.id, p.channels)).collect::<Vec<_>>()
@@ -207,7 +213,7 @@ impl PluginDef {
         {
             return Err("plugin instance surface changed".into());
         }
-        Ok(instance)
+        Ok(())
     }
     /// The same recipe carrying `state` as its initial state: the image a
     /// node's restart restores after a save, without probing the plugin again
@@ -277,13 +283,44 @@ impl PluginDef {
         (usage, indices)
     }
 }
+/// Whether a [`ReplyKind::PluginControl`] reply is a plugin asking to be
+/// restarted.
+pub(crate) fn asks_restart(msg: &ReplyMsg) -> bool {
+    msg.values().get(1) == Some(&(EventKind::Restart as u32 as f32))
+}
 /// Per-node administrative lease and block-boundary quiescence handshake.
 /// Only the non-RT worker locks the socket; the callback touches atomics alone.
 pub struct PluginAdmin {
     phase: AtomicU32,
-    control: std::sync::Mutex<clausters_plugin_host::runtime::Administration>,
+    /// Shared with the instance that takes this one's place when it is
+    /// restarted: one process, one socket.
+    control: Arc<std::sync::Mutex<clausters_plugin_host::runtime::Administration>>,
+    /// The first generation of the process it administers, which a restart the
+    /// plugin asked for leaves as it was.
+    instance: u64,
+    /// The latency it activated with.
+    latency: u32,
+    renewing: AtomicBool,
+    /// How many restarts in a row left its latency as it was.
+    futile: u32,
 }
+/// How many restarts in a row may leave a plugin's latency as it was before it
+/// is taken as it is: one that asks at each start would never sound.
+const FUTILE: u32 = 4;
 impl PluginAdmin {
+    /// Which process it administers, through every restart the plugin asks for.
+    pub fn instance(&self) -> u64 {
+        self.instance
+    }
+    /// Whether the plugin is being restarted because it asked: its process
+    /// answers all along.
+    pub fn renewing(&self) -> bool {
+        self.renewing.load(Ordering::Acquire)
+    }
+    /// Whether a restart it asks for is made.
+    pub fn renews(&self) -> bool {
+        self.futile < FUTILE
+    }
     /// Reserve this generation; overlapping state/restart requests are rejected.
     pub fn reserve(&self) -> Result<(), String> {
         self.phase
@@ -292,10 +329,11 @@ impl PluginAdmin {
             .map_err(|_| "plugin state operation already pending".into())
     }
     pub fn pending(&self) -> bool {
-        matches!(self.phase.load(Ordering::Acquire), 1 | 2)
+        !self.renewing() && matches!(self.phase.load(Ordering::Acquire), 1 | 2)
     }
     /// A failed transaction remains silent until explicit recovery.
     pub fn abort(&self) {
+        self.renewing.store(false, Ordering::Release);
         self.phase.store(3, Ordering::Release);
     }
     /// Wait until the callback has stopped submitting jobs at a block boundary,
@@ -381,6 +419,9 @@ pub struct PluginSynth {
     audio: AudioInstance,
     admin: Arc<PluginAdmin>,
     state_loaded: bool,
+    /// Whether it is the instance it takes the place of, started again: the
+    /// plugin holds what that one was told ([`Self::renewed`]).
+    renewed: bool,
     values: Vec<f32>,
     sent: Vec<f32>,
     maps: Vec<ControlMap>,
@@ -439,10 +480,67 @@ impl PluginSynth {
         offline: bool,
     ) -> Result<Self, String> {
         let instance = def.instance(sample_rate, depth)?;
-        let admin = Arc::new(PluginAdmin {
+        let admin = PluginAdmin {
             phase: AtomicU32::new(0),
-            control: std::sync::Mutex::new(instance.administration()?),
-        });
+            control: Arc::new(std::sync::Mutex::new(instance.administration()?)),
+            instance: instance.generation(),
+            latency: instance.metadata().latency,
+            renewing: AtomicBool::new(false),
+            futile: 0,
+        };
+        Self::over(def, instance, admin, offline)
+    }
+    /// **The plugin of `admin` restarted as it asked**, in its own process: its
+    /// state and its editor's window stay, and the latency is the new one. It
+    /// waits for the node to stop feeding it, which `offline` it has already.
+    /// `None` when something else is replacing the instance.
+    pub fn renewed(
+        def: Arc<PluginDef>,
+        admin: &PluginAdmin,
+        sample_rate: f32,
+        depth: u32,
+        offline: bool,
+    ) -> Result<Option<Self>, String> {
+        if admin.reserve().is_err() {
+            return Ok(None);
+        }
+        admin.renewing.store(true, Ordering::Release);
+        if offline {
+            admin.phase.store(2, Ordering::Release);
+        } else {
+            admin.wait_boundary()?;
+        }
+        let instance = admin
+            .control
+            .lock()
+            .map_err(|_| "plugin control poisoned")?
+            .renew(def.config(sample_rate, depth))?;
+        def.check_instance(&instance)?;
+        let latency = instance.metadata().latency;
+        let next = PluginAdmin {
+            phase: AtomicU32::new(0),
+            control: Arc::clone(&admin.control),
+            instance: admin.instance,
+            latency,
+            renewing: AtomicBool::new(false),
+            futile: if latency == admin.latency {
+                admin.futile + 1
+            } else {
+                0
+            },
+        };
+        let mut renewed = Self::over(def, instance, next, offline)?;
+        renewed.renewed = true;
+        Ok(Some(renewed))
+    }
+    /// The node over a loaded instance.
+    fn over(
+        def: Arc<PluginDef>,
+        instance: Instance,
+        admin: PluginAdmin,
+        offline: bool,
+    ) -> Result<Self, String> {
+        let admin = Arc::new(admin);
         let audio = AudioInstance::new(instance)?;
         let note_ports = def
             .info
@@ -488,6 +586,7 @@ impl PluginSynth {
             audio,
             admin,
             state_loaded: false,
+            renewed: false,
             input: vec![0.0; inputs * FRAMES],
             output: vec![0.0; outputs * FRAMES],
             job: Job::default(),
@@ -1129,9 +1228,10 @@ impl SynthNode for PluginSynth {
             let mut events = EventList::default();
             self.audio.receive(&mut self.output, &mut events);
             for event in events.values.iter().take(events.count as usize) {
-                // the history's keys, pressed in its editor: nothing of its
-                // own changes, and whoever owns the edits is told
-                if event.is_step() {
+                // the history's keys, pressed in its editor, or the restart it
+                // asks for: nothing of its own changes, and whoever owns the
+                // edits, or the instance, is told
+                if event.is_step() || event.is_restart() {
                     if !self.control_events.push(*event) {
                         self.fail(Failure::Capacity);
                         break;
@@ -1404,6 +1504,9 @@ impl SynthNode for PluginSynth {
     fn control_state(&self, index: usize) -> Option<(f32, ControlMap)> {
         self.values.get(index).map(|v| (*v, self.maps[index]))
     }
+    fn told(&self, index: usize) -> Option<f32> {
+        self.sent.get(index).copied()
+    }
     fn restore_controls_from(&mut self, prior: &dyn SynthNode) {
         for i in 0..self.values.len() {
             if let Some((value, map)) = prior.control_state(i) {
@@ -1411,6 +1514,12 @@ impl SynthNode for PluginSynth {
                     self.values[i] = value;
                 }
                 self.maps[i] = map;
+            }
+            if self.renewed
+                && i < self.sent.len()
+                && let Some(told) = prior.told(i)
+            {
+                self.sent[i] = told;
             }
         }
     }

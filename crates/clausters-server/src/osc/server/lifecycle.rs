@@ -684,6 +684,10 @@ impl OscServer {
                         {
                             continue;
                         }
+                        if crate::plugin::asks_restart(&msg) {
+                            self.renew_plugin(msg.node_id);
+                            continue;
+                        }
                         // the history's keys, pressed in the editor: no
                         // parameter's
                         if let Some(step) = match values[1] as u32 {

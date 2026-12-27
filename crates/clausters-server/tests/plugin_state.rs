@@ -9,30 +9,34 @@ use std::sync::{Arc, OnceLock};
 mod plugin_live;
 use plugin_live::Live;
 static FIXTURE: OnceLock<PathBuf> = OnceLock::new();
+static LOOKAHEAD: OnceLock<PathBuf> = OnceLock::new();
+/// The fixture plugins of `source`, compiled.
+fn compiled(source: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("clausters-plugin-state-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{source}.clap"));
+    assert!(
+        std::process::Command::new("cc")
+            .args([
+                "-std=c11",
+                "-O2",
+                "-fPIC",
+                "-shared",
+                "-I../../third_party/clap/include",
+            ])
+            .arg(format!(
+                "../clausters-plugin-host/tests/fixtures/{source}.c"
+            ))
+            .arg("-o")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    path
+}
 fn reference() -> PluginReference {
-    let path = FIXTURE.get_or_init(|| {
-        let dir =
-            std::env::temp_dir().join(format!("clausters-plugin-state-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("extended.clap");
-        assert!(
-            std::process::Command::new("cc")
-                .args([
-                    "-std=c11",
-                    "-O2",
-                    "-fPIC",
-                    "-shared",
-                    "-I../../third_party/clap/include",
-                    "../clausters-plugin-host/tests/fixtures/extended.c",
-                    "-o",
-                ])
-                .arg(&path)
-                .status()
-                .unwrap()
-                .success()
-        );
-        path
-    });
+    let path = FIXTURE.get_or_init(|| compiled("extended"));
     serde_json::from_value(serde_json::json!({"format":"clap", "path":path,
         "id":"org.clausters.fixture.state", "inputs":[{"id":0,"channels":1,"bus":4}],
         "outputs":[{"id":0,"channels":1,"bus":0}]}))
@@ -190,6 +194,65 @@ fn two_nodes_capture_load_chunks_recover_and_keep_the_def_independent() {
     live.done("/plugin_restart");
     live.sync();
     live.output(0.333, 0.375);
+}
+/// **A control that moves a plugin's latency while it plays does not end it**:
+/// the node goes on, with what the plugin held, as many times as it is moved.
+#[test]
+fn a_latency_moved_by_a_control_restarts_the_plugin_and_not_the_node() {
+    let live = Live::new();
+    let path = LOOKAHEAD.get_or_init(|| compiled("clap"));
+    let reference = serde_json::json!({"format":"clap", "path":path,
+        "id":"org.clausters.fixture.lookahead", "inputs":[{"id":0,"channels":1,"bus":4}],
+        "outputs":[{"id":0,"channels":1,"bus":0}]});
+    live.send(
+        "/def_send",
+        vec![
+            OscType::String("plugin".into()),
+            OscType::String("fx".into()),
+            OscType::String(reference.to_string()),
+        ],
+    );
+    live.done("/def_send");
+    live.send(
+        "/synth_new",
+        vec![
+            OscType::String("fx".into()),
+            OscType::Int(42),
+            OscType::Int(1),
+            OscType::Int(0),
+        ],
+    );
+    live.sync();
+    live.output(0.5, 0.0);
+    // Slowly, and then faster than a restart is made.
+    for (value, pause) in [
+        (0.75, 200),
+        (0.25, 200),
+        (0.875, 0),
+        (0.125, 0),
+        (0.8125, 0),
+        (0.5, 0),
+        (0.9375, 0),
+    ] {
+        live.send(
+            "/node_set",
+            vec![
+                OscType::Int(42),
+                OscType::String("param:0".into()),
+                OscType::Float(value),
+            ],
+        );
+        if pause > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(pause));
+            live.output(value, 0.0);
+        }
+    }
+    live.output(0.9375, 0.0);
+    // And it stays so: nothing asked for it again.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    live.output(0.9375, 0.0);
+    live.send("/node_query", vec![OscType::Int(42)]);
+    assert_eq!(live.recv().args[8], OscType::Float(0.9375));
 }
 #[test]
 fn initial_state_refreshes_latency_ports_and_parameter_metadata_before_activation() {

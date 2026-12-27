@@ -1217,11 +1217,3 @@ finished work, where a pending item reads as done.
   runs the suites and both measurements on ARM under Linux, Windows and macOS
   and on Windows over x86; it is written and has not run, and its machines are
   shared ones, so a value is settled on an idle machine of the platform.
-
-- ⬜ **A plugin whose latency changes while it plays is a fault** *(2026-12-27,
-  exploring the plugins)*. What it asks for as it loads is settled before a
-  node plays it; a control that moves its latency afterwards (a lookahead)
-  asks for a restart too, and the helper ends the node with the fault
-  `protocol`. The restart has to be made on a spare instance with the state of
-  the one that plays, and the node moved to it, with the plan of the latencies
-  counted again.

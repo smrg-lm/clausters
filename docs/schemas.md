@@ -259,13 +259,21 @@ from receiving an old restart. Faults use `/node_fault <id> "Plugin" <code>
 <reason>` for notification subscribers: 1 capacity (a bounded queue or
 event list overflowed), 2 starved (eight results in a row missed their block:
 the helper died or hung, or the device callback grew past the pipeline), 3
-processing, 4 protocol (an invalid event, a changed surface, or a restart the
-plugin asks for because its buses, latency, MIDI controller map or -- in CLAP --
-whole parameter list changed, except what it asks for before a node plays it: a
+processing, 4 protocol (an invalid event, or a surface that changed: other
+buses or another set of parameters). A burst of parameter changes waits for room in later
+blocks, and a burst of releases is deferred, rather than either failing. Recovery from a fault is explicit; a failed node never restarts by itself.
+
+**A plugin that asks to be restarted while it plays is restarted, and its node
+goes on.** It asks when its latency, its MIDI controller map or -- in CLAP --
+its whole parameter list changed, a lookahead moved by a control for one. It is
+activated again in its own process, so its state, its parameters and its
+editor's window stay; the node is silent for as long as that takes plus its new
+latency, what it was sounding is over, and the latencies of the graph are
+counted again. An offline render does the same between two blocks. One that
+asks again at every start with the same latency is taken as it is after four. A
 plugin that knows its latency only once it has processed is run over a block of
-silence as it loads, and restarted there; new parameter values, titles or a VST3 parameter
-ID remap table are absorbed live). A burst of parameter changes waits for room in later
-blocks, and a burst of releases is deferred, rather than either failing. Recovery is explicit; nodes never restart by themselves.
+silence as it loads, and restarted there, before a node plays it. New parameter
+values, titles or a VST3 parameter ID remap table need no restart.
 
 `/plugin_saveState <node-id:int>` asynchronously captures opaque state from a
 live node, **while it keeps playing**: the running helper saves on its main

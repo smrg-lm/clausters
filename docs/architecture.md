@@ -2803,10 +2803,10 @@ The component and controller have separate bounded state streams in one opaque
 image. Before capture, main synchronizes the controller to the stopped
 processor's parameter shadow. Restore loads the component, then component state
 into the controller, then its private state, before activation. Native state
-transactions use the existing per-node generation replacement. Restart/rescan
-callbacks latch the existing fault; they cannot alter an active segment.
+transactions use the existing per-node generation replacement. A restart or
+rescan callback asks for a restart (below); it cannot alter an active segment.
 
-The component handler queues at most 16 begin/edit/end events in an `rtrb`
+The component handler queues at most 64 begin/edit/end events in an `rtrb`
 ring to audio; a full ring requests safe failure. Audio sends those events
 through the existing sorted result list and updates the same parameter shadow.
 Controller messages have at most 64 attributes and 1 MiB of total payload.
@@ -2827,14 +2827,19 @@ one dedicated inherited Unix socket for administrative requests. Stdout/stderr
 cannot carry the control protocol. The main thread loads, activates, handles
 callbacks, reads metadata/state and deactivates; a separate persistent audio
 thread starts, processes and stops. State operations pause that thread, retain
-the deferred-event queue and resume after metadata validation. A restart request
-fails the current segment rather than changing its negotiated layout in place.
+the deferred-event queue and resume after metadata validation. A restart the
+plugin asks for is an event of the audio plane (`EventKind::Restart`), and it
+goes on as it was until the control worker, once the node has stopped feeding
+it, has it activated again over a **segment of its own**
+(`Administration::renew`): the process, the socket and the editor's window are
+shared by the instance that goes and the one that comes, and end with the last.
+What a hand does in the editor meanwhile waits for the new segment.
 The parent kills and reaps a hung helper before unmapping/unlinking its segment;
 instance retirement is an administrative operation, never an audio operation.
 
-The control handshake (version `6`) requires an exact match of the audio ABI,
+The control handshake (version `7`) requires an exact match of the audio ABI,
 frames, slots, event and span capacities. The independent
-`PLUGIN_ABI_VERSION = 4` identifies the segment boundary; it changes neither
+`PLUGIN_ABI_VERSION = 5` identifies the segment boundary; it changes neither
 the existing embed IPC ABI nor the core C ABI. An attach checks magic, version,
 byte length, structure sizes, alignment, configuration and generation before
 payload access. The shared header and slots are `repr(C)` and aligned to 64

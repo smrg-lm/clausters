@@ -8,7 +8,7 @@ use crate::mapping::Mapping;
 use crate::protocol::{self, Handshake, Request, Response};
 use clausters_core::wire::plugin_shm::{Config, Failure, Producer};
 #[cfg(any(feature = "clap", feature = "vst3"))]
-use clausters_core::wire::plugin_shm::{EventList, FRAMES, Job, SPAN_CLEARS};
+use clausters_core::wire::plugin_shm::{Event, EventKind, EventList, FRAMES, Job, SPAN_CLEARS};
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -16,8 +16,8 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::Duration;
 
 /// A scan/load/admin request may take this long before its helper is killed.
@@ -30,6 +30,11 @@ pub const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_AFTER: Duration = Duration::from_millis(200);
 #[cfg(any(feature = "clap", feature = "vst3"))]
 const IDLE_POLL: Duration = Duration::from_millis(1);
+/// How long what a hand does in the plugin's editor is held back after a
+/// restart is asked for, so it reaches the instance that comes and is not left
+/// in the segment that goes.
+#[cfg(any(feature = "clap", feature = "vst3"))]
+const HELD_FOR_RESTART: Duration = Duration::from_millis(500);
 /// Most candidate binaries inspected in one scan.
 pub const MAX_CANDIDATES: usize = 128;
 
@@ -217,9 +222,34 @@ pub fn probe(
     Ok(*info)
 }
 
+/// The process of a loaded instance, which every segment it is activated over
+/// shares: it ends with the last of them.
+struct Process(Mutex<Helper>);
+impl Process {
+    fn with<T>(&self, f: impl FnOnce(&mut Helper) -> Result<T, String>) -> Result<T, String> {
+        let mut helper = self.0.lock().map_err(|_| "plugin helper poisoned")?;
+        f(&mut helper)
+    }
+}
+impl Drop for Process {
+    fn drop(&mut self) {
+        let Ok(helper) = self.0.get_mut() else {
+            return;
+        };
+        let _ = helper
+            .socket
+            .set_read_timeout(Some(Duration::from_millis(300)));
+        let _ = protocol::send(&mut helper.socket, &Request::Shutdown);
+        let _: Result<Response, _> = helper.read();
+        // The helper itself is killed and reaped as it drops, even when the
+        // plugin never returns.
+    }
+}
+
 /// Parent-side per-instance owner. Retire/drop it only off the audio thread.
 pub struct Instance {
-    helper: Helper,
+    // Dropped before the mapping: the process is gone by the time it is unmapped.
+    helper: Arc<Process>,
     mapping: Mapping,
     metadata: PluginInfo,
     producer_claimed: bool,
@@ -274,7 +304,7 @@ impl Instance {
             return Err("plugin load identity/capacity mismatch".into());
         }
         Ok(Self {
-            helper,
+            helper: Arc::new(Process(Mutex::new(helper))),
             mapping,
             metadata: *metadata,
             producer_claimed: false,
@@ -283,14 +313,20 @@ impl Instance {
     /// Lease administrative control before transferring the audio endpoint.
     /// The caller must quiesce its producer before using this socket.
     pub fn administration(&self) -> Result<Administration, String> {
-        let socket = self.helper.socket.try_clone().map_err(|e| e.to_string())?;
-        socket
-            .set_read_timeout(Some(self.helper.timeout))
-            .map_err(|e| e.to_string())?;
-        socket
-            .set_write_timeout(Some(self.helper.timeout))
-            .map_err(|e| e.to_string())?;
-        Ok(Administration { socket })
+        self.helper.with(|helper| {
+            let socket = helper.socket.try_clone().map_err(|e| e.to_string())?;
+            socket
+                .set_read_timeout(Some(helper.timeout))
+                .map_err(|e| e.to_string())?;
+            socket
+                .set_write_timeout(Some(helper.timeout))
+                .map_err(|e| e.to_string())?;
+            Ok(Administration {
+                socket,
+                timeout: helper.timeout,
+                helper: Arc::downgrade(&self.helper),
+            })
+        })
     }
     /// Lease the sole producer once; no allocation/unmapping on producer drop.
     pub fn producer(&mut self) -> Result<Producer<'_>, String> {
@@ -304,9 +340,15 @@ impl Instance {
     pub fn metadata(&self) -> &PluginInfo {
         &self.metadata
     }
+    /// Identity of this mapping incarnation.
+    pub fn generation(&self) -> u64 {
+        self.mapping
+            .view()
+            .map_or(0, |view| view.config().generation)
+    }
     /// Helper process identity, for supervision and diagnostics.
     pub fn pid(&self) -> u32 {
-        self.helper.child.id()
+        self.helper.0.lock().map_or(0, |helper| helper.child.id())
     }
     /// Segment path, for administrative diagnostics only.
     pub fn segment_path(&self) -> &Path {
@@ -314,7 +356,7 @@ impl Instance {
     }
     /// Save opaque state off RT, coordinating a pause of the helper audio thread.
     pub fn save_state(&mut self) -> Result<Vec<u8>, String> {
-        match self.helper.request(Request::SaveState)? {
+        match self.helper.with(|h| h.request(Request::SaveState))? {
             Response::State(bytes) => Ok(bytes),
             _ => Err("invalid plugin state response".into()),
         }
@@ -324,19 +366,20 @@ impl Instance {
         if bytes.len() > MAX_STATE_BYTES {
             return Err("plugin state capacity exceeded".into());
         }
-        self.helper.request(Request::LoadState(bytes.to_vec()))?;
+        self.helper
+            .with(|h| h.request(Request::LoadState(bytes.to_vec())))?;
         self.refresh()
     }
     /// Operate a native editor on the helper main thread.
     pub fn editor(&mut self, command: EditorCommand) -> Result<EditorState, String> {
-        match self.helper.request(Request::Editor(command))? {
+        match self.helper.with(|h| h.request(Request::Editor(command)))? {
             Response::Editor(state) => Ok(state),
             _ => Err("invalid plugin editor response".into()),
         }
     }
     /// Query a parameter using its stable native identity and plain units.
     pub fn parameter(&mut self, id: u32) -> Result<f64, String> {
-        match self.helper.request(Request::Parameter(id))? {
+        match self.helper.with(|h| h.request(Request::Parameter(id)))? {
             Response::Parameter(value) if value.is_finite() => Ok(value),
             _ => Err("invalid plugin parameter response".into()),
         }
@@ -350,7 +393,7 @@ impl Instance {
     ) -> Result<(f64, String), String> {
         match self
             .helper
-            .request(Request::ValueText { id, value, text })?
+            .with(|h| h.request(Request::ValueText { id, value, text }))?
         {
             Response::ValueText(value, text) if value.is_finite() => Ok((value, text)),
             _ => Err("invalid plugin parameter text response".into()),
@@ -358,7 +401,7 @@ impl Instance {
     }
     /// Revalidate native ports/parameters/latency; a changed layout fails this segment.
     pub fn refresh(&mut self) -> Result<(), String> {
-        let Response::Metadata(info) = self.helper.request(Request::Metadata)? else {
+        let Response::Metadata(info) = self.helper.with(|h| h.request(Request::Metadata))? else {
             return Err("invalid plugin metadata response".into());
         };
         info.validate()?;
@@ -378,15 +421,6 @@ impl Drop for Instance {
         if let Ok(view) = self.mapping.view() {
             view.stop();
         }
-        // Kill/reap before Mapping drops, even when the plugin never returns.
-        let _ = self
-            .helper
-            .socket
-            .set_read_timeout(Some(Duration::from_millis(300)));
-        let _ = protocol::send(&mut self.helper.socket, &Request::Shutdown);
-        let _: Result<Response, _> = self.helper.read();
-        let _ = self.helper.child.kill();
-        let _ = self.helper.child.wait();
     }
 }
 
@@ -394,8 +428,50 @@ impl Drop for Instance {
 /// freeing it makes an outstanding operation fail on the bounded socket.
 pub struct Administration {
     socket: UnixStream,
+    timeout: Duration,
+    /// Held weakly: a lease keeps no process alive.
+    helper: Weak<Process>,
 }
 impl Administration {
+    /// **The same plugin activated again over a segment of its own**, as it
+    /// asks for when its latency changes: its process, its state and its
+    /// editor's window stay, and what it was sounding is over. The caller must
+    /// have quiesced the producer of the segment it leaves, which is stopped.
+    pub fn renew(&mut self, config: Config) -> Result<Instance, String> {
+        let helper = self.helper.upgrade().ok_or("plugin instance is gone")?;
+        let mapping = Mapping::create(config)?;
+        // As long as a load: a plugin may read its samples as it activates.
+        self.socket
+            .set_read_timeout(Some(LOAD_TIMEOUT.max(self.timeout)))
+            .map_err(|e| e.to_string())?;
+        protocol::send(
+            &mut self.socket,
+            &Request::Renew {
+                segment: mapping.path().to_string_lossy().into_owned(),
+                generation: config.generation,
+            },
+        )?;
+        let response = protocol::receive(&mut self.socket);
+        let _ = self.socket.set_read_timeout(Some(self.timeout));
+        let metadata = match response? {
+            Response::Metadata(metadata) => *metadata,
+            Response::Error(error) => return Err(error),
+            _ => return Err("invalid plugin restart response".into()),
+        };
+        metadata.validate()?;
+        if !crate::format::fits(&metadata, config)
+            || !mapping.view()?.ready()
+            || mapping.view()?.failure() != 0
+        {
+            return Err("plugin restart changed its negotiated ports".into());
+        }
+        Ok(Instance {
+            helper,
+            mapping,
+            metadata,
+            producer_claimed: false,
+        })
+    }
     /// Convert values on the helper main thread while processing continues.
     pub fn value_text(
         &mut self,
@@ -466,7 +542,11 @@ impl AudioInstance {
         self.producer.publish(job, input);
         let start = std::time::Instant::now();
         while self.failure() == 0 && !self.producer.last_completed() {
-            if !matches!(self._owner.helper.child.try_wait(), Ok(None)) {
+            let alive = self
+                ._owner
+                .helper
+                .with(|helper| Ok(matches!(helper.child.try_wait(), Ok(None))));
+            if alive != Ok(true) {
                 self.fail(Failure::Process);
             } else if start.elapsed() >= DEFAULT_TIMEOUT {
                 self.fail(Failure::Starved);
@@ -835,6 +915,8 @@ enum AudioControl {
     Stop,
 }
 struct Worker {
+    /// The plugin asked for a restart, not yet told to whoever plays it.
+    restart: Arc<AtomicBool>,
     controls: mpsc::SyncSender<AudioControl>,
     ack: mpsc::Receiver<Result<(), String>>,
     finished: mpsc::Receiver<Box<dyn std::any::Any + Send>>,
@@ -937,6 +1019,8 @@ fn audio_worker(
     let (tx, rx) = mpsc::sync_channel(4);
     let (ack_tx, ack) = mpsc::sync_channel(1);
     let (finish_tx, finished) = mpsc::sync_channel(1);
+    let restart = Arc::new(AtomicBool::new(false));
+    let asked = Arc::clone(&restart);
     let thread = std::thread::Builder::new()
         .name("plugin-audio".into())
         .spawn(move || {
@@ -967,6 +1051,7 @@ fn audio_worker(
             let _ = ack_tx.send(start);
             let mut paused = false;
             let mut pause_requested = false;
+            let mut told: Option<std::time::Instant> = None;
             // Poll fast while jobs flow; an instance nobody has published to
             // for a while (a spare waiting for its node) polls slowly. The
             // first job after that waits at most one slow period, well inside
@@ -998,10 +1083,25 @@ fn audio_worker(
                     let (input, output) = slot.audio();
                     output.fill(0.0);
                     let mut result = EventList::default();
-                    let mut failed = processor
-                        .editor_events(&mut result)
-                        .err()
-                        .map(|_| Failure::Process);
+                    if asked.swap(false, Ordering::AcqRel) {
+                        // The first of an empty list, which it always fits.
+                        result.push(Event {
+                            kind: EventKind::Restart as u32,
+                            note_id: -1,
+                            port: -1,
+                            channel: -1,
+                            key: -1,
+                            ..Event::default()
+                        });
+                        told = Some(std::time::Instant::now());
+                    }
+                    let mut failed = None;
+                    if told.is_none_or(|at| at.elapsed() > HELD_FOR_RESTART) {
+                        failed = processor
+                            .editor_events(&mut result)
+                            .err()
+                            .map(|_| Failure::Process);
+                    }
                     for span in job.spans.iter().take(job.span_count as usize).copied() {
                         if span.active & SPAN_CLEARS != 0 {
                             processor.reset();
@@ -1083,6 +1183,7 @@ fn audio_worker(
         })
         .map_err(|e| e.to_string())?;
     let worker = Worker {
+        restart,
         controls: tx,
         ack,
         finished,
@@ -1106,6 +1207,23 @@ impl Loaded {
             self.mapping.view()?.fail(Failure::Protocol);
             return Err("plugin ports changed".into());
         }
+        Ok(info)
+    }
+    /// The instance stopped and activated again over `mapping`, on which its
+    /// worker plays from here on.
+    #[cfg(any(feature = "clap", feature = "vst3"))]
+    fn renew(&mut self, mapping: Arc<Mapping>) -> Result<PluginInfo, String> {
+        let config = mapping.view()?.config();
+        // The pause takes what was published first: an edit in it was told.
+        self.worker.control(AudioControl::Pause)?;
+        let stopped = self.worker.stop()?;
+        self.instance.deactivate(stopped)?;
+        let processor = settled(&mut *self.instance, config)?;
+        self.worker = audio_worker(Arc::clone(&mapping), processor)?;
+        self.mapping = mapping;
+        let info = self.metadata()?;
+        // Answered by the metadata just read, as when it was loaded.
+        let _ = self.instance.restart_requested();
         Ok(info)
     }
     /// Saving is a main-thread call both formats allow while the processor
@@ -1151,7 +1269,8 @@ pub unsafe fn helper_main(fd: i32) -> Result<(), String> {
         if let Some(plugin) = &mut loaded {
             plugin.instance.main_callback();
             if plugin.instance.restart_requested() {
-                plugin.mapping.view()?.fail(Failure::Protocol);
+                // It goes on as it is: whoever plays it says when.
+                plugin.worker.restart.store(true, Ordering::Release);
             }
         }
         // poll only on the helper main thread; framed reads have a bounded
@@ -1257,6 +1376,22 @@ fn handle(request: Request, loaded: &mut Option<Loaded>) -> Result<Response, Str
             #[cfg(not(any(feature = "clap", feature = "vst3")))]
             {
                 let _ = (path, id, segment, generation, state);
+                Err("plugin helper built without adapters".into())
+            }
+        }
+        Request::Renew {
+            segment,
+            generation,
+        } => {
+            let plugin = loaded.as_mut().ok_or("no loaded plugin")?;
+            #[cfg(any(feature = "clap", feature = "vst3"))]
+            {
+                let mapping = Arc::new(Mapping::open(Path::new(&segment), generation)?);
+                Ok(Response::Metadata(Box::new(plugin.renew(mapping)?)))
+            }
+            #[cfg(not(any(feature = "clap", feature = "vst3")))]
+            {
+                let _ = (plugin, segment, generation);
                 Err("plugin helper built without adapters".into())
             }
         }

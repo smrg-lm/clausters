@@ -311,3 +311,80 @@ fn automatic_server_compensation_aligns_dry_audio_with_bridge_and_native_latency
         }
     }
 }
+
+/// **A plugin whose latency a control moves is restarted where it plays**, and
+/// the latencies are counted again: what goes beside it is heard with it.
+#[cfg(feature = "synth")]
+#[test]
+fn a_latency_moved_while_it_plays_is_compensated_from_there_on() {
+    let source = json!({"name":"input","ugens":[{"kind":"Impulse","inputs":[{"const":0.0}]},{"kind":"Out","inputs":[{"const":4.0},{"ugen":0}]}]});
+    let dry = json!({"name":"dry","ugens":[{"kind":"In","inputs":[{"const":4.0}]},{"kind":"Mul","inputs":[{"ugen":0},{"const":0.5}]},{"kind":"Out","inputs":[{"const":0.0},{"ugen":1}]}]});
+    let def = |family: &str, body: String| {
+        msg(
+            "/def_send",
+            vec![
+                OscType::String(family.into()),
+                OscType::Blob(body.into_bytes()),
+            ],
+        )
+    };
+    let node = |name: &str, id: i32| {
+        msg(
+            "/synth_new",
+            vec![
+                OscType::String(name.into()),
+                OscType::Int(id),
+                OscType::Int(1),
+                OscType::Int(0),
+            ],
+        )
+    };
+    let subject = serde_json::to_string(&reference("lookahead", 4)).unwrap();
+    let start = 9600;
+    let score = OscScore::new([
+        (
+            0.0,
+            vec![
+                msg("/group_sortMode", vec![OscType::Int(0), OscType::Int(1)]),
+                def("synth", source.to_string()),
+                def("synth", dry.to_string()),
+                msg(
+                    "/def_send",
+                    vec![
+                        OscType::String("plugin".into()),
+                        OscType::String("subject".into()),
+                        OscType::String(subject),
+                    ],
+                ),
+                node("dry", 43),
+                node("subject", 42),
+            ],
+        ),
+        (
+            0.05,
+            vec![msg(
+                "/node_set",
+                vec![
+                    OscType::Int(42),
+                    OscType::String("param:0".into()),
+                    OscType::Float(0.75),
+                ],
+            )],
+        ),
+        (start as f64 / SR, vec![node("input", 41)]),
+        (0.3, vec![msg("/node_free", vec![OscType::Int(42)])]),
+    ])
+    .unwrap();
+    let cfg = RenderConfig {
+        channels: 1,
+        ..Default::default()
+    };
+    let samples = render_to_vec(&score, &cfg).unwrap().0;
+    let heard: Vec<(usize, f32)> = samples
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, x)| *x != 0.0)
+        .collect();
+    assert_eq!(heard, [(start + 256 + 23, 1.25)]);
+}

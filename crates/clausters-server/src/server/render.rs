@@ -819,6 +819,13 @@ impl Renderer {
         // server does; the replies meant for clients have no one to reach.
         while let Some(msg) = self.handle.pop_reply() {
             match msg.kind {
+                #[cfg(all(
+                    any(feature = "plugin-clap", feature = "plugin-vst3"),
+                    target_os = "linux"
+                ))]
+                ReplyKind::PluginControl if crate::plugin::asks_restart(&msg) => {
+                    self.renew_plugin(msg.node_id)?;
+                }
                 ReplyKind::PluginNoteEnd | ReplyKind::PluginControl => {}
                 ReplyKind::Fault => {
                     return Err(format!(
@@ -854,6 +861,24 @@ impl Renderer {
         }
         self.now += BLOCK_SIZE as u64;
         self.collect();
+        Ok(())
+    }
+
+    /// **The restart a plugin asked for, made between two blocks**, as the live
+    /// server makes it: the plugin in its own process and the latencies counted
+    /// again.
+    #[cfg(all(
+        any(feature = "plugin-clap", feature = "plugin-vst3"),
+        target_os = "linux"
+    ))]
+    fn renew_plugin(&mut self, id: i32) -> Result<(), String> {
+        let mut cmds = Vec::new();
+        self.translator
+            .renew_offline(id, &mut cmds)
+            .map_err(|e| format!("node {id}: {e}"))?;
+        for cmd in cmds {
+            self.handle.send(cmd).map_err(|_| "command FIFO full")?;
+        }
         Ok(())
     }
 

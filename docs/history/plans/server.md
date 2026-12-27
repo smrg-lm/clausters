@@ -5093,3 +5093,17 @@ should confirm before the fix.
   the process where a client's builtin does. **Fixed (2026-12-26):** the
   division saturates, as the product after it did. A test gives every operator
   every pair of the ends of the numbers.
+
+- ✅ **A plugin whose latency changes while it plays is a fault** *(2026-12-27,
+  exploring the plugins)*. What it asks for as it loads is settled before a
+  node plays it; a control that moves its latency afterwards (a lookahead)
+  asks for a restart too, and the helper ends the node with the fault
+  `protocol`. The restart has to be made on a spare instance with the state of
+  the one that plays, and the node moved to it, with the plan of the latencies
+  counted again.
+  **Fixed (2026-12-27), a design error:** a restart was taken for a change of
+  the segment's layout. It is told as an event, the node goes on as it was, and
+  the plugin is activated again in its own process over a new segment, to which
+  the node moves with the latencies counted again; no spare instance, so its
+  window and what it holds stay. Tests: the helper's, a render whose dry path
+  stays aligned, and a live node whose latency is moved faster than it restarts.

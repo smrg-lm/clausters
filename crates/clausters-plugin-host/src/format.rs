@@ -80,7 +80,7 @@ pub trait FormatInstance {
     fn editor(&mut self, command: EditorCommand) -> Result<EditorState, String>;
     /// Serve requested main-thread callbacks.
     fn main_callback(&mut self);
-    /// A restart/rescan request cannot silently change the negotiated layout.
+    /// Whether it asked to be restarted since the last time this was asked.
     fn restart_requested(&self) -> bool;
 }
 /// Audio-thread half, common to CLAP and subsequent native adapters.

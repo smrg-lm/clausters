@@ -54,7 +54,7 @@ mod workers {
         /// A plugin's words for its values, read or written.
         Text {
             id: i32,
-            expected: u64,
+            instance: u64,
             admin: Arc<crate::plugin::PluginAdmin>,
             request: TextRequest,
             client: ClientId,
@@ -62,7 +62,7 @@ mod workers {
         Scan(ScanRequest),
         Editor {
             id: i32,
-            expected: u64,
+            instance: u64,
             admin: Arc<crate::plugin::PluginAdmin>,
             command: clausters_plugin_host::format::EditorCommand,
             address: &'static str,
@@ -70,7 +70,7 @@ mod workers {
         },
         Save {
             id: i32,
-            expected: u64,
+            instance: u64,
             def: Arc<crate::plugin::PluginDef>,
             admin: Arc<crate::plugin::PluginAdmin>,
             client: ClientId,
@@ -84,7 +84,7 @@ mod workers {
         },
         Load {
             id: i32,
-            expected: u64,
+            instance: u64,
             def: Arc<crate::plugin::PluginDef>,
             admin: Arc<crate::plugin::PluginAdmin>,
             bytes: Vec<u8>,
@@ -94,11 +94,19 @@ mod workers {
         },
         Restart {
             id: i32,
-            expected: u64,
+            instance: u64,
             def: Arc<crate::plugin::PluginDef>,
             sample_rate: f32,
             device_frames: u32,
             client: ClientId,
+        },
+        /// The restart a plugin asked for, in the process it runs in.
+        Renew {
+            id: i32,
+            def: Arc<crate::plugin::PluginDef>,
+            admin: Arc<crate::plugin::PluginAdmin>,
+            sample_rate: f32,
+            device_frames: u32,
         },
         Spare {
             name: String,
@@ -107,6 +115,13 @@ mod workers {
             device_frames: u32,
         },
     }
+    impl PluginJob {
+        /// What a client asked for, which a `/server_sync` waits for; the rest
+        /// is the server's own.
+        fn counted(&self) -> bool {
+            !matches!(self, Self::Spare { .. } | Self::Renew { .. })
+        }
+    }
     pub(in crate::osc::server) struct PreparedState {
         pub def: Arc<crate::plugin::PluginDef>,
         pub synth: Box<crate::plugin::PluginSynth>,
@@ -114,7 +129,7 @@ mod workers {
     pub(in crate::osc::server) enum PluginResult {
         Text {
             id: i32,
-            expected: u64,
+            instance: u64,
             /// Whether it was a read, so its asker's slot is freed whatever
             /// came of it.
             reading: bool,
@@ -124,14 +139,14 @@ mod workers {
         Scan(ScanReply),
         Editor {
             id: i32,
-            expected: u64,
+            instance: u64,
             result: Result<clausters_plugin_host::format::EditorState, String>,
             address: &'static str,
             client: ClientId,
         },
         Save {
             id: i32,
-            expected: u64,
+            instance: u64,
             def: Arc<crate::plugin::PluginDef>,
             result: Result<Vec<u8>, String>,
             client: ClientId,
@@ -144,7 +159,7 @@ mod workers {
         },
         Load {
             id: i32,
-            expected: u64,
+            instance: u64,
             prior: Arc<crate::plugin::PluginDef>,
             admin: Arc<crate::plugin::PluginAdmin>,
             result: Result<PreparedState, String>,
@@ -152,10 +167,17 @@ mod workers {
         },
         Restart {
             id: i32,
-            expected: u64,
+            instance: u64,
             def: Arc<crate::plugin::PluginDef>,
             result: Result<Box<crate::plugin::PluginSynth>, String>,
             client: ClientId,
+        },
+        Renew {
+            id: i32,
+            def: Arc<crate::plugin::PluginDef>,
+            admin: Arc<crate::plugin::PluginAdmin>,
+            /// `None` when something else was replacing the instance.
+            result: Result<Option<Box<crate::plugin::PluginSynth>>, String>,
         },
         Spare {
             name: String,
@@ -164,10 +186,9 @@ mod workers {
         },
     }
     impl PluginResult {
-        /// A spare is the server's own preparation: no `/server_sync` waits
-        /// for it.
+        /// As its job ([`PluginJob::counted`]).
         fn counted(&self) -> bool {
-            !matches!(self, Self::Spare { .. })
+            !matches!(self, Self::Spare { .. } | Self::Renew { .. })
         }
     }
 
@@ -200,13 +221,13 @@ mod workers {
             }
             PluginJob::Text {
                 id,
-                expected,
+                instance,
                 admin,
                 request,
                 client,
             } => PluginResult::Text {
                 id,
-                expected,
+                instance,
                 reading: matches!(request, TextRequest::Read(_)),
                 result: match request {
                     TextRequest::Read(controls) => controls
@@ -234,27 +255,27 @@ mod workers {
             },
             PluginJob::Editor {
                 id,
-                expected,
+                instance,
                 admin,
                 command,
                 address,
                 client,
             } => PluginResult::Editor {
                 id,
-                expected,
+                instance,
                 result: admin.editor(command),
                 address,
                 client,
             },
             PluginJob::Save {
                 id,
-                expected,
+                instance,
                 def,
                 admin,
                 client,
             } => PluginResult::Save {
                 id,
-                expected,
+                instance,
                 def,
                 result: admin.save(),
                 client,
@@ -273,7 +294,7 @@ mod workers {
             },
             PluginJob::Load {
                 id,
-                expected,
+                instance,
                 def,
                 admin,
                 bytes,
@@ -303,7 +324,7 @@ mod workers {
                 })();
                 PluginResult::Load {
                     id,
-                    expected,
+                    instance,
                     prior: def,
                     admin,
                     result,
@@ -312,14 +333,14 @@ mod workers {
             }
             PluginJob::Restart {
                 id,
-                expected,
+                instance,
                 def,
                 sample_rate,
                 device_frames,
                 client,
             } => PluginResult::Restart {
                 id,
-                expected,
+                instance,
                 result: crate::plugin::PluginSynth::new(
                     Arc::clone(&def),
                     sample_rate,
@@ -328,6 +349,25 @@ mod workers {
                 .map(Box::new),
                 def,
                 client,
+            },
+            PluginJob::Renew {
+                id,
+                def,
+                admin,
+                sample_rate,
+                device_frames,
+            } => PluginResult::Renew {
+                id,
+                result: crate::plugin::PluginSynth::renewed(
+                    Arc::clone(&def),
+                    &admin,
+                    sample_rate,
+                    def.live_depth(device_frames),
+                    false,
+                )
+                .map(|synth| synth.map(Box::new)),
+                def,
+                admin,
             },
             PluginJob::Spare {
                 name,
@@ -399,7 +439,7 @@ mod workers {
             if self.in_flight >= QUEUE {
                 return Err("plugin worker queue full");
             }
-            let counted = !matches!(job, PluginJob::Spare { .. });
+            let counted = job.counted();
             self.sender
                 .try_send(job)
                 .map_err(|_| "plugin worker unavailable")?;
@@ -607,7 +647,7 @@ impl OscServer {
         asked: &[(OscType, u32, f64)],
         client: ClientId,
     ) -> Result<bool, String> {
-        let Some(crate::osc::translate::NodeDef::Plugin(def, expected, admin)) =
+        let Some(crate::osc::translate::NodeDef::Plugin(def, _, admin)) =
             self.translator.node_defs.get(&id)
         else {
             return Ok(false);
@@ -624,7 +664,7 @@ impl OscServer {
             .collect();
         let job = PluginJob::Text {
             id,
-            expected: *expected,
+            instance: admin.instance(),
             admin: Arc::clone(admin),
             request: TextRequest::Read(controls),
             client,
@@ -651,7 +691,7 @@ impl OscServer {
         text: &str,
         client: ClientId,
     ) -> Result<bool, String> {
-        let Some(crate::osc::translate::NodeDef::Plugin(def, expected, admin)) =
+        let Some(crate::osc::translate::NodeDef::Plugin(def, _, admin)) =
             self.translator.node_defs.get(&id)
         else {
             return Ok(false);
@@ -661,7 +701,7 @@ impl OscServer {
         };
         self.plugin_workers.control.submit(PluginJob::Text {
             id,
-            expected: *expected,
+            instance: admin.instance(),
             admin: Arc::clone(admin),
             request: TextRequest::Write {
                 control: control.clone(),
@@ -702,7 +742,7 @@ impl OscServer {
             if self.translator.mirror.get(id).is_none() {
                 return Err("not a plugin node".into());
             }
-            let Some(crate::osc::translate::NodeDef::Plugin(def, expected, admin)) =
+            let Some(crate::osc::translate::NodeDef::Plugin(def, _, admin)) =
                 self.translator.node_defs.get(&id)
             else {
                 return Err("not a plugin node".into());
@@ -724,7 +764,7 @@ impl OscServer {
             };
             let job = PluginJob::Editor {
                 id,
-                expected: *expected,
+                instance: admin.instance(),
                 admin: Arc::clone(admin),
                 command,
                 address,
@@ -756,7 +796,7 @@ impl OscServer {
             target_os = "linux"
         ))]
         {
-            let Some(crate::osc::translate::NodeDef::Plugin(def, expected, admin)) =
+            let Some(crate::osc::translate::NodeDef::Plugin(def, _, admin)) =
                 self.translator.node_defs.get(&id)
             else {
                 return Err("not a plugin node".into());
@@ -766,7 +806,7 @@ impl OscServer {
             }
             let job = PluginJob::Restart {
                 id,
-                expected: *expected,
+                instance: admin.instance(),
                 def: Arc::clone(def),
                 sample_rate: self.handle.sample_rate,
                 device_frames: self.translator.device_frames(),
@@ -813,7 +853,7 @@ impl OscServer {
             target_os = "linux"
         ))]
         {
-            let Some(crate::osc::translate::NodeDef::Plugin(def, expected, admin)) =
+            let Some(crate::osc::translate::NodeDef::Plugin(def, _, admin)) =
                 self.translator.node_defs.get(&id)
             else {
                 return Err("not a plugin node".into());
@@ -821,7 +861,8 @@ impl OscServer {
             if !def.info.state {
                 return Err("plugin has no state extension".into());
             }
-            let (def, expected, admin) = (Arc::clone(def), *expected, Arc::clone(admin));
+            let (def, admin) = (Arc::clone(def), Arc::clone(admin));
+            let instance = admin.instance();
             let Some(bytes) = bytes else {
                 // A capture keeps the node playing: the control worker asks
                 // the running helper, and nothing is swapped.
@@ -830,17 +871,21 @@ impl OscServer {
                 }
                 self.plugin_workers.control.submit(PluginJob::Save {
                     id,
-                    expected,
+                    instance,
                     def,
                     admin,
                     client: from,
                 })?;
                 return Ok(());
             };
-            admin.reserve()?;
+            // One being restarted because it asked stops on its own, and what
+            // is loaded takes the place of either.
+            if !admin.renewing() {
+                admin.reserve()?;
+            }
             let job = PluginJob::Load {
                 id,
-                expected,
+                instance,
                 def,
                 admin: Arc::clone(&admin),
                 bytes,
@@ -863,7 +908,41 @@ impl OscServer {
             Err("server built without native plugin support".into())
         }
     }
-    /// Whether node `id` is still the generation a job was submitted for.
+    /// **Plugin node `id` asked to be restarted**: the control worker restarts
+    /// it in its own process, and [`Self::collect_plugin_results`] moves the
+    /// node to it, with the latencies counted again. It goes on as it was until
+    /// then.
+    #[cfg(all(
+        any(feature = "plugin-clap", feature = "plugin-vst3"),
+        target_os = "linux"
+    ))]
+    pub(in crate::osc::server) fn renew_plugin(&mut self, id: i32) {
+        let Some(crate::osc::translate::NodeDef::Plugin(def, _, admin)) =
+            self.translator.node_defs.get(&id)
+        else {
+            return;
+        };
+        let refused = if admin.renews() {
+            let job = PluginJob::Renew {
+                id,
+                def: Arc::clone(def),
+                admin: Arc::clone(admin),
+                sample_rate: self.handle.sample_rate,
+                device_frames: self.translator.device_frames(),
+            };
+            self.plugin_workers.control.submit(job).err()
+        } else {
+            Some("it asks at every start, with the same latency")
+        };
+        if let Some(why) = refused {
+            tracing::warn!(
+                target: crate::logging::OSC_TARGET,
+                "plugin node {id} is not restarted as it asked: {why}"
+            );
+        }
+    }
+    /// Whether node `id` is still played by the plugin process a job was
+    /// submitted for.
     #[cfg(all(
         any(feature = "plugin-clap", feature = "plugin-vst3"),
         target_os = "linux"
@@ -871,13 +950,13 @@ impl OscServer {
     fn plugin_current(
         &self,
         id: i32,
-        expected: u64,
+        instance: u64,
         def: Option<&Arc<crate::plugin::PluginDef>>,
     ) -> bool {
         matches!(
             self.translator.node_defs.get(&id),
-            Some(crate::osc::translate::NodeDef::Plugin(current, generation, ..))
-                if *generation == expected && def.is_none_or(|def| Arc::ptr_eq(current, def))
+            Some(crate::osc::translate::NodeDef::Plugin(current, _, admin))
+                if admin.instance() == instance && def.is_none_or(|def| Arc::ptr_eq(current, def))
         )
     }
     /// Swap a prepared instance into node `id` at a block boundary.
@@ -888,25 +967,12 @@ impl OscServer {
     fn install_plugin_generation(
         &mut self,
         id: i32,
-        expected: u64,
         def: Arc<crate::plugin::PluginDef>,
         synth: Box<crate::plugin::PluginSynth>,
     ) -> Result<(), &'static str> {
-        let generation = crate::node::SynthNode::incarnation(synth.as_ref());
-        let admin = synth.administration();
-        let birth = crate::node::Birth::of_synth(synth.as_ref());
-        self.send_all([Cmd::RestartSynth {
-            id,
-            expected,
-            synth,
-        }])
-        .map_err(|_| "command FIFO full")?;
-        self.translator.retire_plugin_generation(id, expected);
-        self.translator.reborn(id, birth);
-        self.translator.node_defs.insert(
-            id,
-            crate::osc::translate::NodeDef::Plugin(def, generation, admin),
-        );
+        let (cmd, moved) = self.translator.move_plugin(id, synth)?;
+        self.send_all([cmd]).map_err(|_| "command FIFO full")?;
+        self.translator.plugin_moved(moved, def);
         Ok(())
     }
     /// Ask the build worker for a spare of every def a `/synth_new` drew
@@ -958,7 +1024,7 @@ impl OscServer {
             match result {
                 PluginResult::Text {
                     id,
-                    expected,
+                    instance,
                     reading,
                     result,
                     client,
@@ -967,7 +1033,7 @@ impl OscServer {
                         self.text_reads.remove(&(client, id));
                     }
                     // A node freed or replaced meanwhile is not answered for.
-                    if !self.plugin_current(id, expected, None) {
+                    if !self.plugin_current(id, instance, None) {
                         continue;
                     }
                     match result {
@@ -1000,13 +1066,13 @@ impl OscServer {
                 }
                 PluginResult::Editor {
                     id,
-                    expected,
+                    instance,
                     result,
                     address,
                     client,
                 } => {
                     if self.translator.mirror.get(id).is_none()
-                        || !self.plugin_current(id, expected, None)
+                        || !self.plugin_current(id, instance, None)
                     {
                         self.fail(client, address, "plugin node no longer exists");
                         continue;
@@ -1027,14 +1093,14 @@ impl OscServer {
                 }
                 PluginResult::Save {
                     id,
-                    expected,
+                    instance,
                     def,
                     result,
                     client,
                 } => {
                     const COMMAND: &str = "/plugin_saveState";
                     let bytes = match result {
-                        Ok(bytes) if self.plugin_current(id, expected, Some(&def)) => bytes,
+                        Ok(bytes) if self.plugin_current(id, instance, Some(&def)) => bytes,
                         Ok(_) => {
                             self.fail(client, COMMAND, "plugin node no longer exists");
                             continue;
@@ -1150,7 +1216,7 @@ impl OscServer {
                 }
                 PluginResult::Load {
                     id,
-                    expected,
+                    instance,
                     prior,
                     admin,
                     result,
@@ -1158,7 +1224,7 @@ impl OscServer {
                 } => {
                     const COMMAND: &str = "/plugin_loadState";
                     let result = result.and_then(|value| {
-                        if self.plugin_current(id, expected, Some(&prior)) {
+                        if self.plugin_current(id, instance, Some(&prior)) {
                             Ok(value)
                         } else {
                             Err("plugin node no longer exists".into())
@@ -1172,9 +1238,7 @@ impl OscServer {
                                 .take(def.info.parameters.len())
                                 .copied()
                                 .collect();
-                            if let Err(error) =
-                                self.install_plugin_generation(id, expected, def, synth)
-                            {
+                            if let Err(error) = self.install_plugin_generation(id, def, synth) {
                                 admin.abort();
                                 self.fail(client, COMMAND, error);
                                 continue;
@@ -1197,22 +1261,55 @@ impl OscServer {
                 }
                 PluginResult::Restart {
                     id,
-                    expected,
+                    instance,
                     def,
                     result,
                     client,
                 } => {
                     const COMMAND: &str = "/plugin_restart";
-                    if !self.plugin_current(id, expected, Some(&def)) {
+                    if !self.plugin_current(id, instance, Some(&def)) {
                         self.fail(client, COMMAND, "plugin node no longer exists");
                         continue;
                     }
                     match result.and_then(|synth| {
-                        self.install_plugin_generation(id, expected, def, synth)
+                        self.install_plugin_generation(id, def, synth)
                             .map_err(String::from)
                     }) {
                         Ok(()) => self.done_with(client, COMMAND, vec![OscType::Int(id)]),
                         Err(error) => self.fail(client, COMMAND, error),
+                    }
+                }
+                PluginResult::Renew {
+                    id,
+                    def,
+                    admin,
+                    result,
+                } => {
+                    if !self.plugin_current(id, admin.instance(), None) {
+                        continue;
+                    }
+                    let moved = match result {
+                        Ok(None) => continue,
+                        Ok(Some(synth)) => {
+                            // The image a save left meanwhile is the def's.
+                            let def = match self.translator.node_defs.get(&id) {
+                                Some(crate::osc::translate::NodeDef::Plugin(now, ..)) => {
+                                    Arc::clone(now)
+                                }
+                                _ => def,
+                            };
+                            self.install_plugin_generation(id, def, synth)
+                                .map_err(String::from)
+                        }
+                        Err(error) => Err(error),
+                    };
+                    if let Err(error) = moved {
+                        // The node says it as the fault it is.
+                        admin.abort();
+                        tracing::warn!(
+                            target: crate::logging::OSC_TARGET,
+                            "plugin node {id} could not be restarted as it asked: {error}"
+                        );
                     }
                 }
                 PluginResult::Spare { name, def, result } => {

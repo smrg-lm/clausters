@@ -169,6 +169,8 @@ unsafe fn create<I: Interface>(
 
 struct Shared {
     restart: AtomicBool,
+    /// An edit made in the editor found no room on its way to the audio.
+    overflow: AtomicBool,
     /// The controller changed parameter values itself (a preset, a state).
     values_changed: AtomicBool,
     values: Vec<(u32, AtomicU64)>,
@@ -320,7 +322,7 @@ impl IComponentHandlerTrait for Host {
             kInvalidArgument
         }
     }
-    /// Only a change the live surface cannot absorb needs explicit recovery:
+    /// Only a change the live surface cannot absorb needs a restart:
     /// a reload, new buses, a new latency or a new MIDI controller map. New
     /// parameter values are read back; new titles or a remapped parameter ID
     /// table (a migration aid hosts consult for saved automation) change no
@@ -462,7 +464,7 @@ impl Host {
             ..WireEvent::default()
         };
         if self.edits.borrow_mut().push(event).is_err() {
-            self.shared.restart.store(true, Ordering::Release);
+            self.shared.overflow.store(true, Ordering::Release);
             kResultFalse
         } else {
             kResultOk
@@ -518,6 +520,7 @@ pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, Str
         let component: ComPtr<IComponent> = create(factory, &class.cid)?;
         let shared = Arc::new(Shared {
             restart: AtomicBool::new(false),
+            overflow: AtomicBool::new(false),
             steps: Default::default(),
             values_changed: AtomicBool::new(false),
             values: (0..MAX_PARAMETERS)
@@ -628,6 +631,7 @@ pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, Str
         let parameters = instance.parameters()?;
         let shared = Arc::new(Shared {
             restart: AtomicBool::new(false),
+            overflow: AtomicBool::new(false),
             steps: Default::default(),
             values_changed: AtomicBool::new(false),
             values: parameters
@@ -1494,8 +1498,12 @@ impl FormatProcessor for Processor {
         self
     }
     fn editor_events(&mut self, result: &mut EventList) -> Result<(), String> {
+        if self.shared.overflow.load(Ordering::Acquire) {
+            return Err("VST3 callback capacity exceeded".into());
+        }
         self.shared.steps.tell(result);
-        for _ in 0..EVENTS {
+        // What does not fit waits for the next.
+        while (result.count as usize) < EVENTS {
             let Ok(event) = self.edits.pop() else {
                 break;
             };

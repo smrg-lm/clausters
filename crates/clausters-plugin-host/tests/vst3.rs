@@ -192,7 +192,7 @@ fn helper_processor_and_native_fixture_allocate_nothing_on_audio() {
     instance.deactivate(stopped).unwrap();
 }
 #[test]
-fn editor_callbacks_reach_audio_and_latency_restart_requests_fail_safely() {
+fn editor_callbacks_reach_audio_and_a_restart_is_asked_for_while_it_plays() {
     let mut instance =
         Instance::load(helper(), fixture(), ID, config(401), Duration::from_secs(2)).unwrap();
     let mut producer = instance.producer().unwrap();
@@ -227,9 +227,10 @@ fn editor_callbacks_reach_audio_and_latency_restart_requests_fail_safely() {
     );
     assert_eq!(output[0], 0.375);
     assert_eq!(producer.view().failure(), 0);
-    for sequence in 0..20 {
+    let mut asked = false;
+    for sequence in 40..60 {
         let mut job = Job::full(sequence * FRAMES as i64);
-        if sequence == 0 {
+        if sequence == 40 {
             assert!(job.events.push(Event {
                 kind: EventKind::Parameter as u32,
                 id: 0,
@@ -242,10 +243,14 @@ fn editor_callbacks_reach_audio_and_latency_restart_requests_fail_safely() {
             }));
         }
         producer.process(&job, &[1.0; FRAMES * 2], &mut output, &mut reply);
+        asked |= reply.values[..reply.count as usize]
+            .iter()
+            .any(|e| e.is_restart());
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert_ne!(producer.view().failure(), 0);
-    assert_eq!(output, [0.0; FRAMES * 2]);
+    assert!(asked);
+    assert_eq!(producer.view().failure(), 0);
+    assert_ne!(output, [0.0; FRAMES * 2]);
 }
 #[test]
 fn midi_notes_and_mapped_controllers_keep_offsets_and_queries() {

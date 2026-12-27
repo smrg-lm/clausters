@@ -135,7 +135,7 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
             _ => None,
         })
         .collect();
-    assert_eq!(plugins.len(), 19);
+    assert_eq!(plugins.len(), 21);
     let gain = plugins
         .iter()
         .find(|p| p.id.ends_with(".gain") && p.path.ends_with("fixture.clap"))
@@ -260,6 +260,57 @@ fn a_plugin_that_settles_its_latency_is_restarted_before_it_plays() {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(output, [0.5; FRAMES]);
+}
+/// **A plugin whose latency a control moves while it plays goes on playing**:
+/// it says that it asks for a restart, and is activated again in its own
+/// process, with what it held and the new latency.
+#[test]
+fn a_plugin_that_moves_its_latency_is_restarted_in_its_own_process() {
+    let mut instance = load("fixture", "lookahead", false);
+    let pid = instance.pid();
+    assert_eq!(instance.metadata().latency, 0);
+    let mut administration = instance.administration().unwrap();
+    let mut producer = instance.producer().unwrap();
+    let mut output = [0.0; FRAMES];
+    let mut events = EventList::default();
+    let mut asked = 0;
+    for seq in 0..24 {
+        let mut job = Job::full(seq * FRAMES as i64);
+        if seq == 0 {
+            assert!(job.events.push(Event {
+                kind: EventKind::Parameter as u32,
+                value: 0.75,
+                note_id: -1,
+                port: -1,
+                channel: -1,
+                key: -1,
+                ..Event::default()
+            }));
+        }
+        producer.process(&job, &[1.0; FRAMES], &mut output, &mut events);
+        asked += events.values[..events.count as usize]
+            .iter()
+            .filter(|e| e.is_restart())
+            .count();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(asked > 0);
+    assert_eq!(producer.view().failure(), 0);
+    assert_eq!(output, [0.75; FRAMES]);
+    let mut renewed = administration.renew(config(false)).unwrap();
+    drop(instance);
+    assert_eq!(renewed.pid(), pid);
+    assert_eq!(renewed.metadata().latency, 23);
+    let mut producer = renewed.producer().unwrap();
+    for seq in 0..24 {
+        let job = Job::full(seq * FRAMES as i64);
+        producer.process(&job, &[1.0; FRAMES], &mut output, &mut events);
+        assert_eq!(events.count, 0);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(output, [0.75; FRAMES]);
+    drop(renewed);
+    assert!(administration.renew(config(false)).is_err());
 }
 #[test]
 fn gain_delay_and_split_samples_keep_declared_pipeline_latency() {

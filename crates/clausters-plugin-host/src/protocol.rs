@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 
-pub(crate) const CONTROL_VERSION: u32 = 6;
+pub(crate) const CONTROL_VERSION: u32 = 7;
 pub(crate) const MAX_FRAME: usize = 8 * 1024 * 1024;
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub(crate) struct Handshake {
@@ -46,6 +46,11 @@ pub(crate) enum Request {
         segment: String,
         generation: u64,
         state: Option<Vec<u8>>,
+    },
+    /// Activate the loaded instance again, over another segment.
+    Renew {
+        segment: String,
+        generation: u64,
     },
     Metadata,
     SaveState,

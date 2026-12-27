@@ -138,6 +138,7 @@ quoted title lands here, on the link to the entry.
 - [A multitrack is compensated because its order is said to be right (2026-12-24)](decisions/plugins.md#a-multitrack-is-compensated-because-its-order-is-said-to-be-right-2026-12-24)
 - [A plugin's window gives its undo keys to whoever owns the edits (2026-12-26)](decisions/plugins.md#a-plugins-window-gives-its-undo-keys-to-whoever-owns-the-edits-2026-12-26)
 - [An effect wider than a mono bus is folded back onto it (2026-12-27)](decisions/plugins.md#an-effect-wider-than-a-mono-bus-is-folded-back-onto-it-2026-12-27)
+- [A plugin that asks for a restart gets it in its own process (2026-12-27)](decisions/plugins.md#a-plugin-that-asks-for-a-restart-gets-it-in-its-own-process-2026-12-27)
 
 ## [The clients and their bindings](decisions/clients.md)
 

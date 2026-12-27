@@ -1650,7 +1650,7 @@ fn describe_plugin_fault(code: i32) -> String {
              died or hung, or the device callback grew past the pipeline"
         }
         3 => "process: the plugin failed to process or returned invalid output",
-        4 => "protocol: an invalid event, a changed surface or a restart request",
+        4 => "protocol: an invalid event or a changed surface",
         _ => "unknown failure",
     };
     format!("Plugin: fault {code} ({what}); silent until /plugin_restart")
