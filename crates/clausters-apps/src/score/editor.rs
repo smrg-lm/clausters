@@ -692,6 +692,7 @@ impl ScoreEditor {
             size: self.size,
             status: Some(self.describe()),
             editable: self.editable,
+            empty: !crate::file::FileWindow::has_document(self),
             entry: self.entry,
             edit_cursor: self.edit_cursor(),
             keys: self.keys(),

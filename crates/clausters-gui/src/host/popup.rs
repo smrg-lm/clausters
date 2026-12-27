@@ -1607,9 +1607,12 @@ pub fn hit(stack: &Stack, placed: &[Placed], x: f64, y: f64) -> Option<(usize, O
 
 /// **A tooltip, placed**: its card, the point its arrow reaches to, and
 /// where its key cap stands.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TipPlace {
     pub rect: Rect,
+    /// Its text as it is drawn, in more lines than one where the work area is
+    /// no wider: a tooltip says the whole of what it is asked.
+    pub lines: Vec<String>,
     /// The arrow's tip, on the edge of what the tooltip is the tip of.
     pub arrow: (f32, f32),
     /// Whether it stands over what it is the tip of (its arrow under it).
@@ -1645,6 +1648,7 @@ pub fn place_card(anchor: Rect, size: (f32, f32), work: Rect, m: &Metrics) -> Ti
     };
     TipPlace {
         rect,
+        lines: Vec::new(),
         arrow,
         above,
         key: None,
@@ -1654,17 +1658,22 @@ pub fn place_card(anchor: Rect, size: (f32, f32), work: Rect, m: &Metrics) -> Ti
 /// **Where a tooltip goes**: centered over what it is the tip of, a little
 /// off it, and under it where the work area has no room over it, held
 /// inside the area across, its arrow pointing at the middle of the anchor.
-/// Its text is the smallest of the type scale; its key, after it, a key
-/// cap ([`Metrics::kbd_h`]).
+/// Its text is the smallest of the type scale, in as many lines as it takes
+/// inside the area; its key, after it, a key cap ([`Metrics::kbd_h`]).
 pub fn place_tip(tip: &Tip, text_size: f32, work: Rect, m: &Metrics) -> TipPlace {
-    let text_w = font::width(&tip.text, text_size);
     let kbd_w = tip
         .key
         .as_deref()
         .map(|k| font::width_in(font::Family::UiMedium, k, text_size) + 2.0 * m.kbd_x);
-    let w =
-        m.tip_x + text_w + kbd_w.map_or(m.tip_x, |k| m.tip_key_gap + k.max(m.kbd_h) + m.tip_end);
-    let inner = m.line_xs.max(if kbd_w.is_some() { m.kbd_h } else { 0.0 });
+    let around = m.tip_x + kbd_w.map_or(m.tip_x, |k| m.tip_key_gap + k.max(m.kbd_h) + m.tip_end);
+    let width = |s: &str| font::width(s, text_size);
+    let lines = if width(&tip.text) + around <= work.w {
+        vec![tip.text.clone()]
+    } else {
+        font::wrap(&tip.text, work.w - around, text_size)
+    };
+    let w = around + lines.iter().map(|l| width(l)).fold(0.0, f32::max);
+    let inner = (m.line_xs * lines.len() as f32).max(if kbd_w.is_some() { m.kbd_h } else { 0.0 });
     let h = inner + 2.0 * m.tip_y;
     let TipPlace {
         rect, arrow, above, ..
@@ -1680,6 +1689,7 @@ pub fn place_tip(tip: &Tip, text_size: f32, work: Rect, m: &Metrics) -> TipPlace
     });
     TipPlace {
         rect,
+        lines,
         arrow,
         above,
         key,
@@ -2044,6 +2054,16 @@ mod tests {
         assert_eq!(k.x + k.w + m.tip_end, with_key.rect.x + with_key.rect.w);
         assert_eq!(with_key.rect.h, m.kbd_h + 2.0 * m.tip_y);
         assert!(with_key.rect.w > p.rect.w);
+        // a text wider than the area is drawn whole, in the lines it takes
+        assert_eq!(with_key.lines, ["Evaluate"]);
+        tip.text = "what this says is read to its last word "
+            .repeat(8)
+            .trim()
+            .into();
+        let long = place_tip(&tip, size, work(), &m);
+        assert!(long.lines.len() > 1 && long.rect.w <= work().w);
+        assert_eq!(long.lines.join(" "), tip.text);
+        assert!(long.rect.h >= m.line_xs * long.lines.len() as f32);
     }
 
     fn card(doc: &str) -> Note {

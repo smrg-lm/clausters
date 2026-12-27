@@ -813,8 +813,9 @@ file, and **Stems...** each track through the master, a file each, aligned
 from the start: the tracks held, or every one where none is. A VCA's track and
 a folder that sums nothing have no signal and no file; a group has one, which
 is the sum of its tracks', so the files of everything add up to more than the
-mix where there are groups. Files of the same name in the folder are asked
-about before they are replaced, and a render never writes over a sound the
+mix where there are groups. Each file is named after its track, numbered where
+two share the name (`Bass.wav`, `Bass-2.wav`). Files of the same name in the
+folder are asked about before they are replaced, and a render never writes over a sound the
 multitrack plays. **Edit → Render in place...** renders the boxes held where
 they are, muting them, and **Edit → Glue** makes them one box per track, as
 they sound. What lands on the multitrack is one step of the history, its
@@ -1004,12 +1005,16 @@ loop, the punch and the count.
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for
 the files, then how to bring them in, and place them at the position cursor on
-the selected track. In a multitrack with no file yet, a sound file is read where
-it is and placed without asking, since there is no folder to copy it into: save
-the multitrack first to choose, or drop the file on the list of sources to keep
-it on no track. A sound file brought in twice is one source. A sound file dropped on the tracks is placed where it was
-let go; one dropped on the list of sources is added to the sources only. Rows
-of the list dragged onto the tracks place their whole files there.
+the selected track. **Read where they are** uses the file itself, which only a
+WAV, a W64 or an RF64 can be: any other kind is decoded into the project's
+`audio` folder. In a multitrack with no file yet, one of those three is placed
+without asking, since there is no folder to copy it into, and any other kind is
+refused: save the multitrack first to choose. The files chosen come in together
+or not at all, and the reason names the one that could not be read. A sound file
+brought in twice is one source. A sound file dropped on the tracks is placed
+where it was let go; one dropped on the list of sources is added to the sources
+only, on no track. Rows of the list dragged onto the tracks place their whole
+files there.
 
 ## Keys
 

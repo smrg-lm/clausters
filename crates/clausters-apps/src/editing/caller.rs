@@ -200,7 +200,7 @@ impl Editing {
     pub fn document_path(&self, member: MemberId) -> Option<String> {
         use crate::file::FileWindow;
         match self.member(member)? {
-            Member::Audio(editor) => editor.file()["path"].as_str().map(str::to_owned),
+            Member::Audio(editor) => editor.read_from().map(str::to_owned),
             Member::Multitrack(editor) => editor.file().path.clone(),
             Member::Notes(editor) => FileWindow::file_path(editor.as_ref()),
             #[cfg(feature = "notation")]

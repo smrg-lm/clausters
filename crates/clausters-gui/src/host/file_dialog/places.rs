@@ -63,14 +63,6 @@ pub fn start(recent: &Shared) -> Option<String> {
     recent.lock().ok()?.start()
 }
 
-/// [`start`], where the host is in a project.
-#[must_use]
-pub fn in_project(recent: &Shared) -> Option<String> {
-    let mut held = recent.lock().ok()?;
-    held.project()?;
-    held.start()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

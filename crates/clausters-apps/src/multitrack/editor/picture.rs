@@ -431,6 +431,7 @@ impl MultitrackEditor {
             saves: self.saves,
             dialogs,
             bare: self.bare,
+            empty: !self.has_document(),
             grid: self.grid,
             snap: self.snap,
             grid_relative: self.grid_relative,

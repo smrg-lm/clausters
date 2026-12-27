@@ -156,6 +156,9 @@ pub struct Window<'a> {
     /// that composes its own around it. The transport row stays, under the
     /// multitrack, where a window with chrome holds it in the toolbar.
     pub bare: bool,
+    /// Whether no multitrack is open: the window says so in the place of its
+    /// tracks and their ruler ([`crate::chrome::nothing_open`]).
+    pub empty: bool,
     /// The grid a box lands on, in beats; `0` for none.
     pub grid: f64,
     /// Whether a hand snaps to that grid.
@@ -239,7 +242,11 @@ pub fn window(w: &Window<'_>) -> Value {
     let overview = w.overview.map(crate::overview::Overview::widget);
     let mut children: Vec<Value> = overview
         .into_iter()
-        .chain([ruler(w), Value::Object(multitrack)])
+        .chain(if w.empty {
+            vec![chrome::nothing_open(w.widget, crate::kinds::MULTITRACKS)]
+        } else {
+            vec![ruler(w), Value::Object(multitrack)]
+        })
         .collect();
     let ids = match w.transport {
         Transport::Absent => None,
@@ -518,6 +525,7 @@ mod tests {
             saves: false,
             dialogs: None,
             bare: false,
+            empty: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_relative: false,
@@ -526,6 +534,30 @@ mod tests {
             recording: &Map::new(),
             lanes: &[],
         })
+    }
+
+    /// **A window with no file open says so where its tracks would be**, and
+    /// takes the files they would.
+    #[test]
+    fn a_window_with_no_file_says_so_in_the_place_of_its_tracks() {
+        let bare = compose(Transport::Unnumbered, 0.0, |w| {
+            window(&Window { empty: true, ..*w })
+        });
+        let children = bare["children"].as_array().unwrap();
+        assert!(
+            children
+                .iter()
+                .all(|c| c["type"] != "multitrack" && c["type"] != "field")
+        );
+        let line = children.last().unwrap();
+        assert_eq!(
+            (&line["id"], &line["text"]),
+            (&json!(7), &json!(chrome::NO_FILE))
+        );
+        assert!(
+            line["takes"].is_object() || line["takes"].is_array(),
+            "{line}"
+        );
     }
 
     /// **A ruler above the multitrack, on its axis, and the transport under it.**

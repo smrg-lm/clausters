@@ -1804,15 +1804,18 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
     let end = place
         .key
         .map_or(rect.x + rect.w - m.tip_x, |k| k.x - m.tip_key_gap);
-    font::text_ellipsis(
-        over,
-        &tip.text,
-        rect.x + m.tip_x,
-        rect.y + (rect.h - glyph) * 0.5,
-        (end - rect.x - m.tip_x).max(0.0),
-        size,
-        ink,
-    );
+    let top = rect.y + (rect.h - m.line_xs * place.lines.len() as f32) * 0.5;
+    for (i, line) in place.lines.iter().enumerate() {
+        font::text_ellipsis(
+            over,
+            line,
+            rect.x + m.tip_x,
+            top + m.line_xs * i as f32 + (m.line_xs - glyph) * 0.5,
+            (end - rect.x - m.tip_x).max(0.0),
+            size,
+            ink,
+        );
+    }
     if let (Some(k), Some(key)) = (place.key, tip.key.as_deref()) {
         over.round_rect(k, m.radius_sm, with_alpha(theme.background, 0.2));
         let w = font::width_in(font::Family::UiMedium, key, size);

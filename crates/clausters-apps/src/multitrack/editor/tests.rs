@@ -2476,3 +2476,40 @@ fn a_tempo_carried_on_the_ruler_lands_on_the_grid_and_a_refused_one_goes_back() 
     assert!(!out.changed);
     assert_eq!(corrected(&out), stood);
 }
+
+/// **A take at another rate is drawn at its own**: its boxes are told how many
+/// of its frames a sample of the multitrack is.
+#[test]
+fn a_take_at_another_rate_says_so_to_its_boxes() {
+    let window = Window {
+        source: SourceRef {
+            source: SourceId(1),
+            lifetime: Lifetime::Session,
+            generation: 0,
+            range: None,
+        },
+        start: 0.0,
+        duration: 1.0,
+    };
+    let mut track = Track::new(NodeId(10), NodeId(11));
+    let content = Content::window(window);
+    track.take_lanes[0].regions = vec![Region::new(NodeId(12), Second(0.0), Second(1.0), content)];
+    let multitrack = Multitrack {
+        tracks: vec![track],
+        ..Multitrack::default()
+    };
+    let mut editor = MultitrackEditor::new(multitrack, SR, 1);
+    let file = clausters_document::parts::TakeFile {
+        path: "/work/take.wav".into(),
+        peaks: None,
+        channels: 1,
+        frames: (SR / 2.0) as u64,
+        rate: SR / 2.0,
+        version: 0,
+    };
+    editor.set_takes(HashMap::from([(SourceId(1), file)]));
+    editor.window(40, 41);
+    let props = editor.props(40);
+    let rates = props["rates"].as_array().expect("the rates").clone();
+    assert_eq!(rates.last().and_then(Value::as_f64), Some(0.5), "{rates:?}");
+}

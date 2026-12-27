@@ -37,7 +37,9 @@ configuration (see the server book's
 
 The status line says the last thing done, by the name its menu gives it, or in
 a few words for what you did with the pointer. A refusal is written there in
-red with its reason, until the next edit.
+red with its reason, until the next edit. A line longer than the window is read
+whole by resting the pointer on it, or by clicking it, which lists the ones
+before it too.
 
 The status line also says what is under the pointer, in every application:
 the time and the value (or the frequency, over a spectrogram) in the audio

@@ -672,8 +672,8 @@ impl Drawn {
 
     /// **Where it opens**: a save in the folder of the file it writes, that
     /// file's name typed; an open and a folder where the hand last went, else
-    /// where the caller said, else in the project, or the folder used last. In a
-    /// project a name with no folder is saved by the same rule.
+    /// where the caller said, else in the project, or the folder used last. A
+    /// name with no folder is saved by the same rule.
     fn start(&mut self) {
         let given = self.request.path.trim().to_string();
         self.typed.clear();
@@ -682,10 +682,7 @@ impl Drawn {
             Mode::Save if !given.is_empty() => {
                 if !dir.is_empty() {
                     self.dir = dir;
-                } else if let Some(last) = self
-                    .last
-                    .clone()
-                    .or_else(|| places::in_project(&self.recent))
+                } else if let Some(last) = self.last.clone().or_else(|| places::start(&self.recent))
                 {
                     self.dir = last;
                 }

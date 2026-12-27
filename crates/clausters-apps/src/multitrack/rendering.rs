@@ -232,7 +232,15 @@ pub fn prepare(
     let mut made = Vec::with_capacity(jobs.len());
     let mut steps = Vec::with_capacity(jobs.len());
     let mut notes = Vec::with_capacity(jobs.len());
-    for job in &jobs {
+    let names = match &asked {
+        Asked::Render {
+            path: Some(path),
+            render,
+            ..
+        } => files_named(render, path, &jobs),
+        _ => Vec::new(),
+    };
+    for (at, job) in jobs.iter().enumerate() {
         let placed = clausters_editing::multitrack::placed_notes(&job.multitrack, held.sequences);
         // **a note the render could not play is said, not left out**, as an
         // effect is
@@ -246,11 +254,11 @@ pub fn prepare(
         }
         let (path, peaks, format, source) = match &asked {
             Asked::Render {
-                path: Some(path),
+                path: Some(_),
                 format,
-                render,
+                ..
             } if job.replaces == render::Replaces::Nothing => {
-                let to = file_of(render, path, job);
+                let to = names[at].clone();
                 if !chosen.insert(to.clone()) {
                     return Err(format!("two files of the render are both {to}"));
                 }
@@ -473,17 +481,29 @@ fn stretches(multitrack: &Multitrack) -> bool {
         .any(|r| !r.muted && !r.as_tape())
 }
 
-/// **The file `job` of `render` writes** under the path it was given: the
-/// file, or the one named after the job in the folder.
-fn file_of(render: &render::Render, path: &str, job: &render::Job) -> String {
-    match render.destination {
-        Destination::File => path.to_string(),
-        _ => format!(
-            "{}/{}.wav",
-            path.trim_end_matches('/'),
-            job_file_name(&job.name)
-        ),
-    }
+/// **The files `jobs` of `render` write** under the path it was given: the
+/// file, or in the folder one named after each job, numbered where another
+/// has the name (`Bass.wav`, `Bass-2.wav`).
+fn files_named(render: &render::Render, path: &str, jobs: &[render::Job]) -> Vec<String> {
+    let folder = path.trim_end_matches('/');
+    let mut chosen: HashSet<String> = HashSet::new();
+    let mut named = |job: &render::Job| {
+        let stem = job_file_name(&job.name);
+        let first = std::iter::once(format!("{folder}/{stem}.wav"));
+        let file = first
+            .chain((2..).map(|n| format!("{folder}/{stem}-{n}.wav")))
+            // two names in different cases are one file on some disks
+            .find(|file| !chosen.contains(&file.to_lowercase()))
+            .expect("a number no other has");
+        chosen.insert(file.to_lowercase());
+        file
+    };
+    (jobs.iter())
+        .map(|job| match render.destination {
+            Destination::File => path.to_string(),
+            _ => named(job),
+        })
+        .collect()
 }
 
 /// **The files `render` of `multitrack` would write to `path`**, in the order
@@ -494,7 +514,7 @@ pub(crate) fn files_of(
     path: &str,
 ) -> Result<Vec<String>, String> {
     let jobs = render::plan(multitrack, render)?;
-    Ok(jobs.iter().map(|job| file_of(render, path, job)).collect())
+    Ok(files_named(render, path, &jobs))
 }
 
 /// A job's name as a file's: what a path cannot hold made a dash.
@@ -555,6 +575,28 @@ mod tests {
         };
         multitrack.defaults.real_time_stretch = real_time;
         multitrack
+    }
+
+    /// **Two tracks of one name are two files**, the second numbered, in any
+    /// case: what is asked about before writing over it names both.
+    #[test]
+    fn stems_of_one_name_are_numbered() {
+        let mut multitrack = kept(RealTimeStretch::Wsola);
+        for (id, name) in [(10, "Bass"), (20, "bass"), (30, "Lead")] {
+            let mut track = multitrack.tracks[0].clone();
+            track.id = NodeId(id);
+            track.name = Some(name.into());
+            track.take_lanes[0].id = NodeId(id + 1);
+            track.take_lanes[0].regions[0].id = NodeId(id + 2);
+            multitrack.tracks.push(track);
+        }
+        multitrack.tracks.remove(0);
+        let render = render::Render {
+            destination: Destination::FilePerTrack,
+            ..render::Render::mixdown()
+        };
+        let files = files_of(&multitrack, &render, "/out/").unwrap();
+        assert_eq!(files, ["/out/Bass.wav", "/out/bass-2.wav", "/out/Lead.wav"]);
     }
 
     /// **A plugin renders in the state its effect keeps**: an effect over a

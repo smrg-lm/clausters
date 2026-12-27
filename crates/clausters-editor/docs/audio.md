@@ -287,7 +287,8 @@ list: a paste or a drawn stroke puts samples in it. **Save** writes the file in
 the depth it was made or opened in; **Save As...** asks the depth again, after
 the path. A file whose depth no file is written in (a 20-bit FLAC) is saved in
 the narrowest depth that holds it, and one that states none (an MP3) in 32-bit
-float.
+float. A take is written as WAV and nothing else, so Save on an AIFF, a FLAC or
+a compressed file asks where, offering its name as a `.wav` beside it.
 
 The audio editor works on copies: an edit renders new samples into a working
 folder, and the file on the disk changes only when you save. A save writes

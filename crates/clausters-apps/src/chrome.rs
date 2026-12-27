@@ -303,6 +303,17 @@ pub const NEEDS_NO_FILE: &[&str] = &[
     "close",
 ];
 
+/// What a window with no file open says where its contents would be.
+pub const NO_FILE: &str = "No file is open. New and Open are in the File menu.";
+
+/// **What stands for the contents of a window with no file open**, under the
+/// id `widget` they would have: a line that says so, which takes the files of
+/// `kinds` the contents would.
+pub fn nothing_open(widget: i32, kinds: &[crate::forms::FileType]) -> Value {
+    json!({"type": "label", "id": widget, "text": NO_FILE, "align": "center",
+        "weight": 1.0, "takes": crate::kinds::takes(kinds)})
+}
+
 /// **Whether what a window reported is one of [`NEEDS_NO_FILE`]**: `args` as
 /// `/gui_event` carries them, `<id> <seq> <version> ["menu"] <verb>`.
 #[must_use]

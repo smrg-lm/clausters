@@ -1179,7 +1179,7 @@ fn an_editor_opens_with_no_file_and_answers_only_the_window_s_verbs() {
     );
     let placeholder = widget_in(&tree, 12).expect("the take's place");
     assert_eq!(placeholder["type"], "label");
-    assert_eq!(placeholder["text"], crate::samples::NO_FILE);
+    assert_eq!(placeholder["text"], crate::chrome::NO_FILE);
     assert!(tree["menu"].is_array(), "the menu bar stays");
     assert!(widget_in(&tree, 20).is_some(), "the file list stays");
     assert!(widget_in(&tree, ids["open"]).is_some(), "the dialogs stay");
@@ -2555,4 +2555,32 @@ fn the_list_marks_a_file_with_unsaved_work() {
     assert_eq!(name(&mut e), "take3.wav");
     event(&mut e, json!([12, 1, 0, "cut", 10.0, 20.0]));
     assert_eq!(name(&mut e), "*take3.wav");
+    // and a step of the history says it as the edit does
+    e.window_state.files_widget = Some(77);
+    let told = serde_json::to_value(e.resync_all(2)).unwrap();
+    assert!(told.to_string().contains("*take3.wav"), "{told}");
+}
+
+/// **A compressed file is the document a window reads until it is saved as
+/// another**: it is named after it, its Save As offers its name as the kind
+/// written, and its length is the file's whatever was cut.
+#[test]
+fn a_decoded_file_is_named_and_measured_as_the_file_it_is() {
+    let mut e = new_json(
+        r#"{"path":"/in/take1.mp3","workspace":"/work","frames":48000,"rate":48000,
+            "channels":2,"codec":"mp3"}"#,
+    )
+    .unwrap();
+    e.window_state.widget = Some(12);
+    assert_eq!(e.read_from(), Some("/in/take1.mp3"));
+    assert_eq!(e.file_holding("/in/take1.mp3"), Some(e.focused_file()));
+    let own = e.inspected().unwrap();
+    assert_eq!((&*own.container, own.shape.frames), ("MP3", 48000));
+    event(&mut e, json!([12, 1, 0, "cut", 10.0, 20.0]));
+    assert!(e.length() < 48000, "the take is shorter");
+    assert_eq!(
+        e.inspected().unwrap().shape.frames,
+        48000,
+        "the file is not"
+    );
 }

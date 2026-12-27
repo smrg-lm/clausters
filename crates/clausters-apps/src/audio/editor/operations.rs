@@ -769,6 +769,10 @@ impl Application for AudioEditor {
                             editor.file.name = None;
                         }
                         editor.file.target = target;
+                        // **and the file it was decoded from no longer is**:
+                        // what that one's header said goes with it
+                        editor.file.decoded_from = None;
+                        editor.file.said = Default::default();
                         editor.file.written_format = Some(format);
                         editor.file.saved_revision = revision;
                         let object = Object {

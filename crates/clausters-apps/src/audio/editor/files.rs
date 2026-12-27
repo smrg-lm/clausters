@@ -387,15 +387,18 @@ impl AudioEditor {
         self.written_as()?.strip_prefix("int")?.parse().ok()
     }
 
+    /// The file the one in focus is: the one a save writes over, or the one
+    /// it was decoded from.
+    pub(crate) fn read_from(&self) -> Option<&str> {
+        let target = Some(self.file.target.as_str()).filter(|path| !path.is_empty());
+        self.file.decoded_from.as_deref().or(target)
+    }
+
     pub(crate) fn inspected(&self) -> Option<crate::inspector::Inspected> {
         if !self.open_files.open {
             return None;
         }
-        let path = self
-            .file
-            .decoded_from
-            .as_deref()
-            .or((!self.file.target.is_empty()).then_some(self.file.target.as_str()));
+        let path = self.read_from();
         let shape = crate::file_list::Shape {
             rate: self.file.rate,
             format: self
@@ -404,7 +407,11 @@ impl AudioEditor {
                 .clone()
                 .or(self.file.sample_format.clone()),
             channels: self.file.channels,
-            frames: self.length(),
+            // **the file's own length**, whatever was cut from the take since
+            frames: (self.file.opened)
+                .and_then(|id| self.file.sources.get(&id))
+                .filter(|_| self.file.decoded_from.is_some())
+                .map_or_else(|| self.length(), |file| file.frames),
         };
         let name = crate::samples::label(self.file.take_name().as_deref());
         Some(crate::inspector::Inspected::read(
@@ -639,7 +646,14 @@ impl AudioEditor {
                 dialogs::new_of(self.file.channels, self.file.rate, &self.file.save_format())
             }
             // it starts at the file the take is written to
-            Form::SaveAs => [(forms::PATH.to_string(), self.file.target.clone())].into(),
+            // -- or decoded from, named as the kind it writes
+            Form::SaveAs => {
+                let own = match &self.file.decoded_from {
+                    Some(from) => crate::kinds::renamed(from, crate::audio::dialogs::WRITES),
+                    None => self.file.target.clone(),
+                };
+                [(forms::PATH.to_string(), own)].into()
+            }
             Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
         };
         (

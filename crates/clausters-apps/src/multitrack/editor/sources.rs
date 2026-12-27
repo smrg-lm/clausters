@@ -12,6 +12,7 @@ use super::*;
 struct Table<'a> {
     buffers: &'a HashMap<SourceId, i64>,
     lengths: &'a HashMap<SourceId, u64>,
+    takes: &'a HashMap<SourceId, clausters_document::parts::TakeFile>,
     segments: &'a HashMap<SourceId, Vec<clausters_document::file::Part>>,
     sequences: &'a HashMap<SourceId, crate::notes::Shared>,
 }
@@ -40,6 +41,14 @@ impl projection::Buffers for Table<'_> {
 
     fn frames(&self, source: SourceId) -> Option<u64> {
         self.lengths.get(&source).copied()
+    }
+
+    /// A take's own; a join is read at the rate of its first part's take.
+    fn rate(&self, source: SourceId) -> Option<f64> {
+        let first =
+            |parts: &Vec<clausters_document::file::Part>| Some(parts.first()?.source.source);
+        let take = self.segments.get(&source).map_or(Some(source), first)?;
+        Some(self.takes.get(&take)?.rate)
     }
 
     fn placed(&self, source: SourceId) -> Option<clausters_editing::notes_playback::Placement> {
@@ -472,6 +481,7 @@ impl MultitrackEditor {
         Table {
             buffers: &self.doc.sources,
             lengths: &self.doc.lengths,
+            takes: &self.doc.takes,
             segments: &self.doc.segments,
             sequences: &self.doc.sequences,
         }

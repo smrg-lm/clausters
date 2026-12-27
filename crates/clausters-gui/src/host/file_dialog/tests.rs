@@ -576,6 +576,19 @@ fn a_save_elsewhere_goes_there_first() {
     assert!(d.says.contains("not found"));
 }
 
+/// **A save of a name with no folder starts where the last file was**, in a
+/// project or in none, as every dialog with nowhere of its own does.
+#[test]
+fn a_save_of_a_new_file_starts_in_the_folder_used_last() {
+    let recent = Recent::default();
+    recent.lock().unwrap().used("/takes/drums/kick.wav", false);
+    let asked = request(json!({"mode": "save", "path": "untitled.mei"}));
+    let mut d = Drawn::new(20, 1000, asked, recent);
+    let opened = d.open();
+    assert_eq!(set_on(&opened, 1001)["path"], json!("/takes/drums"));
+    assert_eq!(set_on(&opened, 1002)["value"], json!("untitled.mei"));
+}
+
 /// **A save opens with the name's stem selected**, so what is typed
 /// replaces it and the extension stays.
 #[test]

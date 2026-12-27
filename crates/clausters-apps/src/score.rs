@@ -130,6 +130,9 @@ pub struct Window<'a> {
     pub status: Option<String>,
     /// Whether a hand may change the score: the page's `editable`.
     pub editable: bool,
+    /// Whether no score is open: the window says so in the place of the page
+    /// ([`crate::chrome::nothing_open`]).
+    pub empty: bool,
     /// Whether the page is in note entry.
     pub entry: bool,
     /// Where note entry writes next, as the page's `edit_cursor` prop, or
@@ -178,6 +181,7 @@ pub fn window(w: Window<'_>) -> Value {
         size,
         status,
         editable,
+        empty,
         entry,
         edit_cursor,
         keys,
@@ -247,6 +251,9 @@ pub fn window(w: Window<'_>) -> Value {
     });
     // **The palettes stand beside the page**, panels of its dock; a window
     // without them gives the page the whole width
+    if empty {
+        scroll = crate::chrome::nothing_open(ids.page, crate::kinds::SCORES);
+    }
     let work = if palettes.is_empty() {
         scroll
     } else {

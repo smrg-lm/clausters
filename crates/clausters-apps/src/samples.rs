@@ -135,9 +135,6 @@ pub struct Window<'a> {
     pub bit_depth: Option<u32>,
 }
 
-/// What a window with no file open says where the take would be.
-pub const NO_FILE: &str = "No file is open. File > New file... or File > Open file...";
-
 /// **Where the level meter is read from**, and the id it is drawn under: the
 /// first of the control buses the playback's meter writes, one per channel of
 /// the editor's bus -- a running playback's facts, handed in.
@@ -166,8 +163,7 @@ pub fn window(w: &Window<'_>) -> Value {
     if w.empty {
         return dressed(
             w,
-            vec![json!({"type": "label", "id": w.widget, "text": NO_FILE,
-                "align": "center", "weight": 1.0, "takes": takes()})],
+            vec![crate::chrome::nothing_open(w.widget, crate::kinds::AUDIO)],
         );
     }
     let mut picture = catalogue::waveform(&Waveform {

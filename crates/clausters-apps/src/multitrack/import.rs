@@ -189,7 +189,8 @@ pub fn audio(
     let mut chosen = HashSet::new();
     let mut files = Vec::with_capacity(request.paths.len());
     for path in &request.paths {
-        let info = header(path).map_err(|why| format!("{path}: {why}"))?;
+        // a reader names the file itself, as every one does of what it reads
+        let info = header(path)?;
         let in_place = crate::audio::editor::reads_in_place(Some(&info.codec));
         // read where it is, it is the source that reads it already; a copy and
         // a decode write a file of their own

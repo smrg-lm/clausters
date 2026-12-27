@@ -2080,7 +2080,7 @@ impl AudioEditor {
             .opened
             .and_then(|id| self.file.sources.get(&id).cloned());
         let silence = std::mem::take(&mut self.file.silence);
-        if let (Some(from), Some(file)) = (self.file.decoded_from.take(), opened.as_ref()) {
+        if let (Some(from), Some(file)) = (self.file.decoded_from.clone(), opened.as_ref()) {
             let out = renders::Output {
                 path: file.path.clone(),
                 peaks: file.peaks.clone(),
@@ -2543,10 +2543,13 @@ impl AudioEditor {
 
     /// **Every widget of the window, corrected** -- what a history step leaves
     /// behind.
-    pub fn resync_all(&self, version: i64) -> Answer {
+    pub fn resync_all(&mut self, version: i64) -> Answer {
         let mut corrections = self.reread();
         corrections.extend(self.envelope_corrections());
         corrections.extend(self.marker_corrections());
+        // the list's mark of unsaved work, and what the inspector reads
+        corrections.extend(self.files_corrections());
+        corrections.extend(self.inspector_corrections());
         conversation::answer(0, version, None, corrections)
     }
 

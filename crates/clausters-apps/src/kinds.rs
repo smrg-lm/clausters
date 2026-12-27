@@ -64,9 +64,12 @@ pub const MUSICXML: FileType = FileType::new("MusicXML", &["musicxml", "xml"]);
 /// An ABC file, read as a score.
 pub const ABC: FileType = FileType::new("ABC", &["abc"]);
 
+/// A Plaine & Easie incipit, read as a score.
+pub const PAE: FileType = FileType::new("Plaine & Easie", &["pae"]);
+
 /// **The kinds of file a roll opens**: a sequence's own, a MIDI file and a
 /// score.
-pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC];
+pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC, PAE];
 
 /// **The bit depths a sound file is written in**: what the audio editor's
 /// bit-depth field shows and what a list's Info column says, beside the
@@ -86,8 +89,8 @@ pub const FORMATS: [(&str, &str); 6] = [
 pub const FLOAT: &str = "float";
 
 /// **The kinds of file a score editor opens**: what it reads as text --
-/// MEI, MusicXML and ABC.
-pub const SCORES: &[FileType] = &[MEI, MUSICXML, ABC];
+/// MEI, MusicXML, ABC and Plaine & Easie.
+pub const SCORES: &[FileType] = &[MEI, MUSICXML, ABC, PAE];
 
 /// **Whether a document written as one of `written` is saved over the file at
 /// `path`**: only over one whose name says that format. A score read from a
