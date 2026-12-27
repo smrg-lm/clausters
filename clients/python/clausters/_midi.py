@@ -161,13 +161,15 @@ def _taken(ptr, out_len) -> bytes:
         lib().clausters_midi_free(ptr, out_len.value)
 
 
-def write_smf_tempo(events, ppq: int, tempo, markers=(), meters=()) -> bytes:
+def write_smf_tempo(events, ppq: int, tempo, markers=(), meters=(), key=None) -> bytes:
     """Standard MIDI File bytes from timed channel-voice events, the file's
     tempo -- ``(tick, microseconds per quarter note)`` marks --, its
-    markers, ``(tick, text)`` pairs, and its meters, ``(tick, count, unit)``."""
+    markers, ``(tick, text)`` pairs, its meters, ``(tick, count, unit)``, and
+    its key signature as its count of sharps, flats negative."""
     events, tempo = list(events), list(tempo)
     marks = json.dumps([[int(t), str(text)] for t, text in markers]
-                       + [[int(n) for n in meter] for meter in meters]).encode()
+                       + [[int(n) for n in meter] for meter in meters]
+                       + ([] if key is None else [[0, int(key)]])).encode()
     ticks = array("I", (int(t) & 0xFFFFFFFF for t, _ in events))
     msgs = bytearray(3 * len(events))
     for i, (_, message) in enumerate(events):
@@ -195,7 +197,8 @@ def write_smf_tempo(events, ppq: int, tempo, markers=(), meters=()) -> bytes:
 def read_smf(data: bytes) -> dict:
     """A Standard MIDI File as plain data: ``{"ppq", "events": [[tick,
     [bytes]]], "tempo": [[tick, micros]], "markers": [[tick, text]],
-    "meters": [[tick, count, unit]]}``.
+    "meters": [[tick, count, unit]], "key": sharps}``, ``key`` negative for
+    flats and ``None`` where the file states none.
     `ValueError` for bytes that are not one."""
     data = bytes(data)
     u8p = ctypes.POINTER(ctypes.c_uint8)

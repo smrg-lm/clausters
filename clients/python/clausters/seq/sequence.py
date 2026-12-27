@@ -587,12 +587,14 @@ class EventSequence:
         as is a curve the spec cannot say; a ramp is sampled where the MIDI
         value changes, and a tempo ramp is written as the step at its
         breakpoint, since a file's tempo only steps. Its `markers` are the
-        file's markers, and its `meters` its time signatures."""
+        file's markers, its `meters` its time signatures and its key the file's
+        key signature."""
         from .. import _midi
 
         written = self._seq.call("midi", ppq=int(ppq))
         return _midi.write_smf_tempo(written["events"], ppq, written["tempo"],
-                                     written["markers"], written["meters"])
+                                     written["markers"], written["meters"],
+                                     written["key"])
 
     @classmethod
     def from_smf(cls, data: bytes) -> "EventSequence":
@@ -602,7 +604,8 @@ class EventSequence:
         an MPE zone's member channels, as the notes'), its other messages as
         ``"midi"`` events, in beats, with the file's tempo as the tempo map
         (its default 120 quarter notes a minute when it states none), its
-        markers as its `markers` and its time signatures as its `meters`. Its `midi` spec is MPE when the file
+        markers as its `markers`, its time signatures as its `meters` and its
+        first key signature as its key. Its `midi` spec is MPE when the file
         declares a zone, else MIDI 1.0."""
         from .. import _midi
 
@@ -610,7 +613,7 @@ class EventSequence:
         sequence = cls()
         sequence._seq.call("loadmidi", ppq=read["ppq"], events=read["events"],
                            tempo=read["tempo"], markers=read["markers"],
-                           meters=read["meters"])
+                           meters=read["meters"], key=read["key"])
         return sequence
 
     def to_clip(self, ppq: int = 480) -> bytes:
@@ -619,7 +622,8 @@ class EventSequence:
         channel messages, its notes' as per-note ones -- per-note pitch
         bend, poly pressure, the registered per-note controller 74 for timbre
         and an assignable one for a CC --, its tempo map as Set Tempo messages
-        and its `meters` as Set Time Signature ones. What its `midi` spec cannot say of one note is left out."""
+        its `meters` as Set Time Signature ones and its key as a Set Key
+        Signature one. What its `midi` spec cannot say of one note is left out."""
         from .. import _midi
 
         written = self._seq.call("ump", ppq=int(ppq))
@@ -630,7 +634,8 @@ class EventSequence:
         """The sequence a MIDI 2.0 Clip File holds: its notes, its channels'
         messages as its automation and its per-note messages as the notes',
         its Set Tempo messages as the tempo map (120 quarter notes a minute
-        when it has none), its Set Time Signature ones as its `meters`, and ``"2.0"`` as its `midi` spec."""
+        when it has none), its Set Time Signature ones as its `meters`, its
+        Set Key Signature one as its key, and ``"2.0"`` as its `midi` spec."""
         from .. import _midi
 
         read = _midi.read_clip(data)

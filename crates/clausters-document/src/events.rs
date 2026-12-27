@@ -734,6 +734,7 @@ impl EventSequence {
             (self.midi_meters(ppq).into_iter())
                 .filter_map(|(at, count, unit)| Some((at, midi::set_meter(count, unit)?))),
         );
+        packets.extend(self.midi_key().map(|fifths| (0, midi::set_key(fifths))));
         packets.extend(
             midi::write_ump(&self.said_struck())
                 .into_iter()
@@ -793,6 +794,7 @@ impl EventSequence {
             })
             .collect();
         sequence.read_midi_meters(ppq, &meters);
+        sequence.read_midi_key(packets.iter().find_map(|(_, words)| midi::key_of(words)));
         sequence.hold();
         Ok(sequence)
     }
@@ -1764,13 +1766,15 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 /// - `"meters"`: `{"meters": [{"measure", "count", "unit"}]}`, the meters it
 ///   is counted by, none where it states none.
 /// - `"midi"` with `ppq`: `{"events": [[tick, [bytes]]], "tempo": [[tick,
-///   micros]], "markers": [[tick, text]], "meters": [[tick, count, unit]]}`
-///   -- what a file writer takes ([`EventSequence::to_midi`],
-///   [`EventSequence::midi_markers`], [`EventSequence::midi_meters`]).
-/// - `"loadmidi"` with `ppq`, `events`, `tempo`, `markers` and `meters` as a
-///   reader gives them: the sequence becomes the one the file holds
+///   micros]], "markers": [[tick, text]], "meters": [[tick, count, unit]],
+///   "key": sharps}` -- what a file writer takes ([`EventSequence::to_midi`],
+///   [`EventSequence::midi_markers`], [`EventSequence::midi_meters`],
+///   [`EventSequence::midi_key`]).
+/// - `"loadmidi"` with `ppq`, `events`, `tempo`, `markers`, `meters` and `key`
+///   as a reader gives them: the sequence becomes the one the file holds
 ///   ([`EventSequence::from_midi`], [`EventSequence::read_midi_markers`],
-///   [`EventSequence::read_midi_meters`]), answering `{"len": n}`.
+///   [`EventSequence::read_midi_meters`], [`EventSequence::read_midi_key`]),
+///   answering `{"len": n}`.
 /// - `"ump"` with `ppq`: `{"events": [[tick, [words]]]}` -- the packets a
 ///   MIDI 2.0 clip writer takes ([`EventSequence::to_ump`]).
 /// - `"loadump"` with `ppq` and `events` as a clip reader gives them: the
@@ -1836,6 +1840,7 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
                 "tempo": tempo,
                 "markers": sequence.midi_markers(ppq),
                 "meters": sequence.midi_meters(ppq),
+                "key": sequence.midi_key(),
             })
         }
         Some("loadmidi") => {
@@ -1880,6 +1885,8 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
                 Ok(mut read) => {
                     read.read_midi_markers(ppq, &marks);
                     read.read_midi_meters(ppq, &meters);
+                    let key = request.get("key").and_then(Value::as_i64);
+                    read.read_midi_key(key.and_then(|n| i32::try_from(n).ok()));
                     *sequence = read;
                     json!({"len": sequence.events.len()})
                 }

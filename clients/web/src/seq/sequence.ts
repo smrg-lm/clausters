@@ -751,8 +751,9 @@ export class EventSequence {
      * file's tempo, a beat a second when it has none. An `"osc"` event has no MIDI spelling and is left out, as
      * is a curve the spec cannot say; a ramp is sampled where the MIDI value
      * changes, and a tempo ramp is written as the step at its breakpoint,
-     * since a file's tempo only steps. Its markers are the file's markers, and
-     * its {@link EventSequence.meters} its time signatures.
+     * since a file's tempo only steps. Its markers are the file's markers,
+     * its {@link EventSequence.meters} its time signatures and its key the
+     * file's key signature.
      */
     toSmf(ppq = 480): Uint8Array {
         const written = this.call("midi", { ppq }) as {
@@ -760,6 +761,7 @@ export class EventSequence {
             tempo: [number, number][];
             markers: [number, string][];
             meters: [number, number, number][];
+            key: number | null;
         };
         const ticks = Uint32Array.from(written.events, ([tick]) => tick);
         const msgs = new Uint8Array(3 * written.events.length);
@@ -770,7 +772,11 @@ export class EventSequence {
             ppq,
             Uint32Array.from(written.tempo, ([tick]) => tick),
             Uint32Array.from(written.tempo, ([, micros]) => micros),
-            JSON.stringify([...written.markers, ...written.meters]),
+            JSON.stringify([
+                ...written.markers,
+                ...written.meters,
+                ...(written.key === null ? [] : [[0, written.key]]),
+            ]),
         );
     }
 
@@ -835,8 +841,9 @@ export class EventSequence {
      * pressure as the sequence's automation; poly pressure, and an MPE zone's
      * member channels, as the notes'), its other messages as `"midi"` events, in beats,
      * with the file's tempo as the tempo map (its default 120 quarter notes a
-     * minute when it states none), its markers as its markers and its time
-     * signatures as its {@link EventSequence.meters}. Its
+     * minute when it states none), its markers as its markers, its time
+     * signatures as its {@link EventSequence.meters} and its first key
+     * signature as its key. Its
      * {@link EventSequence.midi} spec is MPE when the file declares a zone,
      * else MIDI 1.0.
      */
@@ -850,6 +857,7 @@ export class EventSequence {
             tempo: read.tempo,
             markers: read.markers,
             meters: read.meters,
+            key: read.key,
         });
         return sequence;
     }
@@ -903,7 +911,9 @@ export class EventSequence {
      * messages, its notes' as per-note ones -- per-note pitch bend,
      * poly pressure, the registered per-note controller 74 for timbre and an
      * assignable one for a CC --, its tempo map as Set Tempo messages and its
-     * {@link EventSequence.meters} as Set Time Signature ones. What its {@link EventSequence.midi} spec cannot say of one note is left out.
+     * {@link EventSequence.meters} as Set Time Signature ones and its key as
+     * a Set Key Signature one. What its {@link EventSequence.midi} spec cannot
+     * say of one note is left out.
      */
     toClip(ppq = 480): Uint8Array {
         const written = this.call("ump", { ppq }) as { events: [number, number[]][] };
@@ -920,7 +930,8 @@ export class EventSequence {
      * messages as its automation and its per-note messages as the notes',
      * its Set Tempo messages as the tempo map (120 quarter notes a minute when
      * it has none), its Set Time Signature ones as its
-     * {@link EventSequence.meters}, and `"2.0"` as its {@link EventSequence.midi} spec.
+     * {@link EventSequence.meters}, its Set Key Signature one as its key, and
+     * `"2.0"` as its {@link EventSequence.midi} spec.
      */
     static fromClip(data: Uint8Array): EventSequence {
         const read = JSON.parse(midiReadClip(data));

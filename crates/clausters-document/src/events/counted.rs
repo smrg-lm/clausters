@@ -7,6 +7,7 @@
 //! one list. What a tempo changed at a beat makes of the map is the
 //! multitrack's rule ([`crate::multitrack::counted`]).
 
+use clausters_core::events::event::notation::{fifths_of, key_of};
 use clausters_core::timing::tempomap::{Breakpoint, Curve, Shape, TempoMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -291,6 +292,38 @@ impl EventSequence {
             }
         }
         self.count_by(meters, short);
+    }
+
+    /// **Its key signature as a file says it**: its count of sharps, flats
+    /// negative, where the sequence states one.
+    #[must_use]
+    pub fn midi_key(&self) -> Option<i32> {
+        self.key_said().map(fifths_of)
+    }
+
+    /// **The key signature a file states**, as its own. One of more signs than
+    /// there are is left out.
+    pub fn read_midi_key(&mut self, fifths: Option<i32>) {
+        if let Some(fifths) = fifths.filter(|n| n.abs() <= 7) {
+            self.state_key(key_of(fifths));
+        }
+    }
+
+    /// The key the sequence is written in, by its tonic, where it states one.
+    #[must_use]
+    pub fn key_said(&self) -> Option<&str> {
+        let section = self.notation.as_ref()?;
+        ["/reading/key", "/key"]
+            .iter()
+            .find_map(|path| section.pointer(path)?.as_str())
+    }
+
+    /// Writes the key into the `notation` section.
+    pub(super) fn state_key(&mut self, key: &str) {
+        let section = self.notation.get_or_insert_with(|| json!({}));
+        if let Some(section) = section.as_object_mut() {
+            section.insert("key".into(), json!(key));
+        }
     }
 
     /// Puts `meters` and the bars of another length in place of what its grid

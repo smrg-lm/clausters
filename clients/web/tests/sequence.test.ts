@@ -224,6 +224,11 @@ test("a sequence is counted by its meters", () => {
     assert.deepEqual(seq.meters, [[0, 3, 4], [2, 7, 8]]);
     // and a file of it has them
     assert.deepEqual(EventSequence.fromSmf(seq.toSmf()).meters, seq.meters);
+    // with the key it is written in
+    seq.reading = { key: "Eb" };
+    for (const back of [EventSequence.fromSmf(seq.toSmf()), EventSequence.fromClip(seq.toClip())]) {
+        assert.equal((back.data() as { notation: { key: string } }).notation.key, "Eb");
+    }
     assert.deepEqual(EventSequence.fromClip(seq.toClip()).meters, seq.meters);
     assert.throws(() => { seq.meters = [[0, 4, 5]]; }, /note value/);
     seq.meters = [];

@@ -155,7 +155,57 @@ pub fn write_back(
     interp: &Interpretation,
 ) -> Result<Written, String> {
     let (was, is) = (render(before, interp)?, render(after, interp)?);
-    let (was_items, is_items) = (by_item(&was), by_item(&is));
+    Ok(carried(sequence, items, &was, &is, interp))
+}
+
+/// **Write an edit of the page a sequence reads as back to it**, `was` that
+/// page as a sequence ([`EventSequence::notated`]) and `is` the same after the
+/// edit: a note of the page is the event of the sequence with its id, so what
+/// changes of it is what the edit changed, and a note only `is` has is new. The
+/// times, the lengths and the levels as played stay where the edit touched none.
+#[must_use]
+pub fn page_back(
+    sequence: &EventSequence,
+    was: &EventSequence,
+    is: &EventSequence,
+    interp: &Interpretation,
+) -> EventSequence {
+    // each note is told by itself, whatever item of a score it was
+    let alone = |page: &EventSequence| {
+        let mut page = page.clone();
+        let items: Vec<_> = page.events.iter().map(|e| (e.id, e.id)).collect();
+        let mut said = section(&page);
+        said.insert("items".into(), json!(items));
+        page.notation = Some(Value::Object(said));
+        (page, items)
+    };
+    let ((was, items), (is, _)) = (alone(was), alone(is));
+    let mut out = carried(sequence, &items, &was, &is, interp).sequence;
+    // and the sequence's notes are of the items it says
+    let own = section(sequence).remove("items");
+    if let Some(Value::Object(said)) = &mut out.notation {
+        said.remove("items");
+        if let Some(Value::Array(mut pairs)) = own {
+            let there: BTreeSet<u64> = out.events.iter().map(|e| e.id).collect();
+            pairs.retain(|pair| {
+                (pair.get(0).and_then(Value::as_u64)).is_some_and(|id| there.contains(&id))
+            });
+            said.insert("items".into(), Value::Array(pairs));
+        }
+    }
+    out
+}
+
+/// What [`write_back`] and [`page_back`] share: the edit between two renders
+/// of a page, done to the events that are its items.
+fn carried(
+    sequence: &EventSequence,
+    items: &[(u64, u64)],
+    was: &EventSequence,
+    is: &EventSequence,
+    interp: &Interpretation,
+) -> Written {
+    let (was_items, is_items) = (by_item(was), by_item(is));
     let mut out = sequence.clone();
 
     // The sequence's events of each item of the page before.
@@ -328,7 +378,7 @@ pub fn write_back(
             .map(|curve| (lane_of(curve), bare(curve)))
             .collect()
     };
-    let (was_lanes, is_lanes) = (lanes(&was), lanes(&is));
+    let (was_lanes, is_lanes) = (lanes(was), lanes(is));
     let touched: BTreeSet<&String> = was_lanes
         .keys()
         .chain(is_lanes.keys())
@@ -351,7 +401,7 @@ pub fn write_back(
         .rev()
         .map(|(event, item)| (*item, *event))
         .collect();
-    let (was_said, is_said) = (section(&was), section(&is));
+    let (was_said, is_said) = (section(was), section(is));
     let mut said = out
         .notation
         .as_ref()
@@ -368,7 +418,7 @@ pub fn write_back(
             };
         }
     }
-    let (was_item, is_item) = (item_of(&was), item_of(&is));
+    let (was_item, is_item) = (item_of(was), item_of(is));
     for (part, ends) in [
         ("spanners", &["from", "to"][..]),
         ("controls", &["on"][..]),
@@ -451,10 +501,10 @@ pub fn write_back(
         }
     }
     now.sort();
-    Ok(Written {
+    Written {
         sequence: out,
         items: now,
-    })
+    }
 }
 
 /// A render's `notation` section.
@@ -553,6 +603,40 @@ mod tests {
     use crate::events::transcription::{Transcription, read};
     use clausters_core::math::ratio::Ratio;
     use clausters_notation::{Item, Marks, Pitch, Spanner, Step};
+
+    /// **An edit of the page a take reads as is that edit and no more**: the
+    /// note moved goes as far from where it was played, the one written louder
+    /// keeps its time, the one added is written, and every other is as it was.
+    #[test]
+    fn an_edit_of_the_page_as_a_sequence_is_written_back() {
+        let seq = take();
+        let interp = clausters_notation::default_interpretation();
+        let was = seq.notated(None, None, None).unwrap();
+        assert_eq!(page_back(&seq, &was, &was, &interp), seq);
+        let mut is = was.clone();
+        let id = is.events[0].id;
+        is.events[0].at.0 += 1.0;
+        let mut keys = is.events[0].keys().clone();
+        keys_of::set_key(&mut keys, "staccato_", json!(1));
+        is.events[0].data = Opaque(Value::Object(keys));
+        is.next_id += 1;
+        is.events.push(Event {
+            id: is.next_id,
+            ..Event::new(7.0, json!({"midinote": 72, "dur": 1.0}))
+        });
+        is.sort();
+        let out = page_back(&seq, &was, &is, &interp);
+        assert_eq!(out.events.len(), seq.events.len() + 1);
+        let (before, after) = (seq.get(id).unwrap(), out.get(id).unwrap());
+        assert!((after.at.0 - before.at.0 - 1.0).abs() < 1e-9);
+        assert_eq!(after.keys()["staccato_"], 1);
+        assert_eq!(after.sustain(), before.sustain());
+        for event in seq.events.iter().filter(|e| e.id != id) {
+            assert_eq!(out.get(event.id), Some(event));
+        }
+        assert_eq!(out.automation, seq.automation);
+        assert_eq!(out.format(), seq.format());
+    }
 
     /// A take played a little off the grid, with a curve drawn over it.
     fn take() -> EventSequence {

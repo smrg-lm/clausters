@@ -1925,7 +1925,8 @@ fn a_sequences_markers_are_set_whole_and_cross_midi() {
 }
 
 /// **The meters come back at their bars from a file**, a MIDI 1.0 and a 2.0
-/// one, and stay in every conversion; one that comes inside a bar cuts it.
+/// one, and so does the key; both stay in every conversion, and a meter that
+/// comes inside a bar cuts it.
 #[cfg(feature = "notation")]
 #[test]
 fn meters_go_through_files_and_conversions() {
@@ -1937,6 +1938,13 @@ fn meters_go_through_files_and_conversions() {
     let bars: Vec<usize> = s.meters().iter().map(|m| m.measure).collect();
     assert_eq!(bars, [0, 2, 4]);
     assert_eq!(s.midi_meters(4), marks);
+    for fifths in -7..=7 {
+        s.read_midi_key(Some(fifths));
+        let clip = EventSequence::from_ump(4, &s.to_ump(4)).unwrap();
+        assert_eq!(clip.midi_key(), Some(fifths));
+    }
+    s.read_midi_key(Some(-3));
+    assert_eq!(s.key_said(), Some("Eb"));
     let clip = EventSequence::from_ump(4, &s.to_ump(4)).unwrap();
     assert_eq!(clip.midi_meters(4), marks);
     let page = s.notated(None, None, None).unwrap();
@@ -1948,6 +1956,7 @@ fn meters_go_through_files_and_conversions() {
     ];
     for copy in copies {
         assert_eq!(copy.midi_meters(4), marks, "{:?}", copy.format());
+        assert_eq!(copy.midi_key(), Some(-3), "{:?}", copy.format());
     }
 
     let mut cut = EventSequence::default();

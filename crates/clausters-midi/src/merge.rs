@@ -33,7 +33,7 @@ use clausters_core::wire::midi::{Message as Voice, data_len};
 use midly::live::LiveEvent;
 use midly::{Format, Header, MetaMessage, Smf, Timing, TrackEvent, TrackEventKind};
 
-use crate::{Marks, MeterMark, TempoMark, ump_words};
+use crate::{Marks, MeterMark, TempoMark, key_event, ump_words};
 
 /// What a message is to a merge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -53,6 +53,8 @@ enum Class {
     Tempo,
     /// The meter, from here on.
     Meter,
+    /// The key signature, from here on.
+    Key,
 }
 
 impl Class {
@@ -63,7 +65,7 @@ impl Class {
             | Class::Stream(c, _)
             | Class::Parameter(c)
             | Class::Once(c) => Some(c),
-            Class::Tempo | Class::Meter => None,
+            Class::Tempo | Class::Meter | Class::Key => None,
         }
     }
 }
@@ -374,7 +376,11 @@ fn difference<M: Said>(
         for (tick, message) in list {
             let class = match message.class() {
                 Some(
-                    class @ (Class::Stream(..) | Class::Parameter(_) | Class::Tempo | Class::Meter),
+                    class @ (Class::Stream(..)
+                    | Class::Parameter(_)
+                    | Class::Tempo
+                    | Class::Meter
+                    | Class::Key),
                 ) => class,
                 _ => continue,
             };
@@ -484,9 +490,11 @@ fn whole<M: Said>(
         of(before) != of(after)
     };
     let (tempo, meter) = (changed(Class::Tempo), changed(Class::Meter));
+    let key = changed(Class::Key);
     let plays = |m: &M| match m.class() {
         Some(Class::Tempo) => tempo,
         Some(Class::Meter) => meter,
+        Some(Class::Key) => key,
         class => class.is_some(),
     };
     let said = file.iter().flatten().filter_map(|(_, m)| m.as_ref());
@@ -513,7 +521,7 @@ fn whole<M: Said>(
     let first = places.all.first().map_or(0, |(.., track)| *track);
     for ((tick, message), home) in after.iter().zip(home).filter(|((_, m), _)| plays(m)) {
         let (track, late) = match message.class() {
-            Some(Class::Tempo | Class::Meter) => (0, false),
+            Some(Class::Tempo | Class::Meter | Class::Key) => (0, false),
             _ => home.unwrap_or((first, false)),
         };
         patches[track].put(*tick, message.clone(), late);
@@ -551,7 +559,7 @@ fn patched<M: Said, T>(
         let mut here: [Vec<&M>; 5] = Default::default();
         while let Some(come) = comes.next_if(|come| come.tick == tick) {
             let order = match come.message.class() {
-                Some(Class::Tempo | Class::Meter) => 0,
+                Some(Class::Tempo | Class::Meter | Class::Key) => 0,
                 Some(Class::Off(..)) if come.late => 4,
                 Some(Class::Off(..)) => 1,
                 Some(Class::On(..)) => 3,
@@ -593,6 +601,7 @@ enum SmfSaid {
     Voice(Vec<u8>),
     Tempo(u32),
     Meter(MeterMark),
+    Key(i8),
 }
 
 /// The controllers that select a parameter and carry its value.
@@ -604,6 +613,7 @@ impl Said for SmfSaid {
             SmfSaid::Voice(bytes) => bytes,
             SmfSaid::Tempo(_) => return Some(Class::Tempo),
             SmfSaid::Meter(_) => return Some(Class::Meter),
+            SmfSaid::Key(_) => return Some(Class::Key),
         };
         Some(match Voice::parse(bytes)?.played() {
             Voice::NoteOn { channel, key, .. } => Class::On(channel, key),
@@ -648,8 +658,8 @@ impl Said for SmfSaid {
 }
 
 /// **What a Standard MIDI File plays**, as a sequence writes it: the
-/// channel-voice messages at their ticks, in order, the tempo, and its markers
-/// and its meters.
+/// channel-voice messages at their ticks, in order, the tempo, and its markers,
+/// its meters and its key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Played<'a> {
     pub events: &'a [(u32, Vec<u8>)],
@@ -661,8 +671,9 @@ impl Played<'_> {
     fn said(&self) -> Vec<(u32, SmfSaid)> {
         let tempo = (self.tempo.iter()).map(|m| (m.tick, SmfSaid::Tempo(m.micros)));
         let meters = (self.marks.meters.iter()).map(|m| (m.tick, SmfSaid::Meter(*m)));
+        let key = (self.marks.key.iter()).map(|fifths| (0, SmfSaid::Key(*fifths)));
         let events = (self.events.iter()).map(|(t, b)| (*t, SmfSaid::Voice(b.clone())));
-        let mut said: Vec<_> = tempo.chain(meters).chain(events).collect();
+        let mut said: Vec<_> = tempo.chain(key).chain(meters).chain(events).collect();
         said.sort_by_key(|(tick, _)| *tick);
         said
     }
@@ -786,6 +797,9 @@ pub fn merge_smf(original: &[u8], before: Played, after: Played) -> Result<Vec<u
                         TrackEventKind::Meta(MetaMessage::TimeSignature(count, power, ..)) => {
                             MeterMark::of(tick, count, power).map(SmfSaid::Meter)
                         }
+                        TrackEventKind::Meta(MetaMessage::KeySignature(fifths, _)) => {
+                            Some(SmfSaid::Key(fifths))
+                        }
                         _ => None,
                     };
                     (tick, said)
@@ -891,7 +905,7 @@ fn written(
     // none is left out in silence
     let holds = |come: &Comes<SmfSaid>| match &come.message {
         SmfSaid::Voice(bytes) => voice(bytes).is_some(),
-        SmfSaid::Tempo(_) => true,
+        SmfSaid::Tempo(_) | SmfSaid::Key(_) => true,
         SmfSaid::Meter(meter) => meter.event().is_some(),
     };
     if !patch.comes.iter().all(holds) {
@@ -906,6 +920,7 @@ fn written(
                 (*micros).clamp(1, 0x00FF_FFFF).into(),
             ))),
             SmfSaid::Meter(meter) => meter.event(),
+            SmfSaid::Key(fifths) => Some(key_event(*fifths)),
             SmfSaid::Voice(bytes) => voice(bytes),
         },
     );
@@ -947,6 +962,9 @@ impl Said for Vec<u32> {
         }
         if head >> 28 == 0xD && head & 0xFFFF == 1 {
             return Some(Class::Meter);
+        }
+        if head >> 28 == 0xD && head & 0xFFFF == 5 {
+            return Some(Class::Key);
         }
         if head >> 28 != 0x4 {
             return None;

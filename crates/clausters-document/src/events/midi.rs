@@ -660,6 +660,28 @@ pub(super) fn meter_of(packet: &[u32]) -> Option<(u32, u32)> {
     (head >> 28 == 0xD && head & 0xFFFF == 1).then_some((said >> 24, unit))
 }
 
+/// A Set Key Signature message (Flex Data, to the whole group) of `fifths`
+/// sharps, flats negative, its tonic the major key's.
+pub(super) fn set_key(fifths: i32) -> Vec<u32> {
+    let signs = (fifths.clamp(-7, 7) as u32) & 0xF;
+    // A is 1, and each fifth up is four letters on
+    let tonic = (2 + 4 * fifths.clamp(-7, 7)).rem_euclid(7) as u32 + 1;
+    vec![
+        (0xD << 28) | (0b01 << 20) | 5,
+        (signs << 28) | (tonic << 24),
+        0,
+        0,
+    ]
+}
+
+/// A Set Key Signature message's sharps, flats negative, if it is one that
+/// says them.
+pub(super) fn key_of(packet: &[u32]) -> Option<i32> {
+    let head = *packet.first()?;
+    let signs = (*packet.get(1)? as i32) >> 28;
+    (head >> 28 == 0xD && head & 0xFFFF == 5 && signs.abs() <= 7).then_some(signs)
+}
+
 /// The message a curve's value is in MIDI 2.0 -- over a channel, or over the
 /// note `key` of `channel` (a per-note message).
 fn packet(kind: CurveKind, channel: u8, key: Option<u8>, value: f64) -> Option<Vec<u32>> {

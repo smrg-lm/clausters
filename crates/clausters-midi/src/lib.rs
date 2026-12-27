@@ -114,11 +114,18 @@ impl MeterMark {
 }
 
 /// **What a file marks along its time** besides its tempo: its markers, each a
-/// tick and its text, and its meters.
+/// tick and its text, its meters, and the key signature it states first, as
+/// its count of sharps, flats negative.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Marks {
     pub markers: Vec<(u32, String)>,
     pub meters: Vec<MeterMark>,
+    pub key: Option<i8>,
+}
+
+/// The Key Signature event of `fifths` sharps, flats negative.
+fn key_event(fifths: i8) -> TrackEventKind<'static> {
+    TrackEventKind::Meta(MetaMessage::KeySignature(fifths.clamp(-7, 7), false))
 }
 
 /// Builds a type-0 Standard MIDI File from `events` at `ppq` ticks per quarter
@@ -128,10 +135,11 @@ pub fn write_smf(events: &[TimedMessage], ppq: u16) -> Vec<u8> {
     write_smf_with_tempo(events, ppq, &[], &Marks::default())
 }
 
-/// [`write_smf`], with the file's tempo, its meters and its markers: a Set
-/// Tempo event at each tempo mark, a Time Signature event at each meter and a
-/// Marker event at each marker, ahead of the events at the same tick. With no tempo marks a reader assumes
-/// the format's 120 quarter notes a minute.
+/// [`write_smf`], with the file's tempo, its key, its meters and its markers: a
+/// Set Tempo event at each tempo mark, a Key Signature event at the start, a
+/// Time Signature event at each meter and a Marker event at each marker, ahead
+/// of the events at the same tick. With no tempo marks a reader assumes the
+/// format's 120 quarter notes a minute.
 pub fn write_smf_with_tempo(
     events: &[TimedMessage],
     ppq: u16,
@@ -149,6 +157,7 @@ pub fn write_smf_with_tempo(
             (m.tick, MetaMessage::Tempo(micros.into()))
         })
         .map(|(tick, meta)| (tick, Item::Meta(TrackEventKind::Meta(meta))))
+        .chain((marks.key.iter()).map(|fifths| (0, Item::Meta(key_event(*fifths)))))
         .chain((marks.meters.iter()).filter_map(|m| Some((m.tick, Item::Meta(m.event()?)))))
         .chain(marks.markers.iter().map(|(tick, text)| {
             let marker = MetaMessage::Marker(text.as_bytes());
@@ -204,7 +213,7 @@ pub fn write_smf_with_tempo(
 
 /// What a Standard MIDI File holds, as plain data: its resolution, every
 /// channel-voice message at its absolute tick (all tracks merged, in order),
-/// its tempo changes, and its markers and its meters.
+/// its tempo changes, and its markers, its meters and its key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadSmf {
     pub ppq: u16,
@@ -215,8 +224,8 @@ pub struct ReadSmf {
 
 /// Reads a Standard MIDI File: the channel-voice messages of every track at
 /// their absolute ticks, merged in tick order (a track's own order kept among
-/// equal ticks), the Set Tempo, Time Signature and Marker events. System, SysEx
-/// and the other meta events are left out.
+/// equal ticks), the Set Tempo, Time Signature and Marker events, and the first
+/// Key Signature. System, SysEx and the other meta events are left out.
 ///
 /// # Errors
 /// A file that does not parse, or one timed in SMPTE frames rather than ticks
@@ -293,6 +302,7 @@ fn smf_tracks(bytes: &[u8]) -> Result<Tracks, String> {
     };
     let mut tracks = Vec::with_capacity(smf.tracks.len());
     let (mut tempo, mut marks) = (Vec::new(), Marks::default());
+    let mut key_at = u32::MAX;
     for track in &smf.tracks {
         let mut tick = 0u32;
         let mut read = SmfTrack {
@@ -321,6 +331,11 @@ fn smf_tracks(bytes: &[u8]) -> Result<Tracks, String> {
                 }
                 TrackEventKind::Meta(MetaMessage::TimeSignature(count, power, ..)) => {
                     marks.meters.extend(MeterMark::of(tick, count, power));
+                }
+                TrackEventKind::Meta(MetaMessage::KeySignature(fifths, _))
+                    if tick < key_at && fifths.abs() <= 7 =>
+                {
+                    (key_at, marks.key) = (tick, Some(fifths));
                 }
                 TrackEventKind::Meta(MetaMessage::TrackName(name)) if read.name.is_none() => {
                     let name = String::from_utf8_lossy(name).trim().to_string();
@@ -699,8 +714,9 @@ pub unsafe extern "C" fn clausters_midi_read_clip(
 /// [`clausters_midi_write_smf`] with the file's tempo and its marks: `tn`
 /// tempo marks, each an absolute tick in `tempo_ticks` and microseconds per
 /// quarter note in `tempo_micros` (either null with `tn == 0`), and the
-/// marks as `marks_len` bytes of JSON, a marker as `[tick, "text"]` and a
-/// meter as `[tick, count, unit]` (null with `marks_len == 0` for none).
+/// marks as `marks_len` bytes of JSON, a marker as `[tick, "text"]`, a meter
+/// as `[tick, count, unit]` and the key as `[0, sharps]`, flats negative (null
+/// with `marks_len == 0` for none).
 ///
 /// # Safety
 /// As [`clausters_midi_write_smf`], `tempo_ticks`/`tempo_micros` readable
@@ -747,8 +763,9 @@ pub unsafe extern "C" fn clausters_midi_write_smf_tempo(
 }
 
 /// **A file's marks as a writer takes them**, from the JSON its doors are
-/// handed: a list of markers, `[tick, "text"]`, and meters, `[tick, count,
-/// unit]`, an entry that is neither left out.
+/// handed: a list of markers, `[tick, "text"]`, meters, `[tick, count, unit]`,
+/// and the key, `[0, sharps]` with flats negative, an entry that is none left
+/// out.
 pub fn marks_from_json(json: &[u8]) -> Marks {
     let mut marks = Marks::default();
     let Ok(serde_json::Value::Array(entries)) = serde_json::from_slice(json) else {
@@ -764,6 +781,11 @@ pub fn marks_from_json(json: &[u8]) -> Marks {
             marks.markers.push((tick, text.to_string()));
         } else if let (Some(count @ 1..), Some(unit)) = (small(1), small(2)) {
             marks.meters.push(MeterMark { tick, count, unit });
+        } else if let (Some(fifths), None) = (
+            entry.get(1).and_then(serde_json::Value::as_i64),
+            entry.get(2),
+        ) {
+            marks.key = i8::try_from(fifths).ok().filter(|n| n.abs() <= 7);
         }
     }
     marks
@@ -773,7 +795,8 @@ pub fn marks_from_json(json: &[u8]) -> Marks {
 /// malloc'd buffer (its length in `out_len`, freed with
 /// [`clausters_midi_free`]): `{"ppq", "events": [[tick, [bytes]]], "tempo":
 /// [[tick, micros]], "markers": [[tick, text]], "meters": [[tick, count,
-/// unit]]}`, or `{"error": ...}`.
+/// unit]], "key": sharps}`, `key` negative for flats and null for a file that
+/// states none, or `{"error": ...}`.
 ///
 /// # Safety
 /// `data` must be readable for `len` bytes and `out_len` a valid `*mut usize`.
@@ -806,6 +829,7 @@ pub fn read_smf_json(bytes: &[u8]) -> String {
             "meters": (read.marks.meters.iter())
                 .map(|m| serde_json::json!([m.tick, m.count, m.unit]))
                 .collect::<Vec<_>>(),
+            "key": read.marks.key,
         }),
         Err(error) => serde_json::json!({ "error": error }),
     }
@@ -1329,8 +1353,9 @@ mod tests {
         assert_eq!(direct, via_abi);
     }
 
-    /// **A file's markers are its Marker events and its meters its Time
-    /// Signatures**: written at their ticks, read back as they were, and a
+    /// **A file's markers are its Marker events, its meters its Time
+    /// Signatures and its key its first Key Signature**: written at their
+    /// ticks, read back as they were, and a
     /// merge that changes them puts the new ones in the first track and every
     /// old one away, the notes as they were.
     #[test]
@@ -1342,8 +1367,10 @@ mod tests {
             meters: (meters.iter())
                 .map(|&(tick, count, unit)| MeterMark { tick, count, unit })
                 .collect(),
+            key: None,
         };
-        let marked = marks(&markers, &[(0, 3, 4), (288, 7, 8)]);
+        let mut marked = marks(&markers, &[(0, 3, 4), (288, 7, 8)]);
+        marked.key = Some(-3);
         let file = write_smf_with_tempo(&events, 96, &[], &marked);
         let read = read_smf(&file).unwrap();
         assert_eq!(read.marks, marked);
@@ -1353,7 +1380,9 @@ mod tests {
             serde_json::json!([[0, "intro"], [48, "verse"]])
         );
         assert_eq!(json["meters"], serde_json::json!([[0, 3, 4], [288, 7, 8]]));
-        let after = marks(&[(24, "chorus".to_string())], &[(0, 2, 2)]);
+        assert_eq!(json["key"], -3);
+        let mut after = marks(&[(24, "chorus".to_string())], &[(0, 2, 2)]);
+        after.key = Some(2);
         fn played<'a>(read: &'a ReadSmf, marks: &'a Marks) -> merge::Played<'a> {
             merge::Played {
                 events: &read.events,
@@ -1369,6 +1398,7 @@ mod tests {
             marks_from_json(br#"[[3, "a"], ["x"], [0, 3, 4], [4, "b"]]"#),
             marks(&[(3, "a".into()), (4, "b".into())], &[(0, 3, 4)])
         );
+        assert_eq!(marks_from_json(b"[[0, -2]]").key, Some(-2));
     }
 
     /// A file written with a tempo reads back as it was written: the messages

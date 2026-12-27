@@ -147,6 +147,7 @@ fn held(bytes: &[u8]) -> Result<Option<EventSequence>, String> {
         let mut sequence = EventSequence::from_midi(read.ppq, &read.events, &tempo)?;
         sequence.read_midi_markers(read.ppq, &read.marks.markers);
         sequence.read_midi_meters(read.ppq, &meters_of(&read));
+        sequence.read_midi_key(read.marks.key.map(i32::from));
         return Ok(Some(sequence));
     }
     if is_sequence(bytes) {
@@ -162,8 +163,8 @@ pub(crate) fn meters_of(read: &clausters_midi::ReadSmf) -> Vec<(u32, u32, u32)> 
         .collect()
 }
 
-/// What `sequence` marks along a file of `ppq` ticks a beat: its markers and
-/// its meters. One of more beats to a bar than a file counts is left out.
+/// What `sequence` marks along a file of `ppq` ticks a beat: its markers, its
+/// meters and its key. One of more beats to a bar than a file counts is left out.
 fn marks_of(sequence: &EventSequence, ppq: u16) -> clausters_midi::Marks {
     clausters_midi::Marks {
         markers: sequence.midi_markers(ppq),
@@ -176,6 +177,7 @@ fn marks_of(sequence: &EventSequence, ppq: u16) -> clausters_midi::Marks {
                 })
             })
             .collect(),
+        key: sequence.midi_key().and_then(|n| n.try_into().ok()),
     }
 }
 
@@ -279,6 +281,7 @@ fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, Stri
         let mut was = EventSequence::default();
         was.read_midi_markers(read.ppq, &read.marks.markers);
         was.read_midi_meters(read.ppq, &meters_of(read));
+        was.read_midi_key(read.marks.key.map(i32::from));
         marks_of(&was, read.ppq)
     };
     let mut read = read_smf(original)?;
@@ -309,7 +312,7 @@ fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, Stri
     )?;
     let reread = read_smf(&merged)?;
     if marks(&reread) != naming {
-        return Err("its markers or its meters do not read back as they are".into());
+        return Err("its markers, its meters or its key do not read back as they are".into());
     }
     let (held, tempo) = says(&reread)?;
     // the bend range the sequence sets is the file's, once it is read

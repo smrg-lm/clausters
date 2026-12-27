@@ -371,6 +371,7 @@ pub fn midi(
                 let mut sequence = EventSequence::from_midi(track.ppq, &track.events, &marks)
                     .map_err(|why| format!("{path}: {why}"))?;
                 sequence.read_midi_meters(track.ppq, &crate::notes::file::meters_of(&track));
+                sequence.read_midi_key(track.marks.key.map(i32::from));
                 let name = name.unwrap_or_else(|| format!("{stem} {}", n + 1));
                 parts.push((name, sequence, None));
             }
