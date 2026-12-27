@@ -1534,15 +1534,22 @@ impl OscServer {
     /// Where transport `k` stands, as a reply would say: a locate sent and not
     /// yet applied counts as done.
     pub(in crate::osc::server) fn transport_position(&self, k: usize) -> u64 {
-        let clock = self.handle.current_transport_samples(k);
-        match self.transports[k].pending_locate {
-            Some((position, sent_at)) if clock <= sent_at => position,
-            _ => self.handle.current_transport_position(k),
-        }
+        let now = (self.handle.reading().transport_reading(k)).unwrap_or_default();
+        (self.transports[k].pending_locate)
+            .and_then(|locate| locate.pending(&now))
+            .unwrap_or(now.position)
     }
 
-    /// One turn's feed: every lane topped up ahead of its transport.
+    /// One turn's feed: every lane topped up ahead of its transport, once the
+    /// locates the engine made are dropped.
     pub(in crate::osc::server) fn feed_lanes(&mut self) {
+        for k in 0..self.transports.len() {
+            if let Some(locate) = self.transports[k].pending_locate {
+                let now = self.handle.reading().transport_reading(k);
+                let pending = now.and_then(|now| locate.pending(&now));
+                self.transports[k].pending_locate = pending.map(|_| locate);
+            }
+        }
         for (id, _) in self.lanes.all() {
             self.feed_lane(id);
         }

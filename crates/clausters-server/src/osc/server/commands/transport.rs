@@ -13,6 +13,7 @@
 use super::super::*;
 use crate::server::engine::EndMark;
 use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::timing::transport_pass::Locate;
 
 /// What the two commands that speak **beats** refuse with when no grid has been
 /// defined: `/transport_locate`, and `/transport_play` given a position.
@@ -116,7 +117,11 @@ impl OscServer {
     /// Sends the engine a locate, so the transport moves and not only the number
     /// this server broadcasts.
     fn locate_engine(&mut self, k: usize, position: u64) -> Answer {
-        let from = self.handle.current_transport_samples(k);
+        let from = self
+            .handle
+            .reading()
+            .transport_reading(k)
+            .unwrap_or_default();
         // **The lanes first, built for where it lands**: an entry waits on the
         // engine for the position to reach it, so one queued before the locate
         // fires as it lands. Queued after, a block of a rolling transport may
@@ -126,7 +131,7 @@ impl OscServer {
             transport: k,
             position,
         })?;
-        self.transports[k].pending_locate = Some((position, from));
+        self.transports[k].pending_locate = Some(Locate::new(position, from));
         Ok(())
     }
 

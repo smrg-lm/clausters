@@ -32,6 +32,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use clausters_core::timing::transport_pass::Locate;
 use clausters_core::wire::osc::{timetag_unix, unix_to_ntp};
 use rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType, encoder};
 use tracing::{error, info, warn};
@@ -417,13 +418,13 @@ struct Transport {
     /// `/transport_query` can report it without asking the audio thread.
     loop_span: Option<(i64, i64)>,
     /// A locate this server has **sent** and the engine may not have applied
-    /// yet: `(position, transport clock when it was sent)`. The engine
+    /// yet ([`Locate`]). The engine
     /// publishes its position once per block, so a reply built in the same
     /// breath as a locate -- its own broadcast above all -- would otherwise
     /// report the place the transport is leaving, and a follower would re-cue its
-    /// plan from there. Answered with this until the transport clock has
-    /// advanced past the send, which is when a block has applied it.
-    pending_locate: Option<(u64, u64)>,
+    /// plan from there. Answered with this until the engine is seen to have
+    /// made it.
+    pending_locate: Option<Locate>,
     /// The group the transport governs, when one is bound (`/transport_group`).
     ///
     /// This is what separates the transport's two intensities. With no group

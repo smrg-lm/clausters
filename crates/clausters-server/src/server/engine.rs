@@ -1399,17 +1399,17 @@ impl Engine {
         // starts playing.
         for (t, clocks) in self.transports.iter().zip(self.transport_clocks.iter()) {
             let now = t.at(block_end);
-            clocks.clock.store(now.get(), Ordering::Relaxed);
-            clocks.frozen.store(t.frozen_total, Ordering::Relaxed);
+            clocks.clock.store(now.get(), Ordering::Release);
+            clocks.frozen.store(t.frozen_total, Ordering::Release);
             clocks
                 .position
-                .store(t.position.at(now).get(), Ordering::Relaxed);
-            clocks.speed.store(t.speed.to_bits(), Ordering::Relaxed);
+                .store(t.position.at(now).get(), Ordering::Release);
+            clocks.speed.store(t.speed.to_bits(), Ordering::Release);
             for (word, value) in clocks.pass.iter().zip(t.pass().to_words()) {
-                word.store(value, Ordering::Relaxed);
+                word.store(value, Ordering::Release);
             }
         }
-        self.sample_clock.store(block_end, Ordering::Relaxed);
+        self.sample_clock.store(block_end, Ordering::Release);
         if let Some(segment) = self.ipc.as_ref().filter(|_| self.publishes_time) {
             // Audio taps first, then the clock: a reader that sees clock N
             // sees every tap sample of block N. One memcpy + one Release
@@ -2192,12 +2192,23 @@ impl EngineReading {
     /// blocks is placed by. `None` past the table.
     pub fn transport_reading(&self, transport: usize) -> Option<TransportReading> {
         let c = self.transport_clocks.get(transport)?;
-        Some(TransportReading {
-            clock: c.clock.load(Ordering::Relaxed),
-            position: c.position.load(Ordering::Relaxed),
-            pass: TransportPass::from_words(c.pass.each_ref().map(|w| w.load(Ordering::Relaxed))),
+        let read = || TransportReading {
+            clock: c.clock.load(Ordering::Acquire),
+            position: c.position.load(Ordering::Acquire),
+            pass: TransportPass::from_words(c.pass.each_ref().map(|w| w.load(Ordering::Acquire))),
             speed: c.speed(),
-        })
+        };
+        // **One block's**: they are words of their own, and one published
+        // between two of them is told by reading them again
+        let mut last = read();
+        for _ in 0..8 {
+            let again = read();
+            if again == last {
+                break;
+            }
+            last = again;
+        }
+        Some(last)
     }
 
     /// The engine's rate.

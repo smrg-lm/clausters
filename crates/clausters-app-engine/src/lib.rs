@@ -56,6 +56,7 @@ use clausters::server::engine::{Cmd, EndMark, EngineHandle};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::timing::transport_pass::{Locate, TransportReading};
 use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
 use clausters_editing::apply::{Handles, Medium, Step};
 use clausters_editing::instance::{Op, Place, Ports};
@@ -253,6 +254,9 @@ pub struct AppEngine {
     /// Each transport's loop and end mark, as last told: where a lane is fed
     /// from.
     standings: HashMap<usize, Standing>,
+    /// The last locate sent to each transport, which is where it is said to be
+    /// and its lanes are fed from until the engine makes it.
+    locates: HashMap<usize, Locate>,
     /// **The take readers it plays**, as put by [`Self::install_take`]: what
     /// [`Self::fill_readers`] waits for.
     readers: Vec<std::sync::Weak<take::Pace>>,
@@ -340,6 +344,7 @@ impl AppEngine {
             freed: std::collections::HashSet::new(),
             lanes: Default::default(),
             standings: HashMap::new(),
+            locates: HashMap::new(),
             readers: Vec::new(),
             epoch: Arc::new(AtomicU64::new(now.to_bits())),
             #[cfg(all(feature = "faust", target_arch = "wasm32"))]
@@ -1040,6 +1045,9 @@ impl AppEngine {
         // waits for the position to reach it. Fed after, from the old position,
         // the next turn fed from past the place and its note never sounded.
         for &(transport, position) in &located {
+            let from = self.reading().transport_reading(transport);
+            let locate = Locate::new(position, from.unwrap_or_default());
+            self.locates.insert(transport, locate);
             for lane in self.lanes.on(transport) {
                 if let Some(cmd) = self.lanes.clear(lane, false, self.server.translator_mut()) {
                     let _ = self.server.handle_mut().send(cmd);
@@ -1126,6 +1134,11 @@ impl AppEngine {
         }
     }
 
+    /// Where `transport`, read as `now`, was sent and has not gone yet.
+    fn going(&self, transport: usize, now: &TransportReading) -> Option<u64> {
+        self.locates.get(&transport)?.pending(now)
+    }
+
     /// Lane `lane` topped up ahead of where its transport stands.
     fn feed_lane(&mut self, lane: i32) {
         let Some(transport) = self
@@ -1137,7 +1150,8 @@ impl AppEngine {
         else {
             return;
         };
-        let position = self.server.handle().current_transport_position(transport);
+        let now = (self.reading().transport_reading(transport)).unwrap_or_default();
+        let position = self.going(transport, &now).unwrap_or(now.position);
         self.feed_lane_from(lane, transport, position);
     }
 
@@ -1277,12 +1291,16 @@ impl AppEngine {
     /// **Where `transport` is**, in its samples, at the speed the application
     /// last told it to count at: a reading the engine published before the
     /// recount landed is said on the new count, or a place read just after a
-    /// change of speed was another one.
+    /// change of speed was another one. **A locate sent counts as made**, as it
+    /// does in what a server answers, or a transport told to go back would be
+    /// read where it was leaving, a stop's fade long.
     pub fn transport_position(&self, transport: usize) -> u64 {
-        let reading = self.reading().transport_reading(transport);
-        let Some(reading) = reading else {
+        let Some(reading) = self.reading().transport_reading(transport) else {
             return 0;
         };
+        if let Some(to) = self.going(transport, &reading) {
+            return to;
+        }
         match self.speeds.get(&transport) {
             Some(told) if *told != reading.speed => {
                 (reading.position as f64 * reading.speed / told).round() as u64
@@ -1418,6 +1436,11 @@ impl AppEngine {
         {
             self.held_over(hold);
         }
+        let reading = self.reading();
+        self.locates.retain(|transport, locate| {
+            let now = reading.transport_reading(*transport);
+            now.is_some_and(|now| locate.pending(&now).is_some())
+        });
         // **The lanes topped up**, each ahead of its transport
         for (lane, _) in self.lanes.all() {
             self.feed_lane(lane);

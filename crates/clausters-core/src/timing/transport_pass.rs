@@ -59,6 +59,36 @@ impl TransportReading {
     }
 }
 
+/// **A locate sent, until the engine is seen to have made it**: what is read
+/// of the transport meanwhile is where it is leaving, for a block when it
+/// stands or rolls, and for as long as its stop fades out, since a locate lands
+/// then once it has frozen or a play calls the stop off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Locate {
+    /// Where it goes.
+    to: u64,
+    /// What the engine published as it was sent.
+    from: TransportReading,
+}
+
+impl Locate {
+    /// One to `to`, sent as the engine publishes `from`.
+    pub fn new(to: u64, from: TransportReading) -> Self {
+        Self { to, from }
+    }
+
+    /// **Where it goes, while it is not made**: `now` is the pass it was sent
+    /// on, run on by its clock and nothing else. `None` once the position is
+    /// any other, or a transport that stood has rolled, and for one sent to
+    /// where the transport already was. Whoever holds one drops it then: a
+    /// pass may come back to the place it left.
+    pub fn pending(&self, now: &TransportReading) -> Option<u64> {
+        let ran = self.from.position_at(now.clock as f64).round() as u64;
+        let stands = self.from.pass.rolling || now.clock == self.from.clock;
+        (self.to != self.from.position && stands && now.position == ran).then_some(self.to)
+    }
+}
+
 /// The word an absent end mark is published as.
 const NO_END: u64 = u64::MAX;
 
@@ -161,6 +191,35 @@ mod tests {
             ..pass
         };
         assert_eq!(looped.carried(400.0, 900.0), 900.0);
+    }
+
+    #[test]
+    fn a_locate_is_pending_until_the_position_leaves_its_run() {
+        let at = |clock, position, rolling| TransportReading {
+            clock,
+            position,
+            speed: 1.0,
+            pass: TransportPass {
+                rolling,
+                ..TransportPass::default()
+            },
+        };
+        // while the stop it was sent after fades out, the position runs on
+        let fading = Locate::new(100, at(5000, 9000, true));
+        assert_eq!(fading.pending(&at(5000, 9000, true)), Some(100));
+        assert_eq!(fading.pending(&at(5256, 9256, true)), Some(100));
+        assert_eq!(fading.pending(&at(5300, 100, false)), None);
+        // standing, no clock says it landed and the position does
+        let standing = Locate::new(100, at(5000, 9000, false));
+        assert_eq!(standing.pending(&at(5000, 9000, false)), Some(100));
+        assert_eq!(standing.pending(&at(5000, 100, false)), None);
+        // a play it was sent before came to its end where it had stood
+        assert_eq!(standing.pending(&at(9900, 9000, false)), None);
+        // sent to where it stood, it is there
+        assert_eq!(
+            Locate::new(9000, at(5000, 9000, false)).pending(&at(5000, 9000, false)),
+            None
+        );
     }
 
     #[test]

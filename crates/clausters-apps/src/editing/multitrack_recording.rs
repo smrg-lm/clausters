@@ -502,12 +502,7 @@ impl Editing {
                 .playback
                 .alloc_transport(ids)
                 .map_err(|e| e.to_string())
-                .and_then(|transport| {
-                    if let Some(engine) = self.engine.as_ref() {
-                        recording.time.stands(engine.as_ref(), transport);
-                    }
-                    self.record_notes(transport, &mut recording)
-                })
+                .and_then(|transport| self.record_notes(transport, &mut recording))
                 .and_then(|()| {
                     let steps = tracks.playback.record(start, pass, count, &outs, ids);
                     steps.map_err(|e| e.to_string())
