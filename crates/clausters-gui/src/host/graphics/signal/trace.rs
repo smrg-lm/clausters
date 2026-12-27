@@ -1271,10 +1271,12 @@ fn draw_body(
         };
         let r = ms.max(0.0).sqrt();
         let (top, bottom) = (y_at(r), y_at(-r));
-        // The same two floors the envelope's columns take: the pixel column it
-        // fills, so the bodies tile, and the trace's weight, so a stretch the
-        // level barely moves in is still drawn.
-        let (w, h) = (cw.max(style.width), (bottom - top).abs().max(style.width));
+        // Never thinner than the trace's weight, so a stretch the level barely
+        // moves in is still drawn, and **as wide as its column and no wider**:
+        // the body is seen through, so where two of its columns lay over each
+        // other it would be of another ink, a step in the picture that says
+        // nothing of the level.
+        let (w, h) = (cw, (bottom - top).abs().max(style.width));
         let (cx, cy) = (x + cw * 0.5, (top + bottom) * 0.5);
         mesh.rect(Rect::new(cx - w * 0.5, cy - h * 0.5, w, h), color);
     }
