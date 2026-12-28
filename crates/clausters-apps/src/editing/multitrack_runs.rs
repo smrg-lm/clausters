@@ -145,19 +145,6 @@ impl Tracks {
     }
 }
 
-/// A window's effect.
-/// **Where the takes `editor` holds were resolved**, which is where their peaks
-/// are.
-fn read_at(
-    editor: &crate::multitrack::editor::MultitrackEditor,
-) -> crate::multitrack::sources::Place {
-    use crate::multitrack::sources::Place;
-    match &editor.file().path {
-        Some(path) => Place::of(path),
-        None => Place::untitled(editor.project()).unwrap_or_default(),
-    }
-}
-
 /// **Whether `event` is a verb that reads what the takes hold**: a level or a
 /// cut found in the samples, and a render of them.
 fn reads_samples(event: &Event) -> bool {
@@ -1224,7 +1211,7 @@ impl Editing {
         let Some(Member::Multitrack(editor)) = self.member_mut(member) else {
             return;
         };
-        let place = read_at(editor);
+        let place = editor.read_place();
         let changed: Vec<_> = editor
             .takes()
             .filter(|(_, file)| {
@@ -1276,7 +1263,7 @@ impl Editing {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return;
         };
-        let place = read_at(editor);
+        let place = editor.read_place();
         let measured: Vec<_> = editor
             .takes()
             .filter(|(_, file)| {
@@ -1618,6 +1605,13 @@ impl Editing {
             && let Err(why) = self.place_sources(member, tracks, placing, ids, ran)
         {
             ran.effects.push(effect("say", json!({"reason": why})));
+        }
+        // **A missing file found**: the source read from where it is
+        if let Some(finding) = outcome.find.take() {
+            match self.find_source(member, tracks, &finding, caller, ids, ran) {
+                Ok(()) => outcome.changed = true,
+                Err(why) => ran.effects.push(effect("say", json!({"reason": why}))),
+            }
         }
         // **Analyze**: the chosen source measured, the inspector told when
         // it lands

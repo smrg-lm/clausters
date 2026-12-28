@@ -308,6 +308,7 @@ The verdict is one of three:
 | `multitrack` | `place_sources` | `MultitrackEditor.place` | `MultitrackEditor.place` | **api** — `place(sources, at=, track=)`; in the window, the sources chosen in the list, at the position cursor and from the track held down |
 | `multitrack` | `open_source` | `MultitrackEditor.open_source` | `MultitrackEditor.openSource` | **api** — `open_source(source)`: a sound file in the audio editor, a sequence in the roll |
 | `multitrack` | `select_source_boxes` | `MultitrackEditor.select_source_boxes` | `MultitrackEditor.selectSourceBoxes` | **api** — `select_source_boxes(sources)`, the boxes that read them held |
+| `multitrack` | `find_source` | `MultitrackEditor.find_source` | `MultitrackEditor.findSource` | **api** — `find_source(source, path)`, a source whose file is missing read from where it is now, and the missing ones beside it; in the window, a dialog asks for the file |
 | `multitrack` | `remove_sources` | `MultitrackEditor.remove_sources` | `MultitrackEditor.removeSources` | **api** — `remove_sources(sources, boxes=)`; in the window, a source in use asks first |
 | `multitrack` | `select_unused_sources` | `MultitrackEditor.select_unused_sources` | `MultitrackEditor.selectUnusedSources` | **api** — the sources nothing reads chosen in the list |
 | `multitrack` | `remove_unused_sources` | `MultitrackEditor.remove_unused_sources` | `MultitrackEditor.removeUnusedSources` | **api** — the sources nothing reads taken out of the multitrack |

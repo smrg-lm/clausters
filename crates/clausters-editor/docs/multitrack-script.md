@@ -380,7 +380,9 @@ console.log(await editor.analyze(sources[0]));   // Process → Analyze statisti
 
 `open_source`, `select_source_boxes` and `remove_sources` do what the list's
 menu does with the sources they name, and `remove_unused_sources` takes out
-the ones nothing reads. A source that a box reads stays unless
+the ones nothing reads. `find_source` reads a source whose file is missing from
+where the file is now, and with it the other missing ones that are in the same
+folder. A source that a box reads stays unless
 `boxes=True` (`{ boxes: true }`) removes its boxes too, as one edit. No file on
 the disk is touched.
 
@@ -878,6 +880,7 @@ Beside the members every application shares
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
 | `open_source(source)`, `select_source_boxes(sources)`, `remove_sources(sources, boxes=...)` | `openSource`, `selectSourceBoxes`, `removeSources(sources, { boxes })` | the menu of a source in that list |
+| `find_source(source, path)` | `findSource` | Find the missing file… in that menu |
 | `select_unused_sources()`, `remove_unused_sources()` | `selectUnusedSources`, `removeUnusedSources` | the menu of the list |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |

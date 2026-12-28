@@ -73,9 +73,14 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 
   The right button over a source places the ones chosen at the position
   cursor, opens it, selects the boxes that use it, measures it, or removes it
-  from the multitrack. Over the rest of the list it imports files, and selects
+  from the multitrack, as `Delete` does with the keys on the list. Over the rest
+  of the list it imports files, and selects
   or removes the sources that nothing uses. File → Import and File → Sources
   have the same entries.
+
+  A file that was moved is found again with Find the missing file…, in the same
+  menu: choose where it is now, and the other missing files in that folder are
+  found with it. Save the multitrack to keep it.
 
   Removing is the only way a source leaves the multitrack, and it always asks
   first. One that boxes use takes those boxes with it, and one that a frozen

@@ -639,6 +639,7 @@ fn source_verbs(app: App) -> Vec<Value> {
         entry(app, "place_sources"),
         entry(app, "open_source"),
         entry(app, "select_source_boxes"),
+        entry(app, "find_source"),
         sep(),
         entry(app, "analyze"),
         sep(),

@@ -5,6 +5,7 @@
 //! the peaks nobody had measured.
 
 use clausters_core::wire::ids::IdSpaces;
+use clausters_document::SourceId;
 use clausters_document::multitrack::edit::payload;
 use clausters_document::multitrack::handle;
 use clausters_document::timebase::Second;
@@ -331,6 +332,104 @@ impl Editing {
         Ok(json!({"sources": sources, "waits": waits}))
     }
 
+    /// [`Self::measure_multitrack`], the folders the peaks go into made first.
+    fn measure_in_folders(
+        &mut self,
+        member: MemberId,
+        measured: Vec<(SourceId, String, Step)>,
+        ran: &mut Ran,
+    ) -> Result<(), String> {
+        for (_, peaks, _) in &measured {
+            if let Some(folder) = std::path::Path::new(peaks).parent() {
+                let _ = clausters_core::platform::files::create_dir_all(folder);
+            }
+        }
+        self.measure_multitrack(member, measured, ran)
+    }
+
+    /// **A source whose file is missing, read from where it is now**, and with
+    /// it every other missing one whose file is beside that by its name, since
+    /// what moves is mostly a folder. No entry of the history: what the
+    /// tracks hold is what it was. Refused, with why, for a file that does not
+    /// read; one that is not of the length the source had is said.
+    pub(super) fn find_source(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        finding: &crate::multitrack::editor::Finding,
+        caller: &mut dyn Caller,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) -> Result<(), String> {
+        use clausters_document::file::Source;
+        use clausters_document::{Document, Lifetime};
+        let scores = self.scores.0.clone();
+        let Some(Member::Multitrack(editor)) = self.member_mut(member) else {
+            return Err("the member is not a multitrack".into());
+        };
+        let place = editor.read_place();
+        let folder = std::path::Path::new(&finding.path).parent();
+        let beside = |was: &str| {
+            let path = folder?.join(crate::files::name(was));
+            let there = clausters_core::platform::files::exists(&path);
+            there.then(|| path.to_string_lossy().into_owned())
+        };
+        let mut doc = crate::multitrack::file::MultitrackFile::new(Document::empty());
+        for (id, was) in editor.gone_files(&place) {
+            let found = if id == finding.source {
+                Some(finding.path.clone())
+            } else {
+                beside(&was)
+            };
+            if let Some(path) = found {
+                doc.sources
+                    .insert(id, Source::file(path, Lifetime::Session));
+            }
+        }
+        let mut resolved = crate::multitrack::sources::resolve(
+            &doc,
+            &place,
+            &mut |file| caller.header(file),
+            scores.as_ref(),
+        );
+        for (id, why) in &resolved.unresolved {
+            if *id == finding.source {
+                return Err(why.clone());
+            }
+            doc.sources.remove(id);
+        }
+        let others = doc.sources.len().saturating_sub(1);
+        let measured = std::mem::take(&mut resolved.measure);
+        let name = crate::files::name(&finding.path);
+        let frames = resolved.takes.get(&finding.source).map(|file| file.frames);
+        let was = editor.frames_of(finding.source);
+        let mut said = format!("found {name}");
+        if others > 0 {
+            let noun = if others == 1 { "file" } else { "files" };
+            said += &format!(" and {others} more missing {noun} beside it");
+        }
+        if was.zip(frames).is_some_and(|(was, now)| was != now) {
+            said += ", which is not of the length it was";
+        }
+        editor.found(std::mem::take(&mut doc.file.sources), resolved);
+        self.moved();
+        self.sound(
+            member,
+            tracks,
+            clausters_document::multitrack::reach::Reach::ALL,
+            ids,
+        );
+        ran.effects.push(effect("resync", json!({})));
+        ran.effects.push(self.told_version());
+        self.sources_said(member, ran);
+        ran.effects
+            .push(effect("say", json!({"reason": said, "news": true})));
+        if !measured.is_empty() {
+            self.measure_in_folders(member, measured, ran)?;
+        }
+        Ok(())
+    }
+
     /// **An import whose takes are the window's, placed**: the tracks as
     /// the document's rule leaves them, one entry of the history, the
     /// tracks sounded and the window drawn again, and the peaks no file had
@@ -417,18 +516,7 @@ impl Editing {
             })
             .collect();
         if !measured.is_empty() {
-            let folders: Vec<String> = measured
-                .iter()
-                .filter_map(|(_, peaks, _)| {
-                    std::path::Path::new(peaks)
-                        .parent()
-                        .map(|p| p.to_string_lossy().into_owned())
-                })
-                .collect();
-            for folder in folders {
-                let _ = clausters_core::platform::files::create_dir_all(folder);
-            }
-            match self.measure_multitrack(member, measured, ran) {
+            match self.measure_in_folders(member, measured, ran) {
                 Ok(()) => {
                     if let Some(render) = &ran.render {
                         self.import_ends

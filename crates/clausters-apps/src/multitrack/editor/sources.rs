@@ -478,6 +478,56 @@ impl MultitrackEditor {
         }
     }
 
+    /// **Where its takes were resolved**, which is where their peaks are: the
+    /// folder of its file, or the project of one with none yet.
+    pub(crate) fn read_place(&self) -> crate::multitrack::sources::Place {
+        use crate::multitrack::sources::Place;
+        match &self.file().path {
+            Some(path) => Place::of(path),
+            None => Place::untitled(self.project()).unwrap_or_default(),
+        }
+    }
+
+    /// How long `source` is, in frames, as its take or the file's table says.
+    pub(crate) fn frames_of(&self, source: SourceId) -> Option<u64> {
+        let table = self.doc.file.doc.as_ref().map(|doc| &doc.sources);
+        let said = || table?.get(&source)?.frames;
+        self.take(source).map(|take| take.frames).or_else(said)
+    }
+
+    /// **The sources of `table` are read from the files it names**, as
+    /// `resolved` read them: their takes and their sequences the window's, and
+    /// the file's own table naming them there, which is work to save.
+    pub(crate) fn found(
+        &mut self,
+        table: std::collections::BTreeMap<SourceId, clausters_document::file::Source>,
+        resolved: crate::multitrack::sources::Resolved,
+    ) {
+        for (id, found) in table {
+            let doc = self.doc.file.doc.as_mut();
+            let entry = (doc.and_then(|doc| doc.sources.get_mut(&id)))
+                .or_else(|| self.doc.removed.get_mut(&id)?.as_mut());
+            if let Some(entry) = entry {
+                entry.location = found.location;
+                if let Some(file) = resolved.takes.get(&id) {
+                    entry.channels = Some(file.channels);
+                    entry.frames = Some(file.frames);
+                    entry.sample_rate = Some(file.rate);
+                }
+            }
+        }
+        for (id, file) in resolved.takes {
+            self.set_take(id, file);
+        }
+        for (id, sequence) in resolved.sequences {
+            self.bind_sequence(id, std::sync::Arc::new(std::sync::Mutex::new(sequence)));
+        }
+        for (id, read) in resolved.read {
+            self.read_from(id, read);
+        }
+        self.dirty.set(None);
+    }
+
     /// One take's file, resolved again (its peaks measured, or the file
     /// another now). One named before a step wrote it is told from what is put
     /// at its path later by the version it has as it lands here.

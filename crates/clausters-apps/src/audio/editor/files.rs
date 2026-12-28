@@ -20,6 +20,7 @@ const FILES: crate::file_list::List<'static> = crate::file_list::List {
     carry: None,
     takes: crate::kinds::AUDIO,
     menus: Some(crate::chrome::App::Audio),
+    deletes: false,
 };
 
 /// The verb that closes every open file with nothing to save.

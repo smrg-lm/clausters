@@ -710,6 +710,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("place_sources", &[], "Place at the cursor"),
     verb("open_source", &[], "Open the source"),
     verb("select_source_boxes", &[], "Select its boxes"),
+    verb("find_source", &[], "Find the missing file..."),
     verb("remove_sources", &[], "Remove from the multitrack..."),
     verb("select_unused_sources", &[], "Select the unused"),
     verb("remove_unused_sources", &[], "Remove the unused..."),

@@ -4136,6 +4136,116 @@ fn a_source_in_use_asks_before_it_is_removed_with_its_boxes() {
     assert!(f.saves().is_empty());
 }
 
+/// **A source whose file is missing is read from where it is now**: asked for
+/// in a dialog that names it, the other missing ones beside it found with it,
+/// and the file naming them there at its save. No entry of the history, and a
+/// file that does not read leaves the source as it was.
+#[test]
+fn a_missing_file_is_found_again_and_the_ones_beside_it() {
+    let mut f = Fixture::new();
+    let moved = f.folder.join("moved");
+    std::fs::create_dir_all(&moved).unwrap();
+    let mut doc = MultitrackFile::new(Document::empty());
+    for (id, name) in [(1, "a/gone.wav"), (2, "a/kick.wav"), (3, "a/far.wav")] {
+        let source = Source::file(name.to_string(), Lifetime::Session);
+        doc.sources
+            .insert(SourceId(id), source.shaped(1, 64, 48_000.0));
+    }
+    let path = f.folder.join("lost.json");
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let opened = f.import(json!({"verb": "open", "path": path}));
+    let mut measure = opened.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    let ids = f.windowed(true);
+    let saved = f.editor().document_snapshot();
+    if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
+        editor.set_checkpoint(Some(saved));
+    }
+    let marks = |f: &Fixture| -> Vec<String> {
+        let rows = f.editor().source_rows();
+        rows.iter().map(|row| row.mark.clone()).collect()
+    };
+    assert_eq!(marks(&f), ["!", "!", "!"]);
+    for name in ["pad.wav", "kick.wav"] {
+        std::fs::write(moved.join(name), b"sound").unwrap();
+    }
+
+    f.gesture(ids["sources"], 1, "select", json!([0]));
+    let asked = f.gesture(39, 2, "find_source", json!([]));
+    assert!(refused(&asked, "Find gone.wav"), "{asked:?}");
+    f.gesture(ids["find_source"], 3, "cancelled", json!([]));
+    assert_eq!(marks(&f), ["!", "!", "!"]);
+    assert!(!f.editor().unsaved_contents());
+
+    let there = moved.join("gone.wav");
+    let bad = f.gesture(
+        39,
+        4,
+        "find_source",
+        json!([{"sources": [1], "path": there}]),
+    );
+    assert!(refused(&bad, "could not be found"), "{bad:?}");
+    let there = moved.join("pad.wav");
+    let ran = f.gesture(
+        39,
+        5,
+        "find_source",
+        json!([{"sources": [1], "path": there}]),
+    );
+    let news = "found pad.wav and 1 more missing file beside it, which is not of the length it was";
+    assert!(refused(&ran, news), "{ran:?}");
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    assert_eq!(marks(&f), ["", "", "!"]);
+    assert_eq!(f.editor().take(SourceId(1)).unwrap().frames, 128);
+    assert!(
+        f.editor().unsaved_contents(),
+        "the file names the old place"
+    );
+    let save = f.import(json!({"verb": "save", "path": path}));
+    let steps = save.render.expect("the file is written").steps;
+    let Some(Step::Store { contents, .. }) = steps.last() else {
+        panic!("a storage step")
+    };
+    let written: MultitrackFile = serde_json::from_slice(contents).unwrap();
+    let named: Vec<String> = (written.sources.values())
+        .map(|source| match &source.location {
+            clausters_document::file::Location::File { path } => path.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(named, ["moved/pad.wav", "moved/kick.wav", "a/far.wav"]);
+
+    let kept = f.gesture(
+        39,
+        6,
+        "find_source",
+        json!([{"sources": [2], "path": there}]),
+    );
+    assert!(refused(&kept, "is not missing"), "{kept:?}");
+}
+
+/// **Delete with the keys on the list is about the sources chosen**, and asks
+/// as their removal does; the boxes held stay.
+#[test]
+fn delete_on_the_list_asks_about_the_sources_chosen() {
+    let mut f = Fixture::new();
+    f.one_region("keys");
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:sources", json!([]));
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains(r#""deletes":1"#), "the list takes the key");
+    let asked = f.gesture(ids["sources"], 2, "delete", json!([0]));
+    assert!(refused(&asked, "1 box reads keys-1"), "{asked:?}");
+    f.gesture(ids["remove_sources:cancel"], 3, "click", json!([]));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(1))]);
+    assert_eq!(f.listed().len(), 1);
+}
+
 /// **A script names the sources and is asked nothing**: one in use is refused
 /// with why unless its boxes go too, one a frozen track plays stays, and a
 /// file imported again is in the list again.

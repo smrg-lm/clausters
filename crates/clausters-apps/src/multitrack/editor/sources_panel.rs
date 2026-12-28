@@ -34,6 +34,7 @@ const LIST: List = List {
     carry: Some(("sources", "music")),
     takes: crate::kinds::AUDIO,
     menus: Some(crate::chrome::App::Multitrack),
+    deletes: true,
 };
 
 /// The mark of a file that is not where the multitrack says it is.
@@ -119,6 +120,26 @@ impl MultitrackEditor {
                 }
                 _ => None,
             })
+    }
+
+    /// **The sources whose file is not there**, each with where it was: the
+    /// ones that did not open, and the ones whose file went since.
+    pub(crate) fn gone_files(
+        &self,
+        place: &crate::multitrack::sources::Place,
+    ) -> Vec<(SourceId, String)> {
+        let there = |path: &str| clausters_core::platform::files::exists(path);
+        let takes = self.doc.takes.iter().map(|(id, file)| (*id, &*file.path));
+        let read = self.doc.read.iter().map(|(id, read)| (*id, &*read.path));
+        let went = takes.chain(read).filter(|(_, path)| !there(path));
+        let mut gone: Vec<_> = (self.missing())
+            .map(|(id, path, _)| (id, place.located(path)))
+            .chain(went.map(|(id, path)| (id, path.to_string())))
+            .collect();
+        let uses = self.uses();
+        gone.retain(|(id, _)| !self.doc.is_out(*id, &uses));
+        gone.sort();
+        gone
     }
 
     /// How many uses each source has ([`DocumentState::uses`]).
@@ -458,6 +479,11 @@ impl MultitrackEditor {
                     let source = picked.first();
                     let why = source.and_then(|source| self.open_source(*source, out));
                     (why, Vec::new())
+                }
+                // asked, as its menu's removal is
+                "delete" => {
+                    self.chosen = picked;
+                    self.source_verb(REMOVE_SOURCES_VERB, &[], out)
                 }
                 _ => (None, Vec::new()),
             });

@@ -1379,6 +1379,18 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         directly or through a join, and bring their tracks into view."""
         self._source_verb("select_source_boxes", sources)
 
+    def find_source(self, source: int, path) -> bool:
+        """**Read ``source``, whose file is missing, from ``path``**, where its
+        file is now. The other missing files that are in the folder of
+        ``path`` are found with it, since what moves is mostly a folder. A
+        source whose file is there is refused, the window saying why, and so
+        is a file that does not read.
+
+        No edit: an undo leaves it found, and the file saved names the new
+        place. Nothing on the disk is touched. Answers whether anything
+        changed."""
+        return self._source_verb("find_source", source, path=self._sent(path))
+
     def remove_sources(self, sources, *, boxes: bool = False) -> bool:
         """**Take ``sources`` (an id or several) out of the multitrack**: out of
         its list and of the file it saves. One that a box reads stays, the

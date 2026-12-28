@@ -186,6 +186,10 @@ pub struct Outcome {
     /// them, for the holder to place in one entry of the history.
     #[serde(skip)]
     pub place: Option<Box<Placing>>,
+    /// **A source whose file was missing, found**, for the holder to read it
+    /// from where it is.
+    #[serde(skip)]
+    pub find: Option<Box<Finding>>,
     /// **A source to measure**, its statistics for the inspector: the
     /// holder runs the measure.
     #[serde(skip)]
@@ -256,7 +260,8 @@ mod sources_panel;
 mod sums;
 mod tracks_panel;
 pub use renders::RENDER_VERBS;
-pub use source_verbs::SOURCE_VERBS;
+use source_verbs::REMOVE_SOURCES_VERB;
+pub use source_verbs::{Finding, SOURCE_VERBS};
 pub use sums::FolderView;
 mod arrange_panel;
 mod automation_writing;
@@ -811,6 +816,8 @@ pub struct MultitrackEditor {
     chosen: Vec<SourceId>,
     /// The sources the alert of a removal is over, while it is up.
     removing: Vec<SourceId>,
+    /// The source whose missing file is being asked for.
+    finding: Option<SourceId>,
     /// **The statistics measured over each source**, with the file they
     /// read: a take written anew is measured again.
     statistics: HashMap<
@@ -997,6 +1004,7 @@ impl MultitrackEditor {
             relative: true,
             chosen: Vec::new(),
             removing: Vec::new(),
+            finding: None,
             statistics: HashMap::new(),
             seed: clausters_core::math::rng::entropy_seed(),
         }

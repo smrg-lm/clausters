@@ -135,6 +135,10 @@ pub struct List<'a> {
     /// ([`crate::chrome::file_list_menus`]): over a row, what is done with the
     /// files chosen, and over the rest of the list, with the list.
     pub menus: Option<crate::chrome::App>,
+    /// **Whether Delete, with the keys on the list, is about the rows chosen**,
+    /// whose owner hears `"delete"`. Not where the list chooses which file the
+    /// window works on, whose keys stay that file's.
+    pub deletes: bool,
 }
 
 impl List<'_> {
@@ -209,6 +213,9 @@ impl List<'_> {
         if !self.takes.is_empty() {
             table["takes"] = crate::kinds::takes(self.takes);
         }
+        if self.deletes {
+            table["deletes"] = json!(1);
+        }
         if let Some(app) = self.menus {
             let (item, list) = crate::chrome::file_list_menus(app);
             table["item_menu"] = item;
@@ -274,6 +281,7 @@ mod tests {
             carry: None,
             takes: &[],
             menus: None,
+            deletes: false,
         };
         assert_eq!(
             plain.table(20, &rows, &[0]),
@@ -290,6 +298,7 @@ mod tests {
             carry: Some(("sources", "music")),
             takes: &[],
             menus: Some(crate::chrome::App::Multitrack),
+            deletes: true,
         };
         let table = sources.table(21, &rows, &[]);
         let first = |menu: &str| table[menu][0]["verb"].clone();

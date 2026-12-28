@@ -1636,6 +1636,21 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Read `source`, whose file is missing, from `path`**, where its file is
+     * now. The other missing files that are in the folder of `path` are found
+     * with it, since what moves is mostly a folder. A source whose file is
+     * there is refused, the window saying why, and so is a file that does not
+     * read.
+     *
+     * No edit: an undo leaves it found, and the file saved names the new
+     * place. Nothing on the disk is touched. Resolves to whether anything
+     * changed.
+     */
+    findSource(source: number, path: string): Promise<boolean> {
+        return this.sourceVerb("find_source", source, { path: this.sent(path) });
+    }
+
+    /**
      * **Take `sources` (an id or several) out of the multitrack**: out of its
      * list and of the file it saves. One that a box reads stays, the window
      * saying why, unless `boxes` takes its boxes too, which is one edit; a

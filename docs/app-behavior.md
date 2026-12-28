@@ -2393,6 +2393,18 @@ code that keeps it lives.
   says its boxes go too. A source a frozen track plays is refused to both,
   since the track would be silent. No removal touches a file on the disk,
   and the alert says when notes go that are in no file of their own.
+- **Delete with the keys on the list of sources is about the sources chosen**,
+  and asks as their removal does: what the keys act on is what holds them. It
+  never falls through to the boxes held, with nothing chosen either. The audio
+  editor's list chooses which file the window works on, so its keys stay that
+  file's and Delete there deletes the selection. Checked by
+  `delete_on_the_list_asks_about_the_sources_chosen`.
+- **A missing file is found again by its source**, and only a missing one: the
+  source keeps its identity, so its boxes, their edits and their histories
+  stay, and the other missing ones that are beside the file chosen are found
+  with it. It is unsaved work and no step of the history. A file of another
+  length is taken, and the window says so. Checked by
+  `a_missing_file_is_found_again_and_the_ones_beside_it`.
 - **The audio editor's list closes, it does not remove.** Its entries are
   its files' own (Save, Save As, Analyze statistics, Close File), each
   asking what the File menu's asks, and over the list a new file, another

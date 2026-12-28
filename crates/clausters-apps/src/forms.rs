@@ -185,7 +185,7 @@ pub struct FileRequest {
 }
 
 /// **What a question says under its title**, among the values it is opened
-/// with, where that is not always the same.
+/// with, where that is not always the same; of a file request, its title.
 pub const SAYS: &str = "says";
 
 /// **The fields a form shows and does not ask**, by name with a space
@@ -683,8 +683,8 @@ impl<F: Spec> Open<F> {
         !self.value(KNOWN).split(' ').any(|known| known == name)
     }
 
-    /// What a question says under its title: what it was opened with, or what
-    /// it always does.
+    /// What a question says under its title, or a file request as its title:
+    /// what it was opened with, or what it always does.
     fn says<'a>(&'a self, always: &'a str) -> &'a str {
         self.values.get(SAYS).map_or(always, String::as_str)
     }
@@ -712,8 +712,11 @@ impl<F: Spec> Open<F> {
         if let Some(request) = self.form.file() {
             let mut out = Vec::new();
             if let Some(id) = ids.get(prefix) {
-                let mut props =
-                    request.props(self.form.title(), self.form.accept(), self.value(PATH));
+                let mut props = request.props(
+                    self.says(self.form.title()),
+                    self.form.accept(),
+                    self.value(PATH),
+                );
                 if let Some(map) = props.as_object_mut() {
                     map.insert("open".into(), json!(1));
                 }

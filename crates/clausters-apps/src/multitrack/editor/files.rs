@@ -167,11 +167,20 @@ impl MultitrackEditor {
             Said::Cancel | Said::Apart => {
                 self.importing = None;
                 self.removing.clear();
+                self.finding = None;
                 self.rendering = None;
                 self.leaving = None;
                 (None, crate::forms::corrections(self.dialogs.hide()))
             }
             Said::Accept if open.form == dialogs::Form::Open => self.open_chosen(open.paths(), out),
+            Said::Accept
+                if matches!(
+                    open.form,
+                    dialogs::Form::FindAudio | dialogs::Form::FindNotes
+                ) =>
+            {
+                self.found_answered(open.path(), out)
+            }
             // a verb over the boxes held, its numbers answered
             Said::Accept if matches!(open.form, dialogs::Form::Repeat | dialogs::Form::Strip) => {
                 let hidden = crate::forms::corrections(self.dialogs.hide());

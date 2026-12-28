@@ -19,6 +19,10 @@ pub enum Form {
     ImportAudio,
     /// The MIDI files File > Import > MIDI file... brings in.
     ImportMidi,
+    /// The sound file a source reads that is not where it was.
+    FindAudio,
+    /// The file of notes one reads that is not where it was.
+    FindNotes,
     /// **What an import of sound files does with them**: read where they
     /// are, or copied into the multitrack's folder. Asked once the files are
     /// chosen, of a multitrack that has a folder.
@@ -174,6 +178,7 @@ impl Spec for Form {
             Form::Open => "open",
             // the two choosers are one host dialog, asked what each asks
             Form::ImportAudio | Form::ImportMidi => "import",
+            Form::FindAudio | Form::FindNotes => "find_source",
             Form::AudioOptions => "import_audio",
             Form::MidiOptions => "import_midi",
             Form::Over => "over",
@@ -197,6 +202,7 @@ impl Spec for Form {
             Form::Open => "Open",
             Form::ImportAudio | Form::AudioOptions => "Import audio files",
             Form::ImportMidi | Form::MidiOptions => "Import MIDI files",
+            Form::FindAudio | Form::FindNotes => "Find the missing file",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
             Form::Repeat => "Repeat",
@@ -246,6 +252,8 @@ impl Spec for Form {
             Form::SaveAs => FileRequest::save(MULTITRACKS),
             Form::ImportAudio => FileRequest::open(crate::kinds::AUDIO, true),
             Form::ImportMidi => FileRequest::open(MIDI, true),
+            Form::FindAudio => FileRequest::open(crate::kinds::AUDIO, false),
+            Form::FindNotes => FileRequest::open(crate::kinds::ROLLS, false),
             Form::RenderFile => FileRequest::save(crate::kinds::AUDIO_WRITES),
             Form::RenderFolder => FileRequest::folder(),
             Form::SaveTemplate => FileRequest::save(crate::kinds::TRACK_TEMPLATES),
@@ -300,7 +308,7 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs => "Save",
-            Form::ImportAudio | Form::ImportMidi => "Choose",
+            Form::ImportAudio | Form::ImportMidi | Form::FindAudio | Form::FindNotes => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
             Form::Over
             | Form::Changed
@@ -322,6 +330,13 @@ impl Spec for Form {
 /// a MIDI 2.0 Clip File.
 pub const MIDI: &[crate::forms::FileType] =
     &[crate::kinds::SMF, crate::kinds::CLIP, crate::kinds::EVENTS];
+
+/// The extensions of the files a sequence of notes is read from.
+#[must_use]
+pub fn of_notes() -> Vec<&'static str> {
+    let kinds = crate::kinds::ROLLS.iter();
+    kinds.flat_map(|kind| kind.extensions).copied().collect()
+}
 
 /// **What is asked before a source in use is taken out**: the boxes that read
 /// it go with it, or are held for the hand to see which they are.
@@ -345,11 +360,13 @@ const UNUSED: crate::closing::Question = crate::closing::Question {
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 19] = [
+const FORMS: [Form; 21] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
     Form::ImportMidi,
+    Form::FindAudio,
+    Form::FindNotes,
     Form::AudioOptions,
     Form::MidiOptions,
     Form::Over,

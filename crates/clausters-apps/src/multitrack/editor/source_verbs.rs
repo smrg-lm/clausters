@@ -1,7 +1,8 @@
 //! **What is done with the sources of the list**, from its two context menus,
 //! File > Sources or a script: the ones chosen placed, opened, their boxes
-//! held, and taken out of the multitrack; and, of the list in general, the
-//! ones no box reads chosen or taken out.
+//! held, their file found again where it is missing, and taken out of the
+//! multitrack; and, of the list in general, the ones no box reads chosen or
+//! taken out.
 //!
 //! **A removal is no entry of the history, and an undo never loses a box by
 //! it.** It is unsaved work, as an import into the list is: the source leaves
@@ -18,6 +19,7 @@ pub const SOURCE_VERBS: &[&str] = &[
     PLACE_SOURCES_VERB,
     OPEN_SOURCE_VERB,
     SELECT_SOURCE_BOXES_VERB,
+    FIND_SOURCE_VERB,
     REMOVE_SOURCES_VERB,
     SELECT_UNUSED_SOURCES_VERB,
     REMOVE_UNUSED_SOURCES_VERB,
@@ -30,8 +32,10 @@ const PLACE_SOURCES_VERB: &str = "place_sources";
 const OPEN_SOURCE_VERB: &str = "open_source";
 /// The boxes that read the sources chosen, held.
 const SELECT_SOURCE_BOXES_VERB: &str = "select_source_boxes";
+/// The source chosen, read from where its file is now.
+const FIND_SOURCE_VERB: &str = "find_source";
 /// The sources chosen, taken out of the multitrack.
-const REMOVE_SOURCES_VERB: &str = "remove_sources";
+pub(super) const REMOVE_SOURCES_VERB: &str = "remove_sources";
 /// The sources no box reads, chosen in the list.
 pub(super) const SELECT_UNUSED_SOURCES_VERB: &str = "select_unused_sources";
 /// The sources no box reads, taken out of the multitrack.
@@ -50,6 +54,18 @@ struct Args {
     sources: Option<Vec<SourceId>>,
     /// Whether the boxes that read them go with them.
     boxes: bool,
+    /// Where the file that was missing is.
+    path: Option<String>,
+}
+
+/// **A source whose file is somewhere else now**, for the holder to read it
+/// from there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finding {
+    /// The source.
+    pub source: SourceId,
+    /// Where its file is.
+    pub path: String,
 }
 
 /// `n` of `one`, in words: `1 box`, `3 boxes`.
@@ -82,7 +98,11 @@ impl MultitrackEditor {
             self.chosen = unused;
             return (None, self.sources_corrections());
         }
-        let Args { sources, boxes } = said.unwrap_or_default();
+        let Args {
+            sources,
+            boxes,
+            path,
+        } = said.unwrap_or_default();
         let listed = self.listed();
         let sources = match sources {
             Some(named) => match named.iter().find(|id| !listed.contains(id)) {
@@ -110,6 +130,7 @@ impl MultitrackEditor {
             }
             OPEN_SOURCE_VERB => (self.open_source(sources[0], out), Vec::new()),
             SELECT_SOURCE_BOXES_VERB => self.hold_boxes_of(&sources),
+            FIND_SOURCE_VERB => self.find_source(&sources, path, out),
             _ => self.remove_sources(sources, boxes, asks, out),
         }
     }
@@ -130,6 +151,57 @@ impl MultitrackEditor {
         out.edit_file
             .is_none()
             .then(|| format!("{} is not there", self.source_name(source)))
+    }
+
+    /// **The first of `sources` whose file is missing, found at `path`**, or
+    /// asked for in the host's dialog where a hand said none. A source whose
+    /// file is there is refused: it is no file to look for.
+    fn find_source(
+        &mut self,
+        sources: &[SourceId],
+        path: Option<String>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let gone = self.gone_files(&self.read_place());
+        let Some((source, was)) = gone.into_iter().find(|(id, _)| sources.contains(id)) else {
+            let why = match sources {
+                [one] => format!("the file of {} is not missing", self.source_name(*one)),
+                _ => "none of their files is missing".into(),
+            };
+            return (Some(why), Vec::new());
+        };
+        if let Some(path) = path {
+            out.find = Some(Box::new(Finding { source, path }));
+            return (None, Vec::new());
+        }
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some("this window has no dialogs".into()), Vec::new());
+        }
+        self.finding = Some(source);
+        let form = if crate::files::of_kinds(&was, &dialogs::of_notes()) {
+            dialogs::Form::FindNotes
+        } else {
+            dialogs::Form::FindAudio
+        };
+        let says = format!("Find {}", crate::files::name(&was));
+        let shown = self
+            .dialogs
+            .open(form, [(crate::forms::SAYS.to_string(), says)].into());
+        (None, crate::forms::corrections(shown))
+    }
+
+    /// **The file of a missing source chosen**: the holder reads the source
+    /// from it. With none chosen the dialog stays up and says so.
+    pub(super) fn found_answered(
+        &mut self,
+        path: Option<String>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let Some(path) = path else {
+            return (Some("select the file".into()), Vec::new());
+        };
+        out.find = (self.finding.take()).map(|source| Box::new(Finding { source, path }));
+        (None, crate::forms::corrections(self.dialogs.hide()))
     }
 
     /// The boxes that read one of `sources`, in the order of the tracks.

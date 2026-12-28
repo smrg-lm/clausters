@@ -502,6 +502,40 @@ def test_the_file_of_a_sequence_for_the_server_is_imported_and_opened(gui_host, 
     roll.close()
 
 
+def test_a_missing_file_is_found_again(gui_host, tmp_path):
+    """**A source whose file moved is read from where it is**, on a real host,
+    with the other one that moved beside it, and the file saved names both."""
+    import wave
+
+    (tmp_path / "old").mkdir()
+    (tmp_path / "new").mkdir()
+    paths = [str(tmp_path / "old" / f"{name}.wav") for name in ("one", "two")]
+    for path in paths:
+        with wave.open(path, "wb") as out:
+            out.setparams((1, 2, 48000, 0, "NONE", ""))
+            out.writeframes(bytes(960))
+    work = str(tmp_path / "work.clmt")
+    MultitrackFile().save(work)
+    editor = MultitrackEditor(MultitrackFile.open(work), title="work")
+    editor.open(gui_host)
+    one, two = editor.import_audio(paths, place=False)
+    assert not editor.find_source(one, paths[0]), "its file is there"
+    editor.save()
+    editor.close()
+    for name in ("one", "two"):
+        (tmp_path / "old" / f"{name}.wav").rename(tmp_path / "new" / f"{name}.wav")
+
+    editor = MultitrackEditor(MultitrackFile.open(work), title="work")
+    editor.open(gui_host)
+    assert not editor.find_source(one, tmp_path / "new" / "three.wav"), "no such file"
+    assert editor.find_source(one, tmp_path / "new" / "one.wav")
+    assert editor.file_info(two)["frames"] == 480, "found beside it"
+    editor.save()
+    sources = MultitrackFile.open(work).sources
+    assert {str(source.path) for source in sources.values()} == {"new/one.wav", "new/two.wav"}
+    editor.close()
+
+
 def test_sources_are_removed_from_the_multitrack(gui_host, tmp_path):
     """**Sources taken out by name and all together**, on a real host: one a
     box reads stays and goes with its boxes when told, and the
