@@ -149,12 +149,18 @@ impl Helper {
     }
     fn read<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, String> {
         protocol::receive(&mut self.socket).map_err(|error| {
-            if self.child.try_wait().ok().flatten().is_some() {
+            if self.closed() || self.child.try_wait().ok().flatten().is_some() {
                 format!("plugin helper crashed/exited: {error}")
             } else {
                 format!("{NO_ANSWER}: {error}")
             }
         })
+    }
+    /// Whether it closed its end, which it does by ending alone: known before
+    /// the system has the process to wait for.
+    fn closed(&mut self) -> bool {
+        use std::io::Read;
+        self.socket.set_nonblocking(true).is_ok() && matches!(self.socket.read(&mut [0]), Ok(0))
     }
     fn request(&mut self, request: Request) -> Result<Response, String> {
         self.request_within(request, self.timeout)

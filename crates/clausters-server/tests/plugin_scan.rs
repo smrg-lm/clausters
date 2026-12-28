@@ -55,7 +55,8 @@ fn scan_capability_validation_and_barrier() {
     let thread = std::thread::spawn(move || server.run());
     let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
     client
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        // longer than a scan waits for a binary's answer
+        .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
     let send = |addr: &str, args| {
         client
@@ -87,7 +88,7 @@ fn scan_capability_validation_and_barrier() {
     assert!(matches!(&invalid.args[1], OscType::String(s) if s.contains("strings")));
     #[cfg(all(target_os = "linux", feature = "plugin-clap"))]
     {
-        let scan = |rescan: bool| {
+        let scan = |rescan: bool, count: i32| {
             let mut args = vec![OscType::String(directory.to_string_lossy().into_owned())];
             if rescan {
                 args.insert(0, OscType::Int(1));
@@ -109,7 +110,7 @@ fn scan_capability_validation_and_barrier() {
                     "/plugin_scan.reply" => {
                         let [
                             OscType::Int(index),
-                            OscType::Int(count),
+                            OscType::Int(told),
                             OscType::Int(chunk),
                             OscType::Int(chunks),
                             OscType::Blob(bytes),
@@ -117,7 +118,7 @@ fn scan_capability_validation_and_barrier() {
                         else {
                             panic!("invalid fragment")
                         };
-                        assert_eq!(*count, 9);
+                        assert_eq!(*told, count);
                         if *index == -1 {
                             manifest = true;
                             assert!(bytes.is_empty());
@@ -139,30 +140,29 @@ fn scan_capability_validation_and_barrier() {
                 }
             }
             assert!(done && manifest);
-            assert_eq!(entries.len(), 9);
-            assert!(
-                entries
-                    .iter()
-                    .any(|e| e["kind"] == "error"
-                        && e["error"].as_str().unwrap().contains("timeout"))
-            );
+            assert_eq!(entries.len(), count as usize);
             (entries, started.elapsed())
         };
-        // The first scan waits out the hanging candidate's timeout; the second
-        // finds every binary unchanged in the cache and inspects none, so it
-        // does not; a rescan inspects them all again.
-        let (first, slow) = scan(false);
+        // The first scan waits out the hanging candidate's timeout, and does
+        // not learn it. With it away the second finds every binary unchanged
+        // in the cache; a rescan inspects them all again.
+        let hung = |e: &serde_json::Value| {
+            e["kind"] == "error" && e["error"].as_str().unwrap().contains("timeout")
+        };
+        let (mut first, slow) = scan(false, 10);
         assert!(slow >= Duration::from_secs(2), "{slow:?}");
+        assert!(first.iter().any(hung));
+        first.retain(|e| !hung(e));
         let cached: serde_json::Value =
             serde_json::from_slice(&std::fs::read(directory.join("data/plugins.json")).unwrap())
                 .unwrap();
-        assert_eq!(cached["version"], 2);
-        assert_eq!(cached["binaries"].as_array().unwrap().len(), 2);
-        let (second, fast) = scan(false);
+        assert_eq!(cached["version"], 3);
+        assert_eq!(cached["binaries"].as_array().unwrap().len(), 1);
+        std::fs::remove_file(directory.join("a-hang.clap")).unwrap();
+        let (second, fast) = scan(false, 9);
         assert!(fast < Duration::from_secs(1), "{fast:?}");
         assert_eq!(second, first);
-        let (forced, slow) = scan(true);
-        assert!(slow >= Duration::from_secs(2), "{slow:?}");
+        let (forced, _) = scan(true, 9);
         assert_eq!(forced, first);
     }
     #[cfg(not(all(

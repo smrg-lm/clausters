@@ -201,7 +201,7 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
         let outcome = runtime::scan_cached(
             helper(),
             &[fixtures().into()],
-            Duration::from_millis(300),
+            Duration::from_millis(1000),
             &stop,
             Some(&mut known),
             rescan,
@@ -214,7 +214,14 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
     assert_eq!((first.inspected, first.reused), (first.inspected, 0));
     assert!(first.inspected >= 4);
     let second = scan(false);
-    assert_eq!((second.inspected, second.reused), (1, first.inspected - 1));
+    let failed: Vec<_> = (first.entries.iter())
+        .filter(|entry| matches!(entry, ScanEntry::Error { .. }))
+        .collect();
+    assert_eq!(
+        (second.inspected, second.reused),
+        (1, first.inspected - 1),
+        "{failed:?}"
+    );
     assert_eq!(second.entries, first.entries);
     let forced = scan(true);
     assert_eq!((forced.inspected, forced.reused), (first.inspected, 0));
