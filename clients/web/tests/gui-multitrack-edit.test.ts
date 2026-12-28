@@ -77,8 +77,11 @@ class FakeHost {
         this.calls.push(["call", id, call]);
         if (call.query !== undefined) return this.answers[call.query];
         if (call.read !== undefined) return { version: 7, multitrack: this.held?.write() ?? null };
-        // **a box's roll**: the window the host opened for it
-        if (call.roll !== undefined) return { window: 12 };
+        // **a box's roll**: the window the host opened for it, or its refusal
+        if (call.roll !== undefined) {
+            if (call.roll !== this.rollBox) throw new RangeError("the box holds no notes");
+            return { window: 12 };
+        }
         const doing = call.do as Call;
         if (id === 12) return doing.verb === "handle" ? this.rollState : null;
         if (doing.verb === "handle") {
@@ -158,6 +161,8 @@ class FakeHost {
 
     /** What a box's roll holds, as its window answers it. */
     rollState: unknown = null;
+    /** The box that holds notes. */
+    rollBox: unknown = null;
 
     holdOpen(window: number): void {
         this.open.add(window);
@@ -539,6 +544,7 @@ test("a box of notes opens its roll for the page", async () => {
     const keys = file.multitrack.tracks.add("keys");
     const box = keys.activeTakeLane!.regions.add(0, 2, onto(7), { name: "keys" });
     const other = keys.activeTakeLane!.regions.add(4, 2, onto(3), { name: "take" });
+    host.rollBox = box.ident;
     file.sources.set(7, Source.events(notes));
     const written = file.multitrack.write() as Call;
     const editor = (await edit(file, { host: host as unknown as GuiHost })) as MultitrackEditor;

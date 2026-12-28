@@ -401,7 +401,7 @@ test("the notation mode is the window's, with what is said of the page", async (
     const host = new FakeHost();
     const editor = new NotesEditor(take());
     await editor.open(host.asHost());
-    const asked = () => host.calls.findLast((c) => c.do?.verb === "event")?.do.args.slice(3);
+    const asked = () => host.calls.filter((c) => c.do?.verb === "event").at(-1)?.do.args.slice(3);
     assert.equal(await editor.notationMode(false), true);
     assert.equal(await editor.mode(), "events");
     assert.deepEqual(asked(), ["notation_mode", { on: false }]);
