@@ -316,11 +316,14 @@ impl Rig {
 
     /// Blocks until `done`, while the transport may roll on.
     fn until(&mut self, done: impl Fn(&Rig) -> bool) {
-        for _ in 0..80 {
+        // what lands is written on threads of their own, in their own time
+        let since = std::time::Instant::now();
+        while since.elapsed().as_secs() < 10 {
             if done(self) {
                 return;
             }
             self.blocks(20);
+            std::thread::sleep(Duration::from_millis(1));
         }
         panic!("it never came to be: {:?}", self.said);
     }
@@ -1135,8 +1138,11 @@ fn what_is_recorded_is_drawn_as_it_comes() {
     rig.midi([0x80, 64, 0]);
     // the file is read on a thread of its own, in its own time
     let since = std::time::Instant::now();
-    let sound = |rig: &Rig| rig.grown.iter().any(|p| p["name"] == "3.1");
-    while !sound(&rig) {
+    let buckets = |rig: &Rig| -> usize {
+        let of = rig.grown.iter().filter(|p| p["name"] == "3.1");
+        of.map(|p| p["stats"].as_array().unwrap().len() / 6).sum()
+    };
+    while buckets(&rig) <= 100 {
         assert!(since.elapsed().as_secs() < 10, "nothing was drawn of it");
         rig.blocks(10);
         std::thread::sleep(Duration::from_millis(5));
