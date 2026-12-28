@@ -1069,7 +1069,8 @@ was; a padlock before its name says so. A folder, a track that
 plays a bus and a frozen track cannot be armed either.
 
 **A track of notes records a MIDI input** instead: what is played on it, as a
-file in the `sequences` folder and a box of notes. It is a track with an
+file in the `sequences` folder and a box of notes, which counts its bars as the
+tracks do, by the tempo and the meters of the multitrack. It is a track with an
 instrument, or one that holds boxes of notes and no other: Track → **Add track
 of notes** makes one with the server's own instrument, and another is set in
 its chain ([Effects](#effects)). On the desktop it is the

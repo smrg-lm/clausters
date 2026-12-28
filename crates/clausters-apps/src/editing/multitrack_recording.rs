@@ -30,7 +30,7 @@ use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
 use clausters_document::events::EventSequence;
 use clausters_document::multitrack::recording::{self, Recorded};
-use clausters_document::multitrack::{Multitrack, Span, Track, counted, routing};
+use clausters_document::multitrack::{Meter, Multitrack, Span, Track, counted, routing};
 use clausters_document::timebase::Second;
 use clausters_editing::apply::Medium;
 use clausters_editing::metronome::Counts;
@@ -124,10 +124,11 @@ pub(super) struct Recording {
     within: Option<Span>,
     /// How late what is played along with it is in the files of sound.
     latency: u64,
-    /// How far into the files of notes it begins, and the tempo they are
-    /// counted by from their start.
+    /// How far into the files of notes it begins, and the tempo and the
+    /// meters they are counted by from their start.
     lead: u64,
     tempo: TempoMap,
+    meters: Vec<Meter>,
     stage: Stage,
 }
 
@@ -421,12 +422,13 @@ impl Editing {
                 .ok_or_else(|| "it never began".to_string())
                 .and_then(|id| engine.recorded_midi(id, &recording.tempo, recording.lead))
                 .and_then(|bytes| {
-                    let played = crate::notes::recorded::take_of(&bytes)?;
-                    if played.is_some() {
-                        clausters_core::platform::files::write(&take.path, &bytes)
-                            .map_err(|e| format!("{}: {e}", take.path))?;
-                    }
-                    Ok(played)
+                    let played = crate::notes::recorded::boxed(&bytes, &recording.meters)?;
+                    let Some((sequence, file)) = played else {
+                        return Ok(None);
+                    };
+                    clausters_core::platform::files::write(&take.path, &file)
+                        .map_err(|e| format!("{}: {e}", take.path))?;
+                    Ok(Some(sequence))
                 });
             match sequence {
                 Ok(Some(sequence)) => take.of = What::Read(Box::new(sequence)),
@@ -478,6 +480,7 @@ impl Editing {
             latency: 0,
             lead: 0,
             tempo: TempoMap::new(1.0),
+            meters: Vec::new(),
             stage: Stage::Rolling,
         };
         // the files of notes are counted from the bar the recording starts in
@@ -487,6 +490,7 @@ impl Editing {
             let lead = secs(recording.time.start) - counts.map.secs_at(bar);
             recording.lead = (lead.max(0.0) * tracks.rate).round() as u64;
             recording.tempo = crate::notes::recorded::tempo_from(&counts.map, bar);
+            recording.meters = counted::meters_from(&meters, bar);
         };
         // where what is kept starts
         let kept;

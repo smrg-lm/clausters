@@ -1665,7 +1665,9 @@ code that keeps it lives.
 - **What is played lands where it was heard.** A note recorded from a MIDI
   input is placed by the instant its port took it, not by when a thread read
   it, and a take of notes is laid out as a file of sound is: on a track, a box
-  of its own file; in a roll, notes beside the ones it has, one edit of the
+  of its own file, which counts its bars from the bar the recording started in,
+  by the multitrack's tempo and meters (`a_recording_is_counted_by_the_meters_of_the_tracks`);
+  in a roll, notes beside the ones it has, one edit of the
   sequence, with nothing written on the disk until it is saved.
 - **A recording ends before its document is left**: a save, a new file, an open
   or a close takes in what was played first, so none of it is lost without

@@ -444,11 +444,7 @@ pub fn notes(
     }
     let mut sequence = crate::notes::blank();
     sequence.tempo_map = Some(crate::notes::recorded::tempo_from(&map, bar));
-    let ticks = |beat: f64| (beat * f64::from(PPQ)).round() as u32;
-    let marks: Vec<_> = (meters.iter())
-        .map(|m| (ticks(m.at.0), m.beats, m.unit))
-        .collect();
-    sequence.read_midi_meters(PPQ, &marks);
+    crate::notes::recorded::count_by(&mut sequence, &meters);
     let on = track.and_then(|id| multitrack.track(id));
     let name = on.and_then(|t| t.name.clone()).unwrap_or_else(|| {
         clausters_document::multitrack::picture::fresh_name("Notes", multitrack.tracks.iter())
@@ -483,9 +479,6 @@ pub fn notes(
 
 /// The shortest box of notes made from nothing, in seconds.
 const SHORTEST: f64 = 0.001;
-
-/// The ticks a beat a multitrack's meters are told to a sequence in.
-const PPQ: u16 = 960;
 
 /// **How long a sequence sounds**, in seconds through its own tempo: until
 /// its last note is released; a beat's length for one with nothing in it,
@@ -894,10 +887,7 @@ pub(crate) mod tests {
         };
         assert!(sequence.events.is_empty() && read.is_none());
         assert_eq!(sequence.tempo_map.as_ref().unwrap().tempo_at(0.0), 2.0);
-        assert_eq!(
-            sequence.midi_meters(PPQ),
-            [(0, 3, 4), (3 * u32::from(PPQ), 4, 4)]
-        );
+        assert_eq!(sequence.midi_meters(960), [(0, 3, 4), (3 * 960, 4, 4)]);
         // over a span, on a track of its own
         let made = notes(&multitrack, (0.0, Some(4.0)), None, SourceId(9)).unwrap();
         assert_eq!(made.files[0].placed.length, Second(4.0));

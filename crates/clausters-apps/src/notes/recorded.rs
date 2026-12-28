@@ -9,9 +9,9 @@
 
 use clausters_core::events::event::render;
 use clausters_core::timing::tempomap::{Breakpoint, Curve, TempoMap};
-use clausters_document::multitrack::Automation;
 use clausters_document::multitrack::nodes::value_at;
 use clausters_document::multitrack::recording::Pass;
+use clausters_document::multitrack::{Automation, Meter};
 use clausters_document::{Beat, EventSequence, NodeId, Point};
 use clausters_editing::notes_playback::map;
 use clausters_editing::pedal::is_pedal;
@@ -31,6 +31,33 @@ pub fn take_of(bytes: &[u8]) -> Result<Option<EventSequence>, String> {
     let sequence = super::file::read(bytes, None)?.sequence;
     let played = !sequence.events.is_empty() || !sequence.automation.is_empty();
     Ok(played.then_some(sequence))
+}
+
+/// The ticks a beat a multitrack's meters are told to a sequence in.
+const PPQ: u16 = 960;
+
+/// **`sequence` counted by `meters`**, a multitrack's from the bar the sequence
+/// starts in (`counted::meters_from`), so its bars are the tracks'.
+pub fn count_by(sequence: &mut EventSequence, meters: &[Meter]) {
+    let ticks = |beat: f64| (beat * f64::from(PPQ)).round() as u32;
+    let marks: Vec<_> = (meters.iter())
+        .map(|m| (ticks(m.at.0), m.beats, m.unit))
+        .collect();
+    sequence.read_midi_meters(PPQ, &marks);
+}
+
+/// **A recording as the file of a box**: [`take_of`] its `bytes`, counted by
+/// `meters`, and the file that says so, since the box is read back from it.
+///
+/// # Errors
+/// As [`take_of`].
+pub fn boxed(bytes: &[u8], meters: &[Meter]) -> Result<Option<(EventSequence, Vec<u8>)>, String> {
+    let Some(mut sequence) = take_of(bytes)? else {
+        return Ok(None);
+    };
+    count_by(&mut sequence, meters);
+    let file = super::file::write_over(bytes, &sequence)?.contents;
+    Ok(take_of(&file)?.map(|sequence| (sequence, file)))
 }
 
 /// **The tempo from beat `from` of `map` on**, as a file states one: a step at
@@ -308,6 +335,29 @@ mod tests {
     #[test]
     fn nothing_played_is_no_sequence() {
         assert_eq!(take_of(&clausters_midi::write_smf(&[], 960)), Ok(None));
+    }
+
+    /// **A box of recorded notes counts the bars of the tracks**, in its file
+    /// too, and its notes and its tempo are the ones recorded.
+    #[test]
+    fn a_recording_is_counted_by_the_meters_of_the_tracks() {
+        let events = [(10, [0x90, 60, 90]), (970, [0x80, 60, 0])]
+            .map(|(tick, bytes)| clausters_midi::TimedMessage { tick, bytes });
+        let tempo = [clausters_midi::TempoMark {
+            tick: 0,
+            micros: 750_000,
+        }];
+        let marks = clausters_midi::Marks::default();
+        let bytes = clausters_midi::write_smf_with_tempo(&events, 960, &tempo, &marks);
+        let meters = [Meter::at(Beat(0.0), 3, 4), Meter::at(Beat(6.0), 7, 8)];
+        let (sequence, file) = boxed(&bytes, &meters).unwrap().unwrap();
+        let was = take_of(&bytes).unwrap().unwrap();
+        assert_eq!(notes(&sequence), notes(&was));
+        assert_eq!(sequence.tempo_map, was.tempo_map);
+        assert_eq!(sequence.midi_meters(960), [(0, 3, 4), (6 * 960, 7, 8)]);
+        assert_eq!(take_of(&file).unwrap().unwrap(), sequence);
+        let nothing = clausters_midi::write_smf(&[], 960);
+        assert_eq!(boxed(&nothing, &meters), Ok(None));
     }
 
     /// **Each note is on the beat it was heard with**, whatever the sequence's
