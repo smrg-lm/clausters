@@ -106,13 +106,18 @@ number, so one coming or going moves none of the others.
 
 ## Tests and reviews pending
 
-- ⬜ **What the explorations of the applications have not reached**: files dropped
-  from the desktop; a recording along a plugin that is late; a region of the
-  spectrum heard alone with a process in hand or over a long stretch, and one copied
-  between two windows; long work cancelled by a hand; a page of notation edited in
-  the roll; the server, the clients' own surface, what is heard, the wheel, which
-  `/gui_pointer` does not send, and what a partial redraw leaves behind, which a
-  capture cannot show since it draws the window whole.
+- ⬜ **What the explorations of the applications have not reached**: the
+  processes of the audio editor's effects over a region, the brush, and a save
+  reopened after them; stems, a render to a track and strip silence; the MIDI
+  keyboard, the count-in by ear and the plugins' own windows; a region of the
+  spectrum heard alone with a process in hand or over a long stretch, and one
+  copied between two windows; closing with a work running; a page of notation
+  edited in the roll; the server, the clients' own surface, what is heard, and
+  what a partial redraw leaves behind, which a capture cannot show since it
+  draws the window whole.
+
+- ⬜ **A parameter's first pass written by a hand is late by what the effects
+  before it take** *(`crates/clausters-apps/PLAN.md`, Found by use)*.
 
 ## Milestones left hanging
 

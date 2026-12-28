@@ -3697,3 +3697,13 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A parameter's first pass written by a hand is late by what the effects
+  before it take.** *(Found 2026-12-28, exploring effects that are late.)* A
+  curve is read as late as the audio of the node it moves, so writing over one
+  keeps its place. A parameter with no curve yet is set at once, on audio that
+  is already late by the effects before it: what the hand did against what it
+  heard is written at the transport's position, that much after the audio it was
+  meant for. It shows only where an effect of tens of milliseconds comes before
+  the one being written. The place of a written point is the one to correct, by
+  the latency before the node, as a recording's is.
