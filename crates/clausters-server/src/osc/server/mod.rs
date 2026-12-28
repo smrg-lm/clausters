@@ -142,18 +142,6 @@ fn max_stream_buckets(channels: usize) -> usize {
 /// to half the tap ring, the `tap_read_latest` tear-free bound.
 const MAX_TAP_WINDOW: usize = 8192;
 
-/// Information reported in `/server_status.reply` that does not come from the
-/// engine counters.
-pub struct ServerInfo {
-    /// The rate that was asked for. Reported, and nothing else: when the
-    /// device could not honour it, no sample is at this rate.
-    pub nominal_sample_rate: f64,
-    /// The rate the device, and so the engine, runs at. Everything counted in
-    /// the engine's samples -- a buffer it allocates, a beat on a transport,
-    /// a kernel's partitions -- is converted at this one.
-    pub actual_sample_rate: f64,
-}
-
 enum Flow {
     Continue,
     Quit,
@@ -164,7 +152,6 @@ pub struct OscServer {
     /// commands come only through the attached ring, replies only through it,
     /// and the host drives the loop by calling [`Self::step`].
     socket: Option<UdpSocket>,
-    info: ServerInfo,
     handle: EngineHandle,
     /// Def tables, node->def mirror and message->command translation, shared
     /// with the NRT renderer (see [`crate::osc::translate`]).

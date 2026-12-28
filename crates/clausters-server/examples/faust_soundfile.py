@@ -207,8 +207,8 @@ def main():
     server = Server(options=options)
     try:
         info = wait_until_ready(server)
-        print(f"server up @ {info.actual_sample_rate:.0f} Hz")
-        run(server, info.actual_sample_rate)
+        print(f"server up @ {info.nominal_sample_rate:.0f} Hz")
+        run(server, info.nominal_sample_rate)
     finally:
         try:
             server.quit()

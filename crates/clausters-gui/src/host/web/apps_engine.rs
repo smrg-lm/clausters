@@ -20,7 +20,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use clausters_app_engine::device::{EngineConfig, EngineDevice, Opening};
-use clausters_app_engine::{AppEngine, BLOCK_SIZE, Engine, EngineHandle, Producer, Segment};
+use clausters_app_engine::{
+    AppEngine, BLOCK_SIZE, Engine, EngineHandle, Producer, RateMeter, Segment,
+};
 use wasm_bindgen::prelude::*;
 
 /// How many inputs a page's engine has, once the browser gives them: a
@@ -138,6 +140,7 @@ impl EngineDevice for Page {
             clock: AtomicU64::new(engine.processed_samples()),
             out: UnsafeCell::new(vec![0.0; BLOCK_SIZE * channels]),
             input: UnsafeCell::new(vec![0.0; BLOCK_SIZE * INPUTS]),
+            rate: UnsafeCell::new(handle.rate_meter()),
             held: UnsafeCell::new(Some((engine, ring))),
         }));
         page_engine(std::ptr::from_ref(page) as u32, channels as u32);
@@ -219,10 +222,12 @@ struct PageEngine {
     /// The worklet's alone, for as long as the page lives.
     out: UnsafeCell<Vec<f32>>,
     input: UnsafeCell<Vec<f32>>,
+    /// How fast the page takes the blocks.
+    rate: UnsafeCell<RateMeter>,
     held: UnsafeCell<Option<(Engine, Producer<f32>)>>,
 }
 
-// SAFETY: `out` and `input` are touched by the worklet's thread alone, and
+// SAFETY: `out`, `input` and `rate` are touched by the worklet's thread alone, and
 // `held` by whoever took `state` to `PROCESSING` or to `CLOSED`.
 unsafe impl Sync for PageEngine {}
 // SAFETY: everything in it may be sent; the cells are what `Sync` answers for.
@@ -307,11 +312,12 @@ pub fn apps_engine_feed(engine: u32) {
 pub fn apps_engine_process(engine: u32) -> u32 {
     let page = page_of(engine);
     // SAFETY: the worklet's alone, and this is its thread.
-    let out = unsafe { &mut *page.out.get() };
+    let (out, rate) = unsafe { (&mut *page.out.get(), &mut *page.rate.get()) };
     let done = page.within(|engine, _| {
         engine.process_block(out);
-        page.clock
-            .store(engine.processed_samples(), Ordering::Release);
+        let samples = engine.processed_samples();
+        page.clock.store(samples, Ordering::Release);
+        rate.observe(js_sys::Date::now() / 1000.0, samples);
     });
     done.map_or(0, |()| out.as_ptr() as u32)
 }

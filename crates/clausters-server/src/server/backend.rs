@@ -11,7 +11,8 @@ use cpal::{FromSample, Sample, SizedSample};
 use rtrb::Producer;
 
 use crate::dsp::Limits;
-use crate::server::device_epoch::{DeviceEpoch, EpochFilter};
+use crate::server::device_epoch::{EpochFilter, Published};
+use crate::server::device_rate::RateMeter;
 use crate::server::engine::{
     After, BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
     EngineSpec, engine_pair_of,
@@ -274,11 +275,13 @@ struct BlockAdapter {
     /// The device's sample axis on the wall clock, stamped once per callback
     /// and published to the network thread (see `server::device_epoch`).
     epoch_filter: EpochFilter,
-    epoch: DeviceEpoch,
+    epoch: Published,
     /// The same axis as it is heard: each stamp later by what the device says
     /// is between the callback and the sound (`server::latency`).
     heard_filter: EpochFilter,
     latency: Latency,
+    /// How fast the device takes the samples (`server::device_rate`).
+    rate: RateMeter,
     /// One-shot pin + scheduling diagnostic of the callback thread, run from
     /// the callback itself (`rtprio` builds only; see `server::rt`).
     #[cfg(feature = "rtprio")]
@@ -286,7 +289,7 @@ struct BlockAdapter {
 }
 
 impl BlockAdapter {
-    fn new(engine: Engine, epoch: DeviceEpoch, latency: Latency) -> Self {
+    fn new(engine: Engine, epoch: Published, latency: Latency, rate: RateMeter) -> Self {
         let len = BLOCK_SIZE * engine.channels();
         Self {
             engine,
@@ -296,6 +299,7 @@ impl BlockAdapter {
             epoch,
             heard_filter: EpochFilter::new(),
             latency,
+            rate,
             #[cfg(feature = "rtprio")]
             rt_setup: crate::server::rt::RtSetup::new(),
         }
@@ -328,6 +332,7 @@ impl BlockAdapter {
         let period = frames as f64 / rate;
         let epoch = self.epoch_filter.observe(now, frame, rate, period);
         self.epoch.publish(epoch);
+        self.rate.observe(now, frame);
         let heard = self.heard_filter.observe(now + ahead, frame, rate, period);
         self.latency.heard().publish(heard);
     }
@@ -468,7 +473,7 @@ pub fn start(
     // transparently), so we do not gate on `supported_output_configs`, which
     // under-reports there. Hosts that reject the rate (CoreAudio, WASAPI, plain
     // ALSA) make `build_*_stream` fail, and we fall back to the device's own
-    // rate -- the gap then shows up as `nominal != actual` in `/server_status.reply`.
+    // rate -- which is then the rate the server starts at, and says it does.
     let rates = match opening.sample_rate {
         Some(hz) if opening.exact => [Some(hz), None],
         Some(hz) if hz != device_rate => [Some(hz), Some(device_rate)],
@@ -518,6 +523,7 @@ pub fn start(
             engine,
             handle.device_epoch().clone(),
             handle.latency().clone(),
+            handle.rate_meter(),
         );
         let built = match format {
             cpal::SampleFormat::F32 => build_stream::<f32>(&device, cfg, adapter),

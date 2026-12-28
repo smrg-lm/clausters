@@ -637,7 +637,9 @@ pub struct ServerStatus {
     pub defs: i64,
     pub avg_cpu: Option<f64>,
     pub peak_cpu: Option<f64>,
+    /// The rate the server was started at.
     pub nominal_sr: f64,
+    /// The rate its device is measured to run at.
     pub actual_sr: f64,
     pub late_blocks: Option<i64>,
     pub starved: Option<i64>,
@@ -704,7 +706,7 @@ impl ServerStatus {
         let count = |v: Option<i64>| v.map_or_else(|| NO_CLOCK.to_string(), |v| v.to_string());
         let hz = |v: f64| {
             if v.is_finite() {
-                format!("{} Hz", trim_zeros(&format!("{v:.1}")))
+                format!("{} Hz", trim_zeros(&format!("{v:.2}")))
             } else {
                 "-".to_string()
             }
@@ -720,7 +722,7 @@ impl ServerStatus {
             Some(("Late blocks", count(self.late_blocks))),
             None,
             Some(("Sample rate", hz(self.nominal_sr))),
-            Some(("Actual rate", hz(self.actual_sr))),
+            Some(("Actual sample rate", hz(self.actual_sr))),
             Some(("Starved samples", count(self.starved))),
         ]
     }
@@ -1101,7 +1103,7 @@ mod tests {
                 "Late blocks: 1",
                 "-",
                 "Sample rate: 48000 Hz",
-                "Actual rate: 47999.5 Hz",
+                "Actual sample rate: 47999.5 Hz",
                 "Starved samples: 12",
             ]
         );

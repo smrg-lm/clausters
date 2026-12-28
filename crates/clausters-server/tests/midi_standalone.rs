@@ -12,7 +12,7 @@ use std::net::{SocketAddr, UdpSocket};
 use std::path::Path;
 use std::time::Duration;
 
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
 use clausters::server::defstore::DefStore;
 use clausters::server::engine::engine_pair;
@@ -52,11 +52,7 @@ struct TestServer {
 impl TestServer {
     fn spawn(data_dir: &Path) -> Self {
         let (_engine, engine_handle) = engine_pair(SR, 2);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         server.attach_store(DefStore::open(data_dir).unwrap());
         let addr = server.local_addr().unwrap();
         let handle = std::thread::spawn(move || server.run());

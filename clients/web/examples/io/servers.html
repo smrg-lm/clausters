@@ -109,7 +109,7 @@ each.</div>
         other = await new Server({ engine: b.engine })
           .attach({ adoptDefault: false });
         const info = await other.queryInfo();
-        log(`attached to b: ${info.actualSampleRate.toFixed(0)} Hz, `
+        log(`attached to b: ${info.nominalSampleRate.toFixed(0)} Hz, `
           + `${info.channels} ch, ${info.audioBuses} audio buses`);
         log(`allocators reconciled to the real server: maxNodes=${other.sizing.maxNodes}`);
         $("attach").disabled = true;

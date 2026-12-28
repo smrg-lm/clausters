@@ -128,7 +128,7 @@ impl OscServer {
             &msg.args,
             &self.translator.buffers,
             // What a buffer allocated here is sampled at: the engine's rate.
-            self.info.actual_sample_rate,
+            f64::from(self.handle.sample_rate),
         )?;
         self.submit_nrt(cmd, index, from, job);
         Ok(())
@@ -147,7 +147,7 @@ impl OscServer {
             &self.translator.buffers,
             // The rate the engine runs at, which a partition's span of
             // samples is measured in -- not the one that was asked for.
-            self.info.actual_sample_rate,
+            f64::from(self.handle.sample_rate),
         )?;
         self.submit_nrt("/buffer_gen", index, from, job);
         Ok(())

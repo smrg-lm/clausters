@@ -17,7 +17,7 @@
 //!
 //! A stamp is late by however long the callback thread took to wake, never
 //! early by design, so the line is tracked by its lower edge ([`EpochFilter`])
-//! and published to the network thread through one atomic ([`DeviceEpoch`]).
+//! and published to the network thread through one atomic ([`Published`]).
 //! Only a backend with a device callback publishes one; a host that drives the
 //! engine itself (headless, NRT, wasm) leaves it unknown, and its server keeps
 //! the counter-plus-delta placement, which is exact there because its time
@@ -79,28 +79,29 @@ impl EpochFilter {
     }
 }
 
-/// The estimate as the network thread reads it: an `f64` in one atomic, unknown
-/// (`NaN`) until a device callback publishes one. Cloning shares it.
+/// **What a device callback measures, as the network thread reads it**: an
+/// `f64` in one atomic, unknown (`NaN`) until the callback publishes one. Where
+/// sample 0 falls ([`EpochFilter`]) is one, and how fast the device runs
+/// (`server::device_rate`) another. Cloning shares it.
 #[derive(Clone, Debug)]
-pub struct DeviceEpoch(Arc<AtomicU64>);
+pub struct Published(Arc<AtomicU64>);
 
-impl Default for DeviceEpoch {
+impl Default for Published {
     fn default() -> Self {
         Self(Arc::new(AtomicU64::new(f64::NAN.to_bits())))
     }
 }
 
-impl DeviceEpoch {
+impl Published {
     /// Publishes an estimate (audio thread: one store).
-    pub fn publish(&self, epoch: f64) {
-        self.0.store(epoch.to_bits(), Ordering::Relaxed);
+    pub fn publish(&self, value: f64) {
+        self.0.store(value.to_bits(), Ordering::Relaxed);
     }
 
-    /// The Unix instant device sample 0 falls on, or `None` when nothing
-    /// publishes one.
+    /// The last estimate, or `None` when nothing publishes one.
     pub fn get(&self) -> Option<f64> {
-        let epoch = f64::from_bits(self.0.load(Ordering::Relaxed));
-        epoch.is_finite().then_some(epoch)
+        let value = f64::from_bits(self.0.load(Ordering::Relaxed));
+        value.is_finite().then_some(value)
     }
 }
 
@@ -163,7 +164,7 @@ mod tests {
 
     #[test]
     fn nothing_is_published_until_a_callback_publishes_it() {
-        let shared = DeviceEpoch::default();
+        let shared = Published::default();
         assert_eq!(shared.get(), None);
         shared.clone().publish(TRUE_EPOCH);
         assert_eq!(shared.get(), Some(TRUE_EPOCH));

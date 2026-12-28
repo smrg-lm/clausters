@@ -2,7 +2,7 @@
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
 use clausters::dsp::{ProcessCtx, StageMask};
 use clausters::node::{AddAction, SynthNode};
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{Cmd, engine_pair};
 use std::net::UdpSocket;
@@ -46,15 +46,7 @@ impl Live {
             })
             .ok()
             .unwrap();
-        let mut server = OscServer::bind(
-            ("127.0.0.1", 0),
-            ServerInfo {
-                nominal_sample_rate: 48000.0,
-                actual_sample_rate: 48000.0,
-            },
-            handle,
-        )
-        .unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
         let address = server.local_addr().unwrap();
         let network = Some(std::thread::spawn(move || server.run()));
         let stop = Arc::new(AtomicBool::new(false));

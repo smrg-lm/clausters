@@ -141,7 +141,7 @@ def client_main(argv: "list[str]") -> int:
         else:
             info = server.query_info()
             print(f"a server answers at {server.target.host}:{server.target.port}: "
-                  f"{info.actual_sample_rate:.0f} Hz, {info.channels} out / "
+                  f"{info.nominal_sample_rate:.0f} Hz, {info.channels} out / "
                   f"{info.input_channels} in ch, {info.audio_buses} audio buses, "
                   f"{info.control_buses} control buses")
     except ClaustersError as e:

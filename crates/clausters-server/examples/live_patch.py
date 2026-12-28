@@ -228,11 +228,11 @@ def main():
     try:
         info = wait_until_ready(server)
         print(f"server up: {info.audio_buses} audio / {info.control_buses} control "
-              f"buses @ {info.actual_sample_rate:.0f} Hz")
+              f"buses @ {info.nominal_sample_rate:.0f} Hz")
 
         with tempfile.TemporaryDirectory() as tmp:
             wav = os.path.join(tmp, "pluck.wav")
-            frames = write_pluck_wav(wav, info.actual_sample_rate)
+            frames = write_pluck_wav(wav, info.nominal_sample_rate)
             buf = alloc_read(server, wav, frames)
             print(f"loaded buffer {buf.bufnum}: {frames} frames")
             run(server, buf)

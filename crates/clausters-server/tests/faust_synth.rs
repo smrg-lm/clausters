@@ -424,17 +424,13 @@ mod osc {
     use super::*;
     use std::net::UdpSocket;
 
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
 
     #[test]
     fn faust_def_lifecycle_over_osc() {
         let (mut engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();

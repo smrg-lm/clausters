@@ -1,5 +1,5 @@
 //! The native discovery worker, persistence and async barrier over real OSC.
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::engine_pair;
 use std::net::UdpSocket;
@@ -8,15 +8,7 @@ use std::time::Duration;
 #[test]
 fn scan_capability_validation_and_barrier() {
     let (_engine, handle) = engine_pair(48000.0, 2);
-    let mut server = OscServer::bind(
-        ("127.0.0.1", 0),
-        ServerInfo {
-            nominal_sample_rate: 48000.0,
-            actual_sample_rate: 48000.0,
-        },
-        handle,
-    )
-    .unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     #[cfg(all(target_os = "linux", feature = "plugin-clap"))]
     let directory = {
         use clausters::server::defstore::DefStore;

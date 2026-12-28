@@ -34,7 +34,7 @@ use crate::dsp::{
 use crate::node::{
     AddAction, Birth, FreedNode, Group, NodeKind, NodeTree, Place, Reject, SynthNode,
 };
-use crate::server::device_epoch::DeviceEpoch;
+use crate::server::device_epoch::Published;
 use crate::server::ipc::Segment;
 use crate::server::latency::Latency;
 use crate::server::meters::{Meters, Phase, Role, stamp};
@@ -824,7 +824,10 @@ pub struct EngineHandle {
     /// Where the device's sample axis sits on the wall clock, published by a
     /// backend with a device callback and unknown otherwise. See
     /// `server::device_epoch`.
-    device_epoch: DeviceEpoch,
+    device_epoch: Published,
+    /// How fast the device runs, measured by whatever processes the blocks
+    /// for one and unknown otherwise. See `server::device_rate`.
+    device_rate: Published,
     /// How long a sound takes from the engine to the ear and from the
     /// microphone to the engine. See `server::latency`.
     latency: Latency,
@@ -1047,7 +1050,8 @@ pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
         node_costs,
         segment,
         generators,
-        device_epoch: DeviceEpoch::default(),
+        device_epoch: Published::default(),
+        device_rate: Published::default(),
         latency,
     };
     (engine, handle)
@@ -2445,8 +2449,25 @@ impl EngineHandle {
     /// Where the device's sample axis sits on the wall clock: the shared
     /// estimate a device callback publishes and the network thread places
     /// wall-clock timetags with.
-    pub fn device_epoch(&self) -> &DeviceEpoch {
+    pub fn device_epoch(&self) -> &Published {
         &self.device_epoch
+    }
+
+    /// **How fast the device runs**, in hertz: the card's own rate against
+    /// the system's clock, a little off [`Self::sample_rate`], which the
+    /// engine computes at and every conversion goes by. That one until it is
+    /// measured, and where no device is.
+    pub fn actual_sample_rate(&self) -> f64 {
+        (self.device_rate.get()).unwrap_or_else(|| f64::from(self.sample_rate))
+    }
+
+    /// **What measures it** ([`Self::actual_sample_rate`]), for whoever hands
+    /// the engine's blocks to a device.
+    pub fn rate_meter(&self) -> crate::server::device_rate::RateMeter {
+        crate::server::device_rate::RateMeter::new(
+            f64::from(self.sample_rate),
+            self.device_rate.clone(),
+        )
     }
 
     /// How long a sound takes out to the device and back in through its

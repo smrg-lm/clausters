@@ -256,7 +256,10 @@ class ServerInfo:
     control_buses: int
     channels: int
     block_size: int
+    #: The rate the server was started at, which its engine computes at: what
+    #: converts between seconds and samples.
     nominal_sample_rate: float
+    #: The rate the audio device is measured to run at, as in `ServerStatus`.
     actual_sample_rate: float
     input_channels: int = 0
     max_nodes: int = DEFAULT_MAX_NODES
@@ -657,9 +660,11 @@ class ServerStatus:
     #: Percentage of the block budget, worst block since the previous call;
     #: ``None`` from a server that cannot time itself.
     peak_cpu: "float | None"
-    #: The rate the server was asked for.
+    #: The rate the server was started at, which its engine computes at.
     nominal_sample_rate: float
-    #: The rate the device actually runs at; it drifts from the nominal one.
+    #: The rate the audio device runs at, measured against the system's clock:
+    #: a little off the nominal one, and the nominal one until it is measured
+    #: and where there is no device.
     actual_sample_rate: float
     #: Blocks that missed their budget since boot. ``0`` against a server too
     #: old to report it, ``None`` from one that cannot time itself.

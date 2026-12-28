@@ -92,7 +92,7 @@ mod osc {
     use super::{COMPILE_DEADLINE, SINE_SRC};
     use std::net::UdpSocket;
 
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
     use clausters::server::engine::engine_pair;
 
@@ -105,11 +105,7 @@ mod osc {
     impl TestServer {
         fn spawn() -> Self {
             let (_engine, engine_handle) = engine_pair(48_000.0, 2);
-            let info = ServerInfo {
-                nominal_sample_rate: 48_000.0,
-                actual_sample_rate: 48_000.0,
-            };
-            let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+            let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
             let addr = server.local_addr().unwrap();
             let handle = std::thread::spawn(move || server.run());
             let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();

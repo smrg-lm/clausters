@@ -100,7 +100,12 @@ export interface ServerSizing {
 /** The static configuration a running server reports over `/server_query`. */
 export interface ServerInfo extends ServerSizing {
     blockSize: number;
+    /**
+     * The rate the server was started at, which its engine computes at: what
+     * converts between seconds and samples.
+     */
     nominalSampleRate: number;
+    /** The rate the audio device is measured to run at, as in {@link ServerStatus}. */
     actualSampleRate: number;
     maxGraphChildren: number;
     maxUgenInputs: number;
@@ -555,9 +560,13 @@ export interface ServerStatus {
      * `null` from a server that cannot time itself.
      */
     peakCpu: number | null;
-    /** The rate the server was asked for. */
+    /** The rate the server was started at, which its engine computes at. */
     nominalSampleRate: number;
-    /** The rate the device actually runs at; it drifts from the nominal one. */
+    /**
+     * The rate the audio device runs at, measured against the system's clock:
+     * a little off the nominal one, and the nominal one until it is measured
+     * and where there is no device.
+     */
     actualSampleRate: number;
     /**
      * Blocks that missed their budget since boot -- cumulative. An occasional

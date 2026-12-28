@@ -357,7 +357,7 @@ fn nrt_main(args: &[String]) -> Result<(), String> {
 
 #[cfg(feature = "realtime")]
 fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    use clausters::osc::server::{DEFAULT_PORT, OscServer, ServerInfo};
+    use clausters::osc::server::{DEFAULT_PORT, OscServer};
     use clausters_core::formats::config::MidiSetting;
 
     use clausters::dsp::Limits;
@@ -641,16 +641,12 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // Log the scheduling the callback actually got once it has run.
     #[cfg(feature = "rtprio")]
     clausters::server::rt::spawn_diag_report();
-    // Nominal = what we asked for; actual = what the device gave us. They differ
-    // only when the host could not honor the requested rate (see backend.rs).
-    let nominal = sample_rate.map_or(backend.sample_rate as f64, f64::from);
-    let info = ServerInfo {
-        nominal_sample_rate: nominal,
-        actual_sample_rate: backend.sample_rate as f64,
-    };
-    if nominal != backend.sample_rate as f64 {
+    // a host that could not honor the rate asked for runs at the device's own
+    if let Some(asked) = sample_rate
+        && asked as f32 != backend.sample_rate
+    {
         tracing::warn!(
-            "requested {nominal} Hz but the device runs at {} Hz",
+            "requested {asked} Hz but the device runs at {} Hz",
             backend.sample_rate
         );
     }
@@ -670,7 +666,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         let front = front.to_string();
         move |e: std::io::Error| format!("cannot listen on {front} {at}: {e}")
     };
-    let mut osc = OscServer::bind(udp_bind, info, handle).map_err(taken("UDP", udp_bind))?;
+    let mut osc = OscServer::bind(udp_bind, handle).map_err(taken("UDP", udp_bind))?;
     // Before the listeners: the TCP/WS hubs capture the ceiling when they bind.
     osc.set_max_frame(max_frame);
     osc.set_max_clients(max_clients);

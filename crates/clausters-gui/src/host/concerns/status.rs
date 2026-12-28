@@ -301,7 +301,7 @@ impl Host {
     ///
     /// The bar's section of the server is a reading, drawn on the live
     /// layer ([`Section::live`](crate::host::widget::Section::live)), so a
-    /// reply draws that layer alone, and the frame places it anew only
+    /// reply that moves what it says draws that layer alone, and the frame places it anew only
     /// when it no longer fits where it stood. A window with the list of the
     /// figures open is drawn whole: the list is in its picture.
     pub(crate) fn heard_server(
@@ -317,6 +317,9 @@ impl Host {
         if said == *held {
             return Vec::new();
         }
+        // the measures move at every reply, and the bar says them rounded
+        let section = |of: &Option<ServerStatus>| of.as_ref().map(ServerStatus::section);
+        let moved = section(&said) != section(held);
         *held = said;
         let speak: Vec<i32> = (self.window_def_ids().into_iter())
             .filter(|&def| self.carves_bar(def) && self.player_of(def) == player)
@@ -337,12 +340,13 @@ impl Host {
         speak
             .into_iter()
             .map(|def| (def, listing.contains(&def)))
+            .filter(|(_, listed)| moved || *listed)
             .collect()
     }
 
     /// **The figures of the server window `def_id`'s bar speaks of**, as
-    /// rows of a list that is read: what a press on its section opens, and what an open one
-    /// is rewritten with as each reply comes.
+    /// rows of a list that is read: what a press on its section opens, and
+    /// what an open one is rewritten with as each reply comes.
     pub(crate) fn server_rows(&self, def_id: i32) -> Vec<Entry> {
         let Some(status) = self.bar_server(def_id) else {
             return Vec::new();

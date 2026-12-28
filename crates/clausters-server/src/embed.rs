@@ -217,6 +217,8 @@ pub struct ClaustersHeadless {
     segment: Arc<Segment>,
     channels: usize,
     quit: bool,
+    /// How fast the host takes the blocks (`server::device_rate`).
+    rate: crate::server::device_rate::RateMeter,
     /// Staged loads in flight: `(ticket, buffer index, destination)`. A staged
     /// buffer is not the buffer until it is ended, so nothing here is reachable
     /// from the engine.
@@ -230,7 +232,7 @@ impl ClaustersHeadless {
     /// the sample axis for wall-clocked clients' timetags -- pass the current
     /// time for live use, any fixed value for deterministic runs.
     pub fn new(sample_rate: f64, channels: usize, unix_epoch: f64) -> Result<Self, String> {
-        use crate::osc::server::{OscServer, ServerInfo};
+        use crate::osc::server::OscServer;
 
         let segment = Segment::in_memory();
         let (mut engine, handle) = crate::server::engine::engine_pair_full(
@@ -244,11 +246,8 @@ impl ClaustersHeadless {
         );
         // the host's callback is a deadline
         engine.set_dispatch(crate::server::workers::Dispatch::Deadline);
-        let info = ServerInfo {
-            nominal_sample_rate: sample_rate,
-            actual_sample_rate: sample_rate,
-        };
-        let mut server = OscServer::headless(info, handle, unix_epoch);
+        let rate = handle.rate_meter();
+        let mut server = OscServer::headless(handle, unix_epoch);
         server
             .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
             .map_err(|e| e.to_string())?;
@@ -259,6 +258,7 @@ impl ClaustersHeadless {
             segment,
             channels,
             quit: false,
+            rate,
             staged: Vec::new(),
             next_load: 0,
         })
@@ -292,8 +292,11 @@ impl ClaustersHeadless {
     /// Keeps the Unix axis wall-clocked timetags land on with the host's wall
     /// clock across a gap in the audio (`OscServer::follow_wall`); answers
     /// whether it moved. A host that can stop and restart its audio calls it
-    /// with its wall clock beside every block.
+    /// with its wall clock beside every block, which is also what the rate
+    /// its device really runs at is measured from (`actual_sr` in
+    /// `/server_status.reply`).
     pub fn follow_wall(&mut self, unix_now: f64) -> bool {
+        self.rate.observe(unix_now, self.engine.processed_samples());
         self.server.follow_wall(unix_now)
     }
 
@@ -712,7 +715,7 @@ impl Clausters {
         workers: usize,
         folders: &[std::path::PathBuf],
     ) -> Result<Clausters, String> {
-        use crate::osc::server::{OscServer, ServerInfo};
+        use crate::osc::server::OscServer;
 
         let segment = Segment::in_memory();
         // The audio callback runs under RTKit's RLIMIT_RTTIME watchdog here
@@ -731,15 +734,10 @@ impl Clausters {
             ..Default::default()
         })
         .map_err(|e| e.to_string())?;
-        let info = ServerInfo {
-            nominal_sample_rate: backend.sample_rate as f64,
-            actual_sample_rate: backend.sample_rate as f64,
-        };
         // The socket is an ephemeral localhost port: unused by the embed
         // client (commands go through the ring), it just drives the loop's
         // tick -- and doubles as an escape hatch for debugging.
-        let mut server =
-            OscServer::bind(("127.0.0.1", 0), info, handle).map_err(|e| e.to_string())?;
+        let mut server = OscServer::bind(("127.0.0.1", 0), handle).map_err(|e| e.to_string())?;
         server
             .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
             .map_err(|e| e.to_string())?;

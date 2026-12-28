@@ -186,7 +186,7 @@ mod harness {
     use std::net::{SocketAddr, UdpSocket};
     use std::time::Duration;
 
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
     use clausters::server::defstore::DefStore;
     use clausters::server::engine::engine_pair;
@@ -221,11 +221,7 @@ mod harness {
         /// project's and the user's under it.
         pub fn spawn_over(folders: &[std::path::PathBuf], prune: bool) -> Self {
             let (_engine, engine_handle) = engine_pair(SR, 2);
-            let info = ServerInfo {
-                nominal_sample_rate: SR as f64,
-                actual_sample_rate: SR as f64,
-            };
-            let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+            let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
             server.prune_dead_defs(prune);
             server.attach_store(DefStore::over(folders).unwrap());
             let addr = server.local_addr().unwrap();
@@ -654,7 +650,7 @@ mod faust {
 /// named, for the render to refuse.
 #[test]
 fn a_store_s_defs_are_the_sends_of_a_render() {
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscType};
     use clausters::server::engine::engine_pair;
     use clausters::server::render::{OscScore, RenderConfig, render_to_vec};
@@ -665,11 +661,7 @@ fn a_store_s_defs_are_the_sends_of_a_render() {
         {"kind":"Out","inputs":[{"const":0.0},{"const":0.25}]}]}"#;
     store.save_synthdef("kept", spec).unwrap();
     let (_engine, handle) = engine_pair(48_000.0, 2);
-    let info = ServerInfo {
-        nominal_sample_rate: 48_000.0,
-        actual_sample_rate: 48_000.0,
-    };
-    let mut server = OscServer::bind(("127.0.0.1", 0), info, handle).unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     server.attach_store(DefStore::open(dir.path()).unwrap());
     let (mut sends, missing) = server.def_sends(&["kept".into(), "lost".into()]);
     assert_eq!(missing, ["lost"]);

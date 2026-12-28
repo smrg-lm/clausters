@@ -8,7 +8,7 @@ use std::net::UdpSocket;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
 use clausters::server::engine::{BLOCK_SIZE, Engine, engine_pair};
 use serde_json::json;
@@ -26,11 +26,7 @@ struct Server {
 impl Server {
     fn spawn() -> Self {
         let (engine, handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
         let addr = server.local_addr().unwrap();
         let thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();

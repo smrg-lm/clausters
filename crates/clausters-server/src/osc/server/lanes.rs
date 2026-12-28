@@ -1586,7 +1586,7 @@ impl OscServer {
         let t = self.transports[k];
         let standing = Standing {
             position,
-            window: (LOOKAHEAD_SECS * self.info.actual_sample_rate) as u64,
+            window: (LOOKAHEAD_SECS * f64::from(self.handle.sample_rate)) as u64,
             looping: t.loop_span.map(|(a, b)| (a.max(0) as u64, b.max(0) as u64)),
             chain: (self.chains.get(&k)).map(|c| {
                 let step = self.handle.reading().transport_step(k);

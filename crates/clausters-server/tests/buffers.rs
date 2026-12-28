@@ -1320,17 +1320,13 @@ mod osc {
     use super::*;
     use std::net::UdpSocket;
 
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
 
     #[test]
     fn buffer_lifecycle_over_osc() {
         let (mut engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -1516,11 +1512,7 @@ mod osc {
         // The engine is never ticked here: this is about what the queue
         // installs, which the mirror answers for.
         let (_engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -1588,11 +1580,7 @@ mod osc {
     #[test]
     fn written_samples_read_back_and_sound() {
         let (mut engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -1756,11 +1744,7 @@ mod osc {
     #[test]
     fn a_finished_job_is_reported_without_waiting_for_the_idle_tick() {
         let (_engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();

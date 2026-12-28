@@ -30,6 +30,9 @@ pub use clausters::faust::{compiler::CompileJob, shared::set_linker as set_faust
 /// Where the replies to a client of the engine in its own process go
 /// ([`AppEngine::set_local_sink`]).
 pub use clausters::osc::server::LocalSink;
+/// How fast a device takes an engine's blocks, measured where they are
+/// processed: a page's AudioWorklet does.
+pub use clausters::server::device_rate::RateMeter;
 /// What an engine publishes, read without its handle ([`AppEngine::reading`]).
 pub use clausters::server::engine::EngineReading;
 /// The engine's processing half, and the frames it processes a block at a
@@ -55,7 +58,7 @@ use clausters::dsp::buffer::Buffer;
 use clausters::node::{AddAction, ROOT_NODE_ID};
 use clausters::osc::graph::GroupOrder;
 use clausters::osc::graphdef::GraphDefSpec;
-use clausters::osc::server::{Handed, OscServer, ServerInfo};
+use clausters::osc::server::{Handed, OscServer};
 use clausters::osc::translate::{CmdTranslator, Control};
 use clausters::server::engine::{Chain, Cmd, EndMark, EngineSpec, engine_pair_of};
 #[cfg(feature = "synth")]
@@ -324,14 +327,9 @@ impl AppEngine {
     pub fn over(handle: EngineHandle) -> AppEngine {
         let sample_rate = handle.sample_rate;
         let channels = handle.channels;
-        let rate = f64::from(sample_rate);
-        let info = ServerInfo {
-            nominal_sample_rate: rate,
-            actual_sample_rate: rate,
-        };
         let now = unix_now();
         AppEngine {
-            server: OscServer::embedded(info, handle, now),
+            server: OscServer::embedded(handle, now),
             sample_rate,
             channels,
             device: None,
@@ -354,7 +352,7 @@ impl AppEngine {
             #[cfg(all(feature = "faust", target_arch = "wasm32"))]
             compiler: None,
             #[cfg(all(feature = "synth", target_arch = "wasm32"))]
-            streams: clausters::dsp::disk::Streams::new(rate),
+            streams: clausters::dsp::disk::Streams::new(f64::from(sample_rate)),
             #[cfg(feature = "realtime")]
             segment: None,
             told: None,
@@ -544,12 +542,7 @@ impl AppEngine {
             self.streams.turn();
             self.streams = clausters::dsp::disk::Streams::new(f64::from(self.sample_rate));
         }
-        let rate = f64::from(handle.sample_rate);
-        let info = ServerInfo {
-            nominal_sample_rate: rate,
-            actual_sample_rate: rate,
-        };
-        self.server.change_engine(info, handle)?;
+        self.server.change_engine(handle)?;
         // what was handed over is of what is gone
         let _ = self.server.take_handed();
         for (transport, speed, position) in stood {

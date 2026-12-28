@@ -43,7 +43,7 @@
           .catch(() => {});
       };
 
-      // One /server_status round trip over `connection`, resolving the synth count.
+      // One /server_status round trip over `connection`, resolving its arguments.
       const status = (connection, timeoutMs = 10000) =>
         new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
@@ -55,7 +55,7 @@
               if (addr === "/server_status.reply") {
                 clearTimeout(timer);
                 connection.removeReply(onReply);
-                resolve(args[1]);
+                resolve(args);
               }
             }
           };
@@ -66,14 +66,26 @@
       async function run() {
         await loadCore();
         const first = await pageConnection();
-        const synths = await status(first);
+        const [, synths] = await status(first);
         log(`first connection: /server_status.reply, ${synths} synth(s)`);
         first.close(); // detaches its listeners, engine keeps running
         const second = await pageConnection();
         await status(second);
         log("second connection after close(): /server_status.reply again");
+        // the device's own rate is measured in the first seconds, beside the
+        // one the engine was started at
+        let nominal = 0;
+        let actual = 0;
+        for (let i = 0; i < 40 && nominal === actual; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          [nominal, actual] = (await status(second)).slice(6, 8).map(Number);
+        }
+        if (nominal === actual || Math.abs(actual / nominal - 1) > 1.001e-3) {
+          throw new Error(`the device was measured at ${actual} Hz over ${nominal}`);
+        }
+        log(`started at ${nominal} Hz, the device measured at ${actual}`);
         verdict(`PASS: page carrier round trip, ${synths} synth(s), ` +
-          `close() left the engine up`);
+          `close() left the engine up, the device's rate was measured`);
       }
 
       document.getElementById("boot").onclick = () =>

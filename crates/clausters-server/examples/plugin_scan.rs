@@ -10,21 +10,14 @@
 
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
     use clausters::server::defstore::DefStore;
     use clausters::server::engine::engine_pair;
     use std::net::UdpSocket;
     use std::time::Duration;
     let (_engine, handle) = engine_pair(48000.0, 2);
-    let mut server = OscServer::bind(
-        ("127.0.0.1", 0),
-        ServerInfo {
-            nominal_sample_rate: 48000.0,
-            actual_sample_rate: 48000.0,
-        },
-        handle,
-    )?;
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle)?;
     server.attach_store(DefStore::open(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/out/plugin-scan"),
     )?);

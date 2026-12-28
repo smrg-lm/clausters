@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use clausters::dsp::Limits;
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
 
 /// The samples in a `/buffer_getRange.reply` range: one little-endian f32 blob
@@ -50,11 +50,7 @@ impl TestServer {
 
     fn spawn_with(pair: (Engine, clausters::server::engine::EngineHandle)) -> Self {
         let (engine, engine_handle) = pair;
-        let info = ServerInfo {
-            nominal_sample_rate: 48_000.0,
-            actual_sample_rate: 48_000.0,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let handle = std::thread::spawn(move || server.run());
 
@@ -2582,11 +2578,7 @@ impl TcpClient {
 /// the join handle and the engine kept alive so the handle stays valid.
 fn spawn_tcp_server() -> (SocketAddr, JoinHandle<std::io::Result<()>>, Engine) {
     let (engine, handle) = engine_pair(48_000.0, 2);
-    let info = ServerInfo {
-        nominal_sample_rate: 48_000.0,
-        actual_sample_rate: 48_000.0,
-    };
-    let mut server = OscServer::bind(("127.0.0.1", 0), info, handle).unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     let tcp_addr = server.listen_tcp(("127.0.0.1", 0)).unwrap();
     let join = std::thread::spawn(move || server.run());
     (tcp_addr, join, engine)

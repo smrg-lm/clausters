@@ -71,6 +71,19 @@
         log(`an application played on the same engine: ${before} -> ${after} synths`);
         await roll.stop?.();
 
+        // how fast its device runs is measured, beside the rate it was
+        // started at
+        let measured = await session.server.status();
+        for (let i = 0; i < 40 && measured.actualSampleRate === measured.nominalSampleRate; i++) {
+          await sleep(300);
+          measured = await session.server.status();
+        }
+        const { actualSampleRate: actual, nominalSampleRate: nominal } = measured;
+        if (actual === nominal || Math.abs(actual / nominal - 1) > 1.001e-3) {
+          throw new Error(`the device was measured at ${actual} Hz over ${nominal}`);
+        }
+        log(`the engine runs at ${nominal} Hz and its device at ${actual}`);
+
         // the reader has it run at another rate: booted again under the
         // session and the roll, both of which go on with it
         const timebase = session.clock.timebase;

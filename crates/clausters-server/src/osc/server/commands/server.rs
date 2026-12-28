@@ -153,12 +153,12 @@ impl OscServer {
             OscType::Int(num_defs as i32),
             avg,
             peak,
-            OscType::Double(self.info.nominal_sample_rate),
-            OscType::Double(self.info.actual_sample_rate),
+            OscType::Double(f64::from(self.handle.sample_rate)),
+            OscType::Double(self.handle.actual_sample_rate()),
             late,
             OscType::Long(starved as i64),
             seconds(latency.output(device)),
-            seconds(latency.input(device, self.info.actual_sample_rate)),
+            seconds(latency.input(device, f64::from(self.handle.sample_rate))),
         ];
         self.reply(to, "/server_status.reply", args);
     }
@@ -252,8 +252,8 @@ impl OscServer {
             OscType::Int(self.handle.control_buses().len() as i32),
             OscType::Int(self.handle.channels as i32),
             OscType::Int(crate::dsp::BLOCK_SIZE as i32),
-            OscType::Double(self.info.nominal_sample_rate),
-            OscType::Double(self.info.actual_sample_rate),
+            OscType::Double(f64::from(self.handle.sample_rate)),
+            OscType::Double(self.handle.actual_sample_rate()),
             OscType::Int(self.handle.input_channels as i32),
             OscType::Int(limits.max_nodes as i32),
             OscType::Int(limits.max_buffers as i32),
@@ -273,7 +273,7 @@ impl OscServer {
     }
 
     /// The sample-clock query. Replies `/clock_query.reply` with the engine's
-    /// sample counter (int64 `h`), the actual sample rate (double `d`) and the
+    /// sample counter (int64 `h`), the rate it computes at (double `d`) and the
     /// server's OSC/NTP time captured with the counter (timetag `t`). The
     /// `(osc_time, sample)` pair is the master-clock **anchor**: a client maps
     /// its logical OSC time `T` to this server's sample axis with
@@ -299,7 +299,7 @@ impl OscServer {
             );
         let args = vec![
             OscType::Long(sample as i64),
-            OscType::Double(self.info.actual_sample_rate),
+            OscType::Double(f64::from(self.handle.sample_rate)),
             OscType::Time(osc),
         ];
         self.reply(from, "/clock_query.reply", args);

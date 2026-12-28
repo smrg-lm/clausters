@@ -86,7 +86,7 @@ else:
     raise RuntimeError("server did not come up")
 
 print(f"booted: {info.audio_buses} audio / {info.control_buses} control buses "
-      f"@ {info.actual_sample_rate:.0f} Hz, {info.channels} channels, block {info.block_size}")
+      f"@ {info.nominal_sample_rate:.0f} Hz, {info.channels} channels, block {info.block_size}")
 
 # %% [markdown]
 # ## 3. A helper to log the server state

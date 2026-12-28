@@ -81,7 +81,7 @@ except Exception as e:
 # %%
 other = Server(port=57130).attach()
 info = other.query_info()
-print(f"attached to b: {info.actual_sample_rate:.0f} Hz, {info.channels} ch, "
+print(f"attached to b: {info.nominal_sample_rate:.0f} Hz, {info.channels} ch, "
       f"{info.audio_buses} audio buses")
 print(f"allocators reconciled to the real server: max_nodes={other.options.max_nodes}")
 

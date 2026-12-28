@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use crate::server::device_epoch::{DeviceEpoch, EpochFilter};
+use crate::server::device_epoch::{EpochFilter, Published};
 
 /// No captured frame has been read yet.
 const NONE: i64 = i64::MIN;
@@ -30,9 +30,9 @@ const NONE: i64 = i64::MIN;
 #[derive(Clone, Debug)]
 pub struct Latency {
     /// The instant the engine's sample 0 is heard at.
-    heard: DeviceEpoch,
+    heard: Published,
     /// The instant frame 0 of the input stream was captured at.
-    captured: DeviceEpoch,
+    captured: Published,
     /// The engine's sample a captured frame is read at, less the frame's own
     /// index.
     behind: Arc<AtomicI64>,
@@ -41,8 +41,8 @@ pub struct Latency {
 impl Default for Latency {
     fn default() -> Self {
         Self {
-            heard: DeviceEpoch::default(),
-            captured: DeviceEpoch::default(),
+            heard: Published::default(),
+            captured: Published::default(),
             behind: Arc::new(AtomicI64::new(NONE)),
         }
     }
@@ -51,13 +51,13 @@ impl Default for Latency {
 impl Latency {
     /// The instant the engine's sample 0 is heard at, as the output callback
     /// states it.
-    pub fn heard(&self) -> &DeviceEpoch {
+    pub fn heard(&self) -> &Published {
         &self.heard
     }
 
     /// The instant frame 0 of the input was captured at, as the input
     /// callback states it.
-    pub fn captured(&self) -> &DeviceEpoch {
+    pub fn captured(&self) -> &Published {
         &self.captured
     }
 

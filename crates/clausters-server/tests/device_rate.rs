@@ -1,19 +1,19 @@
-//! A server whose device could not honour the requested rate runs its engine
-//! at the rate the device gave. Everything measured in the engine's samples
-//! -- a buffer it allocates, a beat placed on the transport -- is measured at
-//! that rate, not at the one that was asked for.
+//! The two rates of a server: the one it was started at, which its engine
+//! computes at and everything measured in samples goes by -- a buffer it
+//! allocates, a beat placed on the transport --, and the one its device is
+//! measured to run at, a little off it, which is said and converts nothing.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{BLOCK_SIZE, Engine, engine_pair_full};
 use clausters::server::ipc::{IpcPeer, Role, Segment};
 
-/// What the device runs at, and what was asked of it.
-const ACTUAL: f64 = 48_000.0;
-const NOMINAL: f64 = 44_100.0;
+/// What the engine was started at, and what its device takes samples at.
+const RATE: f64 = 48_000.0;
+const CARD: f64 = 48_002.5;
 const PEER: u32 = 1;
 
 struct Rig {
@@ -25,7 +25,7 @@ struct Rig {
 fn rig() -> Rig {
     let segment = Segment::in_memory();
     let (engine, handle) = engine_pair_full(
-        ACTUAL as f32,
+        RATE as f32,
         2,
         0,
         Some(Arc::clone(&segment)),
@@ -33,11 +33,13 @@ fn rig() -> Rig {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let info = ServerInfo {
-        nominal_sample_rate: NOMINAL,
-        actual_sample_rate: ACTUAL,
-    };
-    let mut server = OscServer::headless(info, handle, 0.0);
+    // a minute and a half of callbacks of a card a little fast
+    let mut meter = handle.rate_meter();
+    for i in 0..90 * RATE as u64 / 1024 {
+        let frame = i * 1024;
+        meter.observe(frame as f64 / CARD, frame);
+    }
+    let mut server = OscServer::headless(handle, 0.0);
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();
@@ -90,11 +92,11 @@ fn an_allocated_buffer_carries_the_rate_the_engine_runs_at() {
         vec![OscType::Int(0)],
         "/buffer_query.reply",
     );
-    assert_eq!(reply.args[3], OscType::Float(ACTUAL as f32), "{reply:?}");
+    assert_eq!(reply.args[3], OscType::Float(RATE as f32), "{reply:?}");
 }
 
 /// A beat on the transport is `beat * rate / tempo` of the engine's samples:
-/// at tempo 2, beat 2 is one second, which is `ACTUAL` samples.
+/// at tempo 2, beat 2 is one second, which is `RATE` samples.
 #[test]
 fn a_beat_on_the_transport_is_placed_at_the_rate_the_engine_runs_at() {
     let mut rig = rig();
@@ -114,12 +116,12 @@ fn a_beat_on_the_transport_is_placed_at_the_rate_the_engine_runs_at() {
         "/transport_query.reply",
     );
     // `positionSample` is the eighth field.
-    assert_eq!(reply.args[7], OscType::Long(ACTUAL as i64), "{reply:?}");
+    assert_eq!(reply.args[7], OscType::Long(RATE as i64), "{reply:?}");
 
     // And back: a sample position reads as the beat it is at that rate.
     rig.ask(
         "/transport_locateSample",
-        vec![OscType::Int(0), OscType::Long(ACTUAL as i64 / 2)],
+        vec![OscType::Int(0), OscType::Long(RATE as i64 / 2)],
         "/done",
     );
     let reply = rig.ask(
@@ -128,4 +130,25 @@ fn a_beat_on_the_transport_is_placed_at_the_rate_the_engine_runs_at() {
         "/transport_query.reply",
     );
     assert_eq!(reply.args[4], OscType::Double(1.0), "{reply:?}");
+}
+
+/// **What is said of the two**: the rate it was started at as it is, and the
+/// card's as it is measured. The clock's reply says the first, which is what
+/// a client turns its time into samples by.
+#[test]
+fn the_card_s_rate_is_said_beside_the_engine_s() {
+    let mut rig = rig();
+    for (ask, reply, nominal) in [
+        ("/server_status", "/server_status.reply", 6),
+        ("/server_query", "/server_query.reply", 4),
+    ] {
+        let said = rig.ask(ask, vec![], reply);
+        assert_eq!(said.args[nominal], OscType::Double(RATE), "{said:?}");
+        let OscType::Double(actual) = said.args[nominal + 1] else {
+            panic!("{said:?}");
+        };
+        assert!((actual - CARD).abs() < 0.1, "{actual}");
+    }
+    let said = rig.ask("/clock_query", vec![], "/clock_query.reply");
+    assert_eq!(said.args[1], OscType::Double(RATE), "{said:?}");
 }

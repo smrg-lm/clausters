@@ -11,11 +11,7 @@ use super::*;
 use crate::node::Birth;
 
 impl OscServer {
-    pub fn bind(
-        addr: impl ToSocketAddrs,
-        info: ServerInfo,
-        handle: EngineHandle,
-    ) -> io::Result<Self> {
+    pub fn bind(addr: impl ToSocketAddrs, handle: EngineHandle) -> io::Result<Self> {
         let socket = UdpSocket::bind(addr)?;
         // Periodic wakeups so garbage gets collected even without traffic.
         socket.set_read_timeout(Some(GC_INTERVAL))?;
@@ -29,7 +25,7 @@ impl OscServer {
         let clock = TimeSource::Wall {
             epoch: Instant::now(),
         };
-        let mut server = Self::build(info, handle, nrt, clock, waker);
+        let mut server = Self::build(handle, nrt, clock, waker);
         server.socket = Some(socket);
         server.budget = ServeBudget::UNLIMITED;
         Ok(server)
@@ -49,9 +45,8 @@ impl OscServer {
     /// `unix_epoch` (Unix seconds at sample 0) anchors that axis so a
     /// wall-clocked client's bundle timetags still land correctly; pass the
     /// current time for live use, or any fixed origin for deterministic runs.
-    pub fn headless(info: ServerInfo, handle: EngineHandle, unix_epoch: f64) -> Self {
+    pub fn headless(handle: EngineHandle, unix_epoch: f64) -> Self {
         Self::build(
-            info,
             handle,
             NrtRunner::inline(),
             TimeSource::Sample { unix_epoch },
@@ -76,12 +71,12 @@ impl OscServer {
     /// engine handed back for it ([`Self::take_handed`]). It runs as long
     /// as the application does: a client's `/server_quit` is answered with a
     /// `/fail` and ends nothing.
-    pub fn embedded(info: ServerInfo, handle: EngineHandle, unix_epoch: f64) -> Self {
+    pub fn embedded(handle: EngineHandle, unix_epoch: f64) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         let nrt = NrtRunner::spawn(None, Arc::clone(handle.meters()));
         #[cfg(target_arch = "wasm32")]
         let nrt = NrtRunner::inline();
-        let mut server = Self::build(info, handle, nrt, TimeSource::Sample { unix_epoch }, None);
+        let mut server = Self::build(handle, nrt, TimeSource::Sample { unix_epoch }, None);
         server.handed = Some(Vec::new());
         server
     }
@@ -91,7 +86,6 @@ impl OscServer {
     /// async workers wake the loop with; a headless server has no loop to
     /// wake.
     fn build(
-        info: ServerInfo,
         handle: EngineHandle,
         nrt: NrtRunner,
         clock: TimeSource,
@@ -143,7 +137,6 @@ impl OscServer {
         });
         Self {
             socket: None,
-            info,
             handle,
             translator,
             nrt,

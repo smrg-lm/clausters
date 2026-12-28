@@ -10,7 +10,7 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use clausters::dsp::{ProcessCtx, StageMask};
     use clausters::node::{AddAction, SynthNode};
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
     use clausters::server::engine::{Cmd, engine_pair};
     use clausters_core::graphs::plugin_catalog::{Route, reference};
@@ -60,14 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             usage: StageMask::default(),
         })
         .map_err(|_| "FIFO full")?;
-    let mut server = OscServer::bind(
-        ("127.0.0.1", 0),
-        ServerInfo {
-            nominal_sample_rate: 48000.0,
-            actual_sample_rate: 48000.0,
-        },
-        handle,
-    )?;
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle)?;
     let address = server.local_addr()?;
     let thread = std::thread::spawn(move || server.run());
     let client = UdpSocket::bind(("127.0.0.1", 0))?;

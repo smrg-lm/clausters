@@ -9,7 +9,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{BLOCK_SIZE, engine_pair_full};
 use clausters::server::ipc::{IpcPeer, Role, Segment};
@@ -85,11 +85,7 @@ fn a_fault_reaches_the_notified_clients() {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let info = ServerInfo {
-        nominal_sample_rate: SR as f64,
-        actual_sample_rate: SR as f64,
-    };
-    let mut server = OscServer::headless(info, handle, 0.0);
+    let mut server = OscServer::headless(handle, 0.0);
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();

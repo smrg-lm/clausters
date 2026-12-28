@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use clausters::clausters_core::math::rng::SEED_STRIDE;
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{BLOCK_SIZE, engine_pair_full};
 use clausters::server::ipc::{IpcPeer, Regions, Role, SEGMENT_SIZE, Segment};
@@ -242,11 +242,7 @@ fn two_ring_peers_keep_their_own_subscriptions() {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let info = ServerInfo {
-        nominal_sample_rate: SR as f64,
-        actual_sample_rate: SR as f64,
-    };
-    let mut server = OscServer::headless(info, handle, 0.0);
+    let mut server = OscServer::headless(handle, 0.0);
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();
@@ -328,11 +324,7 @@ fn server_speaks_osc_over_the_ring() {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let info = ServerInfo {
-        nominal_sample_rate: SR as f64,
-        actual_sample_rate: SR as f64,
-    };
-    let mut server = OscServer::bind(("127.0.0.1", 0), info, handle).unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();
@@ -629,14 +621,7 @@ fn a_buffer_the_server_allocated_is_mapped_by_a_peer() {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let mut server = OscServer::headless(
-        ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        },
-        handle,
-        0.0,
-    );
+    let mut server = OscServer::headless(handle, 0.0);
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();
@@ -700,14 +685,7 @@ fn writes_in_place_sent_back_to_back_reach_a_shared_buffer() {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let mut server = OscServer::headless(
-        ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        },
-        handle,
-        0.0,
-    );
+    let mut server = OscServer::headless(handle, 0.0);
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();
@@ -798,14 +776,7 @@ fn a_write_behind_an_undrained_alloc_reaches_the_shared_buffer() {
         1024,
         clausters::dsp::Limits::default(),
     );
-    let mut server = OscServer::headless(
-        ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        },
-        handle,
-        0.0,
-    );
+    let mut server = OscServer::headless(handle, 0.0);
     server
         .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
         .unwrap();
@@ -1028,14 +999,7 @@ fn shared_server(
         segment.control_bus_count(),
         clausters::dsp::Limits::default(),
     );
-    let mut server = OscServer::headless(
-        ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        },
-        handle,
-        0.0,
-    );
+    let mut server = OscServer::headless(handle, 0.0);
     if let Some(path) = own_buffers_at {
         server
             .attach_ipc(IpcPeer::new(Arc::clone(segment), Role::Server))

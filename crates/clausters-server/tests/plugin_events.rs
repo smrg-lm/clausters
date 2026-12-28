@@ -486,20 +486,12 @@ fn mpe_expression_and_master_sustain_use_the_shared_decoder() {
 
 #[test]
 fn osc_lane_replacement_releases_its_origin_without_releasing_the_keyboard() {
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscPacket, encoder};
     use std::net::UdpSocket;
     let reference: PluginReference=serde_json::from_value(serde_json::json!({"format":"clap","path":fixture(),"id":"org.clausters.fixture.instrument","inputs":[],"outputs":[{"id":0,"channels":1,"bus":0}]})).unwrap();
     let (mut engine, handle) = engine();
-    let mut server = OscServer::bind(
-        ("127.0.0.1", 0),
-        ServerInfo {
-            nominal_sample_rate: 48000.0,
-            actual_sample_rate: 48000.0,
-        },
-        handle,
-    )
-    .unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     server.translator_mut().set_offline_plugins(true);
     let address = server.local_addr().unwrap();
     let thread = std::thread::spawn(move || server.run());

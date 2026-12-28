@@ -26,12 +26,12 @@ impl OscServer {
     /// buses being recorded for somebody who watches them, and each
     /// transport's loop or chain, its end mark, its fade and where it stood,
     /// stopped. **Everything counted in samples is counted at the new rate**,
-    /// so it is where it was in time. `info` is the new engine's.
+    /// so it is where it was in time.
     ///
     /// # Errors
     /// When the new engine's command queue has no room for it, which a queue
     /// nobody has written to does.
-    pub fn change_engine(&mut self, info: ServerInfo, handle: EngineHandle) -> Result<(), String> {
+    pub fn change_engine(&mut self, handle: EngineHandle) -> Result<(), String> {
         let ratio = f64::from(handle.sample_rate) / f64::from(self.handle.sample_rate);
         let stood: Vec<u64> = (0..self.transports.len())
             .map(|k| self.transport_position(k))
@@ -43,7 +43,6 @@ impl OscServer {
         let bindings = self.translator.midi.persist();
         let ended = self.translator.renew(&handle);
         self.handle = handle;
-        self.info = info;
         for (id, is_group, name) in ended {
             self.notify(
                 "/node_end",

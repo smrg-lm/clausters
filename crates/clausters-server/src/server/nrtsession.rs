@@ -36,7 +36,7 @@
 use std::sync::Arc;
 
 use crate::dsp::Limits;
-use crate::osc::server::{OscServer, ServerInfo};
+use crate::osc::server::OscServer;
 use crate::server::engine::{
     BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, engine_pair_full,
 };
@@ -200,15 +200,11 @@ impl NrtSession {
         // writing those very words from another process.
         engine.silence_time_publication();
         engine.set_dispatch(cfg.dispatch);
-        let info = ServerInfo {
-            nominal_sample_rate: cfg.sample_rate,
-            actual_sample_rate: cfg.sample_rate,
-        };
         // Headless: no socket, and a sample clock rather than a wall one --
         // the same `TimeSource` the offline drive already uses, because a
         // session that answered `/clock_query` with the wall clock would be
         // reporting a time nothing here advances.
-        let mut server = OscServer::headless(info, handle, 0.0);
+        let mut server = OscServer::headless(handle, 0.0);
         let seed = cfg
             .seed
             .unwrap_or_else(clausters_core::math::rng::entropy_seed);

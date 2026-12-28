@@ -183,7 +183,7 @@ fn capacity_and_process_death_latch_a_single_node_fault() {
 
 #[test]
 fn osc_family_barrier_persistence_queries_restart_and_unavailable_records() {
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
     use clausters::server::defstore::DefStore;
     use clausters::server::engine::engine_pair;
@@ -198,15 +198,7 @@ fn osc_family_barrier_persistence_queries_restart_and_unavailable_records() {
         )
         .unwrap();
     let (mut engine, handle) = engine_pair(48000.0, 2);
-    let mut server = OscServer::bind(
-        ("127.0.0.1", 0),
-        ServerInfo {
-            nominal_sample_rate: 48000.0,
-            actual_sample_rate: 48000.0,
-        },
-        handle,
-    )
-    .unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     server.attach_store(store);
     assert!(directory.join("defs/plugindefs/unavailable.json").exists());
     let address = server.local_addr().unwrap();
@@ -289,7 +281,7 @@ fn osc_family_barrier_persistence_queries_restart_and_unavailable_records() {
 
 #[test]
 fn a_stored_surface_restores_without_loading_the_plugin() {
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
     use clausters::server::defstore::DefStore;
     use clausters::server::engine::engine_pair;
@@ -309,15 +301,7 @@ fn a_stored_surface_restores_without_loading_the_plugin() {
         )
         .unwrap();
     let (_engine, handle) = engine_pair(48000.0, 2);
-    let mut server = OscServer::bind(
-        ("127.0.0.1", 0),
-        ServerInfo {
-            nominal_sample_rate: 48000.0,
-            actual_sample_rate: 48000.0,
-        },
-        handle,
-    )
-    .unwrap();
+    let mut server = OscServer::bind(("127.0.0.1", 0), handle).unwrap();
     server.attach_store(store);
     let address = server.local_addr().unwrap();
     let thread = std::thread::spawn(move || server.run());

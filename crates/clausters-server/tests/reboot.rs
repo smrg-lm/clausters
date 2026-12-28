@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use clausters::osc::server::{OscServer, ServerInfo};
+use clausters::osc::server::OscServer;
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{
     BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle, EngineSpec,
@@ -28,13 +28,6 @@ fn engine(rate: f32, workers: usize, was: Option<&EngineHandle>) -> (Engine, Eng
     })
 }
 
-fn info(rate: f32) -> ServerInfo {
-    ServerInfo {
-        nominal_sample_rate: rate.into(),
-        actual_sample_rate: rate.into(),
-    }
-}
-
 struct Rig {
     server: OscServer,
     engine: Engine,
@@ -45,7 +38,7 @@ impl Rig {
     /// A server an application holds, with a client that is notified.
     fn new(rate: f32) -> Self {
         let (engine, handle) = engine(rate, 0, None);
-        let mut server = OscServer::embedded(info(rate), handle, 0.0);
+        let mut server = OscServer::embedded(handle, 0.0);
         let replies = Replies::default();
         let to = Arc::clone(&replies);
         server.set_local_sink(
@@ -98,7 +91,7 @@ impl Rig {
     fn change(&mut self, rate: f32, workers: usize) {
         self.server.engine_stopped();
         let (engine, handle) = engine(rate, workers, Some(self.server.handle()));
-        self.server.change_engine(info(rate), handle).unwrap();
+        self.server.change_engine(handle).unwrap();
         self.engine = engine;
     }
 

@@ -392,7 +392,7 @@ mod osc {
     use super::*;
     use std::net::UdpSocket;
 
-    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::osc::server::OscServer;
     use clausters::rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType, decoder, encoder};
 
     const NTP_UNIX_OFFSET: f64 = 2_208_988_800.0;
@@ -412,11 +412,7 @@ mod osc {
     #[test]
     fn timed_bundles_over_osc_fire_by_the_stream_clock() {
         let (mut engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -514,11 +510,7 @@ mod osc {
             |t: OscTime| t.seconds as f64 - NTP_UNIX_OFFSET + t.fractional as f64 / 2f64.powi(32);
         let epoch = unix(ntp_in(0.0));
         engine_handle.device_epoch().publish(epoch);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -623,11 +615,7 @@ mod osc {
     #[test]
     fn sched_message_fires_at_the_exact_sample() {
         let (mut engine, engine_handle) = engine_pair(SR, CHANNELS);
-        let info = ServerInfo {
-            nominal_sample_rate: SR as f64,
-            actual_sample_rate: SR as f64,
-        };
-        let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
+        let mut server = OscServer::bind(("127.0.0.1", 0), engine_handle).unwrap();
         let addr = server.local_addr().unwrap();
         let server_thread = std::thread::spawn(move || server.run());
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
