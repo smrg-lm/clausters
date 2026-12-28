@@ -191,7 +191,7 @@ impl Session {
                         file: held,
                     };
                     if holder != member {
-                        let why = crate::editing::open_elsewhere(path, "audio");
+                        let why = crate::on_disk::open_elsewhere(path, "audio");
                         return Flow::Fail(Failure::Own(Raise::Value, why));
                     }
                     self.push(id, vec![Task::VerbTake(focus)]);

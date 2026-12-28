@@ -2063,7 +2063,7 @@ impl Host {
         let holds = audio.windows.get(&window).map(|w| app_name(w.kind));
         let same = asked == holds;
         let why = match holds {
-            Some(holds) if !same => clausters_apps::editing::open_elsewhere(path, holds),
+            Some(holds) if !same => clausters_apps::on_disk::open_elsewhere(path, holds),
             _ => format!("{path} is open in window {window}"),
         };
         let refused = ("value".to_string(), why.clone());

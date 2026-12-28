@@ -575,12 +575,6 @@ impl Default for Editing {
     }
 }
 
-/// What an open or a save of `path` is told when application `app` has it open
-/// in another window.
-pub fn open_elsewhere(path: &str, app: &str) -> String {
-    format!("{path} is open in another window, in the {app} editor")
-}
-
 impl Editing {
     /// An empty context.
     pub fn new() -> Self {
@@ -1487,7 +1481,9 @@ impl Editing {
             return Ok(());
         }
         match self.holder_of_file(path) {
-            Some((window, app)) if Some(window) != here => Err(open_elsewhere(path, app)),
+            Some((window, app)) if Some(window) != here => {
+                Err(crate::on_disk::open_elsewhere(path, app))
+            }
             _ => Ok(()),
         }
     }
