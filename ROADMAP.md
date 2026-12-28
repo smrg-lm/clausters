@@ -289,10 +289,10 @@ the project runs on.
 
 **The first and the last can be asked before a port starts**: the workflow
 `platforms.yml`, run by hand, checks the trash on Windows and macOS and the
-workers on ARM. macOS keeps what is deleted and the workers' suites pass on
-every machine; Windows has to run again.
+workers on ARM. Both pass on every machine it has; what is left of each wants
+a disk or an idle machine of the platform.
 
-- ⬜ **The trash has not run on Windows or on macOS**
+- ⬜ **The trash has not run on every kind of disk of Windows and macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, before the platform is supported (`AGENTS.md`, "Deleting what a
   reader has").

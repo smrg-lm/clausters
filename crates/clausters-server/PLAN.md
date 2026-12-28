@@ -1217,8 +1217,8 @@ finished work, where a pending item reads as done.
   `--workers` is the opt-in.
   The workflow `platforms.yml` (check `workers`, `scripts/gate.sh workers`)
   runs the suites and both measurements on ARM under Linux, Windows and macOS
-  and on Windows over x86. The suites pass on all of them; the measurements
-  have run on Linux over ARM alone, where a stage with no work costs what it
-  does on x86, since they read the processor's time from Linux's `/proc`, which
-  they no longer do. Its machines are shared ones, so a value is settled on an
-  idle machine of the platform.
+  and on Windows over x86. *All of it has run (2026-12-28).* With 4 workers a
+  stage with no work takes a block 1.8 us on macOS, 2.2 on Windows over x86 and
+  3 on ARM under either system, against 2.4 on the machine the pool was tuned
+  on, so no platform wakes them at another scale. Its machines are shared ones,
+  so a value is settled on an idle machine of the platform.
