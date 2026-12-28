@@ -321,9 +321,10 @@
 
         // **the audio window's file verbs**: a file opened beside another and
         // closed again, one written and read back from OPFS; and a file
-        // another window holds is not opened twice, but focused there
+        // another window holds is not opened twice, but refused by name
         const sound = await gui.edit(await write("app_window_sound.wav"), { title: "sound" });
-        await sound.openFile("out/app_window_staged.wav");
+        const twice = await sound.openFile("out/app_window_staged.wav").then(() => "", (e) => String(e?.message ?? e));
+        if (!twice.includes("open in another window")) throw new Error(`a file of the staged window: "${twice}"`);
         if ((await sound.files()).length !== 1) throw new Error("a file the staged window holds was opened again");
         await sound.openFile((await write("app_window_beside.wav")).path);
         if ((await sound.files()).length !== 2) throw new Error("the window did not open a second file");

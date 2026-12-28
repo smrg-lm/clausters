@@ -11,6 +11,7 @@ import pytest
 
 from clausters import Session
 from clausters.base import OscShmInterface
+from clausters.base.timebase import SampleClockTimebase
 from clausters.errors import CommandError
 
 
@@ -138,7 +139,8 @@ def test_the_session_follows_an_engine_booted_again(gui_host, engine):
             assert server.query_info().nominal_sample_rate == was.nominal_sample_rate
             return
         assert chosen["engine"]["rate"] == rate
-        assert server._rate() == rate == getattr(session.timebase, "sample_rate")
+        assert isinstance(session.timebase, SampleClockTimebase)
+        assert server._rate() == rate == session.timebase.sample_rate
         assert server.query_info().nominal_sample_rate == rate
         # the seconds went on, whatever the samples count
         assert 0.0 <= session.timebase.now() - before < 10.0
