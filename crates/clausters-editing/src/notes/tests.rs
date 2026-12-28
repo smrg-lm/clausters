@@ -366,8 +366,8 @@ fn a_roll_draws_the_sequence_curves_and_each_notes_curves() {
 }
 
 /// **A roll shows the MIDI spec its sequence is written for**, by the name a
-/// reader knows it by, and nothing for a sequence for the server or in the
-/// notation mode.
+/// reader knows it by, and that it is a sequence where it is written for none,
+/// in either mode.
 #[test]
 fn a_roll_shows_the_midi_spec() {
     use clausters_document::events::MidiSpec;
@@ -380,7 +380,7 @@ fn a_roll_shows_the_midi_spec() {
             &Editing::default()
         )
         .midi,
-        ""
+        "Seq"
     );
     s.edit(EventsIntent::Midi {
         midi: Some(MidiSpec::Mpe {
@@ -399,7 +399,7 @@ fn a_roll_shows_the_midi_spec() {
         .midi,
         "MPE"
     );
-    // a roll in notation mode shows what a page writes, and no spec
+    // in either mode
     assert_eq!(
         project(
             &s,
@@ -408,7 +408,7 @@ fn a_roll_shows_the_midi_spec() {
             &notation_editing()
         )
         .midi,
-        ""
+        "MPE"
     );
 }
 
@@ -598,7 +598,7 @@ fn a_monophonic_gesture_shortens_what_it_covers_in_its_line() {
     assert_eq!(covered.events.len(), 3);
 }
 
-/// **A hand on the roll in MIDI mode changes what a note sounds and not what
+/// **A hand on the roll in events mode changes what a note sounds and not what
 /// is written**, whatever the two lengths were: a `dur` a pattern stated stays
 /// where the note held it all, less of it or more. A note drawn there holds no
 /// `dur`, since nobody wrote one, and shortened it still holds none, so a page
@@ -867,7 +867,7 @@ fn notes_of_one_voice_overlap_only_as_a_chord_unless_written_with_ties() {
 }
 
 /// **A roll in notation mode draws the section's slurs** by the notes it
-/// draws, with whether each joins them; in MIDI mode it draws none.
+/// draws, with whether each joins them; in events mode it draws none.
 #[cfg(feature = "notation")]
 #[test]
 fn the_slurs_are_projected_by_the_notes_drawn() {
@@ -958,7 +958,7 @@ fn the_pages_marks_are_written_over_the_selection() {
     assert_eq!(slurred.events[2].keys()["joins"], ids[1]);
     let attacked = in_notation(&slurred, "slur_join", &ids[1..], &mono).unwrap();
     assert!(attacked.events[2].keys().get("joins").is_none());
-    // in MIDI mode a mark is refused
+    // in events mode a mark is refused
     let refused = intake(
         &s,
         "slur",
@@ -1059,7 +1059,7 @@ fn answered(
     Ok(after)
 }
 
-/// **A transposition in MIDI mode is by semitones and octaves**, of the
+/// **A transposition in events mode is by semitones and octaves**, of the
 /// selection or of every note, what it sounds moved with its family.
 #[test]
 fn a_transposition_in_midi_mode_moves_the_selection_or_every_note() {
@@ -1192,13 +1192,13 @@ fn a_roll_in_notation_mode_says_how_each_note_is_written() {
     );
     assert!(
         midi.spelled.is_empty(),
-        "MIDI mode writes nothing of a page"
+        "events mode writes nothing of a page"
     );
 }
 
 /// **A note's tint tells apart what the editing says**: in notation mode its
 /// voice by default, its staff or its part when asked; the first is
-/// untinted, and MIDI mode tints nothing.
+/// untinted, and events mode tints nothing.
 #[cfg(feature = "notation")]
 #[test]
 fn a_notes_tint_is_its_voice_its_staff_or_its_part() {
@@ -1223,7 +1223,7 @@ fn a_notes_tint_is_its_voice_its_staff_or_its_part() {
     );
 }
 
-/// **In MIDI mode the roll edits one channel or every one**: with one
+/// **In events mode the roll edits one channel or every one**: with one
 /// edited, another channel's note is veiled and not taken by a selection by
 /// data or a transposition of the whole, and a note made lands on the
 /// channel edited; with every one edited nothing is veiled.

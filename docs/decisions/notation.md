@@ -871,6 +871,36 @@ so a quarter with a legato of 0.8 is no longer read as a quarter there. That is
 what its file says too. A page that keeps the pattern's values is a conversion
 of the sequence of events.
 
+## A roll shows a sequence as its page, and its mode is the window's
+
+*Decided with the user, 2026-12-23.* A roll's mode was its sequence's format's: a
+page was edited in notation mode and every other sequence in MIDI mode, as it
+was called. To mark a take played by hand it had to be converted, which moved
+every note to where it is written, in a copy: the performance and its page were
+two sequences from then on, and an edit of one never reached the other.
+
+**The mode is the window's**, over every sequence but one written for MIDI, and
+turning it on changes nothing. The two are the **events mode**, the notes as
+they are played, and the **notation mode**, the page the sequence reads as. This
+replaces that part of "A sequence states its format, and each format says which
+length it holds"; the rest of it holds, that a format is stated and no edit
+changes it, and that each length is written where the format has it.
+
+**An edit in notation mode is made on the page and the difference is written
+back** (`EventSequence::page_edited`), as the score editor over a sequence does:
+the notes the edit changed on the page take what is written there, and the
+others keep every time and level they were played with. A sequence whose notes
+all stand where they are written is its own page and is edited directly, so a
+score opened in a roll goes through no conversion.
+
+**What the page needs is asked once and kept in the sequence**: its meter, its
+key, its shortest value and tuplets, and its writing, each asked only where the
+sequence does not say it. A file that states its meter is not asked for it,
+whatever kind of file it is.
+
+What it leaves: the page of a long take is read again at each edit, about 0.3
+seconds for 4000 notes on the machine it was measured on.
+
 ## Note entry is a mode, and an entry replaces
 
 The score editor's first way of writing was a press on blank paper that

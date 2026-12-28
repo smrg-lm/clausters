@@ -1,30 +1,30 @@
 //! **The notes editor's dialogs**: forms of the shared mechanism
-//! ([`crate::forms`]) -- how a sequence written as no notation is read into a
-//! page, when a copy of it is converted into one; the file to open and the
-//! path to save as, for a roll that has a file; and the question a window
-//! closed with changes not saved asks.
+//! ([`crate::forms`]) -- what the page a sequence is written as needs and the
+//! sequence does not say, when the notation mode is turned on; the file to
+//! open and the path to save as, for a roll that has a file; and the question
+//! a window closed with changes not saved asks.
 //!
-//! The form opens holding the reading the sequence stores
-//! (`notation.reading`) and the writing its first part says, so `OK` with
-//! nothing changed is the conversion a window with no dialog makes; and
-//! nothing is converted until `OK`, which is then **one entry** of the
-//! history.
+//! The form opens holding what the sequence says and what its page is read
+//! with for what it does not, so `OK` with nothing changed shows the page a
+//! window with no dialog shows; and nothing is kept until `OK`, which is then
+//! **one entry** of the history.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
 use clausters_document::EventSequence;
+use clausters_document::events::counted::Meter;
 use clausters_document::events::reading::{TUPLETS, Transcription, parts_of};
-use clausters_document::events::{Format, Polyphony, Writing};
+use clausters_document::events::{EventsIntent, Format, Polyphony, Writing};
 
 use crate::forms::{self, Spec};
 
 /// **One of the forms.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
-    /// The meter, the shortest value, the tuplets and the writing a sequence is read
-    /// into a page with.
+    /// What the page of a sequence needs and the sequence does not say: the
+    /// meter, the key, the shortest value, the tuplets and the writing.
     Notation,
     /// The file to open in this window, chosen in the host's chooser.
     Open,
@@ -106,7 +106,7 @@ impl Spec for Form {
 
     fn title(self) -> &'static str {
         match self {
-            Form::Notation => "Write as notation",
+            Form::Notation => "Notation mode",
             Form::Open => "Open",
             Form::SaveAs(_) => "Save as",
             Form::Close => "Close",
@@ -119,6 +119,7 @@ impl Spec for Form {
         match self {
             Form::Notation => vec![
                 ("meter", "Meter"),
+                ("key", "Key signature"),
                 ("division", "Shortest value"),
                 ("tuplets", "Tuplets"),
                 ("writing", "Polyphony"),
@@ -129,6 +130,7 @@ impl Spec for Form {
 
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
         match (self, name) {
+            (Form::Notation, "key") => Some(&KEYS),
             (Form::Notation, "division") => Some(&DIVISION_NAMES),
             (Form::Notation, "tuplets") => Some(&TUPLET_NAMES),
             (Form::Notation, "writing") => Some(&WRITING_NAMES),
@@ -195,12 +197,37 @@ pub type Dialogs = forms::Dialogs<Form>;
 /// **A form that is up**: which, and what its fields hold as they are typed.
 pub type Open = forms::Open<Form>;
 
-/// **The form, holding what `sequence` would be read with**: the meter its
-/// reading states (`4/4` where it states none), its shortest value, the
-/// tuplets it states or its notes lie on, and how its first part writes its
-/// polyphony.
+/// **What `sequence` does not say of its page**, by the name of the form's
+/// field: nothing, where it is written as one.
+fn unsaid(sequence: &EventSequence) -> Vec<&'static str> {
+    let reads = |option: &str| (sequence.reading()).is_some_and(|r| r.get(option).is_some());
+    let said = |field: &str| match field {
+        _ if sequence.format() == Format::Notation => true,
+        "meter" => !sequence.meters().is_empty(),
+        "key" => sequence.key_said().is_some(),
+        // the tuplets go with the value they divide
+        "division" | "tuplets" => reads("division"),
+        _ => !sequence.parts.is_empty(),
+    };
+    let fields = Form::Notation.fields();
+    (fields.into_iter().map(|(name, _)| name))
+        .filter(|name| !said(name))
+        .collect()
+}
+
+/// **Whether the page of `sequence` needs something it does not say**, which
+/// the form asks.
 #[must_use]
-pub fn notation_of(sequence: &EventSequence) -> BTreeMap<String, String> {
+pub fn asks(sequence: &EventSequence) -> bool {
+    !unsaid(sequence).is_empty()
+}
+
+/// **The form, holding how `sequence` is read into its `page`**: what it says,
+/// shown as known, and the page's own guess for what it does not -- the meter
+/// (`4/4`), the key most of its notes are in, the shortest value, the tuplets
+/// they lie on, and how its first part writes its polyphony.
+#[must_use]
+pub fn notation_of(sequence: &EventSequence, page: &EventSequence) -> BTreeMap<String, String> {
     let reading = Transcription::of(sequence);
     let division = DIVISIONS
         .iter()
@@ -218,15 +245,54 @@ pub fn notation_of(sequence: &EventSequence) -> BTreeMap<String, String> {
                 && (*polyphony == Polyphony::Ties || *per == writing.voices_per_staff)
         })
         .map_or(WRITINGS[0].0, |(name, ..)| *name);
+    let key = sequence.key_said().or_else(|| page.key_said());
+    let asked = unsaid(sequence);
+    let known: Vec<&str> = (Form::Notation.fields().iter().map(|(name, _)| *name))
+        .filter(|name| !asked.contains(name))
+        .collect();
     [
         ("meter", meter_of(sequence).unwrap_or_else(|| "4/4".into())),
+        ("key", key_name(key.unwrap_or("C")).to_string()),
         ("division", division.to_string()),
         ("tuplets", tuplets_of(sequence, &reading).to_string()),
         ("writing", written.to_string()),
+        (forms::KNOWN, known.join(" ")),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_string(), value))
     .collect()
+}
+
+/// The key signatures, each with how many signs it has: the tonic of the major
+/// key first, which is what the sequence is told.
+const KEYS: [&str; 15] = [
+    "C, no signs",
+    "G, 1 sharp",
+    "D, 2 sharps",
+    "A, 3 sharps",
+    "E, 4 sharps",
+    "B, 5 sharps",
+    "F#, 6 sharps",
+    "C#, 7 sharps",
+    "F, 1 flat",
+    "Bb, 2 flats",
+    "Eb, 3 flats",
+    "Ab, 4 flats",
+    "Db, 5 flats",
+    "Gb, 6 flats",
+    "Cb, 7 flats",
+];
+
+/// The tonic of the key the form names `name`.
+fn tonic(name: &str) -> &str {
+    name.split(',').next().unwrap_or(name)
+}
+
+/// How the form names the key of `said`.
+fn key_name(said: &str) -> &'static str {
+    (KEYS.into_iter())
+        .find(|name| tonic(name) == said)
+        .unwrap_or(KEYS[0])
 }
 
 /// The meter `sequence` starts in, as the form writes one.
@@ -235,50 +301,113 @@ fn meter_of(sequence: &EventSequence) -> Option<String> {
     Some(format!("{}/{}", first.count, first.unit))
 }
 
-/// **The reading and the writing the form holds**, as the conversion of
-/// `sequence` takes them, or why the meter is not one. A meter left as the
-/// sequence's own names none, so the page is counted by every meter it has, and
-/// so with tuplets that are the ones its notes are written on.
-///
-/// # Errors
-/// When the meter is not written as `3/4`.
-pub fn conversion(form: &Open, sequence: &EventSequence) -> Result<(Value, Writing), String> {
-    let meter = crate::forms::meter(form.value("meter"))?;
-    let division = DIVISIONS
-        .iter()
-        .find(|(name, _)| *name == form.value("division"))
-        .map_or(16, |(_, d)| *d);
-    let tuplets = TUPLET_NAMES
-        .iter()
-        .position(|name| *name == form.value("tuplets"))
-        .map_or(Vec::new(), |at| parts_of(TUPLETS[at], division));
-    let (polyphony, voices_per_staff) = WRITINGS
-        .iter()
-        .find(|(name, ..)| *name == form.value("writing"))
-        .map_or((Polyphony::Voices, 2), |(_, p, v)| (*p, *v));
-    let mut reading = json!({"division": division});
-    // the ones the notes are written on are left to the notes, so the copy is
-    // read as its original is
-    let written = Transcription {
-        division,
-        tuplets: None,
-        ..Transcription::of(sequence)
-    };
-    if tuplets.is_empty() || tuplets != written.tuplets_of(sequence) {
-        reading["tuplets"] = json!(tuplets);
+/// **What is said of the page a sequence is written as**, each thing by
+/// itself: what is left out is as the sequence has it, or as its page is read.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+#[serde(default)]
+pub struct Stated {
+    /// Its meter, `"3/4"`.
+    pub meter: Option<String>,
+    /// Its key, by the tonic of the major key of its signature.
+    pub key: Option<String>,
+    /// Its shortest value, as the denominator: `16` for a sixteenth.
+    pub division: Option<i64>,
+    /// The tuplets a beat may be read as ([`Transcription::tuplets`]).
+    pub tuplets: Option<Vec<i64>>,
+    /// How every part writes its polyphony.
+    pub writing: Option<Writing>,
+}
+
+impl Stated {
+    /// **What the form asked, answered**: the fields it showed as known say
+    /// nothing, and neither do tuplets that are the ones the notes are written
+    /// on, which are left to the notes.
+    #[must_use]
+    pub fn of(form: &Open, sequence: &EventSequence) -> Self {
+        let asked = |name: &str| form.asks(name).then(|| form.value(name));
+        let division = asked("division").map(|chosen| {
+            let known = DIVISIONS.iter().find(|(name, _)| *name == chosen);
+            known.map_or(16, |(_, d)| *d)
+        });
+        let tuplets = asked("tuplets").and_then(|chosen| {
+            let division = division.unwrap_or(16);
+            let at = TUPLET_NAMES.iter().position(|name| *name == chosen);
+            let tuplets = at.map_or(Vec::new(), |at| parts_of(TUPLETS[at], division));
+            let read = Transcription {
+                division,
+                tuplets: None,
+                ..Transcription::of(sequence)
+            };
+            (tuplets.is_empty() || tuplets != read.tuplets_of(sequence)).then_some(tuplets)
+        });
+        Stated {
+            meter: asked("meter").map(str::to_string),
+            key: asked("key").map(|name| tonic(name).to_string()),
+            division,
+            tuplets,
+            writing: asked("writing").map(|chosen| {
+                let of = WRITINGS.iter().find(|(name, ..)| *name == chosen);
+                let (polyphony, voices_per_staff) =
+                    of.map_or((Polyphony::Voices, 2), |(_, p, v)| (*p, *v));
+                Writing {
+                    polyphony,
+                    voices_per_staff,
+                }
+            }),
+        }
     }
-    let meter = format!("{}/{}", meter.0, meter.1);
-    let grid = (sequence.notation.as_ref()).and_then(|n| n.pointer("/grid/meters"));
-    if grid.is_none() || meter_of(sequence).as_ref() != Some(&meter) {
-        reading["meter"] = json!(meter);
+
+    /// **`sequence` saying it.**
+    ///
+    /// # Errors
+    /// When the meter is not written as `3/4`, the key is none, or the
+    /// sequence is a page, whose meters are its own.
+    pub fn over(&self, sequence: &EventSequence) -> Result<EventSequence, String> {
+        let mut out = sequence.clone();
+        let mut reading = (sequence.reading())
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let was = reading.clone();
+        if let Some(key) = &self.key {
+            if !KEYS.iter().any(|name| tonic(name) == key) {
+                return Err(format!(
+                    "a key is the tonic of its major key, as Bb, not {key:?}"
+                ));
+            }
+            reading.insert("key".into(), json!(key));
+        }
+        if let Some(division) = self.division {
+            reading.insert("division".into(), json!(division));
+        }
+        if let Some(tuplets) = &self.tuplets {
+            reading.insert("tuplets".into(), json!(tuplets));
+        }
+        if reading != was {
+            out.edit(EventsIntent::SetReading {
+                reading: Some(Value::Object(reading)),
+            })?;
+        }
+        if let Some(meter) = &self.meter {
+            let (count, unit) = crate::forms::meter(meter)?;
+            let whole = |n: i64| u32::try_from(n).map_err(|e| e.to_string());
+            let meters = vec![Meter {
+                measure: 0,
+                count: whole(count)?,
+                unit: whole(unit)?,
+            }];
+            out.edit(EventsIntent::SetMeters { meters })?;
+        }
+        if let Some(writing) = self.writing {
+            // the staves its page has are its parts' from now on
+            let mut parts = out.notated(None, None, None)?.parts_read();
+            for part in &mut parts {
+                part.writing = writing;
+            }
+            out.edit(EventsIntent::SetParts { parts })?;
+        }
+        Ok(out)
     }
-    Ok((
-        reading,
-        Writing {
-            polyphony,
-            voices_per_staff,
-        },
-    ))
 }
 
 #[cfg(test)]
@@ -310,8 +439,12 @@ mod tests {
     #[test]
     fn the_form_opens_holding_what_the_sequence_would_be_read_with() {
         let plain = EventSequence::default();
-        let held = notation_of(&plain);
-        assert_eq!(held["meter"], "4/4");
+        let held = notation_of(&plain, &plain);
+        assert_eq!(
+            (held["meter"].as_str(), held["key"].as_str()),
+            ("4/4", KEYS[0])
+        );
+        assert_eq!(held[forms::KNOWN], "", "nothing is said");
         assert_eq!(held["division"], "Sixteenth");
         assert_eq!(held["writing"], "Two voices a staff");
         let mut stated = EventSequence::default();
@@ -320,33 +453,36 @@ mod tests {
                 reading: Some(json!({"meter": "3/4", "division": 8})),
             })
             .unwrap();
-        let held = notation_of(&stated);
+        let held = notation_of(&stated, &plain);
         assert_eq!(
             (held["meter"].as_str(), held["division"].as_str()),
             ("3/4", "Eighth")
         );
+        assert_eq!(held[forms::KNOWN], "meter division tuplets");
+        assert!(asks(&stated));
     }
 
-    /// **The form opens on the meter the roll is counted by**, and accepted as
-    /// it opened it names none, so every meter of the sequence stays; another
-    /// one typed is the page's.
+    /// **The meters a sequence has are known**, shown and not asked, and stay
+    /// as they are; the ones asked are the sequence's once answered.
     #[test]
     #[cfg(feature = "notation")]
-    fn the_form_keeps_the_meters_it_opens_on() {
+    fn what_the_sequence_says_is_not_asked_again() {
         let mut sequence = EventSequence::default();
         sequence.read_midi_meters(4, &[(0, 3, 4), (24, 7, 8)]);
+        let page = sequence.notated(None, None, None).unwrap();
         let mut d = dialogs();
-        d.open(Form::Notation, notation_of(&sequence));
+        d.open(Form::Notation, notation_of(&sequence, &page));
         let open = d.up().unwrap();
+        assert!(!open.asks("meter") && open.asks("key"));
         assert_eq!(open.value("meter"), "3/4");
-        let (reading, writing) = conversion(open, &sequence).unwrap();
-        assert!(reading.get("meter").is_none(), "{reading}");
-        let page = sequence.notated(Some(reading), Some(writing), None);
-        assert_eq!(page.unwrap().meters(), sequence.meters());
-        let mut typed = open.clone();
-        typed.values.insert("meter".into(), "4/4".into());
-        let (reading, _) = conversion(&typed, &sequence).unwrap();
-        assert_eq!(reading["meter"], "4/4");
+        let said = Stated::of(open, &sequence);
+        assert_eq!(
+            (said.meter.as_ref(), said.key.as_deref()),
+            (None, Some("C"))
+        );
+        let kept = said.over(&sequence).unwrap();
+        assert_eq!(kept.meters(), sequence.meters());
+        assert!(!asks(&kept), "{:?}", unsaid(&kept));
     }
 
     /// **The form offers the tuplets the notes were written on**: a grid's, the
@@ -363,7 +499,7 @@ mod tests {
                     reading: Some(reading),
                 })
                 .unwrap();
-            notation_of(&sequence)["tuplets"].clone()
+            notation_of(&sequence, &sequence)["tuplets"].clone()
         };
         let plain = json!({});
         assert_eq!(offered(&[0.0, 0.25, 1.5], plain.clone()), "None");
@@ -381,22 +517,21 @@ mod tests {
         assert_eq!(offered(&[1.0 / 3.0], json!({"tuplets": []})), "None");
     }
 
-    /// **A conversion leaves to the notes the tuplets they are written on**, and
+    /// **The form leaves to the notes the tuplets they are written on**, and
     /// states the ones chosen otherwise.
     #[test]
-    fn a_conversion_states_the_tuplets_the_notes_do_not_say() {
+    fn the_form_states_the_tuplets_the_notes_do_not_say() {
         let events = [0.0, 1.0 / 3.0, 2.0 / 3.0].map(|at| {
             clausters_document::events::Event::new(at, json!({"midinote": 60, "dur": 0.3}))
         });
         let sequence = EventSequence::new(events.to_vec());
         let mut d = dialogs();
-        d.open(Form::Notation, notation_of(&sequence));
-        let (reading, _) = conversion(d.up().unwrap(), &sequence).unwrap();
-        assert_eq!(reading.get("tuplets"), None);
-        for (choice, stated) in [("0", json!([])), ("2", json!([3, 5, 6]))] {
+        d.open(Form::Notation, notation_of(&sequence, &sequence));
+        assert_eq!(Stated::of(d.up().unwrap(), &sequence).tuplets, None);
+        for (choice, stated) in [("0", vec![]), ("2", vec![3, 5, 6])] {
             d.read("notation:tuplets", choice, &[]);
-            let (reading, _) = conversion(d.up().unwrap(), &sequence).unwrap();
-            assert_eq!(reading["tuplets"], stated);
+            let said = Stated::of(d.up().unwrap(), &sequence);
+            assert_eq!(said.tuplets, Some(stated));
         }
     }
 
@@ -420,29 +555,32 @@ mod tests {
             find(&tree, d.ids["notation:meter"]).unwrap()["type"],
             "text"
         );
-        let shown = d.open(Form::Notation, notation_of(&EventSequence::default()));
-        assert!(shown.contains(&(d.ids["notation:division"], json!({"index": 2}))));
+        let plain = EventSequence::default();
+        let shown = d.open(Form::Notation, notation_of(&plain, &plain));
+        let division = json!({"index": 2, "enabled": true});
+        assert!(shown.contains(&(d.ids["notation:division"], division)));
         assert_eq!(
             d.read("notation:writing", "2.0", &[]),
             Some(Said::Field("writing".into(), "One voice, with ties".into()))
         );
         assert_eq!(d.read("notation:writing", "9", &[]), None);
         d.read("notation:meter", "6/8", &[]);
-        let (reading, writing) = conversion(d.up().unwrap(), &EventSequence::default()).unwrap();
-        assert_eq!(
-            reading,
-            json!({"meter": "6/8", "division": 16, "tuplets": []})
-        );
-        d.read("notation:tuplets", "1", &[]);
-        let (reading, _) = conversion(d.up().unwrap(), &EventSequence::default()).unwrap();
-        assert_eq!(reading["tuplets"], json!([3, 6]));
+        d.read("notation:key", "9", &[]);
+        let said = Stated::of(d.up().unwrap(), &plain);
+        assert_eq!(said.meter.as_deref(), Some("6/8"));
+        assert_eq!(said.key.as_deref(), Some("Bb"));
+        assert_eq!((said.division, said.tuplets), (Some(16), Some(vec![])));
+        let writing = said.writing.unwrap();
         assert_eq!(
             (writing.polyphony, writing.voices_per_staff),
             (Polyphony::Ties, 1)
         );
-        d.read("notation:meter", "six", &[]);
-        assert!(conversion(d.up().unwrap(), &EventSequence::default()).is_err());
-        d.read("notation:meter", "3/5", &[]);
-        assert!(conversion(d.up().unwrap(), &EventSequence::default()).is_err());
+        d.read("notation:tuplets", "1", &[]);
+        let said = Stated::of(d.up().unwrap(), &plain);
+        assert_eq!(said.tuplets, Some(vec![3, 6]));
+        for typed in ["six", "3/5"] {
+            d.read("notation:meter", typed, &[]);
+            assert!(Stated::of(d.up().unwrap(), &plain).over(&plain).is_err());
+        }
     }
 }

@@ -33,6 +33,7 @@ class FakeHost {
     next = 8;
     selected: number[] = [];
     monophonic = false;
+    mode = "notation";
     /** What every change of the context moves. */
     version = 1;
     open = new Set<number>();
@@ -53,7 +54,7 @@ class FakeHost {
         if (call.query !== undefined) return {};
         if (call.member !== undefined) {
             if (call.member.verb === "editing") {
-                return { monophonic: this.monophonic, mode: "notation", scope: { show: "staff", index: 1 }, voice: [1, 0] };
+                return { monophonic: this.monophonic, mode: this.mode, scope: { show: "staff", index: 1 }, voice: [1, 0] };
             }
             return call.member.verb === "grid" ? { grid: 0.25, snap: true } : {};
         }
@@ -72,6 +73,10 @@ class FakeHost {
             return false;
         }
         if (doing.verb === "playing") return true;
+        if (doing.verb === "event" && doing.args[3] === "notation_mode") {
+            this.mode = doing.args[4].on ? "notation" : "events";
+            return true;
+        }
         if (doing.verb === "save") return { destination: doing.path ?? "/held.clseq" };
         return null;
     }
@@ -392,13 +397,29 @@ test("the roll's mode, what it shows and the voice it edits are calls to the app
     await editor.close();
 });
 
+test("the notation mode is the window's, with what is said of the page", async () => {
+    const host = new FakeHost();
+    const editor = new NotesEditor(take());
+    await editor.open(host.asHost());
+    const asked = () => host.calls.findLast((c) => c.do?.verb === "event")?.do.args.slice(3);
+    assert.equal(await editor.notationMode(false), true);
+    assert.equal(await editor.mode(), "events");
+    assert.deepEqual(asked(), ["notation_mode", { on: false }]);
+    assert.equal(await editor.notationMode(true, { meter: "3/4", key: "F", tuplets: [3], writing: "ties" }), true);
+    assert.deepEqual(asked(), [
+        "notation_mode",
+        { on: true, meter: "3/4", key: "F", tuplets: [3], writing: { polyphony: "ties", voices_per_staff: 1 } },
+    ]);
+    assert.equal(await editor.mode(), "notation");
+    await editor.close();
+});
+
 test("a roll's conversions are copies, and the sequence it edits stays", () => {
     const sequence = take();
     const editor = new NotesEditor(sequence);
     assert.equal(sequence.format, "events");
-    const page = editor.toNotation({ meter: "3/4" });
+    const page = sequence.notated({ meter: "3/4" });
     assert.equal(page.format, "notation");
-    assert.deepEqual(editor.toNotation({ tuplets: [3] }).reading?.tuplets, [3]);
     assert.equal(sequence.format, "events", "the take is as it was");
     const midi = page.asMidi("2.0");
     assert.equal(midi.format, "2.0");

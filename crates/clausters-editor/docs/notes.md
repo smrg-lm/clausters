@@ -7,50 +7,36 @@ script hands it any sequence it builds.
 
 ## Two modes
 
-A sequence is written either as a **performance** (MIDI 1.0, MPE, MIDI 2.0, or
-an event sequence for the engine, which is what a pattern makes) or as
-**notation** (a page). The sequence says which, whatever its notes hold. The roll
-edits the first in **MIDI mode** and the second in **notation mode**; the mode
-is the sequence's, so two rolls over one sequence are always in the same mode.
+The roll shows a sequence in one of two modes, and which one is the window's: two
+rolls over one sequence may be each in its own. **Notation → Notation mode**
+goes from one to the other, and changes nothing in the sequence.
 
-- **In MIDI mode** a note is what MIDI says it is: its start and length, its
+- **In events mode** a note is as it is played: its start and length, its
   velocity, its channel and its curves. Edit → Channel chooses the channel the
   roll edits; the others are drawn faint and not taken, and the lanes offered are
   that channel's curves and those of every channel.
-- **In notation mode** each note is on a staff and in a voice, and the roll is
-  a view of the page: a note lands on the grid of the reading and its length
-  on a written value, its velocity is shown and edited as the dynamic nearest
-  it, and what it sounds follows from what is written. The Notation menu
-  chooses what is shown (the whole system, a part or a staff), the voice edited
-  (`Ctrl+Alt+1` to `4`), how a note's colour tells them apart, and whether the
-  parts write their polyphony in voices or with ties.
+- **In notation mode** the roll shows the page the sequence reads as: each note
+  is on a staff and in a voice, a note lands on the grid of the reading and its
+  length on a written value, and its velocity is shown and edited as the dynamic
+  nearest it. The Notation menu chooses what is shown (the whole system, a part
+  or a staff), the voice edited (`Ctrl+Alt+1` to `4`), how a note's colour tells
+  them apart, and whether the parts write their polyphony in voices or with ties.
 
-**Nothing the roll does changes the format.** File → Convert to notation...
-(which asks how it is written first, see below), Convert to
-MIDI 1.0, to MPE, to MIDI 2.0 and to event sequence make a **copy** in the new
-format, opened in a roll of its own; the sequence you were editing is left as it
-was. Neither does the page of the score editor opened over the same sequence: a
-note written there is written in the sequence's format.
+A sequence written as a page, as a score's file is, opens in notation mode, and
+any other in events mode. **An edit in notation mode writes to the sequence what
+it changed on the page and nothing else**: a take played by hand keeps every
+time and velocity it was played with, except in the notes edited. What such a
+note sounds then follows from what is written.
 
-**A note has two lengths**, and they may differ: the **written** one, `dur`, is
-the time from its attack to the next, and the **sounding** one, `sustain`, is
-how long it is heard. A staccato quarter is written as a quarter and sounds
-half of it. **A conversion to notation keeps the written one alone**, so the copy
-sounds as it reads, and as its file does when it is opened again; how long each
-note was held stays in the sequence it was made from.
-
-| Format | Holds |
-|---|---|
-| Notation | the written length; what sounds follows from the page |
-| Event sequence | both, so a pattern's legato is kept |
-| MIDI 1.0, MPE, MIDI 2.0 | what sounds, from the note on to the note off |
-
-**Convert to notation... asks how the notes are written**, and opens holding
-what the sequence says of it:
+**Turning the mode on asks what the page needs and the sequence does not say**,
+with what the notes suggest already filled in. What the sequence does say is
+shown and not asked, and where it says all of it the mode is on at once. The
+answer is kept in the sequence, as one step of its history, so it is asked once:
 
 | Field | What it decides |
 |---|---|
 | Meter | the bars, as `3/4` |
+| Key signature | the signs at the start of each staff, and how a note off them is spelled |
 | Shortest value | the finest plain value a note starts on: a note between two is written at the nearer one |
 | Tuplets | the tuplets a beat may be written in, where they fit its notes clearly better than the plain values, down to the shortest value: with `Sixteenth`, `Triplets` reads three eighths to a beat and six sixteenths |
 | Polyphony | two voices a staff, one, or one with ties |
@@ -61,13 +47,35 @@ sequence is written with the same ones with nothing asked. What was played by
 hand opens with `None`, since a swung or a loose beat would be read as a triplet:
 choose it where the music has them.
 
-A conversion reads a velocity as the dynamic it stands for, 16 a `ppp`, 49 a
-`p`, 80 an `mf`, 96 an `f` and 127 an `fff`, and writes a page's dynamics back
-to MIDI at the same velocities. Notes that start together on a staff have one
-dynamic, the loudest one's. Notes all at one velocity, whatever it is, are
-written with no dynamic, and come back at an `mf`, the first of each bar a
-little louder (88 for its 80), since a page played stresses its downbeats. It
-keeps every length the new format holds. A page read from MIDI takes the written lengths from what sounds.
+## A sequence, or MIDI
+
+A roll edits either a **sequence**, which holds everything a note may say here,
+or notes written for a **MIDI** specification (MIDI 1.0, MPE or MIDI 2.0), which
+hold what it says and are what a MIDI file opens as. The cell under the keyboard
+says which. Over MIDI, what the specification has no word for is refused, with
+the conversion that gives it: it has no notation mode, no joins between pitches
+and no curves but its own.
+
+**Nothing the roll does changes one into the other.** File → Convert to
+sequence, Convert to MIDI 1.0, to MPE and to MIDI 2.0 make a **copy**, opened in a
+roll of its own; the notes you were editing are left as they were. Converted to
+MIDI, a sequence leaves out its notation, the defs its notes play and the joins
+between pitches. Neither does the page of the score editor opened over the same
+sequence change it: a note written there is written as the sequence writes one.
+
+**A note has two lengths**, and they may differ: the **written** one, `dur`, is
+the time from its attack to the next, and the **sounding** one, `sustain`, is
+how long it is heard. A staccato quarter is written as a quarter and sounds half
+of it. A sequence holds both, so a pattern's legato is kept, and MIDI holds what
+sounds, from the note on to the note off: its page takes the written lengths from
+it.
+
+A velocity is read as the dynamic it stands for, 16 a `ppp`, 49 a `p`, 80 an
+`mf`, 96 an `f` and 127 an `fff`, and a page's dynamics are written to MIDI at
+the same velocities. Notes that start together on a staff have one dynamic, the
+loudest one's. Notes all at one velocity, whatever it is, are written with no
+dynamic. A page played is at an `mf` where it says none, the first of each bar a
+little louder (88 for its 80), since a page played stresses its downbeats.
 
 ## Tools and gestures
 
@@ -139,7 +147,7 @@ removes it if it covers it whole, in the same step of the history.
 | Join | `J` | notes of one pitch that touch become one note; any other selection of a line is joined, each note going on into the next without a new attack |
 | Unjoin | `Shift+J` | takes the joins among the selected notes away |
 | Quantize | `Q` | moves the selected starts, or all of them, onto the grid |
-| Step up, Step down | `Up`, `Down` | a semitone in MIDI mode, a step of the key in notation mode |
+| Step up, Step down | `Up`, `Down` | a semitone in events mode, a step of the key in notation mode |
 | Octave up, Octave down | `Ctrl+Up`, `Ctrl+Down` | an octave |
 | Select by pitch, channel, voice or staff | | selects every note that shares it with a selected one |
 | Curves | | adds a curve of the channel (modulation, expression, bend, pressure) or of each selected note (bend, pressure, timbre), as the format allows; removes the curve shown |
@@ -158,12 +166,12 @@ notes of different pitches.
 
 ## Notation menu
 
-In notation mode it writes a page's marks over the selected notes, and they are
-heard at once: **Slur** (`S`), **Slur joined or attacked** (`Shift+S`), **Tie**
+**Notation mode** goes in and out of the mode. In it, the menu writes a page's
+marks over the selected notes, and they are heard at once: **Slur** (`S`), **Slur joined or attacked** (`Shift+S`), **Tie**
 (`T`), **Staccato** (`.`), **Tenuto** (`-`), **Accent** (`>`), **Marcato**
 (`^`), **Breath** (`,`), **Pedal** (`P`), and a **Dynamic** from pp to ff. A
-mark already on every selected note is taken off. In MIDI mode they are
-refused.
+mark already on every selected note is taken off. In events mode they are
+disabled.
 
 ## The lanes and the panels
 
@@ -252,8 +260,8 @@ through what the sequence's last note plays. A recording arms the roll by
 itself, and it stays armed until `Alt+A` again; **Arm** is checked in the menu
 meanwhile.
 
-A sequence written as notation is not recorded into: convert a copy of it to
-MIDI.
+Notes are recorded in events mode, as they are played: turn the notation mode
+off to record.
 
 ## Keys
 

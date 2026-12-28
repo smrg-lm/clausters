@@ -2386,26 +2386,31 @@ code that keeps it lives.
   it writes: to MIDI, a join into the same pitch is one note and any other an
   attack; to notation, a join into the same pitch is one note, tied where
   the metre cuts it, and one between different notes a slur that joins.
-- **A roll's mode is its sequence's format's, and nothing the roll does
-  changes the format.** A sequence states the format it is written in: a page
-  (notation) or a performance (MIDI 1.0, MPE, MIDI 2.0, or a sequence of
-  events for the server, which is what a pattern renders), and
-  the roll edits a page in notation mode and every other in MIDI mode, so
-  two rolls over one sequence are always in one mode. Going to another
-  format is a **conversion into a copy**, opened in a roll of its own and
-  untitled, the sequence the roll edits left as it was, since each format
-  holds what the others do not and a switch in place would lose it (a
-  performance's joins, a page's written values). The File menu's *Convert
-  to notation...* asks how first: the dialog holds the meter, the shortest
-  value and the writing the sequence's reading and parts say, nothing is
-  made until OK, and Cancel makes nothing; a script's `to_notation` says
-  how itself. *Convert to MIDI 1.0*, *to MPE* and *to MIDI 2.0* leave a
-  page's notation out and keep what sounds, refused with why where a curve
-  has no spelling in the spec, and *Convert to event sequence* leaves it out
-  and keeps both lengths, the joins and every curve. A conversion to the
-  format the sequence has
-  is refused. What the notation mode shows (the system, a part, a staff) and
-  the voice it edits are the window's.
+- **A roll's mode is the window's, and it changes nothing in the sequence.** In
+  events mode a roll shows the notes as they are played; in notation mode, the
+  page they read as. Two rolls over one sequence may be each in its own. A
+  sequence written as a page opens in notation mode and any other in events
+  mode, and *Notation mode*, the Notation menu's first entry, goes from one to
+  the other. An edit in notation mode is made on the page and written back to
+  the sequence as what it changed there: a note it did not touch keeps the time,
+  the length and the velocity it was played with. One written for MIDI has no
+  notation mode, refused naming the conversion that gives it.
+- **What a page needs and the sequence does not say is asked once.** Turning the
+  mode on opens a dialog with the meter, the key signature, the shortest value,
+  the tuplets and the writing, each filled in with what the notes suggest; what
+  the sequence says already is shown and not asked, and with nothing to ask
+  there is no dialog. The answer is kept in the sequence as one entry of its
+  history. A script says it in the call and is asked nothing.
+- **Nothing the roll does changes a sequence into MIDI, or MIDI into a
+  sequence.** Going from one to the other is a **conversion into a copy**,
+  opened in a roll of its own and untitled, the sequence the roll edits left as
+  it was, since MIDI has no word for part of what a sequence holds. *Convert to
+  MIDI 1.0*, *to MPE* and *to MIDI 2.0* leave the notation out and keep what
+  sounds, refused with why where a curve has no spelling in the spec, and
+  *Convert to sequence* keeps both lengths, the joins and every curve. A
+  conversion to what the roll edits already is refused.
+- **What the notation mode shows** (the system, a part, a staff) and the voice it
+  edits are the window's.
 - **A page's beams are written, never left to whoever draws it.** An edit ends
   with the beams the groups of each measure give, in the document like any other
   line, and leaves the groups a hand beamed otherwise and the ones a file was
@@ -2560,13 +2565,13 @@ code that keeps it lives.
   makes a note there.
 
 - **The roll's verbs, case by case.** A verb means one thing in each of the
-  roll's four cases: MIDI or notation mode, and monophonic or polyphonic
+  roll's four cases: events or notation mode, and monophonic or polyphonic
   editing. The option only decides what a gesture that places a note does to
   the notes of its line it covers, so it has its own column; a row with
   nothing there is the same either way. A key in the table is the default
   the key table gives, which a user changes. Each row names its tests.
 
-  | Verb or gesture | MIDI mode | Notation mode | Monophonic | Refused | Tests |
+  | Verb or gesture | Events mode | Notation mode | Monophonic | Refused | Tests |
   |---|---|---|---|---|---|
   | Draw: the pencil's press or the pointer's double click on empty grid, or Alt there with any tool; the drag sets the length | a note as long as drawn, its `sustain`; it holds no `dur`, since nobody wrote a length | onset on the reading's grid, length a written value, in the voice edited, its pitch spelled by the key, its sound derived | the notes it covers in its line are shortened or taken away | in notation, an overlap in a voice of a part that writes voices, but as a chord | `alt_adds_and_removes_a_note`, `a_new_note_and_a_new_velocity`, `a_note_in_notation_mode_lands_on_the_grid_and_a_written_value`, `notes_of_one_voice_overlap_only_as_a_chord_unless_written_with_ties`, `a_monophonic_gesture_shortens_what_it_covers_in_its_line` |
   | Move: drag a body, a selected one moving the selection | its time and its pitch, the pitch family kept coherent | onset on the grid, the pitch spelled again | as Draw | as Draw | `a_moved_note_writes_its_key_with_coherence`, `a_block_moves_together_and_an_unselected_note_alone`, `a_note_in_notation_mode_is_written_and_its_sound_derived` |
@@ -2581,9 +2586,9 @@ code that keeps it lives.
   | Unjoin (Shift+J) | the joins among the selected notes go | the same, and the slurs that joined them | | nothing selected | `a_join_from_the_roll_is_an_edit_of_the_sequence` |
   | Transpose: Up, Down; Ctrl+Up, Ctrl+Down | a semitone; an octave | a step of the key; an octave | | no note to move | `a_transposition_in_midi_mode_moves_the_selection_or_every_note`, `a_step_in_notation_mode_is_a_step_of_the_key` |
   | Quantize (Q) | the selected onsets, or every one, onto the grid | | | no grid, or nothing off it | `a_verb_that_acts_on_nothing_says_why_rather_than_nothing` |
-  | Slur, slur joined or attacked, tie, staccato, pedal (S, Shift+S, T, `.`, P) | refused: a mark is written on a page | written over the selection and heard at once; a tie makes two touching notes of one pitch one event | a slur is drawn joined, else attacked | in MIDI mode; nothing selected | `the_pages_marks_are_written_over_the_selection`, `a_page_s_mark_waits_for_the_notation_mode` |
-  | Tenuto, accent, marcato, breath (`-`, `>`, `^`, `,`) | refused: a mark is written on a page | on where a selected note lacks it, off where all have it, heard at once (a breath lets the note go before the next attack); drawn over the box, the breath at its end, with the engraver's symbols where the host holds one | | in MIDI mode; nothing selected | `the_pages_marks_are_written_over_the_selection`, `a_page_s_marks_are_drawn_with_the_engraver_s_symbols` |
-  | A dynamic, pp to ff, or none (the Notation menu's Dynamic) | refused | written on each selected note, or taken away; the level derived from it; drawn under the box | | in MIDI mode; nothing selected | `the_pages_marks_are_written_over_the_selection` |
+  | Slur, slur joined or attacked, tie, staccato, pedal (S, Shift+S, T, `.`, P) | refused: a mark is written on a page | written over the selection and heard at once; a tie makes two touching notes of one pitch one event | a slur is drawn joined, else attacked | in events mode; nothing selected | `the_pages_marks_are_written_over_the_selection`, `a_page_s_mark_waits_for_the_notation_mode` |
+  | Tenuto, accent, marcato, breath (`-`, `>`, `^`, `,`) | refused: a mark is written on a page | on where a selected note lacks it, off where all have it, heard at once (a breath lets the note go before the next attack); drawn over the box, the breath at its end, with the engraver's symbols where the host holds one | | in events mode; nothing selected | `the_pages_marks_are_written_over_the_selection`, `a_page_s_marks_are_drawn_with_the_engraver_s_symbols` |
+  | A dynamic, pp to ff, or none (the Notation menu's Dynamic) | refused | written on each selected note, or taken away; the level derived from it; drawn under the box | | in events mode; nothing selected | `the_pages_marks_are_written_over_the_selection` |
   | Display settings (View) | the panel beside the roll: how the slurs, a note's marks, the pitch line, the notes' curves, the velocities and the lanes offered are drawn, and how tall the lane is, the window's, recorded nowhere | the same; the slurs and the marks are drawn here alone | | a value none of the settings takes | `the_display_panel_sets_how_the_roll_draws_and_records_nothing` |
   | Color by voice, staff or part | refused: switch to notation first | the tint each note is drawn with, the window's, recorded nowhere | | | `a_notes_tint_is_its_voice_its_staff_or_its_part` |
   | The lanes: the tabs right over the lane, drawn by the roll | the velocities of the channel edited, a curve through each note's at its start as the other lanes are curves (or a bar per note, a display setting), or a curve of the sequence, one at a time with its value ruler; the window's, recorded nowhere | the same, the velocities of the voice edited | | | `the_lanes_are_chosen_by_their_tabs_and_a_curve_added_is_one_entry` |
@@ -2591,10 +2596,11 @@ code that keeps it lives.
   | Velocities: a point of their curve dragged (a bar, drawn so), or a drag across the lane | the velocity of every note that starts there at that value (a bar's one note), or the selection's together when it is selected; across the lane a ramp, each note taking its value at the note's start; with the pencil the stroke is drawn freehand and read the same; one entry | the same, over the voice edited | | | `a_point_of_the_velocity_curve_is_a_chord_s`, `a_velocity_bar_is_dragged_and_a_ramp_drawn_across_the_lane`, `the_pencil_draws_velocities_where_it_crosses_them` |
   | Add a curve: a channel's (CC 1, CC 11, bend, pressure) or the selected notes' (bend, pressure, timbre); remove the curve shown | one entry, one point at the parameter's resting value; a channel's on the channel edited, else the first selected note's | the same | | what the format cannot say, with why (under MPE a channel's bend); a note that has one of the kind; no curve shown | `under_mpe_a_notes_timbre_is_added_and_a_channel_bend_refused`, `a_curve_is_removed_by_its_name_and_not_added_twice`, `a_channel_curve_goes_on_the_channel_edited` |
   | The channel edited: all, or 1 to 16 (the Edit menu's Channel) | what a press, a selection and the velocity lane take, and what a note drawn or pasted and a channel's curve added land on; the window's, recorded nowhere; every channel at first | refused: a page is edited a voice at a time | | under MPE, where a channel is one note's | `a_roll_in_midi_mode_edits_the_channel_chosen`, `the_midi_mode_edits_the_channel_chosen` |
-| Show system, part or staff; edit the staff above or below; voices 1 to 4 | refused: the sequence is not a page | what is shown and the voice edited, the window's, recorded nowhere | | past the top or the bottom staff | `the_notation_mode_shows_a_staff_and_edits_a_voice_of_it` |
+| Show system, part or staff; edit the staff above or below; voices 1 to 4 | refused: switch to notation mode first | what is shown and the voice edited, the window's, recorded nowhere | | past the top or the bottom staff | `the_notation_mode_shows_a_staff_and_edits_a_voice_of_it` |
   | Write polyphony in voices or with ties | refused | every part written so, one entry; nothing heard changes | | | `a_note_in_notation_mode_is_written_and_its_sound_derived` |
   | The panel: the inspector and the list of events (View menu) | the selected notes' time, length, pitch, velocity and channel; every event, its time as bar and beat | the same, a row with its written value, staff and voice; a value typed lands as the mode writes it | as Draw, for a value typed | no note selected, for a value typed | `the_panel_follows_the_roll_and_edits_through_it`, `the_inspector_shows_what_the_selection_shares_and_a_change_of_what_it_does_not`, `a_change_moves_every_note_by_the_same`, `a_value_typed_is_reported_on_every_selected_note`, `a_roll_that_tells_its_marks_says_each_change_once` |
-  | Convert to notation..., to MIDI 1.0, to MPE, to MIDI 2.0 (the File menu) | a copy in the format, in a roll of its own; the sequence unchanged | the same | | the format the sequence has; a meter that is not one; a curve the spec cannot say | `converting_a_take_to_notation_opens_a_copy_and_leaves_the_take`, `converting_a_page_to_midi_opens_a_copy_and_leaves_the_page`, `entering_notation_in_a_window_with_the_dialog_asks_how_first`, `a_meter_that_is_not_one_is_refused_in_the_dialog` |
+  | Notation mode (the Notation menu's first entry) | asks what the page needs and the sequence does not say, and shows the page; no note changes | back to events mode | | a sequence written for MIDI; while it records; a meter that is not one | `the_notation_mode_shows_a_take_as_its_page_and_leaves_it`, `an_edit_in_notation_mode_leaves_the_rest_of_the_take_as_played`, `midi_has_no_notation_mode`, `the_notation_mode_asks_once_for_what_is_not_said`, `a_script_turns_the_notation_mode_on_with_what_it_says`, `a_meter_that_is_not_one_is_refused_in_the_dialog`, `a_roll_asks_what_its_page_needs_before_the_notation_mode` |
+  | Convert to sequence, to MIDI 1.0, to MPE, to MIDI 2.0 (the File menu) | a copy, in a roll of its own; the sequence unchanged | the same | | what the roll edits already; a curve the spec cannot say | `midi_converts_to_a_sequence_and_a_sequence_is_one`, `converting_a_page_to_midi_opens_a_copy_and_leaves_the_page` |
 - **A freed list leaves no pending picture request.** Closing or rebinding
   the last view of a file list retires its summaries and reads. A new window's
   clip waveforms can load immediately; requests to lists that no longer exist

@@ -1,12 +1,12 @@
 //! **A performance turned into notation**: the sequence rewritten as the page
 //! it reads as.
 //!
-//! The roll's notation mode edits a sequence written as notation: its notes
-//! stand where they are written, each says its staff, its voice and its
-//! written value, and what it sounds is derived from them
-//! ([`realize`](super::realize::realize)). A performance -- a take, a MIDI
-//! file, a voice rendered from a pattern -- is written as no notation, and
-//! [`to_notation`] is the step between the two: the sequence is read into a
+//! In a sequence written as notation the notes stand where they are written,
+//! each says its staff, its voice and its written value, and what it sounds is
+//! derived from them ([`realize`](super::realize::realize)). A performance --
+//! a take, a MIDI file, a voice rendered from a pattern -- is written as no
+//! notation, and [`to_notation`] is the step between the two, which the roll's
+//! notation mode reads its page with: the sequence is read into a
 //! page with a reading and a writing given ([`read`]), and the page rendered
 //! back into it ([`render`]), so its events are the page's notes and its
 //! `notation` section the page's own. What a page does not hold is kept: what

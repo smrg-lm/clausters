@@ -821,7 +821,6 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     let own = if app == App::Notes {
         vec![
             [
-                "convert_notation",
                 "convert_midi1",
                 "convert_mpe",
                 "convert_midi2",
@@ -862,7 +861,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 .map(|(v, _)| entry(app, v))
                 .collect(),
         ));
-        // the channel the MIDI mode edits, as the notation mode edits a voice
+        // the channel the events mode edits, as the notation mode edits a voice
         edit.push(sub(
             "Channel",
             clausters_editing::notes::CHANNEL_VERBS
@@ -1038,9 +1037,10 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         ));
     }
     if app == App::Notes {
-        // what the notation mode shows, edits and writes: the mode is the
-        // sequence's format's, and a conversion is the File menu's
+        // the mode, and what it shows, edits and writes
         let mut notation = vec![
+            entry(app, "notation_mode"),
+            sep(),
             entry(app, "show_system"),
             entry(app, "show_part"),
             entry(app, "show_staff"),
@@ -1687,12 +1687,12 @@ pub(crate) mod tests {
         );
         let roll = file_labels(&menu(App::Notes, true, false));
         assert_eq!(roll[..file.len()], file);
-        assert_eq!(roll[file.len()], "Convert to Notation...");
+        assert_eq!(roll[file.len()], "Convert to MIDI 1.0");
         assert_eq!(roll.last().map(String::as_str), Some("Close"));
         // a view of another window's document has none: what the
         // application adds and the close
         let view = file_labels(&menu(App::Notes, false, false));
-        assert_eq!(view[0], "Convert to Notation...");
+        assert_eq!(view[0], "Convert to MIDI 1.0");
         assert_eq!(view.last().map(String::as_str), Some("Close"));
     }
 

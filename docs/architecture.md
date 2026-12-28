@@ -1682,6 +1682,14 @@ sequence sounds can also be written again whole from what it says
 rendered, and each note's held length, level and joins, and the curves of its
 lines, taken from its render, with what is written left as it is.
 
+**A roll shows its sequence's page the same way**
+(`clausters_apps::notes::editor`, its `mode` module). In notation mode the
+sequence is read into its page (`EventSequence::notated`), the gesture is read
+and made on that, and `EventSequence::page_edited` writes the difference back
+with the same comparison; one whose notes all stand where they are written
+(`EventSequence::stands_written`) is its own page and is edited directly. The
+pages read are kept by the sequence they are of, so a frame reads none.
+
 **The chrome is optional, and it is absent rather than hidden.** A standalone
 host opens the window whole, since with no holder beside it the window is the
 only way to reach what the editor does. A client has the handle, and may open

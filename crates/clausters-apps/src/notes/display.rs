@@ -8,7 +8,7 @@
 //! the boxes, the **notes' own curves**, the **lane** under the roll (its
 //! velocities drawn as a curve or as bars, its height) and the **lanes**
 //! offered as tabs over it. The first two are a page's marks and draw in notation mode
-//! alone, so in MIDI mode their widgets are disabled. All of it is view
+//! alone, so in events mode their widgets are disabled. All of it is view
 //! state, outside the history, and it reaches the roll as what the roll is
 //! sent: its `slur_style`, `mark_layout`, `velocities` and `lane_height`, and
 //! the lines, curves and lanes it is sent or not.
@@ -434,7 +434,7 @@ mod tests {
             ]
         );
         assert_eq!(parts[0].1[0]["index"], 1, "an arc");
-        assert_eq!(parts[0].1[0]["enabled"], 0, "a page's, in MIDI mode");
+        assert_eq!(parts[0].1[0]["enabled"], 0, "a page's, in events mode");
         assert_eq!(parts[3].1[0]["index"], 0, "the velocities as a curve");
         assert_eq!(parts[4].1.len(), 2);
         assert_eq!(parts[4].1[1]["label"], "CC 1");

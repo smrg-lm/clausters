@@ -409,7 +409,7 @@ The verdict is one of three:
 | `notes` | `note_pressure` | `NotesEditor.add_note_curve` | `NotesEditor.addNoteCurve` | **api** — `add_note_curve("pressure")` |
 | `notes` | `note_timbre` | `NotesEditor.add_note_curve` | `NotesEditor.addNoteCurve` | **api** — `add_note_curve("timbre")` |
 | `notes` | `curve_remove` | `NotesEditor.remove_curve` | `NotesEditor.removeCurve` | **api** |
-| `notes` | `convert_notation` | `NotesEditor.to_notation` | `NotesEditor.toNotation` | **api** — answers the copy, which a script opens with `edit`; the window's entry asks how in its dialog and opens the copy itself |
+| `notes` | `notation_mode` | `NotesEditor.notation_mode` | `NotesEditor.notationMode` | **api** — `notation_mode(on, meter=..., key=..., ...)`; the window's entry goes to the other mode, asking in its dialog what the page needs and the sequence does not say |
 | `notes` | `convert_midi1` | `NotesEditor.to_midi` | `NotesEditor.toMidi` | **api** — `to_midi("1.0")` answers the copy |
 | `notes` | `convert_mpe` | `NotesEditor.to_midi` | `NotesEditor.toMidi` | **api** — `to_midi("mpe")` |
 | `notes` | `convert_midi2` | `NotesEditor.to_midi` | `NotesEditor.toMidi` | **api** — `to_midi("2.0")` |

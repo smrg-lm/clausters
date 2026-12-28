@@ -27,7 +27,7 @@ name that is nowhere is said on the window's status line.
 
 from typing import Any
 
-from ...seq.sequence import EventSequence
+from ...seq.sequence import EventSequence, _writing
 from ...seq.timeline import Timeline
 from .counting import Counting
 from .hosted import HostedEditor, HostedTransport, _Block, _Held, _RemoteHistory
@@ -388,7 +388,7 @@ class NotesEditor(Marking, SequenceHandler, Counting):
 
     def step_up(self) -> bool:
         """Move what is selected up -- every note the roll takes when nothing
-        is: a semitone in MIDI mode, a step of the key in notation mode, the
+        is: a semitone in events mode, a step of the key in notation mode, the
         letter after with the sign the key writes on it. The window's
         ``step_up`` (`verb`, Up); one entry of the history."""
         return self.verb("step_up")
@@ -539,35 +539,52 @@ class NotesEditor(Marking, SequenceHandler, Counting):
         if isinstance(answer, dict) and answer.get("refused"):
             raise ValueError(answer["refused"])
 
-    # ---- the roll's mode, which is its format's ----
+    # ---- the roll's mode ----
 
     @property
     def mode(self) -> str:
-        """**The roll's mode**: ``"notation"`` over a sequence written as a
-        page -- each note on a staff and a voice, as long as it is written
-        with what it sounds inside it, a velocity shown and edited as a
-        dynamic, and what it sounds derived from what is written -- and
-        ``"midi"`` over every other: the events as MIDI says them, notes on
-        and off, velocities, channels, curves, and joins in a sequence for
-        the server (MIDI has none). It is the sequence's
-        format's (`clausters.seq.EventSequence.format`), and nothing the roll
-        does changes it: going to another format is a conversion into a copy
-        (`to_notation`, `to_midi`, `to_events`)."""
-        return str(self._call("editing").get("mode", "midi"))
+        """**The roll's mode**: ``"events"``, the notes as they are played --
+        on and off, velocities, channels, curves, joins -- or ``"notation"``,
+        the page the sequence reads as: each note on a staff and a voice, as
+        long as it is written with what it sounds inside it, a velocity shown
+        and edited as a dynamic. It is the window's, and nothing of the
+        sequence: a sequence written as a page opens in notation mode and any
+        other in the events mode, and `notation_mode` goes from one to the
+        other. One written for MIDI has the events mode alone (`to_events`
+        makes a sequence of it)."""
+        return str(self._call("editing").get("mode", "events"))
 
-    def to_notation(self, *, meter: "str | None" = None, division: "int | None" = None,
-                    tuplets: "list[int] | None" = None, writing: "str | None" = None):
-        """**A copy of the sequence written as notation**: read with ``meter``
-        (``"3/4"``), ``division`` (``16`` for a sixteenth) and ``tuplets`` (the
-        parts a beat may be divided in, ``[3]`` for triplets) over its stored
-        reading, each part written in ``"voices"`` or with ``"ties"``
-        (`clausters.seq.EventSequence.notated`). The sequence the roll edits
-        is not changed; the copy is opened in a roll of its own with
-        `clausters.gui.edit`. The window's *Convert to notation...* is the
-        same conversion, and opens the copy itself."""
-        asked = (("meter", meter), ("division", division), ("tuplets", tuplets))
-        reading = {k: v for k, v in asked if v is not None}
-        return self.structure.notated(reading or None, writing)
+    def notation_mode(self, on: bool = True, *, meter: "str | None" = None,
+                      key: "str | None" = None, division: "int | None" = None,
+                      tuplets: "list[int] | None" = None,
+                      writing: "str | dict | None" = None) -> bool:
+        """**Turn the notation mode on or off**, as the Notation menu's
+        *Notation mode* does. It changes no note: an edit there writes back to
+        the sequence what it changed on the page and nothing else.
+
+        What a page needs and a sequence may not say is said here, and kept in
+        the sequence as one edit; what is left out is read from the notes, and
+        no dialog asks for it, as the menu's does.
+
+        Args:
+            on: ``False`` for the events mode.
+            meter: ``"3/4"``.
+            key: the tonic of the major key whose signature it is: ``"Bb"``
+                for two flats.
+            division: the shortest value, ``16`` for a sixteenth.
+            tuplets: the parts a beat may be divided in, ``[3]`` for triplets.
+            writing: how each part writes its polyphony: ``"voices"`` or
+                ``"ties"``, or the part's ``writing`` dict.
+
+        Returns:
+            Whether the roll is now in the mode asked for: a sequence written
+            for MIDI has no notation mode, and where what is said does not
+            read, as a meter that is none, the roll stays as it was."""
+        self._verb_with("notation_mode", {
+            "on": bool(on), "meter": meter, "key": key, "division": division,
+            "tuplets": tuplets,
+            "writing": None if writing is None else _writing(writing)})
+        return self.mode == ("notation" if on else "events")
 
     def to_midi(self, spec: str = "1.0", *, upper: bool = False, members: int = 15):
         """**A copy of the sequence as its performance, written for ``spec``**
@@ -580,7 +597,7 @@ class NotesEditor(Marking, SequenceHandler, Counting):
     def to_events(self):
         """**A copy of the sequence as its performance for the server**
         (`clausters.seq.EventSequence.as_events`). The sequence the roll edits
-        is not changed. The window's *Convert to event sequence* is the same
+        is not changed. The window's *Convert to sequence* is the same
         conversion, and opens the copy itself."""
         return self.structure.as_events()
 
@@ -621,7 +638,7 @@ class NotesEditor(Marking, SequenceHandler, Counting):
 
     @property
     def channel(self) -> "int | None":
-        """**The channel the roll edits in MIDI mode**, counted from 0 as a
+        """**The channel the roll edits in events mode**, counted from 0 as a
         note's ``channel`` is, or ``None`` for every channel (the default):
         what a note drawn or pasted and a channel's curve added land on, and
         the one channel a press, a selection and the velocity lane take --

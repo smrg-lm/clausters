@@ -25,8 +25,8 @@
  */
 
 import type { TempoMap } from "../../base/time.ts";
-import { EventSequence } from "../../seq/sequence.ts";
-import type { SeqEvent } from "../../seq/sequence.ts";
+import { EventSequence, writingOf } from "../../seq/sequence.ts";
+import type { SeqEvent, Writing } from "../../seq/sequence.ts";
 import { MidiItem } from "../../seq/event.ts";
 import { Timeline } from "../../seq/timeline.ts";
 import type { PlayDestination } from "../../seq/timeline.ts";
@@ -465,7 +465,7 @@ export class NotesEditor extends SequenceHandler {
 
     /**
      * Move what is selected up -- every note the roll takes when nothing is:
-     * a semitone in MIDI mode, a step of the key in notation mode, the letter
+     * a semitone in events mode, a step of the key in notation mode, the letter
      * after with the sign the key writes on it. The window's `step_up` (Up);
      * one entry of the history.
      */
@@ -664,48 +664,61 @@ export class NotesEditor extends SequenceHandler {
         if (answer?.refused) throw new RangeError(answer.refused);
     }
 
-    // ---- the roll's mode, which is its format's ----
+    // ---- the roll's mode ----
 
     /**
-     * **The roll's mode**: `"notation"` over a sequence written as a page --
-     * each note on a staff and a voice, as long as it is written with what it
-     * sounds inside it, a velocity shown and edited as a dynamic, and what it
-     * sounds derived from what is written -- and `"midi"` over every other:
-     * the events as MIDI says them, notes on and off, velocities, channels,
-     * curves, and joins in a sequence for the server (MIDI has none). It is
-     * the sequence's format's ({@link EventSequence.format}),
-     * and nothing the roll does changes it: going to another format is a
-     * conversion into a copy ({@link NotesEditor.toNotation},
-     * {@link NotesEditor.toMidi}, {@link NotesEditor.toEvents}).
+     * **The roll's mode**: `"events"`, the notes as they are played -- on and
+     * off, velocities, channels, curves, joins -- or `"notation"`, the page the
+     * sequence reads as: each note on a staff and a voice, as long as it is
+     * written with what it sounds inside it, a velocity shown and edited as a
+     * dynamic. It is the window's, and nothing of the sequence: a sequence
+     * written as a page opens in notation mode and any other in the events
+     * mode, and {@link NotesEditor.notationMode} goes from one to the other.
+     * One written for MIDI has the events mode alone
+     * ({@link NotesEditor.toEvents} makes a sequence of it).
      */
-    async mode(): Promise<"midi" | "notation"> {
-        return ((await this.coreCall("editing")).mode ?? "midi") as "midi" | "notation";
+    async mode(): Promise<"events" | "notation"> {
+        return ((await this.coreCall("editing")).mode ?? "events") as "events" | "notation";
     }
 
     /**
-     * **A copy of the sequence written as notation**: read with `meter`
-     * (`"3/4"`), `division` (`16` for a sixteenth) and `tuplets` (the parts a
-     * beat may be divided in, `[3]` for triplets) over its stored reading, each
-     * part written in `"voices"` or with `"ties"`
-     * ({@link EventSequence.notated}). The sequence the roll edits is not
-     * changed; the copy is opened in a roll of its own with `edit`. The
-     * window's *Convert to notation...* is the same conversion, and opens the
-     * copy itself.
+     * **Turn the notation mode on or off**, as the Notation menu's *Notation
+     * mode* does. It changes no note: an edit there writes back to the sequence
+     * what it changed on the page and nothing else.
+     *
+     * What a page needs and a sequence may not say is said here, and kept in
+     * the sequence as one edit; what is left out is read from the notes, and no
+     * dialog asks for it, as the menu's does. `meter` is `"3/4"`; `key` the
+     * tonic of the major key whose signature it is, `"Bb"` for two flats;
+     * `division` the shortest value, `16` for a sixteenth; `tuplets` the parts a
+     * beat may be divided in, `[3]` for triplets; and `writing` how each part
+     * writes its polyphony, `"voices"` or `"ties"`, or the part's `writing`
+     * object.
+     *
+     * Answers whether the roll is now in the mode asked for: a sequence written
+     * for MIDI has no notation mode, and where what is said does not read, as a
+     * meter that is none, the roll stays as it was.
      */
-    toNotation(
+    async notationMode(
+        on = true,
         options: {
             meter?: string;
+            key?: string;
             division?: number;
             tuplets?: number[];
-            writing?: "voices" | "ties";
+            writing?: Writing;
         } = {},
-    ): EventSequence {
-        const reading: Record<string, unknown> = {};
-        if (options.meter !== undefined) reading.meter = options.meter;
-        if (options.division !== undefined) reading.division = options.division;
-        if (options.tuplets !== undefined) reading.tuplets = options.tuplets;
-        const given = Object.keys(reading).length > 0 ? reading : undefined;
-        return this.structure.notated(given, options.writing);
+    ): Promise<boolean> {
+        const { meter, key, division, tuplets, writing } = options;
+        await this.verbWith("notation_mode", {
+            on,
+            meter,
+            key,
+            division,
+            tuplets,
+            writing: writing === undefined ? undefined : writingOf(writing),
+        });
+        return (await this.mode()) === (on ? "notation" : "events");
     }
 
     /**
@@ -722,8 +735,8 @@ export class NotesEditor extends SequenceHandler {
     /**
      * **A copy of the sequence as its performance for the server**
      * ({@link EventSequence.asEvents}). The sequence the roll edits is not
-     * changed. The window's *Convert to event sequence* is the same conversion,
-     * and opens the copy itself.
+     * changed. The window's *Convert to sequence* is the same conversion, and
+     * opens the copy itself.
      */
     toEvents(): EventSequence {
         return this.structure.asEvents();
@@ -837,7 +850,7 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
-     * **The channel the roll edits in MIDI mode**, counted from 0 as a
+     * **The channel the roll edits in events mode**, counted from 0 as a
      * note's `channel` is, or `null` for every channel (the default): what a
      * note drawn or pasted and a channel's curve added land on, and the one
      * channel a press, a selection and the velocity lane take -- the others

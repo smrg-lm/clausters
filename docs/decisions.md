@@ -418,6 +418,7 @@ quoted title lands here, on the link to the entry.
 - [A sustain reaches the page only where no symbol already says it](decisions/notation.md#a-sustain-reaches-the-page-only-where-no-symbol-already-says-it)
 - [In MIDI mode a hand changes what a note sounds, and a written length is somebody's](decisions/notation.md#in-midi-mode-a-hand-changes-what-a-note-sounds-and-a-written-length-is-somebodys)
 - [A sequence states its format, and each format says which length it holds](decisions/notation.md#a-sequence-states-its-format-and-each-format-says-which-length-it-holds)
+- [A roll shows a sequence as its page, and its mode is the window's](decisions/notation.md#a-roll-shows-a-sequence-as-its-page-and-its-mode-is-the-windows)
 - [Note entry is a mode, and an entry replaces](decisions/notation.md#note-entry-is-a-mode-and-an-entry-replaces)
 - [A page break is honoured by laying the score out twice](decisions/notation.md#a-page-break-is-honoured-by-laying-the-score-out-twice)
 - [What a page writes is what it plays, and the cursor follows the reading](decisions/notation.md#what-a-page-writes-is-what-it-plays-and-the-cursor-follows-the-reading)

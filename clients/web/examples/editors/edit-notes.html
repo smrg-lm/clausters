@@ -33,11 +33,11 @@ timeline is left as it was.
 is reached from its menu bar or its toolbar:
 <ul>
 <li>the <b>menu bar</b> names every verb of the roll with its key: File (the
-conversions into a copy), Edit (the selection, split and join, the
+file and the conversions into a copy), Edit (the selection, split and join, the
 transpositions, the selections by data, <b>Tool</b>, <b>Channel</b>,
 <b>Curves</b> and the monophonic switch), View (zoom to fit, the snap switch,
-and the two panels below), Transport and Notation (a page's verbs, which a
-roll in MIDI mode refuses with why);</li>
+and the two panels below), Transport and Notation (the <b>notation
+mode</b>, and a page's verbs, which a roll in events mode refuses with why);</li>
 <li>the <b>toolbar</b> holds the transport, then the five <b>tools</b> as
 icons -- pointer, pencil, eraser, scissors, stretch -- and the snap switch's
 magnet; the tool lit is the one a plain press uses;</li>
@@ -126,20 +126,21 @@ rolls too, and no other. The rolls and the page are one history, so Ctrl+Z in
 any of the three takes back the last edit wherever it was made, and a note
 dragged in a roll is redrawn on the page.
 
-<b>notation opens the same notes as notation</b> -- a copy of the sequence
-written as its page (<code>toNotation()</code>), on a roll in its
-<b>notation mode</b>, the mode a page is edited in. There a note is on a staff and a voice, drawn as long as
-it is written with what it sounds inside it, and lands on the eighths and the
-written values a drag passes; the velocity is a dynamic, written in the note,
-and what each note sounds is derived from the page at once. <b>Select notes and
+<b>notation opens the same notes as notation</b> -- one more roll over
+them, in its <b>notation mode</b> (<code>editor.notationMode()</code>, the
+Notation menu's first entry), which shows the page the sequence reads as. There
+a note is on a staff and a voice, drawn as long as it is written with what it
+sounds inside it, and lands on the eighths and the written values a drag
+passes; the velocity is a dynamic, written in the note. The mode is the
+window's: the other rolls go on showing what is played, and an edit here writes
+to the sequence only what it changed on the page. <b>Select notes and
 press S</b> for a slur, <b>.</b> for a staccato -- the bar inside the note
 shortens -- <b>T</b> to tie two of one pitch that touch into one note,
 <b>P</b> for the pedal; <b>Ctrl+Alt+2</b> edits a second voice, its notes
 tinted, and the first is drawn faint and is not taken. <b>M</b> edits
 monophonically: a note lengthened over the next shortens it, and a slur drawn
 then joins its notes into one line. The Notation menu has the rest -- the staff
-or the system shown, the polyphony written in voices or with ties -- and MIDI
-mode converts nothing back.
+or the system shown, the polyphony written in voices or with ties.
 <b>-</b>, <b>&gt;</b>, <b>^</b> and <b>,</b> write a tenuto, an accent, a marcato and a
 breath, and the Notation menu's Dynamic a dynamic: each is drawn as the page
 draws it -- the articulations over the note, the breath at its end, the
@@ -340,29 +341,30 @@ leaves every other note its own.</div>
             view: "score", division: 8, title: "notes on a page", stage: $("score"),
           });
 
-        // The same notes, as notation. A roll has two modes, and they are the
-        // sequence's: MIDI, the events as MIDI says them, and notation, a view
-        // of the page they are written as; a page is edited in notation mode.
-        // A copy of the sequence is written as its page -- read on eighths in
-        // 4/4, every note moved to where it is written -- and a roll opens
-        // over it, in notation mode since the copy is a page. The copy is a
-        // sequence of its own, so the rolls above keep the performance.
+        // The same notes, as notation. A roll has two modes, and which one is
+        // the window's: the events, as they are played, and notation, the page
+        // they read as. One more roll opens over the same notes and is put in
+        // notation mode, saying what a page needs and the notes do not: the
+        // meter, and an eighth as the shortest value. Nothing moves: the rolls
+        // above keep the performance, and an edit in this one writes to the
+        // sequence what it changed on the page and nothing else.
         $("notation").disabled = false;
         $("notation").onclick = async () => {
-          const written = editor.toNotation({ meter: "4/4", division: 8 });
-          await gui.openApp(written, { title: "notes as notation", stage: $("written") });
+          const roll = await gui.openApp(notes, { title: "notes as notation", stage: $("written") });
+          await roll.notationMode(true, { meter: "4/4", division: 8 });
         };
 
-        // A phrase marked as a page marks it: a copy written as notation
-        // again, on a roll in notation mode beside its page. The first two
-        // notes get an accent, the second a breath after it, and the first a
+        // A phrase marked as a page marks it: a copy of the notes written
+        // as their page, every note moved to where it is written
+        // (`EventSequence.notated`), on a roll beside its page: a sequence
+        // written as one opens in notation mode. The first two notes get an accent, the second a breath after it, and the first a
         // dynamic: the roll draws each with the engraver's symbol, the page
         // writes them at once, and the second note is heard let go before the
         // third. Each mark is one entry of the history the roll and the page
         // share.
         let phrased = null;
         const phrase = async () => {
-          const written = editor.toNotation({ meter: "4/4", division: 8 });
+          const written = notes.notated({ meter: "4/4", division: 8 });
           const roll = await gui.openApp(written, { title: "a phrase", stage: $("phrased") });
           await gui.openApp(written, {
             view: "score", division: 8, title: "the phrase on a page", stage: $("phrasepage"),

@@ -188,6 +188,11 @@ pub struct FileRequest {
 /// with, where that is not always the same.
 pub const SAYS: &str = "says";
 
+/// **The fields a form shows and does not ask**, by name with a space
+/// between, among the values it is opened with: what they hold is known, so
+/// they are shown disabled beside the ones it asks.
+pub const KNOWN: &str = "known";
+
 /// **Where a file form starts**, among the values it is opened with: a
 /// folder, or for a save the file it writes.
 pub const PATH: &str = "path";
@@ -470,6 +475,9 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
             };
             if let Some(map) = field.as_object_mut() {
                 form.field(name, map);
+                if up.is_some_and(|open| !open.asks(name)) {
+                    map.insert("enabled".into(), json!(false));
+                }
             }
             // the caption a form corrects is the question it is asking
             let caption = form.label().and_then(|_| id("label"));
@@ -669,6 +677,12 @@ impl<F: Spec> Open<F> {
         self.values.get(name).map_or("", String::as_str)
     }
 
+    /// Whether the field `name` is asked, or shown as known ([`KNOWN`]).
+    #[must_use]
+    pub fn asks(&self, name: &str) -> bool {
+        !self.value(KNOWN).split(' ').any(|known| known == name)
+    }
+
     /// What a question says under its title: what it was opened with, or what
     /// it always does.
     fn says<'a>(&'a self, always: &'a str) -> &'a str {
@@ -724,7 +738,7 @@ impl<F: Spec> Open<F> {
             .filter_map(|(name, _)| {
                 let id = *ids.get(&format!("{prefix}:{name}"))?;
                 let held = self.value(name);
-                let props = match (self.form.options(name), self.form.time(name)) {
+                let mut props = match (self.form.options(name), self.form.time(name)) {
                     (Some(options), _) => json!({"index": option_index(options, held)}),
                     (None, Some(Time::Place)) => json!({"value": seconds(held)}),
                     (None, Some(Time::From(start))) => {
@@ -732,6 +746,9 @@ impl<F: Spec> Open<F> {
                     }
                     (None, None) => json!({"value": held}),
                 };
+                if self.values.contains_key(KNOWN) {
+                    props["enabled"] = json!(self.asks(name));
+                }
                 Some((id, props))
             })
             .collect();

@@ -40,9 +40,8 @@
 //!   `points` report comes back in the same shape, every curve's points as the
 //!   hand left them.
 //! - `midi`: the MIDI spec the sequence is written for, as a reader names it
-//!   (`MIDI 1.0`, `MPE`, `MIDI 2.0`), empty for a sequence for the server
-//!   and in the notation mode, which shows what a page writes -- the roll
-//!   shows it beside its ruler.
+//!   (`MIDI 1.0`, `MPE`, `MIDI 2.0`), or `Seq` for one written for no
+//!   spec, in either mode -- the roll shows it beside its ruler.
 //! - In the roll's **notation mode** ([`Mode::Notation`]) a note is drawn as
 //!   long as it is written (its `dur`), and four lists ride beside `notes`:
 //!   `held`, how long each sounds, in view units; `voices`, flat `staff
@@ -53,7 +52,7 @@
 //!   a page writes on each by name (its articulations, then its breath);
 //!   and `tints`, each note's voice, staff or part as the editing says
 //!   ([`ColorBy`]). Only the notes of the staves shown are drawn.
-//! - In MIDI mode with one channel edited ([`Editing::channel`]), `dimmed`
+//! - In events mode with one channel edited ([`Editing::channel`]), `dimmed`
 //!   rides beside `notes` too: `1` for a note of another channel, drawn
 //!   veiled and not taken.
 //! - `joins`: which note goes on into which, flat `from into` pairs of
@@ -248,7 +247,7 @@ pub struct Projection {
     /// Every curve's points: `name at value shape curve` quintuples.
     pub points: Vec<Value>,
     /// The MIDI spec the sequence is written for, as a reader names it
-    /// (`MIDI 1.0`, `MPE`, `MIDI 2.0`), or empty for a sequence for the server.
+    /// (`MIDI 1.0`, `MPE`, `MIDI 2.0`), or `Seq` for one written for none.
     pub midi: String,
     /// Where its bars fall: `beat length number` triples ([`bars`]).
     pub bars: Vec<f64>,
@@ -265,8 +264,8 @@ pub struct Projection {
     /// In notation mode, each note's `staff voice`.
     pub voices: Vec<usize>,
     /// `1` for a note the roll does not take ([`Editing::takes`]): in
-    /// notation mode one of a voice other than the one edited, in MIDI mode
-    /// one of a channel other than the one edited; empty in MIDI mode with
+    /// notation mode one of a voice other than the one edited, in events mode
+    /// one of a channel other than the one edited; empty in events mode with
     /// every channel edited.
     pub dimmed: Vec<u8>,
     /// In notation mode, the dynamic each note states, or `""`.
@@ -408,8 +407,7 @@ pub struct Editing {
     /// one line overlapping, and shortens or removes what it covers
     /// ([`monophonic`]). Off, notes overlap as the hand leaves them.
     pub monophonic: bool,
-    /// The roll's mode: MIDI, or notation -- the sequence's format's
-    /// ([`Mode::of`]), which whoever holds the roll states here.
+    /// The roll's mode: the events, or the page they are written as.
     pub mode: Mode,
     /// What the roll shows in notation mode: the whole system, a part or a
     /// staff.
@@ -417,7 +415,7 @@ pub struct Editing {
     /// The voice edited in notation mode, `[staff, voice]`: what a note
     /// drawn is written in, and the one voice a press takes.
     pub voice: [usize; 2],
-    /// **The channel edited in MIDI mode**, counted from 0, or every channel
+    /// **The channel edited in events mode**, counted from 0, or every channel
     /// (`None`, the default): what a note drawn or pasted and a channel's
     /// curve added land on, and the one channel a press, a selection and the
     /// velocity lane take ([`Editing::takes`]). Under MPE a member channel
@@ -442,9 +440,9 @@ pub enum ColorBy {
 }
 
 /// **The roll's two modes** (`crates/clausters-document/PLAN.md`, "The
-/// notation mode"): the one a sequence's format allows ([`Mode::of`]). A roll
-/// never switches a sequence from one to the other; going to another format
-/// is a conversion into a new sequence
+/// notation mode"): the window's choice, over every sequence but one written
+/// for MIDI, which has no notation. Going from one to the other changes nothing
+/// in the sequence; another format is a conversion into a new sequence
 /// (`clausters_document::events::format`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -454,24 +452,34 @@ pub enum Mode {
     /// `clausters_document::events::articulation`). Nothing of how a page
     /// writes them.
     #[default]
-    Midi,
+    Events,
     /// A view of the notation: staves and voices, written values, and a
     /// performance derived from what is written.
     Notation,
 }
 
 impl Mode {
-    /// **The mode `sequence` is edited in**: notation when its format is
-    /// notation, MIDI for every other.
+    /// **The mode a roll over `sequence` opens in**: notation when it is
+    /// written as a page, the events for every other.
     #[must_use]
     pub fn of(sequence: &EventSequence) -> Mode {
         if sequence.format() == clausters_document::events::Format::Notation {
             Mode::Notation
         } else {
-            Mode::Midi
+            Mode::Events
         }
     }
 }
+
+/// Why nothing of a page is edited over MIDI, and what gives it.
+pub const MIDI_HAS_NO_PAGE: &str =
+    "the roll edits MIDI, which has no notation: convert a copy to a sequence";
+
+/// Why nothing of a page is edited out of the notation mode.
+pub const MODE_IS_OFF: &str = "turn the notation mode on to edit the page";
+
+/// What a roll says it edits where that is no MIDI.
+pub const SEQUENCE: &str = "Seq";
 
 /// What a roll in notation mode shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -488,14 +496,14 @@ pub enum Scope {
 
 impl Editing {
     /// **Whether the roll takes a note it draws with these keys**: in
-    /// notation mode one of the voice edited, in MIDI mode one of the channel
+    /// notation mode one of the voice edited, in events mode one of the channel
     /// edited, or of any with none chosen. A note it does not take is drawn
     /// veiled and no gesture reaches it.
     #[must_use]
     pub fn takes(&self, keys: &Map<String, Value>) -> bool {
         match self.mode {
             Mode::Notation => staff_voice(keys) == self.voice,
-            Mode::Midi => self
+            Mode::Events => self
                 .channel
                 // a channel past MIDI's sixteen is read as the last
                 .is_none_or(|channel| channel_of(keys).clamp(0, 15) as u8 == channel),
@@ -503,10 +511,10 @@ impl Editing {
     }
 
     /// **Whether the roll draws and takes a note with these keys**: every
-    /// note in MIDI mode; in notation mode, one on a staff the scope shows.
+    /// note in events mode; in notation mode, one on a staff the scope shows.
     #[must_use]
     pub fn shows(&self, sequence: &EventSequence, keys: &Map<String, Value>) -> bool {
-        if self.mode == Mode::Midi {
+        if self.mode == Mode::Events {
             return true;
         }
         let staff = staff_voice(keys)[0];
@@ -556,7 +564,7 @@ pub fn tool_named(name: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// **The choice of the channel a roll edits in MIDI mode**
+/// **The choice of the channel a roll edits in events mode**
 /// ([`Editing::channel`]): every channel, or one of the sixteen, as MIDI
 /// counts them from 1. The window's, like the voice it edits.
 pub const CHANNEL_VERBS: &[&str] = &[
@@ -739,13 +747,12 @@ pub fn project(
     // each note that goes on from another, and which
     let mut goes_on: Vec<(usize, u64)> = Vec::new();
     let mut out = Projection {
-        // which MIDI the notes are written for says nothing of a page: in
-        // notation mode the roll shows what is written, and no spec
-        midi: sequence
-            .midi
-            .filter(|_| !notation)
-            .map(|spec| spec.label().to_string())
-            .unwrap_or_default(),
+        // what the roll edits: the MIDI the notes are written for, or a
+        // sequence, which says more than any
+        midi: match sequence.format() {
+            Format::Midi(spec) => spec.label().to_string(),
+            Format::Notation | Format::Events => SEQUENCE.to_string(),
+        },
         bars: bars(sequence),
         ..Projection::default()
     };
@@ -950,9 +957,10 @@ pub fn intake(
         return notation_intake(sequence, tag, values, axis, domain, editing);
     }
     if notation::ARTICULATIONS.contains(&tag) {
-        return Intake::refused(
-            "an articulation is written on a page: convert a copy to notation to write one",
-        );
+        return Intake::refused(match sequence.format() {
+            Format::Midi(_) => MIDI_HAS_NO_PAGE,
+            Format::Notation | Format::Events => MODE_IS_OFF,
+        });
     }
     let intent = match tag {
         "notes" => notes(sequence, values, axis, domain, editing),
@@ -1301,7 +1309,7 @@ fn notation_paste(sequence: &EventSequence, events: Vec<Event>, editing: &Editin
 /// as it was drawn is not named, so it keeps the beat and the keys it has and
 /// not the ones its place on the axis reads back as.
 ///
-/// **An edit in MIDI mode drops the notation keys it contradicts**: a new
+/// **An edit in events mode drops the notation keys it contradicts**: a new
 /// length drops the written `value`, a new velocity the `dynamic`, a new
 /// channel the `staff` and `voice`, so the page reads the performance there
 /// and keeps the rest as written.

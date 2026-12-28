@@ -12,11 +12,11 @@ timeline is left as it was.
 reached from its menu bar or its toolbar:
 
 - the **menu bar** names every verb of the roll with its key: File (the
-  conversions into a copy), Edit (the selection, split and join, the
+  file and the conversions into a copy), Edit (the selection, split and join, the
   transpositions, the selections by data, **Tool**, **Channel**, **Curves**
   and the monophonic switch), View (zoom to fit, the snap switch, and the
-  two panels below), Transport and Notation (a page's verbs, which a roll
-  in MIDI mode refuses with why);
+  two panels below), Transport and Notation (the **notation mode**,
+  and a page's verbs, which a roll in events mode refuses with why);
 - the **toolbar** holds the transport, then the five **tools** as icons --
   pointer, pencil, eraser, scissors, stretch -- and the snap switch's
   magnet; the tool lit is the one a plain press uses;
@@ -104,19 +104,21 @@ and no other. The rolls and the page are one history, so Ctrl+Z in any of the
 three takes back the last edit wherever it was made, and a note dragged in a
 roll is redrawn on the page.
 
-**``notation()`` opens the same notes as notation** -- a copy of the
-sequence written as its page (``to_notation()``), on a roll in its
-**notation mode**, the mode a page is edited in. There a note is on a staff and a voice, drawn as long as it
-is written with what it sounds inside it, and lands on the eighths and the
-written values a drag passes; the velocity is a dynamic, written in the note,
-and what each note sounds is derived from the page at once. **Select notes and
+**``notation()`` opens the same notes as notation** -- one more roll over
+them, in its **notation mode** (``editor.notation_mode()``, the Notation
+menu's first entry), which shows the page the sequence reads as. There a note
+is on a staff and a voice, drawn as long as it is written with what it sounds
+inside it, and lands on the eighths and the written values a drag passes; the
+velocity is a dynamic, written in the note. The mode is the window's: the
+other rolls go on showing what is played, and an edit here writes to the
+sequence only what it changed on the page. **Select notes and
 press S** for a slur, **.** for a staccato -- the bar inside the note shortens
 -- **T** to tie two of one pitch that touch into one note, **P** for the pedal;
 **Ctrl+Alt+2** edits a second voice, its notes tinted, and the first is drawn
 faint and is not taken. **M** edits monophonically: a note lengthened over the
 next shortens it, and a slur drawn then joins its notes into one line. The
 Notation menu has the rest -- the staff or the system shown, the polyphony
-written in voices or with ties -- and MIDI mode converts nothing back.
+written in voices or with ties.
 **-**, **>**, **^** and **,** write a tenuto, an accent, a marcato and a
 breath, and the Notation menu's Dynamic a dynamic: each is drawn as the page
 draws it -- the articulations over the note, the breath at its end, the
@@ -265,26 +267,27 @@ def page():
 # %% [markdown]
 # ## The same notes, as notation
 #
-# A roll has two modes, and which one is the sequence's: MIDI, the events as
-# MIDI says them, and notation, a view of the page they are written as. A page
-# is edited in notation mode and a performance in MIDI mode.
-# A copy of the sequence is written as its page -- read on eighths in 4/4,
-# every note moved to where it is written -- and a roll opens over it, in
-# notation mode since the copy is a page. The copy is a sequence of its own,
-# so the windows above keep the performance.
+# A roll has two modes, and which one is the window's: the events, as they are
+# played, and notation, the page they read as. One more roll opens over the
+# same notes and is put in notation mode, saying what a page needs and the
+# notes do not: the meter, and an eighth as the shortest value. Nothing moves:
+# the windows above keep the performance, and an edit in this one writes to
+# the sequence what it changed on the page and nothing else.
 
 # %%
 def notation():
-    """A copy of the notes written as notation, on a roll in notation mode."""
-    written = editor.to_notation(meter="4/4", division=8)
-    return open_app(written, title="notes as notation")
+    """The same notes, on a roll in notation mode."""
+    roll = open_app(notes, title="notes as notation")
+    roll.notation_mode(meter="4/4", division=8)
+    return roll
 
 
 # %% [markdown]
 # ## A phrase marked as a page marks it
 #
-# A copy written as notation again, on a roll in notation mode beside its page.
-# The first two notes get an accent, the second a breath after it, and the
+# A copy of the notes written as their page, every note moved to where it is
+# written (`EventSequence.notated`), on a roll beside its page: a sequence
+# written as one opens in notation mode. The first two notes get an accent, the second a breath after it, and the
 # first a dynamic: the roll draws each with the engraver's symbol, the page
 # writes them at once, and the second note is heard let go before the third.
 # Each mark is one entry of the history the roll and the page share.
@@ -297,7 +300,7 @@ phrased = None
 def phrase():
     """Accent the first two notes, a breath after the second, mf on the first."""
     global phrased
-    written = editor.to_notation(meter="4/4", division=8)
+    written = notes.notated({"meter": "4/4", "division": 8})
     roll = open_app(written, title="a phrase")
     open_app(written, view="score", division=8, title="the phrase on a page")
     first, second = written.events[0], written.events[1]

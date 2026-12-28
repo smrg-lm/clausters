@@ -804,7 +804,7 @@ pub const NOTES: &[Verb] = &[
     // the entries of the history, as a list beside the work
     toggle("toggle_panel:history", &[], "History"),
     verb("unjoin", &["Shift+J"], "Unjoin"),
-    // the selection, or every note taken, moved: a semitone in MIDI mode, a
+    // the selection, or every note taken, moved: a semitone in events mode, a
     // step of the key in notation mode, an octave in both
     verb("step_up", &["Up"], "Step up"),
     verb("step_down", &["Down"], "Step down"),
@@ -822,7 +822,7 @@ pub const NOTES: &[Verb] = &[
     choice("tool", "tool_erase", &["3"], "Eraser"),
     choice("tool", "tool_split", &["4"], "Scissors"),
     choice("tool", "tool_stretch", &["5"], "Stretch"),
-    // the channel the MIDI mode edits, or every one
+    // the channel the events mode edits, or every one
     choice("channel", "channel_all", &[], "All channels"),
     choice("channel", "channel_1", &[], "Channel 1"),
     choice("channel", "channel_2", &[], "Channel 2"),
@@ -849,13 +849,13 @@ pub const NOTES: &[Verb] = &[
     verb("note_pressure", &[], "Add note pressure"),
     verb("note_timbre", &[], "Add note timbre"),
     verb("curve_remove", &[], "Remove shown curve"),
-    // the conversions: the mode is the sequence's format's, and going to
-    // another format makes a copy, opened in a roll of its own
-    verb("convert_notation", &[], "Convert to notation..."),
+    // the page the sequence is written as, shown and edited in its place
+    toggle("notation_mode", &[], "Notation mode"),
+    // the conversions: another format is a copy, opened in a roll of its own
     verb("convert_midi1", &[], "Convert to MIDI 1.0"),
     verb("convert_mpe", &[], "Convert to MPE"),
     verb("convert_midi2", &[], "Convert to MIDI 2.0"),
-    verb("convert_events", &[], "Convert to event sequence"),
+    verb("convert_events", &[], "Convert to sequence"),
     // what the notation mode shows, and the voice it edits
     choice("show", "show_system", &[], "Show system"),
     choice("show", "show_part", &[], "Show part"),

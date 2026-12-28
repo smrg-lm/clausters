@@ -195,13 +195,13 @@ def test_a_voice_from_a_pattern_is_left_as_it_was_written(gui_host):
     assert not any("tie" in e["data"] for e in after["events"]) and "notation" not in after
 
 
-def test_the_roll_edits_in_its_format_s_mode_and_converts_into_copies(gui_host):
+def test_the_roll_edits_in_either_mode_and_converts_into_copies(gui_host):
     take = EventSequence([(0.03, Event(midinote=60, dur=0.97, instrument="default")),
                           (1.01, Event(midinote=64, dur=1.0, instrument="default"))])
     editor = opened(gui_host, NotesEditor(take))
-    assert editor.mode == "midi" and take.format == "events"
+    assert editor.mode == "events" and take.format == "events"
     editor.channel = 1
-    assert editor.channel == 1, "the MIDI mode edits a channel"
+    assert editor.channel == 1, "the events mode edits a channel"
     editor.channel = None
     assert editor.tool == "select", "the pointer, at first"
     editor.tool = "draw"
@@ -209,12 +209,24 @@ def test_the_roll_edits_in_its_format_s_mode_and_converts_into_copies(gui_host):
     with pytest.raises(ValueError):
         editor.tool = "brush"
     editor.tool = "select"
-    page = editor.to_notation()
+    assert editor.actions["undo"]["enabled"] is False
+    assert editor.notation_mode() and editor.mode == "notation"
     assert [e.at for e in take.events] == [0.03, 1.01], "the take is as it was"
+    assert editor.select_all() and editor.staccato()
+    assert [e.at for e in take.events] == [0.03, 1.01], "nor does a mark move it"
+    assert all(e.get("articulations") == ["stacc"] for e in take.events)
+    assert editor.undo() and take.events[0].get("articulations") is None
+    assert editor.notation_mode(meter="3/4", key="F", tuplets=[3], writing="ties")
+    assert take.meters == [(0, 3, 4)]
+    assert take.reading == {"key": "F", "tuplets": [3]}
+    assert take.parts[0]["writing"]["polyphony"] == "ties"
+    assert editor.undo() and not take.parts_stated, "what is said is one entry"
+    assert editor.notation_mode(False) and editor.mode == "events"
+    assert not editor.notation_mode(meter="three"), "a meter is written 3/4"
+    assert editor.mode == "events", "refused, it stays as it was"
+    page = take.notated()
     assert page.format == "notation" and [e.at for e in page.events] == [0.0, 1.0]
     assert page.events[0]["value"] == [1, 4]
-    assert editor.to_notation(tuplets=[3]).reading["tuplets"] == [3]
-    assert editor.actions["undo"]["enabled"] is False, "a copy is no edit"
     editor.close()
     written = opened(gui_host, NotesEditor(page))
     assert written.mode == "notation", "a page is edited as one"

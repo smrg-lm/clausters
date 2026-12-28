@@ -723,7 +723,7 @@ fn the_monophonic_switch_is_the_window_s_and_a_gesture_obeys_it() {
     let editing: Value =
         serde_json::from_str(&call_json(&mut e, r#"{"verb": "editing"}"#)).unwrap();
     assert_eq!(editing["monophonic"], json!(true));
-    assert_eq!(editing["mode"], json!("midi"));
+    assert_eq!(editing["mode"], json!("events"));
     // the first note lengthened over the second: the second starts where
     // the first now ends
     let values = vec![
@@ -852,7 +852,7 @@ fn the_notation_mode_shows_a_staff_and_edits_a_voice_of_it() {
     let out = midi.event(&window_verb("show_staff"), 1);
     assert!(
         out.record.is_none() && midi.editing().scope == Scope::System,
-        "MIDI mode refuses"
+        "refused with the mode off"
     );
     let mut e = editor(sequence);
     assert_eq!(e.editing().mode, Mode::Notation, "the format's mode");
@@ -978,52 +978,116 @@ fn window_verb(verb: &str) -> Event {
     }
 }
 
-/// **Converting a take to notation makes a copy**, which a roll of its own
-/// opens: the take and its roll are as they were, and nothing is recorded.
-/// The copy is in notation mode, and draws what is written: each note's
-/// voice, how long it sounds inside how long it is written. Converting it
-/// to notation again is refused.
+/// A take a hand played: two notes off the grid, the second short.
 #[cfg(feature = "notation")]
-#[test]
-fn converting_a_take_to_notation_opens_a_copy_and_leaves_the_take() {
-    let sequence = Arc::new(Mutex::new(EventSequence::new(vec![
+fn take() -> Shared {
+    Arc::new(Mutex::new(EventSequence::new(vec![
         SeqEvent::new(
             0.03,
-            json!({"midinote": 60, "dur": 0.97, "instrument": "bell"}),
+            json!({"midinote": 60, "sustain": 0.94, "velocity": 71, "instrument": "bell"}),
         ),
         SeqEvent::new(
-            1.0,
-            json!({"midinote": 64, "dur": 1.0, "articulations": ["stacc"]}),
+            1.02,
+            json!({"midinote": 64, "sustain": 0.4, "velocity": 83, "instrument": "bell"}),
         ),
-    ])));
+    ])))
+}
+
+/// **The notation mode is the window's, and changes nothing in the
+/// sequence**: a take is shown as the page it reads as, each note where it is
+/// written and as long, and is as it was; turned off, the roll shows what was
+/// played again.
+#[cfg(feature = "notation")]
+#[test]
+fn the_notation_mode_shows_a_take_as_its_page_and_leaves_it() {
+    let sequence = take();
     let before = sequence.lock().unwrap().clone();
     let mut e = editor(sequence.clone());
-    let out = e.event(&window_verb("convert_notation"), 1);
-    assert!(out.record.is_none(), "a copy is no edit");
-    assert_eq!(*sequence.lock().unwrap(), before, "the take is unchanged");
-    assert_eq!(e.editing().mode, Mode::Midi);
-    let converted = out.converted.expect("the copy");
-    assert_eq!(converted["title"], json!("Notes (notation)"));
-    let copy: EventSequence = serde_json::from_value(converted["sequence"].clone()).unwrap();
-    assert!(copy.page);
-    assert_eq!(copy.events[0].at.0, 0.0, "where it is written");
-    assert_eq!(copy.events[0].data.0["instrument"], json!("bell"));
-    let mut page = editor(Arc::new(Mutex::new(copy)));
-    assert_eq!(page.editing().mode, Mode::Notation);
-    let props: Value =
-        serde_json::from_str(&call_json(&mut page, r#"{"verb": "props", "widget": 40}"#)).unwrap();
-    assert_eq!(props["voices"], json!([0, 0, 0, 0]));
-    let held: Vec<f64> = serde_json::from_value(props["held"].clone()).unwrap();
-    let notes: Vec<f64> = serde_json::from_value(props["notes"].clone()).unwrap();
-    assert!(
-        held[1] < notes[6],
-        "the staccato sounds shorter than it is written"
+    assert_eq!(e.editing().mode, Mode::Events);
+    let starts = |e: &mut NotesEditor| -> Vec<f64> {
+        let props = call_json(e, r#"{"verb": "props", "widget": 40}"#);
+        let props: Value = serde_json::from_str(&props).unwrap();
+        let notes: Vec<f64> = serde_json::from_value(props["notes"].clone()).unwrap();
+        notes.iter().step_by(5).copied().collect()
+    };
+    assert_eq!(starts(&mut e), [3.0, 102.0]);
+    let out = e.event(&window_verb(NOTATION_MODE), 1);
+    assert!(out.record.is_none() && out.restructure, "{:?}", out.answer);
+    assert_eq!(e.editing().mode, Mode::Notation);
+    assert_eq!(starts(&mut e), [0.0, 100.0], "where they are written");
+    assert_eq!(e.actions(false, false)[NOTATION_MODE].checked, Some(true));
+    assert!(!e.actions(false, false)[ARM].enabled, "nothing is recorded");
+    assert!(e.arm(true).is_err());
+    assert_eq!(*sequence.lock().unwrap(), before);
+    e.event(&window_verb(NOTATION_MODE), 1);
+    assert_eq!(e.editing().mode, Mode::Events);
+    assert_eq!(starts(&mut e), [3.0, 102.0]);
+}
+
+/// **An edit of the page is the take's**: the note it touched is as it was
+/// written, one it wrote is new, and the other is as it was played.
+#[cfg(feature = "notation")]
+#[test]
+fn an_edit_in_notation_mode_leaves_the_rest_of_the_take_as_played() {
+    let sequence = take();
+    let before = sequence.lock().unwrap().clone();
+    let ids: Vec<u64> = before.events.iter().map(|e| e.id).collect();
+    let mut e = editor(sequence.clone());
+    e.event(&window_verb(NOTATION_MODE), 1);
+    let out = e.event(&gesture("accent", vec![json!(ids[1])]), 2);
+    assert!(out.record.is_some(), "{:?}", out.answer);
+    let after = sequence.lock().unwrap().clone();
+    assert_eq!(after.events[0], before.events[0], "as it was played");
+    let accented = after.get(ids[1]).unwrap();
+    assert_eq!(accented.data.0["articulations"], json!(["acc"]));
+    assert_eq!(accented.at.0, 1.02, "an accent moves nothing");
+    // a note drawn over the page is one of the take
+    let props = call_json(&mut e, r#"{"verb": "props", "widget": 40}"#);
+    let props: Value = serde_json::from_str(&props).unwrap();
+    let notes: Vec<Value> = serde_json::from_value(props["notes"].clone()).unwrap();
+    let mut report: Vec<Value> = Vec::new();
+    for (id, note) in ids.iter().zip(notes.as_chunks::<5>().0) {
+        report.push(json!(id));
+        report.extend(note.iter().cloned());
+    }
+    report.extend([0.0, 200.0, 100.0, 67.0, 64.0, 0.0].map(|v| json!(v)));
+    let out = e.event(&gesture("notes", report), 3);
+    assert!(out.record.is_some(), "{:?}", out.answer);
+    let now = sequence.lock().unwrap().clone();
+    assert_eq!(
+        now.events[..2],
+        after.events[..],
+        "the others are as they were"
     );
-    let out = page.event(&window_verb("convert_notation"), 2);
-    assert!(out.converted.is_none());
-    let told = serde_json::to_string(&out.answer).unwrap();
-    assert!(told.contains("already"), "{told}");
-    assert!(!page.actions(false, false)["convert_notation"].enabled);
+    let drawn = &now.events[2];
+    assert_eq!((drawn.at.0, &drawn.data.0["midinote"]), (2.0, &json!(67.0)));
+    assert_eq!(drawn.data.0["instrument"], "bell");
+    // and one entry takes it back
+    let undone = out.record.unwrap().legs[0].backward.clone();
+    let undone: EventsIntent = serde_json::from_value(undone).unwrap();
+    sequence.lock().unwrap().edit(undone).unwrap();
+    assert_eq!(sequence.lock().unwrap().events, after.events);
+}
+
+/// **Over MIDI there is no notation mode**: the verb and what a page writes
+/// are refused naming the conversion that gives them.
+#[test]
+fn midi_has_no_notation_mode() {
+    let midi = shared().lock().unwrap().as_midi(events::MidiSpec::Midi1);
+    let mut e = editor(Arc::new(Mutex::new(midi.unwrap())));
+    let states = e.actions(false, false);
+    let slur = gesture("slur", vec![json!(1), json!(2)]);
+    for (verb, event) in [
+        (NOTATION_MODE, window_verb(NOTATION_MODE)),
+        ("show_staff", window_verb("show_staff")),
+        ("slur", slur),
+    ] {
+        assert!(!states[verb].enabled, "{verb}");
+        let out = e.event(&event, 1);
+        let told = serde_json::to_string(&out.answer).unwrap();
+        assert!(told.contains("convert a copy to a sequence"), "{told}");
+    }
+    assert!(states["convert_events"].enabled);
 }
 
 /// **A page converted to MIDI is a copy that sounds as the page did**, its
@@ -1048,42 +1112,39 @@ fn converting_a_page_to_midi_opens_a_copy_and_leaves_the_page() {
     );
 }
 
-/// **A page converted to an event sequence is its performance for the
-/// server**: both lengths of each note, and none of the page's notation. A
-/// sequence written so already refuses it.
-#[cfg(feature = "notation")]
+/// **MIDI converted to a sequence is a copy**, and a sequence of either kind,
+/// a page or what a hand played, is one already.
 #[test]
-fn converting_a_page_to_an_event_sequence_keeps_both_lengths() {
-    let sequence = page();
-    let mut e = editor(sequence.clone());
+fn midi_converts_to_a_sequence_and_a_sequence_is_one() {
+    let midi = shared().lock().unwrap().as_midi(events::MidiSpec::Midi2);
+    let mut e = editor(Arc::new(Mutex::new(midi.unwrap())));
     let out = e.event(&window_verb("convert_events"), 1);
     let converted = out.converted.expect("the copy");
+    assert_eq!(converted["title"], json!("Notes (sequence)"));
     let copy: EventSequence = serde_json::from_value(converted["sequence"].clone()).unwrap();
     assert_eq!(copy.format().name(), "events");
-    let lengths = |s: &EventSequence| -> Vec<(Option<Value>, Option<Value>)> {
-        s.events
-            .iter()
-            .map(|ev| {
-                let key = |k: &str| ev.data.0.get(k).cloned();
-                (key("dur"), key("sustain"))
-            })
-            .collect()
-    };
-    assert_eq!(lengths(&copy), lengths(&sequence.lock().unwrap()));
-    let mut again = editor(Arc::new(Mutex::new(copy)));
-    assert!(!again.actions(false, false)["convert_events"].enabled);
-    let out = again.event(&window_verb("convert_events"), 2);
-    assert!(out.converted.is_none());
+    #[cfg(feature = "notation")]
+    let sequences = [Arc::new(Mutex::new(copy)), page()];
+    #[cfg(not(feature = "notation"))]
+    let sequences = [Arc::new(Mutex::new(copy))];
+    for sequence in sequences {
+        let mut again = editor(sequence);
+        assert!(!again.actions(false, false)["convert_events"].enabled);
+        let out = again.event(&window_verb("convert_events"), 2);
+        assert!(out.converted.is_none());
+        let told = serde_json::to_string(&out.answer).unwrap();
+        assert!(told.contains("a sequence already"), "{told}");
+    }
 }
 
-/// **A window with the dialog asks how before it converts**: the
-/// conversion opens the form holding the stored reading, `Cancel` makes
-/// nothing, and `OK` makes the copy with what was chosen; the take is never
-/// changed.
+/// **Turning the notation mode on asks for what the sequence does not say of
+/// its page**, once: `Cancel` leaves the mode off, `OK` turns it on and keeps
+/// the answer in the sequence as one edit, and the next time nothing is asked.
 #[cfg(feature = "notation")]
 #[test]
-fn entering_notation_in_a_window_with_the_dialog_asks_how_first() {
+fn the_notation_mode_asks_once_for_what_is_not_said() {
     let sequence = shared();
+    sequence.lock().unwrap().read_midi_key(Some(-3));
     let mut e = new_json(sequence.clone(), r#"{"rate": 100.0, "version": 1}"#);
     let names: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "dialogs"}"#)).unwrap();
     let ids: serde_json::Map<String, Value> = names["dialogs"]
@@ -1093,12 +1154,8 @@ fn entering_notation_in_a_window_with_the_dialog_asks_how_first() {
         .enumerate()
         .map(|(i, name)| (name.as_str().unwrap().to_string(), json!(100 + i)))
         .collect();
-    let tree: Value = serde_json::from_str(&call_json(
-        &mut e,
-        &json!({"verb": "window", "widget": 40, "dialogs": ids}).to_string(),
-    ))
-    .unwrap();
-    assert!(tree.to_string().contains("\"Write as notation\""));
+    let request = json!({"verb": "window", "widget": 40, "dialogs": ids}).to_string();
+    call_json(&mut e, &request);
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
     let said = |e: &mut NotesEditor, name: &str, tag: &str| {
         let event = Event {
@@ -1107,69 +1164,99 @@ fn entering_notation_in_a_window_with_the_dialog_asks_how_first() {
         };
         e.event(&event, 1)
     };
-    let dialog = ids["notation"].as_i64().unwrap();
-    let out = e.event(&window_verb("convert_notation"), 1);
-    assert!(out.converted.is_none(), "nothing is converted yet");
+    let before = sequence.lock().unwrap().clone();
+    let out = e.event(&window_verb(NOTATION_MODE), 1);
     let answer = serde_json::to_value(out.answer.unwrap()).unwrap();
-    assert!(
-        answer
-            .to_string()
-            .contains(&format!(r#"{{"props":{{"open":1}},"widget":{dialog}}}"#)),
-        "{answer}"
+    let props = |name: &str| {
+        let corrections = answer["corrections"].as_array().unwrap();
+        let of = |c: &&Value| c["widget"] == ids[name];
+        corrections
+            .iter()
+            .filter(of)
+            .map(|c| c["props"].clone())
+            .reduce(|mut a, b| {
+                a.as_object_mut()
+                    .unwrap()
+                    .extend(b.as_object().unwrap().clone());
+                a
+            })
+            .unwrap()
+    };
+    assert_eq!(props("notation")["open"], 1, "{answer}");
+    // the key is the file's: shown, and not asked
+    let key = props("notation:key");
+    assert_eq!(
+        (&key["index"], &key["enabled"]),
+        (&json!(10), &json!(false))
     );
-    // Cancel: nothing is made
-    let out = said(&mut e, "notation:cancel", "click");
-    assert!(out.converted.is_none() && out.record.is_none());
+    assert_eq!(
+        props("notation:meter"),
+        json!({"value": "4/4", "enabled": true})
+    );
+    // Cancel: the mode is off and nothing is said
+    said(&mut e, "notation:cancel", "click");
+    assert_eq!(e.editing().mode, Mode::Events);
+    assert_eq!(*sequence.lock().unwrap(), before);
     // OK, in 3/4 with ties
-    e.event(&window_verb("convert_notation"), 1);
+    e.event(&window_verb(NOTATION_MODE), 1);
     said(&mut e, "notation:meter", "3/4");
     said(&mut e, "notation:writing", "2");
     let out = said(&mut e, "notation:ok", "click");
-    assert!(out.record.is_none(), "a copy is no edit");
-    assert!(!sequence.lock().unwrap().page);
-    assert_eq!(e.editing().mode, Mode::Midi);
-    let copy: EventSequence =
-        serde_json::from_value(out.converted.expect("the copy")["sequence"].clone()).unwrap();
-    assert!(copy.page);
+    assert!(out.record.is_some(), "{:?}", out.answer);
+    assert_eq!(e.editing().mode, Mode::Notation);
+    let held = sequence.lock().unwrap().clone();
+    assert_eq!(held.events, before.events, "the notes are as they were");
+    assert_eq!(held.format().name(), "events");
+    assert_eq!(held.midi_meters(4), [(0, 3, 4)]);
+    assert_eq!(held.key_said(), Some("Eb"));
     assert_eq!(
-        copy.parts_read()[0].writing.polyphony,
+        held.parts_read()[0].writing.polyphony,
         clausters_document::events::Polyphony::Ties
     );
-    let bars = clausters_editing::notes::bars(&copy);
-    assert_eq!(bars[1], 3.0, "a bar of three beats");
-    // a grid's triplets, eighths and sixteenths, are read as what they are
-    // with the form left as it opens
-    let beats = [
-        0.0,
-        1.0 / 3.0,
-        2.0 / 3.0,
-        1.0,
-        7.0 / 6.0,
-        4.0 / 3.0,
-        1.5,
-        2.0,
-    ];
-    sequence.lock().unwrap().events = beats
-        .iter()
-        .zip(beats[1..].iter().chain([&3.0]))
-        .map(|(at, next)| SeqEvent::new(*at, json!({"midinote": 60, "dur": next - at})))
-        .collect();
-    e.event(&window_verb("convert_notation"), 1);
-    let out = said(&mut e, "notation:ok", "click");
-    let copy: EventSequence =
-        serde_json::from_value(out.converted.expect("the copy")["sequence"].clone()).unwrap();
-    let written: Vec<Value> = copy
-        .events
-        .iter()
-        .map(|event| event.data.0["value"].clone())
-        .collect();
-    let (eighth, sixteenth) = (json!([1, 12]), json!([1, 24]));
-    assert_eq!(written[..3], [eighth.clone(), eighth.clone(), eighth]);
-    assert_eq!(
-        written[3..6],
-        [sixteenth.clone(), sixteenth.clone(), sixteenth]
+    // off and on again: everything is said
+    e.event(&window_verb(NOTATION_MODE), 2);
+    assert_eq!(e.editing().mode, Mode::Events);
+    let out = e.event(&window_verb(NOTATION_MODE), 2);
+    assert_eq!(e.editing().mode, Mode::Notation);
+    assert!(out.record.is_none());
+}
+
+/// **A script says it with the call**, and is asked nothing: what it leaves
+/// out is read, and not kept.
+#[cfg(feature = "notation")]
+#[test]
+fn a_script_turns_the_notation_mode_on_with_what_it_says() {
+    let sequence = shared();
+    let mut e = editor(sequence.clone());
+    let verb = |values: Value| {
+        let mut event = window_verb(NOTATION_MODE);
+        event.args.push(values);
+        event
+    };
+    let out = e.event(
+        &verb(json!({"on": true, "meter": "5/8", "tuplets": [3]})),
+        1,
     );
-    assert_eq!(written[6..], [json!([1, 8]), json!([1, 4])]);
+    assert!(out.record.is_some(), "{:?}", out.answer);
+    let held = sequence.lock().unwrap().clone();
+    assert_eq!(held.midi_meters(4), [(0, 5, 8)]);
+    assert_eq!(held.reading().unwrap(), &json!({"tuplets": [3]}));
+    e.event(&verb(json!({"on": true})), 2);
+    assert_eq!(e.editing().mode, Mode::Notation, "on is not the other");
+    for (bad, why) in [
+        (
+            json!({"on": true, "meter": "three"}),
+            "a meter is written as 3/4",
+        ),
+        (json!({"on": true, "key": "H"}), "tonic"),
+    ] {
+        let out = e.event(&verb(bad), 2);
+        assert!(out.record.is_none());
+        let told = serde_json::to_string(&out.answer).unwrap();
+        assert!(told.contains(why), "{told}");
+    }
+    e.event(&verb(json!({"on": false})), 2);
+    assert_eq!(e.editing().mode, Mode::Events);
 }
 
 /// **A meter that is not one keeps the dialog up**, and says why.
@@ -1187,7 +1274,7 @@ fn a_meter_that_is_not_one_is_refused_in_the_dialog() {
         &json!({"verb": "window", "widget": 40, "dialogs": ids}).to_string(),
     );
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
-    e.event(&window_verb("convert_notation"), 1);
+    e.event(&window_verb(NOTATION_MODE), 1);
     let event = |name: &str, tag: &str| Event {
         addr: "/gui_event".into(),
         args: vec![ids[name].clone(), json!(1), json!(0), json!(tag)],
@@ -1197,7 +1284,7 @@ fn a_meter_that_is_not_one_is_refused_in_the_dialog() {
     assert!(out.record.is_none());
     let answer = serde_json::to_value(out.answer.unwrap()).unwrap();
     assert!(answer.to_string().contains("a meter is written as 3/4"));
-    assert!(out.converted.is_none());
+    assert_eq!(e.editing().mode, Mode::Events);
 }
 
 /// **A bare window has no dialog**, and converts as it did.
@@ -1277,7 +1364,7 @@ fn a_note_in_notation_mode_is_written_and_its_sound_derived() {
     assert_eq!(e.actions(true, false)["write_ties"].checked, Some(true));
 }
 
-/// **A mark of a page is the notation mode's**: in MIDI mode it is refused
+/// **A mark of a page is the notation mode's**: in events mode it is refused
 /// with why, and the menu reads it unavailable.
 #[test]
 fn a_page_s_mark_waits_for_the_notation_mode() {
@@ -1287,15 +1374,17 @@ fn a_page_s_mark_waits_for_the_notation_mode() {
     assert!(!e.actions(false, false)["slur"].enabled);
 }
 
-/// **Without the notation layer a conversion into notation says why it is
-/// not there**, and makes nothing.
+/// **Without the notation layer the mode says why it is not there**, and
+/// stays off.
 #[cfg(not(feature = "notation"))]
 #[test]
-fn without_the_notation_layer_the_conversion_says_why() {
+fn without_the_notation_layer_the_mode_says_why() {
     let mut e = editor(shared());
-    let out = e.event(&window_verb("convert_notation"), 1);
-    assert!(out.record.is_none() && out.converted.is_none());
-    assert_eq!(e.editing().mode, Mode::Midi);
+    let out = e.event(&window_verb(NOTATION_MODE), 1);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("notation layer"), "{told}");
+    assert!(out.record.is_none());
+    assert_eq!(e.editing().mode, Mode::Events);
 }
 
 /// **A page's marks are drawn with the engraver's symbols**, asked once and
@@ -1322,7 +1411,7 @@ fn a_page_s_marks_are_drawn_with_the_engraver_s_symbols() {
     assert_eq!(
         *asked.lock().unwrap(),
         0,
-        "a roll in MIDI mode asks nothing"
+        "a roll in events mode asks nothing"
     );
     let sequence = page();
     let mut e = new_json(sequence.clone(), r#"{"rate": 100.0, "version": 1}"#);
@@ -1718,7 +1807,7 @@ fn a_client_s_roll_has_new_open_and_close_file_and_a_view_none() {
     );
 }
 
-/// **The MIDI mode edits one channel or every one, the window's**: a
+/// **The events mode edits one channel or every one, the window's**: a
 /// channel chosen from the menu is the one in force and the roll veils the
 /// others' notes; nothing is recorded; a script sets it through `sync`; and
 /// under MPE it is refused with why, from the menu and from a script.

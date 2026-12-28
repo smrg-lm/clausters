@@ -196,33 +196,36 @@ await roll.setLane("velocity"); // the lane shown
 
 ## Notation mode
 
-A sequence written as a page (its notes on staves and voices, with written
-values) opens in notation mode, where the Notation menu writes on what is
-marked:
+The roll shows a sequence as it is played or as the page it reads as, and
+`mode` says which. `notation_mode()` goes to the page, saying what it needs and
+the sequence does not; there the Notation menu writes on what is marked:
 
 ```python
-print(roll.mode)                        # "midi" or "notation"
-written = roll.to_notation(meter="3/4", division=16)   # a copy, as a page
+print(roll.mode)                        # "events" or "notation"
+roll.notation_mode(meter="3/4", key="Bb", division=16)   # no note moves
 roll.slur()
 roll.staccato()
 roll.dynamic("mf")
 roll.voice = (0, 1)                     # staff 0, voice 1: where a drawn note goes
+roll.notation_mode(False)
 ```
 
 ```javascript
-console.log(await roll.mode());         // "midi" or "notation"
-const written = roll.toNotation({ meter: "3/4", division: 16 });   // a copy, as a page
+console.log(await roll.mode());         // "events" or "notation"
+await roll.notationMode(true, { meter: "3/4", key: "Bb", division: 16 });   // no note moves
 await roll.slur();
 await roll.staccato();
 await roll.dynamic("mf");
 await roll.setVoice([0, 1]);            // staff 0, voice 1: where a drawn note goes
+await roll.notationMode(false);
 ```
 
 `tie()`, `slur_join()`, `tenuto()`, `accent()`, `marcato()`, `breath()` and
 `pedal()` are its other entries; `writing` says whether the parts write their
-polyphony in `"voices"` or with `"ties"`; `to_midi(spec)` is a copy as a
-performance for MIDI 1.0, MPE or 2.0, and `to_events()` a copy as an event
-sequence.
+polyphony in `"voices"` or with `"ties"`. `to_midi(spec)` is a copy written for
+MIDI 1.0, MPE or 2.0, which has no notation mode, and `to_events()` a copy that is
+a sequence. `sequence.notated(...)` is a copy written as its page, every note
+where it is written.
 
 ## Playing
 
@@ -343,9 +346,10 @@ Beside the members every application shares
 | `step_up()`, `step_down()`, `octave_up()`, `octave_down()` | transpositions |
 | `select_pitch()`, `select_channel()`, `select_voice()`, `select_staff()` | selections by what notes share |
 | `add_curve(kind)`, `add_note_curve(kind)`, `remove_curve()`, `lane` | the curves and the lane shown |
+| `mode`, `notation_mode(on, meter=..., key=..., division=..., tuplets=..., writing=...)` | Notation → Notation mode |
 | `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
 | `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
-| `to_notation(meter=..., division=..., tuplets=..., writing=...)`, `to_midi(spec)`, `to_events()` | the conversions, as copies |
+| `to_midi(spec)`, `to_events()` | the conversions, as copies |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | the panels, by name: `events`, `display`, `tempo` |
 | `display`, `set_display(...)` | the display settings |
 | `new_file()`, `open_file(path)`, `close_file()`, `save(path)` | the File menu |

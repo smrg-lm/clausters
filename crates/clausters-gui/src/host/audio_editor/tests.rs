@@ -2806,13 +2806,13 @@ fn two_notes() -> Value {
     ]})
 }
 
-/// **A roll's dialog is numbered by the host**, as a score's is: a
-/// conversion of a take into notation asks how first, and OK opens the
-/// copy in a roll of its own, written as a page, the take's history
-/// untouched.
+/// **A roll's dialog is numbered by the host**, as a score's is: the
+/// notation mode asks what its page needs and the take does not say, and OK
+/// turns it on in the same window, no note changed and what was said one
+/// entry of its history.
 #[cfg(feature = "notation")]
 #[test]
-fn a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own() {
+fn a_roll_asks_what_its_page_needs_before_the_notation_mode() {
     use std::net::{Ipv4Addr, SocketAddr};
 
     let mut host = host();
@@ -2828,53 +2828,34 @@ fn a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own() {
     let widget = |host: &Host, name: &str| host.own_widget_id(structure, AUDIO, name).unwrap();
     let notation = widget(&host, "dialog:notation");
     assert!(!dialog_up(&host, def_id, notation));
-    let message = host.event_message(def_id, 1, vec![OscType::String("convert_notation".into())]);
+    let message = host.event_message(def_id, 1, vec![OscType::String("notation_mode".into())]);
     assert!(host.deliver(def_id, &message));
     until(&mut host, "the dialog never came up", |h| {
         dialog_up(h, def_id, notation)
     });
-    let before: Vec<i32> = host
-        .audio
-        .as_ref()
-        .unwrap()
-        .windows
-        .keys()
-        .copied()
-        .collect();
     let ok = widget(&host, "dialog:notation:ok");
     let click = host.event_message(ok, 2, vec![OscType::String("click".into())]);
     assert!(host.deliver(def_id, &click));
-    until(&mut host, "the copy's roll never opened", |h| {
-        h.audio.as_ref().unwrap().windows.len() > before.len()
+    let mode =
+        |host: &mut Host| ask(host, def_id, json!({"member": {"verb": "editing"}}))["mode"].clone();
+    until(&mut host, "the notation mode never came on", |h| {
+        mode(h) == "notation"
     });
-    let copy = *host
-        .audio
-        .as_ref()
+    let held = ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "handle", "call": {"verb": "state"}}}),
+    );
+    let starts: Vec<Option<f64>> = held["events"]
+        .as_array()
         .unwrap()
-        .windows
-        .keys()
-        .find(|id| !before.contains(id))
-        .unwrap();
-    until(&mut host, "the copy's roll was never drawn", |h| {
-        h.window_def(copy).is_some()
-    });
-    let format = |host: &mut Host, window: i32| {
-        ask(
-            host,
-            window,
-            json!({"do": {"verb": "handle", "call": {"verb": "format"}}}),
-        )["format"]
-            .clone()
-    };
-    assert_eq!(format(&mut host, copy), "notation");
-    assert_eq!(format(&mut host, def_id), "events", "the take is as it was");
+        .iter()
+        .map(|event| event["at"].as_f64())
+        .collect();
+    assert_eq!(starts, [Some(0.0), Some(1.0)], "no note moved: {held}");
+    assert_eq!(held["format"], "events", "nor is it a page: {held}");
     let history = ask(&mut host, def_id, json!({"query": "history"}));
-    assert_eq!(history["canUndo"], false, "{history}");
-    // the copy is in no file: its title says so, and a close would ask
-    until(&mut host, "the copy never said it is not saved", |h| {
-        h.window_title(copy)
-            .is_some_and(|title| title.starts_with('*'))
-    });
+    assert_eq!(history["canUndo"], true, "what was said is kept: {history}");
 }
 
 /// **The MIDI input is the applications' while a roll is armed**, which the

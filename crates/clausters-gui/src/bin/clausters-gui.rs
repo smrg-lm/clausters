@@ -137,7 +137,7 @@ usage:
                             edited, played and saved here, on an engine this
                             host opens on the machine's output. A page is
                             edited in notation mode and saved as MEI, a
-                            performance in MIDI mode and saved as the MIDI file
+                            performance in events mode and saved as the MIDI file
                             of its spec; Ctrl+S writes it to --save-to, asking
                             where without it
       --save-to <file>      where Ctrl+S writes the multitrack, the score or the

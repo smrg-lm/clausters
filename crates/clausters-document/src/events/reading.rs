@@ -179,6 +179,34 @@ impl Transcription {
     }
 }
 
+impl EventSequence {
+    /// **Whether it stands as its page is written**: it is written as notation
+    /// and each of its notes states its written value and starts where one can
+    /// be written. An edit of what is played -- a note moved off the grid, one
+    /// drawn with no value -- leaves a page that has to be read again.
+    #[must_use]
+    pub fn stands_written(&self) -> bool {
+        self.page
+            && (self.events.iter())
+                .filter(|event| Type::of(event.keys()) == Type::Note)
+                .all(|event| {
+                    let keys = event.keys();
+                    // a grace note starts where it is played, before its note
+                    let written = keys.contains_key("grace") || placed(event.at.0);
+                    keys.contains_key("value") && written
+                })
+    }
+}
+
+/// Whether a note can be written at beat `at`: on a written value, plain or of
+/// a tuplet, exactly, as a page places one and a hand does only on a grid.
+fn placed(at: f64) -> bool {
+    (1..=15).step_by(2).any(|of| {
+        let steps = at * f64::from(of) * 64.0;
+        (steps - steps.round()).abs() < 1e-5
+    })
+}
+
 /// **How long a note is written, in beats**: its `dur`, which a pattern or a
 /// page stated. A note that states none was drawn or played and is written
 /// from what it sounds, its `sustain`; one that states neither lasts a beat.

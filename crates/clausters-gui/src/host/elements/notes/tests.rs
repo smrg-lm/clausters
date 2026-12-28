@@ -1532,7 +1532,7 @@ fn a_verb_that_acts_on_nothing_says_why_rather_than_nothing() {
 
 /// **A roll does not take a note of a voice or a channel other than the
 /// one edited**: the lists it is drawn with ride beside the notes, a
-/// dimmed note is no hit and no marquee takes it, MIDI mode's empty lists
+/// dimmed note is no hit and no marquee takes it, events mode's empty lists
 /// take them away, and a channel edited veils the others' again.
 #[test]
 fn a_note_of_another_voice_is_drawn_faint_and_not_taken() {
@@ -1559,9 +1559,9 @@ fn a_note_of_another_voice_is_drawn_faint_and_not_taken() {
     assert!(r.set("voices", &serde_json::json!([])) && r.set("dimmed", &serde_json::json!([])));
     assert!(
         r.hit((x, high), &input).note.is_some(),
-        "in MIDI mode every note is taken"
+        "in events mode every note is taken"
     );
-    // a channel edited in MIDI mode veils the others' notes the same way
+    // a channel edited in events mode veils the others' notes the same way
     assert!(r.set("dimmed", &serde_json::json!([0, 1])));
     assert!(r.hit((x, high), &input).note.is_none(), "another channel");
     assert_eq!(r.velocity_shown(), vec![0], "nor has a velocity bar");

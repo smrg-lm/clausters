@@ -8,7 +8,7 @@
 //! every selected note **as the roll would write it**: the notes are reported
 //! to the roll's own reading (`clausters_editing::notes::intake`) with that
 //! value changed, so each mode keeps its rules -- a written value on the
-//! reading's grid in notation mode, the page's keys dropped where MIDI mode
+//! reading's grid in notation mode, the page's keys dropped where events mode
 //! contradicts them -- and the edit is one entry of the sequence's history.
 //!
 //! What the inspector shows of the selection is one value a field when the

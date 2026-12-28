@@ -117,7 +117,7 @@ impl Notes {
     }
 
     /// **The notes the roll does not take, veiled**: in notation mode a voice
-    /// other than the one edited, in MIDI mode a channel other than the one
+    /// other than the one edited, in events mode a channel other than the one
     /// edited (`dimmed`). A veiled note is no hit and has no velocity bar.
     pub(super) fn draw_veils(
         &self,

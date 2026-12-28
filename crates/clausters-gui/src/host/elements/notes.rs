@@ -168,7 +168,7 @@ pub struct Notes {
     /// drawn as long as it is written, with this inside it), its `voices`
     /// (`staff voice` pairs, which colour it), whether it is `dimmed` (a voice
     /// other than the one edited, drawn faint and not taken by a press) and
-    /// the dynamic it states (`labels`). Empty in MIDI mode.
+    /// the dynamic it states (`labels`). Empty in events mode.
     written: Written,
     /// What a recording under way was played, drawn as it comes (`growing`,
     /// `grown`).
@@ -679,10 +679,10 @@ impl Notes {
         }
     }
 
-    /// **Which MIDI the notes are written for**, in the cell under the
-    /// keyboard beside the ruler -- the one place in the roll a word about
-    /// the whole of it belongs, and empty otherwise. Nothing when the notes
-    /// are for the server, or when the roll has no such cell.
+    /// **What the notes are written for**, a MIDI spec or none, in the cell
+    /// under the keyboard beside the ruler -- the one place in the roll a
+    /// word about the whole of it belongs. Nothing where none is stated, or
+    /// when the roll has no such cell.
     fn draw_midi_spec(&self, d: &mut Draw, ctx: &Ctx) {
         if self.midi.is_empty() {
             return;

@@ -1476,8 +1476,8 @@ function keysOf(event: Event | EventProps): Record<string, unknown> {
  */
 export type Writing = "voices" | "ties" | { polyphony: "voices" | "ties"; voices_per_staff: number };
 
-/** A part's `writing` as the document reads it. */
-function writingOf(writing: Writing): Record<string, unknown> {
+/** A part's `writing` as the document reads it. @internal */
+export function writingOf(writing: Writing): Record<string, unknown> {
     if (typeof writing === "object") return { ...writing };
     if (writing !== "voices" && writing !== "ties") {
         throw new Error(`a writing is "voices" or "ties", not ${JSON.stringify(writing)}`);

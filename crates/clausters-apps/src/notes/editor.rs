@@ -122,8 +122,7 @@ pub const MONOPHONIC_VERB: &str = "monophonic";
 /// The verb that arms the roll, or lets it go.
 pub const ARM: &str = "arm";
 
-/// Why a page is not recorded into.
-const NO_PAGE: &str = "a page is written, not recorded into: convert a copy to MIDI";
+pub use mode::NOTATION_MODE;
 
 /// **The roll's file verbs**, answered by a roll that has a file
 /// ([`crate::file`]).
@@ -137,21 +136,19 @@ const WRITES_NO_FILE: &str = "this window writes no file";
 const NO_FILE: &str = "this roll is a view of another window's sequence: it has no file of its own";
 
 /// **The conversions**, each into a copy in another format, which opens in a
-/// roll of its own: the page (asked how in a window with the dialog), the
-/// three MIDI specs and the sequence for the server.
+/// roll of its own: the three MIDI specs, and the sequence.
 pub const CONVERSIONS: &[&str] = &[
-    "convert_notation",
     "convert_midi1",
     "convert_mpe",
     "convert_midi2",
     "convert_events",
 ];
 
-/// **The verbs of the roll's view and its writing**: the conversions, then
-/// what only the notation mode answers -- which part, staff or system it
-/// shows, the voice it edits, how a part writes its polyphony.
+/// **The verbs of the roll's view and its writing**: the notation mode, the
+/// conversions, then what only that mode answers -- which part, staff or
+/// system it shows, the voice it edits, how a part writes its polyphony.
 pub const MODE_VERBS: &[&str] = &[
-    "convert_notation",
+    NOTATION_MODE,
     "convert_midi1",
     "convert_mpe",
     "convert_midi2",
@@ -173,8 +170,7 @@ pub const MODE_VERBS: &[&str] = &[
 ];
 
 /// The verbs only the notation mode answers: [`MODE_VERBS`] past the
-/// conversions;
-/// the marks a page writes over the selected notes are the editing crate's
+/// conversions; the marks a page writes over the selected notes are the editing crate's
 /// ([`clausters_editing::notes::notation::ARTICULATIONS`]), and only the
 /// notation mode answers them too (`only_in_notation`).
 pub const NOTATION_VERBS: &[&str] = &[
@@ -287,6 +283,11 @@ pub struct NotesEditor {
     /// **How the roll edits** -- monophonically or not: the window's own, as
     /// snap is, and never the sequence's.
     editing: Editing,
+    /// **Whether the roll is in notation mode** ([`mode`]), as the window
+    /// chose it: `None` until it does, in the mode the sequence opens in.
+    notation: Option<bool>,
+    /// The pages the sequence was read into last.
+    pages: mode::Pages,
     /// The dialog: its widgets by name, and the form that is up.
     dialogs: dialogs::Dialogs,
     /// **Whether the panel is shown**: the inspector and the list of events
@@ -521,6 +522,8 @@ impl NotesEditor {
             tool: "select",
             looping: false,
             editing: Editing::default(),
+            notation: None,
+            pages: mode::Pages::default(),
             dialogs: dialogs::Dialogs::default(),
             panel: false,
             marked: Vec::new(),
@@ -631,6 +634,7 @@ impl NotesEditor {
         self.gestures = crate::parameters::Gestures::default();
         self.leaving = None;
         self.range = None;
+        self.notation = None;
         self.marked.clear();
         let saved = self.held().clone();
         self.set_saved(saved);
@@ -707,15 +711,15 @@ impl NotesEditor {
         })
     }
 
-    /// **How the roll edits**, its mode the one the sequence's format allows.
+    /// **How the roll edits**, its mode with it.
     pub fn editing(&self) -> Editing {
         self.editing_over(&self.held())
     }
 
-    /// How the roll edits `held`, the sequence it holds: the window's state,
-    /// in the mode its format allows ([`Mode::of`]).
+    /// How the roll edits `held`, the sequence it holds or the page it is
+    /// shown as: the window's state, in its mode ([`Self::mode_over`]).
     fn editing_over(&self, held: &EventSequence) -> Editing {
-        let mode = Mode::of(held);
+        let mode = self.mode_over(held);
         Editing {
             mode,
             // a channel is chosen only where one can be
@@ -727,23 +731,18 @@ impl NotesEditor {
         }
     }
 
-    /// **The channel the MIDI mode edits, chosen** (`None` for every one),
+    /// **The channel the events mode edits, chosen** (`None` for every one),
     /// or why it is not: a page is edited by its voice, and under MPE a
     /// channel is one note's. The window's, like the voice: no edit.
     fn choose_channel(&mut self, channel: Option<u8>) -> Option<String> {
         if channel.is_some() {
             let held = self.held();
-            if let Some(why) = roll::channel_refused(&held, Mode::of(&held)) {
+            if let Some(why) = roll::channel_refused(&held, self.mode_over(&held)) {
                 return Some(why.into());
             }
         }
         self.editing.channel = channel.map(|c| c.min(15));
         None
-    }
-
-    /// Whether the roll is in notation mode: its sequence is written as a page.
-    fn notation(&self) -> bool {
-        Mode::of(&self.held()) == Mode::Notation
     }
 
     /// The grid a note lands on, in beats; `0` for none.
@@ -771,10 +770,10 @@ impl NotesEditor {
     /// **Armed, or let go.**
     ///
     /// # Errors
-    /// On a page, which is written and not recorded into.
+    /// In the notation mode, whose notes are written and not played.
     pub fn arm(&mut self, on: bool) -> Result<(), String> {
-        if on && self.held().format() == events::Format::Notation {
-            return Err(NO_PAGE.into());
+        if on && self.notation() {
+            return Err(mode::NOT_RECORDED.into());
         }
         self.armed = on;
         Ok(())
@@ -843,8 +842,10 @@ impl NotesEditor {
         redo: bool,
     ) -> std::collections::BTreeMap<&'static str, clausters_editing::verbs::ActionState> {
         let held = self.held();
-        let notation = held.format() == events::Format::Notation;
-        let channel_refused = roll::channel_refused(&held, Mode::of(&held));
+        let mode = self.mode_over(&held);
+        let notation = mode == Mode::Notation;
+        let no_notation = self.no_notation(&held);
+        let channel_refused = roll::channel_refused(&held, mode);
         // what the sequence's format, or the one a copy is asked in, has no
         // spelling for
         let unsaid: std::collections::BTreeMap<&str, String> = (roll::lanes::CURVE_VERBS.iter())
@@ -867,6 +868,7 @@ impl NotesEditor {
                 crate::grid::LINES => Some(self.grid_lines),
                 MONOPHONIC_VERB => Some(self.editing.monophonic),
                 ARM => Some(self.armed),
+                NOTATION_MODE => Some(notation),
                 _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
                 "loop" => Some(self.looping),
                 "show_system" => Some(self.editing.scope == Scope::System),
@@ -900,9 +902,15 @@ impl NotesEditor {
         .map(|(verb, mut state)| {
             // what is a page's is the notation mode's
             if only_in_notation(verb) && !notation {
-                state.refuse(
-                    "the sequence is not written as notation: convert a copy to edit a page",
-                );
+                state.refuse(no_notation.unwrap_or(roll::MODE_IS_OFF));
+            }
+            if verb == NOTATION_MODE
+                && let Some(why) = no_notation
+            {
+                state.refuse(why);
+            }
+            if verb == ARM && notation {
+                state.refuse(mode::NOT_RECORDED);
             }
             if let Some(why) = unsaid.get(verb) {
                 state.refuse(why);
@@ -940,7 +948,17 @@ impl NotesEditor {
     /// or what the edit renumbered of what it brought in.
     fn record(&mut self, intent: EventsIntent, label: &str, out: &mut Outcome) -> Option<String> {
         self.gestures.interrupted();
-        match self.held().edit(intent) {
+        let edited = {
+            let mut held = self.held();
+            match self.page_over(&held) {
+                Some(page) => Self::made(&held, Some(&page), intent).and_then(|made| {
+                    let intent = events::amend::between(&held, &made).0;
+                    held.edit(intent)
+                }),
+                None => held.edit(intent),
+            }
+        };
+        match edited {
             Ok(change) if change.applied => {
                 out.record = Some(recorded(&change, label));
                 out.changed = true;
@@ -986,11 +1004,12 @@ impl NotesEditor {
     fn mode_verb(
         &mut self,
         verb: &str,
+        values: &[Value],
         out: &mut Outcome,
         shown: &mut Vec<Correction>,
     ) -> Option<String> {
         let staves = || {
-            self.held()
+            self.shown()
                 .parts_read()
                 .iter()
                 .map(|p| p.staves.max(1))
@@ -1001,17 +1020,17 @@ impl NotesEditor {
             return self.choose_channel(channel);
         }
         match verb {
-            _ if CONVERSIONS.contains(&verb) => return self.convert_by(verb, out, shown),
+            NOTATION_MODE => return self.notation_verb(values, out, shown),
+            _ if CONVERSIONS.contains(&verb) => return self.convert_by(verb, out),
             _ if !self.notation() => {
-                return Some(
-                    "the sequence is not written as notation: convert a copy to edit a page".into(),
-                );
+                let why = self.no_notation(&self.held());
+                return Some(why.unwrap_or(roll::MODE_IS_OFF).into());
             }
             "show_system" => self.editing.scope = Scope::System,
             "show_staff" => self.editing.scope = Scope::Staff(self.editing.voice[0]),
             "show_part" => {
                 let staff = self.editing.voice[0];
-                let parts = self.held().parts_read();
+                let parts = self.shown().parts_read();
                 let mut first = 0;
                 let part = parts
                     .iter()
@@ -1052,7 +1071,7 @@ impl NotesEditor {
             "color_part" => self.editing.color_by = ColorBy::Part,
             "write_voices" | "write_ties" => {
                 let ties = verb == "write_ties";
-                let mut parts = self.held().parts_read();
+                let mut parts = self.shown().parts_read();
                 for part in &mut parts {
                     part.writing.polyphony = if ties {
                         clausters_document::events::Polyphony::Ties
@@ -1072,48 +1091,18 @@ impl NotesEditor {
         None
     }
 
-    /// **A conversion asked by its verb**: into notation, asked how first in
-    /// a window with the dialog and read with what the sequence stores
-    /// otherwise; into a MIDI spec, at once. The refusal, if any.
-    fn convert_by(
-        &mut self,
-        verb: &str,
-        out: &mut Outcome,
-        shown: &mut Vec<Correction>,
-    ) -> Option<String> {
+    /// **A conversion asked by its verb**. The refusal, if any.
+    fn convert_by(&self, verb: &str, out: &mut Outcome) -> Option<String> {
         if let Some(why) = conversion_refused(verb, &self.held()) {
             return Some(why);
         }
-        if verb == "convert_notation" {
-            if self.dialogs.numbered(dialogs::forms()) {
-                let held = dialogs::notation_of(&self.held());
-                shown.extend(forms::corrections(
-                    self.dialogs.open(dialogs::Form::Notation, held),
-                ));
-                return None;
-            }
-            let copy = self.held().notated(None, None, None);
-            return self.converted(copy, "notation", out);
-        }
         if verb == "convert_events" {
             let copy = self.held().as_events();
-            return self.converted(Ok(copy), "event sequence", out);
+            return self.converted(Ok(copy), "sequence", out);
         }
         let (spec, name) = spec_of(verb)?;
         let copy = self.held().as_midi(spec);
         self.converted(copy, name, out)
-    }
-
-    /// **The conversion into notation `reading` and `writing` say**, made
-    /// into a copy. The refusal, if any.
-    fn convert(
-        &mut self,
-        reading: Value,
-        writing: clausters_document::events::Writing,
-        out: &mut Outcome,
-    ) -> Option<String> {
-        let copy = self.held().notated(Some(reading), Some(writing), None);
-        self.converted(copy, "notation", out)
     }
 
     /// **A conversion's copy handed to the caller** to open in a roll of its
@@ -1138,7 +1127,7 @@ impl NotesEditor {
     }
 
     /// **What a widget of the dialogs said**: a field kept as it is typed or
-    /// chosen; `OK` what the form up holds -- the conversion into a copy, the
+    /// chosen; `OK` what the form up holds -- the notation mode turned on, the
     /// file opened, the path saved to, the close form's Save -- the form left
     /// up with the reason when it is refused; a pick in the Open form's
     /// chooser as its `OK`; `Cancel` the form taken down; and the close
@@ -1174,11 +1163,8 @@ impl NotesEditor {
             }
             Said::Accept => match open.form {
                 Form::Notation => {
-                    let how = dialogs::conversion(&open, &self.held());
-                    match how {
-                        Ok((reading, writing)) => self.convert(reading, writing, out),
-                        Err(why) => Some(why),
-                    }
+                    let said = dialogs::Stated::of(&open, &self.held());
+                    self.turn_on(&said, out)
                 }
                 Form::Open => self.open_chosen(open.paths(), out),
                 Form::SaveAs(_) => {
@@ -1242,7 +1228,7 @@ impl NotesEditor {
         self.widget = Some(widget);
         let glyphs = self.glyphs_owed();
         let (mut drawn, projection) = {
-            let held = self.held();
+            let held = self.shown();
             let axis = Axis::of(&held, self.rate);
             let editing = self.editing_over(&held);
             let drawn = roll::project(&held, &self.domain, &axis, &editing);
@@ -1274,7 +1260,7 @@ impl NotesEditor {
             drawn.insert("growing".into(), json!(self.grows()));
         }
         drawn.insert("tool".into(), json!(self.tool));
-        let ruler = self.time_ruler(&bars, &self.held());
+        let ruler = self.time_ruler(&bars, &self.shown());
         if let Some(ruler) = &ruler {
             ruler.rule(&mut drawn);
         }
@@ -1358,7 +1344,7 @@ impl NotesEditor {
     /// The sequence's lanes, of the channel edited ([`roll::lanes`]).
     fn lanes(&self) -> Vec<(String, String)> {
         let channel = self.editing().channel;
-        roll::lanes(&self.held(), channel)
+        roll::lanes(&self.shown(), channel)
     }
 
     /// **The lanes offered as tabs**: the sequence's, but those the display
@@ -1563,7 +1549,7 @@ impl NotesEditor {
     /// **What the inspector's panel shows**, when the window numbered its
     /// widgets.
     fn events_contents(&self) -> Option<Vec<Value>> {
-        let held = self.held();
+        let held = self.shown();
         let axis = Axis::of(&held, self.rate);
         panel::panel(
             self.widget?,
@@ -1621,7 +1607,7 @@ impl NotesEditor {
         if !self.dialogs.ids.contains_key(panel::LIST) {
             return Vec::new();
         }
-        let held = self.held();
+        let held = self.shown();
         let axis = Axis::of(&held, self.rate);
         let editing = self.editing_over(&held);
         let way = panel::Way {
@@ -1678,11 +1664,13 @@ impl NotesEditor {
             Some(start) => start,
             None => {
                 let sequence = self.held().clone();
+                let page = self.page_over(&sequence);
+                let read = page.as_deref().unwrap_or(&sequence);
                 let change = panel::is_change(
-                    &sequence,
+                    read,
                     &self.domain,
-                    &Axis::of(&sequence, self.rate),
-                    &self.editing_over(&sequence),
+                    &Axis::of(read, self.rate),
+                    &self.editing_over(read),
                     &self.marked,
                     self.relative,
                     name,
@@ -1698,11 +1686,13 @@ impl NotesEditor {
             }
         };
         let from = &start.sequence;
+        let page = self.page_over(from);
+        let read = page.as_deref().unwrap_or(from);
         let report = panel::report(
-            from,
+            read,
             &self.domain,
-            &Axis::of(from, self.rate),
-            &self.editing_over(from),
+            &Axis::of(read, self.rate),
+            &self.editing_over(read),
             &self.marked,
             name,
             value,
@@ -1766,7 +1756,7 @@ impl NotesEditor {
         }
         let worths = self.worths();
         let mut corrections: Vec<Correction> = worths.iter().map(|w| w.correction()).collect();
-        let held = self.held();
+        let held = self.shown();
         let axis = Axis::of(&held, self.rate);
         corrections.extend(panel::corrections(
             &held,
@@ -1804,7 +1794,7 @@ impl NotesEditor {
             .filter_map(Value::as_f64)
             .map(|v| v.max(0.0) as usize)
             .collect();
-        let marked = panel::ids_of_rows(&self.held(), &rows);
+        let marked = panel::ids_of_rows(&self.shown(), &rows);
         self.mark(marked);
         let mut corrections = vec![Correction {
             widget: self.widget.map_or(0, i64::from),
@@ -1867,7 +1857,7 @@ impl NotesEditor {
     /// choices stand.
     fn standing(&self) -> Told {
         let drawn = {
-            let held = self.held();
+            let held = self.shown();
             let axis = Axis::of(&held, self.rate);
             roll::project(&held, &self.domain, &axis, &self.editing_over(&held))
         };
@@ -1876,7 +1866,7 @@ impl NotesEditor {
 
     /// [`Self::standing`], of a roll that draws `drawn`.
     fn standing_with(&self, drawn: roll::Projection) -> Told {
-        let held = self.held();
+        let held = self.shown();
         let axis = Axis::of(&held, self.rate);
         let mut props = Map::new();
         if let Ok(map) = serde_json::to_string(&axis.map) {
@@ -2093,7 +2083,7 @@ impl NotesEditor {
                 .filter_map(Value::as_f64)
                 .map(|v| v.max(0.0) as u64)
                 .collect();
-            let held = self.held();
+            let held = self.shown();
             let chosen =
                 roll::select_like(&held, tag, &ids, &self.domain, &self.editing_over(&held));
             drop(held);
@@ -2115,7 +2105,7 @@ impl NotesEditor {
                 return (Some(crate::notes::READ_ONLY.into()), Vec::new());
             }
             let copied = {
-                let held = self.held();
+                let held = self.shown();
                 let axis = Axis::of(&held, self.rate);
                 roll::copies::copy(&held, values, &axis, &self.domain)
             };
@@ -2199,7 +2189,9 @@ impl NotesEditor {
         }
         let edited = {
             let mut sequence = self.held();
-            let read = from.unwrap_or(&sequence);
+            let start = from.unwrap_or(&sequence);
+            let page = self.page_over(start);
+            let read = page.as_deref().unwrap_or(start);
             let axis = Axis::of(read, self.rate);
             let editing = self.editing_over(read);
             let intake = roll::intake(read, tag, values, &axis, &self.domain, &editing);
@@ -2214,16 +2206,14 @@ impl NotesEditor {
                 return (None, Vec::new());
             };
             // what it makes of the sequence as the gesture found it is what
-            // the sequence is now, the notes it named before and not now too
-            let edited = match from {
-                Some(start) => {
-                    let mut left = start.clone();
-                    left.edit(intent).and_then(|_| {
-                        let intent = events::amend::between(&sequence, &left).0;
-                        sequence.edit(intent)
-                    })
-                }
-                None => sequence.edit(intent),
+            // the sequence is now, the notes it named before and not now too;
+            // and so with what an edit of its page makes of it
+            let edited = match (from, &page) {
+                (None, None) => sequence.edit(intent),
+                _ => Self::made(start, page.as_deref(), intent).and_then(|made| {
+                    let intent = events::amend::between(&sequence, &made).0;
+                    sequence.edit(intent)
+                }),
             };
             match edited {
                 Ok(change) => change.applied.then(|| {
@@ -2497,7 +2487,8 @@ impl Converse for NotesEditor {
             let tag = message.tag.clone();
             out.turn = Kind::Route;
             let mut shown = Vec::new();
-            let why = self.mode_verb(&tag, out, &mut shown);
+            let values = args.get(4..).unwrap_or_default();
+            let why = self.mode_verb(&tag, values, out, &mut shown);
             shown.extend(self.glyphs_owed());
             let roll = self.widget.map_or(0, i64::from);
             shown.extend(self.resync_widget(roll));
@@ -2676,10 +2667,10 @@ pub fn shared_of(request: &str) -> Shared {
 /// - `props` -- `widget`: what it is corrected with (`{}` for another widget).
 /// - `sync` -- `window` (the id it is open in, or `null`), `rate`, `editable`,
 ///   `midi_in`, `grid` (in beats, `0` for none), `snap` (the snap-to-grid
-///   switch), `armed` (answered `{"refused": why}` on a page), `tool` (what a plain press does, [`roll::TOOLS`]: answered
+///   switch), `armed` (answered `{"refused": why}` in the notation mode), `tool` (what a plain press does, [`roll::TOOLS`]: answered
 ///   `{"refused": why}` for a name none of them has), `monophonic`, `scope` (`{"show": "system"}`, or `"part"` or
 ///   `"staff"` with its `index`), `voice` (`[staff, voice]`), `channel` (the
-///   channel the MIDI mode edits, from 0, or `null` for every one: answered
+///   channel the events mode edits, from 0, or `null` for every one: answered
 ///   `{"refused": why}` where none is chosen, in notation mode and under
 ///   MPE), `color_by`
 ///   (`"voice"`, `"staff"` or `"part"`), `display` (a change of how the roll
@@ -2696,8 +2687,8 @@ pub fn shared_of(request: &str) -> Shared {
 ///   `display`, how the roll draws what is beyond its boxes
 ///   ([`display`]), and `format`, what the
 ///   sequence is written as ([`events::Format::name`]). The mode is the
-///   format's: no verb changes it, and a conversion makes a copy
-///   ([`CONVERSIONS`]).
+///   window's ([`NOTATION_MODE`]), and a conversion into another format makes
+///   a copy ([`CONVERSIONS`]).
 /// - `state` -- the sequence, whole.
 /// - `span` -- `span`: `[start, end]` in beats, or `null`: the time range the
 ///   space bar plays and the roll draws, as a sweep leaves it. `{}`.
@@ -3001,7 +2992,7 @@ impl crate::file::FileWindow for NotesEditor {
 }
 
 /// **What a conversion `verb` writes**, the MIDI spec and its name; `None`
-/// for the conversions into notation and into a sequence for the server, or a verb that is no conversion.
+/// for the conversion into a sequence, or a verb that is no conversion.
 fn spec_of(verb: &str) -> Option<(events::MidiSpec, &'static str)> {
     Some(match verb {
         "convert_midi1" => (events::MidiSpec::Midi1, "MIDI 1.0"),
@@ -3023,8 +3014,7 @@ fn spec_of(verb: &str) -> Option<(events::MidiSpec, &'static str)> {
 fn conversion_refused(verb: &str, sequence: &EventSequence) -> Option<String> {
     let format = sequence.format();
     let same = match verb {
-        "convert_notation" => format == events::Format::Notation,
-        "convert_events" => format == events::Format::Events,
+        "convert_events" => !matches!(format, events::Format::Midi(_)),
         _ => spec_of(verb).is_some_and(|(spec, _)| {
             matches!(
                 (format, spec),
@@ -3042,15 +3032,14 @@ fn conversion_refused(verb: &str, sequence: &EventSequence) -> Option<String> {
         }),
     };
     same.then(|| {
-        let name = match verb {
-            "convert_events" => "an event sequence",
-            _ => spec_of(verb).map_or("notation", |(_, name)| name),
-        };
-        format!("the sequence is written as {name} already")
+        spec_of(verb).map_or("the roll edits a sequence already".into(), |(_, name)| {
+            format!("the sequence is written as {name} already")
+        })
     })
     .or_else(|| sequence.unsayable(spec_of(verb)?.0))
 }
 
+mod mode;
 pub mod preferences;
 mod tempo;
 #[cfg(test)]

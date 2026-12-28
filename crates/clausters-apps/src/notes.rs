@@ -270,7 +270,7 @@ pub fn lists(
     say("joins", &|| json!(drawn.joins));
     say("lines", &|| json!(drawn.lines));
     say("bars", &|| json!(drawn.bars));
-    // what the notation mode draws beside the notes, empty in MIDI mode,
+    // what the notation mode draws beside the notes, empty in events mode,
     // which takes them away
     say("held", &|| json!(drawn.held));
     say("voices", &|| json!(drawn.voices));

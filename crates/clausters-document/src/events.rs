@@ -899,6 +899,27 @@ impl EventSequence {
             .into())
     }
 
+    /// **An edit of the page the sequence is shown as, written back to it**:
+    /// `was` that page ([`Self::notated`]) and `is` the same after the edit
+    /// (`writeback::page_back`).
+    ///
+    /// # Errors
+    /// Always in a build without the notation layer, which shows no page.
+    #[cfg(feature = "notation")]
+    pub fn page_edited(&self, was: &Self, is: &Self) -> Result<Self, String> {
+        let interp = clausters_notation::default_interpretation();
+        Ok(writeback::page_back(self, was, is, &interp))
+    }
+
+    /// Without the notation layer there is no page to edit.
+    ///
+    /// # Errors
+    /// Always.
+    #[cfg(not(feature = "notation"))]
+    pub fn page_edited(&self, _was: &Self, _is: &Self) -> Result<Self, String> {
+        Err("editing a page needs the notation layer, which this build leaves out".into())
+    }
+
     /// The edit that makes any sequence this one.
     pub fn state(&self) -> EventsIntent {
         EventsIntent::Restore {
