@@ -110,12 +110,12 @@ impl<T: ServerLeg> replies::Front for T {
             .is_some_and(|slot| slot.keeps_tiles(frames))
     }
 
-    fn column_progress(&self, def_id: i32, at: (i32, SlotKey), fraction: f32) -> bool {
+    fn column_progress(&self, def_id: i32, at: (i32, SlotKey), got: (f32, bool)) -> bool {
         self.slots(def_id)
             .and_then(|(_, spectrograms)| spectrograms.get(&at))
             .is_some_and(|slot| {
-                slot.progress.set(Some(fraction));
-                slot.empty()
+                slot.progress.set(Some(got));
+                slot.on_its_way().is_some()
             })
     }
 

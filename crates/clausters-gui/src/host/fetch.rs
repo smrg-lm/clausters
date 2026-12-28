@@ -456,11 +456,19 @@ impl BufferFetches {
     }
 
     pub(crate) fn pending(&self) -> bool {
+        self.clocked() || self.columns.pending()
+    }
+
+    /// **Whether what is on its way needs the frame clock** to be asked
+    /// again: a summary being made does not ([`ColumnAsks::clocked`]).
+    ///
+    /// [`ColumnAsks::clocked`]: super::columns::ColumnAsks::clocked
+    pub(crate) fn clocked(&self) -> bool {
         !self.wants.is_empty()
             || !self.fetches.is_empty()
             || !self.absent.is_empty()
             || !self.peaks.is_empty()
-            || self.columns.pending()
+            || self.columns.clocked()
     }
 
     /// `/buffer_query.reply` for a buffer we are waiting on: the shape its

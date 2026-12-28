@@ -86,7 +86,7 @@ pub(crate) trait Front {
     /// **Notes how far the tiles widget `widget_id` of window `def_id`
     /// asked for have got**, answering whether its picture draws the bar
     /// ([`frame::SpectrogramSlot::progress`]).
-    fn column_progress(&self, def_id: i32, at: (i32, SlotKey), fraction: f32) -> bool;
+    fn column_progress(&self, def_id: i32, at: (i32, SlotKey), got: (f32, bool)) -> bool;
     /// How many frames the picture widget `widget_id` of window `def_id`
     /// draws, or `None` while it draws none.
     fn picture_frames(&self, def_id: i32, widget_id: i32) -> Option<usize>;
@@ -275,11 +275,12 @@ pub(crate) trait Front {
     }
 
     /// **How far each view's columns have got, on its picture**: a view
-    /// with nothing of its analysis to draw shows a bar filling rather than
-    /// an empty picture ([`frame::draw`]).
+    /// with nothing of its analysis to draw, or whose picture is behind what
+    /// it shows while a summary is made, shows a bar filling
+    /// ([`frame::draw`]).
     fn show_column_progress(&mut self) {
-        for (def_id, at, fraction) in self.fetches().columns.progress() {
-            if self.column_progress(def_id, at, fraction) {
+        for (def_id, at, fraction, waits) in self.fetches().columns.progress() {
+            if self.column_progress(def_id, at, (fraction, waits)) {
                 self.redraw_window(def_id);
             }
         }
@@ -327,7 +328,14 @@ pub(crate) trait Front {
         else {
             return;
         };
-        if !self.stale_tiles(want.def_id, at, frames) {
+        // the tiles of another file, and the envelope of it an overview draws
+        let another = self.another_take(want.def_id, want.widget_id);
+        if another {
+            self.let_go_of_picture(want.def_id, want.widget_id);
+        }
+        // noted either way, so tiles that come take the place of the ones held
+        let keeps = self.stale_tiles(want.def_id, at, frames);
+        if another || !keeps {
             let rate = if declared > 0.0 {
                 declared as f32
             } else {
@@ -1033,9 +1041,42 @@ pub(crate) trait Front {
         }
         found.into_iter().any(|id| {
             let total = self.host().timelines().total_of(id);
+            let another = self.another_take(def_id, id);
             self.picture_frames(def_id, id)
-                .is_some_and(|held| total > 0 && held != total)
+                .is_some_and(|held| total > 0 && (another || held != total))
         })
+    }
+
+    /// Whether the picture of view `id` is of another file than it shows.
+    fn another_take(&self, def_id: i32, id: i32) -> bool {
+        (self.host().window_def(def_id))
+            .and_then(|tree| tree.find(id))
+            .and_then(|w| w.bulk_target().kind.as_samples())
+            .is_some_and(|el| el.another_take())
+    }
+
+    /// Lets go of the picture of view `id`, its element's and its slot's.
+    fn let_go_of_picture(&mut self, def_id: i32, id: i32) {
+        self.release_slot(def_id, id, SlotKey::SELF);
+        let view = (self.host_mut().window_def_mut(def_id)).and_then(|tree| tree.find_mut(id));
+        if let Some(el) = view.and_then(|w| w.bulk_target_mut().kind.as_samples_mut()) {
+            el.let_go_of_picture();
+        }
+    }
+
+    /// **A window drawn though its picture is late** draws none of another
+    /// file's: the take before an edit stands for the one after it, and
+    /// another file's, under this one's ruler, is read as this one.
+    fn let_go_of_other_takes(&mut self, def_id: i32) {
+        let ids: Vec<i32> = (self.host().window_def(def_id).into_iter())
+            .flat_map(|tree| tree.descendants())
+            .filter_map(|w| w.id)
+            .collect();
+        for id in ids {
+            if self.another_take(def_id, id) {
+                self.let_go_of_picture(def_id, id);
+            }
+        }
     }
 
     /// **What is on its way about a list that changed is let go of**, before

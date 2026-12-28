@@ -39,7 +39,9 @@ impl SignalElement {
     pub fn reread(&mut self) {
         // a list's pyramid kept while its spectrogram is shown is not on
         // screen, and is of the samples as they were
-        let unseen = self.reads_list() && !self.draws_traces();
+        let unseen = self.reads_list()
+            && !self.draws_traces()
+            && !self.source.data().is_some_and(|d| d.overviewed);
         let Source::Data(data) = &mut self.source else {
             return;
         };
@@ -574,6 +576,7 @@ impl SignalElement {
             // and a read of the source (a copy) is answered out of it.
             Loaded::Peaks(peaks) => {
                 source.body = Some(peaks);
+                source.another_take = false;
                 self.refresh_analysis();
                 self.refresh_loudness();
                 // A pyramid also *replaces* one, and a destructive edit is how:

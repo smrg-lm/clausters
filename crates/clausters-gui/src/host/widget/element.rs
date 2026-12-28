@@ -4060,6 +4060,21 @@ pub trait Samples {
         false
     }
 
+    /// **Whether the picture held is of another take** than the one this view
+    /// was told it shows, another file brought into it: unlike the take before
+    /// an edit, it says nothing of this one.
+    fn another_take(&self) -> bool {
+        false
+    }
+
+    /// Lets go of the picture held, for a view to draw none until its own
+    /// comes.
+    fn let_go_of_picture(&mut self) {}
+
+    /// Told whether an overview draws this view's whole take, whatever the
+    /// view itself draws of it.
+    fn set_overviewed(&mut self, _on: bool) {}
+
     /// The finest bucket this view summarizes at -- the level its summary is
     /// never asked finer than.
     fn summary_base(&self) -> usize {

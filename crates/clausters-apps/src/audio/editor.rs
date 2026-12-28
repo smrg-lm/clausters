@@ -2136,12 +2136,13 @@ impl AudioEditor {
     /// **The list the window draws**: the take's parts as they are held,
     /// handed to the host by reference ([`shared::Shared::say`]) and named here by
     /// the number it is kept under, with its shape -- so what an edit tells
-    /// the window is the same few bytes whatever the take's length.
+    /// the window is the same few bytes whatever the take's length -- and
+    /// with the file it is the take of, which says an edit from another file.
     pub(crate) fn segments(&self) -> Value {
         let list = self.file_list(&self.file.contents.parts);
         let frames = list.tree.frames();
         json!({"shared": self.window_state.shared.say(list), "channels": self.file.channels,
-               "sample_rate": self.file.rate, "frames": frames})
+               "sample_rate": self.file.rate, "frames": frames, "take": self.file.id.0})
     }
 
     /// **`tree` as its readers read it**, over the files of this file's

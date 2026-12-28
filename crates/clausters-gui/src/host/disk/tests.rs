@@ -986,6 +986,34 @@ fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
         ),
         "the whole take waits for the summary"
     );
+    // the take written whole into another file: the summary of the one it
+    // replaces is let go of where it is, and handed over again by an undo
+    let (other, other_peaks) = take(&dir, "b", &data, channels, true);
+    let edited = list(
+        channels,
+        vec![part(&other, Some(&other_peaks), 0, frames, (2, frames))],
+    );
+    answerer.define(-2, edited);
+    assert!(builds[0].wanted().is_err());
+    assert!(
+        Answerer::make(&builds[0], 1, || {
+            let mut io = Disk::default();
+            move |need: &Need| io.read(need)
+        })
+        .is_err(),
+        "it stops before its next read"
+    );
+    answerer.define(-2, the_list());
+    asked(&mut answerer, &mut io, true);
+    let again = answerer.take_builds();
+    assert_eq!(again.len(), 1);
+    answerer.built(&builds[0], false);
+    asked(&mut answerer, &mut io, true);
+    assert!(
+        answerer.take_builds().is_empty(),
+        "the end of the first is not the second's"
+    );
+    let builds = again;
     // made and written: the same columns, and nothing analyzed for them
     let target = std::sync::Arc::clone(&builds[0].target);
     let made = |n: usize| {
@@ -998,7 +1026,7 @@ fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
     let bytes = made(1);
     assert_eq!(made(5), bytes, "the same summary however it is split");
     std::fs::write(&*target, bytes).unwrap();
-    answerer.built(&target, true);
+    answerer.built(&builds[0], true);
     let spent = answerer.columns_analyzed + answerer.list_windows;
     let summarized = answerer.columns_summarized;
     let read = asked(&mut answerer, &mut io, true);

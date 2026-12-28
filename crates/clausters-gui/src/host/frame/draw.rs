@@ -869,11 +869,13 @@ pub(super) fn draw_timeline_meshes(
         // The same note for a texture of a list, which holds the tiles of
         // what was last looked at.
         if let Some(slot) = spectro {
-            slot.owed.set(
-                textured
-                    .then(|| tiles_owed(slot, &local, body.w as f64, &look.look, look.y, reach))
-                    .flatten(),
+            let owed = textured
+                .then(|| tiles_owed(slot, &local, body.w as f64, &look.look, look.y, reach))
+                .flatten();
+            slot.behind.set(
+                owed.is_some() && super::behind(slot, &local, body.w as f64, &look.look, look.y),
             );
+            slot.owed.set(owed);
         }
         // **The stack, back to front.** Everything up to the texture goes into
         // the base mesh, everything after it into the overlay: the GPU pass
@@ -1059,13 +1061,13 @@ pub(super) fn draw_timeline_meshes(
             }
             over.set_clip(kept);
         }
-        // **What is on its way, over a picture with nothing to show yet**:
-        // the bar of its columns at the middle of the body, so an analysis
-        // being made reads as one, and not as a take with nothing in it.
+        // **What is on its way, over a picture with nothing to show of the
+        // take as it is**: the bar of its columns at the middle of the body,
+        // so an analysis being made reads as one, and neither as a take with
+        // nothing in it nor as the take before an edit.
         if textured
             && let Some(slot) = spectro
-            && slot.empty()
-            && let Some(fraction) = slot.progress.get()
+            && let Some(fraction) = slot.on_its_way()
         {
             let size = m.text_scale;
             let w = (body.w * 0.5).min(16.0 * m.control_h).max(0.0);

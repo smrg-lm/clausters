@@ -1624,7 +1624,7 @@ fn the_bar_of_an_analysis_is_drawn_over_its_spectrogram_alone() {
         };
         let mut slots = HashMap::new();
         tiles_into_slot(&mut slots, at, &begun, &gpu, &renderers);
-        slots[&at].progress.set(fraction);
+        slots[&at].progress.set(fraction.map(|f| (f, false)));
         let inputs = FrameInputs {
             metrics: host.metrics_for(1),
             world: World {

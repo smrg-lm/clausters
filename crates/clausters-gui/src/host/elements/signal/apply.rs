@@ -338,7 +338,10 @@ impl SignalElement {
             // one, as a server buffer told to read again is.
             "segments" => match (self.source.data_mut(), crate::host::disk::List::parse(v)) {
                 (Some(data), Ok(list)) => {
+                    let take = super::take_of(v);
+                    let was = std::mem::replace(&mut data.take, take);
                     if data.segments.as_deref() != Some(&*list) {
+                        data.another_take |= was.is_some() && was != take;
                         data.channels = list.channels;
                         data.segments = Some(list);
                         self.reread();

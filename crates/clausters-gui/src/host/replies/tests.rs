@@ -68,7 +68,7 @@ impl Front for Probe {
     fn stale_tiles(&self, _def_id: i32, _at: (i32, SlotKey), _frames: usize) -> bool {
         false
     }
-    fn column_progress(&self, _def_id: i32, _at: (i32, SlotKey), _fraction: f32) -> bool {
+    fn column_progress(&self, _def_id: i32, _at: (i32, SlotKey), _got: (f32, bool)) -> bool {
         false
     }
     fn picture_frames(&self, _def_id: i32, _widget_id: i32) -> Option<usize> {
@@ -358,6 +358,23 @@ impl Probe {
     }
 }
 
+impl Probe {
+    /// The view at widget 40 told another list.
+    fn set_segments(&mut self, segments: String) {
+        self.host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_SET.into(),
+                args: vec![
+                    OscType::Int(40),
+                    OscType::String("segments".into()),
+                    OscType::String(segments),
+                ],
+            }),
+            from(),
+        );
+    }
+}
+
 /// A float W64 of `frames` mono samples rising from -0.5 to 0.5, with its
 /// peaks; answers the paths.
 fn ramp_file(dir: &std::path::Path, name: &str, frames: usize) -> (String, String) {
@@ -436,7 +453,62 @@ fn a_spectrogram_with_an_overview_holds_its_summary() {
         probe.pump(&local);
         assert_eq!(probe.textures.len(), 1, "its tiles either way");
         assert_eq!(probe.picture().is_some(), held, "overview of {overviews:?}");
+        // an edit keeps the envelope until the new one comes, as it keeps
+        // the picture of a view that draws it
+        let edited = segments(&[(&path, &peaks, 0, frames / 2, frames)]);
+        probe.set_segments(edited);
+        assert_eq!(probe.picture().map(|p| p.0), held.then_some(frames));
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **Another file brought into a view is not drawn with the picture of the
+/// one before**: a window drawn before the new one came keeps the picture of
+/// the take before an edit, and lets go of another take's.
+#[test]
+fn the_picture_of_another_take_is_let_go_of() {
+    let dir = std::env::temp_dir().join(format!("clausters-gui-other-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let frames = 1 << 18;
+    let (a, a_peaks) = ramp_file(&dir, "a", frames);
+    let (b, b_peaks) = ramp_file(&dir, "b", frames);
+    let of = |take: i64, parts: &[(&str, &str, usize, usize, usize)]| {
+        segments(parts).replacen('{', &format!(r#"{{"take":{take},"#), 1)
+    };
+    let mut probe = Probe::default();
+    let local = Local::default();
+    probe.host.set_disk_link(Box::new(local.clone()));
+    let def = format!(
+        r#"{{"type":"window","title":"w","children":[
+             {{"id":40,"type":"signal","view":"trace","segments":{}}}]}}"#,
+        of(0, &[(&a, &a_peaks, 0, frames, frames)])
+    );
+    probe.host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![OscType::Int(1), OscType::String(def)],
+        }),
+        from(),
+    );
+    let landed = |probe: &mut Probe| {
+        let query = probe.fetches.want(1, 40, probe.list_key());
+        probe.to_server(query.expect("a query"));
+        probe.pump(&local);
+        probe.drawn(760.0);
+        probe.pump(&local);
+    };
+    landed(&mut probe);
+    assert!(probe.picture().is_some());
+    probe.set_segments(of(0, &[(&b, &b_peaks, 0, frames, frames)]));
+    probe.let_go_of_other_takes(1);
+    assert!(probe.picture().is_some(), "an edit written whole");
+    landed(&mut probe);
+    probe.set_segments(of(1, &[(&a, &a_peaks, 0, frames, frames)]));
+    assert!(probe.another_take(1, 40), "as long, and another");
+    probe.let_go_of_other_takes(1);
+    assert!(probe.picture().is_none(), "another file");
+    landed(&mut probe);
+    assert!(probe.picture().is_some() && !probe.another_take(1, 40));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -502,17 +574,7 @@ fn a_list_of_segments_is_drawn_from_its_files_with_no_server() {
         (&path, &peaks, 0, frames / 2, frames),
         (&path, &peaks, 0, frames, frames),
     ]);
-    probe.host.handle_packet(
-        OscPacket::Message(OscMessage {
-            addr: GUI_SET.into(),
-            args: vec![
-                OscType::Int(40),
-                OscType::String("segments".into()),
-                OscType::String(edited),
-            ],
-        }),
-        from(),
-    );
+    probe.set_segments(edited);
     assert_eq!(probe.list_key(), key, "the same take");
     assert_eq!(
         local.0.borrow().defined,

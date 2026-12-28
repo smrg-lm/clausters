@@ -346,12 +346,12 @@ impl ColumnAsks {
     }
 
     /// **How far each view's ask has got**: its window, its widget and
-    /// picture, and the fraction.
-    pub(crate) fn progress(&self) -> Vec<(i32, (i32, SlotKey), f32)> {
+    /// picture, the fraction, and whether it waits for a summary being made.
+    pub(crate) fn progress(&self) -> Vec<(i32, (i32, SlotKey), f32, bool)> {
         self.asks
             .iter()
             .filter(|a| !a.left)
-            .map(|a| (a.def_id, (a.widget_id, a.picture), a.progress))
+            .map(|a| (a.def_id, (a.widget_id, a.picture), a.progress, a.waiting))
             .collect()
     }
 
@@ -382,6 +382,13 @@ impl ColumnAsks {
     /// Whether anything is on its way.
     pub(crate) fn pending(&self) -> bool {
         self.asks.iter().any(|a| !a.left)
+    }
+
+    /// **Whether an ask needs the frame clock** until it is answered. One
+    /// that waits for a summary does not: a summary is made for a minute, the
+    /// ask is told how far it is as it is made, and asked again after.
+    pub(crate) fn clocked(&self) -> bool {
+        self.asks.iter().any(|a| !a.left && !a.waiting)
     }
 }
 

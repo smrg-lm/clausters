@@ -151,6 +151,22 @@ pub struct Data {
     /// is the take key the host gave it (`host::disk`), so every question
     /// a view asks of a buffer it asks of the list, and the host answers.
     pub segments: Option<Arc<crate::host::disk::List>>,
+    /// **Which take the list is of**, where its application says so: a list
+    /// of another is another file shown, and one of the same an edit.
+    pub take: Option<i64>,
+    /// The picture held is of another take than the list
+    /// ([`Samples::another_take`](crate::host::widget::element::Samples)).
+    pub another_take: bool,
+    /// An overview draws this view's whole take, whatever the view draws.
+    pub overviewed: bool,
+}
+
+/// The take a `segments` prop says it is of, given as JSON or as its text.
+pub(super) fn take_of(segments: &serde_json::Value) -> Option<i64> {
+    if let Some(text) = segments.as_str() {
+        return take_of(&serde_json::from_str(text).ok()?);
+    }
+    segments.get("take")?.as_i64()
 }
 
 impl Data {
@@ -556,6 +572,9 @@ impl SignalElement {
                     bulk: p.bulk,
                     body: None,
                     segments: None,
+                    take: None,
+                    another_take: false,
+                    overviewed: false,
                 })
             },
             caps: p.caps,

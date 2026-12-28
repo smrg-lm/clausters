@@ -90,10 +90,13 @@ pub(crate) struct SpectrogramSlot {
     /// and the fetch the new tree makes has not landed yet: that fetch is of
     /// the take these tiles measure, not of an edit, and finds them current.
     pub(crate) carried: std::cell::Cell<bool>,
-    /// **How far the tiles it asked for have got**, `0..1`, while they are on
-    /// their way: drawn as a bar over a picture that has nothing to show yet
-    /// ([`Self::empty`]).
-    pub(crate) progress: std::cell::Cell<Option<f32>>,
+    /// **How far the tiles it asked for have got**, `0..1`, and whether they
+    /// wait for a summary being made, while they are on their way
+    /// ([`Self::on_its_way`]).
+    pub(crate) progress: std::cell::Cell<Option<(f32, bool)>>,
+    /// **Nothing it draws is of what it shows** ([`super::behind`]), as the
+    /// last frame found it.
+    pub(crate) behind: std::cell::Cell<bool>,
     /// **The list it was begun over** by an element that draws several
     /// ([`SlotFill::Tiles`]), which is what says that the element composed
     /// again draws the same one ([`carry_spectrograms`]).
@@ -108,6 +111,7 @@ impl SpectrogramSlot {
             stale: std::cell::Cell::new(None),
             carried: std::cell::Cell::new(false),
             progress: std::cell::Cell::new(None),
+            behind: std::cell::Cell::new(false),
             of: None,
         }
     }
@@ -125,6 +129,16 @@ impl SpectrogramSlot {
     /// came, over which the bar of what is on its way is drawn.
     pub(crate) fn empty(&self) -> bool {
         self.view.is_empty()
+    }
+
+    /// **How far what it lacks is, where it says so**: a bar over a picture
+    /// with nothing to show yet, and over one that is behind (the take before
+    /// an edit, a place no tile of it lies at) while a summary is made, which
+    /// takes as long as the file does to analyze. The tiles of a view that
+    /// come one after another replace what is drawn and say nothing.
+    pub(crate) fn on_its_way(&self) -> Option<f32> {
+        let (fraction, waits) = self.progress.get()?;
+        (self.empty() || (waits && self.behind.get())).then_some(fraction)
     }
 
     /// **Whether a take of `frames` frames placed over this slot keeps its
@@ -171,6 +185,7 @@ pub(crate) fn tiles_into_slot(
     match slots.get_mut(&id) {
         Some(slot) => {
             let edited = slot.stale.take().is_some();
+            slot.progress.set(None);
             slot.view.place(device, queue, renderer, batch, edited);
         }
         None => {

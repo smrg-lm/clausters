@@ -1484,6 +1484,14 @@ code that keeps it lives.
   itself is followed inside**: an edit of a spectrum is made whole before a
   frame of its render is, so it tells how far it is and looks at the call-off
   as it goes (`dsp::spectral::edit_while`).
+- **A picture that is not of what is shown says so, or is not drawn.** The
+  take before an edit stands for the one after it until the new picture comes,
+  in the view and in the overview of a spectrogram alike; where a summary is
+  being made for it, a minute of work, a bar over it says how far, as over a
+  view no tile lies in. Another file's picture is never drawn under this one's
+  ruler: past the moment a window keeps its last frame, the view is empty. A
+  summary no list reads any more is let go of, so an edit that writes the take
+  whole does not wait for the summary of the file it replaced.
 - **The form that asked for a long work is down while it runs**, a save's
   depth as a close's Save: over it, the hand could not reach the Cancel that
   stops the work, and the form's own would only close the form.

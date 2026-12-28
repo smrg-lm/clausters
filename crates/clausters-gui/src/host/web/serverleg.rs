@@ -357,7 +357,7 @@ impl WebApp {
         // then stands still would never notice a lost reply or take the slot a
         // finished download freed: the picture would fill in when the pointer
         // happened to move.
-        if self.fetches.pending() {
+        if self.fetches.clocked() {
             self.request_redraw(def_id);
         }
     }

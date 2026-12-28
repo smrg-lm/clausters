@@ -27,7 +27,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use super::files::{call, field};
 use super::{HostEvent, HostId, WebEvent, web_proxy};
 use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat, waiting_reply};
-use crate::host::disk::build::{BuildOrder, assemble, stretches};
+use crate::host::disk::build::{BuildOrder, assemble, not_made, stretches};
 use crate::host::disk::{DiskLink, List};
 
 /// Rounds of reading one ask may take, as natively.
@@ -171,6 +171,10 @@ async fn make_all(disk: &WebDisk) {
         'stretches: for mut stretch in stretches(&order, 1) {
             while let Some(need) = stretch.next_read() {
                 let _ = super::next_turn().await;
+                if let Err(e) = order.wanted() {
+                    made = Err(e);
+                    break 'stretches;
+                }
                 match read_all(std::slice::from_ref(&need)).await.pop() {
                     Some(Ok(Got::Bytes(bytes))) => {
                         stretch.feed(&bytes);
@@ -199,9 +203,9 @@ async fn make_all(disk: &WebDisk) {
         }
         match &made {
             Ok(()) => crate::host::diag::info!("spectral summary made: {target}"),
-            Err(e) => crate::host::diag::warn!("spectral summary not made: {target}: {e}"),
+            Err(e) => not_made(&order, e),
         }
-        disk.answerer.borrow_mut().built(&target, made.is_ok());
+        disk.answerer.borrow_mut().built(&order, made.is_ok());
         // what waited for it is asked again
         let waiting = std::mem::take(&mut *disk.waiting.borrow_mut());
         for msg in waiting {

@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use clausters_core::wire::osc::OscMessage;
 
 use super::answer::{Answer, Answerer, Got, Need, Stat, waiting_reply};
-use super::build::BuildOrder;
+use super::build::{BuildOrder, not_made};
 use super::{DiskLink, List};
 
 /// How many rounds of reading one ask may take before it is given up: the
@@ -65,8 +65,8 @@ enum Order {
     Define(i32, Arc<List>),
     Forget(i32),
     Ask(OscMessage),
-    /// A summary was written at the path, or failed to be.
-    Built(Arc<str>, bool),
+    /// The summary was written, or failed to be.
+    Built(Box<BuildOrder>, bool),
 }
 
 /// The front's way to the thread.
@@ -156,8 +156,8 @@ fn serve(
                 continue;
             }
             Order::Ask(msg) => vec![msg],
-            Order::Built(target, made) => {
-                answerer.built(&target, made);
+            Order::Built(order, made) => {
+                answerer.built(&order, made);
                 std::mem::take(&mut waiting)
             }
         };
@@ -207,12 +207,12 @@ fn make_all(orders: Receiver<BuildOrder>, told: Sender<Order>, made_so_far: Arc<
             clausters_core::platform::files::write(&*target, bytes)
                 .map_err(|e| format!("{target}: {e}"))
         })
-        .inspect_err(|e| crate::host::diag::warn!("spectral summary not made: {e}"))
+        .inspect_err(|e| not_made(&order, e))
         .is_ok();
         if made {
             crate::host::diag::info!("spectral summary made: {target}");
         }
-        if told.send(Order::Built(target, made)).is_err() {
+        if told.send(Order::Built(Box::new(order), made)).is_err() {
             return;
         }
     }

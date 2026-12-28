@@ -312,6 +312,9 @@ pub(crate) fn signal_element(
             bulk: p.bulk,
             body: None,
             segments,
+            take: props.get("segments").and_then(signal::take_of),
+            another_take: false,
+            overviewed: false,
         })
     };
 

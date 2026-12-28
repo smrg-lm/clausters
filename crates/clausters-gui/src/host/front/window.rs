@@ -416,6 +416,9 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
                 self.frame_held(def);
                 return None;
             }
+            if stale {
+                crate::host::replies::Front::let_go_of_other_takes(self, def);
+            }
         }
         // what opens over the window comes in on the front's clock; a
         // capture draws it standing and leaves its coming in alone

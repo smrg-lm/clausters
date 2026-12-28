@@ -78,6 +78,67 @@ fn tiles_kept_across_a_redefine_are_not_current_for_an_edit() {
     assert_eq!(kept[&at].stale.get(), None, "another view's edit");
 }
 
+/// **A picture that is behind says what it waits for**: one of the take
+/// before an edit, or with no tile where the view is, shows how far the
+/// summary being made is, and one that has what it shows, or whose tiles come
+/// one after another, nothing.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_spectrogram_behind_what_it_shows_says_how_far_its_analysis_is() {
+    let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let renderers = Renderers::new(&gpu.device, gpu.target());
+    let total = 4_800_000;
+    // the first tiles alone, of the finest level
+    let grid = tiles::Grid::of_take((512, 256, 0), 48_000.0, total);
+    let run = tiles::Run {
+        level: 0,
+        tiles: (0, 1),
+        bands: (0, grid.bands()),
+    };
+    let batch = tiles::Batch {
+        grid,
+        channels: 1,
+        tiles: (run.each())
+            .map(|tile| (tile, vec![128; grid.tile_bytes()]))
+            .collect(),
+    };
+    let (device, queue) = (&gpu.device, &gpu.queue);
+    let slot = SpectrogramSlot::new(SpectrogramView::of_batch(
+        device,
+        queue,
+        &renderers.spectrogram,
+        &batch,
+    ));
+    let look = crate::host::widget::element::TextureLook {
+        db_floor: -90.0,
+        db_ceil: 0.0,
+        freq_scale: crate::spectrogram::FreqScale::Linear,
+        colormap: 0,
+        normalize: false,
+        interpolate: false,
+        tuning: 440.0,
+        analysis: (512, 256, 0),
+        keep: true,
+    };
+    let seen = |start: f64, len: f64| {
+        let nav = View { start, len };
+        slot.behind
+            .set(behind(&slot, &nav, 800.0, &look, (0.0, 1.0)));
+        slot.on_its_way()
+    };
+    slot.progress.set(Some((0.25, true)));
+    assert_eq!(seen(0.0, 40_000.0), None, "where its tiles are");
+    assert_eq!(seen(2_000_000.0, 40_000.0), Some(0.25), "where none is");
+    slot.progress.set(Some((0.25, false)));
+    assert_eq!(seen(2_000_000.0, 40_000.0), None, "tiles that are coming");
+    slot.progress.set(Some((0.5, true)));
+    slot.stale.set(Some(total));
+    assert_eq!(seen(0.0, 40_000.0), Some(0.5), "the take before an edit");
+}
+
 /// **A picture only begun over the list the old one was of is the old
 /// one**: a multitrack composed again begins its boxes' spectrograms again,
 /// under the keys they had, and no tile of a file that did not change is

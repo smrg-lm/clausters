@@ -158,16 +158,8 @@ pub(crate) fn tiles_owed(
     y: (f64, f64),
     reach: Reach,
 ) -> Option<Owed> {
-    let list = slot.view.list()?;
     let stale = slot.stale.get();
-    let total = stale.unwrap_or(list.total);
-    let grid = Grid::of_take(look.analysis, list.sample_rate, total);
-    let shown = Shown {
-        start: nav.start,
-        len: nav.len,
-        width,
-        bins: crate::spectrogram::bins_shown(&grid, look.freq_scale, look.tuning, y),
-    };
+    let (grid, shown) = shown_of(slot, nav, width, look, y)?;
     // what it has of the take as it was is nothing of the take as it is
     let held = if stale.is_none() {
         slot.view.held(&grid)
@@ -184,6 +176,47 @@ pub(crate) fn tiles_owed(
         &shown,
         reach,
     )
+}
+
+/// The grid of the analysis `look` asks for over the take as it is now, and
+/// what the view `nav` shows of it. `None` for a transform in memory.
+fn shown_of(
+    slot: &SpectrogramSlot,
+    nav: &View,
+    width: f64,
+    look: &crate::host::widget::element::TextureLook,
+    y: (f64, f64),
+) -> Option<(Grid, Shown)> {
+    let list = slot.view.list()?;
+    let total = slot.stale.get().unwrap_or(list.total);
+    let grid = Grid::of_take(look.analysis, list.sample_rate, total);
+    let shown = Shown {
+        start: nav.start,
+        len: nav.len,
+        width,
+        bins: crate::spectrogram::bins_shown(&grid, look.freq_scale, look.tuning, y),
+    };
+    Some((grid, shown))
+}
+
+/// **Whether nothing drawn is of what the view `nav` shows**: the tiles held
+/// are of the take before an edit or of another analysis, or none of them
+/// lies in the view.
+pub(crate) fn behind(
+    slot: &SpectrogramSlot,
+    nav: &View,
+    width: f64,
+    look: &crate::host::widget::element::TextureLook,
+    y: (f64, f64),
+) -> bool {
+    let Some((grid, shown)) = shown_of(slot, nav, width, look, y) else {
+        return false;
+    };
+    slot.stale.get().is_some()
+        || (slot.view.held(&grid)).is_none_or(|held| {
+            let drawn = held.draw(&grid, &shown);
+            drawn.map.iter().all(|entry| *entry == tiles::MISSING)
+        })
 }
 
 /// [`tiles_owed`] over `grid`, with the tiles `held` of it, `None` where what

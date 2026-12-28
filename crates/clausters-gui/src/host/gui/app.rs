@@ -893,7 +893,7 @@ impl App {
         // a buffer and then sleeps until the next input never reads the reply:
         // the take appears when the pointer happens to move, which reads as a
         // picture that does not load.
-        if self.fetches.pending() {
+        if self.fetches.clocked() {
             let t = now + FRAME;
             next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
         }

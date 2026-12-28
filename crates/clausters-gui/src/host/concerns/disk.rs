@@ -97,12 +97,21 @@ impl Host {
                 lengths(c, out);
             }
         }
-        let mut found = Vec::new();
-        for tree in self.window_defs.values() {
-            lengths(tree, &mut found);
-        }
-        for (id, frames) in found {
-            self.set_take_total(id, frames);
+        for def_id in self.window_def_ids() {
+            let mut found = Vec::new();
+            if let Some(tree) = self.window_def(def_id) {
+                lengths(tree, &mut found);
+            }
+            for (id, frames) in found {
+                self.set_take_total(id, frames);
+                // a view with an overview keeps the envelope the overview
+                // draws through an edit, whatever it draws itself
+                let on = self.has_overview(def_id, id);
+                let view = self.window_def_mut(def_id).and_then(|t| t.find_mut(id));
+                if let Some(el) = view.and_then(|w| w.bulk_target_mut().kind.as_samples_mut()) {
+                    el.set_overviewed(on);
+                }
+            }
         }
     }
 }

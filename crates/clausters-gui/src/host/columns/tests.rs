@@ -167,13 +167,15 @@ fn an_ask_that_waits_shows_how_far_it_is_and_holds_nothing_up() {
         assert!(asks.on_wait(&wait(0, 100)), "its own column");
     }
     assert!(asks.pending(), "kept under way past the stall");
-    assert_eq!(asks.progress(), vec![(1, VIEW, 0.25)]);
+    assert_eq!(asks.progress(), vec![(1, VIEW, 0.25, true)]);
+    assert!(!asks.clocked(), "told as it is made, not by the frames");
     assert!(!asks.on_wait(&wait(900, 300)), "another ask's");
     assert!(asks.want(-2, 1, VIEW, run((1, 2))).is_none(), "of the same");
     assert!(asks.want(-2, 1, VIEW, run((5, 7))).is_some(), "of another");
     assert_eq!(asks.on_reply(&reply(0, 768, 1)).0, None);
     asks.on_reply(&reply(1280, 256, 1));
     assert_eq!(asks.progress()[0].2, 0.5, "one of two tiles");
+    assert!(asks.clocked() && !asks.progress()[0].3, "answered now");
 }
 
 /// **A key given another list answers for it alone**: the answer to what

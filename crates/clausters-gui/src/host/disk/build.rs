@@ -21,6 +21,7 @@
 //! than [`super::answer::BUILT_BYTES`].
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use clausters_core::analysis::spectra::{Accumulator, Analysis, Head};
 use clausters_core::formats::pcm::Layout;
@@ -33,12 +34,37 @@ pub const BUILD_FRAMES: u64 = 1 << 16;
 
 /// **A summary to be made**: of the file at `source`, laid out as
 /// `layout`, of `analysis`, written at `target`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct BuildOrder {
     pub source: Arc<str>,
     pub target: Arc<str>,
     pub layout: Layout,
     pub analysis: Analysis,
+    /// Whether a list still reads the file: let go, whoever makes the summary
+    /// stops, and one not begun is not ([`BuildOrder::wanted`]).
+    pub wanted: Arc<AtomicBool>,
+}
+
+impl BuildOrder {
+    /// Whether the summary is still to be made. An edit that writes a take
+    /// whole leaves the file it replaces unread, and its summary, a minute of
+    /// work, was finished before the new file's was begun.
+    pub fn wanted(&self) -> Result<(), String> {
+        match self.wanted.load(Ordering::Acquire) {
+            true => Ok(()),
+            false => Err("no list reads its file any more".into()),
+        }
+    }
+}
+
+/// Says why the summary of `order` was not made, a failure louder than one
+/// let go of.
+pub fn not_made(order: &BuildOrder, why: &str) {
+    let target = &order.target;
+    match order.wanted() {
+        Ok(()) => crate::host::diag::warn!("spectral summary not made: {target}: {why}"),
+        Err(_) => crate::host::diag::info!("spectral summary let go of: {target}"),
+    }
 }
 
 /// **A run of the finest level's columns being made**, block by block.

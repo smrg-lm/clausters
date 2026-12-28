@@ -2081,12 +2081,14 @@ does. A list that cannot be drawn (no parts, a part of no frames, a map of the
 wrong width, a span past its file) is said in the log and left out. A
 `/gui_set` carries the list as its JSON text, and a new list for the same
 widget is **the same take edited**: the view keeps the picture it holds until
-the new one has come whole, as a buffer told to `reload` does.
+the new one has come whole, as a buffer told to `reload` does. A list may say
+which take it is of in `take`, a number: a list of another `take` is **another
+file shown**, and the picture of the one before is not drawn for it.
 
 **An application the host holds hands its list over by reference.** The audio
 editor runs in the host's process, and its take may be tens of thousands of
 parts; so the `segments` it sets is `{"shared": n, "channels", "sample_rate",
-"frames"}`, naming a list its thread handed the host with the same answer,
+"frames", "take"}`, naming a list its thread handed the host with the same answer,
 whose parts the host reads where the application keeps them. Only a list a
 client sends is written out.
 

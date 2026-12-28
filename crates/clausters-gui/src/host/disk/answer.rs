@@ -30,6 +30,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use clausters_core::analysis::peaks::compose::{Ends, PartSamples, list_span};
 use clausters_core::analysis::peaks::{FileHead, SpanStats, aligned_blocks};
@@ -327,7 +328,7 @@ pub struct Answerer {
     /// those handed over and not written yet, and those that failed to be,
     /// by the name they are written at.
     builds: Vec<super::build::BuildOrder>,
-    building: HashSet<Arc<str>>,
+    building: HashMap<Arc<str>, super::build::BuildOrder>,
     failed: HashSet<Arc<str>>,
 }
 
@@ -407,6 +408,7 @@ impl Answerer {
             }
         }
         self.lists.insert(key, list);
+        self.let_go_of_builds();
     }
 
     /// **Lets go of what was read of a file that is another now**: its
@@ -461,6 +463,7 @@ impl Answerer {
         self.peaks.retain(|path, _| peaks.contains(path));
         self.spectra.retain(|path, _| spectra.contains(path));
         self.held = self.counted();
+        self.let_go_of_builds();
     }
 
     /// Whether anything read of `path` (a file, its peaks or its spectral
@@ -1196,19 +1199,21 @@ impl Answerer {
             if keep
                 && usable == Some(false)
                 && let Some(Ok(layout)) = &file.layout
-                && !self.building.contains(&name)
+                && !self.building.contains_key(&name)
                 && !self.failed.contains(&name)
             {
                 let head =
                     spectra::Head::of_analysis(kept, layout.frames as usize, layout.channels);
                 if head.size() <= BUILT_BYTES {
-                    self.building.insert(Arc::clone(&name));
-                    self.builds.push(super::build::BuildOrder {
+                    let order = super::build::BuildOrder {
                         source: Arc::clone(&taken.path),
                         target: Arc::clone(&name),
                         layout: layout.clone(),
                         analysis: kept,
-                    });
+                        wanted: Arc::new(AtomicBool::new(true)),
+                    };
+                    self.building.insert(Arc::clone(&name), order.clone());
+                    self.builds.push(order);
                 }
             }
             if usable == Some(false) && clock >= summary.checked + RECHECK {
@@ -1237,17 +1242,37 @@ impl Answerer {
         std::mem::take(&mut self.builds)
     }
 
-    /// **The summary at `target` was written**, or failed to be (`made`
+    /// **The summary `order` names was written**, or failed to be (`made`
     /// false): what was known of it is let go, so the next ask reads it
     /// afresh. One that failed is not handed over again: a folder that
-    /// cannot be written would be analyzed again at every ask.
-    pub fn built(&mut self, target: &str, made: bool) {
-        self.spectra.remove(target);
-        if let Some(name) = self.building.take(target)
-            && !made
-        {
-            self.failed.insert(name);
+    /// cannot be written would be analyzed again at every ask. One no longer
+    /// wanted neither failed nor is the one under way, which an ask since may
+    /// have handed over again.
+    pub fn built(&mut self, order: &super::build::BuildOrder, made: bool) {
+        self.spectra.remove(&order.target);
+        if order.wanted().is_err() {
+            return;
         }
+        self.building.remove(&order.target);
+        if !made {
+            self.failed.insert(Arc::clone(&order.target));
+        }
+    }
+
+    /// **The summaries of files no list reads any more are let go of**, those
+    /// under way and those not begun.
+    fn let_go_of_builds(&mut self) {
+        if self.building.is_empty() {
+            return;
+        }
+        let files = || self.lists.values().flat_map(|l| l.files.values());
+        let read = |source: &Arc<str>| files().any(|file| file.path == *source);
+        self.building.retain(|_, order| {
+            let wanted = read(&order.source);
+            order.wanted.store(wanted, Ordering::Release);
+            wanted
+        });
+        self.builds.retain(|order| order.wanted().is_ok());
     }
 
     /// **Whether an ask of `columns` columns `hop` frames apart waits for
@@ -1260,7 +1285,7 @@ impl Answerer {
         let made = list.files.values().any(|taken| {
             taken.peaks.as_ref().is_some_and(|peaks| {
                 self.building
-                    .contains(spectra::beside_peaks_of(peaks, kept).as_str())
+                    .contains_key(spectra::beside_peaks_of(peaks, kept).as_str())
             })
         });
         // a column wider than a window is the mean of its windows a
@@ -1286,6 +1311,7 @@ impl Answerer {
         let one = |mut stretch: super::build::Stretch| -> Result<Vec<u8>, String> {
             let mut read = read();
             while let Some(need) = stretch.next_read() {
+                order.wanted()?;
                 match read(&need)? {
                     Got::Bytes(bytes) => stretch.feed(&bytes),
                     Got::Stat(_) => return Err("a read that brought no bytes".into()),

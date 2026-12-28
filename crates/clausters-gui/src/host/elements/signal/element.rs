@@ -672,6 +672,24 @@ impl Samples for SignalElement {
         self.drawn_px.get()
     }
 
+    fn another_take(&self) -> bool {
+        self.source.data().is_some_and(|d| d.another_take)
+    }
+
+    fn let_go_of_picture(&mut self) {
+        if let Some(data) = self.source.data_mut() {
+            data.body = None;
+            data.another_take = false;
+            self.slot_dirty = true;
+        }
+    }
+
+    fn set_overviewed(&mut self, on: bool) {
+        if let Some(data) = self.source.data_mut() {
+            data.overviewed = on;
+        }
+    }
+
     fn owe_summary(&mut self, owed: Option<crate::host::widget::element::OwedSummary>) -> bool {
         if self.source_buffer().is_none() {
             return false;
