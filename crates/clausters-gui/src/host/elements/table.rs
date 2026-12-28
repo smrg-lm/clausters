@@ -27,6 +27,7 @@
 //! ([`super::files`]) is built over too, and a ruler's markers listed
 //! ([`super::marker_list`]), which is this widget with `shows` `"markers"`.
 
+use crate::host::menu::{self, Entry};
 use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
 use std::cell::{Cell, RefCell};
@@ -872,6 +873,13 @@ pub struct Table {
     drops: Option<String>,
     /// The gap the carry over it would land in.
     gap: Option<usize>,
+    /// **The owner's menu over a row** (the `item_menu` prop): its verbs over
+    /// the rows selected. Empty for a table whose rows open none.
+    item_menu: Vec<Entry>,
+    /// **The owner's menu over the list itself** (the `list_menu` prop): what
+    /// is done with no row in particular, over its header and the space no
+    /// row takes.
+    list_menu: Vec<Entry>,
 }
 
 pub(super) fn build(
@@ -882,22 +890,29 @@ pub(super) fn build(
     if let Some(list) = super::marker_list::of_props(props) {
         return Ok(Box::new(list));
     }
-    Ok(Box::new(Table {
-        rows: Rows::from_props(props),
-        label: parse::label(props),
-        fit: props.get("fit").and_then(parse::truthy).unwrap_or(false),
-        lines: props.get("lines").and_then(parse::line_count),
-        carry: props.get("carry").and_then(carrying_of),
-        pressed: None,
-        drops: props
-            .get("drops")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        gap: None,
-    }))
+    Ok(Box::new(Table::of_props(props)))
 }
 
 impl Table {
+    /// The table a def's `props` state.
+    fn of_props(props: &Map<String, Value>) -> Table {
+        Table {
+            rows: Rows::from_props(props),
+            label: parse::label(props),
+            fit: props.get("fit").and_then(parse::truthy).unwrap_or(false),
+            lines: props.get("lines").and_then(parse::line_count),
+            carry: props.get("carry").and_then(carrying_of),
+            pressed: None,
+            drops: props
+                .get("drops")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            gap: None,
+            item_menu: props.get("item_menu").map(menu::parse).unwrap_or_default(),
+            list_menu: props.get("list_menu").map(menu::parse).unwrap_or_default(),
+        }
+    }
+
     /// How tall its label, its header and `lines` rows are.
     fn tall(&self, lines: f64, m: &Metrics, scale: f32) -> f32 {
         let size = self.rows.text_size.at(m, scale);
@@ -987,6 +1002,14 @@ impl Element for Table {
             }
             "drops" => {
                 self.drops = v.as_str().map(str::to_string);
+                true
+            }
+            "item_menu" => {
+                self.item_menu = menu::parse(v);
+                true
+            }
+            "list_menu" => {
+                self.list_menu = menu::parse(v);
                 true
             }
             _ => self.rows.set(key, v),
@@ -1136,6 +1159,29 @@ impl Element for Table {
         Events::dropped(carry, json!({"row": self.rows.row_after(gap)}))
     }
 
+    /// **Over a row, the owner's menu of the rows selected**, the row under
+    /// the pointer selected alone where it is not one of them; anywhere else
+    /// of the table, the owner's of the list, and the selection as it was.
+    fn context_menu(&mut self, at: (f64, f64), input: &Input) -> Option<(Vec<Entry>, Events)> {
+        let row = match self.rows.hit(at, &self.placed(input)) {
+            Some(Hit::Row(i) | Hit::Disclosure(i) | Hit::Check(i)) => Some(i),
+            Some(Hit::Header(_)) | None => None,
+        };
+        let Some(row) = row else {
+            return (!self.list_menu.is_empty()).then(|| (self.list_menu.clone(), Events::none()));
+        };
+        if self.item_menu.is_empty() {
+            return None;
+        }
+        let events = if self.rows.selected.contains(&row) {
+            Events::none()
+        } else {
+            let changed = self.rows.click(row, Mods::default(), 1);
+            self.rows.events(&changed)
+        };
+        Some((self.item_menu.clone(), events))
+    }
+
     fn accepts_focus(&self) -> bool {
         true
     }
@@ -1255,21 +1301,7 @@ mod tests {
     }
 
     fn table(json: &str) -> Table {
-        assert!(build(&props(json), &[]).is_ok());
-        let props = props(json);
-        Table {
-            rows: Rows::from_props(&props),
-            label: None,
-            lines: props.get("lines").and_then(parse::line_count),
-            fit: props.get("fit").is_some_and(|v| v.as_f64() == Some(1.0)),
-            carry: props.get("carry").and_then(carrying_of),
-            pressed: None,
-            drops: props
-                .get("drops")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            gap: None,
-        }
+        Table::of_props(&props(json))
     }
 
     /// The point a test presses to land on visible row `k`.
@@ -1624,5 +1656,35 @@ mod tests {
         assert_eq!(let_go(g.row_h * 1.2), r#"{"row":2}"#);
         assert_eq!(let_go(g.row_h * 4.0), r#"{"row":3}"#);
         assert!(!t.carry_over(&carry("files"), (20.0, 20.0), &input(&m)));
+    }
+
+    /// **A row's menu is of the rows selected, the list's of none**: over a
+    /// row that is not selected it is selected alone and told, over one of
+    /// several they all stay, and over the space no row takes the menu is
+    /// the list's and the selection stands.
+    #[test]
+    fn a_menu_is_of_the_rows_selected_or_of_the_list() {
+        let m = Metrics::default();
+        let mut t = table(
+            r#"{"rows":[["a"],["b"],["c"]],"multiple":1,"selected":[0,1],
+                "item_menu":[{"verb":"remove","label":"Remove"}],
+                "list_menu":[{"verb":"add","label":"Add"}]}"#,
+        );
+        let over = |t: &mut Table, at: (f64, f64)| {
+            let (entries, events) = t.context_menu(at, &input(&m)).expect("a menu");
+            (entries[0].verb.clone().unwrap(), events.into_messages())
+        };
+        let (b, c) = (on_row(&t, &m, 1), on_row(&t, &m, 2));
+        assert_eq!(over(&mut t, b), ("remove".into(), vec![]));
+        assert_eq!(t.rows.selected, [0, 1], "both stay");
+        let said = vec![OscType::String("select".into()), OscType::Int(2)];
+        assert_eq!(over(&mut t, c), ("remove".into(), vec![said]));
+        assert_eq!(t.rows.selected, [2]);
+        assert_eq!(over(&mut t, (20.0, 190.0)), ("add".into(), vec![]));
+        assert_eq!(t.rows.selected, [2], "the list's names no row");
+        // one its owner gave none opens none
+        let mut bare = table(r#"{"rows":[["a"]]}"#);
+        let a = on_row(&bare, &m, 0);
+        assert!(bare.context_menu(a, &input(&m)).is_none());
     }
 }

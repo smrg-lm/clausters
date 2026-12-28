@@ -2986,6 +2986,11 @@ export type ColumnSpec = string | { title: string; w?: Length };
  * and let go it reports `"dropped" kind items { row }`, the row it lands
  * before (as many as there are for after the last).
  *
+ * Its secondary button opens `itemMenu` over a row, which it selects first
+ * unless it is already selected, and `listMenu` over the header or the space
+ * under the rows, which leaves the selection as it is: each a menu of the
+ * window's verbs, as a `menubar`'s. With neither it opens nothing.
+ *
  * `shows: "markers"` with `ruler`, the id of a {@link timeruler} or of any
  * view with a ruler, makes it **the list of that ruler's markers**: the
  * number, the name and the time of each, in the ruler's unit, with no `rows`
@@ -3010,9 +3015,11 @@ export function table(
         typeAhead?: boolean;
         ruler?: number;
         shows?: "markers";
+        itemMenu?: readonly unknown[];
+        listMenu?: readonly unknown[];
     } = {},
 ): View {
-    const { rows, columns, selected, multiple, sort, label: text, textSize, fit, carry, typeAhead, ...rest } = options;
+    const { rows, columns, selected, multiple, sort, label: text, textSize, fit, carry, typeAhead, itemMenu, listMenu, ...rest } = options;
     return node("table", {
         ...rest,
         ...drop([
@@ -3026,6 +3033,8 @@ export function table(
             ["fit", flag(fit)],
             ["carry", carry],
             ["type_ahead", flag(typeAhead)],
+            ["item_menu", itemMenu],
+            ["list_menu", listMenu],
         ]),
     });
 }

@@ -2193,6 +2193,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
           carry: dict | None = None,
           drops: str | None = None, type_ahead: bool | None = None,
           ruler: int | None = None, shows: str | None = None,
+          item_menu: list | None = None, list_menu: list | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
     """Rows of data: a ``table``, which is also a list and a tree.
 
@@ -2233,6 +2234,11 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     kind, items, {"row": i})``, the row it lands before (as many as there are
     for after the last).
 
+    Its secondary button opens ``item_menu`` over a row, which it selects first
+    unless it is already selected, and ``list_menu`` over the header or the
+    space under the rows, which leaves the selection as it is: each a menu of
+    the window's verbs, as a `menubar`'s. With neither it opens nothing.
+
     ``shows="markers"`` with ``ruler``, the id of a `timeruler` or of any view
     with a ruler, makes it **the list of that ruler's markers**: the number,
     the name and the time of each, in the ruler's unit, with no ``rows`` of
@@ -2245,7 +2251,8 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
                        selected=None if selected is None else list(selected),
                        sort=None if sort is None else list(sort),
                        label=label, text_size=text_size, color=color, carry=carry,
-                       lines=lines, drops=drops, ruler=ruler, shows=shows)
+                       lines=lines, drops=drops, ruler=ruler, shows=shows,
+                       item_menu=item_menu, list_menu=list_menu)
     if multiple is not None:
         extra["multiple"] = 1 if multiple else 0
     if fit is not None:
