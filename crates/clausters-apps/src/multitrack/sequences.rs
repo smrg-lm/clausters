@@ -22,8 +22,10 @@
 //! as a new one does.
 //! a sequence no file holds yet (a multitrack written with the sequence
 //! inside, one a client handed over, a MIDI track an import kept apart) is
-//! written into `sequences/` the same way. A sequence for the server that was
-//! read from no file stays inside the multitrack, whose file holds one whole.
+//! written into `sequences/` the same way. A sequence for no MIDI spec that was
+//! read from no file stays inside the multitrack, whose file holds one whole,
+//! and one read from a score and edited is written as a sequence's own file: a
+//! score is written over by nothing that is not one.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -121,8 +123,7 @@ fn merged_over(was: &Read, sequence: &EventSequence) -> Option<Vec<u8>> {
 /// numbered past. Any application's multitrack file: the table is the
 /// envelope's.
 ///
-/// A sequence for the server that no file held, or one a writer here cannot
-/// write (a page, in a build with no engraver), stays inside.
+/// A sequence for no MIDI spec that no file held stays inside.
 pub fn externalized(
     doc: &mut DocumentFile,
     place: &Place,
@@ -144,9 +145,9 @@ pub fn externalized(
             continue;
         };
         let sequence = (**sequence).clone();
-        // one for the server that no file holds is the multitrack's own
-        let own = |was: &Read| was.sequence.format() == Format::Events;
-        if sequence.format() == Format::Events && !read.get(id).is_some_and(own) {
+        // one for no MIDI spec that no file holds is the multitrack's own
+        let midi = |sequence: &EventSequence| matches!(sequence.format(), Format::Midi(_));
+        if !midi(&sequence) && read.get(id).is_none_or(|was| midi(&was.sequence)) {
             continue;
         }
         let path = match read.get(id) {
@@ -156,7 +157,10 @@ pub fn externalized(
                 };
                 continue;
             }
-            Some(was) if place.writes_over(&was.path) => {
+            Some(was)
+                if place.writes_over(&was.path)
+                    && !crate::notes::file::is_copy(sequence.format(), &was.path) =>
+            {
                 if let Some(contents) = merged_over(was, &sequence) {
                     source.location = Location::File {
                         path: was.path.clone(),
@@ -367,6 +371,39 @@ mod tests {
             location(&saved, 1),
             &Location::File {
                 path: "/u/a.json".into()
+            }
+        );
+    }
+
+    /// **A score a box was read from is never written over by its sequence**:
+    /// edited, it goes into `sequences/` as a sequence's own file, and left as
+    /// it was it is named where it is, wherever the score is.
+    #[test]
+    fn a_score_edited_is_written_as_a_sequence_beside_it() {
+        let page = |pitch: f64| {
+            let mut page = notes(pitch);
+            page.midi = None;
+            page.page = true;
+            page
+        };
+        let read: HashMap<_, _> = [(1, "/s/sequences/a.mei"), (2, "/u/b.mei")]
+            .into_iter()
+            .map(|(id, path)| {
+                let sequence = page(60.0);
+                let path = path.to_string();
+                (SourceId(id), Read { path, sequence })
+            })
+            .collect();
+        let mut saved = doc(vec![inside(1, page(62.0)), inside(2, page(60.0))]);
+        let written = externalized(&mut saved, &Place::at("/s", None), &read, &|_| false);
+        let paths: Vec<_> = written.iter().map(|w| w.path.as_str()).collect();
+        assert_eq!(paths, ["/s/sequences/a.clseq"]);
+        let own = crate::notes::file::write(&page(62.0)).unwrap();
+        assert_eq!(written[0].contents, own);
+        assert_eq!(
+            location(&saved, 2),
+            &Location::File {
+                path: "/u/b.mei".into()
             }
         );
     }

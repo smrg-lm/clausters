@@ -1153,7 +1153,7 @@ impl NotesEditor {
                 return (None, forms::corrections(self.dialogs.hide()));
             }
             // another name, which keeps both files
-            Said::Apart if matches!(open.form, Form::Over | Form::Changed) => {
+            Said::Apart if matches!(open.form, Form::Over | Form::LeftOut | Form::Changed) => {
                 return crate::file::FileWindow::ask_where(self);
             }
             // closing without saving: what was not saved is let go
@@ -1173,6 +1173,11 @@ impl NotesEditor {
                 }
                 Form::Close => crate::file::save_then_go(self, out),
                 Form::Over => crate::file::save_over(self, out),
+                // the copy, with what it leaves out said
+                Form::LeftOut => {
+                    out.save = Some(open.value(forms::PATH).to_string());
+                    None
+                }
                 // the file another program changed, read again over this
                 // window's work
                 Form::Changed => {
@@ -2891,6 +2896,31 @@ impl crate::file::FileWindow for NotesEditor {
         super::file::written(self.held().format())
     }
 
+    fn is_copy(&self, path: &str) -> bool {
+        super::file::is_copy(self.held().format(), path)
+    }
+
+    fn left_out(&self, path: &str) -> Option<String> {
+        // what cannot be written says so when it is
+        let left = super::file::left_out(&self.held(), path).ok()?;
+        (!left.is_empty()).then(|| super::file::sentence(&left))
+    }
+
+    fn ask_copy(&mut self, path: &str, says: String) -> (Option<String>, Vec<Correction>) {
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(says), Vec::new());
+        }
+        let values = [
+            (forms::SAYS.to_string(), says),
+            (forms::PATH.to_string(), path.to_string()),
+        ]
+        .into();
+        (
+            None,
+            forms::corrections(self.dialogs.open(dialogs::Form::LeftOut, values)),
+        )
+    }
+
     fn has_document(&self) -> bool {
         self.document
     }
@@ -2950,8 +2980,9 @@ impl crate::file::FileWindow for NotesEditor {
         left
     }
 
-    /// The file of the sequence's format ([`super::file::write`]), and the
-    /// sequence itself, which the window compares itself with.
+    /// The sequence as the kind of file `path` names
+    /// ([`super::file::write_as`]), and the sequence itself, which the window
+    /// compares itself with.
     fn write_file(&self, path: &str) -> Result<(Vec<u8>, Vec<u8>), String> {
         // read before the sequence is held: `written_as` holds it too, and
         // the lock is not reentrant
@@ -2962,7 +2993,7 @@ impl crate::file::FileWindow for NotesEditor {
         let original = self.disk.as_ref().and_then(|d| d.bytes());
         let contents = match original {
             Some(original) if over => super::file::write_over(original, &held)?.contents,
-            _ => super::file::write(&held)?,
+            _ => super::file::write_as(&held, path)?,
         };
         let revision = serde_json::to_vec(&*held).map_err(|e| e.to_string())?;
         Ok((contents, revision))

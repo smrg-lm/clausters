@@ -458,12 +458,26 @@ test("a sequence for the server has a file of its own", async () => {
         [2.0, 1.0],
     ];
     seq.automation.add({ control: "cutoff" }, { points });
-    const path = join(folder, "line.json");
+    const path = join(folder, "line.clseq");
     assert.equal(await seq.save(path), path);
     assert.equal(readFileSync(path, "utf8").replace(/\s/g, ""), OWN_FILE);
     const back = await EventSequence.open(path);
     assert.equal(back.format, "events");
     assert.deepEqual(back.data(), seq.data());
+    // another kind of file is a copy, and says what it leaves out
+    assert.deepEqual(seq.leftOut(path), []);
+    const midi = join(folder, "line.mid");
+    const left = seq.leftOut(midi);
+    assert.equal(left.length, 2);
+    assert.equal(left[1], "a curve MIDI 1.0 has no word for");
+    await seq.save(midi);
+    assert.equal((await EventSequence.open(midi)).format, "1.0");
+    await seq.save(join(folder, "line.midi2"));
+    assert.equal((await EventSequence.open(join(folder, "line.midi2"))).format, "2.0");
+    const page = join(folder, "line.mei");
+    await seq.save(page);
+    assert.ok(readFileSync(page, "utf8").includes("<mei"));
+    assert.deepEqual(back.data(), seq.data(), "the sequence is as it was");
     const other = join(folder, "other.json");
     writeFileSync(other, '{"format": 5, "metadata": {"application": "multitrack"}}');
     await assert.rejects(EventSequence.open(other), /multitrack application/);

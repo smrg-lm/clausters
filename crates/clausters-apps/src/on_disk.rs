@@ -312,7 +312,7 @@ pub const CHANGED: crate::closing::Question = crate::closing::Question {
     title: "Read the file again?",
     accept: "Read again",
     apart: "Save as...",
-    loses: true,
+    loses: crate::closing::Loses::Accept,
 };
 
 /// **The line that says which files `changed` on disk, which are `gone` and

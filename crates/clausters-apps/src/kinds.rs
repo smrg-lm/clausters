@@ -67,6 +67,29 @@ pub const ABC: FileType = FileType::new("ABC", &["abc"]);
 /// A Plaine & Easie incipit, read as a score.
 pub const PAE: FileType = FileType::new("Plaine & Easie", &["pae"]);
 
+/// **What a roll is saved as**, each kind named with what it keeps: the
+/// sequence's own file first, then the ones a copy is written in.
+pub const SEQUENCE_SAVES: &[FileType] = &[
+    FileType::new("Sequence, all of it", EVENTS.extensions),
+    FileType::new("MIDI file, as it is played", SMF.extensions),
+    FileType::new("MIDI 2.0 clip, as it is played", CLIP.extensions),
+    FileType::new("MEI, as it is written", MEI.extensions),
+];
+/// The same for a roll of a MIDI file, saved as one.
+pub const SMF_SAVES: &[FileType] = &[
+    SEQUENCE_SAVES[1],
+    SEQUENCE_SAVES[2],
+    SEQUENCE_SAVES[0],
+    SEQUENCE_SAVES[3],
+];
+/// The same for a roll of a MIDI 2.0 clip, saved as one.
+pub const CLIP_SAVES: &[FileType] = &[
+    SEQUENCE_SAVES[2],
+    SEQUENCE_SAVES[1],
+    SEQUENCE_SAVES[0],
+    SEQUENCE_SAVES[3],
+];
+
 /// **The kinds of file a roll opens**: a sequence's own, a MIDI file and a
 /// score.
 pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC, PAE];

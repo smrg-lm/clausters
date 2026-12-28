@@ -1,14 +1,16 @@
 //! **The roll's file**: a sequence written in its format, and read from one.
 //!
-//! A sequence is edited as a file of one format
-//! (`clausters_document::events::format`), so its file is what that format
-//! is: an MEI file for a page, a Standard MIDI File for MIDI 1.0 and MPE, a
-//! MIDI 2.0 Clip File for MIDI 2.0. **A sequence for the server has a file of
-//! its own**, since no file of the field says which def a note plays and every
-//! key it gives it: the envelope every application's file is
+//! **A sequence has a file of its own**, since no file of the field says which
+//! def a note plays and every key it gives it, nor how a note was played beside
+//! how it is written: the envelope every application's file is
 //! ([`DocumentFile`]), belonging to [`APPLICATION`], with the sequence in its
-//! contents. Written as a MIDI file instead it is another sequence, which is
-//! what a conversion makes.
+//! contents. A roll over MIDI has a MIDI file: a Standard MIDI File for MIDI
+//! 1.0 and MPE, a MIDI 2.0 Clip File for MIDI 2.0.
+//!
+//! **Every other kind is a copy written of it** ([`write_as`]), by what its
+//! path's extension says, with what that kind has no place for left out
+//! ([`left_out`]): the page as MEI, the performance as MIDI, the whole as a
+//! sequence. The window goes on editing its own.
 //!
 //! A file is read back by what it is, whatever its name: a MIDI file by its
 //! header, a sequence's own by being JSON, and any other as a score, through
@@ -66,7 +68,7 @@ const PPQ: u16 = 480;
 /// The kinds of file a roll opens, and the ones it writes
 /// ([`crate::kinds`]).
 pub use crate::kinds::ROLLS as OPENS;
-use crate::kinds::{CLIP, EVENTS, MEI, SMF};
+use crate::kinds::{CLIP, EVENTS, MEI, SMF, is_of};
 
 /// **The application a sequence's own file belongs to**, as its metadata names
 /// it.
@@ -80,21 +82,37 @@ const SEQUENCE: &str = "sequence";
 #[must_use]
 pub fn written(format: Format) -> &'static [FileType] {
     match format {
-        Format::Notation => &[MEI],
         Format::Midi(MidiSpec::Midi2) => &[CLIP],
         Format::Midi(_) => &[SMF],
-        Format::Events => &[EVENTS],
+        Format::Notation | Format::Events => &[EVENTS],
     }
+}
+
+/// **The kinds of file a roll of `format` is saved as**: its own first
+/// ([`written`]), and the ones a copy of it is written in.
+#[must_use]
+pub fn saves(format: Format) -> &'static [FileType] {
+    match format {
+        Format::Midi(MidiSpec::Midi2) => crate::kinds::CLIP_SAVES,
+        Format::Midi(_) => crate::kinds::SMF_SAVES,
+        Format::Notation | Format::Events => crate::kinds::SEQUENCE_SAVES,
+    }
+}
+
+/// **Whether a sequence of `format` written at `path` is a copy** in another
+/// kind of file than its own.
+#[must_use]
+pub fn is_copy(format: Format, path: &str) -> bool {
+    !is_of(path, written(format)) && is_of(path, saves(format))
 }
 
 /// **The extension a file of `format` is written with.**
 #[must_use]
 pub fn extension(format: Format) -> &'static str {
     match format {
-        Format::Notation => "mei",
         Format::Midi(MidiSpec::Midi2) => "midi2",
         Format::Midi(_) => "mid",
-        Format::Events => "clseq",
+        Format::Notation | Format::Events => "clseq",
     }
 }
 
@@ -181,17 +199,95 @@ fn marks_of(sequence: &EventSequence, ppq: u16) -> clausters_midi::Marks {
     }
 }
 
-/// **`sequence` as the file of its format** ([`extension`] says which).
+/// The spec a Standard MIDI File says `sequence` in: its own, or MPE where
+/// that is what says its notes' curves.
+fn smf_spec(sequence: &EventSequence) -> MidiSpec {
+    let zone = |spec: &MidiSpec| matches!(spec, MidiSpec::Mpe { .. });
+    match sequence.format() {
+        Format::Midi(spec @ (MidiSpec::Midi1 | MidiSpec::Mpe { .. })) => spec,
+        _ => (sequence.midi_fit().filter(zone)).unwrap_or(MidiSpec::Midi1),
+    }
+}
+
+/// **`sequence` as the kind of file `path` names**, by its extension, a copy
+/// where that is not its own ([`is_copy`]); a name of no kind here is its own
+/// file's.
 ///
 /// # Errors
-/// When a page cannot be written: always, in a build without the notation
-/// layer.
+/// When the sequence cannot be written: as MEI, always in a build without the
+/// notation layer.
+pub fn write_as(sequence: &EventSequence, path: &str) -> Result<Vec<u8>, String> {
+    if !is_copy(sequence.format(), path) {
+        return write(sequence);
+    }
+    if is_of(path, &[MEI]) {
+        page(sequence)
+    } else if is_of(path, &[CLIP]) {
+        Ok(midi_file(&sequence.said_in_midi(MidiSpec::Midi2), true))
+    } else if is_of(path, &[SMF]) {
+        Ok(midi_file(&sequence.said_in_midi(smf_spec(sequence)), false))
+    } else {
+        // the sequence a conversion of the MIDI makes
+        own_file(&sequence.as_events())
+    }
+}
+
+/// **What the file at `path` leaves out of `sequence`** ([`write_as`]), a
+/// clause each: nothing, for its own.
+///
+/// # Errors
+/// As [`write_as`].
+pub fn left_out(sequence: &EventSequence, path: &str) -> Result<Vec<String>, String> {
+    if !is_copy(sequence.format(), path) {
+        return Ok(Vec::new());
+    }
+    if is_of(path, &[MEI]) {
+        return left_out_on_a_page(sequence);
+    }
+    Ok(if is_of(path, &[CLIP]) {
+        let mut out = sequence.left_out_in_midi(MidiSpec::Midi2);
+        if !sequence.markers.is_empty() {
+            out.push("its markers".to_string());
+        }
+        out
+    } else if is_of(path, &[SMF]) {
+        sequence.left_out_in_midi(smf_spec(sequence))
+    } else {
+        Vec::new()
+    })
+}
+
+#[cfg(feature = "notation")]
+fn left_out_on_a_page(sequence: &EventSequence) -> Result<Vec<String>, String> {
+    let interp = clausters_notation::default_interpretation();
+    clausters_document::events::conversion::left_out_on_a_page(sequence, &interp)
+}
+
+/// Without the notation layer there is no page to leave anything out of.
+#[cfg(not(feature = "notation"))]
+fn left_out_on_a_page(sequence: &EventSequence) -> Result<Vec<String>, String> {
+    page(sequence).map(|_| Vec::new())
+}
+
+/// **`clauses` as a sentence says them**: `a, b and c`.
+#[must_use]
+pub fn sentence(clauses: &[String]) -> String {
+    match clauses {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// **`sequence` as its own file** ([`extension`] says which).
+///
+/// # Errors
+/// When the sequence cannot be written.
 pub fn write(sequence: &EventSequence) -> Result<Vec<u8>, String> {
     match sequence.format() {
-        Format::Notation => page(sequence),
         Format::Midi(MidiSpec::Midi2) => Ok(midi_file(sequence, true)),
         Format::Midi(_) => Ok(midi_file(sequence, false)),
-        Format::Events => own_file(sequence),
+        Format::Notation | Format::Events => own_file(sequence),
     }
 }
 
@@ -205,8 +301,7 @@ pub struct Over {
     pub lost: Option<String>,
 }
 
-/// **`sequence` as the file of its format over `original`**, the file it was
-/// read from. A MIDI file is merged ([`clausters_midi::merge`]): what was
+/// **`sequence` as its own file over `original`**, the file it was read from. A MIDI file is merged ([`clausters_midi::merge`]): what was
 /// changed in the sequence is changed in it, and its tracks, their names, its
 /// markers, its lyrics, its signatures, its system exclusive messages and all
 /// a sequence has no place for stay as they were. The merge is read back, and
@@ -529,10 +624,128 @@ mod tests {
     #[test]
     fn a_page_is_written_as_mei() {
         let page = two_notes(None).notated(None, None, None).unwrap();
-        let bytes = write(&page).unwrap();
-        let text = String::from_utf8(bytes).unwrap();
+        let text = String::from_utf8(write_as(&page, "/a/tune.mei").unwrap()).unwrap();
         assert!(text.contains("<mei"), "{text}");
-        assert_eq!(extension(page.format()), "mei");
+        // its own file is a sequence's, which holds the page whole
+        assert_eq!(extension(page.format()), "clseq");
+        let own = write_as(&page, "/a/tune.clseq").unwrap();
+        // written again it is the same bytes: a file holds `1.0` as `1`
+        let held = read(&own, None).unwrap().sequence;
+        assert_eq!(held.format(), Format::Notation);
+        assert_eq!(write(&held).unwrap(), own);
+    }
+
+    /// **A score opened in a roll and written as MEI with no edit is the
+    /// score it was**, its silences and its beams as they were written.
+    #[cfg(feature = "notation")]
+    #[test]
+    fn a_score_written_again_is_the_score_it_was() {
+        use clausters_notation::Slot;
+        let voice = [
+            Slot::note(vec![72], 8),
+            Slot::note(vec![74], 8),
+            Slot::rest(8),
+            Slot::rest(8),
+            Slot::note(vec![76, 79], 4),
+            Slot::note(vec![77], 4),
+            Slot::note(vec![79], 2),
+        ];
+        let sheet = clausters_notation::voice_to_sheet(&voice, "3/4", "G2", "F");
+        let was = clausters_notation::sheet_to_mei(&sheet).unwrap();
+        let sheet = clausters_notation::mei_to_sheet(&was).unwrap();
+        let sequence = clausters_document::events::score::played(&sheet).unwrap();
+        assert_eq!(left_out(&sequence, "/a/b.mei").unwrap(), [""; 0]);
+        let again = String::from_utf8(write_as(&sequence, "/a/b.mei").unwrap()).unwrap();
+        assert_eq!(again, was);
+    }
+
+    /// **Each kind of file a roll is saved as, from each it edits**: what the
+    /// path's extension says, read back as that kind.
+    #[cfg(feature = "notation")]
+    #[test]
+    fn a_roll_of_any_format_is_written_as_every_kind_of_file() {
+        let take = two_notes(None);
+        let page = take.notated(None, None, None).unwrap();
+        for sequence in [
+            two_notes(Some(MidiSpec::Midi1)),
+            two_notes(Some(MidiSpec::Midi2)),
+            take,
+            page,
+        ] {
+            let format = sequence.format();
+            let as_read = |path: &str| {
+                let bytes = write_as(&sequence, path).unwrap();
+                read(&bytes, None).unwrap().sequence
+            };
+            let pitches = |s: &EventSequence| -> Vec<f64> {
+                let pitch = |e: &Event| e.keys()["midinote"].as_f64().unwrap();
+                s.events.iter().map(pitch).collect()
+            };
+            let mid = as_read("/a/b.MID");
+            assert_eq!(mid.format(), Format::Midi(MidiSpec::Midi1), "{format:?}");
+            assert_eq!(pitches(&mid), [60.0, 64.0], "{format:?}");
+            let clip = as_read("/a/b.midi2");
+            assert_eq!(clip.format(), Format::Midi(MidiSpec::Midi2), "{format:?}");
+            assert_eq!(pitches(&clip), [60.0, 64.0], "{format:?}");
+            let own = as_read("/a/b.clseq");
+            assert!(!matches!(own.format(), Format::Midi(_)), "{format:?}");
+            assert_eq!(own.events.len(), 2, "{format:?}");
+            let mei = String::from_utf8(write_as(&sequence, "/a/b.mei").unwrap()).unwrap();
+            assert_eq!(mei.matches("<note ").count(), 2, "{format:?}: {mei}");
+            // one of them is its own, and it is the first a Save as offers
+            let paths = ["/a/b.clseq", "/a/b.mid", "/a/b.midi2", "/a/b.mei"];
+            let own = (paths.iter()).filter(|path| !is_copy(format, path)).count();
+            assert_eq!(own, 1, "{format:?}");
+            assert_eq!(
+                saves(format)[0].extensions,
+                written(format)[0].extensions,
+                "{format:?}"
+            );
+            assert_eq!(saves(format).len(), 4, "{format:?}");
+        }
+    }
+
+    /// **What a kind of file has no place for is said, and left out**: a note's
+    /// def, a curve over a control, a join between pitches, a marker.
+    #[cfg(feature = "notation")]
+    #[test]
+    fn what_a_copy_leaves_out_is_said_before_it_is_written() {
+        let sequence: EventSequence = serde_json::from_value(json!({
+            "events": [
+                {"at": 0.02, "id": 1, "data": {"midinote": 60, "dur": 1.0, "instrument": "pluck"}},
+                {"at": 1.0, "id": 2, "data": {"midinote": 64, "dur": 1.0, "joins": 1}},
+            ],
+            "automation": [
+                {"id": 3, "target": {"control": "cutoff"}, "points": [{"at": 0.0, "value": 0.5}]},
+            ],
+            "markers": [{"id": 4, "at": 1.0, "label": "B"}],
+        }))
+        .unwrap();
+        let said = |path: &str| sentence(&left_out(&sequence, path).unwrap());
+        let defs = "the defs its notes play and the keys they give them";
+        assert_eq!(
+            said("/a/b.mid"),
+            format!("{defs}, the joins between its notes and a curve MIDI 1.0 has no word for")
+        );
+        assert!(said("/a/b.midi2").ends_with("its markers"));
+        assert_eq!(
+            said("/a/b.mei"),
+            format!(
+                "when, how long and how loud each note was played, a curve, its markers and {defs}"
+            )
+        );
+        assert_eq!(said("/a/b.clseq"), "");
+        assert_eq!(said("/a/b"), "", "a name of no kind is its own file's");
+        // and it is written all the same
+        for path in ["/a/b.mid", "/a/b.midi2", "/a/b.mei"] {
+            assert!(!write_as(&sequence, path).unwrap().is_empty(), "{path}");
+        }
+        let page = two_notes(None).notated(None, None, None).unwrap();
+        let left = left_out(&page, "/a/b.mid").unwrap();
+        assert_eq!(left, ["its notation"]);
+        assert_eq!(left_out(&page, "/a/b.mei").unwrap(), [""; 0]);
+        let midi = two_notes(Some(MidiSpec::Midi1));
+        assert_eq!(left_out(&midi, "/a/b.clseq").unwrap(), [""; 0]);
     }
 
     /// **A page's tempo is in its file**, though no mark on it says one, and a
@@ -545,7 +758,7 @@ mod tests {
         let mut tempo = TempoMap::new(92.0 / 60.0);
         tempo.push(1.0, 1.0).unwrap();
         page.tempo_map = Some(tempo);
-        let text = String::from_utf8(write(&page).unwrap()).unwrap();
+        let text = String::from_utf8(write_as(&page, "/a/b.mei").unwrap()).unwrap();
         let sheet = clausters_notation::mei_to_sheet(&text).unwrap();
         let interp = clausters_notation::default_interpretation();
         let played = clausters_notation::performance(sheet, &interp).unwrap();

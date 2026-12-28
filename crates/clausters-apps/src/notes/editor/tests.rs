@@ -1639,6 +1639,70 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
     assert!(out.close, "Don't save closes");
 }
 
+/// **Save as in another kind of file writes a copy**: asked first where that
+/// kind has no place for part of the sequence, naming it, and the window keeps
+/// its file and what it has not saved. A close that waited for a save does not
+/// go by one.
+#[test]
+fn another_kind_of_file_is_a_copy_and_says_what_it_leaves_out() {
+    let sequence = shared();
+    sequence.lock().unwrap().events[0]
+        .data
+        .0
+        .as_object_mut()
+        .unwrap()
+        .insert("instrument".into(), json!("pluck"));
+    let (mut e, ids) = holder(sequence.clone());
+    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.clseq"}"#);
+    let chosen = |e: &mut NotesEditor, path: &str| {
+        e.event(&window_verb("save_as"), 1);
+        let event = Event {
+            addr: "/gui_event".into(),
+            args: vec![
+                ids["file"].clone(),
+                json!(1),
+                json!(0),
+                json!("chosen"),
+                json!("MIDI file, as it is played"),
+                json!(path),
+            ],
+        };
+        e.event(&event, 1)
+    };
+    let said = |e: &mut NotesEditor, name: &str| {
+        let event = Event {
+            addr: "/gui_event".into(),
+            args: vec![ids[name].clone(), json!(1), json!(0), json!("click")],
+        };
+        e.event(&event, 1)
+    };
+    let out = chosen(&mut e, "/tmp/b.mid");
+    assert!(out.save.is_none(), "asked first");
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("b.mid leaves out the defs"), "{told}");
+    // another kind, instead
+    let out = said(&mut e, "copy:discard");
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(out.save.is_none() && told.contains("b.clseq"), "{told}");
+    chosen(&mut e, "/tmp/b.mid");
+    let out = said(&mut e, "copy:ok");
+    assert_eq!(out.save.as_deref(), Some("/tmp/b.mid"));
+    assert_eq!(e.file_path().as_deref(), Some("/tmp/b.clseq"));
+    // its own kind is asked nothing
+    let out = chosen(&mut e, "/tmp/c.clseq");
+    assert_eq!(out.save.as_deref(), Some("/tmp/c.clseq"));
+    // a close waiting for a save is not let go by a copy
+    call_json(&mut e, r#"{"verb": "sync", "path": null}"#);
+    sequence.lock().unwrap().events.pop();
+    assert!(!e.event(&window_verb("close"), 2).close);
+    said(&mut e, "close:ok");
+    let out = chosen(&mut e, "/tmp/d.mid");
+    assert!(out.save.is_none() && !out.close);
+    let out = said(&mut e, "copy:ok");
+    assert_eq!(out.save.as_deref(), Some("/tmp/d.mid"));
+    assert!(!out.close, "the copy is not the save it waited for");
+}
+
 /// **A save over a file another program changed asks first**: Save over it
 /// names the file for the holder to write, Save as asks for another name.
 #[test]

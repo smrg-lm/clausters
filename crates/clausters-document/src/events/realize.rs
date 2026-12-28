@@ -36,6 +36,11 @@ const SOUNDING: [&str; 2] = ["sustain", "amp"];
 /// hairpin, the pitch under a glissando.
 const NOTE_CURVES: [&str; 2] = ["hairpin", "glissando"];
 
+/// Whether a note's `curve` is one a render writes from its page.
+pub(super) fn of_the_page(curve: &super::Automation<crate::Beat>) -> bool {
+    (curve.name.as_deref()).is_some_and(|name| NOTE_CURVES.contains(&name))
+}
+
 /// **`sequence` with its performance derived from what is written** (see the
 /// module), read as its own reading says and played as `interp` says.
 ///
@@ -85,15 +90,10 @@ pub fn realize(sequence: &EventSequence, interp: &Interpretation) -> Result<Even
             channels.entry(channel(said)).or_insert(channel(&keys));
             let event = &mut out.events[at];
             event.data = crate::Opaque(Value::Object(keys));
-            let derived =
-                |name: &Option<String>| name.as_deref().is_some_and(|n| NOTE_CURVES.contains(&n));
-            event.automation.retain(|curve| !derived(&curve.name));
-            event.automation.extend(
-                from.automation
-                    .iter()
-                    .filter(|c| derived(&c.name))
-                    .map(bare),
-            );
+            event.automation.retain(|curve| !of_the_page(curve));
+            event
+                .automation
+                .extend(from.automation.iter().filter(|c| of_the_page(c)).map(bare));
         }
     }
 

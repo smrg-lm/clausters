@@ -972,12 +972,21 @@ impl Drawn {
     }
 
     /// **The file `typed` names**: as it is, or with the extension of the
-    /// kind a save writes.
+    /// kind a save writes. A name of another of the kinds it writes is that
+    /// kind's.
     fn wanted(&self, typed: String) -> String {
         match self.request.mode {
+            Mode::Save if self.kind_named(&typed).is_some() => typed,
             Mode::Save => self.offer().named(&typed),
             _ => typed,
         }
+    }
+
+    /// The kind `name` is of by its extension, among the ones offered that
+    /// name any.
+    fn kind_named(&self, name: &str) -> Option<usize> {
+        (self.request.offers().iter())
+            .position(|offer| !offer.extensions.is_empty() && offer.holds(name))
     }
 
     /// **Folder `to`, typed as a file's name, gone into**, as one selected in
@@ -1551,6 +1560,16 @@ impl Drawn {
                 self.kind = i;
                 // the chooser shows other files, and nothing selected
                 let mut answer = Answer::set(self.at(FILES), json!({"filter": self.filter()}));
+                // the file a save names is of the kind it writes
+                let other = self.kind_named(&self.typed).is_some_and(|k| k != i);
+                if let Some(extension) = self.offer().extensions.first()
+                    && other
+                    && self.request.mode == Mode::Save
+                {
+                    let typed = std::path::Path::new(&self.typed).with_extension(extension);
+                    self.typed = typed.to_string_lossy().into_owned();
+                    answer.push(self.at(NAME), json!({"value": self.typed}));
+                }
                 self.let_go(|_| false, &mut answer);
                 answer
             }

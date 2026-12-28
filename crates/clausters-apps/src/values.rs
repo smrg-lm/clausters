@@ -64,10 +64,14 @@ pub fn answer(request: &Value) -> Value {
 /// client saves names and writes the files a window's save would:
 ///
 /// - `{"sequence_read": [byte, ...]}`: the sequence a MIDI file holds;
-/// - `{"sequence_write": <sequence>, "over": [bytes]}`: `{"bytes",
-///   "extension"}`, the file of its format -- over `over`, the file it was
-///   read from, when there is one, which keeps what the file holds that the
-///   sequence has no place for ([`crate::notes::file::write_over`]);
+/// - `{"sequence_write": <sequence>, "path": path, "over": [bytes]}`:
+///   `{"bytes", "copy"}`, the kind of file `path` names, a `copy` where that is
+///   not the sequence's own ([`crate::notes::file::write_as`]) -- its own over
+///   `over`, the file it was read from, when there is one, which keeps what the
+///   file holds that the sequence has no place for
+///   ([`crate::notes::file::write_over`]);
+/// - `{"sequence_left_out": <sequence>, "path": path}`: what the file at `path`
+///   leaves out of it, a clause each ([`crate::notes::file::left_out`]);
 /// - `{"sequence_osc_score": <sequence>, "sample_rate": hertz}`:
 ///   `{"bundles": [[seconds, [byte, ...]]]}`, the sequence as the bundles of
 ///   an OSC score, each encoded (`clausters_editing::osc_score`);
@@ -106,18 +110,31 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
             serde_json::from_value::<EventSequence>(sequence.clone())
                 .map_err(|e| format!("not a sequence: {e}"))
                 .and_then(|sequence| {
+                    let path = request.get("path").and_then(Value::as_str);
+                    let path = path.unwrap_or_default();
+                    let copy = crate::notes::file::is_copy(sequence.format(), path);
                     let over: Option<Vec<u8>> = request
                         .get("over")
                         .and_then(|over| serde_json::from_value(over.clone()).ok());
                     let bytes = match over {
-                        Some(original) => {
+                        Some(original) if !copy => {
                             crate::notes::file::write_over(&original, &sequence)?.contents
                         }
-                        None => crate::notes::file::write(&sequence)?,
+                        _ => crate::notes::file::write_as(&sequence, path)?,
                     };
-                    let extension = crate::notes::file::extension(sequence.format());
-                    Ok(json!({ "bytes": bytes, "extension": extension }))
+                    Ok(json!({ "bytes": bytes, "copy": copy }))
                 }),
+        );
+    }
+    if let Some(sequence) = request.get("sequence_left_out") {
+        let path = request.get("path").and_then(Value::as_str);
+        return Some(
+            serde_json::from_value::<EventSequence>(sequence.clone())
+                .map_err(|e| format!("not a sequence: {e}"))
+                .and_then(|sequence| {
+                    crate::notes::file::left_out(&sequence, path.unwrap_or_default())
+                })
+                .map(|left| json!(left)),
         );
     }
     if let Some(sequence) = request.get("sequence_osc_score") {
@@ -203,8 +220,12 @@ mod tests {
             serde_json::from_value::<clausters_document::EventSequence>(read.clone()).unwrap(),
             sequence
         );
-        let written = answer(&json!({ "sequence_write": read }))["value"].clone();
-        assert_eq!(written["extension"], "mid");
+        let written = answer(&json!({ "sequence_write": read, "path": "/s/a.mid" }));
+        assert_eq!(written["value"]["copy"], false);
+        let copy = answer(&json!({ "sequence_write": read, "path": "/s/a.clseq" }));
+        assert_eq!(copy["value"]["copy"], true);
+        let left = answer(&json!({ "sequence_left_out": read, "path": "/s/a.clseq" }));
+        assert_eq!(left["value"], json!([]));
         let doc = json!({"format": clausters_document::file::FORMAT,
             "metadata": {"application": "multitrack"},
             "sources": {"1": {"location": {"at": "events", "sequence": read},

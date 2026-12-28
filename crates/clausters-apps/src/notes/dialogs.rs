@@ -28,9 +28,13 @@ pub enum Form {
     Notation,
     /// The file to open in this window, chosen in the host's chooser.
     Open,
-    /// The path the sequence is written to, from now on, as the file of its
-    /// format: the one kind the form saves.
+    /// The path the sequence is written to: as its own kind of file, which is
+    /// the window's from then on, or as another, a copy
+    /// ([`super::file::saves`]).
     SaveAs(Format),
+    /// **Whether to write a copy that leaves something out**: the kind of file
+    /// chosen has no place for it. The path is among its values.
+    LeftOut,
     /// **Whether to save before closing**: the sequence has changes its file
     /// does not hold. `OK` is Save, and a third button closes without.
     Close,
@@ -100,6 +104,7 @@ impl Spec for Form {
             Form::SaveAs(_) => "file",
             Form::Close => "close",
             Form::Over => "over",
+            Form::LeftOut => "copy",
             Form::Changed => "changed",
         }
     }
@@ -111,6 +116,7 @@ impl Spec for Form {
             Form::SaveAs(_) => "Save as",
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
+            Form::LeftOut => crate::closing::LEFT_OUT.title,
             Form::Changed => crate::on_disk::CHANGED.title,
         }
     }
@@ -124,7 +130,12 @@ impl Spec for Form {
                 ("tuplets", "Tuplets"),
                 ("writing", "Polyphony"),
             ],
-            Form::Open | Form::SaveAs(_) | Form::Close | Form::Over | Form::Changed => Vec::new(),
+            Form::Open
+            | Form::SaveAs(_)
+            | Form::Close
+            | Form::Over
+            | Form::LeftOut
+            | Form::Changed => Vec::new(),
         }
     }
 
@@ -142,19 +153,20 @@ impl Spec for Form {
         match self {
             Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
             Form::Over => Some((crate::closing::OVER, "")),
+            Form::LeftOut => Some((crate::closing::LEFT_OUT, "")),
             Form::Changed => Some((crate::on_disk::CHANGED, "")),
             _ => None,
         }
     }
 
     /// The file to open is chosen in the host's file dialog, one file a
-    /// roll reads, and the file to save as in it too, as the one kind its
-    /// format is written as.
+    /// roll reads, and the file to save as in it too, among the kinds it is
+    /// written as.
     fn file(self) -> Option<forms::FileRequest> {
         match self {
             Form::Open => Some(forms::FileRequest::open(super::file::OPENS, false)),
-            Form::SaveAs(format) => Some(forms::FileRequest::save(super::file::written(format))),
-            Form::Notation | Form::Close | Form::Over | Form::Changed => None,
+            Form::SaveAs(format) => Some(forms::FileRequest::save(super::file::saves(format))),
+            Form::Notation | Form::Close | Form::Over | Form::LeftOut | Form::Changed => None,
         }
     }
 
@@ -162,7 +174,7 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs(_) => "Save",
-            Form::Notation | Form::Close | Form::Over | Form::Changed => "OK",
+            Form::Notation | Form::Close | Form::Over | Form::LeftOut | Form::Changed => "OK",
         }
     }
 }
@@ -170,12 +182,13 @@ impl Spec for Form {
 /// The forms the window holds, in the order of their pages.
 /// The Save as form stands for every format's: its page is one, and the
 /// form up says which format it writes.
-const FORMS: [Form; 6] = [
+const FORMS: [Form; 7] = [
     Form::Notation,
     Form::Open,
     Form::SaveAs(Format::Events),
     Form::Close,
     Form::Over,
+    Form::LeftOut,
     Form::Changed,
 ];
 

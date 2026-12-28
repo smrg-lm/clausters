@@ -125,6 +125,79 @@ impl EventSequence {
         copy
     }
 
+    /// **The sequence as a MIDI file of `spec` says it**: its performance
+    /// ([`EventSequence::as_midi`]) without the curves the spec has no word
+    /// for, where a conversion refuses them. What goes is
+    /// [`EventSequence::left_out_in_midi`].
+    #[must_use]
+    pub fn said_in_midi(&self, spec: MidiSpec) -> Self {
+        let mut said = self.clone();
+        said.automation.retain(|c| spec.says_channel(&c.target.0));
+        for event in &mut said.events {
+            event.automation.retain(|c| spec.says_note(&c.target.0));
+        }
+        // with no curve left that it refuses, it is said
+        said.as_midi(spec).unwrap_or(said)
+    }
+
+    /// **What a MIDI file of `spec` leaves out of the sequence**, a clause
+    /// each: its notation, the defs its notes play, the joins between
+    /// pitches, the curves the spec has no word for, the ramps of its tempo.
+    #[must_use]
+    pub fn left_out_in_midi(&self, spec: MidiSpec) -> Vec<String> {
+        let mut out = Vec::new();
+        let notation = clausters_core::events::event::notation::names();
+        let written = |event: &super::Event| {
+            (event.keys().keys()).any(|key| notation.contains(&key.as_str()))
+        };
+        if self.page || self.events.iter().any(written) {
+            out.push("its notation".to_string());
+        }
+        out.extend(self.defs_said());
+        let mut held = self.clone();
+        #[cfg(feature = "notation")]
+        super::articulation::held_on(&mut held);
+        held.events.retain(|e| e.keys().contains_key("joins"));
+        if !held.events.is_empty() {
+            out.push("the joins between its notes".to_string());
+        }
+        let channels = self
+            .automation
+            .iter()
+            .map(|c| spec.says_channel(&c.target.0));
+        let notes = (self.events.iter())
+            .flat_map(|e| &e.automation)
+            .map(|c| spec.says_note(&c.target.0));
+        match channels.chain(notes).filter(|said| !said).count() {
+            0 => {}
+            1 => out.push(format!("a curve {} has no word for", spec.label())),
+            n => out.push(format!("{n} curves {} has no word for", spec.label())),
+        }
+        let ramps = |b: &clausters_core::timing::tempomap::Breakpoint| !b.curve.is_step();
+        if self.tempo_played().breakpoints().iter().any(ramps) {
+            out.push("the ramps of its tempo, written as steps".to_string());
+        }
+        out
+    }
+
+    /// The defs its notes play and the keys given to them, where a note names
+    /// any: what no file but the sequence's own says.
+    pub(super) fn defs_said(&self) -> Option<String> {
+        let notation = clausters_core::events::event::notation::names();
+        let of_a_def = |(key, value): (&String, &Value)| match key.as_str() {
+            "instrument" => value.as_str().is_some_and(|def| def != "default"),
+            "amp" | "freq" | "pan" | "channel" | "release_velocity" => false,
+            key => {
+                !render::RESERVED.contains(&key)
+                    && !notation.contains(&key)
+                    && !SOUNDING_PITCH.contains(&key)
+            }
+        };
+        (self.events.iter())
+            .any(|event| event.keys().iter().any(of_a_def))
+            .then(|| "the defs its notes play and the keys they give them".to_string())
+    }
+
     /// **`beats` written as what a note sounds**, in the sequence's format: its
     /// `sustain`, and in MIDI no other length, so one written beside it goes.
     pub fn sound_for(&self, keys: &mut Map<String, Value>, beats: f64) {

@@ -308,8 +308,10 @@ with notes.history("a line"):   # one step for the whole block
     for beat in range(4):
         notes.events.add(4.0 + beat, {"midinote": 60 + beat, "dur": 1.0})
 roll.undo()
-roll.save("line.clseq")         # the window's File > Save: a sequence for the server, a MIDI file for MIDI
-notes.save("copy.json")         # the script's sequence, written; the window keeps its own file
+roll.save("line.clseq")         # the window's File > Save: its file from now on
+print(notes.left_out("line.mid"))   # what MIDI has no word for
+notes.save("line.mid")          # a copy of it as it is played
+notes.save("line.mei")          # and as it is written
 ```
 
 ```javascript
@@ -319,15 +321,19 @@ notes.history.entry("a line", () => {   // one step for the whole block
   }
 });
 await roll.undo();
-await roll.save("line.clseq");  // the window's File > Save: a sequence for the server, a MIDI file for MIDI
-await notes.save("copy.json");  // the script's sequence, written; the window keeps its own file
+await roll.save("line.clseq");  // the window's File > Save: its file from now on
+console.log(notes.leftOut("line.mid"));   // what MIDI has no word for
+await notes.save("line.mid");   // a copy of it as it is played
+await notes.save("line.mei");   // and as it is written
 ```
 
 `new_file()`, `open_file(path)`, `close_file()` and `save(path)` are the File
 menu's: `open_file` reads a Standard MIDI File, a MIDI 2.0 Clip File, a
-sequence's own file or MEI, and `save` writes the window's file, or the one
-named, which is then the window's. A sequence's own `save` writes the
-sequence to a file and leaves the window as it was.
+sequence's own file or a score, and `save` writes the window's file, or the one
+named, which is then the window's when it is of its own kind and a copy
+otherwise. A sequence's own `save` writes the kind of file its path's extension
+names and leaves the window as it was; `left_out(path)` says, a clause each, what
+that kind has no place for.
 
 ## The handler's members
 

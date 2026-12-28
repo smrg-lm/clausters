@@ -221,6 +221,38 @@ pub fn to_notation(
     Ok(out)
 }
 
+/// **What a score's file leaves out of `sequence`**, a clause each: how its
+/// notes were played where they stand elsewhere than they are written, the
+/// curves no mark of the page says, its markers, and the defs its notes play.
+///
+/// # Errors
+/// When the sequence cannot be read into a page.
+pub fn left_out_on_a_page(
+    sequence: &EventSequence,
+    interp: &Interpretation,
+) -> Result<Vec<String>, String> {
+    let page = read(sequence, &Transcription::of(sequence), interp)?;
+    let written = render(&page.sheet, interp)?;
+    let mut out = Vec::new();
+    if !sequence.events.is_empty() && !sequence.stands_written() {
+        out.push("when, how long and how loud each note was played".to_string());
+    }
+    let lanes: BTreeSet<String> = written.automation.iter().map(lane_of).collect();
+    let kept = (sequence.automation.iter()).filter(|curve| !lanes.contains(&lane_of(curve)));
+    let notes = (sequence.events.iter()).flat_map(|event| &event.automation);
+    let unsaid = notes.filter(|curve| !super::realize::of_the_page(curve));
+    match kept.count() + unsaid.count() {
+        0 => {}
+        1 => out.push("a curve".to_string()),
+        n => out.push(format!("its {n} curves")),
+    }
+    if !sequence.markers.is_empty() {
+        out.push("its markers".to_string());
+    }
+    out.extend(sequence.defs_said());
+    Ok(out)
+}
+
 /// **The page numbered as the sequence it was read from** (see `ids`): the
 /// render numbers its events and curves from one, so ids the sequence gave out
 /// would come back naming other things. A note of the page that is a note of

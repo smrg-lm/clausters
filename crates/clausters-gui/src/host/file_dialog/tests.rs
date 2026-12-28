@@ -409,6 +409,28 @@ fn a_cancel_is_reported() {
     );
 }
 
+/// **A file saved is named for the kind it is written as**: another kind
+/// chosen changes the name's extension, and a name typed with another kind's
+/// is a file of that one.
+#[test]
+fn the_kind_and_the_name_of_a_save_say_the_same() {
+    let kinds = json!([["Sequence", ["clseq"]], ["MIDI file", ["mid", "midi"]]]);
+    let mut d = drawn(json!({"mode": "save", "kinds": kinds, "path": "/a/line.2.clseq"}));
+    d.listed(1001, Ok(&listing("/a", &[])));
+    let set = d.event(1000 + TYPE, "1", &[]);
+    assert_eq!(set_on(&set, 1000 + NAME)["value"], json!("line.2.mid"));
+    d.event(1000 + NAME, "line.2.clseq", &[]);
+    let chosen = d.event(1006, "click", &[]);
+    assert_eq!(report(&chosen).unwrap()[2], "/a/line.2.clseq");
+    // a name of none of them takes the kind's
+    d.open();
+    d.listed(1001, Ok(&listing("/a", &[])));
+    d.event(1000 + TYPE, "1", &[]);
+    d.event(1000 + NAME, "line", &[]);
+    let chosen = d.event(1006, "click", &[]);
+    assert_eq!(report(&chosen).unwrap()[2], "/a/line.mid");
+}
+
 /// **A save over a file the folder holds asks first**, in a dialog over this
 /// one that names it and has Cancel under the keys: nothing is written until
 /// Replace is pressed there, and Escape answers no.

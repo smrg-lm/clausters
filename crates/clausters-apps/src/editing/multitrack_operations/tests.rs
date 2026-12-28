@@ -1739,6 +1739,64 @@ fn a_roll_that_lets_its_tune_go_has_nothing_of_it_to_undo() {
     }
 }
 
+/// **A copy in another kind of file leaves the window as it was**: a score
+/// opened in a roll is saved as a sequence, under a name asked for, and a MIDI
+/// file written of it is neither the roll's file nor what it has saved.
+#[test]
+fn a_copy_written_leaves_the_roll_with_its_file_and_its_unsaved_work() {
+    use clausters_document::EventSequence;
+    use clausters_document::events::Event as SeqEvent;
+    use std::sync::{Arc, Mutex};
+    let mut f = Fixture::new();
+    let keys = json!({"midinote": 60, "dur": 1.0, "instrument": "pluck"});
+    let mut page = EventSequence::new(vec![SeqEvent::new(0.0, keys)]);
+    page.page = true;
+    let sequence = Arc::new(Mutex::new(page));
+    let opened: Value = serde_json::from_str(&f.editing.open_notes_at(
+        crate::editing::Place::Apart,
+        "copy",
+        sequence.clone(),
+        r#"{"rate": 100.0}"#,
+    ))
+    .unwrap();
+    let member = opened["member"].as_u64().unwrap() as MemberId;
+    let score = f.folder.join("tune.mei").to_string_lossy().into_owned();
+    let own = f.folder.join("tune.clseq").to_string_lossy().into_owned();
+    let midi = f.folder.join("tune.mid").to_string_lossy().into_owned();
+    for call in [
+        json!({"verb": "window", "widget": 80}),
+        json!({"verb": "sync", "window": 79, "asks": true, "path": score}),
+    ] {
+        let call = json!({"verb": "member", "member": member, "call": call});
+        call_json(&mut f.editing, &call.to_string());
+    }
+    let save = |f: &mut Fixture, asked: Value| {
+        (f.editing).start(member, &asked, None, &mut f.disk, &mut f.ids)
+    };
+    // the score is not the roll's to write over
+    let refused = save(&mut f, json!({"verb": "save"}));
+    assert!(matches!(refused.end, Some(Err(_))), "{refused:?}");
+    for (path, copy) in [(&own, false), (&midi, true)] {
+        if copy {
+            sequence.lock().unwrap().events[0].at = clausters_document::Beat(1.0);
+            f.editing.version += 1;
+        }
+        let saved = save(&mut f, json!({"verb": "save", "path": path}));
+        let run = saved.render.expect("the save waits on storage").run;
+        let landed = (f.editing).land(member, run, Ok(()), None, &mut f.disk, &mut f.ids);
+        assert_eq!(landed.end, Some(Ok(json!({"destination": path}))));
+        let said = serde_json::to_string(&landed.effects).unwrap();
+        assert_eq!(
+            said.contains("a copy is written to tune.mid, without its notation and the defs"),
+            copy
+        );
+        assert_eq!(said.contains(r#""news":true"#), copy, "no refusal: {said}");
+        assert_eq!(f.editing.document_path(member), Some(own.clone()));
+        let title = f.editing.window_title(member).unwrap();
+        assert_eq!(title.starts_with('*'), copy, "{title}");
+    }
+}
+
 /// **A window beside a roll keeps the tune the roll lets go of**, with its
 /// edits: the roll goes on over a sequence of its own, and from there neither
 /// edits, nor walks back, what the other holds.

@@ -118,6 +118,17 @@ pub enum Leaving {
     File(FileChange),
 }
 
+/// **Which button of a [`Question`] loses something**, drawn as one that does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loses {
+    /// Going on: the keys are then `Cancel`'s as it comes up.
+    Accept,
+    /// The button apart.
+    Apart,
+    /// Neither: whatever is answered, the document is as it was.
+    Neither,
+}
+
 /// **A question asked before something is lost**: its title, over what the
 /// window says is at stake, and what its buttons say beside `Cancel`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,9 +138,8 @@ pub struct Question<'a> {
     pub accept: &'a str,
     /// The button apart ([`DISCARD`]).
     pub apart: &'a str,
-    /// **Whether going on is what loses it**, and not the button apart: the
-    /// keys are then `Cancel`'s as it comes up.
-    pub loses: bool,
+    /// Which of the two loses something.
+    pub loses: Loses,
 }
 
 /// **What the close form asks.**
@@ -137,7 +147,7 @@ pub const UNSAVED: Question = Question {
     title: "Save changes?",
     accept: "Save",
     apart: "Don't save",
-    loses: false,
+    loses: Loses::Apart,
 };
 
 /// **What a Save asks over a file that would lose something by it**: another
@@ -146,7 +156,16 @@ pub const OVER: Question = Question {
     title: "Save over this file?",
     accept: "Save over it",
     apart: "Save as...",
-    loses: true,
+    loses: Loses::Accept,
+};
+
+/// **What a copy in another kind of file asks** where that kind has no place
+/// for part of the document: another kind may.
+pub const LEFT_OUT: Question = Question {
+    title: "Leave part of it out?",
+    accept: "Write the copy",
+    apart: "Save as...",
+    loses: Loses::Neither,
 };
 
 /// **What is asked before files in a folder are written over**, by a verb
@@ -155,7 +174,7 @@ pub const REPLACED: Question = Question {
     title: "Replace the files there?",
     accept: "Replace",
     apart: "Another folder...",
-    loses: true,
+    loses: Loses::Accept,
 };
 
 impl Question<'_> {
@@ -164,10 +183,11 @@ impl Question<'_> {
     /// questions is corrected with as each comes up.
     #[must_use]
     pub fn props(&self, says: &str) -> [(Option<&'static str>, Value); 4] {
-        let (apart, accept) = if self.loses {
-            ("outline", "destructive")
-        } else {
-            ("destructive", "default")
+        let asks = self.loses == Loses::Accept;
+        let (apart, accept) = match self.loses {
+            Loses::Accept => ("outline", "destructive"),
+            Loses::Apart => ("destructive", "default"),
+            Loses::Neither => ("outline", "default"),
         };
         [
             (None, json!({"title": self.title, "description": says})),
@@ -177,11 +197,11 @@ impl Question<'_> {
             ),
             (
                 Some(CANCEL),
-                json!({"label": "Cancel", "variant": "outline", "default": self.loses}),
+                json!({"label": "Cancel", "variant": "outline", "default": asks}),
             ),
             (
                 Some(SAVE),
-                json!({"label": self.accept, "variant": accept, "default": !self.loses}),
+                json!({"label": self.accept, "variant": accept, "default": !asks}),
             ),
         ]
     }
@@ -521,6 +541,20 @@ mod tests {
         assert_eq!(choice("cancel"), Some(Choice::Cancel));
         assert_eq!(choice("title"), None);
         assert!(asks(true, true) && !asks(false, true) && !asks(true, false));
+    }
+
+    /// **Only a button that loses something is drawn as one**, and where going
+    /// on does, the keys are Cancel's.
+    #[test]
+    fn a_question_marks_the_button_that_loses_something() {
+        let drawn = |question: Question| {
+            let [_, (_, apart), (_, cancel), (_, accept)] = question.props("");
+            let lost = |button: &Value| button["variant"] == "destructive";
+            (lost(&apart), lost(&accept), cancel["default"] == true)
+        };
+        assert_eq!(drawn(UNSAVED), (true, false, false));
+        assert_eq!(drawn(OVER), (false, true, true));
+        assert_eq!(drawn(LEFT_OUT), (false, false, false));
     }
 
     /// The form a window holds is its dialog, closed, up by a correction,

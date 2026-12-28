@@ -901,6 +901,32 @@ whatever kind of file it is.
 What it leaves: the page of a long take is read again at each edit, about 0.3
 seconds for 4000 notes on the machine it was measured on.
 
+## A sequence is the pivot between the kinds of file it is written as
+
+*Decided with the user, 2026-12-23.* A roll had one kind of file, its format's:
+a page was saved as MEI, a sequence of events as its own file. So a score opened
+in the roll was written over as MEI, without the curves drawn in it and with
+nothing said, and a take was written as MEI or MIDI only by converting it first.
+
+**A file is edited in one format and written back by rules.** `EventSequence` is
+the general one, which holds what MIDI and MEI say, so the rules are between it
+and each of them and never between those two. Everything but a MIDI file is
+edited as a sequence and has a sequence's file, `.clseq`, a page included: its
+first Save asks for a name, so whoever opened a score knows the format changed
+and the score is left as it was. A MIDI file is edited and saved as MIDI.
+
+**Any other kind is a copy.** Save as offers them all, and only the window's own
+kind makes the file the window's: a window that took a MIDI file as its own would
+say it is saved while the notation in it is in no file. **What a copy leaves out
+is said before it is written** (`clausters_apps::notes::file::left_out`), read
+from the sequence and not from its format, so a roll with nothing to lose is
+asked nothing.
+
+What it leaves: a curve MIDI has no word for is left out of a copy, where the
+conversion into MIDI refuses it. The conversion makes the sequence that is then
+edited, so what it cannot hold has to be taken away by a hand first; the copy
+leaves the sequence with everything.
+
 ## Note entry is a mode, and an entry replaces
 
 The score editor's first way of writing was a press on blank paper that

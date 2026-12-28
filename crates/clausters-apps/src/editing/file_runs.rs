@@ -133,6 +133,13 @@ impl Editing {
             return Err(crate::on_disk::refused(&why));
         }
         let (contents, revision) = editor.write_file(&path)?;
+        let copy = editor.is_copy(&path).then(|| {
+            let name = crate::files::name(&path);
+            match editor.left_out(&path) {
+                Some(left) => format!("a copy is written to {name}, without {left}"),
+                None => format!("a copy is written to {name}"),
+            }
+        });
         let request = Request {
             target: Target {
                 member,
@@ -143,7 +150,8 @@ impl Editing {
                 contents,
                 revision,
                 path,
-                then,
+                then: then.filter(|_| copy.is_none()),
+                copy,
             })),
         };
         let runtime = A::runtime(&mut self.files);
@@ -238,6 +246,11 @@ impl Editing {
                 .get(member as usize)
                 .and_then(|seat| A::get(&seat.member))
                 .is_some_and(Converse::unsaved);
+            if let Some(says) = saved.copy {
+                ran.effects
+                    .push(effect("say", json!({"reason": says, "news": true})));
+                return ran;
+            }
             match saved.then {
                 // **what waited for the save is done only over what it
                 // wrote**: an edit made while it was written is work the save

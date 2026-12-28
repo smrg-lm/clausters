@@ -801,20 +801,26 @@ export class EventSequence {
     }
 
     /**
-     * **Writes the sequence as the file of its format** at `path`: a Standard
-     * MIDI File for MIDI 1.0 and MPE, a MIDI 2.0 Clip File for 2.0 -- as the
-     * applications write one. A sequence that states no spec, one for the
-     * server, has a file of its own, JSON, which holds it whole: its
-     * `instrument`s, every key of every event and its automation. `toSmf` and
-     * `toClip` write it as MIDI, with what MIDI says of it. Saved over the
-     * MIDI file it was opened from, it is merged into it: the file keeps its
-     * tracks, their names, its markers, its lyrics and everything else a
-     * sequence has no place for, as the notes editor keeps them. From then on
-     * the sequence is the file's ({@link EventSequence.open}). Resolves to the
-     * path.
+     * **Writes the sequence to a file** at `path`, the kind its extension names,
+     * as the applications write one:
+     *
+     * - `.clseq`, a sequence's own, JSON, which holds it whole: its
+     *   `instrument`s, every key of every event, its automation, its page;
+     * - `.mid`, a Standard MIDI File, and `.midi2`, a MIDI 2.0 Clip File, of it
+     *   as it is played;
+     * - `.mei`, a score's file, of it as it is written on its page.
+     *
+     * A name of any other kind is written as the sequence's own: the MIDI file
+     * of its spec for one written for MIDI, and `.clseq`'s for every other.
+     * **Another kind than its own is a copy**, and
+     * {@link EventSequence.leftOut} says what that leaves out of it; its own is
+     * the sequence's file from then on ({@link EventSequence.open}). A MIDI file
+     * saved over the one it was opened from is merged into it: the file keeps
+     * its tracks, their names, its lyrics and everything else a sequence has no
+     * place for, as the notes editor keeps them. Resolves to the path.
      */
     async save(path: string): Promise<string> {
-        const request: Record<string, unknown> = { sequence_write: this.data() };
+        const request: Record<string, unknown> = { sequence_write: this.data(), path };
         if (this.opened !== null && this.opened.path === absolutePath(path)) {
             try {
                 request.over = Array.from(await readFileAt(path));
@@ -822,10 +828,21 @@ export class EventSequence {
                 // a file that is gone holds nothing to keep
             }
         }
-        const written = documentAnswer(request).value as { bytes: number[] };
+        const written = documentAnswer(request).value as { bytes: number[]; copy: boolean };
         await writeFileAt(path, Uint8Array.from(written.bytes));
-        this.opened = { path: absolutePath(path), sequence: this.data() };
+        if (!written.copy) this.opened = { path: absolutePath(path), sequence: this.data() };
         return path;
+    }
+
+    /**
+     * **What a file at `path` would leave out of the sequence**, a clause each,
+     * for the kind of file its extension names ({@link EventSequence.save}): a
+     * MIDI file has no word for its notation nor for the defs its notes play,
+     * and a score's for its curves, its markers and how each note was played.
+     * Empty where it holds all of it.
+     */
+    leftOut(path: string): string[] {
+        return documentAnswer({ sequence_left_out: this.data(), path }).value as string[];
     }
 
     /**

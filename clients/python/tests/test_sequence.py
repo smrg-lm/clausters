@@ -417,6 +417,19 @@ def test_a_sequence_for_the_server_has_a_file_of_its_own(tmp_path):
     back = EventSequence.open(path)
     assert back.format == "events"
     assert back.data() == seq.data()
+    # another kind of file is a copy, and says what it leaves out
+    assert seq.left_out(path) == []
+    midi = tmp_path / "line.mid"
+    left = seq.left_out(midi)
+    assert len(left) == 2 and left[1] == "a curve MIDI 1.0 has no word for"
+    seq.save(midi)
+    assert EventSequence.open(midi).format == "1.0"
+    seq.save(tmp_path / "line.midi2")
+    assert EventSequence.open(tmp_path / "line.midi2").format == "2.0"
+    page = tmp_path / "line.mei"
+    seq.save(page)
+    assert "<mei" in page.read_text()
+    assert back.data() == seq.data(), "the sequence is as it was"
     other = tmp_path / "other.clseq"
     other.write_text('{"format": 5, "metadata": {"application": "multitrack"}}')
     with pytest.raises(ValueError, match="multitrack application"):

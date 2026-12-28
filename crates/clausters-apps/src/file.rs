@@ -52,6 +52,9 @@ pub struct Saved {
     pub path: String,
     /// What waits for the confirmation.
     pub then: Option<Leaving>,
+    /// **What is said of a copy** ([`FileWindow::is_copy`]) once it is
+    /// written; none where the file is the window's own from then on.
+    pub copy: Option<String>,
 }
 
 /// Typed work on a window's document.
@@ -157,6 +160,23 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
     fn own_file(&self) -> Option<String> {
         self.file_path()
             .filter(|path| crate::kinds::saved_over(path, self.written_as()))
+    }
+    /// **Whether the document written at `path` is a copy**, in a kind of file
+    /// that is not the window's own: the window keeps its file and what it
+    /// has not saved in it.
+    fn is_copy(&self, _path: &str) -> bool {
+        false
+    }
+    /// **What a copy at `path` leaves out of the document**, a sentence's
+    /// worth, when there is something.
+    fn left_out(&self, _path: &str) -> Option<String> {
+        None
+    }
+    /// **The question a copy that leaves something out asks** before it is
+    /// written at `path`, saying `says`: the reason it cannot be asked, or the
+    /// corrections that show it.
+    fn ask_copy(&mut self, _path: &str, says: String) -> (Option<String>, Vec<Correction>) {
+        (Some(says), Vec::new())
     }
     /// The path a form that asks where offers: the document's file, named for
     /// the format it is written as.
@@ -300,7 +320,9 @@ pub fn save_then_go<W: FileWindow>(window: &mut W, out: &mut W::Outcome) -> Opti
 
 /// **A path a file form gave**: the file to open in the window, by the rule
 /// a change of document follows, or the file the document is saved to from
-/// now on, and what waited for it.
+/// now on, and what waited for it. **A path of another kind of file is a
+/// copy's**: it asks first where it leaves something out, and what waited for
+/// the save stays, since the window's own file is not written.
 pub fn path_given<W: FileWindow>(
     window: &mut W,
     open: bool,
@@ -313,6 +335,15 @@ pub fn path_given<W: FileWindow>(
     }
     if open {
         return change_file(window, FileChange::Open(path), out).0;
+    }
+    if window.is_copy(&path) {
+        *window.leaving() = None;
+        if let Some(left) = window.left_out(&path) {
+            let says = format!("{} leaves out {left}.", crate::files::name(&path));
+            return window.ask_copy(&path, says).0;
+        }
+        out.set_save(path);
+        return None;
     }
     out.set_save(path);
     let_what_waits_go(window, out);
@@ -383,6 +414,8 @@ pub fn commit<W: FileWindow>(
     }
     let mut outcome = W::Outcome::default();
     match delta.change {
+        // a copy: the window's file, and what it does not hold, are as before
+        Command::Save(saved) if saved.copy.is_some() => outcome.set_saved(*saved),
         Command::Save(saved) => {
             window.confirm_saved(&saved);
             let object = crate::application::histories::Object {

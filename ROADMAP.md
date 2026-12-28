@@ -195,11 +195,6 @@ partial redraw leaves) is said in the report, not taken as checked.
 
 ### The near work
 
-- ⬜ **A file is edited in one format and written back by rules: the sequence is
-  the pivot** *(`crates/clausters-apps/PLAN.md`, Future directions)*. The
-  roll's files, decided with the user; the two fixes of the conversion to
-  notation come before it.
-
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
   engine is booted again with another configuration")*. Two questions

@@ -210,19 +210,41 @@ new rolls start with ([Preferences](applications.md#preferences)).
 ## Files and playing
 
 A roll opened over a file has a file of its own: New, Open..., Close File,
-Save and Save As... Save writes the format's file: MEI for notation, a
-Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0, and a
-`.clseq` file for a sequence of events, whose notes name the def they play and
-every key they give it, which no MIDI file says. A Standard MIDI File opened
-brings its tempo, its meters and its markers, and one saved writes the
-sequence's; saved over the file it was opened from, what changed of them is
-replaced and the rest of what the file held stays. Its tempo only steps, so a
-ramp is written as a step where it starts. An MEI file keeps the tempo as
-marks with no text, each on the note or the rest nearest to the change, and a
-ramp as a step too. A `.clseq` file keeps all of it as it is. A roll over a
-multitrack's box is a view of the multitrack's document and has no file verbs;
-nor has the second of two windows over one sequence, a roll or its page, which
-is a view of what the first one opened: that one keeps its file and saves it.
+Save and Save As...
+
+| Opened | Edited as | Save writes |
+|---|---|---|
+| a Standard MIDI File or a MIDI 2.0 Clip File | MIDI | the same file |
+| a sequence (`.clseq`) | a sequence | the same file |
+| a score: MEI, MusicXML, ABC | a sequence, in notation mode | a `.clseq`, asking for its name; the score is left as it was |
+
+**Save As... writes any of them**, whatever the roll edits: the type chosen, or
+the extension typed, says which. The roll's own kind is first, and saved so the
+file is the window's from then on. Any other is a **copy**: the roll goes on with
+its own file, and with what it has not saved in it.
+
+| Type | Keeps | Leaves out |
+|---|---|---|
+| Sequence (`.clseq`) | everything | nothing |
+| MIDI file (`.mid`) | what is played: the notes, their velocities, the curves MIDI 1.0 says, or MPE where the notes have curves of their own, the tempo, the meters, the key signature and the markers | the notation, the defs the notes play and the keys they give them, the joins, the other curves |
+| MIDI 2.0 clip (`.midi2`) | the same, with every curve of a note and no markers | the notation, the defs, the joins, the curves over a def's control |
+| MEI (`.mei`) | what is written: the page, its marks and its tempo | how each note was played, the curves, the markers, the defs |
+
+Where part of what this roll holds would be left out, a dialog says what before
+the copy is written: **Write the copy**, **Save as...** for another type, or
+Cancel.
+
+A Standard MIDI File opened brings its tempo, its meters, its key signature and
+its markers, and one saved writes the sequence's; saved over the file it was
+opened from, what changed of them is replaced and the rest of what the file held
+stays. Its tempo only steps, so a ramp is written as a step where it starts. An
+MEI file keeps the tempo as marks with no text, each on the note or the rest
+nearest to the change, and a ramp as a step too.
+
+A roll over a multitrack's box is a view of the multitrack's document and has no
+file verbs; nor has the second of two windows over one sequence, a roll or its
+page, which is a view of what the first one opened: that one keeps its file and
+saves it.
 
 The roll plays on the engine the applications share, each note on the def its
 `instrument` names (`default` when none). The defs are looked up when a play

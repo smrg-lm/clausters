@@ -107,8 +107,12 @@ in the application's own form.
   keeps it.
 - **A document is saved in its own format.** A score read from MusicXML or ABC
   is written as MEI, so its first Save opens Save As with the name ending in
-  `.mei`. A sequence is saved as its format's file: MEI for notation, a
-  Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0.
+  `.mei`. A sequence's own file is a `.clseq`, so a score opened in the notes
+  editor is saved as one, under a name it asks for, and the score is left as it
+  was; a MIDI file opened there is saved as MIDI.
+- **Save As in another format writes a copy**: the window goes on with its own
+  file, and with what it has not saved in it. Where the format has no place for
+  part of the document, a dialog says what is left out before it is written.
 - **A Save that would lose something asks first**, with "Save over this
   file?": Save as..., Cancel (the default) or Save over it. Something would be
   lost when another program changed the file since the window read it, or when

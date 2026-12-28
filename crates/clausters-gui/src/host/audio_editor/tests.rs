@@ -7,15 +7,16 @@ mod preferences;
 
 /// **`--roll` reads a score as the sequence it plays as**, through the
 /// engraver the application holds: four quarter notes of ABC are four
-/// notes, on a roll in notation mode; saved, the page is an MEI file,
-/// which `--roll` opens again as the same page.
+/// notes, on a roll in notation mode. Saved, it is a sequence's own file; a
+/// copy of it is an MEI file, and `--roll` opens either as the same page.
 #[cfg(feature = "score")]
 #[test]
-fn a_roll_opens_a_score_as_a_page_and_saves_it_as_mei() {
+fn a_roll_opens_a_score_as_a_page_and_saves_it_as_a_sequence() {
     let folder = std::env::temp_dir().join(format!("host-roll-mei-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join("in.abc");
-    let out = folder.join("out.mei");
+    let out = folder.join("out.clseq");
+    let copy = folder.join("out.mei");
     std::fs::write(&path, "X:1\nT:t\nM:4/4\nL:1/4\nK:C\nc d e f|\n").unwrap();
     let mut host = host();
     let opened = |host: &mut Host, path: &std::path::Path, save_to: Option<&str>| {
@@ -40,10 +41,25 @@ fn a_roll_opens_a_score_as_a_page_and_saves_it_as_mei() {
     let save = host.event_message(roll, 1, vec![OscType::String("save".into())]);
     assert!(host.deliver(roll, &save));
     until(&mut host, "the page was never saved", |_| out.exists());
-    assert!(std::fs::read_to_string(&out).unwrap().contains("<mei"));
-    let again = opened(&mut host, &out, None);
-    assert_eq!(call(&mut host, again, "len")["len"], 4);
-    assert_eq!(call(&mut host, again, "format")["format"], "notation");
+    // asked again while the save has not landed, which is after the file is
+    // there: until then the roll has work pending
+    let as_mei = json!({"do": {"verb": "save", "path": copy}});
+    until(&mut host, "the copy was never written", |h| {
+        ask(h, roll, as_mei.clone())["destination"] == json!(copy)
+    });
+    assert!(std::fs::read_to_string(&copy).unwrap().contains("<mei"));
+    assert!(
+        host.window_title(roll).unwrap().contains("out.clseq"),
+        "the copy is not the window's file"
+    );
+    // the file of its own is open in the first window: read from a copy
+    let own = folder.join("again.clseq");
+    std::fs::copy(&out, &own).unwrap();
+    for path in [&own, &copy] {
+        let again = opened(&mut host, path, None);
+        assert_eq!(call(&mut host, again, "len")["len"], 4);
+        assert_eq!(call(&mut host, again, "format")["format"], "notation");
+    }
     let _ = std::fs::remove_dir_all(&folder);
 }
 
