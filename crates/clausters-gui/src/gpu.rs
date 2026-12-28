@@ -60,6 +60,22 @@ fn describe(info: &wgpu::AdapterInfo) -> String {
     format!("{} ({:?}, {:?})", info.name, info.device_type, info.backend)
 }
 
+/// **The size a surface is configured at first**: the window's own. A window
+/// over a canvas knows none until the browser's first report of its box, and
+/// the canvas then has the one its page gave it, which a surface configured at
+/// anything else would write over until its next frame.
+fn opening_size(window: &dyn Window) -> (u32, u32) {
+    let size = window.surface_size();
+    #[cfg(target_arch = "wasm32")]
+    if size.width == 0 || size.height == 0 {
+        use winit::platform::web::WindowExtWeb;
+        if let Some(canvas) = window.canvas() {
+            return (canvas.width(), canvas.height());
+        }
+    }
+    (size.width, size.height)
+}
+
 impl Gpu {
     /// Requests an adapter/device for `window`'s surface and configures it to the
     /// window's current size. `async` so the web path can await it (the native
@@ -75,7 +91,6 @@ impl Gpu {
     /// and otherwise falls back to **WebGL2**, which nearly every browser has --
     /// so a Linux/older-Android browser whose WebGPU is disabled still renders.
     pub(crate) async fn new(window: Arc<dyn Window>, samples: u32) -> Result<Self, String> {
-        let size = window.surface_size();
         let instance = new_instance().await;
         let surface = instance
             .create_surface(window.clone())
@@ -100,7 +115,10 @@ impl Gpu {
             })
             .await
             .map_err(|e| format!("cannot create the GPU device: {e}"))?;
-        let (width, height) = fitting(&device, size.width, size.height);
+        // read here and not before the waits: configuring the surface writes a
+        // canvas' size, and the page may have sized it meanwhile
+        let (width, height) = opening_size(window.as_ref());
+        let (width, height) = fitting(&device, width, height);
         let mut config = surface
             .get_default_config(&adapter, width, height)
             .ok_or_else(|| "the surface is unsupported by this GPU adapter".to_string())?;
