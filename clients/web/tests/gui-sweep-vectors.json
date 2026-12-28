@@ -4794,6 +4794,15 @@
  },
  {
   "builder": "table",
+  "option": "deletes",
+  "value": true,
+  "tree": {
+   "type": "table",
+   "deletes": 1
+  }
+ },
+ {
+  "builder": "table",
   "option": "color",
   "value": "q",
   "tree": {
