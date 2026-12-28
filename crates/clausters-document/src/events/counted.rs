@@ -57,7 +57,7 @@ pub fn bars(sequence: &EventSequence) -> Vec<f64> {
     let ratio = |value: &Value| -> Option<f64> {
         let pair = value.as_array()?;
         let (n, d) = (pair.first()?.as_f64()?, pair.get(1)?.as_f64()?);
-        (d != 0.0).then(|| n / d)
+        (d != 0.0).then_some(n / d)
     };
     let grid = section.and_then(|n| n.get("grid"));
     let mut meters: Vec<(usize, f64)> = grid
@@ -69,14 +69,14 @@ pub fn bars(sequence: &EventSequence) -> Vec<f64> {
             let count = m.get("count")?.as_f64()?;
             let unit = m.get("unit")?.as_f64()?;
             let measure = m.get("measure").and_then(Value::as_u64).unwrap_or(0) as usize;
-            (count > 0.0 && unit > 0.0).then(|| (measure, count / unit))
+            (count > 0.0 && unit > 0.0).then_some((measure, count / unit))
         })
         .collect();
     if meters.is_empty() {
         let stated = reading.meter.as_deref().and_then(|meter| {
             let (n, d) = meter.split_once('/')?;
             let (n, d): (f64, f64) = (n.trim().parse().ok()?, d.trim().parse().ok()?);
-            (n > 0.0 && d > 0.0).then(|| n / d)
+            (n > 0.0 && d > 0.0).then_some(n / d)
         });
         match stated {
             Some(bar) => meters.push((0, bar)),

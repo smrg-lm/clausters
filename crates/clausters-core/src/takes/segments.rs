@@ -54,7 +54,7 @@ pub struct Cut {
 /// **Frames of the source per frame of the list**: the ratio of the two
 /// rates, or `None` when either is not a positive number.
 pub fn rate_between(source_rate: f64, list_rate: f64) -> Option<f64> {
-    (source_rate > 0.0 && list_rate > 0.0).then(|| source_rate / list_rate)
+    (source_rate > 0.0 && list_rate > 0.0).then_some(source_rate / list_rate)
 }
 
 /// **A part placed in its list**: the cut, its place, and what a read of it

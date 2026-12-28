@@ -937,7 +937,7 @@ impl Pyramid {
             sum += e as f64 * n as f64;
             count += n;
         }
-        (count > 0).then(|| (sum / count as f64) as f32)
+        (count > 0).then_some((sum / count as f64) as f32)
     }
 
     /// Serialize to a flat byte buffer (the on-disk/cache layout) -- the v3

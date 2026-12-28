@@ -900,18 +900,6 @@ fn typed_inputs(typed: &str) -> Option<Vec<usize>> {
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    /// **Inputs are counted from one as they are typed**, and nought is none.
-    #[test]
-    fn typed_inputs_are_counted_from_one() {
-        assert_eq!(super::typed_inputs("1, 3"), Some(vec![0, 2]));
-        assert_eq!(super::typed_inputs(""), Some(Vec::new()));
-        assert_eq!(super::typed_inputs("0"), None);
-        assert_eq!(super::typed_inputs("1 two"), None);
-    }
-}
-
 /// What a form hands its verb, as a script would.
 #[derive(serde::Serialize)]
 struct ArgsOut {
@@ -937,5 +925,17 @@ pub fn asks(tag: &str) -> Option<dialogs::Form> {
         "save_template" => Some(dialogs::Form::SaveTemplate),
         "add_from_template" => Some(dialogs::Form::OpenTemplate),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// **Inputs are counted from one as they are typed**, and nought is none.
+    #[test]
+    fn typed_inputs_are_counted_from_one() {
+        assert_eq!(super::typed_inputs("1, 3"), Some(vec![0, 2]));
+        assert_eq!(super::typed_inputs(""), Some(Vec::new()));
+        assert_eq!(super::typed_inputs("0"), None);
+        assert_eq!(super::typed_inputs("1 two"), None);
     }
 }

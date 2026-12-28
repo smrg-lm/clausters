@@ -170,7 +170,7 @@ impl Contents {
             return None;
         }
         if rate > 0.0 {
-            (self.begins || self.total.is_some()).then(|| start / rate)
+            (self.begins || self.total.is_some()).then_some(start / rate)
         } else {
             self.total.map(|total| (total - start) / -rate)
         }

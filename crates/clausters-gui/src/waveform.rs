@@ -1028,7 +1028,7 @@ fn fold(pyramid: &Pyramid, a: usize, b: usize) -> Option<(f32, f32, Option<f32>)
     let (qa, qb) = (a - a % base, b - b % base);
     let whole = pyramid.aligned_stats(qa, qb)?;
     let ms =
-        (whole.measured && whole.count > 0).then(|| (whole.sum_sq / whole.count as f64) as f32);
+        (whole.measured && whole.count > 0).then_some((whole.sum_sq / whole.count as f64) as f32);
     Some((whole.min, whole.max, ms))
 }
 

@@ -237,12 +237,10 @@ impl Index {
                     ))
                 } else if most > 0 {
                     let d = distance(sought, w, most);
-                    (d <= most).then(|| {
-                        (
-                            w.as_str(),
-                            FUZZY_WEIGHT * len as f32 / (len as f32 + d as f32),
-                        )
-                    })
+                    (d <= most).then_some((
+                        w.as_str(),
+                        FUZZY_WEIGHT * len as f32 / (len as f32 + d as f32),
+                    ))
                 } else {
                     None
                 }

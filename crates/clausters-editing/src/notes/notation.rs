@@ -67,7 +67,7 @@ pub use clausters_document::events::reading::written_value as value_of;
 fn stated(keys: &Map<String, Value>) -> Option<f64> {
     let pair = keys.get("value")?.as_array()?;
     let (n, d) = (pair.first()?.as_f64()?, pair.get(1)?.as_f64()?);
-    (d != 0.0).then(|| n / d)
+    (d != 0.0).then_some(n / d)
 }
 
 #[cfg(feature = "notation")]

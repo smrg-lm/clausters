@@ -796,7 +796,7 @@ impl AudioEditor {
     pub(crate) fn span_seconds(&self) -> Option<(f64, f64)> {
         let (start, end) = self.file.presentation.selection?;
         (self.open_files.open && end > start)
-            .then(|| (start as f64 / self.file.rate, end as f64 / self.file.rate))
+            .then_some((start as f64 / self.file.rate, end as f64 / self.file.rate))
     }
 
     /// The file in focus's loop switch.

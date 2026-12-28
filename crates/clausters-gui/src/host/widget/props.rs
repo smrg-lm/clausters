@@ -2482,6 +2482,78 @@ impl SourceWindow {
 /// runs of two pixels each.
 const MAX_LOOP_RUNS: usize = 512;
 
+/// An edge of the dock a window may stand along (its `dock_edge`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockEdge {
+    /// Along the top: an application's bar.
+    Top,
+    /// Along the bottom, under the page strip: an application's footer.
+    Bottom,
+}
+
+impl DockEdge {
+    /// The edge a `dock_edge` prop names.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "top" => Some(Self::Top),
+            "bottom" => Some(Self::Bottom),
+            _ => None,
+        }
+    }
+
+    /// Its name on the wire.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+        }
+    }
+}
+
+/// **Where a window's bar shows a menu from**, in a dock whose top edge
+/// holds an application's bar ([`Host::show_menus`](crate::host::Host::show_menus)): the window's own, by
+/// default; none, for an application's window whose menu the edge bar
+/// shows (`Away`); or another window's, for the edge bar showing it
+/// (`From`). The host's state, never a prop: the dock decides it from the
+/// page shown and where the keyboard is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum MenuShown {
+    #[default]
+    Own,
+    Away,
+    From {
+        window: i32,
+        entries: Vec<crate::host::menu::Entry>,
+    },
+}
+
+/// **A fresh group from the editor props of its first member**: written
+/// beside the props it reads, so the groups' model names no widget.
+impl crate::host::timeline::GroupState {
+    /// A fresh group seeded from a member's editor props -- the def-time
+    /// selection and playhead -- over the window `nav` of an axis `total` long,
+    /// which is what the group holds and never the window's length.
+    pub(crate) fn seed(editor: &EditorProps, nav: crate::viewport::View, total: usize) -> Self {
+        Self {
+            nav,
+            // Whole samples from the def's own numbers too: the seed is a
+            // selection like any other.
+            sel_start: editor.sel_start.round(),
+            sel_len: editor.sel_len.round(),
+            playhead_at: editor.playhead_at,
+            playhead: editor.playhead,
+            cursor: if editor.cursor < 0.0 {
+                editor.cursor
+            } else {
+                editor.cursor.round()
+            },
+            playhead_loop_start: editor.playhead_loop_start,
+            playhead_loop_len: editor.playhead_loop_len,
+            total,
+        }
+    }
+}
+
 #[cfg(test)]
 mod window_tests {
     use super::*;
@@ -2596,77 +2668,5 @@ mod window_tests {
                 (1300.0, 1500.0, 1000.0)
             ]
         );
-    }
-}
-
-/// An edge of the dock a window may stand along (its `dock_edge`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DockEdge {
-    /// Along the top: an application's bar.
-    Top,
-    /// Along the bottom, under the page strip: an application's footer.
-    Bottom,
-}
-
-impl DockEdge {
-    /// The edge a `dock_edge` prop names.
-    pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "top" => Some(Self::Top),
-            "bottom" => Some(Self::Bottom),
-            _ => None,
-        }
-    }
-
-    /// Its name on the wire.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Top => "top",
-            Self::Bottom => "bottom",
-        }
-    }
-}
-
-/// **Where a window's bar shows a menu from**, in a dock whose top edge
-/// holds an application's bar ([`Host::show_menus`](crate::host::Host::show_menus)): the window's own, by
-/// default; none, for an application's window whose menu the edge bar
-/// shows (`Away`); or another window's, for the edge bar showing it
-/// (`From`). The host's state, never a prop: the dock decides it from the
-/// page shown and where the keyboard is.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub enum MenuShown {
-    #[default]
-    Own,
-    Away,
-    From {
-        window: i32,
-        entries: Vec<crate::host::menu::Entry>,
-    },
-}
-
-/// **A fresh group from the editor props of its first member**: written
-/// beside the props it reads, so the groups' model names no widget.
-impl crate::host::timeline::GroupState {
-    /// A fresh group seeded from a member's editor props -- the def-time
-    /// selection and playhead -- over the window `nav` of an axis `total` long,
-    /// which is what the group holds and never the window's length.
-    pub(crate) fn seed(editor: &EditorProps, nav: crate::viewport::View, total: usize) -> Self {
-        Self {
-            nav,
-            // Whole samples from the def's own numbers too: the seed is a
-            // selection like any other.
-            sel_start: editor.sel_start.round(),
-            sel_len: editor.sel_len.round(),
-            playhead_at: editor.playhead_at,
-            playhead: editor.playhead,
-            cursor: if editor.cursor < 0.0 {
-                editor.cursor
-            } else {
-                editor.cursor.round()
-            },
-            playhead_loop_start: editor.playhead_loop_start,
-            playhead_loop_len: editor.playhead_loop_len,
-            total,
-        }
     }
 }
