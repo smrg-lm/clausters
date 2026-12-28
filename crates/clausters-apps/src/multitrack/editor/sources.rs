@@ -455,8 +455,10 @@ impl MultitrackEditor {
         self.doc.stamps.insert(source, stamp);
     }
 
-    /// **The takes `sources` were put in the list of sources**, on no track:
-    /// unsaved work, though no entry of the history has it.
+    /// **`sources` were brought into the multitrack**, by an import, a drop, a
+    /// recording or a part begun, placed or not: unsaved work, though no entry
+    /// of the history has it, since an undo or a delete of the boxes that read
+    /// one leaves it in the list.
     pub(crate) fn list_sources(&mut self, sources: impl IntoIterator<Item = SourceId>) {
         for source in sources {
             self.doc.removed.remove(&source);

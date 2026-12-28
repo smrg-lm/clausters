@@ -408,9 +408,9 @@ impl MultitrackEditor {
         current.views.clone_from(&saved.views);
         current.multitrack.version = saved.multitrack.version;
         current.document.version = saved.document.version;
-        // the tracks are the ones saved, so a source the file has not is one
-        // an undo let go of (a render's, a placed file's): what an undo does
-        // not take back is not a change. One put in the list alone is
+        // the tracks are the ones saved, so a render's source the file has not
+        // is one an undo let go of, which is no change: it is rendered again.
+        // One brought into the multitrack is, whether a box reads it or not
         current
             .file
             .sources

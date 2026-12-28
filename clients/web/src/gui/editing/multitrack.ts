@@ -943,8 +943,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * given). The first goes on `track`, on top of what it overlaps there;
      * each further one on a new track of its own right below it. With no
      * `track` every file goes on a new track at the end, named after its
-     * file and as wide as it. One entry of the history: one undo takes the
-     * whole import back.
+     * file and as wide as it. One entry of the history: one undo takes its
+     * boxes back and leaves the files in the list of sources.
      *
      * A file is read where it is, and never written. With `copy` it is
      * copied into the multitrack's `audio/` folder first, and the multitrack reads

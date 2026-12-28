@@ -55,6 +55,9 @@ pub enum Form {
     /// **Whether a source boxes read is taken out of the multitrack**, and
     /// the boxes with it.
     RemoveSources,
+    /// **Whether sources no box reads are taken out of it**, which no undo
+    /// brings back.
+    RemoveUnused,
     /// **The device inputs a track records**, typed from one.
     RecordInputs,
     /// The file a track's template is saved to.
@@ -182,6 +185,7 @@ impl Spec for Form {
             Form::RenderFolder => "render_folder",
             Form::RenderOver => "render_over",
             Form::RemoveSources => "remove_sources",
+            Form::RemoveUnused => "remove_unused",
             Form::RecordInputs => "record_inputs",
             Form::SaveTemplate | Form::OpenTemplate => "template",
         }
@@ -202,6 +206,7 @@ impl Spec for Form {
             Form::RenderFolder => "Render into a folder",
             Form::RenderOver => crate::closing::REPLACED.title,
             Form::RemoveSources => IN_USE.title,
+            Form::RemoveUnused => UNUSED.title,
             Form::RecordInputs => "Record inputs",
             Form::SaveTemplate => "Save the track as a template",
             Form::OpenTemplate => "New track from a template",
@@ -254,6 +259,7 @@ impl Spec for Form {
             | Form::Render
             | Form::RenderOver
             | Form::RemoveSources
+            | Form::RemoveUnused
             | Form::RecordInputs => return None,
         })
     }
@@ -285,6 +291,7 @@ impl Spec for Form {
             Form::RenderOver => Some((crate::closing::REPLACED, "")),
             Form::Changed => Some((crate::on_disk::CHANGED, "")),
             Form::RemoveSources => Some((IN_USE, "")),
+            Form::RemoveUnused => Some((UNUSED, "")),
             _ => None,
         }
     }
@@ -295,7 +302,11 @@ impl Spec for Form {
             Form::SaveAs => "Save",
             Form::ImportAudio | Form::ImportMidi => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
-            Form::Over | Form::Changed | Form::RenderOver | Form::RemoveSources => "OK",
+            Form::Over
+            | Form::Changed
+            | Form::RenderOver
+            | Form::RemoveSources
+            | Form::RemoveUnused => "OK",
             Form::Repeat => "Repeat",
             Form::Strip => "Strip",
             Form::Render => "Render",
@@ -321,11 +332,20 @@ const IN_USE: crate::closing::Question = crate::closing::Question {
     loses: crate::closing::Loses::Accept,
 };
 
+/// **What is asked before sources nothing reads are taken out**, or they are
+/// chosen in the list for the hand to see which they are.
+const UNUSED: crate::closing::Question = crate::closing::Question {
+    title: "Remove unused sources?",
+    accept: "Remove",
+    apart: "Select in the list",
+    loses: crate::closing::Loses::Accept,
+};
+
 /// The kind of file a multitrack opens and saves ([`crate::kinds`]).
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 18] = [
+const FORMS: [Form; 19] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -341,6 +361,7 @@ const FORMS: [Form; 18] = [
     Form::RenderFolder,
     Form::RenderOver,
     Form::RemoveSources,
+    Form::RemoveUnused,
     Form::RecordInputs,
     Form::SaveTemplate,
     Form::OpenTemplate,

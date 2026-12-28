@@ -2735,8 +2735,9 @@ opened it.
     after the verb, whatever it added (sources, tracks, regions, a tempo
     map): one undo takes it all back. The window keeps the takes an undone
     import made, so a redo finds them, and nothing deletes a file: a copy
-    stays in `audio/`, and a sequence only an undone import minted is not
-    written at the next save. **An import ends once what it placed is
+    stays in `audio/`, and the sources stay in the multitrack, written at the
+    next save, a sequence as a take *(decided 2026-12-28; a sequence only an
+    undone import minted was dropped by the save before)*. **An import ends once what it placed is
     measured**, so a script's save right after it has no work to wait on.
   - **Audio: referenced, or copied.** The form's one option, *Copy into the
     session's folder*, off by default: off, the source names the file where

@@ -67,15 +67,22 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   Process → Analyze statistics measures it. A double click opens a sound file
   in the audio editor and a file of notes in the piano roll.
 
+  A source stays in the multitrack, and in the file saved, whether boxes use
+  it or not: deleting its boxes, or undoing the import that brought it, leaves
+  it in the list to be placed again.
+
   The right button over a source places the ones chosen at the position
   cursor, opens it, selects the boxes that use it, measures it, or removes it
-  from the multitrack. Removing one that boxes use asks first, and takes those
-  boxes with it; one that a frozen track plays stays until the track is
-  unfrozen. Over the rest of the list it imports files, and selects or removes
-  the sources that nothing uses. File → Import and File → Sources have the
-  same entries. Removing a source never touches its file on the disk, and
-  Undo brings back the boxes, with the source they use, but not a source
-  that had none: import its file again.
+  from the multitrack. Over the rest of the list it imports files, and selects
+  or removes the sources that nothing uses. File → Import and File → Sources
+  have the same entries.
+
+  Removing is the only way a source leaves the multitrack, and it always asks
+  first. One that boxes use takes those boxes with it, and one that a frozen
+  track plays stays until the track is unfrozen. Undo does not bring a source
+  back, except with a box that uses it: otherwise import its file again. The
+  file on the disk is never touched. Notes not saved yet are in no file, and
+  the question says so.
 - **The inspector** (View → Inspector), on the right: the boxes held as
   fields (where they are and how long, their level in dB, pan, fades, their
   transposition in semitones, mute, whether they keep their pitch and their

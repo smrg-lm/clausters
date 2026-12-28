@@ -3599,7 +3599,7 @@ fn a_sequence_held_inside_is_written_out_at_the_next_save() {
 
 /// **MIDI files imported**: a track for each MIDI track, the boxes reading
 /// their sequences, the file's tempo taken by an empty multitrack, all one
-/// entry that one undo takes back; and the file whole, a source the save
+/// entry that one undo takes back, their sources staying; and the file whole, a source the save
 /// names where it is.
 #[test]
 fn an_import_of_a_midi_file_places_its_tracks_and_takes_its_tempo_in_one_entry() {
@@ -3633,7 +3633,10 @@ fn an_import_of_a_midi_file_places_its_tracks_and_takes_its_tempo_in_one_entry()
     f.import(json!({"verb":"import", "kind":"midi", "paths":[song], "split": false}));
     f.editing.moved();
     let written = f.save_here();
-    assert_eq!(written, [doc.to_string_lossy().to_string()]);
+    // and the sequences of the import undone, which are the multitrack's
+    let sequence = |n: u32| f.folder.join(format!("sequences/sequence-{n}.mid"));
+    let files = [sequence(1), sequence(2), doc.clone()];
+    assert_eq!(written, files.map(|p| p.to_string_lossy().to_string()));
     let saved: MultitrackFile = serde_json::from_slice(&std::fs::read(&doc).unwrap()).unwrap();
     let source = f.tracks()[0].1[0].unwrap();
     assert_eq!(
@@ -4011,17 +4014,91 @@ fn the_unused_sources_are_removed_and_an_undo_leaves_them_out() {
     if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
         editor.set_checkpoint(Some(saved));
     }
-    f.windowed(true);
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:sources", json!([]));
+    f.editor().clone().window(40, 41);
     assert!(!f.editor().unsaved_contents());
-    f.gesture(39, 1, "remove_unused_sources", json!([]));
+    let asked = f.gesture(39, 2, "remove_unused_sources", json!([]));
+    assert!(refused(&asked, "No box reads these 2 sources"), "{asked:?}");
+    assert_eq!(f.saves(), [1, 2, 3], "nothing goes before the answer");
+    f.gesture(ids["remove_unused:cancel"], 3, "click", json!([]));
+    assert_eq!(f.saves(), [1, 2, 3]);
+    f.gesture(ids["sources"], 4, "select", json!([0]));
+    f.gesture(39, 5, "remove_sources", json!([]));
+    f.gesture(ids["remove_unused:discard"], 6, "click", json!([]));
+    assert_eq!(f.saves(), [1, 2, 3], "one unused is asked about too");
+    f.gesture(39, 7, "remove_unused_sources", json!([]));
+    f.gesture(ids["remove_unused:ok"], 8, "click", json!([]));
     assert_eq!(f.listed(), [("unused-2".to_string(), 1)]);
     assert_eq!(f.saves(), [2]);
     assert!(f.editor().unsaved_contents(), "it is work to save");
-    let none = f.gesture(39, 2, "remove_unused_sources", json!([]));
+    let none = f.gesture(39, 9, "remove_unused_sources", json!([]));
     assert!(refused(&none, "every source is in use"), "{none:?}");
     f.import(json!({"verb":"undo"}));
     assert!(f.tracks().is_empty(), "the place undone");
     assert_eq!(f.saves(), [2], "and the removal not");
+}
+
+/// **A source stays in the multitrack when its last box goes**, of sound or
+/// of notes, and whether the box is deleted or its import undone: it is in
+/// the list and in the file saved, and closing without saving would lose it.
+/// Only its own removal takes it out.
+#[test]
+fn a_source_no_box_reads_any_more_is_kept_and_saved() {
+    use clausters_document::file::Location;
+    let mut f = Fixture::new();
+    let measured = f.open("kept", 1);
+    f.land(measured.run, Ok(()));
+    let saved = f.editor().document_snapshot();
+    if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
+        editor.set_checkpoint(Some(saved));
+    }
+    let ids = f.windowed(true);
+    // a sound file, its import undone
+    let ran = f.import(json!({"verb":"import", "kind":"audio", "paths":["/music/pad.wav"]}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    f.import(json!({"verb":"undo"}));
+    assert!(f.editor().unsaved_contents(), "the file has not got it");
+    // a part begun on a track, its box deleted
+    let ran = f.import(json!({"verb":"import", "kind":"audio", "paths":["/music/pad.wav"]}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let part = json!([{"track": track, "start": 0.0, "end": 2.0}]);
+    let ran = f.gesture(39, 1, "add_notes", part);
+    if let Some(render) = ran.render {
+        f.land(render.run, Ok(()));
+    }
+    let notes = |f: &Fixture| {
+        let saved = f.editor().document_snapshot();
+        let mut events = saved.sources.values();
+        events.any(|s| matches!(s.location, Location::Events { .. }))
+    };
+    assert!(notes(&f));
+    let mut emptied = f.editor().multitrack().tracks.clone();
+    for lane in emptied.iter_mut().flat_map(|t| &mut t.take_lanes) {
+        lane.regions.clear();
+    }
+    edit(&mut f, json!({"intent": "settracks", "tracks": emptied}));
+    let used: Vec<usize> = f.listed().into_iter().map(|(_, used)| used).collect();
+    assert_eq!(used, [0, 0, 0], "each is in the list, unused");
+    // the notes are nowhere but in the multitrack, and the alert says so
+    let asked = f.gesture(39, 2, "remove_unused_sources", json!([]));
+    assert!(refused(&asked, "notes in no file of their own go too"));
+    f.gesture(ids["remove_unused:cancel"], 3, "click", json!([]));
+    let destination = f.folder.join("kept-again.json");
+    let save = f.import(json!({"verb":"save", "path": destination}));
+    let storage = save.render.expect("the file is written");
+    let Some(Step::Store { contents, .. }) = storage.steps.last() else {
+        panic!("a storage step")
+    };
+    let written: MultitrackFile = serde_json::from_slice(contents).unwrap();
+    assert_eq!(written.sources.len(), 3, "and in the file");
 }
 
 /// **A source in use warns before it goes**: Cancel leaves everything, the

@@ -712,7 +712,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("select_source_boxes", &[], "Select its boxes"),
     verb("remove_sources", &[], "Remove from the multitrack..."),
     verb("select_unused_sources", &[], "Select the unused"),
-    verb("remove_unused_sources", &[], "Remove the unused"),
+    verb("remove_unused_sources", &[], "Remove the unused..."),
     // **renders**: a form over the axes, its two presets for files and the
     // one that lands in place, the boxes held glued, a track frozen, and
     // a box's processes forgotten over the render they left

@@ -68,20 +68,20 @@ impl MultitrackEditor {
         if !self.has_document() {
             return (Some("no file is open".into()), Vec::new());
         }
+        let said: Option<Args> = verb_args(values);
+        // a script's call is the act itself: only a hand is asked
+        let asks = said.is_none();
         if matches!(tag, SELECT_UNUSED_SOURCES_VERB | REMOVE_UNUSED_SOURCES_VERB) {
             let unused = self.unused_sources();
             if unused.is_empty() {
                 return (Some(EVERY_ONE_USED.into()), Vec::new());
             }
-            if tag == SELECT_UNUSED_SOURCES_VERB {
-                self.chosen = unused;
-            } else {
-                self.let_go_sources(&unused, out);
+            if tag == REMOVE_UNUSED_SOURCES_VERB {
+                return self.remove_sources(unused, false, asks, out);
             }
+            self.chosen = unused;
             return (None, self.sources_corrections());
         }
-        let said: Option<Args> = verb_args(values);
-        let asks = said.is_none();
         let Args { sources, boxes } = said.unwrap_or_default();
         let listed = self.listed();
         let sources = match sources {
@@ -118,6 +118,11 @@ impl MultitrackEditor {
     /// its roll; why not, where it is neither.
     pub(super) fn open_source(&self, source: SourceId, out: &mut Outcome) -> Option<String> {
         if self.doc.sequences.contains_key(&source) {
+            // a roll closes with the last box of its sequence
+            if self.boxes_of(&[source]).is_empty() {
+                let name = self.source_name(source);
+                return Some(format!("no box reads {name}: place it on the tracks first"));
+            }
             out.open = Some(source.0);
             return None;
         }
@@ -162,9 +167,10 @@ impl MultitrackEditor {
         (None, corrections)
     }
 
-    /// **`sources` taken out of the multitrack.** One in use asks first: the
-    /// boxes that read it go with it (`boxes`) or it stays. One a frozen track
-    /// plays stays whatever is said, since its track would be silent.
+    /// **`sources` taken out of the multitrack**, which a hand is always asked
+    /// first (`asks`), since no undo brings one back. With one in use, the
+    /// boxes that read it go too (`boxes`) or all of them stay. One a frozen
+    /// track plays stays whatever is said, since its track would be silent.
     fn remove_sources(
         &mut self,
         sources: Vec<SourceId>,
@@ -190,14 +196,19 @@ impl MultitrackEditor {
             return (Some(why), Vec::new());
         }
         let read = self.boxes_of(&sources);
-        if !read.is_empty() && !boxes {
+        if asks || (!read.is_empty() && !boxes) {
             let says = self.stake_of(&sources, read.len());
             if !asks || !self.dialogs.numbered(dialogs::forms()) {
                 return (Some(says), Vec::new());
             }
             self.removing = sources;
+            let form = if read.is_empty() {
+                dialogs::Form::RemoveUnused
+            } else {
+                dialogs::Form::RemoveSources
+            };
             let values = [(crate::forms::SAYS.to_string(), says)].into();
-            let shown = self.dialogs.open(dialogs::Form::RemoveSources, values);
+            let shown = self.dialogs.open(form, values);
             return (None, crate::forms::corrections(shown));
         }
         let mut corrections = Vec::new();
@@ -221,34 +232,54 @@ impl MultitrackEditor {
     /// What the alert says a removal of `sources`, which `boxes` boxes read,
     /// takes with it.
     fn stake_of(&self, sources: &[SourceId], boxes: usize) -> String {
-        let read = counted(boxes, "box reads", "boxes read");
-        let go = if boxes == 1 { "is" } else { "are" };
-        match sources {
-            [one] => format!(
-                "{read} {}, and {go} removed with it. Its file stays on the disk.",
-                self.source_name(*one)
-            ),
-            many => format!(
-                "{read} the {} sources chosen, and {go} removed with them. \
-                 Their files stay on the disk.",
-                many.len()
-            ),
-        }
+        let read = match boxes {
+            0 => "No box reads".to_string(),
+            n => counted(n, "box reads", "boxes read"),
+        };
+        let one = sources.len() == 1;
+        let what = match sources {
+            [one] => self.source_name(*one),
+            many => format!("these {} sources", many.len()),
+        };
+        let them = if one { "it" } else { "them" };
+        let goes = match boxes {
+            0 => format!("and Undo does not bring {them} back"),
+            1 => format!("and is removed with {them}"),
+            _ => format!("and are removed with {them}"),
+        };
+        // notes the multitrack holds itself are nowhere else
+        let no_file =
+            |id: &SourceId| self.doc.sequences.contains_key(id) && !self.doc.read.contains_key(id);
+        let left = match (one, sources.iter().any(no_file)) {
+            (true, false) => "Its file stays on the disk.",
+            (true, true) => "Its notes are in no file of their own, and go too.",
+            (false, false) => "Their files stay on the disk.",
+            (false, true) => {
+                "Their files stay on the disk, but notes in no file of their own go too."
+            }
+        };
+        format!("{read} {what}, {goes}. {left}")
     }
 
-    /// **The alert of a removal answered**: the boxes go with the sources, or
-    /// (`apart`) they are held, for the hand to see which they are.
+    /// **The alert of a removal answered**: the sources go, the boxes that
+    /// read them too where some are `used`, or (`apart`) what would go is
+    /// held, for the hand to see which it is: the boxes, or the sources in
+    /// their list.
     pub(super) fn removal_answered(
         &mut self,
+        used: bool,
         apart: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let mut corrections = crate::forms::corrections(self.dialogs.hide());
         let sources = std::mem::take(&mut self.removing);
-        let (reason, done) = if apart {
-            self.hold_boxes_of(&sources)
-        } else {
-            self.remove_sources(sources, true, false, out)
+        let (reason, done) = match (apart, used) {
+            (true, true) => self.hold_boxes_of(&sources),
+            (true, false) => {
+                self.chosen = sources;
+                (None, self.sources_corrections())
+            }
+            (false, _) => self.remove_sources(sources, used, false, out),
         };
         corrections.extend(done);
         (reason, corrections)

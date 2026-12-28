@@ -80,8 +80,7 @@ pub struct Request {
     pub tempo: Option<bool>,
     /// **Whether the files are placed on the tracks**, rather than only
     /// added to the multitrack's sources, where its list shows them to be
-    /// placed later. Sound files only: a sequence no region reads is not
-    /// kept.
+    /// placed later. Sound files only.
     #[serde(default = "yes")]
     pub place: bool,
 }

@@ -2359,12 +2359,19 @@ code that keeps it lives.
   shape, and a mark for a file missing (`!`) or outside the multitrack's
   folder (`*`). A file that did not open is still a row, and the window that
   opens the multitrack says which it is. A sound file read where it is is one source, however many
-  times it is brought in; a copy is a file of its own. An import into the
-  sources only keeps a file there, unplaced, and so does one undone, for the
-  redo: a save writes the list as the window shows it. A row chosen is what the inspector under the list
+  times it is brought in; a copy is a file of its own. A row chosen is what the inspector under the list
   shows, as the audio editor's does; a choice is navigation, never refused
   as stale, and so is a drop. A double click opens the file in the audio
   editor.
+- **A source stays when nothing reads it any more.** The sources are what the
+  multitrack has to work with, whether they are used or not: a box deleted,
+  an import undone, a recording undone or a part of notes whose box goes
+  leaves its source in the list, a save writes the list as the window shows
+  it, notes as sound, and a window closed without saving one brought in asks.
+  Nothing takes one out by itself. Only a render's is no work to save, being
+  rendered again. Checked by
+  `a_source_no_box_reads_any_more_is_kept_and_saved`.
+  *(Decided 2026-12-28: a save dropped the notes that no box read.)*
 - **What comes into the sources and what leaves them is no step of the
   history.** An import into the list only, a file dropped on it and a removal
   are unsaved work that an undo leaves as it is: an undo answers to what is
@@ -2374,15 +2381,18 @@ code that keeps it lives.
   reads, in the list and in the file saved. Checked by
   `the_unused_sources_are_removed_and_an_undo_leaves_them_out` and
   `a_source_in_use_asks_before_it_is_removed_with_its_boxes`.
-- **A source in use warns before it is removed.** In use is read by a box,
-  directly, through a join or under its processes, or played by a frozen
-  track; the list's count says how many. The alert says how many boxes go
-  with it, has Cancel as its default and offers to hold those boxes instead;
-  accepted, the boxes are one edit, which an undo puts back. A script is
-  asked nothing: it is refused, the window saying why, unless it says the
-  boxes go too. A source a frozen track plays is refused to both, since the
-  track would be silent. The sources nothing reads go at once, all together
-  where asked. No removal touches a file on the disk.
+- **A source is removed by its own verb alone, and a hand is always asked
+  first**, since no undo brings one back. The alert has Cancel as its default
+  and says whether anything reads what would go: a box, directly, through a
+  join or under its processes, which is what the list counts. Of a source in
+  use it says how many boxes go with it, and offers to hold them instead;
+  accepted, the boxes are one edit, which an undo puts back. Of sources
+  nothing reads it says that no undo brings them back, and offers to choose
+  them in the list instead. A script's call is the act itself and is asked
+  nothing, but one in use is refused, the window saying why, unless the call
+  says its boxes go too. A source a frozen track plays is refused to both,
+  since the track would be silent. No removal touches a file on the disk,
+  and the alert says when notes go that are in no file of their own.
 - **The audio editor's list closes, it does not remove.** Its entries are
   its files' own (Save, Save As, Analyze statistics, Close File), each
   asking what the File menu's asks, and over the list a new file, another

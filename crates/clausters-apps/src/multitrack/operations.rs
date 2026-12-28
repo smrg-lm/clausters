@@ -8,7 +8,6 @@ use crate::application::{
     operations::{Access, Batch, Operation, Result as IoResult, Target},
     services::{Application, Completion, Services},
 };
-use clausters_document::file::Location;
 use clausters_document::{SourceId, parts::TakeFile};
 
 use crate::multitrack::file::MultitrackFile;
@@ -217,19 +216,6 @@ impl Application for MultitrackEditor {
                     super::sources::moved(&mut saved.doc.file, &from, &place);
                 }
                 let mut doc = saved.doc.clone();
-                // a sequence only an undone import minted is not the file's:
-                // no box names it and the multitrack did not hold it
-                let named: std::collections::HashSet<SourceId> = doc
-                    .multitrack
-                    .regions()
-                    .filter_map(|region| region.content.source())
-                    .collect();
-                let held = self.file().doc.as_ref().map(|s| &s.sources);
-                doc.file.sources.retain(|id, source| {
-                    !matches!(source.location, Location::Events { .. })
-                        || named.contains(id)
-                        || held.is_some_and(|held| held.contains_key(id))
-                });
                 let sequences = super::sequences::externalized(
                     &mut doc.file,
                     &place,

@@ -133,8 +133,14 @@ impl MultitrackEditor {
             Said::Apart if matches!(open.form, dialogs::Form::Over | dialogs::Form::Changed) => {
                 self.open_save_as()
             }
-            Said::Accept | Said::Apart if open.form == dialogs::Form::RemoveSources => {
-                self.removal_answered(said == Said::Apart, out)
+            Said::Accept | Said::Apart
+                if matches!(
+                    open.form,
+                    dialogs::Form::RemoveSources | dialogs::Form::RemoveUnused
+                ) =>
+            {
+                let used = open.form == dialogs::Form::RemoveSources;
+                self.removal_answered(used, said == Said::Apart, out)
             }
             // the files stay, and the folder is chosen again
             Said::Apart if open.form == dialogs::Form::RenderOver => {
