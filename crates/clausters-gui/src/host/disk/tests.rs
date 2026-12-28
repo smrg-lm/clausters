@@ -529,6 +529,31 @@ fn peaks_named_before_they_are_whole_are_looked_at_again() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **A take placed before it is measured is drawn from its peaks once they
+/// are there**: its list names none, or an empty name, and the next names
+/// them. The empty name was kept as the file's own, so a take dropped on a
+/// multitrack read all its samples for as long as a list read it.
+#[test]
+fn a_take_measured_after_it_was_placed_is_drawn_from_its_peaks() {
+    let dir = scratch("placed");
+    let frames = 1 << 18;
+    let data = noise(frames, 5);
+    let (path, peaks) = take(&dir, "a", &data, 1, true);
+    for unmeasured in [None, Some("")] {
+        let named = |peaks| list(1, vec![part(&path, peaks, 0, frames, (1, frames))]);
+        let mut answerer = Answerer::default();
+        let mut io = Disk::default();
+        answerer.define(-6, named(unmeasured));
+        summary(&mut answerer, &mut io, -6, 1 << 14, 1);
+        assert_eq!(answerer.samples_read, frames, "{unmeasured:?}");
+        answerer.define(-7, named(Some(&peaks)));
+        answerer.forget(-6);
+        summary(&mut answerer, &mut io, -7, 1 << 13, 1);
+        assert_eq!(answerer.samples_read, frames, "{unmeasured:?}: its peaks");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A key nobody names is absent, as a freed buffer is.
 #[test]
 fn a_forgotten_list_is_absent() {

@@ -182,9 +182,10 @@
         await SoundFile.write("out/multitrack_page-dragged.wav", tone, 1, rate, { sampleFormat: "float" });
         const bytes = await opfs.readFile("out/multitrack_page-dragged.wav");
         const dragged = new File([bytes], "dragged.wav", { type: "audio/wav" });
-        const drag = (type, x, y) => {
+        const words = new File(["words"], "words.txt", { type: "text/plain" });
+        const drag = (type, x, y, file = dragged) => {
           const data = new DataTransfer();
-          data.items.add(dragged);
+          data.items.add(file);
           canvas.dispatchEvent(new DragEvent(type, {
             bubbles: true, cancelable: true, dataTransfer: data,
             clientX: box.left + x, clientY: box.top + y,
@@ -192,6 +193,12 @@
         };
         const before = track.activeTakeLane.regions.length;
         const at = [box.width * 0.75, 70];
+        // one the tracks do not take first, which a browser ends with a leave
+        // and no drop: the next is read for what it carries
+        for (const type of ["dragenter", "dragover", "dragleave"]) {
+          drag(type, ...at, words);
+          await sleep(100);
+        }
         drag("dragenter", ...at);
         drag("dragover", ...at);
         await sleep(200);
@@ -203,6 +210,13 @@
           async () => `the dropped file was never placed on the track (${multitrack.tracks.length} tracks)`);
         if (!(await opfs.exists("dropped/dragged.wav"))) {
           throw new Error("the dropped file is not in the page's storage");
+        }
+        // named whole, so the multitrack finds it from whatever folder it is
+        // saved in
+        await editor.save("out/multitrack_page-dropped.json");
+        const named = new TextDecoder().decode(await opfs.readFile("out/multitrack_page-dropped.json"));
+        if (!named.includes('"/dropped/dragged.wav"')) {
+          throw new Error(`the dropped file is not named by its whole path: ${named}`);
         }
         log("dropped: a file dragged in was copied into dropped/ and placed on the track under it");
 

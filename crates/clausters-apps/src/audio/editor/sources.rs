@@ -188,7 +188,9 @@ pub(crate) fn wire_list(parts: &[Part], sources: &Sources, channels: u32, rate: 
         .map(|part| {
             let mut value = serde_json::to_value(part).unwrap_or(Value::Null);
             if let Some(file) = files.get(part.path.as_str()) {
-                value["peaks"] = json!(file.peaks);
+                if !file.peaks.is_empty() {
+                    value["peaks"] = json!(file.peaks);
+                }
                 if file.version != 0 {
                     value["version"] = json!(file.version);
                 }

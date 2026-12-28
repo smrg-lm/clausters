@@ -296,7 +296,8 @@ impl List {
             let id = *ids.entry(p.path.as_str()).or_insert(next);
             files.entry(id).or_insert_with(|| TakeFile {
                 path: p.path.as_str().into(),
-                peaks: w.peaks.as_deref().map(Arc::from),
+                // an empty name is none: a take placed before it is measured
+                peaks: (w.peaks.as_deref().filter(|p| !p.is_empty())).map(Arc::from),
                 channels: p.source_channels,
                 frames: p.source_frames,
                 rate: p.source_rate,
