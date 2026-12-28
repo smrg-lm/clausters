@@ -2991,6 +2991,10 @@ export type ColumnSpec = string | { title: string; w?: Length };
  * under the rows, which leaves the selection as it is: each a menu of the
  * window's verbs, as a `menubar`'s. With neither it opens nothing.
  *
+ * With `deletes`, Delete with the focus on the table is about the rows
+ * selected and not about what else the window holds: it reports
+ * `"delete" i ...`, and removing them is yours.
+ *
  * `shows: "markers"` with `ruler`, the id of a {@link timeruler} or of any
  * view with a ruler, makes it **the list of that ruler's markers**: the
  * number, the name and the time of each, in the ruler's unit, with no `rows`
@@ -3017,9 +3021,10 @@ export function table(
         shows?: "markers";
         itemMenu?: readonly unknown[];
         listMenu?: readonly unknown[];
+        deletes?: boolean;
     } = {},
 ): View {
-    const { rows, columns, selected, multiple, sort, label: text, textSize, fit, carry, typeAhead, itemMenu, listMenu, ...rest } = options;
+    const { rows, columns, selected, multiple, sort, label: text, textSize, fit, carry, typeAhead, itemMenu, listMenu, deletes, ...rest } = options;
     return node("table", {
         ...rest,
         ...drop([
@@ -3035,6 +3040,7 @@ export function table(
             ["type_ahead", flag(typeAhead)],
             ["item_menu", itemMenu],
             ["list_menu", listMenu],
+            ["deletes", flag(deletes)],
         ]),
     });
 }

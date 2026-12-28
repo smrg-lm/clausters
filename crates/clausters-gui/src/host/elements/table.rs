@@ -23,10 +23,16 @@
 //! lands before (the number of rows for after the last): the order is the
 //! owner's to change.
 //!
+//! **Rows an owner lets be taken out answer Delete** (`deletes`): with the
+//! focus on the list its key and its verb are about the rows selected and
+//! never about what another view holds, reported as `"delete"` with their
+//! indices. The rows go when the owner says so.
+//!
 //! The rows and their gestures are [`Rows`], which the file chooser
 //! ([`super::files`]) is built over too, and a ruler's markers listed
 //! ([`super::marker_list`]), which is this widget with `shows` `"markers"`.
 
+use crate::host::keymap::Verb;
 use crate::host::menu::{self, Entry};
 use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
@@ -35,6 +41,7 @@ use std::cell::{Cell, RefCell};
 use serde_json::{Map, Value, json};
 
 use clausters_core::wire::osc::OscType;
+use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 
 use crate::host::graphics::controls;
 use crate::host::graphics::table::{self, Column, ColumnW, Geometry, Look, Row};
@@ -48,6 +55,9 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Tint;
+
+/// Why Delete does nothing in a list with no row selected.
+const NONE_SELECTED: &str = "nothing is selected in the list";
 
 /// What a press landed on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -880,6 +890,9 @@ pub struct Table {
     /// is done with no row in particular, over its header and the space no
     /// row takes.
     list_menu: Vec<Entry>,
+    /// **Whether Delete is about its rows** (the `deletes` prop) while it holds
+    /// the focus.
+    deletes: bool,
 }
 
 pub(super) fn build(
@@ -910,6 +923,7 @@ impl Table {
             gap: None,
             item_menu: props.get("item_menu").map(menu::parse).unwrap_or_default(),
             list_menu: props.get("list_menu").map(menu::parse).unwrap_or_default(),
+            deletes: (props.get("deletes").and_then(parse::truthy)).unwrap_or(false),
         }
     }
 
@@ -996,6 +1010,7 @@ impl Element for Table {
                 true
             }
             "fit" => parse::truthy(v).map(|b| self.fit = b).is_some(),
+            "deletes" => parse::truthy(v).map(|b| self.deletes = b).is_some(),
             "lines" => {
                 self.lines = parse::line_count(v);
                 self.lines.is_some()
@@ -1189,6 +1204,34 @@ impl Element for Table {
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
         let changed = self.rows.key(key, input.mods, input.now_ms)?;
         Some(self.rows.events(&changed))
+    }
+
+    fn action_state(
+        &self,
+        verb: &ActionVerb,
+        target: ActionTarget,
+        _clipboard: &crate::host::clipboard::Clip,
+    ) -> Option<ActionState> {
+        if !self.deletes || verb.name != "delete" {
+            return None;
+        }
+        let mut state = ActionState::new(verb, target);
+        if self.rows.selected.is_empty() {
+            state.refuse_unheld(NONE_SELECTED);
+        }
+        Some(state)
+    }
+
+    fn verb(&mut self, verb: Verb, _input: &mut KeyInput) -> Option<Events> {
+        if !self.deletes || verb != Verb::Delete {
+            return None;
+        }
+        if self.rows.selected.is_empty() {
+            return Some(Events::refused("delete", NONE_SELECTED));
+        }
+        let mut args = vec![OscType::String("delete".into())];
+        args.extend(self.rows.selected.iter().map(|&i| OscType::Int(i as i32)));
+        Some(Events::message(args))
     }
 
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
@@ -1686,5 +1729,34 @@ mod tests {
         let mut bare = table(r#"{"rows":[["a"]]}"#);
         let a = on_row(&bare, &m, 0);
         assert!(bare.context_menu(a, &input(&m)).is_none());
+    }
+
+    /// **Delete is about the rows selected of a list that lets them go**, and
+    /// says so with none; a list that does not leaves it to the window.
+    #[test]
+    fn delete_names_the_rows_selected_where_the_list_lets_them_go() {
+        let delete = |json: &str| {
+            let mut clipboard = crate::host::clipboard::Clip::default();
+            let mut input = KeyInput {
+                mods: Mods::default(),
+                clipboard: &mut clipboard,
+                cursor: None,
+                range: None,
+                now_ms: 0.0,
+            };
+            table(json).verb(Verb::Delete, &mut input)
+        };
+        let said =
+            delete(r#"{"rows":[["a"],["b"],["c"]],"multiple":1,"selected":[0,2],"deletes":1}"#);
+        let named = vec![
+            OscType::String("delete".into()),
+            OscType::Int(0),
+            OscType::Int(2),
+        ];
+        assert_eq!(said.expect("its own").into_messages(), [named]);
+        let none = delete(r#"{"rows":[["a"]],"deletes":1}"#).expect("answered");
+        let why = crate::host::widget::element::refusal("delete", NONE_SELECTED);
+        assert_eq!(none.into_messages(), [why]);
+        assert!(delete(r#"{"rows":[["a"]],"selected":[0]}"#).is_none());
     }
 }

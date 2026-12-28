@@ -2194,6 +2194,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
           drops: str | None = None, type_ahead: bool | None = None,
           ruler: int | None = None, shows: str | None = None,
           item_menu: list | None = None, list_menu: list | None = None,
+          deletes: bool | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
     """Rows of data: a ``table``, which is also a list and a tree.
 
@@ -2239,6 +2240,10 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     space under the rows, which leaves the selection as it is: each a menu of
     the window's verbs, as a `menubar`'s. With neither it opens nothing.
 
+    With ``deletes``, Delete with the focus on the table is about the rows
+    selected and not about what else the window holds: it reports
+    ``("delete", i, ...)``, and removing them is yours.
+
     ``shows="markers"`` with ``ruler``, the id of a `timeruler` or of any view
     with a ruler, makes it **the list of that ruler's markers**: the number,
     the name and the time of each, in the ruler's unit, with no ``rows`` of
@@ -2259,6 +2264,8 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
         extra["fit"] = 1 if fit else 0
     if type_ahead is not None:
         extra["type_ahead"] = 1 if type_ahead else 0
+    if deletes is not None:
+        extra["deletes"] = 1 if deletes else 0
     return node("table", id=id, **extra, **props)
 
 
