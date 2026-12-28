@@ -1200,18 +1200,6 @@ fn transpose(
     let sign = if tag.ends_with("_up") { 1 } else { -1 };
     let octave = tag.starts_with("octave");
     let written = editing.mode == Mode::Notation;
-    let key = clausters_document::events::reading::Transcription::of(sequence)
-        .key
-        .or_else(|| {
-            sequence
-                .notation
-                .as_ref()
-                .and_then(|n| n.get("key"))
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "C".into());
-    let fifths = fifths_of(&key);
     let events: Vec<Event> = sequence
         .events
         .iter()
@@ -1229,6 +1217,9 @@ fn transpose(
                 return None;
             }
             let midi = render::pitch_of(&keys).midinote(&render::scale_of(&keys));
+            // the key where the note is
+            let key = sequence.key_at(event.at.0);
+            let fifths = key.as_deref().map_or(0, fifths_of);
             if octave || !written {
                 let by = if octave { 12.0 } else { 1.0 };
                 render::set_key(

@@ -226,6 +226,11 @@ Save and Save As...
 | a sequence (`.clseq`) | a sequence | the same file |
 | a score: MEI, MusicXML, ABC | a sequence, in notation mode | a `.clseq`, asking for its name; the score is left as it was |
 
+A score is opened **as it is played**: a passage it repeats, an ending and a jump
+are written out, each time in bars of its own with their meter, their key and
+their marks, so what is edited in one pass is not edited in the other. Saved as
+MEI, that is the page it gives.
+
 **Save As... writes any of them**, whatever the roll edits: the type chosen, or
 the extension typed, says which. The roll's own kind is first, and saved so the
 file is the window's from then on. Any other is a **copy**: the roll goes on with

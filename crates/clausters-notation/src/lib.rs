@@ -46,6 +46,7 @@ mod ops;
 mod outlines;
 mod pagetext;
 mod passage;
+mod played;
 mod read;
 mod said;
 mod score;
@@ -91,6 +92,7 @@ pub use pagetext::{
     field_of,
 };
 pub use passage::{excerpt, paste, pasted};
+pub use played::{Written, written_out};
 pub use read::{dropped, mei_to_sheet};
 pub use said::{pitch_name, said, value_name};
 pub use score::{

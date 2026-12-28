@@ -132,6 +132,11 @@ await send("Page.navigate", { url: PAGE });
 
 const BITS = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 const bits = (mods = "") => mods.split("+").reduce((sum, m) => sum | (BITS[m] ?? 0), 0);
+const MODIFIERS = {
+  ctrl: { key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17 },
+  shift: { key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 },
+  alt: { key: "Alt", code: "AltLeft", windowsVirtualKeyCode: 18 },
+};
 const CODES = { Enter: 13, Return: 13, Escape: 27, Delete: 46, Backspace: 8, Tab: 9, Home: 36, End: 35, Left: 37, Up: 38, Right: 39, Down: 40, PageUp: 33, PageDown: 34, space: 32 };
 const mouse = (type, x, y, more = {}) => send("Input.dispatchMouseEvent", { type, x: Number(x), y: Number(y), ...more });
 let held = {};
@@ -149,10 +154,16 @@ async function key(name, mods = "") {
   const letter = name.length === 1 ? name.toUpperCase() : "";
   const shifted = letter && bits(mods) & 8 ? letter : full;
   const code = /[A-Z]/.test(letter) ? `Key${letter}` : /[0-9]/.test(letter) ? `Digit${letter}` : name === "space" ? "Space" : full;
-  const event = { key: shifted, code, modifiers: bits(mods), windowsVirtualKeyCode: CODES[name] ?? (letter ? letter.charCodeAt(0) : /^F\d+$/.test(name) ? 111 + Number(name.slice(1)) : 0) };
+  const event = { key: shifted, code, modifiers: bits(mods), windowsVirtualKeyCode: CODES[name] ?? (/[A-Z0-9]/.test(letter) ? letter.charCodeAt(0) : /^F\d+$/.test(name) ? 111 + Number(name.slice(1)) : 0) };
   const text = bits(mods) & 7 ? undefined : full === "Enter" ? "\r" : full.length === 1 ? shifted : undefined;
+  // a hand's modifiers go down first and come up last: the host reads which
+  // are held from their own keys
+  const keys = mods.split("+").filter((m) => MODIFIERS[m]);
+  const modifier = (type, m, held) => send("Input.dispatchKeyEvent", { type, ...MODIFIERS[m], modifiers: bits(held.join("+")) });
+  for (let n = 0; n < keys.length; n++) await modifier("rawKeyDown", keys[n], keys.slice(0, n + 1));
   await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...event, text });
   await send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  for (let n = keys.length - 1; n >= 0; n--) await modifier("keyUp", keys[n], keys.slice(0, n));
 }
 
 const paths = (list) => list.split(",").map((path) => resolve(path.trim()));

@@ -1583,10 +1583,7 @@ impl ScoreEditor {
                     sheet.grid.position(at).0 + 1,
                     voice + 1
                 ),
-                None => format!(
-                    "{} is the page's own, and no verb is its",
-                    self.selection[0]
-                ),
+                None => "drawn by the page, which no verb acts on by itself".into(),
             },
             [one] => match verbs::locate(sheet, *one) {
                 Some(at) => {
@@ -3861,7 +3858,7 @@ impl crate::file::FileWindow for ScoreEditor {
     }
 
     fn read_file(&self, bytes: &[u8]) -> Result<crate::file::Read, String> {
-        let data = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+        let data = std::str::from_utf8(bytes).map_err(|_| "the file is no score")?;
         let (mei, unread) = self.read_document(data)?;
         Ok(crate::file::Read {
             contents: mei.into_bytes(),

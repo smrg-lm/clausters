@@ -40,6 +40,9 @@ fn nearest_on(
 /// How far from a staff, in diatonic steps, a press in note entry still
 /// writes on it: the reach of four ledger lines.
 const LEDGER_REACH: f32 = 8.0;
+
+/// What a cursor's time is written to, in ms.
+const TENTH: f64 = 0.1;
 use clausters_gui_draw::rect::Rect;
 
 impl ScoreData {
@@ -412,9 +415,10 @@ impl ScoreData {
     }
 
     /// The cursor active at musical time `head` (ms): the last one whose time
-    /// is at or before it, or the first; none before time zero.
+    /// is at or before it, or the first; none before time zero. A cursor's
+    /// time is written to a tenth, so one a little after `head` is at it.
     pub(super) fn cursor_at(&self, head: f64) -> Option<Cursor> {
-        let i = self.cursors.partition_point(|c| c.t <= head);
+        let i = self.cursors.partition_point(|c| c.t <= head + TENTH);
         let c = self.cursors.get(i.saturating_sub(1))?;
         (head >= 0.0).then_some(*c)
     }

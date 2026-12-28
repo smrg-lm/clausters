@@ -357,7 +357,7 @@ def notes(host, files):
     tune = Timeline([(float(b), Event(midinote=n, dur=1.0)) for b, n in
                      enumerate([60, 64, 67, 72, 71])]).render_events()
     roll = open_app(tune, host=host, title="tune, roll")
-    page = open_app(tune, host=host, view="score", division=8, title="tune, page")
+    page = open_app(tune, host=host, view="score", title="tune, page")
     KEEP.extend([tune, roll, page])
     return _id(roll)
 

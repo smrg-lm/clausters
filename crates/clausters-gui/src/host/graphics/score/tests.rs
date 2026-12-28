@@ -162,6 +162,26 @@ fn parses_and_renders_text_prim() {
     );
 }
 
+/// **A note's own time finds its cursor**, whose time is written to a tenth
+/// of a millisecond: eighths at 165 quarters a minute, some rounded up.
+#[test]
+fn an_onset_is_at_its_own_cursor() {
+    let eighth = 60_000.0 / 165.0 / 2.0;
+    let mut data = ScoreData::parse(&Map::new());
+    data.cursors = (0..24)
+        .map(|n| Cursor {
+            t: (f64::from(n) * eighth * 10.0).round() / 10.0,
+            x: n as f32,
+            y0: 0.0,
+            y1: 1.0,
+        })
+        .collect();
+    for n in 0..24 {
+        let at = data.cursor_at(f64::from(n) * eighth).expect("a cursor");
+        assert_eq!(at.x, n as f32);
+    }
+}
+
 #[test]
 fn playhead_selects_the_active_cursor_and_draws() {
     let props: Map<String, Value> = serde_json::from_str(

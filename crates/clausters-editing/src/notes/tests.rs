@@ -1104,6 +1104,16 @@ fn a_step_in_notation_mode_is_a_step_of_the_key() {
     let keys = after.events[0].keys();
     assert_eq!(keys["pitches"][0]["step"], json!("e"));
     assert_eq!(keys["midinote"].as_f64(), Some(76.0));
+    // after a change, of the key the note is in
+    s.notation = Some(json!({
+        "key": "C",
+        "grid": {"meters": [{"count": 4, "unit": 4}], "keys": [[1, "D"]]},
+    }));
+    let after = answered(&s, "step_up", &[], &editing).unwrap();
+    assert_eq!(after.events[0].keys()["pitches"][0]["alter"], json!(0));
+    s.events[0].at = clausters_document::timebase::Beat(4.0);
+    let after = answered(&s, "step_up", &[], &editing).unwrap();
+    assert_eq!(after.events[0].keys()["pitches"][0]["alter"], json!(1));
 }
 
 /// **A selection by data marks every note sharing it**: a pitch, a

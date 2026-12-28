@@ -39,7 +39,10 @@
 //!
 //! - **What the page does to the time** is the sequence's tempo map: the
 //!   repeats, endings and jumps played out, a tempo mark the tempo from
-//!   where it is heard.
+//!   where it is heard. The bars are the ones that play
+//!   ([`written_out`](clausters_notation::written_out)): a second pass is
+//!   measures of its own, with the meter, the key and the marks of the ones
+//!   it plays again.
 //!   A note held under a hairpin carries the hairpin as its own curve too,
 //!   over `amp`, where the reading hears a dynamic in both places: a synth
 //!   listens to no controller, and a sustained sound grows inside the note.
@@ -206,6 +209,12 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     let channel_of = channels(&sheet);
     let played = performance(sheet.clone(), interp)?;
     let notes = &played.notes;
+    // what the sequence says of the page is said of the measures it plays:
+    // a second pass is measures of its own, its notes items of their own
+    let clausters_notation::Written {
+        sheet: page,
+        items: written_as,
+    } = clausters_notation::written_out(&sheet);
 
     // An item's pitches are handed out one to each of its notes, in the
     // order the interpreter sounds them, so two notes of one number in a
@@ -230,10 +239,12 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
         keys.insert("channel".into(), json!(channel));
         keys.insert("staff".into(), json!(note.staff));
         keys.insert("voice".into(), json!(note.voice));
-        if let Some((voice, at)) = item_of(&sheet, note.id) {
+        let source = written_as.get(&(note.id, note.pass));
+        let source = source.copied().unwrap_or(note.id);
+        if let Some((voice, at)) = item_of(&page, source) {
             let item = &voice[at];
             let used = taken
-                .entry(note.id)
+                .entry(source)
                 .or_insert_with(|| vec![false; item.pitches().len()]);
             let written = item
                 .pitches()
@@ -273,8 +284,8 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
                 keys.insert(key.into(), json!(mark));
             }
         }
-        first_event.entry(note.id).or_insert(id);
-        items.push(json!([id, note.id]));
+        first_event.entry(source).or_insert(id);
+        items.push(json!([id, source]));
         // a glissando: the note's pitch moved while it is held, as a pitch
         // bend, to the note it is written to
         let mut automation = Vec::new();
@@ -312,7 +323,7 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     }
 
     // What is no note's: the sheet, without its items.
-    let rests = super::rests::of(&sheet);
+    let rests = super::rests::of(&page);
     let rest_at: BTreeMap<u64, super::rests::Place> =
         rests.iter().map(|(id, at, _)| (*id, *at)).collect();
     // an item by the event it became, or a rest by where it stands
@@ -320,7 +331,7 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
         let event = first_event.get(&item).map(|event| json!(event));
         event.or_else(|| rest_at.get(&item).map(|at| super::rests::name(*at)))
     };
-    let spanners: Vec<Value> = sheet
+    let spanners: Vec<Value> = page
         .spanners
         .iter()
         .filter_map(|spanner| {
@@ -339,15 +350,14 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
         })
         .collect();
     let mut notation = Map::new();
-    notation.insert("grid".into(), json!(sheet.grid));
-    notation.insert("key".into(), json!(sheet.key));
+    notation.insert("grid".into(), json!(page.grid));
+    notation.insert("key".into(), json!(page.key));
     // the measures the page has, since no event says an empty one
-    let measures = clausters_notation::measure_count(&sheet);
+    let measures = clausters_notation::measure_count(&page);
     notation.insert("measures".into(), json!(measures));
     notation.insert(
         "staves".into(),
-        sheet
-            .staves
+        page.staves
             .iter()
             .map(|staff| {
                 // the staff as it is written, its voices counted
@@ -358,14 +368,14 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
             })
             .collect(),
     );
-    if !sheet.groups.is_empty() {
-        notation.insert("groups".into(), json!(sheet.groups));
+    if !page.groups.is_empty() {
+        notation.insert("groups".into(), json!(page.groups));
     }
     if !rests.is_empty() {
         notation.insert("rests".into(), super::rests::section(&rests));
     }
     // What is written at a point, by the item it stands on.
-    let controls: Vec<Value> = sheet
+    let controls: Vec<Value> = page
         .controls
         .iter()
         .filter_map(|control| {
@@ -379,7 +389,7 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     }
     // What a note carries that no notation key says -- a fingering, a
     // syllable, a tremolo -- by its event, so a page read back has it.
-    let marks: Vec<Value> = sheet
+    let marks: Vec<Value> = page
         .voices()
         .flat_map(|voice| voice.items.iter())
         .filter_map(|item| {
@@ -399,11 +409,11 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     if !ties.is_empty() {
         notation.insert("ties".into(), Value::Array(ties));
     }
-    if !sheet.header.is_empty() {
-        notation.insert("header".into(), json!(sheet.header));
+    if !page.header.is_empty() {
+        notation.insert("header".into(), json!(page.header));
     }
-    if let Some(page) = &sheet.page {
-        notation.insert("page".into(), json!(page));
+    if let Some(setup) = &page.page {
+        notation.insert("page".into(), json!(setup));
     }
     notation.insert("spanners".into(), Value::Array(spanners));
     notation.insert("items".into(), Value::Array(items));
@@ -427,7 +437,7 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     sequence.hold();
     // A slur that joins its notes is heard as one line: each note of its span
     // goes on from the one before.
-    for slur in &sheet.spanners {
+    for slur in &page.spanners {
         if slur.kind == "slur"
             && slur.join == Some(true)
             && let (Some(from), Some(to)) = (first_event.get(&slur.from), first_event.get(&slur.to))

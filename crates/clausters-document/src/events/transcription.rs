@@ -168,6 +168,8 @@ struct Heard {
     until: Ratio,
     /// The values the page wrote it in, tied, where it was more than one.
     tied: Vec<Ratio>,
+    /// The key it is in, by its place on the line of fifths.
+    fifths: i32,
 }
 
 /// Notes written as one item: a note, or a chord.
@@ -553,24 +555,6 @@ impl Section {
     }
 }
 
-/// A grid as a sequence is read on it: a score's repeats are played out in
-/// the sequence it rendered, so a grid that repeats is read as its first
-/// meter alone, and the music stands written out.
-fn grid_read(grid: Grid) -> Grid {
-    let repeats = !grid.endings.is_empty()
-        || !grid.marks.is_empty()
-        || !grid.repeats.is_empty()
-        || grid
-            .barlines
-            .iter()
-            .any(|(_, kind)| kind.starts_with("rpt"));
-    if !repeats {
-        return grid;
-    }
-    let meter = grid.meter_at(0);
-    Grid::uniform(meter.count, meter.unit)
-}
-
 /// **Read `sequence` into a score** as `how` says, hearing levels as `interp`
 /// names them (see the module).
 ///
@@ -610,6 +594,7 @@ pub fn read(
                 start: Ratio::ZERO,
                 end: Ratio::ZERO,
                 until: Ratio::ZERO,
+                fifths: 0,
                 tied: section.ties.get(&event.id).cloned().unwrap_or_default(),
                 keys,
             })
@@ -646,7 +631,6 @@ pub fn read(
         .clone()
         .or_else(|| section.key.clone())
         .unwrap_or_else(|| key_found(&notes).to_string());
-    let fifths = fifths_of(&key);
     let grid = match (&how.meter, section.grid.clone()) {
         (Some(meter), _) => {
             let (count, unit) = meter
@@ -656,7 +640,7 @@ pub fn read(
                 .ok_or_else(|| format!("{meter:?} is not a meter: it is written as \"3/4\""))?;
             Grid::uniform(count, unit)
         }
-        (None, Some(grid)) => grid_read(grid),
+        (None, Some(grid)) => grid,
         (None, None) => Grid::uniform(4, 4),
     };
 
@@ -695,6 +679,10 @@ pub fn read(
             }
             // where it stops sounding: no later than it is written to
             note.until = grids.snap(note.at + note.held).min(note.end);
+            let measure = grid.position(note.start).0;
+            let changed = grid.keys.iter().filter(|(from, _)| *from <= measure);
+            let changed = changed.max_by_key(|(from, _)| *from);
+            note.fifths = fifths_of(changed.map_or(&key, |(_, key)| key));
         }
         // How the staff's part writes its polyphony: in one voice of
         // chords, each note cut and tied where another starts or ends, or in
@@ -705,7 +693,6 @@ pub fn read(
                 &on,
                 &notes,
                 &grids,
-                fifths,
                 &mut mint,
                 &mut items_of,
                 &mut placed,
@@ -827,11 +814,8 @@ pub fn read(
                         push_rests(&mut items, &cuts, &mut mint);
                     }
                     let first = &notes[group.notes[0]];
-                    let pitches: Vec<Pitch> = group
-                        .notes
-                        .iter()
-                        .map(|i| pitch_of(&notes[*i], fifths))
-                        .collect();
+                    let pitches: Vec<Pitch> =
+                        group.notes.iter().map(|i| pitch_of(&notes[*i])).collect();
                     let cuts = tied_at(group, &notes)
                         .or_else(|| whole_at(group, &notes))
                         .unwrap_or_else(|| grids.cuts(group.start, group.end));
@@ -1100,7 +1084,6 @@ fn tied_voice(
     on: &[usize],
     notes: &[Heard],
     grids: &Grids,
-    fifths: i32,
     mint: &mut impl FnMut() -> u64,
     items_of: &mut BTreeMap<u64, u64>,
     placed: &mut Vec<(usize, usize, Ratio, u64)>,
@@ -1160,10 +1143,7 @@ fn tied_voice(
             rests(&mut items, mint, a, b);
             continue;
         }
-        let pitches: Vec<Pitch> = here
-            .iter()
-            .map(|(i, ..)| pitch_of(&notes[*i], fifths))
-            .collect();
+        let pitches: Vec<Pitch> = here.iter().map(|(i, ..)| pitch_of(&notes[*i])).collect();
         let starting: Vec<usize> = here
             .iter()
             .filter(|(_, s, _)| *s == a)
@@ -1182,7 +1162,7 @@ fn tied_voice(
             .map(|_| sounding(b))
             .unwrap_or_default()
             .iter()
-            .map(|(i, ..)| pitch_of(&notes[*i], fifths))
+            .map(|(i, ..)| pitch_of(&notes[*i]))
             .collect();
         let shared = pitches
             .iter()
@@ -1254,8 +1234,8 @@ fn push_rests(items: &mut Vec<Item>, cuts: &[Ratio], mint: &mut dyn FnMut() -> u
 }
 
 /// The written pitch of one note: the one its event states, else its number
-/// spelled -- by the event's `spelling`, else by the key.
-fn pitch_of(note: &Heard, fifths: i32) -> Pitch {
+/// spelled -- by the event's `spelling`, else by the key it is in.
+fn pitch_of(note: &Heard) -> Pitch {
     let stated = note
         .keys
         .get("pitches")
@@ -1268,7 +1248,7 @@ fn pitch_of(note: &Heard, fifths: i32) -> Pitch {
     let mut pitch = match note.keys.get("spelling").and_then(Value::as_str) {
         Some("flat") => Pitch::from_midi(note.midi, true),
         Some("sharp") => Pitch::from_midi(note.midi, false),
-        _ => spell(note.midi, fifths),
+        _ => spell(note.midi, note.fifths),
     };
     pitch.forced = note.keys.get("accidental").and_then(Value::as_str) == Some("written");
     pitch
@@ -2410,6 +2390,89 @@ mod tests {
                 sheet_to_mei(&back).unwrap_or_else(|why| panic!("{what}: {why}"));
             }
         }
+    }
+
+    /// **A score with a repeat comes back written out as it is played**: what
+    /// follows the repeat in the meter and the key it was in, a second pass
+    /// with its ties, its slurs and its words, and a sharp nobody spelled by
+    /// the key where it is.
+    #[test]
+    fn a_score_with_a_repeat_comes_back_written_out() {
+        use clausters_notation::{Control, Meter};
+        let note = |id: u64, midi: i32, dur: Ratio, tie: bool| Item::Note {
+            id,
+            pitches: vec![Pitch::from_midi(midi, true)],
+            dur,
+            tie,
+            marks: Marks::default(),
+        };
+        let of = Ratio::new;
+        let mut page = Sheet {
+            key: "G".into(),
+            ..Sheet::default()
+        };
+        page.staves[0].voices = vec![Voice {
+            items: vec![
+                note(1, 67, of(1, 1), true),
+                note(2, 67, of(1, 2), false),
+                note(3, 69, of(1, 2), false),
+                note(4, 65, of(3, 4), false),
+                note(5, 70, of(3, 4), false),
+            ],
+        }];
+        page.grid.meters.push(Meter {
+            measure: 2,
+            count: 3,
+            unit: 4,
+        });
+        page.grid.keys.push((2, "F".into()));
+        page.grid.barlines = vec![(1, "rptend".into())];
+        page.spanners = vec![Spanner {
+            kind: "slur".into(),
+            from: 1,
+            to: 3,
+            join: None,
+            ratio: None,
+        }];
+        page.controls = vec![Control {
+            kind: "dir".into(),
+            on: 3,
+            text: "dolce".into(),
+            bpm: None,
+        }];
+        let mut seq = render(&page, &Interpretation::default()).expect("renders");
+        assert_eq!(
+            super::super::counted::bars(&seq),
+            [0.0, 4.0, 1.0, 16.0, 3.0, 5.0]
+        );
+        assert_eq!(seq.key_at(15.0).as_deref(), Some("G"));
+        assert_eq!(seq.key_at(16.0).as_deref(), Some("F"));
+        // one note its number alone says: a flat where the key has flats
+        if let Value::Object(keys) = &mut seq.events.last_mut().unwrap().data.0 {
+            keys.remove("pitches");
+            keys.remove("spelling");
+        }
+        let back = read_plain(&seq, json!({})).sheet;
+        let written: Vec<(i32, Ratio, bool)> = back.staves[0].voices[0]
+            .items
+            .iter()
+            .map(|item| match item {
+                Item::Note { dur, tie, .. } => (item.pitches()[0].midi(), *dur, *tie),
+                Item::Rest { dur, .. } => (0, *dur, false),
+            })
+            .collect();
+        let pass = [
+            (67, of(1, 1), true),
+            (67, of(1, 2), false),
+            (69, of(1, 2), false),
+        ];
+        let after = [(65, of(3, 4), false), (70, of(3, 4), false)];
+        assert_eq!(written, [&pass[..], &pass[..], &after[..]].concat());
+        assert_eq!(back.grid, clausters_notation::written_out(&page).sheet.grid);
+        assert_eq!(back.spanners.len(), 2, "a slur in each pass");
+        assert_eq!(back.controls.len(), 2, "the words in each pass");
+        let last = back.staves[0].voices[0].items.last().unwrap();
+        assert_eq!(last.pitches()[0].alter, -1, "B flat, not A sharp");
     }
 
     #[test]

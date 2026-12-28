@@ -1267,4 +1267,31 @@ mod model_tests {
         assert_eq!(pitches[0].step, crate::Step::B);
         assert_eq!(pitches[0].alter, -1);
     }
+
+    /// **The key a moved note is read in is the one in force where it is**:
+    /// after a change, the new one's.
+    #[test]
+    fn a_note_moved_after_a_change_of_key_takes_the_new_one() {
+        let whole = || Slot::note(vec![69], 32);
+        let mut sheet = voice_to_sheet(&[whole(), whole()], "4/4", "G2", "G");
+        sheet.grid.keys.push((1, "F".to_string()));
+        let ids: Vec<u64> = sheet.staves[0].voices[0]
+            .items
+            .iter()
+            .map(Item::id)
+            .collect();
+        for (id, alter) in [(ids[0], 0), (ids[1], -1)] {
+            let moved = crate::move_steps(sheet.clone(), id, 1, None).unwrap();
+            let at = moved.locate(id).unwrap().2;
+            let pitch = moved.staves[0].voices[0].items[at].pitches()[0];
+            assert_eq!((pitch.step, pitch.alter), (crate::Step::B, alter));
+        }
+        // by an octave, the sign it has and not the key's
+        if let Item::Note { pitches, .. } = &mut sheet.staves[0].voices[0].items[1] {
+            pitches[0].alter = 1;
+        }
+        let moved = crate::move_steps(sheet, ids[1], 7, None).unwrap();
+        let pitch = moved.staves[0].voices[0].items[1].pitches()[0];
+        assert_eq!((pitch.alter, pitch.octave), (1, 5));
+    }
 }

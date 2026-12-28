@@ -176,6 +176,10 @@ pub struct Note {
     /// is written.
     #[serde(skip)]
     pub written: usize,
+    /// **Which time its item is heard**, from 0: a repeated stretch is heard
+    /// once a pass. Not serialized: `t` says when.
+    #[serde(skip)]
+    pub pass: usize,
 }
 
 fn is_zero_f64(v: &f64) -> bool {
@@ -752,7 +756,7 @@ pub fn performance(mut sheet: Sheet, interp: &Interpretation) -> Result<Performa
         };
 
         let by = shifted(p.staff, p.t);
-        let note = |t: f64, dur: f64, sustain: f64, pitch: &Pitch, last: usize| {
+        let note = |pass: usize, t: f64, dur: f64, sustain: f64, pitch: &Pitch, last: usize| {
             let (gliss, gliss_from) = gliss_of(last);
             // the pitch is one of the item's own, or of the note it alternates
             // with: either way its place is its place in that item's list
@@ -792,6 +796,7 @@ pub fn performance(mut sheet: Sheet, interp: &Interpretation) -> Result<Performa
                 gliss_from,
                 hairpin: Vec::new(),
                 written,
+                pass,
             }
         };
         // what a tremolo and an alternation repeat: the item's attacked
@@ -812,7 +817,7 @@ pub fn performance(mut sheet: Sheet, interp: &Interpretation) -> Result<Performa
         if let Some(other) = partner {
             merged.insert(at[&other.id()]);
         }
-        for start in heard_at(p.t) {
+        for (pass, start) in heard_at(p.t).into_iter().enumerate() {
             let t0 = beat(start);
             if let Some(other) = partner {
                 let unit = Ratio::new(1, 16).to_f64() * beats;
@@ -825,7 +830,8 @@ pub fn performance(mut sheet: Sheet, interp: &Interpretation) -> Result<Performa
                         other.pitches().iter().collect()
                     };
                     for pitch in these {
-                        notes.push(note(t0 + k as f64 * unit, unit, unit, pitch, longest_last));
+                        let t = t0 + k as f64 * unit;
+                        notes.push(note(pass, t, unit, unit, pitch, longest_last));
                     }
                 }
                 continue;
@@ -838,7 +844,8 @@ pub fn performance(mut sheet: Sheet, interp: &Interpretation) -> Result<Performa
                 let count = (written_beats / unit).floor().max(1.0) as usize;
                 for k in 0..count {
                     for pitch in &pitches {
-                        notes.push(note(t0 + k as f64 * unit, unit, unit, pitch, longest_last));
+                        let t = t0 + k as f64 * unit;
+                        notes.push(note(pass, t, unit, unit, pitch, longest_last));
                     }
                 }
                 continue;
@@ -862,6 +869,7 @@ pub fn performance(mut sheet: Sheet, interp: &Interpretation) -> Result<Performa
                 let written_beats = written.to_f64() * beats;
                 let sustain = held_for(written);
                 let mut n = note(
+                    pass,
                     t0 + late,
                     written_beats - late,
                     (sustain - late).max(step),

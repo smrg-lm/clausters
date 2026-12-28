@@ -15,6 +15,10 @@ use crate::Sheet;
 /// title, which lost none.
 const KNOWN: &[&str] = &["Tempo definitions", "Title field missing"];
 
+/// What the engraver logs of the layout it is asked for, whatever it reads:
+/// its breaks are the document's where it has any, and this one has none.
+const LAYOUT: &str = "Requesting layout with smart breaks";
+
 /// Whether `data` is the encoding a score is held in, which nothing converts.
 #[must_use]
 pub fn is_mei(data: &str) -> bool {
@@ -58,7 +62,8 @@ pub fn recover(data: &str, said: &[String], sheet: &mut Sheet) -> Vec<String> {
     for line in said {
         let line = line.trim().trim_start_matches("[Warning]").trim();
         let line = line.trim_start_matches("[Error]").trim();
-        let known = is_abc(data) && KNOWN.iter().any(|known| line.contains(known));
+        let known =
+            line.contains(LAYOUT) || is_abc(data) && KNOWN.iter().any(|known| line.contains(known));
         if !known && !line.is_empty() && !warned.contains(&line) {
             warned.push(line);
         }
@@ -266,5 +271,12 @@ mod tests {
             ["the engraver says: No end (and 1 more)"]
         );
         assert!(recover("<mei></mei>", &said, &mut sheet).is_empty());
+        // of the layout asked for, nothing: the file lost none of it
+        let layout = [
+            "[Warning] Requesting layout with smart breaks but nothing provided in \
+                       the data"
+                .to_string(),
+        ];
+        assert!(recover("<score-partwise/>", &layout, &mut sheet).is_empty());
     }
 }

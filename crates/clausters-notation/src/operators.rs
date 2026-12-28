@@ -32,7 +32,11 @@ use std::collections::BTreeMap;
 /// the tie a *musical* split makes -- the note goes on sounding across the cut --
 /// as against the tie an emitter adds at a barline, which is made from the
 /// projection and never stored.
-fn split_at(items: &[Item], t: Ratio, mint: &mut dyn FnMut() -> u64) -> (Vec<Item>, Vec<Item>) {
+pub(super) fn split_at(
+    items: &[Item],
+    t: Ratio,
+    mint: &mut dyn FnMut() -> u64,
+) -> (Vec<Item>, Vec<Item>) {
     let mut before = Vec::new();
     let mut after = Vec::new();
     let mut onset = Ratio::ZERO;
@@ -69,7 +73,7 @@ fn split_at(items: &[Item], t: Ratio, mint: &mut dyn FnMut() -> u64) -> (Vec<Ite
 }
 
 /// Lengthen a run of items with a rest so it lasts exactly `len`.
-fn padded(items: Vec<Item>, len: Ratio, mint: &mut dyn FnMut() -> u64) -> Vec<Item> {
+pub(super) fn padded(items: Vec<Item>, len: Ratio, mint: &mut dyn FnMut() -> u64) -> Vec<Item> {
     let have = items.iter().fold(Ratio::ZERO, |acc, i| acc + i.dur());
     let mut out = items;
     if have < len {
@@ -990,7 +994,7 @@ fn shift_grid(grid: &mut Grid, from: usize, by: isize) {
 
 /// Put the grid back in order: sorted, one meter per measure, and no meter that
 /// restates the one already in force.
-fn tidy(grid: &mut Grid) {
+pub(super) fn tidy(grid: &mut Grid) {
     grid.meters.sort_by_key(|m| m.measure);
     grid.meters.dedup_by_key(|m| m.measure);
     let mut kept: Vec<Meter> = Vec::new();

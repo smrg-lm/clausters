@@ -207,6 +207,29 @@ impl EventSequence {
         named.into_iter().collect()
     }
 
+    /// **The key in force at `beat`**, a tonic name, as its page has it: the
+    /// last change before it, or the one it opens in -- which its reading
+    /// names, or its page. `None` where neither says one.
+    #[must_use]
+    pub fn key_at(&self, beat: f64) -> Option<String> {
+        let reading = super::reading::Transcription::of(self);
+        let section = self.notation.as_ref();
+        // a meter its reading names is a page of that meter throughout
+        let grid = section.filter(|_| reading.meter.is_none());
+        let changes: Vec<(usize, String)> = grid
+            .and_then(|section| section.get("grid")?.get("keys"))
+            .and_then(|keys| serde_json::from_value(keys.clone()).ok())
+            .unwrap_or_default();
+        let changed = (!changes.is_empty())
+            .then(|| measure_at(self, beat))
+            .and_then(|measure| {
+                let before = changes.into_iter().filter(|(from, _)| *from <= measure);
+                before.max_by_key(|(from, _)| *from)
+            });
+        let own = || section?.get("key")?.as_str().map(str::to_owned);
+        changed.map(|(_, key)| key).or(reading.key).or_else(own)
+    }
+
     /// Where the bar meter `meter` starts, in beats.
     #[must_use]
     pub fn meter_beat(&self, meter: &Meter) -> f64 {

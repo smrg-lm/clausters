@@ -227,6 +227,9 @@ fn a_press_selects_and_the_status_line_says_what() {
         "{}",
         editor.describe()
     );
+    // what the page draws by itself is named by no id of the engraver's
+    editor.event(&gesture("element", &[json!("s1tpfajx")]), 1);
+    assert!(!editor.describe().contains("s1tpfajx"));
     // blank paper clears it
     editor.event(&gesture("element", &[json!("")]), 1);
     assert!(editor.items().is_empty());

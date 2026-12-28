@@ -220,21 +220,10 @@ mod gated {
             .map(|(name, _)| name.clone())
     }
 
-    /// The key a page of the sequence is in, and whether it spells with flats.
-    fn flats(sequence: &EventSequence, how: &Transcription) -> bool {
-        let key = how
-            .key
-            .clone()
-            .or_else(|| {
-                sequence
-                    .notation
-                    .as_ref()
-                    .and_then(|n| n.get("key"))
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| "C".into());
-        clausters_core::events::event::notation::fifths_of(&key) < 0
+    /// Whether the key at `beat` spells with flats.
+    fn flats(sequence: &EventSequence, beat: f64) -> bool {
+        let key = sequence.key_at(beat);
+        key.is_some_and(|key| clausters_core::events::event::notation::fifths_of(&key) < 0)
     }
 
     /// The channel the voice `[staff, voice]` plays on: a note of it says,
@@ -282,7 +271,6 @@ mod gated {
             .filter(|e| !drawn(e))
             .cloned()
             .collect();
-        let flats = flats(sequence, &how);
         let by_id: BTreeMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
         for sextuple in groups(values, SEXTUPLE) {
             let id = number(&sextuple[0]).max(0.0) as u64;
@@ -325,7 +313,7 @@ mod gated {
                     keys.insert("voice".into(), json!(editing.voice[1]));
                     keys.insert("channel".into(), json!(channel_of(sequence, editing.voice)));
                     if domain.key == "midinote" {
-                        let pitch = Pitch::from_midi(y.round() as i32, flats);
+                        let pitch = Pitch::from_midi(y.round() as i32, flats(sequence, at));
                         keys.insert("pitches".into(), json!([pitch]));
                     }
                     Event::new(at, Value::Object(keys))

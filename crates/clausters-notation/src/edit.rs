@@ -897,11 +897,13 @@ fn measure_index(measure: usize) -> Result<usize, String> {
 /// Move an item along the staff by `steps` **diatonic** places, up when
 /// positive -- what dragging a note on the page is.
 ///
-/// The arrival takes the **key signature's** alteration for the letter it lands
-/// on, which is what reading in a key means: dragging a note onto a B in E flat
+/// The arrival takes the alteration the **key in force at the item** writes on
+/// the letter it lands on, which is what reading in a key means: dragging a note onto a B in E flat
 /// gives a B flat, not a B natural, and nobody has to say so. That is the
 /// difference between this and [`super::Op::Transpose`], which moves by a named
 /// *interval* and keeps the alteration the arithmetic implies.
+///
+/// By whole octaves a pitch keeps its letter, and with it the sign it has.
 ///
 /// A chord moves whole, or one pitch of it where `pitch` names its place
 /// among the item's pitches (from 0) -- what the page names `n7-p1`, the
@@ -917,10 +919,10 @@ pub fn move_steps(
     pitch: Option<usize>,
 ) -> Result<Sheet, String> {
     sheet.assign_ids();
-    let key = sheet.key.clone();
-    let Some((si, vi, ii)) = sheet.locate(id) else {
+    let (Some((si, vi, ii)), Some(at)) = (sheet.locate(id), onset(&sheet, id)) else {
         return Err(format!("no item on this sheet has the id {id}"));
     };
+    let key = sheet.key_at(sheet.grid.position(at).0).to_owned();
     let item = &mut sheet.staves[si].voices[vi].items[ii];
     let Item::Note { pitches, .. } = item else {
         return Err(format!(
@@ -945,7 +947,11 @@ pub fn move_steps(
         let step = Step::ALL[index.rem_euclid(7) as usize];
         *pitch = Pitch {
             step,
-            alter: super::mei::key_alteration(&key, step),
+            alter: if steps % 7 == 0 {
+                pitch.alter
+            } else {
+                super::mei::key_alteration(&key, step)
+            },
             octave: pitch.octave + index.div_euclid(7),
             forced: pitch.forced,
         };
