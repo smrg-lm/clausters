@@ -141,6 +141,7 @@ impl Gestures {
         steps: f64,
     ) -> Vec<GestureEffect> {
         let mut out = self.wheel_over(host, ctx, cx, cy, steps);
+        self.wheel_turned(host, ctx, &mut out);
         self.ran(host, ctx, super::hover::WHEEL_STILL_MS, &mut out);
         out
     }
@@ -426,6 +427,10 @@ impl Gestures {
             "zoom_out"
         };
         self.sizing = 0.0;
+        // a window whose text has no size of its own is asked for nothing
+        if host.has_no_verb(ctx.def_id, verb, &host.clipboard) {
+            return Vec::new();
+        }
         self.command(host, ctx, verb)
     }
 }

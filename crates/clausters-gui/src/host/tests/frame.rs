@@ -1597,6 +1597,52 @@ fn a_waveform_owes_no_tiles_of_the_spectrogram_it_showed() {
     assert!(!owes("peak"), "nothing of it is drawn");
 }
 
+/// **An analysis on its way shows its bar where its picture goes, and only
+/// there**: a view that shows its waveform again draws none, though the
+/// analysis of the spectrogram it showed goes on.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn the_bar_of_an_analysis_is_drawn_over_its_spectrogram_alone() {
+    use crate::spectrogram::tiles::{Batch, Grid};
+    let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let renderers = Renderers::new(&gpu.device, gpu.target());
+    let data = vec!["0.5"; 4_000].join(",");
+    let drawn = |layers: &str, fraction: Option<f32>| {
+        let def = format!(
+            r#"{{"type":"window","children":[{{"id":40,"type":"signal","layers":"{layers}",
+                 "window_size":512,"channels":1,"sample_rate":48000,"data":[{data}]}}]}}"#
+        );
+        let host = host_holding(&def);
+        let at = (40, crate::host::widget::element::SlotKey::SELF);
+        let begun = Batch {
+            grid: Grid::of_take((512, 0, 0), 48_000.0, 4_000),
+            channels: 1,
+            tiles: Vec::new(),
+        };
+        let mut slots = HashMap::new();
+        tiles_into_slot(&mut slots, at, &begun, &gpu, &renderers);
+        slots[&at].progress.set(fraction);
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        let tree = host.window_def(1).expect("the window");
+        let none = HashMap::new();
+        let drawn = picture(tree, &inputs, &host.theme, &none, &slots, (400, 300));
+        drawn.base.vertex_count() + drawn.over.vertex_count()
+    };
+    let same = |layers: &str| drawn(layers, Some(0.5)) == drawn(layers, None);
+    assert!(!same("spectrogram"), "the bar is drawn");
+    assert!(same("peak"), "a bar over the waveform");
+}
+
 /// **The live layers drawn again are the live layers of a whole frame.**
 /// A tick finds each element by the way down to it and hands it the
 /// placement it was laid out in; what comes out is what a whole frame at

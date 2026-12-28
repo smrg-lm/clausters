@@ -171,6 +171,25 @@ fn ctrl_and_the_wheel_over_code_size_its_text() {
     );
 }
 
+/// **A window whose text has no size is asked for none**: Ctrl and the wheel
+/// over one that publishes its actions, without the size's among them, does
+/// nothing and says nothing.
+#[test]
+fn ctrl_and_the_wheel_ask_no_verb_the_window_has_not() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"actions":{
+            "open":{"kind":"command","target":{"kind":"window"},"enabled":true}},"children":[
+            {"id":5,"type":"label","text":"No file open"}]}"#,
+    );
+    let mut g = Gestures::default();
+    let mut ctx = ctx();
+    ctx.ctrl = true;
+    let (x, y) = mid(rect_of(&host, &ctx, 5));
+    assert!(host.has_no_verb(1, "zoom_in", &host.clipboard));
+    assert!(emitted(&g.wheel(&mut host, &ctx, x, y, 1.0)).is_empty());
+    assert!(host.statuses().get(&1).is_none_or(|s| s.last().is_none()));
+}
+
 /// **A window's header is its element's strip**: the post window's tools
 /// stand in a band along the window's top, the post laid out under it, and
 /// a press on the clear tool there reaches the post -- which clears and

@@ -38,7 +38,9 @@ pub(crate) fn scroll_set_view(
     };
     let (x, y) = view.settled((vx, vy), area, zoom, content);
     let next = (x, y, zoom);
-    if next == (view.view_x, view.view_y, view.zoom(&metrics)) {
+    let was = view.zoom(&metrics);
+    let drawn = view.settled((view.view_x, view.view_y), area, was, content);
+    if next == (drawn.0, drawn.1, was) {
         return None;
     }
     // Writing the zoom makes it explicit: from here on this plane's scale is the

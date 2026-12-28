@@ -2091,7 +2091,7 @@ impl ScoreEditor {
     }
 
     /// **Whether event `event` is one a window with no document answers**:
-    /// its File verbs, its forms and its close.
+    /// its File verbs, its forms, its close and the files let go over it.
     #[must_use]
     pub fn allows_empty(&self, event: &Event) -> bool {
         if event.addr != "/gui_event" {
@@ -2102,7 +2102,8 @@ impl ScoreEditor {
             .first()
             .and_then(Value::as_i64)
             .is_some_and(|widget| self.dialogs.name(widget).is_some());
-        form || crate::chrome::needs_no_file(&event.args)
+        let dropped = event.args.get(3).and_then(Value::as_str) == Some("dropped");
+        form || dropped || crate::chrome::needs_no_file(&event.args)
     }
 
     /// **Whether the score has changes its file does not hold.**

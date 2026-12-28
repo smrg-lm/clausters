@@ -895,22 +895,12 @@ impl Element for Multitrack {
     /// of the view.
     fn zoom_rows(&mut self, factor: f32, m: &Metrics) -> bool {
         let seen = self.drawn_h.get() - self.covered.get();
-        let was = self.stack(m).content_height();
         let all = Rect::new(0.0, 0.0, 1.0, self.drawn_h.get() * m.ui_scale);
         self.scroll = self.clamped_scroll(all, m, self.scroll);
-        let held = self.held_row(m).filter(|at| {
-            let at = at - self.scroll;
-            (0.0..=seen).contains(&at)
-        });
+        let held = self.held_track().and_then(|i| self.track_middle(i, m));
+        let held = held.filter(|at| (0.0..=seen).contains(&(at - self.scroll)));
         let anchor = held.unwrap_or(self.scroll + seen * 0.5);
-        self.scale_rows(factor);
-        let now = self.stack(m).content_height();
-        let to = match held {
-            Some(_) => self.held_row(m).unwrap_or(anchor),
-            None => anchor * now / was.max(1.0),
-        };
-        let over = (now / m.ui_scale - seen).max(0.0);
-        self.scroll = (self.scroll + to - anchor).clamp(0.0, over);
+        self.scale_rows_about(factor, anchor, all, m);
         true
     }
 

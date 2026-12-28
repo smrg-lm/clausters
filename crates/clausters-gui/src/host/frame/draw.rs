@@ -1062,7 +1062,8 @@ pub(super) fn draw_timeline_meshes(
         // **What is on its way, over a picture with nothing to show yet**:
         // the bar of its columns at the middle of the body, so an analysis
         // being made reads as one, and not as a take with nothing in it.
-        if let Some(slot) = spectro
+        if textured
+            && let Some(slot) = spectro
             && slot.empty()
             && let Some(fraction) = slot.progress.get()
         {

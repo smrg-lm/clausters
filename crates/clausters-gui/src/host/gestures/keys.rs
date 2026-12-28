@@ -467,11 +467,7 @@ impl Gestures {
             // nothing with it, and the script would read the silence as
             // done. A window that publishes none (a script's own GuiDef) has
             // its owner read the name, whatever it is.
-            if host
-                .window_def(ctx.def_id)
-                .is_some_and(|tree| !tree.actions.is_empty())
-                && host.action_state(ctx.def_id, name, clipboard).is_none()
-            {
+            if host.has_no_verb(ctx.def_id, name, clipboard) {
                 host.say(
                     ctx.def_id,
                     Line::of_reason(None, &format!("{name}: this window has no such verb")),

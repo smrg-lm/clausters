@@ -193,6 +193,9 @@ struct Disk {
 }
 impl Caller for Disk {
     fn header(&mut self, path: &str) -> Result<Header, String> {
+        if path.ends_with("gone.wav") {
+            return Err(format!("{path}: could not be found"));
+        }
         Ok(Header {
             frames: 128,
             channels: 1,
@@ -1090,6 +1093,45 @@ fn a_roll_joins_its_own_multitracks_order_whatever_its_key() {
     );
     f.editing.select(Some(other_roll));
     assert!(!f.editing.can_undo(), "and not the other multitrack's");
+}
+
+/// **A file that is not there is a row of the sources, marked**, and the
+/// window says which it is: its box is silent, and nothing else tells why.
+#[test]
+fn a_missing_file_is_listed_marked_and_said() {
+    let mut f = Fixture::new();
+    let mut doc = MultitrackFile::new(Document::empty());
+    for (id, name) in [(1, "here.wav"), (2, "takes/gone.wav")] {
+        let source = Source::file(name.to_string(), Lifetime::Session);
+        doc.sources
+            .insert(SourceId(id), source.shaped(2, 96_000, 48_000.0));
+    }
+    std::fs::write(f.folder.join("here.wav"), b"sound").unwrap();
+    let path = f.folder.join("missing-take.json");
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let ran = f.editing.start(
+        f.member,
+        &json!({"verb":"open", "path":path}),
+        None,
+        &mut f.disk,
+        &mut f.ids,
+    );
+    let said = (ran.effects.iter()).find(|e| e["kind"] == "say");
+    assert_eq!(
+        said.expect("it is said")["reason"],
+        "did not open: takes/gone.wav"
+    );
+    let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+        panic!()
+    };
+    let rows = editor.source_rows();
+    let shown: Vec<_> = (rows.iter())
+        .map(|row| (row.name.as_str(), row.mark.as_str(), row.used))
+        .collect();
+    assert_eq!(shown, [("here", "", Some(0)), ("gone", "!", Some(0))]);
+    // and it is not placed, which would be a box of no length
+    let refused = editor.placed(&[SourceId(2)]).unwrap_err();
+    assert_eq!(refused, "takes/gone.wav is not there");
 }
 
 #[test]
@@ -2350,6 +2392,20 @@ fn close_file_lets_the_document_go_and_the_window_stays() {
         panic!("{refused:?}")
     };
     assert_eq!(raised.message, "no file is open");
+    // a score let go over the empty window opens, as its picture says it does
+    let at = f.editing.version;
+    let files = json!(["/music/a.mei"]).to_string();
+    let args = json!([80, 1, at, "dropped", "files", files, "null"]);
+    let dropped = start(
+        &mut f,
+        json!({"verb": "event", "addr": "/gui_event", "args": args}),
+    );
+    let opens = (dropped.effects.iter()).find(|e| e["kind"] == "open_files");
+    assert_eq!(
+        opens.expect("it opens")["paths"],
+        json!(["/music/a.mei"]),
+        "{dropped:?}"
+    );
     let refused = start(&mut f, json!({"verb": "save", "path": "/tmp/nothing.mei"}));
     assert!(refused.render.is_none(), "{refused:?}");
     // closing the file again is nothing

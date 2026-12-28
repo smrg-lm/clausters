@@ -363,6 +363,14 @@ impl Editing {
             let _ =
                 clausters_core::platform::files::create_dir_all(place.folder_of(sources::PEAKS));
         }
+        // what did not open is said: a box of it is there and is silent
+        let gone = (resolved.unresolved.iter())
+            .filter_map(|(id, _)| match &doc.sources.get(id)?.location {
+                clausters_document::file::Location::File { path } => Some(path.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
         let unresolved: Vec<Value> = resolved
             .unresolved
             .iter()
@@ -380,7 +388,10 @@ impl Editing {
             )),
             ran,
         )?;
-        if !unread.is_empty() {
+        if !gone.is_empty() {
+            let line = format!("did not open: {gone}");
+            ran.effects.push(effect("say", json!({"reason": line})));
+        } else if !unread.is_empty() {
             let line = unread.join("; ");
             ran.effects
                 .push(effect("say", json!({"reason": line, "news": true})));

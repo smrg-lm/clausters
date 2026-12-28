@@ -264,7 +264,20 @@ fn chain_of(
             | WidgetKind::Panel { .. }
             | WidgetKind::Stack { .. }
             | WidgetKind::Dock { .. } => Some(Coords::Layout),
-            WidgetKind::Scroll { view, .. } => Some(Coords::Plane(*view)),
+            // at the pan it is drawn with, centred or held inside its
+            // contents, which a gesture starts from
+            WidgetKind::Scroll { view, .. } => {
+                let metrics = host.metrics_for(def_id);
+                let content = layout::scroll_content(p.widget, p.rect, metrics);
+                let mut view = *view;
+                (view.view_x, view.view_y) = view.settled(
+                    (view.view_x, view.view_y),
+                    p.rect,
+                    view.zoom(metrics),
+                    content,
+                );
+                Some(Coords::Plane(view))
+            }
             // Where the body begins is the **group's** call, not this widget's:
             // every member of one axis starts it at the same x, and the layout
             // already resolved it (`Placed::indent`).
@@ -358,8 +371,15 @@ fn time_axis(
             // the axis is grabbed, and a press beside it at any height means the
             // same axis. A value ruler standing beside the view is that band,
             // wherever it stands.
+            // A keyboard is only as tall as its grid: the lanes under it have
+            // values of their own there.
             strip: y_strip.unwrap_or_else(|| {
-                Rect::new(p.rect.x, p.rect.y, (body.x - p.rect.x).max(0.0), p.rect.h)
+                let (y, h) = if p.widget.kind.wheel_pans_y() {
+                    (body.y, body.h)
+                } else {
+                    (p.rect.y, p.rect.h)
+                };
+                Rect::new(p.rect.x, y, (body.x - p.rect.x).max(0.0), h)
             }),
             start,
             len,

@@ -745,7 +745,7 @@ fn a_rolls_keyboard_scrolls_under_the_wheel_and_ctrl_zooms() {
     let mut host = host_from(
         r#"{"type":"window","margin":0,"children":[
             {"id":70,"type":"notes","notes":[0.0,100.0,60.0,100,0],"min":0,"max":127,
-             "axes":{"y":{"start":0.4,"len":0.2}}}]}"#,
+             "lane":"velocity","axes":{"y":{"start":0.4,"len":0.2}}}]}"#,
     );
     let view = |host: &Host| {
         host.window_def(1)
@@ -772,4 +772,18 @@ fn a_rolls_keyboard_scrolls_under_the_wheel_and_ctrl_zooms() {
     g.wheel(&mut host, &ctx, 10.0, 100.0, 1.0);
     let (_, zoomed) = view(&host);
     assert!(zoomed < 0.2, "Ctrl zooms: {zoomed}");
+    // under the keyboard the lane states values of its own, and the pitches
+    // stay as they are
+    ctx.ctrl = false;
+    let was = view(&host);
+    let grid = host.window_def(1).unwrap().find(70).unwrap();
+    let rect = clausters_gui_draw::rect::Rect::new(0.0, 0.0, 800.0, 300.0);
+    let on_axis = grid.kind.as_element().unwrap().on_axis().unwrap();
+    let m = Metrics::default();
+    let (body, _) = on_axis.axis_body(rect, m.keyboard_w, &m).unwrap();
+    let under = f64::from(body.y + body.h) + 20.0;
+    assert!(under < 300.0, "a lane stands under the grid");
+    let effects = g.wheel(&mut host, &ctx, 10.0, under, 1.0);
+    assert!(!has_emit_tag(&effects, 70, "view_y"));
+    assert_eq!(view(&host), was);
 }

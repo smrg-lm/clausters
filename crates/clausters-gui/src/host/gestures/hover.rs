@@ -367,9 +367,7 @@ impl Gestures {
         self.tip_gone = None;
         self.end_run(host, ctx, out);
         self.end_rest(host, ctx, out);
-        if host.set_tip(ctx.def_id, None) {
-            out.push(GestureEffect::Redraw(ctx.def_id));
-        }
+        take_tip_down(host, ctx, out);
         self.hold = ctx.touch.then_some(Hold {
             at,
             since: ctx.now_ms,
@@ -406,10 +404,28 @@ impl Gestures {
         if !card_up {
             self.end_rest(host, ctx, &mut out);
         }
-        if host.set_tip(ctx.def_id, None) {
-            out.push(GestureEffect::Redraw(ctx.def_id));
-        }
+        take_tip_down(host, ctx, &mut out);
         out
+    }
+
+    /// **The wheel turned**: a tip goes, since what it was of may have
+    /// scrolled away from under it. A hover card is the wheel's to scroll.
+    pub(super) fn wheel_turned(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        out: &mut Vec<GestureEffect>,
+    ) {
+        self.rest = None;
+        self.tip_gone = None;
+        take_tip_down(host, ctx, out);
+    }
+}
+
+/// The window's tip, taken down.
+fn take_tip_down(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>) {
+    if host.set_tip(ctx.def_id, None) {
+        out.push(GestureEffect::Redraw(ctx.def_id));
     }
 }
 

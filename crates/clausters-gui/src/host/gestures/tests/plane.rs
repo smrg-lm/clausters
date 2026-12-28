@@ -415,3 +415,26 @@ fn a_widget_inside_the_workspace_still_takes_the_press() {
     g.press(&mut host, &ctx, 50.0, 25.0);
     assert!(g.dragging(), "the scrolled-away widget is not hit");
 }
+
+/// **A page narrower than its view is drawn centred, and zooms from there**:
+/// the first Ctrl and wheel over one never moved holds the point under the
+/// cursor, as every other does.
+#[test]
+fn a_centred_plane_never_moved_zooms_about_the_cursor() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":20,"type":"plane","axis":"both","center":1,"zoom":"ctrl",
+             "content_w":560,"content_h":900,"view_zoom":1.0,"children":[]}]}"#,
+    );
+    let m = Metrics::default();
+    let mut g = Gestures::default();
+    let mut ctx = GestureCtx::new(1, 600, 400);
+    ctx.ctrl = true;
+    // the page's left edge is drawn at 20, so 300 is 280 into it
+    g.wheel(&mut host, &ctx, 300.0, 100.0, 1.0);
+    let view = view_of(&host, 20);
+    let zoom = view.zoom(&m);
+    assert!(560.0 * zoom > 600.0, "it outgrew its view");
+    let under = view.view_x + 300.0 / zoom;
+    assert!((under - 280.0).abs() < 0.5, "{under} is under the cursor");
+}

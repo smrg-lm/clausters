@@ -448,7 +448,8 @@ code that keeps it lives.
   says is its tool, its mode and its gestures, and the host reads the shape
   off them. A part that says more than its widget's
   one tip names itself (`Element::tip_at`): a roll's note its pitch and
-  velocity.
+  velocity. A tip says what is under the pointer, so whatever may change
+  that takes it down: a press, a key and the wheel.
 - **Text that is read is selected as text.** The post window's lines and
   a documentation page select by the one model a field does: a click
   places the start, two take a word, three the paragraph, Shift extends,
@@ -780,7 +781,9 @@ code that keeps it lives.
   short enough to fit: the wheel over it, over its frames and over the gaps
   between its parts moves no axis. *(Found 2026-12-07: the wheel over the
   multitrack's panels, with nothing to scroll there, zoomed the tracks'
-  time.)*
+  time.)* While a menu is open it has the wheel wherever the pointer is, in
+  another window too: nothing under it or beside it moves. And Ctrl with the
+  wheel asks the window for a zoom only where the window has that verb.
 
 - **What is lit under the pointer is what the pointer is over.** A row of
   a list or of the files panel, an option of a choice: the lit part moves
@@ -1265,7 +1268,8 @@ code that keeps it lives.
   reached.)*
   Over the headers Ctrl and the wheel zoom every row at once, by one factor,
   held where a row would pass its floor or its ceiling so the rows keep their
-  proportions (`Multitrack::scale_rows`); one row alone is sized by dragging
+  proportions, and the place under the pointer stays under it
+  (`Multitrack::scale_rows_about`); one row alone is sized by dragging
   the bottom edge of its header. Over the content the wheel is never the
   rows'.
 - **A number of a time ruler is part of the axis**: as the view moves, one
@@ -2323,7 +2327,8 @@ code that keeps it lives.
   them.** View > Sources shows every take of its table, in the table's
   order, with how many regions read it (directly or through a join), its
   shape, and a mark for a file missing (`!`) or outside the multitrack's
-  folder (`*`). A sound file read where it is is one source, however many
+  folder (`*`). A file that did not open is still a row, and the window that
+  opens the multitrack says which it is. A sound file read where it is is one source, however many
   times it is brought in; a copy is a file of its own. An import into the
   sources only keeps a file there, unplaced, and so does one undone, for the
   redo: a save writes the list as the window shows it. A row chosen is what the inspector under the list
@@ -2338,7 +2343,8 @@ code that keeps it lives.
   second and on that track, read where they are; sound files and MIDI files
   are dropped one kind at a time. Files dragged in from the desktop's file
   manager are dropped the same way; onto a page they are copied first into
-  its storage's `dropped/`, and read there.
+  its storage's `/dropped/`, and read there: a path from the root, which
+  names the same file from whatever folder the document is saved in.
 - **Only the named surfaces take a drop, each with one meaning.** Nothing
   else in a window takes one, with no default over the rest of it, since two
   applications read the same kinds and a default would have to guess which;

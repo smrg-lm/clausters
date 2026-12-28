@@ -1182,7 +1182,7 @@ fn a_tool_s_tip_shows_the_key_of_its_verb() {
 }
 
 #[test]
-fn a_press_and_a_key_take_a_tip_down() {
+fn a_press_a_key_and_the_wheel_take_a_tip_down() {
     let mut host = host_from(TIPS);
     let mut g = Gestures::default();
     let mut ctx = ctx();
@@ -1200,6 +1200,15 @@ fn a_press_and_a_key_take_a_tip_down() {
     g.elapsed(&mut host, &ctx);
     assert!(tip_of(&host).is_some());
     g.press(&mut host, &ctx, a.0, a.1);
+    assert_eq!(tip_of(&host), None);
+    g.release(&mut host, &ctx, a.0, a.1);
+
+    // and the wheel, which may scroll what it was of from under the pointer
+    g.motion(&mut host, &ctx, a.0, a.1);
+    ctx.now_ms = 5000.0;
+    g.elapsed(&mut host, &ctx);
+    assert!(tip_of(&host).is_some());
+    assert!(redraws(&g.wheel(&mut host, &ctx, a.0, a.1, 1.0)));
     assert_eq!(tip_of(&host), None);
 }
 

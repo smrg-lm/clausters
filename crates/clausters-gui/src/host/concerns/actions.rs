@@ -12,6 +12,15 @@ use crate::host::widget::Widget;
 use crate::host::widget::element::Holding;
 
 impl Host {
+    /// **Whether window `def` publishes its actions and none is `name`**: a
+    /// window that publishes none (a script's own GuiDef) has its owner read
+    /// the name, whatever it is.
+    pub(crate) fn has_no_verb(&self, def: i32, name: &str, clip: &Clip) -> bool {
+        self.window_def(def)
+            .is_some_and(|tree| !tree.actions.is_empty())
+            && self.action_state(def, name, clip).is_none()
+    }
+
     /// **Action `name` in window `def`, as it reads now**, or `None` when
     /// nothing in the window describes it.
     pub(crate) fn action_state(&self, def: i32, name: &str, clip: &Clip) -> Option<ActionState> {

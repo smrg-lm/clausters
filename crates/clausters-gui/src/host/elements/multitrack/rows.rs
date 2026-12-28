@@ -272,10 +272,8 @@ impl Multitrack {
         (height - self.covered.get() * m.ui_scale).max(0.0)
     }
 
-    /// **How far down the stack the middle of the row in hand is**, logical:
-    /// the first track held, else the first held box's. `None` with nothing
-    /// held, or held where it takes no row.
-    pub(super) fn held_row(&self, m: &Metrics) -> Option<f32> {
+    /// **The track in hand**: the first one held, else the first held box's.
+    pub(super) fn held_track(&self) -> Option<usize> {
         let of_box = || {
             let clip = self.selected.first().and_then(|&i| self.clips.get(i))?;
             Some(clip.track.as_str())
@@ -285,13 +283,42 @@ impl Multitrack {
             .first()
             .map(String::as_str)
             .or_else(of_box)?;
-        let i = self.tracks.iter().position(|t| t.name == name)?;
+        self.tracks.iter().position(|t| t.name == name)
+    }
+
+    /// The rows of the whole stack, from its top.
+    fn whole_rows(&self, m: &Metrics) -> Vec<Rect> {
+        let stack = self.stack(m);
+        stack.rects(Rect::new(0.0, 0.0, 1.0, stack.content_height()), 0.0)
+    }
+
+    /// **How far down the stack the middle of track `i`'s row is**, logical,
+    /// or `None` where it takes no row.
+    pub(super) fn track_middle(&self, i: usize, m: &Metrics) -> Option<f32> {
         let whole = Rect::new(0.0, 0.0, 1.0, self.stack(m).content_height());
         let row = *self
             .stack(m)
             .track_rects(whole, 0.0, self.tracks.len())
             .get(i)?;
         (row.h > 0.0).then_some((row.y + row.h * 0.5) / m.ui_scale)
+    }
+
+    /// **Every row scaled by `factor` about `anchor`**, a height down the
+    /// stack (logical): what stood there, the same part of the same row, stays
+    /// where it is seen, as far as the stack's ends allow.
+    pub(super) fn scale_rows_about(&mut self, factor: f32, anchor: f32, rect: Rect, m: &Metrics) {
+        let at = anchor * m.ui_scale;
+        let rows = self.whole_rows(m);
+        let under = rows
+            .iter()
+            .position(|row| row.h > 0.0 && (row.y..row.y + row.h).contains(&at));
+        self.scale_rows(factor);
+        let to = under.and_then(|i| {
+            let (was, now) = (rows[i], *self.whole_rows(m).get(i)?);
+            Some((now.y + (at - was.y) / was.h * now.h) / m.ui_scale)
+        });
+        let want = self.scroll + to.unwrap_or(anchor) - anchor;
+        self.scroll = self.clamped_scroll(rect, m, want);
     }
 
     /// Where each **track** lands, by track index.

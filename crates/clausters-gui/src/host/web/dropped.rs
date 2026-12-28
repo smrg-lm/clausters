@@ -12,7 +12,7 @@
 //! there and dropped. A path in a page is its storage (`docs/decisions.md`,
 //! "A path in a page is its own storage"), so what lands is files of it.
 //!
-//! **Where they go: `dropped/`**, at the storage's root, each under its own
+//! **Where they go: `/dropped`**, at the storage's root, each under its own
 //! name or the name a copy is given beside one already there
 //! ([`copy_name`]), so nothing there is replaced. A file dragged in from
 //! the desktop is outside the folder of whatever takes it, on a desktop as
@@ -31,8 +31,9 @@ use crate::host::files::{copy_name, join};
 use crate::host::front::dock::Docked;
 use crate::host::front::outside::{self, Outsider};
 
-/// The folder of the page's storage files dragged in are copied into.
-pub(super) const DROPPED: &str = "dropped";
+/// The folder of the page's storage files dragged in are copied into, whole
+/// as every path of it: a document saved in another folder names a file by it.
+pub(super) const DROPPED: &str = "/dropped";
 
 /// The browser's events of a drag over an element.
 const EVENTS: [&str; 4] = ["dragenter", "dragover", "dragleave", "drop"];
@@ -218,8 +219,11 @@ impl WebApp {
                 self.drag_taken.set(taken || !self.outside.knows());
             }
             // over a canvas of none of the host's windows: nothing there
-            // takes it, and the drag may come back
+            // takes it. The drag may come back, or have ended here (a browser
+            // ends a refused one with this and no drop), so the next one over
+            // is read anew
             Drag::Left => {
+                self.dragging_in = false;
                 self.outside_at(None);
                 self.drag_taken.set(!self.outside.knows());
             }

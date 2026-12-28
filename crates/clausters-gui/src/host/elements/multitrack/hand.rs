@@ -1209,8 +1209,10 @@ impl Multitrack {
             return None;
         }
         if input.mods.ctrl {
-            self.scale_rows(factor);
-            self.scroll = self.clamped_scroll(input.rect, input.metrics, self.scroll);
+            let m = input.metrics;
+            self.scroll = self.clamped_scroll(input.rect, m, self.scroll);
+            let down = (at.1 as f32 - input.rect.y) / m.ui_scale;
+            self.scale_rows_about(factor, self.scroll + down, input.rect, m);
             return Some(Events::none());
         }
         if !input.mods.alt {

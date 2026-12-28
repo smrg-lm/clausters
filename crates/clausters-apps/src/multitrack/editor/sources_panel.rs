@@ -13,6 +13,7 @@
 use super::*;
 use crate::file_list::{Column, List, Row, Shape};
 use clausters_core::analysis::statistics::Report;
+use clausters_document::file::{Location, Source};
 use clausters_document::multitrack::import::Imported;
 use clausters_document::timebase::Second;
 
@@ -84,12 +85,29 @@ pub(super) struct Told {
 }
 
 impl MultitrackEditor {
-    /// **The takes and the sequences of the table, in its order.**
+    /// **The takes and the sequences of the table, in its order**, and the
+    /// files of it that are not there.
     fn listed(&self) -> Vec<SourceId> {
         let held = self.doc.takes.keys().chain(self.doc.sequences.keys());
         let mut sources: Vec<SourceId> = held.copied().collect();
+        sources.extend(self.missing().map(|(id, ..)| id));
         sources.sort();
         sources
+    }
+
+    /// **The files of the table that did not open**, each with its path as
+    /// the table names it: no take and no sequence was read from one, which a
+    /// save goes on naming.
+    fn missing(&self) -> impl Iterator<Item = (SourceId, &str, &Source)> {
+        let table = self.doc.file.doc.iter().flat_map(|doc| &doc.sources);
+        table.filter_map(|(id, source)| match &source.location {
+            Location::File { path }
+                if !self.doc.takes.contains_key(id) && !self.doc.sequences.contains_key(id) =>
+            {
+                Some((*id, path.as_str(), source))
+            }
+            _ => None,
+        })
     }
 
     /// How many regions read each source, directly or through a join of it.
@@ -164,9 +182,30 @@ impl MultitrackEditor {
                 ""
             }
         };
+        let missing: std::collections::BTreeMap<_, _> = (self.missing())
+            .map(|(id, path, source)| (id, (path, source)))
+            .collect();
         self.listed()
             .into_iter()
             .filter_map(|source| {
+                if let Some((path, table)) = missing.get(&source) {
+                    let shape = (table.sample_rate.zip(table.channels).zip(table.frames)).map(
+                        |((rate, channels), frames)| Shape {
+                            rate,
+                            format: None,
+                            channels,
+                            frames,
+                        },
+                    );
+                    return Some(Row {
+                        key: json!(source.0),
+                        mark: MISSING.to_string(),
+                        name: stem(path),
+                        used: Some(uses.get(&source).copied().unwrap_or(0)),
+                        shape,
+                        item: json!({"source": source.0, "seconds": 0.0}),
+                    });
+                }
                 if let Some(seconds) = self.sequence_seconds(source) {
                     let mark = (self.doc.read.get(&source)).map_or("", |read| marked(&read.path));
                     return Some(Row {
@@ -358,9 +397,13 @@ impl MultitrackEditor {
                         channels: None,
                     });
                 }
-                let take = self
-                    .take(*source)
-                    .ok_or_else(|| format!("source {} is not in the multitrack", source.0))?;
+                let take = self.take(*source).ok_or_else(|| {
+                    let mut missing = self.missing();
+                    match missing.find(|(id, ..)| id == source) {
+                        Some((_, path, _)) => format!("{path} is not there"),
+                        None => format!("source {} is not in the multitrack", source.0),
+                    }
+                })?;
                 let seconds = if take.rate > 0.0 {
                     take.frames as f64 / take.rate
                 } else {

@@ -775,7 +775,11 @@ impl Gestures {
         steps: f64,
     ) -> Option<Vec<GestureEffect>> {
         let def_id = ctx.def_id;
-        host.popup(def_id)?;
+        // a list open over another window (a dock's menu bar) keeps the wheel
+        // from this one as well, and scrolls only under the pointer
+        if host.popup(def_id).is_none() {
+            return host.menu_open().then(Vec::new);
+        }
         // Ctrl and the wheel is no scroll; the open list still keeps it from
         // what is under it.
         if ctx.ctrl {

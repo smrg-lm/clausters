@@ -5379,18 +5379,58 @@ fn a_zoom_of_the_rows_holds_the_track_in_hand_or_the_middle() {
     let m = Metrics::default();
     mt.drawn_h.set(300.0);
     mt.held_tracks = vec![mt.tracks[7].name.clone()];
-    let of = |mt: &Multitrack| mt.held_row(&m).unwrap() - mt.scroll;
-    mt.scroll = mt.held_row(&m).unwrap() - 220.0;
+    let middle = |mt: &Multitrack| mt.track_middle(mt.held_track().unwrap(), &m).unwrap();
+    let of = |mt: &Multitrack| middle(mt) - mt.scroll;
+    mt.scroll = middle(&mt) - 220.0;
     Element::zoom_rows(&mut mt, 1.4, &m);
     assert!((of(&mt) - 220.0).abs() < 1.0, "{}", of(&mt));
     // out of view, it is the middle that stays
     mt.scroll = 0.0;
-    mt.scroll = mt.held_row(&m).unwrap() + 100.0;
+    mt.scroll = middle(&mt) + 100.0;
     let whole = |mt: &Multitrack| mt.stack(&m).content_height();
     let middle = |mt: &Multitrack| (mt.scroll + 150.0) / whole(mt);
     let was = middle(&mt);
     Element::zoom_rows(&mut mt, 1.0 / 1.2, &m);
     assert!((middle(&mt) - was).abs() < 0.01);
+}
+
+/// **Ctrl and the wheel over the headers hold the row under the pointer**,
+/// the same part of it, whichever track is in hand.
+#[test]
+fn the_wheel_zooms_the_rows_about_the_pointer() {
+    let mut mt = multitrack();
+    for _ in 0..12 {
+        mt.commanded("add_track").expect("added");
+    }
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 20.0, 600.0, 300.0);
+    mt.drawn_h.set(rect.h);
+    mt.held_tracks = vec![mt.tracks[1].name.clone()];
+    mt.scroll = mt.track_middle(6, &m).unwrap() - 200.0;
+    let inp = Input {
+        mods: Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+        ..input(&m, rect, 1000.0)
+    };
+    let pointer = (10.0, 230.0);
+    let under = |mt: &Multitrack| {
+        let rows = mt.track_rects(rect, &m);
+        let y = pointer.1 as f32;
+        let i = (rows.iter().position(|r| (r.y..r.y + r.h).contains(&y))).unwrap();
+        (i, (y - rows[i].y) / rows[i].h)
+    };
+    let was = under(&mt);
+    assert_eq!(was.0, 6);
+    for steps in [2.0, 1.0, -2.0] {
+        mt.wheel(pointer, (0.0, steps), &inp).expect("taken");
+        let now = under(&mt);
+        assert!(
+            now.0 == was.0 && (now.1 - was.1).abs() < 0.02,
+            "{was:?} {now:?}"
+        );
+    }
 }
 
 /// **A folder that does not sum has no strip**: its header is its mute, its
