@@ -2217,3 +2217,113 @@ fn an_effect_that_is_late_delays_what_plays_beside_it() {
     let heard = pass(&mut s, &mut playback);
     assert!((together(&heard, "bypassed") - level).abs() < 0.01);
 }
+
+/// **The chain of sections played over the timeline as it is**: three boxes
+/// of three levels, a section over each, heard in the chain's order and
+/// stopped past its last; with a selection, the selection; turned off, the
+/// timeline.
+#[test]
+fn a_chain_of_sections_is_heard_in_its_order() {
+    use clausters_document::multitrack::Span;
+    use clausters_document::multitrack::sections::Section;
+
+    const BOX: usize = 100 * BLOCK;
+    let secs = |frames: usize| frames as f64 / SR;
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 2,
+        ..Default::default()
+    })
+    .expect("open");
+    let mut multitrack = Multitrack {
+        tracks: vec![Track::new(NodeId(10), NodeId(11))],
+        ..Multitrack::default()
+    };
+    let mut sources = HashMap::new();
+    for i in 0..3 {
+        let index = OscType::Int(i as i32);
+        let frames = OscType::Int(BOX as i32);
+        send(
+            &mut s,
+            "/buffer_alloc",
+            vec![index.clone(), frames.clone(), OscType::Int(1)],
+        );
+        s.settle_for(4);
+        let level = OscType::Float(0.1 * (i + 1) as f32);
+        send(
+            &mut s,
+            "/buffer_fill",
+            vec![index, OscType::Int(0), frames, level],
+        );
+        s.settle_for(4);
+        let mut region = Region::new(
+            NodeId(20 + i as u64),
+            Second(secs(i * BOX)),
+            Second(secs(BOX)),
+            Content::window(Window {
+                source: SourceRef {
+                    source: SourceId(1 + i as u64),
+                    lifetime: Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: 0.0,
+                duration: secs(BOX),
+            }),
+        );
+        region.fade_in = Some(Fade::of(Second(0.0)));
+        region.fade_out = Some(Fade::of(Second(0.0)));
+        multitrack.tracks[0].take_lanes[0].place(region);
+        sources.insert(
+            SourceId(1 + i as u64),
+            SourceInfo {
+                buffer: i as i32,
+                channels: 1,
+                duration: Some(secs(BOX)),
+            },
+        );
+        let span = Span::new(Second(secs(i * BOX)), Second(secs((i + 1) * BOX)));
+        (multitrack.sections).push(Section::new(NodeId(30 + i as u64), span, None));
+    }
+    multitrack.chain = [32, 30, 32, 31].map(NodeId).to_vec();
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    playback.set_chained(true, None);
+
+    // the level in the middle of each of the first four boxes heard
+    let mut heard = |playback: &mut MultitrackPlayback, view: View| {
+        let steps = playback.play(false, view);
+        run(&mut s, steps);
+        let out = s.run_to_vec((5 * BOX) as u64).expect("the render ran");
+        let left: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
+        let from = left.iter().position(|x| *x != 0.0).expect("heard") / BLOCK * BLOCK;
+        let order: Vec<i32> = (0..4)
+            .map(|k| left[from + k * BOX + BOX / 2])
+            .map(|level| (level * 14.142).round() as i32)
+            .collect();
+        let steps = playback.stop(view.cursor);
+        run(&mut s, steps);
+        s.run_to_vec(BOX as u64).expect("the render ran");
+        order
+    };
+    let cursor = |cursor: usize| View {
+        cursor: cursor as u64,
+        ..View::default()
+    };
+    assert_eq!(heard(&mut playback, cursor(2 * BOX)), [3, 1, 3, 2]);
+    // from the first step that holds the cursor
+    assert_eq!(heard(&mut playback, cursor(0)), [1, 3, 2, 0]);
+    // from the chain's start with it in none of them
+    assert_eq!(heard(&mut playback, cursor(4 * BOX)), [3, 1, 3, 2]);
+    let selected = View {
+        selection: Some((BOX as u64, 2 * BOX as u64)),
+        cursor: 0,
+    };
+    assert_eq!(heard(&mut playback, selected), [2, 0, 0, 0]);
+    playback.set_chained(false, None);
+    assert_eq!(heard(&mut playback, cursor(0)), [1, 2, 3, 0]);
+}

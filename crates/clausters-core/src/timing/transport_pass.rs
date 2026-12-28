@@ -13,7 +13,9 @@
 pub struct TransportPass {
     /// Whether it rolls. Stopped, its position holds.
     pub rolling: bool,
-    /// The span `[start, end)` its position wraps inside, when it loops.
+    /// The span `[start, end)` its position wraps inside, when it loops: one
+    /// that reaches `end` goes on at `start`. On a chain of spans it is the
+    /// jump out of the one it is in, whose `start` may be past its `end`.
     pub looping: Option<(u64, u64)>,
     /// The position it stops on when rolling with no loop, when it has an end
     /// mark.
@@ -105,10 +107,10 @@ impl TransportPass {
         if let Some((start, end)) = self.looping {
             let (start, end) = (start as f64, end as f64);
             // a position already past the loop's end runs on and never wraps
-            return if from < end && ahead >= end && end > start {
-                start + (ahead - end).rem_euclid(end - start)
-            } else {
-                ahead
+            return match from < end && ahead >= end {
+                true if end > start => start + (ahead - end).rem_euclid(end - start),
+                true => start + (ahead - end),
+                false => ahead,
             };
         }
         match self.end.map(|end| end as f64) {
@@ -135,7 +137,7 @@ impl TransportPass {
     pub fn from_words([rolling, start, end, mark]: [u64; 4]) -> Self {
         Self {
             rolling: rolling != 0,
-            looping: (end > start).then_some((start, end)),
+            looping: (end != start).then_some((start, end)),
             end: (mark != NO_END).then_some(mark),
         }
     }
@@ -176,6 +178,17 @@ mod tests {
         assert_eq!(pass.carried(1050.0, 1100.0), 1100.0);
         // a position past the loop's end runs on, as the engine's does
         assert_eq!(pass.carried(1200.0, 1300.0), 1300.0);
+    }
+
+    #[test]
+    fn a_jump_on_goes_on_past_it() {
+        let pass = TransportPass {
+            looping: Some((5000, 1000)),
+            ..rolling()
+        };
+        assert_eq!(pass.carried(900.0, 1100.0), 5100.0);
+        assert_eq!(pass.carried(900.0, 990.0), 990.0);
+        assert_eq!(TransportPass::from_words(pass.to_words()), pass);
     }
 
     #[test]

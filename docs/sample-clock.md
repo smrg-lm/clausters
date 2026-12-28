@@ -51,6 +51,7 @@ The sample clock gives every client a common, drift-free **sample axis**, so two
 /transport_locate  i <t> d <position>             →  /done  "/transport_locate"   (set the song position, in beats)
 /transport_locateSample  i <t> h <sample>         →  /done  "/transport_locateSample"  (the same, in frames)
 /transport_loop  i <t> [h <start> h <end>]        →  /done  "/transport_loop"     (wrap inside this span; no arguments = off)
+/transport_chain  i <t> [i <repeat> (h <start> h <end>)+]  →  /done  "/transport_chain"  (play these spans in order; no arguments = none)
 /transport_end  i <t> [h <end> [h <return>]]      →  /done  "/transport_end"      (stop on this sample, then locate to return; no arguments = off)
 ```
 

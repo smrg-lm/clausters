@@ -73,7 +73,8 @@ export interface TransportState {
     positionSample: number;
     /**
      * The half-open span the transport loops inside, or `null`
-     * when looping is off.
+     * when looping is off -- or, on a chain of spans (`transportChain`), the
+     * jump out of the one it is in, whose start may be past its end.
      */
     loop: [number, number] | null;
     /**
@@ -252,7 +253,7 @@ export class ServerTransport {
             group: group < 0 ? null : group,
             transportSample: Number(msg.args[6]),
             positionSample: Number(msg.args[7]),
-            loop: loopEnd > loopStart ? [loopStart, loopEnd] : null,
+            loop: loopEnd !== loopStart ? [loopStart, loopEnd] : null,
             end: end < 0 ? null : [end, back < 0 ? null : back],
             transport: this.transportId,
             follow: msg.args.length > 13 && Number(msg.args[13]) >= 0
@@ -505,6 +506,38 @@ export class ServerTransport {
         const args: MsgArg[] = [["i", this.transportId]];
         if (span !== null) args.push(["h", Math.trunc(span[0])], ["h", Math.trunc(span[1])]);
         await this.command("/transport_loop", args, timeout);
+        return this;
+    }
+
+    /**
+     * Sets -- or clears, with `null` -- the **spans of the axis the transport
+     * plays in an order** (`/transport_chain`), in samples: each half-open, and
+     * as many times as it is listed.
+     *
+     * From the end of one the position goes on at the start of the next, ahead
+     * of it or behind, in the engine and on its exact sample, so what reads the
+     * axis (a buffer reader, an event lane, a playhead) follows with no gap and
+     * nothing sent. Past the last it starts over with `repeat`; without it it
+     * runs on, so a pass that is to stop there has its `transportEnd` at the
+     * end of the last span.
+     *
+     * Setting one does not move the transport: it is in the first span that
+     * holds its position, and a locate takes it into the one that holds where
+     * it lands. A chain takes the place of a loop, and a loop of a chain. An
+     * empty or inverted span fails.
+     */
+    async transportChain(
+        this: Server,
+        spans: [number, number][] | null = null,
+        repeat = false,
+        timeout?: number,
+    ): Promise<Server> {
+        const args: MsgArg[] = [["i", this.transportId]];
+        if (spans !== null && spans.length > 0) args.push(["i", repeat ? 1 : 0]);
+        for (const [start, end] of spans ?? []) {
+            args.push(["h", Math.trunc(start)], ["h", Math.trunc(end)]);
+        }
+        await this.command("/transport_chain", args, timeout);
         return this;
     }
 

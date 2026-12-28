@@ -72,6 +72,9 @@ pub(super) struct Pass {
     /// How many of its points the window was told for good, and of which
     /// statement of its curves; none before it was told any.
     told: Option<(u64, usize)>,
+    /// Where the transport leaves the stretch it is written over, playing a
+    /// chain of sections.
+    leaves: Option<f64>,
 }
 
 /// **What a pass keeps of its values**, each `(seconds, value)`.
@@ -123,8 +126,12 @@ impl Scale {
 
 impl Pass {
     /// The hand is at `value` at `at`; an instant before the last one, which
-    /// a loop goes back to, is not this pass's.
+    /// a loop goes back to, is not this pass's, nor one past where the
+    /// transport left it.
     fn hold(&mut self, at: f64, value: f64) {
+        if self.leaves.is_some_and(|leaves| at > leaves) {
+            return;
+        }
         match &mut self.values {
             Values::Line(line) => {
                 if line.last().is_none_or(|(last, _)| at >= last) {
@@ -153,6 +160,7 @@ impl Pass {
 
     /// The last value stands until `at`.
     fn stands(&mut self, at: f64) {
+        let at = self.leaves.map_or(at, |leaves| at.min(leaves));
         if let Some((last, value)) = self.last()
             && at > last
         {
@@ -278,6 +286,7 @@ impl MultitrackEditor {
                     },
                     scale,
                     told: None,
+                    leaves: self.chain_leaves(at),
                 };
                 pass.hold(at, value);
                 self.passes.push(pass);
@@ -290,6 +299,17 @@ impl MultitrackEditor {
             }
             (None, _) => Vec::new(),
         }
+    }
+
+    /// Where a transport at `at` jumps to another section, playing the chain:
+    /// what is past it on the timeline it does not play next.
+    fn chain_leaves(&self, at: f64) -> Option<f64> {
+        if !self.plays_chain || self.range.is_some() {
+            return None;
+        }
+        let spans = clausters_document::multitrack::sections::spans(&self.multitrack());
+        let held = (spans.iter()).find(|span| (span.start.0..span.end.0).contains(&at));
+        held.map(|span| span.end.0)
     }
 
     /// **The curves a hand on their control writes into** while the multitrack
@@ -594,12 +614,26 @@ mod tests {
             values: Values::Line(Simplifier::new()),
             scale: Scale::of(&CurveTarget::strip("gain").write().0, trim),
             told: None,
+            leaves: None,
         };
         for (at, value) in values {
             pass.hold(*at, *value);
         }
         pass.stands(end);
         pass
+    }
+
+    /// **A pass ends where a chain leaves its section**: what the hand does in
+    /// the next one, further on the timeline, writes nothing over what lies
+    /// between them.
+    #[test]
+    fn a_pass_does_not_reach_past_the_section_it_is_in() {
+        let mut pass = pass(AutomationMode::Touch, &[(1.0, 0.5)], 1.0);
+        pass.leaves = Some(4.0);
+        pass.hold(2.0, 0.6);
+        pass.hold(30.0, 0.9);
+        pass.stands(31.0);
+        assert_eq!(pass.last(), Some((4.0, 0.6)));
     }
 
     fn track_with_curve() -> Track {

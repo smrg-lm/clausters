@@ -1610,6 +1610,18 @@ code that keeps it lives.
   alike, one events and the other audio, so both start with it off; a page
   starts with it on, since a score ends with its last bar. A take always ends
   with its last frame, so the audio editor has none.
+- **The chain of sections is played by a switch of the window's, over the
+  timeline as it is** (`play_chain`). The transport goes from the end of one
+  section to the start of the next, so the position, the playhead, the meters
+  and the curves are the timeline's all along, and nothing is translated. A
+  play starts at the cursor where a section of the chain holds it, in the
+  first that does, and at the chain's start otherwise; it stops at the end of
+  the last section and goes back to the cursor, whatever the end switch says,
+  or starts over with the loop on. A selection is played as ever. The switch
+  is no edit and is not kept with the file; it is refused with no chain, and a
+  chain emptied plays the timeline. A recording and a render are of the
+  timeline: a recording started while the chain plays leaves it. A hand that
+  writes automation writes no further than the section it began in.
 - **The metronome is the transport's, and no part of the document.** The
   multitrack, the roll and the score have `metronome` (K) after the end
   switch: while the transport rolls, a click on every beat of the meter in

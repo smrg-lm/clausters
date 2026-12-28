@@ -905,9 +905,13 @@ impl TransportDiskIn {
                 let f = raw.rem_euclid(frames as f64) as u64;
                 (Some(f.min(frames - 1)), Some(f.min(frames - 1)))
             } else if raw < 0.0 {
-                (None, Some(0))
+                // where it comes into the list: its first frame, or where a
+                // jump before that one lands
+                let on = wrap.filter(|w| w.to == 0).map_or(0, |w| w.from);
+                (None, Some(on))
             } else if raw >= frames as f64 {
-                (None, None)
+                // past its end, ready where the jump ahead comes back to
+                (None, wrap.map(|w| w.from))
             } else {
                 let f = raw as u64;
                 (Some(f), Some(f))
@@ -934,6 +938,17 @@ impl TransportDiskIn {
             || generation.is_some()
             || recounted.is_some()
         {
+            // **Kept frames played to their splice are over**, and what the
+            // ring holds is the reading in hand from here: a chain's step is
+            // put in place on the very jump the one before was spliced at.
+            if let Some(o) = self.outgoing.as_ref()
+                && o.splice
+                && o.next + o.channels > o.at
+                && self.pending.is_none()
+                && self.head == place(0).0
+            {
+                self.outgoing = None;
+            }
             // A new list, or the same one read another way -- a loop set,
             // moved or cleared is one: what the ring holds is not what will
             // play. A list that was playing plays on until the refill lands

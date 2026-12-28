@@ -1716,3 +1716,59 @@ fn a_score_s_lane_sounds_where_its_transport_stands() {
         [(100, 150), (600, 650), (1_100, 1_150)]
     );
 }
+
+/// **A chain plays its spans in their order**, on and back and one twice, with
+/// their notes on the samples each comes to: a note across the end of a span
+/// is released there, one before the start of the next is not played, and the
+/// transport stops on the end mark once out of the last.
+#[test]
+fn a_chain_plays_the_notes_of_its_spans_in_their_order() {
+    let mut server = server();
+    // one in each span, the first past its end; and one in none of them
+    set_lane(&mut server, &[(4000, 8000), (12_000, 1000), (20_000, 1000)]);
+    let mut args = vec![OscType::Int(0), OscType::Int(0)];
+    for (start, end) in [(19_200, 24_000), (0, 9600), (19_200, 24_000), (0, 4800)] {
+        args.extend([OscType::Long(start), OscType::Long(end)]);
+    }
+    send(&mut server, "/transport_chain", args);
+    send(
+        &mut server,
+        "/transport_end",
+        vec![OscType::Int(0), OscType::Long(4800), OscType::Long(0)],
+    );
+    send(
+        &mut server,
+        "/transport_locateSample",
+        vec![OscType::Int(0), OscType::Long(19_200)],
+    );
+    play(&mut server);
+    let out = pull(&mut server, 40_000 / BLOCK_SIZE);
+    assert_eq!(
+        sounding(&out),
+        vec![
+            (800, 1800),
+            (4800 + 4000, 4800 + 9600),
+            (14_400 + 800, 14_400 + 1800),
+            (19_200 + 4000, 19_200 + 4800),
+        ]
+    );
+}
+
+/// **A chain that repeats starts over**, and one shorter than the lanes are
+/// fed ahead plays every note of every pass.
+#[test]
+fn a_chain_that_repeats_starts_over() {
+    let mut server = server();
+    set_lane(&mut server, &[(200, 100), (5000, 100)]);
+    let mut args = vec![OscType::Int(0), OscType::Int(1)];
+    for (start, end) in [(0, 1000), (4800, 5800)] {
+        args.extend([OscType::Long(start), OscType::Long(end)]);
+    }
+    send(&mut server, "/transport_chain", args);
+    play(&mut server);
+    let out = pull(&mut server, 4000 / BLOCK_SIZE);
+    assert_eq!(
+        sounding(&out),
+        vec![(200, 300), (1200, 1300), (2200, 2300), (3200, 3300)]
+    );
+}

@@ -705,6 +705,9 @@ pub struct MultitrackEditor {
     /// **Whether a solo is exclusive**: the window's mode, which a solo
     /// from the headers or the mixer keeps.
     solo_exclusive: bool,
+    /// **Whether a pass over no selection plays the chain of sections**, the
+    /// window's as the loop switch is ([`arrange_panel`]).
+    plays_chain: bool,
     /// **The folders folded**, by their tracks' ids: the window's state and
     /// not the document's, so a fold is no edit ([`mixer_panel`]'s `fold`).
     folded: std::collections::BTreeSet<clausters_document::NodeId>,
@@ -962,6 +965,7 @@ impl MultitrackEditor {
             mixer_page: 0,
             links_panel: false,
             solo_exclusive: false,
+            plays_chain: false,
             folded: std::collections::BTreeSet::new(),
             folder_views: std::collections::BTreeMap::new(),
             quick: None,
@@ -1175,6 +1179,7 @@ impl MultitrackEditor {
                         | PAUSE_VERB
                         | STOP_VERB
                         | STOP_AT_END_VERB
+                        | arrange_panel::PLAY_CHAIN_VERB
                         | crate::transport::METRONOME
                         | crate::notes::editor::SNAP_VERB
                         | GRID_RELATIVE_VERB

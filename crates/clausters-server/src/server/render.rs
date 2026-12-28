@@ -32,8 +32,8 @@ use crate::osc::server::lanes::{EventLanes, Standing};
 use crate::osc::translate::parse_def_send_faust;
 use crate::osc::translate::{BUFFER_JOBS, CmdTranslator, parse_buffer_gen, parse_buffer_msg};
 use crate::server::engine::{
-    BLOCK_SIZE, Cmd, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle, Garbage,
-    NodeEventKind, engine_pair_full,
+    BLOCK_SIZE, Chain, Cmd, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
+    Garbage, NodeEventKind, engine_pair_full,
 };
 use crate::server::nrt::{NrtAction, run_job};
 use crate::server::render_log::{self, LogLine};
@@ -793,9 +793,10 @@ struct Renderer {
 
 /// A transport's loop and end mark as the score last set them, and the
 /// position it is about to be located to, until its lanes are fed from there.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Told {
     looping: Option<(u64, u64)>,
+    chain: Option<Chain>,
     end: Option<u64>,
     landing: Option<u64>,
 }
@@ -892,13 +893,18 @@ impl Renderer {
         }
         let mut full = false;
         for (id, k) in self.lanes.all() {
-            let told = self.transports[k];
+            let told = &self.transports[k];
             let here = self.handle.current_transport_position(k);
             for position in std::iter::once(here).chain(told.landing) {
                 let standing = Standing {
                     position,
                     window: LANE_WINDOW,
                     looping: told.looping,
+                    chain: (told.chain.as_ref()).map(|c| {
+                        let reading = self.handle.reading();
+                        let rolls = (reading.transport_reading(k)).is_some_and(|r| r.pass.rolling);
+                        (c, c.step_of(reading.transport_step(k), position, rolls))
+                    }),
                     end: told.end,
                 };
                 let handle = &mut self.handle;
@@ -1039,6 +1045,7 @@ impl Renderer {
             "/transport_group"
             | "/transport_follow"
             | "/transport_loop"
+            | "/transport_chain"
             | "/transport_end"
             | "/transport_fade"
             | "/transport_play"
@@ -1066,6 +1073,28 @@ impl Renderer {
                         Cmd::TransportLoop {
                             transport,
                             span: Some(*start as u64..*end as u64),
+                        }
+                    }
+                    ("/transport_chain", []) => Cmd::TransportChain {
+                        transport,
+                        chain: Chain::default(),
+                    },
+                    ("/transport_chain", [OscType::Int(repeats), spans @ ..])
+                        if !spans.is_empty() =>
+                    {
+                        let (pairs, []) = spans.as_chunks::<2>() else {
+                            return Err("a chain's spans are pairs of samples".into());
+                        };
+                        let spans = pairs.iter().map(|pair| match pair {
+                            [OscType::Long(a), OscType::Long(b)] if 0 <= *a && a < b => {
+                                Ok((*a as u64, *b as u64))
+                            }
+                            _ => Err("a chain's span needs 0 <= start < end".to_string()),
+                        });
+                        let spans = spans.collect::<Result<Vec<_>, _>>()?;
+                        Cmd::TransportChain {
+                            transport,
+                            chain: Chain::new(&spans, *repeats != 0)?,
                         }
                     }
                     ("/transport_end", []) => Cmd::TransportEnd {
@@ -1123,6 +1152,11 @@ impl Renderer {
                 match &cmd {
                     Cmd::TransportLoop { span, .. } => {
                         told.looping = span.as_ref().map(|s| (s.start, s.end));
+                        told.chain = None;
+                    }
+                    Cmd::TransportChain { chain, .. } => {
+                        told.looping = None;
+                        told.chain = (!chain.is_empty()).then(|| chain.clone());
                     }
                     Cmd::TransportEnd { mark, .. } => told.end = mark.as_ref().map(|m| m.end),
                     Cmd::TransportLocate { position, .. } => told.landing = Some(*position),
@@ -1229,6 +1263,8 @@ impl Renderer {
                 } => self.lanes.spent(tag, &start, fired, &mut self.translator),
                 Garbage::RetiredSynth(_)
                 | Garbage::FreedBuffer(_)
+                | Garbage::FreedChain(_)
+                | Garbage::TransportJumped { .. }
                 | Garbage::TransportEnded { .. }
                 | Garbage::TransportRan { .. }
                 | Garbage::TransportCued { .. } => {}

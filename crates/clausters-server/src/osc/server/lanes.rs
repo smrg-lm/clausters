@@ -46,7 +46,7 @@ use super::*;
 use crate::midi::ump::{PerNote, UmpMessage, parse_ump};
 use crate::midi::{ChannelVoiceMessage, Played, ZoneStart, convert, parse_midi1, to_bus_event};
 use crate::osc::translate::midi::{MidiRoute, message_channel, per_note_event, zone_events};
-use crate::server::engine::EventLaneTag;
+use crate::server::engine::{Chain, EventLaneTag};
 
 /// How far ahead of the position a lane is kept built, in seconds. Far more
 /// than a turn of the loop (10 ms while a lane exists), so a turn spent on
@@ -629,33 +629,48 @@ impl Reading {
 
 /// **The spans of position a transport plays next**, in playback order,
 /// `window` samples long in all: straight on from `position`, or up to a
-/// loop's end and on from its start -- never more than one pass of the loop,
-/// so an event is fed once per pass -- and never past an end mark, which the
-/// transport stops on.
-fn ahead(
-    position: u64,
-    window: u64,
-    looping: Option<(u64, u64)>,
-    end: Option<u64>,
-) -> Vec<(u64, u64)> {
-    match looping {
-        Some((start, stop)) if position < stop && start < stop => {
-            let first = (position, stop.min(position + window));
-            let left = window.saturating_sub(stop - position);
-            // What is left wraps, up to where this pass began: nothing when
-            // the position is before the loop, whose whole pass is ahead.
-            let second = (start, (start + left).min(position));
-            [first, second].into_iter().filter(|(a, b)| a < b).collect()
+/// loop's end and on from its start, or through the steps of a chain -- never
+/// over what is ahead already, so an event is fed once per pass -- and never
+/// past an end mark, which the transport stops on.
+fn ahead(standing: &Standing) -> Vec<(u64, u64)> {
+    let mut step = (standing.chain).map_or(0, |(chain, step)| {
+        chain.step_of(step, standing.position, true)
+    });
+    let (mut position, mut left) = (standing.position, standing.window);
+    let mut out: Vec<(u64, u64)> = Vec::new();
+    while left > 0 {
+        let jump = match standing.chain {
+            Some((chain, _)) => chain.jump(step).map(|j| (j.start, j.end)),
+            None => standing.looping,
+        };
+        let jump = jump.filter(|(_, at)| position < *at);
+        let stop = match (jump, standing.end) {
+            (Some((_, at)), _) => at,
+            (None, Some(end)) => end,
+            (None, None) => u64::MAX,
+        };
+        let to = stop.min(position.saturating_add(left));
+        // up to where one of the spans before it begins
+        let held = out.iter().any(|(a, b)| (*a..*b).contains(&position));
+        let to = out
+            .iter()
+            .filter(|(a, _)| *a >= position)
+            .fold(to, |to, (a, _)| to.min(*a));
+        if held || position >= to {
+            break;
         }
-        _ => {
-            let stop = end.map_or(position + window, |e| e.min(position + window));
-            if position < stop {
-                vec![(position, stop)]
-            } else {
-                Vec::new()
-            }
-        }
+        out.push((position, to));
+        left -= to - position;
+        let Some((on, at)) = jump.filter(|(_, at)| to == *at) else {
+            break;
+        };
+        debug_assert_eq!(at, to);
+        position = on;
+        step = (standing.chain)
+            .and_then(|(chain, _)| chain.after(step))
+            .unwrap_or(0);
     }
+    out
 }
 
 /// **What a lane's `/node_event` says of a channel is the lane's**: a
@@ -734,15 +749,17 @@ pub struct EventLanes {
 }
 
 /// **Where a transport stands**, as a lane is fed from it: its position, how
-/// far ahead the lane is kept built, its loop and its end mark.
-#[derive(Clone, Copy, Debug)]
-pub struct Standing {
+/// far ahead the lane is kept built, its loop or its chain, and its end mark.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Standing<'a> {
     /// Where it stands, a locate sent counting as done.
     pub position: u64,
     /// How many samples ahead the lane is kept built.
     pub window: u64,
     /// Its loop, `[start, end)`.
     pub looping: Option<(u64, u64)>,
+    /// The spans it plays in an order, and which of them it was last in.
+    pub chain: Option<(&'a Chain, usize)>,
     /// Its end mark.
     pub end: Option<u64>,
 }
@@ -947,19 +964,14 @@ impl EventLanes {
     pub fn feed(
         &mut self,
         id: i32,
-        standing: Standing,
+        standing: Standing<'_>,
         t: &mut CmdTranslator,
         send: &mut dyn FnMut(Cmd) -> bool,
     ) {
         let Some(lane) = self.lanes.get(&id) else {
             return;
         };
-        let spans = ahead(
-            standing.position,
-            standing.window,
-            standing.looping,
-            standing.end,
-        );
+        let spans = ahead(&standing);
         let mut due: Vec<u32> = Vec::new();
         for (from, to) in spans {
             let first = lane.events.partition_point(|(p, _)| *p < from);
@@ -1576,6 +1588,10 @@ impl OscServer {
             position,
             window: (LOOKAHEAD_SECS * self.info.actual_sample_rate) as u64,
             looping: t.loop_span.map(|(a, b)| (a.max(0) as u64, b.max(0) as u64)),
+            chain: (self.chains.get(&k)).map(|c| {
+                let step = self.handle.reading().transport_step(k);
+                (c, c.step_of(step, position, t.playing))
+            }),
             end: t.end_mark.map(|(e, _)| e.max(0) as u64),
         };
         let handle = &mut self.handle;
@@ -1604,6 +1620,43 @@ impl OscServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_goes_through_the_steps_of_a_chain() {
+        let chain = Chain::new(&[(0, 100), (300, 320), (50, 80), (0, 100)], false).unwrap();
+        let at = |step, position, end| {
+            super::ahead(&Standing {
+                position,
+                window: 50,
+                chain: Some((&chain, step)),
+                end,
+                ..Standing::default()
+            })
+        };
+        assert_eq!(at(0, 90, None), [(90, 100), (300, 320), (50, 70)]);
+        // back over what is ahead already, it waits for its turn
+        assert_eq!(at(2, 70, None), [(70, 80), (0, 40)]);
+        assert_eq!(at(2, 50, None), [(50, 80), (0, 20)]);
+        // out of the last there is no jump, and the mark ends it
+        assert_eq!(at(3, 90, Some(100)), [(90, 100)]);
+        // located into a step, it is that one's from there
+        assert_eq!(at(0, 310, None), [(310, 320), (50, 80), (0, 10)]);
+    }
+
+    fn ahead(
+        position: u64,
+        window: u64,
+        looping: Option<(u64, u64)>,
+        end: Option<u64>,
+    ) -> Vec<(u64, u64)> {
+        super::ahead(&Standing {
+            position,
+            window,
+            looping,
+            end,
+            chain: None,
+        })
+    }
 
     #[test]
     fn a_window_runs_straight_on_and_stops_at_the_end_mark() {

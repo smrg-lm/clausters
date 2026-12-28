@@ -963,8 +963,14 @@ each is one entry of the history.
   take lanes a track does not play as well as the one it plays (each copied
   into its own lane, so the copy has its alternates to comp from), its
   markers, the time after it moved on; *Delete the section* takes it out
-  and closes the gap; *Flatten the chain* lays the sections the chain lists
-  one after another from the start.
+  and closes the gap. *Play the chain* is a switch: with it on, playing with
+  nothing selected goes through the sections the chain lists, in its order,
+  and the timeline stays as it is, the play cursor going from one section to
+  the next. It starts at the position cursor where a section of the chain is
+  under it, and at the first of the chain otherwise; it stops at the end of
+  the last one, or starts over with **Loop** on. Recording and rendering are
+  of the timeline. *Flatten the chain* lays the sections the chain lists one
+  after another from the start, as an edit.
 - **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
   widths, mutes, solos, the sends' levels, pans and mutes, the controls of
   the effects and of the instruments, and the master), *Recall the last
@@ -973,7 +979,7 @@ each is one entry of the history.
   meter reads stay as they are now.
 - **View → Arrange** shows a panel right of the tracks with four lists:
   the sections (*Copy to cursor*, *Delete*, *Add to chain* over the one
-  chosen), the chain (*Clear*, *Flatten*), the snapshots (*Take*, *Recall*,
+  chosen), the chain (*Play the chain*, *Clear*, *Flatten*), the snapshots (*Take*, *Recall*,
   *Remove*) and the take lanes of the track of the box held, the one it
   plays marked (*Play* the lane chosen, *Promote* the selection's span of
   it into the comp, *Explode*, *Crop to comp*). Each button is the menu's

@@ -213,6 +213,7 @@ impl OscServer {
             faust_drained: 0,
             pending_syncs: Vec::new(),
             transports,
+            chains: std::collections::HashMap::new(),
             lanes: Default::default(),
             post_errors: true,
             max_frame: crate::osc::DEFAULT_MAX_FRAME,
@@ -538,7 +539,8 @@ impl OscServer {
                         self.broadcast_transport(k);
                     }
                 }
-                Garbage::FreedBuffer(_) | Garbage::RetiredSynth(_) => {}
+                Garbage::FreedBuffer(_) | Garbage::FreedChain(_) | Garbage::RetiredSynth(_) => {}
+                Garbage::TransportJumped { transport } => self.broadcast_transport(transport),
                 Garbage::TransportEnded { transport } => {
                     self.on_transport_ended(transport);
                     self.hand(Handed::Ended(transport));

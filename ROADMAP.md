@@ -197,11 +197,9 @@ partial redraw leaves) is said in the report, not taken as checked.
   engine is booted again with another configuration")*. Two questions
   settle first, written in the milestone.
 
-- ⬜ **The multitrack's open entries that are no widget**. "The chain of
-  sections played live" *(`crates/clausters-apps/PLAN.md`, Future
-  directions)* is the one to take. One waits on something named: "A UGen
-  over the stretch tiers" *(`crates/clausters-server/PLAN.md`, Future
-  directions)*, on a use.
+- ⬜ **The multitrack's open entry that is no widget**. "A UGen over the
+  stretch tiers" *(`crates/clausters-server/PLAN.md`, Future directions)*
+  waits on a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

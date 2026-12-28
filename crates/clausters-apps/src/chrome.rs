@@ -480,6 +480,7 @@ fn track_menu(app: App) -> Vec<Value> {
         sub("Sections", {
             let mut sections = vec![entry(app, "add_section")];
             sections.extend(section_verbs(app));
+            sections.push(entry(app, "play_chain"));
             sections.push(entry(app, "flatten_chain"));
             sections
         }),

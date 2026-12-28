@@ -766,7 +766,7 @@ fn the_loop_switch_turned_while_it_plays_is_not_heard() {
             from: 1000,
             to: 21000,
         };
-        playback.play(1, 1000, looped);
+        playback.play(1, 1000, looped.clone());
         let mut out = vec![0.0f32; BLOCK_SIZE * 2];
         let (mut on, mut next, mut sounding) = (true, 40usize, false);
         // the pass the last switch near the loop's end was turned in
@@ -788,7 +788,7 @@ fn the_loop_switch_turned_while_it_plays_is_not_heard() {
                 last = b;
                 on = !on;
                 playback.set_pass(if on {
-                    looped
+                    looped.clone()
                 } else {
                     Pass::Until {
                         end: Some(FRAMES as u64),
@@ -857,7 +857,7 @@ fn two_loop_switches_close_together_at_its_end_are_not_heard() {
             from: 1000,
             to: 21000,
         };
-        playback.play(1, 1000, looped);
+        playback.play(1, 1000, looped.clone());
         let mut out = vec![0.0f32; BLOCK_SIZE * 2];
         let (mut on, mut sounding) = (true, false);
         let (mut checked, mut wrong) = (0, Vec::new());
@@ -889,7 +889,7 @@ fn two_loop_switches_close_together_at_its_end_are_not_heard() {
                     // the loop the frames kept from the first turn read, or
                     // another one, every other pair of passes
                     match (t.0 / 2) % 2 {
-                        0 => looped,
+                        0 => looped.clone(),
                         _ => Pass::Loop {
                             from: 2000 + 500 * (b as u64 % 3),
                             to: 21000,
@@ -1355,4 +1355,60 @@ fn a_step_leaves_a_pause_where_it_was() {
     assert!((1..=20 * BLOCK_SIZE as u64).contains(&gone), "{gone}");
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_dir_all(&rig.workspace);
+}
+
+/// **A chain of spans is read straight through its jumps**, on and back: every
+/// sample past the play's ramp is the frame the chain says, a span as short as
+/// a few blocks among them, and the transport stops at the end of the last.
+#[test]
+fn a_chain_plays_its_spans_with_no_gap_between_them() {
+    let steps = [
+        (0u64, 6_000u64),
+        (15_000, 19_000),
+        (8_000, 9_000),
+        (15_000, 19_000),
+        (2_000, 5_000),
+    ];
+    chain_is_heard(&steps, false);
+}
+
+/// **Two short spans over and over**, each jump the one before the last.
+#[test]
+fn a_chain_of_two_spans_repeats_with_no_gap() {
+    chain_is_heard(&[(0, 3_000), (15_000, 17_500)], true);
+}
+
+fn chain_is_heard(spans: &[(u64, u64)], repeats: bool) {
+    let run = || {
+        let (path, values) = take(&format!("chain-{repeats}"));
+        let (mut engine, handle) = engine_pair(SR as f32, 2);
+        let app = Arc::new(Mutex::new(AppEngine::over(handle)));
+        let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+        let mut playback = AudioEditorPlayback::in_medium(EngineMedium::new(Arc::clone(&app)));
+        let _feed = feed(&app, &mut playback, &path, &mut ids);
+        let transport = playback.transport().unwrap_or(0) as usize;
+        let end = Some(spans[spans.len() - 1].1);
+        playback.play(1, 0, Pass::Until { end, back: 0 });
+        // rolling, so the change is cued as a loop's is
+        let mut heard = blocks(&mut engine, &app, 20);
+        let chain = clausters::server::engine::Chain::new(spans, repeats).unwrap();
+        let change = clausters::server::engine::Cmd::TransportChain { transport, chain };
+        assert!(app.lock().unwrap().push(vec![change]));
+        heard.extend(blocks(&mut engine, &app, 400));
+        let (at, settled) = rolled(&heard);
+        let times = if repeats { 4 } else { 1 };
+        let walk: Vec<f32> = std::iter::repeat_n(spans, times)
+            .flatten()
+            .flat_map(|&(a, b)| values[a as usize..b as usize].iter().copied())
+            .collect();
+        // the ramp of the stop falls on the last 5 ms
+        let wrong = (settled..at + walk.len() - 512).find(|&i| heard[i] != walk[i - at]);
+        let after = heard[at + walk.len()..].iter().all(|&s| s == 0.0);
+        let _ = std::fs::remove_file(&path);
+        let starved = app.lock().unwrap().handle().meters().starved();
+        ((wrong.map(|i| i - at), after), starved)
+    };
+    let (wrong, silent) = unstarved(run);
+    assert_eq!(wrong, None, "the sample that is not the chain's");
+    assert_eq!(silent, !repeats, "stopped at the end of the last span");
 }

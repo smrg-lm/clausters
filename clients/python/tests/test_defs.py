@@ -608,6 +608,18 @@ def test_the_governed_group_is_a_node_or_its_id():
     assert iface.sent[-1] == ("/transport_group", [0, -1])
 
 
+def test_a_chain_of_spans_is_set_and_cleared():
+    iface = _FakeInterface()
+    srv = Server(interface=iface)
+    sent = lambda: (iface.sent[-1][0], [getattr(a, "value", a) for a in iface.sent[-1][1]])  # noqa: E731
+    iface.queue_reply("/done", "/transport_chain")
+    srv.transport_chain([(0, 100), (300, 400), (0, 100)], repeat=True)
+    assert sent() == ("/transport_chain", [0, 1, 0, 100, 300, 400, 0, 100])
+    iface.queue_reply("/done", "/transport_chain")
+    srv.transport_chain()
+    assert iface.sent[-1] == ("/transport_chain", [0])
+
+
 def test_the_end_mark_is_set_cleared_and_read_back():
     iface = _FakeInterface()
     srv = Server(interface=iface)

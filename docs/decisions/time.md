@@ -779,3 +779,30 @@ or a loop jumps over a press or a release and nothing chases it. A press is
 said a sample late, so that a note ending on it ends whichever of the two the
 engine takes first. A channel's messages written in a lane with `/node_event`
 come from the lane's own source, or the pedal would hold nobody's notes.
+
+## A chain of spans is jumps in the engine, and the position stays the timeline's
+
+The multitrack's chain of sections could be heard without flattening it in two
+ways. One plays a flattened copy kept in memory: nothing changes in the
+engine, and everything that reads the position has to be mapped back onto the
+timeline the window draws, which is the playhead, the metronome, the meters'
+time, a take being recorded and the automation a hand writes, each in every
+client. The other has the transport jump, and the position is the timeline's
+throughout.
+
+The second is a loop's machinery with one word changed: a loop is the position
+that reaches `end` going on at `start`, and a step of a chain is the same with
+a `start` that may lie past the `end`. So the engine keeps one jump ahead of
+the position, the loop's or the step's, and puts the next in its place as each
+is crossed; what follows a loop follows a chain. What this decides:
+
+- **A reader knows one jump ahead and not the whole order.** It reads through
+  the next jump, and the one after is a change of its loop, taken while the
+  span between them plays. A span shorter than a read of the disk may be late,
+  which no section of music is.
+- **The step is the engine's to say.** A section listed twice is one span and
+  two places in the order, so a position does not say which; whoever feeds the
+  lanes ahead reads the step the engine published.
+- **A recording and a render are of the timeline.** A take is one stretch of
+  time, and a render's length is the timeline's. The chain is made a file by
+  flattening it.

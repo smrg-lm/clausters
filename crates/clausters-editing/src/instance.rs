@@ -383,6 +383,16 @@ pub enum Op {
         /// `[start, end)` in samples, or `None` to stop looping.
         span: Option<(i64, i64)>,
     },
+    /// **The spans transport `transport` plays in their order**
+    /// (`/transport_chain`), in place of a loop.
+    TransportChain {
+        /// The transport.
+        transport: i32,
+        /// Each `[start, end)` in samples; none is no chain.
+        spans: Vec<(i64, i64)>,
+        /// Whether it starts over past the last.
+        repeats: bool,
+    },
     /// **Where a rolling transport stops**, and where it goes back to
     /// (`/transport_end`), or no mark.
     TransportEnd {

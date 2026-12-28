@@ -30,14 +30,16 @@ pub(super) struct Stretch {
 
 impl Stretch {
     /// **One that is `pass`**, from sample `start`.
-    pub(super) fn of(start: u64, pass: Pass) -> Stretch {
+    pub(super) fn of(start: u64, pass: &Pass) -> Stretch {
         let mut out = Stretch {
             start,
             ..Stretch::default()
         };
         match pass {
-            Pass::Loop { from, to } => out.looping = Some((from, to)),
-            Pass::Until { end, .. } => out.end = end,
+            Pass::Loop { from, to } => out.looping = Some((*from, *to)),
+            Pass::Until { end, .. } => out.end = *end,
+            // a recording is of the timeline, never of a chain over it
+            Pass::Chain { .. } => {}
         }
         out
     }

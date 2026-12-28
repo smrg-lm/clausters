@@ -462,6 +462,8 @@ impl Editing {
             }
             _ => return Err("the member is not a multitrack".into()),
         };
+        // a take is of one stretch of the timeline, which a chain leaves
+        tracks.playback.leave_chain();
         let engine = self.engine.as_ref().ok_or("the window has no engine")?;
         let punched = punch.map(|p| (tracks.frame(p.start.0), tracks.frame(p.end.0)));
         let behind = "the punch ends before the recording starts: \

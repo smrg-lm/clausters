@@ -53,7 +53,7 @@ use clausters::osc::graph::GroupOrder;
 use clausters::osc::graphdef::GraphDefSpec;
 use clausters::osc::server::{Handed, OscServer, ServerInfo};
 use clausters::osc::translate::{CmdTranslator, Control};
-use clausters::server::engine::{Cmd, EndMark, EngineHandle};
+use clausters::server::engine::{Chain, Cmd, EndMark, EngineHandle};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::timing::tempomap::TempoMap;
@@ -106,8 +106,13 @@ pub fn workers() -> usize {
     }
 }
 
-/// A transport's loop and end mark, as last told.
-type Standing = (Option<(u64, u64)>, Option<u64>);
+/// A transport's loop or chain and its end mark, as last told.
+#[derive(Clone, Default)]
+struct Standing {
+    looping: Option<(u64, u64)>,
+    chain: Option<Chain>,
+    end: Option<u64>,
+}
 
 /// **What something waits for** before it reaches the engine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1026,12 +1031,19 @@ impl AppEngine {
                     self.rolling.insert(*transport, *rolling);
                 }
                 Cmd::TransportLoop { transport, span } => {
-                    self.standings.entry(*transport).or_default().0 =
-                        span.as_ref().map(|s| (s.start, s.end));
+                    let standing = self.standings.entry(*transport).or_default();
+                    standing.looping = span.as_ref().map(|s| (s.start, s.end));
+                    standing.chain = None;
+                    jumped.push(*transport);
+                }
+                Cmd::TransportChain { transport, chain } => {
+                    let standing = self.standings.entry(*transport).or_default();
+                    standing.looping = None;
+                    standing.chain = (!chain.is_empty()).then(|| chain.clone());
                     jumped.push(*transport);
                 }
                 Cmd::TransportEnd { transport, mark } => {
-                    self.standings.entry(*transport).or_default().1 = mark.map(|m| m.end);
+                    self.standings.entry(*transport).or_default().end = mark.map(|m| m.end);
                     jumped.push(*transport);
                 }
                 Cmd::TransportLocate {
@@ -1162,13 +1174,18 @@ impl AppEngine {
         if self.lane_waits(lane) {
             return;
         }
-        let (looping, end) = self.standings.get(&transport).copied().unwrap_or_default();
+        let told = self.standings.get(&transport).cloned().unwrap_or_default();
+        let (step, rolls) = (
+            self.reading().transport_step(transport),
+            self.rolling(transport),
+        );
         let standing = clausters::osc::server::lanes::Standing {
             position,
             window: (clausters::osc::server::lanes::LOOKAHEAD_SECS * f64::from(self.sample_rate))
                 as u64,
-            looping,
-            end,
+            looping: told.looping,
+            chain: (told.chain.as_ref()).map(|c| (c, c.step_of(step, position, rolls))),
+            end: told.end,
         };
         let (handle, translator) = self.server.parts_mut();
         self.lanes.feed(lane, standing, translator, &mut |cmd| {
@@ -1861,6 +1878,20 @@ impl EngineMedium {
                 cmds.push(Cmd::TransportLoop {
                     transport: transport as usize,
                     span: loop_of(span),
+                });
+                Ok(())
+            }
+            Op::TransportChain {
+                transport,
+                spans,
+                repeats,
+            } => {
+                let frame = |at: i64| at.max(0) as u64;
+                let spans: Vec<_> = spans.iter().map(|(a, b)| (frame(*a), frame(*b))).collect();
+                cmds.push(Cmd::TransportChain {
+                    transport: transport as usize,
+                    // a span with nothing in it is none to play
+                    chain: Chain::new(&spans, repeats).unwrap_or_default(),
                 });
                 Ok(())
             }

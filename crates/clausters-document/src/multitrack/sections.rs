@@ -12,11 +12,11 @@
 //! **deleted with what it covers** closes the gap ([`delete`]).
 //!
 //! **The chain** ([`Multitrack::chain`]) lists sections by id, in the order
-//! they play, a section as many times as it is listed. It is played by
-//! **flattening it** ([`flatten`]): the timeline made the chain, each
-//! section's contents one after another from the start, as one edit, so
-//! what plays is the multitrack the transport, the render and the view
-//! already read.
+//! they play, a section as many times as it is listed. A transport plays it
+//! over the timeline as it is, going from one of its **spans** to the next
+//! ([`spans`]). **Flattening it** ([`flatten`]) makes the timeline the chain,
+//! each section's contents one after another from the start, as one edit, so
+//! a render and a file have it too.
 //!
 //! The sections and the chain are set whole by `SetSections`; a span edit
 //! over every lane (an insert or a delete of time with every track
@@ -58,6 +58,26 @@ impl Section {
             extra: Extra::new(),
         }
     }
+}
+
+/// **The spans the chain plays**, in its order: each section's, two that
+/// follow each other on the timeline as one, since nothing is jumped over
+/// between them.
+pub fn spans(multitrack: &Multitrack) -> Vec<Span> {
+    let mut out: Vec<Span> = Vec::new();
+    for id in &multitrack.chain {
+        let Some(section) = multitrack.sections.iter().find(|s| s.id == *id) else {
+            continue;
+        };
+        if section.span.is_empty() {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if last.end == section.span.start => last.end = section.span.end,
+            _ => out.push(section.span),
+        }
+    }
+    out
 }
 
 /// The multitrack `intents` leave, from `multitrack`.

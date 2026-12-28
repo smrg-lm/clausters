@@ -503,7 +503,7 @@ impl Metronome {
         };
         let mut ops = pass_ops(
             count,
-            Pass::Until {
+            &Pass::Until {
                 end: Some(end + PAST),
                 back: 0,
             },

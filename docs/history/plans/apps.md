@@ -10529,3 +10529,18 @@ spectrogram's settings or a roll's display were remade in each window.
   document's own `splice_points`, whose cut lost the value a curve stepped from
   where the cut fell on the step: a second stroke from the same place moved the
   curve before it. The cut keeps both values now.
+
+- ✅ **The chain of sections played live** *(left out of `X66`,
+  2026-12-09)*. A chain is heard by flattening it into the timeline, one
+  edit. Playing the timeline in the chain's order without writing it needs
+  the transport to jump between sections, which the playback's lanes do not
+  do.
+  *Done 2026-12-27.* A transport plays a list of spans of its axis in their
+  order (`/transport_chain`, `engine::Chain`): the jump out of the span in
+  hand stands where a loop's wrap does, so the readers, the event lanes and
+  the playhead follow it as they follow a loop, and the position is the
+  timeline's throughout. The multitrack plays its chain with a switch of the
+  window's (`play_chain`: Track > Sections, the Arrange panel, a member of
+  both clients), over the cursor's section or from the chain's start.
+  Found on the way: a jump that lands where the reading before it was
+  spliced faded in from silence, since the kept frames were not taken as over.

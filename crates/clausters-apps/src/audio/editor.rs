@@ -941,7 +941,7 @@ impl Converse for AudioEditor {
 /// **A press of the space bar over the take**, read off the view: where a
 /// pass starts, how it ends, and where a stop goes back to -- all frames of
 /// the take.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Play {
     /// The frame the pass starts on.
@@ -2427,7 +2427,7 @@ impl AudioEditor {
         .1
         {
             Pass::Loop { from, to } => Some(Follow { from, to, place }),
-            Pass::Until { .. } => None,
+            Pass::Until { .. } | Pass::Chain { .. } => None,
         }
     }
 

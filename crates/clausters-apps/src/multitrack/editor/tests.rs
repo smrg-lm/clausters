@@ -683,6 +683,28 @@ fn a_section_verb_from_the_ruler_acts_on_its_span() {
     assert_eq!(sections[0].span.start, Second(0.0), "the other one stays");
 }
 
+/// **The chain is played by a switch of the window's**: refused while there is
+/// none, and no edit.
+#[test]
+fn the_chain_is_played_by_a_switch() {
+    let mut ed = curved();
+    ed.window(40, 41);
+    let reads =
+        |ed: &MultitrackEditor| ed.actions(false, false, None)["play_chain"].checked == Some(true);
+    ed.event(&event(39, 1, 1, "play_chain", vec![]), 1);
+    assert!(!reads(&ed), "nothing to play");
+    let section = json!({"start": 1.0, "end": 2.0});
+    ed.event(&event(39, 2, 2, "add_section", vec![section]), 2);
+    let id = ed.multitrack().sections[0].id.0;
+    let chain = json!({"chain": [id, id]});
+    ed.event(&event(39, 3, 3, "set_chain", vec![chain]), 3);
+    let out = ed.event(&event(39, 4, 4, "play_chain", vec![]), 4);
+    assert!(out.record.is_none(), "no edit");
+    assert!(reads(&ed));
+    ed.event(&event(39, 5, 5, "play_chain", vec![]), 5);
+    assert!(!reads(&ed));
+}
+
 /// **The punch stands on the ruler while there is one**: set by its verb, told
 /// to the strip alone, moved by a hand as one entry whose other end stays
 /// exactly where it was, and taken away.

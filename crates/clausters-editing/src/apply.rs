@@ -878,6 +878,21 @@ impl Applier {
                     vec![OscType::Long(start), OscType::Long(end)]
                 }),
             )),
+            Op::TransportChain {
+                transport,
+                spans,
+                repeats,
+            } => {
+                let mut args = Vec::new();
+                if !spans.is_empty() {
+                    args.push(OscType::Int(i32::from(repeats)));
+                }
+                args.extend(
+                    (spans.iter())
+                        .flat_map(|(start, end)| [OscType::Long(*start), OscType::Long(*end)]),
+                );
+                steps.extend(transport_command(transport, "/transport_chain", args));
+            }
             Op::TransportEnd { transport, mark } => steps.extend(transport_command(
                 transport,
                 "/transport_end",

@@ -1904,6 +1904,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.timelineVerb("set_chain", { chain: [...sections].map(idOf) });
     }
 
+    /**
+     * Switch whether the transport plays the chain: a play over no selection
+     * then goes through the sections it lists, in its order and over the
+     * timeline as it is, and starts over at the end with the loop on -- the
+     * window's `play_chain`. It is no edit (`flattenChain` is), and a render is
+     * of the timeline. With no chain to play it is refused, an error that says so.
+     */
+    playChain(): Promise<boolean> {
+        return this.verb("play_chain");
+    }
+
     /** **The chain made the timeline**: each section it lists, with what it covers, one after another from the start. One edit. */
     flattenChain(): Promise<boolean> {
         return this.timelineVerb("flatten_chain");

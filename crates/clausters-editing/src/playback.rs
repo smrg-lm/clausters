@@ -29,6 +29,7 @@ use clausters_core::wire::osc::OscType;
 use clausters_document::multitrack::Multitrack;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
+use clausters_document::multitrack::sections;
 use clausters_document::multitrack::tables::Tables;
 use clausters_document::{NodeId, SourceId};
 use serde_json::{Value, json};
@@ -148,6 +149,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// The pass in progress as last asked of the transport, so it is asked
     /// again only when it moves.
     pass: Option<Pass>,
+    /// Whether a pass over no selection plays the chain of sections.
+    chained: bool,
     /// Where a pass ends ([`Self::set_end`]).
     end: End,
     /// Where the contents end, in seconds of the multitrack: the last region's
@@ -213,6 +216,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             cursor: 0,
             pass: None,
             end: End::Open,
+            chained: false,
             measured: false,
             content_end: 0.0,
             fade_sent: None,
@@ -242,7 +246,7 @@ impl<M: Medium> MultitrackPlayback<M> {
 
     /// The pass last played, in its samples.
     pub fn pass(&self) -> Option<Pass> {
-        self.pass
+        self.pass.clone()
     }
 
     /// Its metronome: its switch, and the bars before a recording.
@@ -561,14 +565,76 @@ impl<M: Medium> MultitrackPlayback<M> {
         pass::space(looping, view.selection, view.cursor, end)
     }
 
-    /// **Plays what the view asks**: the pass [`Self::space`] reads off it,
+    /// The pass the view asks: [`Self::space`]'s, or the chain of sections
+    /// where it is what plays and nothing is selected.
+    fn asked(&self, looping: bool, view: View) -> (u64, Pass) {
+        let spans = match (&self.synced, view.selection) {
+            (Some(synced), None) if self.chained => sections::spans(&synced.multitrack),
+            _ => Vec::new(),
+        };
+        let frame = |secs: f64| self.secs_to_samples(secs) as u64;
+        let spans: Vec<_> = (spans.iter())
+            .map(|span| (frame(span.start.0), frame(span.end.0)))
+            .filter(|(from, to)| from < to)
+            .collect();
+        match spans.is_empty() {
+            true => self.space(looping, view),
+            false => pass::through(spans, looping, view.cursor),
+        }
+    }
+
+    /// Whether a pass over no selection plays the chain of sections
+    /// ([`Self::set_chained`]).
+    pub fn chained(&self) -> bool {
+        self.chained
+    }
+
+    /// **A pass over no selection plays the chain of sections**, in its order
+    /// and over the timeline as it is, or the timeline itself. One in progress
+    /// goes on so from `here`, where its transport stands, and from the
+    /// chain's start where no section of it holds that. A multitrack with no
+    /// chain plays its timeline.
+    pub fn set_chained(&mut self, on: bool, here: Option<u64>) -> Vec<Step> {
+        if on == self.chained {
+            return Vec::new();
+        }
+        self.chained = on;
+        let (Some(here), Some(view)) = (here, self.view) else {
+            return Vec::new();
+        };
+        let looping = self.passes.looping();
+        let from = View {
+            cursor: here,
+            ..view
+        };
+        match self.asked(looping, from) {
+            (start, Pass::Chain { .. }) if start != here => self.place(start, view),
+            _ => self.set_pass(looping, view),
+        }
+    }
+
+    /// **The pass in progress is the timeline's from here on**, whatever its
+    /// contents do: what is recorded into it is.
+    pub fn leave_chain(&mut self) -> Vec<Step> {
+        let (Some(Pass::Chain { .. }), Some(view)) = (&self.pass, self.view) else {
+            return Vec::new();
+        };
+        let pass = self.space(self.passes.looping(), view).1;
+        self.view = None;
+        self.pass = Some(pass.clone());
+        let ops = self.passes.set_pass(self.transport.get(), pass, &samples);
+        self.plain(ops)
+    }
+
+    /// **Plays what the view asks**: the pass [`Self::space`] reads off it, or
+    /// the chain of sections ([`Self::set_chained`]),
     /// located, cued -- tracks the application reads stream from disk, and
     /// the play waits until they hold the frames it starts on -- and rolled.
     pub fn play(&mut self, looping: bool, view: View) -> Vec<Step> {
         self.cursor = view.cursor;
-        let (start, pass) = self.space(looping, view);
+        let (start, pass) = self.asked(looping, view);
         self.view = Some(view);
-        self.pass = Some(pass);
+        self.pass = Some(pass.clone());
         self.passed = true;
         let mut ops: Vec<Op> = self.instance.loudness_again().into_iter().collect();
         ops.extend(
@@ -592,7 +658,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     ) -> Result<Vec<Step>, IdError> {
         let transport = self.transport.alloc(ids)?;
         self.view = None;
-        self.pass = Some(pass);
+        self.pass = Some(pass.clone());
         self.passed = true;
         let mut ops: Vec<Op> = self.instance.loudness_again().into_iter().collect();
         ops.extend(self.passes.stand(Some(transport), start, pass, &samples));
@@ -712,12 +778,12 @@ impl<M: Medium> MultitrackPlayback<M> {
         if !self.passes.rolling() {
             return Vec::new();
         }
-        let pass = self.space(looping, view).1;
+        let pass = self.asked(looping, view).1;
         self.view = Some(view);
-        if self.pass == Some(pass) {
+        if self.pass.as_ref() == Some(&pass) {
             return Vec::new();
         }
-        self.pass = Some(pass);
+        self.pass = Some(pass.clone());
         let ops = self.passes.set_pass(self.transport.get(), pass, &samples);
         self.plain(ops)
     }
@@ -734,8 +800,12 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// with none -- and with `place` the transport goes to its start
     /// ([`Passes::follow`]).
     pub fn follow(&mut self, view: View, place: bool) -> Vec<Step> {
-        let Pass::Loop { from, to } = self.space(true, view).1 else {
-            return Vec::new();
+        let (from, to) = match self.asked(true, view).1 {
+            Pass::Loop { from, to } => (from, to),
+            Pass::Until { .. } => return Vec::new(),
+            // the selection gone, the chain is what loops again
+            Pass::Chain { .. } if self.passes.looping() => return self.set_pass(true, view),
+            Pass::Chain { .. } => return Vec::new(),
         };
         let ops = self
             .passes
@@ -752,10 +822,10 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// stands on it ([`Passes::place`]).
     pub fn place(&mut self, frame: u64, view: View) -> Vec<Step> {
         self.cursor = view.cursor;
-        let pass = self.space(self.passes.looping(), view).1;
+        let pass = self.asked(self.passes.looping(), view).1;
         if self.passes.rolling() {
             self.view = Some(view);
-            self.pass = Some(pass);
+            self.pass = Some(pass.clone());
         }
         let ops = self
             .passes

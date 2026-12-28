@@ -63,6 +63,7 @@ quoted title lands here, on the link to the entry.
 - [A timetag's era is its top bit, and "now" is two tags (2026-12-21)](decisions/time.md#a-timetags-era-is-its-top-bit-and-now-is-two-tags-2026-12-21)
 - [MIDI is recorded on the transport's clock, and its tempo is given when it is written (2026-12-24)](decisions/time.md#midi-is-recorded-on-the-transports-clock-and-its-tempo-is-given-when-it-is-written-2026-12-24)
 - [The sustain pedal is held by whoever ends the note (2026-12-25)](decisions/time.md#the-sustain-pedal-is-held-by-whoever-ends-the-note-2026-12-25)
+- [A chain of spans is jumps in the engine, and the position stays the timeline's](decisions/time.md#a-chain-of-spans-is-jumps-in-the-engine-and-the-position-stays-the-timelines)
 
 ## [The protocol and its identities](decisions/protocol.md)
 

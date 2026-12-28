@@ -32,6 +32,7 @@ impl MultitrackEditor {
                 policy::AUTO_FADES => Some(self.multitrack().defaults.fade.is_some()),
                 STOP_AT_END_VERB => stops_at_end,
                 LOOP_KEY => Some(self.looping),
+                arrange_panel::PLAY_CHAIN_VERB => Some(self.plays_chain),
                 crate::transport::PUNCH => Some(self.multitrack().punch.is_some()),
                 crate::overview::VERB => Some(self.overview),
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),

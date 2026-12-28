@@ -728,10 +728,12 @@ impl<M: Medium> NotesPlayback<M> {
     fn repass(&mut self, sequence: &EventSequence, rate: f64, looping: bool) -> Vec<Step> {
         let end = self.end_of(sequence, rate, looping);
         let pass = pass::space(looping, self.view.selection, self.view.cursor, end).1;
-        if self.pass == Some(pass) {
+        if self.pass.as_ref() == Some(&pass) {
             return Vec::new();
         }
-        let ops = self.passes.set_pass(self.transport.get(), pass, &samples);
+        let ops = self
+            .passes
+            .set_pass(self.transport.get(), pass.clone(), &samples);
         if !ops.is_empty() {
             self.pass = Some(pass);
         }
@@ -818,7 +820,7 @@ impl<M: Medium> NotesPlayback<M> {
 
     /// The pass in progress.
     pub fn pass(&self) -> Option<Pass> {
-        self.pass
+        self.pass.clone()
     }
 
     /// **What comes in at the MIDI input heard through `player`**, whatever the
@@ -868,7 +870,7 @@ impl<M: Medium> NotesPlayback<M> {
         let mut steps = self.structure(ids)?;
         steps.extend(self.lane_set(sequence, rate, true, ids)?);
         steps.extend(self.clicks(sequence, start as f64 / rate, rate, ids)?);
-        self.pass = Some(pass);
+        self.pass = Some(pass.clone());
         let ops = self
             .passes
             .play(self.transport.get(), start, pass, &samples);
@@ -907,7 +909,7 @@ impl<M: Medium> NotesPlayback<M> {
         let end = self.end_of(sequence, rate, looping);
         let pass = pass::space(looping, self.view.selection, self.view.cursor, end).1;
         if self.passes.rolling() {
-            self.pass = Some(pass);
+            self.pass = Some(pass.clone());
         }
         let ops = self
             .passes

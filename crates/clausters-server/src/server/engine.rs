@@ -34,15 +34,16 @@ use crate::dsp::{
 use crate::node::{
     AddAction, Birth, FreedNode, Group, NodeKind, NodeTree, Place, Reject, SynthNode,
 };
-use crate::server::clock_axis::{PositionAnchor, TransportPosition};
 use crate::server::device_epoch::DeviceEpoch;
 use crate::server::ipc::Segment;
 use crate::server::latency::Latency;
 use crate::server::meters::{Meters, Phase, Role, stamp};
 use crate::server::workers::{Dispatch, WorkerPool};
 
+mod chain;
 mod transport;
 
+pub use chain::Chain;
 pub use transport::{CUE_WAIT_SECS, EndMark, EventLaneTag};
 use transport::{
     Edge, EventLaneEntryT, ScheduledBundleT, TransportClocks, TransportState, take_releases,
@@ -212,6 +213,12 @@ pub enum Cmd {
     TransportLoop {
         transport: usize,
         span: Option<Range<u64>>,
+    },
+    /// `/transport_chain`: the spans the position plays in their order. An
+    /// empty one is none, and neither is a loop.
+    TransportChain {
+        transport: usize,
+        chain: Chain,
     },
     /// `/transport_end`: the end mark, where a rolling transport stops, and
     /// where it is located once it has. `None` clears the mark.
@@ -396,6 +403,14 @@ pub enum Garbage {
     /// the network side so the deallocation (if it is the last `Arc`) never
     /// happens on the audio thread.
     FreedBuffer(Arc<Buffer>),
+    /// A chain a transport plays no more.
+    FreedChain(Chain),
+    /// A transport went from one step of its chain to the next, so a client
+    /// that draws its position hears of the jump. Carried here for
+    /// [`Garbage::TransportEnded`]'s reason.
+    TransportJumped {
+        transport: usize,
+    },
     /// The drained shell of an executed scheduled bundle, or a bundle a
     /// [`Cmd::ClearSched`] dropped: either way its heap must be freed on the
     /// network side, and either way it is what the client asked for.
@@ -505,6 +520,7 @@ pub(crate) fn cmd_target_nodes(cmd: &Cmd) -> [Option<i32>; 2] {
         | Cmd::TransportLocate { .. }
         | Cmd::TransportRecount { .. }
         | Cmd::TransportLoop { .. }
+        | Cmd::TransportChain { .. }
         | Cmd::TransportEnd { .. }
         | Cmd::TransportFade { .. }
         | Cmd::SetBuffer { .. }
@@ -1222,6 +1238,9 @@ impl Engine {
             if std::mem::take(&mut self.transports[k].ended) {
                 self.push_garbage(Garbage::TransportEnded { transport: k });
             }
+            if std::mem::take(&mut self.transports[k].jumped) {
+                self.push_garbage(Garbage::TransportJumped { transport: k });
+            }
             if let Some(rolling) = self.transports[k].ran.take() {
                 self.push_garbage(Garbage::TransportRan {
                     transport: k,
@@ -1405,6 +1424,7 @@ impl Engine {
                 .position
                 .store(t.position.at(now).get(), Ordering::Release);
             clocks.speed.store(t.speed.to_bits(), Ordering::Release);
+            clocks.step.store(t.step as u64, Ordering::Release);
             for (word, value) in clocks.pass.iter().zip(t.pass().to_words()) {
                 word.store(value, Ordering::Release);
             }
@@ -1586,6 +1606,35 @@ impl Engine {
         sink.push(garbage);
     }
 
+    /// **A loop or a chain asked of `transport`**, `span` the jump ahead of it.
+    ///
+    /// **A rolling transport over disk readers cues the change**: its readers
+    /// read the new loop's frames first, and it is put in place once they hold
+    /// them. Anything else takes it at once.
+    fn set_loop(&mut self, transport: usize, here: u64, span: Option<Range<u64>>, chain: Chain) {
+        let Some(t) = self.transports.get(transport) else {
+            return self.free_chain(chain);
+        };
+        let cued = t.rolling
+            && t.looping != span
+            && t.group.is_some_and(|g| {
+                let view = Self::view_of(t, here, Some(span.clone()));
+                self.tree.looped_subtree(g, &view).is_some()
+            });
+        let t = &mut self.transports[transport];
+        let cue = std::mem::take(&mut t.chain_cue);
+        let was = if cued {
+            t.loop_cue = Some((span, 0));
+            t.chain_cue = chain;
+            Chain::default()
+        } else {
+            t.loop_cue = None;
+            Self::put_loop(t, here, span, chain)
+        };
+        self.free_chain(cue);
+        self.free_chain(was);
+    }
+
     fn drain_commands(&mut self) {
         while let Ok(cmd) = self.cmd_rx.pop() {
             self.apply(cmd);
@@ -1720,10 +1769,7 @@ impl Engine {
                         match t.stopping.as_mut() {
                             Some(stopping) => stopping.back = Some(position),
                             None => {
-                                t.position = PositionAnchor::located(
-                                    TransportPosition::new(position),
-                                    t.at(here),
-                                );
+                                t.put_at(position, t.at(here));
                                 // standing, what the delays hold was played
                                 // from where it stood before
                                 if !t.rolling
@@ -1750,30 +1796,25 @@ impl Engine {
                 } => {
                     if let Some(t) = self.transports.get_mut(transport) {
                         t.recount(here, speed, span.filter(|s| s.start < s.end), mark);
+                        // counted on the old one, it is no pass of this
+                        for chain in [&mut t.chain, &mut t.chain_cue] {
+                            let was = std::mem::take(chain);
+                            if !was.is_empty() {
+                                sink.push(Garbage::FreedChain(was));
+                            }
+                        }
                     }
                 }
                 Cmd::TransportLoop { transport, span } => {
                     let span = span.filter(|s| s.start < s.end);
-                    // **A rolling transport over disk readers cues the change**:
-                    // its readers read the new loop's frames first, and it is
-                    // put in place once they hold them. Anything else takes it
-                    // at once.
-                    let cued = self.transports.get(transport).is_some_and(|t| {
-                        t.rolling
-                            && t.looping != span
-                            && t.group.is_some_and(|g| {
-                                let view = Self::view_of(t, here, Some(span.clone()));
-                                self.tree.looped_subtree(g, &view).is_some()
-                            })
+                    self.set_loop(transport, here, span, Chain::default());
+                }
+                Cmd::TransportChain { transport, chain } => {
+                    let span = self.transports.get(transport).and_then(|t| {
+                        let at = t.position.at(t.at(here)).get();
+                        chain.jump(chain.step_of(t.step, at, t.rolling))
                     });
-                    if let Some(t) = self.transports.get_mut(transport) {
-                        if cued {
-                            t.loop_cue = Some((span, 0));
-                        } else {
-                            t.loop_cue = None;
-                            Self::put_loop(t, here, span);
-                        }
-                    }
+                    self.set_loop(transport, here, span, chain);
                 }
                 Cmd::TransportEnd { transport, mark } => {
                     if let Some(t) = self.transports.get_mut(transport) {
@@ -2209,6 +2250,13 @@ impl EngineReading {
             last = again;
         }
         Some(last)
+    }
+
+    /// The step transport `transport` is in of the chain it plays, for
+    /// [`Chain::step_of`].
+    pub fn transport_step(&self, transport: usize) -> usize {
+        (self.transport_clocks.get(transport))
+            .map_or(0, |c| c.step.load(Ordering::Acquire) as usize)
     }
 
     /// The engine's rate.

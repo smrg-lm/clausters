@@ -7471,6 +7471,10 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
     f.gesture(ids["arrange:sections"], 5, "selected", json!([[0]]));
     f.click(ids["arrange:to_chain"], 6);
     assert_eq!(mt(&f).chain, vec![mt(&f).sections[0].id]);
+    f.gesture(ids["arrange:play_chain"], 6, "value", json!([1]));
+    assert!(f.editor().plays_chain());
+    f.gesture(ids["arrange:play_chain"], 6, "value", json!([0]));
+    assert!(!f.editor().plays_chain());
     let undone = f.import(json!({"verb": "undo"}));
     assert!(mt(&f).chain.is_empty(), "one entry");
     assert!(

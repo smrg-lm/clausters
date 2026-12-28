@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use clausters_core::timing::transport_pass::TransportPass;
 
+use super::chain::Chain;
 use super::{Cmd, Engine, Garbage, LANE_CAPACITY, SCHED_CAPACITY, cmd_target_nodes};
 use crate::dsp::{BLOCK_SIZE, ProcessCtx, TransportCtx};
 use crate::server::clock_axis::{DeviceSample, PositionAnchor, TransportPosition, TransportSample};
@@ -85,10 +86,19 @@ pub(super) struct TransportState {
     /// it at, and the transport sample that locate landed on. A read is one
     /// add, so the position costs the per-sample path nothing.
     pub(super) position: PositionAnchor,
-    /// The span the position wraps inside while looping. Always non-empty:
-    /// an empty or inverted span is refused before it reaches the engine, and
-    /// the wrap would not terminate over one.
+    /// **The jump ahead**: the position that reaches `end` goes on at `start`.
+    /// The span it wraps inside while looping, never empty (one is refused
+    /// before it reaches the engine, and the wrap would not terminate over
+    /// it); or the way out of the step of `chain` it is in, whose `start` may
+    /// be past its `end`.
     pub(super) looping: Option<Range<u64>>,
+    /// The spans it plays in an order, empty while it plays none, and which
+    /// of them it is in.
+    pub(super) chain: Chain,
+    pub(super) step: usize,
+    /// It went from one step of its chain to another inside this block, said
+    /// once the block is published.
+    pub(super) jumped: bool,
     /// The end mark: where it stops when rolling and no loop is set.
     pub(super) end: Option<EndMark>,
     /// How late what is heard is, in samples (`dsp::compensation`): the end
@@ -137,6 +147,8 @@ pub(super) struct TransportState {
     /// change is never heard -- one asked for too late takes effect a pass
     /// later.
     pub(super) loop_cue: Option<(Option<Range<u64>>, u32)>,
+    /// The chain that change comes with, empty for a loop.
+    pub(super) chain_cue: Chain,
     /// How much of what it plays one of its samples is
     /// ([`Cmd::TransportRecount`]).
     pub(super) speed: f64,
@@ -219,7 +231,7 @@ pub(super) struct Stopping {
 pub(super) enum Edge {
     /// Its stopping phase is over: freeze.
     Freeze,
-    /// The loop's end: wrap.
+    /// The loop's end, or a chain's step's: go on where it says.
     Wrap,
     /// The end mark, with no ramp: stop on it.
     End,
@@ -238,6 +250,9 @@ impl TransportState {
             follow: None,
             position: PositionAnchor::default(),
             looping: None,
+            chain: Chain::default(),
+            step: 0,
+            jumped: false,
             end: None,
             late: 0,
             sched: Vec::with_capacity(SCHED_CAPACITY),
@@ -252,6 +267,7 @@ impl TransportState {
             cue: None,
             reset: false,
             loop_cue: None,
+            chain_cue: Chain::default(),
             speed: 1.0,
             recounted: None,
             unrounded: None,
@@ -293,6 +309,16 @@ impl TransportState {
         self.looping = span;
         self.loop_cue = None;
         self.end = mark;
+    }
+
+    /// **Its position is `to` now**, from its clock's `now` on, in the step of
+    /// its chain that holds it.
+    pub(super) fn put_at(&mut self, to: u64, now: TransportSample) {
+        self.position = PositionAnchor::located(TransportPosition::new(to), now);
+        if !self.chain.is_empty() {
+            self.step = self.chain.step_of(self.step, to, self.rolling);
+            self.looping = self.chain.jump(self.step);
+        }
     }
 
     /// The pass it is on, as a reader carrying its position on wants it:
@@ -357,7 +383,7 @@ impl TransportState {
             // on the block that starts at the end, it is due now rather than
             // never, or the transport would play on past it while the
             // readers hold the loop's start.
-            if span.start < span.end && self.position.at(here).get() == span.end {
+            if self.position.at(here).get() == span.end {
                 return Some((Edge::Wrap, device));
             }
             return self
@@ -439,8 +465,7 @@ impl TransportState {
             self.reset = false;
             // where it was sent while it stopped is where it goes on from
             if let Some(back) = stopping.back {
-                self.position =
-                    PositionAnchor::located(TransportPosition::new(back), self.at(device));
+                self.put_at(back, self.at(device));
             }
             let level = self.fade.at(device);
             let len = ((1.0 - level as f64) * self.fade_len as f64).round() as u64;
@@ -471,6 +496,8 @@ pub(super) struct TransportClocks {
     /// The pass it is on, as [`TransportPass::to_words`]: what a play cursor
     /// carried on between two blocks is bounded by.
     pub(super) pass: [AtomicU64; 4],
+    /// The step of its chain it is in ([`Chain::step_of`]).
+    pub(super) step: AtomicU64,
     /// How much of what it plays one of its samples is, as an `f64`'s bits:
     /// zero, before the first block, is a speed of one.
     pub(super) speed: AtomicU64,
@@ -525,13 +552,42 @@ impl Engine {
         })
     }
 
-    /// **A loop put in place** at device sample `here`, re-anchored there, so
-    /// turning a loop on does not move the transport: it keeps playing from
-    /// where it is and wraps when it first reaches the end.
-    pub(super) fn put_loop(t: &mut TransportState, here: u64, span: Option<Range<u64>>) {
+    /// **A loop put in place** at device sample `here`, or the chain `chain`
+    /// when it lists anything, re-anchored there, so turning one on does not
+    /// move the transport: it keeps playing from where it is and wraps when
+    /// it first reaches the end. Answers the chain it was on, whose memory is
+    /// the network thread's to free.
+    pub(super) fn put_loop(
+        t: &mut TransportState,
+        here: u64,
+        span: Option<Range<u64>>,
+        chain: Chain,
+    ) -> Chain {
         let now = t.at(here);
-        t.position = t.position.wrapped_to(t.position.at(now), now);
-        t.looping = span;
+        let at = t.position.at(now);
+        t.position = t.position.wrapped_to(at, now);
+        t.step = chain.step_of(t.step, at.get(), t.rolling);
+        t.looping = match chain.is_empty() {
+            true => span,
+            false => chain.jump(t.step),
+        };
+        std::mem::replace(&mut t.chain, chain)
+    }
+
+    /// The loop change transport `k` was waiting with, put in place.
+    fn land_loop(&mut self, k: usize, here: u64, span: Option<Range<u64>>) {
+        let t = &mut self.transports[k];
+        t.loop_cue = None;
+        let chain = std::mem::take(&mut t.chain_cue);
+        let was = Self::put_loop(t, here, span, chain);
+        self.free_chain(was);
+    }
+
+    /// Hands a chain nobody plays any more to the network thread.
+    pub(super) fn free_chain(&mut self, chain: Chain) {
+        if !chain.is_empty() {
+            self.push_garbage(Garbage::FreedChain(chain));
+        }
     }
 
     /// Transport `t`'s view at device sample `device`, as its readers read
@@ -566,12 +622,10 @@ impl Engine {
                 continue;
             };
             let ready = self.loop_cue_ready(k, here).is_some();
-            let t = &mut self.transports[k];
             if ready {
-                t.loop_cue = None;
-                Self::put_loop(t, here, span);
+                self.land_loop(k, here, span);
             } else {
-                t.loop_cue = Some((span, waited + 1));
+                self.transports[k].loop_cue = Some((span, waited + 1));
             }
         }
     }
@@ -652,15 +706,14 @@ impl Engine {
             Edge::Wrap => self.loop_cue_ready(k, here),
             _ => None,
         };
-        let t = &mut self.transports[k];
         if let Some(span) = landing {
-            t.loop_cue = None;
-            Self::put_loop(t, here, span);
-            if t.looping.is_none() {
+            self.land_loop(k, here, span);
+            if self.transports[k].looping.is_none() {
                 self.run_released();
                 return;
             }
         }
+        let t = &mut self.transports[k];
         // What freezing it on this sample leaves to do: whether the
         // end mark caused it, and where the pass goes back to.
         let froze = match edge {
@@ -678,6 +731,12 @@ impl Engine {
                 t.position = t
                     .position
                     .wrapped_to(TransportPosition::new(start), t.at(here));
+                // the next step of a chain, and the jump out of it
+                if let Some(next) = t.chain.after(t.step) {
+                    t.step = next;
+                    t.looping = t.chain.jump(next);
+                    t.jumped = true;
+                }
                 // **A wrap is a jump**, as a locate is: what the lanes were
                 // sounding is released on the seam, and the next pass plays
                 // it again from its start -- a note held across the loop's
@@ -731,7 +790,7 @@ impl Engine {
                 t.frozen_from = Some(offset);
             }
             if let Some(back) = back {
-                t.position = PositionAnchor::located(TransportPosition::new(back), t.at(here));
+                t.put_at(back, t.at(here));
                 if let Some(group) = t.group {
                     self.tree.silence_compensation(group);
                 }

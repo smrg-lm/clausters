@@ -144,7 +144,9 @@ class ServerTransport:
         ``position_sample`` is where the transport **stands**, which is
         what a playhead draws: it jumps to wherever a locate puts it and wraps
         inside ``loop``, a ``(start, end)`` pair of samples or ``None`` when
-        looping is off. ``position_sample`` is read from the engine as of its
+        looping is off -- or, on a chain of spans (`transport_chain`), the
+        jump out of the one it is in, whose ``start`` may be past its ``end``.
+        ``position_sample`` is read from the engine as of its
         last completed block -- except right after a locate, which the server
         answers with the place it located to until a block has applied it, so a
         reply in the same breath as a locate (its own broadcast above all) never
@@ -167,7 +169,7 @@ class ServerTransport:
             "group": None if group < 0 else group,
             "transport_sample": int(args[6]),
             "position_sample": int(args[7]),
-            "loop": (loop_start, loop_end) if loop_end > loop_start else None,
+            "loop": (loop_start, loop_end) if loop_end != loop_start else None,
             "end": None if end < 0 else (end, None if back < 0 else back),
             "transport": self.transport_id,
             "follow": None if len(args) < 14 or int(args[13]) < 0 else int(args[13]),
@@ -363,6 +365,32 @@ class ServerTransport:
                                   timeout=timeout, expect=("/done", "/fail"))
         if addr == "/fail":
             raise CommandError(f"/transport_loop failed: {args}")
+        return self
+
+    def transport_chain(self, spans: "list[tuple[int, int]] | None" = None,
+                        repeat: bool = False, timeout: "float | None" = None):
+        """Set (or clear, with ``None``) the **spans of the axis the transport
+        plays in an order** (``/transport_chain``), in samples: each half-open,
+        and as many times as it is listed.
+
+        From the end of one the position goes on at the start of the next,
+        ahead of it or behind, in the engine and on its exact sample, so what
+        reads the axis (a buffer reader, an event lane, a playhead) follows
+        with no gap and nothing sent. Past the last it starts over with
+        ``repeat``; without it it runs on, so a pass that is to stop there
+        has its `transport_end` at the end of the last span.
+
+        Setting one does not move the transport: it is in the first span that
+        holds its position, and a locate takes it into the one that holds where
+        it lands. A chain takes the place of a loop, and a loop of a chain. An
+        empty or inverted span raises."""
+        args_out = [] if not spans else [int(bool(repeat))]
+        for start, end in spans or ():
+            args_out += [_osclib.Int64(int(start)), _osclib.Int64(int(end))]
+        addr, args = self.request("/transport_chain", self.transport_id, *args_out,
+                                  timeout=timeout, expect=("/done", "/fail"))
+        if addr == "/fail":
+            raise CommandError(f"/transport_chain failed: {args}")
         return self
 
     def transport_end(self, end: "int | None" = None, back: "int | None" = None,

@@ -122,7 +122,7 @@ impl Editing {
             .ok_or("this window shows no sequence")?;
         let sequence = shared.lock().unwrap_or_else(|e| e.into_inner());
         let (start, pass) = (roll.playback).space(&sequence, cursor, range, looping, rate);
-        let time = Stretch::of(start, pass);
+        let time = Stretch::of(start, &pass);
         let engine = self.engine.as_mut().ok_or("the window has no engine")?;
         let id = engine.record_midi(transport, start)?;
         if let Err(why) = roll.playback.roll(&sequence, start, pass, rate, ids) {

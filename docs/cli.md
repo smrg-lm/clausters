@@ -125,7 +125,7 @@ carries out itself, each at its exact sample like the rest of the bundle:
 `/transport_group` (the group it governs, which the score makes with
 `/group_new`), `/transport_follow`, `/transport_play` with no position,
 `/transport_stop`, `/transport_locateSample`, `/transport_loop`,
-`/transport_end` and `/transport_fade`. That is what a render playing a take
+`/transport_chain`, `/transport_end` and `/transport_fade`. That is what a render playing a take
 at the transport's position needs (`TransportDiskIn` over a buffer the
 render's application feeds), and what a multitrack's playback sends, so a
 render of a multitrack is the steps its playback answers; a play from a beat

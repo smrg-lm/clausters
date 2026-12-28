@@ -3682,12 +3682,6 @@ holds what is open.
   as data over the wire, read back as a value of its own), whose window
   shows it, and what becomes of a section whose script is gone.
 
-- ⬜ **The chain of sections played live** *(left out of `X66`,
-  2026-12-09)*. A chain is heard by flattening it into the timeline, one
-  edit. Playing the timeline in the chain's order without writing it needs
-  the transport to jump between sections, which the playback's lanes do not
-  do.
-
 - ⬜ **A plot of notes or of a symbolic score is a view, not an editor**
   *(the user, 2026-12-21)*. `plot` of an `EventSequence`, a `Timeline` or a
   `Score` opens the notes or the score editor through `edit`, read-only:

@@ -11,7 +11,7 @@
 //! mark and governed group.
 
 use super::super::*;
-use crate::server::engine::EndMark;
+use crate::server::engine::{Chain, EndMark};
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::timing::transport_pass::Locate;
 
@@ -63,7 +63,13 @@ impl OscServer {
         // first moves every block and only the audio thread knows it, the
         // second only changes when a client sets it.
         let position_sample = self.transport_position(k) as i64;
-        let (loop_start, loop_end) = t.loop_span.unwrap_or((0, 0));
+        // of a chain, the jump out of the step it is in
+        let step = self.chains.get(&k).and_then(|chain| {
+            let step = self.handle.reading().transport_step(k);
+            chain.jump(chain.step_of(step, position_sample as u64, t.playing))
+        });
+        let step = step.map(|jump| (jump.start as i64, jump.end as i64));
+        let (loop_start, loop_end) = step.or(t.loop_span).unwrap_or((0, 0));
         let (end, back) = match t.end_mark {
             Some((end, back)) => (end, back.unwrap_or(-1)),
             None => (-1, -1),
@@ -382,8 +388,65 @@ impl OscServer {
             span: span.map(|(s, e)| s as u64..e as u64),
         })?;
         self.transports[k].loop_span = span;
+        self.chains.remove(&k);
         self.lanes_jumped(k);
         self.changed(from, "/transport_loop", k)
+    }
+
+    /// `/transport_chain <transport:int32> [<repeat:int32> (<start:int64>
+    /// <end:int64>)+]` -- the spans of the axis the position plays in their
+    /// order, each half-open and as many times as it is listed; **no arguments
+    /// is no chain**.
+    ///
+    /// Reaching the end of one, the position goes on at the start of the
+    /// next, in the engine and on its sample, as a loop's wrap does. Past the
+    /// last it starts over with `repeat`, or runs on to the end mark. A chain
+    /// takes the place of a loop and a loop of a chain.
+    ///
+    /// Setting one does **not** move the transport: it is in the first step
+    /// whose span holds its position, and a locate puts it in the next one
+    /// that holds where it lands. In none of them, it plays on to the end of
+    /// the step in hand, or past it.
+    pub(in crate::osc::server) fn handle_transport_chain(
+        &mut self,
+        mut args: Args,
+        from: ClientId,
+    ) -> Answer {
+        let k = self.transport_arg(&mut args)?;
+        let mut spans = Vec::new();
+        let repeats = match args.opt_int()? {
+            None => false,
+            Some(repeats) => {
+                while let Some(start) = args.opt_long()? {
+                    let end = args.long()?;
+                    if start < 0 || end < 0 {
+                        return Err("a chain's span needs 0 <= start < end".into());
+                    }
+                    spans.push((start as u64, end as u64));
+                }
+                if spans.is_empty() {
+                    return Err("a chain needs a span".into());
+                }
+                repeats != 0
+            }
+        };
+        let chain = Chain::new(&spans, repeats)?;
+        self.send_engine(Cmd::TransportChain {
+            transport: k,
+            chain: chain.clone(),
+        })?;
+        self.transports[k].loop_span = None;
+        self.keep_chain(k, chain);
+        self.lanes_jumped(k);
+        self.changed(from, "/transport_chain", k)
+    }
+
+    /// The chain transport `k` was sent, kept to feed its lanes by.
+    pub(in crate::osc::server) fn keep_chain(&mut self, k: usize, chain: Chain) {
+        match chain.is_empty() {
+            true => self.chains.remove(&k),
+            false => self.chains.insert(k, chain),
+        };
     }
 
     /// `/transport_end <transport:int32> [<end:int64> [<return:int64>]]` -- the **end mark**: the

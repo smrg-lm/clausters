@@ -98,6 +98,9 @@ impl MultitrackEditor {
             out.transport = Some(self.stopped());
             return (None, Vec::new());
         }
+        if self.window.map(i64::from) == Some(widget) && tag == arrange_panel::PLAY_CHAIN_VERB {
+            return (self.turn_chain(out), Vec::new());
+        }
         // **Whether a pass stops where the contents end**: the transport's
         // own switch, flipped by the key, the menu's entry and the tool
         if self.window.map(i64::from) == Some(widget) && tag == STOP_AT_END_VERB {

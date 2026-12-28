@@ -47,7 +47,7 @@ use clausters_net::loopback;
 use crate::server::clock_axis::TransportSample;
 use crate::server::defstore::{self, DefKind, DefStore};
 use crate::server::engine::cmd_target_nodes;
-use crate::server::engine::{Cmd, EngineHandle, Garbage, NodeEventKind, report_rejected};
+use crate::server::engine::{Chain, Cmd, EngineHandle, Garbage, NodeEventKind, report_rejected};
 use crate::server::nrt::{NrtAction, NrtJob, NrtRequest, NrtRunner};
 
 mod async_pipes;
@@ -328,6 +328,8 @@ pub struct OscServer {
     /// Each transport's network-side state -- its grid, its rolling state, its
     /// bindings -- indexed by transport id and sized at boot (`--transports`).
     transports: Vec<Transport>,
+    /// The chain of spans each transport plays, for those that play one.
+    chains: std::collections::HashMap<usize, Chain>,
     /// **The event lanes** (`/lane_new`), by id: what each holds and what of
     /// it is on the engine's lane queue. See [`lanes`].
     lanes: lanes::EventLanes,
@@ -748,6 +750,15 @@ impl OscServer {
                 Cmd::TransportLoop { transport, span } => {
                     if let Some(t) = self.transports.get_mut(*transport) {
                         t.loop_span = span.as_ref().map(|s| (s.start as i64, s.end as i64));
+                        self.chains.remove(transport);
+                        moved.push(*transport);
+                        jumped.push(*transport);
+                    }
+                }
+                Cmd::TransportChain { transport, chain } => {
+                    if let Some(t) = self.transports.get_mut(*transport) {
+                        t.loop_span = None;
+                        self.keep_chain(*transport, chain.clone());
                         moved.push(*transport);
                         jumped.push(*transport);
                     }

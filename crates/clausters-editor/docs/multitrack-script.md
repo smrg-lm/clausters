@@ -771,7 +771,8 @@ editor.remove_curve(curve)                          # with its points
 editor.add_section(0.0, 8.0, "verse")
 editor.copy_section(editor.multitrack.sections[0], 16.0)
 editor.set_chain([verse, chorus, verse])
-editor.flatten_chain()
+editor.play_chain()                                 # a switch: play in that order
+editor.flatten_chain()                              # an edit: the timeline is the chain
 editor.take_snapshot("rough")
 editor.recall_snapshot(editor.multitrack.snapshots[0], ["level"])
 editor.show_lanes(track)                            # its lanes as rows
@@ -866,7 +867,7 @@ Beside the members every application shares
 | `record()`, `recording`, `arm(track, on)`, `armed`, `punch(start, end)`, `count_in(bars)`, `pre_roll(bars)` | `record()`, `recording()`, ... | recording |
 | `enable_curve`, `arm_curve`, `curves_armed`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |
-| `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
+| `add_section`, `copy_section`, `delete_section`, `set_chain`, `play_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
 | `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
 | `show_effects(owner, processes=False)` | `showEffects(owner, { processes })` | the effects panel, and the chain it shows: a box's processes with `processes` |
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |

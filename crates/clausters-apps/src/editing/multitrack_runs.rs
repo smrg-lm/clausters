@@ -1355,6 +1355,13 @@ impl Editing {
             // whether it rolls is the engine's: a pass may have ended on its own
             self.multitrack_rolling(tracks);
         }
+        let chained = matches!(self.member(member), Some(Member::Multitrack(e)) if e.plays_chain());
+        if chained != tracks.playback.chained() {
+            self.recording_ended(member, tracks, ids, ran);
+            let here = self.multitrack_position(tracks);
+            let here = here.map(|secs| tracks.frame(secs));
+            tracks.playback.set_chained(chained, here);
+        }
         // **a move of the transport ends a recording**, before it moves; a
         // selection drawn meanwhile is the next pass's
         let moves = matches!(

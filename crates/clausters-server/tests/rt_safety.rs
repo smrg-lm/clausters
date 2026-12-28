@@ -2313,3 +2313,45 @@ fn an_mpe_stream_does_not_allocate_on_the_audio_thread() {
         assert_no_alloc(|| engine.process_block(&mut out));
     }
 }
+
+/// **A chain's jumps, and one chain put in place of another, on the audio
+/// thread**: neither builds nor frees, and what is replaced goes back to be
+/// freed.
+#[test]
+fn a_transport_goes_through_a_chain_without_allocating() {
+    use clausters::server::engine::Chain;
+    let (mut engine, mut handle) = engine_pair(48_000.0, 2);
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    let chain = |spans: &[(u64, u64)]| Cmd::TransportChain {
+        transport: 0,
+        chain: Chain::new(spans, true).unwrap(),
+    };
+    for cmd in [
+        chain(&[(0, 100), (500, 530), (30, 70)]),
+        Cmd::TransportRun {
+            transport: 0,
+            rolling: true,
+        },
+    ] {
+        handle.send(cmd).ok().unwrap();
+    }
+    assert_no_alloc(|| {
+        for _ in 0..20 {
+            engine.process_block(&mut out);
+        }
+    });
+    for cmd in [
+        chain(&[(700, 800), (0, 90)]),
+        Cmd::TransportLoop {
+            transport: 0,
+            span: Some(0..200),
+        },
+    ] {
+        handle.send(cmd).ok().unwrap();
+        assert_no_alloc(|| {
+            for _ in 0..20 {
+                engine.process_block(&mut out);
+            }
+        });
+    }
+}

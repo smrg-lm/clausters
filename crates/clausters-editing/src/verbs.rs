@@ -740,6 +740,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("copy_section", &[], "Copy the section to the cursor"),
     verb("delete_section", &[], "Delete the section"),
     verb("set_chain", &[], "Set the chain"),
+    toggle("play_chain", &[], "Play the chain"),
     verb("flatten_chain", &[], "Flatten the chain"),
     verb("curve_enable", &[], "Turn curves on or off"),
     verb("curve_arm", &[], "Arm curves to write"),

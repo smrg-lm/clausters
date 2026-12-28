@@ -533,7 +533,7 @@ impl Op {
         Op::Play {
             file: file.map_or(0, |f| f as u64),
             start: play.map_or(0, |p| p.start),
-            pass: play.map(|p| p.pass),
+            pass: play.as_ref().map(|p| p.pass.clone()),
         }
     }
 

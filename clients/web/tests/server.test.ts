@@ -471,6 +471,26 @@ test("a governed group freezes the transport clock", { skip: !hasServer }, async
     });
 });
 
+test("a chain of spans is played in its order, on and back", { skip: !hasServer }, async () => {
+    await withServer(async (server) => {
+        const governed = new Group({ server });
+        await server.transportGroup(governed);
+        await server.transportChain([[0, 4_800], [96_000, 100_800], [48_000, 52_800]]);
+        assert.deepEqual((await server.transportState()).loop, [96_000, 4_800], "the jump ahead");
+        await server.transportEnd(52_800, 0);
+        await server.transportPlay();
+        await sleep(600);
+        const ended = await server.transportState();
+        assert.equal(ended.playing, false, "past the last span");
+        assert.equal(ended.positionSample, 0, "and went back");
+        await server.transportChain();
+        assert.equal((await server.transportState()).loop, null);
+        await server.transportEnd();
+        await server.transportGroup(null);
+        governed.free();
+    });
+});
+
 test("the end mark stops a rolling transport and goes back", { skip: !hasServer }, async () => {
     await withServer(async (server) => {
         const governed = new Group({ server });

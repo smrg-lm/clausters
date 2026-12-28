@@ -1589,6 +1589,15 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         many times as it is listed. One edit."""
         return self._timeline_verb("set_chain", chain=[_id_of(s) for s in sections])
 
+    def play_chain(self) -> bool:
+        """Switch whether the transport plays the chain: a play over no
+        selection then goes through the sections it lists, in its order and
+        over the timeline as it is, and starts over at the end with the loop
+        on -- the window's ``play_chain`` (`verb`). It is no edit
+        (`flatten_chain` is), and a render is of the timeline. With no
+        chain to play it is refused, a `ValueError` that says so."""
+        return self.verb("play_chain")
+
     def flatten_chain(self) -> bool:
         """**The chain made the timeline**: each section it lists, with what
         it covers, one after another from the start. One edit."""

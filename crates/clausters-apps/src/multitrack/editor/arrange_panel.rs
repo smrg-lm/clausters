@@ -14,6 +14,9 @@ use clausters_document::NodeId;
 /// The arrangement's panel, View > Arrange.
 pub const ARRANGE_PANEL: &str = "arrange";
 
+/// Whether the transport plays the chain, Track > Sections > Play the chain.
+pub const PLAY_CHAIN_VERB: &str = "play_chain";
+
 /// The prefix of the panel's widgets.
 const PREFIX: &str = "arrange";
 const SECTIONS: &str = "arrange:sections";
@@ -21,6 +24,7 @@ const COPY: &str = "arrange:copy";
 const DELETE: &str = "arrange:delete";
 const TO_CHAIN: &str = "arrange:to_chain";
 const CHAIN: &str = "arrange:chain";
+const PLAY_CHAIN: &str = "arrange:play_chain";
 const CLEAR_CHAIN: &str = "arrange:clear_chain";
 const FLATTEN: &str = "arrange:flatten";
 const SNAPSHOTS: &str = "arrange:snapshots";
@@ -39,6 +43,7 @@ const NAMES: &[&str] = &[
     DELETE,
     TO_CHAIN,
     CHAIN,
+    PLAY_CHAIN,
     CLEAR_CHAIN,
     FLATTEN,
     SNAPSHOTS,
@@ -98,9 +103,10 @@ impl MultitrackEditor {
         }
         let m = self.multitrack();
         Some(format!(
-            "{:?} {:?} {:?} {:?}",
+            "{:?} {:?} {:?} {:?} {:?}",
             m.sections,
             m.chain,
+            self.plays_chain,
             m.snapshots.iter().map(|s| &s.name).collect::<Vec<_>>(),
             self.arrange
         ))
@@ -171,6 +177,9 @@ impl MultitrackEditor {
                 chain_rows,
                 usize::MAX,
             ),
+            json!({"type": "toggle", "id": id(PLAY_CHAIN), "label": "Play the chain",
+                   "value": u8::from(self.plays_chain),
+                   "enabled": self.plays_chain || !m.chain.is_empty()}),
             crate::forms::buttons(&[
                 button(CLEAR_CHAIN, "Clear", !m.chain.is_empty()),
                 button(FLATTEN, "Flatten", !m.chain.is_empty()),
@@ -311,6 +320,7 @@ impl MultitrackEditor {
             SNAPSHOTS => chosen(&mut self.arrange.snapshot, row()),
             LANES => chosen(&mut self.arrange.lane, row()),
             CHAIN => {}
+            PLAY_CHAIN => return Some((self.turn_chain(out), Vec::new())),
             // **a button acts on its click**, and on none of its other reports
             _ if !crate::panels::clicked(tag) => return Some((None, Vec::new())),
             _ => {
@@ -320,6 +330,24 @@ impl MultitrackEditor {
         }
         out.restructure = true;
         Some((None, Vec::new()))
+    }
+
+    /// Whether a pass over no selection plays the chain of sections.
+    #[must_use]
+    pub fn plays_chain(&self) -> bool {
+        self.plays_chain
+    }
+
+    /// **The transport plays the chain, or the timeline again**: the
+    /// window's switch, no edit, which its holder's playback follows. Refused
+    /// while there is no chain to play.
+    pub(super) fn turn_chain(&mut self, out: &mut Outcome) -> Option<String> {
+        if !self.plays_chain && self.multitrack().chain.is_empty() {
+            return Some("the chain is empty: add sections to it".into());
+        }
+        self.plays_chain = !self.plays_chain;
+        out.restructure = true;
+        None
     }
 
     /// **The timeline verb a button is**, with the row chosen named.

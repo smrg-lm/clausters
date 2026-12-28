@@ -413,6 +413,44 @@ fn the_position_wraps_inside_a_loop_to_the_sample() {
     );
 }
 
+/// **A chain's jumps are cut to the sample**, on and back, and a locate puts
+/// the transport in the step that holds where it lands.
+#[test]
+fn the_position_goes_through_a_chain_to_the_sample() {
+    let (mut engine, mut handle) = engine_pair(48_000.0, 2);
+    let chain = clausters::server::engine::Chain::new(&[(10, 110), (500, 530), (0, 50)], true);
+    let chain = chain.unwrap();
+    for cmd in [
+        Cmd::TransportLocate {
+            transport: 0,
+            position: 10,
+        },
+        Cmd::TransportChain {
+            transport: 0,
+            chain,
+        },
+        Cmd::TransportRun {
+            transport: 0,
+            rolling: true,
+        },
+    ] {
+        handle.send(cmd).ok().unwrap();
+    }
+    // 100, 30 and 50 samples: 256 is one round of 180 and 76 more
+    run_blocks(&mut engine, 4);
+    assert_eq!(handle.current_transport_position(0), 10 + 76);
+    handle
+        .send(Cmd::TransportLocate {
+            transport: 0,
+            position: 505,
+        })
+        .ok()
+        .unwrap();
+    // 25 left of the second, and 39 into the third
+    run_blocks(&mut engine, 1);
+    assert_eq!(handle.current_transport_position(0), 39);
+}
+
 /// A loop is half-open, so its end sample is never played and its length is
 /// exactly `end - start`: after one full pass the position is back at the
 /// start, not one past it.

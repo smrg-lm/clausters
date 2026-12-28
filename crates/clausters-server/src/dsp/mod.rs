@@ -190,7 +190,8 @@ pub const CUE_LEAD: usize = 4096;
 
 /// **A transport's loop, in the frames of a list a reader plays**: the
 /// reader that reaches frame `to` goes on at frame `from`, so the disk side
-/// renders the loop straight through and a wrap costs no refill. What
+/// renders the loop straight through and a wrap costs no refill. The jump out
+/// of a chain's step is one more, whose `from` may be past its `to`. What
 /// `TransportDiskIn` and its owner share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListWrap {
@@ -206,13 +207,18 @@ impl ListWrap {
     /// a loop that starts before it wraps to its first frame (the reader
     /// waits there while the transport is before the list), and one that
     /// ends after it wraps at its end (the frames past it are silence).
-    /// `None` when the loop does not cross the list.
+    /// `None` when the loop does not cross the list, and for a jump on past
+    /// its end, after which there is nothing to read.
     pub fn of(looping: Option<(u64, u64)>, delta: f64, frames: u64) -> Option<Self> {
         let (start, end) = looping?;
         let frame = |p: u64| (p as f64 + delta).floor();
         let from = frame(start).max(0.0) as u64;
         let to = frame(end).clamp(0.0, frames as f64) as u64;
-        (from < to).then_some(Self { from, to })
+        let reads = match start < end {
+            true => from < to,
+            false => from > to && from < frames,
+        };
+        reads.then_some(Self { from, to })
     }
 
     /// The frame `by` frames after `frame`, wrapped when it crosses `to` from
@@ -221,7 +227,10 @@ impl ListWrap {
     pub fn advance(wrap: Option<Self>, frame: u64, by: u64) -> u64 {
         let next = frame + by;
         match wrap {
-            Some(w) if frame < w.to && next >= w.to => w.from + (next - w.to) % (w.to - w.from),
+            Some(w) if frame < w.to && next >= w.to => match w.to.checked_sub(w.from) {
+                Some(length) if length > 0 => w.from + (next - w.to) % length,
+                _ => w.from + (next - w.to),
+            },
             _ => next,
         }
     }
@@ -1137,7 +1146,8 @@ pub struct TransportCtx {
     /// where a falling one ends (the freeze), and a rising one ends at `1`.
     pub fade_step: f32,
     /// **The span the position wraps inside**, `[start, end)`, while the
-    /// transport loops. A disk reader reads it straight through
+    /// transport loops, or the jump out of the step it is in of a chain, whose
+    /// `start` may be past its `end`. A disk reader reads it straight through
     /// ([`ListWrap`]), so its wrap is in the ring before the position gets
     /// there; nothing else needs it, since the engine cuts the block at the
     /// wrap.

@@ -78,7 +78,7 @@ impl Held {
 
 /// **How a pass ends**: it loops over a span, or it runs until an end and
 /// goes back. Frames of whatever the caller counts in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Pass {
     /// Over and over, inside the half-open span.
@@ -94,6 +94,16 @@ pub enum Pass {
     Until {
         /// The frame it stops on, if it stops.
         end: Option<u64>,
+        /// The frame it goes back to.
+        back: u64,
+    },
+    /// Through `spans` in their order, one after another wherever each is,
+    /// and back to `back` at the end of the last, or over and over.
+    Chain {
+        /// Each `[from, to)`, as many times as it plays.
+        spans: Vec<(u64, u64)>,
+        /// Whether it starts over past the last.
+        repeats: bool,
         /// The frame it goes back to.
         back: u64,
     },
@@ -138,13 +148,31 @@ pub fn space(
     (start, pass)
 }
 
+/// **What the space bar plays of a chain of `spans`**, none of them empty:
+/// from the cursor where one of them holds it, and from the start of the
+/// first otherwise, since nothing outside them is played.
+pub fn through(spans: Vec<(u64, u64)>, repeats: bool, cursor: u64) -> (u64, Pass) {
+    let held = spans.iter().any(|&(from, to)| (from..to).contains(&cursor));
+    let start = match spans.first() {
+        Some(&(from, _)) if !held => from,
+        _ => cursor,
+    };
+    let back = cursor;
+    let pass = Pass::Chain {
+        spans,
+        repeats,
+        back,
+    };
+    (start, pass)
+}
+
 /// **Whether a transport rolls, and whether its pass loops**: the state the
 /// rules read, and what each rule answers in transport ops.
 ///
 /// `transport` is `None` while a playback has none yet: the state still
 /// moves, and nothing is asked of a transport that is not there. `at`
 /// crosses a caller's frame to the transport's sample.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Passes {
     rolling: bool,
     /// The pass last asked for, which says how it ends.
@@ -163,7 +191,10 @@ impl Passes {
 
     /// Whether the pass last asked for loops.
     pub fn looping(&self) -> bool {
-        matches!(self.pass, Some(Pass::Loop { .. }))
+        matches!(
+            self.pass,
+            Some(Pass::Loop { .. } | Pass::Chain { repeats: true, .. })
+        )
     }
 
     /// **Whether the transport stands where a pause left it**: a play then
@@ -214,6 +245,7 @@ impl Passes {
         pass: Pass,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
+        let marks = transport.map_or_else(Vec::new, |t| pass_ops(t, &pass, at));
         self.pass = Some(pass);
         self.rolling = true;
         self.paused = false;
@@ -222,7 +254,7 @@ impl Passes {
             return Vec::new();
         };
         let mut ops = vec![Op::TransportReset { transport }];
-        ops.extend(pass_ops(transport, pass, at));
+        ops.extend(marks);
         ops.push(Op::TransportLocate {
             transport,
             sample: at(start),
@@ -244,8 +276,9 @@ impl Passes {
         if !self.rolling {
             return Vec::new();
         }
+        let ops = transport.map_or_else(Vec::new, |t| pass_ops(t, &pass, at));
         self.pass = Some(pass);
-        transport.map_or_else(Vec::new, |t| pass_ops(t, pass, at))
+        ops
     }
 
     /// **The selection was redrawn while the pass loops**: the loop is now
@@ -268,7 +301,7 @@ impl Passes {
         let Some(transport) = transport else {
             return Vec::new();
         };
-        let mut ops = pass_ops(transport, Pass::Loop { from, to }, at);
+        let mut ops = pass_ops(transport, &Pass::Loop { from, to }, at);
         if place {
             ops.extend(locate(Some(transport), from, at));
         }
@@ -287,18 +320,21 @@ impl Passes {
         speed: f64,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
-        let held = self.pass.filter(|_| self.rolling || self.paused);
+        let held = (self.pass.as_ref()).filter(|_| self.rolling || self.paused);
         let (span, mark) = held.map_or((None, None), |pass| pass_marks(pass, at));
         self.recounted = !self.rolling;
-        transport
-            .map(|transport| Op::TransportRecount {
-                transport,
-                speed,
-                span,
-                mark,
-            })
-            .into_iter()
-            .collect()
+        let Some(transport) = transport else {
+            return Vec::new();
+        };
+        let mut ops = vec![Op::TransportRecount {
+            transport,
+            speed,
+            span,
+            mark,
+        }];
+        // a chain counted on the old one is dropped with it
+        ops.extend(held.and_then(|pass| chain_op(transport, pass, at)));
+        ops
     }
 
     /// Rolls the transport again from where it stands, its readers ready
@@ -362,9 +398,9 @@ impl Passes {
         pass: Pass,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
+        let mut ops = transport.map_or_else(Vec::new, |t| pass_ops(t, &pass, at));
         self.pass = Some(pass);
         self.recounted = true;
-        let mut ops = transport.map_or_else(Vec::new, |t| pass_ops(t, pass, at));
         ops.extend(locate(transport, frame, at));
         ops
     }
@@ -437,19 +473,45 @@ pub(crate) fn following_and_governed(handle: &str, governed: &str, transport: i3
 type Span = (i64, i64);
 
 /// The loop and the end mark `pass` is, in the transport's samples.
-fn pass_marks(pass: Pass, at: &dyn Fn(u64) -> i64) -> (Option<Span>, Option<Span>) {
+fn pass_marks(pass: &Pass, at: &dyn Fn(u64) -> i64) -> (Option<Span>, Option<Span>) {
+    let until = |end: Option<u64>, back: u64| end.map(|end| (at(end), at(back)));
     match pass {
-        Pass::Loop { from, to } => (Some((at(from), at(to))), None),
-        Pass::Until { end, back } => (None, end.map(|end| (at(end), at(back)))),
+        Pass::Loop { from, to } => (Some((at(*from), at(*to))), None),
+        Pass::Until { end, back } => (None, until(*end, *back)),
+        // out of the last there is no jump, and it is the end of the pass
+        Pass::Chain {
+            spans,
+            repeats,
+            back,
+        } => {
+            let end = spans.last().filter(|_| !repeats).map(|(_, to)| *to);
+            (None, until(end, *back))
+        }
     }
 }
 
-/// **The loop and the end mark `pass` asks of the transport**: one of the
-/// two, and the other cleared.
-pub fn pass_ops(transport: i32, pass: Pass, at: &dyn Fn(u64) -> i64) -> Vec<Op> {
+/// The chain `pass` is, when it is one.
+fn chain_op(transport: i32, pass: &Pass, at: &dyn Fn(u64) -> i64) -> Option<Op> {
+    let Pass::Chain { spans, repeats, .. } = pass else {
+        return None;
+    };
+    Some(Op::TransportChain {
+        transport,
+        spans: spans
+            .iter()
+            .map(|(from, to)| (at(*from), at(*to)))
+            .collect(),
+        repeats: *repeats,
+    })
+}
+
+/// **The loop or the chain and the end mark `pass` asks of the transport**,
+/// what it does not ask cleared: a loop takes the place of a chain, and a
+/// chain of a loop.
+pub fn pass_ops(transport: i32, pass: &Pass, at: &dyn Fn(u64) -> i64) -> Vec<Op> {
     let (span, mark) = pass_marks(pass, at);
     vec![
-        Op::TransportLoop { transport, span },
+        chain_op(transport, pass, at).unwrap_or(Op::TransportLoop { transport, span }),
         Op::TransportEnd { transport, mark },
     ]
 }
@@ -559,11 +621,39 @@ mod tests {
         );
     }
 
+    /// **A chain plays from the cursor where one of its spans holds it**, and
+    /// from its first otherwise; it stops at the end of its last, wherever on
+    /// the axis that is, and one that repeats at none.
+    #[test]
+    fn a_chain_plays_from_the_cursor_inside_it_and_stops_past_its_last() {
+        let spans = vec![(100, 200), (500, 600), (0, 50)];
+        assert_eq!(through(spans.clone(), false, 520).0, 520);
+        let (start, pass) = through(spans.clone(), false, 300);
+        assert_eq!(start, 100);
+        let chain = |repeats| Op::TransportChain {
+            transport: 3,
+            spans: vec![(100, 200), (500, 600), (0, 50)],
+            repeats,
+        };
+        let end = |mark| Op::TransportEnd { transport: 3, mark };
+        assert_eq!(
+            pass_ops(3, &pass, &same),
+            [chain(false), end(Some((50, 300)))]
+        );
+        let mut passes = Passes::default();
+        let (start, pass) = through(spans, true, 300);
+        let played = passes.play(Some(3), start, pass, &same);
+        assert_eq!(played[1..3], [chain(true), end(None)]);
+        assert!(passes.looping());
+        // counted again, it is sent again
+        assert_eq!(passes.recount(Some(3), 1.0, &same)[1..], [chain(true)]);
+    }
+
     /// **A pass that runs on clears the end mark**, so the transport does
     /// not stop on the one a pass before it set.
     #[test]
     fn a_pass_with_no_end_clears_the_mark() {
-        let ops = pass_ops(3, Pass::Until { end: None, back: 0 }, &same);
+        let ops = pass_ops(3, &Pass::Until { end: None, back: 0 }, &same);
         assert_eq!(
             ops,
             vec![
@@ -638,14 +728,14 @@ mod tests {
             back: 30,
         };
         assert_eq!(
-            passes.place(Some(1), 30, until, &same),
+            passes.place(Some(1), 30, until.clone(), &same),
             locate(Some(1), 30, &same),
             "stopped: it stands there"
         );
-        passes.play(Some(1), 0, until, &same);
-        let placed = passes.place(Some(1), 30, until, &same);
+        passes.play(Some(1), 0, until.clone(), &same);
+        let placed = passes.place(Some(1), 30, until.clone(), &same);
         let (pass, located) = placed.split_at(placed.len() - 1);
-        assert_eq!(pass, &pass_ops(1, until, &same)[..]);
+        assert_eq!(pass, &pass_ops(1, &until, &same)[..]);
         assert_eq!(located, &locate(Some(1), 30, &same)[..]);
         passes.pause(Some(1));
         assert!(passes.paused());
