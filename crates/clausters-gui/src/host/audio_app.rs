@@ -404,8 +404,9 @@ pub(super) enum FromApp {
         outcome: Result<Vec<String>, String>,
         reply: Option<Reply>,
     },
-    /// **Window `def_id` was not opened**: the multitrack it was asked to open
-    /// (`path`) is window `window`'s, which comes forward instead. `adopt`
+    /// **Window `def_id` was not opened**: the document it was asked to open
+    /// (`path`) is window `window`'s, which is the answer where it is the same
+    /// application's. `adopt`
     /// says whether the open asked for the file alone, which the asker may
     /// take that window over for, or brought contents of its own.
     Held {
@@ -437,9 +438,14 @@ pub(super) enum FromApp {
     },
     /// **A file for application `app` to open** (`"audio"`, `"notes"`,
     /// `"score"`), in a window of its own: a source of a multitrack's list
-    /// double-clicked, or a file let go over a roll or a score. The audio
-    /// editor brings forward the window that holds it already.
-    Open { app: String, path: String },
+    /// double-clicked, or a file let go over a roll or a score. The window of
+    /// that application that holds it already comes forward, and `from`, the
+    /// window it was asked in, says why one did not open.
+    Open {
+        from: i32,
+        app: String,
+        path: String,
+    },
     /// **A roll's conversion made a copy** (`sequence`, written in another
     /// format): the host opens it in a roll of its own, titled `title`, apart
     /// from every other window's order.
@@ -1029,8 +1035,8 @@ impl App {
                 chrome,
                 reply,
             } => {
-                // **a multitrack open in a window is not opened twice**: an open
-                // of it is that window's, which comes forward instead
+                // **a document open in a window is not opened twice**: an open
+                // of it is that window's, or is refused
                 let asked = match (&kind, &data) {
                     (AppKind::Multitrack, Some(AppData::Snapshot(snapshot))) => {
                         snapshot.path.clone().map(|path| (path, false))
@@ -1040,6 +1046,7 @@ impl App {
                     (AppKind::Score, Some(AppData::Score { mei, .. })) => {
                         path.clone().map(|path| (path, mei.is_none()))
                     }
+                    (AppKind::Notes, _) => path.clone().map(|path| (path, true)),
                     _ => None,
                 };
                 // **a sound file open in a window is not opened twice**:
@@ -1235,8 +1242,8 @@ impl App {
         }
     }
 
-    /// **The window that holds the multitrack at `path`**: one open over it,
-    /// or one still opening over it, whose multitrack is opened once it is
+    /// **The window that holds the document at `path`**: one open over it,
+    /// or one still opening over it, whose document is opened once it is
     /// bound.
     fn holding(&self, path: &str) -> Option<i32> {
         self.windows
@@ -2346,23 +2353,8 @@ impl App {
     /// props, and the actions' readings when they moved.
     fn said(&mut self, def_id: i32, ran: Ran, say: bool) {
         let mut effects = Vec::with_capacity(ran.effects.len());
-        let mut focus = Vec::new();
         for mut effect in ran.effects {
             match effect["kind"].as_str().unwrap_or_default() {
-                // **a sound file another window holds**: that window comes
-                // forward with the file in focus
-                "front" => {
-                    if let (Some(member), Some(file)) = (
-                        effect["member"]
-                            .as_u64()
-                            .and_then(|m| MemberId::try_from(m).ok()),
-                        effect["file"].as_i64(),
-                    ) && let Some(window) = self.window_of(member)
-                    {
-                        effect["window"] = json!(window);
-                        focus.push((window, member, file));
-                    }
-                }
                 "publish" => effect["def"] = self.window_def(def_id),
                 // **the document a client handed over is let go**: it is
                 // handed back, and the client goes on holding the window
@@ -2414,6 +2406,7 @@ impl App {
                             self.out.send(
                                 Vec::new(),
                                 FromApp::Open {
+                                    from: def_id,
                                     app: app.clone(),
                                     path: path.to_string(),
                                 },
@@ -2479,9 +2472,6 @@ impl App {
                 say,
             },
         );
-        for (window, member, file) in focus {
-            self.focus_file(window, member, file);
-        }
         // **what one window did moves what the others offer**: two windows
         // over one structure walk one history, so an edit in one is what an
         // undo in the other takes back, and its menu and key must say so

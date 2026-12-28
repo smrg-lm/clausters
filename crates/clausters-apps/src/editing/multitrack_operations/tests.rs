@@ -1093,7 +1093,7 @@ fn a_roll_joins_its_own_multitracks_order_whatever_its_key() {
 }
 
 #[test]
-fn a_multitrack_open_in_one_window_brings_it_forward_instead_of_opening_twice() {
+fn a_multitrack_open_in_one_window_is_refused_in_another() {
     let mut f = Fixture::new();
     let other = f.second();
     for (member, window) in [(f.member, 39), (other, 49)] {
@@ -1119,14 +1119,15 @@ fn a_multitrack_open_in_one_window_brings_it_forward_instead_of_opening_twice() 
         &mut f.disk,
         &mut f.ids,
     );
+    let Some(Err(raised)) = &again.end else {
+        panic!("{:?}", again.end)
+    };
     assert!(
-        again
-            .effects
-            .iter()
-            .any(|effect| effect["kind"] == "front" && effect["window"] == 39),
-        "{again:?}"
+        raised
+            .message
+            .ends_with("is open in another window, in the multitrack editor"),
+        "{raised:?}"
     );
-    assert!(matches!(again.end, Some(Err(_))), "{:?}", again.end);
     assert_eq!(f.editing.multitrack_query(other, "file"), before);
     // the window that holds it opens it again from its file
     let reread = f.editing.start(
@@ -1136,13 +1137,7 @@ fn a_multitrack_open_in_one_window_brings_it_forward_instead_of_opening_twice() 
         &mut f.disk,
         &mut f.ids,
     );
-    assert!(
-        !reread
-            .effects
-            .iter()
-            .any(|effect| effect["kind"] == "front"),
-        "{reread:?}"
-    );
+    assert!(!matches!(reread.end, Some(Err(_))), "{reread:?}");
     // a window that went holds nothing
     f.editing.window_gone(f.member, &mut f.ids);
     assert_eq!(f.editing.window_holding_file(path.to_str().unwrap()), None);
@@ -1954,7 +1949,7 @@ fn a_roll_saved_and_closed_lets_its_file_be_opened_again() {
         !reopened
             .effects
             .iter()
-            .any(|effect| effect["kind"] == "front" || effect["kind"] == "say"),
+            .any(|effect| effect["kind"] == "say"),
         "{reopened:?}"
     );
 }

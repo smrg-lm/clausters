@@ -143,14 +143,18 @@ code that keeps it lives.
   next file opened or made goes where the tabs were. A window the
   editor frees is answered by no `/gui_closed`, so the editor forgets its
   file when it frees it, not when the host would say so.
-  **A document is open once in a host.** Opening a multitrack's file a window
-  already holds brings that window forward and opens nothing: from the
-  window's File > Open, from a client (`/gui_app_open`), or from the host's
-  own start. A sound file is the same, held in an audio editor's list: the
-  window that holds it comes forward with that file in focus, and an open
-  of it in its own window focuses it. A client that asked for the file alone is answered that window
-  and is its holder from then on when no client held it; one held by
-  another client is refused, with the window named.
+  **A document is open once in a host**, whichever application has it, since
+  two would write the same file: a score in its editor is not opened in the
+  roll as well. An open from a window (its File > Open, a file let go over it)
+  of a file another window holds is refused, with the application that has it
+  named in the window that asked, and **no window comes forward**: a jump to
+  another window in answer to an open reads as the file opened there. A sound
+  file in the window's own list is focused in it. From outside any window (a
+  client's `/gui_app_open`, the host's own start), a window of the same
+  application over that file is the answer, and comes forward, the file in
+  focus. A client that asked for the file alone is its holder from then on
+  when no client held it; one held by another client, or open in another
+  application, is refused, with where it is.
   **A window that closed holds no file.** Whatever its kind (an audio
   editor, a multitrack, a roll, a page of notation), a member whose window
   is gone lets its files go by one rule, so a file saved from a tab and
@@ -2451,6 +2455,9 @@ code that keeps it lives.
   and an amplitude an amplitude, and a note made among notes that state only
   amplitudes states one: a page reads the two on different scales, so a note
   changed from one to the other would be read as softer while it sounds louder.
+- **A note drawn is as loud as the one nearest it in time**: the one before
+  where two are as near, the loudest of a chord, and a velocity of 100 where
+  there is none.
 - **An edit on a page over a sequence is written in the sequence's format, and
   does not change it either.** A note written there takes both its lengths in a
   sequence of events and what it sounds alone in MIDI, and a curve MIDI has no

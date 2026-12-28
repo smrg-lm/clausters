@@ -34,8 +34,10 @@ history with it: an undo never crosses a change of document. In the audio
 editor, New and Open add a file to the list, and Close File closes the one
 shown.
 
-**A document is open once.** Opening a file a window already holds brings that
-window to the front, with the file shown.
+**A document is open once.** A file open in another window is not opened again:
+the window it was asked from says where it is open, and stays as it is. A score
+open in the score editor is therefore not opened in the roll as well, since both
+would write the same file: close it in one to open it in the other.
 
 ## The file dialog
 

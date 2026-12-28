@@ -294,7 +294,7 @@ impl Editing {
     /// door's verbs): what plays stopped and one transition through the
     /// runtime, which takes the old document's order with it. A file is read
     /// whole first, so one that does not read leaves everything as it was, and
-    /// a file another window holds brings that window forward instead. Whoever
+    /// a file another window holds is refused, with where it is open. Whoever
     /// opened the window is handed what it left, and the window is drawn again.
     pub(super) fn file_change<A: FileMember>(
         &mut self,
@@ -310,13 +310,8 @@ impl Editing {
             .and_then(|seat| A::get(&seat.member))
             .ok_or("the member holds no file")?
             .window_id();
-        if let FileChange::Open(path) = &change
-            && let Some(window) = self
-                .window_holding_file(path)
-                .filter(|window| Some(*window) != here)
-        {
-            ran.effects.push(effect("front", json!({"window": window})));
-            return Err(format!("{path} is open in another window"));
+        if let FileChange::Open(path) = &change {
+            self.no_other_holds(path, None, here)?;
         }
         let seat = self
             .seats

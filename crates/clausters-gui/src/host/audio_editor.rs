@@ -169,6 +169,9 @@ struct AudioWindow {
     marks: Option<i32>,
     /// The client that opened it through the door, told when it goes.
     opener: Option<ClientId>,
+    /// The window a file it opens was let go over, which says why it did not
+    /// open.
+    asked_in: Option<i32>,
     /// **What its application left it as**, when it closed: the
     /// multitrack's, told the opener with the close.
     last: Option<Value>,
@@ -880,6 +883,7 @@ impl Host {
                 takes: Vec::new(),
                 marks: None,
                 opener,
+                asked_in: None,
                 last: None,
                 released: false,
             },
@@ -1282,12 +1286,29 @@ impl Host {
                     self.outbox.borrow_mut().moved(ack::Owner::Apps, version)
                 }
                 FromApp::Used(path) => self.used(&path, false),
-                FromApp::Open { app, path } => {
-                    if let Err(why) = self.open_app_at(&app, &path) {
-                        diag::warn!("{path} did not open in the {app} application: {why}");
+                FromApp::Open { from, app, path } => match self.open_app_at(&app, &path) {
+                    Ok(window) => {
+                        let audio = self.audio.as_mut();
+                        if let Some(window) = audio.and_then(|a| a.windows.get_mut(&window)) {
+                            window.asked_in = Some(from);
+                        }
                     }
-                }
+                    Err(why) => self.did_not_open(Some(from), &why),
+                },
             }
+        }
+    }
+
+    /// **A document nobody waits on did not open**, for `why`: said in the
+    /// window it was asked in, and logged where there is none.
+    fn did_not_open(&mut self, asked_in: Option<i32>, why: &str) {
+        match asked_in {
+            Some(window) => {
+                let mut effects = Vec::new();
+                self.say_late(window, status::Line::of_reason(None, why), &mut effects);
+                self.pending_effects.extend(effects);
+            }
+            None => diag::warn!("audio: {why}"),
         }
     }
 
@@ -1305,6 +1326,9 @@ impl Host {
             Some(Reply::Client(to, seq, _)) => Some((*to, *seq)),
             _ => None,
         };
+        let asked_in = (self.audio.as_ref())
+            .and_then(|audio| audio.windows.get(&def_id))
+            .and_then(|window| window.asked_in);
         let answer = |host: &mut Host, answer: Result<Value, (String, String)>| match reply {
             Some(Reply::Client(to, seq, _)) => {
                 let msg = super::apps::app_reply(seq, answer);
@@ -1316,7 +1340,7 @@ impl Host {
             }
             None => {
                 if let Err((_, why)) = answer {
-                    diag::warn!("audio: {why}");
+                    host.did_not_open(asked_in, &why);
                 }
             }
         };
@@ -1461,12 +1485,6 @@ impl Host {
                     }
                 }
                 "publish" => self.publish_audio(def_id, effect["def"].clone()),
-                // the window that holds what this one was asked to open
-                "front" => {
-                    if let Some(window) = effect["window"].as_i64() {
-                        self.pending_effects.push(HostEffect::Raise(window as i32));
-                    }
-                }
                 // **the play cursor is the editor's transport's position**
                 "transport" => {
                     if let Some(transport) = effect["transport"].as_u64() {
@@ -2025,10 +2043,10 @@ impl Host {
     }
 
     /// **Window `def_id` was not opened, since window `window` holds the
-    /// multitrack it asked for** (`path`): that window comes forward, and is
-    /// the answer. A client that asked for the file alone takes it over
-    /// when no client holds it, and is answered it as one it opened;
-    /// otherwise it is told where the multitrack is open.
+    /// document it asked for** (`path`). A window of the same application is
+    /// the answer, and comes forward: a client that asked for the file alone
+    /// takes it over when no client holds it. Anything else is refused, with
+    /// where the document is open, and no window comes forward.
     fn held_audio(
         &mut self,
         def_id: i32,
@@ -2040,16 +2058,18 @@ impl Host {
         let Some(audio) = self.audio.as_mut() else {
             return;
         };
-        audio.windows.remove(&def_id);
-        self.pending_effects.push(HostEffect::Raise(window));
-        diag::info!("audio: {path} is open in window {window}, brought forward");
-        let refused = (
-            "value".to_string(),
-            format!("{path} is open in window {window}"),
-        );
-        match reply {
+        let gone = audio.windows.remove(&def_id);
+        let asked = gone.as_ref().map(|w| app_name(w.kind));
+        let holds = audio.windows.get(&window).map(|w| app_name(w.kind));
+        let same = asked == holds;
+        let why = match holds {
+            Some(holds) if !same => clausters_apps::editing::open_elsewhere(path, holds),
+            _ => format!("{path} is open in window {window}"),
+        };
+        let refused = ("value".to_string(), why.clone());
+        let front = match reply {
             Some(Reply::Client(to, seq, keeps)) => {
-                let answer = if adopt {
+                let answer = if adopt && same {
                     audio
                         .hold(window, to, keeps)
                         .map(|()| json!({"window": window}))
@@ -2057,14 +2077,25 @@ impl Host {
                 } else {
                     Err(refused)
                 };
+                let opened = answer.is_ok();
                 let msg = super::apps::app_reply(seq, answer);
                 self.pending_effects.push(HostEffect::Send { to, msg });
+                opened
             }
             #[cfg(test)]
             Some(Reply::Local(tx)) => {
                 let _ = tx.send(Err(refused));
+                false
             }
-            None => {}
+            None => {
+                if !same {
+                    self.did_not_open(gone.and_then(|w| w.asked_in), &why);
+                }
+                same
+            }
+        };
+        if front {
+            self.pending_effects.push(HostEffect::Raise(window));
         }
     }
 

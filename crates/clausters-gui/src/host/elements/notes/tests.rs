@@ -951,8 +951,14 @@ fn alt_adds_and_removes_a_note() {
     r.drag = None;
     // The note it just added spans 300..400 on the grid.
     let on_note = (x_of(&r, &m, 350.0, 1000.0), y_of(&r, &m, 60.0));
+    // one made beside it is as loud as it
+    r.notes[0].velocity = 13;
+    let beside = (x_of(&r, &m, 650.0, 1000.0), y_of(&r, &m, 64.0));
+    assert!(matches!(r.press(beside, &alt), Claim::Take(_)));
+    assert_eq!(r.notes[1].velocity, 13);
+    r.drag = None;
     assert!(matches!(r.press(on_note, &alt), Claim::Take(_)));
-    assert!(r.notes.is_empty());
+    assert_eq!(r.notes.len(), 1);
 }
 
 /// **What a plain press does is the tool's**: the pointer makes a note

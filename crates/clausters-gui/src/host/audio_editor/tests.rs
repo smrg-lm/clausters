@@ -2625,8 +2625,8 @@ fn a_sound_file_already_open_is_focused_in_its_window() {
         focused(host)["path"] == json!(a)
     });
     assert_eq!(host.audio.as_ref().unwrap().windows.len(), 1);
-    // another window's File > Open of the second: it opens nothing, and
-    // the window holding it comes forward with it in focus
+    // another window's File > Open of the second: it opens nothing, says
+    // where the file is open, and no window comes forward
     let other = host.open_audio(None, "empty").expect("opened");
     until(&mut host, "the second window was never drawn", |h| {
         h.window_def(other).is_some()
@@ -2636,20 +2636,25 @@ fn a_sound_file_already_open_is_focused_in_its_window() {
         json!({"do": {"verb": "openFile", "paths": [b.clone()]}}),
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    let (mut raised, mut ended) = (false, false);
-    while !(raised && ended) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "raised {raised}, ended {ended}"
-        );
+    let mut raised = false;
+    let ended = loop {
+        assert!(std::time::Instant::now() < deadline, "never answered");
         std::thread::sleep(std::time::Duration::from_millis(5));
         raised |= host
             .take_effects()
             .iter()
-            .any(|e| matches!(e, HostEffect::Raise(id) if *id == window));
-        ended |= rx.try_recv().is_ok();
-    }
-    assert_eq!(focused(&mut host)["path"], json!(b));
+            .any(|e| matches!(e, HostEffect::Raise(_)));
+        if let Ok(ended) = rx.try_recv() {
+            break ended;
+        }
+    };
+    let (_, why) = ended.expect_err("a file open elsewhere is refused");
+    assert!(
+        why.ends_with("in another window, in the audio editor"),
+        "{why}"
+    );
+    assert!(!raised, "a window came forward");
+    assert_eq!(focused(&mut host)["path"], json!(a), "left as it was");
     assert_eq!(
         ask(&mut host, other, json!({"member": {"verb": "file"}}))["empty"],
         true,
@@ -2734,7 +2739,7 @@ fn a_multitrack_already_open_brings_its_window_forward() {
             .is_some_and(|why| why.contains(&format!("window {window}"))),
         "{answer}"
     );
-    assert!(raised);
+    assert!(!raised, "a refusal brings no window forward");
     // the host's own open: nothing opens, the window comes forward
     let again = host.open_multitrack(Some(&path), "song").unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -3667,6 +3672,56 @@ fn a_client_opens_a_score_in_the_hosts_application() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(!host.owns_audio(again));
+    // a roll over the same file would write it as well: it is refused with
+    // where the file is, and no window comes forward
+    let there = "is open in another window, in the score editor";
+    let raised = |seen: &[HostEffect]| seen.iter().any(|e| matches!(e, HostEffect::Raise(_)));
+    let mut seen = door(
+        &mut host,
+        GUI_APP_OPEN,
+        vec![
+            OscType::Int(9),
+            OscType::String("notes".into()),
+            OscType::String(json!({"path": path}).to_string()),
+        ],
+        client,
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while reply_of(&seen, 9).is_none() {
+        assert!(std::time::Instant::now() < deadline, "never answered");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        seen.extend(host.take_effects());
+    }
+    let answer = reply_of(&seen, 9).unwrap();
+    let why = answer["error"]["message"].as_str().unwrap_or_default();
+    assert!(why.ends_with(there), "{answer}");
+    assert!(!raised(&seen), "a window came forward");
+    // let go over a roll, the roll says it; and so it does of a file that
+    // does not read
+    let roll = host
+        .open_app_notes_for(None, None, json!({}), "roll", None)
+        .unwrap();
+    until(&mut host, "the roll was never drawn", |h| {
+        h.window_def(roll).is_some()
+    });
+    let grid = host.audio.as_ref().unwrap().windows[&roll].marks.unwrap();
+    let broken = folder.join("broken.mid");
+    std::fs::write(&broken, "no MIDI").unwrap();
+    for (serial, (file, says)) in [(&path, there), (&broken, "broken.mid")]
+        .into_iter()
+        .enumerate()
+    {
+        let files = json!([file]).to_string();
+        let dropped = ["dropped", "files", &files, "null"].map(|s| OscType::String(s.into()));
+        let msg = host.event_message(grid, serial as i32 + 1, dropped.into());
+        assert!(host.deliver(roll, &msg));
+        until(&mut host, "the roll never said it", |h| {
+            let statuses = h.statuses();
+            let mut lines = statuses.get(&roll).into_iter().flat_map(|s| s.lines());
+            lines.any(|line| line.text.contains(says))
+        });
+    }
+    host.close_audio(roll);
     let close = host.event_message(
         window,
         2,

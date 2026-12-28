@@ -456,10 +456,10 @@ fn an_opened_file_comes_into_focus_and_its_meter_is_told_before_the_redraw() {
 }
 
 /// **A sound file is open once in a host**: an open of a file another
-/// window holds reads nothing and brings that window forward with the file
-/// in focus, and an open of one this window holds focuses it in its list.
+/// window holds reads nothing and is refused with where it is open, no window
+/// coming forward, and an open of one this window holds focuses it in its list.
 #[test]
-fn a_sound_file_another_window_holds_is_focused_there_and_not_read_again() {
+fn a_sound_file_another_window_holds_is_refused_and_not_read_again() {
     let mut editing = Editing::new();
     let mut client = Client::new();
     let holder = opened(&mut client, &mut editing, false);
@@ -472,20 +472,18 @@ fn a_sound_file_another_window_holds_is_focused_there_and_not_read_again() {
         other,
         json!({"verb": "openFile", "paths": ["/in/take3.wav"], "window": true}),
     );
-    assert!(answer["error"].is_null(), "{answer}");
+    assert!(
+        answer["error"]
+            .to_string()
+            .contains("/in/take3.wav is open in another window, in the audio editor"),
+        "{answer}"
+    );
     assert!(
         !client.trace.iter().any(|k| k == "await:shape"),
         "{:?}",
         client.trace
     );
     assert!(!editing.audio(other).unwrap().has_file(), "nothing opened");
-    let front = client
-        .effects
-        .iter()
-        .find(|e| e["kind"] == "front")
-        .expect("the holder comes forward");
-    assert_eq!(front["member"], json!(holder));
-    assert_eq!(front["file"], json!(held));
     assert_eq!(
         editing.audio_file_holding("/in/take3.wav"),
         Some((holder, held))

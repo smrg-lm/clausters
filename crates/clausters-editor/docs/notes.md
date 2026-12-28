@@ -96,7 +96,8 @@ With any tool:
   from the selection to it: the keys the multitrack's boxes are selected
   with.
 - `Alt` on empty grid makes a note, and on a note removes it; dragging on
-  erases every note crossed.
+  erases every note crossed. A note made is as loud as the one nearest it in
+  time, and has a velocity of 100 where there is none.
 - `Shift` and a vertical drag on a note changes its velocity (its dynamic, in
   notation mode). In a sequence of events a note may state an amplitude and no
   velocity, as a pattern's do: the roll shows 127 times the amplitude and writes

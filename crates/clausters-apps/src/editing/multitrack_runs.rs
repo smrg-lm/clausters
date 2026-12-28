@@ -457,8 +457,8 @@ impl Editing {
     /// **The window's multitrack changed** (File > New, Open, Close file, or
     /// the door's verbs): a new untitled multitrack, the one at a path, or
     /// none, the window drawn again over it and its tracks sounded. A
-    /// multitrack another window holds is not opened twice: that window comes
-    /// forward and this one stays as it is.
+    /// multitrack another window holds is not opened twice: it is refused,
+    /// with where it is open, and this window stays as it is.
     pub(super) fn change_file(
         &mut self,
         member: MemberId,
@@ -481,13 +481,7 @@ impl Editing {
                     Some(Member::Multitrack(editor)) => editor.window_id(),
                     _ => None,
                 };
-                if let Some(window) = self
-                    .window_holding_file(path)
-                    .filter(|window| Some(*window) != here)
-                {
-                    ran.effects.push(effect("front", json!({"window": window})));
-                    return Err(format!("{path} is open in another window"));
-                }
+                self.no_other_holds(path, None, here)?;
                 self.open_document(member, path, caller, ran)?
             }
         };

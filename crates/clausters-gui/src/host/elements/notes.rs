@@ -2507,8 +2507,8 @@ impl Notes {
     }
 
     /// **A note made where the hand pressed**, on the grid and the row under
-    /// it, as long as the grid's step; the drag that follows sets its length
-    /// until the release.
+    /// it, as long as the grid's step and as loud as the note nearest it; the
+    /// drag that follows sets its length until the release.
     fn press_new_note(&mut self, h: &Hit, at: (f64, f64)) -> Claim {
         let time = self
             .grid()
@@ -2516,7 +2516,11 @@ impl Notes {
             .max(0.0);
         let pitch = self.placed_pitch(h.axis, h.grid, at.1 as f32, 0.0);
         let dur = self.default_dur(&h.nav, time);
-        let index = self.insert(notes::Note::new(time, dur, pitch));
+        let velocity = notes::velocity_beside(&self.notes, time);
+        let index = self.insert(notes::Note {
+            velocity,
+            ..notes::Note::new(time, dur, pitch)
+        });
         self.selected = vec![index];
         self.hold.take(&self.notes, &[]);
         self.hold.make(&self.notes, index);

@@ -97,11 +97,14 @@ impl Note {
             start,
             dur,
             pitch,
-            velocity: 100,
+            velocity: DEFAULT_VELOCITY,
             channel: 0,
         }
     }
 }
+
+/// The velocity of a note nothing gave one.
+const DEFAULT_VELOCITY: i32 = 100;
 
 /// One OSC marker: its `time` (timeline samples,
 /// relative to the region offset) and an optional short `label` (an address or
@@ -231,6 +234,19 @@ pub fn resize_note(notes: &mut [Note], index: usize, part: Part, t: f64, bounds:
     let orig = notes.placement(index);
     let placed = boxes::drag(part, t, orig, Contents::default(), bounds);
     notes.set_placement(index, placed);
+}
+
+/// **The velocity a note made at `start` takes**: that of the note nearest in
+/// time, so one drawn among others is as loud as they are. The one before it
+/// wins over one as near after it, and the loudest of a chord over the rest.
+/// Alone, it is a note's own default.
+pub fn velocity_beside(notes: &[Note], start: f64) -> i32 {
+    let far = |n: &Note| ((n.start - start).abs(), n.start > start, -n.velocity);
+    notes
+        .iter()
+        .map(|n| (far(n), n.velocity))
+        .min_by(|(a, _), (b, _)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        .map_or(DEFAULT_VELOCITY, |(_, velocity)| velocity)
 }
 
 /// Insert a note, returning its index (appended; the list is not kept sorted --
@@ -573,6 +589,22 @@ mod tests {
         );
         assert!(notes.iter().any(|n| n.pitch == 64.0 && n.dur == 100.0));
         assert!(notes.iter().any(|n| n.start == 400.0));
+    }
+
+    /// **A note made is as loud as the one nearest it**, the one before where
+    /// two are as near, and the loudest of a chord.
+    #[test]
+    fn a_note_made_takes_the_velocity_beside_it() {
+        assert_eq!(velocity_beside(&[], 10.0), 100);
+        let mut notes: Vec<Note> = [0.0, 100.0, 100.0, 200.0]
+            .map(|start| Note::new(start, 50.0, 60.0))
+            .into();
+        for (note, velocity) in notes.iter_mut().zip([13, 40, 70, 90]) {
+            note.velocity = velocity;
+        }
+        for (start, velocity) in [(10.0, 13), (50.0, 13), (90.0, 70), (150.0, 70), (900.0, 90)] {
+            assert_eq!(velocity_beside(&notes, start), velocity, "at {start}");
+        }
     }
 
     #[test]

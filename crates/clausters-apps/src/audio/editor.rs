@@ -1940,7 +1940,7 @@ impl AudioEditor {
         let list = self.render_list(0, frames)?;
         let elsewhere = self.window_state.shared.elsewhere();
         if elsewhere.open.iter().any(|open| same_file(open, &path)) {
-            return Err(format!("{path} is open in another window"));
+            return Err(crate::editing::open_elsewhere(&path, "audio"));
         }
         let read = (self.file.sources.iter())
             .chain(elsewhere.read.iter().map(|(id, source)| (id, source)))

@@ -575,6 +575,12 @@ impl Default for Editing {
     }
 }
 
+/// What an open or a save of `path` is told when application `app` has it open
+/// in another window.
+pub fn open_elsewhere(path: &str, app: &str) -> String {
+    format!("{path} is open in another window, in the {app} editor")
+}
+
 impl Editing {
     /// An empty context.
     pub fn new() -> Self {
@@ -1423,11 +1429,18 @@ impl Editing {
     /// **The window that holds the document at `path`**, if one does: a
     /// multitrack over that file, a score over that file, or an
     /// audio editor with that sound file in its list. A document is open once
-    /// in a host, so an open of it brings that window forward instead.
+    /// in a host, so an open of it from another window is refused
+    /// ([`Self::no_other_holds`]).
     pub fn window_holding_file(&self, path: &str) -> Option<i32> {
+        self.holder_of_file(path).map(|(window, _)| window)
+    }
+
+    /// The window that holds the document at `path`, and its application as a
+    /// reader calls it.
+    fn holder_of_file(&self, path: &str) -> Option<(i32, &'static str)> {
         self.seats.iter().find_map(|seat| match &seat.member {
             Member::Audio(editor) if editor.file_holding(path).is_some() => {
-                crate::turn::Converse::window_id(editor.as_ref())
+                Some((crate::turn::Converse::window_id(editor.as_ref())?, "audio"))
             }
             #[cfg(feature = "notation")]
             Member::Score(editor)
@@ -1435,14 +1448,14 @@ impl Editing {
                     .file_path()
                     .is_some_and(|held| same_file(&held, path)) =>
             {
-                crate::turn::Converse::window_id(editor.as_ref())
+                Some((crate::turn::Converse::window_id(editor.as_ref())?, "score"))
             }
             Member::Notes(editor)
                 if editor
                     .file_path()
                     .is_some_and(|held| same_file(&held, path)) =>
             {
-                crate::turn::Converse::window_id(editor.as_ref())
+                Some((crate::turn::Converse::window_id(editor.as_ref())?, "notes"))
             }
             Member::Multitrack(editor)
                 if editor.has_document()
@@ -1452,17 +1465,18 @@ impl Editing {
                         .as_deref()
                         .is_some_and(|held| same_file(held, path)) =>
             {
-                editor.window_id()
+                Some((editor.window_id()?, "multitrack"))
             }
             _ => None,
         })
     }
 
-    /// **No document is written over a file another window has open**: what
-    /// that window holds would be gone from the disk, and its next save would
-    /// write over this one's. `own` is the file the document is written to
-    /// already, and `here` its window; an export, which is no document's file,
-    /// names neither.
+    /// **No document is written over a file another window has open, nor
+    /// opened beside it**: what that window holds would be gone from the disk,
+    /// and its next save would write over this one's. The refusal says which
+    /// application has it, and no window comes forward. `own` is the file the
+    /// document is written to already, and `here` its window; an export, which
+    /// is no document's file, names neither.
     pub fn no_other_holds(
         &self,
         path: &str,
@@ -1472,11 +1486,8 @@ impl Editing {
         if own.is_some_and(|own| same_file(own, path)) {
             return Ok(());
         }
-        match self.window_holding_file(path) {
-            Some(window) if Some(window) != here => {
-                let which = if here.is_some() { "another" } else { "a" };
-                Err(format!("{path} is open in {which} window"))
-            }
+        match self.holder_of_file(path) {
+            Some((window, app)) if Some(window) != here => Err(open_elsewhere(path, app)),
             _ => Ok(()),
         }
     }
