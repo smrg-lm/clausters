@@ -117,7 +117,9 @@ impl OscServer {
     /// **Records what comes in at the live input** while transport `transport`
     /// rolls, under `id`, from the first time it is at position `at`, or from
     /// here. A client's ids are the `int32`s it sends; an application that
-    /// holds the server takes ids past them.
+    /// holds the server takes ids past them. With `over_effects` each message
+    /// is counted from when what it was played with was heard, as late as the
+    /// effects that played made it, and else a client says how late in all.
     ///
     /// # Errors
     /// An id whose recording is under way.
@@ -126,11 +128,16 @@ impl OscServer {
         id: i64,
         transport: usize,
         at: Option<u64>,
+        over_effects: bool,
     ) -> Result<(), String> {
         if self.recordings.contains_key(&id) {
             return Err(format!("recording {id} is under way"));
         }
-        let recording = Recording::new(transport, at, self.turn(transport));
+        let mut recording = Recording::new(transport, at, self.turn(transport));
+        if over_effects {
+            recording.played_over(0);
+            self.note_effects(&mut recording);
+        }
         self.recordings.insert(id, recording);
         Ok(())
     }
@@ -164,10 +171,11 @@ impl OscServer {
         late: u64,
         lead: u64,
     ) -> Result<Vec<u8>, String> {
-        let recording = self
+        let mut recording = self
             .recordings
             .remove(&id)
             .ok_or_else(|| format!("no recording {id}"))?;
+        self.note_effects(&mut recording);
         let transport = recording.transport();
         let tempo = tempo.unwrap_or_else(|| self.own_tempo(transport));
         let rate = f64::from(self.handle.sample_rate);
@@ -200,9 +208,17 @@ impl OscServer {
     fn record(&mut self, sample: u64, message: Message) {
         let mut recordings = std::mem::take(&mut self.recordings);
         for recording in recordings.values_mut() {
+            self.note_effects(recording);
             recording.take(self.turn(recording.transport()), sample, message);
         }
         self.recordings = recordings;
+    }
+
+    /// How late what is heard is now, noted by a recording that counts it.
+    fn note_effects(&self, recording: &mut Recording) {
+        if recording.counts_effects() {
+            recording.played_over(self.translator.late(self.handle.channels) as u64);
+        }
     }
 
     /// What `/midi_ump` brings, recorded as the live input's messages are: as
@@ -269,7 +285,7 @@ impl OscServer {
             Some(at) if at < 0 => return Err("a position is >= 0".into()),
             at => at.map(|at| at as u64),
         };
-        self.record_midi(i64::from(id), transport, at)?;
+        self.record_midi(i64::from(id), transport, at, false)?;
         self.done_with(from, "/midi_record", vec![OscType::Int(id)]);
         Ok(())
     }

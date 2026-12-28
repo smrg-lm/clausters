@@ -298,6 +298,10 @@ impl HeldEngine for Readers {
         self.engine().round_trip()
     }
 
+    fn late(&self) -> u64 {
+        self.engine().late()
+    }
+
     fn midi_bus(&mut self, ids: &mut IdSpaces) -> Option<i32> {
         self.engine().midi_bus(ids)
     }
@@ -366,8 +370,13 @@ impl HeldEngine for Readers {
         self.engine().plugin_state(node)
     }
 
-    fn load_plugin_state(&mut self, node: i32, state: &[u8]) -> bool {
-        self.engine().load_plugin_state(node, state)
+    fn load_plugin_state(
+        &mut self,
+        node: i32,
+        state: &[u8],
+        values: &std::collections::BTreeMap<String, f64>,
+    ) -> bool {
+        self.engine().load_plugin_state(node, state, values)
     }
 
     fn plugin_news(&mut self) -> clausters_apps::editing::held::PluginNews {

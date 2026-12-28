@@ -570,6 +570,44 @@ fn a_recording_counts_what_the_effects_add() {
     rig.clear();
 }
 
+/// **An effect taken out as it records counts until then**: the take is cut
+/// there, and each side of it reads what came in as its own second was heard.
+#[test]
+fn a_latency_that_changes_as_it_records_is_counted_from_there() {
+    const LATENCY: i64 = 512;
+    let mut multitrack = Multitrack::new();
+    for id in [1, 3] {
+        multitrack
+            .tracks
+            .push(Track::new(NodeId(id), NodeId(id + 1)));
+    }
+    multitrack.tracks[1].effects = vec![clausters_document::multitrack::Effect::new(1, "late")];
+    let mut rig = Rig::over("moved", multitrack, &[LATE]);
+    rig.verb("arm", json!({"track": 1}));
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(1.0));
+    rig.verb("remove_effect", json!({"owner": {"track": 3}, "effect": 1}));
+    rig.blocks(blocks_of(1.0));
+    rig.stop();
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    let multitrack = rig.multitrack();
+    let regions = &comp(&multitrack, 0).regions;
+    let [before, after] = &regions[..] else {
+        panic!("cut once: {regions:?}");
+    };
+    assert_eq!(before.end(), after.position);
+    assert!((after.position.0 - 1.0).abs() < 0.05, "{after:?}");
+    // what came in as the timeline's zero was played, by each side
+    let zero = |region: &Region, into: f64| {
+        let at = ((region.position.0 + into) * SR).round() as i64;
+        rig.came_in(region, "Track 1.wav", into) - at
+    };
+    let gone = zero(before, 0.5) - zero(after, 0.5);
+    assert!((gone - LATENCY).abs() <= 1, "{gone}");
+    rig.clear();
+}
+
 /// An effect that gives what it is given 0.3 s later, and says nothing of it.
 const ECHO: &str = r#"{
     "name": "echo",

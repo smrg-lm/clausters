@@ -184,6 +184,21 @@ mark, the recording and a render each take it from the plan. The alternative,
 running a latency ahead of the position, would move every curve and every note
 instead of three readers.
 
+**A curve waits where it is read, and not where it is written (2026-12-28).**
+The curves write control buses at the position, and only audio was delayed, so
+a fade was heard before the sound it was drawn over by all the latency before
+it. One curve may be read at two latencies (a VCA's, by each of its members),
+so what is delayed is each node's reading. The alternative, reading each curve
+at a position moved back, needs a curve for each reader. What it leaves: a hand
+that holds a parameter with a curve is heard as late as the curve would be,
+and what it writes is then what was heard.
+
+**What a node freed left is heard (2026-12-28).** A delay belonged to its node, so
+a click of 40 ms under 41 ms of latency was never heard. The plan keeps what
+the outputs of a node freed still hold, for 64 nodes, and sounds it before the
+nodes of the next blocks. Keeping the node until its delay is empty would have
+told every client that it ended late.
+
 **A bypassed effect that is late goes on running.** Pausing it, as any other
 bypassed effect is, would drop its latency from its track alone, and dropping it
 from the plan would shift everything that plays, with a click, at each bypass.

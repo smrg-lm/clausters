@@ -432,6 +432,14 @@ pub struct CmdTranslator {
         any(feature = "plugin-clap", feature = "plugin-vst3"),
         target_os = "linux"
     ))]
+    /// **The controls set of a node whose plugin's state is being loaded**,
+    /// since the load was asked for: they came after it, so they stand over
+    /// what it brings.
+    pub(crate) loading: HashMap<i32, std::collections::BTreeMap<u32, f32>>,
+    #[cfg(all(
+        any(feature = "plugin-clap", feature = "plugin-vst3"),
+        target_os = "linux"
+    ))]
     /// One ready instance per plugin def, built off the network thread, so a
     /// `/synth_new` takes a running helper instead of starting one.
     plugin_spares: std::cell::RefCell<PluginSpares>,
@@ -618,6 +626,11 @@ impl CmdTranslator {
                 any(feature = "plugin-clap", feature = "plugin-vst3"),
                 target_os = "linux"
             ))]
+            loading: Default::default(),
+            #[cfg(all(
+                any(feature = "plugin-clap", feature = "plugin-vst3"),
+                target_os = "linux"
+            ))]
             plugin_spares: Default::default(),
             #[cfg(all(
                 any(feature = "plugin-clap", feature = "plugin-vst3"),
@@ -742,12 +755,26 @@ impl CmdTranslator {
         &mut self,
         id: i32,
         def_name: &str,
-        (synth, def): (Box<dyn SynthNode>, NodeDef),
+        made: (Box<dyn SynthNode>, NodeDef),
         controls: Vec<f32>,
         target: i32,
         action: AddAction,
         cmds: &mut Vec<Cmd>,
     ) -> Option<i32> {
+        let (synth, def) = made;
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        let (synth, def) = {
+            let (mut synth, mut def) = (synth, def);
+            if let Some(admin) = synth.settle()
+                && let NodeDef::Plugin(_, generation, held) = &mut def
+            {
+                (*generation, *held) = (synth.incarnation(), admin);
+            }
+            (synth, def)
+        };
         let (usage, bus_controls) = def.usage(&controls);
         let usage = usage.clamp_audio(self.audio_bus_count);
         let birth = Birth::of_synth(synth.as_ref());
@@ -1270,6 +1297,13 @@ impl CmdTranslator {
             index,
             value,
         });
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        if let Some(set) = self.loading.get_mut(&node) {
+            set.insert(index, value);
+        }
         let hit = self.mirror.set_control(node, index, value);
         self.mirror.set_map(node, index, -1, false) | hit
     }
@@ -1933,6 +1967,12 @@ impl CmdTranslator {
                 if node.usage.replaces(bus) {
                     bounded.mark_replaced(bounded_bus);
                 }
+            }
+            for bus in node.usage.control_reads() {
+                bounded.mark_control(bus, true, false);
+            }
+            for bus in node.usage.control_writes() {
+                bounded.mark_control(bus, false, true);
             }
             bounded.dynamic = node.usage.dynamic;
             node.usage = bounded;

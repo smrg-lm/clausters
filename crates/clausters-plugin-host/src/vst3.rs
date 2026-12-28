@@ -1524,6 +1524,20 @@ impl FormatProcessor for Processor {
         }
         Ok(())
     }
+    /// The format's own way to set parameters with no samples: a process of
+    /// none, with no buses.
+    fn set_frozen(
+        &mut self,
+        span: Span,
+        parameters: &EventList,
+        result: &mut EventList,
+    ) -> Result<(), String> {
+        if parameters.count == 0 && self.editor_parameters.count == 0 {
+            return Ok(());
+        }
+        let span = Span { frames: 0, ..span };
+        self.process(span, 0, &[], &mut [], parameters, result)
+    }
     fn process(
         &mut self,
         span: Span,
@@ -1550,7 +1564,7 @@ impl FormatProcessor for Processor {
         }
         self.editor_parameters.count = 0;
         for event in &events.values[..events.count as usize] {
-            if event.offset >= span.frames {
+            if event.offset >= span.frames.max(1) {
                 return Err("invalid VST3 input offset".into());
             }
             if event.kind == EventKind::Parameter as u32 {
@@ -1697,20 +1711,17 @@ impl FormatProcessor for Processor {
                 }
             }
         }
+        // none with no samples: there is nothing to point at
+        let (inputs, outputs) = match frames {
+            0 => (0, 0),
+            _ => (self.config.inputs as usize, self.config.outputs as usize),
+        };
         let mut in_ptrs = [ptr::null_mut(); clausters_core::wire::plugin_shm::CHANNELS as usize];
         let mut out_ptrs = [ptr::null_mut(); clausters_core::wire::plugin_shm::CHANNELS as usize];
-        for (channel, p) in in_ptrs
-            .iter_mut()
-            .enumerate()
-            .take(self.config.inputs as usize)
-        {
+        for (channel, p) in in_ptrs.iter_mut().enumerate().take(inputs) {
             *p = input[channel * FRAMES + offset..].as_ptr() as *mut f32;
         }
-        for (channel, p) in out_ptrs
-            .iter_mut()
-            .enumerate()
-            .take(self.config.outputs as usize)
-        {
+        for (channel, p) in out_ptrs.iter_mut().enumerate().take(outputs) {
             *p = output[channel * FRAMES + offset..].as_mut_ptr();
         }
         let mut in_buses: [AudioBusBuffers; MAX_PORTS] = zero();
@@ -1748,8 +1759,16 @@ impl FormatProcessor for Processor {
             processMode: 0,
             symbolicSampleSize: 0,
             numSamples: frames as i32,
-            numInputs: self.inputs.len() as i32,
-            numOutputs: self.outputs.len() as i32,
+            numInputs: if frames == 0 {
+                0
+            } else {
+                self.inputs.len() as i32
+            },
+            numOutputs: if frames == 0 {
+                0
+            } else {
+                self.outputs.len() as i32
+            },
             inputs: in_buses.as_mut_ptr(),
             outputs: out_buses.as_mut_ptr(),
             inputParameterChanges: self
@@ -1786,7 +1805,7 @@ impl FormatProcessor for Processor {
         let mut collected = EventList::default();
         for q in &self.output_params.queues[..self.output_params.count.get()] {
             for &(sample, value) in q.points.borrow().iter() {
-                if sample < 0 || sample >= frames as i32 {
+                if sample < 0 || sample >= frames.max(1) as i32 {
                     return Err("invalid VST3 output offset".into());
                 }
                 let target = self
@@ -1814,7 +1833,7 @@ impl FormatProcessor for Processor {
             }
         }
         for native in self.output_events.events.borrow().iter() {
-            if native.sampleOffset < 0 || native.sampleOffset >= frames as i32 {
+            if native.sampleOffset < 0 || native.sampleOffset >= frames.max(1) as i32 {
                 return Err("invalid VST3 output offset".into());
             }
             if native.busIndex < 0 || native.busIndex as usize >= self.note_outputs {

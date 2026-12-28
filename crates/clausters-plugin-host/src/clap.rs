@@ -882,55 +882,9 @@ fn pckn(e: WireEvent) -> Pckn {
         },
     )
 }
-impl FormatProcessor for Audio {
-    fn start(&mut self) -> Result<(), String> {
-        AUDIO.set(true);
-        self.processor.ensure_processing_started().map_err(error)?;
-        Ok(())
-    }
-    fn pause(&mut self) {
-        self.processor.ensure_processing_stopped();
-    }
-    fn reset(&mut self) {
-        self.processor.reset();
-    }
-    fn stop(mut self: Box<Self>) -> Box<dyn Any + Send> {
-        self.pause();
-        Box::new(self.processor.into_stopped())
-    }
-    fn editor_events(&mut self, result: &mut EventList) -> Result<(), String> {
-        self.signals.steps.tell(result);
-        if !self.signals.flush.swap(false, Ordering::AcqRel) {
-            return Ok(());
-        }
-        let mut handle = self.processor.plugin_handle();
-        if let Some(params) = handle.get_extension::<PluginParams>() {
-            let mut collector = Collector {
-                result,
-                offset: 0,
-                frames: FRAMES as u32,
-                failed: false,
-            };
-            params.flush_active(
-                &mut handle,
-                &clack_common::events::io::InputEvents::empty(),
-                &mut OutputEvents::from_buffer(&mut collector),
-            );
-            if collector.failed {
-                return Err("plugin editor event capacity exceeded".into());
-            }
-        }
-        Ok(())
-    }
-    fn process(
-        &mut self,
-        span: Span,
-        steady_time: u64,
-        input: &[f32],
-        output: &mut [f32],
-        events: &EventList,
-        result: &mut EventList,
-    ) -> Result<(), String> {
+impl Audio {
+    /// `events` as the plugin's own, in `input_events`.
+    fn take(&mut self, events: &EventList) -> Result<(), String> {
         self.input_events.clear();
         for e in events.values.iter().take(events.count as usize).copied() {
             let k = pckn(e);
@@ -992,6 +946,77 @@ impl FormatProcessor for Audio {
                 _ => return Err("unsupported plugin input event".into()),
             }
         }
+        Ok(())
+    }
+    /// **Parameters exchanged with no processing**: the plugin takes those of
+    /// `input_events` and says its own, told of the span at `offset`.
+    fn flush(&mut self, offset: u32, frames: u32, result: &mut EventList) -> Result<(), String> {
+        let mut handle = self.processor.plugin_handle();
+        if let Some(params) = handle.get_extension::<PluginParams>() {
+            let mut collector = Collector {
+                result,
+                offset,
+                frames,
+                failed: false,
+            };
+            params.flush_active(
+                &mut handle,
+                &InputEvents::from_buffer(&self.input_events),
+                &mut OutputEvents::from_buffer(&mut collector),
+            );
+            if collector.failed {
+                return Err("plugin editor event capacity exceeded".into());
+            }
+        }
+        Ok(())
+    }
+}
+impl FormatProcessor for Audio {
+    fn start(&mut self) -> Result<(), String> {
+        AUDIO.set(true);
+        self.processor.ensure_processing_started().map_err(error)?;
+        Ok(())
+    }
+    fn pause(&mut self) {
+        self.processor.ensure_processing_stopped();
+    }
+    fn reset(&mut self) {
+        self.processor.reset();
+    }
+    fn stop(mut self: Box<Self>) -> Box<dyn Any + Send> {
+        self.pause();
+        Box::new(self.processor.into_stopped())
+    }
+    fn editor_events(&mut self, result: &mut EventList) -> Result<(), String> {
+        self.signals.steps.tell(result);
+        if !self.signals.flush.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        self.input_events.clear();
+        self.flush(0, FRAMES as u32, result)
+    }
+    fn set_frozen(
+        &mut self,
+        span: Span,
+        parameters: &EventList,
+        result: &mut EventList,
+    ) -> Result<(), String> {
+        if parameters.count == 0 {
+            return Ok(());
+        }
+        self.take(parameters)?;
+        self.flush(span.offset, span.frames, result)
+    }
+    fn process(
+        &mut self,
+        span: Span,
+        steady_time: u64,
+        input: &[f32],
+        output: &mut [f32],
+        events: &EventList,
+        result: &mut EventList,
+    ) -> Result<(), String> {
+        self.take(events)?;
         let n = span.frames as usize;
         let offset = span.offset as usize;
         for (channel, b) in self.input.iter_mut().flatten().enumerate() {

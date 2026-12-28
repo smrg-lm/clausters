@@ -45,6 +45,7 @@ pub struct Turn {
 /// One message, at its transport's clock.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Taken {
+    /// Earlier by the effects than it came, in a recording that counts them.
     clock: i64,
     message: Message,
 }
@@ -70,6 +71,9 @@ pub struct Recording {
     opened: i64,
     /// The transport's clock at the file's start, once it has been there.
     began: Option<i64>,
+    /// How late the effects that play make what is heard, now, in a recording
+    /// that counts them ([`Self::played_over`]).
+    effects: Option<u64>,
     taken: Vec<Taken>,
 }
 
@@ -84,8 +88,23 @@ impl Recording {
             from,
             opened,
             began: from.is_none().then_some(opened),
+            effects: None,
             taken: Vec::new(),
         }
+    }
+
+    /// **What is heard is `effects` samples late from here on**, by what the
+    /// effects that play take: each message is as much earlier as that was
+    /// when it came, whatever it becomes later. Until it is said nothing is
+    /// counted, and `late` is all a file is told.
+    pub fn played_over(&mut self, effects: u64) {
+        self.effects = Some(effects);
+    }
+
+    /// Whether it counts how late the effects make what is heard.
+    #[must_use]
+    pub fn counts_effects(&self) -> bool {
+        self.effects.is_some()
     }
 
     /// The transport it records.
@@ -127,6 +146,13 @@ impl Recording {
         } else {
             return;
         };
+        let clock = match self.effects {
+            // in the order they came, though what is heard is less late now
+            Some(late) => (self.taken.last())
+                .map_or(i64::MIN, |last| last.clock)
+                .max(clock - late as i64),
+            None => clock,
+        };
         self.taken.push(Taken { clock, message });
     }
 
@@ -139,7 +165,7 @@ impl Recording {
         let start = self.began? + late as i64;
         let new = self.taken.get(n..).unwrap_or_default();
         Some(Came {
-            now: turn.at.clock as i64 - start,
+            now: turn.at.clock as i64 - self.effects.unwrap_or(0) as i64 - start,
             messages: (new.iter())
                 .map(|t| (t.clock - start, t.message.bytes()))
                 .collect(),
@@ -171,6 +197,7 @@ impl Recording {
     ) -> Result<Vec<u8>, String> {
         self.follow(turn);
         let mut events = Vec::new();
+        let ends = turn.at.clock as i64 - self.effects.unwrap_or(0) as i64;
         if let Some(began) = self.began {
             let start = began + late as i64;
             let opens = lead as f64 / rate;
@@ -222,7 +249,7 @@ impl Recording {
             if !started {
                 put_held(&mut held, opens, &mut put);
             }
-            let end = secs(turn.at.clock as i64).max(opens + 1e-3);
+            let end = secs(ends).max(opens + 1e-3);
             for (channel, key) in sounding {
                 let off = Message::NoteOff {
                     channel,
@@ -434,6 +461,32 @@ mod tests {
         assert_eq!(
             read(&file),
             [(1.5, vec![0x90, 60, 100]), (2.0, vec![0x80, 60, 0])]
+        );
+    }
+
+    /// **A latency that changes as it records is counted from there on**: a
+    /// message is as much earlier as what is heard was late when it came, and
+    /// none goes before the one it came after.
+    #[test]
+    fn a_message_is_as_early_as_the_effects_were_late_when_it_came() {
+        let mut take = Recording::new(0, Some(0), turn(0, 0, 0, false));
+        take.played_over(480);
+        let rolling = turn(4_800, 4_800, 0, true);
+        take.take(rolling, 24_480, message([0x90, 60, 100]));
+        take.played_over(4_800);
+        take.take(rolling, 52_800, message([0x80, 60, 0]));
+        take.take(rolling, 76_800, message([0x90, 62, 100]));
+        take.played_over(48_000);
+        take.take(rolling, 96_000, message([0x80, 62, 0]));
+        let came = take.since(0, turn(96_000, 96_000, 0, true), 0).unwrap();
+        assert_eq!(came.now, 48_000);
+        let end = turn(200_000, 200_000, 0, true);
+        let file = take.file(end, RATE, &TempoMap::new(2.0), 0, 0).unwrap();
+        let on = |at: f64, key: u8| (at, vec![0x90, key, 100]);
+        let off = |at: f64, key: u8| (at, vec![0x80, key, 0]);
+        assert_eq!(
+            read(&file),
+            [on(0.5, 60), off(1.0, 60), on(1.5, 62), off(1.5, 62)]
         );
     }
 

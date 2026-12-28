@@ -122,8 +122,11 @@ pub(super) struct Recording {
     time: Stretch,
     /// The span kept, in seconds.
     within: Option<Span>,
-    /// How late what is played along with it is in the files of sound.
+    /// How late the device makes what is played along with it, in the files
+    /// of sound.
     latency: u64,
+    /// How late the effects that play make it, from each time it had rolled.
+    late: Vec<(u64, u64)>,
     /// How far into the files of notes it begins, and the tempo and the
     /// meters they are counted by from their start.
     lead: u64,
@@ -135,6 +138,23 @@ pub(super) struct Recording {
 impl Recording {
     pub(super) fn rolls(&self) -> bool {
         matches!(self.stage, Stage::Rolling)
+    }
+
+    /// Notes how late the effects make what is heard as it rolls.
+    fn note_late(&mut self, engine: &dyn super::held::HeldEngine) {
+        let (rolled, now) = (self.time.lasted(engine.clock()), engine.late());
+        if self.time.began.is_none() {
+            self.late.clear();
+        }
+        if self.late.last().is_none_or(|(_, late)| *late != now) {
+            let from = if self.late.is_empty() { 0 } else { rolled };
+            self.late.push((from, now));
+        }
+    }
+
+    /// How late what it ends with is in the files of sound, in all.
+    fn ends_late(&self) -> u64 {
+        self.latency + self.late.last().map_or(0, |(_, late)| *late)
     }
 }
 
@@ -480,6 +500,7 @@ impl Editing {
             time: Stretch::default(),
             within: None,
             latency: 0,
+            late: Vec::new(),
             lead: 0,
             tempo: TempoMap::new(1.0),
             meters: Vec::new(),
@@ -766,7 +787,8 @@ impl Editing {
         let Some(engine) = self.engine.as_ref() else {
             return;
         };
-        let (clock, latency) = (engine.clock(), engine.round_trip());
+        let clock = engine.clock();
+        let latency = engine.round_trip() - engine.late();
         let tail = (TAIL * tracks.rate) as u64;
         let Some(recording) = tracks.recording.as_mut().filter(|r| r.rolls()) else {
             return;
@@ -776,7 +798,7 @@ impl Editing {
             recording.latency = latency;
             recording.stage = Stage::Arriving {
                 lasted,
-                until: began.max(0) as u64 + lasted + latency + tail,
+                until: began.max(0) as u64 + lasted + recording.ends_late() + tail,
             };
         } else {
             // called off before its first sample: no file was made
@@ -800,6 +822,9 @@ impl Editing {
         };
         if recording.time.seen(engine.as_ref(), transport) {
             tracks.playback.set_rolling(true);
+        }
+        if recording.rolls() {
+            recording.note_late(engine.as_ref());
         }
         if recording.time.began.is_some() {
             let played = recording.time.lasted(engine.clock());
@@ -871,6 +896,7 @@ impl Editing {
         let Some(recording) = tracks.recording.as_mut() else {
             return;
         };
+        let late = recording.ends_late();
         match &mut recording.stage {
             Stage::Rolling => {
                 if recording.time.over(clock, under_way, rate) {
@@ -903,7 +929,7 @@ impl Editing {
                 seen,
                 ..
             } => {
-                let needed = *lasted + recording.latency;
+                let needed = *lasted + late;
                 let read: Vec<u64> = recording
                     .takes
                     .iter()
@@ -957,6 +983,14 @@ impl Editing {
         let passes_of =
             |latency: u64| (recording.time).passes(lasted, latency, recording.within, rate);
         let kept = !passes_of(0).is_empty();
+        let first_late = recording.late.first().map_or(0, |(_, late)| *late);
+        // where, in the files of sound, what is heard is late by another
+        let moved: Vec<(f64, f64)> = (recording.late.iter().skip(1))
+            .map(|&(rolled, late)| {
+                let from = secs(recording.latency + first_late + rolled);
+                (from, (late as f64 - first_late as f64) / rate)
+            })
+            .collect();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
         let (mut files, mut recorded) = (Vec::new(), Vec::new());
@@ -978,7 +1012,7 @@ impl Editing {
                         Ok((file, measure)) => {
                             let duration = file.frames as f64 / file.rate.max(1.0);
                             let channels = Some(file.channels as usize);
-                            let late = recording.latency;
+                            let late = recording.latency + first_late;
                             (Held::Take(file), measure, duration, channels, late)
                         }
                         Err(why) => {
@@ -988,6 +1022,7 @@ impl Editing {
                         }
                     }
                 };
+            let measured = matches!(held, Held::Take(_));
             let source = clausters_document::multitrack::picture::fresh_source(&multitrack, &taken);
             taken.push(source);
             files.push(File {
@@ -1012,6 +1047,7 @@ impl Editing {
                     source,
                     name: Some(take.name.clone()),
                     passes: passes_of(latency),
+                    moved: if measured { moved.clone() } else { Vec::new() },
                 });
             }
         }
@@ -1229,7 +1265,10 @@ impl Editing {
                     serde_json::from_value::<Vec<u8>>(held?).ok()
                 });
             // one no plugin has answered for yet is looked at again
-            if state.is_none_or(|state| engine.load_plugin_state(node, &state)) {
+            let values = (multitrack.track(id))
+                .and_then(|track| Some(track.instrument.as_ref()?.values.clone()))
+                .unwrap_or_default();
+            if state.is_none_or(|state| engine.load_plugin_state(node, &state, &values)) {
                 tracks.players.push((track, node));
             }
         }

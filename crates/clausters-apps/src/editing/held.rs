@@ -124,6 +124,11 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn round_trip(&self) -> u64 {
         0
     }
+    /// The part of [`Self::round_trip`] the effects that play add, which
+    /// changes with what they are set to.
+    fn late(&self) -> u64 {
+        0
+    }
     /// **The event bus what comes in at the MIDI input is written on**, for
     /// the node that reads it to play, taken from `ids` the first time. An
     /// engine no input reaches has none.
@@ -196,10 +201,17 @@ pub trait HeldEngine: std::fmt::Debug + Send {
         Err("this engine hosts no plugins".into())
     }
     /// **Plugin node `node` put in `state`**, as its plugin loads it: what
-    /// the document kept of it, given back to the node that plays it.
-    /// Answers whether a plugin was there to take it: never on an engine
-    /// that hosts no plugins.
-    fn load_plugin_state(&mut self, _node: i32, _state: &[u8]) -> bool {
+    /// the document kept of it, given back to the node that plays it. The
+    /// `values` the document has of its controls stand over what the state
+    /// holds of them, but for one a bus drives: the state is what the
+    /// controls do not say. Answers whether a plugin was there to take it:
+    /// never on an engine that hosts no plugins.
+    fn load_plugin_state(
+        &mut self,
+        _node: i32,
+        _state: &[u8],
+        _values: &std::collections::BTreeMap<String, f64>,
+    ) -> bool {
         false
     }
     /// **What it was told of its plugins since it was last asked**, in the

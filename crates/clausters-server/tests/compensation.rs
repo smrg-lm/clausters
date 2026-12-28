@@ -730,6 +730,47 @@ fn an_insert_on_one_bus_is_aligned() {
     assert!(loops.nodes.is_empty(), "{:?}", loops.nodes);
 }
 
+/// **A control waits for the sound it is for**: a curve's bus is read as late
+/// as the input of the node that reads it, by each its own, and a node nothing
+/// reaches late reads it as it is. No sound waits for a control, and one from
+/// outside the order is read as it is.
+#[test]
+fn a_control_is_read_as_late_as_the_sound_it_is_for() {
+    let controlled = |mut node: AnalyzedNode, reads: &[usize], writes: &[usize]| {
+        for &bus in reads {
+            node.usage.mark_control(bus, true, false);
+        }
+        for &bus in writes {
+            node.usage.mark_control(bus, false, true);
+        }
+        node
+    };
+    let nodes = |automatic: bool| {
+        let curve = AnalyzedNode {
+            automatic,
+            ..controlled(analyzed(1, &[], &[], false, 0), &[], &[7])
+        };
+        [
+            curve,
+            controlled(analyzed(2, &[], &[4], false, 0), &[7], &[]),
+            analyzed(3, &[4], &[4], true, 91),
+            controlled(analyzed(4, &[4], &[0], false, 0), &[7, 8], &[9]),
+            controlled(analyzed(5, &[], &[0], false, 0), &[9], &[]),
+        ]
+    };
+    let report = analyze(&nodes(true));
+    let spec = |id: i32| report.nodes.iter().find(|n| n.id == id).unwrap();
+    assert_eq!(spec(4).controls, [(7, 91)]);
+    assert_eq!(
+        (&spec(2).controls[..], &spec(5).controls[..]),
+        (&[][..], &[][..])
+    );
+    assert_eq!(spec(5).writes, [(0, 91)]);
+    let report = analyze(&nodes(false));
+    let spec = |id: i32| report.nodes.iter().find(|n| n.id == id).unwrap();
+    assert!(spec(4).controls.is_empty(), "not of the order");
+}
+
 #[cfg(feature = "synth")]
 mod commanded {
     use super::*;
@@ -803,6 +844,85 @@ mod commanded {
         send(&mut t, "/node_after", &ints(&[2, 11])).unwrap();
         let cmds = send(&mut t, "/group_sortMode", &ints(&[0, 0])).unwrap();
         assert_eq!((plans(&cmds), t.late(2)), (1, 0));
+    }
+
+    /// **A node shorter than its delay is heard whole**: freed while all it
+    /// wrote waits, it sounds as it does with nothing late, the length of
+    /// the delay after, whether the plan goes on or another replaces it.
+    /// What waits under a transport is held by its stop, and is gone once the
+    /// transport is put somewhere else.
+    #[test]
+    fn a_node_freed_is_heard_to_its_end() {
+        const LATE: usize = 256;
+        let run = |rolling: bool| Cmd::TransportRun {
+            transport: 0,
+            rolling,
+        };
+        let heard = |late: bool, replaced: bool, moved: Option<bool>| {
+            let mut t = translator();
+            let burst = serde_json::json!({"name": "burst", "ugens": [
+                {"kind": "Line", "inputs": [{"const": 1.0}, {"const": 0.5}, {"const": 0.002},
+                    {"const": 2.0}]},
+                {"kind": "Out", "inputs": [{"const": 0.0}, {"ugen": 0}]}]});
+            t.d_recv(&[OscType::Blob(burst.to_string().into_bytes())])
+                .unwrap();
+            let (mut engine, mut handle) = engine_pair_with_workers(48000.0, 1, 0);
+            let mut play = |cmds: Vec<Cmd>, blocks: usize| {
+                handle.send_batch(cmds).ok().unwrap();
+                let mut out = vec![0.0; BLOCK_SIZE * blocks];
+                for block in out.chunks_mut(BLOCK_SIZE) {
+                    assert_no_alloc::assert_no_alloc(|| engine.process_block(block));
+                }
+                handle.collect_garbage();
+                out
+            };
+            let mut cmds = send(&mut t, "/group_sortMode", &ints(&[0, 2])).unwrap();
+            cmds.extend(send(&mut t, "/group_new", &ints(&[2, 0, 0])).unwrap());
+            if moved.is_some() {
+                cmds.push(Cmd::TransportGroup {
+                    transport: 0,
+                    id: 2,
+                });
+                cmds.push(run(true));
+            }
+            if late {
+                cmds.extend(synth(&mut t, "late", 11, 0));
+            }
+            // past the click of the late one, which is of no interest here
+            play(cmds, 16);
+            let mut out = play(synth(&mut t, "burst", 12, 2), 3);
+            if let Some(moved) = moved {
+                out.extend(play(vec![run(false)], 8));
+                if moved {
+                    let there = Cmd::TransportLocate {
+                        transport: 0,
+                        position: 9_600,
+                    };
+                    play(vec![there], 1);
+                }
+                out.extend(play(vec![run(true)], 8));
+            } else {
+                let cmds = if replaced {
+                    synth(&mut t, "click", 13, 0)
+                } else {
+                    Vec::new()
+                };
+                out.extend(play(cmds, 13));
+            }
+            out
+        };
+        let (soon, late) = (heard(false, false, None), heard(true, false, None));
+        assert!(soon[95] > 0.5 && soon[128] == 0.0, "freed in two blocks");
+        assert_eq!(late[..LATE], [0.0; LATE]);
+        assert_eq!(late[LATE..], soon[..soon.len() - LATE]);
+        let replaced = heard(true, true, None);
+        assert_eq!(replaced[LATE..LATE + 128], soon[..128]);
+
+        let held = heard(true, false, Some(false));
+        assert_eq!(held[3 * BLOCK_SIZE..11 * BLOCK_SIZE], [0.0; 8 * BLOCK_SIZE]);
+        let sounds = |out: &[f32]| out[11 * BLOCK_SIZE..].iter().any(|x| *x > 0.5);
+        assert!(sounds(&held), "it goes on where it was");
+        assert!(!sounds(&heard(true, false, Some(true))), "it was elsewhere");
     }
 
     /// **Where nothing is late nothing is planned**, however many synths come

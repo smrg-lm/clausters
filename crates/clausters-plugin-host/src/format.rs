@@ -96,6 +96,16 @@ pub trait FormatProcessor: Send {
     fn editor_events(&mut self, _result: &mut EventList) -> Result<(), String> {
         Ok(())
     }
+    /// **Take the parameters of a frozen span**, `parameters`, without
+    /// advancing DSP: a plugin that is not playing is set all the same, so
+    /// what it saves is what it was told and a latency they move is asked for
+    /// then, not at the first sample it plays.
+    fn set_frozen(
+        &mut self,
+        span: Span,
+        parameters: &EventList,
+        result: &mut EventList,
+    ) -> Result<(), String>;
     /// Process one active span; input/output are channel-major engine blocks.
     fn process(
         &mut self,

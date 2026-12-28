@@ -2008,15 +2008,13 @@ impl Editing {
     }
 }
 
-/// **The defs the chains of `multitrack` name**, each once.
-/// **The plugin defs a multitrack's effects name with what makes them
-/// again**, by def name, the first reference of each.
 /// **A plugin's state given back to the node that plays it**, the first
 /// time that node is seen: what the document kept of it (`Effect::state`,
 /// written at a save) put in a node made when the multitrack opened, or
 /// made again. A node seen before keeps its own state, which is newer than
 /// the document's until the next save reads it, unless the document's is one
 /// a hand gave it since: a preset, settings pasted, or the undo of either.
+/// The values the document has of the effect's controls stand over it.
 fn restore_plugin_states(
     engine: &mut dyn super::held::HeldEngine,
     tracks: &mut Tracks,
@@ -2027,7 +2025,8 @@ fn restore_plugin_states(
         .plugin_nodes
         .retain(|key, _| sounding.iter().any(|(o, id, _)| (*o, *id) == *key));
     for (owner, id, node) in sounding {
-        let held = multitrack.effect(owner, id).and_then(|e| e.state.as_ref());
+        let effect = multitrack.effect(owner, id);
+        let held = effect.and_then(|e| e.state.as_ref());
         if let Some((seen, known)) = tracks.plugin_nodes.get_mut(&(owner, id))
             && *seen == node
         {
@@ -2048,7 +2047,8 @@ fn restore_plugin_states(
             .and_then(|state| serde_json::from_value::<Vec<u8>>(state).ok());
         // a node no plugin has answered for yet is looked at again
         if let Some(state) = state
-            && !engine.load_plugin_state(node, &state)
+            && let Some(effect) = effect
+            && !engine.load_plugin_state(node, &state, &effect.values)
         {
             tracks.plugin_nodes.remove(&(owner, id));
         }
@@ -2089,6 +2089,8 @@ impl Editing {
     }
 }
 
+/// **The plugin defs a multitrack's effects name with what makes them
+/// again**, by def name, the first reference of each.
 fn plugin_references(
     multitrack: &clausters_document::multitrack::Multitrack,
 ) -> BTreeMap<String, clausters_core::graphs::plugin_catalog::PluginReference> {
@@ -2102,6 +2104,7 @@ fn plugin_references(
     out
 }
 
+/// **The defs the chains of `multitrack` name**, each once.
 pub(super) fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<String> {
     let mut names: Vec<String> = multitrack.effects().map(|e| e.def.clone()).collect();
     names.sort();

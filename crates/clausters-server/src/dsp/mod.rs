@@ -953,6 +953,15 @@ impl Buses {
         unsafe { &(*self.audio[bus].get()).0 }
     }
 
+    /// **What a control bus holds, for the node reading it**: the value now,
+    /// or the one of when its input was played where that input is late.
+    pub fn control_value(&self, bus: usize) -> f32 {
+        let late = self
+            .view
+            .and_then(|(_, delay)| unsafe { (*delay).control(bus) });
+        late.unwrap_or_else(|| self.control.get(bus))
+    }
+
     /// Mutable access to one audio bus through a shared reference.
     ///
     /// # Safety

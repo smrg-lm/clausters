@@ -17,7 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::area::{Mint, ordered, split_lane};
+use super::area::{Mint, advanced, cut, ordered, split_lane};
 use super::comping::{keep_lost, take};
 use super::edit::MultitrackIntent;
 use super::{Content, Multitrack, Region, Span, Track, Window};
@@ -180,9 +180,36 @@ pub struct Recorded {
     pub name: Option<String>,
     /// The passes over it, in order.
     pub passes: Vec<Pass>,
+    /// **Where the latency changed as it was recorded**: from each second of
+    /// the file, as the passes count them, it is read that many seconds later
+    /// than they say. In order, and empty where one latency holds for all.
+    pub moved: Vec<(f64, f64)>,
 }
 
-/// The region `pass` of `recorded` is.
+/// **The regions `pass` of `recorded` is**: one, or one from each change of
+/// the latency inside it on, each read from where its own latency puts it.
+fn regions(recorded: &Recorded, pass: &Pass, mint: &mut Mint) -> Vec<Region> {
+    let mut out = Vec::new();
+    let mut last = region(recorded, pass, mint.next());
+    let mut by = 0.0;
+    for &(from, now) in &recorded.moved {
+        let at = pass.span.start.0 + from - pass.read;
+        if at >= last.end().0 - 1e-6 {
+            break;
+        }
+        if at > last.position.0 + 1e-6 {
+            let (before, after) = cut(&last, Second(at), mint);
+            out.push(before);
+            last = after;
+        }
+        advanced(&mut last, now - by);
+        by = now;
+    }
+    out.push(last);
+    out
+}
+
+/// The region `pass` of `recorded` is, over one latency.
 fn region(recorded: &Recorded, pass: &Pass, id: NodeId) -> Region {
     let length = pass.span.end - pass.span.start;
     let window = Window {
@@ -231,21 +258,21 @@ pub fn land(multitrack: &Multitrack, recorded: &[Recorded]) -> Result<Multitrack
         keep_lost(track, &under, &mut mint);
         if recorded.passes.len() > 1 || !under.is_empty() {
             for pass in &recorded.passes {
-                let (id, placed) = (mint.next(), mint.next());
-                take(track, id, vec![region(recorded, pass, placed)]);
+                let id = mint.next();
+                take(track, id, regions(recorded, pass, &mut mint));
             }
         }
         let comp = track.active_take_lane_mut().expect("read above");
-        let (mut regions, _) = split_lane(
+        let (mut placed, _) = split_lane(
             &comp.regions,
             last.span.start,
             last.span.end,
             &mut mint,
             false,
         );
-        regions.push(region(recorded, last, mint.next()));
-        ordered(&mut regions);
-        comp.regions = regions;
+        placed.extend(regions(recorded, last, &mut mint));
+        ordered(&mut placed);
+        comp.regions = placed;
     }
     Ok(MultitrackIntent::SetTracks { tracks })
 }
@@ -253,6 +280,7 @@ pub fn land(multitrack: &Multitrack, recorded: &[Recorded]) -> Result<Multitrack
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::multitrack::TakeLane;
     use crate::multitrack::handle;
 
     fn span(from: f64, to: f64) -> Span {
@@ -279,7 +307,44 @@ mod tests {
             source: SourceId(source),
             name: Some(format!("take {source}")),
             passes,
+            moved: Vec::new(),
         }
+    }
+
+    /// **A latency that changed as it was recorded is counted from there on**:
+    /// the pass it changed in is cut there, the ones after it read by the new
+    /// one, and each second lies where it was played.
+    #[test]
+    fn a_pass_is_cut_where_its_latency_changed() {
+        let mut multitrack = one();
+        let passes = passes(&Rolled {
+            from: 1.0,
+            lasted: 6.0,
+            looping: Some(span(1.0, 4.0)),
+            latency: 0.25,
+            ..Rolled::default()
+        });
+        let mut one = recorded(9, passes);
+        one.moved = vec![(1.25, 0.5), (1.75, 0.125)];
+        landed(&mut multitrack, &[one]);
+        let track = &multitrack.tracks[0];
+        let read = |lane: &TakeLane| -> Vec<(f64, f64, f64)> {
+            let regions = lane.regions.iter();
+            regions
+                .map(|r| {
+                    let start = match &r.content {
+                        Content::Window { window, .. } => window.start,
+                        _ => panic!("a window"),
+                    };
+                    (r.position.0, r.length.0, start)
+                })
+                .collect()
+        };
+        let lanes: Vec<_> = track.take_lanes.iter().map(read).collect();
+        let first = vec![(1.0, 1.0, 0.25), (2.0, 0.5, 1.75), (2.5, 1.5, 1.875)];
+        let second = vec![(1.0, 3.0, 3.375)];
+        assert!(lanes.contains(&first), "{lanes:?}");
+        assert_eq!(read(track.active_take_lane().unwrap()), second);
     }
 
     fn landed(multitrack: &mut Multitrack, recorded: &[Recorded]) {

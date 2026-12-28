@@ -805,7 +805,7 @@ impl BeatTrack2 {
     fn step(&mut self, ctx: &ProcessCtx, bus: usize) {
         self.counter = (self.counter + 1) % self.size;
         for k in 0..self.numfeatures {
-            self.past[k * self.size + self.counter] = ctx.buses.control.get(bus + k);
+            self.past[k * self.size + self.counter] = ctx.buses.control_value(bus + k);
         }
         self.schedule += self.block;
         if self.schedule > CALC_PERIOD {

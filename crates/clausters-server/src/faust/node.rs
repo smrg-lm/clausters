@@ -119,7 +119,7 @@ impl FaustBody {
                     ctx.buses
                         .audio((m.bus as usize).min(ctx.buses.audio_count() - 1))[offset]
                 } else {
-                    ctx.buses.control.get(m.bus as usize)
+                    ctx.buses.control_value(m.bus as usize)
                 };
                 // SAFETY: a zone points into the instance, which outlives the
                 // body (see `new`).

@@ -195,6 +195,61 @@ fn two_nodes_capture_load_chunks_recover_and_keep_the_def_independent() {
     live.sync();
     live.output(0.333, 0.375);
 }
+/// **A plugin that is not playing is set all the same**: its state is what its
+/// controls say, though nothing of it is processed. And a control set while
+/// a state is being loaded came after it, so it stands over what that brings.
+#[test]
+fn a_frozen_plugin_is_set_and_a_control_stands_over_the_state_before_it() {
+    let live = Live::new();
+    let set = |value: f32| {
+        let args = vec![
+            OscType::Int(42),
+            OscType::String("param:0".into()),
+            OscType::Float(value),
+        ];
+        ("/node_set", args)
+    };
+    live.send(
+        "/def_send",
+        vec![
+            OscType::String("plugin".into()),
+            OscType::String("fx".into()),
+            OscType::String(serde_json::to_string(&reference()).unwrap()),
+        ],
+    );
+    live.done("/def_send");
+    live.send(
+        "/synth_new",
+        vec![
+            OscType::String("fx".into()),
+            OscType::Int(42),
+            OscType::Int(1),
+            OscType::Int(0),
+        ],
+    );
+    live.sync();
+    live.output(0.5, 0.0);
+    live.send("/node_run", vec![OscType::Int(42), OscType::Int(0)]);
+    live.sync();
+    let (addr, args) = set(0.5625);
+    live.send(addr, args);
+    let since = std::time::Instant::now();
+    while live.save(42) != 0.5625f64.to_ne_bytes() {
+        assert!(since.elapsed().as_secs() < 5, "it was never told");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    live.send("/node_run", vec![OscType::Int(42), OscType::Int(1)]);
+    live.output(0.5625, 0.0);
+    let state = OscType::Blob(0.25f64.to_ne_bytes().to_vec());
+    live.send_bundle(vec![
+        ("/plugin_loadState", vec![OscType::Int(42), state]),
+        set(0.375),
+    ]);
+    live.done("/plugin_loadState");
+    live.output(0.375, 0.0);
+    live.send("/node_query", vec![OscType::Int(42)]);
+    assert_eq!(live.recv().args[8], OscType::Float(0.375));
+}
 /// **A control that moves a plugin's latency while it plays does not end it**:
 /// the node goes on, with what the plugin held, as many times as it is moved.
 #[test]

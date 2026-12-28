@@ -2218,6 +2218,95 @@ fn an_effect_that_is_late_delays_what_plays_beside_it() {
     assert!((together(&heard, "bypassed") - level).abs() < 0.01);
 }
 
+/// **A curve is heard where it is written** beside an effect that is late: a
+/// step up in the gain of the track that has it, of a track beside it, of the
+/// master, each is heard as much later as the sound is, and no less. Played
+/// again from the start it is heard there again.
+#[test]
+fn a_curve_waits_for_the_sound_an_effect_makes_late() {
+    use clausters_document::multitrack::nodes::EffectDef;
+    use clausters_document::multitrack::{Automation, Effect};
+    use clausters_document::{Opaque, Point};
+    const LATENCY: usize = 512;
+    let step = |id: u64, at: f64| {
+        let port = Opaque(serde_json::json!({"port": "gain"}));
+        let mut gain = Automation::new(NodeId(id), port);
+        gain.points = [(0.0, 0.0), (at, 0.0), (at + 0.001, 1.0)]
+            .map(|(at, value)| Point {
+                at: Second(at),
+                value,
+                data: Opaque::none(),
+            })
+            .to_vec();
+        gain
+    };
+    let onsets = |late: bool, curved: &str| {
+        let (mut s, long) = routed_session(2, 1, 0.5);
+        let def = [
+            OscType::String("synth".into()),
+            OscType::String(LATE.into()),
+        ];
+        send(&mut s, "/def_send", def.to_vec());
+        s.settle_for(4);
+        let sources = HashMap::from([(
+            SourceId(1),
+            SourceInfo {
+                buffer: TAKE,
+                channels: 1,
+                duration: Some(long),
+            },
+        )]);
+        let mut multitrack = Multitrack {
+            channels: 2,
+            tracks: vec![source_track(10, 1, long), source_track(20, 1, long)],
+            ..Multitrack::default()
+        };
+        if late {
+            multitrack.tracks[0].effects = vec![Effect::new(1, "late")];
+        }
+        let curve = step(90, 0.05);
+        match curved {
+            "master" => multitrack.master.automation.push(curve),
+            "late" => {
+                multitrack.tracks[0].automation.push(curve);
+                multitrack.tracks[1].muted = true;
+            }
+            _ => {
+                multitrack.tracks[1].automation.push(curve);
+                multitrack.tracks[0].muted = true;
+            }
+        }
+        let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+        let mut playback = MultitrackPlayback::new(Endpoint::default());
+        let def = EffectDef {
+            inputs: 1,
+            outputs: 1,
+            controls: vec!["in".into(), "out".into()],
+            ..Default::default()
+        };
+        playback.set_effect_defs(HashMap::from([("late".to_string(), def)]));
+        let steps = playback.sync(&multitrack, SR, &sources, 1.0, &mut ids);
+        run(&mut s, steps.unwrap());
+        [(); 2].map(|()| {
+            let steps = playback.play(false, View::default());
+            run(&mut s, steps);
+            let out = s.run_to_vec((80 * BLOCK) as u64).expect("the render ran");
+            let steps = playback.stop(0);
+            run(&mut s, steps);
+            s.run_to_vec((40 * BLOCK) as u64).expect("the render ran");
+            let left = out.as_chunks::<2>().0.iter().map(|f| f[0].abs());
+            left.clone().position(|x| x > 0.15).expect("it is heard")
+        })
+    };
+    for curved in ["late", "beside", "master"] {
+        let (soon, late) = (onsets(false, curved), onsets(true, curved));
+        for (soon, late) in soon.iter().zip(late) {
+            let by = late - soon;
+            assert!(by.abs_diff(LATENCY) <= BLOCK, "{curved}: {by} samples late");
+        }
+    }
+}
+
 /// **The chain of sections played over the timeline as it is**: three boxes
 /// of three levels, a section over each, heard in the chain's order and
 /// stopped past its last; with a selection, the selection; turned off, the

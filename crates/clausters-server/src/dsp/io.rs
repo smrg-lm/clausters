@@ -77,7 +77,7 @@ impl UGen for InCtl {
 
     fn process(&mut self, ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
         let idx = inputs[0][0].max(0.0) as usize;
-        output.fill(ctx.buses.control.get(idx));
+        output.fill(ctx.buses.control_value(idx));
     }
 }
 
@@ -163,7 +163,7 @@ impl UGen for LagIn {
 
     fn process(&mut self, ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
         let idx = inputs[0][0].max(0.0) as usize;
-        let x = ctx.buses.control.get(idx);
+        let x = ctx.buses.control_value(idx);
         let lag = at(inputs[1], 0);
         let b1 = if lag == 0.0 {
             0.0

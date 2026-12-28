@@ -312,6 +312,55 @@ fn automatic_server_compensation_aligns_dry_audio_with_bridge_and_native_latency
     }
 }
 
+/// **A render that leaves the latencies out leaves out the one its first
+/// controls give**: a plugin made with them is told them before the latencies
+/// are counted, so what is played from the start is heard from the start.
+#[cfg(feature = "synth")]
+#[test]
+fn an_aligned_render_counts_the_latency_the_first_controls_give() {
+    let source = json!({"name":"input","ugens":[{"kind":"Impulse","inputs":[{"const":0.0}]},{"kind":"Out","inputs":[{"const":4.0},{"ugen":0}]}]});
+    let subject = serde_json::to_string(&reference("lookahead", 4)).unwrap();
+    let mut made = new_node();
+    made.args.push(OscType::String("param:0".into()));
+    made.args.push(OscType::Float(0.75));
+    let mut input = new_node();
+    input.args[0] = OscType::String("input".into());
+    input.args[1] = OscType::Int(41);
+    let score = OscScore::new([
+        (
+            0.0,
+            vec![
+                msg("/group_sortMode", vec![OscType::Int(0), OscType::Int(1)]),
+                msg(
+                    "/def_send",
+                    ["synth".to_string(), source.to_string()]
+                        .map(OscType::String)
+                        .into(),
+                ),
+                msg(
+                    "/def_send",
+                    ["plugin", "subject", &subject]
+                        .map(|s| OscType::String(s.into()))
+                        .into(),
+                ),
+                made,
+                input,
+            ],
+        ),
+        (0.1, vec![msg("/node_free", vec![OscType::Int(42)])]),
+    ])
+    .unwrap();
+    let cfg = RenderConfig {
+        channels: 1,
+        aligned: true,
+        ..Default::default()
+    };
+    let samples = render_to_vec(&score, &cfg).unwrap().0;
+    let heard: Vec<usize> = (0..samples.len()).filter(|i| samples[*i] != 0.0).collect();
+    assert_eq!(heard, [0]);
+    assert_eq!(samples[0], 0.75);
+}
+
 /// **A plugin whose latency a control moves is restarted where it plays**, and
 /// the latencies are counted again: what goes beside it is heard with it.
 #[cfg(feature = "synth")]

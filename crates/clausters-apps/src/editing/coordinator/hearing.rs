@@ -176,14 +176,16 @@ impl Session {
         for new in nodes.iter().filter(new) {
             let kept = editor.processes().iter().find(|e| e.id == new.0);
             let state = kept
-                .and_then(|effect| effect.state.clone())
-                .and_then(|state| serde_json::from_value::<Vec<u8>>(state).ok());
-            states.extend(state.map(|state| (new.1, state)));
+                .and_then(|effect| Some((effect.state.clone()?, effect.values.clone())))
+                .and_then(|(state, values)| {
+                    Some((serde_json::from_value::<Vec<u8>>(state).ok()?, values))
+                });
+            states.extend(state.map(|(state, values)| (new.1, state, values)));
         }
         editor.set_heard_nodes(nodes);
         if let Some(engine) = editing.engine.as_mut() {
-            for (node, state) in states {
-                engine.load_plugin_state(node, &state);
+            for (node, state, values) in states {
+                engine.load_plugin_state(node, &state, &values);
             }
         }
     }

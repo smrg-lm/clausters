@@ -1655,7 +1655,8 @@ code that keeps it lives.
 - **Everything that plays is heard together.** An effect that takes time (a
   linear phase equalizer, a lookahead limiter) delays the other tracks, the
   boxes of notes and the metronome by as much, bypassed too, so a bypass moves
-  nothing. What comes in at an input is heard at once, and a render has none of
+  nothing. A curve is applied to the sound that was played where it is written,
+  so a hand that holds a parameter with a curve is heard as late as the rest. What comes in at an input is heard at once, and a render has none of
   it: its first sample is the first of what was asked for.
 - **The sustain pedal holds what it is down over**, played live and played
   back, whatever the instrument: a note let go under it sounds until the pedal
@@ -1668,7 +1669,8 @@ code that keeps it lives.
   it (in a page under Firefox the device's part is taken as 40 ms, since the
   browser cannot be asked safely), and by nothing a person sees: the region
   starts where the transport was and reads its file that much later, and no
-  sample is rewritten. A take already on the track stays in its lane; each pass
+  sample is rewritten. Where what the effects add changes as it records, the
+  take is cut there and each side is read by its own. A take already on the track stays in its lane; each pass
   of a loop is a lane of its own, and the last that reached the end is played,
   since one stopped early is a pass let go of. A punch cuts the regions, never
   the files, and past it the transport plays on. The ruler draws it while there

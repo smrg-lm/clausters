@@ -8,6 +8,15 @@
 //! that reads a bus and replaces it reads one and writes the next, so a chain
 //! of them on one bus is a path like any other.
 //!
+//! **A control waits for the sound it is for**: a node that reads its input
+//! late reads as late the control buses a node of the same order writes, so a
+//! curve that follows the transport is applied to what was played where the
+//! curve is. No sound waits for a control.
+//!
+//! **A node freed is heard to its end**: what it wrote and is still waiting to
+//! be heard sounds after it ([`Tail`]), so a node shorter than its delay is
+//! heard whole.
+//!
 //! **A plan is held to the nodes it is about**, and not to the whole tree: a
 //! note that starts or ends beside them, or that the producer has built ahead
 //! of its time, leaves the delays as they are.
@@ -32,20 +41,22 @@ pub struct AnalyzedNode {
     pub identity: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct DelaySpec {
     pub id: i32,
     pub identity: u64,
     pub latency: usize,
     pub reads: Vec<(usize, usize)>,
     pub writes: Vec<(usize, usize)>,
+    /// The control buses it reads later than they are written.
+    pub controls: Vec<(usize, usize)>,
 }
 
 impl DelaySpec {
     /// Whether it delays anything it reads or writes.
     fn delays(&self) -> bool {
         let delayed = |at: &[(usize, usize)]| at.iter().any(|&(_, delay)| delay != 0);
-        delayed(&self.reads) || delayed(&self.writes)
+        delayed(&self.reads) || delayed(&self.writes) || delayed(&self.controls)
     }
 }
 
@@ -273,8 +284,14 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
     }
     let mut arrivals = vec![0usize; all.len()];
     let mut outputs = vec![0usize; nodes.len()];
+    // each control bus as whoever wrote it last left it, and how late
+    let mut controls: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut waits: Vec<Vec<(usize, usize)>> = vec![Vec::new(); nodes.len()];
     for (i, node) in nodes.iter().enumerate() {
         if excluded.contains_key(&i) {
+            for bus in node.usage.control_writes() {
+                controls.remove(&bus);
+            }
             continue;
         }
         let input = reads[i].iter().map(|&sum| arrivals[sum]).max().unwrap_or(0);
@@ -282,6 +299,11 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
             return Report::none(nodes, "delay storage capacity");
         };
         outputs[i] = output;
+        waits[i] = (node.usage.control_reads())
+            .filter_map(|bus| Some((bus, input.saturating_sub(*controls.get(&bus)?))))
+            .filter(|&(_, wait)| wait > 0)
+            .collect();
+        controls.extend(node.usage.control_writes().map(|bus| (bus, output)));
         for &sum in &writes[i] {
             arrivals[sum] = arrivals[sum].max(output);
         }
@@ -305,8 +327,12 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
                 .iter()
                 .map(|&sum| (all[sum].bus, arrivals[sum] - outputs[i]))
                 .collect(),
+            controls: std::mem::take(&mut waits[i]),
         };
-        for &(_, delay) in spec.reads.iter().chain(&spec.writes) {
+        for &(_, delay) in (spec.reads.iter())
+            .chain(&spec.writes)
+            .chain(&spec.controls)
+        {
             history = history.saturating_add(delay);
         }
         specs.push(spec);
@@ -376,11 +402,49 @@ impl Channel {
     }
 }
 
+/// **A control bus read later than it is written**: its value at each sample
+/// of the delay, and the one that stands at the start of this slice.
+struct Control {
+    bus: usize,
+    value: f32,
+    history: Vec<f32>,
+    position: usize,
+    /// Whether the history is of the sound that is heard. It is not at first,
+    /// nor after a jump, where nothing sounds until the delay is over: the
+    /// first value read then stands for all of it, so what smooths the
+    /// control has nothing to come from.
+    begun: bool,
+}
+impl Control {
+    fn new(bus: usize, delay: usize) -> Self {
+        Self {
+            bus,
+            value: 0.0,
+            history: vec![0.0; delay],
+            position: 0,
+            begun: false,
+        }
+    }
+    /// The value for a slice of `frames` samples in which the bus holds `now`.
+    fn advance(&mut self, now: f32, frames: usize) {
+        if !self.begun {
+            self.history.fill(now);
+            self.begun = true;
+        }
+        self.value = self.history[self.position];
+        for _ in 0..frames {
+            self.history[self.position] = now;
+            self.position = (self.position + 1) % self.history.len();
+        }
+    }
+}
+
 /// One exclusive synth visit owns all of these mutable channels.
 pub struct NodeDelay {
     spec: DelaySpec,
     reads: Vec<UnsafeCell<Channel>>,
     writes: Vec<UnsafeCell<Channel>>,
+    controls: Vec<Control>,
 }
 impl NodeDelay {
     fn new(spec: DelaySpec) -> Self {
@@ -395,7 +459,20 @@ impl NodeDelay {
                 .iter()
                 .map(|&(bus, delay)| UnsafeCell::new(Channel::new(bus, delay)))
                 .collect(),
+            controls: (spec.controls.iter())
+                .map(|&(bus, delay)| Control::new(bus, delay))
+                .collect(),
             spec,
+        }
+    }
+    /// One that delays nothing, in the place of one that went. It holds no
+    /// memory, so making it is legal on the audio thread.
+    fn spent() -> Self {
+        Self {
+            spec: DelaySpec::default(),
+            reads: Vec::new(),
+            writes: Vec::new(),
+            controls: Vec::new(),
         }
     }
     pub(crate) fn read(&self, bus: usize) -> Option<&[f32; BLOCK_SIZE]> {
@@ -403,6 +480,10 @@ impl NodeDelay {
             let channel = unsafe { &*cell.get() };
             (channel.bus == bus).then_some(&channel.samples.0)
         })
+    }
+    pub(crate) fn control(&self, bus: usize) -> Option<f32> {
+        let late = self.controls.iter().find(|control| control.bus == bus);
+        late.map(|control| control.value)
     }
     #[allow(clippy::mut_from_ref)] // Each write channel has its own UnsafeCell.
     pub(crate) fn write(&self, bus: usize, replace: bool) -> Option<&mut [f32; BLOCK_SIZE]> {
@@ -424,6 +505,9 @@ impl NodeDelay {
                 channel.samples.0[frame] =
                     channel.delay(ctx.buses.audio(channel.bus)[frame], false).0;
             }
+        }
+        for control in &mut self.controls {
+            control.advance(ctx.buses.control.get(control.bus), ctx.frames);
         }
         for cell in &mut self.writes {
             let channel = cell.get_mut();
@@ -455,6 +539,35 @@ impl NodeDelay {
     }
 }
 
+/// How many nodes freed a plan holds what is left of. One more is cut short.
+pub const TAILS: usize = 64;
+
+/// **What a node freed left to be heard**: its delays, and how many samples
+/// the longest of them has yet to give. An output that replaced its bus gives
+/// nothing: what it stood over is there by itself.
+struct Tail {
+    delay: NodeDelay,
+    /// The transport that governed the node, whose stop holds this too.
+    transport: Option<usize>,
+    left: usize,
+}
+impl Tail {
+    fn sound(&mut self, ctx: &ProcessCtx) {
+        let frames = ctx.frames.min(self.left);
+        for cell in &mut self.delay.writes {
+            let channel = cell.get_mut();
+            // SAFETY: the tails sound before any node is visited, on the
+            // thread that owns the tree.
+            let output = unsafe { ctx.buses.audio_mut(channel.bus) };
+            for sample in &mut output[ctx.offset..ctx.offset + frames] {
+                let (held, replaces) = channel.delay(0.0, false);
+                *sample += if replaces { 0.0 } else { held };
+            }
+        }
+        self.left -= frames;
+    }
+}
+
 /// Allocated outside RT. The scheduler grants one visitor per node id.
 pub struct Plan {
     nodes: BTreeMap<i32, UnsafeCell<NodeDelay>>,
@@ -462,6 +575,8 @@ pub struct Plan {
     /// latency is counted on.
     planned: BTreeMap<i32, (usize, bool)>,
     late: usize,
+    /// What the nodes freed left to be heard, [`TAILS`] at most.
+    tails: Vec<Tail>,
     /// How late what each bus holds is ([`Report::arrivals`]).
     arrivals: Vec<(usize, usize)>,
     graph: Vec<(i32, usize, StageMask)>,
@@ -485,6 +600,7 @@ impl Plan {
                 .iter()
                 .map(|&(row, spec, late)| (spec.id, (row, late)))
                 .collect(),
+            tails: Vec::with_capacity(TAILS),
             arrivals: report.late_buses().collect(),
             late: rows.iter().filter(|(.., late)| *late).count(),
             graph: report.graph.clone(),
@@ -510,6 +626,54 @@ impl Plan {
         for cell in delay.reads.iter_mut().chain(&mut delay.writes) {
             let channel = cell.get_mut();
             channel.silent = channel.history.len();
+        }
+        for control in &mut delay.controls {
+            control.begun = false;
+        }
+    }
+
+    /// **Node `id` is freed**, governed by `transport`: what its outputs hold
+    /// goes on to be heard.
+    pub(crate) fn freed(&mut self, id: i32, transport: Option<usize>) {
+        let Some(delay) = self.nodes.get_mut(&id).map(UnsafeCell::get_mut) else {
+            return;
+        };
+        let lasts = |cell: &UnsafeCell<Channel>| {
+            // SAFETY: `delay` is borrowed for writing here, so no visit is on.
+            let channel = unsafe { &*cell.get() };
+            channel.initialized.then_some(channel.history.len())
+        };
+        let left = delay.writes.iter().filter_map(lasts).max().unwrap_or(0);
+        if left > 0 && self.tails.len() < TAILS {
+            let delay = std::mem::replace(delay, NodeDelay::spent());
+            self.tails.push(Tail {
+                delay,
+                transport,
+                left,
+            });
+        }
+    }
+
+    /// Whether there is anything left of the nodes freed.
+    pub(crate) fn has_tails(&self) -> bool {
+        self.tails.iter().any(|tail| tail.left > 0)
+    }
+
+    /// Sounds what the nodes freed left, those of a transport for which
+    /// `holds` says so excepted.
+    pub(crate) fn sound_tails(&mut self, ctx: &ProcessCtx, holds: impl Fn(usize) -> bool) {
+        let left = self.tails.iter_mut().filter(|tail| tail.left > 0);
+        for tail in left.filter(|tail| !tail.transport.is_some_and(&holds)) {
+            tail.sound(ctx);
+        }
+    }
+
+    /// What the nodes freed under `transport` left is not heard.
+    pub(crate) fn silence_tails(&mut self, transport: usize) {
+        for tail in &mut self.tails {
+            if tail.transport == Some(transport) {
+                tail.left = 0;
+            }
         }
     }
 
@@ -561,6 +725,14 @@ impl Plan {
     /// Preserve delay history when an unrelated topology change leaves a
     /// channel's specification intact. Old storage is retired outside RT.
     pub fn retain_history(&mut self, old: &mut Self) {
+        for tail in old.tails.iter_mut().filter(|tail| tail.left > 0) {
+            if self.tails.len() < TAILS {
+                self.tails.push(Tail {
+                    delay: std::mem::replace(&mut tail.delay, NodeDelay::spent()),
+                    ..*tail
+                });
+            }
+        }
         for (id, next) in &mut self.nodes {
             if let Some(prior) = old.nodes.get_mut(id) {
                 let (next, prior) = (next.get_mut(), prior.get_mut());

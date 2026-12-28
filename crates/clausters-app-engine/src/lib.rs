@@ -806,18 +806,42 @@ impl AppEngine {
 
     /// **Plugin node `node` put in `state`**, as its plugin loads it
     /// (`/plugin_loadState`): what a document keeps of it, given back to the
-    /// node it is played by. `node` may be a group the plugin is in. A
+    /// node it is played by, with the `values` of its controls, which stand
+    /// over what the state holds of them; one a bus drives stays the bus's.
+    /// `node` may be a group the plugin is in. A
     /// refusal is told as an editor's is. Answers whether a plugin was there
     /// to take it.
-    pub fn load_plugin_state(&mut self, node: i32, state: &[u8]) -> bool {
+    pub fn load_plugin_state(
+        &mut self,
+        node: i32,
+        state: &[u8],
+        values: &std::collections::BTreeMap<String, f64>,
+    ) -> bool {
         use clausters_core::wire::osc::OscType;
-        let Some(node) = self.plugin_within(node) else {
+        let Some(plugin) = self.plugin_within(node) else {
             return false;
         };
         self.serve_own(
             "/plugin_loadState",
-            vec![OscType::Int(node), OscType::Blob(state.to_vec())],
+            vec![OscType::Int(plugin), OscType::Blob(state.to_vec())],
         );
+        let translator = self.server.translator();
+        let def = translator.node_defs.get(&plugin);
+        let driven = |control: &str| {
+            def.and_then(|def| def.control_index(control))
+                .and_then(|index| translator.mirror.control_bus(plugin, index))
+                .is_some()
+        };
+        let mut set = vec![OscType::Int(node)];
+        for (control, value) in values {
+            if !driven(control) {
+                set.push(OscType::String(control.clone()));
+                set.push(OscType::Float(*value as f32));
+            }
+        }
+        if set.len() > 1 {
+            self.serve_own("/node_set", set);
+        }
         true
     }
 
@@ -1337,7 +1361,12 @@ impl AppEngine {
     /// block to its being heard, and from a sound at the input to the block
     /// that reads it, as the two callbacks state them.
     pub fn round_trip(&self) -> u64 {
-        self.device_trip() + self.server.translator().late(self.channels) as u64
+        self.device_trip() + self.late()
+    }
+
+    /// The part of [`Self::round_trip`] that is the effects'.
+    pub fn late(&self) -> u64 {
+        self.server.translator().late(self.channels) as u64
     }
 
     /// **One message of a MIDI input its application holds**, which came at
@@ -1370,7 +1399,7 @@ impl AppEngine {
         self.midi_recorded += 1;
         // past the ids a client gives
         let id = i64::from(i32::MAX) + self.midi_recorded;
-        self.server.record_midi(id, transport, Some(at))?;
+        self.server.record_midi(id, transport, Some(at), true)?;
         Ok(id)
     }
 
@@ -1397,13 +1426,13 @@ impl AppEngine {
         self.server.midi_since(id, n, self.midi_late())
     }
 
-    /// How late what plays is heard, which what is played along with it is
-    /// taken back by.
+    /// How late the device makes what is heard, which what is played along with
+    /// it is taken back by. What the effects add is counted as each message
+    /// comes ([`OscServer::record_midi`]).
     fn midi_late(&self) -> u64 {
         let handle = self.server.handle();
         let heard = handle.latency().output(handle.device_epoch().get());
         (heard.unwrap_or(0.0) * f64::from(self.sample_rate)).round() as u64
-            + self.server.translator().late(self.channels) as u64
     }
 
     /// Recording `id` thrown away, if it is there.

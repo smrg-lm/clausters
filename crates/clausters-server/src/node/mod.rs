@@ -34,6 +34,16 @@ pub trait SynthNode: Send {
     /// buses in `ctx`. Runs on the audio thread: must not allocate, lock or
     /// do I/O.
     fn process(&mut self, ctx: &mut ProcessCtx);
+    /// **Settles what its controls move before it plays**, off the audio
+    /// thread and offline: a plugin's latency. Answers the instance that
+    /// plays it from here on, when it is another.
+    #[cfg(all(
+        any(feature = "plugin-clap", feature = "plugin-vst3"),
+        target_os = "linux"
+    ))]
+    fn settle(&mut self) -> Option<std::sync::Arc<crate::plugin::PluginAdmin>> {
+        None
+    }
     /// Prepare a slice, including a frozen slice, without writing shared buses.
     fn prepare_slice(&mut self, _ctx: &ProcessCtx, _active: bool) {}
     /// Publish completed block staging after all DSP workers have joined.
@@ -801,6 +811,12 @@ impl NodeTree {
     fn take_slot(&mut self, idx: usize) -> Option<NodeSlot> {
         let slot = self.slots[idx].get_mut().take()?;
         self.index.remove(slot.id);
+        if matches!(slot.kind, NodeKind::Synth { .. }) {
+            let transport = self.governing(self.id_of(slot.parent));
+            if let Some(plan) = &mut self.compensation {
+                plan.freed(slot.id, transport);
+            }
+        }
         if matches!(&slot.kind, NodeKind::Synth { node, .. } if node.incarnation() != 0)
             && let Some(position) = self.plugin_nodes.iter().position(|node| *node == idx)
         {
@@ -1106,12 +1122,15 @@ impl NodeTree {
     /// played from where it was. The walk
     /// [`resume_subtree`](Self::resume_subtree) makes, and RT-safe.
     pub fn silence_compensation(&mut self, group_id: i32) {
-        if !self.compensation.as_ref().is_some_and(|p| p.has_delays()) {
+        if !(self.compensation.as_ref()).is_some_and(|p| p.has_delays() || p.has_tails()) {
             return;
         }
         let Some(idx) = self.find(group_id).filter(|&i| self.group_of(i).is_some()) else {
             return;
         };
+        if let (Some(transport), Some(plan)) = (self.governing(group_id), &mut self.compensation) {
+            plan.silence_tails(transport);
+        }
         self.dfs_stack.clear();
         self.dfs_stack.push(idx);
         while let Some(gidx) = self.dfs_stack.pop() {
@@ -1612,6 +1631,12 @@ impl NodeTree {
                 && self.compensation_matches(ROOT_SLOT, plan, &mut found)
                 && found.late == plan.late()
         });
+        if let Some(plan) = self.compensation.as_mut().filter(|plan| plan.has_tails()) {
+            let views = &self.transport_views;
+            plan.sound_tails(ctx, |transport| {
+                (views.get(transport)).is_some_and(|view| !view.rolling && view.fade == 0.0)
+            });
+        }
         // SAFETY: entry point -- this thread owns the whole tree; the pool
         // only ever receives disjoint subtrees.
         unsafe { self.process_index(ROOT_SLOT, ctx, pool) }

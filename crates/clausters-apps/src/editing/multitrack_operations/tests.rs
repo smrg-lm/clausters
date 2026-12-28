@@ -140,7 +140,12 @@ impl HeldEngine for Engine {
             .with_borrow(Clone::clone)
             .ok_or_else(|| "no plugin".into())
     }
-    fn load_plugin_state(&mut self, node: i32, state: &[u8]) -> bool {
+    fn load_plugin_state(
+        &mut self,
+        node: i32,
+        state: &[u8],
+        _: &std::collections::BTreeMap<String, f64>,
+    ) -> bool {
         STATES_LOADED.with_borrow_mut(|loaded| loaded.push((node, state.to_vec())));
         true
     }

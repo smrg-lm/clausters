@@ -53,6 +53,16 @@ mechanism aligns SynthDef convolution and isolated plugins, and an effect that
 is an insert, reading a bus and replacing what is on it (`In` and `ReplaceOut`
 on one bus), is a path like any other.
 
+A **control** waits for the sound it is for: a node whose input is late reads as
+late the control buses that a node of the same order writes, by `InCtl`, by
+`LagIn` or by a control mapped to the bus. A curve read at the transport's
+position is so applied to what was played there. No sound waits for a control,
+and what a client sets with `/bus_set` or `/node_set` is applied at once.
+
+A **node freed** is heard to its end: what it wrote and was still waiting sounds
+after it, so a click shorter than the delay is heard whole. A stop of the
+transport that governed it holds it with the rest.
+
 Everything heard is then late by the longest path. An end mark
 (`/transport_end`) stops the transport that much later, so what is heard ends
 on the mark, and a transport located while it is stopped starts clean: what the

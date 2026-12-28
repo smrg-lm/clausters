@@ -683,8 +683,8 @@ impl CmdTranslator {
         out.push_str("  compensation (global, samples):\n");
         for spec in &self.compensation_report.nodes {
             out.push_str(&format!(
-                "    {} intrinsic {} inputs {:?} writers {:?}\n",
-                spec.id, spec.latency, spec.reads, spec.writes
+                "    {} intrinsic {} inputs {:?} writers {:?} controls {:?}\n",
+                spec.id, spec.latency, spec.reads, spec.writes, spec.controls
             ));
         }
         for (id, reason) in &self.compensation_report.excluded {

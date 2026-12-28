@@ -89,7 +89,8 @@ fn a_plugin_s_state_is_read_and_given_back() {
     let read = app.plugin_state(42).expect("its state");
     assert_eq!(read, 0.5f64.to_ne_bytes());
     // given another one, it is in that one
-    assert!(app.load_plugin_state(42, &0.75f64.to_ne_bytes()));
+    let none = std::collections::BTreeMap::new();
+    assert!(app.load_plugin_state(42, &0.75f64.to_ne_bytes(), &none));
     let since = Instant::now();
     // a capture asked while the load is still pending is refused, and the
     // document keeps what it had
@@ -103,9 +104,19 @@ fn a_plugin_s_state_is_read_and_given_back() {
         app.serve();
         std::thread::sleep(Duration::from_millis(5));
     }
+    // the document's values stand over the state it kept: the state is what
+    // they do not say
+    let values = [("param:0".to_string(), 0.25)].into();
+    assert!(app.load_plugin_state(42, &0.5f64.to_ne_bytes(), &values));
+    let since = Instant::now();
+    while app.plugin_state(42) != Ok(0.25f64.to_ne_bytes().to_vec()) {
+        assert!(since.elapsed() < Duration::from_secs(10), "never set");
+        app.serve();
+        std::thread::sleep(Duration::from_millis(5));
+    }
     // a node no plugin plays has none
     assert!(app.plugin_state(7).is_err());
-    assert!(!app.load_plugin_state(7, &[1]));
+    assert!(!app.load_plugin_state(7, &[1], &none));
 
     stop.store(true, Ordering::Release);
     audio.join().unwrap();

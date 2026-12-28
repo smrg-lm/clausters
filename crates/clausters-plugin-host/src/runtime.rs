@@ -566,9 +566,13 @@ impl AudioInstance {
             }
         }
     }
+    /// What this mapping was made for: its rate, its channels, its depth.
+    pub fn config(&self) -> Config {
+        self.producer.view().config()
+    }
     /// Pipeline delay of this mapping, in engine blocks.
     pub fn depth(&self) -> u32 {
-        self.producer.view().config().depth
+        self.config().depth
     }
     /// Identity of this mapping incarnation.
     pub fn generation(&self) -> u64 {
@@ -1130,11 +1134,7 @@ fn audio_worker(
                                 e.offset = 0;
                             }
                         }
-                        let destination = if span.runs() {
-                            &mut events
-                        } else {
-                            &mut pending
-                        };
+                        let mut frozen = EventList::default();
                         for mut e in job
                             .events
                             .values
@@ -1146,6 +1146,14 @@ fn audio_worker(
                                 e.offset -= span.offset;
                                 // Frozen spans preserve ordering across blocks even when their
                                 // local offsets restart. They are rebased to zero at resume.
+                                // A parameter is set at once, frozen or not.
+                                let destination = if span.runs() {
+                                    &mut events
+                                } else if e.kind == EventKind::Parameter as u32 {
+                                    &mut frozen
+                                } else {
+                                    &mut pending
+                                };
                                 if !span.runs() {
                                     e.offset = 0;
                                 }
@@ -1158,20 +1166,19 @@ fn audio_worker(
                         if failed.is_some() {
                             break;
                         }
-                        if span.runs()
-                            && processor
-                                .process(
-                                    span,
-                                    c.sample_origin
-                                        + job.sequence * FRAMES as u64
-                                        + span.offset as u64,
-                                    input,
-                                    output,
-                                    &events,
-                                    &mut result,
-                                )
-                                .is_err()
-                        {
+                        let took = if span.runs() {
+                            processor.process(
+                                span,
+                                c.sample_origin + job.sequence * FRAMES as u64 + span.offset as u64,
+                                input,
+                                output,
+                                &events,
+                                &mut result,
+                            )
+                        } else {
+                            processor.set_frozen(span, &frozen, &mut result)
+                        };
+                        if took.is_err() {
                             failed = Some(Failure::Process);
                             break;
                         }

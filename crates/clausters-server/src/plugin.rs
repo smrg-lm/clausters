@@ -612,6 +612,51 @@ impl PluginSynth {
             spreading: false,
         })
     }
+    /// **Its parameters set before it plays**, offline: a render counts the
+    /// latencies before its first block, and a plugin may settle its own only
+    /// once it has processed with them. It is told in a block of silence of
+    /// its own and activated again, as a live one is where it asks for it,
+    /// and what that block left in it is cleared before it plays. `None` where every
+    /// parameter is at its default, which it was activated with.
+    fn settled(&mut self) -> Result<Option<Arc<PluginAdmin>>, String> {
+        let parameters = self.sent.len();
+        if !self.offline || self.values[..parameters] == self.sent[..] {
+            return Ok(None);
+        }
+        let config = self.audio.config();
+        let mut events = EventList::default();
+        // what a full job leaves goes in the next, while any is taken
+        loop {
+            self.job = Job::default();
+            for index in 0..parameters {
+                self.parameter(index, 0);
+            }
+            if self.job.events.count == 0 || self.audio.failure() != 0 {
+                break;
+            }
+            self.job.spans[0] = Span {
+                frames: FRAMES as u32,
+                active: 1,
+                tempo: self.tempo,
+                ..Span::default()
+            };
+            self.job.span_count = 1;
+            self.audio.receive(&mut self.output, &mut events);
+            self.audio.publish_offline(&self.job, &self.input);
+        }
+        self.job = Job::default();
+        let def = Arc::clone(&self.def);
+        let rate = config.sample_rate as f32;
+        let Some(mut next) = Self::renewed(def, &self.admin, rate, config.depth, true)? else {
+            return Ok(None);
+        };
+        next.values.clone_from(&self.values);
+        next.sent.clone_from(&self.sent);
+        next.renewed = false;
+        next.clears = true;
+        *self = next;
+        Ok(Some(self.administration()))
+    }
     /// Pipeline delay of this instance, in engine blocks.
     pub fn depth(&self) -> u32 {
         self.audio.depth()
@@ -992,6 +1037,20 @@ impl PluginSynth {
     }
 }
 impl PluginSynth {
+    /// Tells the plugin the parameters that changed since it was last told,
+    /// those a control bus drives read first.
+    fn parameters(&mut self, ctx: &ProcessCtx) {
+        for i in 0..self.values.len() {
+            let map = self.maps[i];
+            if map.bus >= 0 && !map.audio {
+                self.values[i] = ctx.buses.control_value(map.bus as usize);
+            }
+        }
+        for i in 0..self.sent.len() {
+            self.parameter(i, ctx.offset);
+        }
+    }
+
     /// **One event read from note input `port`'s bus** (or addressed to the
     /// node), sent to the plugin in the port's dialect: native notes and
     /// expressions where the port takes them, MIDI where it takes only that,
@@ -1199,6 +1258,14 @@ impl SynthNode for PluginSynth {
         true
     }
 
+    fn settle(&mut self) -> Option<Arc<PluginAdmin>> {
+        self.settled().unwrap_or_else(|why| {
+            tracing::warn!(target: crate::logging::OSC_TARGET, "plugin not set before it plays: {why}");
+            self.fail(Failure::Process);
+            None
+        })
+    }
+
     fn note_event(&mut self, event: &BusEvent) {
         if !self.def.info.note_inputs.is_empty() {
             self.bus_event(0, event);
@@ -1324,6 +1391,12 @@ impl SynthNode for PluginSynth {
             tempo: self.tempo,
         };
         self.job.span_count += 1;
+        // A frozen node is told its parameters here, since nothing of it is
+        // processed: what it saves is then what it was set to, and a latency
+        // they move is known before it plays.
+        if !active {
+            self.parameters(ctx);
+        }
         // What the note inputs' buses hold for this slice.
         let first = self.def.notes_control();
         for port in 0..self.def.info.note_inputs.len() {
@@ -1360,18 +1433,13 @@ impl SynthNode for PluginSynth {
         }
         for i in 0..self.values.len() {
             let map = self.maps[i];
-            if map.bus >= 0 {
-                self.values[i] = if map.audio {
-                    ctx.buses
-                        .audio((map.bus as usize).min(ctx.buses.audio_count() - 1))[ctx.offset]
-                } else {
-                    ctx.buses.control.get(map.bus as usize)
-                };
+            if map.bus >= 0 && map.audio {
+                self.values[i] = ctx
+                    .buses
+                    .audio((map.bus as usize).min(ctx.buses.audio_count() - 1))[ctx.offset];
             }
         }
-        for i in 0..self.sent.len() {
-            self.parameter(i, ctx.offset);
-        }
+        self.parameters(ctx);
         if let Some((parameter, control)) = self.reduction
             && self.values[control] >= 0.0
         {

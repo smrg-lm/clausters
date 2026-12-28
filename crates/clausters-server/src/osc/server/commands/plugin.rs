@@ -900,6 +900,7 @@ impl OscServer {
                 admin.abort();
                 return Err(error.into());
             }
+            self.translator.loading.insert(id, Default::default());
             Ok(())
         }
         #[cfg(not(all(
@@ -1226,6 +1227,7 @@ impl OscServer {
                     client,
                 } => {
                     const COMMAND: &str = "/plugin_loadState";
+                    let set = self.translator.loading.remove(&id).unwrap_or_default();
                     let result = result.and_then(|value| {
                         if self.plugin_current(id, instance, Some(&prior)) {
                             Ok(value)
@@ -1247,8 +1249,20 @@ impl OscServer {
                                 continue;
                             }
                             // A load takes the loaded parameter values, except
-                            // where a control is mapped.
+                            // where a control is mapped or was set after the
+                            // load was asked for: that one came later.
+                            let parameters = values.len() as u32;
+                            let later = (set.iter())
+                                .filter(|(index, _)| **index < parameters)
+                                .map(|(&index, &value)| Cmd::SetControl { id, index, value });
+                            if self.send_all(later).is_err() {
+                                self.fail(client, COMMAND, "command FIFO full");
+                                continue;
+                            }
                             for (index, value) in values.into_iter().enumerate() {
+                                if set.contains_key(&(index as u32)) {
+                                    continue;
+                                }
                                 let mapped = matches!(self.translator.mirror.get(id).map(|node| &node.body), Some(crate::osc::graph::MirrorBody::Synth { maps, .. }) if maps.iter().any(|(control, ..)| *control == index as u32));
                                 if !mapped {
                                     self.translator.mirror.set_control(id, index as u32, value);

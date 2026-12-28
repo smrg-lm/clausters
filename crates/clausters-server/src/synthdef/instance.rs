@@ -352,7 +352,7 @@ impl SynthNode for UGenSynth {
                     ctx.buses
                         .audio((m.bus as usize).min(ctx.buses.audio_count() - 1))[ctx.offset]
                 } else {
-                    ctx.buses.control.get(m.bus as usize)
+                    ctx.buses.control_value(m.bus as usize)
                 };
             }
         }
