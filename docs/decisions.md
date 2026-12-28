@@ -396,6 +396,7 @@ quoted title lands here, on the link to the entry.
 - [A track of one or two channels is on the front pair of a wider master (2026-12-25)](decisions/apps.md#a-track-of-one-or-two-channels-is-on-the-front-pair-of-a-wider-master-2026-12-25)
 - [A play forgets the tails of the last pass, and a pause keeps them (2026-12-25)](decisions/apps.md#a-play-forgets-the-tails-of-the-last-pass-and-a-pause-keeps-them-2026-12-25)
 - [A take played at another speed is metered as it is heard (2026-12-27)](decisions/apps.md#a-take-played-at-another-speed-is-metered-as-it-is-heard-2026-12-27)
+- [The applications' engine is booted again whole, under the same server (2026-12-27)](decisions/apps.md#the-applications-engine-is-booted-again-whole-under-the-same-server-2026-12-27)
 
 ## [Notation](decisions/notation.md)
 

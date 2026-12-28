@@ -2927,7 +2927,9 @@ impl App {
             return;
         }
         let sections = preferences::sections(self.offers.docs_folder);
-        let shown = Shown::new(&sections, PREFS_DIALOG, None, &|row| self.preference(row));
+        let shown = Shown::new(&sections, PREFS_DIALOG, None, &|_, row| {
+            self.preference(row)
+        });
         let dialog = shown.dialog();
         let spare = PREFS_DIALOG + i32::try_from(shown.widgets().count()).unwrap_or(0);
         self.prefs = Some(shown);
@@ -2992,7 +2994,7 @@ impl App {
         let Some(mut shown) = self.prefs.take() else {
             return;
         };
-        for (widget, props) in shown.refresh(&|row| self.preference(row)) {
+        for (widget, props) in shown.refresh(&|_, row| self.preference(row)) {
             self.link.set_all(widget, &props);
         }
         self.prefs = Some(shown);

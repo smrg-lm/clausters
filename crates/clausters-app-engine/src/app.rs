@@ -31,6 +31,7 @@ use serde_json::{Value, json};
 pub use clausters_apps::editing::Raised;
 
 use crate::AppEngine;
+use crate::device::EngineConfig;
 use crate::following::Followed;
 use crate::held::Readers;
 use crate::listening::{self, Listening};
@@ -79,6 +80,8 @@ pub struct App {
     ids: IdSpaces,
     /// A file heard on its own, once one was asked for.
     listening: Option<Listening>,
+    /// That it stopped with its engine, until it is said ([`Self::heard`]).
+    unheard: Option<Heard>,
     notes: (Sender<Note>, Receiver<Note>),
     /// Each member's renders under way, which [`App::forget`] lets go.
     live: HashMap<MemberId, Vec<Arc<AtomicBool>>>,
@@ -159,6 +162,7 @@ impl App {
             engine,
             ids: IdSpaces::new(shape, crate::APPS_SHARE),
             listening: None,
+            unheard: None,
             notes: channel(),
             live: HashMap::new(),
             rendering: Vec::new(),
@@ -221,7 +225,51 @@ impl App {
 
     /// **What the file heard on its own came to since**: its end, said once.
     pub fn heard(&mut self) -> Option<Heard> {
+        if let Some(stopped) = self.unheard.take() {
+            return Some(stopped);
+        }
         self.listening.as_mut()?.turn(&mut self.ids)
+    }
+
+    /// **Boots the engine again with `config`** ([`AppEngine::reopen`]) and
+    /// brings `editing`'s members back onto it: every pass pauses where it is,
+    /// and each member has its takes, its tracks and its transport as they
+    /// were, at the new rate and over the new width. The second of the pair is
+    /// what each member came to, as [`Self::landed`] answers it, whether the
+    /// configuration was taken or not, since the engine was booted again either
+    /// way.
+    ///
+    /// Refused while something is being recorded, before anything is touched.
+    pub fn reopen(
+        &mut self,
+        editing: &mut Editing,
+        config: &EngineConfig,
+    ) -> (Result<(), String>, Vec<Ran>) {
+        if editing.recording() {
+            let why = "something is being recorded: the engine is changed once it is stopped";
+            return (Err(why.into()), Vec::new());
+        }
+        let unheard = editing.let_go_of_engine(&mut self.ids);
+        if let Some(listening) = &mut self.listening {
+            self.unheard = listening.let_go(&mut self.ids);
+        }
+        let (opened, shape) = {
+            let mut engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+            let opened = engine.reopen(config);
+            (opened, engine.shape())
+        };
+        // a device of another width has its first private bus elsewhere, and
+        // nothing of the members' is held now
+        if let Err(e) = self.ids.reshape(shape, crate::APPS_SHARE) {
+            tracing::warn!("the applications go on in the ids they had: {e}");
+        }
+        let mut out = Vec::new();
+        for member in editing.engine_again(&unheard, &mut self.ids) {
+            let sound = json!({"verb": "sound", "window": true});
+            out.push(self.act(editing, member, sound, 0, None));
+        }
+        editing.audio_again(unheard);
+        (opened, out)
     }
 
     /// The engine it holds.

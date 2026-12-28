@@ -45,6 +45,8 @@ pub struct Readers {
     /// What the nodes of the takes it reads fill at its rate, kept across
     /// the takes an edit hands it.
     counts: Arc<Counts>,
+    /// The rate they were counted at.
+    counted_at: f64,
     /// How many presets it kept, which the defs' stamp counts.
     presets_kept: u64,
 }
@@ -65,6 +67,7 @@ impl Readers {
             headers: Headers::default(),
             readings: HashMap::new(),
             counts: Arc::default(),
+            counted_at: 0.0,
             presets_kept: 0,
         }
     }
@@ -178,6 +181,11 @@ impl HeldEngine for Readers {
             && let Some(was) = self.readings.remove(&key)
         {
             self.free(was, ids);
+        }
+        // an engine booted again at another rate counts them again
+        if self.counted_at != take.rate {
+            self.counted_at = take.rate;
+            self.counts = Arc::default();
         }
         let list: TakeRead = match &take.list {
             // read at its own rate, which the reading at a speed crosses

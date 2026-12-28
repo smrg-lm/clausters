@@ -187,6 +187,20 @@ impl Listening {
         None
     }
 
+    /// **Lets go of the engine**, before it is booted again: what it was
+    /// playing stops, which is what there is to say of it.
+    pub fn let_go(&mut self, ids: &mut IdSpaces) -> Option<Heard> {
+        let playing = self.playback.rolling();
+        self.closing = None;
+        if let Err(e) = self.playback.recover(ids) {
+            tracing::warn!("a file heard on its own was not let go: {e}");
+        }
+        if let Some((_, _, reader)) = self.file.take() {
+            self.readers.close(OWN, reader, ids);
+        }
+        playing.then_some(Heard::Stopped(None))
+    }
+
     /// How many nodes it holds.
     pub fn node_count(&self) -> usize {
         self.playback.node_count()

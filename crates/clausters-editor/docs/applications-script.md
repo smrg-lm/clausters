@@ -128,6 +128,20 @@ no preference takes raises `ValueError` (the page's promise rejects) and
 nothing changes. A script that opens a window and names how it is drawn
 (an audio editor's `layers`) gets what it names, whatever the preferences say.
 
+`"engine"` is what the [engine of the applications](applications.md#the-audio-engine)
+runs with, `output`, `input`, `rate`, `period`, `channels` and `workers`:
+
+```python
+host.set_preferences({"engine": {"rate": 96000, "period": 256}})
+```
+
+The call answers once the engine runs so. What the device does not take, or a
+change while something records, raises `CommandError` with the reason (the page's promise rejects), and the engine
+goes on as it was. A session on that engine (`Session.live(engine=host)`, on
+the web `Session.live(undefined, { engine: host })`) goes on with it: its
+clock, its defs and its buffers stay, `server.sample_rate` is the new one, and
+the nodes it had are ended, each with its `/node_end`.
+
 ## Windows nobody holds
 
 A window opened from the bar or the tree belongs to the host, not to a script.

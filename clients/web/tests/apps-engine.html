@@ -14,8 +14,9 @@
       makes a session on it, as the native client's
       `Session.live(engine=host)` does. Checked: the session is answered by
       that engine, its synth plays there, a roll the host opens plays on the
-      same engine (the session counts the notes it sounds), a quit there is
-      refused with the reason, and closing the
+      same engine (the session counts the notes it sounds), the engine booted
+      again at another rate goes on under both and what a page cannot do is
+      refused, a quit there is refused with the reason, and closing the
       session leaves the host it was given.
       Verdict beaconed as a fetch, read from the access log.
     -->
@@ -70,6 +71,54 @@
         log(`an application played on the same engine: ${before} -> ${after} synths`);
         await roll.stop?.();
 
+        // the reader has it run at another rate: booted again under the
+        // session and the roll, both of which go on with it
+        const timebase = session.clock.timebase;
+        const was = (await session.server.status()).nominalSampleRate;
+        const rate = was === 44_100 ? 48_000 : 44_100;
+        const second = timebase.now();
+        const chosen = await host.setPreferences({ engine: { rate } });
+        if (chosen.engine.rate !== rate) throw new Error(`the rate was not kept (${JSON.stringify(chosen.engine)})`);
+        const now = await session.server.status();
+        if (now.nominalSampleRate !== rate || session.server.sampleRate !== rate) {
+          throw new Error(`the session goes by ${session.server.sampleRate} Hz, the engine by ${now.nominalSampleRate}, not ${rate}`);
+        }
+        await sleep(300);
+        const passed = timebase.now() - second;
+        if (timebase.sampleRate !== rate || passed < 0.1 || passed > 10) {
+          throw new Error(`the session's clock is at ${timebase.sampleRate} Hz and went on ${passed} s`);
+        }
+        const counted = await session.server.connection.engine.clock();
+        await sleep(500);
+        const ran = (await session.server.connection.engine.clock()) - counted;
+        if (ran < rate * 0.3 || ran > rate * 2) throw new Error(`the engine counted ${ran} samples in half a second`);
+        const idle = (await session.server.status()).synths;
+        await roll.play(0);
+        let again = idle;
+        for (let i = 0; i < 50 && again <= idle; i++) {
+          await sleep(100);
+          again = (await session.server.status()).synths;
+        }
+        if (again <= idle) throw new Error("the roll does not play on the engine booted again");
+        await roll.stop?.();
+        log(`the engine was booted again at ${rate} Hz, and the session and the roll went on`);
+
+        // what a page cannot do is refused with the reason, and changes nothing
+        let why = null;
+        try {
+          await host.setPreferences({ engine: { workers: 2 } });
+        } catch (error) {
+          why = String(error?.message ?? error);
+        }
+        if (why === null || !why.includes("audio thread")) throw new Error(`threads were not refused (${why})`);
+        const kept = (await host.preferences()).engine;
+        if (kept.workers !== -1 || (await session.server.status()).nominalSampleRate !== rate) {
+          throw new Error(`a refusal changed the engine (${JSON.stringify(kept)})`);
+        }
+        await host.setPreferences({ engine: { rate: null } });
+        if ((await session.server.status()).nominalSampleRate !== was) throw new Error("the rate did not go back");
+        log("threads were refused in a page, and the engine went back to its own rate");
+
         // the engine runs as long as its host: a quit is refused with the
         // reason, and the engine goes on answering
         let refused = null;
@@ -86,7 +135,8 @@
 
         session.close();
         verdict("PASS: a session made on a host's applications' engine was answered by it, " +
-          "its synth played there, a roll's notes sounded on the same engine, a quit there was " +
+          "its synth played there, a roll's notes sounded on the same engine, both went on with it " +
+          "booted again at another rate, a quit there was " +
           "refused, and the host outlived the session");
       } catch (error) {
         verdict(`FAIL: ${error?.message ?? error}`);

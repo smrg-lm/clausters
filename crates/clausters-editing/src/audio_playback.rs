@@ -95,6 +95,10 @@ struct File {
     order: Vec<usize>,
 }
 
+/// A pass left paused: its file, the frame of it and how it ends
+/// ([`AudioEditorPlayback::left`]).
+pub type LeftPass = (u64, u64, Pass);
+
 /// **The audio editor, as it is playing**, its ops carried out in `M`: steps
 /// for a server by default, or an engine the application holds.
 #[derive(Debug, Clone)]
@@ -760,6 +764,30 @@ impl<M: Medium> AudioEditorPlayback<M> {
     pub fn recover(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         self.applier.forget_lost();
         self.clear(ids)
+    }
+
+    /// **The pass under way, or the one a pause left**, its transport at
+    /// sample `here`: the file, the frame of it and how it ends, which
+    /// [`Self::go_on`] takes up on another engine.
+    pub fn left(&self, here: u64) -> Option<LeftPass> {
+        Some((
+            self.focus?,
+            self.frame_at(here),
+            self.passes.left()?.clone(),
+        ))
+    }
+
+    /// **What was left is paused where it was**, once its file is open again
+    /// ([`Self::sync_streams`]): a resume goes on with it.
+    pub fn go_on(&mut self, (file, frame, pass): LeftPass) -> Vec<Step> {
+        if !self.files.contains_key(&file) {
+            return Vec::new();
+        }
+        let mut steps = self.focus_on(file);
+        let at = self.focused_frames();
+        let ops = self.passes.leave(self.transport.get(), frame, pass, &at);
+        steps.extend(self.apply_plain(ops));
+        steps
     }
 
     /// Frees everything the editor made, and the transport's marks with it;

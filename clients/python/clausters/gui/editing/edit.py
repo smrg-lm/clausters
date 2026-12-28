@@ -510,4 +510,4 @@ def _ambient_rate() -> float:
         server = main.resolve_server()
     except RuntimeError:
         return 48_000.0
-    return float(server.query_info().nominal_sample_rate)
+    return server._rate()

@@ -359,19 +359,6 @@ export async function newGuiHost(
     return boot(options.engine ?? await engineInstance(), options.idShare);
 }
 
-/** The page's own audio, made for the applications when no engine of the page's has one. */
-let ownContext: AudioContext | null = null;
-
-/**
- * **Where an editing application's engine plays**: the AudioContext of the
- * page's engine, when the host has one, or one of the applications' own.
- */
-async function audioContext(engine: ClaustersServer | null): Promise<AudioContext> {
-    if (engine !== null) return engine.context;
-    ownContext ??= new AudioContext({ sampleRate: 48_000 });
-    return ownContext;
-}
-
 /**
  * **The host's glue, of the build this page can run**: the applications'
  * build when the page is cross-origin isolated (`crossOriginIsolated`), since
@@ -380,10 +367,10 @@ async function audioContext(engine: ClaustersServer | null): Promise<AudioContex
  * the one a component embeds with. The two are the same host compiled twice,
  * with the same surface.
  */
-async function hostGlue(contextOf: () => Promise<AudioContext>): Promise<{ init: () => Promise<unknown>; start: typeof import("../gui-host/clausters_gui.js").start }> {
+async function hostGlue(pageContext: AudioContext | null): Promise<{ init: () => Promise<unknown>; start: typeof import("../gui-host/clausters_gui.js").start }> {
     if ((globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true) {
         // the applications' engine plays where the page's own audio does
-        const { glue, init } = await (await import("./apps.ts")).appsHost(contextOf);
+        const { glue, init } = await (await import("./apps.ts")).appsHost(pageContext);
         return { init, start: glue.start };
     }
     const glue = await import("../gui-host/clausters_gui.js");
@@ -401,7 +388,7 @@ async function boot(
     // its workers and its applications all play on.
     const own = ownEngine && audio === undefined && url === undefined;
     const pageEngine = url !== undefined || own ? null : (audio ?? await server());
-    const { init, start } = await hostGlue(() => audioContext(pageEngine));
+    const { init, start } = await hostGlue(pageEngine?.context ?? null);
     await init();
     const bridge = start();
     // the core first: the host's engine is spoken to in packets it encodes

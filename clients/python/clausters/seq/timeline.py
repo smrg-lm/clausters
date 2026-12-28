@@ -894,7 +894,7 @@ class _TransportPlayer:
         return self
 
     def _rate(self):
-        return float(self.server.query_info().nominal_sample_rate)
+        return self.server._rate()
 
     def _timeline_secs(self, state):
         """Where the transport is, in seconds of **this timeline's** axis."""

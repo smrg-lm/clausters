@@ -192,6 +192,22 @@ struct Slot {
     calls: AtomicU64,
 }
 
+impl Slot {
+    fn new(role: Role, index: u32) -> Self {
+        Self {
+            role,
+            index,
+            busy_nanos: AtomicU64::new(0),
+            calls: AtomicU64::new(0),
+        }
+    }
+
+    fn add(&self, nanos: u64, calls: u64) {
+        self.busy_nanos.fetch_add(nanos, Ordering::Relaxed);
+        self.calls.fetch_add(calls, Ordering::Relaxed);
+    }
+}
+
 /// One role's reading, as [`Meters::report`] renders it.
 #[derive(Clone, Copy, Debug)]
 pub struct Load {
@@ -206,7 +222,13 @@ pub struct Load {
 /// DSP worker), never resized, never locked.
 #[derive(Debug)]
 pub struct Meters {
+    /// The audio block's slot and the workers', by index.
     slots: Box<[Slot]>,
+    /// The slots of the threads that are the server's and not the engine's,
+    /// in [`TAIL_ROLES`] order: shared with the table of an engine that takes
+    /// this one's place ([`Meters::after`]), so a thread started over one
+    /// table is read in the next.
+    tail: Arc<[Slot]>,
     /// One slot per [`Phase`], in [`Phase::ALL`] order.
     phases: Box<[Slot]>,
     workers: usize,
@@ -233,39 +255,54 @@ impl Meters {
     }
 
     fn build(workers: usize, timed: bool) -> Arc<Self> {
-        let mut slots = Vec::with_capacity(workers + 1 + TAIL_ROLES.len());
-        let mut push = |role: Role, index: u32| {
-            slots.push(Slot {
-                role,
-                index,
-                busy_nanos: AtomicU64::new(0),
-                calls: AtomicU64::new(0),
-            });
-        };
-        push(Role::Audio, 0);
-        for i in 0..workers {
-            push(Role::Dsp, i as u32);
-        }
-        for role in TAIL_ROLES {
-            push(role, 0);
-        }
-        let phases = Phase::ALL
-            .iter()
-            .map(|phase| Slot {
-                role: phase.role(),
-                index: 0,
-                busy_nanos: AtomicU64::new(0),
-                calls: AtomicU64::new(0),
-            })
-            .collect();
         Arc::new(Self {
-            slots: slots.into_boxed_slice(),
-            phases,
+            slots: Self::engine_slots(workers),
+            tail: TAIL_ROLES.iter().map(|&role| Slot::new(role, 0)).collect(),
+            phases: Phase::ALL
+                .iter()
+                .map(|phase| Slot::new(phase.role(), 0))
+                .collect(),
             workers,
             timed,
             starved: AtomicU64::new(0),
             #[cfg(not(target_arch = "wasm32"))]
             epoch: std::time::Instant::now(),
+        })
+    }
+
+    fn engine_slots(workers: usize) -> Box<[Slot]> {
+        std::iter::once(Slot::new(Role::Audio, 0))
+            .chain((0..workers).map(|i| Slot::new(Role::Dsp, i as u32)))
+            .collect()
+    }
+
+    /// **The table of an engine with `workers` DSP threads taking the place
+    /// of this one's**: everything counted so far carried on, the server's
+    /// own threads sharing their slots with it, and a worker there was not
+    /// before starting at nothing.
+    pub fn after(&self, workers: usize) -> Arc<Self> {
+        let carried = |slots: Box<[Slot]>, from: &[Slot]| {
+            for (slot, was) in slots.iter().zip(from) {
+                slot.add(
+                    was.busy_nanos.load(Ordering::Relaxed),
+                    was.calls.load(Ordering::Relaxed),
+                );
+            }
+            slots
+        };
+        let phases = Phase::ALL
+            .iter()
+            .map(|phase| Slot::new(phase.role(), 0))
+            .collect();
+        Arc::new(Self {
+            slots: carried(Self::engine_slots(workers), &self.slots),
+            tail: Arc::clone(&self.tail),
+            phases: carried(phases, &self.phases),
+            workers,
+            timed: self.timed,
+            starved: AtomicU64::new(self.starved()),
+            #[cfg(not(target_arch = "wasm32"))]
+            epoch: self.epoch,
         })
     }
 
@@ -276,20 +313,16 @@ impl Meters {
     }
 
     fn slot_of(&self, role: Role, index: u32) -> Option<&Slot> {
-        let i = match role {
-            Role::Audio => 0,
+        match role {
+            Role::Audio => self.slots.first(),
             Role::Dsp => {
                 if index as usize >= self.workers {
                     return None;
                 }
-                1 + index as usize
+                self.slots.get(1 + index as usize)
             }
-            other => {
-                let tail = TAIL_ROLES.iter().position(|r| *r == other)?;
-                1 + self.workers + tail
-            }
-        };
-        self.slots.get(i)
+            other => self.tail.iter().find(|slot| slot.role == other),
+        }
     }
 
     /// Adds `samples` played as silence by a stream reader that ran out of
@@ -367,6 +400,7 @@ impl Meters {
     pub fn report(&self) -> Vec<Load> {
         self.slots
             .iter()
+            .chain(self.tail.iter())
             .map(|s| Load {
                 role: s.role,
                 index: s.index,
@@ -487,6 +521,27 @@ mod tests {
             meters.report().iter().all(|l| l.calls == 0),
             "no role moved"
         );
+    }
+
+    #[test]
+    fn the_next_engines_table_goes_on_from_this_one() {
+        let was = Meters::new(1);
+        was.add(Role::Audio, 0, 1_000);
+        was.add(Role::Dsp, 0, 1_000);
+        was.starve(7);
+        let next = was.after(3);
+        // a thread of the server's still holds the first table
+        was.add(Role::Nrt, 0, 1_000);
+        next.add(Role::Dsp, 2, 1_000);
+        let calls = |role: Role| {
+            let report = next.report();
+            let of = report.iter().filter(|l| l.role == role);
+            of.map(|l| l.calls).collect::<Vec<_>>()
+        };
+        assert_eq!(calls(Role::Audio), [1]);
+        assert_eq!(calls(Role::Dsp), [1, 0, 1]);
+        assert_eq!(calls(Role::Nrt), [1], "read in the table in use");
+        assert_eq!(next.starved(), 7);
     }
 
     #[test]

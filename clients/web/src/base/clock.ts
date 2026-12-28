@@ -816,7 +816,9 @@ export class TempoClock {
         this.tempoMapHeld = new TempoMap(grid.tempo);
         this.wakeSoon();
         if (this.timebase instanceof SampleClockTimebase) {
-            this.transport = { kind: "sample", origin: grid.originSample, tempo: grid.tempo };
+            // in seconds, which another rate of the server's leaves where they are
+            const origin = samplesToSecs(grid.originSample, this.timebase.sampleRate);
+            this.transport = { kind: "sample", origin, tempo: grid.tempo };
             return this;
         }
         // The grid's origin is a sample; a wall-clock clock cannot read that
@@ -866,8 +868,7 @@ export class TempoClock {
         if (grid === null) return this.beats();
         if (grid.kind === "sample") {
             // Joined as "sample" only on a sample timebase, which is fixed.
-            const timebase = this.timebase as SampleClockTimebase;
-            return ((timebase.currentSample() - grid.origin) * grid.tempo) / timebase.sampleRate;
+            return (this.timebase.now() - grid.origin) * grid.tempo;
         }
         return (Date.now() / 1000 - grid.origin) * grid.tempo;
     }

@@ -439,6 +439,12 @@ impl TreeMirror {
         }
     }
 
+    /// Goes on from `was`, whose nodes are gone: a change past every one of
+    /// its own.
+    pub fn after(&mut self, was: &Self) {
+        self.revision = was.revision + 1;
+    }
+
     /// Remembers a departing group's name for its `/node_end`.
     fn bury(&mut self, id: i32, name: Box<str>) {
         if self.epitaphs.len() >= MAX_EPITAPHS {

@@ -667,3 +667,8 @@ first input. Breaking: one signature.
 **v107 a theme's file.** `clausters_core_theme_file`, a theme of the GUI host
 read from the text of its file and written as it
 (`clausters_core::formats::theme`). Additive.
+
+**v108 a server of another shape.** `clausters_ids_reshape`, a client's id
+spaces taken to another server shape by the share they have, keeping what is
+held (`clausters_core::wire::ids`): what a client does when its server is
+booted again on a device of another width. Additive.

@@ -189,7 +189,8 @@ third column is empty is a concept with one implementation.
 | What an effect takes away, its gain reduction | declared in `clausters_core::graphs::plugin_catalog` (`REDUCTION`, `PluginInfo::reduction`; read off each family by the server's `def_entry`), its buses made with the chain by `clausters_editing::instance` (`chain_readings`) and shown by `clausters_apps::effects` as the host's `meter` with `origin: "top"` | |
 | A persisted FaustDef's record | `faust::record` (the source, read and written by every build), and `faust::cache` for the compiled bitcode beside it, which only the LLVM backend has | |
 | A Faust def compiled in a page, and linked into the engine that plays it | the compiler is the NRT worker's (`clients/web/src/engine/nrt-worker.ts`, asked by the worklet or through `faust-compiler.ts`), the link `engine/faust-link.ts`, and the functions a def imports `faust::math`; an engine that runs on several threads links a def in each (`faust::shared`) | |
-| The engine the applications play on | `clausters_app_engine::AppEngine`: on a device (`open_at`) or processed by whoever holds its other half (`detached`: a page's worklet, a test), with the same limits, buses and taps | |
+| The engine the applications play on | `clausters_app_engine::AppEngine`: on an `EngineDevice` (`device::Machine`, the machine's output, by `open_at`; a page's, `host::web::apps_engine`; a test's) or processed by whoever holds its other half (`detached`), with the same limits, buses and taps | |
+| What that engine runs with, and booting it again with something else | what may be chosen is `clausters_apps::preferences::engine`, what is asked of a device `clausters_app_engine::device::EngineConfig`, the boot `App::reopen` over `AppEngine::reopen`, asked by `host::preferences` alone; under it `OscServer::change_engine` gives a server another engine | |
 | The samples a stroke writes between its points | `clausters_editing::samples::ramp` (the host's stroke as the pointer moves, `host::gestures::nav::extend_stroke`) and `samples::stroke` (a script's, through the points it names) | |
 | A prop read as a flag | `clausters_editing::intake::truthy` | |
 | A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | |
@@ -1360,6 +1361,14 @@ in a cross-origin isolated page): `Host::open_audio` starts the application
 on a thread of its own (`host::audio_app`), which makes its `AppEngine` the
 first time, on the machine's output or, in a page, with its processing half
 in an AudioWorklet over the memory the page shares (`host::web::apps_engine`).
+**The engine is booted again in place** when what it runs with is changed
+(`App::reopen`): the playbacks are cleared, the device closes the engine, opens
+another over the same segment with its clock at the same second, and the server
+goes on with it (`OscServer::change_engine`), its defs loaded into it, its
+buffers and its clients kept; then every playback is made again at the new rate
+and located where it was. `AppEngine` is the same object throughout, so nobody
+who holds it is told, and a device that refuses is given back the
+configuration it had.
 The host numbers the editor's window with ids of its own and hands its
 gestures to that thread, which answers with what the window draws; the
 thread wakes the front's loop when it has said something (`Host::set_app_wake`),

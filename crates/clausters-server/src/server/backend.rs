@@ -12,7 +12,10 @@ use rtrb::Producer;
 
 use crate::dsp::Limits;
 use crate::server::device_epoch::{DeviceEpoch, EpochFilter};
-use crate::server::engine::{BLOCK_SIZE, Engine, EngineHandle, engine_pair_full};
+use crate::server::engine::{
+    After, BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
+    EngineSpec, engine_pair_of,
+};
 use crate::server::latency::{Capture, Latency};
 use crate::server::workers::Dispatch;
 
@@ -97,38 +100,51 @@ impl Devices {
                 continue;
             };
             out.push(format!("{}:", id.name()));
-            let default_out = host
-                .default_output_device()
-                .and_then(|d| d.description().ok().map(|d| d.name().to_string()));
-            let default_in = host
-                .default_input_device()
-                .and_then(|d| d.description().ok().map(|d| d.name().to_string()));
-            if let Ok(devices) = host.output_devices() {
-                for name in
-                    devices.filter_map(|d| d.description().ok().map(|d| d.name().to_string()))
-                {
-                    let mark = if Some(&name) == default_out.as_ref() {
-                        " (default)"
-                    } else {
-                        ""
+            let found = HostDevices::of(&host);
+            for (role, names, default) in [
+                ("out", found.outputs, found.default_output),
+                ("in ", found.inputs, found.default_input),
+            ] {
+                for name in names {
+                    let mark = match Some(&name) == default.as_ref() {
+                        true => " (default)",
+                        false => "",
                     };
-                    out.push(format!("  out  {name}{mark}"));
-                }
-            }
-            if let Ok(devices) = host.input_devices() {
-                for name in
-                    devices.filter_map(|d| d.description().ok().map(|d| d.name().to_string()))
-                {
-                    let mark = if Some(&name) == default_in.as_ref() {
-                        " (default)"
-                    } else {
-                        ""
-                    };
-                    out.push(format!("  in   {name}{mark}"));
+                    out.push(format!("  {role}  {name}{mark}"));
                 }
             }
         }
         out
+    }
+
+    /// **The devices of the host these name**, by the names
+    /// [`Self::output`] and [`Self::input`] take. It asks the system, which
+    /// may take a while: never on a thread somebody waits for.
+    pub fn found(&self) -> HostDevices {
+        HostDevices::of(&pick_host(self.host.as_ref()))
+    }
+}
+
+/// The devices one audio host has, by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostDevices {
+    pub outputs: Vec<String>,
+    pub inputs: Vec<String>,
+    pub default_output: Option<String>,
+    pub default_input: Option<String>,
+}
+
+impl HostDevices {
+    fn of(host: &cpal::Host) -> Self {
+        let name = |d: cpal::Device| d.description().ok().map(|d| d.name().to_string());
+        let outputs = host.output_devices().map(|d| d.filter_map(name).collect());
+        let inputs = host.input_devices().map(|d| d.filter_map(name).collect());
+        Self {
+            outputs: outputs.unwrap_or_default(),
+            inputs: inputs.unwrap_or_default(),
+            default_output: host.default_output_device().and_then(name),
+            default_input: host.default_input_device().and_then(name),
+        }
     }
 }
 
@@ -157,27 +173,27 @@ fn pick_device(
     want: &str,
     role: &str,
 ) -> Option<cpal::Device> {
-    let mut candidates: Vec<(String, cpal::Device)> = devices
+    let (names, mut found): (Vec<String>, Vec<cpal::Device>) = devices
         .filter_map(|d| {
-            d.description()
-                .ok()
-                .map(|desc| (desc.name().to_string(), d))
+            let name = d.description().ok()?.name().to_string();
+            Some((name, d))
         })
-        .collect();
-    if let Some(i) = candidates.iter().position(|(n, _)| n == want) {
-        return Some(candidates.swap_remove(i).1);
+        .unzip();
+    let Some(at) = matching(&names, want) else {
+        tracing::warn!("no {role} device matching {want:?}; using the default");
+        return None;
+    };
+    if names[at] != want {
+        tracing::info!("{role} device {want:?} matched {:?}", names[at]);
     }
+    Some(found.swap_remove(at))
+}
+
+/// Which of `names` the name `want` is.
+fn matching(names: &[String], want: &str) -> Option<usize> {
     let lower = want.to_lowercase();
-    if let Some(i) = candidates
-        .iter()
-        .position(|(n, _)| n.to_lowercase().contains(&lower))
-    {
-        let (name, device) = candidates.swap_remove(i);
-        tracing::info!("{role} device {want:?} matched {name:?}");
-        return Some(device);
-    }
-    tracing::warn!("no {role} device matching {want:?}; using the default");
-    None
+    (names.iter().position(|n| n == want))
+        .or_else(|| names.iter().position(|n| n.to_lowercase().contains(&lower)))
 }
 
 pub struct AudioBackend {
@@ -317,38 +333,107 @@ impl BlockAdapter {
     }
 }
 
-/// Opens the default output device and starts the engine on its callback,
-/// with `workers` DSP threads for `/group_parallel` groups (0 = sequential),
-/// the boot-time pool `limits`, and, optionally, an IPC segment (shared
-/// clock + control buses).
-///
-/// `outputs` requests a specific hardware output-channel count (scsynth `-o`),
-/// `None` following the device default; `inputs` (scsynth `-i`, 0 = none)
-/// additionally opens the default **input** device, so `In`/`In.ar` read live
-/// samples from audio buses `outputs..outputs + inputs`. Both channel counts
-/// are negotiated with the host and degrade gracefully (a host that fixes the
-/// count keeps its own; an unavailable input device leaves the server
-/// output-only). With [`Devices::defer_input`] the inputs are the device's own
-/// count and `inputs` is not read. Returns the handle the network thread uses to talk to the
-/// engine.
-#[allow(clippy::too_many_arguments)]
+/// **What a device is opened with, and the engine on it.**
+#[derive(Clone)]
+pub struct Opening {
+    /// DSP threads for `/group_parallel` groups; `0` is sequential.
+    pub workers: usize,
+    /// The IPC segment the engine's clock and control buses live in.
+    pub ipc: Option<std::sync::Arc<crate::server::ipc::Segment>>,
+    /// The rate; `None` follows the device's.
+    pub sample_rate: Option<u32>,
+    /// How many frames the device asks for at a time; `None` leaves it to
+    /// the device.
+    pub period: Option<u32>,
+    pub audio_buses: usize,
+    pub control_buses: usize,
+    pub limits: Limits,
+    /// How many hardware outputs (scsynth `-o`); `None` follows the device.
+    pub outputs: Option<usize>,
+    /// How many hardware inputs (scsynth `-i`), read on audio buses
+    /// `outputs..outputs + inputs`; `0` opens none. Not read with
+    /// [`Devices::defer_input`], where they are the device's own count.
+    pub inputs: usize,
+    pub devices: Devices,
+    /// **What is asked for or nothing**: a device nothing matches, or a rate,
+    /// a period or a width the device refuses, is an error that says so.
+    /// Without it each is a preference, and what the device has instead is
+    /// taken: a server started by a script should run.
+    pub exact: bool,
+    /// The engine this one takes the place of.
+    pub after: Option<After>,
+}
+
+impl Default for Opening {
+    /// The machine's default devices as they are, output only.
+    fn default() -> Self {
+        Self {
+            workers: 0,
+            ipc: None,
+            sample_rate: None,
+            period: None,
+            audio_buses: DEFAULT_AUDIO_BUSES,
+            control_buses: DEFAULT_CONTROL_BUSES,
+            limits: Limits::default(),
+            outputs: None,
+            inputs: 0,
+            devices: Devices::default(),
+            exact: false,
+            after: None,
+        }
+    }
+}
+
+impl Opening {
+    /// Refuses a named device the host has not, where only what is asked for
+    /// will do.
+    fn check_names(&self, host: &cpal::Host) -> Result<(), String> {
+        let found = HostDevices::of(host);
+        for (role, want, names) in [
+            ("output", &self.devices.output, &found.outputs),
+            ("input", &self.devices.input, &found.inputs),
+        ] {
+            if let Some(want) = want
+                && matching(names, want).is_none()
+            {
+                return Err(format!("there is no {role} device called {want:?}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// What was asked for, in the words of a refusal.
+    fn asked(&self) -> String {
+        let mut asked = Vec::new();
+        asked.extend(self.sample_rate.map(|rate| format!("{rate} Hz")));
+        asked.extend(self.outputs.map(|n| format!("{n} channels")));
+        asked.extend(self.period.map(|n| format!("a period of {n} frames")));
+        match asked.is_empty() {
+            true => "its own settings".into(),
+            false => asked.join(", "),
+        }
+    }
+}
+
+/// Opens the output device and starts the engine on its callback, as
+/// `opening` says, and with [`Opening::inputs`] the **input** device, so
+/// `In`/`In.ar` read live samples. Unless [`Opening::exact`], what a host does
+/// not take degrades (one that fixes the channel count keeps its own; an
+/// unavailable input leaves the server output-only). Returns the handle the
+/// network thread uses to talk to the engine.
 pub fn start(
-    workers: usize,
-    ipc: Option<std::sync::Arc<crate::server::ipc::Segment>>,
-    requested_sample_rate: Option<u32>,
-    audio_buses: usize,
-    control_buses: usize,
-    limits: Limits,
-    outputs: Option<usize>,
-    inputs: usize,
-    devices: &Devices,
+    opening: &Opening,
 ) -> Result<(AudioBackend, EngineHandle), Box<dyn std::error::Error>> {
+    let devices = &opening.devices;
     devices.arm();
     let host = pick_host(devices.host.as_ref());
+    if opening.exact {
+        opening.check_names(&host)?;
+    }
     let inputs = if devices.defer_input {
         input_width(&host, devices.input.as_deref())
     } else {
-        inputs
+        opening.inputs
     };
     let device = devices
         .output
@@ -368,10 +453,11 @@ pub fn start(
     // Requested output channels (scsynth `-o`), falling back to the device
     // default when a host fixes the count. Try the requested count first, then
     // the default, exactly like the rate fallback below.
-    let want_channels = outputs
+    let want_channels = opening
+        .outputs
         .map(|o| o.max(1).min(u16::MAX as usize) as u16)
         .unwrap_or(default_channels);
-    let channel_opts: &[u16] = if want_channels != default_channels {
+    let channel_opts: &[u16] = if want_channels != default_channels && !opening.exact {
         &[want_channels, default_channels]
     } else {
         std::slice::from_ref(&want_channels)
@@ -383,118 +469,131 @@ pub fn start(
     // under-reports there. Hosts that reject the rate (CoreAudio, WASAPI, plain
     // ALSA) make `build_*_stream` fail, and we fall back to the device's own
     // rate -- the gap then shows up as `nominal != actual` in `/server_status.reply`.
-    let rates = match requested_sample_rate {
+    let rates = match opening.sample_rate {
+        Some(hz) if opening.exact => [Some(hz), None],
         Some(hz) if hz != device_rate => [Some(hz), Some(device_rate)],
         _ => [Some(device_rate), None],
     };
+    let periods = match opening.period {
+        Some(frames) if opening.exact => vec![cpal::BufferSize::Fixed(frames)],
+        Some(frames) => vec![cpal::BufferSize::Fixed(frames), cpal::BufferSize::Default],
+        None => vec![cpal::BufferSize::Default],
+    };
+    let shapes = channel_opts.iter().flat_map(|&channels| {
+        let periods = &periods;
+        (rates.into_iter().flatten())
+            .flat_map(move |rate| periods.iter().map(move |&period| (channels, rate, period)))
+    });
     let mut last_err: Option<cpal::Error> = None;
-    for channels in channel_opts.iter().copied() {
-        for rate in rates.into_iter().flatten() {
-            let cfg = cpal::StreamConfig {
-                channels,
-                sample_rate: rate,
-                buffer_size: cpal::BufferSize::Default,
-            };
-            // The input buses live above the outputs, so the audio-bus space
-            // must cover both; the engine clamps to the 128 ceiling.
-            let audio_buses = audio_buses.max(channels as usize + inputs);
-            let (mut engine, mut handle) = engine_pair_full(
-                rate as f32,
-                channels as usize,
-                workers,
-                ipc.clone(),
-                audio_buses,
-                control_buses,
-                limits,
-            );
-            engine.set_dispatch(Dispatch::Deadline);
-            #[cfg(all(feature = "rtprio", target_os = "linux"))]
-            crate::server::rt::arrange(&engine.workers().dsp_threads());
-            #[cfg(all(feature = "rtprio", not(target_os = "linux")))]
-            crate::server::rt::arrange();
-            // Wire the input ring before the engine is moved into the adapter;
-            // the producer is kept to feed the input stream once the output
-            // stream is committed (a failed attempt just drops it).
-            let input_producer =
-                (inputs > 0).then(|| engine.input_ring(inputs, inputs * INPUT_RING_FRAMES));
-            let adapter = BlockAdapter::new(
-                engine,
-                handle.device_epoch().clone(),
-                handle.latency().clone(),
-            );
-            let built = match format {
-                cpal::SampleFormat::F32 => build_stream::<f32>(&device, cfg, adapter),
-                cpal::SampleFormat::I16 => build_stream::<i16>(&device, cfg, adapter),
-                cpal::SampleFormat::U16 => build_stream::<u16>(&device, cfg, adapter),
-                fmt => return Err(format!("unsupported sample format: {fmt}").into()),
-            };
-            match built {
-                Ok(stream) => {
-                    stream.play()?;
-                    // Now open the matching input stream. If it fails, the
-                    // server runs output-only (the engine reads silence).
-                    let mut waiting = None;
-                    let input_stream = match input_producer {
-                        Some(tx) if devices.defer_input => {
-                            // the input buses are the device's, open or not:
-                            // nobody may take them for a bus of its own
-                            handle.input_channels = inputs;
-                            waiting = Some(Waiting {
-                                devices: devices.clone(),
-                                channels: inputs,
-                                rate,
-                                tx,
-                                latency: handle.latency().clone(),
-                            });
-                            None
-                        }
-                        Some(tx) => {
-                            match open_input(
-                                &host,
-                                inputs,
-                                rate,
-                                tx,
-                                devices.input.as_deref(),
-                                handle.latency().clone(),
-                            ) {
-                                Ok(s) => {
-                                    handle.input_channels = inputs;
-                                    Some(s)
-                                }
-                                Err(e) => {
-                                    tracing::warn!("no audio input ({inputs} ch): {e}");
-                                    handle.input_channels = 0;
-                                    None
-                                }
+    for (channels, rate, buffer_size) in shapes {
+        let cfg = cpal::StreamConfig {
+            channels,
+            sample_rate: rate,
+            buffer_size,
+        };
+        // The input buses live above the outputs, so the audio-bus space
+        // must cover both; the engine clamps to the 128 ceiling.
+        let audio_buses = opening.audio_buses.max(channels as usize + inputs);
+        let (mut engine, mut handle) = engine_pair_of(EngineSpec {
+            sample_rate: rate as f32,
+            channels: channels as usize,
+            workers: opening.workers,
+            ipc: opening.ipc.clone(),
+            audio_buses,
+            control_buses: opening.control_buses,
+            limits: opening.limits,
+            after: opening.after.clone(),
+        });
+        engine.set_dispatch(Dispatch::Deadline);
+        #[cfg(all(feature = "rtprio", target_os = "linux"))]
+        crate::server::rt::arrange(&engine.workers().dsp_threads());
+        #[cfg(all(feature = "rtprio", not(target_os = "linux")))]
+        crate::server::rt::arrange();
+        // Wire the input ring before the engine is moved into the adapter;
+        // the producer is kept to feed the input stream once the output
+        // stream is committed (a failed attempt just drops it).
+        let input_producer =
+            (inputs > 0).then(|| engine.input_ring(inputs, inputs * INPUT_RING_FRAMES));
+        let adapter = BlockAdapter::new(
+            engine,
+            handle.device_epoch().clone(),
+            handle.latency().clone(),
+        );
+        let built = match format {
+            cpal::SampleFormat::F32 => build_stream::<f32>(&device, cfg, adapter),
+            cpal::SampleFormat::I16 => build_stream::<i16>(&device, cfg, adapter),
+            cpal::SampleFormat::U16 => build_stream::<u16>(&device, cfg, adapter),
+            fmt => return Err(format!("unsupported sample format: {fmt}").into()),
+        };
+        match built {
+            Ok(stream) => {
+                stream.play()?;
+                // Now open the matching input stream. If it fails, the
+                // server runs output-only (the engine reads silence).
+                let mut waiting = None;
+                let input_stream = match input_producer {
+                    Some(tx) if devices.defer_input => {
+                        // the input buses are the device's, open or not:
+                        // nobody may take them for a bus of its own
+                        handle.input_channels = inputs;
+                        waiting = Some(Waiting {
+                            devices: devices.clone(),
+                            channels: inputs,
+                            rate,
+                            tx,
+                            latency: handle.latency().clone(),
+                        });
+                        None
+                    }
+                    Some(tx) => {
+                        match open_input(
+                            &host,
+                            inputs,
+                            rate,
+                            tx,
+                            devices.input.as_deref(),
+                            handle.latency().clone(),
+                        ) {
+                            Ok(s) => {
+                                handle.input_channels = inputs;
+                                Some(s)
+                            }
+                            Err(e) => {
+                                tracing::warn!("no audio input ({inputs} ch): {e}");
+                                handle.input_channels = 0;
+                                None
                             }
                         }
-                        None => None,
-                    };
-                    wait_until_sounding(&handle);
-                    return Ok((
-                        AudioBackend {
-                            sample_rate: rate as f32,
-                            channels: channels as usize,
-                            input_channels: if waiting.is_some() {
-                                0
-                            } else {
-                                handle.input_channels
-                            },
-                            _stream: stream,
-                            _input_stream: input_stream,
-                            waiting,
+                    }
+                    None => None,
+                };
+                wait_until_sounding(&handle);
+                return Ok((
+                    AudioBackend {
+                        sample_rate: rate as f32,
+                        channels: channels as usize,
+                        input_channels: if waiting.is_some() {
+                            0
+                        } else {
+                            handle.input_channels
                         },
-                        handle,
-                    ));
-                }
-                Err(e) => last_err = Some(e),
+                        _stream: stream,
+                        _input_stream: input_stream,
+                        waiting,
+                    },
+                    handle,
+                ));
             }
+            Err(e) => last_err = Some(e),
         }
     }
-    Err(last_err
-        .map(|e| e.to_string())
-        .unwrap_or_else(|| "could not open an output stream".to_string())
-        .into())
+    let why = last_err.map(|e| e.to_string());
+    let why = why.unwrap_or_else(|| "it opened no stream".to_string());
+    Err(match opening.exact {
+        true => format!("the output device did not take {}: {why}", opening.asked()),
+        false => why,
+    }
+    .into())
 }
 
 /// Opens the default input device with `channels` channels at `rate` and

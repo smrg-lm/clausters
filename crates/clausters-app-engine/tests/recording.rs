@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use clausters_app_engine::app::App;
+use clausters_app_engine::device::EngineConfig;
 use clausters_app_engine::{AppEngine, BLOCK_SIZE, Engine};
 use clausters_apps::editing::{Editing, Member};
 use clausters_document::NodeId;
@@ -438,6 +439,27 @@ fn a_take_under_way_is_unsaved_work() {
     assert!(!rig.closed, "nothing is written before it lands");
     rig.until(|rig| rig.closed);
     assert_eq!(rig.filed(), 1, "the save has the take");
+    rig.clear();
+}
+
+/// **Nothing interrupts a recording**: the engine asked to run with something
+/// else meanwhile says no, and the take lands whole.
+#[test]
+fn an_engine_is_not_booted_again_under_a_recording() {
+    let mut rig = Rig::new("reopen");
+    rig.recorded(0.5);
+    let config = EngineConfig {
+        sample_rate: Some(96_000),
+        ..EngineConfig::default()
+    };
+    let (taken, ran) = rig.app.reopen(&mut rig.editing, &config);
+    assert!(taken.unwrap_err().contains("being recorded"));
+    assert!(ran.is_empty(), "no member was touched");
+    rig.blocks(blocks_of(0.5));
+    rig.stop();
+    let multitrack = rig.multitrack();
+    let region = &comp(&multitrack, 0).regions[0];
+    assert!((region.length.0 - 1.0).abs() < 0.05, "{:?}", region.length);
     rig.clear();
 }
 

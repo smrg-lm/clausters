@@ -34,9 +34,13 @@ pub use clausters::osc::server::LocalSink;
 pub use clausters::server::engine::EngineReading;
 /// The engine's processing half, and the frames it processes a block at a
 /// time: what a page's AudioWorklet runs ([`AppEngine::detached`]).
-pub use clausters::server::engine::{BLOCK_SIZE, Engine, Producer};
+pub use clausters::server::engine::{BLOCK_SIZE, Engine, EngineHandle, Producer};
+/// What an engine publishes in, in this process's memory or a file's
+/// ([`AppEngine::on`]).
+pub use clausters::server::ipc::Segment;
 /// A sound file's header, through the decoder the clients read it with.
 pub use clausters::server::nrt::{SoundInfo, probe_audio};
+pub mod device;
 mod following;
 pub mod held;
 pub mod listening;
@@ -53,7 +57,7 @@ use clausters::osc::graph::GroupOrder;
 use clausters::osc::graphdef::GraphDefSpec;
 use clausters::osc::server::{Handed, OscServer, ServerInfo};
 use clausters::osc::translate::{CmdTranslator, Control};
-use clausters::server::engine::{Chain, Cmd, EndMark, EngineHandle};
+use clausters::server::engine::{Chain, Cmd, EndMark, EngineSpec, engine_pair_of};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::timing::tempomap::TempoMap;
@@ -61,6 +65,8 @@ use clausters_core::timing::transport_pass::{Locate, TransportReading};
 use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
 use clausters_editing::apply::{Handles, Medium, Step};
 use clausters_editing::instance::{Op, Place, Ports};
+
+use device::{EngineConfig, EngineDevice, Opening};
 
 /// **The share of the engine's ids the applications allocate from**: the
 /// second half of every space. The engine is a server a client may reach
@@ -93,8 +99,8 @@ fn limits() -> clausters::dsp::Limits {
 /// and to keep the worst real-time block inside its period over four. Half
 /// the machine's threads, at most four, so the audio thread and the
 /// application keep theirs; none on a machine of two threads or fewer. The
-/// default only: a program that opens the engine names another count
-/// ([`AppEngine::open_at`]), and in real time the workers are woken only
+/// default only: a configuration may name another count
+/// ([`EngineConfig::workers`]), and in real time the workers are woken only
 /// while a callback's load asks for them. Parallel and sequential render the
 /// same samples (`docs/parallel.md`).
 pub fn workers() -> usize {
@@ -220,11 +226,17 @@ pub struct AppEngine {
     server: OscServer,
     sample_rate: f32,
     channels: usize,
-    /// How many inputs are open ([`Self::open_input`]).
+    /// **What processes it**; `None` for an engine driven by hand, block by
+    /// block.
+    device: Option<Box<dyn EngineDevice>>,
+    /// What its device was opened with.
+    config: EngineConfig,
+    /// The inputs an engine driven by hand is fed ([`Self::set_inputs`]).
     inputs: usize,
-    /// **Who opens its input**, where that takes somebody's leave
-    /// ([`InputDoor`]).
-    door: Option<Box<dyn InputDoor>>,
+    /// **The processing half nobody processes**, of an engine left without a
+    /// device by a change none would take ([`Self::reopen`]): its commands
+    /// wait there.
+    idle: Option<Engine>,
     /// How many recordings of MIDI it has begun ([`Self::record_midi`]).
     midi_recorded: i64,
     /// [`Self::midi_bus`], once asked for.
@@ -277,10 +289,6 @@ pub struct AppEngine {
     /// thread for them: served on the application's turn ([`Self::pump`]).
     #[cfg(all(feature = "synth", target_arch = "wasm32"))]
     streams: clausters::dsp::disk::Streams,
-    /// The audio device the engine runs on; `None` for an engine driven by
-    /// hand, block by block.
-    #[cfg(feature = "realtime")]
-    _backend: Option<clausters::server::backend::AudioBackend>,
     /// **The segment a client reaches the engine through**, and the file it
     /// is mapped from, when it was opened with one ([`Self::open_at`]):
     /// given back and removed when the engine goes.
@@ -289,18 +297,6 @@ pub struct AppEngine {
     /// **What the application's own tag was told** ([`OWN_TAG`]), once it
     /// listens: from the first plugin's editor it opens.
     told: Option<Arc<Mutex<Told>>>,
-}
-
-/// **An input somebody else opens**, and not at once: a page's, which the
-/// browser asks the person for.
-pub trait InputDoor: Send {
-    /// How many inputs are open, asking for them where none is; or why there
-    /// is none, that it was asked for among the reasons.
-    fn open(&mut self) -> Result<usize, String>;
-    /// How many inputs are open.
-    fn inputs(&self) -> usize;
-    /// How late what is played along with the engine is read, in seconds.
-    fn round_trip(&self) -> f64;
 }
 
 #[cfg(feature = "realtime")]
@@ -338,8 +334,10 @@ impl AppEngine {
             server: OscServer::embedded(info, handle, now),
             sample_rate,
             channels,
+            device: None,
+            config: EngineConfig::default(),
             inputs: 0,
-            door: None,
+            idle: None,
             midi_recorded: 0,
             midi_bus: None,
             held: VecDeque::new(),
@@ -357,8 +355,6 @@ impl AppEngine {
             compiler: None,
             #[cfg(all(feature = "synth", target_arch = "wasm32"))]
             streams: clausters::dsp::disk::Streams::new(rate),
-            #[cfg(feature = "realtime")]
-            _backend: None,
             #[cfg(feature = "realtime")]
             segment: None,
             told: None,
@@ -385,67 +381,195 @@ impl AppEngine {
         channels: usize,
         inputs: usize,
     ) -> (AppEngine, clausters::server::engine::Engine, Producer<f32>) {
-        use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
-        let (mut engine, mut handle) = clausters::server::engine::engine_pair_full(
-            sample_rate,
-            channels,
-            0,
-            Some(clausters::server::ipc::Segment::in_memory()),
-            DEFAULT_AUDIO_BUSES,
-            DEFAULT_CONTROL_BUSES,
-            limits(),
-        );
-        let ring = engine.input_ring(inputs, 16 * BLOCK_SIZE * inputs);
-        handle.input_channels = inputs;
+        let opening = Opening {
+            config: &EngineConfig::default(),
+            exact: false,
+            segment: Some(Segment::in_memory()),
+            after: None,
+        };
+        let (engine, handle, ring) = opening.engine(sample_rate, channels, inputs);
         (AppEngine::over(handle), engine, ring)
     }
 
-    /// **An engine on the machine's default output device**, at the device's
-    /// own rate.
-    #[cfg(feature = "realtime")]
-    pub fn open() -> Result<AppEngine, String> {
-        Self::open_at(None, workers())
+    /// **An engine on `device`**, opened with `config` and publishing in
+    /// `segment`. What the device does not take of the configuration it has
+    /// its own of, so an application starts whatever the machine has.
+    ///
+    /// # Errors
+    /// Where the device opens nothing at all.
+    pub fn on(
+        mut device: Box<dyn EngineDevice>,
+        config: &EngineConfig,
+        segment: Option<Arc<Segment>>,
+    ) -> Result<AppEngine, String> {
+        let handle = device.open(Opening {
+            config,
+            exact: false,
+            segment,
+            after: None,
+        })?;
+        let mut engine = AppEngine::over(handle);
+        engine.device = Some(device);
+        engine.config = config.clone();
+        Ok(engine)
     }
 
-    /// **An engine on the machine's default output device, served at `shm`**:
+    /// **An engine on the machine's audio device, served at `shm`**:
     /// with a path, the engine runs over a segment mapped from that file
     /// (made there, or adopted when it is there and nobody serves it), whose
     /// ring a client reaches the engine through, served as a server's is
     /// ([`Self::serve`]); the file is removed when the engine goes. Refused
     /// when another process serves the segment, and on a platform with no
-    /// segment to map (Windows). Its parallel groups run over
-    /// `workers` DSP threads, none included ([`workers`] is the default), and
-    /// fork only while a callback's load asks for it (`docs/parallel.md`).
+    /// segment to map (Windows). Its parallel groups run over the
+    /// configuration's DSP threads and fork only while a callback's load asks
+    /// for it (`docs/parallel.md`).
     #[cfg(feature = "realtime")]
-    pub fn open_at(shm: Option<&std::path::Path>, workers: usize) -> Result<AppEngine, String> {
-        use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
-        use clausters::server::ipc::{IpcPeer, Role};
+    pub fn open_at(
+        shm: Option<&std::path::Path>,
+        config: &EngineConfig,
+    ) -> Result<AppEngine, String> {
         let segment = shm.map(served_segment).transpose()?;
-        let (backend, handle) = clausters::server::backend::start(
-            workers,
-            segment.clone(),
-            None,
-            DEFAULT_AUDIO_BUSES,
-            DEFAULT_CONTROL_BUSES,
-            limits(),
-            None,
-            0,
-            &clausters::server::backend::Devices {
-                defer_input: true,
-                ..Default::default()
-            },
-        )
-        .map_err(|e| e.to_string())?;
-        let mut engine = AppEngine::over(handle);
-        engine._backend = Some(backend);
+        let device = Box::new(device::Machine::default());
+        let mut engine = AppEngine::on(device, config, segment.clone())?;
         if let (Some(segment), Some(path)) = (segment, shm) {
             engine
-                .server
-                .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
+                .attach_ring(Arc::clone(&segment))
                 .map_err(|e| e.to_string())?;
             engine.segment = Some((segment, path.to_path_buf()));
         }
         Ok(engine)
+    }
+
+    /// What its device was opened with.
+    pub fn config(&self) -> &EngineConfig {
+        &self.config
+    }
+
+    /// **Boots the engine again with `config`**, on a device opened with
+    /// exactly that. Its server goes on: its clients, their ring and their
+    /// subscriptions, the defs, the buffers and what each transport was told
+    /// are what they were, everything counted in samples at the new rate
+    /// (`OscServer::change_engine`). Its nodes are gone, the applications'
+    /// among them, which make theirs again; every transport stands where it
+    /// was. The input is open after if it was before.
+    ///
+    /// The device is let go of before the new one is opened, since the two
+    /// may be one that takes a single program.
+    ///
+    /// # Errors
+    /// What the device refused, the engine being **back on the configuration
+    /// it had**, or on what the machine has where that is gone too. With no
+    /// device left at all, it is there and nothing processes it until it is
+    /// opened again. An engine driven by hand has none to change.
+    pub fn reopen(&mut self, config: &EngineConfig) -> Result<(), String> {
+        let Some(mut device) = self.device.take() else {
+            return Err("this engine has no audio device to change".into());
+        };
+        let input = device.inputs() > 0;
+        device.close();
+        self.idle = None;
+        self.server.engine_stopped();
+        let was = self.server.handle();
+        let (after, segment) = (was.after(), was.segment().cloned());
+        let mut open = |config: &EngineConfig, exact| {
+            device.open(Opening {
+                config,
+                exact,
+                segment: segment.clone(),
+                after: Some(after.clone()),
+            })
+        };
+        let opened = open(config, true);
+        let (opened, refused) = match opened {
+            Ok(handle) => {
+                self.config = config.clone();
+                (Ok(handle), None)
+            }
+            Err(why) => {
+                let before = open(&self.config, true);
+                (before.or_else(|_| open(&self.config, false)), Some(why))
+            }
+        };
+        let handle = opened.unwrap_or_else(|why| {
+            tracing::error!("the applications' engine has no audio device: {why}");
+            let was = self.server.handle();
+            let (engine, handle) = engine_pair_of(EngineSpec {
+                sample_rate: was.sample_rate,
+                channels: was.channels,
+                workers: 0,
+                ipc: segment,
+                audio_buses: was.audio_buses,
+                control_buses: was.control_buses().len(),
+                limits: was.limits,
+                after: Some(after),
+            });
+            self.idle = Some(engine);
+            handle
+        });
+        self.device = Some(device);
+        self.over_again(handle)?;
+        if input && let Err(why) = self.open_input() {
+            tracing::warn!("the input was not opened again: {why}");
+        }
+        refused.map_or(Ok(()), Err)
+    }
+
+    /// Goes on over the engine behind `handle`: nothing rolls on it, nothing
+    /// waits for it, and it was told of no lane. Each transport counts at the
+    /// speed it was told and stands where it did.
+    fn over_again(&mut self, handle: EngineHandle) -> Result<(), String> {
+        let ratio = f64::from(handle.sample_rate) / f64::from(self.sample_rate);
+        let at = |samples: u64| (samples as f64 * ratio).round() as u64;
+        let speeds = std::mem::take(&mut self.speeds);
+        let stood: Vec<(usize, f64, u64)> = (speeds.iter())
+            .filter(|(_, speed)| **speed != 1.0)
+            .map(|(&t, &speed)| (t, speed, at(self.transport_position(t))))
+            .collect();
+        self.sample_rate = handle.sample_rate;
+        self.channels = handle.channels;
+        self.held.clear();
+        self.gathered = None;
+        self.rolling.clear();
+        self.freed.clear();
+        self.lanes = Default::default();
+        for told in self.standings.values_mut() {
+            told.looping = told.looping.map(|(from, to)| (at(from), at(to)));
+            told.chain = told.chain.as_ref().map(|chain| chain.at_rate(ratio));
+            told.end = told.end.map(at);
+        }
+        self.locates.clear();
+        #[cfg(all(feature = "synth", target_arch = "wasm32"))]
+        {
+            // the files the nodes that are gone had open, closed
+            self.streams.turn();
+            self.streams = clausters::dsp::disk::Streams::new(f64::from(self.sample_rate));
+        }
+        let rate = f64::from(handle.sample_rate);
+        let info = ServerInfo {
+            nominal_sample_rate: rate,
+            actual_sample_rate: rate,
+        };
+        self.server.change_engine(info, handle)?;
+        // what was handed over is of what is gone
+        let _ = self.server.take_handed();
+        for (transport, speed, position) in stood {
+            let told = self.standings.get(&transport).cloned().unwrap_or_default();
+            self.push(vec![
+                Cmd::TransportRecount {
+                    transport,
+                    speed,
+                    span: told.looping.map(|(from, to)| from..to),
+                    mark: None,
+                },
+                Cmd::TransportLocate {
+                    transport,
+                    position,
+                },
+            ]);
+        }
+        self.speeds = speeds;
+        self.follow_wall();
+        Ok(())
     }
 
     /// **The defs kept in `folders`** are the engine's from now on, the first
@@ -1197,32 +1321,22 @@ impl AppEngine {
     /// many inputs it has. An engine somebody else drives has the inputs it
     /// was made with.
     pub fn open_input(&mut self) -> Result<usize, String> {
-        if let Some(door) = self.door.as_mut() {
-            return door.open();
+        match self.device.as_mut() {
+            Some(device) => device.open_input(),
+            None if self.inputs == 0 => Err("the engine has no input to record".into()),
+            None => Ok(self.inputs),
         }
-        #[cfg(feature = "realtime")]
-        if let Some(backend) = self._backend.as_mut() {
-            self.inputs = backend.open_input()?;
-        }
-        if self.inputs == 0 {
-            return Err("the engine has no input to record".into());
-        }
-        Ok(self.inputs)
     }
 
     /// How many inputs are open.
     pub fn inputs(&self) -> usize {
-        self.door.as_ref().map_or(self.inputs, |door| door.inputs())
+        let device = self.device.as_ref();
+        device.map_or(self.inputs, |device| device.inputs())
     }
 
     /// **The inputs an engine driven by hand is fed**, for whoever drives it.
     pub fn set_inputs(&mut self, inputs: usize) {
         self.inputs = inputs;
-    }
-
-    /// **Its input is opened by `door`** from now on.
-    pub fn input_through(&mut self, door: impl InputDoor + 'static) {
-        self.door = Some(Box::new(door));
     }
 
     /// **How late what is played along with it is read**, in samples: what
@@ -1308,8 +1422,8 @@ impl AppEngine {
     fn device_trip(&self) -> u64 {
         let handle = self.server.handle();
         let rate = f64::from(self.sample_rate);
-        if let Some(door) = &self.door {
-            return (door.round_trip().max(0.0) * rate).round() as u64;
+        if let Some(secs) = self.device.as_ref().and_then(|d| d.round_trip()) {
+            return (secs.max(0.0) * rate).round() as u64;
         }
         let device = handle.device_epoch().get();
         let latency = handle.latency();

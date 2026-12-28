@@ -42,6 +42,7 @@ class ServerQueries:
         # What the `Server` this is a part of has, and these verbs use.
         def request(self, *args: Any, **kwargs: Any) -> Any: ...
         def _request_batch(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _hear(self) -> None: ...
 
     # ---- server introspection: what a running server actually holds ----
 
@@ -156,9 +157,17 @@ class ServerQueries:
         server you did not launch; compare the result with `options`. The
         appended capacity fields degrade to the defaults against a server too
         old to report them."""
+        # what the server pushed of itself before this is not the answer to it
+        self._hear()
         _, args = self.request(
             "/server_query", timeout=timeout, expect=("/server_query.reply",)
         )
+
+        return self._info_of(args)
+
+    @staticmethod
+    def _info_of(args) -> ServerInfo:
+        """What a ``/server_query.reply`` says, asked for or pushed."""
 
         def at(i, cast, default):
             return cast(args[i]) if i < len(args) else default

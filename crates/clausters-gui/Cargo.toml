@@ -309,7 +309,7 @@ web-sys = { version = "0.3", features = [
 ] }
 
 
+[dev-dependencies]
 # The questions a test asks a batch, which a crate's own `cfg(test)` does not
 # open to the tests of another.
-[dev-dependencies]
 clausters-gui-draw = { path = "../clausters-gui-draw", default-features = false, features = ["probe"] }

@@ -1389,6 +1389,18 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **An application's status bar says the script's server and not the engine
+  it plays on** *(2026-12-28, while booting that engine at another rate)*. The
+  `server` section of a bar is the `/server_status` of the server the host is
+  attached to, in every window. An application plays on the applications'
+  engine, so with that one at 96 kHz beside a server at 48 the audio editor's
+  bar reads 48 kHz, the other's load and none of its own synths; with no
+  server attached it says nothing. **What it takes:** a window that has a
+  source of its own (`Host::source_of`) has that engine asked instead (it
+  answers `/server_status` as any server, `Host::engine_send`), its reply kept
+  beside the server's, and the bar and the figures it opens reading the one of
+  their window, in both fronts.
+
 - ⬜ **The trash has not run on Windows or on macOS** *(2026-12-04, with
   `host::trash`)*. Their files are compiled for each platform and read against
   its documentation, and nothing has deleted anything there. **What it takes:**

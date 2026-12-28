@@ -47,7 +47,9 @@ use clausters_net::loopback;
 use crate::server::clock_axis::TransportSample;
 use crate::server::defstore::{self, DefKind, DefStore};
 use crate::server::engine::cmd_target_nodes;
-use crate::server::engine::{Chain, Cmd, EngineHandle, Garbage, NodeEventKind, report_rejected};
+use crate::server::engine::{
+    Chain, Cmd, EndMark, EngineHandle, Garbage, NodeEventKind, report_rejected,
+};
 use crate::server::nrt::{NrtAction, NrtJob, NrtRequest, NrtRunner};
 
 mod async_pipes;
@@ -56,6 +58,7 @@ mod dispatch;
 pub mod lanes;
 mod lifecycle;
 mod profile;
+mod reboot;
 mod restore;
 mod streams;
 mod transports;

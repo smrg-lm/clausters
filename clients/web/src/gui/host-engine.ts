@@ -21,7 +21,7 @@ import { loadCore } from "../base/core.ts";
 import { encodeMessage } from "../base/osc.ts";
 import type { ClaustersEngine, ClockAnchor } from "../engine/loader.ts";
 import { type ClaustersServer, DEFAULT_PEER, wrap } from "../engine/server.ts";
-import { appsOutput } from "./apps.ts";
+import { type AppsOutput, appsOutput, onAppsOutput } from "./apps.ts";
 import type { ClaustersGui } from "./page.ts";
 
 /** What a port of a client in another realm says ({@link ClaustersEngine.lend}). */
@@ -63,26 +63,35 @@ export async function hostEngine(gui: Pick<ClaustersGui, "bridge">): Promise<Cla
     await loadCore();
     // the first packet opens the engine, as an application's first ask does
     host.engineSend(DEFAULT_PEER, encodeMessage("/server_status"));
-    const { context, node } = await appsOutput();
-    return wrap(rawOverHost(host, context, node));
+    return wrap(rawOverHost(host, await appsOutput()));
 }
 
-function rawOverHost(host: EngineBridge, context: AudioContext, node: AudioWorkletNode): ClaustersEngine {
+function rawOverHost(host: EngineBridge, first: AppsOutput): ClaustersEngine {
+    /** Where the engine plays: another one once it was booted again. */
+    let output = first;
     /** The ports of clients in other realms, by tag. */
     const lent = new Map<number, MessagePort>();
     /** The installs waiting for their answer, by token: where it goes. */
     const installs = new Map<number, (why: string | null) => void>();
     let nextToken = 1;
     const anchors: ((anchor: ClockAnchor) => void)[] = [];
-    node.port.onmessage = (e: MessageEvent<{ type?: string; clock: number; frame: number; epoch: number }>) => {
-        if (e.data?.type !== "clock") return;
-        const anchor = { sample: e.data.clock, frame: e.data.frame, epoch: e.data.epoch };
-        for (const waiter of anchors.splice(0)) waiter(anchor);
+    const listen = () => {
+        const { node } = output;
+        node.port.addEventListener(
+            "message",
+            (e: MessageEvent<{ type?: string; clock: number; frame: number; epoch: number }>) => {
+                if (e.data?.type !== "clock" || node !== output.node) return;
+                const anchor = { sample: e.data.clock, frame: e.data.frame, epoch: e.data.epoch };
+                for (const waiter of anchors.splice(0)) waiter(anchor);
+            },
+        );
+        node.port.start();
     };
+    listen();
     const clockAnchor = (): Promise<ClockAnchor> =>
         new Promise((resolve) => {
             anchors.push(resolve);
-            node.port.postMessage({ type: "clock" });
+            output.node.port.postMessage({ type: "clock" });
         });
     const install = (index: number, channels: number, rate: number, samples: Float32Array): Promise<number> =>
         new Promise((resolve, reject) => {
@@ -91,13 +100,18 @@ function rawOverHost(host: EngineBridge, context: AudioContext, node: AudioWorkl
             host.engineSamples(token, index, channels, rate, samples);
         });
     const raw: ClaustersEngine = {
-        context,
-        node,
+        get context() {
+            return output.context;
+        },
+        get node() {
+            return output.node;
+        },
+        onContext: null,
         onReply: null,
         onQuit: null,
         onError: null,
-        resume: () => context.resume(),
-        suspend: () => context.suspend(),
+        resume: () => output.context.resume(),
+        suspend: () => output.context.suspend(),
         dispose: () => {},
         send(bytes, peer) {
             host.engineSend(peer, bytes);
@@ -143,6 +157,14 @@ function rawOverHost(host: EngineBridge, context: AudioContext, node: AudioWorkl
         clockAnchor,
         bufferLoad: install,
     };
+    onAppsOutput((next) => {
+        const moved = next.context !== output.context;
+        output = next;
+        listen();
+        // who was waiting for the clock of the one before is answered by this
+        if (anchors.length > 0) next.node.port.postMessage({ type: "clock" });
+        if (moved) raw.onContext?.();
+    });
     host.onEngine((kind, id, value) => {
         if (kind === "reply") {
             const bytes = value as Uint8Array;

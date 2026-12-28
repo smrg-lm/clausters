@@ -203,6 +203,153 @@ fn a_script_reads_and_chooses_the_preferences() {
     assert!(!host.preferences().on("multitrack", "snap"));
 }
 
+/// A device that takes the rates of its list and no other, and processes
+/// nothing.
+struct Card(Vec<u32>);
+
+impl clausters_app_engine::device::EngineDevice for Card {
+    fn open(
+        &mut self,
+        opening: clausters_app_engine::device::Opening<'_>,
+    ) -> Result<clausters_app_engine::EngineHandle, String> {
+        let rate = opening.config.sample_rate.unwrap_or(48_000);
+        if !self.0.contains(&rate) {
+            return Err(format!("the device does not run at {rate} Hz"));
+        }
+        let channels = opening.config.channels.unwrap_or(2);
+        Ok(opening.engine(rate as f32, channels, 0).1)
+    }
+    fn close(&mut self) {}
+    fn open_input(&mut self) -> Result<usize, String> {
+        Err("no input".into())
+    }
+    fn inputs(&self) -> usize {
+        0
+    }
+}
+
+/// A host whose engine is opened on [`Card`], the first time there being no
+/// device where `late`.
+fn host_on_a_card(kept: &Kept, mut late: bool) -> Host {
+    let mut host = Host::new();
+    host.keep_preferences(Box::new(kept.clone()));
+    let make = Box::new(move |config: &EngineConfig| {
+        if std::mem::take(&mut late) {
+            return Err("there is no device".to_string());
+        }
+        AppEngine::on(Box::new(Card(vec![48_000, 96_000])), config, None)
+            .map(|engine| Arc::new(Mutex::new(engine)))
+    });
+    let mut audio = AudioHost::new(make, host.app_wake.clone());
+    audio.preferences = host.preferences.chosen();
+    audio.workers = Some(0);
+    host.audio = Some(audio);
+    host
+}
+
+/// The rate of the engine `host` reads.
+fn rate_of(host: &Host) -> Option<f32> {
+    let engine = host.audio.as_ref()?.engine.as_ref()?;
+    Some(engine.lock().unwrap().sample_rate())
+}
+
+/// `set` asked by a script as its request `seq`, answered or not yet.
+fn chosen(host: &mut Host, seq: i32, set: Value) -> Vec<HostEffect> {
+    let args = vec![OscType::Int(seq), OscType::String(set.to_string())];
+    door(host, GUI_PREFERENCES, args, ClientId::own())
+}
+
+/// **What is chosen of the engine boots it again**, with the window open over
+/// its file: it is answered, in force and kept once the engine runs so, and
+/// what is asked meanwhile waits its turn. What the device refuses changes
+/// nothing, and the script and the window are told why.
+#[test]
+fn a_choice_of_the_engine_s_is_in_force_once_it_runs_so() {
+    let path = take("engine-again", 4_800);
+    let kept = Kept::default();
+    let mut host = host_on_a_card(&kept, false);
+    let def_id = opened(&mut host, &path);
+    assert_eq!(rate_of(&host), Some(48_000.0));
+    command(&mut host, def_id, "preferences");
+    let mut labels = Vec::new();
+    texts(&dialog_over(&host, def_id).unwrap(), &mut labels);
+    for said in ["Audio", "Sample rate", "System default"] {
+        assert!(labels.iter().any(|l| l == said), "{said}: {labels:?}");
+    }
+    // two at once: neither is answered yet, and both are taken in order
+    let first = chosen(&mut host, 1, json!({"engine": {"rate": 96_000}}));
+    assert!(reply_of(&first, 1).is_none());
+    let set = json!({"engine": {"channels": 4}, "audio": {"rms": false}});
+    let second = chosen(&mut host, 2, set);
+    assert!(reply_of(&second, 2).is_none());
+    assert_eq!(kept.json(), json!({}), "nothing is kept before it runs");
+    let all = answered(&mut host, Vec::new(), 2);
+    assert_eq!(all["ok"]["engine"]["rate"], json!(96_000));
+    assert_eq!(all["ok"]["engine"]["channels"], json!(4.0));
+    assert_eq!(rate_of(&host), Some(96_000.0));
+    let read = host.source_of(def_id).map(|source| source.sample_rate());
+    assert_eq!(read, Some(96_000.0), "the window's cursor reads that one");
+    let now = json!({
+        "engine": {"rate": 96_000, "channels": 4.0}, "audio": {"rms": false}
+    });
+    assert_eq!(kept.json(), now);
+    // refused: whole, what it asked of the window's own among it
+    let set = json!({"engine": {"rate": 44_100}, "audio": {"rms": true}});
+    let refused = chosen(&mut host, 3, set);
+    let refused = answered(&mut host, refused, 3);
+    let why = "the device does not run at 44100 Hz";
+    assert_eq!(refused["error"]["message"], why);
+    assert_eq!((kept.json(), rate_of(&host)), (now, Some(96_000.0)));
+    let mut labels = Vec::new();
+    texts(&dialog_over(&host, def_id).unwrap(), &mut labels);
+    assert!(labels.iter().any(|l| l == why), "{labels:?}");
+    // the window's file is where it was, on the engine there is now
+    assert_eq!(parts(&mut host, def_id).len(), 1);
+    // what it runs with already boots nothing
+    let same = chosen(&mut host, 4, json!({"engine": {"rate": 96_000}}));
+    assert!(reply_of(&same, 4).unwrap()["ok"].is_object());
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// **A machine with no device is not the end of it**: another configuration
+/// opens the engine the first could not, and a window opens over it.
+#[test]
+fn a_choice_opens_the_engine_that_could_not_be() {
+    let path = take("engine-late", 4_800);
+    let mut host = host_on_a_card(&Kept::default(), true);
+    let _ = host.open_audio(Some(&path), "take");
+    until(&mut host, "the refusal was never said", |h| {
+        h.audio.as_ref().is_some_and(|a| a.door.failed.is_some())
+    });
+    let set = chosen(&mut host, 1, json!({"engine": {"rate": 96_000}}));
+    assert!(answered(&mut host, set, 1)["ok"].is_object());
+    assert_eq!(rate_of(&host), Some(96_000.0));
+    let def_id = opened(&mut host, &path);
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// **The devices found are offered where the engine's are chosen**, beside
+/// the machine's default, the one chosen shown though it is not there.
+#[test]
+fn the_devices_found_are_offered_by_name() {
+    let path = take("engine-devices", 4_800);
+    let mut host = host_on_a_card(&Kept::default(), false);
+    host.set_preferences(&json!({"engine": {"output": "Interface"}}))
+        .unwrap();
+    let def_id = opened(&mut host, &path);
+    command(&mut host, def_id, "preferences");
+    host.devices_found(&["Speakers".into()], &["Microphone".into()]);
+    let mut labels = Vec::new();
+    texts(&dialog_over(&host, def_id).unwrap(), &mut labels);
+    for said in ["Speakers", "Microphone", "Interface (not found)"] {
+        assert!(labels.iter().any(|l| l == said), "{said}: {labels:?}");
+    }
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// Window `def_id`'s application asked `call`, and what it asks of the front
 /// carried out as a front does it over a window 1000 by 600.
 fn asked_in_front(host: &mut Host, def_id: i32, call: Value) {

@@ -182,6 +182,8 @@ mod workers {
         Spare {
             name: String,
             def: Arc<crate::plugin::PluginDef>,
+            /// The rate it was made for.
+            sample_rate: f32,
             result: Result<Box<crate::plugin::PluginSynth>, String>,
         },
     }
@@ -383,6 +385,7 @@ mod workers {
                 )
                 .map(Box::new),
                 def,
+                sample_rate,
             },
         }
     }
@@ -1312,9 +1315,16 @@ impl OscServer {
                         );
                     }
                 }
-                PluginResult::Spare { name, def, result } => {
+                PluginResult::Spare {
+                    name,
+                    def,
+                    sample_rate,
+                    result,
+                } => {
                     self.plugin_spares_building.remove(&name);
                     match result {
+                        // made for the engine before this one
+                        Ok(_) if sample_rate != self.handle.sample_rate => {}
                         Ok(synth) => drop(self.translator.offer_spare(name, def, synth)),
                         Err(error) => tracing::warn!(
                             target: crate::logging::OSC_TARGET,

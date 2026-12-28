@@ -476,6 +476,13 @@ impl MidiBindings {
         }
     }
 
+    /// **Goes on from `was`, whose voices are gone**: the zones' decoder with
+    /// its layout and no note held. The bindings come back one by one
+    /// ([`Self::persist`]), since each makes a node.
+    pub fn after(&mut self, was: &mut Self) {
+        self.decoder = was.decoder.with_layout();
+    }
+
     /// The channels a zone may reach: every one no per-channel binding holds.
     /// Kept on the decoder, so a device's RPN cannot widen a zone over one.
     pub fn refresh_allowed(&mut self) {

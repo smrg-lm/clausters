@@ -607,7 +607,9 @@ class TempoClock:
         self._map = _native.TempoMap(float(tempo))
         self._wake_driver()
         if isinstance(self.timebase, SampleClockTimebase):
-            self._transport = ("sample", float(origin_sample), tempo)
+            # in seconds, which another rate of the server's leaves where they are
+            origin = _native.samples_to_secs(int(origin_sample), self.timebase.sample_rate)
+            self._transport = ("sample", origin, tempo)
         else:
             # Map the sample-defined origin to OSC time via the /clock_query anchor,
             # so a wall-clock client quantizes on the same grid (the offset is
@@ -642,8 +644,7 @@ class TempoClock:
             return self.beats()
         kind, origin, tempo = self._transport
         if kind == "sample":
-            now = self.timebase.current_sample()
-            return (now - origin) * tempo / self.timebase.sample_rate
+            return (self.timebase.now() - origin) * tempo
         return (time.time() - origin) * tempo
 
     def _quant_delay(self, quant) -> float:

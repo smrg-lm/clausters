@@ -515,7 +515,6 @@ class Transport:
         #: Whether `ServerTransport.transport_new` took it for a script, whose
         #: `free` then gives it back.
         self._taken = False
-        self._rate = None
         #: The span and the loop switch with nothing loaded, in seconds.
         self._span = None
         self._looping = False
@@ -531,9 +530,7 @@ class Transport:
         return self._id
 
     def _seconds(self, secs: float) -> int:
-        if self._rate is None:
-            self._rate = float(self._server.query_info().nominal_sample_rate)
-        return int(round(float(secs) * self._rate))
+        return int(round(float(secs) * self._server._rate()))
 
     # ---- played as a routine is ----
 
@@ -655,7 +652,7 @@ class Transport:
         if end is None:
             return None
         self._seconds(0.0)
-        return end[0] / self._rate
+        return end[0] / self._server._rate()
 
     @end.setter
     def end(self, end) -> None:

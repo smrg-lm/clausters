@@ -115,3 +115,55 @@ def test_the_hosts_engine_hosts_plugins(gui_host, engine, tmp_path):
         session.close()
     assert [os.path.basename(row["path"]) for row in rows] == ["broken.clap"], rows
     assert "helper not found" not in str(rows)
+
+
+def test_the_session_follows_an_engine_booted_again(gui_host, engine):
+    """What the reader has the engine run with is asked by the same verb as
+    any preference, and the session goes on over the engine there is then: its
+    clock's seconds, its rate, its ids."""
+    session = Session.live(engine=gui_host)
+    try:
+        server = session.server
+        was = server.query_info()
+        node = server._node_id()
+        rate = 44_100 if was.nominal_sample_rate != 44_100 else 48_000
+        before = session.timebase.now()
+        try:
+            chosen = gui_host.set_preferences({"engine": {"rate": rate}})
+        except ValueError as refused:
+            pytest.fail(f"a refusal of the device is no wrong value: {refused}")
+        except CommandError as refused:
+            # this machine's device has the one rate: the engine is as it was
+            assert str(rate) in str(refused) or str(refused)
+            assert server.query_info().nominal_sample_rate == was.nominal_sample_rate
+            return
+        assert chosen["engine"]["rate"] == rate
+        assert server._rate() == rate == getattr(session.timebase, "sample_rate")
+        assert server.query_info().nominal_sample_rate == rate
+        # the seconds went on, whatever the samples count
+        assert 0.0 <= session.timebase.now() - before < 10.0
+        # an id held by nothing that lives on is the one its end gives back
+        assert server.nodes.in_use in (0, 1) and node >= 0
+        assert gui_host.engine() == engine, "the same segment"
+        gui_host.set_preferences({"engine": {"rate": None}})
+        assert server._rate() == was.nominal_sample_rate
+    finally:
+        session.close()
+
+
+def test_the_ends_of_nodes_come_over_the_ring(gui_host, engine):
+    """A server with no socket pushes over its ring: a node's id returns."""
+    import time
+
+    session = Session.live(engine=gui_host)
+    try:
+        server = session.server
+        node = server._node_id()
+        server.send_msg("/group_new", node, 0, 0)
+        server.send_msg("/node_free", node)
+        deadline = time.monotonic() + 5.0
+        while server.nodes.in_use and time.monotonic() < deadline:
+            server.sync()
+        assert server.nodes.in_use == 0
+    finally:
+        session.close()

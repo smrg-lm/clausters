@@ -1303,6 +1303,15 @@ code that keeps it lives.
   binds in `[gui.keys]` stands over it. A panel of settings (the
   spectrogram's, a roll's display) ends with "Use as default", which makes
   what it shows the preference.
+- **The engine every application plays on is configured in all of them, and a
+  change boots it again.** The Audio section of Preferences is one, whichever
+  application it was opened from. A choice is in force, and kept, only once
+  the engine runs so; one the device does not take leaves the engine as it was
+  and says why in the section, and so does one made while something records,
+  which nothing interrupts. Every window goes on from where it was, at the
+  same second: what played is paused, and its position, its loop, its takes
+  and its tracks are the same. It is no history. At the start alone, what the device does not have gives way
+  to the machine's own.
 - **What a control shows is the hand's while a hand is on it, then the
   bus's that drives it, then what its owner last stated**, and no writer is
   turned away: each writes its own layer and the first there is shows

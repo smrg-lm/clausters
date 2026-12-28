@@ -496,13 +496,13 @@ impl View {
     // ---- the clocks ----
 
     pub fn sample_rate(&self) -> f64 {
-        f64::from_bits(self.header().sample_rate_bits.load(Ordering::Relaxed))
+        f64::from_bits(self.header().sample_rate_bits.load(Ordering::Acquire))
     }
 
     pub fn set_sample_rate(&self, rate: f64) {
         self.header()
             .sample_rate_bits
-            .store(rate.to_bits(), Ordering::Relaxed);
+            .store(rate.to_bits(), Ordering::Release);
     }
 
     /// The device clock: samples processed since boot, never stopping.

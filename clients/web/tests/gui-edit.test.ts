@@ -380,7 +380,7 @@ test("edit takes the ambient server's rate", async () => {
     try {
         main.server = null;
         assert.equal((await edit(aCurve(), { open: false })).sampleRate, 48_000, "no server anywhere");
-        main.server = { queryInfo: async () => ({ nominalSampleRate: 96_000 }) } as never;
+        main.server = { nominalRate: async () => 96_000 } as never;
         assert.equal((await edit(aCurve(), { open: false })).sampleRate, 96_000);
         assert.equal((await edit(aCurve(), { sampleRate: 44_100, open: false })).sampleRate, 44_100, "a rate given wins");
     } finally {

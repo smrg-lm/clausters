@@ -12,6 +12,7 @@ A *message* is a tuple ``(addr, arg1, ...)``. The timetag<->sample math lives in
 the native core; this layer only encodes and routes.
 """
 
+import collections
 import socket
 import threading
 import time
@@ -556,7 +557,52 @@ class OscNrtInterface(OscInterface):
                            rms=rms, seed=used, samples=samples)
 
 
-class OscShmInterface(OscInterface):
+class OscRingInterface(OscInterface):
+    """What the two carriers whose replies come over a **ring** have in
+    common (`OscShmInterface`, `OscEmbedInterface`): one ring brings the
+    answers and what the server pushes, and it is polled, with nothing to
+    wait on. ``server`` is the handle polled; ``None`` once closed."""
+
+    server = None
+
+    def __init__(self):
+        self._reading = threading.Lock()
+        #: packets read past while looking for the pushes (`sift`), still to be
+        #: received.
+        self._kept = collections.deque(maxlen=1024)
+
+    def _poll(self):
+        with self._reading:
+            if self._kept:
+                return self._kept.popleft()
+            return self.server.poll() if self.server is not None else None
+
+    def recv(self, timeout):
+        """One reply packet off the ring, or ``None`` within ``timeout``.
+        Polls: the ring has no signal to wait on."""
+        deadline = time.monotonic() + timeout
+        while self.server is not None:
+            reply = self._poll()
+            if reply is not None:
+                return reply
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.001)
+        return None
+
+    def sift(self, take):
+        """Offers every message waiting on the ring to ``take(addr, args)``
+        and keeps, in order, those it answers false to."""
+        with self._reading:
+            waiting, self._kept = list(self._kept), collections.deque(maxlen=1024)
+            while self.server is not None and (packet := self.server.poll()) is not None:
+                waiting.append(packet)
+        kept = [packet for packet in waiting if not take(*_osclib.decode(packet))]
+        with self._reading:
+            self._kept.extendleft(reversed(kept))
+
+
+class OscShmInterface(OscRingInterface):
     """Real-time, same machine: a server **served at a shared-memory
     segment**, reached over the segment's ring.
 
@@ -590,6 +636,7 @@ class OscShmInterface(OscInterface):
 
         from .. import ipc
 
+        super().__init__()
         #: the segment's file.
         self.path = path
         self._lock = open(path, "rb")
@@ -629,19 +676,6 @@ class OscShmInterface(OscInterface):
         packets = [_osclib.message(*m) for m in messages]
         self._push(_osclib.bundle_at(when, *packets))
 
-    def recv(self, timeout):
-        """One reply packet off the segment's reply ring, or ``None`` within
-        ``timeout``. Polls: the segment has no signal to wait on."""
-        deadline = time.monotonic() + timeout
-        while self.server is not None:
-            reply = self.server.poll()
-            if reply is not None:
-                return reply
-            if time.monotonic() >= deadline:
-                return None
-            time.sleep(0.001)
-        return None
-
     def close(self):
         if self.server is not None:
             self.server.close()
@@ -651,7 +685,7 @@ class OscShmInterface(OscInterface):
             self._lock = None
 
 
-class OscEmbedInterface(OscInterface):
+class OscEmbedInterface(OscRingInterface):
     """Real-time, in-process: the embedded server as just another OSC
     destination.
 
@@ -682,6 +716,7 @@ class OscEmbedInterface(OscInterface):
     def __init__(self, server=None, *, workers: int = 0, lib_path: str | None = None):
         from .. import ipc
 
+        super().__init__()
         #: the embedded `clausters.ipc.Clausters` server this interface drives;
         #: reach its sample clock / control buses through ``interface.server``.
         self.server = server if server is not None else ipc.Clausters(workers=workers, lib_path=lib_path)
@@ -694,18 +729,6 @@ class OscEmbedInterface(OscInterface):
     def send_bundle(self, target, when, *messages):
         packets = [_osclib.message(*m) for m in messages]
         self.server.send(_osclib.bundle_at(when, *packets))
-
-    def recv(self, timeout):
-        """One reply packet from the embedded server, or ``None`` within
-        ``timeout``. Polls the reply ring (the server never blocks the caller)."""
-        deadline = time.monotonic() + timeout
-        while True:
-            reply = self.server.poll()
-            if reply is not None:
-                return reply
-            if time.monotonic() >= deadline:
-                return None
-            time.sleep(0.001)
 
     def close(self):
         if self._owned and self.server is not None:

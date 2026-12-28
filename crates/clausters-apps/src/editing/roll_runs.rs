@@ -800,7 +800,7 @@ impl Editing {
 
     /// How far member `member`'s contents last, for its playback: a page's to
     /// its last barline, a roll's as far as its notes.
-    fn roll_length(&self, member: MemberId) -> Option<f64> {
+    pub(super) fn roll_length(&self, member: MemberId) -> Option<f64> {
         match self.member(member) {
             #[cfg(feature = "notation")]
             Some(Member::Score(editor)) => editor.heard_end(),

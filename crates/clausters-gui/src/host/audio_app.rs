@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use clausters_app_engine::AppEngine;
 use clausters_app_engine::app::{App as Application, Raised, Ran};
+use clausters_app_engine::device::EngineConfig;
 use clausters_apps::editing::{Editing, MemberId};
 use clausters_apps::takes::{Heard, Listen};
 use clausters_editing::parameter::{self, Waiting};
@@ -54,9 +55,11 @@ fn rest(app: &Application, served_here: bool) -> Duration {
     engine.tick().min(REST)
 }
 
-/// What makes the application's engine, on its thread: the machine's output
-/// device, or one a caller brings (a test driving it block by block).
-pub(super) type MakeEngine = Box<dyn FnOnce() -> Result<Arc<Mutex<AppEngine>>, String> + Send>;
+/// What makes the application's engine, on its thread, with what it is to run
+/// with: the machine's output device, or one a caller brings (a test driving it
+/// block by block).
+pub(super) type MakeEngine =
+    Box<dyn FnMut(&EngineConfig) -> Result<Arc<Mutex<AppEngine>>, String> + Send>;
 
 /// **Who waits for an answer**: a client of the host's application door,
 /// answered through the host, or a test in the host's own process, answered
@@ -233,6 +236,9 @@ pub(super) enum ToApp {
     /// What the reader chose for each application: what the next window
     /// starts as.
     Prefer(Arc<clausters_apps::preferences::Preferences>),
+    /// **Boot the engine again with this** ([`Application::reopen`]), or
+    /// open the one that could not be: answered with [`FromApp::Booted`].
+    Boot(EngineConfig),
     /// **Audio bus `bus` recorded for a window to draw**, or no longer: the
     /// engine's own `/bus_tap`.
     Watch { bus: i32, on: bool },
@@ -373,6 +379,14 @@ pub(super) enum FromApp {
     /// The engine could not be opened, and why: every open asked of the
     /// application says so, and so does every client that asks for it.
     NoEngine(String),
+    /// **How a boot asked for went** ([`ToApp::Boot`]), after the engine it
+    /// left ([`Self::Engine`]): refused, the one that was there is back.
+    Booted(Result<(), String>),
+    /// The devices this machine has, by name.
+    Devices {
+        outputs: Vec<String>,
+        inputs: Vec<String>,
+    },
     /// A reply of the engine to its client tagged `peer` ([`ToApp::Packet`]).
     EngineReply { peer: u32, bytes: Vec<u8> },
     /// What a file heard on its own came to ([`ToApp::Listen`]).
@@ -602,6 +616,11 @@ impl Said {
         Said { tx, wake }
     }
 
+    /// Says which devices the machine has.
+    pub(super) fn devices(&self, outputs: Vec<String>, inputs: Vec<String>) {
+        self.send(Vec::new(), FromApp::Devices { outputs, inputs });
+    }
+
     /// Says `said`, the lists it names (`lists`, the context's since it was
     /// last asked) going first.
     fn send(&self, lists: Vec<(u64, clausters_document::parts::FileList)>, said: FromApp) {
@@ -620,12 +639,13 @@ impl Said {
 /// answers sent on `out`. Answers the channel it is asked on.
 pub(super) fn start(
     make: MakeEngine,
+    config: EngineConfig,
     project: InProject,
     out: Said,
 ) -> std::io::Result<(Sender<ToApp>, clausters_core::platform::threads::Spawned)> {
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = clausters_core::platform::threads::spawn("audio-editor", move || {
-        run(make, project, rx, out)
+        run(make, config, project, rx, out)
     })?;
     Ok((tx, spawned))
 }
@@ -645,14 +665,35 @@ fn engine_segment(engine: &AppEngine) -> Option<String> {
     }
 }
 
-fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
-    let engine = match make() {
+fn run(
+    mut make: MakeEngine,
+    config: EngineConfig,
+    mut project: InProject,
+    rx: Receiver<ToApp>,
+    out: Said,
+) {
+    let mut chosen = None;
+    let mut booted = false;
+    let engine = match make(&config) {
         Ok(engine) => engine,
         Err(e) => {
             out.send(Vec::new(), FromApp::NoEngine(e.clone()));
-            // every open asked of an editor with no engine says why
-            while let Ok(ask) = rx.recv() {
+            // every open asked of an editor with no engine says why, until
+            // another configuration opens one
+            loop {
+                let Ok(ask) = rx.recv() else {
+                    return;
+                };
                 match ask {
+                    ToApp::Boot(config) => match make(&config) {
+                        Ok(engine) => {
+                            booted = true;
+                            break engine;
+                        }
+                        Err(why) => out.send(Vec::new(), FromApp::Booted(Err(why))),
+                    },
+                    ToApp::Project(now) => project = now,
+                    ToApp::Prefer(now) => chosen = Some(now),
                     ToApp::Open { def_id, reply, .. } => out.send(
                         Vec::new(),
                         FromApp::Opened {
@@ -673,7 +714,6 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
                     _ => {}
                 }
             }
-            return;
         }
     };
     let (reading, shm) = {
@@ -701,8 +741,14 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
             engine: Arc::clone(&engine),
         },
     );
+    if booted {
+        out.send(Vec::new(), FromApp::Booted(Ok(())));
+    }
     let app = Application::new(engine);
     let mut editing = Editing::new();
+    if let Some(chosen) = chosen {
+        editing.prefer(chosen);
+    }
     app.hold(&mut editing);
     // **a roll's marks are the engraver's symbols**, asked of it only when a
     // roll first shows a page
@@ -904,6 +950,7 @@ impl App {
                 let changed = self.editing.prefer(chosen);
                 self.apply_preferences(&changed);
             }
+            ToApp::Boot(config) => self.boot(&config),
             ToApp::Watch { bus, on } => {
                 let engine = self.app.engine();
                 engine.lock().unwrap_or_else(|e| e.into_inner()).serve_own(
@@ -2217,8 +2264,38 @@ impl App {
     /// Every run whose render landed carried on, and said.
     fn landed(&mut self) {
         let before = self.editing.version();
+        let landed = self.app.landed(&mut self.editing);
+        self.took(before, landed);
+    }
+
+    /// **The engine booted again with `config`** and every window's
+    /// application back on it, or as it was: the host reads the engine that is
+    /// there now, whichever it is.
+    fn boot(&mut self, config: &EngineConfig) {
+        let before = self.editing.version();
+        let (taken, ran) = self.app.reopen(&mut self.editing, config);
+        self.took(before, ran);
+        let engine = Arc::clone(self.app.engine());
+        let (reading, shm) = {
+            let engine = engine.lock().unwrap_or_else(|e| e.into_inner());
+            (engine.reading(), engine_segment(&engine))
+        };
+        self.out.send(
+            Vec::new(),
+            FromApp::Engine {
+                reading,
+                shm,
+                engine,
+            },
+        );
+        self.out.send(Vec::new(), FromApp::Booted(taken));
+    }
+
+    /// What the members came to on their own since version `before`, said to
+    /// the host.
+    fn took(&mut self, before: i64, landed: Vec<Ran>) {
         let mut hands = false;
-        for ran in self.app.landed(&mut self.editing) {
+        for ran in landed {
             let Some(def_id) = self
                 .windows
                 .iter()

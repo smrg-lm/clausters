@@ -244,17 +244,17 @@ export function apps_engine_input(engine: number): number;
 export function apps_engine_inputs(channels: number, round_trip: number): void;
 
 /**
- * **One block of the engine**, processed on the worklet's thread: answers
- * where its interleaved samples are in the memory, `BLOCK_SIZE` frames of
- * `channels`.
+ * **The output the page was asked for**: at `rate`, `channels` wide, or why
+ * there is none in `failed`.
  */
-export function apps_engine_process(engine: number): number;
+export function apps_engine_output(rate: number, channels: number, failed?: string | null): void;
 
 /**
- * **The rate the page's audio runs at**: its AudioContext's, said by the
- * page before an application opens an engine.
+ * **One block of the engine**, processed on the worklet's thread: answers
+ * where its interleaved samples are in the memory, `BLOCK_SIZE` frames of
+ * `channels`, or 0 once the engine was closed, another taking its place.
  */
-export function apps_engine_rate(rate: number): void;
+export function apps_engine_process(engine: number): number;
 
 /**
  * **One def compiled, or not**, said by the page on its main thread: the

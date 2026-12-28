@@ -317,14 +317,35 @@ export async function pageConnection(
         // one quantum per render quantum of this very context), so from here
         // the counter is `currentTime` read synchronously -- exact, and drift
         // is not a thing between a clock and itself.
+        // The applications' engine may be booted again, on another output of
+        // the page's (`engine.node`): the pair is then read again there, and
+        // the rate and the counter stay the one before's until it is.
         sampleClock: async () => {
-            const anchor = await engine.clockAnchor();
-            const { sampleRate } = engine.context;
-            const offset = anchor.frame - anchor.sample;
+            const anchored = async () => {
+                const { context, node } = engine;
+                const anchor = await engine.clockAnchor();
+                return { context, node, offset: anchor.frame - anchor.sample };
+            };
+            let held = await anchored();
+            let asked: AudioWorkletNode | null = null;
+            const now = () => {
+                const { node } = engine;
+                if (node !== held.node && node !== asked) {
+                    asked = node;
+                    void anchored().then((read) => {
+                        held = read;
+                    });
+                }
+                return held;
+            };
             return {
-                sampleRate,
-                sample: () =>
-                    Math.round(engine.context.currentTime * sampleRate) - offset,
+                get sampleRate() {
+                    return now().context.sampleRate;
+                },
+                sample: () => {
+                    const { context, offset } = now();
+                    return Math.round(context.currentTime * context.sampleRate) - offset;
+                },
             };
         },
     };

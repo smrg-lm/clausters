@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 107
+CORE_ABI_VERSION = 108
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -921,6 +921,8 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_ids_in_use.argtypes = [ctypes.c_void_p, ctypes.c_int32]
     lib.clausters_ids_narrow.restype = ctypes.c_int32
     lib.clausters_ids_narrow.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
+    lib.clausters_ids_reshape.restype = ctypes.c_int32
+    lib.clausters_ids_reshape.argtypes = [ctypes.c_void_p] + [ctypes.c_uint64] * 8
     lib.clausters_ids_share_of.restype = ctypes.c_int32
     lib.clausters_ids_share_of.argtypes = [
         ctypes.c_int64, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32,
@@ -4238,6 +4240,16 @@ class IdSpaces:
         not one or something held lies outside the new slice."""
         if self._lib.clausters_ids_narrow(self._handle, int(index), int(of)) != 0:
             raise ValueError(f"cannot narrow the ids to share {index} of {of}")
+
+    def reshape(self, *, max_nodes: int, audio_buses: int, outputs: int, inputs: int,
+                control_buses: int, buffers: int, transports: int, event_buses: int) -> None:
+        """Takes the spaces of a server of another shape, by the same share,
+        keeping what is allocated. Raises ``ValueError``, changing nothing,
+        when something held lies outside them."""
+        if self._lib.clausters_ids_reshape(
+                self._handle, int(max_nodes), int(audio_buses), int(outputs), int(inputs),
+                int(control_buses), int(buffers), int(transports), int(event_buses)) != 0:
+            raise ValueError("the server's shape does not hold the ids this client has")
 
     def close(self) -> None:
         if getattr(self, "_handle", None):

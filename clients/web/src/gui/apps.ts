@@ -20,15 +20,32 @@ type HostGlue = typeof import("../gui-host/clausters_gui.js");
 interface ThreadSays {
     /** A thread it spawns, which only the page can make. */
     spawn?: { name: string; body: number };
-    /** Its engine's processing half, for the page's output. */
+    /** Its engine is to be booted, and the output it plays on made for it. */
+    output?: OutputAsk;
+    /** Its engine's processing half, for that output. */
     engine?: number;
     channels?: number;
     /** The host whose loop is woken. */
     said?: number;
     /** A Faust def its engine was sent, to compile. */
     faust?: FaustJob & { ticket: number };
-    /** How many inputs its engine asks the browser for. */
+    /** How many inputs its engine asks the browser for, and of which device. */
     input?: number;
+    device?: string;
+}
+
+/**
+ * What the applications' engine is to run with: a rate in Hz, a period in
+ * frames, how many outputs and the output device by name, each the browser's
+ * own where it is zero or empty. `exact` is a reader's change, refused where
+ * the browser does not take it.
+ */
+interface OutputAsk {
+    rate: number;
+    period: number;
+    channels: number;
+    device: string;
+    exact: boolean;
 }
 
 /** **Where the applications' engine plays**, once the page made its worklet. */
@@ -38,18 +55,26 @@ export interface AppsOutput {
 }
 
 let outputReady: (output: AppsOutput) => void = () => {};
-/** The applications' engine's output, made when the application opens it. */
-const output: Promise<AppsOutput> = new Promise((resolve) => {
+/** The applications' engine's first output, made when the application opens it. */
+const firstOutput: Promise<AppsOutput> = new Promise((resolve) => {
     outputReady = resolve;
 });
+/** The one it plays on now; `null` while it is booted. */
+let output: AppsOutput | null = null;
+const followers = new Set<(output: AppsOutput) => void>();
 
 /**
  * **The applications' engine's output**, once the application opened its
  * engine and the page made its worklet: what an engine over the host
  * (`host-engine.ts`) plays on and reads its clock anchor from.
  */
-export function appsOutput(): Promise<AppsOutput> {
-    return output;
+export async function appsOutput(): Promise<AppsOutput> {
+    return output ?? firstOutput;
+}
+
+/** Tells `follower` each output the engine goes on in, booted again. */
+export function onAppsOutput(follower: (output: AppsOutput) => void): void {
+    followers.add(follower);
 }
 
 /** A thread's stack, in bytes: a render decodes and writes on it. */
@@ -57,10 +82,12 @@ const THREAD_STACK = 4 * 1024 * 1024;
 
 /**
  * **The applications' build of the host, instantiated**, with the page's
- * hook that makes its threads installed before it can need one.
+ * hook that makes its threads installed before it can need one. Its engine
+ * plays in `page`, the context of the page's own engine, where there is one
+ * and the reader chose nothing else for it.
  */
 export async function appsHost(
-    context: () => Promise<AudioContext>,
+    page: AudioContext | null,
 ): Promise<{ glue: HostGlue; init: () => Promise<unknown> }> {
     const glueUrl = new URL("../gui-host-apps/clausters_gui.js", import.meta.url).href;
     const glue = await import(glueUrl) as HostGlue;
@@ -83,7 +110,7 @@ export async function appsHost(
             // what the thread asks of the page: a thread of its own, its
             // engine on the page's output, its host's loop woken, a def compiled
             worker.onmessage = (event: MessageEvent<ThreadSays>) => {
-                const { spawn: thread, engine, channels, said, faust, input } = event.data;
+                const { spawn: thread, output: ask, engine, channels, said, faust, input } = event.data;
                 if (thread !== undefined) {
                     spawn(thread.name, thread.body);
                 } else if (said !== undefined) {
@@ -91,9 +118,11 @@ export async function appsHost(
                 } else if (faust !== undefined) {
                     void compileFaust(glue, faust);
                 } else if (input !== undefined) {
-                    void openInput(glue, input);
+                    void openInput(glue, input, event.data.device ?? "");
+                } else if (ask !== undefined) {
+                    void openOutput(glue, page, ask);
                 } else if (engine !== undefined && memory !== null) {
-                    void startEngine(context, module, memory, engine, channels ?? 2);
+                    startEngine(module, memory, engine, channels ?? 2);
                 }
             };
             // the thread's own line to the file worker
@@ -113,19 +142,12 @@ export async function appsHost(
             return false;
         }
     };
-    (globalThis as { __claustersApps?: unknown }).__claustersApps = { spawn };
+    (globalThis as { __claustersApps?: unknown }).__claustersApps = { spawn, devices };
     const init = async () => {
         const exports = await (glue.default as (options: { module_or_path: WebAssembly.Module }) => Promise<{ memory: WebAssembly.Memory }>)({
             module_or_path: module,
         });
         memory = exports.memory;
-        // the rate the application's engine runs at is the page's audio's
-        try {
-            (glue as unknown as { apps_engine_rate(rate: number): void })
-                .apps_engine_rate((await context()).sampleRate);
-        } catch (error) {
-            console.warn(`clausters: no audio for the applications: ${String(error)}`);
-        }
         return exports;
     };
     return { glue, init };
@@ -166,22 +188,138 @@ function engraverWorker(memory: WebAssembly.Memory): Worker {
     return worker;
 }
 
+/** The context the applications' engine plays in, and what it was made for. */
+let playing: { context: AudioContext; own: boolean; made: string } | null = null;
+
 /**
- * **The application's engine on the page's output**: an AudioWorkletNode
+ * **The output the applications' engine is to play on**, made or found, and
+ * answered: the rate and the width it has, or why there is none. What the
+ * engine before it played on is let go of first, and its context closed once
+ * another takes its place.
+ */
+async function openOutput(glue: HostGlue, page: AudioContext | null, ask: OutputAsk): Promise<void> {
+    const { apps_engine_output: answer } = glue as unknown as {
+        apps_engine_output(rate: number, channels: number, failed?: string): void;
+    };
+    const before = output;
+    output = null;
+    before?.node.disconnect();
+    closeInput();
+    try {
+        const last = playing;
+        const next = await outputFor(page, ask);
+        const most = next.context.destination.maxChannelCount;
+        const channels = ask.channels || 2;
+        if (channels > most && ask.exact) {
+            if (next !== last && next.own) void next.context.close();
+            throw new Error(`the output has ${most} channels, not ${channels}`);
+        }
+        await next.context.audioWorklet.addModule(new URL("./apps-worklet.js", import.meta.url));
+        playing = next;
+        if (last !== null && last !== next && last.own) {
+            await ended(before?.node);
+            await last.context.close();
+        }
+        if (channels <= most) next.context.destination.channelCount = channels;
+        answer(next.context.sampleRate, Math.min(channels, most));
+    } catch (error) {
+        answer(0, 0, error instanceof Error ? error.message : String(error));
+    }
+}
+
+/**
+ * The context for `ask`: the page's own engine's where nothing is asked of
+ * it, the one there is where it was made for the same, another otherwise.
+ */
+async function outputFor(page: AudioContext | null, ask: OutputAsk): Promise<NonNullable<typeof playing>> {
+    const made = JSON.stringify([ask.rate, ask.period, ask.device]);
+    if (playing?.made === made && playing.context.state !== "closed") return playing;
+    const plain = ask.rate === 0 && ask.period === 0 && ask.device === "";
+    if (plain && page !== null && page.state !== "closed") return { context: page, own: false, made };
+    const options: AudioContextOptions = {};
+    if (ask.rate > 0) options.sampleRate = ask.rate;
+    if (ask.period > 0) options.latencyHint = ask.period / (ask.rate || 48_000);
+    let context: AudioContext;
+    try {
+        context = new AudioContext(options);
+    } catch (error) {
+        if (ask.exact) throw error;
+        context = new AudioContext();
+    }
+    if (ask.device !== "") {
+        try {
+            await playOn(context, ask.device);
+        } catch (error) {
+            if (ask.exact) {
+                void context.close();
+                throw error;
+            }
+        }
+    }
+    return { context, own: true, made };
+}
+
+/** `context` heard on the output device named `name`, where the browser has a way. */
+async function playOn(context: AudioContext, name: string): Promise<void> {
+    const { setSinkId } = context as unknown as { setSinkId?: (id: string) => Promise<void> };
+    if (setSinkId === undefined) throw new Error("this browser plays on the system's output only");
+    await setSinkId.call(context, await deviceId("audiooutput", name));
+}
+
+/** The browser's id of the device of `kind` named `name`. */
+async function deviceId(kind: MediaDeviceKind, name: string): Promise<string> {
+    const found = (await navigator.mediaDevices.enumerateDevices())
+        .find((device) => device.kind === kind && device.label === name);
+    if (found === undefined) {
+        const way = kind === "audioinput" ? "input" : "output";
+        throw new Error(`there is no ${way} device called ${JSON.stringify(name)}`);
+    }
+    return found.deviceId;
+}
+
+/**
+ * **The devices the browser names**, `[outputs, inputs]`: it names none
+ * before the person let the page use one.
+ */
+async function devices(): Promise<[string[], string[]]> {
+    const all = await navigator.mediaDevices?.enumerateDevices() ?? [];
+    // the browser's own "default" entries are the ones no name asks for
+    const named = (kind: MediaDeviceKind) => all
+        .filter((d) => d.kind === kind && d.label !== "" && !["default", "communications"].includes(d.deviceId))
+        .map((d) => d.label);
+    return [named("audiooutput"), named("audioinput")];
+}
+
+/** The processor of `node` gave back what its thread had of the shared memory, or never will. */
+function ended(node: AudioWorkletNode | undefined): Promise<void> {
+    if (node === undefined) return Promise.resolve();
+    return new Promise((resolve) => {
+        const timer = setTimeout(resolve, 500);
+        node.port.addEventListener("message", (e: MessageEvent<{ type?: string }>) => {
+            if (e.data?.type !== "ended") return;
+            clearTimeout(timer);
+            resolve();
+        });
+        node.port.start();
+        node.port.postMessage({ type: "end" });
+    });
+}
+
+/**
+ * **The application's engine on the output made for it**: an AudioWorkletNode
  * whose processor instantiates the module over the shared memory and
  * processes the engine at `engine` (`apps-worklet.ts`), into the context's
  * destination.
  */
-async function startEngine(
-    context: () => Promise<AudioContext>,
+function startEngine(
     module: WebAssembly.Module,
     memory: WebAssembly.Memory,
     engine: number,
     channels: number,
-): Promise<void> {
-    const ctx = await context();
-    await ctx.audioWorklet.addModule(new URL("./apps-worklet.js", import.meta.url));
-    const node = new AudioWorkletNode(ctx, "clausters-apps", {
+): void {
+    if (playing === null) return;
+    const { context } = playing;
+    const node = new AudioWorkletNode(context, "clausters-apps", {
         // the microphone, once it is asked for: one channel is heard on both
         numberOfInputs: 1,
         channelCount: 2,
@@ -191,9 +329,11 @@ async function startEngine(
         outputChannelCount: [channels],
         processorOptions: { module, memory, engine, channels, stack: THREAD_STACK },
     });
-    node.connect(ctx.destination);
-    outputReady({ context: ctx, node });
-    if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+    node.connect(context.destination);
+    output = { context, node };
+    outputReady(output);
+    for (const follower of [...followers]) follower(output);
+    if (context.state === "suspended") context.resume().catch(() => {});
 }
 
 /**
@@ -207,26 +347,44 @@ function outputLatency(context: AudioContext): number {
     return navigator.userAgent.includes("Firefox/") ? 0.04 : context.outputLatency || 0;
 }
 
+/** What the engine hears, once the browser gave it. */
+let heard: MediaStream | null = null;
+
+/** The microphone let go of, so the browser stops saying the page hears it. */
+function closeInput(): void {
+    for (const track of heard?.getTracks() ?? []) track.stop();
+    heard = null;
+}
+
 /**
  * **The microphone, into the applications' engine**: asked of the browser when
  * a track is first armed or monitored, with none of the processing a call
  * wants, and what became of it answered to the engine with how late what is
  * played along with it is read.
  */
-async function openInput(glue: HostGlue, channels: number): Promise<void> {
+async function openInput(glue: HostGlue, channels: number, device: string): Promise<void> {
     const { apps_engine_inputs: answer } = glue as unknown as {
         apps_engine_inputs(channels: number, roundTrip: number): void;
     };
     try {
         const { context, node } = await appsOutput();
+        const chosen = device === "" ? {} : { deviceId: { exact: await deviceId("audioinput", device) } };
         const stream = await navigator.mediaDevices.getUserMedia({
             audio: {
+                ...chosen,
                 channelCount: channels,
                 echoCancellation: false,
                 noiseSuppression: false,
                 autoGainControl: false,
             },
         });
+        if (node !== output?.node) {
+            // booted again meanwhile, which asks for the input it wants
+            for (const track of stream.getTracks()) track.stop();
+            return;
+        }
+        closeInput();
+        heard = stream;
         context.createMediaStreamSource(stream).connect(node);
         const read = (stream.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined)?.latency;
         answer(channels, context.baseLatency + outputLatency(context) + (read ?? 0));

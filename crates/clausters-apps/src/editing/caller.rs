@@ -12,10 +12,12 @@
 
 use crate::turn::Converse as _;
 use clausters_editing::apply::Step;
+use clausters_editing::audio_playback::LeftPass;
+use clausters_editing::pass::Left;
 use serde_json::{Value, json};
 
 use super::coordinator::AudioAction;
-use super::held::PluginNews;
+use super::held::{HeldEngine, PluginNews};
 use super::{Editing, Member, MemberId};
 use crate::effects::called;
 use crate::takes::Header;
@@ -509,6 +511,100 @@ impl Editing {
             engine.settle_freed();
         }
         audio
+    }
+}
+
+/// **The members whose engine was let go of** ([`Editing::let_go_of_engine`]),
+/// to be made again on the next one: the multitracks that sounded, the audio
+/// members with a file on it, and the pass each of them, a roll or a page was
+/// on, or had paused.
+#[derive(Debug, Default)]
+pub struct Unheard {
+    multitracks: Vec<(MemberId, Option<Left>)>,
+    rolls: Vec<(MemberId, Left)>,
+    audio: Vec<(MemberId, Option<LeftPass>)>,
+}
+
+/// Where `transport` is on `engine`, in its samples.
+pub(super) fn here(engine: Option<&dyn HeldEngine>, transport: Option<i32>) -> u64 {
+    let position = engine.zip(transport);
+    position
+        .and_then(|(engine, transport)| engine.position(transport))
+        .unwrap_or(0)
+}
+
+impl Editing {
+    /// **Everything the members made on the engine is freed**, before it is
+    /// booted again: each pass pauses where it is, and each keeps its
+    /// transport.
+    /// Answers what [`Self::engine_again`] makes again.
+    pub fn let_go_of_engine(&mut self, ids: &mut IdSpaces) -> Unheard {
+        let mut rolls = Vec::new();
+        for (member, roll) in &mut self.rolls {
+            let here = here(self.engine.as_deref(), roll.playback.transport());
+            let left = roll.playback.left(here, roll.rate);
+            rolls.extend(left.map(|left| (*member, left)));
+            let _ = roll.playback.recover(ids);
+        }
+        Unheard {
+            multitracks: self.let_go_multitracks(ids),
+            rolls,
+            audio: super::coordinator::let_go(self, ids),
+        }
+    }
+
+    /// **The engine is another one**, at its own rate and its own width:
+    /// every member counts by them from here on, and the multitracks, the
+    /// rolls and the pages of `unheard` are made again on it, the pass each
+    /// was on paused where it was. Answers the audio members, whose `sound`
+    /// action the caller runs, as after [`Self::recover`], and then
+    /// [`Self::audio_again`]; a roll or a page nothing was playing makes
+    /// itself on its next play.
+    pub fn engine_again(&mut self, unheard: &Unheard, ids: &mut IdSpaces) -> Vec<MemberId> {
+        let Some((rate, outputs, tree)) = (self.engine.as_ref())
+            .map(|engine| (engine.rate(), engine.outputs(), engine.tree_revision()))
+        else {
+            return Vec::new();
+        };
+        for roll in self.rolls.values_mut() {
+            roll.rate = rate;
+            roll.playback.set_outputs(outputs);
+        }
+        for tracks in self.tracks.values_mut() {
+            tracks.rate = rate;
+            tracks.playback.set_outputs(outputs);
+        }
+        super::coordinator::count_at(self, rate);
+        let sounded: Vec<MemberId> = unheard.multitracks.iter().map(|(m, _)| *m).collect();
+        self.sound_again(&sounded, ids);
+        for (member, left) in &unheard.multitracks {
+            if let (Some(tracks), Some(left)) = (self.tracks.get_mut(member), left) {
+                tracks.playback.go_on(left.clone());
+            }
+        }
+        for (member, left) in &unheard.rolls {
+            if let Some(mut roll) = self.rolls.remove(member) {
+                roll.playback.set_length(self.roll_length(*member));
+                self.roll_with(*member, |sequence| {
+                    (roll.playback)
+                        .go_on(left.clone(), sequence, rate, ids)
+                        .unwrap_or_default()
+                });
+                self.rolls.insert(*member, roll);
+            }
+        }
+        self.tree_seen = tree;
+        unheard.audio.iter().map(|(member, _)| *member).collect()
+    }
+
+    /// The pass each audio member of `unheard` was on, paused where it was,
+    /// once its file is on the engine again.
+    pub fn audio_again(&mut self, unheard: Unheard) {
+        for (member, left) in unheard.audio {
+            if let Some(left) = left {
+                super::coordinator::go_on(self, member, left);
+            }
+        }
     }
 }
 

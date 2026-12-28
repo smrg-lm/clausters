@@ -11,8 +11,10 @@
 //!
 //! **They are each application's own** ([`Preferences::sections`]): the audio editor's, the
 //! multitrack's, the roll's and the score's, by the word a client opens
-//! each with. A program over the same host composes the same window over
-//! sections of its own, as the code editor does.
+//! each with. The engine they play on has its own too ([`engine`]), shown in
+//! every application's window ([`Preferences::shown_in`]). A program over the
+//! same host composes the same window over sections of its own, as the code
+//! editor does.
 //!
 //! **A preference is in force as it is chosen**: in every window of its
 //! application open then, through the verb a hand would use there
@@ -30,6 +32,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+pub mod engine;
 mod rows;
 mod shown;
 
@@ -126,6 +129,11 @@ pub enum Kind {
     Number { min: f64, max: f64, step: f64 },
     /// A line of text.
     Text,
+    /// **One of what the machine has, by its name** (its audio devices), and
+    /// its own default for an empty one. The names are those found when the
+    /// window is shown ([`Shown::offer`]); any name is taken and kept, since
+    /// what is unplugged today is there tomorrow.
+    Named(Vec<String>),
     /// A file or a folder, shown and not typed: what its buttons change.
     Path,
 }
@@ -191,6 +199,12 @@ impl Row {
         Self::new(key, label, Kind::Text, json!(factory))
     }
 
+    /// One of what the machine has, its own default until chosen.
+    #[must_use]
+    pub fn found(key: &str, label: &str) -> Self {
+        Self::new(key, label, Kind::Named(Vec::new()), json!(""))
+    }
+
     /// A file or a folder, which its buttons change.
     #[must_use]
     pub fn path(key: &str, label: &str, buttons: &[(&str, &str)]) -> Self {
@@ -252,7 +266,7 @@ impl Row {
                 .filter(|n| (*min..=*max).contains(n))
                 .map(Value::from)
                 .ok_or_else(|| format!("{key} is a number from {min} to {max}, not {value}")),
-            Kind::Text | Kind::Path => value
+            Kind::Text | Kind::Path | Kind::Named(_) => value
                 .as_str()
                 .map(Value::from)
                 .ok_or_else(|| format!("{key} is text, not {value}")),
@@ -277,6 +291,11 @@ impl Row {
             }
             Kind::Number { min, max, .. } => number().map(|n| json!(n.clamp(*min, *max))),
             Kind::Text => value.as_str().map(Value::from),
+            Kind::Named(names) => match number()?.round().max(0.0) as usize {
+                0 => Some(json!("")),
+                // past the names is the one it has and nobody found
+                index => names.get(index - 1).map(|name| json!(name)),
+            },
             Kind::Path => None,
         }
     }
@@ -294,6 +313,7 @@ impl Row {
             Kind::Number { min, max, step } => json!({"type": "number", "stepper": true,
                 "min": min, "max": max, "step": step}),
             Kind::Text => json!({"type": "text"}),
+            Kind::Named(_) => json!({"type": "choice"}),
             Kind::Path => json!({"type": "label", "variant": "path"}),
         };
         if let Some(map) = widget.as_object_mut() {
@@ -310,6 +330,13 @@ impl Row {
     #[must_use]
     pub fn showing(&self, value: &Value) -> Map<String, Value> {
         let (prop, shown) = match &self.kind {
+            Kind::Named(names) => {
+                let (options, index) = offered(names, value.as_str().unwrap_or_default());
+                return Map::from_iter([
+                    ("options".to_string(), json!(options)),
+                    ("index".to_string(), json!(index)),
+                ]);
+            }
             Kind::Switch => ("value", json!(u8::from(value == &json!(true)))),
             Kind::Choice(_) => ("index", json!(self.index_of(value).unwrap_or(0))),
             Kind::Number { .. } | Kind::Text => ("value", value.clone()),
@@ -317,6 +344,23 @@ impl Row {
         };
         Map::from_iter([(prop.to_string(), shown)])
     }
+}
+
+/// **What a choice among `names` offers where `name` is the one it has**, and
+/// where that is: the machine's default, the names, and `name` itself where
+/// it is none of them.
+fn offered(names: &[String], name: &str) -> (Vec<String>, usize) {
+    let mut options = vec!["System default".to_string()];
+    options.extend(names.iter().cloned());
+    if name.is_empty() {
+        return (options, 0);
+    }
+    let at = names.iter().position(|n| n == name);
+    let at = at.unwrap_or_else(|| {
+        options.push(format!("{name} (not found)"));
+        names.len()
+    });
+    (options, at + 1)
 }
 
 /// Whether two values are one: numbers by what they come to, since `1` and
@@ -352,6 +396,11 @@ pub struct Section {
     pub name: String,
     pub title: String,
     pub groups: Vec<Group>,
+    /// The word its preferences are kept under, where that is not the
+    /// window's own: a section every application shows. Empty for its own.
+    pub of: &'static str,
+    /// What there is to know of it before choosing, over its rows.
+    pub about: &'static str,
 }
 
 impl Section {
@@ -361,7 +410,23 @@ impl Section {
             name: name.into(),
             title: title.into(),
             groups,
+            of: "",
+            about: "",
         }
+    }
+
+    /// Headed by `about`, what there is to know before choosing.
+    #[must_use]
+    pub fn about(mut self, about: &'static str) -> Self {
+        self.about = about;
+        self
+    }
+
+    /// Kept under `word`, whichever application's window shows it.
+    #[must_use]
+    pub fn of(mut self, word: &'static str) -> Self {
+        self.of = word;
+        self
     }
 
     /// Its preferences, in order.
@@ -413,6 +478,9 @@ pub const MULTITRACK: &str = "multitrack";
 pub const NOTES: &str = "notes";
 /// The score editor.
 pub const SCORE: &str = "score";
+/// The engine they all play on, which is no application and has preferences
+/// as each has ([`engine`]).
+pub const ENGINE: &str = "engine";
 
 /// **What was chosen**, by application and key, whatever was not being the
 /// application's own.
@@ -449,6 +517,15 @@ impl Preferences {
             .iter()
             .find(|(name, _)| *name == app)
             .map_or(&[], |(_, sections)| sections)
+    }
+
+    /// **What the window of application `app` shows**: its own sections, and
+    /// the engine's where the table declares them.
+    #[must_use]
+    pub fn shown_in(&self, app: &str) -> Vec<Section> {
+        let engine = self.sections(ENGINE).iter();
+        let engine = engine.map(|section| section.clone().of(ENGINE));
+        self.sections(app).iter().cloned().chain(engine).collect()
     }
 
     /// The preference `key` of application `app`.

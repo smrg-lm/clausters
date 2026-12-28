@@ -71,7 +71,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use clausters_core::wire::ids::IdSpaces;
 use clausters_editing::apply::{Medium, Step};
-use clausters_editing::audio_playback::AudioEditorPlayback;
+use clausters_editing::audio_playback::{AudioEditorPlayback, LeftPass};
 use serde_json::{Value, json};
 
 use super::audio_operations::{AudioCommand, Operated, OperationCall};
@@ -262,6 +262,43 @@ pub(super) fn recover(editing: &mut Editing, ids: &mut IdSpaces) -> Vec<MemberId
         }
     }
     members
+}
+
+/// **The nodes of every session freed**, before its engine is booted again:
+/// the members that had any.
+pub(super) fn let_go(
+    editing: &mut Editing,
+    ids: &mut IdSpaces,
+) -> Vec<(MemberId, Option<LeftPass>)> {
+    let mut members = Vec::new();
+    for (member, session) in &mut editing.sessions {
+        if session.playback.node_count() > 0 {
+            let transport = session.playback.transport();
+            let here = super::caller::here(editing.engine.as_deref(), transport);
+            members.push((*member, session.playback.left(here)));
+        }
+        let _ = session.playback.recover(ids);
+    }
+    for member in editing.sessions.keys().copied().collect::<Vec<_>>() {
+        if let Some(engine) = editing.engine.as_mut() {
+            engine.close_member(member, ids);
+        }
+    }
+    members
+}
+
+/// The pass member `member` was on, paused where it was.
+pub(super) fn go_on(editing: &mut Editing, member: MemberId, left: LeftPass) {
+    if let Some(session) = editing.sessions.get_mut(&member) {
+        session.playback.go_on(left);
+    }
+}
+
+/// Every session counts at `rate`, its engine's.
+pub(super) fn count_at(editing: &mut Editing, rate: f64) {
+    for session in editing.sessions.values_mut() {
+        session.rate = rate;
+    }
 }
 
 /// **Whether member `member`'s file in view rolls**, as the engine says

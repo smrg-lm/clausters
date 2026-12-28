@@ -660,6 +660,69 @@ impl CmdTranslator {
         }
     }
 
+    /// **Starts over for the engine behind `handle`**, which has none of the
+    /// nodes of the one before: the tree, the ids and everything kept by node
+    /// are new, and what is the server's -- the defs, the buffers, the MIDI
+    /// bindings (`OscServer`'s `bind_again`) -- stays. Answers the nodes that were
+    /// there, each with whether it was a group and the name it had.
+    pub(in crate::osc) fn renew(
+        &mut self,
+        handle: &crate::server::engine::EngineHandle,
+    ) -> Vec<(i32, bool, String)> {
+        let mut ended: Vec<(i32, bool, String)> = self
+            .born
+            .iter()
+            .map(|(&id, birth)| {
+                let group = matches!(birth, Birth::Group(_));
+                (id, group, self.group_name(id).to_string())
+            })
+            .collect();
+        // the ones inside before the groups they were in, as a group's end is
+        // told; ids are given from the outside in
+        ended.sort_unstable_by_key(|(id, group, _)| (*group, std::cmp::Reverse(*id)));
+        let mut next = Self::with_limits(
+            handle.sample_rate,
+            handle.audio_buses,
+            handle.control_buses().len(),
+            handle.limits,
+        );
+        next.control_buses = Some(handle.control_buses().clone());
+        next.set_meters(Arc::clone(handle.meters()));
+        next.set_generators(Arc::clone(handle.generators()));
+        next.offline = self.offline;
+        // a serial or an identity is never given twice: what the old engine
+        // still hands back is told from what the new one has
+        next.next_group = self.next_group;
+        next.next_compensation_identity = self.next_compensation_identity;
+        next.mirror.after(&self.mirror);
+        next.buffers = std::mem::take(&mut self.buffers);
+        next.midi.after(&mut self.midi);
+        next.graph_defs = std::mem::take(&mut self.graph_defs);
+        #[cfg(feature = "synth")]
+        {
+            next.synth_defs = std::mem::take(&mut self.synth_defs);
+        }
+        #[cfg(feature = "faust")]
+        {
+            next.faust_defs = std::mem::take(&mut self.faust_defs);
+        }
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        {
+            next.plugin_defs = std::mem::take(&mut self.plugin_defs);
+            next.offline_plugins = self.offline_plugins;
+            next.device = Some(handle.shared_counters());
+            // a spare is made for a rate: those there were are asked for again
+            next.spare_requests = std::mem::take(&mut self.spare_requests);
+            let spares = self.plugin_spares.borrow();
+            next.spare_requests.get_mut().extend(spares.keys().cloned());
+        }
+        *self = next;
+        ended
+    }
+
     /// A non-root group sized to the configured `--max-graph-children`.
     fn new_group(&mut self) -> Group {
         let serial = self.next_group;

@@ -71,6 +71,14 @@ A write in flight is too short for a hand to edit through, so an edit, a focus
 change or a close landing while the reply is still out is checked by the
 application's own suites, not here.<br>
 
+<b>The engine, booted again.</b> Both windows play on one engine of the
+host's. Play <code>a.wav</code> in <code>first</code> and press <b>engine at
+44.1 kHz</b>: it is booted again at that rate, the pass pauses where it was,
+and <b>Space</b> goes on from there at the same pitch. <b>engine at its own
+rate</b> gives back the browser's. A rate the browser refuses is said and
+nothing changes. The same choice is in File &gt; Preferences..., under Audio,
+and it is kept, so finish with the browser's.<br>
+
 <b>What it costs.</b> Leave both windows alone for two seconds and press
 <b>activity</b>: a stopped window ticks for nothing. Play in one and press it
 again: that window ticks for its meter and its play cursor, and the other still
@@ -92,6 +100,8 @@ for nothing.</div>
         <button id="failed-save" disabled>failed save</button>
         <button id="save-then-edit" disabled>save then edit</button>
         <button id="save-and-close" disabled>save and close</button>
+        <button id="engine-44100" disabled>engine at 44.1 kHz</button>
+        <button id="engine-own" disabled>engine at its own rate</button>
       </div>
       <pre id="log"></pre>
     </main>
@@ -151,7 +161,7 @@ for nothing.</div>
 
         // Two windows: both are windows of the audio editor the GUI host
         // holds, and every file in them keeps an undo order of its own.
-        await session.gui();
+        const host = await session.gui();
         const first = await gui.openApp(a, { title: "first", stage: $("first") });
         await first.openFile([b.path, c.path]);
         await first.focusFile(0);
@@ -233,11 +243,27 @@ for nothing.</div>
           await second.close();
         };
 
+        // The engine: what the applications' engine runs with is a preference
+        // of the reader's; a change boots it again under the windows, which
+        // go on from where they were. A null is the browser's own.
+        const engineRate = async (rate) => {
+          let chosen;
+          try {
+            chosen = await host.setPreferences({ engine: { rate } });
+          } catch (error) {
+            if (!(error instanceof errors.CommandError)) throw error;
+            log(`refused: ${error.message}`);
+            return;
+          }
+          log(`the engine runs at ${chosen.engine.rate || "the device's own rate"}`);
+        };
+
         const steps = {
           "status": status, "activity": activity, "cut-second": cutSecond,
           "undo-in-first": undoInFirst, "undo-in-second": undoInSecond, "copy-first": copyFirst,
           "paste-second": pasteSecond, "close-origin": closeOrigin, "paste-stereo": pasteStereo,
           "failed-save": failedSave, "save-then-edit": saveThenEdit, "save-and-close": saveAndClose,
+          "engine-44100": () => engineRate(44100), "engine-own": () => engineRate(null),
         };
         for (const [id, fn] of Object.entries(steps)) {
           $(id).disabled = false;

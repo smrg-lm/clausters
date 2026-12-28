@@ -30,6 +30,8 @@ enum Part {
     List,
     Pages,
     Close,
+    /// What there is to say of section `0`'s last choice.
+    Note(usize),
     /// The button that gives section `0`'s preferences back.
     Restore(usize),
     /// The control of a section's preference.
@@ -57,6 +59,9 @@ pub enum Said {
 pub struct Change {
     pub set: Vec<(i32, Map<String, Value>)>,
     pub said: Option<Said>,
+    /// The word the preferences it names are kept under, where that is not
+    /// the window's own ([`Section::of`]); empty for its own.
+    pub of: &'static str,
 }
 
 /// **The window, up**: the sections it shows, what each preference is and
@@ -65,6 +70,8 @@ pub struct Change {
 pub struct Shown {
     sections: Vec<Section>,
     values: Vec<Vec<Value>>,
+    /// What each section says of its last choice, or nothing.
+    notes: Vec<String>,
     parts: Vec<Part>,
     page: usize,
     base: i32,
@@ -82,11 +89,14 @@ impl Shown {
         sections: &[Section],
         base: i32,
         at: Option<&str>,
-        value: &dyn Fn(&Row) -> Value,
+        value: &dyn Fn(&Section, &Row) -> Value,
     ) -> Self {
         let mut parts = vec![Part::Dialog, Part::List, Part::Pages, Part::Close];
         for (s, section) in sections.iter().enumerate() {
             parts.push(Part::Restore(s));
+            if !section.of.is_empty() {
+                parts.push(Part::Note(s));
+            }
             for (r, row) in section.rows().enumerate() {
                 parts.push(Part::Control(s, r));
                 parts.extend((0..row.buttons.len()).map(|b| Part::Button(s, r, b)));
@@ -95,11 +105,12 @@ impl Shown {
         let mut shown = Self {
             values: sections
                 .iter()
-                .map(|s| s.rows().map(value).collect())
+                .map(|s| s.rows().map(|row| value(s, row)).collect())
                 .collect(),
             page: at
                 .and_then(|name| sections.iter().position(|s| s.name == name))
                 .unwrap_or(0),
+            notes: vec![String::new(); sections.len()],
             sections: sections.to_vec(),
             parts,
             base,
@@ -112,7 +123,7 @@ impl Shown {
     /// How many ids a window over `sections` takes.
     #[must_use]
     pub fn ids(sections: &[Section]) -> usize {
-        let shown = Self::new(sections, 0, None, &|_| Value::Null);
+        let shown = Self::new(sections, 0, None, &|_, _| Value::Null);
         shown.parts.len() + shown.spare
     }
 
@@ -200,6 +211,12 @@ impl Shown {
                 r += 1;
             }
         }
+        if !self.sections[s].of.is_empty() {
+            let mut note = forms::help(self.noted(s));
+            note["id"] = json!(self.at(Part::Note(s)));
+            // over the rows, since the page is longer than a small window
+            children.insert(0, note);
+        }
         // what a page holds that a button changes has nothing to go back to
         if self.sections[s].rows().any(|row| !row.factory.is_null()) {
             children.push(forms::buttons(&[json!({"type": "button",
@@ -261,6 +278,9 @@ impl Shown {
         // a control reports its value alone, which reads as the tag
         let value = values.first().cloned().unwrap_or_else(|| json!(tag));
         let clicked = tag == "click";
+        if let Part::Restore(s) | Part::Control(s, _) | Part::Button(s, ..) = part {
+            change.of = self.sections.get(s).map_or("", |section| section.of);
+        }
         match part {
             Part::Dialog if tag == "cancel" => change.said = Some(Said::Closed),
             Part::Close if clicked => change.said = Some(Said::Closed),
@@ -306,17 +326,71 @@ impl Shown {
 
     /// **The preferences are what `value` says now**, whoever changed them:
     /// the controls to correct.
-    pub fn refresh(&mut self, value: &dyn Fn(&Row) -> Value) -> Vec<(i32, Map<String, Value>)> {
+    pub fn refresh(
+        &mut self,
+        value: &dyn Fn(&Section, &Row) -> Value,
+    ) -> Vec<(i32, Map<String, Value>)> {
         let mut set = Vec::new();
         for s in 0..self.sections.len() {
             for r in 0..self.values[s].len() {
                 let Some(row) = self.row(s, r) else { continue };
-                let now = value(row);
+                let now = value(&self.sections[s], row);
                 if super::same(&now, &self.values[s][r]) {
                     continue;
                 }
                 set.push((self.at(Part::Control(s, r)), row.showing(&now)));
                 self.values[s][r] = now;
+            }
+        }
+        set
+    }
+}
+
+impl Shown {
+    /// What stands over the rows of section `s`: what is said of its last
+    /// choice, or what there is to know of it.
+    fn noted(&self, s: usize) -> &str {
+        match self.notes[s].as_str() {
+            "" => self.sections[s].about,
+            said => said,
+        }
+    }
+
+    /// **What there is to say of the last choice kept under `of`**: why it
+    /// was not taken, or nothing.
+    pub fn note(&mut self, of: &str, text: &str) -> Vec<(i32, Map<String, Value>)> {
+        let mut set = Vec::new();
+        for s in 0..self.sections.len() {
+            if self.sections[s].of == of && !of.is_empty() && self.notes[s] != text {
+                self.notes[s] = text.to_string();
+                let said = Map::from_iter([("text".to_string(), json!(self.noted(s)))]);
+                set.push((self.at(Part::Note(s)), said));
+            }
+        }
+        set
+    }
+
+    /// **The names found for preference `key`** kept under `of`
+    /// ([`super::Kind::Named`]): its control offers them.
+    pub fn offer(
+        &mut self,
+        of: &str,
+        key: &str,
+        names: &[String],
+    ) -> Vec<(i32, Map<String, Value>)> {
+        let mut set = Vec::new();
+        for s in 0..self.sections.len() {
+            if self.sections[s].of != of {
+                continue;
+            }
+            for r in 0..self.values[s].len() {
+                let rows = self.sections[s].groups.iter_mut().flat_map(|g| &mut g.rows);
+                let Some(row) = rows.into_iter().nth(r).filter(|row| row.key == key) else {
+                    continue;
+                };
+                row.kind = super::Kind::Named(names.to_vec());
+                let props = row.showing(&self.values[s][r]);
+                set.push((self.at(Part::Control(s, r)), props));
             }
         }
         set

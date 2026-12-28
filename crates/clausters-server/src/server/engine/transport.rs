@@ -241,11 +241,12 @@ pub(super) enum Edge {
 }
 
 impl TransportState {
-    pub(super) fn new() -> Self {
+    /// One of an engine whose clock starts at `now`: stopped until then.
+    pub(super) fn stood(now: u64) -> Self {
         Self {
             rolling: false,
             bpm: 120.0,
-            frozen_total: 0,
+            frozen_total: now,
             group: None,
             follow: None,
             position: PositionAnchor::default(),
@@ -504,6 +505,13 @@ pub(super) struct TransportClocks {
 }
 
 impl TransportClocks {
+    /// The clocks of a transport stopped since boot, at device sample `now`.
+    pub(super) fn stood(now: u64) -> Self {
+        let clocks = Self::default();
+        clocks.frozen.store(now, Ordering::Relaxed);
+        clocks
+    }
+
     /// The speed its position is counted at.
     pub(super) fn speed(&self) -> f64 {
         match f64::from_bits(self.speed.load(Ordering::Relaxed)) {

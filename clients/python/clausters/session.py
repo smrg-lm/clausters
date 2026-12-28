@@ -410,6 +410,8 @@ class Session(Environment):
         # sized from the engine, as `attach` sizes a server it did not boot:
         # its transports above all, which a panic stops by that count
         server.reconcile()
+        # told when the reader has the engine run otherwise (`/gui_preferences`)
+        server._ensure_recycler()
         session = cls(server, clock=clock, timebase=_live_timebase(server, clock, timebase),
                       gui=host)
         if host is not None:

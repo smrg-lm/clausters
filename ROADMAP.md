@@ -192,10 +192,8 @@ partial redraw leaves) is said in the report, not taken as checked.
 
 ### The near work
 
-- ⬜ **`X81` - the applications' engine booted again with another
-  configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
-  engine is booted again with another configuration")*. Two questions
-  settle first, written in the milestone.
+- ⬜ **An application's status bar says the script's server and not the engine
+  it plays on** *(`crates/clausters-gui/PLAN.md`, Found by use)*.
 
 - ⬜ **The multitrack's open entry that is no widget**. "A UGen over the
   stretch tiers" *(`crates/clausters-server/PLAN.md`, Future directions)*

@@ -98,9 +98,9 @@ import {
     DEFAULT_TAPS,
     DEFAULT_TRANSPORTS,
 } from "./options.ts";
-import type { ServerSizing } from "./options.ts";
+import type { ServerInfo, ServerSizing } from "./options.ts";
 import { ServerMidi } from "./midi.ts";
-import { ServerQueries } from "./queries.ts";
+import { ServerQueries, serverInfoOf } from "./queries.ts";
 import { ServerStreams } from "./streams.ts";
 import { ServerTransport } from "./transport.ts";
 import { area } from "../../base/log.ts";
@@ -820,7 +820,13 @@ export class Server {
      * hand out the same ones again.
      */
     async reconcile(timeout = this.timeout): Promise<this> {
-        const info = await this.queryInfo(timeout);
+        this.takeInfo(await this.queryInfo(timeout));
+        this.built = {};        // rebuilt against the sizes just read
+        return this;
+    }
+
+    /** What the server says it is, as this handle goes by it. */
+    private takeInfo(info: ServerInfo): void {
         this.sizing = {
             audioBuses: info.audioBuses,
             controlBuses: info.controlBuses,
@@ -832,9 +838,21 @@ export class Server {
             transports: info.transports,
             eventBuses: info.eventBuses,
         };
-        this.built = {};        // rebuilt against the sizes just read
         this.sampleRate = info.nominalSampleRate;
-        return this;
+    }
+
+    /**
+     * The rate the server runs at: asked once, and what it says it is from
+     * there on ({@link Server.notify}), an application's engine being booted
+     * again at another.
+     *
+     * @internal
+     */
+    async nominalRate(timeout?: number): Promise<number> {
+        if (this.sampleRate === null || this.following === null) {
+            this.sampleRate = (await this.queryInfo(timeout)).nominalSampleRate;
+        }
+        return this.sampleRate;
     }
 
     // ---- the reply stream ----
@@ -1634,6 +1652,7 @@ export class Server {
         if (flag) {
             this.recycleNodeIds();
             this.reportFaults();
+            this.followServer();
         }
     }
 
@@ -1651,6 +1670,47 @@ export class Server {
         this.faults = new OscFunc(
             (msg) => console.warn(`clausters: node ${msg[1]}: ${msg[4]}`),
             "/node_fault",
+            { recv: this.receiver, permanent: true },
+        );
+    }
+
+    private following: OscFunc | null = null;
+
+    /**
+     * Takes in what the server says it is when that changes: an application's
+     * engine booted again tells its clients (`/server_query.reply`, pushed).
+     * Its rate and its shape are the new ones from here, the clocks on its
+     * samples follow it, and what this client holds keeps its number.
+     */
+    private followServer(): void {
+        if (this.following) return;
+        this.following = new OscFunc(
+            (msg) => {
+                const was = JSON.stringify([this.sizing, this.sampleRate]);
+                this.takeInfo(serverInfoOf(msg.slice(1)));
+                // the answer to a query of ours says nothing new
+                if (JSON.stringify([this.sizing, this.sampleRate]) === was) return;
+                const s = this.sizing;
+                try {
+                    this.ids.reshape(
+                        s.maxNodes,
+                        s.audioBuses,
+                        s.channels,
+                        s.inputChannels,
+                        s.controlBuses,
+                        s.maxBuffers,
+                        s.transports,
+                        s.eventBuses,
+                    );
+                } catch (refused) {
+                    console.warn(
+                        "clausters: the server's shape does not hold the ids this page has, "
+                        + `which stay as they were: ${String(refused)}`,
+                    );
+                }
+                this.clock?.refresh();
+            },
+            "/server_query.reply",
             { recv: this.receiver, permanent: true },
         );
     }

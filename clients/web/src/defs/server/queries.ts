@@ -12,7 +12,7 @@
 // stays on the handle itself.
 
 import { CommandError } from "../../errors.ts";
-import type { MsgArg } from "../../base/osc.ts";
+import type { MsgArg, OscMessage } from "../../base/osc.ts";
 import {
     Tree,
     parseBufferList,
@@ -177,28 +177,7 @@ export class ServerQueries {
             expect: ["/server_query.reply"],
             timeout,
         });
-        const a = msg.args;
-        const at = (i: number, fallback: number) =>
-            i < a.length ? Number(a[i]) : fallback;
-        return {
-            audioBuses: Number(a[0]),
-            controlBuses: Number(a[1]),
-            channels: Number(a[2]),
-            blockSize: Number(a[3]),
-            nominalSampleRate: Number(a[4]),
-            actualSampleRate: Number(a[5]),
-            inputChannels: at(6, 0),
-            maxNodes: at(7, DEFAULT_MAX_NODES),
-            maxBuffers: at(8, DEFAULT_MAX_BUFFERS),
-            maxGraphChildren: at(9, DEFAULT_MAX_GRAPH_CHILDREN),
-            maxUgenInputs: at(10, DEFAULT_MAX_UGEN_INPUTS),
-            taps: at(11, 0),
-            tapFrames: at(12, 0),
-            maxFrame: at(13, 65536),
-            maxStreamBuses: at(14, 128),
-            transports: at(15, 1),
-            eventBuses: at(16, DEFAULT_EVENT_BUSES),
-        };
+        return serverInfoOf(msg.args);
     }
 
     /**
@@ -253,4 +232,32 @@ export class ServerQueries {
         }
         return String(msg.args[1]);
     }
+}
+
+/**
+ * What a `/server_query.reply` says, asked for or pushed.
+ *
+ * @internal
+ */
+export function serverInfoOf(a: OscMessage["args"]): ServerInfo {
+    const at = (i: number, fallback: number) => (i < a.length ? Number(a[i]) : fallback);
+    return {
+        audioBuses: Number(a[0]),
+        controlBuses: Number(a[1]),
+        channels: Number(a[2]),
+        blockSize: Number(a[3]),
+        nominalSampleRate: Number(a[4]),
+        actualSampleRate: Number(a[5]),
+        inputChannels: at(6, 0),
+        maxNodes: at(7, DEFAULT_MAX_NODES),
+        maxBuffers: at(8, DEFAULT_MAX_BUFFERS),
+        maxGraphChildren: at(9, DEFAULT_MAX_GRAPH_CHILDREN),
+        maxUgenInputs: at(10, DEFAULT_MAX_UGEN_INPUTS),
+        taps: at(11, 0),
+        tapFrames: at(12, 0),
+        maxFrame: at(13, 65536),
+        maxStreamBuses: at(14, 128),
+        transports: at(15, 1),
+        eventBuses: at(16, DEFAULT_EVENT_BUSES),
+    };
 }

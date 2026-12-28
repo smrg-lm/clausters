@@ -986,7 +986,9 @@ export class TransportPlayer implements TreeDriver {
      * a node's seconds into a sample of the transport's clock.
      */
     private stamp: [number, number, number] | null = null;
-    private rate = 0;
+    private get rate(): number {
+        return this.server.sampleRate ?? 48_000;
+    }
     /**
      * The position sample this client itself cued, so its own locate's
      * broadcast is not read as somebody else's.
@@ -1072,7 +1074,7 @@ export class TransportPlayer implements TreeDriver {
     }
 
     private timelineSecs(positionSample: number): number {
-        const rate = this.rate || 48_000;
+        const rate = this.rate;
         return positionSample / rate - this.timeline.transportAt;
     }
 
@@ -1100,8 +1102,7 @@ export class TransportPlayer implements TreeDriver {
     }
 
     private async rateOf(): Promise<number> {
-        this.rate ||= Number((await this.server.queryInfo()).nominalSampleRate);
-        return this.rate;
+        return this.server.nominalRate();
     }
 
     resume(quant?: number): void {
@@ -1296,7 +1297,7 @@ export class TransportPlayer implements TreeDriver {
         const position = Number(msg[8]);
         this.reported = { playing, positionSample: position };
         if (!playing) return;
-        const rate = this.rate || 48_000;
+        const rate = this.rate;
         // What this client cued itself is not news: its own locate broadcasts
         // too, and re-planning on the echo would write the plan twice.
         if (this.cued !== null && Math.abs(position - this.cued) < 0.05 * rate) return;

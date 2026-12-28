@@ -625,17 +625,19 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         clausters::server::rt::install_sigxcpu_guard();
         clausters::server::rt::place(placement);
     }
-    let (backend, mut handle) = clausters::server::backend::start(
+    let opening = clausters::server::backend::Opening {
         workers,
-        segment.clone(),
+        ipc: segment.clone(),
         sample_rate,
         audio_buses,
         control_buses,
         limits,
         outputs,
         inputs,
-        &devices,
-    )?;
+        devices,
+        ..Default::default()
+    };
+    let (backend, mut handle) = clausters::server::backend::start(&opening)?;
     // Log the scheduling the callback actually got once it has run.
     #[cfg(feature = "rtprio")]
     clausters::server::rt::spawn_diag_report();

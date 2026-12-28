@@ -39,7 +39,7 @@ use crate::instance::{Instance, Op};
 use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
-use crate::pass::{self, Held, Pass, Passes, samples};
+use crate::pass::{self, Held, Left, Pass, Passes, samples};
 use crate::recorder::{Input, Recorder, TakeOut};
 
 /// **Where a pass ends**: the document's own type, since a file keeps it
@@ -944,6 +944,27 @@ impl<M: Medium> MultitrackPlayback<M> {
     pub fn recover(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         self.forget_lost();
         self.clear(ids)
+    }
+
+    /// **The pass under way, or the one a pause left**, its transport at
+    /// `here`: what [`Self::go_on`] takes up on another engine.
+    pub fn left(&self, here: u64) -> Option<Left> {
+        Some(Left {
+            pass: self.passes.left()?.clone(),
+            view: self.view,
+            at: here,
+            rate: self.rate,
+        })
+    }
+
+    /// **`left` is paused where it was**, once the multitrack is made again
+    /// ([`Self::sync`]): a resume goes on with it.
+    pub fn go_on(&mut self, left: Left) -> Vec<Step> {
+        let Left { pass, view, at, .. } = left.at_rate(self.rate);
+        self.view = view;
+        self.pass = Some(pass.clone());
+        let ops = self.passes.leave(self.transport.get(), at, pass, &samples);
+        self.plain(ops)
     }
 
     /// Forgets the nodes something else freed ([`Medium::forget_lost`]), so

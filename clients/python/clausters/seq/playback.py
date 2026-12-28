@@ -69,7 +69,6 @@ class NotesPlayback:
         # Node ids come back on their `/node_end`, which only a registered
         # client hears.
         server._ensure_recycler()
-        self._rate = None
         #: The version of the sequence's context the lane last took:
         #: everything over the sequence that hears of a change asks for it,
         #: and the lane takes it once.
@@ -102,9 +101,7 @@ class NotesPlayback:
 
     @property
     def rate(self) -> float:
-        if self._rate is None:
-            self._rate = float(self.server.query_info().nominal_sample_rate)
-        return self._rate
+        return self.server._rate()
 
     def state(self) -> dict:
         """The transport as the engine has it."""

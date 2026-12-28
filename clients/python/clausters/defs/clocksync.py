@@ -117,6 +117,7 @@ class UdpSampleClock:
         self._timeout = timeout
         self._tracking = False
         self._thread = None
+        self._again = threading.Event()
 
     def anchor(self) -> float:
         """One ``/clock_query`` round trip; returns the anchor's uncertainty (s)."""
@@ -152,7 +153,8 @@ class UdpSampleClock:
                     self.anchor()
                 except (TimeoutError, OSError, RuntimeError):
                     pass
-                time.sleep(interval)
+                self._again.wait(interval)
+                self._again.clear()
 
         self._thread = threading.Thread(target=loop, name="UdpSampleClock", daemon=True)
         self._thread.start()
@@ -165,8 +167,13 @@ class UdpSampleClock:
         the same server does not anchor and warm it up again."""
         return self._tracking
 
+    def refresh(self):
+        """Anchor again now: the server counts at another rate than it did."""
+        self._again.set()
+
     def untrack(self):
         self._tracking = False
+        self._again.set()
         if self._thread is not None:
             self._thread.join(timeout=1.0)
             self._thread = None
@@ -186,7 +193,7 @@ class UdpSampleClock:
 
     def timebase(self) -> SampleClockTimebase:
         """A `SampleClockTimebase` reading this tracker's model."""
-        return SampleClockTimebase(self.now, self.rate)
+        return SampleClockTimebase(self.now, lambda: self.rate)
 
     def close(self):
         self.untrack()
@@ -207,7 +214,6 @@ class EmbedSampleClock:
 
     def __init__(self, handle):
         self._handle = handle
-        self._rate = float(handle.sample_rate)
 
     def anchor(self) -> float:
         # A direct read has no round trip: probe the handle once (a closed or
@@ -230,6 +236,9 @@ class EmbedSampleClock:
         question."""
         return True
 
+    def refresh(self):
+        """Nothing to do: the counter and its rate are read where they are."""
+
     def untrack(self):
         pass
 
@@ -238,7 +247,7 @@ class EmbedSampleClock:
 
     @property
     def rate(self) -> float:
-        return self._rate
+        return float(self._handle.sample_rate)
 
     @property
     def drift_ppm(self) -> None:
@@ -247,7 +256,7 @@ class EmbedSampleClock:
 
     def timebase(self) -> SampleClockTimebase:
         """A `SampleClockTimebase` reading the handle's counter directly."""
-        return SampleClockTimebase(lambda: self._handle.clock, self._rate)
+        return SampleClockTimebase(lambda: self._handle.clock, lambda: self.rate)
 
     def close(self):
         pass

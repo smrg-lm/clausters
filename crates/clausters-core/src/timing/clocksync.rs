@@ -51,9 +51,14 @@ impl SampleClockModel {
 
     /// Adds an anchor pair and refits. A finite positive `rate` updates the
     /// nominal rate (the `/clock_query` reply carries it); pass a non-positive value
-    /// to keep the current one.
+    /// to keep the current one. **Another rate is another counter**: a server
+    /// whose engine was booted again at it counts on from the same second in
+    /// its own samples, so the anchors before it say nothing of the line.
     pub fn add_anchor(&mut self, t_local: f64, sample: i64, rate: f64) {
         if rate > 0.0 && rate.is_finite() {
+            if rate != self.rate {
+                self.anchors.clear();
+            }
             self.rate = rate;
         }
         self.anchors.push((t_local, sample));
@@ -183,6 +188,21 @@ mod tests {
         );
         let off = (m.sample_at(3.0) - 3 * 48_000).abs() as f64 / 48_000.0;
         assert!(off < 0.045, "{off} s off three seconds on");
+    }
+
+    /// **A server booted again at another rate** is followed from its first
+    /// anchor there: the seconds go on and the samples are the new ones.
+    #[test]
+    fn another_rate_starts_the_line_again() {
+        let mut m = SampleClockModel::new(48_000.0, 64);
+        for i in 0..5 {
+            m.add_anchor(f64::from(i), i64::from(i) * 48_000, 48_000.0);
+        }
+        m.add_anchor(5.0, 5 * 96_000, 96_000.0);
+        assert_eq!((m.rate(), m.len()), (96_000.0, 1));
+        assert_eq!(m.sample_at(6.0), 6 * 96_000);
+        m.add_anchor(6.0, 6 * 96_000, 96_000.0);
+        assert_eq!(m.sample_at(7.0), 7 * 96_000);
     }
 
     #[test]

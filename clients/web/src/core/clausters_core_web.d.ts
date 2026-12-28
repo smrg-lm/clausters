@@ -320,6 +320,12 @@ export class IdSpaces {
      */
     release(space: string, first: number, width: number): void;
     /**
+     * Takes the spaces of a server of another shape, by the same share,
+     * keeping what is allocated; throws, changing nothing, when something
+     * held lies outside them.
+     */
+    reshape(max_nodes: number, audio_buses: number, outputs: number, inputs: number, control_buses: number, buffers: number, transports: number, event_buses: number): void;
+    /**
      * The spaces of an offline score: node ids never run out.
      */
     static score(max_nodes: number, audio_buses: number, outputs: number, inputs: number, control_buses: number, buffers: number, transports: number, event_buses: number): IdSpaces;

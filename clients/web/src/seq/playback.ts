@@ -83,8 +83,6 @@ export class NotesPlayback implements TransportDriver {
     readonly #native = new CorePlayback(-1);
     readonly #runner = new StepRunner();
     readonly #ready: Promise<void>;
-    /** The engine's sample rate. */
-    rate = 48_000;
     /** The sequence it plays, held for as long as the playback is. */
     readonly sequence: EventSequence;
     /** The transport it plays on, taken from the server's. */
@@ -141,7 +139,7 @@ export class NotesPlayback implements TransportDriver {
             // Node ids come back on their `/node_end`, which only a registered
             // client hears.
             await server.notify(true);
-            this.rate = (await server.queryInfo()).nominalSampleRate;
+            await server.nominalRate();
         })();
     }
 
@@ -163,7 +161,7 @@ export class NotesPlayback implements TransportDriver {
         await this.#ready;
         const answer = JSON.parse(this.#native.call(
             this.sequence.seq,
-            JSON.stringify({ verb, rate: this.rate, ...args }),
+            JSON.stringify({ verb, rate: await this.server.nominalRate(), ...args }),
             this.server.ids,
         )) as Record<string, unknown>;
         if (typeof answer.error === "string") throw new RangeError(answer.error);

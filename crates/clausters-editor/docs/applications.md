@@ -503,6 +503,7 @@ something as it opens a window gets it.
 | Multitrack | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview, the grid's lines |
 | Notes editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
 | Score editor | *Playback*: the space bar, scrolling to the position cursor, stopping at the end of the contents. *Display*: pages or one continuous system |
+| Every application | *Audio*: the [engine they all play on](#the-audio-engine) |
 
 **The space bar** plays or stops (the default), or plays or pauses. In every
 window of its application the menus, the tools'
@@ -516,6 +517,33 @@ clock, a marker chosen in the list, a script's `locate`. The view keeps its
 zoom, and does not move where the cursor is already seen. A click never moves
 the view. It is apart from following the playing cursor, which moves the view
 only while it plays.
+
+### The audio engine
+
+Every application plays on one engine, apart from any server a script boots.
+The *Audio* section is the same in all of them and says what it runs with:
+
+| Preference | What it is |
+|---|---|
+| Output, Input | the device everything is heard on and the one a track records from, by name, or the machine's default |
+| Sample rate | a rate in Hz, or the device's own |
+| Period | how many frames are computed at a time, or the device's own. A shorter one is heard sooner and may crackle |
+| Outputs | how many channels are played; 0 is the device's own |
+| Threads | how many threads compute the tracks beside the device's own; -1 is as many as suit the machine |
+
+A change **boots the engine again**, which is over in a moment. What was
+playing is paused, and every open window goes on from where it was: its
+takes, its tracks and their effects, its position, its loop. Nothing edited
+is lost and there is nothing to undo. What the device does not take is
+refused, and so is any change while something records: the engine goes on as
+it was, and the section says why.
+
+When the applications start, a device that is not there or a rate it no
+longer has gives way to the machine's own, so they are heard all the same.
+
+In a page the devices are the browser's: it names them once the page was
+given the microphone, some browsers play on the system's output only, and
+everything is computed on one thread.
 
 A panel of settings (the spectrogram's, the roll's display) ends with **Use
 as default**, which makes what it shows the preferences new windows start

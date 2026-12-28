@@ -60,14 +60,17 @@ scope.onmessage = async (event) => {
         said(host: number): void {
             post({ said: host });
         },
+        /** The output its engine is to play on: `apps_engine_output` answers (`apps.ts`). */
+        output(rate: number, period: number, channels: number, device: string, exact: boolean): void {
+            post({ output: { rate, period, channels, device, exact } });
+        },
         /** The engine's processing half, handed to the page for its worklet. */
-        engine(engine: number, rate: number, channels: number): boolean {
-            post({ engine, rate, channels });
-            return true;
+        engine(engine: number, channels: number): void {
+            post({ engine, channels });
         },
         /** The page's input, asked of the browser: `apps_engine_inputs` answers (`apps.ts`). */
-        input(channels: number): void {
-            post({ input: channels });
+        input(channels: number, device: string): void {
+            post({ input: channels, device });
         },
         /** A Faust def for the page's compiler, which answers the host (`apps.ts`). */
         compileFaust(ticket: number, name: string, kind: string, def: string, cached: boolean): void {

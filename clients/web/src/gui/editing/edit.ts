@@ -597,5 +597,5 @@ async function ambientRate(): Promise<number> {
     } catch {
         return 48_000;
     }
-    return (await server.queryInfo()).nominalSampleRate;
+    return server.nominalRate();
 }

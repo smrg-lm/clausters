@@ -18,16 +18,20 @@
 //!
 //! **A choice moves the windows open at once**: the applications' thread
 //! is told (`Host::go_by`) and moves each window of the application by
-//! the verbs its menus use. **The space bar is moved here instead**: what
+//! the verbs its menus use. **What is chosen of the engine they play on boots
+//! it again** ([`Host::booted`]), and is in force and kept only once it runs
+//! so: refused by the device, the engine is as it was and the window says why.
+//! **The space bar is moved here instead**: what
 //! it does is the key table's `play` in a window whose application plays or pauses
 //! ([`Host::key_verb`]), so a menu, a tip and the key sheet say the same as
 //! the press does; where `[gui.keys]` or a script binds `play`, their word
 //! stands. **The view that goes to the position cursor is read here too**
 //! ([`Host::cursor_in_view`]), where the cursor is put.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
-use clausters_apps::preferences::{self, Preferences, Said, Shown};
+use clausters_apps::preferences::{self, ENGINE, Preferences, Row, Said, Section, Shown};
 use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::{Value, json};
 
@@ -58,6 +62,10 @@ pub(crate) struct Held {
     /// What the record held when last read, so an unchanged file is not
     /// read through again.
     read: Option<Vec<u8>>,
+    /// **What was asked of the engine and is not in force yet**, in order:
+    /// the request and who is answered. The first is being booted
+    /// ([`Host::booted`]).
+    booting: VecDeque<(Value, Option<(ClientId, i32)>)>,
     /// The windows they are being chosen in, each over a window.
     pub(super) up: Vec<(i32, Shown)>,
 }
@@ -133,6 +141,12 @@ impl Host {
                 audio.prefer(chosen);
             }
         }
+        self.correct_preferences(None);
+    }
+
+    /// **The windows they are chosen in show what is in force**, and `why`
+    /// the last choice of the engine's was not taken, or that it was.
+    fn correct_preferences(&mut self, why: Option<&str>) {
         let mut up = std::mem::take(&mut self.preferences.up);
         let mut effects = Vec::new();
         for (window, shown) in &mut up {
@@ -140,7 +154,9 @@ impl Host {
                 continue;
             };
             let chosen = self.preferences.chosen.clone();
-            for (widget, props) in shown.refresh(&|row| chosen.get(app, &row.key)) {
+            let mut set = shown.refresh(&|section, row| in_force(&chosen, app, section, row));
+            set.extend(why.map_or_else(Vec::new, |why| shown.note(ENGINE, why)));
+            for (widget, props) in set {
                 self.set_props(widget, props.into_iter().collect(), &mut effects);
             }
         }
@@ -150,14 +166,105 @@ impl Host {
 
     /// **Chooses what `request` names** (`{"audio": {"rms": false}}`, a null
     /// giving one back), whole or not at all and why, and keeps it at once.
+    /// What it changes of the applications' engine is in force, and kept, once
+    /// the engine is booted again with it, on a later turn; refused then, the
+    /// request changes nothing.
     ///
     /// # Errors
     ///
     /// What [`Preferences::set`] refuses.
     pub fn set_preferences(&mut self, request: &Value) -> Result<(), String> {
+        self.choose(request, None).map(|_| ())
+    }
+
+    /// [`Self::set_preferences`], answering whether it is in force already:
+    /// `reply` is answered later where it is not ([`Self::booted`]).
+    fn choose(&mut self, request: &Value, reply: Option<(ClientId, i32)>) -> Result<bool, String> {
         self.read_preferences();
         let mut chosen = Preferences::clone(&self.preferences.chosen);
         let moved = chosen.set(request)?;
+        if moved.get(ENGINE).is_some() && self.boots(&chosen)? {
+            self.preferences.booting.push_back((request.clone(), reply));
+            return Ok(false);
+        }
+        self.keep_chosen(chosen, moved);
+        Ok(true)
+    }
+
+    /// **Has the engine booted again as `chosen` says**, or waits to, behind
+    /// another change of it; `false` where it runs so already, or is not open
+    /// yet and is opened so.
+    fn boots(&mut self, chosen: &Preferences) -> Result<bool, String> {
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if let Some(audio) = &mut self.audio {
+            return Ok(!self.preferences.booting.is_empty() || audio.boot(chosen)?);
+        }
+        let _ = chosen;
+        Ok(false)
+    }
+
+    /// **The engine was booted again with the first change waiting**, or
+    /// refused it and is as it was: whoever asked is answered, the windows
+    /// that show the preferences are corrected, and the next is taken up.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(super) fn booted(&mut self, taken: Result<(), String>) {
+        let Some((request, reply)) = self.preferences.booting.pop_front() else {
+            return;
+        };
+        let taken = taken.map_err(|why| ("command", why)).and_then(|()| {
+            self.read_preferences();
+            let mut chosen = Preferences::clone(&self.preferences.chosen);
+            let moved = chosen.set(&request).map_err(|why| ("value", why))?;
+            self.keep_chosen(chosen, moved);
+            Ok(())
+        });
+        let why = taken.as_ref().err().map_or("", |(_, why)| why);
+        if !why.is_empty() {
+            diag::warn!("the engine is as it was: {why}");
+        }
+        self.correct_preferences(Some(why));
+        self.answer_chosen(reply, taken);
+        for (request, reply) in std::mem::take(&mut self.preferences.booting) {
+            match self.choose(&request, reply) {
+                Ok(true) => self.answer_chosen(reply, Ok(())),
+                Ok(false) => {}
+                Err(why) => self.answer_chosen(reply, Err(("value", why))),
+            }
+        }
+    }
+
+    /// Answers `reply`, if anybody asked, how its choice went.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    fn answer_chosen(&mut self, reply: Option<(ClientId, i32)>, taken: Result<(), (&str, String)>) {
+        if let Some((to, seq)) = reply {
+            let answer = taken
+                .map(|()| self.preferences.chosen.all())
+                .map_err(|(kind, why)| (kind.to_string(), why));
+            let msg = super::apps::app_reply(seq, answer);
+            self.pending_effects.push(HostEffect::Send { to, msg });
+        }
+    }
+
+    /// **The devices this machine has**, for the windows the engine's are
+    /// chosen in.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(super) fn devices_found(&mut self, outputs: &[String], inputs: &[String]) {
+        use preferences::engine::{INPUT, OUTPUT};
+        let mut up = std::mem::take(&mut self.preferences.up);
+        let mut effects = Vec::new();
+        for (_, shown) in &mut up {
+            for (key, names) in [(OUTPUT, outputs), (INPUT, inputs)] {
+                for (widget, props) in shown.offer(ENGINE, key, names) {
+                    self.set_props(widget, props.into_iter().collect(), &mut effects);
+                }
+            }
+        }
+        self.preferences.up = up;
+        self.pending_effects.extend(effects);
+    }
+
+    /// `chosen` in force, and what `moved` to it kept.
+    fn keep_chosen(&mut self, chosen: Preferences, moved: Value) {
         self.go_by(chosen);
         if let Some(record) = &self.preferences.record {
             let merge: Merge = Box::new(move |kept| {
@@ -170,7 +277,6 @@ impl Host {
                 diag::warn!("preferences: not kept: {e}");
             }
         }
-        Ok(())
     }
 
     /// **The application whose preferences window `def_id` offers**, if it is
@@ -218,8 +324,8 @@ impl Host {
             return;
         }
         self.read_preferences();
-        let sections = self.preferences.chosen.sections(app);
-        let ids = Shown::ids(sections);
+        let sections = self.preferences.chosen.shown_in(app);
+        let ids = Shown::ids(&sections);
         let Some(base) = self
             .widget_ids
             .alloc_block(ids)
@@ -228,12 +334,17 @@ impl Host {
             return diag::warn!("the preferences: the host's widget ids are spent");
         };
         let chosen = self.preferences.chosen.clone();
-        let shown = Shown::new(sections, base, None, &|row| chosen.get(app, &row.key));
+        let shown = Shown::new(&sections, base, None, &|section, row| {
+            in_force(&chosen, app, section, row)
+        });
         let Some(node) = node_of(&shown) else {
             return;
         };
         if self.put_over(window, &node, effects) {
             self.preferences.up.push((window, shown));
+            // the names of the devices come in while it is up
+            #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+            self.audio_host().find_devices();
         }
     }
 
@@ -264,10 +375,11 @@ impl Host {
             .iter()
             .map(super::document::atom)
             .collect();
-        let Some((window, change, id)) =
+        let Some((window, change, id, of)) =
             self.preferences.up.iter_mut().find_map(|(window, shown)| {
                 let change = shown.event(*widget, tag, &values)?;
-                Some((*window, change, shown.id()))
+                let of = change.of;
+                Some((*window, change, shown.id(), of))
             })
         else {
             return false;
@@ -280,6 +392,7 @@ impl Host {
         let Some(app) = self.preferring(window) else {
             return true;
         };
+        let app = if of.is_empty() { app } else { of };
         let set = match change.said {
             Some(Said::Chosen { key, value }) => json!({app: {key: value}}),
             Some(Said::Restored(keys)) => {
@@ -330,13 +443,17 @@ impl Host {
         let set = match string_arg(args, 1).map(serde_json::from_str::<Value>) {
             None => {
                 self.read_preferences();
-                Ok(())
+                Ok(true)
             }
-            Some(Ok(request)) => self.set_preferences(&request),
+            Some(Ok(request)) => self.choose(&request, Some((from, seq))),
             Some(Err(e)) => Err(format!("the preferences are no JSON: {e}")),
         };
+        if set == Ok(false) {
+            // answered once the engine is booted again
+            return;
+        }
         let answer = set
-            .map(|()| self.preferences.chosen.all())
+            .map(|_| self.preferences.chosen.all())
             .map_err(|why| ("value".to_string(), why));
         effects.push(HostEffect::Reply(super::apps::app_reply(seq, answer)));
     }
@@ -398,6 +515,17 @@ impl Host {
 const PLAY: &str = "play";
 /// The one it performs once they choose a pause.
 const PAUSE: &str = clausters_apps::transport::PAUSE;
+
+/// What the preference `row` of `section`, shown in application `app`'s
+/// window, is in `chosen`.
+fn in_force(chosen: &Preferences, app: &str, section: &Section, row: &Row) -> Value {
+    let word = if section.of.is_empty() {
+        app
+    } else {
+        section.of
+    };
+    chosen.get(word, &row.key)
+}
 
 /// The dialog of `shown`, as a node of the tree.
 fn node_of(shown: &Shown) -> Option<GuiNode> {

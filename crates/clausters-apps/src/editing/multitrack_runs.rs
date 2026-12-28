@@ -24,6 +24,7 @@ use clausters_document::multitrack::nodes::PlannedFeed;
 use clausters_document::multitrack::read::{PlacedRegion, track_reads};
 use clausters_document::{NodeId, SourceId};
 use clausters_editing::apply::Medium;
+use clausters_editing::pass::Left;
 use clausters_editing::playback::{MultitrackPlayback, View};
 use serde_json::{Value, json};
 
@@ -1876,6 +1877,28 @@ impl Editing {
                 self.tracks.insert(member, tracks);
             }
         }
+    }
+
+    /// **What every multitrack made is freed**, before its engine is booted
+    /// again: the members that sounded, and the pass each was on.
+    pub(super) fn let_go_multitracks(
+        &mut self,
+        ids: &mut IdSpaces,
+    ) -> Vec<(MemberId, Option<Left>)> {
+        let mut sounded = Vec::new();
+        for member in self.tracks.keys().copied().collect::<Vec<_>>() {
+            if let Some(mut tracks) = self.tracks.remove(&member) {
+                if tracks.playback.node_count() > 0 {
+                    let transport = tracks.playback.transport();
+                    let here = super::caller::here(self.engine.as_deref(), transport);
+                    sounded.push((member, tracks.playback.left(here)));
+                }
+                tracks.playback.forget_lost();
+                self.stop_multitrack(member, &mut tracks, ids);
+                self.tracks.insert(member, tracks);
+            }
+        }
+        sounded
     }
 
     fn stop_multitrack(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {

@@ -324,6 +324,44 @@ pub unsafe extern "C" fn clausters_ids_narrow(h: *mut FfiIdSpaces, index: u32, o
     with_ids(h, -1, |ids| if ids.narrow(share).is_ok() { 0 } else { -1 })
 }
 
+/// **Takes the spaces of a server of another shape, by the same share, keeping
+/// what is allocated**: 0 on success, -1 when something held lies outside them
+/// (nothing changes then). The shape is [`clausters_ids_new`]'s.
+///
+/// # Safety
+/// `h` must be a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_ids_reshape(
+    h: *mut FfiIdSpaces,
+    max_nodes: u64,
+    audio_buses: u64,
+    outputs: u64,
+    inputs: u64,
+    control_buses: u64,
+    buffers: u64,
+    transports: u64,
+    event_buses: u64,
+) -> i32 {
+    let shape = ServerShape {
+        max_nodes: max_nodes as usize,
+        audio_buses: audio_buses as usize,
+        outputs: outputs as usize,
+        inputs: inputs as usize,
+        control_buses: control_buses as usize,
+        buffers: buffers as usize,
+        transports: transports as usize,
+        event_buses: event_buses as usize,
+    };
+    with_ids(h, -1, |ids| {
+        let share = ids.share();
+        if ids.reshape(shape, share).is_ok() {
+            0
+        } else {
+            -1
+        }
+    })
+}
+
 /// **The `(base, span)` of share `index` of `of`** within `span` ids at `base`,
 /// written into `out[0..2]`: 0 on success, -1 for a share that is not one.
 ///

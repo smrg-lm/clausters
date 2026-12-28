@@ -1275,7 +1275,12 @@ class GuiHost:
         """``/gui_preferences``: **what the reader chose for each
         application**, ``{application: {key: value}}``, every preference in
         force: the audio editor's, the multitrack's, the notes editor's and
-        the score editor's, by the name each is opened with.
+        the score editor's, by the name each is opened with, and
+        ``"engine"``'s, the engine all of them play on: its ``output`` and
+        ``input`` devices by name (empty for the machine's), ``rate`` in Hz,
+        ``period`` in frames and ``channels`` (0 for the device's own), and
+        ``workers``, the threads it computes on (-1 for as many as suit the
+        machine).
 
         A preference is in force as it is chosen: every window of the
         application open then changes as its View menu would change it, and
@@ -1287,7 +1292,7 @@ class GuiHost:
         """
         return self._app_request("/gui_preferences", timeout=timeout)
 
-    def set_preferences(self, chosen: dict, timeout: float = 5.0) -> dict:
+    def set_preferences(self, chosen: dict, timeout: float = 15.0) -> dict:
         """``/gui_preferences``: **choose what ``chosen`` names**,
         ``{"audio": {"rms": False}}``, ``None`` giving a preference back to
         the application's own, and keep it; answers every preference in force
@@ -1296,6 +1301,12 @@ class GuiHost:
         Whole or not at all: ``ValueError`` names an application or a key
         none declares, or a value its preference does not take, and then
         nothing changes.
+
+        A change of the ``"engine"``'s **boots it again** under what is open,
+        and answers once it runs so: what plays stops, and the windows and a
+        session on that engine go on from where they were. ``CommandError``
+        says why it was not taken (the device refuses it, or something is
+        being recorded), and the engine goes on as it was.
         """
         return self._app_request("/gui_preferences", json.dumps(chosen), timeout=timeout)
 

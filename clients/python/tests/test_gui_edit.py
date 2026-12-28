@@ -138,13 +138,12 @@ def opened(editor):
 def test_edit_takes_the_ambient_servers_rate(monkeypatch):
     """With no ``sample_rate``, a curve is laid out at the rate of the server
     a play would resolve -- and at 48 kHz with none."""
-    import types
-
+    
     from clausters.base.main import main
 
     class Ambient:
-        def query_info(self, *_a, **_kw):
-            return types.SimpleNamespace(nominal_sample_rate=96_000.0)
+        def _rate(self, *_a, **_kw):
+            return 96_000.0
 
     monkeypatch.setattr(main, "server", None)
     monkeypatch.setattr(main, "_ambient_session", lambda: None)

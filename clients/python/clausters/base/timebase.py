@@ -101,17 +101,32 @@ class LogicalTimebase(Timebase):
 
 
 class SampleClockTimebase(Timebase):
-    """Seconds from the server's sample clock: ``now = sample() / sample_rate``."""
+    """Seconds from the server's sample clock: ``now = sample() / sample_rate``.
+
+    ``sample_rate`` is a number, or a callable answering the rate the counter
+    counts at now: an application's engine is booted again at another one
+    while its clients go on, counting on from the second it was at."""
 
     kind = "sample"
 
-    def __init__(self, sample, sample_rate: float):
+    def __init__(self, sample, sample_rate):
         #: callable returning the server's current sample counter (u64)
         self.sample = sample
-        self.sample_rate = float(sample_rate)
+        self._rate = sample_rate if callable(sample_rate) else None
+        self._fixed = 0.0 if callable(sample_rate) else float(sample_rate)
+
+    @property
+    def sample_rate(self) -> float:
+        """The rate the counter counts at, in Hz."""
+        return self._fixed if self._rate is None else float(self._rate())
 
     def now(self) -> float:
-        return self.sample() / self.sample_rate
+        while True:
+            rate = self.sample_rate
+            now = self.sample() / rate
+            # the counter of one engine is never read by the rate of the next
+            if self.sample_rate == rate:
+                return now
 
     def current_sample(self) -> int:
         return int(self.sample())

@@ -60,7 +60,7 @@ use crate::apply::{Applier, Endpoint, Medium, Step};
 use crate::instance::Op;
 use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
-use crate::pass::{self, Held, Pass, Passes, View, samples};
+use crate::pass::{self, Held, Left, Pass, Passes, View, samples};
 use crate::pedal;
 use crate::playback::End;
 use crate::recorder::{Input, Player, Recorder};
@@ -995,6 +995,37 @@ impl<M: Medium> NotesPlayback<M> {
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         let steps = self.clear(ids)?;
         self.transport.give_back(ids)?;
+        Ok(steps)
+    }
+
+    /// **The pass under way, or the one a pause left**, its transport at
+    /// `here` and `rate`: what [`Self::go_on`] takes up on another engine.
+    pub fn left(&self, here: u64, rate: f64) -> Option<Left> {
+        Some(Left {
+            pass: self.passes.left()?.clone(),
+            view: Some(self.view),
+            at: here,
+            rate,
+        })
+    }
+
+    /// **`left` is paused where it was**, over `sequence` on an engine at
+    /// `rate`: a resume goes on with it.
+    pub fn go_on(
+        &mut self,
+        left: Left,
+        sequence: &EventSequence,
+        rate: f64,
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let Left { pass, view, at, .. } = left.at_rate(rate);
+        let mut steps = self.structure(ids)?;
+        self.view = view.unwrap_or(self.view);
+        steps.extend(self.lane_set(sequence, rate, true, ids)?);
+        steps.extend(self.clicks(sequence, at as f64 / rate, rate, ids)?);
+        self.pass = Some(pass.clone());
+        let ops = self.passes.leave(self.transport.get(), at, pass, &samples);
+        steps.extend(self.plain(ops));
         Ok(steps)
     }
 

@@ -154,10 +154,15 @@ fn id(widget: &Value) -> i32 {
 #[test]
 fn the_window_shows_whatever_sections_it_is_given() {
     let sections = sections();
-    let shown = Shown::new(&sections, 700, Some("two"), &|row| match row.key.as_str() {
-        "d" => json!("/docs"),
-        _ => row.factory.clone(),
-    });
+    let shown = Shown::new(
+        &sections,
+        700,
+        Some("two"),
+        &|_, row| match row.key.as_str() {
+            "d" => json!("/docs"),
+            _ => row.factory.clone(),
+        },
+    );
     let dialog = shown.dialog();
     assert_eq!(
         (dialog["modal"] == true, dialog["id"].clone()),
@@ -190,7 +195,7 @@ fn the_window_shows_whatever_sections_it_is_given() {
 /// list turns the page; and what changed elsewhere corrects its control.
 #[test]
 fn a_report_is_read_as_the_preference_it_changes() {
-    let mut shown = Shown::new(&sections(), 10, None, &|row| row.factory.clone());
+    let mut shown = Shown::new(&sections(), 10, None, &|_, row| row.factory.clone());
     let dialog = shown.dialog();
     let said = |shown: &mut Shown, widget: i32, tag: &str, values: &[Value]| {
         shown.event(widget, tag, values).expect("its own").said
@@ -241,7 +246,7 @@ fn a_report_is_read_as_the_preference_it_changes() {
         Some(Said::Restored(vec!["c".into(), "e".into()]))
     );
     // `a` was switched off, `e` typed over: the control of each is put back
-    let set = shown.refresh(&|row| row.factory.clone());
+    let set = shown.refresh(&|_, row| row.factory.clone());
     assert_eq!(set.len(), 2);
     assert_eq!(set[0], (a, Map::from_iter([("value".into(), json!(1))])));
     assert_eq!(said(&mut shown, 10, "cancel", &[]), Some(Said::Closed));
@@ -252,13 +257,14 @@ fn a_report_is_read_as_the_preference_it_changes() {
 /// **Every preference reaches a window open over its application**, by some
 /// verb or call of the window's: one that maps to nothing would be chosen
 /// and do nothing until a new window opened. The space bar is the host's,
-/// and so is the view that goes to the position cursor.
+/// and so is the view that goes to the position cursor; the engine's boot it
+/// again under every window (`App::reopen`).
 #[test]
 fn every_preference_reaches_a_window_open_now() {
     for (app, sections) in crate::editing::preferences::table() {
         for row in sections.iter().flat_map(Section::rows) {
             // the host's own, read as a key is pressed or a cursor is put
-            if [SPACE_BAR, CURSOR_IN_VIEW].contains(&row.key.as_str()) {
+            if *app == ENGINE || [SPACE_BAR, CURSOR_IN_VIEW].contains(&row.key.as_str()) {
                 continue;
             }
             let changed = Map::from_iter([(row.key.clone(), row.factory.clone())]);
@@ -286,4 +292,53 @@ fn what_changed_is_what_is_in_force_now() {
     after.set(&json!({"audio": {"rms": null}})).unwrap();
     let back = Preferences::default().changed(&after);
     assert!(back.is_empty() && after.changed(&before).is_empty());
+}
+
+/// **What the machine has is chosen by its name**, among the names found, and
+/// one that is not there now is kept and shown as it is.
+#[test]
+fn a_device_is_chosen_by_name_and_kept_while_it_is_unplugged() {
+    let mut row = Row::found("output", "Output");
+    row.kind = Kind::Named(vec!["Desk".into(), "Phones".into()]);
+    assert_eq!(row.accept(&json!("Later")), Ok(json!("Later")));
+    let shown = |value: &str| Value::Object(row.showing(&json!(value)));
+    assert_eq!(
+        shown(""),
+        json!({"options": ["System default", "Desk", "Phones"], "index": 0})
+    );
+    assert_eq!(shown("Phones")["index"], 2);
+    assert_eq!(
+        shown("Gone"),
+        json!({"options": ["System default", "Desk", "Phones", "Gone (not found)"], "index": 3})
+    );
+}
+
+/// **The engine's section is in every application's window**, kept under its
+/// own word: the names found reach its controls, and what is said of its last
+/// choice stands in it alone.
+#[test]
+fn the_engine_s_section_is_shown_in_every_application() {
+    let p = Preferences::default();
+    for (app, _) in crate::editing::preferences::table() {
+        if *app == ENGINE {
+            continue;
+        }
+        let sections = p.shown_in(app);
+        let ours: Vec<_> = sections.iter().filter(|s| s.of == ENGINE).collect();
+        assert_eq!(ours.len(), 1, "{app}");
+        let mut shown = Shown::new(&sections, 10, None, &|_, row| row.factory.clone());
+        let set = shown.offer(ENGINE, engine::OUTPUT, &["Desk".to_string()]);
+        assert_eq!(set.len(), 1, "{app}");
+        assert_eq!(set[0].1["options"], json!(["System default", "Desk"]));
+        assert!(shown.offer("", engine::OUTPUT, &[]).is_empty());
+        let said = shown.note(ENGINE, "no such rate");
+        assert_eq!(said.len(), 1);
+        assert_eq!(
+            find(&shown.dialog(), said[0].0).unwrap()["text"],
+            "no such rate"
+        );
+        assert!(shown.note(ENGINE, "no such rate").is_empty(), "said once");
+        let back = shown.note(ENGINE, "");
+        assert_eq!(back[0].1["text"], ours[0].about, "what there is to know");
+    }
 }

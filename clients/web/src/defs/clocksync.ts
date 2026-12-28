@@ -67,6 +67,8 @@ export interface ServerSampleClock {
     warmup(anchors?: number, gap?: number): Promise<number>;
     /** Re-anchor in the background forever (keeps the slope fresh). */
     track(interval?: number): this;
+    /** Anchor again now: the server counts at another rate than it did. */
+    refresh(): void;
     untrack(): void;
     /** Whether it is re-anchoring in the background (always, for a direct read). */
     readonly tracking: boolean;
@@ -91,7 +93,6 @@ export class WsSampleClock implements ServerSampleClock {
     private readonly model: SampleClockModel;
     private readonly server: Server;
     private readonly timeout: number | undefined;
-    private readonly nominalRate: number;
     private tracker: ReturnType<typeof setInterval> | null = null;
 
     constructor(server: Server, first: Anchor, { timeout, window = 64 }: {
@@ -100,7 +101,6 @@ export class WsSampleClock implements ServerSampleClock {
     } = {}) {
         this.server = server;
         this.timeout = timeout;
-        this.nominalRate = first.rate;
         this.model = new SampleClockModel(first.rate, window);
         this.model.addAnchor(first.local, first.sample, first.rate);
     }
@@ -149,12 +149,14 @@ export class WsSampleClock implements ServerSampleClock {
 
     track(interval = 0.5): this {
         if (this.tracker !== null || interval <= 0) return this;
-        this.tracker = setInterval(() => {
-            this.anchor().catch(() => {
-                /* a missed anchor is not fatal: the model holds. */
-            });
-        }, interval * 1000);
+        this.tracker = setInterval(() => this.refresh(), interval * 1000);
         return this;
+    }
+
+    refresh(): void {
+        this.anchor().catch(() => {
+            /* a missed anchor is not fatal: the model holds. */
+        });
     }
 
     untrack(): void {
@@ -171,7 +173,7 @@ export class WsSampleClock implements ServerSampleClock {
     }
 
     get rate(): number {
-        return this.nominalRate;
+        return this.model.rate;
     }
 
     get driftPpm(): number | null {
@@ -179,7 +181,7 @@ export class WsSampleClock implements ServerSampleClock {
     }
 
     timebase(): SampleClockTimebase {
-        return new SampleClockTimebase(() => this.now(), this.rate);
+        return new SampleClockTimebase(() => this.now(), () => this.rate);
     }
 
     close(): void {
@@ -220,6 +222,11 @@ export class EmbedSampleClock implements ServerSampleClock {
         return this;
     }
 
+    /** Reads it once, which is when it finds its engine on another output. */
+    refresh(): void {
+        this.clock.sample();
+    }
+
     untrack(): void {}
 
     /** Always true: shared memory needs no model, so there is never a stale one. */
@@ -241,7 +248,7 @@ export class EmbedSampleClock implements ServerSampleClock {
     }
 
     timebase(): SampleClockTimebase {
-        return new SampleClockTimebase(() => this.clock.sample(), this.clock.sampleRate);
+        return new SampleClockTimebase(() => this.clock.sample(), () => this.clock.sampleRate);
     }
 
     close(): void {}

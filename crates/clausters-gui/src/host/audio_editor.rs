@@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use clausters_app_engine::AppEngine;
+use clausters_app_engine::device::EngineConfig;
 use clausters_editing::conversation::Answer;
 use clausters_editing::parameter::Waiting;
 use serde_json::{Value, json};
@@ -53,6 +54,13 @@ pub(crate) struct AudioHost {
     project: InProject,
     /// What the reader chose for each ([`Self::prefer`]).
     preferences: Arc<clausters_apps::preferences::Preferences>,
+    /// The threads the engine computes on, where the command line said
+    /// ([`super::Host::engine_workers`]): over the preference.
+    workers: Option<usize>,
+    /// **What the engine runs with**, or was last opened with.
+    config: EngineConfig,
+    /// What it is being booted with, until it says how that went.
+    booting: Option<EngineConfig>,
     /// What the host asks of the application, once its thread runs.
     to_app: Option<Sender<ToApp>>,
     /// What the application says back, read on the host's tick.
@@ -262,6 +270,9 @@ impl AudioHost {
             make: Some(make),
             project: InProject::default(),
             preferences: Default::default(),
+            workers: None,
+            config: EngineConfig::default(),
+            booting: None,
             to_app: None,
             from_app,
             out,
@@ -298,6 +309,49 @@ impl AudioHost {
         }
     }
 
+    /// What `chosen` has the engine run with.
+    fn wanted(&self, chosen: &clausters_apps::preferences::Preferences) -> EngineConfig {
+        let config = EngineConfig::of(chosen);
+        EngineConfig {
+            workers: self.workers.or(config.workers),
+            ..config
+        }
+    }
+
+    /// **Boots the engine again as `chosen` says** ([`FromApp::Booted`] tells
+    /// how it went), or `false` where it runs so already, or is not open yet.
+    /// One that could not be opened is tried again whatever is chosen.
+    pub(super) fn boot(
+        &mut self,
+        chosen: &clausters_apps::preferences::Preferences,
+    ) -> Result<bool, String> {
+        let config = self.wanted(chosen);
+        if self.to_app.is_none() || (config == self.config && self.door.failed.is_none()) {
+            return Ok(false);
+        }
+        self.ask(ToApp::Boot(config.clone()))?;
+        self.booting = Some(config);
+        Ok(true)
+    }
+
+    /// **Looks for the devices this machine has**, on a thread of its own:
+    /// [`FromApp::Devices`] says them.
+    pub(super) fn find_devices(&self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let out = self.out.clone();
+            let found = clausters_core::platform::threads::spawn("audio-devices", move || {
+                let (outputs, inputs) = clausters_app_engine::device::found();
+                out.devices(outputs, inputs);
+            });
+            if let Err(e) = found {
+                diag::warn!("the audio devices are not listed: {e}");
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        super::web::apps_engine::find_devices(self.out.clone());
+    }
+
     /// **Starts the application's thread**, which opens the engine, if it
     /// has not started: what a host does as it starts, so a client finds the
     /// engine open, and what a client's ask for the engine does in a host
@@ -305,8 +359,10 @@ impl AudioHost {
     pub(super) fn start(&mut self) -> Result<(), String> {
         if self.to_app.is_none() {
             let make = self.make.take().ok_or("the audio editor's thread ended")?;
+            self.config = self.wanted(&self.preferences);
+            let config = self.config.clone();
             let (tx, thread) =
-                super::audio_app::start(make, self.project.clone(), self.out.clone())
+                super::audio_app::start(make, config, self.project.clone(), self.out.clone())
                     .map_err(|e| format!("no thread for the audio editor: {e}"))?;
             let _ = tx.send(ToApp::Prefer(self.preferences.clone()));
             self.to_app = Some(tx);
@@ -530,7 +586,8 @@ impl Host {
     /// own (a test driving it block by block); [`Host::open_audio`] opens one
     /// on the machine's output otherwise.
     pub fn hold_audio_engine(&mut self, engine: Arc<Mutex<AppEngine>>) {
-        let mut audio = AudioHost::new(Box::new(move || Ok(engine)), self.app_wake.clone());
+        let make = Box::new(move |_: &EngineConfig| Ok(Arc::clone(&engine)));
+        let mut audio = AudioHost::new(make, self.app_wake.clone());
         audio.set_project(self.in_project());
         audio.preferences = self.preferences.chosen();
         self.audio = Some(audio);
@@ -542,23 +599,21 @@ impl Host {
         let wake = self.app_wake.clone();
         let project = self.in_project();
         let preferences = self.preferences.chosen();
-        #[cfg(not(target_arch = "wasm32"))]
-        let workers = self
-            .engine_workers
-            .unwrap_or_else(clausters_app_engine::workers);
+        let workers = self.engine_workers;
         self.audio.get_or_insert_with(|| {
             let mut audio = AudioHost::new(
-                Box::new(move || {
+                Box::new(move |config: &EngineConfig| {
                     #[cfg(not(target_arch = "wasm32"))]
-                    let engine = AppEngine::open_at(engine_segment_path().as_deref(), workers);
+                    let engine = AppEngine::open_at(engine_segment_path().as_deref(), config);
                     #[cfg(target_arch = "wasm32")]
-                    let engine = super::web::apps_engine::open();
+                    let engine = super::web::apps_engine::open(config);
                     engine.map(|engine| Arc::new(Mutex::new(engine)))
                 }),
                 wake,
             );
             audio.set_project(project);
             audio.preferences = preferences;
+            audio.workers = workers;
             audio
         })
     }
@@ -1054,12 +1109,28 @@ impl Host {
                 } => {
                     if let Some(audio) = self.audio.as_mut() {
                         audio.engine_reading = Some(reading.clone());
-                        audio.source = Some(Arc::new(EngineSource(reading)));
+                        let source: Arc<dyn BusSource> = Arc::new(EngineSource(reading));
+                        // the windows open read the engine booted again
+                        for own in self.window_sources.values_mut() {
+                            *own = Arc::clone(&source);
+                        }
+                        audio.source = Some(source);
                         audio.door.open = Some(shm);
+                        audio.door.failed = None;
                         audio.engine = Some(engine);
                     }
                     self.answer_engine_waiting();
                 }
+                FromApp::Booted(taken) => {
+                    if let Some(audio) = self.audio.as_mut()
+                        && let Some(config) = audio.booting.take()
+                        && taken.is_ok()
+                    {
+                        audio.config = config;
+                    }
+                    self.booted(taken);
+                }
+                FromApp::Devices { outputs, inputs } => self.devices_found(&outputs, &inputs),
                 FromApp::EngineReply { peer, bytes } => {
                     self.engine_said.push(EngineSaid::Reply { peer, bytes });
                 }

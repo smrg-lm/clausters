@@ -44,6 +44,20 @@ impl Chain {
         })
     }
 
+    /// **The same spans of time at another rate**, `ratio` times this one's:
+    /// one that would hold nothing keeps a sample.
+    pub fn at_rate(&self, ratio: f64) -> Self {
+        let at = |samples: u64| (samples as f64 * ratio).round() as u64;
+        let spans = self.spans.iter().map(|&(start, end)| {
+            let start = at(start);
+            (start, at(end).max(start + 1))
+        });
+        Self {
+            spans: spans.collect(),
+            repeats: self.repeats,
+        }
+    }
+
     /// Whether it lists nothing.
     pub fn is_empty(&self) -> bool {
         self.spans.is_empty()

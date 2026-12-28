@@ -1493,7 +1493,11 @@ export class GuiHost {
      * `/gui_preferences`: **what the reader chose for each application**,
      * `{ application: { key: value } }`, every preference in force: the
      * audio editor's, the multitrack's, the notes editor's and the score
-     * editor's, by the name each is opened with.
+     * editor's, by the name each is opened with, and `engine`'s, the engine
+     * all of them play on: its `output` and `input` devices by name (empty
+     * for the machine's), `rate` in Hz, `period` in frames and `channels` (0
+     * for the device's own), and `workers`, the threads it computes on (-1
+     * for as many as suit the machine; a page has none).
      *
      * A preference is in force as it is chosen: every window of the
      * application open then changes as its View menu would change it, and
@@ -1519,10 +1523,16 @@ export class GuiHost {
      * Whole or not at all: rejects naming an application or a key none
      * declares, or a value its preference does not take, and then nothing
      * changes.
+     *
+     * A change of the `engine`'s **boots it again** under what is open, and
+     * resolves once it runs so: what plays stops, and the windows and a
+     * session on that engine go on from where they were. Rejects saying why
+     * it was not taken (the device refuses it, or something is being
+     * recorded), and the engine goes on as it was.
      */
     async setPreferences(
         chosen: Record<string, Record<string, unknown>>,
-        timeout = 5,
+        timeout = 15,
     ): Promise<Record<string, Record<string, unknown>>> {
         return (await this.app("/gui_preferences", [JSON.stringify(chosen)], timeout)) as Record<
             string,

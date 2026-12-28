@@ -652,7 +652,6 @@ export class Transport {
      * @internal
      */
     taken = false;
-    #rate: number | null = null;
     /** The span and the loop switch with nothing loaded, in seconds. */
     #span: [number, number] | null = null;
     #looping = false;
@@ -675,8 +674,7 @@ export class Transport {
     }
 
     async #samples(secs: number): Promise<number> {
-        this.#rate ??= (await this.#server.queryInfo()).nominalSampleRate;
-        return Math.round(secs * this.#rate);
+        return Math.round(secs * (await this.#server.nominalRate()));
     }
 
     // ---- played as a routine is ----
@@ -810,8 +808,7 @@ export class Transport {
         if (this.driver !== null) return this.driver.end;
         const end = (await this.state()).end;
         if (end === null) return null;
-        this.#rate ??= (await this.#server.queryInfo()).nominalSampleRate;
-        return end[0] / this.#rate;
+        return end[0] / (await this.#server.nominalRate());
     }
 
     /** Sets where a pass ends: see {@link Transport.end}. */

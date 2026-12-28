@@ -98,12 +98,22 @@ export class MonotonicTimebase implements Timebase {
  */
 export class SampleClockTimebase implements Timebase {
     readonly kind = "sample";
-    readonly sampleRate: number;
     private readonly sample: () => number;
+    private readonly rate: number | (() => number);
 
-    constructor(sample: () => number, sampleRate: number) {
+    /**
+     * `sampleRate` is a number, or a function answering the rate the counter
+     * counts at now: an application's engine is booted again at another one
+     * while its clients go on, counting on from the second it was at.
+     */
+    constructor(sample: () => number, sampleRate: number | (() => number)) {
         this.sample = sample;
-        this.sampleRate = sampleRate;
+        this.rate = sampleRate;
+    }
+
+    /** The rate the counter counts at, in Hz. */
+    get sampleRate(): number {
+        return typeof this.rate === "number" ? this.rate : this.rate();
     }
 
     now(): number {

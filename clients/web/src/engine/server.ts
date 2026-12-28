@@ -46,8 +46,13 @@ export type ReplyListener = (packet: Uint8Array) => void;
  * what the connection seam (`base/connection.ts`) and any REPL build on.
  */
 export interface ClaustersServer {
-    context: AudioContext;
-    node: AudioWorkletNode;
+    /**
+     * The context it plays in, and its worklet. Read where they are used and
+     * not kept: the applications' engine of a GUI host goes on in others when
+     * it is booted again with another configuration.
+     */
+    readonly context: AudioContext;
+    readonly node: AudioWorkletNode;
     /**
      * One complete OSC packet to the engine (bytes are transferred), from the
      * client `peer` -- `DEFAULT_PEER` when the caller has not claimed one.
@@ -219,9 +224,16 @@ export function wrap(raw: ClaustersEngine): ClaustersServer {
     const links = new Set<EngineLink>();
     // However the context closes -- `close` below or a caller closing it
     // directly -- a client in another realm cannot see it, so it is told.
-    raw.context.addEventListener("statechange", () => {
-        if (raw.context.state === "closed") for (const link of [...links]) link.close();
-    });
+    const watch = () => {
+        const { context } = raw;
+        context.addEventListener("statechange", () => {
+            // one it left for another is closed behind it
+            if (context !== raw.context || context.state !== "closed") return;
+            for (const link of [...links]) link.close();
+        });
+    };
+    watch();
+    raw.onContext = watch;
     raw.onReply = (bytes, peer) => {
         const mine = listeners.get(peer);
         if (mine) for (const listener of [...mine]) listener(bytes);
@@ -231,8 +243,12 @@ export function wrap(raw: ClaustersEngine): ClaustersServer {
     raw.onError = (message) => console.error(`clausters engine: ${message}`);
     raw.onQuit = () => console.warn("clausters engine: /server_quit -- engine stopped");
     return {
-        context: raw.context,
-        node: raw.node,
+        get context() {
+            return raw.context;
+        },
+        get node() {
+            return raw.node;
+        },
         send: (bytes, peer = DEFAULT_PEER) => raw.send(bytes, peer),
         addReply: (listener, peer = DEFAULT_PEER) => {
             let mine = listeners.get(peer);

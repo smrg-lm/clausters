@@ -194,6 +194,37 @@ impl JsIdSpaces {
             .map_err(|e| JsError::new(&e.to_string()))
     }
 
+    /// Takes the spaces of a server of another shape, by the same share,
+    /// keeping what is allocated; throws, changing nothing, when something
+    /// held lies outside them.
+    #[allow(clippy::too_many_arguments)]
+    pub fn reshape(
+        &mut self,
+        max_nodes: u32,
+        audio_buses: u32,
+        outputs: u32,
+        inputs: u32,
+        control_buses: u32,
+        buffers: u32,
+        transports: u32,
+        event_buses: u32,
+    ) -> Result<(), JsError> {
+        let shape = js_shape(
+            max_nodes,
+            audio_buses,
+            outputs,
+            inputs,
+            control_buses,
+            buffers,
+            transports,
+            event_buses,
+        );
+        let share = self.0.share();
+        self.0
+            .reshape(shape, share)
+            .map_err(|e| JsError::new(&e.to_string()))
+    }
+
     /// A node the server reports gone, taken back if it was this client's.
     #[wasm_bindgen(js_name = nodeEnded)]
     pub fn node_ended(&mut self, node: f64) -> bool {

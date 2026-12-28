@@ -13,8 +13,13 @@
 
 /** The raw engine handle: one reply-callback slot, raw byte I/O. */
 export interface ClaustersEngine {
-    context: AudioContext;
-    node: AudioWorkletNode;
+    readonly context: AudioContext;
+    readonly node: AudioWorkletNode;
+    /**
+     * Told when the engine goes on in another `context`, for an engine that
+     * may: the applications' of a GUI host, booted again at another rate.
+     */
+    onContext?: (() => void) | null;
     /** Reply callback slot -- one consumer; multiplexers own it and fan out. */
     /** Every reply, with the tag of the client it is for (`peer`). */
     onReply: ((packet: Uint8Array, peer: number) => void) | null;

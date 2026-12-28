@@ -720,24 +720,16 @@ impl Clausters {
         // what that signal does.
         #[cfg(feature = "rtprio")]
         crate::server::rt::adopt_sigxcpu_guard();
-        // Embedded hosts follow the device's default rate (None); they can
-        // resample on their side if they need a specific rate. Default bus
-        // counts (the in-memory segment is sized to match).
-        let (backend, handle) = crate::server::backend::start(
+        // Embedded hosts follow the device's default rate and take the
+        // machine's default devices under whatever name the audio graph gives
+        // them: naming ports is a deployment choice, and this one is inside
+        // somebody else's process. The in-memory segment is sized for the
+        // default bus counts.
+        let (backend, handle) = crate::server::backend::start(&crate::server::backend::Opening {
             workers,
-            Some(Arc::clone(&segment)),
-            None,
-            crate::server::engine::DEFAULT_AUDIO_BUSES,
-            crate::server::engine::DEFAULT_CONTROL_BUSES,
-            crate::dsp::Limits::default(),
-            None,
-            0,
-            // An embedded server takes the machine's default devices under
-            // whatever name the audio graph gives it: naming ports is a
-            // deployment choice, and this one is inside somebody else's
-            // process.
-            &crate::server::backend::Devices::default(),
-        )
+            ipc: Some(Arc::clone(&segment)),
+            ..Default::default()
+        })
         .map_err(|e| e.to_string())?;
         let info = ServerInfo {
             nominal_sample_rate: backend.sample_rate as f64,

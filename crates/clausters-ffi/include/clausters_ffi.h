@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 107
+#define CORE_ABI_VERSION 108
 
 #define SHM_INVALID -1
 
@@ -896,6 +896,16 @@ int32_t clausters_ids_contains(struct FfiIdSpaces *h, int32_t space, int64_t id)
 uint64_t clausters_ids_in_use(struct FfiIdSpaces *h, int32_t space);
 
 int32_t clausters_ids_narrow(struct FfiIdSpaces *h, uint32_t index, uint32_t of);
+
+int32_t clausters_ids_reshape(struct FfiIdSpaces *h,
+                              uint64_t max_nodes,
+                              uint64_t audio_buses,
+                              uint64_t outputs,
+                              uint64_t inputs,
+                              uint64_t control_buses,
+                              uint64_t buffers,
+                              uint64_t transports,
+                              uint64_t event_buses);
 
 int32_t clausters_ids_share_of(int64_t base,
                                uint64_t span,

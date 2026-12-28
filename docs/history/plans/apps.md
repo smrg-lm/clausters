@@ -2473,6 +2473,64 @@ spectrogram's settings or a roll's display were remade in each window.
   editor's own preferences moved to the same window over sections of its
   own, its old dialog deleted.
 
+## The applications' engine is booted again with another configuration
+
+*Opened 2026-12-17 by the user.* Continues "The second turn: an editing
+application holds its engine" (`X30`), which gave the applications an
+engine of their own in the host's process. That engine is opened once, on
+the first application opened (`Host::audio_host`, a `MakeEngine` that is a
+`FnOnce`), and lives until the process ends, with a configuration written
+in code (`AppEngine::open_at`: the default output device, the device's
+rate, `clausters_app_engine::workers()`, the default buses and the
+applications' transports). A server a client boots is quit and booted
+again with other options; the engine the host embeds cannot be, from a
+client or from an application, so the same server behaves two ways
+depending on who holds it. It is also what lets the applications' audio be
+configured apart from a server a client boots for its own work.
+
+- ✅ **X81 - The applications' engine booted again with another
+  configuration.** The applications' engine has a **configuration of its
+  own** (output and input device, sample rate, period, channels, and the
+  worker count, which `AppEngine::open_at` and `--workers` already take),
+  kept with the host's settings and read when the engine is booted.
+  Changing it **boots the engine again** while the host runs, from a verb
+  the clients' handler calls and an application's menu is only a caller of
+  (`docs/app-behavior.md`): the transports are stopped, the old engine is
+  quit, the new one is booted with the new configuration, and **every open
+  application is brought back onto it** as it was, its takes, its tracks'
+  graph (`MultitrackPlayback::sync`), its transport's position, loop and
+  end mark, and the clients' connection to the ring. Nothing a reader
+  edited is lost across it: the takes are the applications' (`X31`), so a
+  restart reads them again rather than holding them in the engine that
+  goes. A configuration the device refuses leaves the previous one running
+  and says why. The host is one, so the page boots its engine again the
+  same way, on the page's output. **To decide first:** whether the device
+  half and the computing half split, as an editor's on-demand session and
+  its player already may (`docs/decisions/engine.md`, "One segment has one
+  owner, and every other server on it is a guest"), so a change of device
+  touches only the half that holds it; and which of the configuration's
+  fields a running engine can take without a boot at all.
+
+  *Done 2026-12-27.* **Both questions settled the same way: always a boot,
+  and one path.** The halves do not split and a running engine takes no field:
+  a rate and a width reach every buffer the engine holds, a boot is about
+  50 ms on a machine's device, and a second route for a device alone would be
+  one more thing that has to leave the applications as they were. The engine
+  is replaced inside `AppEngine` (`reopen`), and the server over it stays
+  (`OscServer::change_engine`), with its clients, its ring, its defs and its
+  buffers; the clock goes on at the same second, and what is counted in
+  samples is counted again. The playbacks are cleared before and made again
+  after, paused where they were. The configuration is a section of the
+  preferences ("Audio", in every application's window; `"engine"` in
+  `/gui_preferences` and both clients' `set_preferences`), in force and kept
+  once the engine runs so, or refused with the device's reason. A session on
+  the engine follows it: the server tells its clients what it runs with now,
+  their clocks go on at the new rate, and the ids they hold stay theirs. In a
+  page the output is another `AudioContext`. Found on the way: a client over
+  the ring registered for the ends of its nodes on a UDP socket at the default
+  port, so the node ids of a session on the applications' engine were never
+  used again.
+
 ## Future directions: the entries that were done
 
 - ✅ **The roll and the score editor as applications of their own** *(the

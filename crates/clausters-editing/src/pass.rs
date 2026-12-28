@@ -166,6 +166,54 @@ pub fn through(spans: Vec<(u64, u64)>, repeats: bool, cursor: u64) -> (u64, Pass
     (start, pass)
 }
 
+/// **A pass on an engine that is let go of**, to go on with on the next one:
+/// how it ends, the view it was read off and where it had got to, in the
+/// samples of a transport at `rate`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Left {
+    pub pass: Pass,
+    pub view: Option<View>,
+    pub at: u64,
+    pub rate: f64,
+}
+
+impl Left {
+    /// The same, on a transport at `rate`.
+    #[must_use]
+    pub fn at_rate(self, rate: f64) -> Left {
+        let to = |sample: u64| (sample as f64 * rate / self.rate).round() as u64;
+        let span = |(from, end): (u64, u64)| (to(from), to(end));
+        let pass = match self.pass {
+            Pass::Loop { from, to: end } => Pass::Loop {
+                from: to(from),
+                to: to(end),
+            },
+            Pass::Until { end, back } => Pass::Until {
+                end: end.map(to),
+                back: to(back),
+            },
+            Pass::Chain {
+                spans,
+                repeats,
+                back,
+            } => Pass::Chain {
+                spans: spans.into_iter().map(span).collect(),
+                repeats,
+                back: to(back),
+            },
+        };
+        Left {
+            pass,
+            view: self.view.map(|view| View {
+                selection: view.selection.map(span),
+                cursor: to(view.cursor),
+            }),
+            at: to(self.at),
+            rate,
+        }
+    }
+}
+
 /// **Whether a transport rolls, and whether its pass loops**: the state the
 /// rules read, and what each rule answers in transport ops.
 ///
@@ -403,6 +451,25 @@ impl Passes {
         self.recounted = true;
         ops.extend(locate(transport, frame, at));
         ops
+    }
+
+    /// The pass under way, or the one a pause left.
+    pub fn left(&self) -> Option<&Pass> {
+        self.pass.as_ref().filter(|_| self.rolling || self.paused)
+    }
+
+    /// **A pass left on another engine is paused on this one**, on `frame`
+    /// ([`Self::keep`]): a resume goes on with it.
+    pub fn leave(
+        &mut self,
+        transport: Option<i32>,
+        frame: u64,
+        pass: Pass,
+        at: &dyn Fn(u64) -> i64,
+    ) -> Vec<Op> {
+        self.rolling = false;
+        self.paused = true;
+        self.keep(transport, frame, pass, at)
     }
 
     /// **The position cursor was placed at `frame` in what plays**: rolling,

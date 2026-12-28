@@ -6,10 +6,10 @@ use std::sync::OnceLock;
 
 #[cfg(feature = "notation")]
 use crate::preferences::SCORE;
-use crate::preferences::{AUDIO, Applied, MULTITRACK, NOTES, Preferences, Table};
+use crate::preferences::{AUDIO, Applied, ENGINE, MULTITRACK, NOTES, Preferences, Table};
 
 /// **The applications that have preferences**, by the word a client opens
-/// each with, and what each declares.
+/// each with, and what each declares; and the engine they play on.
 pub fn table() -> &'static Table {
     static DECLARED: OnceLock<Vec<(&'static str, Vec<crate::preferences::Section>)>> =
         OnceLock::new();
@@ -23,6 +23,7 @@ pub fn table() -> &'static Table {
             (NOTES, crate::notes::editor::preferences::sections()),
             #[cfg(feature = "notation")]
             (SCORE, crate::score::editor::preferences::sections()),
+            (ENGINE, crate::preferences::engine::sections()),
         ]
     })
 }

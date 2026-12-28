@@ -253,6 +253,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         #: the `/node_end` side-channel that returns node ids to the registry
         #: (an `OscReceiver` + `/server_notify`), started lazily by `_ensure_recycler`.
         self._recycler = None
+        #: the rate the server said it runs at (`_rate`), once it has.
+        self._nominal: "float | None" = None
         #: what sends the curves of the events this server plays (`curves`),
         #: made on first use.
         self._curves = None
@@ -422,7 +424,13 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         booted, a guess for any other. This replaces the guess with the answer.
         `attach` calls it for you.
         """
-        info = self.query_info(timeout=timeout)
+        self._take_info(self.query_info(timeout=timeout))
+        self._build_allocators(False)
+        return self
+
+    def _take_info(self, info: "ServerInfo") -> None:
+        """What the server says it is, as this handle goes by it."""
+        self._nominal = info.nominal_sample_rate
         self.options = replace(
             self.options,
             audio_buses=info.audio_buses,
@@ -438,8 +446,16 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
             transports=info.transports,
             event_buses=info.event_buses,
         )
-        self._build_allocators(False)
-        return self
+
+    def _rate(self) -> float:
+        """The rate the server runs at: asked once, and what it says it is
+        from there on (`_on_notice`), an application's engine being booted
+        again at another."""
+        self._ensure_recycler()
+        self._hear()
+        if self._nominal is None:
+            self._nominal = float(self.query_info().nominal_sample_rate)
+        return self._nominal
 
     @property
     def shm(self) -> "str | None":
@@ -746,6 +762,7 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
                 continue
             if expect is None or raddr in expect:
                 return raddr, rargs
+            self._overhear(raddr, rargs)
         raise ReplyTimeout(f"no reply to {addr}")
 
     def _request_batch(self, addr, *args, reply: str, timeout: "float | None" = None):
@@ -771,6 +788,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
                 raise CommandError(f"{addr} failed: {rargs}")
             if raddr == reply:
                 out.append(rargs)
+            else:
+                self._overhear(raddr, rargs)
         raise ReplyTimeout(f"no reply to {addr}")
 
 
@@ -791,6 +810,7 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         up: every id stays tracked until its ``/node_end`` returns it to the
         pool, so the client range never exhausts while nodes keep dying."""
         self._ensure_recycler()
+        self._hear()
         return self.nodes.alloc()
 
     def split_share(self) -> "IdShare":
@@ -825,40 +845,72 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         is assumed, which is the page client's same assumption before its own
         query.
         """
-        opts = self.options
-        outputs = opts.outputs if opts.outputs is not None else 2
         self.ids = _native.IdSpaces(
-            max_nodes=opts.max_nodes, audio_buses=opts.audio_buses,
-            outputs=outputs, inputs=opts.inputs, control_buses=opts.control_buses,
-            buffers=opts.max_buffers,
-            transports=(opts.transports if opts.transports is not None
-                        else DEFAULT_TRANSPORTS),
-            event_buses=(opts.event_buses if opts.event_buses is not None
-                         else DEFAULT_EVENT_BUSES),
-            index=self.share.index, of=self.share.of, score=score)
+            **self._shape(), index=self.share.index, of=self.share.of, score=score)
         self.nodes = NodeIdAllocator(self.ids)
         self.audio_buses = AudioBusAllocator(self.ids)
         self.control_buses = ControlBusAllocator(self.ids)
         self.buffers = BufferAllocator(self.ids)
         self.event_buses = EventBusAllocator(self.ids)
 
+    def _shape(self) -> dict:
+        """The server's shape the id spaces are sized from."""
+        opts = self.options
+        return {
+            "max_nodes": opts.max_nodes, "audio_buses": opts.audio_buses,
+            "outputs": opts.outputs if opts.outputs is not None else 2,
+            "inputs": opts.inputs, "control_buses": opts.control_buses,
+            "buffers": opts.max_buffers,
+            "transports": (opts.transports if opts.transports is not None
+                           else DEFAULT_TRANSPORTS),
+            "event_buses": (opts.event_buses if opts.event_buses is not None
+                            else DEFAULT_EVENT_BUSES),
+        }
+
     def _ensure_recycler(self):
         """Starts the notification listener once per server handle: a
         dedicated `OscReceiver` registered with ``/server_notify 1`` **from its
         own socket**, so the server's pushes land here whatever transport the
         command path uses (UDP, TCP, WS -- notify registration is per source).
-        What it does with them is `_on_notice`. Score (NRT) interfaces skip
-        this: their registry is unbounded and an offline score has no live
+        What it does with them is `_on_notice`. **A server reached over a ring**
+        (in this process, or an application's engine) has no socket to push
+        to: its pushes come over the ring, read with the replies there
+        (`_overhear`) and before an id is handed out (`_hear`). Score (NRT)
+        interfaces skip this: their registry is unbounded and an offline score has no live
         notifications -- an offline render fails on a fault instead."""
         if self._recycler is not None or \
                 getattr(self.interface, "time_mode", "unix") == "score":
             return
-        from ...base._oscinterface import OscReceiver
+        from ...base._oscinterface import OscReceiver, OscRingInterface
 
+        if isinstance(self.interface, OscRingInterface):
+            self._recycler = self.interface
+            self.send_msg("/server_notify", 1)
+            return
         recv = OscReceiver().start()
         recv.add(self._on_notice)
         recv.send(self.target, "/server_notify", 1)
         self._recycler = recv
+
+    def _hear(self):
+        """Takes in what the server pushed over a ring since it was last read;
+        what is no notice waits there for whoever asked for it."""
+        ring = self.interface
+        if self._recycler is ring and hasattr(ring, "sift"):
+            ring.sift(self._overhear)
+
+    def _overhear(self, addr, args) -> bool:
+        """Takes in one message off a ring that answers nobody here; whether
+        it was a notice."""
+        refused = addr == "/fail" and len(args) >= 3 and isinstance(args[2], int)
+        heard = self._recycler is self.interface and (addr in self._NOTICES or refused)
+        if heard:
+            self._on_notice(addr, args)
+        return heard
+
+    #: what `_on_notice` takes in off a ring that carries every reply too,
+    #: beside the ``/fail`` of a node.
+    _NOTICES = frozenset(("/node_end", "/node_fault", "/server_query.reply"))
 
     def _on_notice(self, addr, args, when=None, src=None):
         """One notification from the server.
@@ -873,6 +925,10 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
           (a convolution kernel it cannot use whole, a combiner over two
           windows). The server's sentence is logged as a warning, since the
           server's console is not where a script looks.
+        - ``/server_query.reply``: the server is not what it was, an
+          application's engine having been booted again. Its rate and its
+          shape are the new ones from here, the clocks on its samples follow
+          it, and what this client holds keeps its number.
         """
         if addr == "/node_end" and args:
             self.nodes.free(int(args[0]))
@@ -882,6 +938,14 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
             self.nodes.free(int(args[2]))
         elif addr == "/node_fault" and len(args) >= 4:
             log.warning("node %s: %s", args[0], args[3])
+        elif addr == "/server_query.reply" and len(args) >= 6:
+            self._take_info(self._info_of(args))
+            try:
+                self.ids.reshape(**self._shape())
+            except ValueError as refused:
+                log.warning("%s, which stay as they were", refused)
+            if self._sample_clock is not None:
+                self._sample_clock.refresh()
 
     # ---- buffers ----
 
@@ -1307,7 +1371,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         NotesPlayback.forget_all(self)
         self.release_sample_clock()
         if self._recycler is not None:
-            self._recycler.close()
+            if self._recycler is not self.interface:
+                self._recycler.close()
             self._recycler = None
         self.interface.close()
         if self._process is not None:

@@ -3431,3 +3431,34 @@ level down on its own was the other candidate: it would play a take quieter at
 0.5x than at 1x for a peak that most takes do not have, and a limiter would
 change what is listened to closely. The same is so of a box stretched in the
 multitrack, whose track's meter and render read the stretched samples.
+
+## The applications' engine is booted again whole, under the same server (2026-12-27)
+
+**Context.** The engine the applications play on ran with what the code said.
+Its device, rate, period, width and threads became a reader's choice, made
+while windows are open, so something had to be replaced under them.
+
+**Decision.** Any change boots the engine again, by one path, and only the
+engine: the `OscServer` over it, its segment and the `AppEngine` everybody
+holds stay.
+
+- **No field is taken without a boot, and the device half is not split from
+  the computing half.** Changing a device alone could keep the graph, but the
+  next device may have another rate or another width, which reach every buffer
+  the graph holds, so the whole path is needed in any case. It takes about
+  50 ms on a machine's device, and a shorter path beside it would be a second
+  one to keep right.
+- **The server is kept, and the engine is what goes.** Quitting the server
+  too would drop the clients' ring, their defs and their buffers, and a
+  script's session would have to be made again by whoever wrote it. A server
+  tells its clients the new configuration with the reply they already read.
+- **The clock goes on at the same second and not at the same sample.** What is
+  written in seconds (a position, a loop, a script's clock) is then still
+  true, and what is counted in samples is counted again once.
+- **What played is left paused where it was.** Going on by itself would be
+  heard from a place nobody chose, after a gap, perhaps on other loudspeakers.
+- **A change is taken exactly or refused; at the start, what is missing gives
+  way.** A reader who asks for 96 kHz and hears 48 was told nothing. One who
+  starts the program with the interface unplugged wants it to open.
+- **A choice is kept once it is in force**, so no file on disk asks at the
+  next start for what the device already refused.

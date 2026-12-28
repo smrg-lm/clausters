@@ -48,6 +48,14 @@ stereo save in under half a second), so an edit, a focus change or a close
 landing while the reply is still out is checked by the application's own
 suites, not here.
 
+**The engine, booted again.** Both windows play on one engine of the
+host's. Play ``a.wav`` in ``first`` and call ``engine_rate(44100)``: it is
+booted again at 44.1 kHz, the pass pauses where it was, and **Space** goes on
+from there at the same pitch. ``engine_rate(None)`` gives back the device's
+own. A rate the device has not is refused with the reason and nothing
+changes. The same choice is in File > Preferences..., under Audio, and it is
+kept, so finish with ``engine_rate(None)``.
+
 **What it costs.** Leave both windows alone for two seconds and call
 ``activity()``: a stopped window ticks for nothing. Play in one and call it
 again: that window ticks for its meter and its play cursor, and the other
@@ -111,7 +119,7 @@ d = tone("d.wav", 550.0, 1)
 # them keeps an undo order of its own.
 
 # %%
-session.gui()
+host = session.gui()
 first = open_app(a, title="first")
 first.open_file([b.path, c.path])
 first.focus_file(0)
@@ -225,6 +233,24 @@ def save_and_close():
     """Save ``d.wav`` and close its window."""
     second.save(str(OUT / "d_closed.wav"))
     second.close()
+
+
+# %% [markdown]
+# ## The engine
+#
+# What the applications' engine runs with is a preference of the reader's: a
+# change boots it again under the windows, which go on from where they were.
+
+# %%
+def engine_rate(rate):
+    """Boot the applications' engine at ``rate`` Hz; ``None`` for the
+    device's own."""
+    try:
+        chosen = host.set_preferences({"engine": {"rate": rate}})
+    except CommandError as error:
+        print("refused:", error)
+        return
+    print("the engine runs at", chosen["engine"]["rate"] or "the device's own rate")
 
 
 # %%

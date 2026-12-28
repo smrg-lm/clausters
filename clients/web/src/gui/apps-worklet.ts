@@ -42,6 +42,8 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
     private readonly engine: number;
     private readonly channels: number;
     private readonly block: number;
+    /** Whether its engine was closed, another taking its place. */
+    private gone = false;
     /** The block's samples, viewed where the engine writes them. */
     private view: Float32Array | null = null;
     /** The block read at the input, viewed where the engine reads it. */
@@ -63,7 +65,15 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
         // the same instant between two quanta, as the page's engine answers
         // a clock anchor (`engine/worklet.ts`)
         this.port.onmessage = (e: MessageEvent<{ type?: string }>) => {
-            if (e.data?.type !== "clock") return;
+            if (e.data?.type === "end") {
+                // the page closes this thread's context: its stack and its
+                // storage go back to the shared memory
+                this.gone = true;
+                (exports as { __wbindgen_thread_destroy?: () => void }).__wbindgen_thread_destroy?.();
+                this.port.postMessage({ type: "ended" });
+                return;
+            }
+            if (e.data?.type !== "clock" || this.gone) return;
             this.port.postMessage({
                 type: "clock",
                 clock: apps_engine_clock(this.engine),
@@ -90,6 +100,7 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
     }
 
     process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+        if (this.gone) return false;
         const out = outputs[0];
         if (out === undefined || out.length === 0) return true;
         const frames = out[0]!.length;
@@ -97,6 +108,10 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
         for (let at = 0; at < frames; at += this.block) {
             if (input !== undefined && input.length > 0) this.feed(input, at);
             const ptr = apps_engine_process(this.engine);
+            if (ptr === 0) {
+                this.gone = true;
+                return false;
+            }
             const view = this.viewed(this.view, ptr, this.block * this.channels);
             this.view = view;
             for (let c = 0; c < out.length; c++) {

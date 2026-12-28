@@ -872,6 +872,71 @@ pub fn engine_pair_full(
     control_buses: usize,
     limits: Limits,
 ) -> (Engine, EngineHandle) {
+    engine_pair_of(EngineSpec {
+        sample_rate,
+        channels,
+        workers,
+        ipc,
+        audio_buses,
+        control_buses,
+        limits,
+        after: None,
+    })
+}
+
+/// What an engine is made with.
+pub struct EngineSpec {
+    pub sample_rate: f32,
+    pub channels: usize,
+    /// DSP threads for the parallel groups; `0` is sequential.
+    pub workers: usize,
+    /// The shared segment its control buses, clocks and taps live in.
+    pub ipc: Option<Arc<Segment>>,
+    pub audio_buses: usize,
+    pub control_buses: usize,
+    pub limits: Limits,
+    /// The engine this one takes the place of.
+    pub after: Option<After>,
+}
+
+/// **What an engine that takes another's place goes on from**
+/// ([`EngineHandle::after`]): the time the other had counted, its load table
+/// and its random generators. Everything else an engine holds -- its nodes,
+/// its schedule, its buffers -- is its own, and whoever holds the server
+/// gives it again.
+#[derive(Clone)]
+pub struct After {
+    /// The seconds it had processed. The clock goes on in **time**: at
+    /// another rate the count is another number for the same instant, so
+    /// `samples / rate` never jumps for whoever reads it.
+    seconds: f64,
+    meters: Arc<Meters>,
+    generators: Arc<Generators>,
+}
+
+impl After {
+    /// Where the clock of an engine at `sample_rate` starts: the block at or
+    /// after the instant the other stopped, so time never goes back.
+    fn samples(&self, sample_rate: f32) -> u64 {
+        let samples = self.seconds * f64::from(sample_rate);
+        // under a millionth of a sample is the division's rounding
+        let blocks = (samples / BLOCK_SIZE as f64 - 1e-6).ceil().max(0.0);
+        blocks as u64 * BLOCK_SIZE as u64
+    }
+}
+
+/// The engine `spec` describes, and its handle.
+pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
+    let EngineSpec {
+        sample_rate,
+        channels,
+        workers,
+        ipc,
+        audio_buses,
+        control_buses,
+        limits,
+        after,
+    } = spec;
     let limits = limits.clamped();
     // No ceiling: how many buses there are is a configured resource, and what
     // it costs is memory plus the per-block write checks (`tests/bus_scale.rs`
@@ -894,17 +959,26 @@ pub fn engine_pair_full(
     });
     // With an IPC segment the control buses live inside it, so their count is
     // whatever the segment was created with (read back from its header).
+    let now = after.as_ref().map_or(0, |after| after.samples(sample_rate));
     let control_buses = match &ipc {
         Some(segment) => {
+            // the counter first: a peer that reads the rate on both sides of
+            // it never divides one engine's samples by the other's rate
+            segment.clock().store(now, Ordering::Release);
             segment.set_sample_rate(sample_rate as f64);
             segment.control_buses()
         }
         None => ControlBuses::new(control_buses),
     };
-    let meters = Meters::new(workers);
-    let sample_clock = Arc::new(AtomicU64::new(0));
+    let meters = match &after {
+        Some(after) => after.meters.after(workers),
+        None => Meters::new(workers),
+    };
+    let sample_clock = Arc::new(AtomicU64::new(now));
+    // A transport has not run in the time before this engine: its clock
+    // starts at zero whatever the device's starts at.
     let transport_clocks: Arc<[TransportClocks]> = (0..limits.transports)
-        .map(|_| TransportClocks::default())
+        .map(|_| TransportClocks::stood(now))
         .collect();
     if let Some(segment) = &ipc {
         segment.set_transports(limits.transports);
@@ -914,7 +988,10 @@ pub fn engine_pair_full(
     let node_costs = Arc::clone(tree.costs());
     let tap_buses = vec![-1i32; ipc.as_ref().map_or(0, |s| s.taps())];
     let segment = ipc.clone();
-    let generators = Generators::seeded(clausters_core::math::rng::entropy_seed());
+    let generators = match after {
+        Some(after) => after.generators,
+        None => Generators::seeded(clausters_core::math::rng::entropy_seed()),
+    };
     let latency = Latency::default();
     let engine = Engine {
         generators: Arc::clone(&generators),
@@ -930,9 +1007,9 @@ pub fn engine_pair_full(
         input_read: 0,
         input_slack: (usize::MAX, 0),
         latency: latency.clone(),
-        now: 0,
+        now,
         transports: (0..limits.transports)
-            .map(|_| TransportState::new())
+            .map(|_| TransportState::stood(now))
             .collect(),
         released: Vec::with_capacity(SCHED_CAPACITY),
         transport_clocks: Arc::clone(&transport_clocks),
@@ -2266,6 +2343,16 @@ impl EngineReading {
 }
 
 impl EngineHandle {
+    /// **What an engine taking this one's place goes on from**, read once
+    /// this one has stopped being processed ([`EngineSpec::after`]).
+    pub fn after(&self) -> After {
+        After {
+            seconds: self.current_samples() as f64 / f64::from(self.sample_rate),
+            meters: Arc::clone(&self.meters),
+            generators: Arc::clone(&self.generators),
+        }
+    }
+
     /// Enqueues a command. Returns it back if the FIFO is full so the caller
     /// can retry or report failure.
     // A command is as wide as a synth's stage mask (`Cmd::AddSynth`), which
