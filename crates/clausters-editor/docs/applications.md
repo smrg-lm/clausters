@@ -538,6 +538,10 @@ is lost and there is nothing to undo. What the device does not take is
 refused, and so is any change while something records: the engine goes on as
 it was, and the section says why.
 
+The right end of the status bar says how that engine is: its sample rate, how
+much of its time the sound takes and how many synths play. A click on it opens
+the rest of its figures.
+
 When the applications start, a device that is not there or a rate it no
 longer has gives way to the machine's own, so they are heard all the same.
 

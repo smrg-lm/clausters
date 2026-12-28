@@ -678,12 +678,15 @@ what marks the point on the picture (a plot's hairline and dot) is the
 view's, and the words are the bar's.
 
 **The server's state** is one of the host's own sections (`server`), at the
-bar's right end on a host with a server: its sample rate, its average **DSP
-load** where it has a clock (`N% DSP`: the audio thread's time per block
-against the time it has for it, which is not the process's CPU; see
-`/server_status` in [`schemas.md`](schemas.md)) and how many synths run, with
-a dot that warns past 80 % of the block budget -- read from its `/server_status` reply, which the host
-asks once a second while a bar on screen says it, and never while none does.
+bar's right end: the state of the server its window plays on, which is the
+applications' engine for an application's window, whether or not the host has
+a server, and the server the host is attached to for any other. It says its
+sample rate, its average **DSP load** where it has a clock (`N% DSP`: the
+audio thread's time per block against the time it has for it, which is not the
+process's CPU; see `/server_status` in [`schemas.md`](schemas.md)) and how
+many synths run, with a dot that warns past 80 % of the block budget -- read
+from its `/server_status` reply, which the host asks of each once a second
+while a bar on screen says it, and never while none does.
 **Clicking it opens every figure of that reply over the bar** -- synths,
 groups, UGens and defs loaded; the average and peak DSP load and the late blocks
 ("no clock" where the server has none); the nominal and actual rates and the
@@ -691,16 +694,17 @@ samples a disk stream starved -- a list that is read, said again as each
 reply comes while it is open.
 
 **In a dock, the bar is the dock's.** A window along the dock's bottom edge
-(`dock_edge` `bottom`) that carries a bar is the dock's **footer**, and its bar
-speaks for the pane with the keyboard: it shows that pane's last thing done,
-its lines when clicked, its work in progress and its sections, inside the
-footer's own (the footer's left ones first and its right ones last, so what
-the application says stands at the bar's edges), and what is under the pointer
-in whichever pane it is over. No pane of that dock carves a band of its own,
-and a section of a pane's pressed on the footer performs the verb on the pane.
-A footer that holds nothing is as tall as one line of its bar, whatever `h` it
-declares. A dock with no footer leaves each pane its own bar, and a window
-taken out of the dock carves its own again.
+(`dock_edge` `bottom`) that carries a bar is the dock's **footer**, and its
+bar speaks for the pane with the keyboard, the server it plays on included: it
+shows that pane's last thing done, its lines when clicked, its work in
+progress and its sections, inside the footer's own (the footer's left ones
+first and its right ones last, so what the application says stands at the
+bar's edges), and what is under the pointer in whichever pane it is over. No
+pane of that dock carves a band of its own, and a section of a pane's pressed
+on the footer performs the verb on the pane. A footer that holds nothing is as
+tall as one line of its bar, whatever `h` it declares. A dock with no footer
+leaves each pane its own bar, and a window taken out of the dock carves its
+own again.
 
 A window that wants the pixels back says `status` false. It is **on by default**,
 because a bar nobody turns on is a bar nobody hears from, and the refusals it

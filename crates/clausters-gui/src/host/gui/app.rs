@@ -924,13 +924,11 @@ impl App {
             next_wake = Some(next_wake.map_or(self.next_read_back, |t| t.min(self.next_read_back)));
         }
 
-        // **The server, asked how it is** while a shown bar says it, and
+        // **The servers, asked how they are** while a shown bar says it, and
         // never while none does
         if self.host.says_server(&shown) {
             if now >= self.next_server_status {
-                if let Some(server) = self.host.server() {
-                    let _ = server.send(crate::host::status::server_status_ask());
-                }
+                self.host.ask_servers(&shown);
                 let period = Duration::from_millis(crate::host::status::SERVER_MS.into());
                 self.next_server_status = now + period;
             }

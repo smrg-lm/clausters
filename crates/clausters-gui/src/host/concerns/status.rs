@@ -232,28 +232,69 @@ impl Host {
         }
         out.extend(of(def_id, Side::Right));
         // **the server, at the far end**: the host's, said once per bar
-        if let Some(server) = self
-            .server_said
-            .as_ref()
-            .filter(|_| self.server().is_some())
-        {
+        if let Some(server) = self.bar_server(def_id) {
             out.push((def_id, server.section()));
         }
         out
     }
 
-    /// **Whether a bar of `shown` says the server**: one carved and shown,
-    /// on a host with a server, whose reader did not hide it. The fronts
-    /// ask the server how it is ([`SERVER_MS`]) only while one does.
-    pub(crate) fn says_server(&self, windows: &[i32]) -> bool {
-        self.server().is_some()
+    /// **Which server window `def_id`'s bar speaks of**: the one its window
+    /// plays on, or -- for a dock's footer -- the one the pane it speaks for
+    /// does. An application's window plays on the applications' engine,
+    /// whose rate and load are its own beside the attached server's.
+    pub(crate) fn player_of(&self, def_id: i32) -> Player {
+        if self.source_of(self.status_voice(def_id)).is_some() {
+            Player::Applications
+        } else {
+            Player::Attached
+        }
+    }
+
+    /// How the server window `def_id`'s bar speaks of last said it is.
+    fn bar_server(&self, def_id: i32) -> Option<&ServerStatus> {
+        match self.player_of(def_id) {
+            Player::Applications => self.apps_said.as_ref(),
+            Player::Attached => (self.server_said.as_ref()).filter(|_| self.server().is_some()),
+        }
+    }
+
+    /// Whether window `def_id` has a bar of its own on screen.
+    fn carves_bar(&self, def_id: i32) -> bool {
+        !self.status_away(def_id) && self.window_def(def_id).is_some_and(shown)
+    }
+
+    /// Whether a bar of `windows` says how `player` is.
+    fn says(&self, player: Player, windows: &[i32]) -> bool {
+        (player == Player::Applications || self.server().is_some())
             && !self.status_hidden().contains(SERVER)
             && windows
                 .iter()
-                .any(|&def| !self.status_away(def) && self.window_def(def).is_some_and(shown))
+                .any(|&def| self.carves_bar(def) && self.player_of(def) == player)
     }
 
-    /// **The server said how it is** (its `/server_status.reply`): what the
+    /// **Whether a bar of `windows` says a server**: one carved and shown,
+    /// whose window has a server to speak of, and whose reader did not hide
+    /// it. The fronts ask how they are ([`Self::ask_servers`]) every
+    /// [`SERVER_MS`], and only while one does.
+    pub(crate) fn says_server(&self, windows: &[i32]) -> bool {
+        self.says(Player::Attached, windows) || self.says(Player::Applications, windows)
+    }
+
+    /// **Asks each server a bar of `windows` speaks of how it is**; what it
+    /// answers is heard by [`Self::heard_server`].
+    pub(crate) fn ask_servers(&mut self, windows: &[i32]) {
+        if self.says(Player::Attached, windows)
+            && let Some(server) = self.server()
+        {
+            let _ = server.send(server_status_ask());
+        }
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if self.says(Player::Applications, windows) {
+            self.ask_applications_engine();
+        }
+    }
+
+    /// **`player` said how it is** (its `/server_status.reply`): what the
     /// bars say of it and the list of its figures where one is open, and
     /// the windows to draw again where that moved, each with whether its
     /// frame is a whole one.
@@ -265,18 +306,27 @@ impl Host {
     /// figures open is drawn whole: the list is in its picture.
     pub(crate) fn heard_server(
         &mut self,
+        player: Player,
         args: &[clausters_core::wire::osc::OscType],
     ) -> Vec<(i32, bool)> {
         let said = ServerStatus::read(args);
-        if said == self.server_said {
+        let held = match player {
+            Player::Attached => &mut self.server_said,
+            Player::Applications => &mut self.apps_said,
+        };
+        if said == *held {
             return Vec::new();
         }
-        self.server_said = said;
+        *held = said;
+        let speak: Vec<i32> = (self.window_def_ids().into_iter())
+            .filter(|&def| self.carves_bar(def) && self.player_of(def) == player)
+            .collect();
         // **an open list of the figures says them again**, where it is
-        let rows = self.server_rows();
+        let rows = speak.first().map(|&def| self.server_rows(def));
         let mut listing = Vec::new();
         for (&def, popups) in &mut self.popups {
-            if let Some(stack) = popups.stack.as_mut()
+            if let Some(rows) = rows.as_ref().filter(|_| speak.contains(&def))
+                && let Some(stack) = popups.stack.as_mut()
                 && stack.owner == crate::host::popup::Owner::Server
                 && let Some(level) = stack.levels.first_mut()
             {
@@ -284,18 +334,17 @@ impl Host {
                 listing.push(def);
             }
         }
-        self.window_def_ids()
+        speak
             .into_iter()
-            .filter(|&def| !self.status_away(def) && self.window_def(def).is_some_and(shown))
             .map(|def| (def, listing.contains(&def)))
             .collect()
     }
 
-    /// **The server's figures**, as rows of a list that is read: what a
-    /// press on the bar's section of the server opens, and what an open one
+    /// **The figures of the server window `def_id`'s bar speaks of**, as
+    /// rows of a list that is read: what a press on its section opens, and what an open one
     /// is rewritten with as each reply comes.
-    pub(crate) fn server_rows(&self) -> Vec<Entry> {
-        let Some(status) = &self.server_said else {
+    pub(crate) fn server_rows(&self, def_id: i32) -> Vec<Entry> {
+        let Some(status) = self.bar_server(def_id) else {
             return Vec::new();
         };
         status

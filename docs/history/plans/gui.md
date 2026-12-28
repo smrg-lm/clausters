@@ -15967,3 +15967,16 @@ module of its own.
   **Fixed (2026-12-26):** every size goes through `cli::held`, the rule the
   server's line has; two programs asked for at once, and `--save-to` with none
   that writes a file, are refused.
+
+- ✅ **An application's status bar says the script's server and not the engine
+  it plays on** *(2026-12-28, while booting that engine at another rate;
+  design error)*. The `server` section of a bar was the `/server_status` of
+  the server the host is attached to, in every window. An application plays on
+  the applications' engine, so with that one at 96 kHz beside a server at 48
+  the audio editor's bar read 48 kHz, the other's load and none of its own
+  synths; with no server attached it said nothing.
+  **Fixed (2026-12-28):** a bar says the server its window plays on
+  (`Host::player_of`), a dock's footer the one of the pane it speaks for.
+  Each front asks the servers its shown bars speak of (`Host::ask_servers`),
+  the applications' engine as a client of its own, and the two answers are
+  kept apart; the figures a click opens are the same server's.

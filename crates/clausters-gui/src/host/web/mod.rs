@@ -436,10 +436,10 @@ struct WebApp {
     /// The animation tick, running while the current def has live widgets
     /// (meter/scope/canvas).
     tick: Option<Interval>,
-    /// The read-back interval, running while a server is attached and a
-    /// canvas is open ([`crate::host::readback`]).
+    /// The read-back interval, running while a canvas is open and there is a
+    /// server to ask ([`crate::host::readback`]).
     read_back: Option<Interval>,
-    /// The read-back's beats since the server was last asked how it is,
+    /// The read-back's beats since the servers were last asked how they are,
     /// for a status bar that says it ([`crate::host::status::SERVER_MS`]).
     server_beats: u32,
     /// The document's `visibilitychange` listener: a tab put in the
@@ -896,15 +896,18 @@ impl WebApp {
         }
     }
 
-    /// Starts or stops the read-back interval: running while a server is
-    /// attached and a canvas is open, at the period the native front asks at.
+    /// Starts or stops the read-back interval: running while a canvas is open
+    /// and there is a server to ask, the attached one or the applications'
+    /// engine an open window plays on, at the period the native front asks at.
     /// Each beat asks only when some bound widget is read back, so a binding
     /// made after the tree changed is read back too.
     fn ensure_read_back(&mut self) {
         let Some(window) = web_sys::window() else {
             return;
         };
-        let wanted = self.host.server().is_some() && !self.canvases.is_empty();
+        let asks = self.host.server().is_some()
+            || (self.canvases.keys()).any(|def| self.host.source_of(*def).is_some());
+        let wanted = asks && !self.canvases.is_empty();
         match (wanted, self.read_back.is_some()) {
             (true, false) => {
                 let host = self.id;
@@ -939,8 +942,14 @@ impl WebApp {
     /// back by nobody until it is seen again.
     fn read_back_now(&mut self) {
         let open = self.visible_defs();
-        if self.host.server().is_none() {
-            return;
+        // **the servers, asked how they are** while a shown bar says it, on
+        // the read-back's beat at the period a native host asks at
+        if self.host.says_server(&open) {
+            let every = crate::host::status::SERVER_MS / crate::host::readback::READ_BACK_MS;
+            if self.server_beats == 0 {
+                self.host.ask_servers(&open);
+            }
+            self.server_beats = (self.server_beats + 1) % every.max(1);
         }
         let asks = self.host.read_back_asks(&open);
         let Some(server) = self.host.server() else {
@@ -948,15 +957,6 @@ impl WebApp {
         };
         for msg in asks {
             let _ = server.send(msg);
-        }
-        // **the server, asked how it is** while a shown bar says it, on the
-        // read-back's beat at the period a native host asks at
-        if self.host.says_server(&open) {
-            let every = crate::host::status::SERVER_MS / crate::host::readback::READ_BACK_MS;
-            if self.server_beats == 0 {
-                let _ = server.send(crate::host::status::server_status_ask());
-            }
-            self.server_beats = (self.server_beats + 1) % every.max(1);
         }
         for def in &open {
             if self.host.reads_back(&[*def]) {

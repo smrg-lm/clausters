@@ -113,8 +113,9 @@ pub(crate) trait Front {
             return true;
         }
         // **how the server is**, which a status bar says
+        let attached = super::status::Player::Attached;
         if msg.addr == "/server_status.reply" {
-            for (def_id, whole) in self.host_mut().heard_server(&msg.args) {
+            for (def_id, whole) in self.host_mut().heard_server(attached, &msg.args) {
                 if !self.window_open(def_id) {
                     continue;
                 }

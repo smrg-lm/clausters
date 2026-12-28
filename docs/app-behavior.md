@@ -1310,8 +1310,12 @@ code that keeps it lives.
   and says why in the section, and so does one made while something records,
   which nothing interrupts. Every window goes on from where it was, at the
   same second: what played is paused, and its position, its loop, its takes
-  and its tracks are the same. It is no history. At the start alone, what the device does not have gives way
-  to the machine's own.
+  and its tracks are the same. It is no history. At the start alone, what the
+  device does not have gives way to the machine's own.
+- **A status bar says the server its window plays on.** An application's says
+  the applications' engine (its rate, its load, its synths), whichever server
+  a script is attached to and with none; a dock's footer says the one of the
+  pane it speaks for (`Host::player_of`).
 - **What a control shows is the hand's while a hand is on it, then the
   bus's that drives it, then what its owner last stated**, and no writer is
   turned away: each writes its own layer and the first there is shows

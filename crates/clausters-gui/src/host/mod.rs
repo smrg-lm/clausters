@@ -734,6 +734,9 @@ pub struct Host {
     /// ([`status::ServerStatus`]): what the bars say of it and the figures
     /// a press on that opens. None before one came.
     server_said: Option<status::ServerStatus>,
+    /// **How the applications' engine is**, the same of it: what the bar of
+    /// an application's window says, which plays there.
+    apps_said: Option<status::ServerStatus>,
     /// **The panes whose bar is their dock's footer's** ([`status`]): they
     /// carve no band, and the footer says what they would have. Set by the
     /// front that docks them.
@@ -1069,6 +1072,7 @@ impl Host {
             themes: Default::default(),
             preferences: Default::default(),
             server_said: None,
+            apps_said: None,
             status_away: Default::default(),
             status_voice: HashMap::new(),
             readings: Default::default(),

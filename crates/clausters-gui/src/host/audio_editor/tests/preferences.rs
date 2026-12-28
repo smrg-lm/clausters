@@ -259,6 +259,17 @@ fn chosen(host: &mut Host, seq: i32, set: Value) -> Vec<HostEffect> {
     door(host, GUI_PREFERENCES, args, ClientId::own())
 }
 
+/// Window `def_id`'s status bar asked for as a front asks, until it says the
+/// applications' engine runs at `rate`: no server is attached here.
+fn bar_says(host: &mut Host, def_id: i32, rate: &str) {
+    assert!(host.says_server(&[def_id]), "the bar speaks of the engine");
+    host.ask_servers(&[def_id]);
+    until(host, "the bar never said the engine's rate", |h| {
+        (h.status_sections(def_id).iter())
+            .any(|(_, s)| s.key == crate::host::status::SERVER && s.text.starts_with(rate))
+    });
+}
+
 /// **What is chosen of the engine boots it again**, with the window open over
 /// its file: it is answered, in force and kept once the engine runs so, and
 /// what is asked meanwhile waits its turn. What the device refuses changes
@@ -270,6 +281,7 @@ fn a_choice_of_the_engine_s_is_in_force_once_it_runs_so() {
     let mut host = host_on_a_card(&kept, false);
     let def_id = opened(&mut host, &path);
     assert_eq!(rate_of(&host), Some(48_000.0));
+    bar_says(&mut host, def_id, "48 kHz");
     command(&mut host, def_id, "preferences");
     let mut labels = Vec::new();
     texts(&dialog_over(&host, def_id).unwrap(), &mut labels);
@@ -289,6 +301,7 @@ fn a_choice_of_the_engine_s_is_in_force_once_it_runs_so() {
     assert_eq!(rate_of(&host), Some(96_000.0));
     let read = host.source_of(def_id).map(|source| source.sample_rate());
     assert_eq!(read, Some(96_000.0), "the window's cursor reads that one");
+    bar_says(&mut host, def_id, "96 kHz");
     let now = json!({
         "engine": {"rate": 96_000, "channels": 4.0}, "audio": {"rms": false}
     });

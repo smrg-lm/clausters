@@ -192,9 +192,6 @@ partial redraw leaves) is said in the report, not taken as checked.
 
 ### The near work
 
-- ⬜ **An application's status bar says the script's server and not the engine
-  it plays on** *(`crates/clausters-gui/PLAN.md`, Found by use)*.
-
 - ⬜ **The multitrack's open entry that is no widget**. "A UGen over the
   stretch tiers" *(`crates/clausters-server/PLAN.md`, Future directions)*
   waits on a use.

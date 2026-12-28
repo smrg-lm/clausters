@@ -979,7 +979,7 @@ impl Gestures {
                     let Some(rect) = parts.iter().find(|(p, _)| *p == part).map(|(_, r)| *r) else {
                         return;
                     };
-                    let rows = host.server_rows();
+                    let rows = host.server_rows(ctx.def_id);
                     let size = popup::list_size(host.metrics_for(ctx.def_id));
                     let stack = Stack::new(Owner::Server, rows, Anchor::Below(rect), size);
                     let others = host.open_popup(ctx.def_id, stack);

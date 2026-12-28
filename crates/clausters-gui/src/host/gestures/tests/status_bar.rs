@@ -7,7 +7,7 @@
 //! alone.
 
 use super::*;
-use crate::host::status::Kind;
+use crate::host::status::{Kind, Player};
 
 /// A window with a bar and one widget in it. Deliberately not through
 /// `host_from`, which turns the bar off for every other test in this file.
@@ -704,11 +704,14 @@ fn the_server_s_reply_moves_the_bars_once() {
         OscType::Long(0),
     ];
     assert_eq!(
-        host.heard_server(&reply),
+        host.heard_server(Player::Attached, &reply),
         vec![(1, false)],
         "the bar says it now, on its live layer"
     );
-    assert!(host.heard_server(&reply).is_empty(), "nothing moved");
+    assert!(
+        host.heard_server(Player::Attached, &reply).is_empty(),
+        "nothing moved"
+    );
     assert!(!host.says_server(&[1]), "no server, nothing asked");
 }
 
@@ -748,7 +751,10 @@ fn a_press_on_the_server_opens_its_figures() {
             OscType::Long(0),
         ]
     };
-    assert_eq!(host.heard_server(&reply(3)), vec![(1, false)]);
+    assert_eq!(
+        host.heard_server(Player::Attached, &reply(3)),
+        vec![(1, false)]
+    );
     let i = host
         .status_sections(1)
         .iter()
@@ -768,7 +774,7 @@ fn a_press_on_the_server_opens_its_figures() {
     };
     assert_eq!(synths(&host), ("Synths".into(), Some("3".into())));
     assert_eq!(
-        host.heard_server(&reply(5)),
+        host.heard_server(Player::Attached, &reply(5)),
         vec![(1, true)],
         "the open list is in the picture"
     );
@@ -777,6 +783,77 @@ fn a_press_on_the_server_opens_its_figures() {
         ("Synths".into(), Some("5".into())),
         "said again while open"
     );
+}
+
+/// **A bar says the server its window plays on**: an application's the
+/// applications' engine, attached server or none, and any other window's the
+/// attached one; a dock's footer says the one of the pane it speaks for.
+#[test]
+fn a_bar_says_the_server_its_window_plays_on() {
+    use crate::host::status::SERVER;
+    struct Own;
+    impl crate::host::seams::BusSource for Own {
+        fn control(&self, _index: usize) -> f32 {
+            0.0
+        }
+    }
+    let fake_server = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    let leg = crate::host::ServerLeg::connect(fake_server.local_addr().unwrap()).unwrap();
+    let with_windows = |mut host: Host| {
+        for id in [1, 2, 3] {
+            host.handle_packet(
+                OscPacket::Message(OscMessage {
+                    addr: GUI_DEF.into(),
+                    args: vec![
+                        OscType::Int(id),
+                        OscType::String(r#"{"type":"window","children":[]}"#.into()),
+                    ],
+                }),
+                from(),
+            );
+        }
+        host.window_sources.insert(2, std::sync::Arc::new(Own));
+        host
+    };
+    let mut host = with_windows(Host::new().with_server(leg));
+    let reply = |rate: f64| {
+        let mut args = vec![OscType::Int(0); 4];
+        args.extend([OscType::Float(2.0), OscType::Float(4.0)]);
+        args.extend([OscType::Double(rate), OscType::Double(rate)]);
+        args
+    };
+    let says = |host: &Host, id: i32| {
+        (host.status_sections(id).into_iter())
+            .find(|(_, s)| s.key == SERVER)
+            .map(|(_, s)| s.text.split(" |").next().unwrap().to_string())
+    };
+    let mut moved = host.heard_server(Player::Attached, &reply(48_000.0));
+    moved.sort_unstable();
+    assert_eq!(moved, [(1, false), (3, false)], "the others stand");
+    assert_eq!(says(&host, 2), None, "never the other server's figures");
+    assert_eq!(
+        host.heard_server(Player::Applications, &reply(96_000.0)),
+        [(2, false)]
+    );
+    assert_eq!(says(&host, 1).as_deref(), Some("48 kHz"));
+    assert_eq!(says(&host, 2).as_deref(), Some("96 kHz"));
+    // the figures a press opens are the same server's
+    let rate = |host: &Host, id: i32| {
+        (host.server_rows(id).into_iter())
+            .find(|e| e.label == "Sample rate")
+            .and_then(|e| e.key)
+    };
+    assert_eq!(rate(&host, 1).as_deref(), Some("48000 Hz"));
+    assert_eq!(rate(&host, 2).as_deref(), Some("96000 Hz"));
+    // a footer speaking for the application's pane
+    host.set_status_away(2, true);
+    host.set_status_voice(3, Some(2));
+    assert_eq!(says(&host, 3).as_deref(), Some("96 kHz"));
+    host.set_status_voice(3, Some(1));
+    assert_eq!(says(&host, 3).as_deref(), Some("48 kHz"));
+    // and with no server attached an application's still says its engine
+    let alone = with_windows(Host::new());
+    assert!(alone.says_server(&[2]) && !alone.says_server(&[1]));
 }
 
 /// **An edit is said by what made it, over whatever was said before**: a

@@ -113,6 +113,11 @@ pub enum EngineSaid {
     },
 }
 
+/// The tag the host's status bars are the applications' engine's client by
+/// ([`Host::ask_applications_engine`]): the one under the application's own,
+/// far from those a program counts its clients up from.
+const BARS_TAG: u32 = clausters_app_engine::OWN_TAG - 1;
+
 /// What a client asking for the applications' engine is answered
 /// ([`super::GUI_ENGINE`]).
 #[derive(Debug, Default)]
@@ -464,6 +469,40 @@ impl Host {
     pub fn engine_send(&mut self, bytes: Vec<u8>, peer: u32) -> Result<(), String> {
         self.audio_host()
             .ask(super::audio_app::ToApp::Packet { bytes, peer })
+    }
+
+    /// **Asks the applications' engine how it is**, for the status bars that
+    /// speak of it ([`super::status`]).
+    pub(super) fn ask_applications_engine(&mut self) {
+        let ask = OscPacket::Message(super::status::server_status_ask());
+        if let Some(audio) = self.audio.as_mut()
+            && let Ok(bytes) = clausters_core::wire::osc::encode(&ask)
+        {
+            let _ = audio.ask(ToApp::Packet {
+                bytes,
+                peer: BARS_TAG,
+            });
+        }
+    }
+
+    /// **The applications' engine answered the bars** (`bytes`, its reply to
+    /// [`Self::ask_applications_engine`]): the ones that speak of it are
+    /// drawn again where that moved.
+    fn bars_heard(&mut self, bytes: &[u8]) {
+        let Ok(OscPacket::Message(said)) = clausters_core::wire::osc::decode_packet(bytes) else {
+            return;
+        };
+        if said.addr != "/server_status.reply" {
+            return;
+        }
+        let moved = self.heard_server(super::status::Player::Applications, &said.args);
+        (self.pending_effects).extend(moved.into_iter().map(|(def_id, whole)| {
+            if whole {
+                HostEffect::Redraw(def_id)
+            } else {
+                HostEffect::RedrawLive(def_id)
+            }
+        }));
     }
 
     /// **Hands samples a client decoded to the applications' engine**, to be
@@ -1131,6 +1170,10 @@ impl Host {
                     self.booted(taken);
                 }
                 FromApp::Devices { outputs, inputs } => self.devices_found(&outputs, &inputs),
+                FromApp::EngineReply {
+                    peer: BARS_TAG,
+                    bytes,
+                } => self.bars_heard(&bytes),
                 FromApp::EngineReply { peer, bytes } => {
                     self.engine_said.push(EngineSaid::Reply { peer, bytes });
                 }

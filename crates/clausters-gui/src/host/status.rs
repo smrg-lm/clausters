@@ -603,6 +603,16 @@ pub const SERVER: &str = "server";
 /// milliseconds.
 pub const SERVER_MS: u32 = 1000;
 
+/// **Which server a bar speaks of**: the one that plays what its window
+/// shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Player {
+    /// The server the host is attached to.
+    Attached,
+    /// The applications' engine, which an application's window plays on.
+    Applications,
+}
+
 /// What the server is asked how it is with.
 pub fn server_status_ask() -> clausters_core::wire::osc::OscMessage {
     clausters_core::wire::osc::OscMessage {
