@@ -1984,3 +1984,34 @@ fn a_normalize_answers_its_form_and_then_measures_and_renders() {
         "the form goes down: {told}"
     );
 }
+
+/// **The depth a Save As ends in is down while the file is written**, so the
+/// window under it shows the work's progress and the Cancel that stops it.
+#[test]
+fn a_save_as_has_its_form_down_while_the_file_is_written() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let (member, ids) = asking(&mut client, &mut editing);
+    let action = cut(1, &editing);
+    client.run(&mut editing, member, action);
+    let action = verb_of_window(2, &editing, "save_as");
+    client.run(&mut editing, member, action);
+    let action = json!({"verb": "event", "addr": "/gui_event", "window": true,
+        "args": [ids["file"], 3, editing.version(), "chosen", "WAV", "/takes/b.wav"]});
+    client.run(&mut editing, member, action);
+    client.effects.clear();
+    let action = json!({"verb": "event", "addr": "/gui_event", "window": true,
+        "args": [ids["depth:ok"], 4, editing.version(), "click"]});
+    let first = client.begin(&mut editing, member, action);
+    let said = |client: &Client, open: &str| {
+        client.effects.iter().any(|e| {
+            let answer = e["answer"].to_string();
+            answer.contains(&format!(r#""widget":{}"#, ids["depth"])) && answer.contains(open)
+        })
+    };
+    assert!(said(&client, r#""open":0"#), "{:?}", client.effects);
+    let write = until(&mut client, &mut editing, member, first, "batch", 1);
+    let saved = client.finish(&mut editing, member, write);
+    assert!(saved["error"].is_null(), "{saved}");
+    assert_eq!(binding(&mut editing, member)["dirty"], false);
+}

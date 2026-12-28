@@ -546,6 +546,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             json!({ "cue": editor.set_cursor(get("at").as_f64().unwrap_or(0.0)) })
         }
         "play" => json!(editor.space()),
+        "resync" => json!(editor.resync_all(version)),
         "looping" => {
             editor.set_looping(get("on").as_bool().unwrap_or(false));
             json!({})

@@ -362,7 +362,8 @@ pub(super) enum FromApp {
     /// The document a quit was saving ([`ToApp::Save`]) was saved, or was
     /// not: no place given for it, a disk that refused.
     Saved(bool),
-    /// A window shows the file at this path, opened or saved there.
+    /// A window shows the file at this path, opened or saved there, or wrote
+    /// it (an export, a mixdown), once it is written.
     Used(String),
     /// The takes what follows names by number, handed over by reference
     /// (`clausters_apps::audio::shared`, the context's): sent before the answer that names
@@ -2415,6 +2416,15 @@ impl App {
                     }
                     continue;
                 }
+                // files a render left on the disk
+                "wrote" => {
+                    for path in effect["paths"].as_array().into_iter().flatten() {
+                        if let Some(path) = path.as_str() {
+                            self.out.send(Vec::new(), FromApp::Used(path.to_string()));
+                        }
+                    }
+                    continue;
+                }
                 // a conversion's copy: the host makes its window
                 "converted" => {
                     self.out.send(
@@ -2442,7 +2452,10 @@ impl App {
                                 .map_err(|e| format!("{path}: {e}"))
                         });
                     match written {
-                        Ok(()) => continue,
+                        Ok(()) => {
+                            self.out.send(Vec::new(), FromApp::Used(path));
+                            continue;
+                        }
                         Err(why) => {
                             effect = json!({"kind": "say", "reason": why});
                         }

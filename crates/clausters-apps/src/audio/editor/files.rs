@@ -827,15 +827,15 @@ impl AudioEditor {
         self.window_state.let_go.clear();
     }
 
-    /// **The close form answered with a Save that is under way**: down, as the
-    /// other applications' goes at the answer. What it was up for waits for the
-    /// write, and the window can be worked in meanwhile ([`Self::after_save`]).
-    pub(crate) fn close_form_answered(&mut self) -> Vec<Correction> {
+    /// **The form a save under way was asked in** (the depth a Save As ends in,
+    /// or the close form's Save): down, as the other applications' goes at the
+    /// answer. What a close form was up for waits for the write, and the window can be worked in meanwhile ([`Self::after_save`]).
+    pub(crate) fn save_form_answered(&mut self) -> Vec<Correction> {
         let up = self
             .window_state
             .dialogs
             .up()
-            .is_some_and(|open| matches!(open.form, Form::Close | Form::Over));
+            .is_some_and(|open| matches!(open.form, Form::Close | Form::Over | Form::Depth));
         if up {
             forms::corrections(self.window_state.dialogs.hide())
         } else {

@@ -149,7 +149,6 @@ pub struct Commit {
     binding: u64,
     change: Change,
     outcome: Outcome,
-    close_dialog: bool,
 }
 
 impl Command {
@@ -321,7 +320,6 @@ impl Application for AudioEditor {
             outcome.steps = None;
             outcome.planned_steps.clear();
             plan.commit.outcome = outcome;
-            plan.commit.close_dialog = draft.window_state.dialogs.up().is_none();
             return Ok(plan);
         }
         let target = OperationTarget {
@@ -608,7 +606,6 @@ impl Application for AudioEditor {
             binding: self.window_state.binding_generation,
             change,
             outcome,
-            close_dialog: false,
         };
         Ok(Operation {
             target,
@@ -852,12 +849,6 @@ impl Application for AudioEditor {
                 .conversation
                 .applied(delta.outcome.version);
         }
-        // the dialog the save was asked in goes, and the window with it
-        let hidden = if visible && applied && delta.close_dialog {
-            self.window_state.dialogs.hide()
-        } else {
-            Vec::new()
-        };
         if !visible {
             delta.outcome.answer = None;
             delta.outcome.restructure = false;
@@ -907,10 +898,6 @@ impl Application for AudioEditor {
             let mut corrections = self.reread();
             corrections.extend(self.envelope_corrections());
             corrections.extend(self.marker_corrections());
-            corrections.extend(hidden.into_iter().map(|(widget, props)| Correction {
-                widget: i64::from(widget),
-                props,
-            }));
             corrections.extend(self.focus_corrections());
             corrections.extend(self.pane_correction());
             // the list names each file as it is now: a save may have named it

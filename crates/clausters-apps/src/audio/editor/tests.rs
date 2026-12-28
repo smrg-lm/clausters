@@ -1573,10 +1573,10 @@ fn what_waits_for_a_save_stays_over_work_it_does_not_hold() {
     assert!(editor.window_state.leaving.is_none());
 
     crate::turn::Converse::ask_before(&mut editor, Leaving::Window, &mut out);
-    let down = editor.close_form_answered();
+    let down = editor.save_form_answered();
     assert_eq!(down.len(), 1, "the form goes down");
     assert!(editor.window_state.dialogs.up().is_none());
-    assert!(editor.close_form_answered().is_empty());
+    assert!(editor.save_form_answered().is_empty());
     assert!(
         editor.window_state.leaving.is_some(),
         "what it was up for waits for the write"
@@ -2559,6 +2559,9 @@ fn the_list_marks_a_file_with_unsaved_work() {
     e.window_state.files_widget = Some(77);
     let told = serde_json::to_value(e.resync_all(2)).unwrap();
     assert!(told.to_string().contains("*take3.wav"), "{told}");
+    // which a window shown again asks by the verb every editor answers
+    let asked = call(&mut e, json!({"verb": "resync"}));
+    assert!(asked.to_string().contains("*take3.wav"), "{asked}");
 }
 
 /// **A compressed file is the document a window reads until it is saved as

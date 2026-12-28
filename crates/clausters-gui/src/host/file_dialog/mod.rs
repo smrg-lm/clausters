@@ -1022,11 +1022,15 @@ impl Drawn {
             Mode::Folder | Mode::Manage => String::new(),
         };
         // what is chosen is used: the folder, or each file, the first last
-        // so that it heads the list
+        // so that it heads the list; of a save its folder, since the file is
+        // whoever writes it's to note, once it is written
         if let Ok(mut recent) = self.recent.lock() {
             let folder = self.request.mode == Mode::Folder;
             for path in paths.iter().rev() {
-                recent.used(path, folder);
+                match self.request.mode {
+                    Mode::Save => recent.used(&split(path).0, true),
+                    _ => recent.used(path, folder),
+                }
             }
         }
         let mut answer = self.close();

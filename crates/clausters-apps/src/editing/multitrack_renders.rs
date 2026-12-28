@@ -167,7 +167,12 @@ impl Editing {
             match landing {
                 Some(intent) => recorded(&mut multitrack, &[intent], rendering.asked.label())?,
                 // **a render to files** leaves the multitrack as it was
-                None => return Ok(rendering.answer()),
+                None => {
+                    let answer = rendering.answer();
+                    ran.effects
+                        .push(effect("wrote", json!({"paths": answer["files"]})));
+                    return Ok(answer);
+                }
             }
         };
         // **a join it landed is the window's**, as a join by hand is: its

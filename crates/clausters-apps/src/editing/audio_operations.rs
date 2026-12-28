@@ -245,7 +245,7 @@ impl Editing {
                 0,
                 0,
                 None,
-                editor.close_form_answered(),
+                editor.save_form_answered(),
             ));
         }
         Some(turned)

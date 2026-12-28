@@ -611,6 +611,21 @@ fn a_save_of_a_new_file_starts_in_the_folder_used_last() {
     assert_eq!(set_on(&opened, 1002)["value"], json!("untitled.mei"));
 }
 
+/// **A save chosen notes its folder and not its file**, which is there only
+/// once it is written, and may never be: the save can be called off.
+#[test]
+fn a_save_chosen_notes_its_folder_alone() {
+    let recent = Recent::default();
+    let asked = request(json!({"mode": "save", "path": "/takes/drums/new.wav"}));
+    let mut d = Drawn::new(20, 1000, asked, recent.clone());
+    d.open();
+    let chosen = d.chosen(vec!["/takes/drums/new.wav".into()]);
+    assert!(chosen.report.is_some());
+    let mut recent = recent.lock().unwrap();
+    assert_eq!(recent.files(&[]), [""; 0]);
+    assert_eq!(recent.folders(), ["/takes/drums"]);
+}
+
 /// **A save opens with the name's stem selected**, so what is typed
 /// replaces it and the extension stays.
 #[test]
