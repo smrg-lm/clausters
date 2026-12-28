@@ -41,7 +41,8 @@ fn region(start: usize, frames: usize, low: f64, high: f64) -> Region {
 /// The plain multiplication of the cells, which the edits are held against.
 fn multiplied(sound: &[f32], region: &Region, gain: f64, size: usize) -> Vec<f32> {
     let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
-    let mut gabor = Gabor::new(size);
+    let mut on = |_| true;
+    let mut gabor = Gabor::new(size, &mut on);
     let level = Level::new(&mut gabor, sound, &cells, &Aim::Gain(gain));
     let mut out = sound.to_vec();
     let origin = cells.origin() as usize;
@@ -59,7 +60,13 @@ fn level_of(sound: &[f32]) -> f64 {
 /// The energy a region has in a sound.
 fn held(sound: &[f32], region: &Region, size: usize) -> f64 {
     let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
-    Level::new(&mut Gabor::new(size), sound, &cells, &Aim::Gain(0.0)).held
+    Level::new(
+        &mut Gabor::new(size, &mut |_| true),
+        sound,
+        &cells,
+        &Aim::Gain(0.0),
+    )
+    .held
 }
 
 /// **Erasing a partial of two leaves the other as if it had been alone.**
@@ -79,7 +86,8 @@ fn a_partial_erased_leaves_the_other_clean() {
 #[test]
 fn what_is_not_edited_is_the_sound_it_was() {
     let sound = hiss(16_384, 0.5);
-    let mut gabor = Gabor::new(1024);
+    let mut on = |_| true;
+    let mut gabor = Gabor::new(1024, &mut on);
     let spectrum = Spectrum::of(&mut gabor, &sound, 61, 256);
     let back = spectrum.sound(&mut gabor, sound.len(), 256);
     let middle = 1_024..15_360;
@@ -146,7 +154,8 @@ fn an_event_is_erased_down_to_its_background() {
 /// The median level of a region's cells, in decibels.
 fn median_of(sound: &[f32], region: &Region, size: usize) -> f64 {
     let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
-    let mut gabor = Gabor::new(size);
+    let mut on = |_| true;
+    let mut gabor = Gabor::new(size, &mut on);
     let mut frame = vec![0.0; size];
     let mut all = Vec::new();
     for col in 0..cells.cols {
@@ -328,4 +337,44 @@ fn a_region_isolated_is_what_was_taken_out() {
     let plain: Vec<f32> = dirty.iter().zip(&cells).map(|(a, b)| a - b).collect();
     let (ours, plain) = (below(&event, &alone), below(&event, &plain));
     assert!(ours > plain + 6.0, "{ours} against {plain} dB");
+}
+
+/// **An edit says how far it is as it is made**, never going back, and one let
+/// go of in its middle stops there with the sound as it was, whichever edit it
+/// is and however long its region.
+#[test]
+fn an_edit_is_followed_and_let_go_of_in_its_middle() {
+    let sound = mixed(&hiss(30_000, 0.1), &sines(30_000, &[(1_000.0, 0.5)]));
+    let short = region(20_000, 200, 500.0, 2_000.0);
+    let long = region(2_000, 26_000, 500.0, 2_000.0);
+    for (over, edit) in [
+        (&short, Edit::Gain(-20.0)),
+        (&long, Edit::Gain(-20.0)),
+        (&long, Edit::Erase),
+        (&long, Edit::Isolate),
+        (&short, Edit::Fill),
+    ] {
+        let mut told = vec![0.0];
+        let mut samples = sound.clone();
+        edit_while(&mut samples, RATE, over, edit, 512, &mut |at| {
+            told.push(at);
+            true
+        })
+        .unwrap();
+        assert!(samples != sound, "{edit:?}");
+        assert!(told.is_sorted(), "{edit:?}");
+        assert!(
+            told.windows(2).all(|w| w[1] - w[0] < 0.4),
+            "{edit:?}: {told:?}"
+        );
+        let mut samples = sound.clone();
+        let mut looks = 0;
+        let ended = edit_while(&mut samples, RATE, over, edit, 512, &mut |_| {
+            looks += 1;
+            looks < told.len() / 2
+        });
+        assert_eq!(ended.unwrap_err(), CALLED_OFF, "{edit:?}");
+        assert_eq!(looks, told.len() / 2, "{edit:?}: nothing more once let go");
+        assert!(samples == sound, "{edit:?}");
+    }
 }

@@ -93,6 +93,7 @@ use serde::{Deserialize, Serialize};
 use crate::dsp::fft::{self, FftScratch, irfft_with, rfft_with};
 use crate::dsp::window::Window;
 use crate::math::rng::WhiteNoise;
+use crate::platform::CALLED_OFF;
 
 /// How many columns a window covers: the hop is a quarter of it.
 const OVERLAP: usize = 4;
@@ -286,6 +287,10 @@ pub enum Edit {
     Isolate,
 }
 
+/// **Who follows an edit as it is made**: told how far it is, from 0 to 1,
+/// and answering whether to go on.
+pub type Watch<'a> = dyn FnMut(f64) -> bool + 'a;
+
 /// **Edits `region` of the mono sound `samples`**, at `rate`, over an
 /// analysis of `size` samples a window: [`SIZES`], a power of two. What is
 /// further than a window from the region is left as it was, to the bit; of a
@@ -297,6 +302,19 @@ pub fn edit(
     edit: Edit,
     size: usize,
 ) -> Result<(), String> {
+    edit_while(samples, rate, region, edit, size, &mut |_| true)
+}
+
+/// [`edit`], **while `watch` says to go on**: one of minutes of sound takes a
+/// minute. Let go, it answers [`CALLED_OFF`] and `samples` is as it was.
+pub fn edit_while(
+    samples: &mut [f32],
+    rate: f64,
+    region: &Region,
+    edit: Edit,
+    size: usize,
+    watch: &mut Watch,
+) -> Result<(), String> {
     if !SIZES.contains(&size) || !fft::supports(size) {
         let (least, most) = (SIZES.start(), SIZES.end());
         return Err(format!(
@@ -304,7 +322,7 @@ pub fn edit(
         ));
     }
     let cells = Cells::of(region, samples.len(), rate, size)?;
-    let mut gabor = Gabor::new(size);
+    let mut gabor = Gabor::new(size, watch);
     let change = match edit {
         Edit::Gain(0.0) => return Ok(()),
         Edit::Gain(db) => {
@@ -320,6 +338,7 @@ pub fn edit(
             let end = region.start.saturating_add(region.frames);
             let gap = every.then(|| region.start..end.min(samples.len()));
             let (from, change) = fill(&mut gabor, samples, &cells, gap)?;
+            gabor.ended()?;
             add(samples, from, &change);
             return Ok(());
         }
@@ -327,10 +346,13 @@ pub fn edit(
             let least = 10f64.powf(-LEAST_DB / 20.0);
             let mut taken = level(&mut gabor, samples, &cells, &Aim::Gain(least));
             taken.iter_mut().for_each(|t| *t = -*t);
-            samples.fill(0.0);
             taken
         }
     };
+    gabor.ended()?;
+    if edit == Edit::Isolate {
+        samples.fill(0.0);
+    }
     add(samples, cells.origin(), &change);
     Ok(())
 }
@@ -489,7 +511,16 @@ impl Cells {
 /// **The STFT and its adjoint**, scaled so that one undoes the other and the
 /// energy of a sound is its spectrum's (a Parseval frame). A spectrum is the
 /// packed half [`rfft_with`] answers.
-struct Gabor {
+struct Gabor<'a> {
+    /// Who follows the edit, and whether it goes on: let go, nothing more is
+    /// transformed.
+    watch: &'a mut Watch<'a>,
+    live: bool,
+    /// The part of the edit being made, and how far it is, both of the whole.
+    part: (f64, f64),
+    reached: f64,
+    /// The spectra taken since the edit began.
+    taken: u32,
     size: usize,
     analysis: Vec<f32>,
     synthesis: Vec<f32>,
@@ -497,13 +528,21 @@ struct Gabor {
     time: Vec<f32>,
 }
 
-impl Gabor {
-    fn new(size: usize) -> Gabor {
+/// How many spectra are taken between two looks at whether to go on.
+const LOOKED: u32 = 64;
+
+impl<'a> Gabor<'a> {
+    fn new(size: usize, watch: &'a mut Watch<'a>) -> Gabor<'a> {
         let mut window = vec![0.0f32; size];
         Window::Hann.fill(&mut window);
         // four squared Hann windows a quarter apart sum to 3/2
         let unit = (1.5 * size as f32).sqrt();
         Gabor {
+            watch,
+            live: true,
+            part: (0.0, 1.0),
+            reached: 0.0,
+            taken: 0,
             size,
             analysis: window.iter().map(|w| w / unit).collect(),
             synthesis: window.iter().map(|w| w / unit * size as f32).collect(),
@@ -512,8 +551,42 @@ impl Gabor {
         }
     }
 
+    /// What follows is the edit from `from` to `to`, of the whole.
+    fn part(&mut self, from: f64, to: f64) {
+        self.part = (from, to);
+        self.at(0.0);
+    }
+
+    /// The part being made is this far, from 0 to 1.
+    fn at(&mut self, within: f64) {
+        let (from, to) = self.part;
+        let at = from + (to - from) * within.clamp(0.0, 1.0);
+        self.reached = self.reached.max(at);
+        self.look();
+    }
+
+    /// Tells how far the edit is and reads whether it goes on.
+    fn look(&mut self) {
+        self.live = self.live && (self.watch)(self.reached);
+    }
+
+    /// Whether the edit was let run to its end.
+    fn ended(&self) -> Result<(), String> {
+        match self.live {
+            true => Ok(()),
+            false => Err(CALLED_OFF.into()),
+        }
+    }
+
     /// The spectrum of the window of `sound` that starts at `at`.
     fn analyse(&mut self, sound: &[f32], at: i64, frame: &mut [f32]) {
+        self.taken = self.taken.wrapping_add(1);
+        if self.taken.is_multiple_of(LOOKED) {
+            self.look();
+        }
+        if !self.live {
+            return;
+        }
         self.read(sound, at);
         for (t, w) in self.time.iter_mut().zip(&self.analysis) {
             *t *= w;
@@ -538,6 +611,9 @@ impl Gabor {
 
     /// Adds the sound of the spectrum `frame` at `at` of `sound`.
     fn synthesize(&mut self, frame: &[f32], sound: &mut [f32], at: usize) {
+        if !self.live {
+            return;
+        }
         irfft_with(frame, &mut self.time, &mut self.scratch);
         for ((s, t), w) in sound[at..].iter_mut().zip(&self.time).zip(&self.synthesis) {
             *s += t * w;
@@ -711,11 +787,15 @@ fn level(gabor: &mut Gabor, sound: &[f32], cells: &Cells, aim: &Aim) -> Vec<f32>
             }
         }
         let part = cells.part(from, TUNED);
+        gabor.part(0.05, 0.15);
         weight = Some(Level::new(gabor, sound, &part, aim).tuned(gabor).0);
     }
     let level = Level::new(gabor, sound, cells, aim);
     match weight {
-        Some(weight) => level.solved(gabor, weight),
+        Some(weight) => {
+            gabor.part(0.2, 1.0);
+            level.solved(gabor, weight)
+        }
         None => level.tuned(gabor).1,
     }
 }
@@ -844,12 +924,15 @@ impl Level<'_> {
         let mut residual: Vec<f32> = self.pushed.iter().map(|p| weight as f32 * p).collect();
         let mut step = residual.clone();
         let mut left = dot(&residual, &residual);
+        let first = left;
         let small = left * SOLVED.1 * SOLVED.1;
         let mut of_step = vec![0.0f32; n];
         for _ in 0..2 * SOLVED.0 {
-            if left <= small {
+            if left <= small || !gabor.live {
                 break;
             }
+            // what is left falls by about as many times at each step
+            gabor.at((left / first).ln() / (small / first).ln());
             project(gabor, self.cells, &step, &mut of_step);
             for (p, s) in of_step.iter_mut().zip(&step) {
                 *p = s + (weight - 1.0) as f32 * *p;
@@ -891,6 +974,7 @@ impl Basis {
         };
         let mut next = vec![0.0f32; first.len()];
         loop {
+            gabor.at(basis.sounds.len() as f64 / SOLVED.0 as f64);
             let last = &basis.sounds[basis.sounds.len() - 1];
             project(gabor, cells, last, &mut next);
             basis.diagonal.push(dot(last, &next));
@@ -903,7 +987,7 @@ impl Basis {
                 }
             }
             let left = dot(&next, &next).sqrt();
-            if left < SOLVED.1 || basis.sounds.len() == SOLVED.0 {
+            if left < SOLVED.1 || !gabor.live || basis.sounds.len() == SOLVED.0 {
                 return basis;
             }
             basis.beside.push(left);
@@ -1137,11 +1221,15 @@ fn fill(
     let mut dual = Spectrum::silent(cols, size);
     let mut turned = Spectrum::silent(cols - 1, size);
     let mut before = x.clone();
-    for _ in 0..MEASURES {
+    for measure in 0..MEASURES {
         let mut off = offsets(gabor, &x, &seen, hop);
         carry(&mut off, &seen, cells);
         let turns = turns(&off, size, hop);
-        for _ in 0..STEPS {
+        for step in 0..STEPS {
+            if !gabor.live {
+                return Ok((origin, Vec::new()));
+            }
+            gabor.at((measure * STEPS + step) as f64 / (MEASURES * STEPS) as f64);
             // the adjoint of what the phase-aware change is measured by
             let mut back = turned.unmeasured(&turns);
             if gap.is_some() {

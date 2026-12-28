@@ -1477,7 +1477,16 @@ code that keeps it lives.
   panel's Cancel button, or Escape while the panel is up, calls the owner's
   work off (`"call_off"`): a render stops before its next piece, the edit it
   was for does not happen, and its pieces are deleted. Closing the window
-  calls it off the same way.
+  calls it off the same way. It is every application's, and is answered
+  before anything the work under way refuses (`Editing::start`): a freeze, a
+  mixdown and a save stop as an edit of a take does. What was called off is
+  no refusal, so the bar says it as something done. **A piece that is long by
+  itself is followed inside**: an edit of a spectrum is made whole before a
+  frame of its render is, so it tells how far it is and looks at the call-off
+  as it goes (`dsp::spectral::edit_while`).
+- **The form that asked for a long work is down while it runs**, a save's
+  depth as a close's Save: over it, the hand could not reach the Cancel that
+  stops the work, and the form's own would only close the form.
 - **What one window does moves what every window offers.** Two windows over
   one structure walk one history, so after an edit in one, the other's menu
   and its keys offer the undo that takes it back: every window's actions are
@@ -2073,7 +2082,7 @@ code that keeps it lives.
 - **A file is handled alike in every application.** The File menu is built
   once (`chrome::file_menu`), the score's and the code editor's with the
   others': New, Open..., Open Recent (the files of the kinds its Open opens,
-  from the host's one list of what was used, `host::recent`, a pick opening
+  from the host's one list of what was opened or written, `host::recent`, a pick opening
   one as Open would), Close File; then Save and Save As...; then, in a page,
   **OPFS** alone between two lines, the files the page keeps
   (`host::file_dialog`, its `manage` mode); then what is the

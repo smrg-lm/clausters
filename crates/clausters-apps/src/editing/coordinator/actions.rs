@@ -46,14 +46,6 @@ impl Session {
                 ));
                 tasks
             }
-            // **The window's work called off** (its progress panel's button,
-            // or Escape): the caller stops the renders under way, each before
-            // its next piece, and a batch that stops so deletes what it wrote.
-            AudioAction::Event { args, .. }
-                if args.get(3).and_then(Value::as_str) == Some("call_off") =>
-            {
-                vec![Task::Effect(Said::CallOff)]
-            }
             AudioAction::Event {
                 addr,
                 mut args,

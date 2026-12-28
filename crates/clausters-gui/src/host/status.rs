@@ -318,7 +318,12 @@ impl Line {
         Line::of_reason(None, &format!("{label}: {why}"))
     }
 
+    /// **What was not done, and why.** Work a hand called off was refused by
+    /// nobody: its line is what the hand did.
     pub fn of_reason(widget: Option<i32>, reason: &str) -> Line {
+        if reason == clausters_core::platform::CALLED_OFF {
+            return Line::of_owner(reason);
+        }
         Line {
             kind: Kind::Refused,
             widget,
@@ -1159,6 +1164,8 @@ mod tests {
 
     #[test]
     fn an_owners_reason_is_a_refusal_too() {
+        let off = Line::of_reason(Some(3), "called off");
+        assert_eq!((off.text.as_str(), off.refusal()), ("called off", None));
         let l = Line::of_reason(Some(3), "a marker is the message it sends");
         assert_eq!(l.kind, Kind::Refused);
         assert_eq!(l.text, "refused: a marker is the message it sends");

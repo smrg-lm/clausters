@@ -195,6 +195,8 @@ struct Disk {
     time_reference: Option<u64>,
     /// The files it was asked to delete.
     deleted: Vec<String>,
+    /// How often it was asked to stop the work under way.
+    called_off: usize,
 }
 impl Caller for Disk {
     fn header(&mut self, path: &str) -> Result<Header, String> {
@@ -221,7 +223,9 @@ impl Caller for Disk {
             let _ = std::fs::remove_file(file);
         }
     }
-    fn call_off(&mut self, _: MemberId) {}
+    fn call_off(&mut self, _: MemberId) {
+        self.called_off += 1;
+    }
 }
 
 /// The peaks a measure of one of the fixture's files writes at `peaks`.
@@ -6225,6 +6229,27 @@ fn a_frozen_track_unfreezes_at_once() {
     assert!(f.editor().multitrack().tracks[0].frozen.is_none());
     f.import(json!({"verb":"undo"}));
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+}
+
+/// **A multitrack's work is called off from its window**: what the panel's
+/// button and Escape send reaches whoever carries the work out, though every
+/// edit is refused meanwhile, and the freeze that stops leaves the track as it
+/// was.
+#[test]
+fn a_freeze_is_called_off_while_it_is_written() {
+    let mut f = Fixture::new();
+    f.one_region("let go");
+    f.windowed(true);
+    let before = f.editor().multitrack().clone();
+    let track = before.tracks[0].id.0;
+    let ran = f.import(json!({"verb":"freeze", "track": track}));
+    let batch = ran.render.expect("its render");
+    let ran = f.gesture(39, 1, "call_off", json!([]));
+    assert_eq!(f.disk.called_off, 1);
+    assert!(!json!(ran.effects).to_string().contains("pending work"));
+    let landed = f.land(batch.run, Err("called off".into()));
+    assert!(matches!(landed.end, Some(Err(_))), "{:?}", landed.end);
+    assert_eq!(*f.editor().multitrack(), before);
 }
 
 /// **What an undo does not take back is no change**: a freeze landed and

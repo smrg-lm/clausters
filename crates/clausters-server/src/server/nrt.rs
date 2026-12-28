@@ -20,7 +20,7 @@
 
 use crate::osc::ClientId;
 use crate::osc::wake::Waker;
-use clausters_core::dsp::spectral::{self, Edit, Region};
+use clausters_core::dsp::spectral::{self, Edit, Region, Watch};
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -831,6 +831,12 @@ impl NrtRunner {
 /// Performs one job. The NRT thread calls this per request; the offline
 /// renderer (`server::render`) calls it directly, synchronously.
 pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
+    run_job_while(job, &mut |_| true)
+}
+
+/// [`run_job`], **while `watch` says to go on**: an edit of a spectrum, which
+/// takes a minute over minutes of sound, tells it how far it is.
+pub(crate) fn run_job_while(job: NrtJob, watch: &mut Watch) -> Result<NrtAction, String> {
     match job {
         NrtJob::Alloc {
             frames,
@@ -942,7 +948,7 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
             region,
             edit,
             size,
-        } => spectral(&base, &region, edit, size),
+        } => spectral(&base, &region, edit, size, watch),
         NrtJob::Free => Ok(NrtAction::Clear),
         #[cfg(test)]
         NrtJob::Fault => panic!("a fault made on purpose"),
@@ -955,7 +961,13 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
 /// Edits `region` of the spectrum of every channel of `base`, in place: only
 /// the samples that changed are written, once every channel is edited, so a
 /// refusal writes nothing.
-fn spectral(base: &Buffer, region: &Region, edit: Edit, size: usize) -> Result<NrtAction, String> {
+fn spectral(
+    base: &Buffer,
+    region: &Region,
+    edit: Edit,
+    size: usize,
+    watch: &mut Watch,
+) -> Result<NrtAction, String> {
     if !spectral::SIZES.contains(&size) {
         let (least, most) = (spectral::SIZES.start(), spectral::SIZES.end());
         return Err(format!(
@@ -981,7 +993,9 @@ fn spectral(base: &Buffer, region: &Region, edit: Edit, size: usize) -> Result<N
         .map(|channel| {
             let read = |frame| base.sample(frame, channel);
             let mut samples: Vec<f32> = (from..to).map(read).collect();
-            spectral::edit(&mut samples, base.sample_rate(), &within, edit, size)?;
+            let mut told = |done| watch((channel as f64 + done) / channels as f64);
+            let rate = base.sample_rate();
+            spectral::edit_while(&mut samples, rate, &within, edit, size, &mut told)?;
             Ok(samples)
         })
         .collect::<Result<_, String>>()?;

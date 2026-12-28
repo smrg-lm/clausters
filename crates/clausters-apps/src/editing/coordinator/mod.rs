@@ -58,7 +58,7 @@
 //! none), `layers`, `cursor` (the position a script placed), `locate` (the
 //! position a hand placed), `changed` (the data changed in this gesture),
 //! `closeWindow` and `closedWindow` -- and a run's result. What is the
-//! application's (files to delete, renders called off, a lease let go) is
+//! application's (files to delete, a lease let go) is
 //! a [`Said`] its driver carries out.
 //!
 //! Awaits ([`run::Await`]): steps to carry out, a file to add (its header

@@ -105,7 +105,7 @@ impl Editing {
                 }
             };
             for effect in effects {
-                self.audio_effect(member, effect, lease, caller, ids, ran);
+                self.audio_effect(effect, lease, caller, ids, ran);
             }
             let wait = match end {
                 End::Done(result, completed) => {
@@ -143,7 +143,6 @@ impl Editing {
     /// handed to the window otherwise.
     fn audio_effect(
         &mut self,
-        member: MemberId,
         effect: Said,
         lease: Option<u64>,
         caller: &mut dyn Caller,
@@ -174,7 +173,6 @@ impl Editing {
                 }
             }
             Said::Delete(files) => caller.delete(&files),
-            Said::CallOff => caller.call_off(member),
             Said::Lease => {
                 if let Some(lease) = lease {
                     self.exchange_release(lease);

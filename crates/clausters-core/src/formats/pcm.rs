@@ -1157,7 +1157,7 @@ pub fn fold_blocks(
     let mut at = 0;
     while at < layout.frames {
         if !live.load(std::sync::atomic::Ordering::Acquire) {
-            return Err("called off".into());
+            return Err(crate::platform::CALLED_OFF.into());
         }
         let read = reader
             .read(at, FOLD_BLOCK, &mut block)

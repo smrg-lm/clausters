@@ -14,6 +14,7 @@
 //! left out.
 
 use clausters::server::render::{OscScore, RenderConfig, RenderStats, render_into_while};
+use clausters_core::platform::CALLED_OFF;
 use clausters_editing::apply::{Render, Step};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,7 +68,7 @@ fn carry_one(
     progress: &mut impl FnMut(&str, u64, u64),
 ) -> Result<(), String> {
     if !live.load(Ordering::Acquire) {
-        return Err("called off".into());
+        return Err(CALLED_OFF.into());
     }
     match step {
         Step::Render(job) => {
@@ -305,7 +306,7 @@ fn fed(reads: &[clausters_editing::apply::Read]) -> Result<Fed, String> {
 /// the path it failed on too, and the two full paths of a working file came
 /// first, so a window's status line was cut before the reason began.
 fn failed(path: &str, e: String) -> String {
-    if e == clausters::server::render::CALLED_OFF {
+    if e == CALLED_OFF {
         return e;
     }
     let name = std::path::Path::new(path)
@@ -463,6 +464,94 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"the take");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **An edit of a spectrum is told of and let go of while it is made**:
+    /// all of it is before the first frame of its render, so the bar moves
+    /// through it and a call-off in its middle is heard there.
+    #[test]
+    fn an_edit_of_a_spectrum_is_called_off_in_its_middle() {
+        use clausters::rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType, encoder};
+        const FRAMES: i32 = 96_000;
+        let at = |seconds, messages: Vec<(&str, Vec<OscType>)>| {
+            let packet = OscPacket::Bundle(OscBundle {
+                timetag: OscTime {
+                    seconds,
+                    fractional: 0,
+                },
+                content: (messages.into_iter())
+                    .map(|(addr, args)| {
+                        OscPacket::Message(OscMessage {
+                            addr: addr.into(),
+                            args,
+                        })
+                    })
+                    .collect(),
+            });
+            let bytes = encoder::encode(&packet).unwrap();
+            [&(bytes.len() as i32).to_be_bytes()[..], &bytes].concat()
+        };
+        let (int, float) = (OscType::Int, OscType::Float);
+        let made = vec![
+            ("/buffer_alloc", vec![int(0), int(FRAMES), int(1)]),
+            (
+                "/buffer_fill",
+                vec![int(0), int(0), int(FRAMES), float(0.5)],
+            ),
+            (
+                "/buffer_spectral",
+                vec![
+                    int(0),
+                    OscType::String("gain".into()),
+                    int(0),
+                    int(FRAMES),
+                    float(0.0),
+                    float(400.0),
+                    float(-20.0),
+                ],
+            ),
+        ];
+        let score = OscScore::from_bytes(
+            &[at(0, made), at(2, vec![("/buffer_free", vec![int(0)])])].concat(),
+        )
+        .unwrap();
+        let cfg = RenderConfig {
+            sample_rate: 48_000.0,
+            channels: 1,
+            ..RenderConfig::default()
+        };
+        let (live, mut told) = (AtomicBool::new(true), Vec::new());
+        let whole = render_into_while(
+            &score,
+            &cfg,
+            vec![],
+            &live,
+            |_| Ok(()),
+            |done, of| {
+                told.push((done, of));
+            },
+        );
+        whole.unwrap();
+        assert!(told.is_sorted() && told.iter().all(|(_, of)| *of == FRAMES as u64));
+        assert!(told.len() > 20, "{told:?}");
+        assert_eq!(told.last().unwrap().0, FRAMES as u64);
+        let (mut heard, mut looks) = (0, 0);
+        let off = render_into_while(
+            &score,
+            &cfg,
+            vec![],
+            &live,
+            |_| {
+                heard += 1;
+                Ok(())
+            },
+            |_, _| {
+                looks += 1;
+                live.store(looks < told.len() / 2, Ordering::Release);
+            },
+        );
+        assert_eq!(off.unwrap_err(), CALLED_OFF);
+        assert_eq!((heard, looks), (0, told.len() / 2), "no frame was made");
     }
 
     /// **A render measures what it writes**: the peaks of its output, and

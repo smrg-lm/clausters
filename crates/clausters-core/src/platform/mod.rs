@@ -17,3 +17,7 @@ pub mod folders;
 pub mod mirror;
 pub mod records;
 pub mod threads;
+
+/// **What work let go of before its end answers**, whatever it was doing: it
+/// failed at nothing, so a window says it as what was asked.
+pub const CALLED_OFF: &str = "called off";

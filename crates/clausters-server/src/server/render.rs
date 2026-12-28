@@ -35,8 +35,9 @@ use crate::server::engine::{
     BLOCK_SIZE, Chain, Cmd, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
     Garbage, NodeEventKind, engine_pair_full,
 };
-use crate::server::nrt::{NrtAction, run_job};
+use crate::server::nrt::{NrtAction, run_job_while};
 use crate::server::render_log::{self, LogLine};
+use clausters_core::dsp::spectral::Watch;
 
 /// One score entry: the messages of a bundle, executed atomically at `time`
 /// seconds from the start of the render.
@@ -64,6 +65,12 @@ impl OscScore {
             }
         }
         Ok(Self::sorted(events))
+    }
+
+    /// How many edits of a spectrum it makes.
+    fn edits(&self) -> u32 {
+        let messages = self.events.iter().flat_map(|ev| &ev.messages);
+        messages.filter(|msg| msg.addr == EDIT).count() as u32
     }
 
     /// Every `/def_send faust` in the score, as `(name, format, text)` -- the
@@ -343,6 +350,7 @@ impl OfflineRender {
             dropped: false,
             lanes: EventLanes::default(),
             transports: Default::default(),
+            edits: (0, score.edits()),
         };
         Ok(Self {
             r,
@@ -398,7 +406,19 @@ impl OfflineRender {
         frames: u64,
         sink: &mut impl FnMut(&[f32]) -> Result<(), String>,
     ) -> Result<bool, String> {
-        let (done, lines) = render_log::during(|| self.run(frames, sink));
+        self.step_while(frames, sink, &mut |_| true)
+    }
+
+    /// [`step`](Self::step), **while `watch` says to go on** through the
+    /// score's edits of a spectrum, each made whole between two blocks: it is
+    /// told how far they are, from 0 to 1 over all of them.
+    fn step_while(
+        &mut self,
+        frames: u64,
+        sink: &mut impl FnMut(&[f32]) -> Result<(), String>,
+        watch: &mut Watch,
+    ) -> Result<bool, String> {
+        let (done, lines) = render_log::during(|| self.run(frames, sink, watch));
         self.log.extend(lines);
         done
     }
@@ -407,6 +427,7 @@ impl OfflineRender {
         &mut self,
         frames: u64,
         sink: &mut impl FnMut(&[f32]) -> Result<(), String>,
+        watch: &mut Watch,
     ) -> Result<bool, String> {
         crate::dsp::denormals::flush_to_zero();
         let until = self.r.now.saturating_add(frames);
@@ -447,7 +468,7 @@ impl OfflineRender {
                 self.r.process_block(span.clone(), &mut measured)?;
             }
             self.r.translator.set_subsample(Some(exact));
-            let cmds = self.r.event_cmds(&ev.messages);
+            let cmds = self.r.event_cmds(&ev.messages, watch);
             self.r.translator.set_subsample(None);
             let cmds = cmds.map_err(|e| format!("score event at {:.6}s: {e}", ev.time))?;
             let time = ev.time;
@@ -641,8 +662,7 @@ pub fn render_to_wav_while(
     Ok(stats)
 }
 
-/// What a render that was let go answers.
-pub const CALLED_OFF: &str = "called off";
+pub use clausters_core::platform::CALLED_OFF;
 
 /// **A render driven to its end into `sink`, while `live` holds**, the
 /// `buffers` the caller made put where the score names them first: each run
@@ -690,21 +710,39 @@ fn drive_with(
     for (index, buffer) in buffers {
         render.install(index, buffer)?;
     }
+    let total = render.total_frames();
+    // the frames done, of a render that also has an edit to make
+    let editing = if score.edits() > 0 { EDITING } else { 0.0 };
+    let of = |edited: f64, frames: u64| {
+        let made = (1.0 - editing) * frames as f64;
+        (editing * edited * total as f64 + made).round() as u64
+    };
     let run = cfg.sample_rate.max(1.0) as u64;
     // under what an output stream's ring holds between two drains
     #[cfg(all(target_arch = "wasm32", feature = "synth"))]
     let run = run.min(page_streams::RUN_FRAMES);
-    while !render.step(run, &mut sink)? {
+    loop {
+        let stepped = render.step_while(run, &mut sink, &mut |edited| {
+            progress(of(edited, 0), total);
+            live.load(Ordering::Acquire)
+        });
+        // an edit let go of in its middle ends the render as a run does
+        let called_off = stepped.is_err() && !live.load(Ordering::Acquire);
+        if !called_off && stepped? {
+            break;
+        }
         #[cfg(all(target_arch = "wasm32", feature = "synth"))]
         served.drain();
-        progress(render.frames_done(), render.total_frames());
+        if !called_off {
+            progress(of(1.0, render.frames_done()), total);
+        }
         if !live.load(Ordering::Acquire) {
             #[cfg(all(target_arch = "wasm32", feature = "synth"))]
             served.close();
             return Err(CALLED_OFF.into());
         }
     }
-    progress(render.total_frames(), render.total_frames());
+    progress(total, total);
     let stats = render.finish();
     // what the synths that just went left behind
     #[cfg(all(target_arch = "wasm32", feature = "synth"))]
@@ -789,7 +827,15 @@ struct Renderer {
     lanes: EventLanes,
     /// What each transport was last told, which its lanes are fed by.
     transports: [Told; crate::dsp::DEFAULT_TRANSPORTS],
+    /// The score's edits of a spectrum: how many are made, and how many it
+    /// has.
+    edits: (u32, u32),
 }
+
+/// The command that takes long before a frame of its render is made.
+const EDIT: &str = "/buffer_spectral";
+/// How much of the work of a render with such an edit in it the edit is.
+const EDITING: f64 = 0.9;
 
 /// A transport's loop and end mark as the score last set them, and the
 /// position it is about to be located to, until its lanes are fed from there.
@@ -966,16 +1012,25 @@ impl Renderer {
     /// Translates one event's messages into engine commands, running async
     /// commands (defs, buffers) synchronously right now -- scsynth NRT
     /// semantics: they complete before time advances.
-    fn event_cmds(&mut self, messages: &[OscMessage]) -> Result<Vec<Cmd>, String> {
+    fn event_cmds(
+        &mut self,
+        messages: &[OscMessage],
+        watch: &mut Watch,
+    ) -> Result<Vec<Cmd>, String> {
         let mut cmds = Vec::new();
         for msg in messages {
-            self.message_cmds(msg, &mut cmds)
+            self.message_cmds(msg, &mut cmds, watch)
                 .map_err(|e| format!("{}: {e}", msg.addr))?;
         }
         Ok(cmds)
     }
 
-    fn message_cmds(&mut self, msg: &OscMessage, cmds: &mut Vec<Cmd>) -> Result<(), String> {
+    fn message_cmds(
+        &mut self,
+        msg: &OscMessage,
+        cmds: &mut Vec<Cmd>,
+        watch: &mut Watch,
+    ) -> Result<(), String> {
         match msg.addr.as_str() {
             "/def_send" => {
                 let Some(OscType::String(family)) = msg.args.first() else {
@@ -1010,7 +1065,11 @@ impl Renderer {
                 // translator's pool -- the same one `make_synth` reads to fill a
                 // Faust `soundfile("<bufnum>", n)` zone, so soundfile resolves
                 // offline exactly as it does on the live server.
-                match run_job(job)? {
+                let (made, edits) = self.edits;
+                let of = |done| (f64::from(made) + done) / f64::from(edits.max(1));
+                let action = run_job_while(job, &mut |done| watch(of(done)))?;
+                self.edits.0 += u32::from(msg.addr == EDIT);
+                match action {
                     NrtAction::Install(buffer) => {
                         self.translator.buffers[index as usize] = Some(Arc::clone(&buffer));
                         cmds.push(Cmd::SetBuffer {

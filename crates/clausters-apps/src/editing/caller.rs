@@ -133,6 +133,18 @@ impl Editing {
         caller: &mut dyn Caller,
         ids: &mut IdSpaces,
     ) -> Ran {
+        // **The window's work called off** (its progress panel's button, or
+        // Escape), whichever application has it, and before what it is refused
+        // for: the work under way is what it is about. The caller stops the
+        // renders, each before its next piece, and a batch that stops so
+        // deletes what it wrote.
+        if action["verb"] == "event" && action["args"][3] == "call_off" {
+            caller.call_off(member);
+            return Ran {
+                end: Some(Ok(Value::Bool(false))),
+                ..Ran::default()
+            };
+        }
         match self.member(member) {
             Some(Member::Audio(_)) => match AudioAction::read(action) {
                 Ok((mut action, window)) => {

@@ -63,8 +63,6 @@ pub(crate) enum Said {
     /// Another member whose take reads a file the save moved: its window
     /// draws the take again, and its playback reads it again.
     Reread(MemberId),
-    /// The member's renders under way called off.
-    CallOff,
     /// The event's clipboard lease let go.
     Lease,
 }
