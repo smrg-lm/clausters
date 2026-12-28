@@ -1668,23 +1668,6 @@ fn empty_stage(units: usize, workers: usize) -> NrtSession {
     s
 }
 
-/// **The CPU the process has used**, every thread's added: the first field
-/// of each task's `schedstat`, in nanoseconds (Linux).
-fn cpu_time() -> std::time::Duration {
-    let mut total = 0u64;
-    for task in std::fs::read_dir("/proc/self/task").expect("the tasks") {
-        let path = task.expect("a task").path().join("schedstat");
-        if let Ok(text) = std::fs::read_to_string(path) {
-            total += text
-                .split_whitespace()
-                .next()
-                .and_then(|n| n.parse::<u64>().ok())
-                .unwrap_or(0);
-        }
-    }
-    std::time::Duration::from_nanos(total)
-}
-
 /// **One measurement**: per callback of `frames`, its wall time (median,
 /// 99th percentile, worst), the CPU the whole process spent on it, and how
 /// many callbacks took longer than their period.
@@ -1716,7 +1699,8 @@ fn measure_with(
 
     let period = Duration::from_secs_f64(frames as f64 / SR);
     let mut walls = Vec::with_capacity(callbacks);
-    let cpu = cpu_time();
+    // every thread's added
+    let cpu = cpu_time::ProcessTime::now();
     let started = Instant::now();
     for n in 0..callbacks {
         before(n, s);
@@ -1730,7 +1714,7 @@ fn measure_with(
         s.run_to_vec(frames as u64).expect("the render ran");
         walls.push(callback.elapsed());
     }
-    let cpu = (cpu_time() - cpu) / callbacks as u32;
+    let cpu = cpu.elapsed() / callbacks as u32;
     let late = walls.iter().filter(|wall| **wall > period).count();
     walls.sort();
     Measured {

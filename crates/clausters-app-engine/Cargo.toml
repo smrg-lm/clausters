@@ -45,6 +45,8 @@ web-time = { workspace = true }
 # The file a recording of notes leaves, read back.
 clausters-midi = { path = "../clausters-midi", default-features = false }
 hound = "3"
+# What a measurement of the workers spends, on every platform it is run on.
+cpu-time = "1"
 # The reader of a fed take, played under the allocation guard
 # (`tests/rt_safety.rs`).
 assert_no_alloc = { workspace = true }

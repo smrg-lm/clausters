@@ -1193,11 +1193,9 @@ finished work, where a pending item reads as done.
     (`server::workers`) uses Rust's orderings, and x86 orders more strongly
     than they promise, so an ordering mistake can hide there: the suites of
     `crates/clausters-server/tests/parallel.rs` run on ARM (Apple Silicon,
-    Linux on ARM) before a default count is given there. The first run of
-    `platforms.yml` (2026-12-27) repeated them until the test of the workers'
-    own meters failed, on a machine too busy to start their threads in 200
-    blocks; every comparison with the sequential samples passed. What is left
-    is a run that reaches its 20 repetitions, and the measures after them.
+    Linux on ARM) before a default count is given there. *They do
+    (2026-12-28): 20 repetitions in `platforms.yml` on Linux and Windows over
+    ARM, on macOS and on Windows over x86.*
   - **The spin and the wake.** `spin_loop` is `PAUSE` on x86 (some ten
     cycles before Skylake, about 140 after) and another instruction on ARM,
     so the 4000 spins before a worker yields last from tens of microseconds
@@ -1219,5 +1217,8 @@ finished work, where a pending item reads as done.
   `--workers` is the opt-in.
   The workflow `platforms.yml` (check `workers`, `scripts/gate.sh workers`)
   runs the suites and both measurements on ARM under Linux, Windows and macOS
-  and on Windows over x86; it is written and has not run, and its machines are
-  shared ones, so a value is settled on an idle machine of the platform.
+  and on Windows over x86. The suites pass on all of them; the measurements
+  have run on Linux over ARM alone, where a stage with no work costs what it
+  does on x86, since they read the processor's time from Linux's `/proc`, which
+  they no longer do. Its machines are shared ones, so a value is settled on an
+  idle machine of the platform.
