@@ -99,6 +99,12 @@ pub(super) struct DocumentState {
     /// **The takes a hand put in the list of sources and nowhere else**: work
     /// of its own, which no entry of the history has ([`Self::listed`]).
     pub(super) listed: std::collections::HashSet<SourceId>,
+    /// **The sources taken out of the list**, each with what the file's table
+    /// said of it: out of the list and of what is saved while nothing names
+    /// them, and back in both when an undo or a paste brings back a box that
+    /// reads one ([`Self::let_go`]).
+    pub(super) removed:
+        std::collections::BTreeMap<SourceId, Option<clausters_document::file::Source>>,
     /// **How each sequence read from a file was read**: what tells a save
     /// whether it was edited ([`crate::multitrack::sequences`]).
     pub(super) read: HashMap<SourceId, crate::multitrack::sequences::Read>,
@@ -123,9 +129,101 @@ impl DocumentState {
             takes: HashMap::new(),
             stamps: HashMap::new(),
             listed: Default::default(),
+            removed: Default::default(),
             read: HashMap::new(),
             sums: Default::default(),
         }
+    }
+
+    /// **`sources` are out of the list** from here on ([`Self::removed`]).
+    pub(super) fn let_go(&mut self, sources: &[SourceId]) {
+        for id in sources {
+            let table = self.file.doc.as_ref().map(|doc| &doc.sources);
+            let entry = table.and_then(|table| table.get(id)).cloned();
+            self.removed.entry(*id).or_insert(entry);
+            self.listed.remove(id);
+        }
+    }
+
+    /// The parts of join `source`, where it is one.
+    fn parts_of(&self, source: SourceId) -> &[clausters_document::file::Part] {
+        self.segments.get(&source).map_or(&[], Vec::as_slice)
+    }
+
+    /// **The sources `region` reads**: its own, the parts' where that is a
+    /// join, and the one its processes were rendered over, which clearing
+    /// them reads again.
+    pub(super) fn read_by(&self, region: &clausters_document::multitrack::Region) -> Vec<SourceId> {
+        let before = region.processed.as_ref().map(|p| p.source.source);
+        let own = region.content.source().into_iter().chain(before);
+        self.with_parts(own)
+    }
+
+    /// `sources`, each once, and the ones the joins among them are made of.
+    fn with_parts(&self, sources: impl IntoIterator<Item = SourceId>) -> Vec<SourceId> {
+        let mut all: Vec<SourceId> = Vec::new();
+        let mut left: Vec<SourceId> = sources.into_iter().collect();
+        while let Some(source) = left.pop() {
+            if !all.contains(&source) {
+                all.push(source);
+                left.extend(self.parts_of(source).iter().map(|p| p.source.source));
+            }
+        }
+        all
+    }
+
+    /// **How many uses each source has**: the regions that read it and the
+    /// tracks frozen into it. None where a source is not there.
+    pub(super) fn uses(&self) -> std::collections::BTreeMap<SourceId, usize> {
+        let multitrack = self.multitrack.lock().unwrap_or_else(|e| e.into_inner());
+        let mut uses = std::collections::BTreeMap::new();
+        let frozen = (multitrack.tracks.iter())
+            .filter_map(|track| Some(vec![track.frozen.as_ref()?.source.source]));
+        for source in multitrack
+            .regions()
+            .map(|region| self.read_by(region))
+            .chain(frozen)
+            .flatten()
+        {
+            *uses.entry(source).or_default() += 1;
+        }
+        uses
+    }
+
+    /// **Whether `source` was taken out of the list and nothing names it**,
+    /// by what each source is `used`.
+    pub(super) fn is_out(
+        &self,
+        source: SourceId,
+        used: &std::collections::BTreeMap<SourceId, usize>,
+    ) -> bool {
+        self.removed.contains_key(&source) && !used.contains_key(&source)
+    }
+
+    /// **`doc`'s table without the sources taken out**, and with the ones
+    /// something names again as the table had them. A join nothing names
+    /// goes with a part of it that is out, which it could not be read without.
+    fn without_removed(&self, doc: &mut crate::multitrack::file::MultitrackFile) {
+        use clausters_document::file::Location;
+        if self.removed.is_empty() {
+            return;
+        }
+        let used = self.uses();
+        for (id, entry) in &self.removed {
+            if let (Some(entry), true) = (entry, used.contains_key(id)) {
+                doc.sources.entry(*id).or_insert_with(|| entry.clone());
+            }
+        }
+        doc.sources.retain(|id, source| {
+            let broken = match &source.location {
+                Location::Segments { parts } => {
+                    !used.contains_key(id)
+                        && parts.iter().any(|p| self.is_out(p.source.source, &used))
+                }
+                _ => false,
+            };
+            !broken && !self.is_out(*id, &used)
+        });
     }
 
     fn snapshot(&self) -> crate::multitrack::file::MultitrackFile {
@@ -141,6 +239,8 @@ impl DocumentState {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        // before the takes, so that one named again is as the table had it
+        self.without_removed(&mut doc);
         for (id, file) in &self.takes {
             doc.sources.entry(*id).or_insert_with(|| {
                 Source::file(file.path.to_string(), Lifetime::Session).shaped(
@@ -180,6 +280,7 @@ impl DocumentState {
                 });
             }
         }
+        self.without_removed(&mut doc);
         // what the window was left as, in its view of the file
         if !self.file.kept.is_empty() {
             if doc.views.is_empty() {

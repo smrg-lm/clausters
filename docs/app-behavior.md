@@ -493,7 +493,10 @@ code that keeps it lives.
   removal and the cursor taken to it; over a ruler's section, its card, its
   time selected and the cursor at its start; over the rest of a ruler, a
   marker added and the cursor placed there; over a file, what is done to
-  it; over a file list's empty space, what is done to the folder shown.
+  it; over a file list's empty space, what is done to the folder shown;
+  over a source of the multitrack or an open file of the audio editor, what
+  is done with the ones chosen, and over the rest of either list, what is
+  done with the list (`chrome::file_list_menus`).
   What acts on something else is in the menu bar, or in that thing's own
   menu, and a menu with nothing of its item's does not open
   (`Multitrack::context_held`, `gestures::ruler_menu`,
@@ -2362,6 +2365,29 @@ code that keeps it lives.
   shows, as the audio editor's does; a choice is navigation, never refused
   as stale, and so is a drop. A double click opens the file in the audio
   editor.
+- **What comes into the sources and what leaves them is no step of the
+  history.** An import into the list only, a file dropped on it and a removal
+  are unsaved work that an undo leaves as it is: an undo answers to what is
+  on the tracks, and one that took a file in or out of a list that may not
+  even be shown would do it unseen. So a removal keeps what it takes out, and
+  a box brought back by an undo, a redo or a paste brings back the source it
+  reads, in the list and in the file saved. Checked by
+  `the_unused_sources_are_removed_and_an_undo_leaves_them_out` and
+  `a_source_in_use_asks_before_it_is_removed_with_its_boxes`.
+- **A source in use warns before it is removed.** In use is read by a box,
+  directly, through a join or under its processes, or played by a frozen
+  track; the list's count says how many. The alert says how many boxes go
+  with it, has Cancel as its default and offers to hold those boxes instead;
+  accepted, the boxes are one edit, which an undo puts back. A script is
+  asked nothing: it is refused, the window saying why, unless it says the
+  boxes go too. A source a frozen track plays is refused to both, since the
+  track would be silent. The sources nothing reads go at once, all together
+  where asked. No removal touches a file on the disk.
+- **The audio editor's list closes, it does not remove.** Its entries are
+  its files' own (Save, Save As, Analyze statistics, Close File), each
+  asking what the File menu's asks, and over the list a new file, another
+  opened, and every file with nothing to save closed, but the one playing: a
+  file with changes stays, so nothing is asked.
 - **A drop on the tracks places as an import places.** Rows of the list let
   go over the tracks are regions of their whole takes at the second under
   the pointer (snapped as a box's move is), the first on the track under it

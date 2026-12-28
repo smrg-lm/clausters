@@ -3975,6 +3975,156 @@ fn sound_files_dropped_on_the_sources_list_go_into_the_sources_only() {
     assert_eq!(names, ["listed-1", "pad"]);
 }
 
+impl Fixture {
+    /// What the list of sources shows: each name, and how many read it.
+    fn listed(&self) -> Vec<(String, usize)> {
+        let rows = self.editor().source_rows();
+        rows.into_iter()
+            .map(|row| (row.name.clone(), row.used.unwrap_or_default()))
+            .collect()
+    }
+    /// The sources the file would hold were it saved now.
+    fn saves(&self) -> Vec<u64> {
+        let saved = self.editor().document_snapshot();
+        saved.sources.keys().map(|id| id.0).collect()
+    }
+}
+
+/// Whether `ran` answered `wanted` as a refusal.
+fn refused(ran: &Ran, wanted: &str) -> bool {
+    json!(ran.effects).to_string().contains(wanted)
+}
+
+/// **The sources no box reads leave the multitrack together**: unsaved work
+/// and no entry of the history, so an undo does not bring them back, and with
+/// none left the verb says so.
+#[test]
+fn the_unused_sources_are_removed_and_an_undo_leaves_them_out() {
+    let mut f = Fixture::new();
+    let measured = f.open("unused", 3);
+    let mut next = Some(measured);
+    while let Some(measure) = next {
+        next = f.land(measure.run, Ok(())).render;
+    }
+    f.import(json!({"verb":"place", "sources":[2], "at": 0.0}));
+    let saved = f.editor().document_snapshot();
+    if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
+        editor.set_checkpoint(Some(saved));
+    }
+    f.windowed(true);
+    assert!(!f.editor().unsaved_contents());
+    f.gesture(39, 1, "remove_unused_sources", json!([]));
+    assert_eq!(f.listed(), [("unused-2".to_string(), 1)]);
+    assert_eq!(f.saves(), [2]);
+    assert!(f.editor().unsaved_contents(), "it is work to save");
+    let none = f.gesture(39, 2, "remove_unused_sources", json!([]));
+    assert!(refused(&none, "every source is in use"), "{none:?}");
+    f.import(json!({"verb":"undo"}));
+    assert!(f.tracks().is_empty(), "the place undone");
+    assert_eq!(f.saves(), [2], "and the removal not");
+}
+
+/// **A source in use warns before it goes**: Cancel leaves everything, the
+/// button apart holds its boxes, and the accept takes them with it, as one
+/// entry an undo puts back with the source they read.
+#[test]
+fn a_source_in_use_asks_before_it_is_removed_with_its_boxes() {
+    let mut f = Fixture::new();
+    f.one_region("used");
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:sources", json!([]));
+    f.editor().clone().window(40, 41);
+    let nothing = f.gesture(39, 2, "remove_sources", json!([]));
+    assert!(refused(&nothing, "choose a source"), "{nothing:?}");
+    f.gesture(ids["sources"], 3, "select", json!([0]));
+    let asked = f.gesture(39, 4, "remove_sources", json!([]));
+    let said = json!(asked.effects).to_string();
+    assert!(said.contains("1 box reads used-1"), "{said}");
+    assert!(said.contains("stays on the disk"), "{said}");
+    f.gesture(ids["remove_sources:cancel"], 5, "click", json!([]));
+    assert_eq!(f.listed().len(), 1);
+    f.gesture(39, 6, "remove_sources", json!([]));
+    f.gesture(ids["remove_sources:discard"], 7, "click", json!([]));
+    assert_eq!(f.listed().len(), 1, "its boxes held and nothing removed");
+    f.gesture(39, 8, "remove_sources", json!([]));
+    f.gesture(ids["remove_sources:ok"], 9, "click", json!([]));
+    assert_eq!(f.tracks()[0].1, [], "the box went");
+    assert!(f.listed().is_empty());
+    assert!(f.saves().is_empty());
+    f.import(json!({"verb":"undo"}));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(1))]);
+    assert_eq!(f.listed(), [("used-1".to_string(), 1)]);
+    assert_eq!(f.saves(), [1], "the file holds what its box reads");
+    f.import(json!({"verb":"redo"}));
+    assert!(f.saves().is_empty());
+}
+
+/// **A script names the sources and is asked nothing**: one in use is refused
+/// with why unless its boxes go too, one a frozen track plays stays, and a
+/// file imported again is in the list again.
+#[test]
+fn a_script_removes_sources_by_name() {
+    let mut f = Fixture::new();
+    f.one_region("named");
+    f.windowed(true);
+    let kept = f.gesture(39, 1, "remove_sources", json!([{"sources": [1]}]));
+    assert!(refused(&kept, "1 box reads named-1"), "{kept:?}");
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let ran = f.import(json!({"verb":"freeze", "track": track}));
+    f.land(ran.render.expect("its render").run, Ok(()));
+    let render = f.editor().multitrack().tracks[0].frozen.clone();
+    let render = render.expect("frozen").source.source.0;
+    let named = json!([{"sources": [render], "boxes": true}]);
+    let kept = f.gesture(39, 2, "remove_sources", named);
+    assert!(refused(&kept, "unfreeze the track first"), "{kept:?}");
+    f.import(json!({"verb":"unfreeze", "track": track}));
+    let named = json!([{"sources": [1], "boxes": true}]);
+    f.gesture(39, 3, "remove_sources", named);
+    assert!(!f.saves().contains(&1));
+    let gone = f.gesture(39, 4, "remove_sources", json!([{"sources": [1]}]));
+    assert!(refused(&gone, "is not in the multitrack"), "{gone:?}");
+    let path = f
+        .editor()
+        .take(SourceId(1))
+        .expect("kept for an undo")
+        .path
+        .to_string();
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":[path], "place": false}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    assert!(f.saves().contains(&1), "{:?}", f.saves());
+}
+
+/// **The sources chosen are placed and opened from the list's menu**, as a
+/// carry and a double click do.
+#[test]
+fn the_sources_chosen_are_placed_opened_and_their_boxes_held() {
+    let mut f = Fixture::new();
+    f.one_region("menu");
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:sources", json!([]));
+    f.editor().clone().window(40, 41);
+    f.gesture(ids["sources"], 2, "select", json!([0]));
+    f.gesture(39, 3, "place_sources", json!([]));
+    assert_eq!(f.tracks().len(), 2, "on a track of its own");
+    let opened = f.gesture(39, 4, "open_source", json!([]));
+    assert!(
+        opened.effects.iter().any(|e| e["kind"] == "open_files"),
+        "{:?}",
+        opened.effects
+    );
+    f.gesture(39, 5, "select_source_boxes", json!([]));
+    f.gesture(39, 6, "mute_regions", json!([]));
+    let multitrack = f.editor().multitrack().clone();
+    assert!(
+        multitrack.regions().all(|r| r.muted),
+        "both boxes were held"
+    );
+}
+
 /// **Analyze measures a source for the inspector**: the measure is a
 /// render of its statistics, and once it lands the client is answered them
 /// and the file's info carries them.

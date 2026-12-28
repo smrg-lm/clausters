@@ -431,6 +431,8 @@ pub const AUDIO: &[Verb] = &[
     verb("cancel_process", &[], "Cancel process"),
     // the statistics of the take as it is, in the inspector under the list
     verb("analyze", &[], "Analyze statistics"),
+    // the open files with nothing to save, all at once
+    verb("close_unchanged_files", &[], "Close the unchanged files"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
     // the three in turn, a button's: its icon is the one shown
@@ -703,6 +705,14 @@ pub const MULTITRACK: &[Verb] = &[
     verb("make_vca", &[], "VCA over the held tracks"),
     toggle("quick_link", &["Alt+L"], "Quick link"),
     verb("analyze", &[], "Analyze statistics"),
+    // what is done with the sources chosen in that list, and with the ones
+    // no box reads: the list's two menus and File > Sources
+    verb("place_sources", &[], "Place at the cursor"),
+    verb("open_source", &[], "Open the source"),
+    verb("select_source_boxes", &[], "Select its boxes"),
+    verb("remove_sources", &[], "Remove from the multitrack..."),
+    verb("select_unused_sources", &[], "Select the unused"),
+    verb("remove_unused_sources", &[], "Remove the unused"),
     // **renders**: a form over the axes, its two presets for files and the
     // one that lands in place, the boxes held glued, a track frozen, and
     // a box's processes forgotten over the render they left

@@ -66,6 +66,16 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   folder. The inspector under the list says what the source chosen is, and
   Process → Analyze statistics measures it. A double click opens a sound file
   in the audio editor and a file of notes in the piano roll.
+
+  The right button over a source places the ones chosen at the position
+  cursor, opens it, selects the boxes that use it, measures it, or removes it
+  from the multitrack. Removing one that boxes use asks first, and takes those
+  boxes with it; one that a frozen track plays stays until the track is
+  unfrozen. Over the rest of the list it imports files, and selects or removes
+  the sources that nothing uses. File → Import and File → Sources have the
+  same entries. Removing a source never touches its file on the disk, and
+  Undo brings back the boxes, with the source they use, but not a source
+  that had none: import its file again.
 - **The inspector** (View → Inspector), on the right: the boxes held as
   fields (where they are and how long, their level in dB, pan, fades, their
   transposition in semitones, mute, whether they keep their pitch and their

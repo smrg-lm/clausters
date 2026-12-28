@@ -133,6 +133,9 @@ impl MultitrackEditor {
             Said::Apart if matches!(open.form, dialogs::Form::Over | dialogs::Form::Changed) => {
                 self.open_save_as()
             }
+            Said::Accept | Said::Apart if open.form == dialogs::Form::RemoveSources => {
+                self.removal_answered(said == Said::Apart, out)
+            }
             // the files stay, and the folder is chosen again
             Said::Apart if open.form == dialogs::Form::RenderOver => {
                 let mut corrections = crate::forms::corrections(self.dialogs.hide());
@@ -157,6 +160,7 @@ impl MultitrackEditor {
             }
             Said::Cancel | Said::Apart => {
                 self.importing = None;
+                self.removing.clear();
                 self.rendering = None;
                 self.leaving = None;
                 (None, crate::forms::corrections(self.dialogs.hide()))

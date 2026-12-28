@@ -121,7 +121,7 @@ impl MultitrackEditor {
     }
 
     /// The boxes `held` taken out, under the window's policies.
-    fn remove_boxes(
+    pub(super) fn remove_boxes(
         &mut self,
         held: &[clausters_document::NodeId],
         label: &str,

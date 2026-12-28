@@ -155,6 +155,7 @@ The verdict is one of three:
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
 | `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over a list of effects, which `AudioEditor.processes` reads and sets (`processes()`, `setProcesses`) |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
+| `audio` | `close_unchanged_files` | `AudioEditor.close_unchanged_files` | `AudioEditor.closeUnchangedFiles` | **api** — the open files with nothing to save closed, but the one playing |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `metronome` | `MultitrackEditor.metronome` | `MultitrackEditor.metronome` | **api** |
 | `multitrack` | `record` | `MultitrackEditor.record`, `MultitrackEditor.recording` | `MultitrackEditor.record`, `MultitrackEditor.recording` | **api** — on the tracks armed, sound or notes, and the same verb ends it; `recording` reads whether one is being written |
@@ -304,6 +305,12 @@ The verdict is one of three:
 | `multitrack` | `toggle_panel:tracks` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("tracks")`, the list of the tracks; a row chosen is `hold_tracks`, one dragged `move_tracks`, its check `hide_tracks` and the button `show_every_track` |
 | `multitrack` | `toggle_panel:sources` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("sources")`, the list of the sources; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
 | `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
+| `multitrack` | `place_sources` | `MultitrackEditor.place` | `MultitrackEditor.place` | **api** — `place(sources, at=, track=)`; in the window, the sources chosen in the list, at the position cursor and from the track held down |
+| `multitrack` | `open_source` | `MultitrackEditor.open_source` | `MultitrackEditor.openSource` | **api** — `open_source(source)`: a sound file in the audio editor, a sequence in the roll |
+| `multitrack` | `select_source_boxes` | `MultitrackEditor.select_source_boxes` | `MultitrackEditor.selectSourceBoxes` | **api** — `select_source_boxes(sources)`, the boxes that read them held |
+| `multitrack` | `remove_sources` | `MultitrackEditor.remove_sources` | `MultitrackEditor.removeSources` | **api** — `remove_sources(sources, boxes=)`; in the window, a source in use asks first |
+| `multitrack` | `select_unused_sources` | `MultitrackEditor.select_unused_sources` | `MultitrackEditor.selectUnusedSources` | **api** — the sources nothing reads chosen in the list |
+| `multitrack` | `remove_unused_sources` | `MultitrackEditor.remove_unused_sources` | `MultitrackEditor.removeUnusedSources` | **api** — the sources nothing reads taken out of the multitrack |
 | `multitrack` | `render` | `MultitrackEditor.render` | `MultitrackEditor.render` | **api** — `render(scope=, tap=, destination=, originals=, tail=, tracks=, regions=, span=, path=, format=)`; in the window, a form over the four axes, then the file or the folder for one that writes files |
 | `multitrack` | `mixdown` | `MultitrackEditor.mixdown` | `MultitrackEditor.mixdown` | **api** — `mixdown(path, tail=, format=)`; in the window, the render's form over a mixdown's axes |
 | `multitrack` | `stems` | `MultitrackEditor.stems` | `MultitrackEditor.stems` | **api** — `stems(folder, tracks=, format=)`; in the window, the render's form over the tracks of the boxes held, every track with none |

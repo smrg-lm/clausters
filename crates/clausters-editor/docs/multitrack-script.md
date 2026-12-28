@@ -378,6 +378,22 @@ console.log(await editor.fileInfo(sources[0]));  // what the inspector shows
 console.log(await editor.analyze(sources[0]));   // Process → Analyze statistics
 ```
 
+`open_source`, `select_source_boxes` and `remove_sources` do what the list's
+menu does with the sources they name, and `remove_unused_sources` takes out
+the ones nothing reads. A source that a box reads stays unless
+`boxes=True` (`{ boxes: true }`) removes its boxes too, as one edit. No file on
+the disk is touched.
+
+```python
+editor.remove_sources(sources[1], boxes=True)
+editor.remove_unused_sources()
+```
+
+```javascript
+await editor.removeSources(sources[1], { boxes: true });
+await editor.removeUnusedSources();
+```
+
 A part is begun from nothing with `add_notes(track, start, end)` (`addNotes`),
 which places an empty box of notes and answers its source, and
 `add_notes_track(beside, below=)` (`addNotesTrack`) makes a track that records
@@ -861,6 +877,8 @@ Beside the members every application shares
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
+| `open_source(source)`, `select_source_boxes(sources)`, `remove_sources(sources, boxes=...)` | `openSource`, `selectSourceBoxes`, `removeSources(sources, { boxes })` | the menu of a source in that list |
+| `select_unused_sources()`, `remove_unused_sources()` | `selectUnusedSources`, `removeUnusedSources` | the menu of the list |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |
 | `track_timebase`, `automation_mode`, `record_inputs`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |

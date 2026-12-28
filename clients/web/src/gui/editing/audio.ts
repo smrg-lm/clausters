@@ -558,6 +558,14 @@ export class AudioEditor extends HostedEditor {
         });
     }
 
+    /**
+     * **Close every open file with nothing to save**, but the one playing: the
+     * files with changes stay.
+     */
+    async closeUnchangedFiles(): Promise<void> {
+        await this.verbWith("close_unchanged_files", {});
+    }
+
     // ---- the inspector ----
 
     /**

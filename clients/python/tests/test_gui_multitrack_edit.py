@@ -502,6 +502,39 @@ def test_the_file_of_a_sequence_for_the_server_is_imported_and_opened(gui_host, 
     roll.close()
 
 
+def test_sources_are_removed_from_the_multitrack(gui_host, tmp_path):
+    """**Sources taken out by name and all together**, on a real host: one a
+    box reads stays and goes with its boxes when told, and the
+    files saved are the ones left."""
+    import wave
+
+    paths = []
+    for name in ("used", "loose", "spare"):
+        paths.append(str(tmp_path / f"{name}.wav"))
+        with wave.open(paths[-1], "wb") as out:
+            out.setparams((1, 2, 48000, 0, "NONE", ""))
+            out.writeframes(bytes(960))
+    file = MultitrackFile()
+    file.save(str(tmp_path / "work.clmt"))
+    editor = MultitrackEditor(file, title="work")
+    editor.open(gui_host)
+    used, loose, spare = editor.import_audio(paths, place=False)
+    editor.place(used, at=0.0)
+    assert not editor.remove_sources(used), "a box reads it"
+    assert editor.remove_sources(loose)
+    editor.save()
+    assert set(MultitrackFile.open(str(tmp_path / "work.clmt")).sources) == {used, spare}
+    editor.select_unused_sources()
+    assert editor.remove_unused_sources()
+    assert not editor.remove_unused_sources(), "every one is in use"
+    editor.select_source_boxes(used)
+    assert editor.remove_sources([used], boxes=True)
+    editor.save()
+    assert not MultitrackFile.open(str(tmp_path / "work.clmt")).sources
+    assert all((tmp_path / f"{name}.wav").exists() for name in ("used", "loose", "spare"))
+    editor.close()
+
+
 def test_a_part_is_begun_from_nothing(gui_host, tmp_path):
     """**A track of notes and an empty box on it**, on a real host: the box is
     where it was asked for, its sequence is empty and an undo takes it."""

@@ -85,6 +85,9 @@ impl AudioEditor {
                     state.refuse("no file is open");
                 }
                 match name {
+                    super::files::CLOSE_UNCHANGED_VERB if self.unchanged_files().is_empty() => {
+                        state.refuse(super::files::NONE_UNCHANGED);
+                    }
                     "undo" if !undo => state.refuse("the file in focus has nothing to undo"),
                     "redo" if !redo => state.refuse("the file in focus has nothing to redo"),
                     clausters_document::history::GO_TO_STATE if !undo && !redo => {

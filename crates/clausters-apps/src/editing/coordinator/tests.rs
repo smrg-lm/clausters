@@ -1484,6 +1484,34 @@ fn close_file_asks_about_the_file_it_closes() {
     assert!(!closes(&client), "the window stays");
 }
 
+/// **The files with nothing to save close together**, and one with changes
+/// stays; with no other left the verb says why it closes none.
+#[test]
+fn the_unchanged_files_close_together_and_a_changed_one_stays() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let (member, _) = asking(&mut client, &mut editing);
+    let changed = binding(&mut editing, member)["id"].clone();
+    let action = cut(1, &editing);
+    client.run(&mut editing, member, action);
+    for path in ["/takes/b.wav", "/takes/c.wav"] {
+        let open = json!({"verb": "openFile", "paths": [path], "window": true});
+        client.run(&mut editing, member, open);
+    }
+    assert_ne!(binding(&mut editing, member)["id"], changed);
+    let action = verb_of_window(2, &editing, "close_unchanged_files");
+    let answer = client.run(&mut editing, member, action);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert_eq!(client.engine.lock().unwrap().closed.len(), 2);
+    assert_eq!(binding(&mut editing, member)["id"], changed);
+    assert_eq!(binding(&mut editing, member)["dirty"], true);
+    client.effects.clear();
+    let action = verb_of_window(3, &editing, "close_unchanged_files");
+    client.run(&mut editing, member, action);
+    let said = json!(client.effects).to_string();
+    assert!(said.contains("not saved, or is playing"), "{said}");
+}
+
 /// **A close goes through the files with changes in turn**, bringing each
 /// into view to ask about it, and a clean file asks nothing.
 #[test]

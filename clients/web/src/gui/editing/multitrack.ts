@@ -1612,6 +1612,58 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return { ...((await this.act("analyze", { source: Math.trunc(source) })) ?? {}).statistics };
     }
 
+    /** One verb over sources of the list, as its menu does it over the ones chosen there. */
+    private sourceVerb(verb: string, sources: number | Iterable<number>, numbers: Record<string, unknown> = {}): Promise<boolean> {
+        const named = typeof sources === "number" ? [sources] : [...sources];
+        return this.verbWith(verb, { sources: named.map((s) => Math.trunc(s)), ...numbers });
+    }
+
+    /**
+     * **Open `source` in its editor**, as a double click on its row of the
+     * list does: a sound file in the audio editor, a file of notes in the
+     * piano roll.
+     */
+    async openSource(source: number): Promise<void> {
+        await this.sourceVerb("open_source", source);
+    }
+
+    /**
+     * **Hold every box that reads one of `sources`** (an id or several),
+     * directly or through a join, and bring their tracks into view.
+     */
+    async selectSourceBoxes(sources: number | Iterable<number>): Promise<void> {
+        await this.sourceVerb("select_source_boxes", sources);
+    }
+
+    /**
+     * **Take `sources` (an id or several) out of the multitrack**: out of its
+     * list and of the file it saves. One that a box reads stays, the window
+     * saying why, unless `boxes` takes its boxes too, which is one edit; a
+     * hand on the window is asked instead. One a frozen track plays always
+     * stays, and with one of `sources` staying so do the others.
+     *
+     * The removal itself is no edit: an undo that puts back a box puts back
+     * the source it reads, and otherwise the file is imported again. The file
+     * on the disk is never touched. Resolves to whether anything changed.
+     */
+    removeSources(sources: number | Iterable<number>, options: { boxes?: boolean } = {}): Promise<boolean> {
+        return this.sourceVerb("remove_sources", sources, { boxes: Boolean(options.boxes) });
+    }
+
+    /** **Choose in the list every source nothing reads.** */
+    async selectUnusedSources(): Promise<void> {
+        await this.verbWith("select_unused_sources", {});
+    }
+
+    /**
+     * **Take every source nothing reads out of the multitrack**, as
+     * {@link removeSources} does. Resolves to whether anything changed:
+     * `false` when each one is in use.
+     */
+    removeUnusedSources(): Promise<boolean> {
+        return this.verbWith("remove_unused_sources", {});
+    }
+
     // ---- renders ----
 
     /**

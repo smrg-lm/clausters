@@ -458,7 +458,22 @@ impl MultitrackEditor {
     /// **The takes `sources` were put in the list of sources**, on no track:
     /// unsaved work, though no entry of the history has it.
     pub(crate) fn list_sources(&mut self, sources: impl IntoIterator<Item = SourceId>) {
-        self.doc.listed.extend(sources);
+        for source in sources {
+            self.doc.removed.remove(&source);
+            self.doc.listed.insert(source);
+        }
+    }
+
+    /// **`sources` are placed**: one taken out of the list is in it again,
+    /// whatever becomes of its boxes.
+    pub(crate) fn placed_again(&mut self, sources: impl IntoIterator<Item = SourceId>) {
+        for source in sources {
+            if let Some(Some(entry)) = self.doc.removed.remove(&source)
+                && let Some(doc) = &mut self.doc.file.doc
+            {
+                doc.sources.entry(source).or_insert(entry);
+            }
+        }
     }
 
     /// One take's file, resolved again (its peaks measured, or the file

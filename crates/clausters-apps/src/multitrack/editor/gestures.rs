@@ -203,6 +203,11 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && MIXER_VERBS.contains(&tag) {
             return self.mixer_verb(tag, values, out);
         }
+        // **The sources' verbs** (`source_verbs`), from the list's menus,
+        // File > Sources or a script
+        if self.window.map(i64::from) == Some(widget) && SOURCE_VERBS.contains(&tag) {
+            return self.source_verb(tag, values, out);
+        }
         // **The renders' verbs** (`renders`): a form over the axes, or a
         // render of what the hand holds, which the holder carries out
         if self.window.map(i64::from) == Some(widget) && RENDER_VERBS.contains(&tag) {

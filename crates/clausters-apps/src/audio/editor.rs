@@ -368,6 +368,8 @@ pub struct Outcome {
     /// which another program changed while they had nothing unsaved.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub read_again: Vec<(i64, String)>,
+    /// **Open files to close**, each with nothing to save, one after another.
+    pub close_files: Vec<i64>,
     /// **The files a closed file leaves to delete**: its renders, its
     /// history gone with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -736,6 +738,18 @@ impl Converse for AudioEditor {
                 out.version,
                 asked.0,
                 asked.1,
+            ));
+            return true;
+        }
+        if message.tag == files::CLOSE_UNCHANGED_VERB {
+            out.turn = Kind::Route;
+            out.close_files = self.unchanged_files();
+            let none = out.close_files.is_empty();
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                none.then(|| files::NONE_UNCHANGED.into()),
+                Vec::new(),
             ));
             return true;
         }

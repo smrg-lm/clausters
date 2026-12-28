@@ -595,6 +595,65 @@ const FADES: [(&str, &str, &str); 2] = [
     ("fade_out_menu", "Fade out", "fade_out"),
 ];
 
+/// **The two menus of an application's list of sound files**
+/// ([`crate::file_list`]): over a row, the verbs over the files chosen, and
+/// over the rest of the list, those over the list. The `item_menu` and
+/// `list_menu` props of its table.
+#[must_use]
+pub fn file_list_menus(app: App) -> (Value, Value) {
+    let (item, list) = if app == App::Audio {
+        (
+            vec![
+                entry(app, "save"),
+                entry(app, "save_as"),
+                sep(),
+                entry(app, "analyze"),
+                sep(),
+                entry(app, "close_file"),
+            ],
+            vec![
+                entry(app, "new_file"),
+                entry(app, "open_file"),
+                sep(),
+                entry(app, UNCHANGED),
+            ],
+        )
+    } else {
+        let mut list = vec![import_menu(app), sep()];
+        list.extend(UNUSED.map(|verb| entry(app, verb)));
+        (source_verbs(app), list)
+    };
+    let titled = |menu| verbs::titled(Value::Array(menu));
+    (titled(item), titled(list))
+}
+
+/// The open files with nothing to save, closed.
+const UNCHANGED: &str = "close_unchanged_files";
+
+/// The verbs over the sources no box reads.
+const UNUSED: [&str; 2] = ["select_unused_sources", "remove_unused_sources"];
+
+/// The verbs over the sources chosen in a multitrack's list.
+fn source_verbs(app: App) -> Vec<Value> {
+    vec![
+        entry(app, "place_sources"),
+        entry(app, "open_source"),
+        entry(app, "select_source_boxes"),
+        sep(),
+        entry(app, "analyze"),
+        sep(),
+        entry(app, "remove_sources"),
+    ]
+}
+
+/// The files a multitrack is brought, each kind asking which and then how.
+fn import_menu(app: App) -> Value {
+    sub(
+        "Import",
+        vec![entry(app, "import_audio"), entry(app, "import_midi")],
+    )
+}
+
 /// The shapes a fade is given, by the verbs that begin with `side`.
 fn fade_shapes(app: App, side: &str) -> Vec<Value> {
     clausters_editing::multitrack::FADE_SHAPES
@@ -831,15 +890,18 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             .to_vec(),
         ]
     } else if app == App::Multitrack {
-        // files brought in, each asking which and then how
+        // files brought in, and what is done with the ones its list holds
+        let mut sources = source_verbs(app);
+        sources.push(sep());
+        sources.extend(UNUSED.map(|verb| entry(app, verb)));
         vec![vec![
-            sub(
-                "Import",
-                vec![entry(app, "import_audio"), entry(app, "import_midi")],
-            ),
+            import_menu(app),
+            sub("Sources", sources),
             // what a render writes to files
             sub("Export", vec![entry(app, "mixdown"), entry(app, "stems")]),
         ]]
+    } else if app == App::Audio {
+        vec![vec![entry(app, UNCHANGED)]]
     } else {
         Vec::new()
     };
@@ -1682,7 +1744,8 @@ pub(crate) mod tests {
             multitrack,
             [
                 &file[..],
-                &["Import", "Export", "-", "Preferences...", "-", "Close"]
+                &["Import", "Sources", "Export", "-"],
+                &["Preferences...", "-", "Close"]
             ]
             .concat()
         );

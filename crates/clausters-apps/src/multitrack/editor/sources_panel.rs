@@ -33,6 +33,7 @@ const LIST: List = List {
     multiple: true,
     carry: Some(("sources", "music")),
     takes: crate::kinds::AUDIO,
+    menus: Some(crate::chrome::App::Multitrack),
 };
 
 /// The mark of a file that is not where the multitrack says it is.
@@ -73,7 +74,7 @@ fn stem(path: &str) -> String {
         .to_string()
 }
 
-/// How many regions read each source: none where a source is not there.
+/// How many uses each source has: none where a source is not there.
 type Uses = std::collections::BTreeMap<SourceId, usize>;
 
 /// What an edit moves of the list: how many regions read each source, and how
@@ -86,11 +87,13 @@ pub(super) struct Told {
 
 impl MultitrackEditor {
     /// **The takes and the sequences of the table, in its order**, and the
-    /// files of it that are not there.
-    fn listed(&self) -> Vec<SourceId> {
+    /// files of it that are not there, but the ones taken out of it.
+    pub(super) fn listed(&self) -> Vec<SourceId> {
         let held = self.doc.takes.keys().chain(self.doc.sequences.keys());
         let mut sources: Vec<SourceId> = held.copied().collect();
         sources.extend(self.missing().map(|(id, ..)| id));
+        let uses = self.uses();
+        sources.retain(|id| !self.doc.is_out(*id, &uses));
         sources.sort();
         sources
     }
@@ -99,32 +102,28 @@ impl MultitrackEditor {
     /// the table names it: no take and no sequence was read from one, which a
     /// save goes on naming.
     fn missing(&self) -> impl Iterator<Item = (SourceId, &str, &Source)> {
-        let table = self.doc.file.doc.iter().flat_map(|doc| &doc.sources);
-        table.filter_map(|(id, source)| match &source.location {
-            Location::File { path }
-                if !self.doc.takes.contains_key(id) && !self.doc.sequences.contains_key(id) =>
-            {
-                Some((*id, path.as_str(), source))
-            }
-            _ => None,
-        })
+        let table = self.doc.file.doc.as_ref().map(|doc| &doc.sources);
+        // and one taken out, saved so, that a box brought back reads
+        let taken_out = (self.doc.removed.iter())
+            .filter(move |(id, _)| table.is_none_or(|table| !table.contains_key(id)))
+            .filter_map(|(id, entry)| Some((id, entry.as_ref()?)));
+        table
+            .into_iter()
+            .flatten()
+            .chain(taken_out)
+            .filter_map(|(id, source)| match &source.location {
+                Location::File { path }
+                    if !self.doc.takes.contains_key(id) && !self.doc.sequences.contains_key(id) =>
+                {
+                    Some((*id, path.as_str(), source))
+                }
+                _ => None,
+            })
     }
 
-    /// How many regions read each source, directly or through a join of it.
-    fn uses(&self) -> Uses {
-        let mut uses = Uses::new();
-        for read in (self.multitrack().regions()).filter_map(|region| region.content.source()) {
-            let mut of = vec![read];
-            for part in self.doc.segments.get(&read).into_iter().flatten() {
-                if !of.contains(&part.source.source) {
-                    of.push(part.source.source);
-                }
-            }
-            for source in of {
-                *uses.entry(source).or_default() += 1;
-            }
-        }
-        uses
+    /// How many uses each source has ([`DocumentState::uses`]).
+    pub(super) fn uses(&self) -> Uses {
+        self.doc.uses()
     }
 
     /// How long the sequence `source` is sounds, in seconds, where it is one.
@@ -139,6 +138,18 @@ impl MultitrackEditor {
         let mut held = self.doc.sequences.iter();
         held.find(|(_, one)| std::sync::Arc::ptr_eq(one, sequence))
             .map(|(source, _)| self.sequence_name(*source))
+    }
+
+    /// What `source` is called, as its row of the list says.
+    pub(super) fn source_name(&self, source: SourceId) -> String {
+        if self.doc.sequences.contains_key(&source) {
+            return self.sequence_name(source);
+        }
+        let missing = || self.missing().find(|(id, ..)| *id == source);
+        match self.take(source) {
+            Some(take) => stem(&take.path),
+            None => missing().map_or_else(|| format!("source {}", source.0), |(_, p, _)| stem(p)),
+        }
     }
 
     /// What the sequence `source` is called: its file's name, or, where it has
@@ -444,15 +455,9 @@ impl MultitrackEditor {
                     (None, self.sources_corrections())
                 }
                 "activate" => {
-                    out.open = (picked.first())
-                        .filter(|s| self.doc.sequences.contains_key(s))
-                        .map(|s| s.0);
-                    let path = picked
-                        .first()
-                        .and_then(|s| self.take(*s))
-                        .map(|t| t.path.to_string());
-                    out.edit_file = path;
-                    (None, Vec::new())
+                    let source = picked.first();
+                    let why = source.and_then(|source| self.open_source(*source, out));
+                    (why, Vec::new())
                 }
                 _ => (None, Vec::new()),
             });

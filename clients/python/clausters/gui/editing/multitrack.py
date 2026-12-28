@@ -1362,6 +1362,46 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         them, and the inspector shows them."""
         return dict((self._do("analyze", source=int(source)) or {})["statistics"])
 
+    def _source_verb(self, verb: str, sources, **numbers) -> bool:
+        """**One verb over sources of the list**, as its menu does it over the
+        ones chosen there. ``sources`` is an id or several."""
+        named = [sources] if isinstance(sources, int) else list(sources)
+        return self._verb_with(verb, {"sources": [int(s) for s in named], **numbers})
+
+    def open_source(self, source: int) -> None:
+        """**Open ``source`` in its editor**, as a double click on its row of
+        the list does: a sound file in the audio editor, a file of notes in
+        the piano roll."""
+        self._source_verb("open_source", source)
+
+    def select_source_boxes(self, sources) -> None:
+        """**Hold every box that reads one of ``sources``** (an id or several),
+        directly or through a join, and bring their tracks into view."""
+        self._source_verb("select_source_boxes", sources)
+
+    def remove_sources(self, sources, *, boxes: bool = False) -> bool:
+        """**Take ``sources`` (an id or several) out of the multitrack**: out of
+        its list and of the file it saves. One that a box reads stays, the
+        window saying why, unless ``boxes`` takes its boxes too, which is one
+        edit; a hand on the window is asked instead. One a frozen track plays
+        always stays, and with one of ``sources`` staying so do the others.
+
+        The removal itself is no edit: an undo that puts back a box puts back
+        the source it reads, and otherwise the file is imported again. The
+        file on the disk is never touched. Answers whether anything
+        changed."""
+        return self._source_verb("remove_sources", sources, boxes=bool(boxes))
+
+    def select_unused_sources(self) -> None:
+        """**Choose in the list every source nothing reads.**"""
+        self._verb_with("select_unused_sources", {})
+
+    def remove_unused_sources(self) -> bool:
+        """**Take every source nothing reads out of the multitrack**, as
+        `remove_sources` does. Answers whether anything changed: ``False``
+        when each one is in use."""
+        return self._verb_with("remove_unused_sources", {})
+
     # ---- renders ----
 
     def render(self, *, scope: str = "session", tap: str = "master",

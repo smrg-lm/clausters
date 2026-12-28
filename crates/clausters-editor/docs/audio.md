@@ -14,6 +14,9 @@ list of open files, and shows one at a time.
   statistics**, at its head (also in the Process menu), measures the take as it is now:
   peak, true peak, DC offset and RMS of each channel, and the EBU R128
   loudness. Measuring is not an edit.
+  The right button over a file shows it and saves it, measures it or closes
+  it; over the rest of the list it starts a new file, opens others, or closes
+  every file with nothing to save, but the one playing (also in the File menu).
 - **The take**, in the middle, with the time ruler under it. Each channel is a
   row with its number in the corner, and a folded channel is a thin strip: a press on its name, in the value
   ruler on the right, unfolds it, and View → Show all channels unfolds them

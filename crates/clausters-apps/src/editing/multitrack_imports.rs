@@ -42,7 +42,7 @@ impl Editing {
             Some(Member::Multitrack(editor)) => editor.policies(),
             _ => return None,
         };
-        self.landed_as(member, label, ran, &|multitrack| {
+        let landed = self.landed_as(member, label, ran, &|multitrack| {
             let intent = clausters_document::multitrack::import::place(
                 multitrack,
                 at,
@@ -61,7 +61,13 @@ impl Editing {
                 ));
             }
             Ok(intents)
-        })
+        });
+        if let (true, Some(Member::Multitrack(editor))) =
+            (landed.is_some(), self.member_mut(member))
+        {
+            editor.placed_again(placed.iter().map(|one| one.source));
+        }
+        landed
     }
 
     /// **What the window makes of a file, landed** as one entry of the history

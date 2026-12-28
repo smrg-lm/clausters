@@ -382,6 +382,7 @@ Beside the members every application shares
 |---|---|---|
 | `files`, `file`, `parts`, `dirty` | `files()`, `file()`, ... | the open files, the one shown as a `SoundFile`, what its take is made of |
 | `open_file(paths)`, `focus_file(i)`, `close_file(i)`, `new_file(channels, rate)` | `openFile`, `focusFile`, ... | the file list |
+| `close_unchanged_files()` | `closeUnchangedFiles()` | File → Close the Unchanged Files |
 | `file_info()` | `fileInfo()` | the inspector under the file list |
 | `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
 | `listening`, `set_listening(gain, speed)` | `listening()`, `setListening({ gain, speed })` | the listening gain, a factor, and the playback speed |

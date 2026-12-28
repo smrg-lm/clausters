@@ -63,6 +63,21 @@ impl Session {
             }
             return Ok(tasks);
         }
+        // **Files closed together**, each as the hand closes one
+        if !outcome.close_files.is_empty() {
+            let closed = std::mem::take(&mut outcome.close_files).into_iter();
+            let mut tasks = vec![effect("echo", json!({"answer": outcome.answer}))];
+            tasks.extend(closed.map(|file| {
+                Task::VerbTake(FileAction {
+                    verb: FileVerb::CloseFile,
+                    file,
+                })
+            }));
+            if lease {
+                tasks.push(Task::Effect(Said::Lease));
+            }
+            return Ok(tasks);
+        }
         let action = outcome.file_action;
         if let Some(action) = action.filter(|_| outcome.binding.is_none()) {
             return Ok(vec![

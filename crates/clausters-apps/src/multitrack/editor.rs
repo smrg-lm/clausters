@@ -251,10 +251,12 @@ mod links_panel;
 pub use links_panel::LINK_VERBS;
 mod comment;
 mod renders;
+mod source_verbs;
 mod sources_panel;
 mod sums;
 mod tracks_panel;
 pub use renders::RENDER_VERBS;
+pub use source_verbs::SOURCE_VERBS;
 pub use sums::FolderView;
 mod arrange_panel;
 mod automation_writing;
@@ -807,6 +809,8 @@ pub struct MultitrackEditor {
     /// The sources chosen in that list, which the inspector shows the
     /// first of.
     chosen: Vec<SourceId>,
+    /// The sources the alert of a removal is over, while it is up.
+    removing: Vec<SourceId>,
     /// **The statistics measured over each source**, with the file they
     /// read: a take written anew is measured again.
     statistics: HashMap<
@@ -992,6 +996,7 @@ impl MultitrackEditor {
             copied: None,
             relative: true,
             chosen: Vec::new(),
+            removing: Vec::new(),
             statistics: HashMap::new(),
             seed: clausters_core::math::rng::entropy_seed(),
         }
@@ -1198,6 +1203,7 @@ impl MultitrackEditor {
                 || recording::RECORDING_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
                 || RENDER_VERBS.contains(&tag)
+                || SOURCE_VERBS.contains(&tag)
                 || TIMELINE_VERBS.contains(&tag)
                 || crate::tempo_panel::VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()

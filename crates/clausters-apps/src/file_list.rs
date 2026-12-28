@@ -131,6 +131,10 @@ pub struct List<'a> {
     /// **The files a drop on the list takes** ([`crate::kinds::takes`]),
     /// whose owner hears `"dropped"`; none takes nothing.
     pub takes: &'a [crate::forms::FileType],
+    /// **The application whose menus its secondary button opens**
+    /// ([`crate::chrome::file_list_menus`]): over a row, what is done with the
+    /// files chosen, and over the rest of the list, with the list.
+    pub menus: Option<crate::chrome::App>,
 }
 
 impl List<'_> {
@@ -205,6 +209,11 @@ impl List<'_> {
         if !self.takes.is_empty() {
             table["takes"] = crate::kinds::takes(self.takes);
         }
+        if let Some(app) = self.menus {
+            let (item, list) = crate::chrome::file_list_menus(app);
+            table["item_menu"] = item;
+            table["list_menu"] = list;
+        }
         table
     }
 }
@@ -264,6 +273,7 @@ mod tests {
             multiple: false,
             carry: None,
             takes: &[],
+            menus: None,
         };
         assert_eq!(
             plain.table(20, &rows, &[0]),
@@ -279,7 +289,12 @@ mod tests {
             multiple: true,
             carry: Some(("sources", "music")),
             takes: &[],
+            menus: Some(crate::chrome::App::Multitrack),
         };
+        let table = sources.table(21, &rows, &[]);
+        let first = |menu: &str| table[menu][0]["verb"].clone();
+        assert_eq!(first("item_menu"), "place_sources");
+        assert_eq!(table["list_menu"][0]["label"], "Import");
         let props = sources.props(&rows, &[]);
         assert_eq!(
             props["rows"][0],

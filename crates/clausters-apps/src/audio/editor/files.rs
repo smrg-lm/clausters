@@ -19,9 +19,31 @@ const FILES: crate::file_list::List<'static> = crate::file_list::List {
     multiple: false,
     carry: None,
     takes: crate::kinds::AUDIO,
+    menus: Some(crate::chrome::App::Audio),
 };
 
+/// The verb that closes every open file with nothing to save.
+pub(super) const CLOSE_UNCHANGED_VERB: &str = "close_unchanged_files";
+/// Why it closes none.
+pub(super) const NONE_UNCHANGED: &str =
+    "every file open has changes that are not saved, or is playing";
+
 impl AudioEditor {
+    /// **The open files with nothing to save**, but the one playing, in the
+    /// order of the list: the one in focus last, so that a close of all of
+    /// them brings none forward on the way.
+    pub(super) fn unchanged_files(&self) -> Vec<i64> {
+        let playing = self.window_state.playing;
+        let closes = |file: &&AudioFileState| !file.dirty && playing != Some(file.id.0);
+        let mut files: Vec<i64> = self
+            .files_open()
+            .filter(closes)
+            .map(|file| file.id.0)
+            .collect();
+        files.sort_by_key(|id| (*id == self.file.id.0, *id));
+        files
+    }
+
     /// **Whether a file is open**: an editor may hold none, before its first
     /// file is added and after its last one is closed.
     pub fn has_file(&self) -> bool {

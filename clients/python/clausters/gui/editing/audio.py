@@ -407,6 +407,11 @@ class AudioEditor(HostedEditor):
         self._do("verb", call={"verb": "close_file",
                                **({} if index is None else {"index": int(index)})})
 
+    def close_unchanged_files(self) -> None:
+        """**Close every open file with nothing to save**, but the one playing:
+        the files with changes stay."""
+        self._verb_with("close_unchanged_files", {})
+
     # ---- the inspector ----
 
     def file_info(self) -> dict:

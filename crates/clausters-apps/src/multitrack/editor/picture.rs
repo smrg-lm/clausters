@@ -140,6 +140,17 @@ impl MultitrackEditor {
         {
             state.refuse("no track is hidden");
         }
+        // **The sources nothing reads need one**
+        if self.unused_sources().is_empty() {
+            for verb in [
+                source_verbs::SELECT_UNUSED_SOURCES_VERB,
+                source_verbs::REMOVE_UNUSED_SOURCES_VERB,
+            ] {
+                if let Some(state) = actions.get_mut(verb) {
+                    state.refuse(source_verbs::EVERY_ONE_USED);
+                }
+            }
+        }
         // **Taking out of a folder needs a held track a folder holds**, and
         // a folder's sum a folder held
         if let Some(state) = actions.get_mut(mixer_panel::SET_FOLDER_VERB) {
