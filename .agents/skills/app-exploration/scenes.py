@@ -523,6 +523,31 @@ def audio_noises(host, files):
     return host.open_app("audio", {"path": str(path)})
 
 
+def audio_two(host, files):
+    """The take of `audio_noises` in one window and the one of `audio` in
+    another."""
+    noises = audio_noises(host, files)
+    audio(host, files)
+    return noises
+
+
+def multitrack_late(host, files):
+    """The short multitrack in an engine that holds a plugin whose sound comes
+    out late, as one that looks ahead does."""
+    from clausters import PluginDef, Session
+    session = Session.live(engine=host)
+    effects = [p for p in session.server.plugins(timeout=120.0).effects()
+               if p.channels == "stereo" and len(p.outputs) == 1]
+    late = sorted((p for p in effects if p.name.lower().startswith(("limiter", "parametric equalizer"))),
+                  key=lambda p: len(p.parameters))
+    for name, plugin in (("late limiter", next(p for p in late if p.name.lower().startswith("limiter"))),
+                         ("late equalizer", next(p for p in late if p.name.lower().startswith("parametric")))):
+        PluginDef(name, plugin).send(session.server, timeout=30.0)
+    session.server.sync()
+    KEEP.append(session)
+    return multitrack(host, files)
+
+
 def _record(path, minutes=4, rate=48000):
     """A take with what a take needs cleaned: five plucked phrases with room
     noise between them, a hum under all of it, clicks, one passage too quiet,

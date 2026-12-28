@@ -31,7 +31,7 @@ The explorers and verifiers are subagents, which spend the reader's plan: start 
 
 - **Look at a session yourself first.** If the material is wrong, the waveforms are missing or the window is not the one the reader sees, every explorer reports that and nothing else.
 - **Name the build.** A session takes any host in `target/explore/bin/`, and `setup.sh NAME` leaves this tree's there under that name. For another commit's, build it in a worktree with the cargo line of `setup.sh` and copy it in beside. Which build a fault is in is then a fact, not a guess. Never replace a host that sessions are running on.
-- **The editor as a page is the scene `page`** (`up.sh NAME page`): a browser with no window over the page `crates/clausters-editor/page/build.sh` left, with a microphone that hears a pluck a second, moved by the browser's own pointer, wheel and keys (`page.mjs`). It opens as the editor does, with no document.
+- **The editor as a page is the scene `page`** (`up.sh NAME page`): a browser with no window over the page `crates/clausters-editor/page/build.sh` left, with a microphone that hears a pluck a second, moved by the browser's own pointer, wheel and keys, and with files dropped on it from the desktop (`page.mjs`). It opens as the editor does, with no document.
 - **A scene is a function in `scenes.py`**: what is open when the session starts. Add one per situation worth exploring (one document in two windows, a script's own editor, a format, a long take). A scene that opens a document in a way no user could makes false findings.
 
 ## The explorers
@@ -83,7 +83,7 @@ Before trusting a run that found little, **calibrate it**: build a commit from b
 
 - **What repaints**, on the desktop. A capture draws the whole window, so stale pixels left by a partial redraw never show in one. In the scene `page` the picture is what the browser shows, and they do.
 - **The wheel**, which the scripted pointer has not, but in the scene `page`.
-- **Long work.** A step waits for the work it started, so its progress panel is in no picture and an `Escape` arrives when it is over. A capture asked of the host outside `do.sh` shows the panel.
+- **Long work**, on the desktop. A step waits for the work it started, so its progress panel is in no picture and an `Escape` arrives when it is over. A capture asked of the host outside `do.sh` shows the panel. In the scene `page` a step comes back at once, so the panel is seen and can be cancelled.
 - **Sound, tempo and feel.** The card is a stand-in, and its clock is close to real time and no more. Judge no tempo and no smoothness by it. Its input gives a pluck a second on input 1 and the first output, as it is heard, on input 2, so a recording has something to show and what was recorded from the output can be measured against where it was played. The MIDI keyboard is the step `play` (`aplaymidi` into the host's own port, so notes, velocities, controllers, bends and pressures on any channel, at the machine's time and not the card's).
 - **A window a plugin draws for itself**: a session has no display, so it opens in none.
 - **The real window**: focus, scaling, the desktop's own dialogs, another platform, a page in a browser.

@@ -13,6 +13,9 @@
 //   - `wheel X Y DY [MODS]` turns the wheel, DY pixels down (up if negative);
 //   - `choose PATH` answers the next file picker the page opens with a file of
 //     the disk (Upload... in a dialog); several, separated by commas;
+//   - `carry X Y PATH` brings files of the disk in from the desktop and holds
+//     them over that place, `drop X Y PATH` lets them go there (several,
+//     separated by commas);
 //   - `console` prints what the page said in its console since the last time;
 //   - there is one window, the page, and no `window`, no `play`.
 //
@@ -152,6 +155,8 @@ async function key(name, mods = "") {
   await send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
 }
 
+const paths = (list) => list.split(",").map((path) => resolve(path.trim()));
+
 async function step(line) {
   const [verb, ...a] = line.split(" ").filter(Boolean);
   const mods = (at) => a[at] ?? "";
@@ -189,7 +194,15 @@ async function step(line) {
   } else if (verb === "key") await key(a[0], mods(1));
   else if (verb === "type") for (const c of line.slice(5)) await key(c === " " ? "space" : c, /[A-Z]/.test(c) ? "shift" : "");
   else if (verb === "wait") await sleep(Number(a[0]) * 1000);
-  else if (verb === "choose") chosen = line.slice(7).split(",").map((path) => resolve(path.trim()));
+  else if (verb === "choose") chosen = paths(line.slice(7));
+  else if (verb === "carry" || verb === "drop") {
+    // everything a file manager offers with a file: copy it, move it, link to it
+    const data = { items: [], files: paths(a.slice(2).join(" ")), dragOperationsMask: 19 };
+    const drag = (type) => send("Input.dispatchDragEvent", { type, x: Number(a[0]), y: Number(a[1]), data });
+    await drag("dragEnter");
+    await drag("dragOver");
+    if (verb === "drop") await drag("drop");
+  }
   else if (verb !== "look" && verb !== "console") throw new Error(`no such step: ${verb}`);
   await sleep(250);
 }

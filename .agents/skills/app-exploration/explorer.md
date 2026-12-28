@@ -53,8 +53,11 @@ browser's: there is one picture, the page as it is shown, and besides the steps
 above (all but `play` and `window`) `wheel X Y DY [MODS]` turns the wheel, DY
 pixels down or up if negative, `choose PATH` says which file of the disk the next
 file picker takes (a multitrack and its sounds are in your session's
-`files/multitrack/`; several are separated by commas), and `console` prints what
-the page said to its console. The microphone hears a plucked string once a second.
+`files/multitrack/`, a recording of four minutes in `files/take.wav`; several are
+separated by commas), `carry X Y PATH` brings a file in from the desktop and
+holds it over that place, `drop X Y PATH` lets it go there, and `console` prints
+what the page said to its console. There a step comes back at once, so long work
+is seen while it runs and can be cancelled. The microphone hears a plucked string once a second.
 
 Hands you do not have: the mouse wheel (but in a page), and the ear (the sound goes nowhere). A
 step that starts long work comes back when the work is done, so its progress

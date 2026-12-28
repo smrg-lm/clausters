@@ -38,4 +38,9 @@ if [ ! -e "$WORK/material/multitrack/edit_multitrack.clmt" ]; then
   cp "$WORK"/made/out/edit_multitrack*.wav "$WORK/made/out/edit_multitrack.clmt" \
     "$WORK/material/multitrack/"
 fi
+[ -e "$WORK/material/take.wav" ] || {
+  echo "a recording of four minutes"
+  PYTHONPATH="$HERE" "$WORK/venv/bin/python" -c \
+    "import sys, scenes; scenes._record(sys.argv[1])" "$WORK/material/take.wav"
+}
 echo "ready: $HERE/up.sh NAME SCENE $NAME"
