@@ -232,6 +232,11 @@ impl<C> Operations<C> {
         self.check_access(&[target], Access::Write)
     }
 
+    /// Whether an operation that only reads `target` could be prepared now.
+    pub fn check_snapshot(&self, target: Target) -> std::result::Result<(), &'static str> {
+        self.check_access(&[target], Access::Snapshot(1))
+    }
+
     fn check_access(
         &self,
         targets: &[Target],

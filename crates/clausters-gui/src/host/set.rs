@@ -215,9 +215,15 @@ impl Host {
             // Said only when it moves: an owner re-sends the switch with every
             // correction of a view (a copy's, an edit's), and a status line
             // for a switch nobody turned reads as if one had been.
-            let moved = self.monitor_loops() != on;
+            // Where the owner reads its own switch the host's is the last
+            // window's, so one that stands as it did here did not move.
+            let root = self.registry.root_of(id);
+            let own = root
+                .and_then(|root| self.action_state(root, "loop", &self.clipboard))
+                .and_then(|state| state.checked);
+            let moved = self.monitor_loops() != on && own != Some(on);
             self.set_monitor_loop(on);
-            if moved && let Some(root) = self.registry.root_of(id) {
+            if moved && let Some(root) = root {
                 self.say(
                     root,
                     crate::host::status::Line {

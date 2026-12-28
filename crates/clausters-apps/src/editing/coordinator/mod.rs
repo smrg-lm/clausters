@@ -108,6 +108,9 @@ pub(super) struct Session {
     rate: f64,
     /// What the effects heard as the take plays are fitted by.
     heard: hearing::Heard,
+    /// Whether what plays is to go to the region heard alone once it is
+    /// rendered ([`Session::waits_for_region`]).
+    region_due: bool,
     runs: BTreeMap<u64, Run>,
     next: u64,
 }
@@ -121,6 +124,7 @@ impl Session {
             rate: engine.rate(),
             playback: AudioEditorPlayback::in_medium(engine.medium()),
             heard: hearing::Heard::default(),
+            region_due: false,
             runs: BTreeMap::new(),
             next: 1,
         })

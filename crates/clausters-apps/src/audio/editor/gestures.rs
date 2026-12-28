@@ -260,6 +260,14 @@ impl AudioEditor {
                             put: now - was,
                         })
                     }
+                    // a mix, or a paste over chosen channels, that ran past the
+                    // end: the take is longer from there on, and the time in
+                    // it stands
+                    "paste" | "mix" if now > was => Some(Shift {
+                        at: was,
+                        out: 0,
+                        put: now - was,
+                    }),
                     _ => None,
                 };
                 out.record = Some(self.record(&label, &before));

@@ -207,6 +207,13 @@ impl Session {
             // playback reads it on its next play.
             tasks.push(Task::Playback(Op::Pass(Some(pass))));
         }
+        if outcome.follow.is_some() || outcome.cue.is_some() {
+            self.region_due = self.waits_for_region(editing, member);
+            if self.region_due {
+                outcome.follow = None;
+                outcome.cue = None;
+            }
+        }
         if let Some(follow) = outcome.follow {
             // A selection redrawn while this take loops: the loop is over the
             // new span, and the head goes into it once the sweep is let go.

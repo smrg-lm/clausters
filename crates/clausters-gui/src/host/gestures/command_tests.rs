@@ -1094,6 +1094,15 @@ fn a_loop_switch_sent_again_says_nothing() {
     assert!(said(&host).is_empty(), "off was already off");
     set(&mut host, 1);
     assert_eq!(said(&host).last().map(String::as_str), Some("loop on"));
+
+    // **another window's switch is not this one's**: with its owner reading
+    // it off all along, the off it sends again moved nothing here
+    let mut off = reading("toggle");
+    off["checked"] = false.into();
+    publish_actions(&mut host, serde_json::json!({"loop": off}));
+    let lines = said(&host).len();
+    set(&mut host, 0);
+    assert_eq!(said(&host).len(), lines);
 }
 
 /// A dialog held closed is not up until its `open` is set, as an

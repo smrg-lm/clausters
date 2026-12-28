@@ -337,6 +337,10 @@ impl Session {
         if !self.focused(editing, member) {
             return Vec::new();
         }
+        if self.waits_for_region(editing, member) {
+            self.region_due = true;
+            return Vec::new();
+        }
         let pass = space(editing, member).map(|play| play.pass);
         vec![Task::Playback(Op::Pass(pass))]
     }
@@ -472,6 +476,24 @@ impl Session {
                 Task::TellMeters,
                 Task::ShowTransport,
             ],
+            Rolled::Alone => {
+                let awaits = editing
+                    .audio(member)
+                    .is_some_and(AudioEditor::awaits_region);
+                if awaits || !std::mem::take(&mut self.region_due) {
+                    return Vec::new();
+                }
+                match space(editing, member) {
+                    Some(play) if rolling && self.focused(editing, member) => vec![
+                        Task::Playback(Op::Place {
+                            frame: play.start,
+                            pass: Some(play.pass),
+                        }),
+                        Task::ShowTransport,
+                    ],
+                    _ => Vec::new(),
+                }
+            }
             Rolled::Playing { was } => {
                 let mut tasks = Vec::new();
                 // **A pass of another file ended on its own**: the transport

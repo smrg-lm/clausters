@@ -22,7 +22,9 @@ use crate::inspector::decibels;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Key {
     region: Region,
-    revision: u64,
+    /// The samples it is of: the gain curve over them and the markers are
+    /// heard and drawn past it, so a point moved renders nothing again.
+    parts: parts::Tree,
     chosen: Option<Vec<u32>>,
     window: usize,
 }
@@ -82,6 +84,8 @@ pub(super) struct Isolated {
     statistics: String,
     /// The files only the render reads.
     scratch: Vec<String>,
+    /// The take's revision when it was asked for.
+    revision: u64,
     used: Use,
     seq: i64,
 }
@@ -92,7 +96,7 @@ impl AudioEditor {
     fn alone_key(&self) -> Option<Key> {
         Some(Key {
             region: self.region_or_time()?,
-            revision: self.file.revision,
+            parts: self.file.contents.parts.clone(),
             chosen: self.chosen(),
             window: self.window_of(&self.window_state.spectral),
         })
@@ -128,6 +132,7 @@ impl AudioEditor {
                 file: None,
                 statistics: String::new(),
                 scratch: Vec::new(),
+                revision: self.file.revision,
                 used,
                 seq,
             };
@@ -189,6 +194,7 @@ impl AudioEditor {
             file: Some(file),
             scratch: vec![read.path, statistics.clone()],
             statistics,
+            revision: self.file.revision,
             used,
             seq,
         };
@@ -207,9 +213,19 @@ impl AudioEditor {
             file,
             statistics,
             scratch,
+            revision,
             used,
             seq,
         } = isolated;
+        // **another region was selected while it was rendered to be heard**:
+        // it is not what is waited for, and what sounds goes on until that is
+        let passed = used == Use::Hear && self.alone_key().is_some_and(|key| key != alone.key);
+        if passed && let Some(file) = file {
+            out.delete_files.extend(scratch);
+            out.delete_files
+                .extend(file.files(&self.window_state.analyses));
+            return Ok(());
+        }
         if let Some(file) = file {
             out.delete_files.extend(scratch);
             alone.report = Some(Report::read(&statistics)?);
@@ -223,7 +239,7 @@ impl AudioEditor {
         if used == Use::Cut {
             out.continued = Some(Continued {
                 file: self.focused_file(),
-                before_revision: alone.key.revision,
+                before_revision: revision,
                 gesture: "cut".into(),
                 values: alone.key.region.values(),
                 seq,
@@ -301,6 +317,15 @@ impl AudioEditor {
         }
         self.file.alone_asked = Some(key);
         true
+    }
+
+    /// **Whether what is to be heard is a region that is not rendered yet**,
+    /// or one a hand is still sweeping: what plays goes on with what it plays
+    /// until it is.
+    pub(crate) fn awaits_region(&self) -> bool {
+        self.window_state.alone
+            && self.open_files.open
+            && (self.window_state.sweeping || (self.region().is_some() && self.alone().is_none()))
     }
 
     /// **The region alone `file` is heard as**, while a region is selected in

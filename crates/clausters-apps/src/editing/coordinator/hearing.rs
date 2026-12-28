@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use clausters_document::multitrack::nodes::{EffectDef, fit_chain, planned_chain};
 
+use super::run::Rolled;
 use super::*;
 
 /// **What a chain is fitted by**: the defs its effects name, as the engine
@@ -80,6 +81,11 @@ impl Session {
         let Some(run) = self.runs.get(&id).filter(|run| run.follows) else {
             return false;
         };
+        // work under way on the take is waited for: the run it is of comes
+        // here as it ends
+        if editing.audio_at_work(member) {
+            return false;
+        }
         let result = run.result.clone();
         let editor = editing.audio_mut(member);
         if !editor.is_some_and(AudioEditor::follow_region) {
@@ -90,8 +96,32 @@ impl Session {
             prepared: None,
             repairing: false,
         };
-        self.push(id, vec![render, Task::TakeCompleted, Task::Answer(result)]);
+        let tasks = vec![
+            render,
+            Task::TakeCompleted,
+            Task::Rolling(Rolled::Alone),
+            Task::Answer(result),
+        ];
+        self.push(id, tasks);
         true
+    }
+
+    /// **Whether what plays stays where it is until the region just selected
+    /// is rendered**: there is nothing of it to hear before, so a pass sent
+    /// there at once would run over its start in silence. It goes there once
+    /// it is ([`Rolled::Alone`]).
+    pub(super) fn waits_for_region(&self, editing: &Editing, member: MemberId) -> bool {
+        let awaits = editing
+            .audio(member)
+            .is_some_and(AudioEditor::awaits_region);
+        awaits && self.rolls(editing) && self.focused(editing, member)
+    }
+
+    /// Whether the engine says the transport rolls.
+    pub(super) fn rolls(&self, editing: &Editing) -> bool {
+        let transport = self.playback.transport();
+        let engine = editing.engine.as_ref();
+        transport.is_some_and(|transport| engine.is_some_and(|engine| engine.rolling(transport)))
     }
 
     /// The list in hand on the file that plays, or on the one in focus while

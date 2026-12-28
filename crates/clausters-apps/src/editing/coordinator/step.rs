@@ -365,18 +365,23 @@ impl Session {
             }
             // the engine says whether it rolls
             Task::Rolling(rolled) => {
-                let rolling = self.playback.transport().is_some_and(|transport| {
-                    editing
-                        .engine
-                        .as_ref()
-                        .is_some_and(|engine| engine.rolling(transport))
-                });
+                let rolling = self.rolls(editing);
                 self.playback.set_rolling(rolling);
+                if matches!(rolled, Rolled::Alone) {
+                    // the engine reads it before the transport is sent there
+                    effects.extend(self.sounded(editing, member, ids));
+                }
                 let tasks = self.rolled(editing, member, rolled, rolling);
                 self.push(id, tasks);
                 Flow::Next
             }
             Task::Playback(op) => {
+                if matches!(op, Op::Play { .. }) {
+                    // a play pressed before the region is rendered starts over
+                    // once there is something to hear
+                    let editor = editing.audio(member);
+                    self.region_due = editor.is_some_and(AudioEditor::awaits_region);
+                }
                 let playback = &mut self.playback;
                 let steps = match op {
                     Op::View { file, frame } => Ok(playback.view(file, frame)),

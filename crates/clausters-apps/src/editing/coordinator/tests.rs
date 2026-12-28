@@ -242,7 +242,8 @@ impl Client {
         }
         if let Some(render) = ran.render {
             self.trace.push("await:batch".into());
-            return json!({"done": false, "run": render.run});
+            let steps = clausters_editing::apply::steps_json(&render.steps);
+            return json!({"done": false, "run": render.run, "steps": steps});
         }
         match ran.end {
             Some(Ok(result)) => json!({"done": true, "result": result}),
@@ -297,10 +298,15 @@ fn until(
 }
 
 fn opened(client: &mut Client, editing: &mut Editing, empty: bool) -> MemberId {
+    opened_in(client, editing, empty, "/work")
+}
+
+/// The same, its renders written in the folder `workspace`.
+fn opened_in(client: &mut Client, editing: &mut Editing, empty: bool, workspace: &str) -> MemberId {
     let request = if empty {
         json!({"verb": "openAudio", "key": "audio:empty", "empty": true})
     } else {
-        json!({"verb": "openAudio", "key": "take:3", "path":"/in/take3.wav","workspace":"/work", "frames": 100})
+        json!({"verb": "openAudio", "key": "take:3", "path":"/in/take3.wav","workspace": workspace, "frames": 100})
     };
     let member = client.call(editing, request)["member"].as_u64().unwrap() as MemberId;
     client.call(
@@ -1184,6 +1190,147 @@ fn a_file_is_not_edited_while_it_plays() {
         json!({"verb": "stop", "window": true}),
     );
     assert!(cut(&mut client, &mut editing, 2), "stopped, it is edited");
+}
+
+/// **A region selected while another is heard alone waits for its render**:
+/// what plays goes on where it is, with nothing of the new one to hear yet,
+/// and goes to its start once there is. The one it was selected over, landing
+/// late, is no more waited for; and a play pressed before the render landed
+/// starts over with it.
+#[test]
+fn a_region_heard_alone_is_gone_to_once_it_is_rendered() {
+    use clausters_core::analysis::statistics::Statistics;
+    use clausters_editing::pass::Pass;
+    let folder = std::env::temp_dir().join(format!("clausters-heard-{}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened_in(&mut client, &mut editing, false, &folder.to_string_lossy());
+    let verb = |client: &mut Client, editing: &mut Editing, call: Value| {
+        client.begin(
+            editing,
+            member,
+            json!({"verb": "verb", "call": call, "window": true}),
+        )
+    };
+    let select = |client: &mut Client, editing: &mut Editing, start: u64, end: u64| {
+        let at = |frame: u64| frame as f64 / 48_000.0;
+        verb(
+            client,
+            editing,
+            json!({"verb": "select_region", "start": at(start), "end": at(end),
+                "low": 100.0, "high": 900.0}),
+        )
+    };
+    let land_one = |client: &mut Client, editing: &mut Editing, pending: Value| {
+        for step in pending["steps"].as_array().unwrap() {
+            let to = step["render"]["statistics"]
+                .as_str()
+                .filter(|to| !to.is_empty());
+            if let Some(to) = to {
+                let mut measured = Statistics::new(2, 48_000.0);
+                measured.push(&[0.5; 40]);
+                measured.finish().write(to).unwrap();
+            }
+        }
+        let came = client.answer(editing, member, &pending, json!({}));
+        assert!(came["error"].is_null(), "{came}");
+        came
+    };
+    let land = |client: &mut Client, editing: &mut Editing, mut pending: Value| {
+        while pending["done"] != true {
+            pending = land_one(client, editing, pending);
+        }
+    };
+    let ends = |editing: &Editing| {
+        let (_, _, pass) = editing.sessions[&member].playback.left(0).unwrap();
+        match pass {
+            Pass::Until { end, .. } => end.unwrap(),
+            pass => panic!("no loop: {pass:?}"),
+        }
+    };
+    let first = select(&mut client, &mut editing, 10, 20);
+    assert_eq!(first["done"], true, "{first}");
+    let heard = verb(
+        &mut client,
+        &mut editing,
+        json!({"verb": "hear_region", "on": true}),
+    );
+    land(&mut client, &mut editing, heard);
+    client.run(
+        &mut editing,
+        member,
+        json!({"verb": "play", "window": true}),
+    );
+    client.rolling = true;
+    assert_eq!(ends(&editing), 20);
+
+    let second = select(&mut client, &mut editing, 40, 60);
+    assert_eq!(second["done"], false, "rendered");
+    assert_eq!(ends(&editing), 20, "what plays goes on");
+    let third = select(&mut client, &mut editing, 70, 90);
+    assert_eq!(third["done"], true, "after the one under way");
+    let next = land_one(&mut client, &mut editing, second);
+    assert_eq!(next["done"], false, "another one is waited for");
+    assert_eq!(ends(&editing), 20);
+    land(&mut client, &mut editing, next);
+    assert_eq!(ends(&editing), 90, "there to be heard");
+
+    // selected and rendered with nothing playing, but for a play pressed
+    // before it landed
+    client.rolling = false;
+    let fourth = select(&mut client, &mut editing, 30, 50);
+    client.run(
+        &mut editing,
+        member,
+        json!({"verb": "play", "window": true}),
+    );
+    client.rolling = true;
+    client.trace.clear();
+    land(&mut client, &mut editing, fourth);
+    assert!(
+        client.trace.contains(&"await:steps".to_string()),
+        "from its start"
+    );
+    let landed = select(&mut client, &mut editing, 30, 50);
+    assert_eq!(landed["done"], true, "rendered once");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// **A mix past the end leaves the take longer, and its undo the cursor at
+/// the end again**, the transport with it.
+#[test]
+fn a_mix_past_the_end_undone_takes_the_transport_back() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let act = |client: &mut Client, editing: &mut Editing, values: Value| {
+        let widget = if values[0] == "undo" { 900 } else { 12 };
+        let mut args = vec![json!(widget), json!(1), json!(editing.version())];
+        args.extend(values.as_array().unwrap().iter().cloned());
+        client.trace.clear();
+        let ran = client.begin(
+            editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args}),
+        );
+        client.finish(editing, member, ran);
+        let Some(Member::Audio(editor)) = editing.member(member) else {
+            panic!("an audio editor")
+        };
+        editor.space().back
+    };
+    let block = clausters_document::clipboard::Clipboard::samples(2, 10, 48_000.0, 0);
+    let block = serde_json::to_string(&block).unwrap();
+    let mix = json!(["mix", 95.0, "samples", block, vec![0.1; 20]]);
+    assert_eq!(act(&mut client, &mut editing, mix), 105);
+    let undone = act(&mut client, &mut editing, json!(["undo"]));
+    assert_eq!(undone, 100);
+    assert!(
+        client.trace.contains(&"await:steps".to_string()),
+        "the transport is told: {:?}",
+        client.trace
+    );
 }
 
 #[test]

@@ -2561,7 +2561,9 @@ code that keeps it lives.
   the region on each side. Hearing it alone (Process > Hear region alone) is the
   window's switch and no edit: the transport, the loop and the cursor do what
   they do over the take, the rest of which is silent, and a region selected while
-  it is on is rendered as the hand lets go, the one before heard until then. With
+  it is on is rendered as the hand lets go, the one before heard until then: what
+  plays stays on its span, and goes to the start of the new one once it is there
+  to be heard. The gain curve over it renders nothing again. With
   no region selected the take is heard as it is. A stretch of time with no band
   is edited and measured over every frequency; it is not heard alone, since it
   is heard as it is. Copy puts it on the clipboard,

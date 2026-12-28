@@ -170,6 +170,8 @@ pub(super) enum Rolled {
     /// A step of the history moved the take's time, and the position cursor
     /// to the frame: a pause stays on the frame it was on.
     Moved(Shift, u64),
+    /// The region heard alone was rendered: what waited for it goes there.
+    Alone,
     /// A script asked whether it plays.
     Playing { was: bool },
     /// A script's stop, when the file shown is not in focus.

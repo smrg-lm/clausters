@@ -757,6 +757,22 @@ impl Editing {
         Ok((stepped, echo, freed))
     }
 
+    /// Whether work of `member`'s is under way on the file in focus, which an
+    /// operation over it would be refused for.
+    pub(super) fn audio_at_work(&self, member: MemberId) -> bool {
+        let (Some(editor), Some(seat)) = (self.audio(member), self.seats.get(member as usize))
+        else {
+            return false;
+        };
+        let target = crate::application::operations::Target {
+            member,
+            object: editor.focused_file(),
+            server: seat.server,
+        };
+        let operations = &self.audio_runtime.operations;
+        operations.check_snapshot(target).is_err()
+    }
+
     /// **One call of an audio member's operations**: an operation prepared
     /// and its first batch handed out, or a control of one under way.
     pub(crate) fn audio_operation(&mut self, call: OperationCall) -> Operated {
