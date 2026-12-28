@@ -206,7 +206,7 @@ mod workers {
                     let outcome = clausters_plugin_host::runtime::scan_cached(
                         &helper,
                         &job.dirs,
-                        clausters_plugin_host::runtime::DEFAULT_TIMEOUT,
+                        clausters_plugin_host::runtime::SCAN_TIMEOUT,
                         stop,
                         cache.as_mut(),
                         job.rescan,

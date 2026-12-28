@@ -25,6 +25,11 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(2);
 /// Loading or restoring a plugin may take this long: an instrument reading its
 /// samples or wavetables takes seconds, which an administrative request does not.
 pub const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long discovery waits for a binary's answer, which loads it: a large one
+/// read from a cold disk on a busy machine takes seconds.
+pub const SCAN_TIMEOUT: Duration = Duration::from_secs(10);
+/// What is said of a helper that is alive and does not answer.
+const NO_ANSWER: &str = "plugin helper timeout/protocol error";
 /// A processing thread with no job for this long polls at `IDLE_POLL`.
 #[cfg(any(feature = "clap", feature = "vst3"))]
 const IDLE_AFTER: Duration = Duration::from_millis(200);
@@ -147,7 +152,7 @@ impl Helper {
             if self.child.try_wait().ok().flatten().is_some() {
                 format!("plugin helper crashed/exited: {error}")
             } else {
-                format!("plugin helper timeout/protocol error: {error}")
+                format!("{NO_ANSWER}: {error}")
             }
         })
     }
@@ -638,7 +643,9 @@ pub struct ScanOutcome {
 /// time and size match its cached record -- written by this same helper
 /// version -- is not inspected again, and its cached rows (diagnostics
 /// included) are reported; `rescan` inspects every binary. The cache learns
-/// every binary inspected and forgets those no longer on disk.
+/// every binary inspected and forgets those no longer on disk. **One that did
+/// not answer in time is not learned**: that says how busy the machine was and
+/// nothing of the binary, so the next scan asks it again.
 pub fn scan_cached(
     executable: &Path,
     dirs: &[PathBuf],
@@ -740,7 +747,7 @@ pub fn scan_cached(
             continue;
         }
         inspected += 1;
-        let outcome = (|| {
+        let outcome: Result<Vec<ScanEntry>, String> = (|| {
             let mut child = Helper::spawn(executable, timeout)?;
             let mut plugins = Vec::new();
             loop {
@@ -780,6 +787,7 @@ pub fn scan_cached(
             }
             Ok(plugins)
         })();
+        let answered = !matches!(&outcome, Err(error) if error.contains(NO_ANSWER));
         let rows = match outcome {
             Ok(plugins) => plugins,
             Err(error) => vec![ScanEntry::Error {
@@ -787,7 +795,9 @@ pub fn scan_cached(
                 error,
             }],
         };
-        if let (Some(cache), Some((modified, size))) = (cache.as_deref_mut(), stamp) {
+        if !answered && let Some(cache) = cache.as_deref_mut() {
+            cache.binaries.remove(&key);
+        } else if let (Some(cache), Some((modified, size))) = (cache.as_deref_mut(), stamp) {
             cache.binaries.insert(
                 key.clone(),
                 CachedBinary {
@@ -860,7 +870,7 @@ fn stamp(path: &Path) -> Option<(u64, u64)> {
     Some((newest, size))
 }
 /// The cache's format; a file of another version is read as empty.
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 3;
 /// One binary as it was last inspected.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CachedBinary {

@@ -191,7 +191,8 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
     assert!(ports.inputs[0].main && !ports.inputs[1].main);
     assert_eq!(ports.inputs[0].layout, "stereo");
     // A cached scan inspects only what changed: nothing, the second time,
-    // and reports the same rows; a rescan inspects everything again.
+    // and reports the same rows; a rescan inspects everything again. The one
+    // that did not answer is asked every time, since that may be the machine.
     let cache = fixtures().join("cache");
     let _ = std::fs::remove_dir_all(&cache);
     let stop = std::sync::atomic::AtomicBool::new(false);
@@ -213,14 +214,17 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
     assert_eq!((first.inspected, first.reused), (first.inspected, 0));
     assert!(first.inspected >= 4);
     let second = scan(false);
-    assert_eq!((second.inspected, second.reused), (0, first.inspected));
+    assert_eq!((second.inspected, second.reused), (1, first.inspected - 1));
     assert_eq!(second.entries, first.entries);
     let forced = scan(true);
     assert_eq!((forced.inspected, forced.reused), (first.inspected, 0));
     let json: serde_json::Value =
         serde_json::from_slice(&std::fs::read(cache.join("plugins.json")).unwrap()).unwrap();
-    assert_eq!(json["version"], 2);
-    assert_eq!(json["binaries"].as_array().unwrap().len(), first.inspected);
+    assert_eq!(json["version"], 3);
+    let known = json["binaries"].as_array().unwrap();
+    assert_eq!(known.len(), first.inspected - 1);
+    let hung = |b: &serde_json::Value| b["path"].as_str().unwrap().ends_with("hang.clap");
+    assert!(!known.iter().any(hung));
     assert!(
         Instance::load(
             helper(),

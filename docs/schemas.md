@@ -42,12 +42,12 @@ server built with `plugin-clap`, `plugin-vst3` or both. The server uses the matc
 missing paths yield diagnostics. Paths name the server's filesystem.
 
 Discovery never loads a plugin into the server: each binary is inspected in a
-disposable helper, with a two-second timeout per administrative request. With
+disposable helper, which has ten seconds to answer each request. With
 persistence enabled, a binary whose canonical path, modification time and size
 (for a bundle directory, its newest file and total size) match the cache
 written by the same helper version is **not inspected again**: its cached rows,
-diagnostics included, are reported. A leading nonzero `rescan` int inspects
-every binary.
+diagnostics included, are reported; one that did not answer in time is asked
+again by the next scan. A leading nonzero `rescan` int inspects every binary.
 Compatibility is checked again when an instance is loaded. A failed binary
 returns an error row and other binaries continue. Traversal/catalogue capacity
 errors, an unavailable helper, a full scan queue or a cache-write failure reply
