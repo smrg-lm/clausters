@@ -608,6 +608,72 @@ fn a_latency_that_changes_as_it_records_is_counted_from_there() {
     rig.clear();
 }
 
+/// **A hand's pass is written where it was heard**, after an effect that is
+/// late: the level brought up as it plays comes up at the same instant of the
+/// sound when the curve it left is played.
+#[test]
+fn a_pass_written_after_a_late_effect_is_heard_where_the_hand_was() {
+    use clausters_document::multitrack::{Automation, AutomationMode};
+    use clausters_document::timebase::Second;
+    use clausters_document::{Opaque, Point};
+    let mut multitrack = Multitrack::new();
+    let mut track = Track::new(NodeId(1), NodeId(2));
+    track.effects = vec![clausters_document::multitrack::Effect::new(1, "late")];
+    track.automation_mode = Some(AutomationMode::Latch);
+    let mut gain = Automation::new(NodeId(9), Opaque(json!({"port": "gain"})));
+    gain.points = vec![Point {
+        at: Second(0.0),
+        value: 0.0,
+        data: Opaque::none(),
+    }];
+    track.automation = vec![gain];
+    multitrack.tracks.push(track);
+    let mut rig = Rig::over("pass", multitrack, &[LATE]);
+    // a ramp that starts at nothing is heard once it has grown
+    rig.blocks(blocks_of(1.0));
+    rig.recorded(1.0);
+    rig.stop();
+    rig.blocks(blocks_of(0.2));
+    let id = {
+        let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+            panic!("a multitrack member");
+        };
+        let named = editor.picture(7)["params"].clone();
+        let named = named.as_array().expect("the header's controls").clone();
+        let at = named.iter().position(|v| v == "gain").expect("its level");
+        named[at + 1].clone()
+    };
+    let hand = |rig: &mut Rig, tag: &str, value: Value| {
+        let version = rig.editing.version();
+        rig.act(json!({"verb": "event", "addr": "/gui_event",
+            "args": [id, 0, version, tag, value]}));
+    };
+    let play = |rig: &mut Rig| {
+        rig.act(json!({"verb": "play", "range": null, "looping": false}));
+    };
+    // the block it is first heard at, from the play on
+    let heard = |rig: &mut Rig, from: usize| {
+        let mut blocks = from..blocks_of(0.8);
+        blocks.find(|_| rig.blocks(1) > 1e-3).expect("it is heard")
+    };
+    play(&mut rig);
+    let before = blocks_of(0.4);
+    assert!(rig.blocks(before) < 1e-3, "the curve holds it down");
+    hand(&mut rig, "begin", json!(7));
+    hand(&mut rig, "value", json!(1.0));
+    let by_hand = heard(&mut rig, before);
+    hand(&mut rig, "end", json!(7));
+    rig.stop();
+    rig.blocks(blocks_of(0.2));
+    let points = &rig.multitrack().tracks[0].automation[0].points;
+    assert!(points.iter().any(|p| p.value == 1.0), "{points:?}");
+    play(&mut rig);
+    let by_curve = heard(&mut rig, 0);
+    let apart = by_hand.abs_diff(by_curve);
+    assert!(apart <= 3, "{by_hand} by hand, {by_curve} by its curve");
+    rig.clear();
+}
+
 /// An effect that gives what it is given 0.3 s later, and says nothing of it.
 const ECHO: &str = r#"{
     "name": "echo",

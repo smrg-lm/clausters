@@ -10602,3 +10602,24 @@ configured apart from a server a client boots for its own work.
   both clients), over the cursor's section or from the chain's start.
   Found on the way: a jump that lands where the reading before it was
   spliced faded in from silence, since the kept frames were not taken as over.
+
+- ✅ **A parameter's first pass written by a hand is late by what the effects
+  before it take.** *(Found 2026-12-28, exploring effects that are late.)* A
+  curve is read as late as the audio of the node it moves, so writing over one
+  keeps its place. A parameter with no curve yet is set at once, on audio that
+  is already late by the effects before it: what the hand did against what it
+  heard is written at the transport's position, that much after the audio it was
+  meant for. It shows only where an effect of tens of milliseconds comes before
+  the one being written. The place of a written point is the one to correct, by
+  the latency before the node, as a recording's is.
+
+  *Closed 2026-12-28: it does not occur, and what was there was another fault.*
+  A hand on a control no curve moves edits its value, in any mode, and writes
+  no pass. A curve armed with no points is first given the line it rests at, so
+  the hand always writes over a curve, and holds its value on the curve's bus,
+  which every reader takes as late as the audio it moves. A pass written after
+  a late effect is heard again where the hand was
+  (`a_pass_written_after_a_late_effect_is_heard_where_the_hand_was`,
+  `a_control_with_no_curve_is_edited_while_a_mode_writes`). The test found that
+  a script's play, pause and stop left a latched pass open and unwritten, which
+  only the window's transport ended: one function ends it for both now.

@@ -615,6 +615,35 @@ impl Editing {
         Ok(json!({"destination": path}))
     }
 
+    /// **What a stop leaves of the hand's passes**, at where the transport is:
+    /// written, and the switches a hand latched given back to their curves.
+    /// Whoever stops it, a hand or a script, before it stops.
+    fn passes_ended(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        let at = self.multitrack_position(tracks);
+        let (written, released) = match self.member_mut(member) {
+            Some(Member::Multitrack(editor)) => editor.end_passes(at),
+            _ => (Vec::new(), Vec::new()),
+        };
+        // **the switches a hand latched go back to their curves**
+        let curves: Vec<u64> = match self.member(member) {
+            Some(Member::Multitrack(editor)) => released
+                .iter()
+                .filter_map(|p| editor.multitrack().curve_of(p).map(|c| c.id.0))
+                .collect(),
+            _ => Vec::new(),
+        };
+        for curve in curves {
+            tracks.playback.hold(curve, None);
+        }
+        self.write_automation(member, tracks, &written, ids, ran);
+    }
+
     fn multitrack_run(
         &mut self,
         member: MemberId,
@@ -645,6 +674,12 @@ impl Editing {
                 | ActionKind::Save { .. }
         ) {
             self.recording_ended(member, tracks, ids, &mut ran);
+        }
+        if matches!(
+            action.kind,
+            ActionKind::Play { .. } | ActionKind::Pause | ActionKind::Stop { .. }
+        ) {
+            self.passes_ended(member, tracks, ids, &mut ran);
         }
         // what reads the samples reads the files as they are
         if matches!(
@@ -1443,23 +1478,7 @@ impl Editing {
             )
         );
         if stops {
-            let at = self.multitrack_position(tracks);
-            let (written, released) = match self.member_mut(member) {
-                Some(Member::Multitrack(editor)) => editor.end_passes(at),
-                _ => (Vec::new(), Vec::new()),
-            };
-            // **the switches a hand latched go back to their curves**
-            let curves: Vec<u64> = match self.member(member) {
-                Some(Member::Multitrack(editor)) => released
-                    .iter()
-                    .filter_map(|p| editor.multitrack().curve_of(p).map(|c| c.id.0))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            for curve in curves {
-                tracks.playback.hold(curve, None);
-            }
-            self.write_automation(member, tracks, &written, ids, ran);
+            self.passes_ended(member, tracks, ids, ran);
         }
         // **a cursor the window itself put back** (its rewind), which is no
         // place a hand pointed at

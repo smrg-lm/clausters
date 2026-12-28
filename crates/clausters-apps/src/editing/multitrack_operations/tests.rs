@@ -6964,6 +6964,25 @@ fn a_hand_in_touch_writes_the_curve_it_holds() {
     assert_eq!(curve_at(&f, 1.5), 1.0, "one entry");
 }
 
+/// **A hand on a control no curve moves edits its value, whatever the mode**:
+/// no pass is written and no curve made, so there is no place to be late to.
+#[test]
+fn a_control_with_no_curve_is_edited_while_a_mode_writes() {
+    let mut f = Fixture::new();
+    let measured = f.open("uncurved", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(false);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id.0;
+    f.gesture(39, 2, "automation_latch", json!([{"tracks": [track]}]));
+    let gain = format!("track/{track}/gain");
+    f.drags(&gain, 3, &[(Some(960), 0.5)], Some(1_920));
+    let mt = f.editor().multitrack().clone();
+    assert!((mt.tracks[0].level - 0.5).abs() < 1e-6);
+    assert!(mt.tracks[0].automation.is_empty());
+}
+
 /// **A curve armed by itself is written into by a hand on its control**, on a
 /// track that is not armed for recording and whose mode writes nothing; and
 /// one with no points is given the line it rests at, so a hand on its control

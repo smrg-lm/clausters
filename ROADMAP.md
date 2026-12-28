@@ -116,9 +116,6 @@ number, so one coming or going moves none of the others.
   what a partial redraw leaves behind, which a capture cannot show since it
   draws the window whole.
 
-- ⬜ **A parameter's first pass written by a hand is late by what the effects
-  before it take** *(`crates/clausters-apps/PLAN.md`, Found by use)*.
-
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
