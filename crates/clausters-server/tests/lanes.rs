@@ -1725,7 +1725,10 @@ fn a_score_s_lane_sounds_where_its_transport_stands() {
 fn a_chain_plays_the_notes_of_its_spans_in_their_order() {
     let mut server = server();
     // one in each span, the first past its end; and one in none of them
-    set_lane(&mut server, &[(4000, 8000), (12_000, 1000), (20_000, 1000)]);
+    set_lane(
+        &mut server,
+        &[(4000, 12_000), (12_000, 13_000), (20_000, 21_000)],
+    );
     let mut args = vec![OscType::Int(0), OscType::Int(0)];
     for (start, end) in [(19_200, 24_000), (0, 9600), (19_200, 24_000), (0, 4800)] {
         args.extend([OscType::Long(start), OscType::Long(end)]);
@@ -1759,7 +1762,7 @@ fn a_chain_plays_the_notes_of_its_spans_in_their_order() {
 #[test]
 fn a_chain_that_repeats_starts_over() {
     let mut server = server();
-    set_lane(&mut server, &[(200, 100), (5000, 100)]);
+    set_lane(&mut server, &[(200, 300), (5000, 5100)]);
     let mut args = vec![OscType::Int(0), OscType::Int(1)];
     for (start, end) in [(0, 1000), (4800, 5800)] {
         args.extend([OscType::Long(start), OscType::Long(end)]);

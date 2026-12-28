@@ -58,7 +58,7 @@ pub enum Command {
     /// after its copy, a gain after its measure.
     Continue(super::Continued),
     /// **Measure the selection, and go on as the gain** that puts its loudest
-    /// sample at so many decibels ([`super::level`]).
+    /// sample at so many decibels (`level`, beside this).
     Normalize(f64),
     /// Put a recorded take back; the history cursor is confirmed by its owner.
     Restore(Opaque),
