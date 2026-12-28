@@ -114,9 +114,6 @@ number, so one coming or going moves none of the others.
   `/gui_pointer` does not send, and what a partial redraw leaves behind, which a
   capture cannot show since it draws the window whole.
 
-- ⬜ **What exploring the notes, the files and the scores left open**, in
-  `crates/clausters-apps/PLAN.md`. In "Future directions": "A ramp drawn across a curve's lane in the roll".
-
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in

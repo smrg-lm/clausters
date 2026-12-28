@@ -10513,3 +10513,19 @@ spectrogram's settings or a roll's display were remade in each window.
   again is the score it was, its silences with it. The decisions are "A roll shows
   a sequence as its page, and its mode is the window's" and "A sequence is the
   pivot between the kinds of file it is written as" (`docs/decisions/notation.md`).
+
+- ✅ **A ramp drawn across a curve's lane in the roll** *(2026-12-27, exploring
+  the notes of MPE)*. A drag across the velocities draws a ramp and, with the
+  pencil, a freehand stroke; over a controller's or a bend's lane the same drag
+  goes to the sweep, and a curve is made point by point with `Ctrl`. The
+  velocities' gesture is the one to extend (`press_velocity`, `drag_ramp` in the
+  host's `elements/notes/curves.rs`).
+
+  *Done 2026-12-27.* A drag across a curve's lane, off its line and its points,
+  draws a ramp over the span it crosses, and with the pencil a freehand stroke in
+  as few points as pass it within a pixel; both are the shared curve's
+  (`elements/curve/stroke.rs`), and the lane says where a press means them. On its
+  line a drag bends the curve, as before. The span is written over by the
+  document's own `splice_points`, whose cut lost the value a curve stepped from
+  where the cut fell on the step: a second stroke from the same place moved the
+  curve before it. The cut keeps both values now.

@@ -891,8 +891,9 @@ pub fn values_over<T: Axis>(
 /// points before the cut, and the points after it measured from the cut.
 ///
 /// **Neither half jumps.** Each side ends or starts on the value the curve has
-/// at the cut ([`value_at`]), so what either half says next to the cut is what
-/// the whole said there, a curve entirely on one side included, which still
+/// at the cut ([`value_at`]; where it steps there, the first half ends on the
+/// value it steps from), so what either half says next to the cut is what the
+/// whole said there, a curve entirely on one side included, which still
 /// reaches the other half as the value it holds. The segment the cut falls in
 /// goes on in the second half with the shape it had: the point it started
 /// from lends its data. A curve with no points has nothing to cut, and both
@@ -909,6 +910,8 @@ pub fn cut_points<T: Axis>(
         return (Vec::new(), Vec::new());
     }
     let there = value_at(points, T::at(at));
+    // a step at the cut is on the seam: the first half ends where it starts
+    let before = (points.iter().find(|p| p.at.number() == at)).map_or(there, |p| p.value);
     let mut head: Vec<crate::Point<T>> = points
         .iter()
         .filter(|p| p.at.number() < at)
@@ -930,7 +933,7 @@ pub fn cut_points<T: Axis>(
         .unwrap_or_default();
     head.push(crate::Point {
         at: T::at(at),
-        value: there,
+        value: before,
         data: crate::Opaque::default(),
     });
     tail.insert(
@@ -1871,6 +1874,21 @@ mod tests {
                 data: crate::Opaque::default(),
             })
             .collect()
+    }
+
+    /// **A cut on a step is on its seam**: the first half ends on the value it
+    /// steps from and the second starts on the one it steps to, so a span
+    /// written twice from one place leaves the curve before it as it was.
+    #[test]
+    fn a_cut_on_a_step_keeps_the_values_on_both_sides() {
+        let whole = points(&[(0.0, 0.0), (1.0, 0.0), (1.0, 8.0), (3.0, 8.0)]);
+        let (head, tail) = cut_points(&whole, 1.0);
+        assert_eq!(head, points(&[(0.0, 0.0), (1.0, 0.0)]));
+        assert_eq!(tail[0].value, 8.0);
+        let inside = points(&[(0.0, 5.0), (1.0, 6.0)]);
+        let once = splice_points(&whole, 1.0, 2.0, &inside, 1.0);
+        assert_eq!(value_at(&once, 0.9), 0.0);
+        assert_eq!(splice_points(&once, 1.0, 2.0, &inside, 1.0), once);
     }
 
     /// **A join undoes a cut**: the two halves of a curve joined where they

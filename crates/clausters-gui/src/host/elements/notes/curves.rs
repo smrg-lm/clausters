@@ -892,7 +892,33 @@ impl Notes {
         let (name, rect, mut space) = self.curve_under(at, input)?;
         space.active = true;
         let sub = Self::on_curve(input, rect, space);
-        self.bodies.get(&name)?.pointer(at, &sub)
+        let body = self.bodies.get(&name)?;
+        if self.draws_over(&name, body, at, &sub).is_some() {
+            return Some(Pointer::Crosshair);
+        }
+        body.pointer(at, &sub)
+            .or_else(|| self.is_lane(&name).then_some(Pointer::Crosshair))
+    }
+
+    /// Whether `name` is a curve with a lane of its own, whose whole field is
+    /// the curve's, and not a layer over a note.
+    fn is_lane(&self, name: &str) -> bool {
+        self.rows.iter().any(|row| row.name == name)
+    }
+
+    /// **Whether a press at `at` in a curve's lane draws over it**, and if it is
+    /// freehand, as in the velocities' lane: with the pencil anywhere, and with
+    /// any other tool off its points and off its line, which a hand moves and
+    /// bends. `Ctrl` is for the points alone.
+    fn draws_over(
+        &self,
+        name: &str,
+        body: &curve::Curve,
+        at: (f64, f64),
+        sub: &Input,
+    ) -> Option<bool> {
+        let free = self.tool == Tool::Draw;
+        (self.is_lane(name) && !sub.mods.ctrl && (free || !body.layer_hit(at, sub))).then_some(free)
     }
 
     /// **A press in the velocity lane**: on a note's bar or point it takes
@@ -1062,9 +1088,10 @@ impl Notes {
     }
 
     /// **A press a curve answers**: anywhere on a row (the row is the curve's
-    /// own), or on a layer's line or break-points -- a layer's field is the
-    /// note's, which stays draggable under it. Ctrl on a layer's field adds a
-    /// point, as on a row. The active layer is asked first.
+    /// own, and off its points and its line a drag draws over it,
+    /// [`Self::draws_over`]), or on a layer's line or break-points -- a layer's
+    /// field is the note's, which stays draggable under it. Ctrl on a layer's
+    /// field adds a point, as on a row. The active layer is asked first.
     pub(super) fn press_curve(&mut self, at: (f64, f64), input: &Input) -> Option<Claim> {
         if !self.editable {
             return None;
@@ -1074,7 +1101,18 @@ impl Notes {
         self.layer = Some(name.clone());
         let before = self.points_of(&name);
         let sub = Self::on_curve(input, rect, space);
-        let Claim::Take(take) = self.bodies.get_mut(&name)?.press(at, &sub) else {
+        let lane = self.is_lane(&name);
+        let draws = self.draws_over(&name, self.bodies.get(&name)?, at, &sub);
+        let body = self.bodies.get_mut(&name)?;
+        let claim = match draws {
+            Some(free) => body.press_stroke(at, &sub, free),
+            // past its last point there is nothing to bend
+            None => match body.press(at, &sub) {
+                Claim::Decline if lane => body.press_stroke(at, &sub, false),
+                claim => claim,
+            },
+        };
+        let Claim::Take(take) = claim else {
             // Nothing of the curve's after all: the press goes on to the note
             // under it, and the layer it moved to stays where it moved.
             return None;

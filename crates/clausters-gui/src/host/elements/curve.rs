@@ -35,6 +35,9 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::{font, metrics::Metrics};
 
+mod stroke;
+use stroke::{Released, Strokes};
+
 /// Removes a curve's break-point, as Ctrl and a click on it does:
 /// `point_remove:<curve>:<index>`, the command an entry of the menu over one
 /// names to the view that holds the curve.
@@ -62,6 +65,8 @@ pub struct Curve {
     /// press that moved none of them is no edit: a click that selects a
     /// segment reports only that.
     hold: Hold<BpfPoint>,
+    /// **The spans a hand draws over it** ([`Strokes`]), a line or freehand.
+    strokes: Strokes,
     /// **The selected segment**, by the point that starts it: the one a press
     /// on a segment chose, which an editor's controls act on -- its shape,
     /// say. View state, set back by the `segment` prop and reported by the
@@ -209,6 +214,7 @@ fn from_props(props: &Map<String, Value>) -> Curve {
         label: label(props),
         grab: None,
         hold: Hold::default(),
+        strokes: Strokes::default(),
         selected: None,
         editable: props.get("editable").and_then(truthy).unwrap_or(true),
         editor: standalone_chrome(props),
@@ -312,7 +318,21 @@ impl Curve {
             let found = held::carried(&self.points, &[i], &points)[0];
             found.or_else(|| (points.len() == self.points.len()).then_some(i))
         });
-        self.points = points;
+        self.points = self.strokes.over(points);
+        self.stepped();
+    }
+
+    /// **A press that draws over the curve**, off what [`press`](Element::press)
+    /// takes of it: the line from here to the pointer, or with `free` every
+    /// step the pointer makes. Whoever places the curve says where a press
+    /// means that; the drag and the release are the ones every gesture of the
+    /// curve has.
+    pub(crate) fn press_stroke(&mut self, at: (f64, f64), input: &Input, free: bool) -> Claim {
+        let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
+        self.grab = None;
+        self.hold.take(&self.points, &[]);
+        self.strokes.press(&self.points, &ax, at, free);
+        Claim::take()
     }
 
     /// **The curve from `from` to `to` is `points`** (flat `time value shape
@@ -346,6 +366,7 @@ impl Curve {
         self.points.clone_from(&other.points);
         self.grab = other.grab;
         self.hold = other.hold.clone();
+        self.strokes = other.strokes.clone();
         self.selected = other.selected;
     }
 
@@ -1044,6 +1065,11 @@ impl Element for Curve {
     /// hand editing it.
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
+        if let Some(drawn) = self.strokes.drag(&ax, at) {
+            self.points = drawn;
+            self.stepped();
+            return Events::none();
+        }
         let Some(grab) = self.grab else {
             return Events::none();
         };
@@ -1094,7 +1120,29 @@ impl Element for Curve {
         Events::none()
     }
 
-    fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
+    fn release(&mut self, _at: (f64, f64), _inside: bool, input: &Input) -> Events {
+        if self.strokes.is_held() {
+            let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
+            match self.strokes.release(&ax) {
+                Released::Nothing => return Events::none(),
+                Released::Drew => {}
+                // the pencil's click is a point, where there is none
+                Released::Click((time, value)) => {
+                    let at = (f64::from(ax.x(time)), f64::from(ax.y(value)));
+                    if ax
+                        .hit_point(&self.points, at.0, at.1, input.metrics)
+                        .is_some()
+                    {
+                        return Events::none();
+                    }
+                    let added = points::insert_point(&mut self.points, time, value);
+                    self.stepped();
+                    self.hold.make(&self.points, added);
+                    self.hold.let_go(true);
+                }
+            }
+            return self.points_event();
+        }
         // What the drag amounts to, once -- see `drag`.
         let held = self.grab.take().is_some();
         if self.hold.lost() {
@@ -1111,6 +1159,7 @@ impl Element for Curve {
 
     fn answered(&mut self) {
         self.hold.answered();
+        self.strokes.answered();
     }
 
     fn clone_box(&self) -> Box<dyn Element> {

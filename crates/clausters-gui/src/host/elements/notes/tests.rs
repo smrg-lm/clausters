@@ -2257,3 +2257,163 @@ fn a_bend_past_the_window_keeps_its_pitches() {
     assert!((bend.y - y).abs() < 0.5, "{bend:?} from {y}");
     assert!(bend.y < grid.y && bend.y + bend.h > grid.y + grid.h);
 }
+
+/// A roll over one lane, CC 1, level at 100 from the start to the
+/// end of a window of 1000, and the lane's field.
+fn a_lane() -> (Notes, Rect) {
+    let r = roll(
+        r#"{"notes":[0.0,100.0,60.0,64,0],"note_ids":[1],"joins":[],
+            "lane":"9","curves":["9","CC 1",0,127,40],
+            "points":["9",0,100,1,0, "9",1000,100,1,0]}"#,
+    );
+    let (_, body) = r.row_rects(rect(), keyboard_w(), &Metrics::default())[0];
+    (r, body)
+}
+
+/// The lane's points as they are, times to the pixel and values whole.
+fn lane_points(r: &Notes) -> Vec<(f64, f64)> {
+    let points = r.bodies["9"].points().iter();
+    points
+        .map(|p| ((p.time / 5.0).round() * 5.0, f64::from(p.value.round())))
+        .collect()
+}
+
+/// **A drag across a curve's lane draws a ramp over it**, off its line and its
+/// points: the span is the line, and the curve outside it keeps its values. It
+/// is one `points` report at the release, and a press that does not move is no
+/// edit. On its line the drag bends it, as it did.
+#[test]
+fn a_ramp_is_drawn_across_a_curve_s_lane() {
+    let m = Metrics::default();
+    let (mut r, body) = a_lane();
+    let input = input(&m, rect(), axis(1000.0));
+    let at = |t: f64, v: f64| {
+        let x = f64::from(body.x) + t / 1000.0 * f64::from(body.w);
+        (x, velocity_y(body, &m, v))
+    };
+    assert_eq!(r.pointer(at(200.0, 10.0), &input), Some(Pointer::Crosshair));
+    assert_eq!(r.pointer(at(200.0, 100.0), &input), Some(Pointer::NsResize));
+    // pressed and let go: nothing
+    r.press(at(200.0, 10.0), &input);
+    assert!(r.release(at(200.0, 10.0), true, &input).is_empty());
+    assert_eq!(lane_points(&r), [(0.0, 100.0), (1000.0, 100.0)]);
+    // right to left is the same ramp as left to right
+    for (from, to) in [
+        (at(200.0, 10.0), at(600.0, 50.0)),
+        (at(600.0, 50.0), at(200.0, 10.0)),
+    ] {
+        r = a_lane().0;
+        assert!(matches!(r.press(from, &input), Claim::Take(_)));
+        assert!(r.drag(at(900.0, 5.0), &input).is_empty());
+        assert!(r.drag(to, &input).is_empty());
+        let ramp = [
+            (0.0, 100.0),
+            (200.0, 100.0),
+            (200.0, 10.0),
+            (600.0, 50.0),
+            (600.0, 100.0),
+            (1000.0, 100.0),
+        ];
+        assert_eq!(lane_points(&r), ramp);
+        let said = r.release(to, true, &input).into_messages();
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0][0], OscType::String("points".into()));
+        assert_eq!(said[0].len(), 1 + 6 * 5);
+        assert_eq!(lane_points(&r), ramp);
+        r.answered();
+    }
+    let bent = at(800.0, 100.0);
+    r.press(bent, &input);
+    r.drag((bent.0, bent.1 + 10.0), &input);
+    assert!(!r.release(bent, true, &input).is_empty());
+    assert_eq!(r.bodies["9"].points().len(), 6, "bent, and none added");
+}
+
+/// **The pencil draws a curve freehand**, over its line too: the points are few
+/// and pass where the pointer did, a way back over the stroke writes over it,
+/// and a click makes a point.
+#[test]
+fn the_pencil_draws_a_curve_freehand() {
+    let m = Metrics::default();
+    let (mut r, body) = a_lane();
+    r.set("tool", &Value::from("draw"));
+    let input = input(&m, rect(), axis(1000.0));
+    let at = |t: f64, v: f64| {
+        let x = f64::from(body.x) + t / 1000.0 * f64::from(body.w);
+        (x, velocity_y(body, &m, v))
+    };
+    assert_eq!(
+        r.pointer(at(200.0, 100.0), &input),
+        Some(Pointer::Crosshair)
+    );
+    r.press(at(200.0, 100.0), &input);
+    for i in 1..=100 {
+        let t = f64::from(i) / 100.0;
+        let up = if t < 0.5 {
+            1.0 - 2.0 * t
+        } else {
+            2.0 * t - 1.0
+        };
+        r.drag(at(200.0 + 400.0 * t, 20.0 + 80.0 * up), &input);
+    }
+    let v = lane_points(&r);
+    assert!(v.len() <= 9, "{v:?}");
+    let value =
+        |r: &Notes, t: f64| crate::host::structures::points::value_at(r.bodies["9"].points(), t);
+    assert!((value(&r, 400.0) - 20.0).abs() < 6.0, "{v:?}");
+    assert!((value(&r, 300.0) - 60.0).abs() < 6.0, "{v:?}");
+    // and back, level, over the second half of it
+    r.drag(at(600.0, 60.0), &input);
+    r.drag(at(400.0, 60.0), &input);
+    assert!((value(&r, 500.0) - 60.0).abs() < 4.0);
+    assert!((value(&r, 300.0) - 60.0).abs() < 6.0);
+    assert_eq!(value(&r, 100.0).round(), 100.0);
+    assert_eq!(value(&r, 800.0).round(), 100.0);
+    let end = at(400.0, 60.0);
+    assert_eq!(r.release(end, true, &input).into_messages().len(), 1);
+    r.answered();
+    let before = r.bodies["9"].points().len();
+    r.press(at(800.0, 30.0), &input);
+    assert_eq!(
+        r.release(at(800.0, 30.0), true, &input)
+            .into_messages()
+            .len(),
+        1
+    );
+    assert_eq!(r.bodies["9"].points().len(), before + 1);
+    assert_eq!(value(&r, 800.0).round(), 30.0);
+}
+
+/// **A stroke stands over a list stated under it**, in the hand and until it
+/// is answered: the rest is as stated.
+#[test]
+fn a_ramp_is_drawn_over_a_curve_stated_under_it() {
+    let m = Metrics::default();
+    let (mut r, body) = a_lane();
+    let input = input(&m, rect(), axis(1000.0));
+    let at = |t: f64, v: f64| {
+        let x = f64::from(body.x) + t / 1000.0 * f64::from(body.w);
+        (x, velocity_y(body, &m, v))
+    };
+    let stated = Value::from(r#"["9",0,80,1,0, "9",1000,80,1,0]"#);
+    let ramp = [
+        (0.0, 80.0),
+        (200.0, 80.0),
+        (200.0, 10.0),
+        (600.0, 50.0),
+        (600.0, 80.0),
+        (1000.0, 80.0),
+    ];
+    r.press(at(200.0, 10.0), &input);
+    r.drag(at(600.0, 50.0), &input);
+    assert!(r.set("points", &stated));
+    assert_eq!(lane_points(&r), ramp, "in the hand");
+    r.drag(at(600.0, 50.0), &input);
+    assert_eq!(lane_points(&r), ramp);
+    r.release(at(600.0, 50.0), true, &input);
+    assert!(r.set("points", &stated));
+    assert_eq!(lane_points(&r), ramp, "before the answer");
+    r.answered();
+    assert!(r.set("points", &stated));
+    assert_eq!(lane_points(&r), [(0.0, 80.0), (1000.0, 80.0)]);
+}

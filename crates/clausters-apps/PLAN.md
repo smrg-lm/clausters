@@ -3723,13 +3723,6 @@ holds what is open.
   mapping it is with a direction that changes while it plays. To settle: the
   gesture (a tool, or a modifier on the ruler) and its verb.
 
-- ⬜ **A ramp drawn across a curve's lane in the roll** *(2026-12-27, exploring
-  the notes of MPE)*. A drag across the velocities draws a ramp and, with the
-  pencil, a freehand stroke; over a controller's or a bend's lane the same drag
-  goes to the sweep, and a curve is made point by point with `Ctrl`. The
-  velocities' gesture is the one to extend (`press_velocity`, `drag_ramp` in the
-  host's `elements/notes/curves.rs`).
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

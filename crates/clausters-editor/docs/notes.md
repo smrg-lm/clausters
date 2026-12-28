@@ -182,8 +182,16 @@ takes the curve's value there; where several notes start together it passes
 through the loudest, and the others hang from it. A point is dragged to change
 the notes that start there at that velocity (the selection's together, when it
 is selected), and a drag across the lane draws a ramp; with the pencil it
-draws freehand. A curve of the sequence is edited by its points instead: `Ctrl`
-and a click adds one, and a drag moves it. **View → Display settings** draws the velocities as a bar for
+draws freehand.
+
+A curve of the sequence is drawn the same way: a drag across its lane, off the
+curve, draws a ramp over what it crosses, and with the pencil it draws freehand,
+in as few points as follow the hand. The curve outside the stroke keeps its
+values. It is edited by its points too: a drag moves one, `Ctrl` and a click adds
+one or takes one away, a click with the pencil adds one, and a vertical drag on
+the curve itself bends it there.
+
+**View → Display settings** draws the velocities as a bar for
 each note instead.
 
 A sustain pedal (controller 64) is heard as one: a note that ends while it is

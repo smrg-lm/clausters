@@ -181,6 +181,46 @@ pub fn insert_point(points: &mut Vec<BpfPoint>, t: f64, value: f32) -> usize {
     i
 }
 
+/// **`points` with the span `inside` covers written over**, and the curve on
+/// either side of it as it was: each side ends on the value it had at the seam,
+/// a step where `inside` starts or ends on another
+/// (`clausters_document`'s `splice_points`, the cut every written span is made
+/// with). Only what stands next to the span is read, however long the curve is.
+pub fn write_over(points: &[BpfPoint], inside: &[BpfPoint]) -> Vec<BpfPoint> {
+    let (Some(first), Some(last)) = (inside.first(), inside.last()) else {
+        return points.to_vec();
+    };
+    let (from, to) = (first.time, last.time);
+    let said = |p: &BpfPoint, at: f64| {
+        clausters_editing::points::point(
+            at,
+            f64::from(p.value),
+            f64::from(p.shape),
+            f64::from(p.curve),
+        )
+    };
+    // the points of the span, and the one on either side that shapes its seams
+    let a = points.partition_point(|p| p.time < from).saturating_sub(1);
+    let b = (points.partition_point(|p| p.time <= to) + 1).min(points.len());
+    let near: Vec<_> = points[a..b].iter().map(|p| said(p, p.time)).collect();
+    let inside: Vec<_> = inside.iter().map(|p| said(p, p.time - from)).collect();
+    let length = to - from;
+    let spliced =
+        clausters_document::multitrack::nodes::splice_points(&near, from, to, &inside, length);
+    let mut out = points[..a].to_vec();
+    out.extend(spliced.iter().map(|p| {
+        let [time, value, shape, curve] = clausters_editing::points::quad(p.at, p);
+        BpfPoint {
+            time,
+            value: value as f32,
+            shape: shape as i32,
+            curve: curve as f32,
+        }
+    }));
+    out.extend_from_slice(&points[b..]);
+    out
+}
+
 /// **The fewest points a curve keeps**: an envelope with fewer cannot be edited
 /// back into shape.
 pub const LEAST_POINTS: usize = 2;
