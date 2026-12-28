@@ -7,10 +7,11 @@
 //! own, and a plain container passes the wheel outward.
 
 use super::super::interact::{self, Hit};
-use super::super::widget::{Axis, WidgetKind};
+use super::super::widget::{Axis, ScrollView, WidgetKind};
 use super::super::{Host, scroll};
 use super::nav::*;
 use super::{GestureCtx, GestureEffect, Gestures, element};
+use clausters_gui_draw::rect::Rect;
 
 /// One wheel event as the shell reported it, in the shell's own terms -- the
 /// two shapes every source has, and the only two this crate has to know.
@@ -178,6 +179,19 @@ impl Gestures {
         {
             return out;
         }
+        // **A plane being scrolled keeps the wheel until it is still**: what it
+        // brings under a pointer that has not moved (a fader, a list) was not
+        // pointed at, and neither turns nor scrolls. At its end it goes on
+        // holding the wheel, for the same reason.
+        self.scrolling = self.scrolling.filter(|s| s.goes_on(ctx, (cx, cy)));
+        if let Some(held) = self.scrolling
+            && let Some(under) = hit(host, ctx, cx, cy)
+            && let Some(plane) = interact::planes_of(&under.chain).find(|p| p.0 == held.plane)
+        {
+            turn_plane(host, ctx, &mut out, plane, (cx, cy), steps);
+            self.scrolling = Some(Scrolling::of(held.plane, held.at, ctx));
+            return out;
+        }
         // **Over the bar of a view the wheel scrolls what the bar does**, a
         // tenth of what is seen a notch, up for up
         let bar = host
@@ -331,37 +345,14 @@ impl Gestures {
         // a two-axis workspace) -- the plain scroll view's wheel. A plane
         // whose zoom waits for Ctrl is both: the wheel pans, Ctrl zooms. A widget
         // with its own wheel (a timeline view, a piano) won above.
-        if let Some((id, area, view)) = interact::plane_of(&chain) {
-            let zoom = view.zoom(host.metrics_for(def_id));
-            let next = if view.zoom_enabled && (!view.zoom_ctrl || ctx.ctrl) {
-                let factor = wheel_zoom(-steps); // wheel up zooms in
-                scroll::zoom_at((view.view_x, view.view_y, zoom), area, (cx, cy), factor)
-            } else {
-                // Shift turns the wheel sideways where the plane scrolls
-                // sideways (`scroll::notch`); a strip has only x, a vertical
-                // view only y.
-                // A strip held shorter than its row has both, and the wheel is
-                // its down.
-                let d = steps * scroll::WHEEL_PAN_PX / zoom;
-                let down = view.axis != Axis::X
-                    || host
-                        .window_def(def_id)
-                        .and_then(|tree| tree.find(id))
-                        .is_some_and(|plane| {
-                            interact::plane_room(plane, area, view, host.metrics_for(def_id)).1
-                        });
-                let sideways = view.axis == Axis::Both || (view.axis == Axis::X && down);
-                match scroll::notch((0.0, steps), false, ctx.shift, sideways) {
-                    scroll::Notch::Down(_) if down => (view.view_x, view.view_y - d, zoom),
-                    _ => (view.view_x - d, view.view_y, zoom),
-                }
-            };
-            // A plane that **cannot** move passes the wheel on rather than
-            // eating it: the slack under a short stack is not a surface with a
-            // gesture of its own.
-            if set_scroll_view(host, &mut out, def_id, id, area, next) {
-                return out;
-            }
+        // A plane that **cannot** move passes the wheel on rather than eating
+        // it: the slack under a short stack is not a surface with a gesture of
+        // its own.
+        if let Some(plane) = interact::plane_of(&chain)
+            && turn_plane(host, ctx, &mut out, plane, (cx, cy), steps)
+        {
+            self.scrolling = Some(Scrolling::of(plane.0, (cx, cy), ctx));
+            return out;
         }
         // Nothing under the pointer claimed the wheel. The fall-through is for
         // pixels with **nothing drawn on them** -- a gap between lanes, the
@@ -433,6 +424,75 @@ impl Gestures {
         }
         self.command(host, ctx, verb)
     }
+}
+
+/// **A plane the wheel is scrolling**: the notches that follow are its own,
+/// whatever it brings under the pointer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Scrolling {
+    plane: i32,
+    /// Where the pointer was as the run began, in window pixels.
+    at: (f64, f64),
+    /// When the wheel is still, if no notch follows.
+    until: f64,
+}
+
+impl Scrolling {
+    /// Plane `plane` scrolled now, in a run begun at `at`.
+    fn of(plane: i32, at: (f64, f64), ctx: &GestureCtx) -> Self {
+        Self {
+            plane,
+            at,
+            until: ctx.now_ms + super::hover::WHEEL_STILL_MS,
+        }
+    }
+
+    /// Whether a notch at `at` is of the same run: the wheel has not been
+    /// still, and the pointer is where it was.
+    fn goes_on(&self, ctx: &GestureCtx, at: (f64, f64)) -> bool {
+        ctx.now_ms < self.until
+            && (at.0 - self.at.0).abs() <= super::DOUBLE_PX
+            && (at.1 - self.at.1).abs() <= super::DOUBLE_PX
+    }
+}
+
+/// **The wheel over a plane**, `steps` notches at `at`: it zooms the plane
+/// about the pointer, or pans it where its zoom is off or waits for Ctrl.
+/// Whether the plane moved.
+fn turn_plane(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    out: &mut Vec<GestureEffect>,
+    (id, area, view): (i32, Rect, ScrollView),
+    at: (f64, f64),
+    steps: f64,
+) -> bool {
+    let def_id = ctx.def_id;
+    let zoom = view.zoom(host.metrics_for(def_id));
+    let next = if view.zoom_enabled && (!view.zoom_ctrl || ctx.ctrl) {
+        let factor = wheel_zoom(-steps); // wheel up zooms in
+        scroll::zoom_at((view.view_x, view.view_y, zoom), area, at, factor)
+    } else {
+        // Shift turns the wheel sideways where the plane scrolls
+        // sideways (`scroll::notch`); a strip has only x, a vertical
+        // view only y.
+        // A strip held shorter than its row has both, and the wheel is
+        // its down.
+        let d = steps * scroll::WHEEL_PAN_PX / zoom;
+        let down = view.axis != Axis::X
+            || host
+                .window_def(def_id)
+                .and_then(|tree| tree.find(id))
+                .is_some_and(|plane| {
+                    interact::plane_room(plane, area, view, host.metrics_for(def_id)).1
+                });
+        let sideways = view.axis == Axis::Both || (view.axis == Axis::X && down);
+        match scroll::notch((0.0, steps), false, ctx.shift, sideways) {
+            scroll::Notch::Down(_) if down => (view.view_x, view.view_y - d, zoom),
+            _ => (view.view_x - d, view.view_y, zoom),
+        }
+    };
+    set_scroll_view(host, out, def_id, id, area, next)
 }
 
 /// How much of a wheel's notch makes a step of the text's size: 40 pixels of

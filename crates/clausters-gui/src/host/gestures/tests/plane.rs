@@ -438,3 +438,51 @@ fn a_centred_plane_never_moved_zooms_about_the_cursor() {
     let under = view.view_x + 300.0 / zoom;
     assert!((under - 280.0).abs() < 0.5, "{under} is under the cursor");
 }
+
+/// **A plane being scrolled keeps the wheel until it is still**: a slider its
+/// scroll brings under a pointer that has not moved is not turned, at the
+/// plane's end either. Once the wheel has been still, or the pointer goes
+/// elsewhere, the wheel is of what is under it.
+#[test]
+fn a_scroll_under_way_turns_nothing_it_brings_under_the_pointer() {
+    let made = || {
+        host_from(
+            r#"{"type":"window","margin":0,"children":[
+                {"id":20,"type":"plane","margin":0,"axis":"y","zoom":0,"content_h":900,
+                 "children":[{"id":21,"type":"slider","value":0.5,
+                              "x":0,"y":600,"w":600,"h":200}]}]}"#,
+        )
+    };
+    let value = |host: &Host| {
+        host.window_def(1)
+            .unwrap()
+            .find(21)
+            .unwrap()
+            .kind
+            .event_value()
+    };
+    let at = |now_ms: f64| GestureCtx {
+        now_ms,
+        ..GestureCtx::new(1, 600, 400)
+    };
+    // the slider comes under the pointer as the plane goes to its end
+    let scrolled = || {
+        let (mut host, mut g) = (made(), Gestures::default());
+        let mut now = 1_000.0;
+        for _ in 0..30 {
+            g.wheel(&mut host, &at(now), 300.0, 200.0, -1.0);
+            now += 100.0;
+        }
+        assert_eq!(view_of(&host, 20).view_y, 500.0, "at its end");
+        assert_eq!(value(&host), value(&made()), "and the slider as it was");
+        (host, g, now - 100.0)
+    };
+
+    let (mut host, mut g, last) = scrolled();
+    g.wheel(&mut host, &at(last + 1_000.0), 300.0, 200.0, -1.0);
+    assert_ne!(value(&host), value(&made()), "the wheel was still");
+
+    let (mut host, mut g, last) = scrolled();
+    g.wheel(&mut host, &at(last + 50.0), 340.0, 200.0, -1.0);
+    assert_ne!(value(&host), value(&made()), "the pointer went on it");
+}

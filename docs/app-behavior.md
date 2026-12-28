@@ -785,6 +785,14 @@ code that keeps it lives.
   another window too: nothing under it or beside it moves. And Ctrl with the
   wheel asks the window for a zoom only where the window has that verb.
 
+- **A scrolled area that is moving keeps the wheel until it is still.** What
+  its scroll brings under a pointer that has not moved (a fader, a knob, a
+  list with rows of its own) was not pointed at: the notches that follow are
+  the area's, at its end too, until the wheel has been still for a third of
+  a second or the pointer goes elsewhere (`Scrolling`, in the host's wheel).
+  *(Decided 2026-12-28: scrolling a mixer's strips turned the fader that came
+  under the pointer.)*
+
 - **What is lit under the pointer is what the pointer is over.** A row of
   a list or of the files panel, an option of a choice: the lit part moves
   with the pointer from one part to the next, and never stays where the

@@ -175,7 +175,12 @@ pub(crate) struct Hit {
 /// point is over its empty area (the `scroll` is the hit) or over a child that
 /// consumed nothing (the `scroll` is over it).
 pub(crate) fn plane_of(chain: &[Frame]) -> Option<(i32, Rect, ScrollView)> {
-    chain.iter().rev().find_map(|f| match f.coords {
+    planes_of(chain).next()
+}
+
+/// Every plane in `chain`, the innermost first, as [`plane_of`] answers one.
+pub(crate) fn planes_of(chain: &[Frame]) -> impl Iterator<Item = (i32, Rect, ScrollView)> + '_ {
+    chain.iter().rev().filter_map(|f| match f.coords {
         Coords::Plane(view) => Some((f.id?, f.rect, view)),
         _ => None,
     })

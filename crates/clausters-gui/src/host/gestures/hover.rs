@@ -366,6 +366,7 @@ impl Gestures {
         self.rest = None;
         self.tip_gone = None;
         self.end_run(host, ctx, out);
+        self.scrolling = None;
         self.end_rest(host, ctx, out);
         take_tip_down(host, ctx, out);
         self.hold = ctx.touch.then_some(Hold {

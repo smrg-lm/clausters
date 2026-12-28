@@ -458,6 +458,8 @@ pub struct Gestures {
     /// **The control a wheel or a key is moving**, and when its gesture is
     /// over if it is not moved again ([`hover`]).
     still: Option<(i32, f64)>,
+    /// The plane the wheel is scrolling, until it is still ([`wheel`]).
+    scrolling: Option<wheel::Scrolling>,
     /// The Ctrl+wheel gathered towards the next step of the text's size
     /// ([`wheel`]), in notches.
     sizing: f64,

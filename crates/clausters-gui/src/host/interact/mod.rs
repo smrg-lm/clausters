@@ -44,7 +44,7 @@ mod tests;
 
 /// The box geometry a clip shares with a note, re-exported so the gesture
 /// machine names one placement rather than two.
-pub(crate) use coords::{Coords, Frame, Hit, TimeAxis, plane_of, sample_at, time_of};
+pub(crate) use coords::{Coords, Frame, Hit, TimeAxis, plane_of, planes_of, sample_at, time_of};
 pub(crate) use edit::scroll_set_view;
 pub(crate) use hit::{hit, sole_time_axis, taker};
 pub(crate) use read::{plane_can_pan, plane_room};
