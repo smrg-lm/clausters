@@ -44,6 +44,15 @@ fn filled(base: &Path, size: usize) -> (PathBuf, [String; 2]) {
     (root, names)
 }
 
+/// What is in `root` besides `names`: nothing a delete made stays there.
+fn beside(root: &Path, names: &[String]) -> Vec<String> {
+    let there = fs::read_dir(root).unwrap();
+    there
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !names.contains(name))
+        .collect()
+}
+
 #[test]
 #[ignore = "writes in this machine's own trash; run by hand with --ignored"]
 fn the_platform_keeps_what_is_deleted() {
@@ -52,6 +61,7 @@ fn the_platform_keeps_what_is_deleted() {
         to_trash(&root.join(name)).unwrap();
         assert!(!root.join(name).exists());
     }
+    assert_eq!(beside(&root, &names), Vec::<String>::new());
     println!(
         "look in the trash: \"{}\" and \"{}\", with inside/one.txt in it, of {}; \
          restore them and see that they are back there",
@@ -110,4 +120,5 @@ fn a_disk_with_no_trash_keeps_its_files() {
         root.display()
     );
     assert!(lost.is_empty(), "neither there nor in a trash: {lost:?}");
+    assert_eq!(beside(&root, &names), Vec::<String>::new());
 }

@@ -2018,11 +2018,19 @@ renames. On Windows the shell deletes for good what it cannot recycle (a
 network drive, a bin turned off, an item larger than its bin), its flags ask
 for the bin "if possible", and the crate leaves it to them; so the operation is
 made here, with a listener that is asked about each item and stops it when the
-shell says the item will not be recycled. On macOS the system's call answers an error for a disk with no trash, and
-is used instead of the crate's default, which drives the Finder by a script.
+shell says the item will not be recycled. The shell is not always right about
+that: run on Windows (2026-12-28), it said a file larger than its bin would be
+recycled and deleted it for good, telling the listener only afterwards. So what
+goes there is first given a second name beside it, a hard link of each file,
+which takes no room, and is put back from it when the bin has not kept it
+(`host::trash::guard`). An entry that cannot be given one stays: a disk with
+no hard links, and perhaps a folder kept in step with a server. The size of
+the bin is in the registry, but that is a guess at the shell's answer, and an
+open file cannot be copied back to a disk it has filled. On macOS the system's
+call answers an error for a disk with no trash, and is used instead of the crate's default, which drives the Finder by a script.
 A link is refused on Windows, where what the shell does with one has changed
-between versions. The Windows and macOS files are compiled and have not run
-on their platforms; `trash_by_hand` is what a port runs first. A program's
+between versions. `trash_by_hand` is what a port runs first, and
+`platforms.yml` runs it on Windows and macOS. A program's
 own files, a render or a cache, are no reader's and are removed as before.
 
 *(2026-12-18: a page's storage is managed as a file explorer manages a

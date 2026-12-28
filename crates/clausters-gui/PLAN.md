@@ -1401,5 +1401,11 @@ finished work, where a pending item reads as done.
   and, on macOS, a disk with nothing writable at its top and one that can have
   no trash. **Its first run (2026-12-27)** saw the trash of both platforms keep
   a file and a folder, and Windows leave both on a network drive; it stopped
-  there on faults of the scripts. What is left is a run that reaches the end. A
-  removable drive, and a network one on macOS, are still by hand.
+  there on faults of the scripts. **The second (2026-12-28)** passed whole on
+  macOS. On Windows a network drive and a bin turned off kept everything, and a
+  file larger than its bin was deleted for good after the shell had said it
+  would be recycled: each file has a second name now until the bin has it
+  (`host::trash::guard`). What is left is a run of Windows that reaches the end
+  with it. A removable drive, a folder kept in step with a server (which may
+  refuse the second name, and then nothing there can be deleted) and a network
+  drive on macOS are still by hand.

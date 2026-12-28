@@ -6,6 +6,9 @@
 //! other platforms go through, leaves it to them. So the operation is made
 //! here with a listener that is asked about each item before it goes
 //! ([`Listener`]) and refuses the ones the shell says will not be recycled.
+//! Of a file larger than its bin the shell says that it will, and deletes it
+//! for good, so what goes has a second name until it is in the bin
+//! ([`Guard`]), and is put back from it.
 //! Nothing is asked of the reader in a window of the shell's, where one key
 //! would accept a delete for good.
 
@@ -13,6 +16,7 @@ use std::cell::Cell;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf, Prefix};
 
+use super::guard::Guard;
 use windows::Win32::Foundation::E_ABORT;
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -35,13 +39,25 @@ pub fn move_there(entry: &Path) -> Result<(), String> {
         return Err("it is a link".into());
     }
     let path = shell_path(entry)?;
+    let guard = Guard::over(entry)?;
+    let done = asked(&path);
+    if let Err(why) = &done {
+        // with something not put back, its second name is the only one
+        guard.put_back().map_err(|kept| format!("{why}; {kept}"))?;
+    }
+    guard.let_go()?;
+    done
+}
+
+/// [`recycle`], with the apartment it is called in.
+fn asked(path: &Path) -> Result<(), String> {
     // SAFETY: this thread is the operation's own (`super::to_trash`), and
     // every interface made in `recycle` is gone by the end of it
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED)
             .ok()
             .map_err(|e| e.message())?;
-        let done = recycle(&path);
+        let done = recycle(path);
         CoUninitialize();
         done
     }
@@ -96,7 +112,7 @@ unsafe fn recycle(path: &Path) -> Result<(), String> {
             return Err("its drive has no Recycle Bin that takes it".into());
         }
         if listener.lost.get() {
-            return Err("Windows deleted it without keeping it in the Recycle Bin".into());
+            return Err("Windows would delete it without keeping it in the Recycle Bin".into());
         }
         performed.map_err(said)?;
         if stopped.map_err(said)?.as_bool() {

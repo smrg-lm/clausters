@@ -56,6 +56,10 @@ const DELETES: &[(&str, &str)] = &[
         "the environment it was creating, when that failed",
     ),
     (
+        "crates/clausters-gui/src/host/trash/guard.rs",
+        "the second names it gave an entry while the Recycle Bin took it, in a folder it made",
+    ),
+    (
         "crates/clausters-gui/src/host/web/files.rs",
         "a page's storage: a file, or an empty folder",
     ),

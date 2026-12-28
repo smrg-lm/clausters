@@ -4,8 +4,8 @@
 //! and Windows the shell's own operation, each in its file here with what it
 //! is asked first.
 //!
-//! **What cannot go there stays where it is.** Nothing here removes a file,
-//! and there is no delete for good to fall back to: a disk with no trash, or
+//! **What cannot go there stays where it is.** Nothing here removes a file of
+//! the reader's, and there is no delete for good to fall back to: a disk with no trash, or
 //! a platform none of these files knows, is an answer that says so. The
 //! platforms do not all promise that, so what each one would do without a
 //! trash is asked before it is called and never left to it.
@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use clausters_core::platform::folders;
 
+#[cfg(any(windows, test))]
+mod guard;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
