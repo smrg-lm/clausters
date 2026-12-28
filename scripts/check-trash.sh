@@ -8,7 +8,9 @@
 #   check-trash.sh          a disk with a trash, and the disks without one
 #                           this can make on the platform
 #
-# macOS: a disk image with nothing writable at its top, made and removed here.
+# macOS: a disk image made and removed here, first with nothing writable at
+# its top, which the system may still have a trash for, so what goes has to be
+# in it; and then with a file where its trash would be, so it can have none.
 # Windows: scripts/check-trash.ps1, which this calls. Linux: the trash of a
 # home of its own, so the reader's is not touched. The files it gives the
 # trash of a macOS or a Windows machine stay there, as a reader's would.
@@ -55,7 +57,21 @@ case "$(uname -s)" in
         mkdir "$disk/written"
         chmod a-w "$disk"
         echo "a disk with nothing writable at its top:"
-        CLAUSTERS_NO_TRASH="$disk/written" check a_disk_with_no_trash_keeps_its_files
+        ls -la "$disk"
+        # names of their own, or the reader's trash renames the second ones
+        CLAUSTERS_TRASH_RUN="$run-top" CLAUSTERS_NO_TRASH="$disk/written" \
+            CLAUSTERS_TRASHES="$HOME/.Trash:$disk/.Trashes/$(id -u)" \
+            check a_disk_with_no_trash_keeps_its_files
+
+        chmod u+w "$disk"
+        if [ -d "$disk/.Trashes" ]; then
+            mv "$disk/.Trashes" "$disk/trashes-put-aside"
+        fi
+        touch "$disk/.Trashes"
+        echo "a disk with a file where its trash would be:"
+        ls -la "$disk"
+        CLAUSTERS_TRASH_RUN="$run-none" CLAUSTERS_NO_TRASH="$disk/written" \
+            check a_disk_with_no_trash_keeps_its_files
         ;;
     MINGW* | MSYS* | CYGWIN*)
         check the_platform_keeps_what_is_deleted

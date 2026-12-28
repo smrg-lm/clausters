@@ -19,8 +19,10 @@ function Check([string] $what, [string] $folder) {
     if ($LASTEXITCODE -ne 0) { throw "$what`: the test failed" }
 }
 
-function Diskpart([string[]] $lines) {
-    $lines | diskpart
+# a name of its own: PowerShell reads `Diskpart` and `diskpart` as one, and a
+# function before a program
+function InDiskpart([string[]] $lines) {
+    $lines | diskpart.exe
     if ($LASTEXITCODE -ne 0) { throw "diskpart: $lines" }
 }
 
@@ -48,7 +50,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "the share was not mounted" }
     Check "a network drive" "${net}:\"
 
-    Diskpart @(
+    InDiskpart @(
         "create vdisk file=`"$disk`" maximum=200 type=expandable",
         "select vdisk file=`"$disk`"", "attach vdisk", "create partition primary",
         "format fs=ntfs quick", "assign letter=$drive"
@@ -70,6 +72,6 @@ try {
 finally {
     net use "${net}:" /delete /yes
     Remove-SmbShare -Name $share -Force -ErrorAction SilentlyContinue
-    if (Test-Path $disk) { Diskpart @("select vdisk file=`"$disk`"", "detach vdisk") }
+    if (Test-Path $disk) { InDiskpart @("select vdisk file=`"$disk`"", "detach vdisk") }
     if ($settings) { Remove-Item $settings -ErrorAction SilentlyContinue }
 }

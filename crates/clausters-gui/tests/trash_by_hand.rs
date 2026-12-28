@@ -10,7 +10,9 @@
 //!
 //! The folder is on a disk whose files the desktop cannot keep: a network
 //! drive, a disk whose Recycle Bin is turned off, one the user cannot write at
-//! the top of. Every one the platform has is worth a run.
+//! the top of. Every one the platform has is worth a run. Where it is not
+//! known whether the desktop keeps them, `CLAUSTERS_TRASHES` names the folders
+//! it could keep them in, as a `PATH` does: what goes has to be in one.
 //!
 //! `scripts/check-trash.sh` runs both, looks in the trash itself and makes the
 //! disks without one that it can.
@@ -59,6 +61,18 @@ fn the_platform_keeps_what_is_deleted() {
     );
 }
 
+/// Whether one of the folders of `CLAUSTERS_TRASHES` has `inside`, holding
+/// `what`.
+fn in_a_trash(inside: &Path, what: &str) -> bool {
+    let trashes = std::env::var_os("CLAUSTERS_TRASHES").unwrap_or_default();
+    std::env::split_paths(&trashes)
+        .map(|trash| trash.join(inside))
+        .filter(|at| fs::read_to_string(at).is_ok_and(|held| held == what))
+        .inspect(|at| println!("in the trash: {}", at.display()))
+        .count()
+        > 0
+}
+
 /// The files are past the size of the smallest Recycle Bin Windows can be
 /// told to keep, a megabyte, so the same test asks about an item larger than
 /// its bin.
@@ -71,12 +85,29 @@ fn a_disk_with_no_trash_keeps_its_files() {
         return;
     };
     let (root, names) = filled(Path::new(&base), SIZE);
-    for name in &names {
-        let why = to_trash(&root.join(name)).expect_err("it went somewhere");
-        println!("{why}");
+    let held = [
+        (PathBuf::from(&names[0]), "f".repeat(SIZE)),
+        (
+            Path::new(&names[1]).join("inside/one.txt"),
+            "o".repeat(SIZE),
+        ),
+    ];
+    let mut lost = Vec::new();
+    for (name, (file, what)) in names.iter().zip(&held) {
+        let kept = match to_trash(&root.join(name)) {
+            Ok(()) => in_a_trash(file, what),
+            Err(why) => {
+                println!("{why}");
+                fs::read_to_string(root.join(file)).is_ok_and(|held| held == *what)
+            }
+        };
+        if !kept {
+            lost.push(name);
+        }
     }
-    let kept = |path: PathBuf| fs::read_to_string(root.join(path)).unwrap();
-    assert!(kept((&names[0]).into()) == "f".repeat(SIZE));
-    assert!(kept(Path::new(&names[1]).join("inside/one.txt")) == "o".repeat(SIZE));
-    println!("the files are in {}, to remove by hand", root.display());
+    println!(
+        "what did not go is in {}, to remove by hand",
+        root.display()
+    );
+    assert!(lost.is_empty(), "neither there nor in a trash: {lost:?}");
 }

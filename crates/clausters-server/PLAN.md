@@ -1193,7 +1193,11 @@ finished work, where a pending item reads as done.
     (`server::workers`) uses Rust's orderings, and x86 orders more strongly
     than they promise, so an ordering mistake can hide there: the suites of
     `crates/clausters-server/tests/parallel.rs` run on ARM (Apple Silicon,
-    Linux on ARM) before a default count is given there.
+    Linux on ARM) before a default count is given there. The first run of
+    `platforms.yml` (2026-12-27) repeated them until the test of the workers'
+    own meters failed, on a machine too busy to start their threads in 200
+    blocks; every comparison with the sequential samples passed. What is left
+    is a run that reaches its 20 repetitions, and the measures after them.
   - **The spin and the wake.** `spin_loop` is `PAUSE` on x86 (some ten
     cycles before Skylake, about 140 after) and another instruction on ARM,
     so the 4000 spins before a worker yields last from tens of microseconds

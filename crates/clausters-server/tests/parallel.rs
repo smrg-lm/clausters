@@ -333,21 +333,33 @@ fn resting_workers_wake_for_the_next_callback() {
 /// slot per worker, never a row for a worker the server does not have.
 #[test]
 fn every_worker_accounts_the_stages_it_took() {
-    use clausters::server::meters::Role;
+    use clausters::server::meters::{Load, Role};
+    use std::time::{Duration, Instant};
 
     let graph = torture_graph();
     let mut rig = Rig::new(3, &graph);
-    rig.render(200);
-
-    let report = rig.handle.meters().report();
+    // A render waits for nobody: on a busy machine the conductor takes every
+    // stage of many blocks before the system runs the workers' threads at
+    // all, so it renders until one has come, or for as long as none may take.
+    let taken = |l: &Load| l.role == Role::Dsp && l.calls > 0 && l.busy > 0.0;
+    let late = Instant::now() + Duration::from_secs(20);
+    let mut blocks = 0;
+    let report = loop {
+        rig.render(200);
+        blocks += 200;
+        let report = rig.handle.meters().report();
+        if report.iter().any(taken) || Instant::now() > late {
+            break report;
+        }
+    };
     let dsp: Vec<_> = report.iter().filter(|l| l.role == Role::Dsp).collect();
     assert_eq!(dsp.len(), 3, "one slot per worker");
     assert!(
-        dsp.iter().any(|l| l.calls > 0 && l.busy > 0.0),
-        "the workers took stages: {dsp:?}"
+        dsp.iter().any(|l| taken(l)),
+        "the workers took stages in {blocks} blocks: {dsp:?}"
     );
     let audio = report.iter().find(|l| l.role == Role::Audio).unwrap();
-    assert_eq!(audio.calls, 200, "one call per block");
+    assert_eq!(audio.calls, blocks, "one call per block");
 
     // A sequential engine has no worker slots at all: the whole graph is the
     // conductor's, and that is what the audio row says.

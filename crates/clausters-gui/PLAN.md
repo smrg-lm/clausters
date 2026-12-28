@@ -1398,5 +1398,8 @@ finished work, where a pending item reads as done.
   than its bin, where everything has to stay where it is. The workflow
   `platforms.yml` (check `trash`, `scripts/check-trash.sh`) runs it on a
   machine of each, with a share, a bin turned off and one too small on Windows
-  and a disk with nothing writable at its top on macOS; it is written and has
-  not run. A removable drive, and a network one on macOS, are still by hand.
+  and, on macOS, a disk with nothing writable at its top and one that can have
+  no trash. **Its first run (2026-12-27)** saw the trash of both platforms keep
+  a file and a folder, and Windows leave both on a network drive; it stopped
+  there on faults of the scripts. What is left is a run that reaches the end. A
+  removable drive, and a network one on macOS, are still by hand.
