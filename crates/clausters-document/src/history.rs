@@ -281,6 +281,9 @@ pub trait Editable {
 #[derive(Debug, Clone, PartialEq)]
 struct Half {
     step: Step,
+    /// The hash of the payload as it was recorded, wherever it is kept now:
+    /// what tells whether two halves say the same.
+    said: u64,
     blob: Option<SpillId>,
     /// The sources this half reaches -- what applying it would make something
     /// read. See [`Entry::holding`].
@@ -462,6 +465,16 @@ impl Entry {
             .then_some(at)
     }
 
+    /// Whether every leg of it leaves what it found: a drag let go where it
+    /// began.
+    fn changes_nothing(&self) -> bool {
+        self.changes.iter().all(|c| {
+            let back = c.backward.as_ref();
+            matches!(c.forward.step, Step::Edit(_))
+                && back.is_some_and(|back| back.said == c.forward.said)
+        })
+    }
+
     /// Whether `other`'s legs may be added to this entry's: they are over the
     /// same structures, and both can be put back.
     fn takes(&self, other: &Entry) -> bool {
@@ -478,11 +491,13 @@ fn change(structure: StructureId, forward: Step, backward: Option<Opaque>) -> Ch
         key: None,
         forward: Half {
             step: forward,
+            said: 0,
             blob: None,
             holds: Vec::new(),
         },
         backward: backward.map(|payload| Half {
             step: Step::Edit(payload),
+            said: 0,
             blob: None,
             holds: Vec::new(),
         }),
@@ -667,6 +682,10 @@ pub struct History {
     let_go: Vec<SourceId>,
     entries: Vec<Entry>,
     cursor: usize,
+    /// Whether the entry before the cursor is over: the one after it came back
+    /// to where it began and was dropped, and what goes on with that one is
+    /// not of this.
+    ended: bool,
     /// Where the cursor stood when the work was last saved, or `None` when that
     /// state is no longer reachable from here.
     saved: Option<usize>,
@@ -709,6 +728,7 @@ impl History {
             let_go: Vec::new(),
             entries: Vec::new(),
             cursor: 0,
+            ended: false,
             saved: Some(0),
             marks: HashMap::new(),
             budget: DEFAULT_BUDGET,
@@ -1037,7 +1057,17 @@ impl History {
         // would read as saved with an edit the file does not hold
         let here = Some(self.cursor);
         let saved = self.saved == here || self.marks.values().any(|mark| *mark == here);
-        if entry.coalesce && !saved && self.merge(&entry) {
+        let ended = std::mem::take(&mut self.ended);
+        if entry.coalesce && !saved && !ended && self.merge(&entry) {
+            // one that came back to where it began is no entry: an undo of it
+            // would move nothing
+            if self.entries.last().is_some_and(Entry::changes_nothing)
+                && let Some(entry) = self.entries.pop()
+            {
+                self.release(&entry);
+                self.cursor = self.entries.len();
+                self.ended = true;
+            }
             return true;
         }
         self.entries.push(entry);
@@ -1463,6 +1493,7 @@ impl History {
             self.release(&entry);
         }
         self.cursor = 0;
+        self.ended = false;
         // Nothing is left to walk, so the mark is where the cursor is: an empty
         // history is at the state it holds, whatever that is.
         self.saved = Some(0);
@@ -1494,6 +1525,7 @@ impl History {
                 released.push(id);
             }
             old.forward.step = new.forward.step.clone();
+            old.forward.said = new.forward.said;
             let held = std::mem::replace(&mut old.forward.holds, new.forward.holds.clone());
             self.let_go.extend(held);
             if let Some(half) = &new.backward {
@@ -1583,6 +1615,12 @@ fn lift(half: &mut Half, threshold: usize, spill: &mut dyn Spill) {
     let (Step::Edit(payload) | Step::Recompute(payload)) = &mut half.step;
     let Ok(bytes) = serde_json::to_vec(payload) else {
         return;
+    };
+    half.said = {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        hasher.finish()
     };
     if bytes.len() < threshold {
         return;

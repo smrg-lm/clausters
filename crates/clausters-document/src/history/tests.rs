@@ -271,6 +271,35 @@ fn a_run_over_one_structure_coalesces_and_a_run_over_two_does_not() {
     );
 }
 
+/// **A gesture that comes back to where it began leaves no entry**: undoing it
+/// would move nothing. What the hand does next in it is an entry of its own,
+/// never of the one before it; spilled or not.
+#[test]
+fn a_run_that_comes_back_leaves_no_entry() {
+    for above in [1, 1024] {
+        let mut history = History::new().spill_above(above);
+        let one = history.register("notes");
+        let step = |to: i32, from: i32| {
+            edit(one, "drag", Opaque(json!([to])), Opaque(json!([from]))).keyed("notes")
+        };
+        history.record(step(2, 1));
+        history.mark_saved();
+        history.record(step(3, 2));
+        history.record(step(4, 3).of_gesture());
+        history.record(step(2, 4).of_gesture());
+        assert_eq!((history.len(), history.position()), (1, 1));
+        assert!(!history.dirty(), "it is what was saved");
+        history.record(step(5, 2).of_gesture());
+        history.record(step(6, 5).of_gesture());
+        assert_eq!(history.len(), 2, "not the first one gone on");
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.legs, [(one, Opaque(json!([2])))]);
+        let undone = history.undo().unwrap();
+        assert_eq!(undone.legs, [(one, Opaque(json!([1])))]);
+        assert!(!history.can_undo());
+    }
+}
+
 #[test]
 fn an_unkeyed_leg_never_coalesces() {
     // What a `Recompute` wants: its payload is parameters the crate cannot

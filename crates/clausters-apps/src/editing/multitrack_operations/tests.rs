@@ -4146,6 +4146,28 @@ fn a_drag_of_any_field_of_the_boxes_is_one_entry() {
     }
 }
 
+/// **A value dragged away and back leaves no step**: the undo after it takes
+/// back what was done before, and says nothing of a step that cannot be.
+#[test]
+fn an_undo_after_a_value_dragged_back_takes_the_edit_before() {
+    let mut f = Fixture::at_rate(48_000.0);
+    let measured = f.open("dragged back", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let gain = format!("track/{}/gain", f.editor().multitrack().tracks[0].id.0);
+    let value = |f: &Fixture| f.declares(&gain)["value"].clone();
+    let opened = value(&f);
+    f.drags(&gain, 3, &[(None, 0.5)], None);
+    f.drags(&gain, 6, &[(None, 0.7), (None, 0.6), (None, 0.5)], None);
+    assert_eq!(value(&f), json!(0.5));
+    let undone = f.import(json!({"verb": "undo"}));
+    assert_eq!(value(&f), opened, "{:?}", undone.effects);
+    f.import(json!({"verb": "redo"}));
+    assert_eq!(value(&f), json!(0.5));
+}
+
 /// **Boxes moved together keep the seconds between them**, on either side of a
 /// change of tempo: a bar is a reference over what was recorded.
 #[test]
