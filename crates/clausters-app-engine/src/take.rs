@@ -23,7 +23,7 @@
 //! protocol `clausters::dsp::fed` states. [`TakeFeed::set`] puts a new list
 //! in place after an edit, and every reader fades into it from where it is.
 //! With nothing to render the thread opens the files a play from there would
-//! read first ([`TakeRead::ahead`]), so the play does not wait for them.
+//! read first (`TakeRead::ahead`), so the play does not wait for them.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};

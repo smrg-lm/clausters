@@ -24,7 +24,7 @@ use super::files::{self, Metadata};
 /// Maps an arbitrary record name to a safe file stem by percent-encoding any
 /// character outside `[A-Za-z0-9._-]`. Lossy is fine: the real name is stored
 /// inside the record; this only has to avoid collisions and illegal path
-/// characters. A stem past [`LONGEST_STEM`] keeps its start and ends in a
+/// characters. A stem past `LONGEST_STEM` keeps its start and ends in a
 /// hash of the whole name, since a file system refuses a longer file name.
 pub fn sanitize_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len());

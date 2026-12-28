@@ -118,7 +118,7 @@ fn renumbered(region: &mut Region, mint: &mut Mint) {
 /// comp holds there taken out, and the lane's regions there, cut at the
 /// span's edges, written in with new ids. The lane keeps its own, and so
 /// does what the comp held that no lane does, in one made for it
-/// ([`keep_lost`]). No edit where the comp reads the same there already.
+/// (`keep_lost`). No edit where the comp reads the same there already.
 ///
 /// # Errors
 /// For a lane that is not here, the comp itself, or an empty span.

@@ -1138,7 +1138,7 @@ fn fold_gain(from: usize, to: usize) -> f32 {
 ///   own, each port setting it on all of them: the field's multi-mono.
 /// - **Wider than a mono bus**, one instance on a bus of the graph's own,
 ///   given the channel on each of its own ([`route_def`]) and folded back over
-///   it ([`fold_gain`]), the bus replaced as any insert replaces it.
+///   it (`fold_gain`), the bus replaced as any insert replaces it.
 ///
 /// With `key` (its control, and the channels of what feeds it and of what it
 /// reads) **its sidechain is fed at another width**: folded onto a bus of the

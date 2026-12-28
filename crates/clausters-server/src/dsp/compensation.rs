@@ -14,7 +14,7 @@
 //! curve is. No sound waits for a control.
 //!
 //! **A node freed is heard to its end**: what it wrote and is still waiting to
-//! be heard sounds after it ([`Tail`]), so a node shorter than its delay is
+//! be heard sounds after it (`Tail`), so a node shorter than its delay is
 //! heard whole.
 //!
 //! **A plan is held to the nodes it is about**, and not to the whole tree: a
