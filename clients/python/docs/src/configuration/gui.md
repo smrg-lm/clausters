@@ -170,6 +170,7 @@ the notation:
 | `cap_line` | `#171717` | `#f5f5f5` | The line across a fader's cap, at the level it says. |
 | `mute` | `#f08a3c` | `#c2410c` | A mute switch that is on. |
 | `solo` | `#f2cc40` | `#facc15` | A solo switch that is on. |
+| `effects` | `#a78bfa` | `#7c3aed` | Effects that are heard: a track's and a box's switch of its chain, on. |
 | `accent` | `#4ade80` | `#16a34a` | The color that carries a widget's function: a meter's bar, what is done of a progress bar, the live views' frame. A container's `color` sets it, and `handle` and `knob_mark` with it. |
 | `accent_dim` | `#565656` | `#c4c4c4` | The accent's quiet form (an unlit toggle). |
 | `hilite` | `#4ade80` | `#16a34a` | The accent's lit form (a window's edge marker, a solo that is on). |
