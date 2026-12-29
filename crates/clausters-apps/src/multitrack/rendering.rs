@@ -188,8 +188,13 @@ pub fn prepare(
 ) -> Result<Rendering, String> {
     let mut at = 0.0;
     let mut boxes = Vec::new();
-    // a track is rendered as wide as it plays
-    let multitrack = &read::as_wide_as_played(multitrack, held.shapes);
+    // a track is rendered as wide as it plays, and a box as wide as it reads
+    let multitrack = &match &asked {
+        Asked::Process { .. } | Asked::Join { .. } => {
+            read::as_wide_as_read(multitrack, held.shapes)
+        }
+        _ => read::as_wide_as_played(multitrack, held.shapes),
+    };
     let jobs = match &asked {
         Asked::Render { render, .. } => render::plan(multitrack, render)?,
         Asked::Freeze { tracks, tail } => render::to_freeze(multitrack, tracks)?

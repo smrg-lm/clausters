@@ -6745,10 +6745,11 @@ fn the_rows_scroll_on_by_what_a_panel_covers() {
 
 /// **A group's sum has the pan of what reaches it**: a mono box on a track hard
 /// left gives two channels, the second silent; a box of its own pan and the
-/// track's are the two strips one after the other.
+/// track's are the two strips one after the other. Beside a box of two channels
+/// it is on both sides of the track, and a pan of its own is a balance.
 #[test]
 fn a_group_s_sum_is_panned_as_it_is_heard() {
-    let image = |pan: f64, of_box: f64| {
+    let image_beside = |wide: bool, pan: f64, of_box: f64| {
         let mut mt = from_props(&props(&format!(
             r#"{{"tracks": ["g", "", 100, 1, "one", "", 100, 1],
                 "ports": ["one", "pan", {pan}],
@@ -6763,9 +6764,10 @@ fn a_group_s_sum_is_panned_as_it_is_heard() {
         )));
         mt.sync_views();
         let clip = mt.clips[0].clone();
-        mt.image_of(&clip, "g", Some(pan))
+        mt.image_of(&clip, wide, "g", Some(pan))
             .expect("both are two wide")
     };
+    let image = |pan, of_box| image_beside(false, pan, of_box);
     let half = std::f32::consts::FRAC_1_SQRT_2;
     let near = |a: [f32; 2], b: [f32; 2]| {
         assert!(
@@ -6777,4 +6779,6 @@ fn a_group_s_sum_is_panned_as_it_is_heard() {
     near(image(-1.0, 0.0), [half, 0.0]);
     near(image(0.0, -1.0), [1.0, 0.0]);
     near(image(0.5, 1.0), [0.0, 1.0]);
+    near(image_beside(true, 0.0, 0.0), [1.0, 1.0]);
+    near(image_beside(true, 0.0, -1.0), [1.0, 0.0]);
 }

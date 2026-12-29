@@ -68,10 +68,14 @@ pub struct TrackRead {
     /// One past the last frame any of them sounds on.
     pub frames: u64,
     /// **The regions read apart** ([`reads_apart`]): each one with effects
-    /// or a pan, read alone onto the track's width so its effects process it
-    /// and its clip pans it alone, and one past the last frame it sounds on.
-    /// Not in [`Self::regions`].
+    /// or a pan, read alone so its effects process it and its clip pans it
+    /// alone, and one past the last frame it sounds on. Not in
+    /// [`Self::regions`].
     pub apart: Vec<(PlacedRegion, u64)>,
+    /// How wide each of [`Self::apart`] is read: as the track, or on one
+    /// channel where it is a pan that makes the track wider
+    /// ([`played_width`]), so its clip pans it by the law of one.
+    pub apart_channels: usize,
 }
 
 /// **A track as an engine reads it**: an application's, or a render's: its regions
@@ -111,7 +115,8 @@ pub fn takes(reads: &[TrackRead]) -> Vec<(NodeId, Vec<PlacedRegion>, u64, usize)
             out.push((read.track, read.regions.clone(), read.frames, read.channels));
         }
         for (placed, end) in &read.apart {
-            out.push((placed.region, vec![placed.clone()], *end, read.channels));
+            let channels = read.apart_channels;
+            out.push((placed.region, vec![placed.clone()], *end, channels));
         }
     }
     out
@@ -142,17 +147,57 @@ pub fn width_over(track: &Track, channels: impl Fn(SourceId) -> Option<usize>) -
         .unwrap_or_else(|| track.channels.max(1))
 }
 
-/// **`multitrack` with each track as wide as it plays** ([`track_width`]):
-/// what a render is planned over, a copy, since the width a track is given by
-/// what it holds is never written into the document.
+/// **How wide a track of `width` plays** into a master of `out` channels: one
+/// channel of width with a region `panned` in it plays two, since a pan has
+/// nowhere to go on one, and into a master of one channel no pan is heard.
+/// The rest of what it holds is then at the centre of the same law
+/// ([`track_reads`]), so nothing else in the track changes for it.
+pub fn played_width(width: usize, out: usize, panned: bool) -> usize {
+    if width == 1 && out > 1 && panned {
+        2
+    } else {
+        width
+    }
+}
+
+/// Whether a region of samples `track` plays, over a source `shapes` knows,
+/// is panned ([`is_panned`]).
+fn pans(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> bool {
+    let lane = track.active_take_lane();
+    lane.is_some_and(|lane| {
+        lane.regions.iter().any(|region| {
+            let known = matches!(&region.content, Content::Window { window, .. }
+                if shapes.contains_key(&window.source.source));
+            known && is_panned(region) && !silenced(region)
+        })
+    })
+}
+
+/// **`multitrack` with each track as wide as what it reads**
+/// ([`track_width`]): what a region is rendered over, a copy, since the width a
+/// track is given by what it holds is never written into the document.
 #[must_use]
-pub fn as_wide_as_played(
+pub fn as_wide_as_read(
     multitrack: &Multitrack,
     shapes: &HashMap<SourceId, SourceShape>,
 ) -> Multitrack {
     let mut out = multitrack.clone();
     for track in &mut out.tracks {
         track.channels = track_width(track, shapes);
+    }
+    out
+}
+
+/// **[`as_wide_as_read`], each track as wide as it plays** ([`played_width`]):
+/// what a render of tracks is planned over.
+#[must_use]
+pub fn as_wide_as_played(
+    multitrack: &Multitrack,
+    shapes: &HashMap<SourceId, SourceShape>,
+) -> Multitrack {
+    let mut out = as_wide_as_read(multitrack, shapes);
+    for track in &mut out.tracks {
+        track.channels = played_width(track.channels, multitrack.channels, pans(track, shapes));
     }
     out
 }
@@ -238,12 +283,17 @@ fn gain_and_mute(
 /// over it, which the take has no place for -- its clip pans it, as a
 /// client's playback does ([`super::nodes::plan_fed`]).
 pub fn reads_apart(region: &crate::multitrack::Region) -> bool {
-    let panned = region.automation.iter().any(|curve| {
+    !region.effects.is_empty() || is_panned(region)
+}
+
+/// Whether a region has a pan of its own or a curve over it.
+pub fn is_panned(region: &crate::multitrack::Region) -> bool {
+    let curve = |curve: &crate::multitrack::Automation<crate::timebase::Second>| {
         curve.enabled
             && !curve.points.is_empty()
             && super::nodes::curve_port(curve) == Some(mixer::PAN)
-    });
-    !region.effects.is_empty() || region.pan != 0.0 || panned
+    };
+    region.pan != 0.0 || region.automation.iter().any(curve)
 }
 
 /// **Every track of `multitrack` as a take**, at `rate` frames a second.
@@ -274,7 +324,15 @@ pub fn track_reads(
         .tracks
         .iter()
         .map(|track| {
-            let channels = track_width(track, shapes);
+            let width = track_width(track, shapes);
+            let channels = played_width(width, multitrack.channels, pans(track, shapes));
+            // **at the centre of the pan's law**, where the track is wider
+            // than what it reads for a pan alone
+            let centre = if channels == width {
+                1.0
+            } else {
+                std::f32::consts::FRAC_1_SQRT_2
+            };
             let mut regions = Vec::new();
             let mut apart = Vec::new();
             if let Some(lane) = track.active_take_lane() {
@@ -315,11 +373,13 @@ pub fn track_reads(
                     // by the implicit conversion; a routing where the two are
                     // one, a mix where they are not.
                     let inputs = shape.channels.max(1);
+                    let apart_here = reads_apart(region);
+                    let onto = if apart_here { width } else { channels };
                     let (map, mix) = match &region.matrix {
-                        None => (RegionCut::implicit_map(inputs, channels), None),
+                        None => (RegionCut::implicit_map(inputs, onto), None),
                         Some(matrix) => {
                             let own = matrix.core(inputs);
-                            let whole = own.then(&ChannelMatrix::implicit(own.outputs(), channels));
+                            let whole = own.then(&ChannelMatrix::implicit(own.outputs(), onto));
                             match whole.as_routing() {
                                 Some(map) => (map, None),
                                 None => (Vec::new(), Some(whole)),
@@ -355,7 +415,7 @@ pub fn track_reads(
                         map,
                         mix,
                         gain,
-                        level: region.level as f32,
+                        level: region.level as f32 * if apart_here { 1.0 } else { centre },
                         // **a region whose pitch is not its speed** is read
                         // by the tier the list names, at the pitch it is
                         // heard at, in real time by the multitrack's choice
@@ -371,7 +431,7 @@ pub fn track_reads(
                         source,
                         cut,
                     };
-                    if !reads_apart(region) {
+                    if !apart_here {
                         regions.push(placed);
                     } else {
                         let end = (placed.cut.at + placed.cut.span).max(0.0).ceil() as u64;
@@ -391,6 +451,7 @@ pub fn track_reads(
                 regions,
                 frames: end,
                 apart,
+                apart_channels: width,
             }
         })
         .collect();
@@ -740,5 +801,49 @@ mod tests {
         let wide = as_wide_as_played(&multitrack, &shapes());
         assert_eq!((wide.tracks[0].channels, wide.tracks[1].channels), (1, 2));
         assert_eq!(multitrack.tracks[0].channels, 2, "and it is not written");
+    }
+
+    /// **A pan on a track of one channel makes it play two**: the region is read
+    /// apart on one, for its clip to pan it by the law of one, and the rest is
+    /// at that law's centre. Into a master of one channel nothing changes.
+    #[test]
+    fn a_panned_region_widens_a_track_of_one_channel() {
+        let mut panned = region(4, 1, 1.0, 1.0);
+        panned.pan = 0.5;
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        track.take_lanes[0] = TakeLane {
+            regions: vec![region(3, 1, 0.0, 1.0), panned],
+            ..TakeLane::new(NodeId(2))
+        };
+        let mut multitrack = Multitrack {
+            channels: 2,
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        let read = |multitrack: &Multitrack| {
+            let tables = &mut Tables::default();
+            track_reads(multitrack, 48_000.0, &shapes(), &Default::default(), tables).remove(0)
+        };
+        let wide = read(&multitrack);
+        assert_eq!((wide.channels, wide.apart_channels), (2, 1));
+        assert_eq!(wide.regions[0].cut.map, [0, 0]);
+        assert_eq!(wide.regions[0].cut.level, std::f32::consts::FRAC_1_SQRT_2);
+        assert_eq!(wide.apart[0].0.cut.map, [0]);
+        assert_eq!(wide.apart[0].0.cut.level, 1.0);
+        let channels = |of: Multitrack| of.tracks[0].channels;
+        assert_eq!(channels(as_wide_as_played(&multitrack, &shapes())), 2);
+        assert_eq!(channels(as_wide_as_read(&multitrack, &shapes())), 1);
+
+        multitrack.channels = 1;
+        let mono = read(&multitrack);
+        assert_eq!((mono.channels, mono.apart_channels), (1, 1));
+        assert_eq!(mono.regions[0].cut.level, 1.0);
+        multitrack.channels = 2;
+        multitrack.tracks[0].take_lanes[0].regions[1].muted = true;
+        assert_eq!(
+            read(&multitrack).channels,
+            1,
+            "one nobody hears pans nothing"
+        );
     }
 }

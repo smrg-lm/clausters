@@ -1531,20 +1531,24 @@ pub fn plan_voiced(
 }
 
 /// **How wide `track` plays**: as wide as the takes it is fed, its own and
-/// those of its regions read apart, and what it says it is where it is fed
-/// none. Worked out here and never written into the track, whose width is
+/// those of its regions read apart, two where a region is panned on one
+/// channel ([`super::read::played_width`], into a master of `out`), and what
+/// it says it is where it is fed none. Worked out here and never written into the track, whose width is
 /// the document's.
-fn width_of(track: &Track, feeds: &HashMap<NodeId, PlannedFeed>) -> usize {
+fn width_of(track: &Track, feeds: &HashMap<NodeId, PlannedFeed>, out: usize) -> usize {
     let regions = track
         .active_take_lane()
         .into_iter()
         .flat_map(|l| &l.regions);
+    let panned = (regions.clone())
+        .any(|region| feeds.contains_key(&region.id) && super::read::is_panned(region));
     std::iter::once(track.id)
         .chain(regions.map(|region| region.id))
         .filter_map(|reader| feeds.get(&reader))
         .map(|feed| feed.buffers.len().min(mixer::MAX_TRACK_CHANNELS))
         .max()
         .filter(|&channels| channels > 0)
+        .map(|width| super::read::played_width(width, out, panned))
         .unwrap_or_else(|| track.channels.max(1))
 }
 
@@ -1573,7 +1577,7 @@ fn planned(
         if super::links::is_vca(multitrack, track.id) || !track.has_strip() {
             continue;
         }
-        let channels = width_of(track, feeds);
+        let channels = width_of(track, feeds, multitrack.channels);
         let mut clips = Vec::new();
         let Some(lane) = track.active_take_lane() else {
             tracks.push(planned_track(
@@ -1847,7 +1851,7 @@ pub fn plan_fed(
                 );
                 track.clips.push(PlannedClip {
                     region: region.id,
-                    slot: mixer::FED_CLIP_SLOT.to_string(),
+                    slot: mixer::fed_clip_slot(channels, track.channels),
                     gain: 1.0,
                     pan: region.pan as f32,
                     mute: 0.0,

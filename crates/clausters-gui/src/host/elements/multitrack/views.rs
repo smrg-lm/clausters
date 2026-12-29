@@ -487,7 +487,11 @@ impl Multitrack {
         let rows = self.tracks.iter().map(|t| (t.name.as_str(), t)).collect();
         let end = nav.start + nav.len;
         let mut boxes: HashMap<&str, Vec<&Clip>> = HashMap::new();
+        let mut wide = HashSet::new();
         for clip in &self.clips {
+            if self.channels_of(clip).is_some_and(|channels| channels > 1) {
+                wide.insert(clip.track.as_str());
+            }
             if clip.place.offset < end && clip.place.offset + clip.place.dur > nav.start {
                 boxes.entry(clip.track.as_str()).or_default().push(clip);
             }
@@ -497,6 +501,7 @@ impl Multitrack {
             nested,
             rows,
             boxes,
+            wide,
             gains,
             sums: HashMap::new(),
         }
@@ -566,9 +571,10 @@ impl Multitrack {
                 .map(|pan| f64::from(pan.value));
             if !self.is_folder(&track.name) {
                 let boxes = holdings.boxes.get(track.name.as_str()).cloned();
+                let wide = holdings.wide.contains(track.name.as_str());
                 for clip in boxes.into_iter().flatten() {
                     if !self.silent.contains(&clip.name) {
-                        let image = self.image_of(clip, holder, pan);
+                        let image = self.image_of(clip, wide, holder, pan);
                         self.box_parts(clip, level, image, holdings.gains, parts);
                     }
                 }
@@ -597,29 +603,41 @@ impl Multitrack {
     }
 
     /// **What box `clip` is worth on each side of `holder`'s two channels**:
-    /// its own strip's pan, a law over one channel and a balance over two,
-    /// then its track's (`pan`, none where the track is read before its strip).
+    /// its own strip's pan, a law over one channel and a balance over two (a
+    /// mono one beside a `wide` one is on both sides of its track, and is
+    /// balanced), then its track's (`pan`, none where the track is read before its strip).
     /// `None` where either has another width, which has no image, or where
     /// the owner says none of either.
-    pub(super) fn image_of(&self, clip: &Clip, holder: &str, pan: Option<f64>) -> Option<[f32; 2]> {
+    pub(super) fn image_of(
+        &self,
+        clip: &Clip,
+        wide_track: bool,
+        holder: &str,
+        pan: Option<f64>,
+    ) -> Option<[f32; 2]> {
         let wide = |track: &str| self.meters.get(track).map(|m| m.channels);
         let own = wide(&clip.track)?;
         if wide(holder)? != 2 || own > 2 {
             return None;
         }
-        let source = match self.routes.get(&clip.name).cloned().flatten() {
-            Some(route) => route.len(),
-            None => self.views.get(&clip.name)?.body.channels(),
-        };
+        let source = self.channels_of(clip)?;
         let boxed = match (source, own) {
             (1 | 2, 2) => {
                 let pan = self.pans.get(&clip.name).copied().unwrap_or(0.0);
-                strip_image(source, pan)
+                strip_image(if wide_track { 2 } else { source }, pan)
             }
             _ => [1.0; 2],
         };
         let track = pan.map_or([1.0; 2], |pan| strip_image(own, pan));
         Some([boxed[0] * track[0], boxed[1] * track[1]])
+    }
+
+    /// How many channels box `clip` gives its track.
+    fn channels_of(&self, clip: &Clip) -> Option<usize> {
+        match self.routes.get(&clip.name).and_then(Option::as_ref) {
+            Some(route) => Some(route.len()),
+            None => Some(self.views.get(&clip.name)?.body.channels()),
+        }
     }
 
     /// **Box `clip`'s parts of a sum**: one per run of it over its take, at
@@ -860,6 +878,8 @@ struct Holdings<'s> {
     nested: HashSet<usize>,
     rows: HashMap<&'s str, &'s TrackRow>,
     boxes: HashMap<&'s str, Vec<&'s Clip>>,
+    /// The tracks with a box of more than one channel.
+    wide: HashSet<&'s str>,
     gains: &'s HashMap<&'s str, &'s str>,
     sums: HashMap<usize, Arc<SumDef>>,
 }

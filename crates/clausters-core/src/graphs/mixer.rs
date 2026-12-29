@@ -188,6 +188,17 @@ pub fn clip_slot(inputs: usize) -> String {
 /// effects process it alone.
 pub const FED_CLIP_SLOT: &str = "fedclips";
 
+/// The slot of a region read apart on `inputs` channels, in a track of
+/// `channels`: [`FED_CLIP_SLOT`], or the one whose clip pans one channel over
+/// two, where a pan is what makes the track stereo.
+pub fn fed_clip_slot(inputs: usize, channels: usize) -> String {
+    if inputs == 1 && channels == 2 {
+        format!("{FED_CLIP_SLOT}.{inputs}")
+    } else {
+        FED_CLIP_SLOT.to_string()
+    }
+}
+
 /// **The slot a track's boxes of notes fill** ([`voices_graph`]): one per box,
 /// each over a bus of its own that the box's voices sound into.
 pub const VOICE_SLOT: &str = "voices";
@@ -447,9 +458,10 @@ pub fn clip_name(inputs: usize, outputs: usize) -> String {
     format!("{PREFIX}.clip.{inputs}x{outputs}")
 }
 
-/// The name of the clip a region read apart is on a track of `channels`.
-pub fn fed_clip_name(channels: usize) -> String {
-    format!("{PREFIX}.fedclip.{channels}")
+/// The name of the clip a region read apart on `inputs` channels is on a track
+/// of `channels`.
+pub fn fed_clip_name(inputs: usize, channels: usize) -> String {
+    format!("{PREFIX}.fedclip.{inputs}x{channels}")
 }
 
 /// The name of the def that takes a box's voice bus into its clip.
@@ -1712,25 +1724,32 @@ pub(super) fn with_effects(graph: &mut Value, bus: &str, channels: usize) {
     }
 }
 
+/// The widths a region read apart may have on a track of `channels`: the
+/// track's, and one on a track of two ([`fed_clip_slot`]).
+fn fed_widths(channels: usize) -> impl Iterator<Item = usize> {
+    std::iter::once(channels).chain((channels == 2).then_some(1))
+}
+
 /// **A region read apart, in the application**: one feed reader per channel
-/// of its track ([`feed_def`], in [`FEED_SLOT`]) onto a private bus, its
+/// it is read on ([`feed_def`], in [`FEED_SLOT`]) onto a private bus, its
 /// effects there, and a strip onto the bus the track hands it.
 ///
 /// What the reader plays is the region already read the way its track's take
 /// reads its regions -- its window, its edges, its level, its matrix --
-/// onto its track's width, so the strip is at unity unless a curve over the
-/// region's own ports drives it.
-pub fn fed_clip_graph(channels: usize) -> Result<Value, String> {
+/// so the strip is at unity unless a curve over the region's own ports drives
+/// it. Read on one channel of a track of two, the strip is a pan.
+pub fn fed_clip_graph(inputs: usize, channels: usize) -> Result<Value, String> {
+    check_track(inputs, "fed clip inputs")?;
     check_track(channels, "fed clip")?;
     let mut clip = json!({
-        "name": fed_clip_name(channels),
+        "name": fed_clip_name(inputs, channels),
         "buses": [
-            {"name": "src", "rate": "audio", "channels": channels},
+            {"name": "src", "rate": "audio", "channels": inputs},
             {"name": OUT_BUS, "rate": "audio", "channels": channels, "external": true},
         ],
         "members": [
-            {"def": strip_name(channels, channels),
-             "controls": strip_wiring("src", channels, OUT_BUS, channels)},
+            {"def": strip_name(inputs, channels),
+             "controls": strip_wiring("src", inputs, OUT_BUS, channels)},
             {"def": feed_name(), "slot": FEED_SLOT, "controls": {OUT_BUS: "src:0"}},
         ],
         "surface": {
@@ -1744,7 +1763,7 @@ pub fn fed_clip_graph(channels: usize) -> Result<Value, String> {
         },
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
     });
-    with_effects(&mut clip, "src", channels);
+    with_effects(&mut clip, "src", inputs);
     Ok(clip)
 }
 
@@ -1942,8 +1961,12 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
         json!({"def": voices_name(channels), "kind": "graph", "slot": VOICE_SLOT,
                         "controls": {OUT_BUS: SRC_BUS}}),
     );
-    members.push(json!({"def": fed_clip_name(channels), "kind": "graph",
-                        "slot": FED_CLIP_SLOT, "controls": {OUT_BUS: SRC_BUS}}));
+    for inputs in fed_widths(channels) {
+        members.push(
+            json!({"def": fed_clip_name(inputs, channels), "kind": "graph",
+                   "slot": fed_clip_slot(inputs, channels), "controls": {OUT_BUS: SRC_BUS}}),
+        );
+    }
     let feed = members.len();
     members.push(json!({"def": feed_name(), "slot": FEED_SLOT,
                         "controls": {OUT_BUS: format!("{SRC_BUS}:0")}}));
@@ -2236,7 +2259,9 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
     synth.push(out_def(master)?);
     synth.push(loudness_def(master)?);
     for channels in 1..=MAX_TRACK_CHANNELS {
-        graph.push(fed_clip_graph(channels)?);
+        for inputs in fed_widths(channels) {
+            graph.push(fed_clip_graph(inputs, channels)?);
+        }
         graph.push(track_graph(channels, master)?);
     }
     graph.push(tracks_graph(master)?);

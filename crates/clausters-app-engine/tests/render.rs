@@ -194,6 +194,48 @@ fn a_mixdown_renders_the_mix_over_the_session() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// **A box's pan is heard on a mono track**: the box goes where its pan says,
+/// by the law of one channel, and the box beside it is as it was, in the mix
+/// and in what a freeze of the track keeps.
+#[test]
+fn a_box_is_panned_on_a_track_of_one_channel() {
+    let path = constant("box-pan", 0.5);
+    let shapes = HashMap::from([(
+        SourceId(1),
+        SourceShape {
+            channels: 1,
+            frames: FRAMES as u64,
+            rate: SR,
+        },
+    )]);
+    let mut one = track(10, 0.0, 1.0);
+    let mut second = one.take_lanes[0].regions[0].clone();
+    second.id = NodeId(13);
+    second.position = Second(0.5);
+    second.pan = 1.0;
+    one.take_lanes[0].place(second);
+    let multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![one],
+        ..Multitrack::default()
+    };
+    let wide = clausters_document::multitrack::read::as_wide_as_played(&multitrack, &shapes);
+    let frozen = Render::in_place(vec![NodeId(12), NodeId(13)], Tap::PreFader);
+    for render in [Render::mixdown(), frozen] {
+        let (samples, channels) = rendered(&wide, &render, 0, &path);
+        assert_eq!(channels, 2);
+        let heard = |secs, channel| at(&samples, channels, secs, channel);
+        let centre = 0.5 / 2f32.sqrt();
+        for side in 0..2 {
+            let beside = heard(0.25, side);
+            assert!((beside - centre).abs() < 1e-3, "the box beside: {beside}");
+        }
+        assert!(heard(0.75, 0).abs() < 1e-3, "left: {}", heard(0.75, 0));
+        assert!((heard(0.75, 1) - 0.5).abs() < 1e-3, "{}", heard(0.75, 1));
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
 /// **Before the fader, alone**: a track's region rendered in place is the
 /// track's width, its fader and the master left out, from where the region
 /// starts.

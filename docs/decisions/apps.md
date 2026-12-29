@@ -3470,3 +3470,22 @@ holds stay.
   starts the program with the interface unplugged wants it to open.
 - **A choice is kept once it is in force**, so no file on disk asks at the
   next start for what the device already refused.
+
+## A panned box makes a mono track play two channels (2026-12-29)
+
+**Context.** A track is as wide as its widest box, so one of mono boxes plays
+one channel and is panned into the master as a track. A pan has nowhere to go on
+one channel, and the pan of a box there moved its dial and nothing else.
+
+**Decision.** While a box heard is panned, or has a pan curve, its track plays
+two channels. That box is read on one and panned by the strip's law, and the
+others are read at 0.707 on both, the centre of that law.
+
+- **The other boxes at unity on both sides**, as a mono box beside a stereo one
+  is, was the short way, and turning the pan of one box would have raised all
+  the others by 3 dB.
+- **Dimming the pan**, as a strip past stereo does, would leave the most common
+  track, of mono takes, without a pan for its boxes.
+- **Into a master of one channel the track stays mono**, since the sum of its
+  two sides would be 3 dB over what it was and no pan is heard there.
+- A mono box beside a stereo one keeps the balance it had.

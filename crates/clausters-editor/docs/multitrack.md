@@ -671,6 +671,10 @@ pan or a send's level puts it back at its default: unity, or the centre.
   A master past stereo is measured by its layout: a surround counts for more
   than a front channel, and the LFE does not count.
 
+**A track is as wide as its widest box**, and one of mono boxes plays two
+channels while one of them is panned: that box goes where its pan says, and the
+others stay in the centre at the level they had. In a mono mix no pan is heard.
+
 **In a surround master a mono or a stereo track is on the front pair**, the
 left and the right, where its pan puts it, and on no other channel. A track or a
 master of more than two channels has no pan: its dial in the mixer is dimmed.

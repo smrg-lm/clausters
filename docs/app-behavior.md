@@ -1437,6 +1437,11 @@ code that keeps it lives.
   an unmute gives the crossfade back whatever was edited meanwhile, and an
   overlap made over a muted box is crossfaded for when it sounds. One owner,
   `TakeLane::edges`.
+- **A box's pan is heard on any track.** A track whose boxes are all mono plays
+  two channels while one of them is panned, that one by the pan's law and the
+  others at its centre, so nothing else in the track changes level
+  (`read::played_width`). What the track records stays as wide as what it
+  holds.
 - **A snapshot is of values and not of the routing.** A recall leaves an output,
   a send's tap and a meter's point where they are.
 - **A cut inside a fade makes new ones.** The half the fade is on keeps it, as
