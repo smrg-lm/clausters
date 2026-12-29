@@ -5753,7 +5753,6 @@ fn a_multitrack_s_mixer_stands_over_the_tracks_and_takes_no_room() {
             "markers",
             "tempo",
             "history",
-            "crossfade",
             "mixer",
             "routing",
             "links"
