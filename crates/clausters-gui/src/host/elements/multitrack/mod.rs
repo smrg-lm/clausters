@@ -437,12 +437,6 @@ pub struct Multitrack {
     /// **Whether its owner follows what the hand holds** (`tell_marks`): the
     /// boxes held are told as a roll tells its notes ([`Element::take_marks`]).
     pub(super) tell_marks: bool,
-    /// **Whether its boxes and tracks stay where they are** (`fixed`): a view
-    /// of boxes that another one places, where a hand edits the curves drawn
-    /// over them and nothing else. No box is held, moved or trimmed, no
-    /// header answers and it opens no menu. Its tracks share the height it
-    /// has.
-    pub(super) fixed: bool,
     /// The boxes it last told, by name.
     pub(super) told: Option<Vec<String>>,
     /// **The tracks a hand holds by their headers**, by name: a plain press
@@ -651,7 +645,6 @@ impl Default for Multitrack {
             stepped: HashMap::new(),
             fx_ports: Vec::new(),
             item_menus: HashMap::new(),
-            fixed: false,
             tell_marks: false,
             told: None,
             held_tracks: Vec::new(),
@@ -885,7 +878,7 @@ impl Element for Multitrack {
         let seen = self.uncovered(rect.h, m);
         Some(StackSeen {
             body: Rect::new(rect.x, rect.y, rect.w, seen),
-            span: crate::host::scroll::Span::new(self.stack_in(rect.h, m).content_height(), seen),
+            span: crate::host::scroll::Span::new(self.stack(m).content_height(), seen),
             at: self.scrolled(rect, m),
         })
     }
@@ -983,7 +976,7 @@ impl Element for Multitrack {
         }
     }
     fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
-        !self.fixed && self.carried_over(carry, at, input)
+        self.carried_over(carry, at, input)
     }
     fn carry_gone(&mut self) {
         self.carried_away();
@@ -995,9 +988,8 @@ impl Element for Multitrack {
         self.wheeled(at, delta, input)
     }
 
-    /// A fixed one has nothing a key acts on.
     fn accepts_focus(&self) -> bool {
-        !self.fixed
+        true
     }
     /// A track's name typed over its header ([`naming`]).
     fn in_place(&self) -> Option<&dyn InPlaceField> {
@@ -1029,14 +1021,14 @@ impl Element for Multitrack {
         at: (f64, f64),
         input: &Input,
     ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
-        (!self.fixed).then(|| (self.context_held(at, input), Events::none()))
+        Some((self.context_held(at, input), Events::none()))
     }
 
     /// What is held: an action over the selection reads it here first. A
     /// copy, a cut and a delete act on the time range too, and a delete on the
     /// tracks held.
     fn holds_selection(&self) -> Option<crate::host::widget::element::Holding> {
-        (!self.fixed).then_some(crate::host::widget::element::Holding {
+        Some(crate::host::widget::element::Holding {
             things: !self.selected.is_empty(),
             area: true,
             track: !self.held_tracks.is_empty() || !self.held_curves.is_empty(),

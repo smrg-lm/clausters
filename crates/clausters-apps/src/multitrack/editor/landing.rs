@@ -443,7 +443,6 @@ impl MultitrackEditor {
         let mut corrections = Vec::new();
         if reach.properties {
             corrections.extend(self.inspector_corrections());
-            corrections.extend(self.crossfade_corrections());
         }
         if reach.effects {
             corrections.extend(self.effects_corrections());
@@ -464,7 +463,6 @@ impl MultitrackEditor {
         corrections.extend(self.lanes_corrections());
         corrections.extend(self.sources_followed());
         corrections.extend(self.mixer_corrections());
-        corrections.extend(self.crossfade_corrections());
         corrections.extend(self.tempo_corrections());
         corrections
     }

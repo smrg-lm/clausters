@@ -113,9 +113,10 @@ with <b>Edit &gt; Automation follows edits</b> a box moved takes its track's
 curves along.
 
 <b>Drop a box over the end of another on its track</b> and they crossfade.
-<b>View &gt; Crossfade</b> shows the two large, each with its fade: drag a corner
-for the length, a slope to bend it, or choose a shape in the lists, there or with
-the secondary button over a fade. The <b>crossfade</b> button does it from here.
+Zoom in on the time they share: drag a corner of a fade for its length, a slope
+to bend it, or choose its shape with the secondary button on its line. The same
+button on the line of any curve, or on a point of it, lists the shapes of that
+segment. The <b>crossfade</b> button does it from here.
 
 <b>Double click the box on the keys track</b> to open its <b>roll</b>. That box
 holds notes -- an <code>EventSequence</code> -- and the roll opens over the very
@@ -422,7 +423,7 @@ faint, until Edit &gt; Keep to the box is turned off.</div>
 
         // ---- a crossfade, from the page ----
         // The loud box nudged half a second into the one before it, which
-        // crossfades them, and the panel that shows the two where they cross.
+        // crossfades them.
         // The shape of each fade is the box's: the loud one comes in along an
         // S-curve, and keeps it when a hand moves the box further in.
         $("crossfade").disabled = false;
@@ -430,7 +431,6 @@ faint, until Edit &gt; Keep to the box is turned off.</div>
           await editor.nudge(-0.5, { regions: [loudBox] });
           await editor.fadeShape("in", "sin", 0, { regions: [loudBox] });
           await editor.select([loudBox]);
-          await editor.showPanel("crossfade");
         };
 
         // ---- the box's roll, from the page ----

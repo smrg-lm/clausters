@@ -43,24 +43,7 @@ impl Multitrack {
     /// **Resolved at the window's scale** (`m`): the heights, the gap and the
     /// scroll are kept logical, as the wire states them, and only the stack a
     /// picture or a hit test reads is in device pixels.
-    ///
-    /// The tracks of a [`fixed`](super::Multitrack::fixed) view share the
-    /// height it was last drawn in.
     pub(super) fn stack(&self, m: &Metrics) -> stack::Stack {
-        self.stack_in(self.drawn_h.get() * m.ui_scale, m)
-    }
-
-    /// [`Self::stack`] in a view `seen` device pixels tall.
-    pub(super) fn stack_in(&self, seen: f32, m: &Metrics) -> stack::Stack {
-        if self.fixed
-            && let Some(height) = self.shared_height(seen, m)
-        {
-            let mut tracks = self.tracks.clone();
-            for track in &mut tracks {
-                track.height = height;
-            }
-            return self.stack_of(&tracks, m);
-        }
         self.stack_of(&self.tracks, m)
     }
 
@@ -622,7 +605,7 @@ impl Multitrack {
     /// same statement: there is nothing to scroll to.
     /// Logical, as the scroll is kept.
     pub(super) fn clamped_scroll(&self, rect: Rect, m: &Metrics, want: f32) -> f32 {
-        let foot = self.stack_in(rect.h, m).content_height();
+        let foot = self.stack(m).content_height();
         let over = (foot - self.uncovered(rect.h, m)).max(0.0) / m.ui_scale;
         want.clamp(0.0, over)
     }

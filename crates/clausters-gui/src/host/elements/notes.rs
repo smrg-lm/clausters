@@ -2151,7 +2151,7 @@ impl Element for Notes {
     /// one of several held acts on all of them; over the grid, what is held
     /// stays held. A note's bar in the velocities' lane is that note. **Over
     /// a curve's lane, or a curve of a note, the menu is the curves'**, after
-    /// the removal of the break-point under it. The owner hears what is held before a pick reaches it
+    /// the removal of the break-point under it and the shapes of its segment. The owner hears what is held before a pick reaches it
     /// ([`Element::take_marks`]).
     fn context_menu(
         &mut self,

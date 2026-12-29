@@ -9,14 +9,15 @@
 //! group it is in and whether a group sums; over the
 //! stack's empty space under the last track, the panel that holds the
 //! tracks, a new track, group or folder and how tall the rows are as a
-//! whole. A box is moved, trimmed and faded by the hand, and those are not
-//! here.
+//! whole; and over the line of a curve, that curve: the shape of the segment
+//! there, a fade's among them. A box is moved, trimmed and faded by the hand,
+//! and those are not here.
 //!
 //! An entry's verb carries its subject (`show:<curve>:<0|1>`, `add_track:<at>`),
 //! so a pick needs nothing remembered of where the menu was opened.
 
 use super::*;
-use crate::host::elements::curve::POINT_REMOVE;
+use crate::host::elements::curve::PointEdit;
 use crate::host::menu::{Entry, ON_RANGE, ON_TRACK};
 use clausters_apps::multitrack::editor::{BYPASS_EFFECTS, SHOW_EFFECTS};
 
@@ -111,6 +112,11 @@ enum Item {
     Track(usize, bool),
     /// A curve, by its index among the tracks' curves, from its row.
     Curve(usize),
+    /// A curve drawn over a box, from its line: by its index among the layers,
+    /// and the box's among the clips.
+    Layer(usize, usize),
+    /// A fade of a box, from its line: the box, and its start or its end.
+    Fade(usize, Part),
     /// The time range, over the tracks' bodies inside it.
     Area,
     /// The stack's empty space, under the last track.
@@ -139,10 +145,10 @@ impl Multitrack {
         if in_range && on_body && self.point_at(at, input).is_none() {
             return Item::Area;
         }
-        // a fade's line is its box's, under another box too, as it is to a
-        // press
-        if let Some(clip) = self.fade_line_at(at, input) {
-            return Item::Box(clip);
+        // the line of a curve over a box is that curve's, under another box
+        // too, as it is to a press
+        if let Some(line) = self.line_at(at, input) {
+            return line;
         }
         if let Some((clip, _)) = self.box_at(input, at) {
             return Item::Box(clip);
@@ -181,12 +187,14 @@ impl Multitrack {
     pub(super) fn context_held(&mut self, at: (f64, f64), input: &Input) -> Vec<Entry> {
         let item = self.item_at(at, input);
         let menu = |of: &Self, key: &str| of.item_menus.get(key).cloned().unwrap_or_default();
+        if let Item::Box(clip) | Item::Layer(_, clip) | Item::Fade(clip, _) = item
+            && !self.selected.contains(&clip)
+        {
+            self.selected = vec![clip];
+            self.let_go_tracks();
+        }
         let kinds: Vec<Vec<Entry>> = match item {
             Item::Box(clip) => {
-                if !self.selected.contains(&clip) {
-                    self.selected = vec![clip];
-                    self.let_go_tracks();
-                }
                 // **over a fade, what is the fade's first**, then its box's
                 let fade = match self.fade_under(clip, at, input) {
                     Some(Part::Start) => menu(self, "fade_in_menu"),
@@ -223,11 +231,29 @@ impl Multitrack {
                 }
                 vec![menu(self, "curve_menu")]
             }
+            Item::Layer(..) => Vec::new(),
+            // **a fade's line is the fade's alone**: its shapes, a press away,
+            // for every box held
+            Item::Fade(_, part) => {
+                let key = if part == Part::Start {
+                    "fade_in_menu"
+                } else {
+                    "fade_out_menu"
+                };
+                let shapes = menu(self, key).into_iter().flat_map(|e| match e.submenu() {
+                    Some(entries) => entries.to_vec(),
+                    None => vec![e],
+                });
+                vec![shapes.collect()]
+            }
             // **the range stays as it is**, and so does what is held
             Item::Area => vec![addressed(menu(self, "area_menu"), ON_RANGE)],
             Item::Stack => Vec::new(),
         };
-        let mut out = self.under_hand(at, input);
+        let mut out = match item {
+            Item::Area => Vec::new(),
+            _ => self.under_hand(at, input),
+        };
         let own = self.context_of(item);
         for list in std::iter::once(own).chain(kinds) {
             if list.is_empty() {
@@ -257,14 +283,22 @@ impl Multitrack {
         }
     }
 
-    /// **The box whose fade is the line under `at`**, a side of it and not its
-    /// top.
-    fn fade_line_at(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+    /// **The curve drawn over a box whose line is under `at`**: a side of its
+    /// fade, whose top is the box's own, or a curve of its automation.
+    fn line_at(&self, at: (f64, f64), input: &Input) -> Option<Item> {
         let name = self.curve_at(at, input)?;
+        let n = self.layers.iter().position(|layer| layer.name == name)?;
         let clip = self.box_of(&name)?;
-        (name.strip_prefix("fade:") == Some(self.clips[clip].name.as_str())
-            && self.fade_under(clip, at, input).is_some())
-        .then_some(clip)
+        if name.strip_prefix("fade:") != Some(self.clips[clip].name.as_str()) {
+            return Some(Item::Layer(n, clip));
+        }
+        let (rect, space) = self.curve_place(&name, input)?;
+        let body = self.bodies.get(&name)?;
+        match body.segment_under(at, &Self::on_curve(input, rect, space))? {
+            0 => Some(Item::Fade(clip, Part::Start)),
+            2 => Some(Item::Fade(clip, Part::End)),
+            _ => None,
+        }
     }
 
     /// The curve and the break-point of it under `at`.
@@ -277,14 +311,16 @@ impl Multitrack {
     }
 
     /// **What is under the hand itself**, before its item's entries: a
-    /// curve's break-point, to remove; a control of a track's header, back
-    /// at its default (a curve over it is among the track's own entries).
+    /// curve's break-point, to remove, and the segment there, to shape; a
+    /// control of a track's header, back at its default (a curve over it is
+    /// among the track's own entries).
     fn under_hand(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
         let mut out = Vec::new();
-        if let Some((name, i)) = self.point_at(at, input)
+        if let Some(name) = self.curve_at(at, input)
+            && let Some((rect, space)) = self.curve_place(&name, input)
             && let Some(body) = self.bodies.get(&name)
         {
-            out.push(body.removal(&format!("{POINT_REMOVE}:{name}:{i}")));
+            out = body.entries_at(&name, at, &Self::on_curve(input, rect, space));
         }
         if let Some((track, crate::host::graphics::track::HeaderPart::Dial(dial))) =
             self.header_at(input, at)
@@ -344,9 +380,13 @@ impl Multitrack {
                     Entry::action("Compact Tracks", COMPACT),
                 ];
             }
-            Item::Area => return Vec::new(),
-            Item::Curve(n) => {
-                let curve = &self.curves[n];
+            Item::Area | Item::Fade(..) => return Vec::new(),
+            Item::Curve(_) | Item::Layer(..) => {
+                let curve = match item {
+                    Item::Layer(n, _) => &self.layers[n],
+                    Item::Curve(n) => &self.curves[n],
+                    _ => return Vec::new(),
+                };
                 let mut own = self.curve_switch(curve, "Curve Active");
                 own.push(Entry::action(
                     "Hide Curve",
@@ -636,6 +676,15 @@ impl Multitrack {
         if !name.contains(':') && !whole.contains(&name) && !IMPORTS.contains(&name) {
             return None;
         }
+        // **a break-point removed or a segment shaped**, on the curve named
+        if let Some((curve, edit)) = PointEdit::named(name) {
+            let edited = self.bodies.get_mut(curve)?.point_edited(edit);
+            return Some(if edited {
+                self.points_event()
+            } else {
+                Events::none()
+            });
+        }
         let (word, rest) = name.split_once(':').unwrap_or((name, ""));
         match word {
             SHOW => {
@@ -721,13 +770,6 @@ impl Multitrack {
                 let at = self.tracks.iter().position(|t| t.name == track)?;
                 let port = rows::DIAL_PORTS.iter().find(|p| **p == port)?;
                 Some(self.write_port(at, port, rows::port_default(port), true))
-            }
-            // **a break-point removed**, as Ctrl and a click on it
-            POINT_REMOVE => {
-                let (curve, i) = rest.rsplit_once(':')?;
-                let i = i.parse().ok()?;
-                self.bodies.get_mut(curve)?.remove_point(i).then_some(())?;
-                Some(self.points_event())
             }
             ADD_NOTES_TRACK => {
                 let held = self.track.and_then(|t| self.tracks.get(t));

@@ -258,9 +258,7 @@ pub use effects_panel::{
 };
 mod mixer_panel;
 pub use mixer_panel::{LINKS_PANEL, MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
-mod crossfade_panel;
 mod cursor;
-pub use crossfade_panel::{CROSSFADE_PANEL, crossfade_names};
 mod links_panel;
 pub use links_panel::LINK_VERBS;
 mod comment;
@@ -543,9 +541,6 @@ impl Converse for MultitrackEditor {
         if let Some(name) = crate::panels::named(&self.dialogs.ids, widget).map(str::to_string) {
             return crate::panels::reported(self, &name, tag, values, out);
         }
-        if let Some(done) = self.crossfade_event(widget, tag, values, out) {
-            return done;
-        }
         if let Some(name) = self.dialogs.name(widget).map(str::to_string) {
             return self.form_event(&name, tag, values, out);
         }
@@ -563,7 +558,6 @@ pub const PANELS: &[&str] = &[
     crate::ruler::list::PANEL,
     crate::tempo_panel::PANEL,
     crate::history_list::PANEL,
-    CROSSFADE_PANEL,
     MIXER_PANEL,
     ROUTING_PANEL,
     LINKS_PANEL,
@@ -797,12 +791,6 @@ pub struct MultitrackEditor {
     tempo_panel: crate::tempo_panel::TempoPanel,
     /// Whether the list of the history is ([`crate::history_list`]).
     history_panel: bool,
-    /// Whether the crossfade's panel is shown ([`crossfade_panel`]), and the
-    /// crossing its view was put on.
-    crossfade_panel: bool,
-    crossing_framed: crossfade_panel::Framed,
-    /// Whether the view it was put on was told ([`crossfade_panel::Put`]).
-    crossing_put: std::cell::Cell<crossfade_panel::Put>,
     /// Which row each of its lists has chosen.
     arrange: arrange_panel::Chosen,
     /// **The nudge value**, in seconds: how far a nudge and a slip move.
@@ -843,8 +831,7 @@ pub struct MultitrackEditor {
 }
 
 /// **The multitrack editor's panels**: the tracks, the sources, the inspector, the
-/// effects, the arrangement and the markers beside the tracks; the crossfade, the mixer,
-/// the routing grid and the links in a band along their foot. A multitrack
+/// effects, the arrangement and the markers beside the tracks; the mixer, the routing grid and the links in a band along their foot. A multitrack
 /// with no file open shows none of them, and asks for none.
 impl crate::panels::Panels for MultitrackEditor {
     type Out = Outcome;
@@ -859,7 +846,6 @@ impl crate::panels::Panels for MultitrackEditor {
             (crate::ruler::list::PANEL, self.markers_panel),
             (crate::tempo_panel::PANEL, self.tempo_panel.shown),
             (crate::history_list::PANEL, self.history_panel),
-            (CROSSFADE_PANEL, self.crossfade_panel),
             (MIXER_PANEL, self.mixer_panel),
             (ROUTING_PANEL, self.routing_panel),
             (LINKS_PANEL, self.links_panel),
@@ -890,9 +876,6 @@ impl crate::panels::Panels for MultitrackEditor {
             crate::ruler::list::PANEL => self.markers_panel = shown,
             crate::tempo_panel::PANEL => self.tempo_panel.shown = shown,
             crate::history_list::PANEL => self.history_panel = shown,
-            CROSSFADE_PANEL => {
-                self.crossfade_panel = shown;
-            }
             MIXER_PANEL => self.mixer_panel = shown,
             ROUTING_PANEL => self.routing_panel = shown,
             LINKS_PANEL => self.links_panel = shown,
@@ -1007,9 +990,6 @@ impl MultitrackEditor {
             markers_panel: false,
             tempo_panel: Default::default(),
             history_panel: false,
-            crossfade_panel: false,
-            crossing_framed: Default::default(),
-            crossing_put: Default::default(),
             arrange: arrange_panel::Chosen::default(),
             nudge: None,
             ungrouped: Vec::new(),

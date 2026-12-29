@@ -6146,6 +6146,94 @@ fn a_menu_over_a_fade_offers_the_fade_first() {
     assert!(fades(200.0).is_empty());
 }
 
+/// The verbs of the menu at `at`, with what it is over held.
+fn menu_verbs(mt: &mut Multitrack, at: (f64, f64), inp: &Input) -> Vec<String> {
+    let menu = mt.context_held(at, inp);
+    menu.iter().filter_map(|e| e.verb.clone()).collect()
+}
+
+/// **The menu over the line of a fade, or over the corner of its top, is the
+/// fade's shapes and nothing else**, listed and not a submenu away; beside the
+/// line it is the box's.
+#[test]
+fn a_menu_over_the_line_of_a_fade_is_its_shapes() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = faded();
+    let list = |side: &str| {
+        serde_json::json!([{"label": side, "menu": [
+            {"label": "Linear", "verb": format!("{side}_linear")},
+            {"label": "S-curve", "verb": format!("{side}_s_curve")}]}])
+    };
+    mt.set("fade_in_menu", &list("fade_in"));
+    mt.set("fade_out_menu", &list("fade_out"));
+    mt.set(
+        "box_menu",
+        &serde_json::json!([{"label": "Split", "verb": "split"}]),
+    );
+    let inp = input(&m, rect, 1000.0);
+    let (over, _) = mt.curve_place("fade:a", &inp).expect("its fade");
+    let at = |t: f64, level: f64| {
+        (
+            f64::from(over.x) + t / 500.0 * f64::from(over.w),
+            f64::from(over.y) + (1.0 - level) * f64::from(over.h),
+        )
+    };
+    let shapes = |side: &str| [format!("{side}_linear"), format!("{side}_s_curve")];
+    let half = f64::from(crate::host::structures::points::value_at(
+        mt.bodies["fade:a"].points(),
+        400.0,
+    ));
+    assert_eq!(
+        menu_verbs(&mut mt, at(400.0, half), &inp),
+        shapes("fade_out")
+    );
+    assert_eq!(mt.selected, [0], "its box is held, which the shapes act on");
+    assert_eq!(menu_verbs(&mut mt, at(100.0, 1.0), &inp), shapes("fade_in"));
+    assert_eq!(
+        menu_verbs(&mut mt, at(300.0, 1.0), &inp),
+        shapes("fade_out")
+    );
+    let beside = menu_verbs(&mut mt, at(200.0, 0.4), &inp);
+    assert!(beside.contains(&"split".to_string()), "{beside:?}");
+}
+
+/// **The menu over the line of a curve shapes the segment there**, on its own
+/// row and over a box: the shape chosen is that segment's alone, told as an
+/// edit of the points, and what follows is the curve's and not the box's.
+#[test]
+fn a_menu_over_a_curve_shapes_its_segment() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 300.0);
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 1],
+            "clips": ["a", "one", 0, 1000, 0, "", 0],
+            "box_menu": [{"label": "Split", "verb": "split"}],
+            "curves": ["g", "one", "gain", 0, 1, 60],
+            "layers": ["v", "a", "volume", 0, 1],
+            "points": ["g", 0, 0.5, 1, 0, "g", 400, 0.5, 1, 0, "g", 1000, 0.5, 1, 0,
+                       "v", 0, 0.5, 1, 0, "v", 400, 0.5, 1, 0, "v", 1000, 0.5, 1, 0]}"#,
+    ));
+    let inp = input(&m, rect, 1000.0);
+    for name in ["g", "v"] {
+        let (over, _) = mt.curve_place(name, &inp).expect("drawn");
+        let at = (
+            f64::from(over.x) + 0.7 * f64::from(over.w),
+            f64::from(over.y) + 0.5 * f64::from(over.h),
+        );
+        let verbs = menu_verbs(&mut mt, at, &inp);
+        let shape = format!("point_shape:{name}:1:3");
+        assert!(verbs.contains(&shape), "{verbs:?}");
+        assert!(verbs.contains(&format!("curve_remove:{name}")), "{verbs:?}");
+        assert!(!verbs.contains(&"split".to_string()), "{verbs:?}");
+        let told = mt.commanded(&shape).expect("done").into_messages();
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0][0], OscType::String("points".into()));
+        let shapes: Vec<i32> = mt.bodies[name].points().iter().map(|p| p.shape).collect();
+        assert_eq!(shapes, [1, 3, 1]);
+    }
+}
+
 /// **A fade under another box is asked by its line**, as a press takes it:
 /// the menu over the fade out of the box behind is that fade's, over the box
 /// it is of, and beside the line it is the box in front's.
@@ -6206,70 +6294,6 @@ fn a_fade_too_short_to_see_leaves_the_edge() {
             assert_eq!(mt.pointer_at(on(y), &inp), Some(Pointer::EwResize));
         }
     }
-}
-
-/// **The tracks of a fixed view share the height it has**, whatever each
-/// states, so nothing of it is left to scroll; they keep their floor.
-#[test]
-fn the_tracks_of_a_fixed_view_share_its_height() {
-    let m = Metrics::default();
-    let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 96, 1, "two", "", 96, 1], "clips": []}"#,
-    ));
-    let tall = |mt: &Multitrack, h: f32| mt.stack_in(h, &m).content_height();
-    assert_eq!(tall(&mt, 130.0), tall(&mt, 400.0), "as each states");
-    assert!(mt.set("fixed", &Value::from(1)));
-    for h in [130.0, 400.0] {
-        assert!((tall(&mt, h) - h).abs() < 0.5, "{} in {h}", tall(&mt, h));
-    }
-    assert!(tall(&mt, 30.0) >= 2.0 * MIN_LANE_H);
-}
-
-/// **A fixed view holds no box**: a press on one, on a header or on the bare
-/// stack takes nothing and says nothing, and it opens no menu; a fade over a
-/// box is edited as anywhere.
-#[test]
-fn a_fixed_view_edits_the_fades_and_nothing_else() {
-    let m = Metrics::default();
-    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
-    let mut mt = faded();
-    assert!(mt.set("fixed", &Value::from(1)));
-    let inp = input(&m, rect, 1000.0);
-    let on_box = xy(&mt, &m, rect, 750.0, 1000.0, 1);
-    let was = mt.clips.clone();
-    assert!(matches!(mt.press(on_box, &inp), Claim::Take(_)));
-    assert!(mt.grab.is_none() && mt.selected.is_empty());
-    mt.drag((on_box.0 + 60.0, on_box.1), &inp);
-    let told = mt.release((on_box.0 + 60.0, on_box.1), true, &inp);
-    assert!(told.into_messages().is_empty());
-    assert_eq!(format!("{:?}", mt.clips), format!("{was:?}"));
-    assert!(mt.context_menu(on_box, &inp).is_none());
-    assert!(!mt.accepts_focus());
-    let shift = Input {
-        mods: Mods {
-            shift: true,
-            ..Mods::default()
-        },
-        ..input(&m, rect, 1000.0)
-    };
-    assert!(
-        matches!(mt.press(on_box, &shift), Claim::Decline),
-        "Shift is the axis' to pan"
-    );
-
-    // the corner of the fade in, pulled
-    let (over, _) = mt.curve_place("fade:a", &inp).expect("its fade");
-    let x = f64::from(over.x) + 100.0 / 500.0 * f64::from(over.w);
-    let corner = (x, f64::from(over.y) + 1.0);
-    assert!(matches!(mt.press(corner, &inp), Claim::Take(_)));
-    mt.drag((corner.0 + 30.0, corner.1), &inp);
-    let told = mt.release((corner.0 + 30.0, corner.1), true, &inp);
-    let told = told.into_messages();
-    assert!(
-        told.iter()
-            .any(|m| m.first() == Some(&OscType::String("points".into()))),
-        "{told:?}"
-    );
 }
 
 /// **Inside the time range, the range's menu**: over a box or the slack

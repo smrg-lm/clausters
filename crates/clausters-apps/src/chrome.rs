@@ -700,7 +700,6 @@ fn region_menu(app: App) -> Vec<Value> {
     ]));
     menu.push(sep());
     menu.extend(FADES.map(|(_, title, side)| sub(title, fade_shapes(app, side))));
-    menu.push(entry(app, "toggle_panel:crossfade"));
     menu.push(sep());
     menu.push(entry(app, "reverse"));
     menu.extend(entries(&["keep_pitch", "keep_formants"]));
@@ -1046,7 +1045,6 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:markers"),
             entry(app, "toggle_panel:tempo"),
             entry(app, "toggle_panel:history"),
-            entry(app, "toggle_panel:crossfade"),
             entry(app, "toggle_panel:mixer"),
             entry(app, "toggle_panel:routing"),
             entry(app, "toggle_panel:links"),

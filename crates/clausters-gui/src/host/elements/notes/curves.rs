@@ -26,7 +26,7 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::host::elements::curve::{self, POINT_REMOVE};
+use crate::host::elements::curve::{self, PointEdit};
 use crate::host::graphics::bpf;
 use crate::host::graphics::choice::{self, View as ChoiceView};
 use crate::host::graphics::track;
@@ -1149,17 +1149,16 @@ impl Notes {
         self.velocity_under(at, &ax, input.metrics)
     }
 
-    /// **The menu over a curve at `at`**: the removal of the break-point
-    /// there, where the roll edits, and what the owner offers of curves.
+    /// **The menu over a curve at `at`**: what is of the break-point and the
+    /// segment there, where the roll edits, and what the owner offers of curves.
     /// `None` where no curve answers.
     pub(super) fn curve_context(&self, at: (f64, f64), input: &Input) -> Option<Vec<Entry>> {
         let (name, rect, space) = self.curve_under(at, input)?;
         let mut out = Vec::new();
         if self.editable
             && let Some(body) = self.bodies.get(&name)
-            && let Some(i) = body.point_under(at, &Self::on_curve(input, rect, space))
         {
-            out.push(body.removal(&format!("{POINT_REMOVE}:{name}:{i}")));
+            out = body.entries_at(&name, at, &Self::on_curve(input, rect, space));
         }
         if !out.is_empty() && !self.curve_menu.is_empty() {
             out.push(Entry::separator());
@@ -1170,16 +1169,13 @@ impl Notes {
 
     /// A command an entry of a curve's menu named; `None` for another word.
     pub(super) fn curve_commanded(&mut self, name: &str) -> Option<Events> {
-        let (curve, i) = name
-            .strip_prefix(POINT_REMOVE)?
-            .strip_prefix(':')?
-            .rsplit_once(':')?;
-        let removed = self.bodies.get_mut(curve)?.remove_point(i.parse().ok()?);
-        if removed {
-            self.bodies.get_mut(curve)?.told();
-            return Some(self.points_event());
-        }
-        Some(Events::none())
+        let (curve, edit) = PointEdit::named(name)?;
+        let edited = self.bodies.get_mut(curve)?.point_edited(edit);
+        Some(if edited {
+            self.points_event()
+        } else {
+            Events::none()
+        })
     }
 
     /// Where a curve by name was drawn, and against what.

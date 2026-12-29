@@ -403,7 +403,7 @@ code that keeps it lives.
   scrolls on by as much as the band covers**, so its last row can be brought
   above it and a row revealed is not left behind it; opening it moves
   nothing (`Placed::covered`). A band that fills itself with what
-  it shows, and so has nothing to scroll (the crossfade's), covers half the
+  it shows, and so has nothing to scroll, covers half the
   work at most until a hand sizes it, so what it is about stays in sight.
   It is hidden by its close
   mark, by its verb (`hide_panel`) or by the View menu, never by a press on
@@ -493,8 +493,8 @@ code that keeps it lives.
 
 - **A context menu is its item's.** The secondary button opens the menu of
   what it is over, and every entry acts on that and nothing else: over a box,
-  the box's; over a track, the track's; over a curve's break-point, its
-  removal; over a control of a track's header, its default; over the
+  the box's; over a track, the track's; over the line of a curve, that
+  curve's, and over a break-point its removal too; over a control of a track's header, its default; over the
   stack's empty space under the last track, the panel's (a new track, group
   or folder, the rows' heights); over a time ruler's marker, its card, its
   removal and the cursor taken to it; over a ruler's section, its card, its
@@ -510,6 +510,14 @@ code that keeps it lives.
   `Files::context_menu`).
   *(Decided 2026-12-12: a box's and a track's menus offered a new track and
   the heights of every row.)*
+- **The shape of a curve's segment is chosen where the segment is.** The menu
+  over a curve's line or over a break-point lists the shapes of the segment
+  there, on a track's row, over a box, in a roll's lane and on a curve standing
+  alone, by one list (`Curve::entries_at`); a fade's line lists the fade's, which
+  act on every box held. A shape the segment's two values cannot take is not
+  offered. *(Decided 2026-12-29, the user: the shapes of a crossfade were in a
+  panel of its own, which is gone, and a segment of automation could only be
+  bent.)*
 - **An open menu says its verbs as they are now**: the press that opens it may
   also hold what is under it, and what can be done with that is known once the
   owner answers, so a list is read again when the window's actions change

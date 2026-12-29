@@ -11,6 +11,7 @@ window.
 | `Ctrl` and a click | adds a point there; over a multitrack's tracks, on the line of the curve |
 | `Ctrl` and a click on a point | removes it |
 | Vertical drag on a segment | bends the segment |
+| The right button on a segment | its shape: linear, exponential, S-curve, equal power, squared, cubed, hold or step |
 
 Each gesture is one step of the history, undone with `Ctrl+Z`.
 

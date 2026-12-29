@@ -86,9 +86,10 @@ What to do in the window:
   **Edit > Automation follows edits** a box moved takes its track's curves
   along.
 - **Drop a box over the end of another on its track** and they crossfade.
-  **View > Crossfade** shows the two large, each with its fade: drag a corner
-  for the length, a slope to bend it, or choose a shape in the lists, there or
-  with the secondary button over a fade. `crossfade()` does it from here.
+  Zoom in on the time they share: drag a corner of a fade for its length, a
+  slope to bend it, or choose its shape with the secondary button on its line.
+  The same button on the line of any curve, or on a point of it, lists the
+  shapes of that segment. `crossfade()` does it from here.
 - **Double click the box on the keys track** to open its **roll**. That box
   holds notes -- an `EventSequence` -- and the roll opens over the very same
   sequence, in the multitrack's undo order: drag a note there and the box redraws
@@ -386,17 +387,15 @@ def regions():
 # %% [markdown]
 # ## A crossfade, from the script
 # The loud box nudged half a second into the one before it, which crossfades
-# them, and the panel that shows the two where they cross. The shape of each
-# fade is the box's: the loud one comes in along an S-curve, and keeps it when
-# a hand moves the box further in.
+# them. The shape of each fade is the box's: the loud one comes in along an
+# S-curve, and keeps it when a hand moves the box further in.
 
 # %%
 def crossfade():
-    """The loud box over the end of the one before it, in the crossfade's panel."""
+    """The loud box over the end of the one before it, fading in along an S-curve."""
     editor.nudge(-0.5, regions=[loud_box])
     editor.fade_shape("in", "sin", regions=[loud_box])
     editor.select([loud_box])
-    editor.show_panel("crossfade")
 
 # %% [markdown]
 # ## The box's roll, from the script

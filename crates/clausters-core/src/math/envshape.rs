@@ -42,6 +42,47 @@ pub fn shape_name(shape: i32) -> &'static str {
     }
 }
 
+/// **The shapes a reader chooses among for a segment**, in the order a list
+/// offers them: every one but the custom curvature, which a hand bends.
+pub const CHOICES: [i32; 8] = [
+    SHAPE_LINEAR,
+    SHAPE_EXPONENTIAL,
+    SHAPE_SINE,
+    SHAPE_WELCH,
+    SHAPE_SQUARED,
+    SHAPE_CUBED,
+    SHAPE_HOLD,
+    SHAPE_STEP,
+];
+
+/// **What a menu or a list of an application calls a shape**, where
+/// [`shape_name`] is what a program writes.
+pub const fn shape_title(shape: i32) -> &'static str {
+    match shape {
+        SHAPE_STEP => "Step",
+        SHAPE_LINEAR => "Linear",
+        SHAPE_EXPONENTIAL => "Exponential",
+        SHAPE_SINE => "S-curve",
+        SHAPE_WELCH => "Equal power",
+        SHAPE_CURVE => "Bent",
+        SHAPE_SQUARED => "Squared",
+        SHAPE_CUBED => "Cubed",
+        SHAPE_HOLD => "Hold",
+        _ => "?",
+    }
+}
+
+/// **Whether a shape means anything between two levels**: an exponential goes
+/// by ratios, which a zero or a change of sign has none of, and a squared one
+/// by square roots, which a negative level has none of.
+pub fn shape_fits(shape: i32, a: f32, b: f32) -> bool {
+    match shape {
+        SHAPE_EXPONENTIAL => a * b > 0.0,
+        SHAPE_SQUARED => a >= 0.0 && b >= 0.0,
+        _ => true,
+    }
+}
+
 /// The steepest curvature [`bend_like`] answers: past it a segment is a step
 /// to the eye and to the ear.
 const STEEPEST: f32 = 32.0;
@@ -243,6 +284,22 @@ pub fn curve_axis(values: &[f64], kept: Option<(f64, f64)>) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The shapes offered are every one but the bent**, each under a title of
+    /// its own, and the ones that need a ratio or a root are told from the rest.
+    #[test]
+    fn the_shapes_offered_have_a_title_and_a_place() {
+        let mut titles: Vec<&str> = CHOICES.iter().map(|s| shape_title(*s)).collect();
+        titles.sort_unstable();
+        titles.dedup();
+        assert_eq!(titles.len(), SHAPES.len() - 1);
+        assert!(!CHOICES.contains(&SHAPE_CURVE) && !titles.contains(&"?"));
+        assert!(shape_fits(SHAPE_EXPONENTIAL, 0.1, 1.0));
+        assert!(!shape_fits(SHAPE_EXPONENTIAL, 0.0, 1.0));
+        assert!(!shape_fits(SHAPE_EXPONENTIAL, -1.0, 1.0));
+        assert!(!shape_fits(SHAPE_SQUARED, -0.5, 0.5));
+        assert!(shape_fits(SHAPE_CUBED, -0.5, 0.5));
+    }
 
     const SHAPES: [i32; 9] = [
         SHAPE_STEP,

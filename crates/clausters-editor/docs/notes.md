@@ -203,7 +203,8 @@ curve, draws a ramp over what it crosses, and with the pencil it draws freehand,
 in as few points as follow the hand. The curve outside the stroke keeps its
 values. It is edited by its points too: a drag moves one, `Ctrl` and a click adds
 one or takes one away, a click with the pencil adds one, and a vertical drag on
-the curve itself bends it there.
+the curve itself bends it there, and the right button on it chooses the shape
+of that segment.
 
 **View → Display settings** draws the velocities as a bar for
 each note instead.

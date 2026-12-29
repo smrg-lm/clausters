@@ -295,6 +295,7 @@ quoted title lands here, on the link to the entry.
 - [The whole host is compact, and a theme is scoped as the keys are (2026-12-26)](decisions/gui.md#the-whole-host-is-compact-and-a-theme-is-scoped-as-the-keys-are-2026-12-26)
 - [Neither look reaches black or white, and a shadow shows on every side (2026-12-26)](decisions/gui.md#neither-look-reaches-black-or-white-and-a-shadow-shows-on-every-side-2026-12-26)
 - [What is being recorded is told by pieces, and a frame draws the strip they reached (2026-12-27)](decisions/gui.md#what-is-being-recorded-is-told-by-pieces-and-a-frame-draws-the-strip-they-reached-2026-12-27)
+- [A crossfade has no panel, and a segment's shape is in the menu over it (2026-12-29)](decisions/gui.md#a-crossfade-has-no-panel-and-a-segments-shape-is-in-the-menu-over-it-2026-12-29)
 
 ## [The document and the applications](decisions/apps.md)
 

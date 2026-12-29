@@ -35,13 +35,10 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::{font, metrics::Metrics};
 
+mod menu;
 mod stroke;
+pub(crate) use menu::PointEdit;
 use stroke::{Released, Strokes};
-
-/// Removes a curve's break-point, as Ctrl and a click on it does:
-/// `point_remove:<curve>:<index>`, the command an entry of the menu over one
-/// names to the view that holds the curve.
-pub(crate) const POINT_REMOVE: &str = "point_remove";
 
 /// A break-point function over `[min, max]`, using the server's own envelope
 /// shape numbers -- what it draws is what an `EnvGen` plays.
@@ -293,18 +290,6 @@ impl Curve {
         }
         let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
         self.grab_point(&ax, at, input.metrics)
-    }
-
-    /// **The entry of a menu that removes the break-point `verb` names**,
-    /// disabled on a curve that has no point to spare
-    /// ([`points::LEAST_POINTS`]).
-    pub(crate) fn removal(&self, verb: &str) -> crate::host::menu::Entry {
-        let entry = crate::host::menu::Entry::action("Remove the Point", verb);
-        if self.points.len() > points::LEAST_POINTS {
-            entry
-        } else {
-            entry.disabled()
-        }
     }
 
     /// **The points as the owner states them**, under the hand, and the segment
@@ -755,6 +740,24 @@ impl Element for Curve {
 
     fn value_prop(&self) -> Option<&'static str> {
         Some("points")
+    }
+
+    /// The shape of the segment under the pointer, and the removal of its
+    /// point ([`menu`]).
+    fn context_menu(
+        &mut self,
+        at: (f64, f64),
+        input: &Input,
+    ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
+        self.own_menu(at, input)
+    }
+
+    fn command(
+        &mut self,
+        name: &str,
+        _input: &mut crate::host::widget::element::KeyInput,
+    ) -> Option<Events> {
+        self.own_command(name)
     }
 
     /// Every break-point of it is one value, set and reported whole.
@@ -1627,6 +1630,57 @@ mod tests {
         list.stepped();
         let third = (list.max - list.min) / 3.0;
         assert!((list.points[1].value - (list.min + 2.0 * third)).abs() < 1e-5);
+    }
+
+    /// **The menu over a curve shapes the segment there**: over its line the
+    /// one it is on, over its last point the one that ends at it, each marked
+    /// with the shape it has, and the shape chosen is reported as an edit. A
+    /// shape its values have no ratio for is not offered, a point adds its
+    /// removal, and off the line there is no menu, nor on a curve that steps.
+    #[test]
+    fn the_menu_over_a_curve_shapes_its_segment() {
+        use clausters_core::math::envshape::{SHAPE_EXPONENTIAL, SHAPE_LINEAR, SHAPE_SINE};
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 120.0, 120.0);
+        let inp = input(&m, rect, None);
+        let mut c = ramp();
+        (c.points[0].shape, c.points[0].curve) = (SHAPE_LINEAR, 0.0);
+        let ax = c.axes(rect, 0.0, &m, None);
+        let on = |c: &Curve, t: f64| {
+            let y = ax.y(points::value_at(&c.points, t));
+            (f64::from(ax.x(t)), f64::from(y))
+        };
+        let middle = c.points[1].time / 2.0;
+        let (menu, _) = c.context_menu(on(&c, middle), &inp).expect("on the line");
+        let shape = |s: i32| format!("point_shape::0:{s}");
+        let find = |menu: &[crate::host::menu::Entry], s: i32| {
+            let verb = Some(shape(s));
+            menu.iter()
+                .find(|e| e.verb == verb)
+                .cloned()
+                .expect("offered")
+        };
+        assert!(find(&menu, SHAPE_LINEAR).marked() && !find(&menu, SHAPE_SINE).marked());
+        assert_eq!(
+            find(&menu, SHAPE_EXPONENTIAL).enabled,
+            c.points[0].value * c.points[1].value > 0.0
+        );
+        assert_eq!(c.selected, Some(0), "the segment it is over");
+        let told = c.own_command(&shape(SHAPE_SINE)).expect("its own");
+        assert_eq!(told.into_messages().len(), 1, "one edit");
+        assert_eq!(c.points[0].shape, SHAPE_SINE);
+        let again = c.own_command(&shape(SHAPE_SINE)).expect("its own");
+        assert!(again.into_messages().is_empty(), "nothing changed");
+
+        let (menu, _) = c
+            .context_menu(on(&c, c.points[1].time), &inp)
+            .expect("on the point");
+        assert_eq!(menu[0].verb.as_deref(), Some("point_remove::1"));
+        assert!(find(&menu, SHAPE_SINE).marked(), "the one that ends there");
+        let off = on(&c, middle);
+        assert!(c.context_menu((off.0, off.1 + 40.0), &inp).is_none());
+        c.steps = 1;
+        assert!(c.context_menu(on(&c, middle), &inp).is_none());
     }
 
     /// A segment drag bends it, measured from the press.

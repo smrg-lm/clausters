@@ -72,14 +72,14 @@ pub use clausters_document::multitrack::beats::DEFAULT_TEMPO;
 /// of them, and neither is what only a script writes.
 pub const FADE_SHAPES: [(&str, &str, i32); 5] = {
     use clausters_core::math::envshape::{
-        SHAPE_CUBED, SHAPE_LINEAR, SHAPE_SINE, SHAPE_SQUARED, SHAPE_WELCH,
+        SHAPE_CUBED, SHAPE_LINEAR, SHAPE_SINE, SHAPE_SQUARED, SHAPE_WELCH, shape_title,
     };
     [
-        ("equal_power", "Equal power", SHAPE_WELCH),
-        ("linear", "Linear", SHAPE_LINEAR),
-        ("s_curve", "S-curve", SHAPE_SINE),
-        ("squared", "Squared", SHAPE_SQUARED),
-        ("cubed", "Cubed", SHAPE_CUBED),
+        ("equal_power", shape_title(SHAPE_WELCH), SHAPE_WELCH),
+        ("linear", shape_title(SHAPE_LINEAR), SHAPE_LINEAR),
+        ("s_curve", shape_title(SHAPE_SINE), SHAPE_SINE),
+        ("squared", shape_title(SHAPE_SQUARED), SHAPE_SQUARED),
+        ("cubed", shape_title(SHAPE_CUBED), SHAPE_CUBED),
     ]
 };
 

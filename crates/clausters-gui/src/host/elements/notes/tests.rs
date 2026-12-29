@@ -2103,7 +2103,14 @@ fn a_curve_s_lane_has_the_curves_menu() {
         .find(|p| r.context_menu(*p, &inp).is_some_and(|(m, _)| m.len() > 1))
         .expect("the point is drawn");
     let (menu, _) = r.context_menu(on_point, &inp).expect("a menu");
-    assert_eq!(verbs(&menu), ["point_remove:vol:1", "curve_cc1"]);
+    let own = verbs(&menu);
+    assert_eq!(own.first().map(String::as_str), Some("point_remove:vol:1"));
+    assert_eq!(own.last().map(String::as_str), Some("curve_cc1"));
+    let shape = "point_shape:vol:1:3".to_string();
+    assert!(own.contains(&shape), "{own:?}");
+    let told = r.curve_commanded(&shape).expect("done").into_messages();
+    assert_eq!(told[0][0], OscType::String("points".into()));
+    assert_eq!(r.bodies["vol"].points()[1].shape, 3);
     let told = r.curve_commanded("point_remove:vol:1").expect("done");
     let told = told.into_messages();
     assert_eq!(told[0][0], OscType::String("points".into()));

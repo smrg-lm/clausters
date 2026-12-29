@@ -623,31 +623,6 @@ fn a_fade_takes_a_shape_and_keeps_its_length() {
     assert!(shape_fade(&m, &[], true, SHAPE_SINE, 0.0).is_err());
 }
 
-/// **The crossing of a region is the one at its end, then the one at its
-/// start**, and with two regions named the one between them; a region apart,
-/// inside another or muted has none.
-#[test]
-fn a_crossing_is_found_from_its_regions() {
-    let mut m = holding();
-    m.tracks[0].take_lanes[0].regions = vec![
-        region(10, 0.0, 4.0),
-        region(11, 3.0, 4.0),
-        region(12, 6.5, 4.0),
-        region(13, 7.5, 1.0),
-    ];
-    let of = |m: &Multitrack, list: &[u64]| {
-        crossing(m, &ids(list)).map(|c| (c.out.0, c.into.0, c.start.get(), c.end.get()))
-    };
-    assert_eq!(of(&m, &[10]), Some((10, 11, 3.0, 4.0)));
-    assert_eq!(of(&m, &[11]), Some((11, 12, 6.5, 7.0)), "at its end first");
-    assert_eq!(of(&m, &[11, 10]), Some((10, 11, 3.0, 4.0)), "between them");
-    assert_eq!(of(&m, &[12]), Some((11, 12, 6.5, 7.0)), "at its start");
-    assert_eq!(of(&m, &[13]), None, "inside another");
-    assert_eq!(of(&m, &[20]), None, "alone on its lane");
-    m.tracks[0].take_lanes[0].regions[0].muted = true;
-    assert_eq!(of(&m, &[10]), None, "muted");
-}
-
 /// **A box cut inside a crossfade leaves the other box's fade as it was**: its
 /// first half keeps the crossfade's fade as long as the half, the cut fades by
 /// the default, and a later edit of the track does not shorten the other's.

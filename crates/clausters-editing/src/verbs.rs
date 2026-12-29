@@ -664,7 +664,6 @@ pub const MULTITRACK: &[Verb] = &[
     // the entries of the history, as a list beside the work
     toggle("toggle_panel:history", &[], "History"),
     // the two boxes that cross at the one held, each over its own row
-    toggle("toggle_panel:crossfade", &[], "Crossfade"),
     // the strips of the tracks and the master's under the tracks, and the
     // routing as sources against destinations
     toggle("toggle_panel:mixer", &["Alt+M"], "Mixer"),

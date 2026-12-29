@@ -539,9 +539,6 @@ impl MultitrackEditor {
                 self.has_document().then(|| self.counted()).as_ref(),
             ),
             crate::history_list::panel(&self.dialogs.ids, self.history_panel),
-            Panel::band(CROSSFADE_PANEL, "Crossfade")
-                .fixed()
-                .showing(self.crossfade_contents()),
             Panel::band(MIXER_PANEL, "Mixer").showing(mixer),
             Panel::band(ROUTING_PANEL, "Routing").showing(routing),
             Panel::band(LINKS_PANEL, "Links").showing(links),
@@ -635,7 +632,6 @@ impl MultitrackEditor {
         self.comment_left();
         let mut corrections = self.parameters_moved(&before, fields);
         corrections.extend(self.inspector_corrections());
-        corrections.extend(self.crossing_held());
         corrections.extend(self.chains_choice());
         corrections.extend(self.lanes_corrections());
         corrections

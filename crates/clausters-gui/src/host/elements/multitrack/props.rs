@@ -167,7 +167,6 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
                 Some(((*key).to_string(), menu))
             })
             .collect(),
-        fixed: props.get("fixed").and_then(parse::truthy).unwrap_or(false),
         tell_marks: props
             .get("tell_marks")
             .and_then(parse::truthy)
@@ -958,10 +957,6 @@ impl Multitrack {
                     })
                     .unwrap_or_default();
                 self.reveal_tracks(&self.revealed.clone());
-                true
-            }
-            "fixed" => {
-                self.fixed = parse::truthy(v).unwrap_or(false);
                 true
             }
             "tell_marks" => {

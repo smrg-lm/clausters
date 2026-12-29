@@ -458,50 +458,6 @@ pub fn shape_fade(
     Ok(out)
 }
 
-/// **Two regions of one take lane that cross**: one fades out while the other
-/// fades in, over `[start, end)`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Crossing {
-    /// The region that ends in it.
-    pub out: NodeId,
-    /// The region that begins in it.
-    pub into: NodeId,
-    pub start: Second,
-    pub end: Second,
-}
-
-/// **The crossing the regions `ids` name**: the one between two of them, or
-/// the one at the end of the first that has a neighbour over it, or else at
-/// its start. A region inside another crosses it nowhere, as the automatic
-/// crossfade has it ([`TakeLane::crossfaded`](super::TakeLane::crossfaded)),
-/// and so does a muted one.
-pub fn crossing(multitrack: &Multitrack, ids: &[NodeId]) -> Option<Crossing> {
-    let mut found: Vec<Crossing> = Vec::new();
-    for id in ids {
-        let Some((_, lane, held)) = multitrack.locate(*id) else {
-            continue;
-        };
-        let across = |out: &Region, into: &Region| {
-            (!out.muted
-                && !into.muted
-                && out.position < into.position
-                && into.position < out.end()
-                && out.end() < into.end())
-            .then(|| Crossing {
-                out: out.id,
-                into: into.id,
-                start: into.position,
-                end: out.end(),
-            })
-        };
-        let others = || lane.regions.iter().filter(|r| r.id != *id);
-        found.extend(others().filter_map(|r| across(held, r)));
-        found.extend(others().filter_map(|r| across(r, held)));
-    }
-    let both = |c: &&Crossing| ids.contains(&c.out) && ids.contains(&c.into);
-    found.iter().find(both).or(found.first()).copied()
-}
-
 /// **The regions locked** as `lock` says, each group whole: [`Lock::OPEN`]
 /// unlocks them.
 pub fn lock(multitrack: &Multitrack, ids: &[NodeId], lock: Lock) -> Edits {

@@ -254,6 +254,7 @@ markers do: its points stay over the sound they were put on.
 | `Ctrl` and a click on a point | removes it |
 | Drag a point | moves it |
 | Vertical drag on a segment | bends the segment |
+| The right button on a segment | its shape: linear, exponential, S-curve, equal power, squared, cubed, hold or step |
 
 The curve is a process in your hand ([below](#a-process-in-hand)): you hear it
 as the take plays, and it changes nothing until it is applied, over the whole

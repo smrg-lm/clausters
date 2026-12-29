@@ -4234,6 +4234,10 @@ three applications have one list.
 
 ## A crossfade is edited on the boxes themselves, in a panel (2026-12-23)
 
+*Superseded in part by "A crossfade has no panel, and a segment's shape is in
+the menu over it (2026-12-29)", below: the panel is gone. What is said of the
+shapes and of a dialog over a copy stands.*
+
 **Context.** The shape of a fade was a number only a script wrote, and a
 crossfade was seen as large as its boxes are on the tracks. The editors of the
 field open a crossfade in a dialog with a copy of it, a list of named shapes
@@ -4416,3 +4420,29 @@ that sound is drawn a piece behind.
 values come: a point is kept when a straight line from the last one kept would
 leave some value by more than a five hundredth of the lane's height. The same
 points are drawn and written, so what is seen under the hand is what stays.
+
+## A crossfade has no panel, and a segment's shape is in the menu over it (2026-12-29)
+
+**Context.** The crossfade's panel drew the two boxes that cross a second time,
+under the tracks, with the shapes of their fades in lists and a button that
+played the crossing. In use it added nothing: the tracks zoomed in show the same
+two boxes as large, with the same grips, and the same history. What the panel
+did have and the tracks lacked was the list of shapes at hand, which over the
+boxes was a submenu of a long menu; and a segment of an automation curve had no
+way to be given a shape but a script.
+
+**Decision.** The panel goes, with the `fixed` prop of the `multitrack` widget
+that only it used. The menu over a curve's line, or over a point of it, lists the
+shapes of the segment there. The curve's element makes that list, so a track's
+row, a curve over a box, a roll's lane and a curve standing alone have one. A
+fade's line lists the fade's shapes and nothing of its box, since its verbs act
+on every box held and are the application's.
+
+**Every shape a curve can hold is offered but the bent one**, which a hand
+makes. A fade keeps its five: a step and a hold are no fade. An exponential from
+zero has no ratio, so it is shown and cannot be chosen there, rather than drawing
+a line under that name.
+
+*The alternative, one entry that opens a submenu*, puts what the hand came for a
+step away: the pointer is on the line, which is a thing of its own beside the
+box.

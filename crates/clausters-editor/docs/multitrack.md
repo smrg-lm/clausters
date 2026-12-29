@@ -179,9 +179,11 @@ turns that off and on for the multitrack, which keeps it when it is saved, and
 
 ### Fades
 
-A fade has a length and a shape. The shape is chosen with the secondary button
-over the fade (**Fade in** or **Fade out**), in the same two entries of the
-Region menu, for every box held, or in the inspector:
+A fade has a length and a shape. The secondary button on the line of a fade, or
+on the corner at its end, opens the list of its shapes; over the rest of the
+fade's span they are under **Fade in** or **Fade out**, before what is the
+box's. They are also in the Region menu and in the inspector, and act on every
+box held:
 
 | Shape | How it goes up |
 |---|---|
@@ -191,25 +193,16 @@ Region menu, for every box held, or in the inspector:
 | **Squared**, **Cubed** | slowly at first, the second more so |
 
 A fade out goes down as its fade in goes up. A slope dragged up or down bends
-the shape it has, and the lists of shapes in the inspector and in the Crossfade
-panel then say **Bent**, which is how the fade is and not a shape to choose: the
-menus, which list only what can be chosen, tick none.
+the shape it has, and the list of shapes in the inspector then says **Bent**,
+which is how the fade is and not a shape to choose: the menus, which list only
+what can be chosen, tick none.
 
 A crossfade is a fade out and a fade in over the same time, each with its own
 shape, which it keeps when a box is moved and the time they share changes. When
 the boxes share no time any more, the crossfade goes and each has its own fade
-back, in any of the three modes of **Overlap**.
-**View → Crossfade** (also in the Region menu) shows it large, under the
-tracks: the box that ends over the one that begins, each with its samples and
-its fade. Hold one of two boxes that cross, and there:
-
-- the corner and the slope of each fade are dragged as on the tracks;
-- **Fade out** and **Fade in** choose their shapes;
-- **Play** plays the crossfade, from a second before it to a second after,
-  with the rest of the multitrack. Solo the track to hear it alone.
-
-What is changed there is changed on the tracks, a step of the history each.
-
+back, in any of the three modes of **Overlap**. It is edited on the tracks,
+zoomed in on the time the two share: the corner and the slope of each fade are
+dragged, and the shape of each is in the menu over its line.
 With **Edit → Automation follows edits** on, a box that is moved, copied or
 pasted takes the stretch of its track's curves under it: where it lands, the
 curve of the same parameter takes those values, and where it left, the curve
@@ -319,8 +312,7 @@ a box. A verb that finds nothing to change says so in the status bar.
   threshold, the shortest silence and a pad kept at each edge of what stays.
   A silence at the start or the end of a box goes whole, and a box that is
   silent throughout goes with it.
-- **Fade in** and **Fade out** choose the shape of the boxes' fades, and
-  **Crossfade** shows the panel where two of them are edited
+- **Fade in** and **Fade out** choose the shape of the boxes' fades
   ([Fades](#fades)).
 - **Reverse** plays the box backwards, and draws its picture mirrored;
   what is written over the picture (a peak figure, a ruler, the loudness
@@ -413,7 +405,17 @@ a box. A verb that finds nothing to change says so in the status bar.
   Track menu's **Curves**, over the curves held; the menu of a box or a track does the same for each of its curves
   under **Active Curves** and **Remove Curve**. Over a curve's point it
   starts with **Remove the Point** (`Ctrl` and a click on it does the same; a
-  curve keeps two points, so of two neither is removed), and over a knob of a header with
+  curve keeps two points, so of two neither is removed). Over a point, or over
+  the line of a curve, on its row or on a box, come the **shapes** of the
+  segment there, the one it has marked: **Linear**, **Exponential**,
+  **S-curve**, **Equal power**, **Squared**, **Cubed**, **Hold** (the value stays
+  until the next point) and **Step** (it goes to the next point's at once). The
+  segment of a point is the one that leaves it, and of the last point the one
+  that ends there. **Exponential** goes by ratios, so it is not offered from or to
+  zero nor across it, and **Squared** not below zero; a bent segment has none
+  marked, and a curve of steps (a mute's) has no shapes. Over the line of a
+  curve on a box what follows is the curve's (**Curve Active**, **Hide Curve**,
+  **Remove Curve**), and the box's menu is beside the line. Over a knob of a header with
   **Reset** it (to unity, or the centre). Over a take lane's row the Track
   menu's **Take lanes** come before the Track menu.
 - Inside the **time range** the menu is the range's, over its boxes and its
