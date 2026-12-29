@@ -720,6 +720,14 @@ Decision: two methods, chosen by what the region holds, in
   phases, which is the event, faint. A cell less than 3 dB over its background is
   left as it is, so an erasure of plain noise changes its level by less than
   1 dB.
+- **An erasure's background is read from two places**, and the lesser of them is
+  taken: the same bin before and after the region, and the bins beside its band
+  during it, which is what says that a note going on past the region is to go.
+  The second is an extrapolation, so it is believed whole only while as much of
+  the spectrum lies outside the band as in it, and not at all from a quarter of
+  that on. Taken whole whatever the width, a box over nearly every frequency
+  cut the held notes in it down to the hiss above the box, where the same span
+  selected in time alone kept them.
 - **A fill** is the sparse, phase-aware inpainting of Balusik, Rajmic and Mokry
   (2026, U-PHAIN-TF), which listeners preferred to the autoregressive, the deep
   and the plainly sparse ones. Two things are added to it. The instantaneous

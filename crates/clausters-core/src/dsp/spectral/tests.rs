@@ -192,6 +192,50 @@ fn an_erase_leaves_the_background_in_all_of_its_region() {
     }
 }
 
+/// **A box over nearly the whole spectrum erases what a stretch of time
+/// does**: held notes stay in both, whatever little is left beside the box,
+/// and a box close around one of them takes it out.
+#[test]
+fn a_wide_region_keeps_the_notes_that_go_on_past_it() {
+    let notes = sines(48_000, &[(440.0, 0.2), (1_320.0, 0.1), (3_300.0, 0.05)]);
+    let held = mixed(&notes, &hiss(48_000, 0.001));
+    let left = |low: f64, high: f64, what: std::ops::Range<f64>| {
+        let mut out = held.clone();
+        edit(
+            &mut out,
+            RATE,
+            &region(18_000, 12_000, low, high),
+            Edit::Erase,
+            2048,
+        )
+        .unwrap();
+        let within = region(20_000, 8_000, what.start, what.end);
+        let level = |sound: &[f32]| {
+            let cells = Cells::of(&within, sound.len(), RATE, 2048).unwrap();
+            Level::new(
+                &mut Gabor::new(2048, &mut |_| true),
+                sound,
+                &cells,
+                &Aim::Gain(0.0),
+            )
+            .held
+        };
+        10.0 * (level(&out) / level(&held)).log10()
+    };
+    let notes = || 300.0..3_500.0;
+    let whole = left(0.0, 24_000.0, notes());
+    for (low, high) in [(30.0, 23_900.0), (30.0, 24_000.0), (0.0, 20_000.0)] {
+        let boxed = left(low, high, notes());
+        assert!(
+            (boxed - whole).abs() < 1.0,
+            "{low}: {boxed} dB, not {whole}"
+        );
+        assert!(boxed > -3.0, "{low}: {boxed} dB of the notes left");
+    }
+    let one = left(1_200.0, 1_440.0, 1_200.0..1_440.0);
+    assert!(one < -20.0, "{one} dB of the one note");
+}
+
 /// **A gap is filled with what goes on past it**: the partials in phase with
 /// both its sides, and the noise at its level.
 #[test]

@@ -170,7 +170,10 @@ The Process menu edits the region and leaves the rest of the sound as it is:
 - **Erase region**, or `Delete`, takes it out down to the level of what is
   around it: a whistle, a chair, a note of a chord. The room's noise stays in
   its place, and what is no louder than it is left alone, so the region may be
-  drawn wider than what it is to take. No time is removed. In a dense passage
+  drawn wider than what it is to take. A narrow region is compared with what
+  is beside it, so it takes a held note out; one over most of the spectrum is
+  compared with what comes before and after, so it keeps the notes that go on
+  past it. No time is removed. In a dense passage
   what is around it is loud, and little goes: to take a region out whatever is
   around it, attenuate it by 60 dB.
 - **Fill region from around it** forgets what the region held and carries on

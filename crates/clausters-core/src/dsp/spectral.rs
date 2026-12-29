@@ -1034,6 +1034,13 @@ const SKIRT: usize = 4;
 /// has: the lesser of what the bin has before and after the region and of what
 /// the bins beside its band have during it. The first says it for an event
 /// and the second for a partial that goes on past the region.
+///
+/// **What is beside the band is believed as far as there is a beside**: whole
+/// while there is as much of the spectrum outside the band as in it, less and
+/// less down to a quarter of that, and past it not at all. A region over most
+/// of the spectrum is then erased as one over all of it, which has nothing
+/// beside: read there, the hiss over the box took the held notes in it down
+/// to a hiss.
 struct Background(Vec<f64>);
 
 impl Background {
@@ -1068,6 +1075,8 @@ impl Background {
         let below = beside(below.saturating_sub(AROUND.1)..below);
         let above = beside(above..(above + AROUND.1).min(half));
         let width = (cells.high - cells.low).max(1) as f64;
+        let outside = (cells.low + half - cells.high) as f64;
+        let believed = ((4.0 * outside / width - 1.0) / 3.0).clamp(0.0, 1.0);
         Background(
             (cells.low..=cells.high)
                 .map(|bin| {
@@ -1081,7 +1090,9 @@ impl Background {
                         (a, b) => a.or(b),
                     };
                     match (before, beside) {
-                        (Some(a), Some(b)) => a.min(b),
+                        (Some(a), Some(b)) if b < a => {
+                            (a + 1e-30).powf(1.0 - believed) * (b + 1e-30).powf(believed)
+                        }
                         (a, b) => a.or(b).unwrap_or(0.0),
                     }
                 })
