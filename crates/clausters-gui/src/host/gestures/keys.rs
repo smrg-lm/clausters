@@ -1219,9 +1219,10 @@ fn zoom_time(host: &mut Host, ctx: &GestureCtx, notches: f64) -> Vec<GestureEffe
 
 /// **Every view's vertical `notches` closer**: the rows of one that stacks
 /// them taller ([`Element::zoom_rows`]), and the window over the range of any
-/// other about its middle, which is the zero of an amplitude. Of a pane's
+/// other about what it is worked on at ([`Element::zoom_about`]). Of a pane's
 /// bodies, the one that rules its vertical.
 ///
+/// [`Element::zoom_about`]: crate::host::widget::Element::zoom_about
 /// [`Element::zoom_rows`]: crate::host::widget::Element::zoom_rows
 fn zoom_height(host: &mut Host, ctx: &GestureCtx, notches: f64) -> Vec<GestureEffect> {
     /// The views under `widget` with a vertical of their own.
@@ -1244,13 +1245,16 @@ fn zoom_height(host: &mut Host, ctx: &GestureCtx, notches: f64) -> Vec<GestureEf
     }
     let m = *host.metrics_for(def_id);
     for id in ids {
-        let rows = host
+        let Some(el) = host
             .window_def_mut(def_id)
             .and_then(|tree| tree.find_mut(id))
             .and_then(|w| w.kind.as_element_mut())
-            .is_some_and(|el| el.zoom_rows(crate::host::scroll::ROW_ZOOM.powf(notches as f32), &m));
-        if !rows {
-            zoom_timeline_y(host, &mut out, def_id, id, wheel_zoom(notches), 0.5);
+        else {
+            continue;
+        };
+        if !el.zoom_rows(crate::host::scroll::ROW_ZOOM.powf(notches as f32), &m) {
+            let about = el.zoom_about();
+            zoom_timeline_y(host, &mut out, def_id, id, wheel_zoom(notches), about);
         }
     }
     out.push(GestureEffect::Redraw(def_id));

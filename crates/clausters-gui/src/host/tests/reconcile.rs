@@ -487,3 +487,33 @@ fn a_pane_defined_again_hides_the_layers_it_says() {
     define(&mut host, &pane(""));
     assert!(!shown(&host), "nothing said");
 }
+
+/// **The divider of a list over its inspector stays where a hand left it** as
+/// the window is composed again: each side keeps its share by its name.
+#[test]
+fn a_moved_divider_outlives_the_window_composed_again() {
+    use clausters_apps::inspector::under;
+    let list = serde_json::json!({"type": "table", "id": 20, "columns": ["a"], "rows": [["x"]]});
+    let inspector = serde_json::json!({"type": "plane", "flow": "col", "axis": "y",
+        "children": [{"type": "label", "id": 21, "text": "a file"}]});
+    let window = serde_json::json!({"type": "window", "title": "w",
+        "children": [under(list, Some(inspector))]})
+    .to_string();
+    let mut host = Host::new();
+    define(&mut host, &window);
+    let shares = |host: &Host| {
+        let split = &host.window_def(1).unwrap().children[0];
+        let share = |i: usize| split.children[i].place.weight;
+        (share(0), share(1))
+    };
+    let was = shares(&host);
+    let split = &mut host.window_def_mut(1).unwrap().children[0];
+    for (child, share) in split.children.iter_mut().zip([90.0, 210.0]) {
+        child.place.weight = Some(share);
+        child.place.split_moved = true;
+    }
+    let moved = shares(&host);
+    assert_ne!(moved, was);
+    define(&mut host, &window);
+    assert_eq!(shares(&host), moved);
+}

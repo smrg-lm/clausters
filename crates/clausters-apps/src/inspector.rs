@@ -364,13 +364,21 @@ pub fn corrections(ids: &crate::forms::Ids, shown: Shown<'_>) -> Vec<Correction>
 
 /// **The list and the inspector under it**, as one column on the left of
 /// the work: the list takes what the inspector leaves, and a divider
-/// between them moves.
+/// between them moves, which stays where the hand left it when the window is
+/// composed again.
 pub fn under(list: Value, inspector: Option<Value>) -> Value {
     match inspector {
         None => list,
-        Some(inspector) => {
+        Some(mut inspector) => {
             let mut list = list;
             list["weight"] = json!(1);
+            // each keeps its side of the divider, under the name it has
+            // already where it has one
+            for (part, name) in [(&mut list, "list"), (&mut inspector, "inspector")] {
+                if part.get("remember").is_none() {
+                    part["remember"] = json!(format!("list-inspector:{name}"));
+                }
+            }
             json!({"type": "layout", "flow": "col", "margin": 0, "split": true,
                 "children": [list, inspector]})
         }

@@ -1,5 +1,6 @@
 //! The zoom's verbs: every view a step closer or farther, in time about the
-//! position cursor and down about the middle, a multitrack by its rows.
+//! position cursor and down about the middle, frequencies about the band
+//! selected, a multitrack by its rows.
 
 use super::*;
 
@@ -60,6 +61,39 @@ fn a_zoom_down_a_view_holds_the_middle_of_its_range() {
     perform(&mut host, "zoom_height_out");
     let (start, len) = y(&host);
     assert!((start - 0.25).abs() < 1e-6 && (len - 0.5).abs() < 1e-6);
+}
+
+/// **Over frequencies a step is about the band selected, else about the low
+/// end of a linear axis**, whose middle is ten octaves up.
+#[test]
+fn a_zoom_down_a_spectrogram_holds_the_band_or_the_low_end() {
+    let zoomed = |scale: &str, more: &str| {
+        let mut host = host_from(&format!(
+            r#"{{"type":"window","margin":0,"gap":0,"children":[
+            {{"id":61,"type":"signal","view":"spectrogram","data":[0.0,0.5,-0.5,1.0],
+              "fft_size":512,"hop":128,"sample_rate":48000,"weight":1,
+              "freq_scale":"{scale}"{more}}}]}}"#
+        ));
+        host.set_timeline_total(61, 48_000);
+        perform(&mut host, "zoom_height_in");
+        let editor = host.widget_kind(1, 61).unwrap().editor().unwrap();
+        editor.y_view()
+    };
+    let part = |hz: f64, (start, len): (f64, f64)| (hz / 24_000.0 - start) / len;
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-3, "{a} {b}");
+    let plain = zoomed("linear", "");
+    assert!(plain.1 < 0.6, "{plain:?}");
+    near(plain.0, 0.0);
+    let band = zoomed(
+        "linear",
+        r#","sel_len":100,"sel_min":11000,"sel_max":13000"#,
+    );
+    near(part(12_000.0, band), 0.5);
+    // the low end out of view is no place to go to: the middle
+    let above = zoomed("linear", r#","y_start":0.5,"y_len":0.4"#);
+    near(above.0 + above.1 * 0.5, 0.7);
+    let log = zoomed("log", "");
+    near(log.0 + log.1 * 0.5, 0.5);
 }
 
 /// A multitrack's vertical is its tracks: they grow, and time stays.

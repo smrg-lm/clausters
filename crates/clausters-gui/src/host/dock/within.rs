@@ -296,7 +296,30 @@ impl Dock {
             Some(last) => (last, Side::Right),
             None => (work, side),
         };
-        let _ = self.tree.split(key, side, of);
+        if self.tree.split(key, side, of).is_ok() && last.is_some() {
+            self.share_alike(key);
+        }
+    }
+
+    /// **The part holding `key`, put last among the panels of a side, has the
+    /// mean of what they have**, each giving in proportion: every panel of a
+    /// column made one after another is as long as the others, where halving
+    /// the last one's room each time leaves the later ones with none. Not in
+    /// a split the work is in, whose panels have their own lengths.
+    fn share_alike(&mut self, key: i32) {
+        let Some((parent, own, None)) = self.part_of(key) else {
+            return;
+        };
+        let Some(mut shares) = self.tree.shares(&parent) else {
+            return;
+        };
+        let Some(beside) = own.checked_sub(1) else {
+            return;
+        };
+        shares[beside] += std::mem::take(&mut shares[own]);
+        let mean = shares.iter().sum::<f32>() / shares.len() as f32;
+        exchange(&mut shares, own, None, mean);
+        self.tree.set_shares(&parent, &shares);
     }
 
     /// **Hides panel `key`**: it leaves the layout, and where it stood is

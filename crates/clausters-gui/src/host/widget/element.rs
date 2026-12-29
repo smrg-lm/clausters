@@ -2267,6 +2267,13 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **What a step of the vertical zoom is about**, up the picture as it is
+    /// seen (`0` its bottom, `1` its top): its middle, the default, which is
+    /// the zero of an amplitude.
+    fn zoom_about(&self) -> f64 {
+        0.5
+    }
+
     /// **How wide a picture of this element was last drawn**, in physical
     /// pixels, noted where the frame is collected -- what decides the level
     /// a take's summary is asked at (`fetch::summary_level`), since that is

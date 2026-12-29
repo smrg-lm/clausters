@@ -852,7 +852,8 @@ code that keeps it lives.
   even where a curve's points still reach past it.
 - **A step of the vertical zoom leaves what is worked on where it is**: the
   track held, or the held box's, where it is in view, and else the middle of
-  the view. Zoom to Fit takes back what the steps made, the automation rows'
+  the view; over frequencies the band selected, else the low end of a linear
+  scale, where it is in view. Zoom to Fit takes back what the steps made, the automation rows'
   heights included.
 - **The views of one take show the same channels.** Scrolling the channels of
   the waveform scrolls the spectrogram's, one put in beside the other begins

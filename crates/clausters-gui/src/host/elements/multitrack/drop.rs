@@ -13,7 +13,7 @@
 
 use serde_json::{Value, json};
 
-use super::Multitrack;
+use super::{LANE_H, Multitrack};
 use crate::host::graphics::track;
 use crate::host::structures::boxes;
 use crate::host::widget::element::{Carry, Ctx, Events, Input};
@@ -113,7 +113,8 @@ impl Multitrack {
 
     /// **Where the carry would land, drawn**: a box on each track it would
     /// take, as long as its item where that is known, a line where it is
-    /// not; below the last track, a line across where a new one would go.
+    /// not; below the last track, on the rows new ones would take, each with
+    /// a line across its top.
     pub(super) fn paint_landing(&self, d: &mut Draw, ctx: &Ctx) {
         let Some(landing) = &self.landing else {
             return;
@@ -127,11 +128,20 @@ impl Multitrack {
         for (k, length) in landing.lengths.iter().enumerate() {
             let row = match rows.get(first + k) {
                 Some(row) => Rect::new(body.x, row.y, body.w, row.h),
-                // under the last track: a thin band where a new one goes
+                // under the last track: the row a new one would take, as
+                // tall as the last
                 None => {
                     let below = rows.last().map_or(ctx.rect.y, |r| r.y + r.h);
-                    let h = 6.0 * m.ui_scale;
-                    Rect::new(body.x, below + k as f32 * h, body.w, h)
+                    let h = rows.last().map_or(LANE_H * m.ui_scale, |r| r.h);
+                    let new = (first + k).saturating_sub(rows.len()) as f32;
+                    let y = below + new * h;
+                    let row = Rect::new(body.x, y, body.w, h.min(ctx.rect.y + ctx.rect.h - y));
+                    if row.h <= 0.0 {
+                        break;
+                    }
+                    let across = Rect::new(row.x, row.y, row.w, 2.0 * m.divider_w);
+                    mesh.rect(across, theme.selection);
+                    row
                 }
             };
             let span = track::clip_x_range(body, &nav, landing.at, *length, m.trace_w);
@@ -148,5 +158,63 @@ impl Multitrack {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::world::World;
+    use clausters_gui_draw::metrics::Metrics;
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+
+    /// **What lands under the last track is marked on the row a new one would
+    /// take**, across its top and as tall as the tracks, a file of a length
+    /// nobody said included, and nothing of it below the view.
+    #[test]
+    fn a_landing_under_the_tracks_is_marked_as_a_row() {
+        let serde_json::Value::Object(props) = json!({
+            "sample_rate": 48000, "tracks": ["one", "", 60, 1]})
+        else {
+            unreachable!()
+        };
+        let mut mt = super::super::props::from_props(&props);
+        let metrics = Metrics::default();
+        let world = World::default();
+        let rect = Rect::new(0.0, 0.0, 800.0, 300.0);
+        let ctx = Ctx {
+            world: &world,
+            metrics: &metrics,
+            rect,
+            indent: 120.0,
+            scale: 1.0,
+            time: None,
+            clip: None,
+            focused: false,
+            hovered: false,
+            clock: 0.0,
+            text_fit: 1.0,
+            covered: 0.0,
+            header: None,
+        };
+        let below = mt.track_rects(rect, &metrics)[0];
+        let marked = |mt: &mut Multitrack, items: usize| {
+            mt.landing = Some(Landing {
+                at: 0.0,
+                track: None,
+                lengths: vec![0.0; items],
+            });
+            let mut mesh = Mesh::new();
+            let theme = Theme::default();
+            mt.paint_landing(&mut Draw::new(&mut mesh, &metrics, &theme), &ctx);
+            mesh.extent().expect("something is marked")
+        };
+        let one = marked(&mut mt, 1);
+        assert!((one.y - (below.y + below.h)).abs() < 1.0, "{one:?}");
+        assert!((one.h - below.h).abs() < 1.0, "{one:?}");
+        assert!(one.w > 600.0, "a line across: {one:?}");
+        let many = marked(&mut mt, 20);
+        assert!(many.y + many.h <= rect.y + rect.h + 0.5, "{many:?}");
     }
 }

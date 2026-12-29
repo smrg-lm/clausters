@@ -489,6 +489,10 @@ impl Element for SignalElement {
         SignalElement::gesture_map(self)
     }
 
+    fn zoom_about(&self) -> f64 {
+        SignalElement::zoom_about(self)
+    }
+
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }

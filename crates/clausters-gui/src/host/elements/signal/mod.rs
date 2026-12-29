@@ -763,6 +763,48 @@ impl SignalElement {
         layers::drawn_over(&self.layers, self.editor.measures_values())
     }
 
+    /// The frequency axis its picture stands on, `None` where its vertical is
+    /// a value.
+    fn hertz(&self) -> Option<Hertz> {
+        (self.axis_domain() == layers::Domain::Frequency).then(|| {
+            let (nyquist, f_lo) = crate::host::graphics::signal::spectrum::axis_geometry(
+                self.editor.sample_rate,
+                self.spectral.freq_scale,
+                self.spectral.tuning,
+            );
+            Hertz {
+                nyquist,
+                scale: self.spectral.freq_scale,
+                f_lo,
+                window: self.spectral.fft_size,
+                hop: self.spectral.hop,
+            }
+        })
+    }
+
+    /// **What a step of its vertical zoom is about**, up the picture as it is
+    /// seen: over frequencies the middle of the band selected, where it is in
+    /// view; else the low end of a linear axis while that is in view, where
+    /// nearly all that sounds is and whose middle is ten octaves up. The
+    /// middle of any other view, which is an amplitude's zero.
+    fn zoom_about(&self) -> f64 {
+        let (middle, low_end) = (0.5, 0.0);
+        let Some(hz) = self.hertz() else {
+            return middle;
+        };
+        let (start, len) = self.editor.y_view();
+        let band = self.editor.value_range().and_then(|(low, high)| {
+            let hertz = (low + high) * 0.5;
+            let at = crate::host::ruler::hz_to_display(hertz, hz.nyquist, hz.scale, hz.f_lo);
+            Some((at - start) / len).filter(|at| (0.0..=1.0).contains(at))
+        });
+        band.unwrap_or(if hz.scale == FreqScale::Linear && start <= 0.0 {
+            low_end
+        } else {
+            middle
+        })
+    }
+
     /// The element's **value axis** inside the rect it was placed in -- the
     /// second measuring axis a marquee restricts a selection on -- or `None`
     /// where its vertical is not a value.
@@ -781,20 +823,7 @@ impl SignalElement {
         m: &Metrics,
         uploaded: usize,
     ) -> Option<ValueAxis> {
-        let hertz = (self.axis_domain() == layers::Domain::Frequency).then(|| {
-            let (nyquist, f_lo) = crate::host::graphics::signal::spectrum::axis_geometry(
-                self.editor.sample_rate,
-                self.spectral.freq_scale,
-                self.spectral.tuning,
-            );
-            Hertz {
-                nyquist,
-                scale: self.spectral.freq_scale,
-                f_lo,
-                window: self.spectral.fft_size,
-                hop: self.spectral.hop,
-            }
-        });
+        let hertz = self.hertz();
         let measured = hertz.is_some() || self.presentation == Presentation::Signal;
         if !self.caps.navigable || !measured || self.is_live() {
             return None;
@@ -1102,7 +1131,6 @@ pub struct Preset {
     /// navigable heavy views, whose sources are takes rather than sequences.
     pub bulk: bool,
 }
-
 /// Navigable and selectable: the editor-grade views over addressable data.
 const NAV: Caps = Caps {
     navigable: true,

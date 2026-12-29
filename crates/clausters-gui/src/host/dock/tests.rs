@@ -1610,6 +1610,23 @@ fn a_panel_first_shown_takes_no_room_from_the_others() {
     assert!(stands(&d, 4).1 > 150, "{:?}", stands(&d, 4));
 }
 
+/// **The panels of a column are as long as each other**, however many are put
+/// in it: one opened among folded ones shares the room with the one open.
+#[test]
+fn the_panels_of_a_column_share_it_alike() {
+    let folded = |key| super::within::Leaf {
+        folded: key != 2,
+        ..beside(key, Side::Left, true)
+    };
+    let mut d = beside_work((2..=9).map(folded).collect());
+    assert!(stands(&d, 9).2 && !stands(&d, 2).2);
+    let path = d.group_path(9).unwrap();
+    assert!(d.fold_at(&path, false));
+    d.arrange();
+    let (first, last) = (stands(&d, 2).1, stands(&d, 9).1);
+    assert!(first.abs_diff(last) <= 2 && last > 200, "{first} {last}");
+}
+
 /// **A panel keeps the length a hand gave it while another comes and goes**:
 /// the room a panel leaves goes to the work, and it takes it back from
 /// there, whatever panel stands between the two; in a column with no work in
