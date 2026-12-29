@@ -293,6 +293,9 @@ fn mixed() -> String {
 fn another_width_measures_nothing_again() {
     use super::layout::{Measured, lay_with};
     let blocks = parse(&mixed());
+    // a face is read the first time a text asks for it, which moves what a
+    // measure is kept against
+    lay(&blocks, 500.0, 2.0);
     let mut kept = Measured::default();
     lay_with(&blocks, 500.0, 2.0, &|_| None, &mut kept);
     let first = kept.measured;
