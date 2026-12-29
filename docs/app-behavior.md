@@ -657,9 +657,10 @@ code that keeps it lives.
   held at all.)*
 - **A switch says with its fill what it does, and with its border that there
   is something.** A track's `A` is filled while its automation rows are
-  shown and bordered in its color while some automation is heard; an `E` is
+  shown and bordered in its color while it has any, faintly while none of it
+  is heard; an `E` is
   filled while the effects are heard and bordered while there are any
-  (`track::draw_rung_toggle`). What is hidden or bypassed is still announced.
+  (`track::draw_rung_toggle`). What is hidden, off or bypassed is still announced.
 - **A policy the window shows is told to every verb it names.** The ripple is
   what closes up behind a delete or a cut, of a time range and of boxes alike
   (`area::delete`, `area::remove`); a delete of boxes closes only the time

@@ -37,8 +37,8 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   too narrow for all of them, the last are not drawn: a wider header shows
   them. View → Track Headers chooses which are shown at all, and the
   preferences which a new window starts with. The **A** is filled while the
-  rows are shown, and has a thick coloured border while some automation of
-  the track is active, shown or hidden. The **E** says the same of the
+  rows are shown, and has a thick coloured border while the track has
+  automation, shown or hidden: a faint one while none of it is active. The **E** says the same of the
   effects: filled while they are heard, only its border coloured while they
   are bypassed, and plain on a track with none. On a track with no
   curve the **A** opens a volume lane, which draws the track's level as a dimmed

@@ -70,8 +70,9 @@ pub struct Header {
     /// the toggle. `None` on a track with no automation to show or hide -- a
     /// button for rows that do not exist is a button that does nothing.
     pub curves: Option<bool>,
-    /// Whether some automation of the track is heard, shown or not.
-    pub automated: bool,
+    /// Whether some automation of the track is heard, shown or not; `None` on
+    /// a track that has none.
+    pub automated: Option<bool>,
     /// **The track's chain of effects**, when the track offers its switch.
     pub effects: Option<Chain>,
     /// Whether a curve drives what it targets, in the header of its own row.
@@ -138,6 +139,9 @@ impl Chain {
         }
     }
 }
+
+/// How strong the border of a track's `A` is while no automation of it is heard.
+const UNHEARD: f32 = 0.4;
 
 /// **How many dials a header lays out**: the strip's volume, pan and width.
 pub const MAX_DIALS: usize = 3;
@@ -482,22 +486,23 @@ pub(crate) fn draw_toggle(
     super::controls::lit_switch(d, on, Some(letter), None, r, Some(lit), false, size);
 }
 
-/// **A toggle whose border says something its fill does not**: `rung`, a
-/// border of its color wide enough to be read as one, whether the toggle is on
-/// or not. A track's `A` is lit while its automation is shown and rung while
-/// some is heard; a chain's `E` is lit while it is heard and rung while there
-/// is one.
+/// **A toggle whose border says something its fill does not**: `rung`, how
+/// strong a border of its color it has, wide enough to be read as one, whether
+/// the toggle is on or not. A track's `A` is lit while its automation is shown
+/// and rung while it has any, faintly while none is heard; a chain's `E` is
+/// lit while it is heard and rung while there is one.
 pub(crate) fn draw_rung_toggle(
     d: &mut Draw,
     r: Rect,
-    (on, rung): (bool, bool),
+    (on, rung): (bool, Option<f32>),
     letter: &str,
     lit: clausters_gui_draw::theme::Color,
 ) {
     draw_toggle(d, r, on, letter, lit);
-    if rung {
+    if let Some(strength) = rung {
         let (mesh, m, _) = d.parts();
-        mesh.round_border(r, 2.0 * m.divider_w, m.radius_md, lit);
+        let ring = clausters_gui_draw::theme::with_alpha(lit, strength);
+        mesh.round_border(r, 2.0 * m.divider_w, m.radius_md, ring);
     }
 }
 
@@ -534,9 +539,10 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     let mut d = Draw::new(mesh, m, theme);
     // **`A` for the automation under this track**, lit when its rows are shown
     // -- the toggle reads as on when there is something to see -- and rung
-    // while some of it is heard, shown or not
+    // while there is any, shown or not: faintly while none is heard
     if let Some(r) = parts.curves {
-        let states = (header.curves == Some(true), header.automated);
+        let ring = (header.automated).map(|heard| if heard { 1.0 } else { UNHEARD });
+        let states = (header.curves == Some(true), ring);
         draw_rung_toggle(&mut d, r, states, "A", theme.accent);
     }
     // **`E` for the effects**, lit while they are heard and rung while the
@@ -554,7 +560,7 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
 /// **The switch of a chain of effects in `r`**: a track's header's, and the
 /// one in a box's name line.
 fn draw_chain_switch(d: &mut Draw, r: Rect, chain: Chain) {
-    let states = (chain == Chain::On, chain != Chain::Empty);
+    let states = (chain == Chain::On, (chain != Chain::Empty).then_some(1.0));
     draw_rung_toggle(d, r, states, "E", d.theme.effects);
 }
 

@@ -596,19 +596,24 @@ pub fn resting(multitrack: &Multitrack) -> String {
     names.join(" ")
 }
 
-/// **The tracks some automation of which is heard**, by name,
-/// space-separated: the `automating` prop, which their headers say whether
-/// the curves are shown or not. A curve of a track's is heard while it is on
-/// and has points, and its track plays its automation.
-pub fn automating(multitrack: &Multitrack) -> String {
+/// **The tracks that have automation**, as flat `name heard` pairs: the
+/// `automating` prop, which their headers say whether the curves are shown or
+/// not. `heard` is `1` where some curve with points is on and its track plays
+/// its automation, and `0` where none is.
+pub fn automating(multitrack: &Multitrack) -> Vec<Value> {
     use clausters_document::multitrack::AutomationMode;
-    tracks_named(multitrack, |track| {
-        track.automation_mode != Some(AutomationMode::Off)
-            && track
-                .automation
-                .iter()
-                .any(|curve| curve.enabled && !curve.points.is_empty())
-    })
+    let mut out = Vec::new();
+    for track in &multitrack.tracks {
+        let mut curves = (track.automation.iter())
+            .filter(|curve| !curve.points.is_empty())
+            .peekable();
+        if curves.peek().is_some() {
+            let heard = track.automation_mode != Some(AutomationMode::Off)
+                && curves.any(|curve| curve.enabled);
+            out.extend([json!(track.id.0.to_string()), json!(i32::from(heard))]);
+        }
+    }
+    out
 }
 
 /// **The chains of effects there are**, as flat `name heard` pairs over the
@@ -3975,6 +3980,34 @@ mod tests {
         }
         multitrack.tracks.push(track);
         assert_eq!(automated(&multitrack), vec![json!("6"), json!("pan")]);
+    }
+
+    /// **A track whose curves are off still says it has them**, and one with
+    /// no point has none.
+    #[test]
+    fn a_track_says_it_has_automation_heard_or_not() {
+        let mut multitrack = Multitrack::default();
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        track
+            .automation
+            .push(clausters_document::multitrack::Automation::new(
+                NodeId(5),
+                clausters_document::Opaque(json!({"port": "pan"})),
+            ));
+        multitrack.tracks.push(track);
+        assert!(automating(&multitrack).is_empty(), "an empty curve");
+        multitrack.tracks[0].automation[0].points = vec![clausters_document::Point {
+            at: Second(0.0),
+            value: 0.5,
+            data: clausters_document::Opaque::none(),
+        }];
+        assert_eq!(automating(&multitrack), [json!("1"), json!(1)]);
+        multitrack.tracks[0].automation[0].enabled = false;
+        assert_eq!(automating(&multitrack), [json!("1"), json!(0)]);
+        multitrack.tracks[0].automation[0].enabled = true;
+        multitrack.tracks[0].automation_mode =
+            Some(clausters_document::multitrack::AutomationMode::Off);
+        assert_eq!(automating(&multitrack), [json!("1"), json!(0)]);
     }
 
     /// **One curve at a time**: a menu's check shows or hides the curve it

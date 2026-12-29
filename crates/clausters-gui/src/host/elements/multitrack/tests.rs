@@ -1607,7 +1607,7 @@ fn the_switch_of_the_effects_names_whose_they_are() {
     let indent = mt.gutter(&m);
     assert_eq!(mt.header(&mt.tracks[0], indent).effects, None);
     mt.set("effects", &serde_json::json!(["noise", 1, "a", 0]));
-    mt.set("automating", &Value::from("noise"));
+    mt.set("automating", &serde_json::json!(["noise", 0]));
     let indent = mt.gutter(&m);
     let inp = Input {
         indent,
@@ -1615,10 +1615,10 @@ fn the_switch_of_the_effects_names_whose_they_are() {
     };
     let header = mt.header(&mt.tracks[0], indent);
     assert_eq!(header.effects, Some(track::Chain::On));
-    assert!(header.automated);
+    assert_eq!(header.automated, Some(false), "there, and off");
     let tone = mt.header(&mt.tracks[1], indent);
     assert_eq!(tone.effects, Some(track::Chain::Empty));
-    assert!(!tone.automated);
+    assert_eq!(tone.automated, None);
     let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[0], indent);
     let on_track = track::header_parts(band, &header, &m).effects.expect("E");
     let (n, cr, _) = mt.boxes_on_screen(rect, indent, &m, inp.time)[0];

@@ -502,10 +502,12 @@ impl Multitrack {
             // whose `off` is that none does
             track::HeaderPart::Curves => {
                 let said = match (header.curves?, header.automated) {
-                    (true, true) => "Curves shown, automation active",
-                    (true, false) => "Curves shown",
-                    (false, true) => "Curves hidden, automation active",
-                    (false, false) => "Curves hidden",
+                    (true, Some(true)) => "Curves shown, automation active",
+                    (true, Some(false)) => "Curves shown, automation off",
+                    (true, None) => "Curves shown",
+                    (false, Some(true)) => "Curves hidden, automation active",
+                    (false, Some(false)) => "Curves hidden, automation off",
+                    (false, None) => "Curves hidden",
                 };
                 (said, Held::Nothing)
             }
@@ -868,7 +870,7 @@ impl Multitrack {
             // `crates/clausters-gui/PLAN.md`, "The whole interaction vocabulary is
             // provisional".
             curves: (strip && self.offers(headers::AUTOMATION)).then_some(track.curves),
-            automated: self.automating.contains(&track.name),
+            automated: self.automating.get(&track.name).copied(),
             effects: (strip && self.offers(headers::EFFECTS) && self.effects.is_some())
                 .then(|| self.chain_of(&track.name)),
             active: None,

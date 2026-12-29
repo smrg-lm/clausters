@@ -121,7 +121,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         locked: parse_names(props, "locked").into_iter().collect(),
         frozen: props.get("frozen").map(names_of),
         record_safe: props.get("record_safe").map(names_of).unwrap_or_default(),
-        automating: parse_names(props, "automating"),
+        automating: (props.get("automating").map(chains_of)).unwrap_or_default(),
         curves_armed: props.get("curves_armed").map(names_of),
         effects: props.get("effects").map(chains_of),
         naming: None,
@@ -1042,7 +1042,7 @@ impl Multitrack {
                 true
             }
             "automating" => {
-                self.automating = names_of(v);
+                self.automating = chains_of(v);
                 true
             }
             "effects" => {

@@ -289,9 +289,10 @@ pub struct Multitrack {
     /// **The curves armed**, by name -- the `curves_armed` prop: a hand on what
     /// one moves writes into it. Not given, no curve's row offers the switch.
     pub(super) curves_armed: Option<Vec<String>>,
-    /// **The tracks some automation of which is heard**, by name -- the
-    /// `automating` prop: the border of their `A`, shown or not.
-    pub(super) automating: Vec<String>,
+    /// **The tracks that have automation**, by name, and whether some of each
+    /// is heard -- the `automating` prop: the border of their `A`, shown or
+    /// not.
+    pub(super) automating: HashMap<String, bool>,
     /// **The chains of effects** of the tracks and the boxes that have any, by
     /// name, and whether some effect of each is heard -- the `effects` prop.
     /// Not given, no header offers their switch.
@@ -611,7 +612,7 @@ impl Default for Multitrack {
             locked: HashSet::new(),
             frozen: None,
             record_safe: Vec::new(),
-            automating: Vec::new(),
+            automating: HashMap::new(),
             curves_armed: None,
             effects: None,
             naming: None,
@@ -1368,7 +1369,7 @@ impl OnAxis for Multitrack {
                 })
                 .collect(),
             curves: self.offers(headers::AUTOMATION).then_some(true),
-            automated: false,
+            automated: None,
             effects: self
                 .effects
                 .as_ref()
