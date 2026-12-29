@@ -1154,20 +1154,25 @@ impl CmdTranslator {
             if self.mirror.is_auto_group(group)
                 && let Some(order) = self.mirror.sorted_children(group)
             {
-                for pair in order.windows(2) {
-                    cmds.push(Cmd::MoveNode {
-                        id: pair[1],
-                        target: pair[0],
-                        place: Place::After,
-                    });
-                }
-                self.mirror.set_children_order(group, order);
+                self.put_in_order(group, order, cmds);
             }
             match self.mirror.parent(group) {
                 Some(parent) => group = parent,
                 None => break,
             }
         }
+    }
+
+    /// Puts the children of `group` in `order`, in the engine and in the mirror.
+    fn put_in_order(&mut self, group: i32, order: Vec<i32>, cmds: &mut Vec<Cmd>) {
+        for pair in order.windows(2) {
+            cmds.push(Cmd::MoveNode {
+                id: pair[1],
+                target: pair[0],
+                place: Place::After,
+            });
+        }
+        self.mirror.set_children_order(group, order);
     }
 
     /// Re-analyzes a synth's bus usage after its controls changed.

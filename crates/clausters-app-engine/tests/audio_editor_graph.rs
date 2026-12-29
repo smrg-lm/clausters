@@ -384,10 +384,13 @@ fn effects_are_heard_on_the_take_as_it_plays() {
         let (left, right) = render(s, 200);
         let (l, r) = (*left.last().unwrap(), *right.last().unwrap());
         assert!((l - r).abs() < 1e-6, "{l} {r}");
-        l
+        left
     };
     let mut list = vec![Effect::new(1, "halve")];
-    let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} against {b}");
+    let near = |heard: Vec<f32>, b: f32| {
+        let a = heard.last().unwrap();
+        assert!((a - b).abs() < 1e-3, "{a} against {b}");
+    };
     near(hear(&mut s, &mut playback, &[]), 0.8);
     assert_eq!(playback.node_count(), bare, "an empty list makes nothing");
     near(hear(&mut s, &mut playback, &list), 0.4);
@@ -425,6 +428,19 @@ fn effects_over_chosen_channels_leave_the_others_as_they_are() {
             ..Default::default()
         },
     )]);
+    // a bypass turns over some milliseconds, never at once
+    list[0].bypass = true;
+    let left = hear(&mut s, &mut playback, &list);
+    let step = left
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0, f32::max);
+    assert!(step < 0.01, "a jump of {step}");
+    // and one made bypassed is never heard
+    near(hear(&mut s, &mut playback, &[]), 0.8);
+    let left = hear(&mut s, &mut playback, &list);
+    let lowest = left.iter().copied().fold(1.0, f32::min);
+    assert!((lowest - 0.8).abs() < 1e-3, "heard at {lowest}");
     let mut s = session();
     let halve = r#"{"name": "halve", "controls": [{"name": "in", "default": 0},
         {"name": "out", "default": 0}, {"name": "by", "default": 0.5}],

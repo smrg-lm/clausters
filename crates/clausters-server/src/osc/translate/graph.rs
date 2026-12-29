@@ -514,6 +514,17 @@ impl CmdTranslator {
             let id = self.build_plan(child, group_id, AddAction::Tail, None, cmds);
             child_of.insert(mi, id);
         }
+        // **The def's own order, whatever each member is**: the sort keeps the
+        // order it finds among members on a cycle (an effect and its blend,
+        // both replacing one bus), and the graphs were all added last.
+        if !node_of.is_empty() && !child_of.is_empty() {
+            let mut declared: Vec<(usize, i32)> = (node_of.iter().chain(&child_of))
+                .map(|(mi, id)| (*mi, *id))
+                .collect();
+            declared.sort_unstable();
+            let order = declared.into_iter().map(|(_, id)| id).collect();
+            self.put_in_order(group_id, order, cmds);
+        }
         self.resort_from(Some(group_id), cmds);
         let mut surface = self.resolve_ports(&def, &node_of, &child_of);
         // **A slot that *is* one graph answers that graph's ports too.** A slot
