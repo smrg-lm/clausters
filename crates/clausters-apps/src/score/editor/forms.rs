@@ -44,18 +44,30 @@ impl ScoreEditor {
             }
             Form::Page => dialogs::page_of(&self.setup()),
             Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
-            // an export is a file of its own and an open another one: they
-            // open asking, where a save offers the score's
+            // a save offers the score's file and an export one beside it, of
+            // its own kind; an open asks
             Form::File(file) => {
                 let offered = match file {
                     File::SaveAs => crate::file::FileWindow::offered_path(self),
-                    File::Open | File::ExportMidi | File::ExportClip => None,
+                    File::ExportMidi => self.exported_path(&[dialogs::SMF]),
+                    File::ExportClip => self.exported_path(&[dialogs::CLIP]),
+                    File::Open => Some(String::new()),
                 }
-                .unwrap_or_default();
+                .unwrap_or_else(|| match file {
+                    File::ExportMidi => "untitled.mid".into(),
+                    File::ExportClip => "untitled.midi2".into(),
+                    File::SaveAs | File::Open => "untitled.mei".into(),
+                });
                 [(crate::forms::PATH.to_string(), offered)].into()
             }
         };
         (None, corrections(self.dialogs.open(form, values)))
+    }
+
+    /// **The file an export of one of `kinds` offers**: the score's, named for
+    /// it, as a save as another format offers.
+    fn exported_path(&self, kinds: &[crate::forms::FileType]) -> Option<String> {
+        crate::file::FileWindow::file_path(self).map(|path| crate::kinds::renamed(&path, kinds))
     }
 
     /// **Why `param`'s verb would be refused with nothing selected**, asked

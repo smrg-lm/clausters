@@ -842,7 +842,8 @@ fn notes_of_one_voice_overlap_only_as_a_chord_unless_written_with_ties() {
     let mut values = drawn_report(&s, &editing, &[]);
     values[2] = json!(1.5);
     let why = in_notation(&s, "notes", &values, &editing).unwrap_err();
-    assert!(why.contains("overlap"), "{why}");
+    // where, as the roll's ruler counts it
+    assert!(why.contains("overlap at 1:2: "), "{why}");
     // a chord: a note that starts and ends with the first
     let chord = drawn_report(&s, &editing, &[0.0, 0.0, 1.0, 64.0, 64.0, 0.0]);
     assert!(in_notation(&s, "notes", &chord, &editing).is_ok());

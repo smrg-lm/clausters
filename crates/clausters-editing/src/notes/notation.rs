@@ -409,6 +409,14 @@ mod gated {
                 midi,
             ));
         }
+        // as the roll's ruler counts it
+        let runs = clausters_document::events::counted::bars_read(sequence);
+        let place = |beat: f64| {
+            clausters_core::timing::counting::bar_beat(beat, 4.0, runs.as_chunks::<3>().0, 2)
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_string()
+        };
         for ([staff, voice], mut notes) in voices {
             if ties.contains(&staff) {
                 continue;
@@ -422,12 +430,12 @@ mod gated {
                     let chord = (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
                     if !chord {
                         return Err(format!(
-                            "two notes of voice {} of staff {} overlap at beat {}: a voice holds \
+                            "two notes of voice {} of staff {} overlap at {}: a voice holds \
                              one note at a time, or a chord of notes that start and end \
                              together -- write one in another voice, or the part with ties",
                             voice + 1,
                             staff + 1,
-                            b.0
+                            place(b.0)
                         ));
                     }
                 }

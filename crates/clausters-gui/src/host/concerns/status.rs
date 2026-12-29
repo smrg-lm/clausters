@@ -40,6 +40,11 @@ impl Host {
     /// footer where the window has none of its own.
     pub(crate) fn say_late(&self, def_id: i32, line: Line, effects: &mut Vec<HostEffect>) {
         self.say(def_id, line);
+        self.status_drawn_late(def_id, effects);
+    }
+
+    /// The bar window `def_id`'s lines are said on, drawn again.
+    fn status_drawn_late(&self, def_id: i32, effects: &mut Vec<HostEffect>) {
         if self.status_away(def_id) {
             effects.extend(
                 (self.status_footers().into_iter())
@@ -83,6 +88,17 @@ impl Host {
             self.unsaid(def_id, false);
             self.say_late(def_id, Line::of_owner(what), effects);
         }
+    }
+
+    /// **Work of window `def_id` ended**: its bar stops saying what was
+    /// refused for it.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(crate) fn status_settled(&self, def_id: i32, effects: &mut Vec<HostEffect>) {
+        let settled = |s: &mut Status| s.settle();
+        if !(self.status.borrow_mut().get_mut(&def_id)).is_some_and(settled) {
+            return;
+        }
+        self.status_drawn_late(def_id, effects);
     }
 
     /// **Says on window `def_id`'s bar that verb `verb` was not performed**,

@@ -500,9 +500,11 @@ impl ScoreEditor {
                     "paste" if selected || entry => {
                         state.paste = Some(clausters_editing::verbs::PasteTarget::Score);
                     }
-                    "delete" | "copy" | "cut" | "paste" | "deselect" | "step_up" | "step_down"
-                    | "octave_up" | "octave_down" | "tuplet_2" | "tuplet_3" | "tuplet_4"
-                    | "tuplet_5" | "tuplet_6" | "tuplet_7" | "tuplet_8" | "tuplet_9"
+                    // `deselect` is never refused: with nothing selected there
+                    // is nothing left to do
+                    "delete" | "copy" | "cut" | "paste" | "step_up" | "step_down" | "octave_up"
+                    | "octave_down" | "tuplet_2" | "tuplet_3" | "tuplet_4" | "tuplet_5"
+                    | "tuplet_6" | "tuplet_7" | "tuplet_8" | "tuplet_9"
                         if !selected && !entry =>
                     {
                         state.refuse_unselected();

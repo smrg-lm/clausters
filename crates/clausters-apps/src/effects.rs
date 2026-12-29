@@ -546,6 +546,25 @@ impl Effects {
             .unwrap_or_default()
     }
 
+    /// **What a person reads for `effect`'s control `name`**, where its def
+    /// says it: a plugin's parameter is named by a number of its own.
+    #[must_use]
+    pub fn control_name(&self, effect: &Effect, name: &str) -> Option<String> {
+        self.controls_of(&effect.def)
+            .into_iter()
+            .find(|c| c.name == name)?
+            .label
+    }
+
+    /// **What the history calls a chain that was `was` and is `now`**: the
+    /// effect and what was done to it, by the names the panel shows them by.
+    #[must_use]
+    pub fn done(&self, was: &[Effect], now: &[Effect]) -> String {
+        done_named(was, now, &|effect, control| {
+            self.control_name(effect, control)
+        })
+    }
+
     /// **The control that chooses among a plugin's own programs**, where the
     /// def is a plugin's that has one with named steps.
     fn programs(&self, def: &str) -> Option<Control> {
@@ -1349,10 +1368,12 @@ pub fn all_bypassed(chain: &[Effect], first: usize, bypass: bool, kept: &[u64]) 
     out
 }
 
-/// **What the history calls a chain that was `was` and is `now`**: the effect
-/// and what was done to it, by the names the panel shows them by.
-#[must_use]
-pub fn done(was: &[Effect], now: &[Effect]) -> String {
+/// [`Effects::done`], `named` being what a def calls a control for a person.
+fn done_named(
+    was: &[Effect],
+    now: &[Effect],
+    named: &dyn Fn(&Effect, &str) -> Option<String>,
+) -> String {
     let held = |chain: &[Effect], id: u64| chain.iter().any(|e| e.id == id);
     let new: Vec<&Effect> = now.iter().filter(|e| !held(was, e.id)).collect();
     let gone: Vec<&Effect> = was.iter().filter(|e| !held(now, e.id)).collect();
@@ -1385,7 +1406,9 @@ pub fn done(was: &[Effect], now: &[Effect]) -> String {
     }
     let mut set = (after.values.iter()).filter(|(k, v)| before.values.get(*k) != Some(*v));
     match (set.next(), set.next()) {
-        (Some((control, _)), None) => format!("set {name} {}", control.replace('_', " ")),
+        (Some((control, _)), None) => {
+            clausters_editing::multitrack::control_set(after, control, named(after, control))
+        }
         _ => format!("set {name}"),
     }
 }
@@ -1730,6 +1753,8 @@ mod tests {
         let mut echo = Effect::new(1, "echo");
         echo.name = Some("Tape".into());
         let was = vec![echo, Effect::new(2, "verb"), Effect::new(3, "eq")];
+        let mut fx = effects();
+        let done = |was: &[Effect], now: &[Effect]| fx.done(was, now);
         assert_eq!(done(&was, &removed(&was, 1)), "remove verb");
         assert_eq!(done(&removed(&was, 1), &was), "insert verb");
         assert_eq!(done(&was, &moved(&was, 0, 2)), "move Tape");
@@ -1740,6 +1765,13 @@ mod tests {
             done(&was, &set(&was, 0, "delay_time", 0.2)),
             "set Tape delay time"
         );
+        // a plugin's parameter by the name the panel shows, never its number
+        let ahead = set(&was, 1, "param:1541051435", 0.2);
+        assert_eq!(done(&was, &ahead), "set verb");
+        fx.catalog[0]["controls"] = json!([
+            {"name": "param:1541051435", "default": 0.0, "label": "Lookahead"},
+        ]);
+        assert_eq!(fx.done(&was, &ahead), "set verb Lookahead");
     }
 
     /// **An equalizer has its bands over what it is given**, each part under

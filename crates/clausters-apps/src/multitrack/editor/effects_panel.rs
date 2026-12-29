@@ -526,7 +526,7 @@ impl MultitrackEditor {
             return (None, Vec::new());
         }
         let held = self.rows_of(owner).unwrap_or_default();
-        let label = label.map_or_else(|| crate::effects::done(&held, &effects), str::to_string);
+        let label = label.map_or_else(|| self.fx.done(&held, &effects), str::to_string);
         out.states_given = crate::effects::states_given(&held, &effects)
             .into_iter()
             .flat_map(|(_, states)| states)

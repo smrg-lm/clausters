@@ -341,6 +341,12 @@ impl Line {
         }
     }
 
+    /// Whether it refuses something for work under way, which stops being so
+    /// when the work ends.
+    fn waits(&self) -> bool {
+        (self.refusal()).is_some_and(|why| why.ends_with(clausters_core::platform::PENDING_WORK))
+    }
+
     /// A line for a value that left by the **binding** road rather than as a
     /// `/gui_event` -- a knob wired straight to the audio server or to another
     /// widget's prop.
@@ -552,6 +558,14 @@ impl Status {
             self.lines.pop_front();
         }
         self.lines.push_back(line);
+    }
+
+    /// **Work under way ended**: what was refused for it is no longer said.
+    /// Answers whether the newest line moved.
+    pub fn settle(&mut self) -> bool {
+        let stood = self.lines.back().is_some_and(Line::waits);
+        self.lines.retain(|line| !line.waits());
+        stood
     }
 
     /// The newest line, which is what the bar draws.
@@ -1258,5 +1272,25 @@ mod tests {
         let press = [OscType::String("press".into())];
         assert_eq!(said("button", r#"{"label":"Group"}"#, &press), None);
         assert_eq!(said("slider", "{}", &[OscType::Float(0.42)]), None);
+    }
+
+    /// **What was refused for work under way is no longer said once it ends**,
+    /// and every other line stays.
+    #[test]
+    fn a_refusal_for_pending_work_goes_with_the_work() {
+        let props = serde_json::Map::new();
+        let refused = |why: &str| Line::of_refused("normalize", &props, why);
+        let mut status = Status::default();
+        status.say(Line::of_owner("saved"));
+        assert!(!status.settle());
+        for what in ["the object", "the file"] {
+            status.say(refused(&format!("{what} has pending work")));
+        }
+        assert!(status.settle(), "the newest line moved");
+        let left = status.last().expect("what stood before").text.clone();
+        assert_eq!(left, "saved");
+        status.say(refused("select the span to normalize"));
+        assert!(!status.settle(), "one that is still so stays");
+        assert_eq!(status.len(), 2);
     }
 }

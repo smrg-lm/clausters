@@ -1850,19 +1850,39 @@ fn strips(values: &[Value]) -> Vec<picture::Strip> {
         .collect()
 }
 
+/// **What an undo menu calls `effect`'s control `port` set**: by the name the
+/// def gives it for a person where there is one, else by its own. A plugin's
+/// parameter with no name to say is left out, since its own is a number.
+#[must_use]
+pub fn control_set(
+    effect: &clausters_document::multitrack::effects::Effect,
+    port: &str,
+    named: Option<String>,
+) -> String {
+    let called = effect.called();
+    let own = || (!port.starts_with("param:")).then(|| port.replace('_', " "));
+    match named.or_else(own) {
+        Some(control) => format!("set {called} {control}"),
+        None => format!("set {called}"),
+    }
+}
+
 /// **What an undo menu calls a parameter set to `value`**, by what it is of: a
-/// mute put on and one taken off are two things done.
+/// mute put on and one taken off are two things done. `named` is what an
+/// effect's def calls a control for a person ([`control_set`]), which only
+/// who holds the catalog of defs knows.
 pub fn parameter_label(
     multitrack: &Multitrack,
     parameter: &Parameter,
     value: Option<f64>,
+    named: &dyn Fn(&clausters_document::multitrack::effects::Effect, &str) -> Option<String>,
 ) -> String {
     let port = parameter.target.port.as_str();
     if let Some(owner) = &parameter.target.owner {
         let id = owner.strip_prefix("fx/").and_then(|id| id.parse().ok());
         let chain = multitrack.chain(parameter.holder).into_iter().flatten();
         return match id.and_then(|id: u64| chain.into_iter().find(|e| e.id == id)) {
-            Some(effect) => format!("set {} {}", effect.called(), port.replace('_', " ")),
+            Some(effect) => control_set(effect, port, named(effect, port)),
             None if owner.starts_with("fx/") => "set an effect".into(),
             None => "set a send".into(),
         };
@@ -1896,7 +1916,7 @@ pub fn label(multitrack: &Multitrack, intent: &MultitrackIntent) -> String {
         MultitrackIntent::SetParameters { values } => {
             return values.iter().next().map_or_else(
                 || "set a value".into(),
-                |(parameter, value)| parameter_label(multitrack, parameter, *value),
+                |(parameter, value)| parameter_label(multitrack, parameter, *value, &|_, _| None),
             );
         }
         MultitrackIntent::PlaceRegion { .. } => "move a box",

@@ -2759,6 +2759,40 @@ fn the_score_plays_as_its_render_on_the_engravers_time() {
     assert_eq!(editor.window(IDS, Chrome::default())["plays"], true);
 }
 
+/// **An export offers the score's own name, of the kind it writes**, and one
+/// for a score with no file yet.
+#[test]
+fn an_export_offers_a_name() {
+    let ids = named();
+    let offered = |editor: &mut ScoreEditor, entry: &str| {
+        let out = editor.event(&pick(entry, None), 1);
+        let told = corrections_of(&out);
+        let file = told.iter().find(|c| c.widget == i64::from(ids["file"]));
+        let props = &file.expect("the dialog opens").props;
+        props.to_string()
+    };
+    let mut editor = with_dialogs();
+    let untitled = offered(&mut editor, "dialog:export_midi");
+    assert!(untitled.contains("untitled.mid"), "{untitled}");
+    editor.path = Some("/tmp/tune.mei".into());
+    for (entry, name) in [
+        ("dialog:export_midi", "/tmp/tune.mid"),
+        ("dialog:export_clip", "/tmp/tune.midi2"),
+    ] {
+        let told = offered(&mut editor, entry);
+        assert!(told.contains(name), "{told}");
+    }
+}
+
+/// **Escape with nothing selected has nothing to do, and is no refusal.**
+#[test]
+fn a_deselect_is_never_refused() {
+    let editor = opened();
+    let states = editor.actions(false, false);
+    assert_eq!(states["deselect"].reason, None);
+    assert!(states["delete"].reason.is_some());
+}
+
 #[test]
 fn an_export_names_its_file_and_its_format_and_edits_nothing() {
     let mut editor = with_dialogs();

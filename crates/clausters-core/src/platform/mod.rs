@@ -21,3 +21,8 @@ pub mod threads;
 /// **What work let go of before its end answers**, whatever it was doing: it
 /// failed at nothing, so a window says it as what was asked.
 pub const CALLED_OFF: &str = "called off";
+
+/// **The end of a refusal that holds only while work is under way**, whatever
+/// the work is of: once it ends, a window that still says it says what is no
+/// longer so.
+pub const PENDING_WORK: &str = "has pending work";

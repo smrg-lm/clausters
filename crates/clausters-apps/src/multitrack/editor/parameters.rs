@@ -656,7 +656,8 @@ impl MultitrackEditor {
         let label = match named {
             Named::Held(field) => field.label(value).into(),
             Named::Port(parameter) => {
-                projection::parameter_label(&self.multitrack(), parameter, Some(value))
+                let named = |effect: &_, port: &str| self.fx.control_name(effect, port);
+                projection::parameter_label(&self.multitrack(), parameter, Some(value), &named)
             }
         };
         let drawn = match named {

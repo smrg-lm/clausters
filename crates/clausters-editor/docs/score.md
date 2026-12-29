@@ -229,7 +229,7 @@ it is one step of the history.
 **File → New** makes a score of one staff in the treble clef, common time and
 C major, with four empty bars and no file. **Export MIDI...** and **Export
 Clip...** write what the score plays as a Standard MIDI File or a MIDI 2.0 Clip
-File. A score read from another format is saved as MEI, so its first Save asks
+File, under the score's own name unless you give another. A score read from another format is saved as MEI, so its first Save asks
 where.
 
 ## Playing

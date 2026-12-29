@@ -577,6 +577,9 @@ mod tests {
             .prepare(&mut resources, operation(7, 20))
             .unwrap();
         operations.next(ticket).unwrap();
+        // said as what stops being so when the work ends
+        let why = operations.check_write(ticket.target).unwrap_err();
+        assert!(why.ends_with(clausters_core::platform::PENDING_WORK));
         assert!(operations.cancel(ticket));
         assert!(operations.finish_ready(ticket).is_none());
         assert!(resources.collect().is_empty());

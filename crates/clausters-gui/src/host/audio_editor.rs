@@ -1562,7 +1562,10 @@ impl Host {
                                 ("progress_label".to_string(), json!(label)),
                             ]
                         }
-                        None => vec![("progress".to_string(), json!(-1))],
+                        None => {
+                            self.status_settled(def_id, &mut fx);
+                            vec![("progress".to_string(), json!(-1))]
+                        }
                     };
                     self.set_props(def_id, props, &mut fx);
                 }
