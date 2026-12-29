@@ -490,12 +490,12 @@ impl Host {
     /// **The key window `def_id` performs `verb` by**, as a menu and a tip
     /// show it: [`Host::key_verb`]'s, read the other way.
     pub(crate) fn key_label(&self, def_id: i32, verb: &str) -> Option<String> {
+        let scopes = self.window_keys(def_id);
+        let label = |verb: &str| self.keys.label(verb, &scopes);
         match verb {
             PLAY if self.space_pauses(def_id) => None,
-            PAUSE if self.space_pauses(def_id) => {
-                self.keys.label(PAUSE).or_else(|| self.keys.label(PLAY))
-            }
-            verb => self.keys.label(verb),
+            PAUSE if self.space_pauses(def_id) => label(PAUSE).or_else(|| label(PLAY)),
+            verb => label(verb),
         }
     }
 

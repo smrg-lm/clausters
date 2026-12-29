@@ -84,13 +84,16 @@ impl Host {
         // **A list shows the keys** of the verbs its entries report, read from
         // the table as it opens -- a submenu is opened out of these same
         // entries, so it carries them too.
+        // the keys are those of the window whose verbs it lists: a bar may show
+        // another's menu
+        let of = stack.asked.as_ref().map_or(def_id, |(def, _)| *def);
         let shown = stack.levels.iter_mut().map(|level| &mut level.entries);
         for entries in shown.chain(stack.asked.as_mut().map(|(_, sent)| sent)) {
             // **an Open Recent lists what was used**, as it is now
             if let Ok(mut recent) = self.recent.lock() {
                 recent.fill(entries);
             }
-            menu::show_keys(entries, &|verb| self.key_label(def_id, verb));
+            menu::show_keys(entries, &|verb| self.key_label(of, verb));
             // **the look's choices show the one in force**, the host's
             crate::host::look::fill(entries, self.look_pref());
             // **and the themes the reader keeps go after them**

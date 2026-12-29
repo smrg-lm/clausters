@@ -335,11 +335,14 @@ impl Keymap {
     /// The verb a press asks for **in a window where `scopes` are in force**:
     /// the last scope named that binds the chord, else the table's own rows.
     pub fn lookup_in(&self, key: &Key, mods: Mods, scopes: &[String]) -> Option<&str> {
-        let chord = Chord::of(key, mods);
+        self.of_chord(&Chord::of(key, mods), scopes)
+    }
+
+    fn of_chord(&self, chord: &Chord, scopes: &[String]) -> Option<&str> {
         let bound = |scope: Option<&str>| {
             self.bindings
                 .iter()
-                .find(|b| b.scope.as_deref() == scope && b.chords.contains(&chord))
+                .find(|b| b.scope.as_deref() == scope && b.chords.contains(chord))
                 .map(|b| b.verb.as_str())
         };
         scopes
@@ -349,18 +352,21 @@ impl Keymap {
             .or_else(|| bound(None))
     }
 
-    /// The first chord bound to `verb`, as a reader sees it -- what a menu
-    /// entry naming the verb shows beside its label. The table's own rows
-    /// first, then any scope's.
-    pub fn label(&self, verb: &str) -> Option<String> {
-        let first = |global: bool| {
+    /// The first chord that performs `verb` **in a window where `scopes` are
+    /// in force**, as a reader sees it -- what a menu entry naming the verb
+    /// shows beside its label. The table's own rows first, then the scopes',
+    /// the last named first; none where what binds it is another window's, or
+    /// where a scope gives the chord to another verb.
+    pub fn label(&self, verb: &str, scopes: &[String]) -> Option<String> {
+        let first = |scope: Option<&str>| {
             self.bindings
                 .iter()
-                .filter(|b| b.scope.is_none() == global && b.verb == verb)
-                .find_map(|b| b.chords.first())
+                .filter(|b| b.scope.as_deref() == scope && b.verb == verb)
+                .flat_map(|b| &b.chords)
+                .find(|chord| self.of_chord(chord, scopes) == Some(verb))
         };
-        first(true)
-            .or_else(|| first(false))
+        first(None)
+            .or_else(|| scopes.iter().rev().find_map(|scope| first(Some(scope))))
             .map(|c| c.label(self.mac))
     }
 
@@ -753,8 +759,26 @@ mod tests {
         // Every host verb is bound to something by default, but for a page's
         // storage, which its File menu opens.
         for (_, name) in Verb::ALL.iter().filter(|(v, _)| *v != Verb::Opfs) {
-            assert!(map.label(name).is_some(), "{name} has no default key");
+            assert!(map.label(name, &[]).is_some(), "{name} has no default key");
         }
+    }
+
+    /// **A label is a key that works in the window**: a verb bound in another
+    /// window's scope has none, and neither has one whose chord a scope in
+    /// force gives to another verb.
+    #[test]
+    fn a_label_is_of_the_scopes_in_force() {
+        let mut map = Keymap::default();
+        let verbs = serde_json::json!({
+            "page": {"page_up": "Alt+Up", "other_save": "Ctrl+S"},
+        });
+        assert!(map.declare_json(verbs.as_object().unwrap()).is_empty());
+        let page = ["page".to_string()];
+        assert_eq!(map.label("page_up", &page).as_deref(), Some("Alt+Up"));
+        assert_eq!(map.label("page_up", &[]), None);
+        assert_eq!(map.label("page_up", &["roll".into()]), None);
+        assert_eq!(map.label("save", &[]).as_deref(), Some("Ctrl+S"));
+        assert_eq!(map.label("save", &page), None);
     }
 
     /// **A letter's Shift is part of the chord, a punctuation's is not**: `Q`
@@ -782,7 +806,7 @@ mod tests {
         // An application verb takes Ctrl+S from `save`.
         map.bind("export", &["Ctrl+S"]);
         assert_eq!(map.lookup(&Key::Char('s'), ctrl()), Some("export"));
-        assert_eq!(map.label("save"), None);
+        assert_eq!(map.label("save", &[]), None);
         map.bind("quantize", &[]);
         assert_eq!(map.lookup(&Key::Char('q'), Mods::default()), None);
     }
@@ -847,7 +871,10 @@ mod tests {
             Some("pitch_e")
         );
         assert_eq!(map.lookup(&Key::Char('e'), none), Some("split"));
-        assert_eq!(map.label("pitch_c").as_deref(), Some("C"));
+        assert_eq!(
+            map.label("pitch_c", &["note_entry".into()]).as_deref(),
+            Some("C")
+        );
     }
 
     /// **A window's key sheet is what a press does in it**: its scopes
@@ -969,8 +996,8 @@ mod tests {
         let warnings = map.overlay_json(table.as_object().unwrap());
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert_eq!(map.lookup(&Key::F(1), Mods::default()), Some("about"));
-        assert_eq!(map.label("redo").as_deref(), Some("Ctrl+Y"));
-        assert_eq!(map.label("loop"), None);
-        assert_eq!(map.label("save").as_deref(), Some("Ctrl+S"));
+        assert_eq!(map.label("redo", &[]).as_deref(), Some("Ctrl+Y"));
+        assert_eq!(map.label("loop", &[]), None);
+        assert_eq!(map.label("save", &[]).as_deref(), Some("Ctrl+S"));
     }
 }
