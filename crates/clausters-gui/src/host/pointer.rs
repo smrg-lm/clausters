@@ -24,8 +24,8 @@ pub enum Pointer {
     /// The platform's arrow: a press here is a click, or nothing.
     #[default]
     Default,
-    /// The hand (`pointer`): a link a press follows. Desktop buttons keep
-    /// the arrow.
+    /// The hand (`pointer`): a link a press follows, a take a click chooses.
+    /// Desktop buttons keep the arrow.
     Hand,
     /// The I-beam (`text`): a press puts a caret here, or sweeps a
     /// selection over what is under it.

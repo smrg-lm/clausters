@@ -5183,6 +5183,10 @@ fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
     // no box: the lanes' boxes have no switch of the effects to be under it
     mt.set("effects", &serde_json::json!(["20", 1]));
     assert_eq!(mt.effects_switch_at((x(900.0), mid(tracks[0])), &inp), None);
+    // the hand over a take a click chooses, the beam beside it
+    let over = |t: f64| mt.pointer_at((x(t), mid(lanes[0])), &inp);
+    assert_eq!(over(300.0), Some(Pointer::Hand));
+    assert_eq!(over(700.0), Some(Pointer::Text));
     mt.press((x(900.0), mid(tracks[0])), &inp);
     // a sweep over the first lane, let go near its box's end
     assert!(matches!(

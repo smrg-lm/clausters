@@ -431,7 +431,8 @@ code that keeps it lives.
 - **The pointer says what a press will do, before the press.** Over text
   a press puts a caret in or selects, the I-beam (a field, the code, the
   post window's lines, a documentation page's text, a sweep over samples);
-  over a link, the hand; over what a drag carries, the open hand, closed
+  over a link, the hand, and over a box of a take lane, which a click
+  chooses whole; over what a drag carries, the open hand, closed
   while it is carried (a box, a note); over an edge a drag pulls, the
   resize arrow of its direction (a box's or a note's ends, a track's bottom
   edge, a divider); over a press that draws, the crosshair (a point Ctrl

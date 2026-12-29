@@ -568,9 +568,12 @@ impl Multitrack {
         if self.effects_switch_at(at, input).is_some() {
             return Some(Pointer::Default);
         }
-        // a take lane is swept, as a span is
-        if matches!(self.row_kind(input, at.1), Some(stack::Row::Lane(_))) {
-            return Some(Pointer::Text);
+        // a take of a lane is chosen by a click, whole, and what is beside it
+        // is only swept
+        if let Some(stack::Row::Lane(lane)) = self.row_kind(input, at.1) {
+            let t = self.time_at(input, at.0);
+            let take = (self.lanes.get(lane)).and_then(|l| self.lane_box_at(&l.name, t));
+            return Some(take.map_or(Pointer::Text, |_| Pointer::Hand));
         }
         let (_, part) = self.box_at(input, at)?;
         Some(match part {
@@ -1433,12 +1436,7 @@ impl Multitrack {
         let (start, end) = if comping.moved {
             (comping.from.min(comping.to), comping.from.max(comping.to))
         } else {
-            match self
-                .lane_clips
-                .iter()
-                .filter(|c| c.track == lane.name)
-                .find(|c| comping.from >= c.place.offset && comping.from < c.end())
-            {
+            match self.lane_box_at(&lane.name, comping.from) {
                 Some(clip) => (clip.place.offset, clip.end()),
                 None => return Events::none(),
             }
@@ -1453,6 +1451,13 @@ impl Multitrack {
             OscType::Double(start),
             OscType::Double(end),
         ])
+    }
+
+    /// The box of take lane `lane` that `t`, in the axis' samples, is in.
+    fn lane_box_at(&self, lane: &str, t: f64) -> Option<&Clip> {
+        (self.lane_clips.iter())
+            .filter(|c| c.track == lane)
+            .find(|c| t >= c.place.offset && t < c.end())
     }
 
     /// **The correction that lands a swept end on an edge of a box of take
