@@ -426,9 +426,13 @@ impl MultitrackEditor {
                 Err(_) => (Some("no such curve".into()), Vec::new()),
             };
         }
-        // **The switch of a track's or a box's effects**: the chain of what it
-        // names, bypassed whole or heard again
-        if tag == effects_panel::BYPASS_EFFECTS && self.widget.map(i64::from) == Some(widget) {
+        // **The effects of a track or of a box, by its name**: its chain shown
+        // in the panel, or bypassed whole and heard again
+        if matches!(
+            tag,
+            effects_panel::SHOW_EFFECTS | effects_panel::BYPASS_EFFECTS
+        ) && self.widget.map(i64::from) == Some(widget)
+        {
             let named = values.first().map(crate::turn::text).unwrap_or_default();
             let id = named.parse().ok().map(clausters_document::NodeId);
             let Some(id) = id else {

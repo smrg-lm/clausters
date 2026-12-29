@@ -33,7 +33,7 @@ const FROZEN: &str = "The track is frozen: it plays its render, and what changes
 /// in one object (`owner`, `track`, `def`, `effect`, `to`, `control`, `value`,
 /// `bypass`, `into`, `bus`, `preset`).
 pub const EFFECTS_VERBS: &[&str] = &[
-    "show_effects",
+    SHOW_EFFECTS,
     "insert_effect",
     "remove_effect",
     "move_effect",
@@ -48,8 +48,12 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "load_preset",
 ];
 
-/// The verb that bypasses a whole chain, or lets it be heard again: the switch
-/// of a track's header and of a box's name line.
+/// The verb that shows a chain in the effects' panel: the button of a track's
+/// header, of a box's name line and of a strip.
+pub const SHOW_EFFECTS: &str = "show_effects";
+
+/// The verb that bypasses a whole chain, or lets it be heard again: an entry
+/// of a track's menu and of a box's.
 pub const BYPASS_EFFECTS: &str = "bypass_effects";
 
 /// The verb that says what feeds an effect's sidechain.
@@ -230,7 +234,7 @@ impl MultitrackEditor {
             owners.push((name, ChainOwner::Track(track.id)));
         }
         let mut regions: Vec<NodeId> = self.held.first().copied().into_iter().collect();
-        if let ChainOwner::Region(id) | ChainOwner::Processes(id) = self.fx_owner
+        if let Some(ChainOwner::Region(id) | ChainOwner::Processes(id)) = self.fx_owner
             && !regions.contains(&id)
         {
             regions.push(id);
@@ -248,17 +252,42 @@ impl MultitrackEditor {
         owners
     }
 
-    /// **The chain the panel shows**: its owner's, the master's when the
-    /// owner is gone.
+    /// **The chain the panel shows**: the one it was asked for. With none
+    /// asked for, or its owner gone, the track in hand's, else the first
+    /// track's; the master's only where there is no track, since what goes
+    /// into it is heard over every one.
     fn shown_chain(&self) -> (ChainOwner, String, Vec<Effect>) {
         let owners = self.chain_owners();
-        let (name, owner) = owners
-            .iter()
-            .find(|(_, o)| *o == self.fx_owner)
-            .cloned()
-            .unwrap_or_else(|| owners[0].clone());
+        let of = |owner: ChainOwner| owners.iter().find(|(_, o)| *o == owner);
+        let track = || {
+            let mut tracks = owners.iter();
+            tracks.find(|(_, o)| matches!(o, ChainOwner::Track(_)))
+        };
+        let (name, owner) = (self.fx_owner.and_then(of))
+            .or_else(|| of(self.track_in_hand()?))
+            .or_else(track)
+            .unwrap_or(&owners[0])
+            .clone();
         let chain = self.rows_of(owner).unwrap_or_default();
         (owner, name, chain)
+    }
+
+    /// The chain of the first track the hand holds that has one, by its header
+    /// or by a box of it.
+    fn track_in_hand(&self) -> Option<ChainOwner> {
+        let held = self.held_tracks();
+        let owners = self.chain_owners().into_iter().map(|(_, owner)| owner);
+        owners
+            .filter(|owner| matches!(owner, ChainOwner::Track(id) if held.contains(id)))
+            .min_by_key(|owner| held.iter().position(|id| *owner == ChainOwner::Track(*id)))
+    }
+
+    /// **The panel opens over the track in hand**: with none, over the chain
+    /// it showed last.
+    pub(super) fn chain_of_the_hand(&mut self) {
+        if let Some(owner) = self.track_in_hand() {
+            self.chain_chosen(owner);
+        }
     }
 
     /// Track `track` of `multitrack`'s instrument as a row over its effects,
@@ -289,7 +318,7 @@ impl MultitrackEditor {
     /// its instrument where it has none.
     pub(super) fn chain_chosen(&mut self, owner: ChainOwner) {
         let rows = self.rows_of(owner).unwrap_or_default();
-        self.fx_owner = owner;
+        self.fx_owner = Some(owner);
         let first = crate::effects::first_effect(&rows);
         self.fx
             .choose(&rows, first.min(rows.len().saturating_sub(1)));
@@ -752,13 +781,11 @@ impl MultitrackEditor {
         }
         let args: Args = verb_args(values).unwrap_or_default();
         let owner = args.owner.unwrap_or_else(|| self.shown_chain().0);
-        if tag == "show_effects" {
+        if tag == SHOW_EFFECTS {
             if self.multitrack().chain(owner).is_none() {
                 return (Some("no such chain".into()), Vec::new());
             }
-            self.chain_chosen(owner);
-            out.restructure = true;
-            return (None, Vec::new());
+            return self.show_chain(owner, crate::effects::EFFECTS, out);
         }
         if tag == "set_instrument" {
             let named = args.track.map(NodeId).or(match owner {

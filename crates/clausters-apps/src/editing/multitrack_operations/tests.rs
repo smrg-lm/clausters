@@ -8197,7 +8197,7 @@ fn an_undone_insert_takes_its_row_from_the_effects_panel() {
     f.windowed(true);
     let items = json!([{"source": 1, "seconds": 0.1}]);
     f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
-    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    f.gesture(39, 2, "show_effects", json!([{"owner": "master"}]));
     f.gesture(
         39,
         3,
@@ -8215,6 +8215,47 @@ fn an_undone_insert_takes_its_row_from_the_effects_panel() {
     );
     let redone = f.import(json!({"verb": "redo"}));
     assert!(redone.effects.iter().any(|e| e["kind"] == "publish"));
+}
+
+/// **The effects' panel opens over the track in hand**, and never over the
+/// master unless it is asked for: with none in hand it is the first track's.
+/// The button of a track's header and of a box's name line opens it over that
+/// track or that box, whatever is held.
+#[test]
+fn the_effects_panel_is_of_the_track_or_the_box_asked_for() {
+    use clausters_document::NodeId;
+    use clausters_document::multitrack::ChainOwner;
+    let chain = |f: &Fixture, owner: ChainOwner| -> usize {
+        let multitrack = f.editor().multitrack();
+        multitrack.chain(owner).map_or(0, Vec::len)
+    };
+    let mut f = Fixture::new();
+    let region = f.one_region("whose");
+    f.windowed(true);
+    let first = f.editor().multitrack().tracks[0].id;
+    let rows = json!([first.0.to_string(), "", 100, 0, "track 9", "", 100, 0]);
+    f.gesture(40, 1, "tracks", rows);
+    let second = f.editor().multitrack().tracks[1].id;
+    let insert = |f: &mut Fixture, seq: i64, owner: ChainOwner| {
+        let before = chain(f, owner);
+        f.gesture(39, seq, "insert_effect", json!([{"def": "verb"}]));
+        assert_eq!(chain(f, owner), before + 1, "{owner:?}");
+    };
+    f.gesture(40, 2, "tracks_marked", json!([]));
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
+    insert(&mut f, 4, ChainOwner::Track(first));
+    f.gesture(39, 5, "toggle_panel:effects", json!([]));
+    f.gesture(40, 6, "tracks_marked", json!([second.0.to_string()]));
+    f.gesture(39, 7, "toggle_panel:effects", json!([]));
+    insert(&mut f, 8, ChainOwner::Track(second));
+    f.gesture(39, 9, "toggle_panel:effects", json!([]));
+    f.gesture(40, 10, "show_effects", json!([first.0.to_string()]));
+    assert!(f.editor().effects_panel(), "the button opens it");
+    insert(&mut f, 11, ChainOwner::Track(first));
+    f.gesture(40, 12, "show_effects", json!([region.to_string()]));
+    insert(&mut f, 13, ChainOwner::Region(NodeId(region)));
+    f.gesture(39, 14, "show_effects", json!([{"owner": "master"}]));
+    insert(&mut f, 15, ChainOwner::Master);
 }
 
 /// **A strip's effects follow an undo with the mixer alone shown**: each is a

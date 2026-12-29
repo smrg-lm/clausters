@@ -18,6 +18,7 @@
 use super::*;
 use crate::host::elements::curve::POINT_REMOVE;
 use crate::host::menu::{Entry, ON_RANGE, ON_TRACK};
+use clausters_apps::multitrack::editor::{BYPASS_EFFECTS, SHOW_EFFECTS};
 
 /// Shows or hides one curve: `show:<name>:<1|0>`.
 const SHOW: &str = "show";
@@ -325,7 +326,9 @@ impl Multitrack {
                 out.extend(self.curve_offers(&self.layers, owner));
                 // **what is done to the box is a press away**, and its curves
                 // are a list of their own
-                return vec![Entry::opens("Curves", out)];
+                let mut own = self.effects_entries(owner);
+                own.push(Entry::opens("Curves", out));
+                return own;
             }
             Item::Stack => {
                 return vec![
@@ -379,6 +382,11 @@ impl Multitrack {
         out.insert(0, Entry::action("Rename", &format!("{RENAME}:{owner}")));
         out.push(Entry::separator());
         if self.has_strip(owner) {
+            let effects = self.effects_entries(owner);
+            if !effects.is_empty() {
+                out.extend(effects);
+                out.push(Entry::separator());
+            }
             out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
             out.extend(self.curve_switches(&self.curves, owner));
             out.extend(self.curve_offers(&self.curves, owner));
@@ -397,6 +405,25 @@ impl Multitrack {
         out.extend(groups);
         if out.last().is_some_and(Entry::is_separator) {
             out.pop();
+        }
+        out
+    }
+
+    /// **The effects of `owner`**, a track or a box: its chain shown in the
+    /// panel, and the whole of it bypassed where it has any. None where the
+    /// owner of the multitrack gives no `effects`.
+    fn effects_entries(&self, owner: &str) -> Vec<Entry> {
+        if self.effects.is_none() {
+            return Vec::new();
+        }
+        let mut out = vec![Entry::action("Effects", &format!("{SHOW_EFFECTS}:{owner}"))];
+        let chain = self.chain_of(owner);
+        if chain != track::Chain::Empty {
+            out.push(Entry::check(
+                "Bypass Effects",
+                &format!("{BYPASS_EFFECTS}:{owner}"),
+                chain == track::Chain::Bypassed,
+            ));
         }
         out
     }
@@ -678,10 +705,12 @@ impl Multitrack {
                 said.extend(named);
                 Some(Events::message(said))
             }
-            FOLDER_SUM | FOLDER_VIEW | MEASURE_SUM => Some(Events::message(vec![
-                OscType::String(word.into()),
-                OscType::String(rest.to_string()),
-            ])),
+            FOLDER_SUM | FOLDER_VIEW | MEASURE_SUM | SHOW_EFFECTS | BYPASS_EFFECTS => {
+                Some(Events::message(vec![
+                    OscType::String(word.into()),
+                    OscType::String(rest.to_string()),
+                ]))
+            }
             RESET_HEIGHTS => {
                 self.reset_heights();
                 Some(Events::performed())

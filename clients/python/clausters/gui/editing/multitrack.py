@@ -914,8 +914,9 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         return self._region_verb(verb, None, **args)
 
     def show_effects(self, owner, *, processes: bool = False) -> bool:
-        """**Show the chain of** ``owner`` in the effects' panel: the
-        master (``"master"``), a track or a region. With ``processes``, the
+        """**Show the chain of** ``owner`` in the effects' panel, opened
+        if it is not shown, as the ``E`` of a track's header and of a box
+        does: the master (``"master"``), a track or a region. With ``processes``, the
         processes of the region ``owner`` instead
         (`clausters.document.Region.processes`), which a render sets and the
         panel shows to be read. No edit."""
@@ -950,8 +951,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def bypass_effects(self, bypass: "bool | None" = None, *, owner=None) -> bool:
         """**Bypass every effect of a chain**, or let them be heard again as
         they were: one bypassed by itself before stays so. The other state
-        when ``bypass`` is not given; the ``E`` of a track's header and of a
-        box. One edit."""
+        when ``bypass`` is not given; **Bypass Effects** in the menu of a
+        track and of a box. One edit."""
         return self._effects_verb("bypass_effects", owner, bypass=bypass)
 
     def set_effect(self, effect: int, control: str, value: float, *, owner=None) -> bool:

@@ -11,7 +11,7 @@
 
 use super::*;
 use crate::host::actions;
-use clausters_apps::multitrack::editor::{ARM_CURVE, BYPASS_EFFECTS};
+use clausters_apps::multitrack::editor::{ARM_CURVE, SHOW_EFFECTS};
 use clausters_editing::verbs::PasteTarget;
 
 /// **What the hand took at the press, kept until it lets go.**
@@ -250,9 +250,8 @@ impl Multitrack {
             track::HeaderPart::Arm => self.asks_of(track, headers::ARM),
             track::HeaderPart::Monitor => self.asks_of(track, headers::MONITOR),
             track::HeaderPart::Solo => self.switch_port(track, model::SOLO),
-            // **The whole chain bypassed, or heard again**: the owner's to
-            // edit, answered with `effects`
-            track::HeaderPart::Effects => self.asks_of(track, BYPASS_EFFECTS),
+            // **This track's chain shown in the effects' panel**, the owner's
+            track::HeaderPart::Effects => self.asks_of(track, SHOW_EFFECTS),
             // a curve's, in the header of its own row
             track::HeaderPart::Active | track::HeaderPart::Writes => Claim::Decline,
             // **Show or hide this track's automation rows.** A statement about
@@ -461,7 +460,11 @@ impl Multitrack {
     /// empty pixels moves the box and takes the hand off the envelope drawn
     /// across it. **The active layer is asked first**, so what is already in
     /// hand keeps the pixels it draws on.
+    /// None on the button of a box's effects, which is drawn over them.
     pub(super) fn curve_at(&self, at: (f64, f64), input: &Input) -> Option<String> {
+        if self.effects_switch_at(at, input).is_some() {
+            return None;
+        }
         let drawn = self.curves_on_screen(input.rect, input.indent, input.metrics, input.time);
         let ask = |name: &str, rect: Rect, space: TimeSpace| {
             let body = self.bodies.get(name)?;
@@ -563,6 +566,9 @@ impl Multitrack {
             }
         }
         if self.fixed {
+            return Some(Pointer::Default);
+        }
+        if self.effects_switch_at(at, input).is_some() {
             return Some(Pointer::Default);
         }
         // a take lane is swept, as a span is
@@ -705,9 +711,9 @@ impl Multitrack {
                 ..Take::default()
             });
         }
-        // **the switch of a box's effects**, in its name line
+        // **the button of a box's effects**, in its name line
         if let Some(n) = self.effects_switch_at(at, input) {
-            return Self::asks(BYPASS_EFFECTS, &self.clips[n].name, &[]);
+            return Self::asks(SHOW_EFFECTS, &self.clips[n].name, &[]);
         }
         let Some((clip, part)) = self.box_at(input, at) else {
             return Claim::Decline;

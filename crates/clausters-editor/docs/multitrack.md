@@ -26,8 +26,8 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   ([times](applications.md#times)), which `OK` keeps. Each is one edit of the multitrack.
 - **The header** has the track's name and, under it and in this order, a
   dial for its **volume**, its **mute** and **solo** switches, an **A** that
-  shows or hides the track's automation rows under it, an **E** that bypasses
-  its effects, an **R** that arms it for recording and an **I** for its
+  shows or hides the track's automation rows under it, an **E** that opens the
+  [effects panel](#effects) over it, an **R** that arms it for recording and an **I** for its
   input ([Recording](#recording)), and two dials for its **pan** and
   **width**, with its meter along the right, a clip lamp
   over each channel. A lamp lights when the track passed full scale and stays
@@ -107,7 +107,9 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   the [comment](#a-tracks-comment) of the track held.
 - **The effects** (View → Effects, `Alt+E`), on the right with the
   inspector: the chain of the master, of a track or of the box held, chosen
-  at its top. See [Effects](#effects).
+  at its top. It opens over the track selected; the **E** of a track and of a
+  box, and the effects button of a mixer's strip, the master's among them, open
+  it over that one. See [Effects](#effects).
 
 A box of samples is drawn as the audio editor draws its take, so it can be
 zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
@@ -481,8 +483,12 @@ away with its points; Undo brings it back.
 
 A track, a box and the master each have a **chain** of effects: what the
 box plays, then the track's, then the master's, each effect working on what
-the one before it made. The effects panel shows one chain at a time, chosen
-at its top among the master, the tracks and the box held.
+the one before it made. The effects panel shows one chain at a time. To open it over a
+track press the **E** of its header; over a box, the **E** beside its name, or
+**Effects** in its menu while it has none; over the master, the effects button
+of its strip in the mixer. View → Effects opens it over the track selected.
+Another chain is chosen at the panel's top, among the master, the tracks and the
+box held.
 
 - **The browser** lists every def the engine holds that an effect can be:
   its kind first (**Effects**, **Instruments**, **Note effects**,
@@ -494,9 +500,9 @@ at its top among the master, the tracks and the box held.
   **Down** move the one chosen, **Remove** takes it out with the curves
   over its controls (one undo brings them all back), and **Bypass** lets
   what it is given through as it is, faded so it does not click; a
-  bypassed effect costs nothing while it is. The **E** of a track's header,
-  and the one a box with effects has beside its name, bypasses the whole
-  chain, and a second press gives it back as it was: an effect bypassed by
+  bypassed effect costs nothing while it is. **Bypass Effects**, in the menu
+  the secondary button opens over a track's header or a box, bypasses the whole
+  chain, and a second time gives it back as it was: an effect bypassed by
   itself before stays so. **Copy settings** and **Paste
   settings** carry one effect's values onto another of the same def.
 - **Sidechain**, for an effect whose def has one, says what the effect

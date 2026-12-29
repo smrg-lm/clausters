@@ -1977,6 +1977,15 @@ code that keeps it lives.
   the panel and its Hear goes off, since the take has it now, until another span
   is selected, which turns it on again unless a hand turned it off. An Apply
   stops what plays first, so a render never takes over from what is sounding.
+- **The effects panel is of what it was asked for, and never of the master by
+  default.** The `E` of a track's header and of a box, the effects button of a
+  strip and **Effects** in a track's or a box's menu open it over that chain. The
+  panel shown by its own entry opens over the track in hand, or over the chain it
+  showed last with none, the first track's where it showed none; what is held
+  after that does not change it. The master is one more strip, chosen by its
+  button or in the panel's choice. *(Found 2026-12-29: the panel opened over the
+  master, so an effect meant for the track in hand was heard over every one, and
+  the `E` bypassed the chain where a hand looked for its effects.)*
 - **An editor always has a position cursor.** The audio and multitrack
   editors hold it as a place, never as "none": a file opens with it at the
   start, a click, a selection let go, a locate or an edit landing moves it,

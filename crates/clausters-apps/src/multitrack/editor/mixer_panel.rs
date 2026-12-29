@@ -1443,7 +1443,7 @@ impl MultitrackEditor {
     /// **The effects' panel over `owner`'s chain**, shown from its top, its
     /// browser at `kind`: what the button asked of is what is seen, however
     /// the panel was left.
-    fn show_chain(
+    pub(super) fn show_chain(
         &mut self,
         owner: ChainOwner,
         kind: usize,

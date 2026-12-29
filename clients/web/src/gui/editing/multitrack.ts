@@ -1044,7 +1044,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **Show the chain of** `owner` in the effects' panel: the master
+     * **Show the chain of** `owner` in the effects' panel, opened if it is
+     * not shown, as the `E` of a track's header and of a box does: the master
      * (`"master"`), a track or a region. With `processes`, the processes of
      * the region `owner` instead ({@link Region.processes}), which a render
      * sets and the panel shows to be read. No edit.
@@ -1086,8 +1087,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /**
      * **Bypass every effect of a chain**, or let them be heard again as they
      * were: one bypassed by itself before stays so. The other state when
-     * `bypass` is not given; the `E` of a track's header and of a box. One
-     * edit.
+     * `bypass` is not given; **Bypass Effects** in the menu of a track and of
+     * a box. One edit.
      */
     bypassEffects(bypass?: boolean, options: { owner?: ChainOwner } = {}): Promise<boolean> {
         return this.effectsVerb("bypass_effects", options.owner, { bypass });

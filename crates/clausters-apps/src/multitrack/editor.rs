@@ -254,7 +254,7 @@ mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL, names as inspector_panel_names};
 mod effects_panel;
 pub use effects_panel::{
-    BYPASS_EFFECTS, EFFECTS_PANEL, EFFECTS_VERBS, SIDECHAIN_VERB, effects_names,
+    BYPASS_EFFECTS, EFFECTS_PANEL, EFFECTS_VERBS, SHOW_EFFECTS, SIDECHAIN_VERB, effects_names,
 };
 mod mixer_panel;
 pub use mixer_panel::{LINKS_PANEL, MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
@@ -696,9 +696,9 @@ pub struct MultitrackEditor {
     /// **Whether the effects' panel is shown**, right of the tracks
     /// ([`effects_panel`]).
     effects_panel: bool,
-    /// **Whose chain the effects' panel shows**: a track's, a region's or
-    /// the master's.
-    fx_owner: clausters_document::multitrack::ChainOwner,
+    /// **Whose chain the effects' panel was asked to show**: a track's, a
+    /// region's or the master's; `None` until one was.
+    fx_owner: Option<clausters_document::multitrack::ChainOwner>,
     /// The effects' panel's own state: the catalog it browses, the effect
     /// chosen, its page, the settings copied ([`crate::effects`]).
     fx: crate::effects::Effects,
@@ -880,6 +880,9 @@ impl crate::panels::Panels for MultitrackEditor {
             SOURCES_PANEL => self.sources_panel = shown,
             INSPECTOR_PANEL => self.inspector_panel = shown,
             EFFECTS_PANEL => {
+                if shown && !self.effects_panel {
+                    self.chain_of_the_hand();
+                }
                 self.effects_panel = shown;
                 out.catalog = shown;
             }
@@ -972,7 +975,7 @@ impl MultitrackEditor {
             tracks_shut: std::collections::BTreeSet::new(),
             inspector_panel: false,
             effects_panel: false,
-            fx_owner: clausters_document::multitrack::ChainOwner::Master,
+            fx_owner: None,
             gestures: crate::parameters::Gestures::default(),
             parameter_ids: crate::parameters::Ids::default(),
             structure: 0,

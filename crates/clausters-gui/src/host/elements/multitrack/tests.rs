@@ -1597,7 +1597,7 @@ fn an_automation_rows_header_holds_its_curve() {
     assert_eq!(mt.held_tracks, ["noise"]);
 }
 
-/// **A track's `E` and a box's ask for its whole chain**, each where it is
+/// **A track's `E` and a box's ask for its chain to be shown**, each where it is
 /// drawn, and its `A` says automation is heard with its curves hidden.
 #[test]
 fn the_switch_of_the_effects_names_whose_they_are() {
@@ -1636,12 +1636,48 @@ fn the_switch_of_the_effects_names_whose_they_are() {
         assert_eq!(
             take.events.into_messages(),
             [vec![
-                OscType::String("bypass_effects".into()),
+                OscType::String("show_effects".into()),
                 OscType::String(name.into())
             ]]
         );
+        // its menu says the same, and bypasses the whole of it
+        let menu = mt.context_at(at, &inp);
+        let verbs: Vec<_> = menu.iter().filter_map(|e| e.verb.clone()).collect();
+        for verb in ["show_effects", "bypass_effects"] {
+            assert!(verbs.contains(&format!("{verb}:{name}")), "{verbs:?}");
+        }
+        let asked = mt.commanded(&format!("bypass_effects:{name}"));
+        let asked = asked.expect("taken").into_messages();
+        assert_eq!(asked[0][0], OscType::String("bypass_effects".into()));
     }
     assert!(mt.selected.is_empty(), "the switch holds no box");
+}
+
+/// **The button of a box's effects is over the box's curves**: a fade's line
+/// and its first point cross it, and a press on it is the button's.
+#[test]
+fn a_fade_under_the_button_of_a_box_s_effects_does_not_take_its_press() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = faded();
+    // full from the box's start: its line runs along the name's
+    let points = serde_json::json!(["fade:a", 0, 1, 1, 0, "fade:a", 500, 1, 1, 0]);
+    assert!(mt.set("points", &points));
+    let inp = input(&m, rect, 1000.0);
+    let (_, cr, _) = mt.boxes_on_screen(rect, inp.indent, &m, inp.time)[0];
+    let marks = track::ClipMarks {
+        effects: track::Chain::On,
+        ..Default::default()
+    };
+    let r = track::clip_effects_switch(cr, marks, &m).expect("E");
+    let at = (f64::from(r.x + 1.0), f64::from(r.y + 1.0));
+    assert!(mt.curve_at(at, &inp).is_some(), "the line is there");
+    mt.set("effects", &serde_json::json!(["a", 1]));
+    let Claim::Take(take) = mt.press(at, &inp) else {
+        panic!("taken")
+    };
+    let asked = take.events.into_messages();
+    assert_eq!(asked[0][0], OscType::String("show_effects".into()));
 }
 
 /// **An automation row's header is the track's picture, not the track.** A
