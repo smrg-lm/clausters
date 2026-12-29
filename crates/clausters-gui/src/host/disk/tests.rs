@@ -9,7 +9,7 @@ use clausters_core::analysis::peaks::{MultiPyramid, SpanStats};
 use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::json;
 
-use super::answer::{Answer, Answerer, Need, What};
+use super::answer::{Answer, Answerer, Got, Need, What};
 use super::native::{Disk, answer};
 use super::{List, is_list_key, list_key_of};
 
@@ -1201,4 +1201,71 @@ fn peaks_deleted_under_a_drawn_take() {
     later.define(-8, l.clone());
     check(&summary(&mut later, &mut io, -8, bucket, 1));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **What an ask that waits is told is of its own list, and only grows**:
+/// the frames summarized of all the files the list reads, whichever is being
+/// made. Told of the one being made alone, a list of several files filled
+/// its bar once for each, and filled it with the files of another list.
+#[test]
+fn a_wait_is_told_how_far_its_own_files_are() {
+    let dir = scratch("waits");
+    let frames = 600_000;
+    let data = noise(frames, 9);
+    let of = |name: &str| {
+        let (path, peaks) = take(&dir, name, &data, 1, true);
+        part(&path, Some(&peaks), 0, frames, (2, frames))
+    };
+    let mut answerer = Answerer::default();
+    answerer.define(-2, list(1, vec![of("a"), of("b")]));
+    answerer.define(-3, list(1, vec![of("c")]));
+    let whole = |key: i32| OscMessage {
+        addr: "/buffer_spectrum".into(),
+        args: [key, 0, 8192, 150, 1024, 256, 4, 1]
+            .into_iter()
+            .map(OscType::Int)
+            .collect(),
+    };
+    let mut io = Disk::default();
+    for key in [-2, -3] {
+        let asked = super::native::answer_or_wait(&mut answerer, &mut io, &whole(key));
+        assert!(matches!(asked, super::native::Answered::Wait));
+    }
+    let told = |answerer: &Answerer, key: i32| {
+        let args = answerer.waiting_reply(&whole(key)).expect("told").args;
+        match args[2..] {
+            [OscType::Long(done), OscType::Long(total)] => (done as usize, total as usize),
+            _ => panic!("{args:?}"),
+        }
+    };
+    let builds = answerer.take_builds();
+    assert_eq!(builds.len(), 3);
+    assert_eq!(told(&answerer, -2), (0, 2 * frames));
+    let mut last = 0;
+    for order in &builds {
+        let was = (told(&answerer, -2).0, told(&answerer, -3).0);
+        let mut stretch = super::build::stretches(order, 1).remove(0);
+        let mut disk = Disk::default();
+        while let Some(need) = stretch.next_read() {
+            let Ok(Got::Bytes(bytes)) = disk.read(&need) else {
+                panic!("{need:?}");
+            };
+            stretch.feed(&bytes);
+            let (done, total) = told(&answerer, -2);
+            assert!(done >= last && total == 2 * frames, "{done} after {last}");
+            last = done;
+        }
+        let bytes = super::build::assemble(order, vec![stretch.finish()]);
+        std::fs::write(&*order.target, bytes).unwrap();
+        answerer.built(order, true);
+        let now = (told(&answerer, -2).0, told(&answerer, -3).0);
+        assert_eq!(
+            now.0 + now.1,
+            was.0 + was.1 + frames,
+            "its own list's alone"
+        );
+        assert!(now.0 >= last, "and a file made counts whole");
+        last = now.0;
+    }
+    assert_eq!(told(&answerer, -2), (2 * frames, 2 * frames));
 }

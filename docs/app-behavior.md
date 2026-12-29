@@ -1048,7 +1048,9 @@ code that keeps it lives.
   with nothing to show yet** (opened, or turned to the spectrogram) draws a
   bar of how far its columns or the summary they wait for have got, never
   an empty picture; once it has a picture, what comes after is made behind
-  it. After an edit the whole take is asked again first,
+  it. The bar counts the summaries of all the files its own list reads and
+  only goes forward: another view's file moves nothing of it, and a view that
+  moves while it waits goes on from where it was. After an edit the whole take is asked again first,
   at the length the take has now, and the picture before the edit is drawn
   only where its columns reach. After a change of analysis (a window, an
   overlap, a shape) the span shown is asked first, and the whole take only

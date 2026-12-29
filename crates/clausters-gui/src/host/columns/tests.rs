@@ -178,6 +178,32 @@ fn an_ask_that_waits_shows_how_far_it_is_and_holds_nothing_up() {
     assert!(asks.clocked() && !asks.progress()[0].3, "answered now");
 }
 
+/// **What a view shows of its wait never goes back**: one that moves while a
+/// summary is made is asked for where it is, and shown as far as it was, and
+/// the columns read once the summary is there do not begin it again. Each
+/// move put the bar at nothing until the next word of the summary, and its
+/// first answer did after.
+#[test]
+fn a_view_that_moves_while_it_waits_is_shown_as_far_as_it_was() {
+    let mut asks = ColumnAsks::default();
+    let shown = |asks: &ColumnAsks| (asks.progress()[0].2, asks.progress()[0].3);
+    let wait = |start: i64, done: i64| {
+        [OscType::Int(-2), OscType::Long(start * 100)]
+            .into_iter()
+            .chain([OscType::Long(done), OscType::Long(400)])
+            .collect::<Vec<_>>()
+    };
+    asks.want(-2, 1, VIEW, run((0, 3))).expect("asked");
+    asks.on_wait(&wait(0, 300));
+    asks.want(-2, 1, VIEW, run((5, 7))).expect("asked again");
+    assert_eq!(shown(&asks), (0.75, true), "where it was in the wait");
+    assert!(asks.clocked(), "and not known to wait yet");
+    asks.on_wait(&wait(1280, 320));
+    assert_eq!(shown(&asks), (0.8, true));
+    asks.on_reply(&reply(1280, 256, 1));
+    assert_eq!(shown(&asks), (0.8, false), "one of two tiles");
+}
+
 /// **A key given another list answers for it alone**: the answer to what
 /// was asked of the list before is dropped, though it names the same key
 /// and span, and the next one is the new list's.

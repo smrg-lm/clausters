@@ -97,9 +97,10 @@ struct TilesAsk {
     /// The list it was asked of is another now, under the same key: its
     /// answer is on its way and is nobody's.
     left: bool,
-    /// **How far it has got**, `0..1`: the columns answered, or, while
-    /// what it reads is being summarized, how far the summary is.
-    progress: f32,
+    /// **How far its view is shown to be**, `0..1`, and whether that is a
+    /// summary being made: how far the summary is while it waits for one,
+    /// and the columns answered otherwise, never less than was shown.
+    shown: (f32, bool),
 }
 
 impl TilesAsk {
@@ -226,6 +227,8 @@ impl ColumnAsks {
         if owed.columns() == 0 {
             return None;
         }
+        // a view that moved while it waited is where it was in the wait
+        let mut shown = (0.0, false);
         let on_way = self.asks.iter().position(|a| {
             !a.left && a.def_id == def_id && a.widget_id == widget_id && a.picture == picture
         });
@@ -241,7 +244,10 @@ impl ColumnAsks {
             if !ask.waiting || ask.let_go == LetGo::No {
                 return None;
             }
-            self.asks.remove(i);
+            let was = self.asks.remove(i);
+            if was.let_go != LetGo::Another {
+                shown = was.shown;
+            }
         }
         let ask = TilesAsk {
             key,
@@ -257,7 +263,7 @@ impl ColumnAsks {
             let_go: LetGo::No,
             waiting: false,
             left: false,
-            progress: 0.0,
+            shown,
         };
         let msg = ask.request();
         self.asks.push(ask);
@@ -311,7 +317,8 @@ impl ColumnAsks {
         ask.answered += came;
         ask.stalled = 0;
         ask.waiting = false;
-        ask.progress = ask.answered as f32 / ask.owed.columns() as f32;
+        let answered = ask.answered as f32 / ask.owed.columns() as f32;
+        ask.shown = (ask.shown.0.max(answered), false);
         let tiles = ask.whole();
         if ask.answered < ask.owed.columns() && ask.let_go == LetGo::No {
             let done = (!tiles.is_empty()).then(|| ask.done(tiles));
@@ -341,7 +348,8 @@ impl ColumnAsks {
         };
         ask.stalled = 0;
         ask.waiting = true;
-        ask.progress = (done.max(0) as f32 / total.max(1) as f32).clamp(0.0, 1.0);
+        let made = (done.max(0) as f32 / total.max(1) as f32).clamp(0.0, 1.0);
+        ask.shown = (made, true);
         true
     }
 
@@ -351,7 +359,7 @@ impl ColumnAsks {
         self.asks
             .iter()
             .filter(|a| !a.left)
-            .map(|a| (a.def_id, (a.widget_id, a.picture), a.progress, a.waiting))
+            .map(|a| (a.def_id, (a.widget_id, a.picture), a.shown.0, a.shown.1))
             .collect()
     }
 

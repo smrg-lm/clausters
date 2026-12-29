@@ -332,6 +332,20 @@ pub struct Answerer {
     failed: HashSet<Arc<str>>,
 }
 
+/// The transform a `/buffer_spectrum` asks for, of its arguments after the
+/// key: the frames between its columns, the window, the hop between the
+/// view's windows (half the window when not said) and the window's shape.
+fn analysis_asked(args: &[OscType]) -> (usize, usize, usize, i32) {
+    let int = |i: usize| args.get(i).and_then(as_i64).unwrap_or(0).max(0) as usize;
+    let window = int(3);
+    let analysis = match int(4) {
+        0 => window / 2,
+        h => h,
+    };
+    let wintype = args.get(5).and_then(as_i64).unwrap_or(0) as i32;
+    (int(1).max(1), window, analysis.max(1), wintype)
+}
+
 /// **The analysis the summary an answer reads keeps**, or `None` where
 /// none is read: the file's summary ([`spectra::Analysis::SUMMARY`]) for
 /// columns of its transform as wide as its finest or wider, and an analysis
@@ -921,13 +935,8 @@ impl Answerer {
     /// rest from where it ended.
     fn spectrum_reply(&mut self, key: i32, list: &List, args: &[OscType]) -> Answer {
         let int = |i: usize| args.get(i).and_then(as_i64).unwrap_or(0).max(0) as usize;
-        let (start, hop, columns, window) = (int(0), int(1).max(1), int(2), int(3));
-        let analysis = match int(4) {
-            0 => window / 2,
-            h => h,
-        }
-        .max(1);
-        let wintype = args.get(5).and_then(as_i64).unwrap_or(0) as i32;
+        let (start, columns) = (int(0), int(2));
+        let (hop, window, analysis, wintype) = analysis_asked(args);
         let keep = int(6) != 0;
         if !clausters_core::dsp::fft::supports_analysis(window) || columns == 0 {
             return Answer::None;
@@ -1211,6 +1220,7 @@ impl Answerer {
                         layout: layout.clone(),
                         analysis: kept,
                         wanted: Arc::new(AtomicBool::new(true)),
+                        read: Arc::default(),
                     };
                     self.building.insert(Arc::clone(&name), order.clone());
                     self.builds.push(order);
@@ -1273,6 +1283,45 @@ impl Answerer {
             wanted
         });
         self.builds.retain(|order| order.wanted().is_ok());
+    }
+
+    /// **What an ask that waits for a summary is told**
+    /// (`/buffer_spectrum.wait key start done total`): how many frames of the
+    /// files its list reads are summarized, of all of them. A file whose
+    /// summary is there counts whole, so the figure only grows while the ones
+    /// its list lacks are made, and one made for another list moves nothing.
+    pub fn waiting_reply(&self, ask: &OscMessage) -> Option<OscMessage> {
+        if ask.addr != "/buffer_spectrum" {
+            return None;
+        }
+        let key = ask.args.first()?;
+        let OscType::Int(list) = key else {
+            return None;
+        };
+        let (hop, window, analysis, wintype) = analysis_asked(&ask.args[1..]);
+        let kept = kept_analysis(window, analysis, wintype, hop)?;
+        let (mut done, mut total) = (0, 0);
+        for taken in self.lists.get(list)?.files.values() {
+            let Some(peaks) = &taken.peaks else {
+                continue;
+            };
+            let Some(Ok(layout)) = self.files.get(&taken.path).and_then(|f| f.layout.as_ref())
+            else {
+                continue;
+            };
+            let name = spectra::beside_peaks_of(peaks, kept);
+            total += layout.frames;
+            done += (self.building.get(name.as_str())).map_or(layout.frames, |order| order.read());
+        }
+        Some(OscMessage {
+            addr: "/buffer_spectrum.wait".into(),
+            args: vec![
+                key.clone(),
+                ask.args.get(1)?.clone(),
+                OscType::Long(done as i64),
+                OscType::Long(total as i64),
+            ],
+        })
     }
 
     /// **Whether an ask of `columns` columns `hop` frames apart waits for
@@ -2090,25 +2139,6 @@ pub(super) fn decode(layout: &Layout, bytes: &[u8]) -> Vec<f32> {
         .chunks_exact(width)
         .map(|b| layout.encoding.decode(b))
         .collect()
-}
-
-/// **What an ask that waits for a summary is told**, `done` frames of
-/// `total` made: `/buffer_spectrum.wait key start done total`, its take and
-/// the column it starts from, so the view's ask is found, kept as under way
-/// and shown as getting on. `None` for another message than a spectrum's.
-pub fn waiting_reply(ask: &OscMessage, done: u64, total: u64) -> Option<OscMessage> {
-    if ask.addr != "/buffer_spectrum" {
-        return None;
-    }
-    Some(OscMessage {
-        addr: "/buffer_spectrum.wait".into(),
-        args: vec![
-            ask.args.first()?.clone(),
-            ask.args.get(1)?.clone(),
-            OscType::Long(done as i64),
-            OscType::Long(total as i64),
-        ],
-    })
 }
 
 /// `/buffer_query.reply key frames channels rate`. A length past what an

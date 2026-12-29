@@ -26,7 +26,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 use super::files::{call, field};
 use super::{HostEvent, HostId, WebEvent, web_proxy};
-use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat, waiting_reply};
+use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat};
 use crate::host::disk::build::{BuildOrder, assemble, not_made, stretches};
 use crate::host::disk::{DiskLink, List};
 
@@ -98,6 +98,10 @@ impl DiskLink for WebDisk {
         let disk = self.clone_shared();
         wasm_bindgen_futures::spawn_local(async move {
             if drive(disk.host, Rc::clone(&disk.answerer), msg.clone()).await {
+                // told at once, so its bar is up from the start
+                if let Some(told) = disk.answerer.borrow().waiting_reply(&msg) {
+                    send(disk.host, told);
+                }
                 // a view that moved and came back asks the same again
                 let mut waiting = disk.waiting.borrow_mut();
                 if !waiting.contains(&msg) {
@@ -179,9 +183,8 @@ async fn make_all(disk: &WebDisk) {
                     Some(Ok(Got::Bytes(bytes))) => {
                         stretch.feed(&bytes);
                         // what waits for it is told how far it is
-                        let (done, total) = stretch.progress();
                         for msg in disk.waiting.borrow().iter() {
-                            if let Some(told) = waiting_reply(msg, done, total) {
+                            if let Some(told) = disk.answerer.borrow().waiting_reply(msg) {
                                 send(disk.host, told);
                             }
                         }

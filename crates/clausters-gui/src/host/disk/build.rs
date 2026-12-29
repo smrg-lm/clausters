@@ -21,7 +21,7 @@
 //! than [`super::answer::BUILT_BYTES`].
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use clausters_core::analysis::spectra::{Accumulator, Analysis, Head};
 use clausters_core::formats::pcm::Layout;
@@ -43,9 +43,17 @@ pub struct BuildOrder {
     /// Whether a list still reads the file: let go, whoever makes the summary
     /// stops, and one not begun is not ([`BuildOrder::wanted`]).
     pub wanted: Arc<AtomicBool>,
+    /// **Frames read of it so far**, by every stretch of it: how far it is.
+    pub read: Arc<AtomicU64>,
 }
 
 impl BuildOrder {
+    /// How many of its file's frames were read, no more than it has: a
+    /// stretch reads a window's worth past its end.
+    pub fn read(&self) -> u64 {
+        self.read.load(Ordering::Relaxed).min(self.layout.frames)
+    }
+
     /// Whether the summary is still to be made. An edit that writes a take
     /// whole leaves the file it replaces unread, and its summary, a minute of
     /// work, was finished before the new file's was begun.
@@ -80,6 +88,8 @@ pub struct Stretch {
     /// Whether it ends the level, its last windows reaching past the end
     /// of the file over silence.
     last: bool,
+    /// The order's count of the frames read.
+    read: Arc<AtomicU64>,
     /// Its columns so far, each channel's bins in turn.
     out: Vec<u8>,
 }
@@ -117,6 +127,7 @@ pub fn stretches(order: &BuildOrder, n: usize) -> Vec<Stretch> {
                     reach.min(order.layout.frames)
                 },
                 last,
+                read: Arc::clone(&order.read),
                 out: Vec::new(),
             }
         })
@@ -152,16 +163,9 @@ impl Stretch {
         for frame in samples.chunks_exact(channels) {
             accumulator.push(|c| frame[c], &mut |col: &[u8]| out.extend_from_slice(col));
         }
-        self.next += (samples.len() / channels) as u64;
-    }
-
-    /// Frames read, and frames it reads in all.
-    pub fn progress(&self) -> (u64, u64) {
-        let first = (self.columns.start * self.analysis.base * self.analysis.hop) as u64;
-        (
-            self.next.saturating_sub(first),
-            self.end.saturating_sub(first),
-        )
+        let frames = (samples.len() / channels) as u64;
+        self.next += frames;
+        self.read.fetch_add(frames, Ordering::Relaxed);
     }
 
     /// **Its columns**, the last stretch's windows past the end of the file
