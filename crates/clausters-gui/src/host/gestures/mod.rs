@@ -458,6 +458,9 @@ pub struct Gestures {
     /// **The control a wheel or a key is moving**, and when its gesture is
     /// over if it is not moved again ([`hover`]).
     still: Option<(i32, f64)>,
+    /// **The arrows walking the position cursor**, or an edge of the
+    /// selection ([`walk`]).
+    walk: Option<walk::Walk>,
     /// The plane the wheel is scrolling, until it is still ([`wheel`]).
     scrolling: Option<wheel::Scrolling>,
     /// The Ctrl+wheel gathered towards the next step of the text's size
@@ -616,6 +619,7 @@ pub use wheel::{Lines, Wheel, WheelDelta};
 mod press;
 mod ruler_menu;
 mod under;
+mod walk;
 mod wheel;
 
 use nav::*;

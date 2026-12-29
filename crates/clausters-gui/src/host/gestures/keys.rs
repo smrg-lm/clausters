@@ -329,9 +329,18 @@ impl Gestures {
         pointer: Option<(f64, f64)>,
         clipboard: &mut Clip,
     ) -> Vec<GestureEffect> {
-        host.as_verb(name, |host| {
+        // a verb acts on the selection the arrows made, let go of
+        let mut out = Vec::new();
+        if !matches!(
+            Verb::named(name),
+            Some(Verb::SelectBack | Verb::SelectForward)
+        ) {
+            self.end_walk(host, ctx, &mut out);
+        }
+        out.extend(host.as_verb(name, |host| {
             self.performed(host, ctx, name, pointer, clipboard)
-        })
+        }));
+        out
     }
 
     /// [`Self::perform`], its edits named by the verb.
@@ -693,6 +702,9 @@ impl Gestures {
                 Some(out)
             }
             Verb::ToStart | Verb::ToEnd => self.ends_key(host, ctx, verb == Verb::ToEnd, cx, cy),
+            Verb::CursorBack | Verb::CursorForward | Verb::SelectBack | Verb::SelectForward => {
+                self.walk(host, ctx, verb, cx, cy)
+            }
             Verb::Copy | Verb::Cut | Verb::Paste | Verb::Mix => {
                 let clip = match verb {
                     Verb::Copy => ClipVerb::Copy,
@@ -896,20 +908,30 @@ impl Gestures {
         cx: f64,
         cy: f64,
     ) -> Option<Vec<GestureEffect>> {
+        let (id, end) = Self::addressed(host, ctx, cx, cy)?;
+        let pos = if to_end { end } else { 0.0 };
+        let mut out = Vec::new();
+        super::nav::locate_at(host, &mut out, ctx, id, pos);
+        super::nav::show_place(host, &mut out, ctx.def_id, id, pos);
+        Some(out)
+    }
+
+    /// **The view a key over the time axis is for, and where what it shows
+    /// ends**: see [`Self::ends_key`].
+    pub(super) fn addressed(host: &Host, ctx: &GestureCtx, cx: f64, cy: f64) -> Option<(i32, f64)> {
         // Over something that draws no samples -- a meter beside the take --
         // the key still means the window's one take.
         let take = hit(host, ctx, cx, cy)
             .map(|Hit { id, .. }| id)
             .filter(|id| host.buffer_frames(ctx.def_id, *id).is_some())
             .or_else(|| sole_take(host, ctx.def_id));
-        let (id, pos) = match take {
+        Some(match take {
             Some(id) => {
                 let frames = host.buffer_frames(ctx.def_id, id)?;
                 // **The end is past the last frame**, where the take has
                 // played out -- as the start is before the first, which is
                 // played too -- so a paste there goes after all of it.
-                let end = frames as f64;
-                (id, if to_end { end } else { 0.0 })
+                (id, frames as f64)
             }
             // **A view with no samples of its own** -- a roll, a multitrack --
             // goes to where its contents end: the last note's, the last
@@ -924,14 +946,9 @@ impl Gestures {
                             .into_iter()
                             .next()
                     })?;
-                let end = host.timeline_content(host.timeline_key(id)?) as f64;
-                (id, if to_end { end } else { 0.0 })
+                (id, host.timeline_content(host.timeline_key(id)?) as f64)
             }
-        };
-        let mut out = Vec::new();
-        super::nav::locate_at(host, &mut out, ctx, id, pos);
-        super::nav::show_place(host, &mut out, ctx.def_id, id, pos);
-        Some(out)
+        })
     }
 
     /// **Copy, cut and paste over the selection**, addressed to the view under

@@ -496,6 +496,9 @@ impl ScoreEditor {
                     "zoom_time_in" | "zoom_time_out" | "zoom_height_in" | "zoom_height_out" => {
                         state.refuse_absent("a page has no axis to zoom");
                     }
+                    "cursor_back" | "cursor_forward" | "select_back" | "select_forward" => {
+                        state.refuse_absent("a page has no time axis: its notes are stepped over");
+                    }
                     "mix" => state.refuse_absent("a page mixes nothing"),
                     "paste" if selected || entry => {
                         state.paste = Some(clausters_editing::verbs::PasteTarget::Score);

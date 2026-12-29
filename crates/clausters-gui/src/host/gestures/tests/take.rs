@@ -77,6 +77,155 @@ fn waveform_press_and_drag_select_a_range() {
     );
 }
 
+/// A take of `frames` on one view, its window over `len` of them from `start`.
+fn walked(frames: usize, start: f64, len: f64) -> (Host, GestureCtx) {
+    let mut host = host_from(
+        &serde_json::json!({"type":"window","children":[
+            {"id":50,"type":"signal","view":"trace","data":vec![0.1; 1000],"base_bucket":2}]})
+        .to_string(),
+    );
+    host.set_timeline_total(50, frames);
+    host.set_timeline_view(50, Some(start), Some(len));
+    host.set_timeline_cursor(50, 500.0);
+    (host, GestureCtx::new(1, 800, 300))
+}
+
+/// Presses `key` `times`, `every` milliseconds apart.
+fn arrow(
+    g: &mut Gestures,
+    host: &mut Host,
+    ctx: &mut GestureCtx,
+    (key, shift): (Key, bool),
+    (times, every): (usize, f64),
+) -> Vec<GestureEffect> {
+    ctx.shift = shift;
+    let mut out = Vec::new();
+    for _ in 0..times {
+        ctx.now_ms += every;
+        let told = g.press_key(host, ctx, key.clone(), None);
+        out.extend(told.expect("the arrow is bound"));
+    }
+    out
+}
+
+/// The cursor and the selection's ends of view 50.
+fn marks(host: &Host) -> (f64, Option<(f64, f64)>) {
+    let key = host.timeline_key(50).unwrap();
+    let state = host.timelines().state(key).unwrap();
+    let span = state.selection().map(|(start, len)| (start, start + len));
+    (state.cursor().unwrap(), span)
+}
+
+/// **An arrow moves the position cursor a sample where samples are drawn**,
+/// held or not, and the owner hears each place; it stops at the take's start.
+#[test]
+fn an_arrow_walks_the_cursor_a_sample_at_a_time_zoomed_in() {
+    let (mut host, mut ctx) = walked(1000, 480.0, 40.0);
+    let mut g = Gestures::default();
+    let out = arrow(
+        &mut g,
+        &mut host,
+        &mut ctx,
+        (Key::Right, false),
+        (1, 1000.0),
+    );
+    assert!(has_emit_tag(&out, 50, "locate"));
+    assert_eq!(marks(&host).0, 501.0);
+    arrow(&mut g, &mut host, &mut ctx, (Key::Right, false), (9, 33.0));
+    assert_eq!(marks(&host).0, 510.0);
+    arrow(&mut g, &mut host, &mut ctx, (Key::Left, false), (3, 1000.0));
+    assert_eq!(marks(&host).0, 507.0);
+    host.set_timeline_cursor(50, 1.0);
+    arrow(&mut g, &mut host, &mut ctx, (Key::Left, false), (4, 1000.0));
+    assert_eq!(marks(&host).0, 0.0);
+}
+
+/// **Zoomed out a press is a pixel and a key held goes faster**, and the view
+/// goes with the cursor.
+#[test]
+fn an_arrow_held_goes_faster_zoomed_out() {
+    let (mut host, mut ctx) = walked(8_000_000, 0.0, 800_000.0);
+    let mut g = Gestures::default();
+    host.set_timeline_cursor(50, 0.0);
+    arrow(
+        &mut g,
+        &mut host,
+        &mut ctx,
+        (Key::Right, false),
+        (1, 1000.0),
+    );
+    let pixel = marks(&host).0;
+    assert!((1_000.0..1_200.0).contains(&pixel), "{pixel}");
+    arrow(&mut g, &mut host, &mut ctx, (Key::Right, false), (30, 33.0));
+    let second = marks(&host).0;
+    arrow(&mut g, &mut host, &mut ctx, (Key::Right, false), (90, 33.0));
+    let four = marks(&host).0;
+    assert!(four - second > 6.0 * second, "{second} {four}");
+    let (nav, _) = host.timeline_nav(50).unwrap();
+    let (start, len) = (nav.start, nav.len);
+    assert!(start > 0.0 && (start..=start + len).contains(&four));
+}
+
+/// **Shift and an arrow select from the cursor**, a sample at a time zoomed
+/// in; the other arrow takes back what one added, and goes on to the other
+/// side of where it began. A key held is one sweep: its selection is let go of
+/// once, when the key is up.
+#[test]
+fn shift_and_an_arrow_select_from_the_cursor() {
+    let (mut host, mut ctx) = walked(1000, 480.0, 40.0);
+    let mut g = Gestures::default();
+    let released = |out: &[GestureEffect]| {
+        let said = emitted(out, 50);
+        said.iter()
+            .filter(|args| args.last() == Some(&OscType::Bool(true)))
+            .count()
+    };
+    let out = arrow(&mut g, &mut host, &mut ctx, (Key::Right, true), (1, 1000.0));
+    assert_eq!((marks(&host).1, released(&out)), (Some((500.0, 501.0)), 1));
+    let out = arrow(&mut g, &mut host, &mut ctx, (Key::Right, true), (4, 33.0));
+    assert_eq!((marks(&host).1, released(&out)), (Some((500.0, 505.0)), 0));
+    assert!(g.pending(), "it waits for the key to be up");
+    ctx.now_ms += 200.0;
+    let out = g.elapsed(&mut host, &ctx);
+    assert_eq!(released(&out), 1);
+    assert!(!g.pending());
+
+    arrow(&mut g, &mut host, &mut ctx, (Key::Left, true), (3, 1000.0));
+    assert_eq!(marks(&host).1, Some((500.0, 502.0)), "taken back");
+    arrow(&mut g, &mut host, &mut ctx, (Key::Left, true), (2, 1000.0));
+    assert_eq!(marks(&host), (500.0, None), "none left");
+    arrow(&mut g, &mut host, &mut ctx, (Key::Left, true), (2, 1000.0));
+    assert_eq!(marks(&host).1, Some((498.0, 500.0)), "to the other side");
+
+    // an arrow alone lets go of it, at its edge on that side
+    arrow(
+        &mut g,
+        &mut host,
+        &mut ctx,
+        (Key::Right, false),
+        (1, 1000.0),
+    );
+    assert_eq!(marks(&host), (500.0, None));
+}
+
+/// **A selection a hand swept grows on the side of the arrow**, and a verb
+/// pressed with the key hardly up finds the selection let go of.
+#[test]
+fn a_swept_selection_grows_on_the_side_of_the_arrow() {
+    let (mut host, mut ctx) = walked(1000, 480.0, 40.0);
+    let mut g = Gestures::default();
+    host.set_timeline_selection(50, Some(490.0), Some(10.0));
+    arrow(&mut g, &mut host, &mut ctx, (Key::Left, true), (1, 1000.0));
+    assert_eq!(marks(&host).1, Some((489.0, 500.0)));
+    host.set_timeline_selection(50, Some(490.0), Some(10.0));
+    arrow(&mut g, &mut host, &mut ctx, (Key::Right, true), (3, 33.0));
+    assert_eq!(marks(&host).1, Some((490.0, 503.0)));
+    ctx.shift = false;
+    let out = g.press_key(&mut host, &ctx, Key::Char('l'), None);
+    let said = emitted(&out.expect("the loop's key"), 50);
+    assert_eq!(said[0].last(), Some(&OscType::Bool(true)), "{said:?}");
+}
+
 /// A view whose vertical measures **frequency** has a second axis and it is not
 /// a value: its selection is a band of bins, which is its own field in the
 /// document's selection and a later milestone's gesture. So a marquee over a

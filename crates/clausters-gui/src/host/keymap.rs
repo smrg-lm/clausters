@@ -61,6 +61,14 @@ pub enum Verb {
     ToStart,
     /// ...and to its end.
     ToEnd,
+    /// The position cursor a step back, faster while the key is held.
+    CursorBack,
+    /// ...and a step forward.
+    CursorForward,
+    /// The selection's edge a step back, from the cursor where there is none.
+    SelectBack,
+    /// ...and a step forward.
+    SelectForward,
     Copy,
     Cut,
     Paste,
@@ -86,7 +94,7 @@ pub enum Verb {
 
 impl Verb {
     /// Every host verb, with the name the table and the wire spell it with.
-    pub const ALL: [(Verb, &'static str); 21] = [
+    pub const ALL: [(Verb, &'static str); 25] = [
         (Verb::ViewAll, "view_all"),
         (Verb::ViewSelection, "view_selection"),
         (Verb::ZoomTimeIn, "zoom_time_in"),
@@ -97,6 +105,10 @@ impl Verb {
         (Verb::Loop, "loop"),
         (Verb::ToStart, "to_start"),
         (Verb::ToEnd, "to_end"),
+        (Verb::CursorBack, "cursor_back"),
+        (Verb::CursorForward, "cursor_forward"),
+        (Verb::SelectBack, "select_back"),
+        (Verb::SelectForward, "select_forward"),
         (Verb::Copy, "copy"),
         (Verb::Cut, "cut"),
         (Verb::Paste, "paste"),

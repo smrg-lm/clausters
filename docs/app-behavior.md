@@ -1994,6 +1994,15 @@ code that keeps it lives.
   button or in the panel's choice. *(Found 2026-12-29: the panel opened over the
   master, so an effect meant for the track in hand was heard over every one, and
   the `E` bypassed the chain where a hand looked for its effects.)*
+- **The arrows walk the position cursor, and Shift selects with it**, in every
+  view on a time axis: the takes, the multitrack and the roll, by the one verb
+  (`gestures::walk`). A press is a pixel, or a sample where one is wider, so the
+  smallest place seen can be reached; a key held goes faster with the time held
+  and not with the platform's repeats, up to half the view a second, and the
+  view follows. The edge a selection was begun with stays: the other arrow takes
+  back what one added. A key held is one sweep, let go of once it is up. Where
+  arrows have a use of their own (a page's notes, a list, a field) they keep it.
+  *(Decided 2026-12-29, the user.)*
 - **An editor always has a position cursor.** The audio and multitrack
   editors hold it as a place, never as "none": a file opens with it at the
   start, a click, a selection let go, a locate or an edit landing moves it,

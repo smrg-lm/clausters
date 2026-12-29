@@ -176,6 +176,9 @@ impl PointsEditor {
                     "play" | "pause" | "stop" | "loop" | "to_start" | "to_end" => {
                         state.refuse_absent("a curve does not play here");
                     }
+                    "cursor_back" | "cursor_forward" | "select_back" | "select_forward" => {
+                        state.refuse_absent("a curve has no position cursor of its own");
+                    }
                     "view_all" | "zoom_time_in" | "zoom_time_out" | "zoom_height_in"
                     | "zoom_height_out" => {
                         state.refuse_absent("a curve's window shows all of it");

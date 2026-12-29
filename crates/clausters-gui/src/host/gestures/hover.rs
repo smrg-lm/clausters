@@ -171,6 +171,7 @@ impl Gestures {
         self.rest.is_some()
             || self.hold.is_some()
             || self.still.is_some()
+            || self.walking()
             || self.rest_on.is_some_and(|r| !r.told || r.leaving.is_some())
     }
 
@@ -295,6 +296,7 @@ impl Gestures {
         if self.still.is_some_and(|(_, over)| ctx.now_ms >= over) {
             self.end_run(host, ctx, &mut out);
         }
+        self.walk_elapsed(host, ctx, &mut out);
         if let Some(hold) = self.hold.take_if(|h| ctx.now_ms - h.since >= HOLD_MS) {
             out.extend(self.held(host, ctx, hold.at));
         }

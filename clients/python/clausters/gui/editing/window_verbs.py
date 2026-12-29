@@ -228,6 +228,26 @@ class WindowVerbs:
         """The position cursor to the end -- the window's ``to_end`` (`verb`)."""
         return self.verb("to_end")
 
+    def cursor_back(self) -> bool:
+        """The position cursor a step back: a pixel, or a sample where samples
+        are drawn -- the window's ``cursor_back`` (`verb`)."""
+        return self.verb("cursor_back")
+
+    def cursor_forward(self) -> bool:
+        """The position cursor a step forward -- the window's
+        ``cursor_forward`` (`verb`)."""
+        return self.verb("cursor_forward")
+
+    def select_back(self) -> bool:
+        """The selection's moving edge a step back, from the position cursor
+        with nothing selected -- the window's ``select_back`` (`verb`)."""
+        return self.verb("select_back")
+
+    def select_forward(self) -> bool:
+        """The selection's moving edge a step forward -- the window's
+        ``select_forward`` (`verb`)."""
+        return self.verb("select_forward")
+
     def loop(self) -> bool:
         """The loop switch, on or off -- the window's ``loop`` (`verb`)."""
         return self.verb("loop")

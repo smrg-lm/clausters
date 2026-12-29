@@ -347,6 +347,8 @@ the take's markers into the file as its cue points.
 | `Space` | play or stop |
 | `L` | loop on or off |
 | `Home`, `End` | go to start, go to end |
+| `Left`, `Right` | move the cursor, faster while held; sample by sample zoomed in |
+| `Shift+Left`, `Shift+Right` | select from the cursor, or move the edge of the selection |
 | `R` | zoom to fit |
 | `W`, `S`, `B` | waveform, spectrogram, both |
 | `1`, `2`, `3`, `4` | time, box, lasso and brush over the spectrogram |

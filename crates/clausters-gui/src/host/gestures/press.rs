@@ -106,6 +106,8 @@ impl Gestures {
         let mut out = Vec::new();
         // a press shows the caret where it lands
         host.caret_moved(ctx.now_ms);
+        self.end_walk(host, ctx, &mut out);
+        self.walk = None;
         // **One press per gesture**, which is the single-pointer rule the touch
         // slot already states for fingers and nothing stated for the pointer. A
         // press arriving while a drag is in flight is never a new gesture: it is

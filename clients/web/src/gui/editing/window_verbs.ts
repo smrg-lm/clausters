@@ -84,6 +84,32 @@ export abstract class WindowVerbs {
         return this.verb("to_end");
     }
 
+    /**
+     * The position cursor a step back: a pixel, or a sample where samples are
+     * drawn. The window's `cursor_back`.
+     */
+    cursorBack(): Promise<boolean> {
+        return this.verb("cursor_back");
+    }
+
+    /** The position cursor a step forward: the window's `cursor_forward`. */
+    cursorForward(): Promise<boolean> {
+        return this.verb("cursor_forward");
+    }
+
+    /**
+     * The selection's moving edge a step back, from the position cursor with
+     * nothing selected: the window's `select_back`.
+     */
+    selectBack(): Promise<boolean> {
+        return this.verb("select_back");
+    }
+
+    /** The selection's moving edge a step forward: the window's `select_forward`. */
+    selectForward(): Promise<boolean> {
+        return this.verb("select_forward");
+    }
+
     /** The loop switch, on or off: the window's `loop`. */
     loop(): Promise<boolean> {
         return this.verb("loop");

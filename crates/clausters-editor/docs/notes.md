@@ -323,6 +323,8 @@ off to record.
 | `L`, `Shift+L` | loop, stop at end |
 | `K` | the metronome |
 | `Home`, `End` | go to start, go to end |
+| `Left`, `Right` | move the cursor, faster while held |
+| `Shift+Left`, `Shift+Right` | select time from the cursor, or move the edge of the time selected |
 | `R` | zoom to fit |
 | `1` to `5` | pointer, pencil, eraser, scissors, stretch |
 | `G`, `M` | snap to grid, edit monophonically |

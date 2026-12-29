@@ -1169,6 +1169,8 @@ files there.
 | `Ctrl+R` | record, or end the recording |
 | `Alt+A` | arm the held tracks, or let them go |
 | `Home`, `End` | go to start, go to end |
+| `Left`, `Right` | move the cursor, faster while held; sample by sample zoomed in |
+| `Shift+Left`, `Shift+Right` | select time from the cursor, or move the edge of the time selected |
 | `R` | zoom to fit: the time from the start to the end of the last box, and the tracks as tall as the window shares out |
 | `E`, `J`, `Q` | split, join, quantize |
 | `Alt+Left`, `Alt+Right` | nudge the boxes earlier, later |

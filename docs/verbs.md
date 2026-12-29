@@ -64,6 +64,10 @@ The verdict is one of three:
 | `window` | `loop` | `Editor.loop` | `Editor.loop` | **api** |
 | `window` | `to_start` | `Editor.to_start` | `Editor.toStart` | **api** — the multitrack's `rewind` also cues a stopped transport there |
 | `window` | `to_end` | `Editor.to_end` | `Editor.toEnd` | **api** |
+| `window` | `cursor_back` | `Editor.cursor_back` | `Editor.cursorBack` | **api** — a step of the arrow's; a script that knows the place says it with the transport's `locate` |
+| `window` | `cursor_forward` | `Editor.cursor_forward` | `Editor.cursorForward` | **api** |
+| `window` | `select_back` | `Editor.select_back` | `Editor.selectBack` | **api** |
+| `window` | `select_forward` | `Editor.select_forward` | `Editor.selectForward` | **api** |
 | `window` | `copy` | `Editor.copy` | `Editor.copy` | **api** |
 | `window` | `cut` | `Editor.cut` | `Editor.cut` | **api** |
 | `window` | `paste` | `Editor.paste` | `Editor.paste` | **api** |

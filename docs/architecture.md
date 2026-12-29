@@ -197,6 +197,7 @@ third column is empty is a concept with one implementation.
 | What was used recently | `host::recent` | |
 | What a reader may prefer for each application, what each preference is until chosen, and the window they are chosen in | `clausters_apps::preferences` (`Row`, `Section`, `Preferences`, `Shown`), every application's gathered by `clausters_apps::editing::preferences`; kept, shown over a window and put in force at the space bar by `host::preferences`; the code editor composes the same window over sections of its own | |
 | The view brought to a position cursor that no pointer on it put | `gestures::nav::show_place` on a time axis and `gestures::focus::reveal` through the planes that pan a page, where `Host::cursor_in_view` says so | An application says where it put the cursor (the `placed` effect) and moves no view |
+| The position cursor and a selection's edge moved by keys: the step, its speed while a key is held, which edge moves | `gestures::walk` in the host, over the view `Gestures::addressed` picks for Home and End too | |
 | The look in force, light, dark or the system's, and the reader's choice of it | `host::look`, followed from the desktop by the native shell and from `prefers-color-scheme` by the page's | |
 | The colors and the sizes a window is drawn in, out of the look, the theme in force, the configuration, a script's tables and each application's own | `host::style` | |
 | A theme's file, read and written, and the two tables it is laid as | `clausters_core::formats::theme`, which the host and both clients call | |
