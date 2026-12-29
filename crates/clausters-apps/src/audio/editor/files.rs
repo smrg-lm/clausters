@@ -414,8 +414,11 @@ impl AudioEditor {
     }
 
     /// The file the one in focus is: the one a save writes over, or the one
-    /// it was decoded from.
+    /// it was decoded from. `None` with no file open, whatever was last.
     pub(crate) fn read_from(&self) -> Option<&str> {
+        if !self.open_files.open {
+            return None;
+        }
         let target = Some(self.file.target.as_str()).filter(|path| !path.is_empty());
         self.file.decoded_from.as_deref().or(target)
     }
@@ -540,9 +543,21 @@ impl AudioEditor {
     /// take under the position cursor or a selection puts them at its end,
     /// where a paste at a cursor left past it used to land at the end while
     /// the view it opened was measured from past it.
-    pub(super) fn keep_on_take(&mut self) {
+    ///
+    /// **And the view stays the one that is drawn**, of a take that was `was`
+    /// frames long: what is sent with the next answer is the window's own, as
+    /// long as it was and never past the take, where the whole take, which a
+    /// view nobody moved is, would be another view after an edit.
+    pub(super) fn keep_on_take(&mut self, was: u64) {
         let length = self.length();
+        let drawn = self.window_state.widget.is_some() && was > 0;
         let presentation = &mut self.file.presentation;
+        if drawn && was != length {
+            let (start, len) = presentation.viewport.unwrap_or((0.0, was as f64));
+            let len = len.min(length as f64);
+            let start = start.min(length as f64 - len);
+            presentation.viewport = (len > 0.0).then_some((start, len));
+        }
         presentation.cursor = presentation.cursor.min(length);
         presentation.selection = presentation
             .selection
@@ -1322,7 +1337,7 @@ impl AudioFileState {
         {
             roots.push(opened);
         }
-        roots.extend(self.alone.as_ref().map(super::alone::Alone::source));
+        roots.extend(self.alone.as_ref().and_then(super::alone::Alone::source));
         roots
     }
 }

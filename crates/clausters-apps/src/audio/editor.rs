@@ -2501,7 +2501,7 @@ impl AudioEditor {
         if let Some((_, stands)) = self.step_landing(payload) {
             self.stand_stepped(stands);
         }
-        self.keep_on_take();
+        self.keep_on_take(was.parts.frames());
         self.ensure_envelope();
         true
     }

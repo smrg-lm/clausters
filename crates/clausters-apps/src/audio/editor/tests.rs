@@ -2346,6 +2346,10 @@ fn a_region_alone_is_what_a_copy_over_it_is_of() {
     ));
     let states = editor.actions(0, Default::default(), false, false, false, false);
     assert!(states["measure_region"].enabled && !states["hear_region"].enabled);
+    // every frequency of a stretch is the take: it is measured, not rendered
+    let (steps, _) = editor.isolate(Use::Measure, 0).unwrap();
+    assert_eq!(steps.len(), 1);
+    assert!(!sends(&steps_json(&steps), "/buffer_spectral"));
     swept(&mut editor, 4);
     let isolates = |asked, used| matches!(asked, Some(Command::Isolate(u)) if u == used);
     assert!(isolates(asked(&editor, copy), Use::Copy));

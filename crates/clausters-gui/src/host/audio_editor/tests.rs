@@ -5291,6 +5291,61 @@ fn an_audio_window_finds_its_zoom_in_the_project() {
     let _ = std::fs::remove_dir(&folder);
 }
 
+/// **An answer that edits nothing moves no view**: after a cut and its undo,
+/// which keep the window's length, a copy leaves it where it was, and a paste
+/// past its end opens it to the end of what it put in.
+#[test]
+fn the_view_after_an_undone_cut_stays() {
+    let path = take("view-undone", 48_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let widget = widget_of(&host, def_id);
+    let nav = |h: &Host| {
+        let (nav, total) = h.timeline_nav(widget).expect("an axis");
+        (nav.start, nav.len, total)
+    };
+    assert_eq!(nav(&host), (0.0, 48_000.0, 48_000));
+    let verb = |host: &mut Host, on: i32, args: Vec<OscType>| {
+        let event = host.event_message(on, 1, args);
+        assert!(host.deliver(def_id, &event));
+    };
+    let span = |tag: &str| {
+        vec![
+            OscType::String(tag.into()),
+            OscType::Double(12_000.0),
+            OscType::Double(12_000.0),
+        ]
+    };
+    verb(&mut host, widget, span("copy_cut"));
+    until(&mut host, "the cut never landed", |h| nav(h).2 == 36_000);
+    verb(&mut host, def_id, vec![OscType::String("undo".into())]);
+    until(&mut host, "the undo never landed", |h| nav(h).2 == 48_000);
+    let left = nav(&host);
+    assert_eq!(left, (0.0, 36_000.0, 48_000), "an edit does not zoom");
+    verb(&mut host, widget, span("copy"));
+    ask(&mut host, def_id, json!({"query": "file"}));
+    assert_eq!(nav(&host), left);
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// **A window with no file open names none**: its title is the
+/// application's, and so is what a script reads of it.
+#[test]
+fn a_window_whose_file_was_closed_names_none() {
+    let path = take("closed-title", 4_800);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    assert!(host.window_title(def_id).unwrap().contains("closed-title"));
+    let close = host.event_message(def_id, 1, vec![OscType::String("close_file".into())]);
+    assert!(host.deliver(def_id, &close));
+    until(&mut host, "the title still names it", |h| {
+        !h.window_title(def_id).unwrap().contains("closed-title")
+    });
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **The working folder deleted under an open editor**: the peaks of the
 /// file it opened are a cache, measured again as the window comes back,
 /// the folder made again; the samples an edit wrote there went for good,

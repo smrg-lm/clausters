@@ -36,7 +36,9 @@ pub(super) struct Alone {
     /// The stretch of the take the file stands for.
     first: u64,
     frames: u64,
-    source: SourceId,
+    /// The file; `None` of a stretch of time measured, which is the take's
+    /// own samples and is rendered to nothing.
+    source: Option<SourceId>,
     report: Option<Report>,
     /// A copy names the file, so it is not this one's to delete.
     copied: bool,
@@ -109,7 +111,7 @@ impl AudioEditor {
             key,
             first: 0,
             frames: 1,
-            source,
+            source: Some(source),
             report: None,
             copied: false,
         });
@@ -119,14 +121,26 @@ impl AudioEditor {
     fn alone(&self) -> Option<&Alone> {
         let key = self.alone_key()?;
         let held = self.file.alone.as_ref()?;
-        (held.key == key && self.file.sources.contains_key(&held.source)).then_some(held)
+        let kept = |source| self.file.sources.contains_key(&source);
+        (held.key == key && held.source.is_none_or(kept)).then_some(held)
+    }
+
+    /// [`alone`](Self::alone), where it is a file to be heard and copied.
+    fn alone_file(&self) -> Option<&Alone> {
+        self.alone().filter(|alone| alone.source.is_some())
     }
 
     /// **The steps that render the region selected alone**, for `used`; none
-    /// when it is rendered already.
+    /// when it is rendered already. **A stretch of time is only measured**:
+    /// every frequency of it is the take as it is.
     pub(super) fn isolate(&self, used: Use, seq: i64) -> Result<(Vec<Step>, Isolated), String> {
         let key = self.alone_key().ok_or(NOTHING_TO_MEASURE)?;
-        if let Some(alone) = self.alone() {
+        let measured = used == Use::Measure;
+        let held = match measured {
+            true => self.alone(),
+            false => self.alone_file(),
+        };
+        if let Some(alone) = held {
             let isolated = Isolated {
                 alone: alone.clone(),
                 file: None,
@@ -137,6 +151,9 @@ impl AudioEditor {
                 seq,
             };
             return Ok((Vec::new(), isolated));
+        }
+        if measured && self.region().is_none() {
+            return self.measured_time(key, seq);
         }
         // one revision renders many: each file has a number of its own
         let number = self.window_state.shared.number();
@@ -187,7 +204,7 @@ impl AudioEditor {
                 key,
                 first: made.first,
                 frames: made.frames,
-                source,
+                source: Some(source),
                 report: None,
                 copied: false,
             },
@@ -199,6 +216,42 @@ impl AudioEditor {
             seq,
         };
         Ok((made.steps, isolated))
+    }
+
+    /// The one step that measures the stretch of time of `key` in the take.
+    fn measured_time(&self, key: Key, seq: i64) -> Result<(Vec<Step>, Isolated), String> {
+        let (first, end) = key.region.span;
+        let end = end.min(self.length());
+        if end <= first {
+            return Err(NOTHING_TO_MEASURE.into());
+        }
+        let list = self.edited_list(first, end)?;
+        let number = self.window_state.shared.number();
+        let made = self.render_output(&format!("measure-{number}"), Use::Measure.verb())?;
+        let statistics = format!("{}.json", made.path);
+        let out = renders::Output {
+            path: String::new(),
+            peaks: String::new(),
+            statistics: statistics.clone(),
+            ..made
+        };
+        let isolated = Isolated {
+            alone: Alone {
+                key,
+                first,
+                frames: end - first,
+                source: None,
+                report: None,
+                copied: false,
+            },
+            file: None,
+            statistics,
+            scratch: Vec::new(),
+            revision: self.file.revision,
+            used: Use::Measure,
+            seq,
+        };
+        Ok((vec![renders::consolidate(&list, &out)], isolated))
     }
 
     /// **A region alone landed**: the one before it goes, and what it was
@@ -230,7 +283,13 @@ impl AudioEditor {
             out.delete_files.extend(scratch);
             alone.report = Some(Report::read(&statistics)?);
             out.delete_files.extend(self.forget_alone());
-            self.add_source_as(alone.source, file);
+            if let Some(source) = alone.source {
+                self.add_source_as(source, file);
+            }
+        } else if !statistics.is_empty() {
+            alone.report = Some(Report::read(&statistics)?);
+            out.delete_files.push(statistics);
+            out.delete_files.extend(self.forget_alone());
         }
         if matches!(used, Use::Copy | Use::Cut) {
             alone.copied = true;
@@ -256,8 +315,10 @@ impl AudioEditor {
         let Some(old) = self.file.alone.take().filter(|old| !old.copied) else {
             return Vec::new();
         };
-        self.file.rates.remove(&old.source);
-        let gone = self.file.sources.remove(&old.source);
+        let gone = old.source.and_then(|source| {
+            self.file.rates.remove(&source);
+            self.file.sources.remove(&source)
+        });
         gone.map(|gone| gone.files(&self.window_state.analyses))
             .unwrap_or_default()
     }
@@ -266,7 +327,8 @@ impl AudioEditor {
     /// the region's own start counted apart.
     fn copy_alone(&self, alone: &Alone) -> Clipboard {
         let width = self.edited_width();
-        let mut list = self.file_list(&self.tree_of(&[part(alone.source, 0, alone.frames)]));
+        let file = alone.source.map(|source| part(source, 0, alone.frames));
+        let mut list = self.file_list(&self.tree_of(file.as_slice()));
         list.channels = width;
         let files = list.files.values().map(|f| f.path.to_string()).collect();
         let id = self.window_state.shared.keep_copy(list);
@@ -308,7 +370,7 @@ impl AudioEditor {
             return false;
         }
         // a stretch of time is heard as it is
-        let wanted = self.region().is_some() && self.alone().is_none();
+        let wanted = self.region().is_some() && self.alone_file().is_none();
         let Some(key) = self.alone_key().filter(|_| wanted) else {
             return false;
         };
@@ -325,7 +387,8 @@ impl AudioEditor {
     pub(crate) fn awaits_region(&self) -> bool {
         self.window_state.alone
             && self.open_files.open
-            && (self.window_state.sweeping || (self.region().is_some() && self.alone().is_none()))
+            && (self.window_state.sweeping
+                || (self.region().is_some() && self.alone_file().is_none()))
     }
 
     /// **The region alone `file` is heard as**, while a region is selected in
@@ -336,7 +399,10 @@ impl AudioEditor {
         let sweeping = self.window_state.sweeping && std::ptr::eq(file, &self.file);
         let on = self.window_state.alone && (sweeping || self.region_of(file).is_some());
         let held = file.alone.as_ref().filter(|_| on)?;
-        file.sources.contains_key(&held.source).then_some(held)
+        (held
+            .source
+            .is_some_and(|source| file.sources.contains_key(&source)))
+        .then_some(held)
     }
 
     /// What the region selected measures alone, as a script reads it; `null`
@@ -454,7 +520,7 @@ impl Alone {
     }
 
     /// The file it is, which also tells one region heard alone from another.
-    pub(super) fn source(&self) -> SourceId {
+    pub(super) fn source(&self) -> Option<SourceId> {
         self.source
     }
 
@@ -472,10 +538,10 @@ impl Alone {
         }
         let silence = parts::Tree::from_parts(&silence, &rates).unwrap_or_default();
         let end = (self.first + self.frames).min(silence.frames());
-        if self.first >= end {
+        let Some(source) = self.source.filter(|_| self.first < end) else {
             return silence;
-        }
-        let mut alone = part(self.source, 0, end - self.first);
+        };
+        let mut alone = part(source, 0, end - self.first);
         alone.channels = self.key.chosen.as_ref().map(|chosen| {
             let at = |c| chosen.iter().position(|chosen| *chosen == c);
             (0..file.channels)
@@ -515,7 +581,7 @@ mod tests {
         e.hear_region(Some(true));
         let land = |e: &mut AudioEditor, used: Use| {
             let (_, isolated) = e.isolate(used, 0).unwrap();
-            if isolated.file.is_some() {
+            if !isolated.statistics.is_empty() {
                 let mut measured = Statistics::new(1, 48_000.0);
                 measured.push(&vec![0.5; 24_000]);
                 measured.finish().write(&isolated.statistics).unwrap();
@@ -534,7 +600,7 @@ mod tests {
         let mut at = 0;
         for part in list.tree.to_vec() {
             let range = part.source.range.unwrap();
-            match part.source.source == alone.source {
+            match Some(part.source.source) == alone.source {
                 true => {
                     assert_eq!((at, part.channels), (alone.first, Some(vec![-1, 0])));
                 }
@@ -556,15 +622,28 @@ mod tests {
         let next = json!({"start": 0.5, "end": 0.6, "low": 100.0, "high": 900.0});
         e.select_region(&next, &mut Outcome::default());
         land(&mut e, Use::Hear);
-        assert!(e.file.sources.contains_key(&alone.source));
-        let second = e.file.alone.clone().unwrap().source;
+        let held = |e: &AudioEditor, alone: &Alone| {
+            let source = alone.source.expect("a file");
+            e.file.sources.contains_key(&source)
+        };
+        assert!(held(&e, &alone));
+        let second = e.file.alone.clone().unwrap();
         e.select_region(&request, &mut Outcome::default());
         land(&mut e, Use::Hear);
-        assert!(!e.file.sources.contains_key(&second));
+        assert!(!held(&e, &second));
 
         e.set_span(None);
         let back = e.held_takes(48_000.0, |_, _| true).remove(0);
         assert_eq!(back.revision, plain.revision, "no region, no silence");
+
+        // a stretch of time measured is no file, and is read as a region is
+        let made = e.file.sources.len();
+        e.set_span(Some((0.0, 24_000.0)));
+        let out = land(&mut e, Use::Measure);
+        assert_eq!(out.written.unwrap()["statistics"], e.region_statistics());
+        assert_eq!(e.region_statistics()["channels"][0]["energy"], json!(0.125));
+        assert!(e.file.sources.len() < made, "the region before it goes");
+        assert!(e.isolate(Use::Measure, 0).unwrap().0.is_empty(), "kept");
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

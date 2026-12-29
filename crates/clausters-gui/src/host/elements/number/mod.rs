@@ -775,6 +775,10 @@ impl Element for Number {
         })
     }
 
+    fn leaves_clipboard(&self) -> bool {
+        !self.writing() && !self.marked()
+    }
+
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
         if self.gives_the_clipboard() && matches!(verb, Verb::Copy | Verb::Paste) {
             return None;

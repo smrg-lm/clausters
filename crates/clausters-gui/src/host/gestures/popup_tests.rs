@@ -1334,6 +1334,50 @@ fn a_control_a_press_turned_leaves_home_and_end_to_the_window() {
     assert_ne!(value_of(&host, 7), turned, "reached by the keyboard");
 }
 
+/// **A copy and a paste after a control is turned by hand are the
+/// window's**, where the window offers them: nothing on the screen says the
+/// control has them. One the keyboard reached, and one in a window that
+/// offers none, copies its value.
+#[test]
+fn a_control_a_press_turned_leaves_the_clipboard_to_the_window() {
+    let window = |actions: &str| {
+        host_from(&format!(
+            r#"{{"type":"window","margin":0,{actions}"children":[
+                {{"id":7,"type":"slider","min":0.0,"max":10.0,"value":2.5}},
+                {{"id":8,"type":"number","min":0.0,"max":10.0,"value":2.5}}]}}"#
+        ))
+    };
+    let offers = r#""actions":{"copy":
+        {"kind":"command","target":{"kind":"window"},"enabled":true}},"#;
+    let ctx = ctx();
+    let copied = |host: &mut Host, id: i32, pressed: bool| {
+        let mut g = Gestures::default();
+        let (x, y) = mid(rect_of(host, &ctx, id));
+        if pressed {
+            g.press(host, &ctx, x, y);
+            g.drag_to(host, &ctx, x, y - 12.0);
+            g.release(host, &ctx, x, y - 12.0);
+        } else {
+            press_key(&mut g, host, &ctx, Key::Tab);
+            host.focus(1, id);
+        }
+        host.clipboard.set_text("before");
+        let effects = g.command(host, &ctx, "copy");
+        let copy = OscType::String("copy".into());
+        let asked = (emitted(&effects, 1).iter()).any(|args| args.first() == Some(&copy));
+        (host.clipboard.text() != "before", asked)
+    };
+    for id in [7, 8] {
+        assert_eq!(copied(&mut window(offers), id, true), (false, true), "{id}");
+        assert_eq!(
+            copied(&mut window(offers), id, false),
+            (true, false),
+            "{id}"
+        );
+        assert_eq!(copied(&mut window(""), id, true), (true, false), "{id}");
+    }
+}
+
 // ---- what a container shows of itself ----
 
 const SECTION: &str = r#"{"type":"window","margin":0,"flow":"col","status":false,"children":[

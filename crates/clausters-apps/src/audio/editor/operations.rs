@@ -741,7 +741,7 @@ impl Application for AudioEditor {
                         if let Some(processes) = contents.processed {
                             editor.processed(processes);
                         }
-                        editor.keep_on_take();
+                        editor.keep_on_take(was.parts.frames());
                         if let Some(record) = &delta.outcome.record {
                             let structure = services.histories.structure_of(Object {
                                 member: delta.target.member,

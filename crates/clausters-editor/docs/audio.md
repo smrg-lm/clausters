@@ -10,7 +10,8 @@ list of open files, and shows one at a time.
   on one shows it, and the arrows go from one to the next; the one playing is
   marked. Under the list, the
   **inspector** says what the file shown is: the file it was read from, its
-  format, sample rate, channels, length, size and tags. **Analyze
+  format, sample rate, channels, length, size and tags, which are the file's on
+  the disk until a save writes the take over it. **Analyze
   statistics**, at its head (also in the Process menu), measures the take as it is now:
   peak, true peak, DC offset and RMS of each channel, and the EBU R128
   loudness. Measuring is not an edit.
@@ -205,7 +206,9 @@ A region is also a sound of its own:
   in this take, in another or in a new file.
 - **Measure region** says its peak and its RMS over the region's time, or those
   of a plain time selection, in the
-  **Spectral edit** panel, and its RMS in the status bar.
+  **Spectral edit** panel, and its RMS in the status bar. A region of minutes
+  takes about a minute, since it is rendered first; a time selection is
+  measured as it is, in a second or two.
 
 What you hear and copy reaches a little past the region, up to one analysis
 window on each side, because the sound of its edges does.

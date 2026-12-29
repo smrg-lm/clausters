@@ -493,10 +493,7 @@ impl Gestures {
         verb: Verb,
         clipboard: &mut Clip,
     ) -> Option<Vec<GestureEffect>> {
-        let (fdef, id) = host.focused()?;
-        if fdef != ctx.def_id {
-            return None;
-        }
+        let id = host.verb_focus(ctx.def_id, verb.name())?;
         let placed = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)?;
         let (rect, scale, indent) = placed
             .iter()

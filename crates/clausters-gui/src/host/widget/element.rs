@@ -2977,6 +2977,13 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **Whether a copy and a paste are the window's**, where it offers them,
+    /// with the focus a press left here: nothing of it is selected and nothing
+    /// shows the focus, so what a hand means is what it selected behind.
+    fn leaves_clipboard(&self) -> bool {
+        self.turns()
+    }
+
     /// **The focus left this element**: what it was in the middle of is
     /// settled, and whatever that comes to is reported like a key's answer.
     ///

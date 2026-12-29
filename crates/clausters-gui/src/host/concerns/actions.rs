@@ -24,17 +24,29 @@ impl Host {
     /// **Action `name` in window `def`, as it reads now**, or `None` when
     /// nothing in the window describes it.
     pub(crate) fn action_state(&self, def: i32, name: &str, clip: &Clip) -> Option<ActionState> {
-        let focused = self
-            .focused()
-            .filter(|(window, _)| *window == def)
-            .map(|(_, id)| id);
         resolve(
             self.window_def(def)?,
-            focused,
+            self.verb_focus(def, name),
             self.window_selected(def),
             name,
             clip,
         )
+    }
+
+    /// **The focused element that verb `name` is offered to** in window `def`:
+    /// the one with the focus, but for a copy and a paste the window offers
+    /// where a press alone left it the focus and it
+    /// [leaves them](crate::host::widget::Element::leaves_clipboard).
+    pub(crate) fn verb_focus(&self, def: i32, name: &str) -> Option<i32> {
+        let (_, id) = self.focused().filter(|(window, _)| *window == def)?;
+        let tree = self.window_def(def)?;
+        let left = matches!(name, "copy" | "paste")
+            && !self.focus_ring_shown()
+            && tree.actions.contains_key(name)
+            && dialog_of(tree).is_none()
+            && (tree.find(id).and_then(|w| w.kind.as_element()))
+                .is_some_and(|el| el.leaves_clipboard());
+        (!left).then_some(id)
     }
 
     /// **Whether the view window `def`'s actions address holds a

@@ -984,7 +984,9 @@ code that keeps it lives.
   (`Host::set_take_total`). A list's length is registered as the list is set,
   before its picture is read, so a view set in the same answer stands, and it
   is the list's length that the axis keeps: the picture of the take before an
-  edit, drawn until the new one has come, never registers its own.
+  edit, drawn until the new one has come, never registers its own. The editor
+  holds the same window the host draws (`AudioEditor::keep_on_take`), so what
+  answers later, a copy or a measure, moves no view.
 - **A paste lands at its end and is shown whole.** The position cursor, and
   the play cursor with it, goes to the end of what a paste put in; where that
   runs past what the view shows, the view opens out until the pasted span is
@@ -1742,8 +1744,6 @@ code that keeps it lives.
   being asked about. A multitrack's files take a moment to land, and until then
   the take is unsaved work: a save waits for it, a window whose client keeps
   its changes closes after it, and an undo is refused.
-- **What is armed is the window's; how a track is monitored and whether it is
-  record safe are the track's.** Arming writes no history and no file, so a
 - **An undo while a recording rolls stops at where it began.** It takes back
   what was done since, and nothing before, which is refused in words: the
   recording is what the hand did last, and in a new multitrack the step before
@@ -1752,6 +1752,8 @@ code that keeps it lives.
 - **A take whose track is gone is said.** The file of a track removed while it
   was recorded is a source as the others are, on no track, and the landing says
   so.
+- **What is armed is the window's; how a track is monitored and whether it is
+  record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so. A window
   closed is armed no more, a roll's among them.
 - **The device's input is opened by the first track armed or monitored**, never
@@ -1870,7 +1872,10 @@ code that keeps it lives.
   list in a dialog keeps them, since nothing behind it can be meant. A fader
   and a dial leave `Home` and `End` too once a press has turned them, and keep
   the arrows, which step them; one reached with Tab shows its ring and keeps
-  them all.
+  them all. **So with a copy and a paste**, where the window offers them: after
+  a knob, a fader or a number is turned by hand they are the window's, since
+  nothing on the screen says the control has them. In a window that offers
+  none, a script's panel, they copy and paste the control's value.
 - **An edit is in the history; a view state is not.** Cuts, pastes, strokes,
   curve points and Apply are history entries; which layer is shown, which
   channels are folded, which folders of a multitrack are folded, the scroll
