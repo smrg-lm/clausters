@@ -698,6 +698,9 @@ pub struct Host {
     /// (`"kept"`), or was handed (its `kept` prop): told again only once it
     /// moved (`concerns::kept`).
     pub(crate) told_kept: HashMap<i32, serde_json::Map<String, Value>>,
+    /// What the widgets each window no longer holds were left as (a panel
+    /// closed), which they are again when the window holds them.
+    pub(crate) away: HashMap<i32, widget::reconcile::Away>,
     /// **What each window's owner last handed it of what its document kept**
     /// (its `kept` prop): laid once, not again with every tree it draws.
     pub(crate) handed_kept: HashMap<i32, serde_json::Map<String, Value>>,
@@ -1064,6 +1067,7 @@ impl Host {
             definers: HashMap::new(),
             questions: Default::default(),
             told_kept: HashMap::new(),
+            away: HashMap::new(),
             handed_kept: HashMap::new(),
             status: Default::default(),
             hearing: Default::default(),

@@ -3,23 +3,30 @@
 //! widgets keep, taken as it goes and laid over it the next time it is
 //! defined.
 
+use std::collections::HashSet;
+
 use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::widget::Widget;
 use crate::host::widget::kept::With;
+use crate::host::widget::reconcile::{Away, divided};
 use crate::host::{Host, HostEffect};
 
 impl Host {
     /// **What the widgets of window `id` keep now**, by the names they
     /// remember with `with`: each its state as the props a `/gui_set` takes.
     /// A view on a timeline keeps its group's horizontal window, which is
-    /// where the window over it is held.
+    /// where the window over it is held. A widget away from the tree (its
+    /// panel closed) keeps what it was left as.
     pub(crate) fn kept_of(&self, id: i32, with: With) -> Map<String, Value> {
         let Some(tree) = self.window_def(id) else {
             return Map::new();
         };
-        let mut out = Map::new();
+        let mut out: Map<String, Value> = (self.away.get(&id).into_iter().flatten())
+            .filter(|(_, (kept_with, _))| *kept_with == with)
+            .map(|(name, (_, state))| (name.clone(), Value::Object(state.clone())))
+            .collect();
         for widget in tree.descendants() {
             let Some(remember) = widget.remember.as_ref().filter(|r| r.with == with) else {
                 continue;
@@ -58,17 +65,40 @@ impl Host {
         }
     }
 
-    /// **Window `id`, defined the first time, finds its widgets as they were
-    /// left**: what was kept under its key is set on the widgets that
-    /// remember those names with the application, as a `/gui_set` sets them.
-    pub(crate) fn restore_window(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
-        let Some(key) = self.window_remember_key(id).map(str::to_string) else {
-            return;
-        };
-        let kept = self.remembered.widgets(&key);
-        if kept.is_empty() {
+    /// The names window `id` has had widgets under: the ones it holds that
+    /// remember, and the ones `away`. None for one not defined yet.
+    pub(crate) fn known_names(&self, id: i32, away: &Away) -> HashSet<String> {
+        (self.window_def(id).into_iter())
+            .flat_map(Widget::descendants)
+            .filter_map(|widget| Some(widget.remember.as_ref()?.name.clone()))
+            .chain(away.keys().cloned())
+            .collect()
+    }
+
+    /// **A widget window `id` holds for the first time finds itself as it was
+    /// left**: what was kept under the window's key is set on the widgets that
+    /// remember those names with the application, and what its document kept
+    /// on the ones that do with it, as a `/gui_set` sets them. `known` are the
+    /// names it had before, whose state is the one they have now.
+    pub(crate) fn restore_window(
+        &mut self,
+        id: i32,
+        known: &HashSet<String>,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let new = self.window_def(id).is_some_and(|tree| {
+            (tree.descendants())
+                .filter_map(|widget| widget.remember.as_ref())
+                .any(|remember| !known.contains(&remember.name))
+        });
+        if !new {
             return;
         }
+        let kept = match self.window_remember_key(id).map(str::to_string) {
+            Some(key) => self.remembered.widgets(&key),
+            None => Map::new(),
+        };
+        let handed = self.handed_kept.get(&id).cloned().unwrap_or_default();
         let Some(tree) = self.window_def(id) else {
             return;
         };
@@ -76,17 +106,28 @@ impl Host {
             .descendants()
             .filter_map(|widget| {
                 let remember = widget.remember.as_ref()?;
-                if remember.with != With::Application {
+                if known.contains(&remember.name) {
                     return None;
                 }
-                let Value::Object(state) = kept.get(&remember.name)? else {
+                let from = match remember.with {
+                    With::Application => &kept,
+                    With::Document => &handed,
+                };
+                let Value::Object(state) = from.get(&remember.name)? else {
                     return None;
                 };
                 Some((widget.id?, laid(widget, state)))
             })
             .collect();
         for (widget, props) in sets {
+            let moved = divided(&props.iter().cloned().collect());
             self.set_props(widget, props, effects);
+            if moved
+                && let Some(tree) = self.window_defs.get_mut(&id)
+                && let Some(held) = tree.find_mut(widget)
+            {
+                held.place.split_moved = true;
+            }
         }
     }
 

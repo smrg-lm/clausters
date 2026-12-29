@@ -1207,6 +1207,41 @@ fn a_window_finds_its_widgets_as_they_were_left() {
     assert_eq!(state(&host, 2, 10)["index"], 0);
 }
 
+/// **A widget that leaves the tree and comes back is as it was left**: a
+/// panel closed is composed with nothing in it, and shown again its divider
+/// stands where the hand put it. The window closed meanwhile keeps it too, and
+/// so does one that opens with the panel closed.
+#[test]
+fn a_panel_shown_again_is_as_it_was_left() {
+    let mut host = Host::new();
+    let shown = r#"{"type":"window","w":420,"h":300,"remember":"Files","children":[
+        {"id":4,"type":"layout","flow":"col","children":[
+            {"id":5,"type":"layout","h":80,"remember":"list"},
+            {"id":6,"type":"label","text":"x"}]}]}"#;
+    let closed = r#"{"type":"window","w":420,"h":300,"remember":"Files","children":[
+        {"id":6,"type":"label","text":"x"}]}"#;
+    let height = |host: &Host| {
+        let tree = host.window_def(1).expect("the window");
+        tree.find(5).and_then(|w| w.kept().get("h").cloned())
+    };
+    host.handle_packet(def_msg(1, shown), from());
+    let list = host.window_defs.get_mut(&1).unwrap().find_mut(5).unwrap();
+    assert!(list.place.apply("h", &Value::from(140.0)));
+    list.place.split_moved = true;
+    assert_eq!(height(&host), Some(Value::from(140.0)));
+    host.handle_packet(def_msg(1, closed), from());
+    assert_eq!(height(&host), None);
+    host.handle_packet(def_msg(1, shown), from());
+    assert_eq!(height(&host), Some(Value::from(140.0)), "shown again");
+    // the window closed with the panel away, and opened so
+    host.handle_packet(def_msg(1, closed), from());
+    let mut effects = Vec::new();
+    host.free_own(1, &mut effects);
+    host.handle_packet(def_msg(1, closed), from());
+    host.handle_packet(def_msg(1, shown), from());
+    assert_eq!(height(&host), Some(Value::from(140.0)), "another day");
+}
+
 /// **A window defined again keeps what a hand left its remembered widgets
 /// as**, those with no id among them: a section folded and a strip scrolled
 /// stay so when the owner composes the window again, though it states the

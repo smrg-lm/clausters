@@ -159,9 +159,14 @@ impl Host {
                     diag::warn!("{from}: {GUI_DEF} {id}: {_warning}");
                 }
             }
+            let mut away = self.away.remove(&id).unwrap_or_default();
+            let known = self.known_names(id, &away);
             let held = self.window_defs.get(&id);
+            #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             let first = held.is_none();
-            match self.build_tree(id, &node, blobs, held, &was, another) {
+            let built = self.build_tree(id, &node, blobs, held, &was, another, &mut away);
+            self.away.insert(id, away);
+            match built {
                 Ok(tree) => {
                     self.window_defs.insert(id, tree);
                     self.settle_sizes(id);
@@ -177,10 +182,9 @@ impl Host {
                     self.tree_changed(id, true, effects);
                     // **a window defined the first time finds what its
                     // widgets were left as**; a redefinition keeps what
-                    // they are now
-                    if first {
-                        self.restore_window(id, effects);
-                    }
+                    // they are now, and a widget it holds for the first time
+                    // (a panel that was closed) finds its own too
+                    self.restore_window(id, &known, effects);
                     // and what its document kept, handed by its owner
                     // or, where its file has no room for it, by the project
                     // (an application's window drawn over a file the first
@@ -227,8 +231,11 @@ impl Host {
             // selection of every other lane with it. Splicing the subtree keeps
             // all of that, because everything outside it is the same object it
             // was.
+            let mut away = self.away.remove(&root).unwrap_or_default();
             let held = self.window_defs.get(&root).and_then(|tree| tree.find(id));
-            match self.build_tree(id, &node, blobs, held, &was, false) {
+            let built = self.build_tree(id, &node, blobs, held, &was, false, &mut away);
+            self.away.insert(root, away);
+            match built {
                 Ok(subtree) => {
                     self.damage_whole(root);
                     if let Some(tree) = self.window_defs.get_mut(&root)
@@ -311,6 +318,7 @@ impl Host {
     /// no longer takes the zoom of every other lane with it. Theme groups and
     /// per-widget accents resolve here -- at the mutation point, never per
     /// frame.
+    #[allow(clippy::too_many_arguments)] // what a reconcile reads, each its own
     pub(super) fn build_tree(
         &self,
         id: i32,
@@ -319,10 +327,11 @@ impl Host {
         held: Option<&Widget>,
         was: &HashMap<i32, String>,
         another: bool,
+        away: &mut widget::reconcile::Away,
     ) -> Result<Widget, String> {
         let mut tree = Widget::from_node(id, node, blobs).map_err(|e| e.to_string())?;
         if let Some(held) = held {
-            widget::reconcile::reconcile(held, &mut tree, node, id, was, another);
+            widget::reconcile::reconcile(held, &mut tree, node, id, was, another, away);
         }
         let colors = self.styles.theme_of(&tree);
         widget::resolve_style(&mut tree, &colors);
@@ -388,7 +397,15 @@ impl Host {
         let Some(id) = node.id else {
             return false;
         };
-        match self.build_tree(id, node, &[], None, &HashMap::new(), false) {
+        match self.build_tree(
+            id,
+            node,
+            &[],
+            None,
+            &HashMap::new(),
+            false,
+            &mut HashMap::new(),
+        ) {
             Ok(dialog) if self.registry.add(window, id, node) => {
                 if let Some(tree) = self.window_def_mut(window) {
                     tree.children.push(dialog);
@@ -452,6 +469,7 @@ impl Host {
         self.forget_activity(id);
         // what its widgets keep is taken before the window goes
         self.remember_window(id);
+        self.away.remove(&id);
         self.told_kept.remove(&id);
         self.handed_kept.remove(&id);
         self.damage_drawn(id);

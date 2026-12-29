@@ -152,7 +152,9 @@ impl<'a> Said<'a> {
 /// it -- the registry's own record, read before it is overwritten, which is what
 /// makes "the same kind" a comparison of the wire's word with the wire's word.
 /// `another` says the window now shows another document, whose view is its
-/// own. `fresh` is edited in place and is what the host then draws.
+/// own. `away` is what the widgets that left the tree before were left as,
+/// which the ones back in it take and the ones gone from it now join.
+/// `fresh` is edited in place and is what the host then draws.
 pub fn reconcile(
     held: &Widget,
     fresh: &mut Widget,
@@ -160,6 +162,7 @@ pub fn reconcile(
     root_id: i32,
     was: &HashMap<i32, String>,
     another: bool,
+    away: &mut Away,
 ) {
     let said = Said {
         another,
@@ -182,23 +185,37 @@ pub fn reconcile(
     // panel's row added) says nothing of it even where it states the
     // section's first fold; the sections and the strips of an application's
     // panels have no id, which is why the name is the match.
-    let mut kept = HashMap::new();
-    kept_by_name(held, another, &mut kept);
-    if !kept.is_empty() {
-        lay_by_name(fresh, &kept);
+    //
+    // **And it outlives the widget's being away**: a panel closed takes its
+    // widgets out of the tree, and shown again it is as it was left.
+    if another {
+        away.retain(|_, (with, _)| *with != With::Document);
+    }
+    kept_by_name(held, another, away);
+    if !away.is_empty() {
+        lay_by_name(fresh, away);
+        for widget in fresh.descendants() {
+            if let Some(remember) = &widget.remember {
+                away.remove(&remember.name);
+            }
+        }
     }
 }
+
+/// What the widgets a window no longer holds were left as, by the names they
+/// remember under, with what each keeps it.
+pub type Away = HashMap<String, (With, Map<String, Value>)>;
 
 /// What each widget of `widget`'s tree that remembers keeps now, by its name;
 /// where the window shows `another` document, not what is kept with the one
 /// it showed.
-fn kept_by_name(widget: &Widget, another: bool, into: &mut HashMap<String, Map<String, Value>>) {
+fn kept_by_name(widget: &Widget, another: bool, into: &mut Away) {
     if let Some(remember) = &widget.remember
         && !(another && remember.with == With::Document)
     {
         let state = widget.kept();
         if !state.is_empty() {
-            into.insert(remember.name.clone(), state);
+            into.insert(remember.name.clone(), (remember.with, state));
         }
     }
     for child in &widget.children {
@@ -206,21 +223,21 @@ fn kept_by_name(widget: &Widget, another: bool, into: &mut HashMap<String, Map<S
     }
 }
 
+/// Whether `state` holds where a hand left a divider.
+pub(crate) fn divided(state: &Map<String, Value>) -> bool {
+    (state.keys()).any(|key| matches!(key.as_str(), "weight" | "w" | "h"))
+}
+
 /// `kept`, by name, set on the widgets of `widget`'s tree that remember
 /// those names, as a set of their props.
-fn lay_by_name(widget: &mut Widget, kept: &HashMap<String, Map<String, Value>>) {
-    if let Some(state) = widget.remember.as_ref().and_then(|r| kept.get(&r.name)) {
+fn lay_by_name(widget: &mut Widget, kept: &Away) {
+    if let Some((_, state)) = widget.remember.as_ref().and_then(|r| kept.get(&r.name)) {
         for (key, value) in widget.takes_kept(state) {
             // a divider's size is the place's and not the kind's own
             let _ = widget.place.apply(key, value) || super::apply_widget(widget, key, value);
         }
         // a divider a hand moved stays the hand's
-        if state
-            .keys()
-            .any(|k| matches!(k.as_str(), "weight" | "w" | "h"))
-        {
-            widget.place.split_moved = true;
-        }
+        widget.place.split_moved |= divided(state);
     }
     for child in &mut widget.children {
         lay_by_name(child, kept);
