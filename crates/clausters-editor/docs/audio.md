@@ -108,7 +108,8 @@ channels; a mix also needs the same sample rate. What was copied stays
 available in every audio editor of the program, even after its window closed.
 
 **A file is not edited while it plays.** Stop it first; another file of the
-list can be edited meanwhile. Its markers are the exception.
+list can be edited meanwhile. Its markers are the exception, and so is
+**Apply**, which stops the file by itself.
 
 ### Editing some of the channels
 
@@ -308,10 +309,14 @@ panel, and the Process menu, have the same four:
 | **Reset** | a flat curve, or an empty list; the panel stays |
 | **Cancel** | the same, and the panel is put away |
 
-What you hear is what Apply writes. You can move the curve's points and the
-effects' controls while the take plays; stop it to apply. Once a list is
-applied Hear goes off, since the take has it now. Hiding the panel by its
-entry or its close mark keeps what you set for the next time.
+What you hear is what Apply writes. A list of effects is applied to the
+selection, so it is heard over a selection: with nothing selected the take
+sounds as it is, and **Select all** is how to hear it over the whole file. You
+can move the curve's points and the effects' controls while the take plays, and
+Apply stops it and renders. Once a list is applied Hear goes off, since the take
+has it now, and goes back on when you select another span: select, listen,
+apply, and on to the next. Hear turned off by you stays off. Hiding the panel by
+its entry or its close mark keeps what you set for the next time.
 
 The two differ in the history. The curve is the file's, and each change of it is
 a step. The list is the window's, kept to be applied to one selection after

@@ -234,6 +234,13 @@ impl AudioEditor {
         }
     }
 
+    /// Whether `event` applies the process in hand, from the menu, the panel
+    /// or a key.
+    pub(crate) fn applies_by(&self, event: &Event) -> bool {
+        let command = self.command_for(event);
+        matches!(command, Some(Command::ApplyGain | Command::Process(_)))
+    }
+
     fn draft(&self) -> Self {
         Self {
             file: self.file.clone(),

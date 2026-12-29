@@ -139,7 +139,10 @@ impl AudioEditor {
     /// hand at a time.
     pub(super) fn set_processes_shown(&mut self, shown: bool) {
         if shown {
-            self.window_state.hearing |= !self.processes_panel();
+            if !self.processes_panel() {
+                self.window_state.hearing = true;
+                self.window_state.applied_over = None;
+            }
             if self.envelope_panel() {
                 self.put_away_envelope();
             }
@@ -400,7 +403,7 @@ impl AudioEditor {
     /// being in the take now.
     pub(super) fn processed(&mut self, processes: Vec<Effect>) {
         self.window_state.processes = processes;
-        self.window_state.hearing = false;
+        self.heard_until_selected();
     }
 
     /// **A process asked, landed** as an edit of the take is.

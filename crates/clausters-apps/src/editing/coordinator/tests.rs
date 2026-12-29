@@ -1190,6 +1190,50 @@ fn a_file_is_not_edited_while_it_plays() {
     assert!(cut(&mut client, &mut editing, 2), "stopped, it is edited");
 }
 
+/// **An Apply stops the file it renders**, and is offered while it plays;
+/// one with nothing to render stops nothing.
+#[test]
+fn an_apply_stops_what_plays_and_renders() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    client.call(
+        &mut editing,
+        json!({"verb": "member", "member": member,
+            "call": {"verb": "window", "widget": 12, "pane": 15, "envelope": 16}}),
+    );
+    // as the menu's entry and the panel's button say it
+    let pressed = |client: &mut Client, editing: &mut Editing, verb: &str| {
+        let args = json!([900, 1, editing.version(), crate::turn::MENU, verb]);
+        client.run(
+            editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args}),
+        )
+    };
+    pressed(&mut client, &mut editing, "envelope");
+    let file = editing.audio(member).expect("an editor").focused_file();
+    client.rolling = true;
+    client.run(
+        &mut editing,
+        member,
+        json!({"verb": "play", "window": true}),
+    );
+    pressed(&mut client, &mut editing, "apply");
+    assert!(
+        editing.audio_plays(member, file),
+        "a flat curve stops nothing"
+    );
+    let points = json!({"verb":"setautomation", "points":[0, 0.5, 1, 0, 1, 1, 1, 0]});
+    editing.act(member, &points).unwrap();
+    assert_eq!(editing.action_states(member)["apply"]["enabled"], true);
+    let version = editing.version();
+    client.rolling = false;
+    pressed(&mut client, &mut editing, "apply");
+    assert!(!editing.audio_plays(member, file), "it stopped");
+    assert!(editing.version() > version, "and was rendered");
+}
+
 /// **A region selected while another is heard alone waits for its render**:
 /// what plays goes on where it is, with nothing of the new one to hear yet,
 /// and goes to its start once there is. The one it was selected over, landing

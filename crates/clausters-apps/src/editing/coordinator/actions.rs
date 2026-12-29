@@ -25,6 +25,8 @@ impl Session {
         if action.transport() && file_id(editing, member).is_none() {
             return Answer::refused(id, Raise::Value, NO_FILE);
         }
+        run.tasks
+            .extend(self.stopped_to_apply(editing, member, &action));
         let tasks: Vec<Task> = match action {
             AudioAction::Open { empty } => {
                 if self.playback.transport().is_none()
@@ -260,6 +262,39 @@ impl Session {
         tasks.push(Task::Take { outcome, lease });
         tasks.extend(release(freed));
         tasks
+    }
+
+    /// **An Apply stops the file it renders**: what is heard of a process
+    /// ends before the render of it is what the file holds. One with nothing
+    /// to render stops nothing.
+    fn stopped_to_apply(
+        &mut self,
+        editing: &mut Editing,
+        member: MemberId,
+        action: &AudioAction,
+    ) -> Vec<Task> {
+        let Some(editor) = editing.audio(member) else {
+            return Vec::new();
+        };
+        let file = editor.focused_file();
+        if !editing.audio_plays(member, file) || editing.audio_at_work(member) {
+            return Vec::new();
+        }
+        let asked = match action {
+            AudioAction::Event { addr, args, .. } => editor.applies_by(&Event {
+                addr: addr.clone(),
+                args: args.clone(),
+            }),
+            AudioAction::Act { call } => call["verb"] == "apply",
+            _ => false,
+        };
+        if !asked || !editor.applies() {
+            return Vec::new();
+        }
+        let back = space(editing, member).map_or(0, |play| play.back);
+        let steps = self.playback.stop_viewing(file as u64, back);
+        editing.note_playing(member, self.playback.playing());
+        vec![Task::Steps(steps), Task::ShowTransport]
     }
 
     /// The frame of the file in focus its transport is on.

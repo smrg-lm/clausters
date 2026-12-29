@@ -1057,7 +1057,9 @@ export class AudioEditor extends HostedEditor {
     /**
      * Hear the process in hand on the take as it plays, or the take as it
      * is; the other way with no argument. A process is heard from the moment
-     * its panel is shown, and nothing is written. Rejects with none in hand.
+     * its panel is shown, and nothing is written; a list of effects over the
+     * selection alone, which is what `apply` renders. Applied, it is heard
+     * again once another span is selected. Rejects with none in hand.
      */
     async hearProcess(on?: boolean): Promise<void> {
         await this.editAct("hear_process", { on: on ?? null });
@@ -1066,7 +1068,8 @@ export class AudioEditor extends HostedEditor {
     /**
      * **Render the process in hand into the take**, in one undo step: the
      * gain curve over the whole take, or the list of effects over the
-     * selection. Rejects with none in hand, or nothing to apply.
+     * selection. A take that plays is stopped first. Rejects with none in
+     * hand, or nothing to apply.
      */
     apply(): Promise<boolean> {
         return this.editAct("apply");

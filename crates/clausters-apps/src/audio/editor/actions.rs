@@ -145,8 +145,8 @@ impl AudioEditor {
                         state.refuse("the file has pending work");
                     }
                 }
-                // A file is not edited while it plays.
-                if playing && edits_contents(name) {
+                // A file is not edited while it plays; an Apply stops it.
+                if playing && edits_contents(name) && name != "apply" {
                     state.refuse(PLAYING);
                 }
                 // Last: an empty selection is the one objection a host reads

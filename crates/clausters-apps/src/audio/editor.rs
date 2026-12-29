@@ -1315,6 +1315,9 @@ struct AudioWindowState {
     /// Whether the process in hand is heard as the take plays
     /// ([`Self::in_hand`](AudioEditor::in_hand)).
     hearing: bool,
+    /// **What the list of effects was last applied over**, the file and its
+    /// span, while Hear is off for it ([`AudioEditor::heard_again`]).
+    applied_over: Option<(i64, (u64, u64))>,
     /// The nodes the effects in hand are heard as ([`AudioEditor::set_heard_nodes`]).
     heard_nodes: Vec<(u64, i32)>,
     /// What they say of their gain ([`AudioEditor::set_heard_readings`]).
@@ -1459,6 +1462,7 @@ impl AudioEditor {
                 processes_visible: false,
                 curve_walked: None,
                 hearing: true,
+                applied_over: None,
                 heard_nodes: Vec::new(),
                 heard_readings: Vec::new(),
                 markers_visible: false,

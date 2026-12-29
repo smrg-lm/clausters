@@ -265,27 +265,27 @@ await editor.process([new Effect("my_filter")]);
 
 The process whose panel is shown, the gain curve's or the list of effects', is
 the one in hand: heard as the take plays, and rendered by `apply()` whichever
-it is. `processes` puts a list in the panel with nothing rendered:
+it is. A list of effects is heard over the selection, which is what `apply()`
+renders: with nothing selected the take sounds as it is. `processes` puts a list
+in the panel with nothing rendered:
 
 ```python
 editor.show_panel("processes")          # in_hand is "processes"
 editor.processes = [Effect(def_name="my_filter", values={"freq": 800})]
+editor.select_all()
 editor.transport.play()                 # heard through the filter
 editor.hear_process(False)              # and as it is
-editor.transport.stop()
-editor.select_all()
-editor.apply()                          # one step of the history
+editor.apply()                          # stopped, and one step of the history
 editor.cancel_process()                 # the list emptied, its panel away
 ```
 
 ```javascript
 await editor.showPanel("processes");    // inHand() is "processes"
 await editor.setProcesses([new Effect("my_filter", { values: { freq: 800 } })]);
+await editor.selectAll();
 await editor.transport.play();          // heard through the filter
 await editor.hearProcess(false);        // and as it is
-await editor.transport.stop();
-await editor.selectAll();
-await editor.apply();                   // one step of the history
+await editor.apply();                   // stopped, and one step of the history
 await editor.cancelProcess();           // the list emptied, its panel away
 ```
 
@@ -312,7 +312,7 @@ await editor.transport.wait();  // until it stops
 ```
 
 A file is not edited while it plays: an edit is refused, and the status line
-says so.
+says so. `apply()` stops the file by itself.
 
 ## The view
 

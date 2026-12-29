@@ -131,6 +131,7 @@ impl AudioEditor {
         };
         Some(match (verb, held) {
             ("hear_process", _) => {
+                self.window_state.applied_over = None;
                 self.window_state.hearing = on.unwrap_or(!self.window_state.hearing);
                 (None, self.hearing_corrections())
             }
@@ -185,6 +186,41 @@ impl AudioEditor {
         ]
     }
 
+    /// **Whether Apply has something to render now**: what is over the
+    /// selection, or a gain curve that is not flat.
+    pub(crate) fn applies(&self) -> bool {
+        let over = self.in_hand() != Some(InHand::Effects) || self.selected().is_some();
+        over && self.banded("apply").is_none() && self.apply_command().is_ok()
+    }
+
+    /// What the file in focus has selected, by the file's number.
+    fn selected(&self) -> Option<(i64, (u64, u64))> {
+        let span = self.file.presentation.selection?;
+        Some((self.focused_file(), span))
+    }
+
+    /// **A list just applied is heard no more**, being in the take it was
+    /// applied to, until another span is selected ([`Self::heard_again`]).
+    pub(super) fn heard_until_selected(&mut self) {
+        if std::mem::take(&mut self.window_state.hearing) {
+            self.window_state.applied_over = self.selected();
+        }
+    }
+
+    /// **A list applied is heard again over another selection**, which it is
+    /// not in: Hear goes back on, unless a hand turned it off since. Answers
+    /// what tells the switch.
+    pub(crate) fn heard_again(&mut self) -> Vec<Correction> {
+        let applied = self.window_state.applied_over;
+        let now = self.selected();
+        if applied.is_none() || now.is_none() || now == applied {
+            return Vec::new();
+        }
+        self.window_state.applied_over = None;
+        self.window_state.hearing = true;
+        self.hearing_corrections()
+    }
+
     /// The switch as it stands, for the panel that shows it.
     pub(super) fn hearing_corrections(&self) -> Vec<Correction> {
         let id = self.window_state.dialogs.ids.get(HEAR);
@@ -211,16 +247,21 @@ impl AudioEditor {
     }
 
     /// **The list of effects file `file` is heard through** as it plays,
-    /// empty when it is heard as it is.
-    pub(crate) fn heard_effects(&self, file: u64) -> &[Effect] {
+    /// empty when it is heard as it is. **With nothing selected every one is
+    /// bypassed**, since Apply renders a selection and nothing else; their
+    /// nodes stay, and so does a plugin's own editor over one.
+    pub(crate) fn heard_effects(&self, file: u64) -> Vec<Effect> {
         let window = &self.window_state;
-        let curve = self
-            .open_file_state(file)
-            .is_some_and(|file| self.curve_shown(file));
-        if window.hearing && window.processes_visible && !curve {
-            &window.processes
+        let state = self.open_file_state(file);
+        let curve = state.is_some_and(|file| self.curve_shown(file));
+        if !window.hearing || !window.processes_visible || curve {
+            return Vec::new();
+        }
+        let selected = state.is_some_and(|file| file.presentation.selection.is_some());
+        if selected {
+            window.processes.clone()
         } else {
-            &[]
+            crate::effects::all_bypassed(&window.processes, 0, true, &[])
         }
     }
 }
@@ -306,10 +347,34 @@ mod tests {
         assert!(e.heard_gain(&e.file).is_none(), "the curve is put away");
         e.window_state.processes = vec![Effect::new(1, "verb")];
         let file = e.file.id.0 as u64;
-        assert_eq!(e.heard_effects(file).len(), 1);
+        assert!(e.heard_effects(file)[0].bypass, "nothing is selected");
+        e.set_span(Some((0.1, 0.2)));
+        assert!(!e.heard_effects(file)[0].bypass);
         e.processed(e.processes().to_vec());
         assert!(e.heard_effects(file).is_empty(), "it is in the take now");
         assert_eq!(e.processes().len(), 1, "and in the panel still");
+    }
+
+    /// **A list applied is heard again over another selection**, and not over
+    /// the one it was applied to, over none, or once a hand turned it off.
+    #[test]
+    fn a_list_applied_is_heard_again_over_another_selection() {
+        let mut e = numbered();
+        e.set_processes_shown(true);
+        e.window_state.processes = vec![Effect::new(1, "verb")];
+        e.set_span(Some((0.1, 0.2)));
+        e.processed(e.processes().to_vec());
+        assert!(e.heard_again().is_empty() && !e.hearing(), "the same span");
+        e.set_span(None);
+        assert!(e.heard_again().is_empty() && !e.hearing(), "none");
+        e.set_span(Some((0.3, 0.4)));
+        let told = e.heard_again();
+        assert_eq!(told[0].props, json!({"value": true}));
+        assert!(e.hearing());
+        e.processed(e.processes().to_vec());
+        e.act(&json!({"verb": "hear_process", "on": false}), 1);
+        e.set_span(Some((0.5, 0.6)));
+        assert!(e.heard_again().is_empty() && !e.hearing(), "the hand's");
     }
 
     /// **Reset is the process as it starts and Cancel puts it away too**,

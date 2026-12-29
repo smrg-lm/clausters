@@ -833,14 +833,16 @@ class AudioEditor(HostedEditor):
     def hear_process(self, on: "bool | None" = None) -> None:
         """Hear the process in hand on the take as it plays, or the take as
         it is; the other way with no argument. A process is heard from the
-        moment its panel is shown, and nothing is written. Raises
+        moment its panel is shown, and nothing is written; a list of
+        effects over the selection alone, which is what `apply` renders.
+        Applied, it is heard again once another span is selected. Raises
         `ValueError` with none in hand."""
         self._edit("hear_process", on=on)
 
     def apply(self) -> bool:
         """**Render the process in hand into the take**, in one undo step:
         the gain curve over the whole take, or the list of effects over the
-        selection. Raises `ValueError` with none in hand, or nothing to
+        selection. A take that plays is stopped first. Raises `ValueError` with none in hand, or nothing to
         apply."""
         return self._edit("apply")
 

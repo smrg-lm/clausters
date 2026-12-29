@@ -30,11 +30,13 @@ impl Session {
         ids: &mut IdSpaces,
     ) -> Vec<Said> {
         self.listened(editing, member, ids);
+        let again = editing.audio_mut(member).map(AudioEditor::heard_again);
         self.hear(editing, member, ids);
         let readings = self.playback.effect_readings();
         let editor = editing.audio_mut(member);
         let told = editor.map(|editor| {
-            let mut told = editor.set_heard_readings(readings);
+            let mut told = again.unwrap_or_default();
+            told.extend(editor.set_heard_readings(readings));
             told.extend(editor.region_told());
             told
         });
@@ -143,7 +145,7 @@ impl Session {
             Some(on) => on.len(),
             None => editor.file_channels(file).unwrap_or(1) as usize,
         };
-        let mut chain = planned_chain(effects, channels);
+        let mut chain = planned_chain(&effects, channels);
         let mut names: Vec<String> = effects.iter().map(|e| e.def.clone()).collect();
         names.sort();
         names.dedup();
