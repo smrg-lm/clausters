@@ -363,16 +363,20 @@ class Fade:
     #: Whether the fade is the half of a **crossfade** the multitrack made
     #: where two regions overlap, rather than one a person drew.
     crossfade: bool = False
+    #: Whether the fade is the edge a **cut** left, a butt edge while
+    #: the other half reads on beside it and gone once it does not.
+    cut: bool = False
 
     def write(self) -> dict:
         return _write("fade", {"length": self.length, "shape": self.shape,
-                               "curve": self.curve, "crossfade": self.crossfade})
+                               "curve": self.curve, "crossfade": self.crossfade,
+                               "cut": self.cut})
 
     @classmethod
     def read(cls, written: dict) -> "Fade":
         whole = _read("fade", written)
         return cls(length=whole["length"], shape=whole["shape"], curve=whole["curve"],
-                   crossfade=whole["crossfade"])
+                   crossfade=whole["crossfade"], cut=whole["cut"])
 
 @dataclass
 class Content:

@@ -956,7 +956,7 @@ pub(crate) fn crossfaded(
     let mut out = Vec::new();
     for lane in every_take_lane(&after) {
         for region in &lane.regions {
-            if !makes && !region.crossfades() {
+            if !makes && !region.follows() {
                 continue;
             }
             let (fade_in, fade_out) = lane.crossfaded(region, &after.defaults, &counts);
@@ -1031,8 +1031,8 @@ fn butt_cuts(regions: &mut [Region], before: &[Region], cut: &[NodeId]) {
                 continue;
             }
             if reads_on(&regions[i], &regions[j]) {
-                regions[i].fade_out = Some(Fade::of(Second(0.0)));
-                regions[j].fade_in = Some(Fade::of(Second(0.0)));
+                regions[i].fade_out = Some(Fade::of_a_cut());
+                regions[j].fade_in = Some(Fade::of_a_cut());
             }
         }
     }

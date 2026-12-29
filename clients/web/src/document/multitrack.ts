@@ -103,12 +103,18 @@ export class Fade {
      * two regions overlap, rather than one a person drew.
      */
     crossfade: boolean;
+    /**
+     * Whether the fade is the edge a **cut** left, a butt edge while the
+     * other half reads on beside it and gone once it does not.
+     */
+    cut: boolean;
 
-    constructor(length: number, shape = "wel", curve = 0.0, crossfade = false) {
+    constructor(length: number, shape = "wel", curve = 0.0, crossfade = false, cut = false) {
         this.length = length;
         this.shape = shape;
         this.curve = curve;
         this.crossfade = crossfade;
+        this.cut = cut;
     }
 
     write(): Extra {
@@ -117,12 +123,19 @@ export class Fade {
             shape: this.shape,
             curve: this.curve,
             crossfade: this.crossfade,
+            cut: this.cut,
         });
     }
 
     static read(written: Extra): Fade {
         const whole = readWhole("fade", written);
-        return new Fade(num(whole.length), String(whole.shape), num(whole.curve), whole.crossfade === true);
+        return new Fade(
+            num(whole.length),
+            String(whole.shape),
+            num(whole.curve),
+            whole.crossfade === true,
+            whole.cut === true,
+        );
     }
 }
 

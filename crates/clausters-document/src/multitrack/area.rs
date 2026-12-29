@@ -1046,10 +1046,10 @@ fn replace_behind(before: &Multitrack, after: &mut Multitrack) {
 }
 
 /// Where each of `regions` is, in the order of their ids.
-fn spans_of(regions: &[Region]) -> Vec<(NodeId, Second, Second)> {
+fn placed_and_read(regions: &[Region]) -> Vec<(NodeId, Second, Second, bool, &Content)> {
     let mut out: Vec<_> = regions
         .iter()
-        .map(|r| (r.id, r.position, r.length))
+        .map(|r| (r.id, r.position, r.length, r.reverse, &r.content))
         .collect();
     out.sort_by_key(|(id, ..)| *id);
     out
@@ -1064,7 +1064,7 @@ fn spans_of(regions: &[Region]) -> Vec<(NodeId, Second, Second)> {
 /// **A lane whose regions changed place is stated with its crossfades
 /// following** (`TakeLane::follow_overlaps`): each as long as the overlap
 /// left, and none where there is no overlap, so no verb leaves a crossfade
-/// behind.
+/// behind, nor the butt edge of a cut whose other half is gone.
 pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> {
     let mut out = Vec::new();
     for lane in after.tracks.iter().flat_map(|t| t.take_lanes.iter()) {
@@ -1077,7 +1077,7 @@ pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> 
             let pieces = lane.pieces_of(was);
             lane.keep_stack(was, &pieces);
         }
-        if was.is_none_or(|was| spans_of(was) != spans_of(&lane.regions)) {
+        if was.is_none_or(|was| placed_and_read(was) != placed_and_read(&lane.regions)) {
             lane.follow_overlaps(&after.defaults);
         }
         out.push(MultitrackIntent::SetTakeLane {

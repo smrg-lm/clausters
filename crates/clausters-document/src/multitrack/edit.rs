@@ -1170,7 +1170,8 @@ pub(super) fn halves(
 /// **The fades of the two halves of `source` cut `into` seconds from its
 /// start**, each `(in, out)`: what every cut leaves, whichever way it is made.
 ///
-/// Away from its fades the halves keep one each and meet in butt edges. **A
+/// Away from its fades the halves keep one each and meet in butt edges, which
+/// go once the halves are no longer together ([`Fade::cut`]). **A
 /// cut inside a fade makes new ones**: the half the fade is on keeps it, its
 /// shape as it was and its length what the half has beside the edge of the
 /// cut, and the two edges of the cut take the multitrack's default, so neither
@@ -1201,7 +1202,7 @@ pub(super) fn cut_fades(
             fade
         })
     };
-    let seam = (!in_rise && !in_fall).then(|| Fade::of(Second(0.0)));
+    let seam = (!in_rise && !in_fall).then(Fade::of_a_cut);
     [
         (kept(&source.fade_in, in_rise, rise, into), seam.clone()),
         (seam, kept(&source.fade_out, in_fall, fall, left)),

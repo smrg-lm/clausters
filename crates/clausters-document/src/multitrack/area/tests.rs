@@ -615,3 +615,73 @@ fn time_opened_closed_or_cropped_is_every_take_lane_s() {
     let cut = delete(&m, &area, &policies(Ripple::Off, false)).unwrap();
     assert_eq!(lane(&applied(m.clone(), &cut), 1), lane(&m, 1));
 }
+
+/// **The butt edge of a cut is the two halves' together**: once the other half
+/// is removed, moved away, moved over another region or read backwards, the
+/// edge is the region's own again. A 0 somebody stated is kept.
+#[test]
+fn the_edge_of_a_cut_goes_with_the_half_it_was_shared_with() {
+    let whole = multitrack();
+    let split = super::super::regions::split_at(&whole, &[NodeId(10)], &[Second(2.0)]).unwrap();
+    let cut = applied(whole, &split);
+    let lane = |mt: &Multitrack| mt.take_lane(NodeId(2)).unwrap().1.regions.clone();
+    let halves = lane(&cut);
+    let (first, second) = (halves[0].clone(), halves[1].clone());
+    assert!(first.fade_out.as_ref().is_some_and(|f| f.cut));
+    assert!(second.fade_in.as_ref().is_some_and(|f| f.cut));
+    let policies = Policies::default();
+    let of = |mt: &Multitrack, id| mt.regions().find(|r| r.id == id).unwrap().clone();
+
+    let left = applied(cut.clone(), &remove(&cut, &[second.id], &policies));
+    assert_eq!(of(&left, first.id).fade_out, None);
+    let left = applied(cut.clone(), &remove(&cut, &[first.id], &policies));
+    assert_eq!(of(&left, second.id).fade_in, None);
+
+    let placed = |id, position| MultitrackIntent::PlaceRegion {
+        region: id,
+        track: NodeId(1),
+        take_lane: NodeId(2),
+        position: Second(position),
+        layer: 0,
+    };
+    for overlap in [Overlap::Layer, Overlap::Replace, Overlap::Crossfade] {
+        let policies = Policies {
+            overlap: Some(overlap),
+            ..Policies::default()
+        };
+        let away = settle(&cut, vec![placed(second.id, 20.0)], &policies);
+        let away = applied(cut.clone(), &away);
+        assert_eq!(of(&away, first.id).fade_out, None, "{overlap:?}");
+        assert_eq!(of(&away, second.id).fade_in, None, "{overlap:?}");
+        // both of them together are still one cut
+        let both = vec![placed(second.id, 22.0), placed(first.id, 20.0)];
+        let both = applied(cut.clone(), &settle(&cut, both, &policies));
+        assert_eq!(of(&both, first.id).fade_out, first.fade_out);
+        assert_eq!(of(&both, second.id).fade_in, second.fade_in);
+    }
+    // over its other half it is an overlap as any other
+    let crossing = Policies {
+        overlap: Some(Overlap::Crossfade),
+        ..Policies::default()
+    };
+    let over = settle(&cut, vec![placed(second.id, 1.0)], &crossing);
+    let over = applied(cut.clone(), &over);
+    assert!(of(&over, second.id).fade_in.is_some_and(|f| f.crossfade));
+
+    let back = super::super::regions::reverse(&cut, &[second.id]).unwrap();
+    let back = applied(cut.clone(), &back);
+    assert_eq!(of(&back, first.id).fade_out, None);
+    assert_eq!(of(&back, second.id).fade_in, None);
+
+    let mut stated = cut.clone();
+    for region in &mut stated.tracks[0].take_lanes[0].regions {
+        if region.id == first.id {
+            region.fade_out = Some(crate::multitrack::Fade::of(Second(0.0)));
+        }
+    }
+    let left = applied(stated.clone(), &remove(&stated, &[second.id], &policies));
+    assert_eq!(
+        of(&left, first.id).fade_out,
+        Some(crate::multitrack::Fade::of(Second(0.0)))
+    );
+}

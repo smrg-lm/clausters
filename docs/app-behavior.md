@@ -1439,7 +1439,9 @@ code that keeps it lives.
   long as the half beside the edge of the cut and its own from there on; the two
   edges of the cut take the multitrack's default, whole; and the box that crossfaded with the one cut keeps its
   fade, since a cut moves nothing. Anywhere else the halves meet in butt edges
-  and the cut is not heard. A box of notes plays the notes that start in it, so
+  and the cut is not heard; the butt edge is the two halves' together, so once
+  one of them is removed, moved away or reads another part, the other has the
+  default's edge again, or the crossfade of what it now overlaps (`Fade::cut`). A box of notes plays the notes that start in it, so
   one the cut falls inside of ends at the cut. One rule for every way of cutting
   (`clausters_document::multitrack::edit::cut_fades`). *(Decided 2026-12-23.)*
 - **The automatic fades are the multitrack's default** (`Defaults::fade`), which

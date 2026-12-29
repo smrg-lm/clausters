@@ -139,6 +139,13 @@ pub struct Fade {
     /// a shape chosen on it is kept and its length still follows the overlap.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub crossfade: bool,
+    /// **Written by a cut**, for the edge its two halves share: a butt edge
+    /// for as long as the other half reads on beside it, so a cut where nothing
+    /// moved is not heard. Once it does not (it was removed, it went elsewhere,
+    /// it reads another part) the fade goes and the region has its own edge
+    /// back. A length anybody states is not one, 0 among them.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub cut: bool,
 }
 
 fn equal_power() -> i32 {
@@ -184,6 +191,15 @@ impl Fade {
             shape: equal_power(),
             curve: 0.0,
             crossfade: false,
+            cut: false,
+        }
+    }
+
+    /// The edge a cut leaves on each of its halves ([`Fade::cut`]).
+    pub(crate) fn of_a_cut() -> Self {
+        Self {
+            cut: true,
+            ..Self::of(Second::ZERO)
         }
     }
 
@@ -739,6 +755,23 @@ impl Region {
         sides.into_iter().flatten().any(|fade| fade.crossfade)
     }
 
+    /// Whether an edge of the region is there for what is beside it: a
+    /// crossfade's, or a cut's.
+    pub(crate) fn follows(&self) -> bool {
+        let sides = [&self.fade_in, &self.fade_out];
+        let mut stated = sides.into_iter().flatten();
+        stated.any(|fade| fade.crossfade || fade.cut)
+    }
+
+    /// Whether `other` begins where this one ends and reads on from there.
+    fn runs_into(&self, other: &Region) -> bool {
+        (self.end().0 - other.position.0).abs() < 1e-9
+            && self.length.0 > 0.0
+            && other.length.0 > 0.0
+            && self.reverse == other.reverse
+            && self.reads_with(other)
+    }
+
     /// **The edges this region sounds and is drawn with**, `(in, out)`: its
     /// own fade where it states one, the multitrack's default where it does
     /// not, and a butt edge where neither has one. Two that would overlap
@@ -993,7 +1026,8 @@ impl TakeLane {
     /// -- is the region's word on that edge and is kept, so a crossfade dragged
     /// shorter stays short. An edge the crossfade wrote follows the overlap,
     /// and where the overlap is gone it is taken away and the region has its
-    /// own edge back. `counts` says which neighbours an overlap is asked of:
+    /// own edge back; one a cut wrote is taken away once the other half of the
+    /// cut no longer reads on beside it ([`Fade::cut`]). `counts` says which neighbours an overlap is asked of:
     /// the edit's own regions, so an overlap nobody touched -- made while the
     /// switch was off -- is left as it is, unless `region` is one of them.
     pub fn crossfaded(
@@ -1007,7 +1041,8 @@ impl TakeLane {
             .clone()
             .unwrap_or_else(|| Fade::of(Second(0.0)));
         let (reach_in, reach_out) = self.reaches(region, &|_| false, counts);
-        let side = |own: &Option<Fade>, reach: Option<(f64, bool)>| -> Option<Fade> {
+        let side = |own: &Option<Fade>, held: bool, reach: Option<(f64, bool)>| -> Option<Fade> {
+            let own = &own.clone().filter(|fade| held || !fade.cut);
             let auto = own.as_ref().is_some_and(|f| f.crossfade);
             if own.is_some() && !auto {
                 return own.clone();
@@ -1027,20 +1062,28 @@ impl TakeLane {
             }
         };
         (
-            side(&region.fade_in, reach_in),
-            side(&region.fade_out, reach_out),
+            side(
+                &region.fade_in,
+                self.regions.iter().any(|r| r.runs_into(region)),
+                reach_in,
+            ),
+            side(
+                &region.fade_out,
+                self.regions.iter().any(|r| region.runs_into(r)),
+                reach_out,
+            ),
         )
     }
 
     /// **Every crossfade of the lane made as long as its overlap**, and taken
-    /// away where there is none ([`crossfaded`](Self::crossfaded)). It makes
-    /// no crossfade and writes no fade a region states.
+    /// away where there is none ([`crossfaded`](Self::crossfaded)), with the
+    /// butt edges of a cut whose halves are no longer together. It makes no crossfade and writes no fade a region states.
     pub(crate) fn follow_overlaps(&mut self, defaults: &Defaults) {
         let followed: Vec<_> = self
             .regions
             .iter()
             .enumerate()
-            .filter(|(_, region)| region.crossfades())
+            .filter(|(_, region)| region.follows())
             .map(|(i, region)| (i, self.crossfaded(region, defaults, &|_| false)))
             .collect();
         for (i, (fade_in, fade_out)) in followed {
@@ -1055,13 +1098,10 @@ impl TakeLane {
     fn run_of(&self, region: &Region, apart: &dyn Fn(&Region) -> bool) -> (f64, f64) {
         let (mut first, mut last) = (region, region);
         let pieces = || self.regions.iter().filter(|r| !apart(r));
-        let meet = |a: &Region, b: &Region| {
-            (a.end().0 - b.position.0).abs() < 1e-9 && b.length.0 > 0.0 && a.reads_with(b)
-        };
-        while let Some(before) = pieces().find(|r| r.length.0 > 0.0 && meet(r, first)) {
+        while let Some(before) = pieces().find(|r| r.runs_into(first)) {
             first = before;
         }
-        while let Some(after) = pieces().find(|r| meet(last, r)) {
+        while let Some(after) = pieces().find(|r| last.runs_into(r)) {
             last = after;
         }
         (first.position.get(), last.end().get())

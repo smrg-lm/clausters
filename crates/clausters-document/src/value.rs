@@ -191,7 +191,7 @@ mod tests {
         let fade = read("fade", json!({"length": 0.5}));
         assert_eq!(
             fade["value"],
-            json!({"length": 0.5, "shape": "wel", "curve": 0.0, "crossfade": false})
+            json!({"length": 0.5, "shape": "wel", "curve": 0.0, "crossfade": false, "cut": false})
         );
         assert_eq!(
             write("fade", fade["value"].clone())["value"],
