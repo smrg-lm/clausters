@@ -254,6 +254,7 @@ pub fn render(
         channels: job.channels.max(1),
         format: out.format.clone(),
         label: out.label.clone(),
+        part: crate::apply::WHOLE,
     }))
 }
 /// **`job` with its plugins in the state their effects keep**, and the defs

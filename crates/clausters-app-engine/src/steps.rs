@@ -32,7 +32,8 @@ pub fn carry(steps: &[Step], progress: impl FnMut(&str, u64, u64)) -> Result<(),
 /// not begun, and what is answered is that the steps were called off. What
 /// an editor closed in the middle of a long render asks, so its pieces stop
 /// being written for nobody. `progress` is told the label of the step under
-/// way ([`Step::label`]).
+/// way ([`Step::label`]), and how far the whole of its work is: a render that
+/// is one part of several ([`Step::part`]) goes on from the part before it.
 pub fn carry_while(
     steps: &[Step],
     live: &AtomicBool,
@@ -72,8 +73,10 @@ fn carry_one(
     }
     match step {
         Step::Render(job) => {
+            let (part, of) = step.part();
             render_while(job, live, |done, _| {
-                progress(&job.label, (*before + done).min(total), total.max(1))
+                let done = part * total + (*before + done).min(total);
+                progress(&job.label, done, of * total.max(1))
             })?;
             *before += frames;
         }
@@ -452,6 +455,7 @@ mod tests {
             channels: 2,
             format: "float".into(),
             label: String::new(),
+            part: clausters_editing::apply::WHOLE,
         };
         let live = AtomicBool::new(true);
         let mut runs = 0;
@@ -592,6 +596,7 @@ mod tests {
             channels: 2,
             format: "float".into(),
             label: String::new(),
+            part: clausters_editing::apply::WHOLE,
         };
         let stats = render(&job, |_, _| {}).unwrap();
         let written = clausters_core::formats::pcm::Layout::open(&path).unwrap();

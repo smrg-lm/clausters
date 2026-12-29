@@ -280,6 +280,7 @@ fn render(
         peaks: out.peaks.clone(),
         statistics: out.statistics.clone(),
         reads,
+        part: clausters_editing::apply::WHOLE,
     })
 }
 

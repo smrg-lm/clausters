@@ -87,6 +87,7 @@ impl AudioEditor {
     /// called and the span it measured.
     pub(super) fn level(&mut self, values: &[Value]) -> Result<Edited, String> {
         let amount = decibels(values.first().and_then(Value::as_f64))?;
+        let normalized = values.len() > 1;
         let (label, (start, frames)) = match values {
             [_, label, start, frames] => (
                 text(label),
@@ -101,8 +102,13 @@ impl AudioEditor {
             return Ok(None);
         }
         let list = self.edited_list(start, start + frames)?;
-        let out = self.render_output("gain", "gain")?;
-        let mut steps = vec![renders::level(&list, amplitude(amount), &out)];
+        let out = self.render_output("gain", if normalized { "normalize" } else { "gain" })?;
+        let level = renders::level(&list, amplitude(amount), &out);
+        let mut steps = vec![if normalized {
+            level.as_part(1, 2)
+        } else {
+            level
+        }];
         let id = self.rendered_as(&out, frames, self.file.rate, self.edited_width());
         let made = self.tree_of(&[part(id, 0, frames)]);
         let list = self.put_over(start, frames, made, "gain", &mut steps)?;
@@ -124,7 +130,8 @@ impl AudioEditor {
             ..made
         };
         Ok((
-            renders::consolidate(&list, &out),
+            // the first half of the work, the gain it comes to the second
+            renders::consolidate(&list, &out).as_part(0, 2),
             Measured {
                 statistics,
                 revision: self.file.revision,
@@ -190,6 +197,7 @@ mod tests {
         let mut e = selected();
         let (label, list, steps) = e.level(&[json!(6.0)]).unwrap().unwrap();
         assert_eq!((label.as_str(), steps.len()), ("gain +6 dB", 1));
+        assert_eq!((steps[0].label(), steps[0].part()), (Some("Gain"), (0, 1)));
         assert_eq!(list.frames(), 100);
         assert!(e.level(&[json!(0.0)]).unwrap().is_none(), "nothing to do");
         for refused in [json!(null), json!(500.0), json!("loud")] {
@@ -216,7 +224,8 @@ mod tests {
             (0.0, 0.0, None),
         ] {
             let mut e = selected();
-            let (_, mut measured) = e.measure_level(target).unwrap();
+            let (step, mut measured) = e.measure_level(target).unwrap();
+            assert_eq!((step.label(), step.part()), (Some("Normalize"), (0, 2)));
             measured.statistics = folder.join("level.json").to_string_lossy().into_owned();
             let mut read = Statistics::new(1, 48_000.0);
             read.push(&[0.0, -peak, peak / 2.0]);
@@ -230,6 +239,13 @@ mod tests {
                 let mut done = Outcome::default();
                 e.go_on(&next, &mut done).unwrap();
                 assert!(done.changed);
+                // one work, whose progress goes on from the measure's
+                let steps = done.steps.as_ref().and_then(Value::as_array).unwrap();
+                let said = (steps.iter())
+                    .find_map(|step| step.get("render"))
+                    .expect("a render");
+                assert_eq!(said["label"], "Normalize");
+                assert_eq!(said["part"], json!([1, 2]));
                 assert!(e.go_on(&next, &mut done).is_err(), "the file moved on");
                 next.values[0].as_f64().unwrap()
             });

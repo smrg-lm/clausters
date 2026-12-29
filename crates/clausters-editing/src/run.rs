@@ -309,6 +309,7 @@ mod tests {
             channels: 2,
             format: "float".into(),
             label: "Reverse".into(),
+            part: crate::apply::WHOLE,
         });
         let json = crate::apply::steps_json(std::slice::from_ref(&render));
         assert_eq!(json[0]["render"]["score"], "0001feff");
@@ -354,6 +355,7 @@ mod tests {
                 channels: 1,
                 format: "float".into(),
                 label: String::new(),
+                part: crate::apply::WHOLE,
             })],
         );
         run.ready();

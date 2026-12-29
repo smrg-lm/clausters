@@ -479,12 +479,14 @@ impl App {
         renders.push(Arc::clone(&live));
         // the window is told at once that a render runs, not a tenth of a
         // second into it
-        if let Some(label) = steps.iter().find_map(Step::label) {
+        if let Some((label, (part, of))) =
+            (steps.iter()).find_map(|step| step.label().map(|label| (label, step.part())))
+        {
             let _ = tx.send(Note::Progress {
                 member,
                 label: label.to_string(),
-                done: Some(0),
-                total: 1,
+                done: Some(part),
+                total: of,
             });
         }
         let spawned = clausters_core::platform::threads::spawn("audio-render", move || {

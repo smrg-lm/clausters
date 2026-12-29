@@ -189,6 +189,24 @@ impl Step {
         }
     }
 
+    /// Which part of the work it is for a step is, and of how many
+    /// ([`Render::part`]); the whole of it for a step that is no render.
+    pub fn part(&self) -> (u64, u64) {
+        match self {
+            Step::Render(render) => render.part,
+            _ => WHOLE,
+        }
+    }
+
+    /// This step, a render, as part `part` of the `of` its work is made in.
+    #[must_use]
+    pub fn as_part(mut self, part: u64, of: u64) -> Step {
+        if let Step::Render(render) = &mut self {
+            render.part = (part, of.max(1));
+        }
+        self
+    }
+
     /// **The files a step writes**, each in a folder that must be there
     /// before the step is carried out: a render's output and its peaks, a
     /// measure's peaks, a copy, a stored document, and both ends of a
@@ -248,7 +266,13 @@ pub struct Render {
     /// **What the render is for**, as its progress is shown: the words of the
     /// verb that asked for it ("Reverse"). Empty where none did.
     pub label: String,
+    /// **Which part of the work it is**, and of how many: the measure and the
+    /// gain of a normalize are the two halves of one progress.
+    pub part: (u64, u64),
 }
+
+/// A render that is the whole of the work it is for.
+pub const WHOLE: (u64, u64) = (0, 1);
 
 /// **What an endpoint arranges differently**: how many samples one fill may
 /// carry, which is its carrier's bound.
@@ -1115,6 +1139,7 @@ pub fn steps_json(steps: &[Step]) -> Value {
                     "channels": render.channels,
                     "format": render.format,
                     "label": render.label,
+                    "part": [render.part.0, render.part.1],
                 }}),
             })
             .collect(),
@@ -1249,6 +1274,11 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_string(),
+                    part: render
+                        .get("part")
+                        .cloned()
+                        .and_then(|part| serde_json::from_value(part).ok())
+                        .unwrap_or(WHOLE),
                 }));
             }
             step.get("sync")
