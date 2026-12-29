@@ -11,7 +11,8 @@
 //! them. A note sounds to its end or to where the note it goes on into starts,
 //! whichever is first, so a legato played long hands over without running
 //! backwards. A segment a curve bends rather than draws straight is read at a
-//! few points between its ends, so the run follows the shape that sounds.
+//! few points between its ends, so the run follows the shape that sounds, and
+//! where a curve jumps the run has two points on the beat, one at each pitch.
 //!
 //! It is a reading only: a channel's bend stays its own curve, and nothing
 //! here is written back.
@@ -21,11 +22,11 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use clausters_core::events::event::render::{self, Type};
-use clausters_core::math::envshape::SHAPE_LINEAR;
+use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP};
 
 use super::{CurveKind, EventSequence};
 use crate::Point;
-use crate::multitrack::nodes::value_at;
+use crate::multitrack::nodes::{sides_at, value_at};
 use crate::timebase::Beat;
 
 /// The points a bent segment is read at, between its ends.
@@ -60,7 +61,7 @@ fn bent(points: &[Point<Beat>], at: f64) -> bool {
         .find(|p| p.at.0 <= at)
         .and_then(|p| p.data.0.get("shape"))
         .and_then(Value::as_f64)
-        .is_some_and(|s| s as i32 != SHAPE_LINEAR)
+        .is_some_and(|s| !matches!(s as i32, SHAPE_LINEAR | SHAPE_STEP | SHAPE_HOLD))
 }
 
 impl Sounding<'_> {
@@ -71,6 +72,17 @@ impl Sounding<'_> {
             .map_or(0.0, |points| value_at(points, Beat(t - self.at)));
         let channel = self.channel.map_or(0.0, |points| value_at(points, Beat(t)));
         self.midi + own + channel
+    }
+
+    /// The pitch it comes to beat `t` with, and the one it goes on from
+    /// there.
+    fn around(&self, t: f64) -> (f64, f64) {
+        let side = |points: Option<&[Point<Beat>]>, at: f64| {
+            points.map_or((0.0, 0.0), |points| sides_at(points, Beat(at)))
+        };
+        let own = side(self.own, t - self.at);
+        let channel = side(self.channel, t);
+        (self.midi + own.0 + channel.0, self.midi + own.1 + channel.1)
     }
 
     /// Whether either curve bends the segment that starts at `t`.
@@ -92,7 +104,11 @@ impl Sounding<'_> {
         beats.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
         for pair in beats.windows(2) {
             let (a, b) = (pair[0], pair[1]);
-            out.push([a, self.at_beat(a)]);
+            let (before, after) = self.around(a);
+            if a > self.at && (before - after).abs() > 1e-9 {
+                out.push([a, before]);
+            }
+            out.push([a, after]);
             if self.bends_after(a) {
                 for step in 1..BENT_STEPS {
                     let t = a + (b - a) * step as f64 / BENT_STEPS as f64;
@@ -101,7 +117,7 @@ impl Sounding<'_> {
             }
         }
         if let Some(last) = beats.last() {
-            out.push([*last, self.at_beat(*last)]);
+            out.push([*last, self.around(*last).0]);
         }
     }
 }
@@ -260,6 +276,47 @@ mod tests {
         );
         assert_eq!(runs[1].notes, vec![3]);
         assert_eq!(runs[1].points, vec![[2.0, 67.0], [3.0, 67.0]]);
+    }
+
+    /// **A bend that jumps is a jump in the run**: level up to the beat, with
+    /// a point at each pitch there.
+    #[test]
+    fn a_step_of_a_bend_is_no_slope() {
+        let runs = |shape: i32| {
+            let mut curve = bend(&[(0.0, 0.0), (1.0, 0.0), (2.0, 1.0)]);
+            for point in &mut curve.points {
+                point.data = Opaque(json!({"shape": shape}));
+            }
+            let mut held = note(1, 0.0, 60.0, 3.0, json!({}));
+            held.automation.push(curve);
+            let sequence = EventSequence {
+                events: vec![held],
+                ..EventSequence::default()
+            };
+            pitch_runs(&sequence)[0].points.clone()
+        };
+        // a step is at its target from its start, a hold jumps at its end
+        let (step, hold) = (runs(SHAPE_STEP), runs(SHAPE_HOLD));
+        assert_eq!(
+            step,
+            vec![
+                [0.0, 60.0],
+                [1.0, 60.0],
+                [1.0, 61.0],
+                [2.0, 61.0],
+                [3.0, 61.0]
+            ]
+        );
+        assert_eq!(
+            hold,
+            vec![
+                [0.0, 60.0],
+                [1.0, 60.0],
+                [2.0, 60.0],
+                [2.0, 61.0],
+                [3.0, 61.0]
+            ]
+        );
     }
 
     /// **A channel's bend adds to the note's**, over the time the note

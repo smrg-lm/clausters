@@ -1659,11 +1659,6 @@ pub fn field_with(
     let body = field_box(rect, label.is_some(), size, m);
     field_box_look(d, body, invalid, caret.is_some());
     let (text_x, text_w) = field_text(body, m, end);
-    // The scroll window is counted in clusters -- a caret moves by clusters,
-    // so what has to stay visible is one -- while every *position* inside the
-    // line is measured as drawn, which is what a proportional face and a line
-    // that changes direction need (see `visible_line`).
-    let cols = font::fit_chars(text_w, size);
     // Unfocused: lay out around a caret at the start (no scroll, no caret drawn).
     let lay = caret.unwrap_or_default();
 
@@ -1679,8 +1674,7 @@ pub fn field_with(
             font::text_ellipsis(d.mesh, first, text_x, ty, text_w, size, d.theme.text);
             return;
         }
-        let hstart = textedit::h_scroll(textedit::line_col(value, lay.pos).1, cols);
-        let shown = visible_line(first, hstart, cols, text_w, size);
+        let shown = visible_line(first, lay.pos, text_w, size);
         let here = shown.start <= lay.pos && lay.pos <= shown.end;
         draw_line(d, value, shown, (text_x, ty), body, size, caret, here);
         return;
@@ -1750,37 +1744,31 @@ pub fn field_text_w(rect: Rect, has_label: bool, size: f32, m: &Metrics) -> f32 
     field_text(field_box(rect, has_label, size, m), m, 0.0).1
 }
 
-/// **The part of `line` a field shows**, as the byte range of `line` it
-/// holds: from cluster `hstart`, at most `cols` clusters and never wider than
-/// `text_w` pixels as drawn.
+/// **The part of `line` a field shows with its caret at byte `pos`**, as the
+/// byte range of `line` it holds: the line whole where it fits `text_w`
+/// pixels as drawn, else from its start until the caret would leave the
+/// field, and from there on what leaves the caret at the field's end.
 ///
-/// The two limits are one under the fixed-pitch bitmap (`cols` *is* `text_w`
-/// divided by the cell) and two under a proportional face, where a window of N
-/// clusters may be wider or narrower than the box. The width is the one that
-/// binds: a field's text is not clipped by a scissor, so a line that overflowed
-/// would bleed over the chrome beside it. A cluster -- a letter with its marks,
-/// a syllable -- is shown whole or not at all.
-fn visible_line(
-    line: &str,
-    hstart: usize,
-    cols: usize,
-    text_w: f32,
-    size: f32,
-) -> std::ops::Range<usize> {
+/// It is measured and never counted, since a proportional face draws as many
+/// letters in half the width or in twice it; and never wider than the field,
+/// whose text no scissor clips. A cluster -- a letter with its marks, a
+/// syllable -- is shown whole or not at all.
+fn visible_line(line: &str, pos: usize, text_w: f32, size: f32) -> std::ops::Range<usize> {
     use unicode_segmentation::UnicodeSegmentation;
-    let mut clusters = line.grapheme_indices(true).skip(hstart);
-    let Some((start, first)) = clusters.next() else {
-        return line.len()..line.len();
-    };
-    let mut end = start + first.len();
-    for (at, cluster) in clusters.take(cols.saturating_sub(1)) {
-        let next = at + cluster.len();
-        if font::width(&line[start..next], size) > text_w {
-            break;
-        }
-        end = next;
+    let fits = |from: usize, to: usize| font::width(&line[from..to], size) <= text_w;
+    if fits(0, line.len()) {
+        return 0..line.len();
     }
-    start..end
+    let bounds: Vec<usize> = (line.grapheme_indices(true).map(|(at, _)| at))
+        .chain([line.len()])
+        .collect();
+    // the end of the cluster the caret is at, or in
+    let caret = bounds.partition_point(|b| *b < pos).min(bounds.len() - 1);
+    let first = bounds[..caret].partition_point(|b| !fits(*b, bounds[caret]));
+    let seen = bounds[first + 1..].partition_point(|b| fits(bounds[first], *b));
+    // a field narrower than one cluster still shows it
+    let last = (first + seen.max(1)).min(bounds.len() - 1);
+    bounds[first]..bounds[last]
 }
 
 /// Draws one line of a field: the glyphs of `shown`, its part of `value`, and
@@ -1869,10 +1857,8 @@ pub fn caret_at(
     };
 
     if !multiline {
-        let cols = font::fit_chars(text_w, size);
-        let hstart = textedit::h_scroll(textedit::line_col(value, current.pos).1, cols);
         let line = value.split('\n').next().unwrap_or("");
-        return at_in(visible_line(line, hstart, cols, text_w, size));
+        return at_in(visible_line(line, current.pos, text_w, size));
     }
 
     let rows = field_rows(value, text_w, size);
@@ -2591,6 +2577,30 @@ mod tests {
     /// **What is selected of a field is marked from over its accents to under
     /// its tails**, the line's band, and in a box shorter than that no
     /// further than the box.
+    /// **A field of one line shows all the text that fits it**, whatever the
+    /// width of its letters, and past that as much as fits, the caret's end
+    /// among it; a click finds the same part.
+    #[test]
+    fn a_line_that_fits_a_field_is_shown_whole() {
+        let size = 1.0;
+        for line in ["illicit little lilies", "WWWWMMMMWWWW", "a plain name"] {
+            let wide = font::width(line, size);
+            for pos in [0, 5, line.len()] {
+                let shown = |w: f32| visible_line(line, pos, w, size);
+                assert_eq!(shown(wide), 0..line.len(), "{line} at {pos}");
+                let part = shown(wide * 0.5);
+                assert!(part.start <= pos && pos <= part.end, "{line} at {pos}");
+                assert!(font::width(&line[part.clone()], size) <= wide * 0.5);
+                let next = part.end.min(line.len() - 1) + 1;
+                let full = part.end == line.len()
+                    || font::width(&line[part.start..next], size) > wide * 0.5;
+                assert!(full, "{line} at {pos}: {part:?}");
+            }
+        }
+        assert_eq!(visible_line("", 0, 10.0, size), 0..0);
+        assert_eq!(visible_line("wide", 0, 0.5, size), 0..1);
+    }
+
     #[test]
     fn a_fields_selection_is_as_tall_as_its_line() {
         let (m, theme) = (Metrics::default(), Theme::default());

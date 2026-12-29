@@ -817,6 +817,26 @@ pub fn value_at<T: Axis>(points: &[crate::Point<T>], at: T) -> f64 {
     points[points.len() - 1].value
 }
 
+/// **A curve's two values at `at`**: the one it comes in with and the one it
+/// goes on from, which part where it jumps -- a step at its start, a hold at
+/// its end, two points at one place. The points are never empty.
+pub fn sides_at<T: Axis>(points: &[crate::Point<T>], at: T) -> (f64, f64) {
+    let at = at.number();
+    let (first, last) = (&points[0], &points[points.len() - 1]);
+    let pairs = || points.windows(2);
+    let before = match pairs().find(|p| p[0].at.number() < at && at <= p[1].at.number()) {
+        Some(pair) => shaped(&pair[0], &pair[1])(at),
+        None if at <= first.at.number() => first.value,
+        None => last.value,
+    };
+    let after = match pairs().find(|p| p[0].at.number() <= at && at < p[1].at.number()) {
+        Some(pair) => shaped(&pair[0], &pair[1])(at),
+        None if at < first.at.number() => first.value,
+        None => last.value,
+    };
+    (before, after)
+}
+
 /// **The segment from `a` to `b`**, as `a` shapes it: its value at a number
 /// inside it, its shape read once.
 fn shaped<'a, T: Axis>(

@@ -1017,14 +1017,6 @@ pub fn bitmap_pixel(scale: f32) -> f32 {
     if fits { near } else { scale.floor().max(1.0) }
 }
 
-/// The number of glyph cells that fit in `max_w` pixels at `scale`.
-pub fn fit_chars(max_w: f32, scale: f32) -> usize {
-    if scale <= 0.0 || max_w <= 0.0 {
-        return 0;
-    }
-    (max_w / advance(scale)) as usize
-}
-
 /// **How far past its room a text may measure and still fit**, in pixels:
 /// far below what a pixel shows, far above what float arithmetic loses. A
 /// room is a width taken back apart from a sum (a tab measured as its name
@@ -1474,15 +1466,6 @@ mod tests {
                 "subscript {i} is its own"
             );
         }
-    }
-
-    #[test]
-    fn fit_chars_counts_whole_cells() {
-        // One cell is ADVANCE * scale pixels wide.
-        assert_eq!(fit_chars((3 * ADVANCE) as f32 * 2.0, 2.0), 3);
-        assert_eq!(fit_chars((3 * ADVANCE) as f32 * 2.0 - 1.0, 2.0), 2);
-        assert_eq!(fit_chars(0.0, 2.0), 0);
-        assert_eq!(fit_chars(100.0, 0.0), 0);
     }
 
     #[test]

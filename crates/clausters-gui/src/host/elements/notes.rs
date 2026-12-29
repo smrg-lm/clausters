@@ -641,11 +641,13 @@ impl Notes {
         (lo as f32, (lo + yl * span) as f32)
     }
 
-    /// **Scrolls the pitches the least that shows every note held**, so a
-    /// note a verb moved is not lost past either end. Notes that do not fit
-    /// together leave the view alone while one of them is seen.
-    fn follow_held(&mut self) {
-        let pitches = || self.selected.iter().filter_map(|&i| self.notes.get(i));
+    /// **Scrolls the pitches the least that shows every note asked for**, the
+    /// ones held or with none held all of them, so a note a verb moved is not
+    /// lost past either end. Notes that do not fit together leave the view
+    /// alone while one of them is seen.
+    fn follow_moved(&mut self) {
+        let asked = self.asked();
+        let pitches = || asked.iter().filter_map(|&i| self.notes.get(i));
         let low = pitches().map(|n| n.pitch).fold(f32::INFINITY, f32::min);
         let high = pitches().map(|n| n.pitch).fold(f32::NEG_INFINITY, f32::max);
         let (lo, hi) = self.pitch_window();
@@ -679,22 +681,29 @@ impl Notes {
         }
     }
 
-    /// **What the notes are written for**, a MIDI spec or none, in the cell
-    /// under the keyboard beside the ruler -- the one place in the roll a
-    /// word about the whole of it belongs. Nothing where none is stated, or
-    /// when the roll has no such cell.
+    /// **The cell under the keyboard**, the one place in the roll a word about
+    /// the whole of it belongs: beside the ruler, or beside the lane's tabs in
+    /// a roll with no ruler of its own; `None` with neither.
+    fn spec_cell(&self, rect: Rect, indent: f32, m: &Metrics) -> Option<Rect> {
+        let full = self.strips(rect, indent, m);
+        let top = full.keyboard.y + full.keyboard.h;
+        let h = rect.y + rect.h - top;
+        if h > 0.0 {
+            return Some(Rect::new(full.keyboard.x, top, full.keyboard.w, h));
+        }
+        let tabs = self.tabs_rect(rect, indent, m)?;
+        Some(Rect::new(full.keyboard.x, tabs.y, full.keyboard.w, tabs.h))
+    }
+
+    /// **What the notes are written for**, a MIDI spec or none, in the
+    /// [cell under the keyboard](Self::spec_cell).
     fn draw_midi_spec(&self, d: &mut Draw, ctx: &Ctx) {
         if self.midi.is_empty() {
             return;
         }
-        let full = self.strips(ctx.rect, ctx.indent, ctx.metrics);
-        let top = full.keyboard.y + full.keyboard.h;
-        let cell = Rect::new(
-            full.keyboard.x,
-            top,
-            full.keyboard.w,
-            ctx.rect.y + ctx.rect.h - top,
-        );
+        let Some(cell) = self.spec_cell(ctx.rect, ctx.indent, ctx.metrics) else {
+            return;
+        };
         let (mesh, m, theme) = d.parts();
         // **Inside its cell, whatever the cell's width**: the keyboard's
         // column is narrower than the words, and the ruler's first label
@@ -1023,7 +1032,7 @@ impl Element for Notes {
                     .flatten()
                     .collect();
                 if std::mem::take(&mut self.followed) {
-                    self.follow_held();
+                    self.follow_moved();
                 }
                 true
             }
@@ -2120,7 +2129,7 @@ impl Element for Notes {
         if self.selected.is_empty() && !moves && !channel_curve {
             return Some(Events::refused(name, "nothing is selected"));
         }
-        self.followed = moves && !self.selected.is_empty();
+        self.followed = moves;
         Some(self.selection_event(name))
     }
 

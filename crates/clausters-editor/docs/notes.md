@@ -51,8 +51,8 @@ choose it where the music has them.
 
 A roll edits either a **sequence**, which holds everything a note may say here,
 or notes written for a **MIDI** specification (MIDI 1.0, MPE or MIDI 2.0), which
-hold what it says and are what a MIDI file opens as. The cell under the keyboard
-says which. Over MIDI, what the specification has no word for is refused, with
+hold what it says and are what a MIDI file opens as. The cell under the keyboard,
+beside the lane's tabs, says which. Over MIDI, what the specification has no word for is refused, with
 the conversion that gives it: it has no notation mode, no joins between pitches
 and no curves but its own.
 

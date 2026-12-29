@@ -1311,6 +1311,24 @@ fn a_roll_carries_the_midi_spec_it_shows() {
     assert!(roll("{}").midi.is_empty());
 }
 
+/// **What a roll is written for has its cell without a ruler too**, as an
+/// application's roll under a ruler of the window's: beside the lane's tabs.
+#[test]
+fn the_midi_specs_cell_needs_no_ruler() {
+    let m = Metrics::default();
+    let cell = |json: &str| roll(json).spec_cell(rect(), keyboard_w(), &m);
+    let ruled = cell(r#"{"midi":"MPE"}"#).expect("beside the ruler");
+    let bare = r#"{"midi":"MPE","ruler_strip":false}"#;
+    assert_eq!(cell(bare), None);
+    let tabs = r#"{"midi":"MPE","ruler_strip":false,"lane":"velocity",
+                   "lane_tabs":["velocity","Velocity","bend","Bend"]}"#;
+    let tabbed = cell(tabs).expect("beside the tabs");
+    for cell in [ruled, tabbed] {
+        let tall = clausters_gui_draw::font::height(m.caption_scale);
+        assert!(cell.h >= tall && cell.w > 0.0, "{cell:?}");
+    }
+}
+
 /// **A note's curve runs past its off**, into the release: the layer
 /// reaches its last point while the note's box stays its on-to-off span.
 #[test]
@@ -1803,6 +1821,10 @@ fn a_note_moved_past_the_pitches_shown_is_followed() {
     r.selected = vec![0, 1];
     r.command("octave_up", &mut input).expect("asked");
     assert_eq!(answered(&mut r, 80.0, 22.0), (19.5, 43.5), "one is seen");
+    // with none held the verb is of every note, and so is the view
+    r.selected.clear();
+    r.command("octave_up", &mut input).expect("asked");
+    assert_eq!(answered(&mut r, 90.0, 80.0), (66.5, 90.5));
 }
 
 /// **A selection by data is the owner's to answer**: the selected ids
