@@ -264,6 +264,28 @@ pub const TONICS: [&str; 15] = [
     "C", "G", "D", "A", "E", "B", "F#", "C#", "F", "Bb", "Eb", "Ab", "Db", "Gb", "Cb",
 ];
 
+/// **Whether a spanner of `kind` is over a run of notes** and goes on over
+/// those left of it. A tuplet divides the time of the notes it was written
+/// over, and a glissando or a tremolo is of its two notes: none of them is
+/// another's.
+#[must_use]
+pub fn over_a_run(kind: &str) -> bool {
+    const KINDS: [&str; 11] = [
+        "slur",
+        "phrase",
+        "crescendo",
+        "diminuendo",
+        "beam",
+        "pedal",
+        "8va",
+        "8vb",
+        "15ma",
+        "15mb",
+        "bracket",
+    ];
+    KINDS.contains(&kind)
+}
+
 /// The key signature of a tonic name, in fifths: sharps positive, `0` for a
 /// name that is none.
 #[must_use]
@@ -302,6 +324,14 @@ pub fn spell_in(midi: i32, fifths: i32) -> (usize, i32, i32) {
     (step, alter, (midi - alter).div_euclid(12) - 1)
 }
 
+/// **A MIDI number written in a key** of `fifths` ([`spell_in`]): the pitch
+/// a `pitches` list holds.
+#[must_use]
+pub fn written_in(midi: i32, fifths: i32) -> Value {
+    let (step, alter, octave) = spell_in(midi, fifths);
+    pitch_json(step, alter, octave)
+}
+
 /// The sign a key of `fifths` writes on the letter `step` (an index from C).
 fn signed(step: usize, fifths: i32) -> i32 {
     // the order sharps are added in, F C G D A E B, as indices from C; flats
@@ -333,19 +363,31 @@ pub fn transposed_in(pitches: &Value, semitones: i32, fifths: i32) -> Value {
         return pitches.clone();
     };
     let moved = list.iter().map(|pitch| match midinote_of(pitch) {
-        Some(midi) => {
-            let (step, alter, octave) = spell_in(midi.round() as i32 + semitones, fifths);
-            pitch_json(step, alter, octave)
-        }
+        Some(midi) => written_in(midi.round() as i32 + semitones, fifths),
         None => pitch.clone(),
     });
     Value::Array(moved.collect())
 }
 
-/// **`pitches` moved by `steps` of a key** of `fifths`: each to the letter
-/// `steps` away, with the sign the key writes on it, and a pitch the key
-/// does not hold keeps how far it was from the key's own (a raised fourth
-/// moved a step is a raised fifth). Negative steps go down.
+/// **A written pitch moved by `steps` along the staff**, `(step, alter,
+/// octave)` with the step an index from C: to the letter `steps` away, with
+/// the sign the key writes on it (`signed`), since a note on another letter is
+/// read in the key. By whole octaves it keeps its letter, and with it the sign
+/// it has. The one step of the key, for the page and for the roll.
+#[must_use]
+pub fn stepped(
+    (step, alter, octave): (usize, i32, i32),
+    steps: i32,
+    signed: impl Fn(usize) -> i32,
+) -> (usize, i32, i32) {
+    let to = step as i32 + steps;
+    let step = to.rem_euclid(7) as usize;
+    let alter = if steps % 7 == 0 { alter } else { signed(step) };
+    (step, alter, octave + to.div_euclid(7))
+}
+
+/// **`pitches` moved by `steps` of a key** of `fifths` ([`stepped`]).
+/// Negative steps go down.
 #[must_use]
 pub fn stepped_in(pitches: &Value, steps: i32, fifths: i32) -> Value {
     let Some(list) = pitches.as_array() else {
@@ -365,11 +407,9 @@ pub fn stepped_in(pitches: &Value, steps: i32, fifths: i32) -> Value {
             .and_then(Value::as_f64)
             .unwrap_or(0.0)
             .round() as i32;
-        let off = alter - signed(letter, fifths);
-        let to = letter as i32 + steps;
-        let step = to.rem_euclid(7) as usize;
-        let octave = octave as i32 + to.div_euclid(7);
-        pitch_json(step, signed(step, fifths) + off, octave)
+        let from = (letter, alter, octave as i32);
+        let (step, alter, octave) = stepped(from, steps, |step| signed(step, fifths));
+        pitch_json(step, alter, octave)
     });
     Value::Array(moved.collect())
 }
@@ -470,11 +510,16 @@ mod tests {
             stepped_in(&b, 1, 2),
             json!([{"step": "c", "alter": 1, "octave": 5}])
         );
-        // a raised fourth of C moved a step is a raised fifth; down wraps the octave
+        // a raised fourth of C moved a step is the fifth of the key, and an octave
+        // up it is raised; down wraps the octave
         let fs = json!([{"step": "f", "alter": 1, "octave": 4}]);
         assert_eq!(
             stepped_in(&fs, 1, 0),
-            json!([{"step": "g", "alter": 1, "octave": 4}])
+            json!([{"step": "g", "alter": 0, "octave": 4}])
+        );
+        assert_eq!(
+            stepped_in(&fs, 7, 0),
+            json!([{"step": "f", "alter": 1, "octave": 5}])
         );
         assert_eq!(
             stepped_in(&c, -1, -1),

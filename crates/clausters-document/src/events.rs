@@ -1288,7 +1288,7 @@ impl EventSequence {
             EventsIntent::Set { id, key, value } => {
                 let i = self.index(id).ok_or_else(|| no_event(id))?;
                 let mut keys = self.events[i].keys().clone();
-                render::set_key(&mut keys, &key, value);
+                self.set_key_at(&mut keys, self.events[i].at.0, &key, value);
                 self.events[i].data = Opaque(Value::Object(keys));
             }
             EventsIntent::Keys { id, data } => {

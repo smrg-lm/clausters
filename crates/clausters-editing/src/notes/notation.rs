@@ -62,6 +62,18 @@ pub const ARTICULATION_NAMES: &[(&str, &str)] = &[
 /// split writes with too.
 pub use clausters_document::events::reading::written_value as value_of;
 
+/// **A length written on a note**: `beats` of it, as `value` says them. What
+/// the note sounded was the old length's, so it goes, and the page read again
+/// says what the new one sounds.
+pub fn write_length(keys: &mut Map<String, Value>, beats: f64, value: Option<Value>) {
+    keys.insert("dur".into(), Value::from(beats));
+    match value {
+        Some(value) => keys.insert("value".into(), value),
+        None => keys.remove("value"),
+    };
+    keys.remove("sustain");
+}
+
 /// The written value a note states, `[n, d]` as a ratio.
 #[cfg_attr(not(feature = "notation"), allow(dead_code))]
 fn stated(keys: &Map<String, Value>) -> Option<f64> {
@@ -79,12 +91,13 @@ mod gated {
 
     use serde_json::{Map, Value, json};
 
+    use clausters_core::events::event::notation::written_in;
     use clausters_core::events::event::render::{self, Type};
     use clausters_document::events::articulation;
     use clausters_document::events::reading::Transcription;
     use clausters_document::events::{Event, EventSequence, EventsIntent, Polyphony, amend};
     use clausters_document::{Beat, Opaque};
-    use clausters_notation::{Interpretation, Pitch, default_interpretation};
+    use clausters_notation::{Interpretation, default_interpretation};
 
     use super::super::{Axis, Editing, SEXTUPLE, YDomain, monophonic, staff_voice};
     use super::stated;
@@ -220,12 +233,6 @@ mod gated {
             .map(|(name, _)| name.clone())
     }
 
-    /// Whether the key at `beat` spells with flats.
-    fn flats(sequence: &EventSequence, beat: f64) -> bool {
-        let key = sequence.key_at(beat);
-        key.is_some_and(|key| clausters_core::events::event::notation::fifths_of(&key) < 0)
-    }
-
     /// The channel the voice `[staff, voice]` plays on: a note of it says,
     /// else the voice's rank among the voices the sequence writes, as a
     /// render numbers them.
@@ -284,13 +291,12 @@ mod gated {
                 Some(was) => {
                     let mut keys = was.keys().clone();
                     if domain.value(&keys).is_none_or(|v| (v - y).abs() > 1e-4) {
-                        render::set_key(&mut keys, &domain.key, json!(y));
+                        sequence.set_key_at(&mut keys, at, &domain.key, json!(y));
                     }
                     let length = keys.get("dur").and_then(Value::as_f64);
                     if length.is_none_or(|l| (l - played).abs() > 1e-4) {
                         let (beats, value) = grid.length(played);
-                        keys.insert("dur".into(), json!(beats));
-                        keys.insert("value".into(), value);
+                        super::write_length(&mut keys, beats, Some(value));
                     }
                     if sequence.velocity_of(&keys) != velocity
                         && let Some(name) = dynamic_near(interp, velocity)
@@ -313,7 +319,7 @@ mod gated {
                     keys.insert("voice".into(), json!(editing.voice[1]));
                     keys.insert("channel".into(), json!(channel_of(sequence, editing.voice)));
                     if domain.key == "midinote" {
-                        let pitch = Pitch::from_midi(y.round() as i32, flats(sequence, at));
+                        let pitch = written_in(y.round() as i32, sequence.fifths_at(at));
                         keys.insert("pitches".into(), json!([pitch]));
                     }
                     Event::new(at, Value::Object(keys))

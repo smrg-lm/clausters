@@ -178,6 +178,29 @@ pub fn spelling_of(keys: &Map<String, Value>) -> Spelling {
 /// or keeps its letters when the move is by octaves -- and writing `pitches`
 /// on an event that states a sounding pitch moves its `midinote` there.
 pub fn set_key(keys: &mut Map<String, Value>, key: &str, value: Value) {
+    let flats = spelling_of(keys) == Spelling::Flat;
+    let moved = |written: &Value, semitones| super::notation::transposed(written, semitones, flats);
+    set_spelled(keys, key, value, &moved);
+}
+
+/// **[`set_key`] where a key signature of `fifths` is in force**: a written
+/// pitch it moves is spelled as that key writes it
+/// ([`super::notation::transposed_in`]), unless the event states a `spelling`.
+pub fn set_key_in(keys: &mut Map<String, Value>, key: &str, value: Value, fifths: i32) {
+    if keys.contains_key("spelling") {
+        return set_key(keys, key, value);
+    }
+    let moved =
+        |written: &Value, semitones| super::notation::transposed_in(written, semitones, fifths);
+    set_spelled(keys, key, value, &moved);
+}
+
+fn set_spelled(
+    keys: &mut Map<String, Value>,
+    key: &str,
+    value: Value,
+    moved: &dyn Fn(&Value, i32) -> Value,
+) {
     if key == "pitches" {
         let sounds = ["freq", "midinote", "degree"]
             .iter()
@@ -214,9 +237,7 @@ pub fn set_key(keys: &mut Map<String, Value>, key: &str, value: Value) {
     let after = pitch_of(keys).midinote(&scale_of(keys));
     let semitones = (after.round() - before.round()) as i32;
     if semitones != 0 {
-        let flats = spelling_of(keys) == Spelling::Flat;
-        let moved = super::notation::transposed(&written, semitones, flats);
-        keys.insert("pitches".into(), moved);
+        keys.insert("pitches".into(), moved(&written, semitones));
     }
 }
 

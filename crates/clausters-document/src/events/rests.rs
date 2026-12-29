@@ -101,14 +101,23 @@ impl Rests {
         fills.then_some(out)
     }
 
-    /// How many voices of `staff` have a rest at their start: a voice of
-    /// silence alone is one no event says.
+    /// How many voices of `staff`, whose notes last to `end`, are silent from
+    /// end to end: a voice of silence alone is one no event says. One whose
+    /// rests stop short is what a voice left behind as its notes went to
+    /// another.
     #[cfg(feature = "notation")]
-    pub(super) fn voices(&self, staff: usize) -> usize {
-        self.0
-            .keys()
-            .filter(|(s, _, at)| *s == staff && *at == Ratio::ZERO)
-            .map(|(_, voice, _)| voice + 1)
+    pub(super) fn voices(&self, staff: usize, end: Ratio) -> usize {
+        let of_staff = || self.0.iter().filter(|((s, ..), _)| *s == staff);
+        let end = of_staff()
+            .map(|((_, _, at), dur)| *at + *dur)
+            .fold(end, Ratio::max);
+        of_staff()
+            .filter(|((_, _, at), _)| *at == Ratio::ZERO)
+            .filter(|(place, _)| {
+                let cuts = self.cuts(**place, None);
+                cuts.is_some_and(|cuts| cuts.last() == Some(&end))
+            })
+            .map(|((_, voice, _), _)| voice + 1)
             .max()
             .unwrap_or(0)
     }
@@ -208,5 +217,20 @@ mod tests {
         assert_eq!(lengths(&moved, 1)[0], Ratio::new(1, 4), "one silence");
         assert!(moved.spanners.is_empty());
         assert_eq!(lengths(&moved, 0), lengths(&page, 0));
+    }
+
+    /// A rest left by a voice whose notes went to another is no voice: one is
+    /// silent to the end of the line, or it is not there.
+    #[test]
+    fn a_rest_that_stops_short_makes_no_voice() {
+        let half = Ratio::new(1, 2);
+        let rests = |list: &[(usize, Ratio)]| {
+            let places = list.iter().map(|(voice, at)| ((0, *voice, *at), half));
+            Rests(places.collect())
+        };
+        let end = Ratio::new(1, 1);
+        assert_eq!(rests(&[(1, Ratio::ZERO)]).voices(0, end), 0);
+        assert_eq!(rests(&[(1, Ratio::ZERO), (1, half)]).voices(0, end), 2);
+        assert_eq!(rests(&[(1, Ratio::ZERO)]).voices(1, end), 0);
     }
 }

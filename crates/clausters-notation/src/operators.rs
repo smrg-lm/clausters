@@ -503,7 +503,8 @@ pub fn invert_pitch(pitch: &Pitch, axis: &Pitch) -> Pitch {
         step,
         alter: 2 * axis.midi() - pitch.midi() - natural,
         octave,
-        forced: pitch.forced,
+        // a sign is forced on the letter it was written for
+        forced: pitch.forced && step == pitch.step,
     }
 }
 

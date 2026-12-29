@@ -541,7 +541,8 @@ pub fn transpose_pitch(pitch: &Pitch, steps: i32, semitones: i32) -> Pitch {
         step,
         alter: pitch.midi() + semitones - natural,
         octave,
-        forced: pitch.forced,
+        // a sign is forced on the letter it was written for
+        forced: pitch.forced && steps % 7 == 0,
     }
 }
 

@@ -1194,7 +1194,7 @@ fn transpose(
     domain: &YDomain,
     editing: &Editing,
 ) -> Intake {
-    use clausters_core::events::event::notation::{fifths_of, spell_in, stepped_in};
+    use clausters_core::events::event::notation::{stepped_in, written_in};
 
     let ids: HashSet<u64> = values.iter().map(|v| number(v).max(0.0) as u64).collect();
     let sign = if tag.ends_with("_up") { 1 } else { -1 };
@@ -1218,21 +1218,14 @@ fn transpose(
             }
             let midi = render::pitch_of(&keys).midinote(&render::scale_of(&keys));
             // the key where the note is
-            let key = sequence.key_at(event.at.0);
-            let fifths = key.as_deref().map_or(0, fifths_of);
+            let fifths = sequence.fifths_at(event.at.0);
             if octave || !written {
                 let by = if octave { 12.0 } else { 1.0 };
-                render::set_key(
-                    &mut keys,
-                    "midinote",
-                    json!(midi.round() + sign as f64 * by),
-                );
+                let to = json!(midi.round() + sign as f64 * by);
+                sequence.set_key_at(&mut keys, event.at.0, "midinote", to);
             } else {
-                let pitches = keys.get("pitches").cloned().unwrap_or_else(|| {
-                    let (step, alter, octave) = spell_in(midi.round() as i32, fifths);
-                    let letter = ["c", "d", "e", "f", "g", "a", "b"][step];
-                    json!([{"step": letter, "alter": alter, "octave": octave}])
-                });
+                let pitches = (keys.get("pitches").cloned())
+                    .unwrap_or_else(|| json!([written_in(midi.round() as i32, fifths)]));
                 render::set_key(&mut keys, "pitches", stepped_in(&pitches, sign, fifths));
             }
             Some(Event {
@@ -1368,7 +1361,7 @@ fn notes(
             Some(was) => {
                 let mut keys = was.keys().clone();
                 if domain.value(&keys).is_none_or(|v| !same(v, y)) {
-                    render::set_key(&mut keys, &domain.key, json!(y));
+                    sequence.set_key_at(&mut keys, at, &domain.key, json!(y));
                 }
                 if !same(render::sustain_of(&keys), length) {
                     // what it sounds, and not what is written: a `dur` is a
@@ -1558,10 +1551,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
     let beat_unit = clausters_document::events::reading::Transcription::of(sequence).beat_unit;
     let shorten = |keys: &mut Map<String, Value>, to: f64| {
         if written {
-            keys.insert("dur".into(), json!(to));
-            if let Some(value) = notation::value_of(to, beat_unit) {
-                keys.insert("value".into(), value);
-            }
+            notation::write_length(keys, to, notation::value_of(to, beat_unit));
         } else {
             sequence.sound_for(keys, to);
         }

@@ -794,7 +794,10 @@ pub fn read(
                 }
             }
             // a voice that is silent from end to end is the section's to say
-            let silent = section.rests.voices(staff).max(1);
+            let end = (voices.iter().flatten())
+                .map(|group| group.end)
+                .fold(Ratio::ZERO, Ratio::max);
+            let silent = section.rests.voices(staff, end).max(1);
             if voices.len() < silent {
                 voices.resize_with(silent, Vec::new);
             }

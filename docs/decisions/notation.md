@@ -1390,3 +1390,18 @@ its own beat and leaves the others as they were. **What was played has none**:
 where most beats hold a note on no grid, the few that happen to be on one are
 chance. An empty list still says none, and a list is still read in every beat it
 fits clearly better, which is what a performance with triplets needs asked.
+
+## A step along the staff lands on the note of the key, in the roll as on the page (2026-12-29)
+
+**Context.** `Up` on an F sharp in F major gave a G on the page, which takes the
+sign the key writes on the letter it lands on, and a G sharp in the roll, which
+kept how far the note was from the key.
+
+**Decision.** The key's sign, in both, by one function
+(`clausters_core::events::event::notation::stepped`). It is what a note dragged
+on a page does and what a note written on that line is read as. Keeping the
+distance gives the note back when it goes up and down again, but moves a
+chromatic note onto others that nobody wrote and the key does not hold (a G
+sharp here, a B sharp from an A sharp); undo is what gives a note back, and `+`
+and `-` write a sign. By octaves the letter is the same, and so is its sign, a
+forced one included; on another letter a forced sign is left behind.

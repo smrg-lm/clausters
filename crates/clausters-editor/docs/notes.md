@@ -68,14 +68,18 @@ the time from its attack to the next, and the **sounding** one, `sustain`, is
 how long it is heard. A staccato quarter is written as a quarter and sounds half
 of it. A sequence holds both, so a pattern's legato is kept, and MIDI holds what
 sounds, from the note on to the note off: its page takes the written lengths from
-it.
+it. Dragging a note's edge changes the sounding one in events mode, which no page
+shows, and the written one in notation mode, which it sounds from then on.
 
 A velocity is read as the dynamic it stands for, 16 a `ppp`, 49 a `p`, 80 an
 `mf`, 96 an `f` and 127 an `fff`, and a page's dynamics are written to MIDI at
 the same velocities. Notes that start together on a staff have one dynamic, the
 loudest one's. Notes all at one velocity, whatever it is, are written with no
 dynamic. A page played is at an `mf` where it says none, the first of each bar a
-little louder (88 for its 80), since a page played stresses its downbeats.
+little louder (88 for its 80), since a page played stresses its downbeats. A
+sequence of events is converted at what it sounds, 127 times each amplitude, with
+a dynamic written on it too; File → Export MIDI of its page is what writes the
+page's velocities.
 
 ## Tools and gestures
 
@@ -148,7 +152,7 @@ removes it if it covers it whole, in the same step of the history.
 | Join | `J` | notes of one pitch that touch become one note; any other selection of a line is joined, each note going on into the next without a new attack |
 | Unjoin | `Shift+J` | takes the joins among the selected notes away |
 | Quantize | `Q` | moves the selected starts, or all of them, onto the grid |
-| Step up, Step down | `Up`, `Down` | a semitone in events mode, a step of the key in notation mode |
+| Step up, Step down | `Up`, `Down` | a semitone in events mode, a step of the key in notation mode, onto the note of the key |
 | Octave up, Octave down | `Ctrl+Up`, `Ctrl+Down` | an octave |
 | Select by pitch, channel, voice or staff | | selects every note that shares it with a selected one |
 | Curves | | adds a curve of the channel (modulation, expression, bend, pressure) or of each selected note (bend, pressure, timbre), as the format allows; removes the curve shown |

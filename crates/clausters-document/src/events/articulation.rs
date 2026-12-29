@@ -31,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
+use clausters_core::events::event::notation::over_a_run;
 use clausters_core::events::event::render::{self, Type};
 
 use super::EventSequence;
@@ -174,23 +175,6 @@ pub fn set_spanners(sequence: &mut EventSequence, list: Vec<Value>) {
     sequence.notation = (!section.is_empty()).then_some(Value::Object(section));
 }
 
-/// The spanners that are over a run of notes and go on over those left of it.
-/// A tuplet divides the time of the notes it was written over, and a
-/// glissando or a tremolo is of its two notes: none of them is another's.
-const OVER_A_RUN: [&str; 11] = [
-    "slur",
-    "phrase",
-    "crescendo",
-    "diminuendo",
-    "beam",
-    "pedal",
-    "8va",
-    "8vb",
-    "15ma",
-    "15mb",
-    "bracket",
-];
-
 /// The event a spanner's `end` names; `None` where it names a rest's place.
 fn end_of(spanner: &Value, end: &str) -> Option<u64> {
     spanner.get(end).and_then(Value::as_u64)
@@ -202,7 +186,7 @@ pub(super) fn ends_on(sequence: &EventSequence, ids: &[u64]) -> bool {
         && spanners(sequence).iter().any(|s| {
             s.get("kind")
                 .and_then(Value::as_str)
-                .is_some_and(|kind| OVER_A_RUN.contains(&kind))
+                .is_some_and(over_a_run)
                 && ["from", "to"]
                     .iter()
                     .any(|end| end_of(s, end).is_some_and(|id| ids.contains(&id)))
@@ -222,7 +206,7 @@ pub(super) fn keep_over(sequence: &mut EventSequence, lines: &BTreeMap<Line, Vec
     let before = list.clone();
     list.retain_mut(|spanner| {
         let kind = spanner.get("kind").and_then(Value::as_str);
-        if !kind.is_some_and(|kind| OVER_A_RUN.contains(&kind)) {
+        if !kind.is_some_and(over_a_run) {
             return true;
         }
         let (Some(from), Some(to)) = (end_of(spanner, "from"), end_of(spanner, "to")) else {
@@ -644,14 +628,17 @@ fn hold_on(sequence: &mut EventSequence, from: u64, into: u64, beat_unit: i64) {
     }
     let mut list = spanners(sequence);
     if !list.is_empty() {
-        for spanner in &mut list {
+        // one that joined the two is over one note now; one a file hangs on a
+        // single note (a flag kept from a beam) is as it was
+        list.retain_mut(|spanner| {
+            let one = spanner.get("from") == spanner.get("to");
             for end in ["from", "to"] {
                 if spanner.get(end).and_then(Value::as_u64) == Some(into) {
                     spanner[end] = json!(from);
                 }
             }
-        }
-        list.retain(|s| s.get("from") != s.get("to"));
+            one || spanner.get("from") != spanner.get("to")
+        });
         set_spanners(sequence, list);
     }
 }
@@ -1212,5 +1199,21 @@ mod tests {
         assert_eq!(ids, vec![1, 2, 4]);
         assert_eq!(page.get(2).unwrap().keys()["value"], json!([1, 2]));
         assert_eq!(joins(&page), vec![None, None, None]);
+    }
+
+    /// **A join touches no beam it is not over**: a flag a file keeps on a note
+    /// alone stays, and a slur over the two notes joined goes with them.
+    #[test]
+    fn a_join_keeps_the_flags_of_other_notes() {
+        let note = |at: f64| Event::new(at, json!({"midinote": 60, "dur": 0.5, "sustain": 0.5}));
+        let mut s = EventSequence::new(vec![note(0.0), note(0.5), note(4.0)]);
+        let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
+        let over = |kind: &str, from: u64, to: u64| json!({"kind": kind, "from": from, "to": to});
+        let flag = over("loose", ids[2], ids[2]);
+        let slur = over("slur", ids[0], ids[1]);
+        s.notation = Some(json!({"spanners": [slur, flag]}));
+        hold(&mut s, &[(ids[0], ids[1])]);
+        assert_eq!(s.events.len(), 2);
+        assert_eq!(spanners(&s), [flag]);
     }
 }

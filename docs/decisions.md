@@ -438,6 +438,7 @@ quoted title lands here, on the link to the entry.
 - [A page over a sequence is read again after each of its own edits (2026-12-23)](decisions/notation.md#a-page-over-a-sequence-is-read-again-after-each-of-its-own-edits-2026-12-23)
 - [Every beam is in the document, and a hand's is told by what it differs in (2026-12-25)](decisions/notation.md#every-beam-is-in-the-document-and-a-hands-is-told-by-what-it-differs-in-2026-12-25)
 - [A tuplet is read unasked where the notes were written on one (2026-12-25)](decisions/notation.md#a-tuplet-is-read-unasked-where-the-notes-were-written-on-one-2026-12-25)
+- [A step along the staff lands on the note of the key, in the roll as on the page (2026-12-29)](decisions/notation.md#a-step-along-the-staff-lands-on-the-note-of-the-key-in-the-roll-as-on-the-page-2026-12-29)
 
 ## [Build, release and the project's conventions](decisions/project.md)
 

@@ -26,6 +26,7 @@
 //! at all.
 
 use super::model::{Header, Item, Marks, Pitch, Sheet, Spanner, Step};
+use clausters_core::events::event::notation::over_a_run;
 use clausters_core::math::ratio::Ratio;
 
 /// Where a new item goes.
@@ -245,12 +246,35 @@ pub fn delete(mut sheet: Sheet, id: u64) -> Result<Sheet, String> {
     Ok(sheet)
 }
 
-/// Turn an item into a rest of the same length. Nothing moves.
+/// Turn an item into a rest of the same length. Nothing moves. What is written
+/// over a run of notes goes on over those left of it (`over_a_run`): one that
+/// started or ended on the item does on the note next to it inside, and one
+/// left with no more than a note goes.
 pub fn silence(mut sheet: Sheet, id: u64) -> Result<Sheet, String> {
     sheet.assign_ids();
     let (si, vi, ii) = sheet.locate(id).ok_or_else(|| missing(id))?;
-    let item = &mut sheet.staves[si].voices[vi].items[ii];
-    *item = item.silenced();
+    let items = &mut sheet.staves[si].voices[vi].items;
+    let was_note = items[ii].sounds();
+    items[ii] = items[ii].silenced();
+    let place = |id: u64| items.iter().position(|item| item.id() == id);
+    sheet.spanners.retain_mut(|spanner| {
+        let ends_here = spanner.from == id || spanner.to == id;
+        if !was_note || !ends_here || spanner.from == spanner.to || !over_a_run(&spanner.kind) {
+            return true;
+        }
+        let (Some(from), Some(to)) = (place(spanner.from), place(spanner.to)) else {
+            return true;
+        };
+        if from > to {
+            return true;
+        }
+        let mut left = items[from..=to].iter().filter(|item| item.sounds());
+        let (Some(first), Some(last)) = (left.next(), left.next_back()) else {
+            return false;
+        };
+        (spanner.from, spanner.to) = (first.id(), last.id());
+        true
+    });
     Ok(sheet)
 }
 
@@ -903,7 +927,9 @@ fn measure_index(measure: usize) -> Result<usize, String> {
 /// difference between this and [`super::Op::Transpose`], which moves by a named
 /// *interval* and keeps the alteration the arithmetic implies.
 ///
-/// By whole octaves a pitch keeps its letter, and with it the sign it has.
+/// By whole octaves a pitch keeps its letter, and with it the sign it has; on
+/// another letter a sign the writer forced is left behind, as one it was not
+/// written for.
 ///
 /// A chord moves whole, or one pitch of it where `pitch` names its place
 /// among the item's pitches (from 0) -- what the page names `n7-p1`, the
@@ -943,17 +969,15 @@ pub fn move_steps(
         if only.is_some_and(|only| only != k) {
             continue;
         }
-        let index = pitch.step.index() + steps;
-        let step = Step::ALL[index.rem_euclid(7) as usize];
+        let from = (pitch.step.index() as usize, pitch.alter, pitch.octave);
+        let signed = |step: usize| super::mei::key_alteration(&key, Step::ALL[step]);
+        let (step, alter, octave) =
+            clausters_core::events::event::notation::stepped(from, steps, signed);
         *pitch = Pitch {
-            step,
-            alter: if steps % 7 == 0 {
-                pitch.alter
-            } else {
-                super::mei::key_alteration(&key, step)
-            },
-            octave: pitch.octave + index.div_euclid(7),
-            forced: pitch.forced,
+            step: Step::ALL[step],
+            alter,
+            octave,
+            forced: pitch.forced && steps % 7 == 0,
         };
     }
     Ok(sheet)
@@ -1487,5 +1511,63 @@ mod tests {
         for kind in ["tempo", "dir", "reh"] {
             assert_eq!(on(&sheet, kind), [whole], "{kind}");
         }
+    }
+
+    /// **A slur whose first or last note is silenced goes on over those left**,
+    /// a hairpin too, and one left over a single note goes; a tuplet stays with
+    /// the time it divides.
+    #[test]
+    fn what_is_over_a_run_goes_on_over_the_notes_left() {
+        let over = |kind: &str| Spanner {
+            kind: kind.into(),
+            from: 1,
+            to: 3,
+            join: None,
+            ratio: (kind == "tuplet").then_some((3, 2)),
+        };
+        let mut sheet = three();
+        sheet.spanners = vec![over("slur"), over("crescendo"), over("tuplet")];
+        let ends = |sheet: &Sheet| -> Vec<(String, u64, u64)> {
+            let of = |s: &Spanner| (s.kind.clone(), s.from, s.to);
+            sheet.spanners.iter().map(of).collect()
+        };
+        let named = |slur: (u64, u64)| {
+            vec![
+                ("slur".to_string(), slur.0, slur.1),
+                ("crescendo".to_string(), slur.0, slur.1),
+                ("tuplet".to_string(), 1, 3),
+            ]
+        };
+        let first = silence(sheet.clone(), 1).unwrap();
+        assert_eq!(ends(&first), named((2, 3)));
+        assert_eq!(ends(&silence(sheet.clone(), 3).unwrap()), named((1, 2)));
+        assert_eq!(ends(&silence(sheet, 2).unwrap()), named((1, 3)));
+        let one = silence(first, 3).unwrap();
+        assert_eq!(ends(&one), [("tuplet".to_string(), 1, 3)]);
+    }
+
+    /// **A forced sign stays on the letter it was written for**: a step leaves
+    /// it behind, an octave keeps it.
+    #[test]
+    fn a_step_leaves_a_forced_sign_behind() {
+        let mut sheet = three();
+        let flat = Pitch {
+            step: Step::E,
+            alter: -1,
+            octave: 4,
+            forced: true,
+        };
+        if let Item::Note { pitches, .. } = &mut sheet.staves[0].voices[0].items[0] {
+            *pitches = vec![flat];
+        }
+        let to = |steps: i32| {
+            let moved = move_steps(sheet.clone(), 1, steps, None).unwrap();
+            match &moved.staves[0].voices[0].items[0] {
+                Item::Note { pitches, .. } => pitches[0],
+                Item::Rest { .. } => panic!("a note"),
+            }
+        };
+        assert_eq!((to(1).step, to(1).alter, to(1).forced), (Step::F, 0, false));
+        assert_eq!((to(7).step, to(7).alter, to(7).forced), (Step::E, -1, true));
     }
 }

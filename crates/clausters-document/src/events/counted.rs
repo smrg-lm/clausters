@@ -8,6 +8,7 @@
 //! multitrack's rule ([`crate::multitrack::counted`]).
 
 use clausters_core::events::event::notation::{fifths_of, key_of};
+use clausters_core::events::event::render;
 use clausters_core::timing::tempomap::{Breakpoint, Curve, Shape, TempoMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -228,6 +229,24 @@ impl EventSequence {
             });
         let own = || section?.get("key")?.as_str().map(str::to_owned);
         changed.map(|(_, key)| key).or(reading.key).or_else(own)
+    }
+
+    /// The key signature in force at `beat`, in fifths; none is C's.
+    #[must_use]
+    pub fn fifths_at(&self, beat: f64) -> i32 {
+        let key = self.key_at(beat);
+        key.as_deref().map_or(0, fifths_of)
+    }
+
+    /// **`key` written into the keys of a note at `beat`** as
+    /// [`render::set_key`] writes it, a written pitch it moves spelled in the
+    /// key signature in force there.
+    pub fn set_key_at(&self, keys: &mut Map<String, Value>, beat: f64, key: &str, value: Value) {
+        if keys.contains_key("pitches") {
+            render::set_key_in(keys, key, value, self.fifths_at(beat));
+        } else {
+            render::set_key(keys, key, value);
+        }
     }
 
     /// Where the bar meter `meter` starts, in beats.

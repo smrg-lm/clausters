@@ -1437,3 +1437,70 @@ fn a_held_bend_draws_its_pitch() {
         assert_eq!(line(&seq).len(), drawn, "bent by {value}");
     }
 }
+
+/// **A length written on a note is what it sounds from then on**: the old
+/// length's sound goes with it, longer or shorter, in a voice that holds one
+/// note at a time too.
+#[cfg(feature = "notation")]
+#[test]
+fn a_length_written_on_a_note_is_what_it_sounds() {
+    let note = |at: f64, midinote: i64| {
+        Event::new(
+            at,
+            json!({"midinote": midinote, "dur": 1.0, "value": [1, 4], "sustain": 1.0,
+                   "staff": 0, "voice": 0}),
+        )
+    };
+    let s = EventSequence::new(vec![note(0.0, 60), note(4.0, 64)]);
+    for (length, value) in [(0.5, json!([1, 8])), (2.0, json!([1, 2]))] {
+        let editing = notation_editing();
+        let mut values = drawn_report(&s, &editing, &[]);
+        values[2] = json!(length);
+        let after = in_notation(&s, "notes", &values, &editing).unwrap();
+        let keys = after.events[0].keys();
+        assert_eq!(keys["value"], value);
+        assert_eq!(render::sustain_of(keys), length);
+        assert_eq!(render::sustain_of(after.events[1].keys()), 1.0);
+    }
+    // covered by a note drawn over its end, one note at a time
+    let editing = Editing {
+        monophonic: true,
+        ..notation_editing()
+    };
+    let values = drawn_report(&s, &editing, &[0.0, 0.5, 1.0, 72.0, 64.0, 0.0]);
+    let after = in_notation(&s, "notes", &values, &editing).unwrap();
+    let keys = after.events[0].keys();
+    assert_eq!(
+        (&keys["dur"], &keys["value"]),
+        (&json!(0.5), &json!([1, 8]))
+    );
+    assert_eq!(render::sustain_of(keys), 0.5);
+}
+
+/// **A pitch moved or drawn is spelled in the key where it is**, in both
+/// modes: a semitone under E in F major is E flat, and it is in C.
+#[cfg(feature = "notation")]
+#[test]
+fn a_pitch_is_spelled_in_the_key_signature() {
+    let mut s = EventSequence::new(vec![Event::new(
+        0.0,
+        json!({"midinote": 64, "dur": 1.0, "value": [1, 4], "staff": 0, "voice": 0,
+               "pitches": [{"step": "e", "alter": 0, "octave": 4}]}),
+    )]);
+    let flat = json!([{"step": "e", "alter": -1, "octave": 4}]);
+    for key in ["F", "C"] {
+        s.notation = Some(json!({"key": key}));
+        for editing in [notation_editing(), Editing::default()] {
+            let mut values = drawn_report(&s, &editing, &[]);
+            values[3] = json!(63.0);
+            let after = in_notation(&s, "notes", &values, &editing).unwrap();
+            assert_eq!(after.events[0].keys()["pitches"], flat, "{key}");
+        }
+        let down = answered(&s, "step_down", &[], &Editing::default()).unwrap();
+        assert_eq!(down.events[0].keys()["pitches"], flat, "{key}");
+        let editing = notation_editing();
+        let drawn = drawn_report(&s, &editing, &[0.0, 2.0, 1.0, 63.0, 64.0, 0.0]);
+        let after = in_notation(&s, "notes", &drawn, &editing).unwrap();
+        assert_eq!(after.events[1].keys()["pitches"], flat, "{key}");
+    }
+}
