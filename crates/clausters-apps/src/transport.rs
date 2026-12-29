@@ -102,6 +102,9 @@ pub const RECORD: &str = "record";
 pub const ARM: &str = "arm";
 /// The verb of the bars counted before a recording.
 pub const COUNT_IN: &str = "count_in";
+/// The verb of the MIDI input heard and recorded, by its name, or `""` for
+/// every one: a track's in a multitrack, a roll's own.
+pub const MIDI_INPUT: &str = "midi_input";
 /// The verb of the bars played before a recording.
 pub const PRE_ROLL: &str = "pre_roll";
 /// The verb of the span a recording is kept to.
@@ -183,6 +186,9 @@ pub fn entries(scope: &[Verb]) -> Vec<Value> {
     let word = |verb: &str| crate::chrome::word(scope, verb);
     let mut entries = vec![word("play"), word(PAUSE), word(STOP)];
     entries.extend(recording(scope).map(|(verb, _)| word(verb)));
+    if verbs::find(scope, ARM).is_some_and(|v| v.kind == verbs::ActionKind::Toggle) {
+        entries.push(midi_inputs(scope));
+    }
     entries.extend([
         json!("-"),
         word("to_start"),
@@ -192,6 +198,25 @@ pub fn entries(scope: &[Verb]) -> Vec<Value> {
     ]);
     entries.extend(switches(scope).map(|(verb, _)| word(verb)));
     entries
+}
+
+/// **The entry that lists the MIDI inputs**, which the host fills as it opens
+/// with those connected: a pick reports [`MIDI_INPUT`] and the input's name.
+#[must_use]
+pub fn midi_inputs(scope: &[Verb]) -> Value {
+    let mut entry = crate::chrome::word(scope, MIDI_INPUT);
+    entry["midi_inputs"] = json!(true);
+    entry
+}
+
+/// **The input a [`MIDI_INPUT`] of `values` chooses**: the name a menu's pick
+/// or a script's `{"input"}` gives, and none for every one.
+pub(crate) fn midi_input_of(values: &[Value]) -> Option<String> {
+    let named = match crate::turn::verb_args::<Value>(values) {
+        Some(args) => args["input"].as_str().map(str::to_string),
+        None => values.first().map(crate::turn::text),
+    };
+    named.filter(|name| !name.is_empty())
 }
 
 /// **The play tool shows what a press does**: the pause icon on the

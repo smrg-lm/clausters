@@ -291,18 +291,12 @@ pub(super) struct App {
     /// (`--standalone`). Closing the last window then quits the app, so the
     /// embedded audio server is dropped (and `/server_quit`ed) instead of left running.
     pub(super) standalone: bool,
-    /// Live MIDI input: the virtual input port, held open while any open
-    /// window holds an element that declared it reads MIDI (dropping it closes
-    /// the port).
+    /// Live MIDI input: the port, open while the host runs.
     #[cfg(feature = "midi")]
-    pub(super) midi_in: Option<clausters_midi::live::Input>,
+    pub(super) midi_in: Option<clausters_midi::live::Inputs>,
     /// What the port's messages go through to become notes.
     #[cfg(feature = "midi")]
     pub(super) midi: crate::host::midi::Reader,
-    /// Whether the port-open failure was already reported (retrying is cheap,
-    /// warning every frame is not).
-    #[cfg(feature = "midi")]
-    pub(super) midi_warned: bool,
     /// How long the last tick was, for whatever advances in time.
     tick_clock: crate::host::live::TickClock,
     /// Why each window asked for the frame tick when it was last read, once
@@ -374,8 +368,6 @@ impl App {
             midi_in: None,
             #[cfg(feature = "midi")]
             midi: Default::default(),
-            #[cfg(feature = "midi")]
-            midi_warned: false,
             tick_clock: Default::default(),
             tick_reasons: HashMap::new(),
             tick_needs: HashMap::new(),
@@ -505,6 +497,8 @@ impl App {
     /// was asked of them done, and a standalone's pre-loaded windows opened.
     pub(super) fn start(&mut self, lp: Loop) {
         self.resumed = true;
+        #[cfg(feature = "midi")]
+        self.open_midi();
         for (id, origin) in std::mem::take(&mut self.pending) {
             self.open_window(lp, id, origin);
         }
@@ -861,30 +855,16 @@ impl App {
             next_wake = Some(next_wake.map_or(self.next_frame, |t| t.min(self.next_frame)));
         }
 
-        // Live MIDI input: while any open window holds an element that
-        // declared it reads MIDI, the virtual input port is held open and
-        // drained at the frame cadence (the last such element closing drops
-        // the port). An application that hears or records it holds it open
-        // too, and is handed each message as it comes, which wakes the loop.
+        // Live MIDI input: what came is handed over while an element or an
+        // application takes it, each message waking the loop as it comes. An
+        // element reads it at the frame cadence.
         #[cfg(feature = "midi")]
         {
             let readers = self.host.midi_readers(self.windows.keys().copied());
-            if readers.is_empty() && !self.host.applications_take_midi() {
-                self.midi_in = None;
-            } else {
-                if self.midi_in.is_none() {
-                    self.midi_in =
-                        clausters_midi::live::Input::open("clausters-gui", self.host.app_waker());
-                    if self.midi_in.is_none() && !self.midi_warned {
-                        tracing::warn!("could not open the virtual MIDI input port");
-                        self.midi_warned = true;
-                    }
-                }
-                self.drain_midi(&readers);
-                if !readers.is_empty() {
-                    let t = now + FRAME;
-                    next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
-                }
+            self.turn_midi(&readers);
+            if !readers.is_empty() {
+                let t = now + FRAME;
+                next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
             }
         }
 

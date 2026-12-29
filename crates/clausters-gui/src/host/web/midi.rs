@@ -1,7 +1,7 @@
 //! The page's MIDI **device**: the browser's own inputs (Web MIDI).
 //!
-//! The desktop front opens a virtual port for other programs to route into; a
-//! page has no port to offer, and what it has instead is every input the
+//! The desktop front holds a port other programs route into and every device is
+//! wired to; a page has no port to offer, and what it has is every input the
 //! browser can see. So while some canvas holds an element that reads live
 //! MIDI the page listens to all of them, and what arrives goes through the
 //! shared walk (`crate::host::midi`) -- the reader and the delivery the desktop
@@ -22,6 +22,7 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{MidiAccess, MidiInput, MidiMessageEvent};
 
 use super::*;
+use crate::host::midi::PORT;
 
 /// Where this instance stands with the browser's MIDI inputs.
 #[derive(Default)]
@@ -67,32 +68,61 @@ fn inputs(access: &MidiAccess) -> impl Iterator<Item = MidiInput> {
         .map(JsCast::unchecked_into::<MidiInput>)
 }
 
+/// What each input of `access` is called, by the browser's id for it.
+type Called = Rc<RefCell<Vec<(String, String)>>>;
+
+/// **Every input of `access` listened to by `handler`**, its name noted in
+/// `called` and the names told to instance `host`. An input unplugged is still
+/// among the browser's for a while, and is not one there is.
+fn listen_all(access: &MidiAccess, handler: &js_sys::Function, called: &Called, host: HostId) {
+    let there: Vec<MidiInput> = inputs(access)
+        .filter(|input| input.state() == web_sys::MidiPortDeviceState::Connected)
+        .collect();
+    let listed: Vec<String> = (there.iter())
+        .map(|input| input.name().unwrap_or_default())
+        .collect();
+    let names = clausters_midi::inputs::names(&listed);
+    let mut now = Vec::new();
+    for (input, name) in there.iter().zip(names) {
+        // setting the same handler again changes nothing
+        let Some(name) = name else { continue };
+        input.set_onmidimessage(Some(handler));
+        now.push((input.id(), name));
+    }
+    if let Some(proxy) = web_proxy() {
+        let names = now.iter().map(|(_, name)| name.clone()).collect();
+        let _ = proxy.send_event(HostEvent::To(host, WebEvent::MidiInputs(names)));
+    }
+    *called.borrow_mut() = now;
+}
+
 impl Inputs {
     /// Listens to every input of `access` for instance `host`, the ones
     /// plugged in later included.
     fn listen(access: MidiAccess, host: HostId) -> Self {
+        let called = Called::default();
+        let names = Rc::clone(&called);
         let on_message = Closure::<dyn FnMut(MidiMessageEvent)>::new(move |e: MidiMessageEvent| {
             let (Ok(bytes), Some(proxy)) = (e.data(), web_proxy()) else {
                 return;
             };
             let came = unix_at(e.time_stamp());
-            let _ = proxy.send_event(HostEvent::To(host, WebEvent::Midi { bytes, came }));
+            let input = e.current_target().map(JsCast::unchecked_into::<MidiInput>);
+            let id = input.map(|input| input.id()).unwrap_or_default();
+            let named = |(held, name): &(String, String)| (*held == id).then(|| name.clone());
+            let from = names.borrow().iter().find_map(named).unwrap_or_default();
+            let _ = proxy.send_event(HostEvent::To(host, WebEvent::Midi { from, bytes, came }));
         });
         let handler: js_sys::Function = on_message
             .as_ref()
             .unchecked_ref::<js_sys::Function>()
             .clone();
-        for input in inputs(&access) {
-            input.set_onmidimessage(Some(&handler));
-        }
-        // A device plugged in after the access was given is a new input, and
-        // setting the same handler again on the others changes nothing.
+        listen_all(&access, &handler, &called, host);
+        // a device plugged in after the access was given is a new input
         let on_state = {
             let access = access.clone();
             Closure::<dyn FnMut(JsValue)>::new(move |_| {
-                for input in inputs(&access) {
-                    input.set_onmidimessage(Some(&handler));
-                }
+                listen_all(&access, &handler, &called, host);
             })
         };
         access.set_onstatechange(Some(on_state.as_ref().unchecked_ref()));
@@ -195,16 +225,16 @@ impl WebApp {
         };
     }
 
-    /// The bytes of one message, from an input or from the page: read into
+    /// The bytes of one message, from the input `from` or from the page: read into
     /// notes and delivered to every element that listens, reporting whatever
     /// comes back the way a gesture's edit is reported; and handed, with the
     /// Unix second it `came` at, to the applications that take it.
-    pub(super) fn on_midi(&mut self, bytes: &[u8], came: f64) {
+    pub(super) fn on_midi(&mut self, from: &str, bytes: &[u8], came: f64) {
         #[cfg(feature = "apps")]
-        self.host.midi_to_applications(bytes, came);
+        self.host.midi_to_applications(from, bytes, came);
         #[cfg(not(feature = "apps"))]
         let _ = came;
-        self.midi.feed(bytes);
+        self.midi.feed(from, bytes);
         let notes = self.midi.notes();
         let readers = self.host.midi_readers(self.canvases.keys().copied());
         let effects = self
@@ -224,9 +254,11 @@ impl GuiBridge {
     /// The host listens to the browser's own inputs by itself, so a page
     /// calls this only for MIDI that comes from somewhere else -- another
     /// program's output arriving over a socket, a keyboard drawn on the page.
-    /// It is the page's form of routing into the desktop host's virtual port.
+    /// It is the page's form of routing into the desktop host's port, and a
+    /// roll or a track that chose one input does not hear it.
     pub fn midi(&self, bytes: &[u8]) {
         self.send(WebEvent::Midi {
+            from: PORT.to_string(),
             bytes: bytes.to_vec(),
             came: js_sys::Date::now() / 1000.0,
         });

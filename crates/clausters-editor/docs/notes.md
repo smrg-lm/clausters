@@ -286,9 +286,11 @@ at once.
 position cursor and writes into the sequence what is played on a MIDI
 keyboard, each note where it was heard, beside the notes that were there. The
 notes are drawn as they are played, and may be edited once it ends. On
-the desktop a keyboard is routed into the port `clausters-gui`, which appears
-while a roll is armed; in a page it is every MIDI input the browser has, which
-it asks for.
+the desktop every keyboard and controller connected is heard, those plugged in
+later included, and what another program plays into the port `clausters-gui`,
+there for as long as the application runs; in a page they are the browser's
+inputs, which it asks for as a roll is armed. Transport → **MIDI input** lists
+them and chooses one for this roll, or all of them again.
 
 `Ctrl+R` again ends the recording and lets the transport play on; `Space`, and
 anything else that moves the transport, ends it too. Pressed while the

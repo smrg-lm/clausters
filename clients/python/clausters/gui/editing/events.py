@@ -139,8 +139,8 @@ class NotesEditor(Marking, SequenceHandler, Counting):
         chrome: ``False`` opens the roll with no menu bar and no toolbar, the
             keys kept.
         midi_in: ``True`` for a roll that **paints what is played**: the host
-            opens its MIDI input (a port named ``clausters-gui`` to route a
-            keyboard into) and writes each incoming note into the roll -- at
+            writes each note that comes in at its MIDI inputs (every device
+            connected, and its port ``clausters-gui`` for other programs) into the roll -- at
             the play cursor while the transport rolls, held as long as the
             key, or on the step cursor while it is stopped. Each one is an
             edit of the sequence, like a note a hand drew: recorded, and
@@ -379,6 +379,19 @@ class NotesEditor(Marking, SequenceHandler, Counting):
     def armed(self) -> bool:
         """**Whether the roll is armed** (`arm`)."""
         return bool(self._call("recording").get("armed"))
+
+    def set_midi_input(self, name: "str | None" = None) -> None:
+        """**The MIDI input the roll records, hears and paints from**, by its
+        name (`clausters.gui.GuiHost.midi_inputs`), or every one when ``name``
+        is not given (Transport > MIDI input). The window's state, so no
+        edit."""
+        self._do("set", call={"verb": "sync", "midi_input": name or ""})
+
+    @property
+    def midi_input(self) -> "str | None":
+        """**The MIDI input the roll takes** (`set_midi_input`), ``None`` for
+        every one."""
+        return self._call("recording").get("midi_input")
 
     def unjoin(self) -> bool:
         """Take the joins among what is selected away -- the window's

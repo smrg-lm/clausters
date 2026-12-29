@@ -2927,11 +2927,11 @@ fn an_armed_roll_takes_the_midi_input() {
         loudest
     };
     assert!(!host.applications_take_midi());
-    host.midi_to_applications(&[0x90, 60, 100], 0.0);
+    host.midi_to_applications("Keys", &[0x90, 60, 100], 0.0);
     assert_eq!(loudest(&mut host), 0.0);
     arm(&mut host, true);
     loudest(&mut host);
-    host.midi_to_applications(&[0x90, 60, 100], 0.0);
+    host.midi_to_applications("Keys", &[0x90, 60, 100], 0.0);
     assert!(loudest(&mut host) > 0.01);
     arm(&mut host, false);
 }

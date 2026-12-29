@@ -13,6 +13,8 @@
 
 use std::sync::Arc;
 
+#[cfg(feature = "realtime")]
+use clausters::server::backend::AudioBackend;
 use clausters::server::engine::{
     After, BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
     EngineSpec, Producer, engine_pair_of,
@@ -26,7 +28,7 @@ use clausters_apps::preferences::{ENGINE, Preferences, engine};
 pub struct EngineConfig {
     /// The output device, by name.
     pub output: Option<String>,
-    /// The input device, by name; opened when something records.
+    /// The input device, by name.
     pub input: Option<String>,
     /// The rate, in Hz.
     pub sample_rate: Option<u32>,
@@ -116,8 +118,9 @@ pub trait EngineDevice: Send {
     /// Stops processing the engine and lets go of the device: once it
     /// answers, no block of it is processed any more.
     fn close(&mut self);
-    /// How many inputs are open, asking for them where none is; or why there
-    /// is none, that a person is being asked for it among the reasons.
+    /// How many inputs are open, or why there is none. A machine's are open as
+    /// long as its output is; a page asks a person for them here, and that it
+    /// is asking is among the reasons.
     fn open_input(&mut self) -> Result<usize, String>;
     /// How many inputs are open.
     fn inputs(&self) -> usize;
@@ -133,7 +136,7 @@ pub trait EngineDevice: Send {
 #[cfg(feature = "realtime")]
 #[derive(Default)]
 pub struct Machine {
-    backend: Option<clausters::server::backend::AudioBackend>,
+    backend: Option<AudioBackend>,
 }
 
 #[cfg(feature = "realtime")]
@@ -148,10 +151,10 @@ impl EngineDevice for Machine {
             period: config.period,
             limits: crate::limits(),
             outputs: config.channels,
+            inputs: None,
             devices: Devices {
                 output: config.output.clone(),
                 input: config.input.clone(),
-                defer_input: true,
                 ..Default::default()
             },
             exact: opening.exact,
@@ -169,9 +172,13 @@ impl EngineDevice for Machine {
     }
 
     fn open_input(&mut self) -> Result<usize, String> {
-        match self.backend.as_mut() {
-            Some(backend) => backend.open_input(),
-            None => Err("the engine has no input to record".into()),
+        match self.backend.as_ref() {
+            Some(backend) if backend.input_channels > 0 => Ok(backend.input_channels),
+            Some(AudioBackend {
+                input_refused: Some(why),
+                ..
+            }) => Err(format!("the input device did not open: {why}")),
+            _ => Err("no input device is available".into()),
         }
     }
 

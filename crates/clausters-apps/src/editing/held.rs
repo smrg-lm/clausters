@@ -107,10 +107,9 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn position(&self, _transport: i32) -> Option<u64> {
         None
     }
-    /// **Opens the input device**, if it is not open, and answers how many
-    /// inputs it has. A desktop shows that a microphone is open, so it is
-    /// asked for when a track is to be recorded or heard and not before. An
-    /// engine with none says why.
+    /// **How many inputs the engine has**, or why it has none. A machine's are
+    /// open from the start; a page's are a person's to allow, who is asked for
+    /// them here, when a track is to be recorded or heard and not before.
     fn open_input(&mut self) -> Result<usize, String> {
         Err("the engine has no input to record".into())
     }
@@ -129,15 +128,22 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn late(&self) -> u64 {
         0
     }
-    /// **The event bus what comes in at the MIDI input is written on**, for
-    /// the node that reads it to play, taken from `ids` the first time. An
-    /// engine no input reaches has none.
-    fn midi_bus(&mut self, _ids: &mut IdSpaces) -> Option<i32> {
+    /// **The event bus what comes in at the MIDI input `only` names is
+    /// written on**, or at every one for none, for the node that reads it to
+    /// play, taken from `ids` the first time. An engine no input reaches has
+    /// none.
+    fn midi_bus(&mut self, _ids: &mut IdSpaces, _only: Option<&str>) -> Option<i32> {
         None
     }
-    /// **Records the MIDI that comes in** while `transport` rolls, from the
-    /// first time it is at sample `at`, and answers the recording's number.
-    fn record_midi(&mut self, _transport: i32, _at: u64) -> Result<i64, String> {
+    /// **Records the MIDI that comes in** at the input `only` names, or at
+    /// every one, while `transport` rolls, from the first time it is at sample
+    /// `at`, and answers the recording's number.
+    fn record_midi(
+        &mut self,
+        _transport: i32,
+        _at: u64,
+        _only: Option<String>,
+    ) -> Result<i64, String> {
         Err("the engine has no MIDI input to record".into())
     }
     /// **Recording `id` ended, as a Standard MIDI File**, each message at the

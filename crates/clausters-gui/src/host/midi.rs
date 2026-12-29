@@ -1,8 +1,8 @@
 //! Live MIDI input reaching the elements that asked for it.
 //!
 //! Three steps, and only the first is a front's: a **device** hands over the
-//! bytes of a message (a virtual input port on the desktop, Web MIDI in a
-//! page), the [`Reader`] turns them into the platform-neutral [`MidiNote`],
+//! bytes of a message, and the front its name (the host's port and what is
+//! wired to it on the desktop, Web MIDI in a page), the [`Reader`] turns them into the platform-neutral [`MidiNote`],
 //! and [`Host::deliver_midi`] hands each note to every element that declared
 //! [`Needs::midi`], with the one fact the element cannot read for itself --
 //! where the transport stands. What a note *does* to a picture is the
@@ -14,8 +14,13 @@
 //! so a glide is painted as one, and a plain keyboard on a channel no zone
 //! covers arrives as it always did.
 //!
-//! Nothing here names a port, so nothing here differs between the two fronts:
+//! Nothing here opens a port, so nothing here differs between the two fronts:
 //! a roll that listens paints the same note from the same bytes on both.
+//!
+//! **An input is known by its name** (`clausters_midi::inputs`), which a front
+//! says of each message and of what is connected
+//! ([`Host::midi_inputs_are`]): a roll or a track listens to every one or to
+//! the one it names, there or not.
 //!
 //! [`Needs::midi`]: crate::host::widget::element::Needs::midi
 
@@ -30,9 +35,44 @@ use super::seams::BusSource;
 use super::timeline::group_key;
 use super::widget::element::MidiNote;
 
+/// **The port the host offers** other programs, and the name of what a page
+/// hands over itself.
+pub const PORT: &str = "clausters-gui";
+
 /// What a front's input goes through: the bytes of the messages in, the notes
-/// they are out.
+/// they are out, each with the input it came in at. Every input is read on its
+/// own, since a channel is one instrument's on each.
+#[derive(Default)]
 pub struct Reader {
+    inputs: Vec<(String, Decoding)>,
+}
+
+impl Reader {
+    /// Takes the bytes of one message, as the input `from` delivered them.
+    pub fn feed(&mut self, from: &str, bytes: &[u8]) {
+        let at = (self.inputs.iter()).position(|(name, _)| name == from);
+        let at = at.unwrap_or_else(|| {
+            self.inputs.push((from.to_string(), Decoding::default()));
+            self.inputs.len() - 1
+        });
+        self.inputs[at].1.mpe.feed(bytes);
+    }
+
+    /// Every note the messages fed so far amount to, in the order of each
+    /// input, and none of them twice.
+    pub fn notes(&mut self) -> Vec<(String, MidiNote)> {
+        let mut out = Vec::new();
+        for (name, input) in &mut self.inputs {
+            while let Some(event) = input.mpe.poll() {
+                out.extend(input.note_of(event).map(|note| (name.clone(), note)));
+            }
+        }
+        out
+    }
+}
+
+/// One input being read.
+struct Decoding {
     /// The shared MPE decoder, both zones waiting for a device to size them.
     mpe: Decoder,
     /// A zone note's channel and key, by the decoder's note id, while it
@@ -40,7 +80,7 @@ pub struct Reader {
     notes: HashMap<u32, (u8, u8)>,
 }
 
-impl Default for Reader {
+impl Default for Decoding {
     fn default() -> Self {
         let mut mpe = Decoder::new();
         mpe.set_zone(Side::Lower, Some(0));
@@ -52,22 +92,7 @@ impl Default for Reader {
     }
 }
 
-impl Reader {
-    /// Takes the bytes of one message, as the device delivered them.
-    pub fn feed(&mut self, bytes: &[u8]) {
-        self.mpe.feed(bytes);
-    }
-
-    /// Every note the messages fed so far amount to, in order, and none of
-    /// them twice.
-    pub fn notes(&mut self) -> Vec<MidiNote> {
-        let mut out = Vec::new();
-        while let Some(event) = self.mpe.poll() {
-            out.extend(self.note_of(event));
-        }
-        out
-    }
-
+impl Decoding {
     /// A decoded message as the host's note event: a plain note-on or off, or
     /// a zone note's start, end or retune (whose channel and key are
     /// remembered by note id from its start). Anything else paints nothing.
@@ -137,7 +162,7 @@ impl Host {
             };
             out.extend(
                 tree.descendants()
-                    .filter_map(|w| w.kind.needs().midi.then_some((def_id, w.id?))),
+                    .filter_map(|w| w.kind.needs().midi.and(w.id).map(|id| (def_id, id))),
             );
         }
         out
@@ -171,7 +196,7 @@ impl Host {
     pub fn deliver_midi(
         &mut self,
         readers: &[(i32, i32)],
-        notes: &[MidiNote],
+        notes: &[(String, MidiNote)],
         bus: Option<&dyn BusSource>,
     ) -> Vec<GestureEffect> {
         let mut out = Vec::new();
@@ -183,8 +208,10 @@ impl Host {
             // stopped transport -- the difference between recording a note and
             // entering one on a step cursor.
             let playhead = self.playhead_sample(def_id, id, bus);
+            let reads = (self.window_def(def_id)).and_then(|tree| tree.find(id)?.kind.needs().midi);
+            let Some(reads) = reads else { continue };
             let mut reported = false;
-            for &note in notes {
+            for &(_, note) in notes.iter().filter(|(from, _)| reads.reads(from)) {
                 let Some(events) = self.element_midi(def_id, id, note, playhead) else {
                     continue;
                 };
@@ -271,9 +298,9 @@ mod tests {
         let mut reader = Reader::default();
         let readers = host.midi_readers([1]);
 
-        reader.feed(&[0x90, 60, 100]);
+        reader.feed(PORT, &[0x90, 60, 100]);
         let on = host.deliver_midi(&readers, &reader.notes(), None);
-        reader.feed(&[0x80, 60, 0]);
+        reader.feed(PORT, &[0x80, 60, 0]);
         let off = host.deliver_midi(&readers, &reader.notes(), None);
 
         let said: Vec<_> = emitted(&on).into_iter().chain(emitted(&off)).collect();
@@ -296,16 +323,48 @@ mod tests {
     #[test]
     fn the_reader_reads_notes_and_nothing_else() {
         let mut reader = Reader::default();
-        reader.feed(&[0x91, 64, 90]);
-        reader.feed(&[0x91, 64, 0]);
-        reader.feed(&[0xB1, 7, 100]);
+        reader.feed(PORT, &[0x91, 64, 90]);
+        reader.feed(PORT, &[0x91, 64, 0]);
+        reader.feed(PORT, &[0xB1, 7, 100]);
         let notes = reader.notes();
         assert_eq!(notes.len(), 2);
-        assert!(notes[0].on && !notes[1].on);
-        assert_eq!(
-            (notes[0].channel, notes[0].pitch, notes[0].velocity),
-            (1, 64, 90)
-        );
+        let (from, note) = &notes[0];
+        assert!(note.on && !notes[1].1.on);
+        assert_eq!((note.channel, note.pitch, note.velocity), (1, 64, 90));
+        assert_eq!(from, PORT);
+    }
+
+    /// **A roll that names an input reads that one**, and one that names none
+    /// reads every one; a channel is another instrument's on another input.
+    #[test]
+    fn a_roll_reads_the_input_it_names() {
+        let mut host = host();
+        let mut heard = |input: &str| {
+            let from = (std::net::Ipv4Addr::LOCALHOST, 9000);
+            host.handle_packet(
+                OscPacket::Message(OscMessage {
+                    addr: crate::host::protocol::GUI_SET.into(),
+                    args: vec![
+                        OscType::Int(10),
+                        OscType::String("midi_in".into()),
+                        OscType::String(input.into()),
+                    ],
+                }),
+                ClientId::Udp(std::net::SocketAddr::from(from)),
+            );
+            let mut reader = Reader::default();
+            reader.feed("Keys", &[0x90, 60, 100]);
+            reader.feed("Pads", &[0x90, 40, 100]);
+            let readers = host.midi_readers([1]);
+            let done = host.deliver_midi(&readers, &reader.notes(), None);
+            (emitted(&done).iter())
+                .filter(|(_, tag)| tag == "notes")
+                .count()
+        };
+        let one = heard("Keys");
+        assert!(one > 0);
+        assert_eq!(heard("Gone"), 0);
+        assert!(heard("true") > one);
     }
 
     /// Nothing played is nothing done: no effect, and no window repainted.

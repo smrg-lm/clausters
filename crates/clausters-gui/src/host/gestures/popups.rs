@@ -268,6 +268,13 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
             emit(host, out, window, window, args);
             return;
         }
+        // **one value of a verb's** goes to the window's owner with it
+        Some(EntryKind::Value { value, .. }) => {
+            let window = menubar::owner_of(host.window_def(ctx.def_id), ctx.def_id);
+            let args = [MENU.to_string(), verb.unwrap_or_default(), value];
+            emit(host, out, window, window, args.map(OscType::String).into());
+            return;
+        }
         Some(EntryKind::ClearRecent(listed)) => {
             if let Ok(mut held) = host.recent.lock() {
                 held.clear(&listed);

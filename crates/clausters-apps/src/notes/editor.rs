@@ -259,6 +259,9 @@ pub struct NotesEditor {
     /// **Whether the roll is armed**: what comes in at the MIDI input is heard
     /// through its sequence's instrument, and a recording writes it.
     armed: bool,
+    /// **The MIDI input it hears, records and paints**, by its name; none is
+    /// every one there is. The window's, as the arm is.
+    midi_input: Option<String>,
     /// Whether a recording is under way, which writes what is played: the roll
     /// paints none of it meanwhile. How many entries of the history were done
     /// as it began.
@@ -521,6 +524,7 @@ impl NotesEditor {
             bare: false,
             midi_in: false,
             armed: false,
+            midi_input: None,
             recording: None,
             growing: Vec::new(),
             grid: crate::DEFAULT_GRID,
@@ -771,6 +775,21 @@ impl NotesEditor {
         self.armed
     }
 
+    /// The MIDI input it listens to, or none for every one.
+    #[must_use]
+    pub fn midi_input(&self) -> Option<&str> {
+        self.midi_input.as_deref()
+    }
+
+    /// The roll's `midi_in`: the input it paints what is played from, by its
+    /// name, `1` for every one, and `0` where it paints nothing.
+    fn painted_from(&self) -> Value {
+        match (self.paints(), &self.midi_input) {
+            (true, Some(name)) => json!(name),
+            (paints, _) => json!(i32::from(paints)),
+        }
+    }
+
     /// Whether a recording is under way.
     #[must_use]
     pub fn is_recording(&self) -> bool {
@@ -931,6 +950,9 @@ impl NotesEditor {
             }
             if verb == ARM && notation {
                 state.refuse(mode::NOT_RECORDED);
+            }
+            if verb == crate::transport::MIDI_INPUT {
+                state.value = Some(self.midi_input.clone().unwrap_or_default());
             }
             if let Some(why) = unsaid.get(verb) {
                 state.refuse(why);
@@ -1279,7 +1301,7 @@ impl NotesEditor {
             x.insert(crate::grid::LINES.into(), json!(self.grid_lines));
         }
         if self.paints() {
-            drawn.insert("midi_in".into(), json!(1));
+            drawn.insert("midi_in".into(), self.painted_from());
         }
         if !self.growing.is_empty() {
             drawn.insert("growing".into(), json!(self.grows()));
@@ -1918,7 +1940,7 @@ impl NotesEditor {
         // said with the map alone ([`Self::said`]): the cursor stays on its beat
         props.insert("cursor".into(), json!(axis.units(self.cursor).round()));
         // the switch is the window's own, so a correction states it too
-        props.insert("midi_in".into(), json!(i32::from(self.paints())));
+        props.insert("midi_in".into(), self.painted_from());
         props.insert("grid".into(), json!(self.grid));
         props.insert("grid_snap".into(), json!(self.snap));
         props.insert(crate::grid::LINES.into(), json!(self.grid_lines));
@@ -2565,6 +2587,14 @@ impl Converse for NotesEditor {
             ));
             return true;
         }
+        // which input it listens to: a pick of the list, or a script's
+        if message.tag == crate::transport::MIDI_INPUT {
+            self.midi_input = crate::transport::midi_input_of(args.get(4..).unwrap_or_default());
+            out.turn = Kind::Route;
+            let shown = self.resync_widget(self.widget.map_or(0, i64::from));
+            out.answer = Some(conversation::answer(message.seq, out.version, None, shown));
+            return true;
+        }
         // the box's part alone, or the whole sequence
         if message.tag == KEEP_TO_BOX {
             let why = self.keep_to_box(!self.keeps_to_box).err();
@@ -2830,6 +2860,10 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             {
                 return json!({ "refused": why }).to_string();
             }
+            if let Some(input) = request.get("midi_input") {
+                let named = input.as_str().filter(|name| !name.is_empty());
+                editor.midi_input = named.map(str::to_string);
+            }
             if let Some(tool) = request.get("tool").and_then(Value::as_str) {
                 let Some(tool) = roll::tool_named(tool) else {
                     return json!({ "refused": format!(
@@ -2902,7 +2936,12 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
         "state" => serde_json::to_string(&*editor.held()).unwrap_or_else(|_| "{}".into()),
         "range" => json!({ "range": editor.range }).to_string(),
         "grid" => json!({ "grid": editor.grid, "snap": editor.snap }).to_string(),
-        "recording" => json!({ "recording": editor.recording, "armed": editor.armed }).to_string(),
+        "recording" => json!({
+            "recording": editor.recording,
+            "armed": editor.armed,
+            "midi_input": editor.midi_input,
+        })
+        .to_string(),
         crate::panels::READ => crate::panels::read(editor).to_string(),
         "editing" => {
             let mut said = json!(editor.editing());

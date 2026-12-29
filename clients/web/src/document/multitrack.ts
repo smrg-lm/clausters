@@ -1140,7 +1140,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 const TRACK_FIELDS = ["id", "name", "comment", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
     "output", "sends", "children", "folder", "route_children", "solo_safe", "hidden", "instrument",
-    "frozen", "timebase", "record_inputs", "record_safe", "monitor", "automation_mode"];
+    "frozen", "timebase", "record_inputs", "midi_input", "record_safe", "monitor", "automation_mode"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1935,6 +1935,18 @@ export class Track extends Held {
     set recordInputs(value: Iterable<number>) {
         const inputs = [...value].map((i) => Math.trunc(i));
         this.#set("record_inputs", inputs.length > 0 ? inputs : undefined, "set a track's record inputs");
+    }
+
+    /**
+     * **The MIDI input it records and is heard from**, by its name
+     * (`GuiHost.midiInputs`), connected or not; `undefined` for every one.
+     */
+    get midiInput(): string | undefined {
+        return this.found(true).midi_input as string | undefined;
+    }
+
+    set midiInput(name: string | undefined) {
+        this.#set("midi_input", name || undefined, "set a track's MIDI input");
     }
 
     /** **Never recorded on**: a window refuses to arm it. */

@@ -258,20 +258,23 @@ where the transport starts, and again ends it; `arm()` lets it be heard
 without recording:
 
 ```python
-editor.arm(True)                        # the MIDI input opens, and is heard
+editor.set_midi_input("MicroLab")       # one input by name; none given, every one
+editor.arm(True)                        # what comes in is heard
 editor.locate(4.0)
 editor.record()                         # and again to end it
 print(editor.recording, editor.armed)
 ```
 
 ```javascript
-await editor.arm(true);                 // the MIDI input opens, and is heard
+await editor.setMidiInput("MicroLab");  // one input by name; none given, every one
+await editor.arm(true);                 // what comes in is heard
 await editor.locate(4.0);
 await editor.record();                  // and again to end it
 console.log(await editor.recording(), await editor.armed());
 ```
 
-The notes are in `editor.sequence` when it ends, one step of the history. A
+`host.midi_inputs()` (`midiInputs()`) lists the inputs there are. The notes are
+in `editor.sequence` when it ends, one step of the history. A
 page is refused: `arm` raises `ValueError` (a `RangeError` in JavaScript).
 
 ## How a hand edits, and the view

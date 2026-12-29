@@ -987,6 +987,8 @@ pub struct Host {
     /// folders chosen, which every application's Open Recent and every file
     /// dialog's places offer ([`recent`]).
     recent: recent::Shared,
+    /// The MIDI inputs there are, by name ([`Host::midi_inputs_are`]).
+    midi_inputs: Vec<String>,
     /// **A script's steps on each window an application holds**, released
     /// one at a time as the application answers ([`scripted`]).
     // never read in a build with no applications, which queues nothing
@@ -1138,6 +1140,7 @@ impl Host {
             file_dialogs: Default::default(),
             listening: None,
             recent: Default::default(),
+            midi_inputs: Vec::new(),
             scripted: Default::default(),
             activity: Default::default(),
         }

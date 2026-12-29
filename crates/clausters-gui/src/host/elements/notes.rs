@@ -37,8 +37,8 @@ use crate::host::structures::boxes::{self, Bounds, Placements};
 use crate::host::structures::notes::OscMarker;
 use crate::host::structures::notes::{self, Note};
 use crate::host::widget::element::{
-    BodyRole, Claim, Ctx, Element, Events, Input, KeyInput, MidiNote, Needs, OnAxis, PointTip,
-    Read, Scrolls, Swept, Take, TimeSpace, Verb,
+    BodyRole, Claim, Ctx, Element, Events, Input, KeyInput, MidiFrom, MidiNote, Needs, OnAxis,
+    PointTip, Read, Scrolls, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::parse::{self, label, number, number_f64, set_label, truthy};
 use crate::host::widget::{EditorProps, GestureMap};
@@ -92,7 +92,7 @@ pub struct Notes {
     /// answers: the notes it answers with are followed ([`Self::follow_held`]).
     followed: bool,
     osc_markers: bool,
-    midi_in: bool,
+    midi_in: Option<MidiFrom>,
     label: Option<String>,
     /// The MIDI spec the notes are written for, as a reader names it, shown
     /// beside the ruler; empty for notes for the server.
@@ -442,7 +442,7 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
         min: number(props, "min", PITCH_MIN),
         max: number(props, "max", PITCH_MAX),
         snap: number_f64(props, "snap", 0.0).max(0.0),
-        midi_in: props.get("midi_in").and_then(truthy).unwrap_or(false),
+        midi_in: props.get("midi_in").and_then(MidiFrom::of),
         label: label(props),
         midi: props
             .get("midi")
@@ -1150,7 +1150,10 @@ impl Element for Notes {
             "osc_markers" => truthy(v).map(|b| self.osc_markers = b).is_some(),
             "growing" => v.as_str().map(|names| self.set_growing(names)).is_some(),
             "grown" => self.grow(v),
-            "midi_in" => truthy(v).map(|b| self.midi_in = b).is_some(),
+            "midi_in" => {
+                self.midi_in = MidiFrom::of(v);
+                true
+            }
             "label" => set_label(&mut self.label, v),
             "midi" => v
                 .as_str()
@@ -1418,7 +1421,7 @@ impl Element for Notes {
             // rule is the `score`'s, for the same reason: the element that
             // carries its own anchor is the one that can answer.
             clock: self.editor.playhead_at >= 0.0,
-            midi: self.midi_in,
+            midi: self.midi_in.clone(),
             // The playhead is the whole of what a clock moves here, and it is
             // on the live layer.
             live: true,

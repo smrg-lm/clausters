@@ -1575,6 +1575,12 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         return self._timeline_verb("record_inputs", track=int(track._id),
                                    inputs=[int(i) for i in inputs])
 
+    def midi_input(self, track, name: "str | None" = None) -> bool:
+        """**The MIDI input** ``track`` **records and is heard from**, by its
+        name (`clausters.gui.GuiHost.midi_inputs`), or every one when ``name``
+        is not given (Track > MIDI input). One edit."""
+        return self._timeline_verb("midi_input", track=int(track._id), input=name or "")
+
     def record_safe(self, track, safe: "bool | None" = None) -> bool:
         """**Keep** ``track`` **from being recorded on**, or not; the other
         state when ``safe`` is not given. One edit."""

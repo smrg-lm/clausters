@@ -173,7 +173,7 @@ The fields of `Needs`:
 | `animated` | Redrawn every tick with no data arriving. |
 | `clock` | Reads the engine's sample clock. |
 | `live` | Everything it draws from what moves is in `draw_live`, so the rest of the window's picture is kept between ticks. |
-| `midi` | Reads live MIDI input, which opens the device. |
+| `midi` | Reads live MIDI: every input, or the one it names. |
 | `bulk`, `takes` | Data too large for the wire: a take, a peak cache, a server buffer, read through local shared resources. |
 | `slot` | A GPU slot, for a picture that cannot be drawn into the shared mesh. |
 

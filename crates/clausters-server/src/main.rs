@@ -74,8 +74,9 @@ usage:
                            it to the network, `--tcp 0.0.0.0` opens TCP on the
                            base port. Choosing a carrier is not consenting to
                            the network, so the widening is written down
-      --midi [name]        open a virtual MIDI input port (RT only; default
-                           name \"clausters\"; connect with aconnect/qpwgraph)
+      --midi [name]        what the MIDI input port is called (RT only; default
+                           \"clausters\"; connect with aconnect/qpwgraph)
+      --no-midi            offer no MIDI input port
       --pin <where>        where the DSP runs (Linux; needs a build with the
                            `rtprio` feature): `fast`, the default, keeps the
                            audio thread and the workers on the fastest cores
@@ -193,6 +194,8 @@ struct LiveLine {
     max_stream_buses: Option<usize>,
     #[arg(long, value_name = "name", num_args = 0..=1)]
     midi: Option<Option<String>>,
+    #[arg(long)]
+    no_midi: bool,
     #[arg(long, value_name = "hz")]
     sample_rate: Option<u32>,
     #[arg(long, value_name = "n", value_parser = power_of_two)]
@@ -422,11 +425,16 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let max_stream_buses = held("--max-stream-buses", max_stream_buses, 0, 1 << 16);
     // Enabled-ness now, the name later: the default name carries the port (see
     // `default_midi_name`), which is only known once the binds are settled.
+    // One is there whether or not it was asked for: only asked for is its
+    // absence an error.
     let midi_setting = match &line.midi {
+        _ if line.no_midi => Some(MidiSetting::Enabled(false)),
         Some(Some(name)) => Some(MidiSetting::Name(name.clone())),
         Some(None) => Some(MidiSetting::Enabled(true)),
         None => cfg.midi.clone(),
     };
+    let midi_asked = midi_setting.is_some();
+    let midi_setting = midi_setting.unwrap_or(MidiSetting::Enabled(true));
     // The server imposes 48 kHz by default (PipeWire honors it per-app); `0`
     // means "follow the device's default rate". `None` => follow the device.
     let sample_rate: Option<u32> = match line.sample_rate.or(cfg.sample_rate) {
@@ -471,7 +479,6 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         host: line.host.clone().or(cfg.host.clone()),
         output: line.device.clone().or(cfg.device.clone()),
         input: line.input_device.clone().or(cfg.input_device.clone()),
-        defer_input: false,
         client_name: line.client_name.clone().or(cfg.client_name.clone()),
     };
     let list_devices = line.list_devices;
@@ -555,7 +562,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // WebSocket is opt-in.
     let binds = fronts.binds(base_port, cfg.tcp.clone(), cfg.ws.clone(), "server")?;
     let (udp_bind, tcp_bind, ws_bind) = (binds.udp, binds.tcp, binds.ws);
-    let midi_port = midi_setting.and_then(|m| m.resolve(&default_midi_name(udp_bind.port())));
+    let midi_port = midi_setting.resolve(&default_midi_name(udp_bind.port()));
 
     // `--list-devices` answers and stops: it is a question about the machine,
     // not a way to start a server.
@@ -633,7 +640,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         control_buses,
         limits,
         outputs,
-        inputs,
+        inputs: Some(inputs),
         devices,
         ..Default::default()
     };
@@ -726,18 +733,21 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(name) = &midi_port {
         #[cfg(feature = "midi")]
-        {
-            osc.listen_midi(name)?;
+        match osc.listen_midi(name) {
             #[cfg(feature = "midi-jack")]
-            tracing::info!("MIDI input on virtual JACK port \"{name}\" (connect with qpwgraph)");
+            Ok(()) => tracing::info!("MIDI input on JACK port \"{name}\" (connect with qpwgraph)"),
             #[cfg(not(feature = "midi-jack"))]
-            tracing::info!("MIDI input on virtual ALSA port \"{name}\" (connect with aconnect)");
+            Ok(()) => tracing::info!("MIDI input on ALSA port \"{name}\" (connect with aconnect)"),
+            Err(why) if midi_asked => return Err(why.into()),
+            Err(why) => tracing::info!("no MIDI input: {why}"),
         }
         #[cfg(not(feature = "midi"))]
-        return Err(format!(
-            "--midi \"{name}\": built without the `midi` feature: rebuild with --features midi"
-        )
-        .into());
+        if midi_asked {
+            return Err(format!(
+                "--midi \"{name}\": built without the `midi` feature: rebuild with --features midi"
+            )
+            .into());
+        }
     }
     println!(
         "clausters -- silent until /synth_new | {} Hz, {} out / {} in ch | {} DSP worker(s) | seed {} | OSC on {} | /server_quit or Ctrl-C to stop",

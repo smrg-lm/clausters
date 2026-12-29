@@ -400,6 +400,7 @@ quoted title lands here, on the link to the entry.
 - [The applications' engine is booted again whole, under the same server (2026-12-27)](decisions/apps.md#the-applications-engine-is-booted-again-whole-under-the-same-server-2026-12-27)
 - [A panned box makes a mono track play two channels (2026-12-29)](decisions/apps.md#a-panned-box-makes-a-mono-track-play-two-channels-2026-12-29)
 - [A roll opened from a box keeps to the part the box plays (2026-12-29)](decisions/apps.md#a-roll-opened-from-a-box-keeps-to-the-part-the-box-plays-2026-12-29)
+- [The ports are open from the start, and an input is chosen by its name (2026-12-29)](decisions/apps.md#the-ports-are-open-from-the-start-and-an-input-is-chosen-by-its-name-2026-12-29)
 
 ## [Notation](decisions/notation.md)
 

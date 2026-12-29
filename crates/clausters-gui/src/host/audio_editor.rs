@@ -584,25 +584,27 @@ impl Host {
     }
 
     /// **Whether an application of this host's hears or records the MIDI
-    /// input**, which the front holds open while one does.
+    /// input**, whose messages the front hands over while one does.
     #[must_use]
     pub fn applications_take_midi(&self) -> bool {
         self.audio.as_ref().is_some_and(|audio| audio.takes_midi)
     }
 
     /// **A message of the MIDI input, handed to the applications** where one
-    /// takes them: `bytes` as they came, at the Unix second `came`.
-    pub fn midi_to_applications(&mut self, bytes: &[u8], came: f64) {
+    /// takes them: `bytes` as they came in at `from`, at the Unix second
+    /// `came`.
+    pub fn midi_to_applications(&mut self, from: &str, bytes: &[u8], came: f64) {
         if self.applications_take_midi() {
             let bytes = bytes.to_vec();
             // a thread that ended says so wherever its windows are asked
-            let _ = self.audio_host().ask(ToApp::Midi { bytes, came });
+            let from = from.to_string();
+            let _ = self.audio_host().ask(ToApp::Midi { from, bytes, came });
         }
     }
 
     /// **What wakes this host's loop when an application it holds has said
     /// something, or a device has**: for a thread of the front's to call.
-    pub fn app_waker(&self) -> impl Fn() + Send + 'static {
+    pub fn app_waker(&self) -> impl Fn() + Send + Sync + 'static {
         let slot = self.app_wake.clone();
         move || {
             if let Some(wake) = slot.get() {

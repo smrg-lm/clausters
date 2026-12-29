@@ -45,12 +45,12 @@ newer build stays readable by an older one.
 | `ws` | boolean, port or bind | off; `true` means the base `port` + 10, on loopback | `--ws [[addr:]port]` | OSC over WebSocket, reachable from a browser |
 | `max_frame` | integer (bytes) | `16777216` (16 MiB) | `--max-frame` | Largest OSC frame on the stream transports (TCP and WebSocket) |
 | `max_clients` | integer | `64` | `--max-clients` | Concurrent stream clients, TCP and WebSocket combined |
-| `midi` | boolean or string | off; `true` means `"clausters"` | `--midi [name]` | Virtual MIDI input port, by name |
+| `midi` | boolean or string | `true`, named `"clausters"` | `--midi [name]` / `--no-midi` | The MIDI input port, by name |
 
 Three keys are **toggles that may carry a value** — `tcp`, `ws` and `midi`:
 `true` enables the transport at its default port (or name), `false` disables it,
 and a number (a string, for `midi`) enables it at that specific port (name). TCP
-is the one transport on by default, so its meaningful setting is `false`.
+and the MIDI port are on by default, so their meaningful setting is `false`.
 
 `tcp` and `ws` also take a **bind** as a string — `"0.0.0.0:57110"`,
 `"0.0.0.0"` (the port still follows the base), `"[::1]:57110"` — because every
@@ -63,7 +63,7 @@ either way, so the address is what a server on the LAN says out loud. The same
 `port` is the **base** the others are measured from, which is what lets several
 servers share a machine: one number moves UDP and TCP together, and WebSocket
 sits ten above it. UDP alone cannot be turned off — it is the door a client
-probes to find a server — and the virtual MIDI port's default name follows the
+probes to find a server — and the MIDI port's default name follows the
 port too, so a second server opens `clausters:<port>` instead of a second
 `clausters`. On the command line `--udp [addr:]port` moves the UDP front by itself;
 in a file, write the base in `port` and give `tcp` a number of its own.
@@ -116,7 +116,7 @@ outputs = 2
 inputs = 2               # a duplex card: In reads buses 2..4
 taps = 16                # room for eight stereo oscilloscopes
 shm = "/dev/shm/clausters"
-midi = "studio"          # the virtual port shows up under this name
+midi = "studio"          # the MIDI port shows up under this name
 ```
 
 ```toml

@@ -153,16 +153,16 @@ bracket or a band, its marks stacked or in a row, above the notes or inside
 them, and the pitch line, the notes' curves and the lanes shown or not.
 
 <b>The first roll is asked to paint what is played</b>
-(<code>midiIn: true</code>). The host opens its MIDI input and writes each key
+(<code>midiIn: true</code>). The host writes each key played at a MIDI input
 into the roll: while the transport is stopped a key lands on the step cursor, a
 chord on one step, and the last key up moves the cursor on; while it plays, a
 key lands at the play line and lasts as long as it is held. Each one is an edit
 of the sequence like a note a hand drew, so it appears in the other roll and on
 the page and <b>Ctrl+Z</b> takes it back. <b>The input is the platform's one
-difference from the script</b>: a native host opens a port of its own, named
-<code>clausters-gui</code>, to route a keyboard into, and a page cannot make a
-port, so here the host listens to every MIDI input the browser has -- which the
-browser asks your permission for when the roll opens.
+difference from the script</b>: a native host has a port of its own too, named
+<code>clausters-gui</code>, for other programs to play into, and a page cannot
+make a port, so here the host listens to every MIDI input the browser has --
+which the browser asks your permission for when the roll opens.
 
 <b>The strip at the roll's foot is the sequence's OSC markers</b>, shown and not
 written: a marker is the message it sends, and the strip has no way to type an

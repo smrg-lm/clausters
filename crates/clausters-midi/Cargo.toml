@@ -21,7 +21,7 @@ cabi = []
 # Live MIDI output over the OS's standard MIDI (ALSA seq on Linux) via midir --
 # a virtual output port. Off by default so the file writers (SMF/clip) need no
 # system MIDI dependency; build the client cdylib with it for live output.
-live = ["dep:midir"]
+live = ["dep:midir", "dep:alsa"]
 
 [dependencies]
 # The MIDI 1.0 -> 2.0 widening, shared with the server's live input.
@@ -37,3 +37,8 @@ midly = "0.5"
 # The reader's answer over the C ABI: a file as plain data, JSON like every
 # other door that hands a structure back.
 serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The sequencer's own port, which a device is wired to and which says who sends
+# (`live::Inputs`): midir makes a port and tells nothing of its senders.
+alsa = { version = "0.11", optional = true }

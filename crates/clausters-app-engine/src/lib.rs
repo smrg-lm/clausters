@@ -242,8 +242,8 @@ pub struct AppEngine {
     idle: Option<Engine>,
     /// How many recordings of MIDI it has begun ([`Self::record_midi`]).
     midi_recorded: i64,
-    /// [`Self::midi_bus`], once asked for.
-    midi_bus: Option<i32>,
+    /// [`Self::midi_bus`], by the input it is of, once asked for.
+    midi_buses: Vec<(Option<String>, i32)>,
     /// **What waits for a cue, or for a def**: the commands pushed after a
     /// transport's cue, held until the engine says the cue is over, so a play
     /// rolls once its readers hold the frames it starts on -- as a client waits
@@ -337,7 +337,7 @@ impl AppEngine {
             inputs: 0,
             idle: None,
             midi_recorded: 0,
-            midi_bus: None,
+            midi_buses: Vec::new(),
             held: VecDeque::new(),
             unfound: HashMap::new(),
             rolling: HashMap::new(),
@@ -1334,8 +1334,9 @@ impl AppEngine {
         });
     }
 
-    /// **Opens the input device** the engine was wired for, and answers how
-    /// many inputs it has. An engine somebody else drives has the inputs it
+    /// **How many inputs the engine has**, asking for them where a person has
+    /// to allow it ([`EngineDevice::open_input`]), or why it has none. An
+    /// engine somebody else drives has the inputs it
     /// was made with.
     pub fn open_input(&mut self) -> Result<usize, String> {
         match self.device.as_mut() {
@@ -1370,36 +1371,46 @@ impl AppEngine {
     }
 
     /// **One message of a MIDI input its application holds**, which came at
-    /// the Unix instant `came`: kept by what is being recorded, played as a
+    /// `from` at the Unix instant `came`: kept by what is being recorded, played as a
     /// client's bindings say, and written on [`Self::midi_bus`].
-    pub fn midi_in(&mut self, bytes: &[u8], came: f64) {
+    pub fn midi_in(&mut self, bytes: &[u8], came: f64, from: Option<&str>) {
         let sample = self.server.sample_of(came, unix_now());
-        self.server.midi_in(bytes, sample);
+        self.server.midi_in(bytes, sample, from);
     }
 
-    /// **The event bus what comes in at the MIDI input is written on**, for
-    /// whatever reads it to play: taken from `ids` the first time it is asked
-    /// for. `None` where there is none left.
-    pub fn midi_bus(&mut self, ids: &mut IdSpaces) -> Option<i32> {
-        if self.midi_bus.is_none() {
-            let bus = ids.alloc(Space::EventBuses, 1).ok()?;
-            self.server.hear_midi(u32::try_from(bus).ok());
-            self.midi_bus = Some(bus as i32);
+    /// **The event bus what comes in at the MIDI input `only` names is
+    /// written on**, or at every one for none, for whatever reads it to play:
+    /// taken from `ids` the first time it is asked for. `None` where there is
+    /// none left.
+    pub fn midi_bus(&mut self, ids: &mut IdSpaces, only: Option<&str>) -> Option<i32> {
+        let held = (self.midi_buses.iter()).find(|(held, _)| held.as_deref() == only);
+        if let Some((_, bus)) = held {
+            return Some(*bus);
         }
-        self.midi_bus
+        let bus = ids.alloc(Space::EventBuses, 1).ok()?;
+        let only = only.map(str::to_string);
+        self.server
+            .hear_midi(only.clone(), u32::try_from(bus).ok()?);
+        self.midi_buses.push((only, bus as i32));
+        Some(bus as i32)
     }
 
-    /// **Records the MIDI that comes in** while transport `transport` rolls,
-    /// from the first time it is at position `at`, and answers the
-    /// recording's number.
+    /// **Records the MIDI that comes in** at the input `only` names, or at
+    /// every one, while transport `transport` rolls, from the first time it is
+    /// at position `at`, and answers the recording's number.
     ///
     /// # Errors
     /// What the server refuses.
-    pub fn record_midi(&mut self, transport: usize, at: u64) -> Result<i64, String> {
+    pub fn record_midi(
+        &mut self,
+        transport: usize,
+        at: u64,
+        only: Option<String>,
+    ) -> Result<i64, String> {
         self.midi_recorded += 1;
         // past the ids a client gives
         let id = i64::from(i32::MAX) + self.midi_recorded;
-        self.server.record_midi(id, transport, Some(at), true)?;
+        (self.server).record_midi(id, transport, Some(at), true, only)?;
         Ok(id)
     }
 

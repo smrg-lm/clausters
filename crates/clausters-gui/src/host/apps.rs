@@ -109,6 +109,28 @@ impl Host {
         effects.push(HostEffect::Reply(app_reply(seq, Ok(json!(listed)))));
     }
 
+    /// **The MIDI inputs there are**, as the front that holds them says them:
+    /// what a menu of them lists and a client is told.
+    pub fn midi_inputs_are(&mut self, names: Vec<String>) {
+        self.midi_inputs = names;
+    }
+
+    /// `/gui_midi_inputs <seq>` ([`GUI_MIDI_INPUTS`]).
+    pub(super) fn on_midi_inputs(
+        &mut self,
+        args: &[OscType],
+        from: ClientId,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let Some(seq) = int_arg(args, 0) else {
+            return diag::warn!("{from}: {GUI_MIDI_INPUTS} needs a seq");
+        };
+        effects.push(HostEffect::Reply(app_reply(
+            seq,
+            Ok(json!(self.midi_inputs)),
+        )));
+    }
+
     /// `/gui_app_release <seq> <window>` ([`GUI_APP_RELEASE`]): answered
     /// by the application once the window is the host's own.
     pub(super) fn on_app_release(

@@ -1890,6 +1890,15 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.timelineVerb("record_inputs", { track: track.ident, inputs: [...inputs].map((i) => Math.trunc(i)) });
     }
 
+    /**
+     * **The MIDI input `track` records and is heard from**, by its name
+     * (`GuiHost.midiInputs`), or every one when `name` is not given
+     * (Track > MIDI input). One edit.
+     */
+    midiInput(track: Track, name?: string): Promise<boolean> {
+        return this.timelineVerb("midi_input", { track: track.ident, input: name ?? "" });
+    }
+
     /** **Keep `track` from being recorded on**, or not; the other state when `safe` is not given. One edit. */
     recordSafe(track: Track, safe?: boolean): Promise<boolean> {
         return this.timelineVerb("record_safe", { track: track.ident, on: safe });

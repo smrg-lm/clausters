@@ -59,12 +59,6 @@ pub struct Devices {
     /// and every connection a person made is lost. Under JACK the client name
     /// comes from the *device* instead, so `--device` is what names it there.
     pub client_name: Option<String>,
-    /// **Leave the input shut until it is asked for**
-    /// ([`AudioBackend::open_input`]): the engine is wired for as many
-    /// channels as the input device has, and reads silence meanwhile. A
-    /// desktop shows its user that a microphone is open, so an application
-    /// opens one when it is to record and not when it starts.
-    pub defer_input: bool,
 }
 
 impl Devices {
@@ -205,42 +199,8 @@ pub struct AudioBackend {
     // The streams stop when dropped: the backend must be kept alive.
     _stream: cpal::Stream,
     _input_stream: Option<cpal::Stream>,
-    /// The input that is wired and not open yet ([`Devices::defer_input`]).
-    waiting: Option<Waiting>,
-}
-
-/// An input the engine is wired for and no device feeds yet.
-struct Waiting {
-    devices: Devices,
-    channels: usize,
-    rate: cpal::SampleRate,
-    tx: Producer<f32>,
-    latency: Latency,
-}
-
-impl AudioBackend {
-    /// **Opens the input it was started without** ([`Devices::defer_input`]),
-    /// and answers how many channels it has: at once where it is open
-    /// already, and why not where there is no device to open or it refuses. A
-    /// device that refused once is not asked again.
-    pub fn open_input(&mut self) -> Result<usize, String> {
-        if self._input_stream.is_some() {
-            return Ok(self.input_channels);
-        }
-        let waiting = self.waiting.take().ok_or("no input device is available")?;
-        let stream = open_input(
-            &pick_host(waiting.devices.host.as_ref()),
-            waiting.channels,
-            waiting.rate,
-            waiting.tx,
-            waiting.devices.input.as_deref(),
-            waiting.latency,
-        )
-        .map_err(|e| format!("the input device did not open: {e}"))?;
-        self._input_stream = Some(stream);
-        self.input_channels = waiting.channels;
-        Ok(self.input_channels)
-    }
+    /// Why there is no input where one was asked for.
+    pub input_refused: Option<String>,
 }
 
 /// How many channels the input device has, without opening it: none where
@@ -356,9 +316,9 @@ pub struct Opening {
     /// How many hardware outputs (scsynth `-o`); `None` follows the device.
     pub outputs: Option<usize>,
     /// How many hardware inputs (scsynth `-i`), read on audio buses
-    /// `outputs..outputs + inputs`; `0` opens none. Not read with
-    /// [`Devices::defer_input`], where they are the device's own count.
-    pub inputs: usize,
+    /// `outputs..outputs + inputs`; `0` opens none, and `None` follows the
+    /// device.
+    pub inputs: Option<usize>,
     pub devices: Devices,
     /// **What is asked for or nothing**: a device nothing matches, or a rate,
     /// a period or a width the device refuses, is an error that says so.
@@ -381,7 +341,7 @@ impl Default for Opening {
             control_buses: DEFAULT_CONTROL_BUSES,
             limits: Limits::default(),
             outputs: None,
-            inputs: 0,
+            inputs: Some(0),
             devices: Devices::default(),
             exact: false,
             after: None,
@@ -435,11 +395,7 @@ pub fn start(
     if opening.exact {
         opening.check_names(&host)?;
     }
-    let inputs = if devices.defer_input {
-        input_width(&host, devices.input.as_deref())
-    } else {
-        opening.inputs
-    };
+    let inputs = (opening.inputs).unwrap_or_else(|| input_width(&host, devices.input.as_deref()));
     let device = devices
         .output
         .as_deref()
@@ -536,21 +492,8 @@ pub fn start(
                 stream.play()?;
                 // Now open the matching input stream. If it fails, the
                 // server runs output-only (the engine reads silence).
-                let mut waiting = None;
+                let mut input_refused = None;
                 let input_stream = match input_producer {
-                    Some(tx) if devices.defer_input => {
-                        // the input buses are the device's, open or not:
-                        // nobody may take them for a bus of its own
-                        handle.input_channels = inputs;
-                        waiting = Some(Waiting {
-                            devices: devices.clone(),
-                            channels: inputs,
-                            rate,
-                            tx,
-                            latency: handle.latency().clone(),
-                        });
-                        None
-                    }
                     Some(tx) => {
                         match open_input(
                             &host,
@@ -567,6 +510,7 @@ pub fn start(
                             Err(e) => {
                                 tracing::warn!("no audio input ({inputs} ch): {e}");
                                 handle.input_channels = 0;
+                                input_refused = Some(e.to_string());
                                 None
                             }
                         }
@@ -578,14 +522,10 @@ pub fn start(
                     AudioBackend {
                         sample_rate: rate as f32,
                         channels: channels as usize,
-                        input_channels: if waiting.is_some() {
-                            0
-                        } else {
-                            handle.input_channels
-                        },
+                        input_channels: handle.input_channels,
                         _stream: stream,
                         _input_stream: input_stream,
-                        waiting,
+                        input_refused,
                     },
                     handle,
                 ));

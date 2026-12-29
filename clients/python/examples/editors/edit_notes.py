@@ -126,9 +126,9 @@ dynamic under it -- and heard at once, a breath as the note let go early. A
 note's tint tells apart its voice, or its staff or part (Color by, in the same
 menu).
 
-**The first window paints what is played** (``midi_in=True``). The host opens
-a MIDI input of its own, a port named ``clausters-gui``: route a keyboard into
-it. While the transport is stopped a key lands on the step cursor, a chord on
+**The first window paints what is played** (``midi_in=True``). Every
+keyboard connected is heard, and so is what another program plays into the
+host's port, ``clausters-gui``. While the transport is stopped a key lands on the step cursor, a chord on
 one step, and the last key up moves the cursor on; while it plays, a key lands
 at the play line and lasts as long as it is held. Each one is an edit of the
 sequence like a note a hand drew, so it appears in the other windows and

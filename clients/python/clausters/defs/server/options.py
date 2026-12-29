@@ -124,8 +124,8 @@ class ServerOptions:
     #: flag -- leave ``None`` and keep it out of the server's config to run
     #: without it.
     ws: "bool | int | str | None" = None
-    #: Virtual MIDI input: ``True`` opens it with the default name, a string
-    #: names the port (``--midi [name]``).
+    #: The MIDI input port, there by default: a string names it (``--midi
+    #: name``) and ``False`` opens none (``--no-midi``).
     midi: "bool | str | None" = None
     #: Def persistence: ``False`` disables it for this run (``--no-persist``).
     #: There is no force-on flag -- ``True`` is expressible only by keeping
@@ -219,7 +219,9 @@ class ServerOptions:
             flags += ["--ws", str(self.ws)]
         if self.midi is True:
             flags += ["--midi"]
-        elif self.midi not in (None, False):
+        elif self.midi is False:
+            flags += ["--no-midi"]
+        elif self.midi is not None:
             flags += ["--midi", str(self.midi)]
         if self.persist is False:
             flags += ["--no-persist"]

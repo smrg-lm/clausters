@@ -743,6 +743,8 @@ pub const MULTITRACK: &[Verb] = &[
         "Track fixed on the beats, stretched",
     ),
     verb("record_inputs", &[], "Record inputs..."),
+    // which of the MIDI inputs is heard and recorded, chosen from their list
+    verb("midi_input", &[], "MIDI input"),
     verb("automation_off", &[], "Off"),
     verb("automation_read", &[], "Read"),
     verb("automation_touch", &[], "Touch"),
@@ -800,6 +802,8 @@ pub const NOTES: &[Verb] = &[
     // what comes in at the MIDI input: heard, and written into the sequence
     RECORD,
     toggle("arm", &["Alt+A"], "Arm for recording"),
+    // which of the MIDI inputs is heard and recorded, chosen from their list
+    verb("midi_input", &[], "MIDI input"),
     SETTINGS_DEFAULT,
     SHOW_PANEL,
     HIDE_PANEL,

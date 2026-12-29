@@ -177,7 +177,7 @@ fn y_of(r: &Notes, m: &Metrics, pitch: f32) -> f64 {
 fn parses_defaults_and_the_wire_lists() {
     let r = roll("{}");
     assert_eq!((r.min, r.max), (PITCH_MIN, PITCH_MAX));
-    assert!(!r.osc_markers && !r.midi_in && !r.ids);
+    assert!(!r.osc_markers && r.midi_in.is_none() && !r.ids);
     assert_eq!(r.snap, 0.0);
     assert!(r.notes.is_empty() && r.osc.is_empty());
 
@@ -198,7 +198,7 @@ fn parses_defaults_and_the_wire_lists() {
         "a float velocity is the same velocity"
     );
     assert!(r.osc_markers, "markers open their lane");
-    assert!(r.midi_in);
+    assert_eq!(r.midi_in, Some(MidiFrom::Any));
     assert_eq!(r.snap, 25.0);
 }
 
@@ -1383,8 +1383,10 @@ fn an_mpe_note_is_painted_at_its_bend_and_follows_it() {
 #[test]
 fn live_midi_records_at_the_playhead_and_steps_when_stopped() {
     let mut r = roll(r#"{"midi_in":true,"snap":100.0}"#);
-    assert!(r.needs().midi);
-    assert!(!roll("{}").needs().midi);
+    assert_eq!(r.needs().midi, Some(MidiFrom::Any));
+    assert_eq!(roll("{}").needs().midi, None);
+    let one = roll(r#"{"midi_in":"Keys"}"#).needs().midi;
+    assert_eq!(one, Some(MidiFrom::Input("Keys".into())));
 
     // Recording: the key is held from 200 to 350.
     let on = MidiNote {

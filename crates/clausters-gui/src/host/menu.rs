@@ -16,7 +16,8 @@
 //! `group` with `checked` (one of several: the entries of a list that share a
 //! group), `menu` (a submenu holding entries of its own), `recent` (the
 //! files used recently of the kinds it lists, a submenu the host fills as
-//! the list opens: `host::recent`). The string `"-"` is a separator. On
+//! the list opens: `host::recent`), `midi_inputs` (a submenu the host fills
+//! the same way with the MIDI inputs there are). The string `"-"` is a separator. On
 //! the scalar wire (`/gui_set`) the whole list rides as its JSON string,
 //! like `theme` and `points`.
 
@@ -57,6 +58,13 @@ pub enum EntryKind {
     /// Recent, which the host fills as a submenu when the list opens
     /// (`host::recent`).
     Recent(Listed),
+    /// **The MIDI inputs there are**: the `midi_inputs` prop, which the host
+    /// fills as a submenu when the list opens, with the one its verb's action
+    /// reads in force ([`midi_inputs`]).
+    MidiInputs,
+    /// **One value of its verb's**, in force or not: a pick reports the verb
+    /// and this. Never on the wire.
+    Value { value: String, on: bool },
     /// **A file used recently**, as the host listed it: a pick reports
     /// `open_recent` and this path. Never on the wire.
     RecentFile(String),
@@ -218,7 +226,10 @@ impl Entry {
     /// Whether the entry can ever draw a mark, so its list keeps the gutter
     /// for it whether or not this one is on.
     pub fn can_mark(&self) -> bool {
-        matches!(self.kind, EntryKind::Check(_) | EntryKind::Radio { .. })
+        matches!(
+            self.kind,
+            EntryKind::Check(_) | EntryKind::Radio { .. } | EntryKind::Value { .. }
+        )
     }
 
     /// Whether the entry draws a mark: a check that is on, or the chosen one
@@ -226,7 +237,9 @@ impl Entry {
     pub fn marked(&self) -> bool {
         matches!(
             self.kind,
-            EntryKind::Check(true) | EntryKind::Radio { on: true, .. }
+            EntryKind::Check(true)
+                | EntryKind::Radio { on: true, .. }
+                | EntryKind::Value { on: true, .. }
         )
     }
 
@@ -273,6 +286,8 @@ impl Entry {
                         .collect(),
                 )
             })
+        } else if o.get("midi_inputs").and_then(truthy) == Some(true) {
+            EntryKind::MidiInputs
         } else if let Some(sub) = o.get("menu") {
             EntryKind::Submenu(parse(sub))
         } else if let Some(group) = o.get("group").and_then(Value::as_str) {
@@ -331,7 +346,11 @@ impl Entry {
             EntryKind::Recent(Listed::Projects) => {
                 o.insert("recent".into(), Value::from("projects"));
             }
+            EntryKind::MidiInputs => {
+                o.insert("midi_inputs".into(), Value::from(true));
+            }
             EntryKind::Action
+            | EntryKind::Value { .. }
             | EntryKind::Separator
             | EntryKind::Heading
             | EntryKind::Note
@@ -492,6 +511,30 @@ pub struct Pick {
     pub state: Option<bool>,
 }
 
+/// **The MIDI inputs as a menu lists them**: every one, then each of
+/// `inputs`, with `chosen` in force (`""` is every one, and none is none in
+/// particular). One chosen that is not connected is still listed, and said.
+pub(crate) fn midi_inputs(verb: &str, inputs: &[String], chosen: Option<&str>) -> Vec<Entry> {
+    let entry = |label: &str, value: &str| Entry {
+        kind: EntryKind::Value {
+            value: value.to_string(),
+            on: chosen == Some(value),
+        },
+        ..Entry::action(label, verb)
+    };
+    let gone = chosen.filter(|name| !name.is_empty() && !inputs.iter().any(|held| held == name));
+    let mut out = vec![entry("All Inputs", "")];
+    if !inputs.is_empty() || gone.is_some() {
+        out.push(Entry::separator());
+    }
+    out.extend(inputs.iter().map(|name| entry(name, name)));
+    out.extend(gone.map(|name| Entry {
+        aside: Some("not connected".into()),
+        ..entry(name, name)
+    }));
+    out
+}
+
 /// Picks the entry at `path` (the indices from the root down to it), **writing
 /// the state it holds**: a check flips, and the chosen one of a group turns on
 /// while the rest of its group in the same list turn off.
@@ -508,7 +551,10 @@ pub fn pick(entries: &mut Vec<Entry>, path: &[usize]) -> Option<Pick> {
     }
     let verb = entry.verb.clone()?;
     let state = match entry.kind.clone() {
-        EntryKind::Action | EntryKind::RecentFile(_) | EntryKind::ClearRecent(_) => None,
+        EntryKind::Action
+        | EntryKind::Value { .. }
+        | EntryKind::RecentFile(_)
+        | EntryKind::ClearRecent(_) => None,
         EntryKind::Check(on) => {
             list[last].kind = EntryKind::Check(!on);
             Some(!on)
@@ -527,6 +573,7 @@ pub fn pick(entries: &mut Vec<Entry>, path: &[usize]) -> Option<Pick> {
         | EntryKind::Heading
         | EntryKind::Note
         | EntryKind::Submenu(_)
+        | EntryKind::MidiInputs
         | EntryKind::Recent(_) => {
             return None;
         }
@@ -541,6 +588,26 @@ mod tests {
     /// **An icon is named or written**: a name the host carries is its
     /// stroked shape, a single character is itself, and a string that names
     /// nothing is its first character, as it always was.
+    /// **The MIDI inputs of a menu**: every one, each connected, and the one
+    /// chosen though it is not there, in force and said.
+    #[test]
+    fn the_midi_inputs_are_listed_with_the_one_chosen() {
+        let inputs = ["Keys".to_string(), "Pads".to_string()];
+        let on = |chosen: Option<&str>| -> Vec<String> {
+            (midi_inputs("midi_input", &inputs, chosen).iter())
+                .filter(|entry| entry.marked())
+                .map(|entry| entry.label.clone())
+                .collect()
+        };
+        assert_eq!(on(Some("")), ["All Inputs"]);
+        assert_eq!(on(Some("Pads")), ["Pads"]);
+        assert_eq!(on(None), [""; 0], "the tracks held differ");
+        let gone = midi_inputs("midi_input", &inputs, Some("Old"));
+        let last = gone.last().unwrap();
+        assert!(last.marked() && last.label == "Old");
+        assert_eq!(last.aside.as_deref(), Some("not connected"));
+    }
+
     #[test]
     fn an_icon_is_a_carried_name_or_a_character() {
         use clausters_gui_draw::font::outline;

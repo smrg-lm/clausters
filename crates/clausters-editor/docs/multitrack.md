@@ -1067,8 +1067,8 @@ device does not have is said as the track is armed.
    its file, in a file per track with the track's name, so one that was never
    saved has nowhere to record into.
 2. **Arm the tracks**: the **R** of their headers, or `Alt+A` for the tracks
-   held. The device's input opens with the first one armed, not before; in a
-   page the browser asks for the microphone then. While nothing plays, an
+   held. The device's input is open from the start; in a page the browser asks
+   for the microphone with the first track armed. While nothing plays, an
    armed track's meter shows its input. Arming belongs to the window: it is no
    edit, and a file opened again has nothing armed.
 3. **Record** (`Ctrl+R`, or the round tool of the transport row). The transport
@@ -1120,9 +1120,9 @@ work with the metronome off.
 
 **Hearing the input.** The **I** of a header goes through three states: off,
 **auto**, which sounds the input while the track is armed and does not play
-what it holds, and **on**, which always sounds it. A file opened with an **I**
-on does not open the device's input by itself: the **I** is lit as in auto
-until a press over it, or arming a track, opens the input. The input goes through the
+what it holds, and **on**, which always sounds it. In a page, a file opened
+with an **I** on does not ask for the microphone by itself: the **I** is lit as
+in auto until a press over it, or arming a track, asks for it. The input goes through the
 track's level and pan and straight to the device, past its effects, so it is
 heard as late as the device is. **Use headphones**: a microphone that hears the
 loudspeakers it is sounded on howls. With an interface or a mixer that already
@@ -1137,10 +1137,14 @@ file in the `sequences` folder and a box of notes, which counts its bars as the
 tracks do, by the tempo and the meters of the multitrack. It is a track with an
 instrument, or one that holds boxes of notes and no other: Track → **Add track
 of notes** makes one with the server's own instrument, and another is set in
-its chain ([Effects](#effects)). On the desktop it is the
-port `clausters-gui`, which appears while such a track is armed or monitored
-and which a keyboard is routed into; in a page it is every MIDI input the
-browser has, which it asks for. The **I** of its header sounds what is played
+its chain ([Effects](#effects)). It takes every keyboard and controller
+connected, those plugged in later included: Track → **MIDI input** lists them
+and chooses one for the tracks held, or all of them again. The choice is kept
+in the file, and an input that is not connected stays chosen and is said. On
+the desktop what another program plays into the port `clausters-gui`, there for
+as long as the application runs, comes in as an input more, under that
+program's name; in a page the inputs are the browser's, which it asks for as
+the first of these tracks is armed or monitored. The **I** of its header sounds what is played
 through the track's instrument and effects. Everything above holds for it: the
 loop, the punch and the count.
 

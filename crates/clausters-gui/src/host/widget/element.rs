@@ -703,6 +703,40 @@ pub struct Marks {
     pub end: f64,
 }
 
+/// **Which MIDI input an element reads** ([`Needs::midi`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MidiFrom {
+    /// Every one there is.
+    Any,
+    /// The one of this name.
+    Input(String),
+}
+
+impl MidiFrom {
+    /// A `midi_in` prop: the name of an input, a switch that is on for every
+    /// one, and off for none.
+    pub fn of(value: &Value) -> Option<MidiFrom> {
+        let named = value.as_str().filter(|name| {
+            let name = name.trim();
+            !name.is_empty() && !matches!(name, "true" | "false") && name.parse::<f64>().is_err()
+        });
+        match named {
+            Some(name) => Some(MidiFrom::Input(name.to_string())),
+            None => {
+                (clausters_editing::intake::truthy(value) == Some(true)).then_some(MidiFrom::Any)
+            }
+        }
+    }
+
+    /// Whether what came in at `input` is read.
+    pub fn reads(&self, input: &str) -> bool {
+        match self {
+            MidiFrom::Any => true,
+            MidiFrom::Input(name) => name == input,
+        }
+    }
+}
+
 /// What an element declares it reads from outside itself. Empty by default: an
 /// element that draws only from its own props needs nothing.
 ///
@@ -775,12 +809,12 @@ pub struct Needs {
     /// `/gui_set`.
     ///
     /// It is a need like the others because it is a *device* the front has to
-    /// open -- a virtual input port on the desktop, the browser's inputs and
-    /// the permission they take in a page -- and one nothing in the window
-    /// asked for is one nothing opens. What arrives is the platform-neutral
-    /// [`MidiNote`], the same posture [`Key`] takes: the front translates, and
-    /// the element answers identically wherever it is compiled.
-    pub midi: bool,
+    /// read -- the port and the devices it holds open on the desktop, the
+    /// browser's inputs and the permission they take in a page. It says which
+    /// input it reads. What arrives is the platform-neutral [`MidiNote`], the
+    /// same posture [`Key`] takes: the front translates, and the element
+    /// answers identically wherever it is compiled.
+    pub midi: Option<MidiFrom>,
     /// Whether **everything this element draws from what moves** is on its
     /// live layer ([`Element::draw_live`]): the clock, a bus, a level, state
     /// its [`tick`](Element::tick) advances, a prop it names
@@ -4471,7 +4505,7 @@ mod tests {
                 takes: vec![self.bus + 4],
                 animated: true,
                 clock: true,
-                midi: false,
+                midi: None,
                 live: false,
                 slot: None,
                 bulk: Some(Bulk::Buffer(self.bus + 4)),

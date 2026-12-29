@@ -1163,6 +1163,18 @@ holds what is open.
   audio thread. To settle: whether the helper reads that law once, as a table
   over 0 to 1, when it loads the plugin, and what says that its unit is dB.
 
+- ⬜ **One box in a patchbay for the audio inputs and outputs** *(found
+  2026-12-29)*. On a PipeWire desktop a server or an application with inputs is
+  two nodes, one that plays and one that captures, since cpal opens a stream for
+  each and has none that does both, under any of its hosts. They are wired
+  apart, and the one that captures has monitor outputs of its own. One node with
+  the inputs and the outputs is a client of PipeWire's filter API or of JACK's,
+  which PipeWire serves too. **To settle:** whether the project carries that
+  backend, beside cpal's, on Linux alone. For it: one box, and the input and the
+  output in one callback on one clock, so the ring between the two streams, its
+  underruns and its latency go away. Against it: a device's name, its rate, its
+  period and its restart are cpal's today, and would be written again for it.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

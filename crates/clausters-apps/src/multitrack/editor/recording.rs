@@ -17,7 +17,7 @@ use clausters_document::timebase::Second;
 use serde_json::{Map, Value, json};
 
 use super::{Correction, MultitrackEditor, Outcome, TransportVerb};
-use crate::transport::{ARM, COUNT_IN, PRE_ROLL, PUNCH, RECORD};
+use crate::transport::{ARM, COUNT_IN, MIDI_INPUT, PRE_ROLL, PUNCH, RECORD};
 use crate::turn::verb_args;
 
 /// The verb that keeps a track from being recorded on.
@@ -26,8 +26,16 @@ pub const RECORD_SAFE: &str = "record_safe";
 pub const MONITOR: &str = "monitor";
 
 /// The verbs, by name.
-pub const RECORDING_VERBS: &[&str] =
-    &[RECORD, ARM, RECORD_SAFE, MONITOR, PUNCH, COUNT_IN, PRE_ROLL];
+pub const RECORDING_VERBS: &[&str] = &[
+    RECORD,
+    ARM,
+    RECORD_SAFE,
+    MONITOR,
+    MIDI_INPUT,
+    PUNCH,
+    COUNT_IN,
+    PRE_ROLL,
+];
 
 /// **What a verb is handed by a script**, beside its name.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -155,6 +163,15 @@ impl MultitrackEditor {
             automation: shared(held().map(|t| t.automation_mode.unwrap_or(AutomationMode::Read))),
             boxes: shared(boxes),
         }
+    }
+
+    /// The MIDI input the tracks held share, `""` for every one there is;
+    /// none where they differ.
+    pub(super) fn held_midi_input(&self) -> Option<String> {
+        let tracks = self.held_tracks();
+        let multitrack = self.multitrack();
+        let held = tracks.iter().filter_map(|id| multitrack.track(*id));
+        shared(held.map(|t| t.midi_input.clone().unwrap_or_default()))
     }
 
     /// **The tracks the next recording writes on**, in their order.
@@ -351,6 +368,19 @@ impl MultitrackEditor {
     ) -> (Option<String>, Vec<Correction>) {
         if !self.has_document() {
             return (Some("no file is open".into()), Vec::new());
+        }
+        if tag == MIDI_INPUT {
+            let track = verb_args::<Args>(values).and_then(|args| args.track);
+            let input = crate::transport::midi_input_of(values);
+            return match self.asked_tracks(track) {
+                Ok(tracks) => {
+                    out.inputs = true;
+                    self.each_track(&tracks, "set a track's MIDI input", out, |t| {
+                        t.midi_input.clone_from(&input);
+                    })
+                }
+                Err(why) => (Some(why), Vec::new()),
+            };
         }
         let args = verb_args(values).unwrap_or_else(|| Args {
             track: values

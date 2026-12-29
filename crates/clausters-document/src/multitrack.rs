@@ -1432,6 +1432,10 @@ pub struct Track {
     /// ones, as many as the track plays ([`recording::inputs_of`]).
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub record_inputs: Vec<usize>,
+    /// **The MIDI input it hears and records**, by the name its device goes
+    /// by, whether it is connected or not. `None` is every one there is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi_input: Option<String>,
     /// **Never recorded onto**: an arm of it is refused until this is off.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub record_safe: bool,
@@ -1484,6 +1488,7 @@ impl Track {
             frozen: None,
             timebase: None,
             record_inputs: Vec::new(),
+            midi_input: None,
             record_safe: false,
             monitor: recording::Monitor::Off,
             automation_mode: None,

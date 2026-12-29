@@ -166,7 +166,7 @@ impl OscServer {
             #[cfg(feature = "midi")]
             midi: None,
             recordings: Default::default(),
-            midi_bus: None,
+            midi_buses: Vec::new(),
             store: None,
             prune_dead_defs: false,
             restored: Default::default(),

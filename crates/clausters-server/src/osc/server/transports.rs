@@ -263,7 +263,7 @@ impl OscServer {
     pub(in crate::osc::server) fn drain_midi(&mut self) {
         while let Some((msg, came)) = self.midi.as_ref().and_then(|hub| hub.try_next()) {
             let sample = self.sample_of(came, self.unix_secs());
-            self.midi_in(&msg, sample);
+            self.midi_in(&msg, sample, None);
         }
         self.collect_garbage();
     }

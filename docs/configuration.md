@@ -123,7 +123,7 @@ persist = true           # persist/reload defs; false is like --no-persist
 # max_clients = 64       # concurrent stream clients, TCP + WebSocket combined
 # max_stream_buses = 4096  # buses one /bus_stream subscription may list; a
 #                        # client's own ceiling is this clamped by its carrier
-# midi = "clausters"     # virtual MIDI input: true = default name, or a name
+# midi = "clausters"     # the MIDI input port's name; false opens none
 
 [client]                 # the Python (and future) client
 host = "127.0.0.1"       # server host
@@ -202,9 +202,9 @@ boot = true              # run the GuiDef's boot messages and boot.json preset
 The `tcp`, `ws` and `midi` keys are toggles that may also carry a value:
 `true` enables the transport at the program's default port or name, `false`
 disables it, and a number (or, for `midi`, a string) enables it at that specific
-port or name. TCP is the one transport that is **on by default** (at the base
-port, alongside UDP), so its `true` is the implicit state and `false` (or
-`--no-tcp`) is the meaningful override.
+port or name. TCP (at the base port, alongside UDP) and the MIDI input port are
+**on by default**, so `true` is their implicit state and `false` (or `--no-tcp`,
+`--no-midi`) is the meaningful override.
 
 A transport key may also carry the **bind** its flag takes, as a string:
 `tcp = "0.0.0.0:57110"`, `ws = "0.0.0.0"` (the port still follows the base),
@@ -219,7 +219,7 @@ several run side by side, one per port. A transport that should sit somewhere
 else says so with its own key (or `--udp`/`--tcp`/`--ws` on the command line);
 UDP is the one that cannot be turned off, since it is the door a client probes
 to find the server at all, and it binds loopback like the rest until `--udp`
-names an address. The virtual MIDI port's default name follows too — a
+names an address. The MIDI port's default name follows too — a
 server off 57110 opens `clausters:<port>` rather than a second `clausters`.
 
 ## Per-program use
@@ -227,7 +227,8 @@ server off 57110 opens `clausters:<port>` rather than a second `clausters`.
 - **Server** — the `[server]` section supplies the defaults for every flag of
   `clausters` (`--port`, `--workers`, `--sample-rate`, `--audio-buses`,
   `--control-buses`, `--taps`, `--tap-frames`, `--tcp`/`--no-tcp`, `--ws`,
-  `--max-frame`, `--max-stream-buses`, `--max-clients`, `--midi`, `--shm`,
+  `--max-frame`, `--max-stream-buses`, `--max-clients`, `--midi`/`--no-midi`,
+  `--shm`,
   `--data-dir`,
   `--no-persist`). A flag on the command line overrides the file. `--udp` has no
   key of its own: in a file, write the base in `port` and give `tcp` a number.

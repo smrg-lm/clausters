@@ -5,6 +5,7 @@
 //! `/midi_bindZone`, `/midi_unbind`, `/midi_map` go through
 //! [`OscServer::handle_via_translate`]).
 
+use clausters_midi::inputs::hears;
 use clausters_midi::mpe::Side;
 
 use super::super::*;
@@ -90,15 +91,18 @@ impl OscServer {
     /// **One message of the live input**, which came in at the device's sample
     /// `sample` ([`Self::sample_of`]): kept by what is being recorded, and
     /// played as the bindings say. The server's own port calls it, and an
-    /// application that holds the server and the ports.
-    pub fn midi_in(&mut self, bytes: &[u8], sample: u64) {
+    /// application that holds the server and the ports, which says the `from`
+    /// it came in at.
+    pub fn midi_in(&mut self, bytes: &[u8], sample: u64, from: Option<&str>) {
         let mut cmds = Vec::new();
         if let Some(message) = Message::parse(bytes) {
-            self.record(sample, message);
-            if let Some(bus) = self.midi_bus {
-                let source = midi_source(u16::from(message.bytes()[0] & 15));
-                let event = to_bus_event(message.into(), source);
-                cmds.push(Cmd::BusEvent { bus, event });
+            self.record(sample, message, from);
+            let channel = midi_source(u16::from(message.bytes()[0] & 15));
+            for (only, bus) in &self.midi_buses {
+                if hears(only.as_deref(), from) {
+                    let event = to_bus_event(message.into(), channel);
+                    cmds.push(Cmd::BusEvent { bus: *bus, event });
+                }
             }
         }
         let played = self.translator.translate_midi_bytes(bytes, &mut cmds);
@@ -107,11 +111,12 @@ impl OscServer {
         }
     }
 
-    /// **Every message of the live input written on event bus `bus` too**, on
-    /// its own channel and whatever is bound, or on none: what an application
-    /// that holds the server lets a player hear themselves through.
-    pub fn hear_midi(&mut self, bus: Option<u32>) {
-        self.midi_bus = bus;
+    /// **What comes in at the input `only` names, or at every one, written on
+    /// event bus `bus` too**, on its own channel and whatever is bound: what an
+    /// application that holds the server lets a player hear themselves through.
+    pub fn hear_midi(&mut self, only: Option<String>, bus: u32) {
+        self.midi_buses.retain(|(held, _)| *held != only);
+        self.midi_buses.push((only, bus));
     }
 
     /// **Records what comes in at the live input** while transport `transport`
@@ -120,6 +125,7 @@ impl OscServer {
     /// holds the server takes ids past them. With `over_effects` each message
     /// is counted from when what it was played with was heard, as late as the
     /// effects that played made it, and else a client says how late in all.
+    /// `only` names the one input it keeps.
     ///
     /// # Errors
     /// An id whose recording is under way.
@@ -129,11 +135,12 @@ impl OscServer {
         transport: usize,
         at: Option<u64>,
         over_effects: bool,
+        only: Option<String>,
     ) -> Result<(), String> {
         if self.recordings.contains_key(&id) {
             return Err(format!("recording {id} is under way"));
         }
-        let mut recording = Recording::new(transport, at, self.turn(transport));
+        let mut recording = Recording::new(transport, at, self.turn(transport)).kept_to(only);
         if over_effects {
             recording.played_over(0);
             self.note_effects(&mut recording);
@@ -205,9 +212,9 @@ impl OscServer {
         }
     }
 
-    fn record(&mut self, sample: u64, message: Message) {
+    fn record(&mut self, sample: u64, message: Message, from: Option<&str>) {
         let mut recordings = std::mem::take(&mut self.recordings);
-        for recording in recordings.values_mut() {
+        for recording in recordings.values_mut().filter(|r| r.hears(from)) {
             self.note_effects(recording);
             recording.take(self.turn(recording.transport()), sample, message);
         }
@@ -247,7 +254,7 @@ impl OscServer {
                 UmpMessage::PerNote { .. } => None,
             };
             if let Some(message) = message {
-                self.record(sample, message);
+                self.record(sample, message, None);
             }
         }
     }
@@ -285,7 +292,7 @@ impl OscServer {
             Some(at) if at < 0 => return Err("a position is >= 0".into()),
             at => at.map(|at| at as u64),
         };
-        self.record_midi(i64::from(id), transport, at, false)?;
+        self.record_midi(i64::from(id), transport, at, false, None)?;
         self.done_with(from, "/midi_record", vec![OscType::Int(id)]);
         Ok(())
     }

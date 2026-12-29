@@ -1541,6 +1541,19 @@ export class GuiHost {
     }
 
     /**
+     * `/gui_midi_inputs`: **the MIDI inputs there are**, by name: the devices
+     * connected and, on a native host, what other programs route into its
+     * port. A track or a roll takes one by its name (`midiInput`). A page's
+     * are known once the browser has been asked for them, as something is
+     * armed.
+     *
+     * Rejects with `ReplyTimeout` past `timeout`.
+     */
+    async midiInputs(timeout = 5.0): Promise<string[]> {
+        return ((await this.app("/gui_midi_inputs", [], timeout)) ?? []) as string[];
+    }
+
+    /**
      * `/gui_app_list`: **the applications' windows this host holds**,
      * whoever opened them -- this page, another client, a menu or a hand --
      * one `{ window, app, title, held, path }` each, `held` whether a client

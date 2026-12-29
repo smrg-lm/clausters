@@ -3367,6 +3367,9 @@ export function choice(
  *   every application's, kept across runs. `"projects"` in place of the
  *   kinds lists the projects the host has been in, a pick reporting
  *   `open_recent_project` and the project's folder.
+ * - `midiInputs` -- the **MIDI inputs there are**: a submenu the host fills as
+ *   it opens, every input and then each one by name, the one the verb's action
+ *   reads marked. A pick reports the verb and the name, empty for every input.
  *
  * `enabled: false` leaves the entry in its list and out of reach. `icon` is
  * an icon's name or one character drawn before the label, as on {@link button}.
@@ -3391,6 +3394,7 @@ export function entry(
         short?: string;
         menu?: MenuTree;
         recent?: string[] | "projects";
+        midiInputs?: boolean;
     } = {},
 ): Record<string, unknown> {
     const out: Record<string, unknown> = { label };
@@ -3404,6 +3408,7 @@ export function entry(
     if (options.menu !== undefined) out.menu = [...options.menu];
     if (options.recent !== undefined)
         out.recent = options.recent === "projects" ? "projects" : [...options.recent];
+    if (options.midiInputs !== undefined) out.midi_inputs = options.midiInputs;
     return out;
 }
 

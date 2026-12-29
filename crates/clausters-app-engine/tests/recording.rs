@@ -245,12 +245,17 @@ impl Rig {
         }
     }
 
-    /// A message of the MIDI input, that comes now.
+    /// A message that comes now, at an input nobody chose.
     fn midi(&mut self, bytes: [u8; 3]) {
+        self.midi_at("Any", bytes);
+    }
+
+    /// A message of the MIDI input `from`, that comes now.
+    fn midi_at(&mut self, from: &str, bytes: [u8; 3]) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap();
-        (self.held.lock().unwrap()).midi_in(&bytes, now.as_secs_f64());
+        (self.held.lock().unwrap()).midi_in(&bytes, now.as_secs_f64(), Some(from));
     }
 
     /// A note of `key` struck after `before` seconds and held for `secs`.
@@ -1151,6 +1156,41 @@ fn notes_are_heard_as_they_come_in() {
     rig.blocks(50);
     rig.midi([0x90, 60, 100]);
     assert_eq!(rig.blocks(50), 0.0, "disarmed");
+    rig.clear();
+}
+
+/// **A track takes the MIDI input it names**: what comes in at another is
+/// neither heard through it nor recorded, and with none named every one is.
+#[test]
+fn a_track_takes_the_midi_input_it_names() {
+    let mut rig = Rig::over("notes-input", with_notes(), &[]);
+    rig.verb("midi_input", json!({"track": 1, "input": "Keys"}));
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("monitor", json!({"track": 1, "monitor": "on"}));
+    rig.blocks(50);
+    rig.midi_at("Pads", [0x90, 60, 100]);
+    assert_eq!(rig.blocks(50), 0.0, "another input's");
+    rig.midi_at("Pads", [0x80, 60, 0]);
+    rig.midi_at("Keys", [0x90, 60, 100]);
+    assert!(rig.blocks(100) > 0.01);
+    rig.midi_at("Keys", [0x80, 60, 0]);
+    rig.blocks(blocks_of(2.0));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.25));
+    for (from, key) in [("Pads", 40), ("Keys", 62)] {
+        rig.midi_at(from, [0x90, key, 100]);
+        rig.blocks(blocks_of(0.25));
+        rig.midi_at(from, [0x80, key, 0]);
+    }
+    rig.stop();
+    let multitrack = rig.multitrack();
+    let last = comp(&multitrack, 0).regions.last().unwrap();
+    let keys: Vec<f64> = rig.notes(last).iter().map(|&(_, key, _)| key).collect();
+    assert_eq!(keys, [62.0]);
+    rig.verb("midi_input", json!({"track": 1, "input": ""}));
+    rig.blocks(blocks_of(2.0));
+    rig.midi_at("Pads", [0x90, 60, 100]);
+    assert!(rig.blocks(100) > 0.01, "every input again");
     rig.clear();
 }
 

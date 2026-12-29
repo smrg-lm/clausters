@@ -26,6 +26,7 @@ use std::collections::BTreeSet;
 use clausters_core::timing::tempomap::{Breakpoint, TempoMap};
 use clausters_core::timing::transport_pass::TransportReading;
 use clausters_core::wire::midi::Message;
+use clausters_midi::inputs::hears;
 
 use super::ChannelVoiceMessage;
 
@@ -74,6 +75,8 @@ pub struct Recording {
     /// How late the effects that play make what is heard, now, in a recording
     /// that counts them ([`Self::played_over`]).
     effects: Option<u64>,
+    /// The one input it keeps ([`Self::kept_to`]).
+    only: Option<String>,
     taken: Vec<Taken>,
 }
 
@@ -89,8 +92,23 @@ impl Recording {
             opened,
             began: from.is_none().then_some(opened),
             effects: None,
+            only: None,
             taken: Vec::new(),
         }
+    }
+
+    /// This recording, keeping what comes in at the input `only` names, or at
+    /// every one for none.
+    #[must_use]
+    pub fn kept_to(mut self, only: Option<String>) -> Recording {
+        self.only = only;
+        self
+    }
+
+    /// Whether it keeps a message that came in at `source`.
+    #[must_use]
+    pub fn hears(&self, source: Option<&str>) -> bool {
+        hears(self.only.as_deref(), source)
     }
 
     /// **What is heard is `effects` samples late from here on**, by what the

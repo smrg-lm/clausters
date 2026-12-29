@@ -7,7 +7,7 @@ use crate::host::Host;
 use crate::host::actions::{dialog_of, resolve};
 use crate::host::clipboard::Clip;
 use crate::host::keymap::Verb;
-use crate::host::menu::{Entry, EntryKind};
+use crate::host::menu::{self, Entry, EntryKind};
 use crate::host::widget::Widget;
 use crate::host::widget::element::Holding;
 
@@ -148,6 +148,12 @@ impl Host {
                 continue;
             };
             entry.enabled &= state.enabled;
+            if entry.kind == EntryKind::MidiInputs {
+                let verb = entry.verb.as_deref().unwrap_or_default();
+                let chosen = state.value.as_deref();
+                entry.kind = EntryKind::Submenu(menu::midi_inputs(verb, &self.midi_inputs, chosen));
+                continue;
+            }
             if let Some(on) = state.checked {
                 entry.kind = match (state.kind, state.group) {
                     (ActionKind::Choice, Some(group)) => EntryKind::Radio { group, on },

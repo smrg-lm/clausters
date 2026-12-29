@@ -3514,3 +3514,29 @@ of the window's edits the whole sequence.
 - **The part is read from the multitrack each time**, and the roll keeps only
   the box's name, so a trim or an undo cannot leave it on a part the box no
   longer plays.
+
+## The ports are open from the start, and an input is chosen by its name (2026-12-29)
+
+**Context.** The host opened its MIDI port while a track or a roll was armed and
+the microphone with the first track armed, so that a desktop did not show a
+program listening that was not. A keyboard had to be wired to the port by hand,
+in a patchbay, each time the port came back, and every track heard every
+keyboard wired.
+
+**Decision.** The audio device's inputs and outputs, the host's MIDI port and
+the server's are opened as the program starts and stay until it quits. The host
+wires every MIDI device to its port itself, and a track of notes or a roll
+takes every input or the one it names.
+
+- **On Linux the devices are wired to one port** of ALSA's sequencer, which
+  says who sent each message. A connection to each device beside the port would
+  have heard twice a keyboard that a hand had also wired to the port.
+- **An input is a name in the file**, without the system's numbers, which change
+  between two runs. One that is not connected is kept: the keyboard comes back.
+- **The desktop shows that the program listens** from the start, and a headset
+  that plays and records in two different modes may change its mode as its
+  microphone opens. It is the price of a port that is always there to be wired.
+- **A page asks as something is armed**, as before: a browser asks a person for
+  the microphone and for MIDI, and a page that asks as it loads is refused.
+- **A server whose port cannot open goes on without it** where nobody asked for
+  one: a machine without a sequencer still plays.

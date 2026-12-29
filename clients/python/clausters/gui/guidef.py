@@ -2497,7 +2497,8 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
           group: str | None = None, enabled: bool | None = None,
           icon: str | None = None, aside: str | None = None,
           short: str | None = None, menu: list | None = None,
-          recent: list[str] | str | None = None) -> dict:
+          recent: list[str] | str | None = None,
+          midi_inputs: bool | None = None) -> dict:
     """One entry of a `menu`.
 
     ``verb`` is what a pick reports -- the entry's ``label`` when it names none.
@@ -2517,6 +2518,10 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
       is every application's, kept across runs. ``"projects"`` in place of
       the kinds lists the projects the host has been in, a pick reporting
       ``open_recent_project`` and the project's folder.
+    - ``midi_inputs`` -- the **MIDI inputs there are**: a submenu the host
+      fills as it opens, every input and then each one by name, the one the
+      verb's action reads marked. A pick reports the verb and the name, empty
+      for every input.
 
     ``enabled=False`` leaves the entry in its list and out of reach. ``icon`` is
     an icon's name or one character drawn before the label, as on `button`.
@@ -2548,6 +2553,8 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
     if recent is not None:
         out["recent"] = ("projects" if recent == "projects"
                          else [str(k) for k in recent])
+    if midi_inputs is not None:
+        out["midi_inputs"] = bool(midi_inputs)
     return out
 
 

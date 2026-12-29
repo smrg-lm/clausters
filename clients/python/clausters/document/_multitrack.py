@@ -1616,6 +1616,17 @@ class Track(_Held):
         self._set("record_inputs", inputs or None, "set a track's record inputs")
 
     @property
+    def midi_input(self) -> "str | None":
+        """**The MIDI input it records and is heard from**, by its name
+        (`clausters.gui.GuiHost.midi_inputs`), connected or not; ``None`` for
+        every one."""
+        return self._field("midi_input")
+
+    @midi_input.setter
+    def midi_input(self, name: "str | None") -> None:
+        self._set("midi_input", str(name) if name else None, "set a track's MIDI input")
+
+    @property
     def record_safe(self) -> bool:
         """**Never recorded on**: a window refuses to arm it."""
         return bool(self._field("record_safe"))
@@ -1798,7 +1809,7 @@ _TRACK_FIELDS = ("id", "name", "comment", "take_lanes", "active", "automation", 
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "folder", "route_children",
                  "solo_safe", "hidden", "instrument", "frozen", "timebase", "record_inputs",
-                 "record_safe", "monitor", "automation_mode")
+                 "midi_input", "record_safe", "monitor", "automation_mode")
 
 
 class Tracks:

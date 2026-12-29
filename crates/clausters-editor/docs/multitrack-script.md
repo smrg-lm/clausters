@@ -437,7 +437,7 @@ records what is played at the MIDI input, into the `sequences` folder:
 
 ```python
 editor.record_inputs(voice, [0])        # counted from zero
-editor.arm(voice)                       # opens the input
+editor.arm(voice)
 editor.monitor(voice, "auto")           # heard while it plays nothing
 editor.count_in(1)                      # a bar counted before
 editor.punch(4.0, 8.0)                  # kept from 4 to 8 seconds
@@ -454,6 +454,10 @@ await editor.punch(4.0, 8.0);           // kept from 4 to 8 seconds
 await editor.record();                  // and again to end it
 console.log(await editor.recording(), await editor.armed());
 ```
+
+A track of notes takes every MIDI input, or the one `editor.midi_input(track,
+"MicroLab")` (`midiInput`) names; `host.midi_inputs()` (`midiInputs()`) lists
+them, and `Track.midi_input` reads the choice, which is kept in the file.
 
 The boxes land a moment after the recording ends, once its files are closed:
 `Track.take_lanes` has them then. A `save()` ends a recording under way and
@@ -778,7 +782,7 @@ await editor.clearProcesses(box);
 The Track menu's verbs name what they act on: tracks, a span in seconds, a
 curve (`Automation`), curve regions, a take lane, a section or a snapshot.
 Each is one edit; on the structure they read back as `Track.timebase`,
-`record_inputs` and `automation_mode`, `Automation.enabled`, `trim` and
+`record_inputs`, `midi_input` and `automation_mode`, `Automation.enabled`, `trim` and
 `regions`,
 `Multitrack.sections`, `chain` and `snapshots`.
 
@@ -891,7 +895,7 @@ Beside the members every application shares
 | `select_unused_sources()`, `remove_unused_sources()` | `selectUnusedSources`, `removeUnusedSources` | the menu of the list |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |
-| `track_timebase`, `automation_mode`, `record_inputs`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
+| `track_timebase`, `automation_mode`, `record_inputs`, `midi_input`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `record()`, `recording`, `arm(track, on)`, `armed`, `punch(start, end)`, `count_in(bars)`, `pre_roll(bars)` | `record()`, `recording()`, ... | recording |
 | `enable_curve`, `arm_curve`, `curves_armed`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |

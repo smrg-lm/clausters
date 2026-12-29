@@ -473,6 +473,7 @@ fn track_menu(app: App) -> Vec<Value> {
         entry(app, "record_safe"),
         entry(app, "monitor"),
         entry(app, "record_inputs"),
+        crate::transport::midi_inputs(scope(app)),
         sep(),
         sub("Curves", curve_verbs(app)),
         sub("Take lanes", lane_verbs(app)),
@@ -1812,7 +1813,14 @@ pub(crate) mod tests {
     fn what_arms_is_in_a_menu() {
         for app in [App::Multitrack, App::Notes] {
             let said = verbs(&menu(app, true, true));
-            for verb in ["record", "arm", "metronome", "count_in", "pre_roll"] {
+            for verb in [
+                "record",
+                "arm",
+                "midi_input",
+                "metronome",
+                "count_in",
+                "pre_roll",
+            ] {
                 let known = scope(app).iter().any(|v| v.name == verb);
                 let shown = said.iter().filter(|v| *v == verb).count();
                 assert_eq!(shown, usize::from(known), "{verb}");

@@ -337,9 +337,13 @@ pub(super) enum ToApp {
     /// not (a page's main thread), its replies said back as
     /// [`FromApp::EngineReply`].
     Packet { bytes: Vec<u8>, peer: u32 },
-    /// **A message of the MIDI input**, which came at the Unix second `came`:
-    /// recorded and heard by the windows armed for it.
-    Midi { bytes: Vec<u8>, came: f64 },
+    /// **A message of the MIDI input `from`**, which came at the Unix second
+    /// `came`: recorded and heard by the windows armed for it.
+    Midi {
+        from: String,
+        bytes: Vec<u8>,
+        came: f64,
+    },
     /// **A sound file heard on its own**: what a file dialog asks of the file
     /// selected in it, answered with [`FromApp::Heard`].
     Listen(Listen),
@@ -977,10 +981,10 @@ impl App {
                     ],
                 );
             }
-            ToApp::Midi { bytes, came } => {
+            ToApp::Midi { from, bytes, came } => {
                 let engine = self.app.engine();
                 let mut engine = engine.lock().unwrap_or_else(|e| e.into_inner());
-                engine.midi_in(&bytes, came);
+                engine.midi_in(&bytes, came, Some(&from));
             }
             ToApp::Settings { def_id } => {
                 let settings = self

@@ -116,6 +116,7 @@ impl Editing {
         };
         // heard as it is played
         editor.arm(true)?;
+        let only = editor.midi_input().map(str::to_string);
         let transport = roll
             .playback
             .alloc_transport(ids)
@@ -126,7 +127,7 @@ impl Editing {
             && let Some(here) = engine.position(transport)
         {
             let time = Stretch::joining(roll.playback.pass(), here, engine.clock(), rate);
-            let id = engine.record_midi(transport, time.start)?;
+            let id = engine.record_midi(transport, time.start, only)?;
             roll.recording = Some(Recording::new(id, time));
             return Ok(());
         }
@@ -137,7 +138,7 @@ impl Editing {
         let (start, pass) = (roll.playback).space(&sequence, cursor, range, looping, rate);
         let time = Stretch::of(start, &pass);
         let engine = self.engine.as_mut().ok_or("the window has no engine")?;
-        let id = engine.record_midi(transport, start)?;
+        let id = engine.record_midi(transport, start, only)?;
         if let Err(why) = roll.playback.roll(&sequence, start, pass, rate, ids) {
             engine.drop_midi(id);
             return Err(why.to_string());
@@ -297,11 +298,14 @@ impl Editing {
     /// **What comes in heard through the sequence's own instrument** while the
     /// roll is armed: what its last note plays, or the default.
     pub(super) fn hear_roll(&mut self, member: MemberId, roll: &mut Roll, ids: &mut IdSpaces) {
-        let armed = matches!(self.member(member), Some(Member::Notes(editor)) if editor.armed());
-        if !armed {
+        let armed = match self.member(member) {
+            Some(Member::Notes(editor)) if editor.armed() => Some(editor.midi_input()),
+            _ => None,
+        };
+        let Some(only) = armed.map(|only| only.map(str::to_string)) else {
             let _ = roll.playback.hear(None, ids);
             return;
-        }
+        };
         let def = self
             .roll_with(member, |sequence| {
                 let mut notes = sequence.events.iter().rev();
@@ -319,7 +323,7 @@ impl Editing {
             roll.player = Some((def.clone(), outputs.max(1) as usize));
         }
         let channels = roll.player.as_ref().map_or(2, |(_, channels)| *channels);
-        let player = engine.midi_bus(ids).map(|notes| Player {
+        let player = engine.midi_bus(ids, only.as_deref()).map(|notes| Player {
             def,
             one_node: false,
             channels,

@@ -302,13 +302,18 @@ impl HeldEngine for Readers {
         self.engine().late()
     }
 
-    fn midi_bus(&mut self, ids: &mut IdSpaces) -> Option<i32> {
-        self.engine().midi_bus(ids)
+    fn midi_bus(&mut self, ids: &mut IdSpaces, only: Option<&str>) -> Option<i32> {
+        self.engine().midi_bus(ids, only)
     }
 
-    fn record_midi(&mut self, transport: i32, at: u64) -> Result<i64, String> {
+    fn record_midi(
+        &mut self,
+        transport: i32,
+        at: u64,
+        only: Option<String>,
+    ) -> Result<i64, String> {
         let transport = usize::try_from(transport).map_err(|e| e.to_string())?;
-        self.engine().record_midi(transport, at)
+        self.engine().record_midi(transport, at, only)
     }
 
     fn recorded_midi(&mut self, id: i64, tempo: &TempoMap, lead: u64) -> Result<Vec<u8>, String> {

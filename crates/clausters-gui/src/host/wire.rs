@@ -77,6 +77,7 @@ impl Host {
             GUI_ENGINE => self.on_engine(&msg.args, from, effects),
             GUI_APP_CALL => self.on_app_call(&msg.args, from, effects),
             GUI_APP_LIST => self.on_app_list(&msg.args, from, effects),
+            GUI_MIDI_INPUTS => self.on_midi_inputs(&msg.args, from, effects),
             GUI_APP_RELEASE => self.on_app_release(&msg.args, from, effects),
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             GUI_APP_RENEW => self.renew_holds(from, web_time::Instant::now()),

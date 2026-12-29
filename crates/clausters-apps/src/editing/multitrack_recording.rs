@@ -80,6 +80,8 @@ struct Take {
     name: String,
     path: String,
     of: What,
+    /// The MIDI input its notes come in at, or every one.
+    input: Option<String>,
     /// The notes of it that came in, as the window draws them.
     coming: Coming,
 }
@@ -385,6 +387,7 @@ impl Editing {
                     path: import::unique(&place, SEQUENCES, &file, &mut chosen),
                     name,
                     of: What::Notes(None),
+                    input: track.midi_input.clone(),
                     coming: Coming::default(),
                 });
                 continue;
@@ -407,6 +410,7 @@ impl Editing {
                 name,
                 path,
                 of: What::Sound,
+                input: None,
                 coming: Coming::default(),
             });
         }
@@ -423,10 +427,12 @@ impl Editing {
     /// **The files of notes asked of the engine**, from sample `start` of
     /// `transport`: ahead of the pass, which they wait for.
     fn record_notes(&mut self, transport: i32, recording: &mut Recording) -> Result<(), String> {
-        let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+        let start = recording.time.start;
         for take in &mut recording.takes {
             if let What::Notes(id) = &mut take.of {
-                *id = Some(engine.record_midi(transport, recording.time.start)?);
+                let only = take.input.clone();
+                let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+                *id = Some(engine.record_midi(transport, start, only)?);
             }
         }
         Ok(())
@@ -1251,7 +1257,8 @@ impl Editing {
                 if !heard && (notes || !armed || (rolling && !recording)) {
                     continue;
                 }
-                let player = match notes.then(|| engine.midi_bus(ids)) {
+                let player = match notes.then(|| engine.midi_bus(ids, track.midi_input.as_deref()))
+                {
                     Some(None) => continue,
                     Some(Some(bus)) => Some(player(track, &tracks.playback, bus)),
                     None => None,

@@ -91,7 +91,7 @@ components are crates under `crates/`, the language clients are under
   for the def formats.
 - **Control/bus mapping** (`/node_map`, `/node_mapAudio`) so any control or Faust
   parameter tracks a bus, live, every block.
-- **Standard MIDI**: `--midi` opens a virtual input port; bind channels to defs
+- **Standard MIDI**: the server offers an input port; bind channels to defs
   (`/midi_bind`, `/midi_map`) so notes, velocity, aftertouch, pitch-bend and CC
   drive nodes — including a **standalone mode** where bindings persist and
   reload at boot, no client process required.

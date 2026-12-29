@@ -278,6 +278,11 @@ pub const GUI_APP_CALL: &str = "/gui_app_call";
 /// "held"}` each, `held` whether a client holds it. A window no client
 /// holds is taken by its id with [`GUI_APP_OPEN`]'s `{"window": id}`.
 pub const GUI_APP_LIST: &str = "/gui_app_list";
+/// `/gui_midi_inputs <seq>`: **the MIDI inputs there are**, answered by
+/// [`GUI_APP_REPLY`] with the list of their names: the devices connected and,
+/// on the desktop, what other programs route into the host's port. A track or
+/// a roll listens to one by its name.
+pub const GUI_MIDI_INPUTS: &str = "/gui_midi_inputs";
 /// `/gui_app_release <seq> <window>`: **the client holding application
 /// window `window` lets go of it**: the window goes on as the host's own,
 /// asking before a close loses work, until a client takes it by its id.

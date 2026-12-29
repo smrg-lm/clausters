@@ -456,6 +456,20 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
+     * **The MIDI input the roll records, hears and paints from**, by its name
+     * (`GuiHost.midiInputs`), or every one when `name` is not given
+     * (Transport > MIDI input). The window's state, so no edit.
+     */
+    async setMidiInput(name?: string): Promise<void> {
+        await this.act("set", { call: { verb: "sync", midi_input: name ?? "" } });
+    }
+
+    /** **The MIDI input the roll takes** ({@link NotesEditor.setMidiInput}), `undefined` for every one. */
+    async midiInput(): Promise<string | undefined> {
+        return ((await this.coreCall("recording")).midi_input as string | null) ?? undefined;
+    }
+
+    /**
      * Take the joins among what is selected away -- the window's `unjoin`
      * (Shift+J), {@link EventSequence.unjoin} over the roll's selection.
      */
@@ -1027,8 +1041,8 @@ export interface NotesEditorOptions extends HostedEditorOptions {
      * step cursor while it is stopped. Each one is an edit of the sequence,
      * like a note a hand drew: recorded, and undone with the rest.
      *
-     * A native host opens a port named `clausters-gui` to route a keyboard
-     * into. The host in a page listens to every MIDI input the browser has,
+     * A native host listens to every device connected and to what other
+     * programs route into its port, `clausters-gui`. The host in a page listens to every MIDI input the browser has,
      * which the browser asks the person's permission for the first time a
      * roll that listens is opened.
      */

@@ -251,9 +251,9 @@ pub struct OscServer {
     /// **What is being recorded of the MIDI that comes in**, by the id
     /// `/midi_record` gave it.
     recordings: std::collections::BTreeMap<i64, crate::midi::recording::Recording>,
-    /// The event bus the live input is heard through beside its bindings
-    /// (`hear_midi`).
-    midi_bus: Option<u32>,
+    /// The event buses the live input is heard through beside its bindings
+    /// (`hear_midi`), each with the one input it is of, or every one.
+    midi_buses: Vec<(Option<String>, u32)>,
     /// On-disk def persistence, when a data directory is configured. Defs
     /// loaded from it on startup; `/def_send` write to it,
     /// `/def_free` deletes from it.

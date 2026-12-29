@@ -125,7 +125,7 @@ def keyboard_port(pid: int) -> str:
             client, mine = line.split(":")[0].split()[-1], f"pid={pid}]" in line
         elif mine and "clausters-gui" in line:
             return f"{client}:{line.split()[0]}"
-    raise RuntimeError("no MIDI input is open: nothing in the program is armed or monitored")
+    raise RuntimeError("the host has no MIDI port")
 
 
 #: The environment before a session's own, for the programs of the machine.

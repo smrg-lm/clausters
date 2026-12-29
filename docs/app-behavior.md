@@ -1793,12 +1793,19 @@ code that keeps it lives.
   record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so. A window
   closed is armed no more, a roll's among them.
-- **The device's input is opened by the first track armed or monitored**, never
-  by opening a window: a desktop shows that a program listens, and a browser
-  asks the person. A track its file says is always heard waits for it: its
-  switch is lit as one that is not heard yet, and a press over it opens the
-  input. The MIDI input is held the same way, by a track of notes or
-  a roll armed or heard. A recording that cannot be made says why and nothing rolls.
+- **The ports are there for as long as the program runs**, whatever a window
+  holds: the device's outputs and inputs and the MIDI port `clausters-gui`, all
+  opened as the host starts. One that came and went with a track armed lost
+  the connections made to it by hand. A page differs in what a browser asks a
+  person for, its microphone and its MIDI inputs: the first track or roll armed
+  or monitored asks. There a track its file says is always heard waits for it,
+  its switch lit as one that is not heard yet, and a press over it asks. A
+  recording that cannot be made says why and nothing rolls.
+- **A track of notes and a roll take every MIDI input or the one chosen**, by
+  its name: a track's is an edit, kept in its file, and a roll's is its
+  window's. Every device is listened to with nothing to wire, one plugged in
+  later included. An input chosen that is not there stays chosen, is listed as
+  not connected, and nothing else is heard in its place.
 - **An armed track's meter shows its input** while the track does not play what
   it holds, its strip stopped or silent. The input writes its level on buses of
   its own and the meter is read there meanwhile: a bus has one writer.
