@@ -125,7 +125,8 @@ def reach():
         if isinstance(node, list):
             return [build(x, shared) for x in node]
         if not isinstance(node, dict):
-            return node
+            # the web client has one number type: 2.0 is 2 there
+            return int(node) if isinstance(node, float) and node.is_integer() else node
         if "n" in node:
             return SPECIAL[node["n"]]
         if "ref" in node:
@@ -137,7 +138,10 @@ def reach():
             return getattr(seq, node["p"])(*args)
         if "u" in node:
             return (getattr(ugens, node["u"], None) or getattr(defs, node["u"]))(*args)
-        # the comparisons are the web client's gt, Python's own sign on what has one
+        # a comparison is the builtin's on both sides: Python's == says whether
+        # two nodes are one, and of two numbers gives a bool
+        if node["m"] in ("eq", "ne", "lt", "le", "gt", "ge"):
+            return getattr(b, node["m"])(*args)
         return SIGNS[node["m"]](*args) if node["m"] in SIGNS else getattr(args[0], node["m"])(*args[1:])
 
     def plain(v):

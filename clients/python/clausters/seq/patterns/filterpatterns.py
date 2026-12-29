@@ -15,7 +15,7 @@ from ...base import builtins
 from ...base.stream import StopStream
 from ..event import Event, rest
 from ..pattern import INF, EventPattern, as_stream, embed, pattern
-from .valuepatterns import _counting
+from .valuepatterns import _counting, _whole
 
 
 def _over_event(source=None, *args, **kwargs):
@@ -121,7 +121,7 @@ def pdrop(inval, source, n):
     """``source`` without its first ``n`` values."""
     stream = as_stream(source)
     try:
-        for _ in range(int(n)):
+        for _ in _counting(_whole(n)):
             stream.next(inval)
         while True:
             inval = yield stream.next(inval)
@@ -135,7 +135,7 @@ def plen(inval, source, n):
     """The first ``n`` values of ``source`` (sclang's ``Pfin``)."""
     stream = as_stream(source)
     try:
-        for _ in range(int(n)):
+        for _ in _counting(_whole(n)):
             inval = yield stream.next(inval)
     except StopStream:
         pass
@@ -150,7 +150,7 @@ def pstutter(inval, source, n):
     try:
         while True:
             value = stream.next(inval)
-            for _ in range(abs(int(counts.next(inval)))):
+            for _ in _counting(abs(_whole(counts.next(inval)))):
                 inval = yield copy.copy(value)
     except StopStream:
         pass
@@ -208,7 +208,10 @@ def pclump(inval, source, n):
     try:
         while True:
             group = []
-            for _ in range(int(sizes.next(inval))):
+            size = _whole(sizes.next(inval))
+            if size == INF:
+                raise ValueError(f"pclump gathers a whole number of values, not {size}")
+            for _ in range(size):
                 group.append(stream.next(inval))
             inval = yield group
     except StopStream:
@@ -263,6 +266,8 @@ def pprorate(inval, source, proportion=1):
     try:
         while True:
             value = stream.next(inval)
+            if isinstance(value, (list, tuple)):  # a list times a number repeats it
+                raise TypeError(f"a number is needed, got {type(value).__name__}")
             c = proportions.next(inval)
             parts = c if isinstance(c, (list, tuple)) else (c, 1 - c)
             for part in parts:

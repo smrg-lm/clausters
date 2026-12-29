@@ -10,7 +10,7 @@ import * as builtins from "../../base/builtins.ts";
 import * as rand from "../../base/rand.ts";
 import { StopStream } from "../../base/stream.ts";
 import type { Event } from "../event.ts";
-import { INF, allEvents, asStream, embed, pattern } from "../pattern.ts";
+import { INF, allEvents, asStream, embed, nextNumber, pattern } from "../pattern.ts";
 import type { EventPattern, Pattern } from "../pattern.ts";
 
 /** A list pattern's type: an event pattern over events, else a value pattern. */
@@ -143,7 +143,7 @@ export const pslide = pattern(
         let pos = start;
         try {
             for (let r = 0; r < repeats; r++) {
-                const len = Math.trunc(lengths.next(inval) as number);
+                const len = Math.trunc(nextNumber(lengths, inval));
                 for (let j = 0; j < len; j++) {
                     let item: unknown;
                     if (wrap) item = items[wrapped(pos + j, n)];
@@ -151,7 +151,7 @@ export const pslide = pattern(
                     else return inval;
                     inval = yield* embed(item, inval);
                 }
-                pos += Math.trunc(steps.next(inval) as number);
+                pos += Math.trunc(nextNumber(steps, inval));
             }
         } catch (error) {
             ended(error);
@@ -187,13 +187,13 @@ export const pwalk = pattern(
         const n = items.length;
         let index = start;
         try {
-            let direction = directionStream.next(inval) as number;
+            let direction = nextNumber(directionStream, inval);
             for (;;) {
-                let step = stepStream.next(inval) as number;
+                let step = nextNumber(stepStream, inval);
                 inval = yield* embed(items[Math.trunc(index)], inval);
                 step *= direction;
                 if (index + step < 0 || index + step >= n) {
-                    direction = directionStream.next(inval) as number;
+                    direction = nextNumber(directionStream, inval);
                     step = Math.abs(step) * (builtins.sign(direction) as number);
                 }
                 index = wrapped(index + step, n);
@@ -294,7 +294,7 @@ export const pswitch = pattern(
         const n = items.length;
         try {
             for (;;) {
-                const i = Math.trunc(indices.next(inval) as number);
+                const i = Math.trunc(nextNumber(indices, inval));
                 inval = yield* embed(items[wrapped(i, n)], inval);
             }
         } catch (error) {
@@ -319,7 +319,7 @@ export const pswitch1 = pattern(function* pswitch1(
     const n = streams.length;
     try {
         for (;;) {
-            const i = Math.trunc(indices.next(inval) as number);
+            const i = Math.trunc(nextNumber(indices, inval));
             inval = yield streams[wrapped(i, n)]!.next(inval);
         }
     } catch (error) {

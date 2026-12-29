@@ -75,6 +75,7 @@ import {
     pseries,
     punop,
     pwhite,
+    pconst,
 } from "../src/seq/index.ts";
 
 await loadCore();
@@ -449,4 +450,29 @@ test("the time patterns read the clock", async () => {
         events: { data: { x: number } }[];
     };
     assert.deepEqual(ramp.events.map((e) => Math.round(e.data.x * 1e6) / 1e6), [0, 0.25, 0.5, 0.75]);
+});
+
+test("a pattern of numbers refuses what is no number", () => {
+    const event = { [Symbol.iterator]: undefined, dur: 1 } as unknown as number;
+    const refused = { name: "TypeError", message: /^a number is needed, got/ };
+    const read = (p: unknown) => () => [...(p as Iterable<unknown>)];
+    assert.throws(read(pseries(0, pconst(event), 3)), refused);
+    assert.throws(read(pdiff(pseq([1, event]))), refused);
+    assert.throws(read(pwhite(0, pconst(event), 2)), refused);
+    assert.throws(() => b.midicps(event), refused);
+    assert.throws(read(pdur(1, pconst([1, 2]) as never)), /an event is made of keys/);
+    assert.throws(() => b.absdif(1, null as unknown as number), refused);
+    assert.deepEqual([...pdiff(pseq([false, true] as unknown as number[]))], [1]);
+});
+
+test("a count of times may be endless", () => {
+    const first = (p: Iterable<unknown>): unknown[] => {
+        const got: unknown[] = [];
+        for (const x of p) if (got.push(x) === 4) break;
+        return got;
+    };
+    assert.deepEqual(first(pstutter(pseq([1, 2]), INF)), [1, 1, 1, 1]);
+    assert.deepEqual(first(plen(pseq([1, 2]), INF)), [1, 2]);
+    assert.throws(() => first(pclump(pseq([1, 2]), INF)), /a whole number of values/);
+    assert.deepEqual(first(pslide([1, 2], 1, INF)), [1, 2, 1, 2]);
 });

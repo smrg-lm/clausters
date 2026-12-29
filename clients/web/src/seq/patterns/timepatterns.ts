@@ -12,7 +12,7 @@ import { StopStream } from "../../base/stream.ts";
 import { shapeValue } from "../../core/clausters_core_web.js";
 import { resolveCurve } from "../../defs/ugens/env.ts";
 import type { Curve } from "../../defs/ugens/env.ts";
-import { INF, Pattern, asStream, embed, pattern } from "../pattern.ts";
+import { INF, Pattern, asStream, embed, nextNumber, pattern } from "../pattern.ts";
 import { pseq } from "./listpatterns.ts";
 
 const beat = (): number => Moment.current().beat;
@@ -49,7 +49,7 @@ export const pstep = pattern(function* pstep(
         try {
             for (;;) {
                 const level = levelStream.next(inval);
-                end += durStream.next(inval) as number;
+                end += nextNumber(durStream, inval);
                 while (end > beat()) inval = yield* embed(level, inval);
             }
         } catch (error) {
@@ -77,12 +77,12 @@ export const pseg = pattern(function* pseg(
         const durStream = asStream(listed(durs));
         const curveStream = asStream(listed(curves));
         try {
-            let level = levelStream.next(inval) as number;
+            let level = nextNumber(levelStream, inval);
             let end = beat();
             for (;;) {
                 const startLevel = level;
-                level = levelStream.next(inval) as number;
-                const dur = durStream.next(inval) as number;
+                level = nextNumber(levelStream, inval);
+                const dur = nextNumber(durStream, inval);
                 const [shape, curvature] = resolveCurve(curveStream.next(inval) as Curve);
                 const start = end;
                 end = end + dur;

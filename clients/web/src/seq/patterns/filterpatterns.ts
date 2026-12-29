@@ -9,9 +9,10 @@
 // (`pdur`, `pdelta`), which are event patterns by what they do.
 
 import * as builtins from "../../base/builtins.ts";
+import { asNumber } from "../../base/number.ts";
 import { StopStream } from "../../base/stream.ts";
 import { Event, rest } from "../event.ts";
-import { EventPattern, INF, asStream, embed, pattern, traceValues } from "../pattern.ts";
+import { EventPattern, INF, asStream, embed, nextNumber, pattern, traceValues } from "../pattern.ts";
 import type { Pattern } from "../pattern.ts";
 
 /** A filter pattern's type: an event pattern over one, else a value pattern. */
@@ -179,7 +180,7 @@ export const pstutter = pattern(
         try {
             for (;;) {
                 const value = stream.next(inval);
-                const times = Math.abs(Math.trunc(counts.next(inval) as number));
+                const times = Math.abs(Math.trunc(nextNumber(counts, inval)));
                 for (let i = 0; i < times; i++) inval = yield copied(value);
             }
         } catch (error) {
@@ -238,6 +239,7 @@ export const pwrap = pattern(function* pwrap(
     const [stream, los, his] = [asStream(source), asStream(lo), asStream(hi)];
     try {
         for (;;) {
+            // a bound may be an array, as the function's
             const [l, h] = [los.next(inval) as number, his.next(inval) as number];
             inval = yield builtins.wrap(stream.next(inval) as number, l, h) as number;
         }
@@ -257,7 +259,7 @@ export const pclump = pattern(function* pclump(inval: unknown, source: unknown, 
     try {
         for (;;) {
             group = [];
-            const size = Math.trunc(sizes.next(inval) as number);
+            const size = Math.trunc(nextNumber(sizes, inval));
             if (!Number.isFinite(size)) throw new RangeError(`pclump gathers a whole number of values, not ${size}`);
             for (let i = 0; i < size; i++) group.push(stream.next(inval));
             inval = yield group;
@@ -280,7 +282,7 @@ export const pflatten = pattern(function* pflatten(inval: unknown, source: unkno
     const [stream, levels] = [asStream(source), asStream(n)];
     try {
         for (;;) {
-            const depth = Math.trunc(levels.next(inval) as number);
+            const depth = Math.trunc(nextNumber(levels, inval));
             for (const item of flatten(stream.next(inval), depth)) inval = yield item;
         }
     } catch (error) {
@@ -293,10 +295,10 @@ export const pflatten = pattern(function* pflatten(inval: unknown, source: unkno
 export const pdiff = pattern(function* pdiff(inval: unknown, source: unknown) {
     const stream = asStream(source);
     try {
-        let previous = stream.next(inval) as number;
+        let previous = stream.next(inval);
         for (;;) {
-            const value = stream.next(inval) as number;
-            inval = yield value - previous;
+            const value = stream.next(inval);
+            inval = yield asNumber(value) - asNumber(previous);
             previous = value;
         }
     } catch (error) {
@@ -318,10 +320,10 @@ export const pprorate = pattern(function* pprorate(
     const [stream, proportions] = [asStream(source), asStream(proportion)];
     try {
         for (;;) {
-            const value = stream.next(inval) as number;
+            const value = nextNumber(stream, inval);
             const c = proportions.next(inval) as number | readonly number[];
-            const parts = Array.isArray(c) ? c : [c as number, 1 - (c as number)];
-            for (const part of parts) inval = yield part * value;
+            const parts = Array.isArray(c) ? c : [c, 1 - asNumber(c)];
+            for (const part of parts) inval = yield asNumber(part) * value;
         }
     } catch (error) {
         ended(error);
@@ -348,8 +350,8 @@ export const pavaroh = pattern(function* pavaroh(
     let last = 0;
     try {
         for (;;) {
-            const octaveSteps = stepStream.next(inval) as number;
-            const degree = stream.next(inval) as number;
+            const octaveSteps = nextNumber(stepStream, inval);
+            const degree = nextNumber(stream, inval);
             const scale = degree >= last ? aroh : avaroh;
             last = degree;
             inval = yield builtins.degkey(degree, scale, octaveSteps) as number;

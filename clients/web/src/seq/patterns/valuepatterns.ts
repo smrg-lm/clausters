@@ -6,6 +6,7 @@
 // (`pseries(0, pseq([1, 2]))` steps by 1, then 2, then ends) -- the arguments
 // sclang reads as streams.
 
+import { asNumber } from "../../base/number.ts";
 import { StopStream } from "../../base/stream.ts";
 import { INF, Pattern, asStream, embed, pattern } from "../pattern.ts";
 
@@ -45,9 +46,9 @@ function* series(
     let value = start;
     try {
         for (let i = 0; i < length; i++) {
-            const by = steps.next(inval) as number;
+            const by = steps.next(inval);
             inval = yield value;
-            value = apply(value, by);
+            value = apply(asNumber(value), asNumber(by));
         }
     } catch (error) {
         if (!(error instanceof StopStream)) throw error;

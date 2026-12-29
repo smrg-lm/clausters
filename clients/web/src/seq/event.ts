@@ -174,6 +174,9 @@ export class Event {
     readonly props: EventProps;
 
     constructor(props: EventProps = {}) {
+        if (props === null || typeof props !== "object" || Array.isArray(props)) {
+            throw new TypeError(`an event is made of keys and their values, not of ${String(props)}`);
+        }
         // The defaults are a note's: a raw OSC or MIDI message is only its own
         // keys.
         this.props = props.type === "osc" || props.type === "midi" ? {} : { ...DEFAULTS };

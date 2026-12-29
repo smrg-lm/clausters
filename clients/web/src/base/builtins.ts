@@ -31,6 +31,7 @@
 import * as core from "../core/clausters_core_web.js";
 import { AbstractObject } from "./absobject.ts";
 import { requireCore } from "./core.ts";
+import { asNumber } from "./number.ts";
 import * as rand from "./rand.ts";
 import * as builtins from "./builtins.ts";
 
@@ -49,9 +50,11 @@ function guarded<F extends Fn>(name: string, fn: F): F {
 }
 
 const coreBarkToHz = guarded("bark_to_hz", core.bark_to_hz);
-const coreBinary = guarded("binary", core.binary);
+const coreBinary = guarded("binary", (op: string, a: unknown, b: unknown) =>
+    core.binary(op, asNumber(a), asNumber(b)));
 const coreBlendAt = guarded("blendAt", core.blendAt);
-const coreBound = guarded("bound", core.bound);
+const coreBound = guarded("bound", (op: string, x: unknown, lo: unknown, hi: unknown) =>
+    core.bound(op, asNumber(x), asNumber(lo), asNumber(hi)));
 const coreList = guarded("list", core.list);
 const coreCalc = guarded("calc", core.calc);
 const coreScaleCalc = guarded("scaleCalc", core.scaleCalc);
@@ -60,7 +63,7 @@ const coreHzToBark = guarded("hz_to_bark", core.hz_to_bark);
 const coreHzToMel = guarded("hz_to_mel", core.hz_to_mel);
 const coreMap = guarded("map", core.map);
 const coreMelToHz = guarded("mel_to_hz", core.mel_to_hz);
-const coreUnary = guarded("unary", core.unary);
+const coreUnary = guarded("unary", (op: string, x: unknown) => core.unary(op, asNumber(x)));
 
 /** A number or an array of them -- what every builtin accepts and returns. */
 export type Num = number | readonly number[];

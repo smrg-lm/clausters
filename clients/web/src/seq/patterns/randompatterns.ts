@@ -12,7 +12,7 @@
 import * as builtins from "../../base/builtins.ts";
 import * as rand from "../../base/rand.ts";
 import { StopStream } from "../../base/stream.ts";
-import { INF, asStream, pattern } from "../pattern.ts";
+import { INF, asStream, nextNumber, pattern } from "../pattern.ts";
 import type { NumArg } from "./valuepatterns.ts";
 
 /** `draw` of the next value of each argument, `length` times. */
@@ -25,7 +25,7 @@ function* draws(
     const streams = args.map(asStream);
     try {
         for (let i = 0; i < length; i++) {
-            const values = streams.map((s) => s.next(inval) as number);
+            const values = streams.map((s) => nextNumber(s, inval));
             inval = yield draw(...values);
         }
     } catch (error) {
@@ -124,12 +124,12 @@ function* walk(
 ): Generator<number, unknown, unknown> {
     const [los, his, steps] = [asStream(lo), asStream(hi), asStream(step)];
     try {
-        let [l, h] = [los.next(inval) as number, his.next(inval) as number];
+        let [l, h] = [nextNumber(los, inval), nextNumber(his, inval)];
         steps.next(inval);
         let value = rand.rrand(l, h);
         for (let i = 0; i < length; i++) {
-            [l, h] = [los.next(inval) as number, his.next(inval) as number];
-            const s = steps.next(inval) as number;
+            [l, h] = [nextNumber(los, inval), nextNumber(his, inval)];
+            const s = nextNumber(steps, inval);
             value = builtins.fold(move(value, s), l, h) as number;
             inval = yield value;
         }

@@ -10,7 +10,7 @@ the random context (see `clausters.seq.patterns.randompatterns`).
 from ...base import builtins, rand
 from ...base.stream import StopStream
 from ..pattern import INF, all_events, as_stream, embed, pattern
-from .valuepatterns import _counting
+from .valuepatterns import _counting, _whole
 
 
 def _over_events(items=(), *args, **kwargs):
@@ -90,7 +90,7 @@ def pslide(inval, items=(), repeats=1, length=3, step=1, start=0, wrap=True):
     pos = start
     try:
         for _ in _counting(repeats):
-            for j in range(int(lengths.next(inval))):
+            for j in _counting(_whole(lengths.next(inval))):
                 if wrap:
                     item = items[(pos + j) % n]
                 elif 0 <= pos + j < n:

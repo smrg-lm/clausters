@@ -42,6 +42,7 @@
 //
 // The patterns themselves are in `seq/patterns/`, by family.
 
+import { asNumber } from "../base/number.ts";
 import { AbstractObject } from "../base/absobject.ts";
 import type { Composed, Fan } from "../base/absobject.ts";
 import { Stream, StopStream } from "../base/stream.ts";
@@ -129,6 +130,11 @@ export function asStream(value: unknown): Stream {
     if (value instanceof Pattern) return value.stream();
     if (value instanceof Stream) return value;
     return new ConstStream(value);
+}
+
+/** The next value of a stream of numbers; any other value is refused. */
+export function nextNumber(stream: Stream, inval: unknown): number {
+    return asNumber(stream.next(inval));
 }
 
 // ---- the pattern ----

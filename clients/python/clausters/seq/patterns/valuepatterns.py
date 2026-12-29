@@ -6,6 +6,8 @@ by default). An argument may itself be a pattern, read one value per step
 arguments sclang reads as streams.
 """
 
+import math
+
 from ...base.stream import StopStream
 from ..pattern import INF, as_stream, embed, pattern
 
@@ -15,6 +17,11 @@ def _counting(length):
     while length is INF or i < length:
         yield i
         i += 1
+
+
+def _whole(count):
+    """``count`` as a number of times: its whole part, or `INF`, endless."""
+    return count if math.isinf(count) else int(count)
 
 
 @pattern

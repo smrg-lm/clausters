@@ -439,3 +439,19 @@ def test_pwrand_with_no_weights_weighs_all_alike():
     main.seed(5)
     drawn = list(seq.pwrand([1, 2, 3], length=300))
     assert all(70 < drawn.count(n) < 130 for n in (1, 2, 3))
+
+
+def test_a_list_is_not_prorated_by_repeating_it():
+    from clausters.seq import pprorate, ptuple
+    with pytest.raises(TypeError, match="a number is needed"):
+        next(iter(pprorate(ptuple([1, 2]))))
+
+
+def test_a_count_of_times_may_be_endless():
+    from clausters.seq import pclump, plen, pseq, pslide, pstutter
+    first = lambda p: list(itertools.islice(iter(p), 4))  # noqa: E731
+    assert first(pstutter(pseq([1, 2]), INF)) == [1, 1, 1, 1]
+    assert first(plen(pseq([1, 2]), INF)) == [1, 2]
+    with pytest.raises(ValueError, match="a whole number of values"):
+        first(pclump(pseq([1, 2]), INF))
+    assert first(pslide([1, 2], length=INF)) == [1, 2, 1, 2]
