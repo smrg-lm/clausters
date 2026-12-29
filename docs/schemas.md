@@ -380,7 +380,7 @@ The server times **itself** rather than asking the operating system, which is wh
 
 `/node_set` writes a control once. `/node_map id ctl bus` instead **binds** the control to a **control bus**: the node re-reads that bus at the start of every block, so the control tracks whatever any client (`/bus_set`) or synth (`OutCtl`) writes there — no further `/node_set`. `/node_mapAudio` is the same against an **audio bus**. Both take any number of `ctl bus` pairs, by control name or index, and work for UGen controls and Faust parameters alike.
 
-A `busIndex` of `-1` removes the mapping (the control keeps its last value); a later `/node_set` on the same control also clears it and fixes the value.
+A `busIndex` of `-1` removes the mapping (the control keeps its last value; the value an *audio* bus last gave is the engine's alone, so `/synth_get` goes on answering what was set before the map); a later `/node_set` on the same control also clears it and fixes the value.
 
 ### Ranges of controls (`/node_setRange`, `/node_fill`, `/node_mapRange`, `/node_mapAudioRange`)
 

@@ -20,7 +20,7 @@ impl OscServer {
         _from: ClientId,
     ) -> Answer {
         let mut cmds = Vec::new();
-        self.translator.translate(msg, &mut cmds)?;
+        self.translator.translate_now(msg, &mut cmds)?;
         self.send_all(cmds)
     }
 

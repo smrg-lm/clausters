@@ -382,6 +382,9 @@ pub struct CmdTranslator {
     /// ([`CmdTranslator::set_subsample`]).
     #[cfg_attr(not(feature = "synth"), allow(dead_code))]
     subsample: f32,
+    /// Whether what is translated runs at once
+    /// ([`CmdTranslator::translate_now`]), and not at a time of its own.
+    now: bool,
     /// Loaded SynthDefs; starts with the built-in "default".
     #[cfg(feature = "synth")]
     pub synth_defs: HashMap<String, Arc<SynthDef>>,
@@ -617,6 +620,7 @@ impl CmdTranslator {
             offline_plugins: false,
             offline: false,
             subsample: 0.0,
+            now: false,
             #[cfg(all(
                 any(feature = "plugin-clap", feature = "plugin-vst3"),
                 target_os = "linux"
@@ -1318,20 +1322,31 @@ impl CmdTranslator {
         audio: bool,
         cmds: &mut Vec<Cmd>,
     ) -> bool {
-        cmds.push(Cmd::MapControl {
-            id: node,
-            index,
-            bus,
-            audio,
-        });
         // Undone, the control stays at what the bus last gave, which is what
         // a query answers from here on.
         if bus < 0
             && let Some(was) = self.mirror.control_bus(node, index)
             && let Some(buses) = &self.control_buses
         {
-            self.mirror.set_control(node, index, buses.get(was));
+            let value = buses.get(was);
+            // The engine is told it, since a synth that ran no block since
+            // the bus changed never read it. One undone at a time of its own
+            // reads the bus there.
+            if self.now {
+                cmds.push(Cmd::SetControl {
+                    id: node,
+                    index,
+                    value,
+                });
+            }
+            self.mirror.set_control(node, index, value);
         }
+        cmds.push(Cmd::MapControl {
+            id: node,
+            index,
+            bus,
+            audio,
+        });
         self.mirror.set_map(node, index, bus, audio)
     }
 
@@ -1821,6 +1836,19 @@ impl CmdTranslator {
         } else {
             self.midi.release_id(id);
         }
+    }
+
+    /// [`translate`](Self::translate) for a command that runs at once, in the
+    /// engine's next block.
+    pub fn translate_now(
+        &mut self,
+        msg: &rosc::OscMessage,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        self.now = true;
+        let result = self.translate(msg, cmds);
+        self.now = false;
+        result
     }
 
     /// Translates one schedulable message into commands, appending to `cmds`.

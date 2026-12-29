@@ -1741,7 +1741,8 @@ impl Engine {
         }
         {
             let mut sink = garbage_sink!(self);
-            let Some(cmd) = apply_to_tree(&mut self.tree, &mut sink, cmd, self.cursor) else {
+            let Some(cmd) = apply_to_tree(&mut self.tree, &self.buses, &mut sink, cmd, self.cursor)
+            else {
                 return;
             };
             match cmd {
@@ -2122,7 +2123,7 @@ impl Engine {
 /// The node-tree half of [`Engine::apply`] -- every command whose only engine
 /// state is the tree itself, which is twelve of the nineteen.
 ///
-/// A free function taking the two things it touches, rather than a method:
+/// A free function taking the things it touches, rather than a method:
 /// `sink` borrows three of the engine's fields for the whole match, so a
 /// `&mut self` helper could not coexist with it. Returns the command back when
 /// it is not one of these, so the caller matches the remaining seven and no
@@ -2130,6 +2131,7 @@ impl Engine {
 #[inline]
 fn apply_to_tree(
     tree: &mut NodeTree,
+    buses: &Buses,
     sink: &mut GarbageSink,
     cmd: Cmd,
     offset: usize,
@@ -2242,6 +2244,17 @@ fn apply_to_tree(
             audio,
         } => {
             if let Some(synth) = tree.synth_mut(id) {
+                // **What a control bus gives as its map is undone is what the
+                // control stays at**, which is what `/synth_get` answers: a
+                // synth that ran no block since the bus changed has not read
+                // it. One undone at once was told it already.
+                if bus < 0
+                    && let Some((_, was)) = synth.control_state(index as usize)
+                    && was.bus >= 0
+                    && !was.audio
+                {
+                    synth.set_control(index, buses.control_value(was.bus as usize));
+                }
                 synth.map_control(index, bus, audio);
             }
         }

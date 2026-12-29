@@ -107,6 +107,8 @@ class Model:
     def __init__(self, tree: dict):
         self.nodes, self.paused, self.graphs, self.freed = {}, set(), set(), []
         self.values = dict.fromkeys(VALUES, 0.0)
+        # controls left at what an audio bus last gave, which nothing reads
+        self.unread = set()
         self.adopt(tree)
 
     def adopt(self, tree: dict) -> None:
@@ -218,7 +220,11 @@ class Model:
         return out
 
     def heard(self) -> list | None:
-        """What the probe hears of this tree, a block at a time from silence."""
+        """What the probe hears of this tree, a block at a time from silence;
+        None where a control holds a value nobody can read back."""
+        self.unread = {(i, k) for i, k in self.unread if i in self.nodes}
+        if self.unread:
+            return None
         buses, out = {}, None
 
         def run(i):
@@ -245,8 +251,10 @@ class Model:
             elif d == "copy":
                 buses[int(v["bus"])] = buses.get(int(v["src"]), 0.0)
             elif d == "faf":
-                into = int(v["out"])
-                buses[into] = buses.get(into, 0.0) + buses.get(int(v["in"]), 0.0) * v["mul"] + v["add"]
+                into, read = int(v["out"]), buses.get(int(v["in"]), 0.0)
+                # an effect on a bus takes its place; onto another, it adds
+                under = 0.0 if into == int(v["in"]) else buses.get(into, 0.0)
+                buses[into] = under + read * v["mul"] + v["add"]
         run(0)
         return out
 
@@ -502,6 +510,8 @@ class Walk:
     def step(self, s, m: Model, step: list, timed: bool) -> None:
         addr, *a = step
         before = m.rows()
+        old = {i: ([tuple(c) for c in n["controls"]], list(n["maps"]))
+               for i, n in m.nodes.items() if "def" in n}
         if timed:
             s.send("/sched_at", Int64(s.clock() + 1600), message(addr, *a))
             replies = s.sync()
@@ -527,6 +537,13 @@ class Walk:
             aimed = {x for x in a if isinstance(x, int) and x >= ARENA}
             if m.rows() == before and aimed - ids and addr != "/node_free":
                 self.silent.setdefault(addr, step)
+        for i, n in now.nodes.items():
+            for k, own in enumerate(n.get("controls", ())):
+                gave = any(x[0] == k and x[2] for x in old.get(i, ((), ()))[1])
+                if gave and not any(x[0] == k for x in n["maps"]) and "map" in addr:
+                    m.unread.add((i, k))
+                elif i in old and (old[i][0][k] != tuple(own) or any(x[0] == k for x in n["maps"])):
+                    m.unread.discard((i, k))
         m.adopt(tree)
         if addr in ("/graph_new", "/graph_addSlot"):
             made = [i for i in m.nodes if i not in ids and m.is_group(i)]

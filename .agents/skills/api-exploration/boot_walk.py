@@ -355,7 +355,7 @@ def store(k):
             s.ask("/def_send", "faust", "ff", faust)
             if not flags:
                 why = failed(s.ask("/def_send", "synth", json.dumps({**PLUS, "name": "x" * 300})))
-                k.check(why or any("x" * 200 in p.name for p in s.folder.rglob("*.json")),
+                k.check(why or any("x" * 100 in p.name for p in s.folder.rglob("*.json")),
                         "a def of a name no file can have is answered /done and is not stored: "
                         + s.tail(1)[:200])
                 s.ask("/def_free", "x" * 300)

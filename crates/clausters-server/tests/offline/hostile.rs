@@ -303,6 +303,26 @@ fn a_control_unmapped_answers_what_the_bus_left() {
     s.settle_for(4);
     let said = replies(&s);
     assert_eq!(said[0].args[2], OscType::Float(0.75), "{said:?}");
+    // with no block between, the bus was never read by the synth
+    send(&s, "/bus_set", mix(&[I(5), F(0.25)]));
+    let both = [I(100), S("level"), I(5), S("level"), I(-1)];
+    send(&s, "/node_map", mix(&both));
+    assert_eq!(level(&mut s), 0.25);
+    send(&s, "/synth_get", mix(&[I(100), S("level")]));
+    s.settle_for(4);
+    let said = replies(&s);
+    assert_eq!(said[0].args[2], OscType::Float(0.25), "{said:?}");
+    // nor in one command of a time of its own
+    send(&s, "/bus_set", mix(&[I(5), F(0.5)]));
+    let inner = OscPacket::Message(OscMessage {
+        addr: "/node_map".into(),
+        args: mix(&both),
+    });
+    let blob = OscType::Blob(encoder::encode(&inner).expect("encode"));
+    let at = s.frames() as i64 + 10;
+    send(&s, "/sched_at", vec![OscType::Long(at), blob]);
+    level(&mut s);
+    assert_eq!(level(&mut s), 0.5);
 }
 
 /// **A stopped transport stands still inside a block**, however many times a
