@@ -116,7 +116,8 @@ export class GuiBridge {
      * The host listens to the browser's own inputs by itself, so a page
      * calls this only for MIDI that comes from somewhere else -- another
      * program's output arriving over a socket, a keyboard drawn on the page.
-     * It is the page's form of routing into the desktop host's virtual port.
+     * It is the page's form of routing into the desktop host's port, and a
+     * roll or a track that chose one input does not hear it.
      */
     midi(bytes: Uint8Array): void;
     /**

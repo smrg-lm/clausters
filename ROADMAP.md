@@ -119,9 +119,9 @@ number, so one coming or going moves none of the others.
 - ⬜ **The MIDI inputs and the ports always open, where they were not run**
   *(written 2026-12-29)*. The change was tested by the Rust suites of the
   crates it touches and in headless windows on Linux. What is left to run:
-  - the whole web suite (`clients/web`, `./build.sh && ./test.sh`) and the
-    Python one, with the generators of vectors but the editing one, which was
-    written again;
+  - the whole web suite (`clients/web`, `./test.sh`; the package builds) and
+    the Python one, with the generators of vectors but the editing one, which
+    was written again;
   - `scripts/gate.sh test embed`;
   - a page with a keyboard: the inputs named in the menu, one chosen, one
     unplugged and plugged again;
