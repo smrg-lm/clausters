@@ -5143,6 +5143,11 @@ fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
         f64::from(b.x) + t / len * f64::from(b.w)
     };
     let mid = |r: Rect| f64::from(r.y + r.h / 2.0);
+    // with an effect on a track, a press where there is no box is a press on
+    // no box: the lanes' boxes have no switch of the effects to be under it
+    mt.set("effects", &serde_json::json!(["20", 1]));
+    assert_eq!(mt.effects_switch_at((x(900.0), mid(tracks[0])), &inp), None);
+    mt.press((x(900.0), mid(tracks[0])), &inp);
     // a sweep over the first lane, let go near its box's end
     assert!(matches!(
         mt.press((x(100.0), mid(lanes[0])), &inp),

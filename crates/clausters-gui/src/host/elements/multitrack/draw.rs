@@ -511,13 +511,14 @@ impl Multitrack {
     }
 
     /// **The box whose switch of its effects is under `at`**: what was drawn
-    /// in its name line, the last drawn first.
+    /// in its name line, the last drawn first. One on a take lane is not a
+    /// hand's to work, so it has none.
     pub(super) fn effects_switch_at(&self, at: (f64, f64), input: &Input) -> Option<usize> {
         self.effects.as_ref().filter(|chains| !chains.is_empty())?;
         let boxes = self.boxes_on_screen(input.rect, input.indent, input.metrics, input.time);
         let rooms = name_rooms(&boxes);
-        let over = |(&(n, ..), room): (&(usize, Rect, View), &Rect)| {
-            let marks = self.marks_of(&self.clips[n].name);
+        let over = |(&(n, ..), room): (&(usize, Rect, View), &Rect)| -> Option<usize> {
+            let marks = self.marks_of(&self.clips.get(n)?.name);
             track::clip_effects_switch(*room, marks, input.metrics)
                 .is_some_and(|r| r.contains(at.0, at.1))
                 .then_some(n)
