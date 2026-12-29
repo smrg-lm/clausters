@@ -1819,7 +1819,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **`track` played from a render of itself**, after its effects and before
-     * its fader, from the start and `tail` seconds past its end: its regions
+     * its fader, from the start and `tail` seconds past its end (the
+     * multitrack's where it has an effect or notes, which ring on past its
+     * last region): its regions
      * and its effects are kept as they are, and are what {@link unfreeze}
      * plays again. A group or a folder freezes every track it holds that plays
      * something and is not frozen, its own effects and fader staying live. A

@@ -831,7 +831,9 @@ pub fn played(multitrack: &Multitrack) -> Cow<'_, Multitrack> {
 
 /// **The job a freeze of `track` renders**: the track after its effects,
 /// before its fader, from the start to the end of its last region and the
-/// tail.
+/// tail; or to the multitrack's end and the tail where something of it rings
+/// on past its last region ([`rings`]), so that it plays there what it played
+/// before.
 pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, String> {
     let held = multitrack.track(track).ok_or("there is no such track")?;
     if held.frozen.is_some() {
@@ -841,6 +843,11 @@ pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, 
         .active_take_lane()
         .and_then(|l| l.regions.iter().map(|r| r.end().get()).reduce(f64::max))
         .ok_or("the track plays nothing to freeze")?;
+    let to = if rings(held) {
+        to.max(multitrack.end().get())
+    } else {
+        to
+    };
     let (multitrack, channels) = tapped(&played(multitrack), &[track], None, Tap::PreFader);
     Ok(Job {
         multitrack,
@@ -850,6 +857,17 @@ pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, 
         name: super::picture::label(held),
         replaces: Replaces::Track { track },
     })
+}
+
+/// Whether `track` may sound past the end of its last region: an effect heard
+/// on it or on a region, an echo's or a reverb's, or a note's release.
+fn rings(track: &super::Track) -> bool {
+    let heard = |effects: &[Effect]| effects.iter().any(|effect| !effect.bypass);
+    let mut regions = track
+        .active_take_lane()
+        .into_iter()
+        .flat_map(|l| &l.regions);
+    heard(&track.effects) || track.instrument.is_some() || regions.any(|r| heard(&r.effects))
 }
 
 /// **The tracks a freeze of `asked` renders**: each of them not frozen yet,

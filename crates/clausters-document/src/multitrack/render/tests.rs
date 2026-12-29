@@ -264,9 +264,17 @@ fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
     let job = freeze(&multitrack, NodeId(1), 1.0).unwrap();
     assert_eq!(
         (job.from, job.to),
-        (0.0, 6.0),
-        "from the start, with the tail"
+        (0.0, 7.5),
+        "from the start to where an effect may ring, with the tail"
     );
+    let mut dry = multitrack.clone();
+    dry.tracks[0].effects[0].bypass = true;
+    let to = |multitrack: &Multitrack| freeze(multitrack, NodeId(1), 1.0).unwrap().to;
+    assert_eq!(to(&dry), 7.5, "a box's effect rings on as well");
+    for region in &mut dry.tracks[0].take_lanes[0].regions {
+        region.effects.clear();
+    }
+    assert_eq!(to(&dry), 6.0, "its own end");
     assert_eq!(
         job.multitrack.tracks[0].effects.len(),
         1,

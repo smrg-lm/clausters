@@ -2761,6 +2761,10 @@ code that keeps it lives.
   render taken after a stage that does something is refused where it would land
   in front of that stage again. Checked by the tests of
   `clausters_document::multitrack::render`.
+- **A track frozen sounds as it did.** What rings on past its last region (an
+  effect's echo, a note's release) is in its render, up to the multitrack's end
+  (`render::rings`). Checked by
+  `a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was`.
 - **What a depth of integers cut is said, by every write.** A save and an
   export say by how much what passed full scale was cut
   (`kinds::cut_at_full_scale`). Checked by `a_render_says_what_its_depth_cut`.

@@ -927,15 +927,17 @@ files in the multitrack's folder.
 the track** for the tracks held, or those of the boxes held) renders the track after its
 effects and plays it from that render: what it costs to play is one reader.
 Its boxes, its effects and its curves stay as they were, and **Unfreeze**
-plays them again. The fader, the pan and the sends after the render still
+plays them again. A track with effects, or of notes, is rendered up to the end
+of the multitrack, so an echo that goes on past its last box is in the render.
+The fader, the pan and the sends after the render still
 work. A group's or a folder's **Freeze** freezes every track it holds that
 plays something and is not frozen yet, its own effects and fader staying
 live, and its **Unfreeze** unfreezes every frozen track it holds; the menu
 offers each only where there is something to do. Over one of several tracks
 held, it does it to all of them. A frozen track has a snowflake
 before its name, its strip in the mixer says *Frozen*, and so does its chain in
-the effects panel, which can still be changed: what is changed there is heard
-once the track is unfrozen.
+the effects panel, which can still be changed: what is changed there, or in the
+track's boxes and curves, is heard once the track is unfrozen.
 
 **Processing a box offline.** The effects panel lists, for the box held,
 the chain of its **processes** beside its effects. An effect inserted there

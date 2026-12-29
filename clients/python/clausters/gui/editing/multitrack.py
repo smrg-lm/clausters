@@ -1513,7 +1513,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def freeze(self, track, *, tail: float = 0.0) -> dict:
         """**``track`` played from a render of itself**, after its effects
         and before its fader, from the start and ``tail`` seconds past its
-        end: its regions and its effects are kept as they are, and are what
+        end (the multitrack's where it has an effect or notes, which ring on
+        past its last region): its regions and its effects are kept as they are, and are what
         `unfreeze` plays again. A group or a folder freezes every track it
         holds that plays something and is not frozen, its own effects and
         fader staying live. A track's menu's *Freeze*. One entry of the
