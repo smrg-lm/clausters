@@ -845,6 +845,24 @@ fn a_meter_writes_a_readable_level_to_a_control_bus() {
         (bus_value(&mut s, 113) - held).abs() < 1e-6,
         "and so is its mark"
     );
+
+    // Emptied, both are what sounds now: nothing.
+    for id in [960, 961] {
+        let port = OscType::String(mixer::METER_RESET_PORT.into());
+        send(
+            &mut s,
+            "/node_set",
+            vec![OscType::Int(id), port, OscType::Float(1.0)],
+        );
+    }
+    s.settle_for(4);
+    let _ = peaks(&mut s, 2);
+    let refused = fails(&mut s);
+    assert!(refused.is_empty(), "nothing was refused: {refused:?}");
+    for bus in 110..114 {
+        let level = bus_value(&mut s, bus);
+        assert!(level < 1e-6, "bus {bus} is empty: {level}");
+    }
 }
 
 /// **A track's meter reads that track and not the multitrack.** Every track writes

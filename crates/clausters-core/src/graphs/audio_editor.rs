@@ -71,7 +71,7 @@ pub const BUF: &str = "buf";
 pub const CHAN: &str = "chan";
 /// How long the take lasts on the transport, in engine samples.
 pub const SPAN: &str = "span";
-pub use crate::graphs::mixer::SHIFT;
+pub use crate::graphs::mixer::{METER_RESET_PORT, SHIFT};
 /// The level the output is heard at, a linear gain: `1` unless whoever plays
 /// says another.
 pub const LEVEL: &str = "level";
@@ -295,6 +295,10 @@ pub fn output_graph(width: usize) -> Result<Value, String> {
     }
     let mut surface = serde_json::Map::new();
     surface.insert(LEVEL.into(), json!([{"member": 1, "control": LEVEL}]));
+    surface.insert(
+        METER_RESET_PORT.into(),
+        json!([{"member": 0, "control": "reset"}]),
+    );
     for channel in 0..width {
         let port = bus_port("in", channel);
         surface.insert(

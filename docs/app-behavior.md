@@ -1657,7 +1657,9 @@ code that keeps it lives.
   stopped, however it stopped, is not in this one; a plugin is asked the same.
   The master's integrated loudness and its range follow the same rule, and
   measure only while the transport rolls. A stop and a pause empty the meters
-  and what each effect says it takes away.
+  and what each effect says it takes away. A meter the transport does not
+  freeze (the master's, the audio editor's) falls on across a stop, and is
+  emptied where a pass begins.
 - **Where a pass can roll on past its contents, the transport has an end
   switch.** The multitrack, the roll and the score have `stop_at_end`
   (Shift+L) beside the loop switch, in the toolbar and in the Transport menu:

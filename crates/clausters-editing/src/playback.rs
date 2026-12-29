@@ -636,7 +636,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.view = Some(view);
         self.pass = Some(pass.clone());
         self.passed = true;
-        let mut ops: Vec<Op> = self.instance.loudness_again().into_iter().collect();
+        let mut ops = self.instance.measured_again();
         ops.extend(
             self.passes
                 .play(self.transport.get(), start, pass, &samples),
@@ -660,7 +660,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.view = None;
         self.pass = Some(pass.clone());
         self.passed = true;
-        let mut ops: Vec<Op> = self.instance.loudness_again().into_iter().collect();
+        let mut ops = self.instance.measured_again();
         ops.extend(self.passes.stand(Some(transport), start, pass, &samples));
         let mut steps = self.plain(ops);
         steps.extend(self.write(start, takes, ids)?);

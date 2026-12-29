@@ -532,7 +532,12 @@ impl<M: Medium> AudioEditorPlayback<M> {
             return steps;
         };
         let at = self.frames_of(&f);
-        let ops = self.passes.play(self.transport.get(), start, pass, &at);
+        // the meter is not frozen by a stop: a pass begins with it empty
+        let mut ops = vec![Op::Set {
+            handle: OUTPUT.into(),
+            ports: [(ae::METER_RESET_PORT.to_string(), Port::Number(1.0))].into(),
+        }];
+        ops.extend(self.passes.play(self.transport.get(), start, pass, &at));
         steps.extend(self.apply_plain(ops));
         steps
     }
@@ -1349,12 +1354,15 @@ mod tests {
         assert_eq!(
             addrs(&played)[2..],
             [
+                "/node_set",
                 "/transport_loop",
                 "/transport_end",
                 "/transport_locateSample",
                 "/transport_play"
             ]
         );
+        let set = sent(&played, "/node_set");
+        assert_eq!(set[0].args[1], OscType::String("meter/reset".into()));
     }
 
     /// **At another speed a frame is where it is in the take**: the readers'

@@ -298,6 +298,26 @@ fn a_stop_is_declicked_and_the_meter_falls() {
         "the meter falls on a pause: {fallen}"
     );
 
+    // A pass begins with it empty, however close to the last one: what it
+    // shows of a quiet take is the quiet take's level.
+    let pass = || Pass::Loop {
+        from: 0,
+        to: frames as u64,
+    };
+    let steps = playback.play(1, 0, pass());
+    run(&mut s, steps);
+    render(&mut s, 40);
+    let steps = playback.pause();
+    run(&mut s, steps);
+    render(&mut s, 40);
+    assert!(bus_value(&mut s, bus) > 0.3, "still falling");
+    take(&mut s, frames, 0.01);
+    let steps = playback.play(1, 0, pass());
+    run(&mut s, steps);
+    render(&mut s, 8);
+    let level = bus_value(&mut s, bus);
+    assert!((level - 0.01).abs() < 1e-3, "the last pass's: {level}");
+
     let steps = playback.close(&mut ids).unwrap();
     run(&mut s, steps);
     assert_eq!(fails(&mut s), Vec::<String>::new());
@@ -408,6 +428,19 @@ fn effects_are_heard_on_the_take_as_it_plays() {
     assert_eq!(playback.node_count(), bare, "and nothing is left");
     assert!(playback.effect_readings().is_empty());
     near(hear(&mut s, &mut playback, &list), 0.2);
+    // a bypass turns over some milliseconds, never at once
+    list[0].bypass = true;
+    let left = hear(&mut s, &mut playback, &list);
+    let step = left
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0, f32::max);
+    assert!(step < 0.01, "a jump of {step}");
+    // and one made bypassed is never heard
+    near(hear(&mut s, &mut playback, &[]), 0.8);
+    let left = hear(&mut s, &mut playback, &list);
+    let lowest = left.iter().copied().fold(1.0, f32::min);
+    assert!((lowest - 0.8).abs() < 1e-3, "heard at {lowest}");
     let steps = playback.close(&mut ids).unwrap();
     run(&mut s, steps);
     assert_eq!(fails(&mut s), Vec::<String>::new());
@@ -428,19 +461,6 @@ fn effects_over_chosen_channels_leave_the_others_as_they_are() {
             ..Default::default()
         },
     )]);
-    // a bypass turns over some milliseconds, never at once
-    list[0].bypass = true;
-    let left = hear(&mut s, &mut playback, &list);
-    let step = left
-        .windows(2)
-        .map(|w| (w[1] - w[0]).abs())
-        .fold(0.0, f32::max);
-    assert!(step < 0.01, "a jump of {step}");
-    // and one made bypassed is never heard
-    near(hear(&mut s, &mut playback, &[]), 0.8);
-    let left = hear(&mut s, &mut playback, &list);
-    let lowest = left.iter().copied().fold(1.0, f32::min);
-    assert!((lowest - 0.8).abs() < 1e-3, "heard at {lowest}");
     let mut s = session();
     let halve = r#"{"name": "halve", "controls": [{"name": "in", "default": 0},
         {"name": "out", "default": 0}, {"name": "by", "default": 0.5}],

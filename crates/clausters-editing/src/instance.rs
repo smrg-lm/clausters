@@ -1026,14 +1026,23 @@ impl Instance {
         self.loudness.then(|| LOUDNESS_BUS.to_string())
     }
 
-    /// The master's loudness started again, as a pass is about to: its
-    /// integrated reading and its range are of one pass.
-    pub(crate) fn loudness_again(&self) -> Option<Op> {
-        let port = (mixer::LOUDNESS_RESET.to_string(), Port::Number(1.0));
-        self.loudness.then(|| Op::Set {
-            handle: LOUDNESS.into(),
-            ports: BTreeMap::from([port]),
-        })
+    /// What measures the master started again, as a pass is about to: the
+    /// integrated loudness and its range are of one pass, and its meters,
+    /// which no stop freezes, would show the last one's level falling.
+    pub(crate) fn measured_again(&self) -> Vec<Op> {
+        let again = |handle: Handle, port: String| Op::Set {
+            handle,
+            ports: BTreeMap::from([(port, Port::Number(1.0))]),
+        };
+        let mut ops = Vec::new();
+        if self.loudness {
+            ops.push(again(LOUDNESS.into(), mixer::LOUDNESS_RESET.into()));
+        }
+        if self.master_meter {
+            let port = mixer::METER_RESET_PORT;
+            ops.extend([0, 1].map(|n| again(meter_handle(MASTER_METER, n), port.into())));
+        }
+        ops
     }
 
     fn master_channels(&self) -> usize {

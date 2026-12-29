@@ -1526,6 +1526,21 @@ fn the_master_s_pan_curve_and_meter_are_heard() {
         (left - centre * 0.25).abs() < 0.01,
         "the curve's quarter: {left}"
     );
+
+    // a pass begins with the meter empty, however close to the last one
+    run(&mut s, playback.pause());
+    multitrack.tracks[0].level = 0.01;
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+    let falling = bus_value(&mut s, bus);
+    assert!(falling > 0.01, "the last pass's level: {falling}");
+    run(&mut s, playback.play(false, View::default()));
+    s.run_to_vec((8 * BLOCK) as u64).expect("the render ran");
+    let level = bus_value(&mut s, bus);
+    assert!(level < 0.002, "this pass's level: {level}");
 }
 
 /// **An effect heavy enough to measure**: `stages` low-pass filters in a

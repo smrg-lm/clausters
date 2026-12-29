@@ -318,6 +318,12 @@ pub const METER_OUT1: &str = "meter/out1";
 pub const METER_DECAY_PORT: &str = "meter/decay";
 /// The port a meter's peak hold is set on, in seconds.
 pub const METER_HOLD_PORT: &str = "meter/hold";
+/// The port that empties a meter: a trigger, for one the transport does not
+/// freeze, whose fall would go on into the next pass.
+pub const METER_RESET_PORT: &str = "meter/reset";
+/// The fall of a meter being emptied, in decibels per second: past any level
+/// in one block.
+const METER_EMPTIES: f32 = 1.0e6;
 /// The port a strip's output gain is set on: unity is the ordinary wire to
 /// whatever the strip feeds.
 pub const SEND_GAIN: &str = "send/gain";
@@ -836,7 +842,8 @@ pub fn track_meter_def(channels: usize) -> Result<Value, String> {
 /// the control bus its `out` names, with the field's ballistics. `slots` is how
 /// many `in`/`out` pairs the def declares, at least `channels` -- the
 /// multitrack's strips declare two whatever their width, so one wiring fits
-/// both -- and the rest of the controls come after them: `decay`, then `hold`.
+/// both -- and the rest of the controls come after them: `decay`, `hold`, then
+/// `reset`, a trigger that empties it ([`METER_RESET_PORT`]).
 ///
 /// Public because it is the audio editor's meter too
 /// ([`crate::graphs::audio_editor::meter_def`]): the same algorithm under another
@@ -858,7 +865,9 @@ fn meter_spec_gated(name: &str, channels: usize, slots: usize, gated: bool) -> V
     }
     controls.push(control("decay", METER_DECAY));
     controls.push(control("hold", 0.0));
-    let (decay, hold) = (2 * slots as u32, 2 * slots as u32 + 1);
+    controls.push(json!({"name": "reset", "default": 0.0, "rate": "tr"}));
+    let first = 2 * slots as u32;
+    let (decay, hold, reset) = (first, first + 1, first + 2);
     let mut ugens = Vec::new();
     // The gate, first when there is one: at control rate, so it is the
     // declick's level at the start of each slice.
@@ -868,6 +877,17 @@ fn meter_spec_gated(name: &str, channels: usize, slots: usize, gated: bool) -> V
                           "inputs": [{"ugen": 0}, {"const": 0.5}]}));
         1u32
     });
+    // Emptied, it falls past anything and holds nothing.
+    let at = ugens.len() as u32;
+    let kr = |op: &str, a: Value, b: Value| json!({"kind": "BinaryOpUGen", "op": op, "rate": "kr", "inputs": [a, b]});
+    ugens.push(kr(
+        "mul",
+        json!({"control": reset}),
+        json!({"const": METER_EMPTIES}),
+    ));
+    ugens.push(kr("add", json!({"control": decay}), json!({"ugen": at})));
+    ugens.push(kr("sub", json!({"control": hold}), json!({"ugen": at})));
+    let (fall, held) = (at + 1, at + 2);
     for channel in 0..channels {
         // Three UGens per channel (four gated), found by where each one lands
         // rather than by a stride: a second channel reading the first
@@ -876,7 +896,7 @@ fn meter_spec_gated(name: &str, channels: usize, slots: usize, gated: bool) -> V
         let read = ugens.len() as u32;
         ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
         ugens.push(json!({"kind": "Meter", "inputs": [
-            {"ugen": read}, {"control": decay}, {"control": hold}
+            {"ugen": read}, {"ugen": fall}, {"ugen": held}
         ]}));
         let mut level = read + 1;
         if let Some(gate) = gate {
@@ -1606,13 +1626,13 @@ fn surface_of(meter: usize, channels: usize) -> Value {
 }
 
 /// **The ports of the meters in `slot`**, the member `meter` of the graph:
-/// one `out` per channel of a strip `channels` wide, its fall and its hold,
-/// each named by [`meter_port`].
+/// one `out` per channel of a strip `channels` wide, its fall, its hold and
+/// its reset, each named by [`meter_port`].
 fn meter_surface(surface: &mut Value, meter: usize, slot: &str, channels: usize) {
     let object = surface.as_object_mut().expect("an object");
     let controls = (0..channels.max(MAX_CHANNELS))
         .map(|channel| format!("out{channel}"))
-        .chain(["decay".to_string(), "hold".to_string()]);
+        .chain(["decay", "hold", "reset"].map(str::to_string));
     for control in controls {
         object.insert(
             meter_port(slot, &control),
@@ -2260,7 +2280,7 @@ mod tests {
                 json!(format!("{}:0", tap.bus())),
                 "{slot} reads its tap"
             );
-            for control in ["out0", "out1", "hold", "decay"] {
+            for control in ["out0", "out1", "hold", "decay", "reset"] {
                 assert_eq!(
                     surface[&meter_port(&slot, control)],
                     json!([{"member": at, "control": control}])
