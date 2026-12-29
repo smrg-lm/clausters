@@ -18,13 +18,7 @@ impl Host {
     /// the widget tree while they do it. It is the same `RefCell` reasoning as
     /// [`outbox`](Self::outbox), and for the same reason: the alternative is
     /// each front keeping its own copy of the log, which is two logs.
-    ///
-    /// What a file dialog's own widgets report is not said: it goes to the
-    /// host and to no owner, and the dialog shows it.
     pub fn say(&self, def_id: i32, line: Line) {
-        if line.widget.is_some_and(|id| self.file_dialog_hears(id)) {
-            return;
-        }
         if let Some(reason) = line.refusal() {
             self.heard(def_id, reason);
         }
@@ -38,7 +32,12 @@ impl Host {
     /// **[`Self::say`] of what comes with no gesture to draw it**, an answer
     /// or the end of a run: the bar it is said on is drawn again, the dock's
     /// footer where the window has none of its own.
+    ///
+    /// **It is what the owner did with the last report**, so nothing else is
+    /// said of it: a dialog's answer refused is a refusal, and the verb the
+    /// dialog was for ([`Self::say_did`]) does not cover it.
     pub(crate) fn say_late(&self, def_id: i32, line: Line, effects: &mut Vec<HostEffect>) {
+        self.unsaid(def_id, false);
         self.say(def_id, line);
         self.status_drawn_late(def_id, effects);
     }
@@ -59,6 +58,10 @@ impl Host {
     /// **Says what `args`, reported to the owner of window `def_id`, did**: its
     /// `line`, or, where a report says none, what its owner did with it, once
     /// it answers ([`Self::say_did`]).
+    ///
+    /// What a file dialog's own widgets report is not said: it goes to the
+    /// host and to no owner, and the dialog shows it. What the owner answers
+    /// to the dialog's report is, as any answer.
     pub(crate) fn say_report(
         &self,
         def_id: i32,
@@ -68,7 +71,9 @@ impl Host {
         if line.is_some() || !Line::holds(args) {
             self.unsaid(def_id, line.is_none());
         }
-        if let Some(line) = line {
+        if let Some(line) = line
+            && !line.widget.is_some_and(|id| self.file_dialog_hears(id))
+        {
             self.say(def_id, line);
         }
     }
@@ -85,7 +90,6 @@ impl Host {
     pub(crate) fn say_did(&self, def_id: i32, what: &str, effects: &mut Vec<HostEffect>) {
         let waits = (self.status.borrow().get(&def_id)).is_some_and(|s| s.unsaid);
         if waits {
-            self.unsaid(def_id, false);
             self.say_late(def_id, Line::of_owner(what), effects);
         }
     }

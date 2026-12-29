@@ -292,6 +292,43 @@ fn what_the_host_emits_is_what_the_bar_says() {
     );
 }
 
+/// **A dialog's answer that is refused says why**, and the verb it was for is
+/// said only where nothing was: a report that says nothing of itself waits for
+/// what its owner did, and a refusal is that.
+#[test]
+fn a_dialog_s_answer_refused_is_not_covered_by_its_verb() {
+    let mut host = barred_host();
+    let dialog = r#"{"type":"window","children":[
+        {"id":20,"type":"file_dialog","mode":"folder","path":"/"}]}"#;
+    host.define(
+        1,
+        crate::host::guidef::GuiNode::parse(dialog.as_bytes()).unwrap(),
+    );
+    let last = |host: &Host| {
+        let statuses = host.statuses();
+        let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
+        line.text.clone()
+    };
+    let owner = crate::host::ack::Owner::Apps;
+    let chosen = [OscType::String("chosen".into()), OscType::String("".into())];
+    let mut effects = Vec::new();
+
+    host.say_report(1, None, &chosen);
+    let seq = host.outbox.borrow_mut().stamp(owner, 1, 20);
+    let refused = crate::host::ack::Acked {
+        seq,
+        reason: Some("bass.wav is a sound this multitrack plays".into()),
+        ..Default::default()
+    };
+    host.settle(owner, refused, &mut effects);
+    host.say_did(1, "Render", &mut effects);
+    assert!(last(&host).contains("bass.wav"), "{}", last(&host));
+
+    host.say_report(1, None, &chosen);
+    host.say_did(1, "Render", &mut effects);
+    assert_eq!(last(&host), "Render");
+}
+
 #[test]
 fn an_owners_reason_lands_on_the_window_of_the_edit_it_answered() {
     let mut host = barred_host();
