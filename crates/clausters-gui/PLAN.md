@@ -1389,6 +1389,20 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **The audio editor's play cursor was not seen while a take sounded**
+  *(2026-12-28, by hand, in `clausters-editor`)*. Seen once, on a desktop that
+  may have been loaded: a multitrack opened and played first, then a take of
+  four minutes; its views switched, left at the spectrogram alone, zoomed in
+  the middle, played from the start, and no cursor on zooming out. It was not
+  seen whether the clock went on. **Not reproduced**, and the cause is not
+  known. What was tried and draws the cursor where it belongs: that sequence
+  and some sixty random ones in the host's captures, and fifteen in a real
+  X11 window under load; a disk that answers late; a summary being made; both
+  views, a loop, an edit and its undo. On Wayland only frames could be
+  counted, not pixels, so what the compositor shows there is unchecked. If it
+  comes back, what tells the causes apart is whether the clock of the toolbar
+  goes on, and whether switching the view brings the line back.
+
 - ⬜ **The trash has not run on every kind of disk of Windows and macOS**
   *(2026-12-04, with `host::trash`)*. `tests/trash_by_hand.rs` has to pass on
   each, as `AGENTS.md` says ("Deleting what a reader has"), before either

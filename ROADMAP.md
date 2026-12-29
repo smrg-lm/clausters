@@ -116,6 +116,10 @@ number, so one coming or going moves none of the others.
   what a partial redraw leaves behind, which a capture cannot show since it
   draws the window whole.
 
+- ⬜ **The audio editor's play cursor was not seen while a take sounded**
+  (`crates/clausters-gui/PLAN.md`, "Found by use"): it was not reproduced, and
+  waits for it to be seen again with what the entry asks to look at.
+
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
