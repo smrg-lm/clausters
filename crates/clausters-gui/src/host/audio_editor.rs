@@ -908,10 +908,16 @@ impl Host {
 
     /// **The roll over box of notes `source` of multitrack window
     /// `parent`**, in a window of its own that goes when the multitrack's
-    /// does; one already open is left as it is. A client that asked for it
+    /// does; one already open goes to the box `region`. A client that asked for it
     /// (`reply`) is answered with the window, as an opener is, and hears it
     /// close when nobody else opened it.
-    fn open_roll_of(&mut self, parent: i32, source: u64, reply: Option<Reply>) {
+    fn open_roll_of(
+        &mut self,
+        parent: i32,
+        source: u64,
+        region: Option<String>,
+        reply: Option<Reply>,
+    ) {
         let (kind, title) = (AppKind::Roll { source, parent }, format!("notes {source}"));
         let owned = self.owns_audio(parent);
         let open = self.audio.as_mut().and_then(|audio| {
@@ -934,11 +940,17 @@ impl Host {
             )),
             None => {
                 return match self.open_app_for(kind, None, &title, reply) {
-                    Ok(def_id) => self.depend(def_id, parent),
+                    Ok(def_id) => {
+                        self.depend(def_id, parent);
+                        self.box_shown(def_id, region);
+                    }
                     Err(why) => diag::warn!("roll: {why}"),
                 };
             }
         };
+        if let Some(window) = answered.as_ref().ok().and_then(|a| a["window"].as_i64()) {
+            self.box_shown(window as i32, region);
+        }
         match reply {
             Some(Reply::Client(to, seq, _)) => {
                 let msg = super::apps::app_reply(seq, answered);
@@ -949,6 +961,13 @@ impl Host {
                 let _ = tx.send(answered);
             }
             None => {}
+        }
+    }
+
+    /// The roll in window `def_id` is of the box `region`.
+    fn box_shown(&mut self, def_id: i32, region: Option<String>) {
+        if let Some(audio) = self.audio.as_mut() {
+            let _ = audio.ask(ToApp::Box { def_id, region });
         }
     }
 
@@ -1267,8 +1286,9 @@ impl Host {
                 FromApp::Roll {
                     parent,
                     source,
+                    region,
                     reply,
-                } => self.open_roll_of(parent, source, reply),
+                } => self.open_roll_of(parent, source, region, reply),
                 FromApp::Converted { sequence, title } => {
                     // in no file, and nobody else holds it
                     let request = json!({ "sequence": sequence, "unsaved": true });

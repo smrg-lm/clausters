@@ -144,7 +144,10 @@ impl MultitrackEditor {
                 let name = self.source_name(source);
                 return Some(format!("no box reads {name}: place it on the tracks first"));
             }
-            out.open = Some(source.0);
+            out.open = Some(Box::new(super::RollAsked {
+                source: source.0,
+                region: None,
+            }));
             return None;
         }
         out.edit_file = self.take(source).map(|take| take.path.to_string());

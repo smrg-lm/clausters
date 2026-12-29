@@ -151,7 +151,10 @@ history, over the box named rather than the boxes held.
 
 ``roll()`` opens from the script what a double click on the keys box opens
 (``editor.open_roll(keys_box)``), the box's roll as its notes editor, and moves
-its first note an octave up: Ctrl+Z in either window takes it back.
+its first note an octave up: Ctrl+Z in either window takes it back. Split the
+keys box in the multitrack and double-click either half: the roll goes to what
+that half plays, with a line at each end of it and the other half's notes
+faint, until Edit > Keep to the box is turned off.
 
 The multitrack is written to ``clients/python/examples/out/``, so
 ``clausters-gui --multitrack clients/python/examples/out/edit_multitrack.clmt``

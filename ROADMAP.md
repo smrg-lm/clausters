@@ -106,15 +106,11 @@ number, so one coming or going moves none of the others.
 
 ## Tests and reviews pending
 
-- ⬜ **What the explorations of the applications have not reached**: the
-  processes of the audio editor's effects over a region, the brush, and a save
-  reopened after them; stems, a render to a track and strip silence; the MIDI
-  keyboard, the count-in by ear and the plugins' own windows; a region of the
-  spectrum heard alone with a process in hand or over a long stretch, and one
-  copied between two windows; closing with a work running; a page of notation
-  edited in the roll; the server, the clients' own surface, what is heard, and
-  what a partial redraw leaves behind, which a capture cannot show since it
-  draws the window whole.
+- ⬜ **What an exploration without a screen cannot reach**: what is heard (the
+  count-in, an effect started and stopped at a selection's edges), the plugins'
+  own windows, what a partial redraw leaves behind, which a capture cannot show
+  since it draws the window whole, and the real window (its focus, its scaling,
+  the desktop's dialogs). They are looked at and listened to by hand.
 
 - ⬜ **The audio editor's play cursor was not seen while a take sounded**
   (`crates/clausters-gui/PLAN.md`, "Found by use"): it was not reproduced, and

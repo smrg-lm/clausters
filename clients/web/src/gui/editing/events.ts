@@ -571,6 +571,26 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
+     * **Whether the roll keeps to the box it was opened from**, on until it is
+     * turned off, and `null` for a roll opened from no box of a multitrack.
+     * On, the roll edits the notes that begin in what the box plays of its
+     * sequence -- one pass of a recording under a loop, one half of a box
+     * split -- marks where that part starts and ends, and draws the rest
+     * faint: no gesture takes them, and a verb with nothing selected leaves
+     * them. Off, it edits the whole sequence. The window's own, like its grid:
+     * the Edit menu flips it.
+     */
+    async keepToBox(): Promise<boolean | null> {
+        return ((await this.coreCall("editing")).keep_to_box ?? null) as boolean | null;
+    }
+
+    /** Sets whether the roll keeps to its box: no edit; rejects for a roll of
+     * no box. */
+    async setKeepToBox(on: boolean): Promise<void> {
+        await this.setting({ keep_to_box: Boolean(on) });
+    }
+
+    /**
      * **What the window's time ruler counts in**: `"beats"` (bars and beats,
      * through the tempo map), `"time"` (minutes and seconds), `"samples"`, or a
      * timecode at a standard frame rate, `"timecode_"` and its rate

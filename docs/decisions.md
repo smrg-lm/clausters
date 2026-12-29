@@ -398,6 +398,7 @@ quoted title lands here, on the link to the entry.
 - [A take played at another speed is metered as it is heard (2026-12-27)](decisions/apps.md#a-take-played-at-another-speed-is-metered-as-it-is-heard-2026-12-27)
 - [The applications' engine is booted again whole, under the same server (2026-12-27)](decisions/apps.md#the-applications-engine-is-booted-again-whole-under-the-same-server-2026-12-27)
 - [A panned box makes a mono track play two channels (2026-12-29)](decisions/apps.md#a-panned-box-makes-a-mono-track-play-two-channels-2026-12-29)
+- [A roll opened from a box keeps to the part the box plays (2026-12-29)](decisions/apps.md#a-roll-opened-from-a-box-keeps-to-the-part-the-box-plays-2026-12-29)
 
 ## [Notation](decisions/notation.md)
 

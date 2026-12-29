@@ -124,3 +124,15 @@ pub(super) fn parse_osc(props: &serde_json::Map<String, Value>) -> Vec<OscMarker
         })
         .collect()
 }
+
+/// **The part of the axis edited** off the wire: from and to, or nothing.
+pub(super) fn parse_part(v: &Value) -> Option<[f64; 2]> {
+    let list = parse::as_array_props("part", v);
+    let mut ends = list
+        .get("part")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_f64);
+    let (from, to) = (ends.next()?, ends.next()?);
+    (to > from).then_some([from, to])
+}

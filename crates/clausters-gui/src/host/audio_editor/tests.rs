@@ -945,6 +945,21 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
         roll.is_some_and(|roll| h.window_def(roll).is_some())
     });
     let roll = roll.unwrap();
+    // **It keeps to the box it was opened from**, and a double click on the
+    // box again takes it back there
+    let keeps = |host: &mut Host| {
+        ask(host, roll, json!({"member": {"verb": "editing"}}))["keep_to_box"].clone()
+    };
+    until(&mut host, "the roll never knew its box", |h| {
+        keeps(h) == true
+    });
+    let whole = json!({"member": {"verb": "sync", "keep_to_box": false}});
+    ask(&mut host, roll, whole);
+    assert_eq!(keeps(&mut host), false);
+    assert!(open(&mut host));
+    until(&mut host, "the open roll never went to the box", |h| {
+        keeps(h) == true
+    });
     // **An edit in the roll is unsaved work of the multitrack**, whose title
     // has its mark, until it is undone
     let marked = |h: &Host| h.window_title(def_id).unwrap().starts_with('*');

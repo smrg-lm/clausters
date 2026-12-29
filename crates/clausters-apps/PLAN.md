@@ -3698,16 +3698,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ **A pass of a loop of notes opens every pass** *(found 2026-12-28, by an
-  exploration with a MIDI keyboard; a decision)*. A recording of notes under a
-  loop is one file with the passes one after the other, a box to each, as a
-  recording of sound is. The roll of any of the boxes shows the whole
-  sequence, with nothing that says which stretch the box plays, and Quantize
-  and Delete with nothing selected act on the passes that no box in hand
-  plays. Two ways: **(a)** the roll opened from a box knows it: it opens at
-  the box's part, marks its ends, and a verb with nothing selected keeps to
-  what lies between them, which would also serve a box split from another; or
-  **(b)** each pass is recorded as a sequence of its own, which leaves the
-  boxes of a split as they are. (a) is the wider answer and keeps the file as
-  it was played.

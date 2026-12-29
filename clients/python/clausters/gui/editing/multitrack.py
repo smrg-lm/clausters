@@ -192,7 +192,9 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         it: ``region``, a `clausters.document.Region` whose box reads a
         sequence of events, edited in a window of its own, opened if none is
         open over it, in the multitrack's history -- an edit in either window
-        is undone from both, and the roll goes when the multitrack does.
+        is undone from both, and the roll goes when the multitrack does. The
+        roll keeps to what the box plays of its sequence (`NotesEditor.keep_to_box`):
+        one already open over it, from another box, goes to this one's part.
 
         Answers the roll's `clausters.gui.editing.NotesEditor`, the one this
         handler answered before while that window is open. Its ``structure``

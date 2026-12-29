@@ -701,6 +701,30 @@ fn a_marker_added_in_the_roll_is_refused_and_says_why() {
     assert!(told.contains("\"osc\""), "the lane is put back: {told}");
 }
 
+/// **The switch that keeps a roll to its box is the window's**: the Edit
+/// menu's entry flips it and records nothing, a script sets it, and a roll
+/// opened from no box refuses it with why from both.
+#[test]
+fn the_box_switch_is_the_window_s_and_a_roll_of_no_box_refuses_it() {
+    let mut e = editor(shared());
+    let switch = &e.actions(false, false)[KEEP_TO_BOX];
+    assert!(!switch.enabled && switch.checked == Some(false));
+    let refused = call_json(&mut e, r#"{"verb": "sync", "keep_to_box": false}"#);
+    assert!(refused.contains("not opened from a box"), "{refused}");
+    e.open_box(Some(("7".into(), (0.0, 1.0))), 1);
+    let on = |e: &NotesEditor| e.actions(false, false)[KEEP_TO_BOX].checked;
+    assert_eq!(on(&e), Some(true));
+    let out = e.event(&window_verb(KEEP_TO_BOX), 1);
+    assert!(out.record.is_none(), "the window's, no edit");
+    assert_eq!((on(&e), e.editing().part), (Some(false), None));
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("\"part\":[]"), "nothing marked: {told}");
+    call_json(&mut e, r#"{"verb": "sync", "keep_to_box": true}"#);
+    let said: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "editing"}"#)).unwrap();
+    assert_eq!(said["keep_to_box"], json!(true));
+    assert!(e.editing().part.is_some());
+}
+
 /// **The monophonic switch is the window's**, as snap is: M flips it, nothing
 /// is recorded, the menu reads it; and a gesture then shortens what it
 /// covers in one entry.

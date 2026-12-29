@@ -300,6 +300,10 @@ pub(super) enum ToApp {
         to: ClientId,
         seq: i32,
     },
+    /// **The roll in window `def_id` is of the box `region`** of its
+    /// multitrack, or of the whole sequence with none: where it opens, and
+    /// where one already open goes.
+    Box { def_id: i32, region: Option<String> },
     /// The window asked to close and goes: what sounded it stops, then it is
     /// forgotten.
     Close { def_id: i32 },
@@ -429,12 +433,14 @@ pub(super) enum FromApp {
         say: bool,
     },
     /// **A box of notes in multitrack window `parent` asked for its roll**
-    /// (`source`, the sequence it reads). The host opens a window for it, or
-    /// finds the one open, and answers `reply` -- a client's `roll` -- with
-    /// it.
+    /// (`source`, the sequence it reads, and `region`, the box), or its list
+    /// of sources did, with no box. The host opens a window for it, or finds
+    /// the one open, says which box it is of ([`ToApp::Box`]) and answers
+    /// `reply` -- a client's `roll` -- with it.
     Roll {
         parent: i32,
         source: u64,
+        region: Option<String>,
         reply: Option<Reply>,
     },
     /// **A file for application `app` to open** (`"audio"`, `"notes"`,
@@ -548,6 +554,8 @@ struct App {
     /// answered as the window appears acts on the file at once, and an edit
     /// of a file still opening is refused.
     opening: HashMap<i32, (u64, Vec<(ClientId, i32)>)>,
+    /// The box each roll not drawn yet is of ([`ToApp::Box`]).
+    boxes: HashMap<i32, String>,
     /// What the file a window was opened over holds that its reading left out,
     /// until the window is there to say it.
     unread: HashMap<i32, String>,
@@ -782,6 +790,7 @@ fn run(
         windows: HashMap::new(),
         asked: HashMap::new(),
         opening: HashMap::new(),
+        boxes: HashMap::new(),
         unread: HashMap::new(),
         next_token: 1,
         out,
@@ -1154,6 +1163,16 @@ impl App {
                 None => self.after(def_id, call, to, seq),
             },
             ToApp::Save { window, file } => self.quit_saves = Some((window, file, false)),
+            ToApp::Box { def_id, region } => {
+                let bound = self.windows.get(&def_id).map(|w| w.ids.is_some());
+                match (bound, region) {
+                    (Some(true), region) => self.show_box(def_id, region),
+                    (Some(false), Some(region)) => {
+                        self.boxes.insert(def_id, region);
+                    }
+                    _ => {}
+                }
+            }
             ToApp::Close { def_id } => {
                 if let Some(member) = self.windows.get(&def_id).map(|w| w.member) {
                     let _ = self.app.act(
@@ -1949,6 +1968,16 @@ impl App {
         }
     }
 
+    /// The roll in window `def_id` goes to the box `region`.
+    fn show_box(&mut self, def_id: i32, region: Option<String>) {
+        let Some(member) = self.windows.get(&def_id).map(|w| w.member) else {
+            return;
+        };
+        let action = json!({"verb": "box", "region": region});
+        let ran = self.app.act(&mut self.editing, member, action, 0, None);
+        self.said(def_id, ran, true);
+    }
+
     /// The openers of window `def_id` answered, its file open or not.
     fn opened(&mut self, def_id: i32) {
         let Some((_, held)) = self.opening.remove(&def_id) else {
@@ -2012,7 +2041,11 @@ impl App {
                 };
                 first.effects.extend(ran.effects);
                 first.effects.extend(self.unread_said(def_id));
-                return self.said(def_id, first, true);
+                self.said(def_id, first, true);
+                if let Some(region) = self.boxes.remove(&def_id) {
+                    self.show_box(def_id, Some(region));
+                }
+                return;
             }
             #[cfg(feature = "notation")]
             AppKind::Score => {
@@ -2167,11 +2200,12 @@ impl App {
             // **a box's roll, asked by a client**: the window it is in,
             // opened if none is, answered by the host once it is there
             use clausters_apps::editing::Member;
+            let named = match region {
+                Value::String(named) => named.clone(),
+                other => other.to_string(),
+            };
             let source = match self.editing.member(member) {
-                Some(Member::Multitrack(editor)) => editor.roll_source(&match region {
-                    Value::String(named) => named.clone(),
-                    other => other.to_string(),
-                }),
+                Some(Member::Multitrack(editor)) => editor.roll_source(&named),
                 _ => None,
             };
             match source {
@@ -2180,6 +2214,7 @@ impl App {
                     FromApp::Roll {
                         parent: def_id,
                         source,
+                        region: Some(named),
                         reply: Some(reply),
                     },
                 ),
@@ -2392,6 +2427,7 @@ impl App {
                             FromApp::Roll {
                                 parent: def_id,
                                 source,
+                                region: effect["region"].as_str().map(str::to_string),
                                 reply: None,
                             },
                         );
@@ -2731,6 +2767,13 @@ impl App {
     fn say_actions(&mut self, def_id: i32) {
         let mut effects: Vec<Value> = self.retitled(def_id).into_iter().collect();
         effects.extend(self.history(def_id));
+        // a roll keeps to its box, which a turn of the multitrack's may trim
+        if let Some(member) = self.windows.get(&def_id).map(|w| w.member) {
+            let told = self.editing.follow_box(member);
+            if told != clausters_editing::conversation::Answer::Silent {
+                effects.push(json!({"kind": "echo", "answer": told}));
+            }
+        }
         // another window's edit is that window's to say
         self.did(def_id);
         let actions = self.actions(def_id);
@@ -2765,6 +2808,7 @@ impl App {
     /// off, what a client still waited on ends with it, and its working
     /// folder goes with it, dropped.
     fn forget(&mut self, def_id: i32) {
+        self.boxes.remove(&def_id);
         if let Some(window) = self.windows.remove(&def_id) {
             self.app.forget(&mut self.editing, window.member);
             // **the last view a client opened over a structure**: nothing

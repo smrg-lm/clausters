@@ -799,6 +799,8 @@ pub const NOTES: &[Verb] = &[
     TOGGLE_PANEL,
     // one note at a time in a line: a gesture shortens what it covers
     toggle("monophonic", &["M"], "Edit monophonically, on or off"),
+    // the part of the sequence the box it was opened from plays, or all of it
+    toggle("keep_to_box", &[], "Keep to the box"),
     // the inspector of the selected notes and the list of the events,
     // beside the roll
     toggle("toggle_panel:events", &[], "Events and inspector"),

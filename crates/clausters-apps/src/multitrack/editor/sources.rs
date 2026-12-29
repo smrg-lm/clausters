@@ -290,12 +290,39 @@ impl MultitrackEditor {
     /// box is one of notes: what its roll opens over, from a double click or
     /// from a client's `roll`.
     pub fn roll_source(&self, region: &str) -> Option<u64> {
-        clausters_document::multitrack::picture::boxes(&self.multitrack())
-            .into_iter()
-            .find(|b| b.region.0.to_string() == region)
-            .and_then(|b| b.source)
+        self.multitrack()
+            .regions()
+            .find(|r| r.id.0.to_string() == region)
+            .and_then(|r| r.content.source())
             .filter(|source| self.doc.sequences.contains_key(source))
             .map(|source| source.0)
+    }
+
+    /// **What the box of `region` plays of `sequence`**, in the sequence's
+    /// seconds, from and to: the window its roll keeps to. `None` where no
+    /// region of that id reads it, in any take lane.
+    pub(crate) fn plays_of(
+        &self,
+        region: &str,
+        sequence: &crate::notes::Shared,
+    ) -> Option<(f64, f64)> {
+        let multitrack = self.multitrack();
+        let region = multitrack
+            .regions()
+            .find(|r| r.id.0.to_string() == region)?;
+        let source = region.content.source()?;
+        let read = self.doc.sequences.get(&source)?;
+        if !std::sync::Arc::ptr_eq(read, sequence) {
+            return None;
+        }
+        let clausters_document::multitrack::Content::Window { window, .. } = &region.content else {
+            return None;
+        };
+        let rate = match region.rate().abs() {
+            0.0 => 1.0,
+            rate => rate,
+        };
+        Some((window.start, window.start + region.length.0 * rate))
     }
 
     /// **The sequences bound here that no region reads**, in any take lane.

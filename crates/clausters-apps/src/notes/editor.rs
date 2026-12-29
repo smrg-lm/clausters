@@ -122,6 +122,7 @@ pub const MONOPHONIC_VERB: &str = "monophonic";
 /// The verb that arms the roll, or lets it go.
 pub const ARM: &str = "arm";
 
+pub use boxed::KEEP_TO_BOX;
 pub use mode::NOTATION_MODE;
 
 /// **The roll's file verbs**, answered by a roll that has a file
@@ -284,6 +285,11 @@ pub struct NotesEditor {
     /// **How the roll edits** -- monophonically or not: the window's own, as
     /// snap is, and never the sequence's.
     editing: Editing,
+    /// **The multitrack's box the roll was opened from** ([`boxed`]).
+    boxed: Option<boxed::Boxed>,
+    /// Whether it keeps to that box: the part the box plays edited, and no
+    /// other. On until somebody turns it off.
+    keeps_to_box: bool,
     /// **Whether the roll is in notation mode** ([`mode`]), as the window
     /// chose it: `None` until it does, in the mode the sequence opens in.
     notation: Option<bool>,
@@ -523,6 +529,8 @@ impl NotesEditor {
             tool: "select",
             looping: false,
             editing: Editing::default(),
+            boxed: None,
+            keeps_to_box: true,
             notation: None,
             pages: mode::Pages::default(),
             dialogs: dialogs::Dialogs::default(),
@@ -728,6 +736,7 @@ impl NotesEditor {
                 .editing
                 .channel
                 .filter(|_| roll::channel_refused(held, mode).is_none()),
+            part: self.part_over(held),
             ..self.editing.clone()
         }
     }
@@ -874,6 +883,7 @@ impl NotesEditor {
                 SNAP_VERB => Some(self.snap),
                 crate::grid::LINES => Some(self.grid_lines),
                 MONOPHONIC_VERB => Some(self.editing.monophonic),
+                KEEP_TO_BOX => Some(self.keeps().unwrap_or(false)),
                 ARM => Some(self.armed),
                 NOTATION_MODE => Some(notation),
                 _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
@@ -915,6 +925,9 @@ impl NotesEditor {
                 && let Some(why) = no_notation
             {
                 state.refuse(why);
+            }
+            if verb == KEEP_TO_BOX && self.keeps().is_none() {
+                state.refuse(boxed::NO_BOX);
             }
             if verb == ARM && notation {
                 state.refuse(mode::NOT_RECORDED);
@@ -1272,6 +1285,13 @@ impl NotesEditor {
             drawn.insert("growing".into(), json!(self.grows()));
         }
         drawn.insert("tool".into(), json!(self.tool));
+        let part = {
+            let held = self.shown();
+            self.part_drawn(&held, &Axis::of(&held, self.rate))
+        };
+        if !part.is_empty() {
+            drawn.insert("part".into(), json!(part));
+        }
         let ruler = self.time_ruler(&bars, &self.shown());
         if let Some(ruler) = &ruler {
             ruler.rule(&mut drawn);
@@ -1903,6 +1923,7 @@ impl NotesEditor {
         props.insert("grid_snap".into(), json!(self.snap));
         props.insert(crate::grid::LINES.into(), json!(self.grid_lines));
         props.insert("tool".into(), json!(self.tool));
+        props.insert("part".into(), json!(self.part_drawn(&held, &axis)));
         let ruler = self.time_ruler(&drawn.bars, &held);
         if let Some(ruler) = &ruler {
             ruler.rule(&mut props);
@@ -2544,6 +2565,14 @@ impl Converse for NotesEditor {
             ));
             return true;
         }
+        // the box's part alone, or the whole sequence
+        if message.tag == KEEP_TO_BOX {
+            let why = self.keep_to_box(!self.keeps_to_box).err();
+            out.turn = Kind::Route;
+            let shown = self.resync_widget(self.widget.map_or(0, i64::from));
+            out.answer = Some(conversation::answer(message.seq, out.version, why, shown));
+            return true;
+        }
         // the overview shown, or hidden: the window's own, drawn again
         if message.tag == crate::overview::VERB {
             self.overview = !self.overview;
@@ -2695,7 +2724,9 @@ pub fn shared_of(request: &str) -> Shared {
 ///   whether a hand snaps to it.
 /// - `editing` -- how the roll edits ([`Editing`]): `{"monophonic", "mode",
 ///   "scope", "voice", "channel", "color_by"}`,
-///   `tool`, what a plain press on the grid does,
+///   `"part"`, the beats of the box edited, `tool`, what a plain press on
+///   the grid does, `keep_to_box`, whether the roll keeps to the box it was
+///   opened from (`null` for one opened from none),
 ///   `display`, how the roll draws what is beyond its boxes
 ///   ([`display`]), and `format`, what the
 ///   sequence is written as ([`events::Format::name`]). The mode is the
@@ -2789,6 +2820,11 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             if let Some(on) = request.get("monophonic").and_then(Value::as_bool) {
                 editor.editing.monophonic = on;
             }
+            if let Some(on) = request.get("keep_to_box").and_then(Value::as_bool)
+                && let Err(why) = editor.keep_to_box(on)
+            {
+                return json!({ "refused": why }).to_string();
+            }
             if let Some(on) = request.get("armed").and_then(Value::as_bool)
                 && let Err(why) = editor.arm(on)
             {
@@ -2874,6 +2910,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             said["lane"] = json!(editor.lane_shown());
             said["display"] = json!(editor.display);
             said["tool"] = json!(editor.tool);
+            said["keep_to_box"] = json!(editor.keeps());
             said.to_string()
         }
         "span" => {
@@ -3077,6 +3114,7 @@ fn conversion_refused(verb: &str, sequence: &EventSequence) -> Option<String> {
     .or_else(|| sequence.unsayable(spec_of(verb)?.0))
 }
 
+mod boxed;
 mod mode;
 pub mod preferences;
 mod tempo;

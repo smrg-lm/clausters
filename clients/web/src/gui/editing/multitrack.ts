@@ -833,7 +833,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * `region`, a {@link Region} whose box reads a sequence of events, edited
      * in a window of its own, opened if none is open over it, in the
      * multitrack's history -- an edit in either window is undone from both, and
-     * the roll goes when the multitrack does.
+     * the roll goes when the multitrack does. The roll keeps to what the box
+     * plays of its sequence ({@link NotesEditor.keepToBox}): one already open
+     * over it, from another box, goes to this one's part.
      *
      * Answers the roll's {@link NotesEditor}, the one this handler answered
      * before while that window is open. Its `structure` is the multitrack's

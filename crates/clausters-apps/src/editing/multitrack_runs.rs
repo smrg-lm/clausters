@@ -1539,8 +1539,11 @@ impl Editing {
             }
             None => {}
         }
-        if let Some(source) = outcome.open {
-            ran.effects.push(effect("open", json!({"source": source})));
+        if let Some(asked) = &outcome.open {
+            ran.effects.push(effect(
+                "open",
+                json!({"source": asked.source, "region": asked.region}),
+            ));
         }
         // a source of the list double-clicked: its file, in the audio editor
         if let Some(path) = &outcome.edit_file {

@@ -1591,6 +1591,40 @@ fn a_note_of_another_voice_is_drawn_faint_and_not_taken() {
     assert_eq!(r.velocity_shown(), vec![0], "nor has a velocity bar");
 }
 
+/// **The part edited is drawn as its owner says it**: the grid out of it
+/// veiled and a line at each end in view; an empty one takes them away.
+#[test]
+fn the_part_edited_is_marked_and_the_rest_veiled() {
+    use clausters_gui_draw::draw::Draw;
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+
+    let mut r = roll(r#"{"notes":[],"part":[100.0,300.0]}"#);
+    assert_eq!(r.part, Some([100.0, 300.0]));
+    let quads = |r: &Notes| {
+        let theme = Theme::default();
+        let m = Metrics::default();
+        let mut mesh = Mesh::default();
+        let grid = Rect::new(0.0, 0.0, 400.0, 100.0);
+        let nav = View {
+            start: 0.0,
+            len: 400.0,
+        };
+        r.draw_part(&mut Draw::new(&mut mesh, &m, &theme), grid, &nav);
+        mesh.flat_vertices().len()
+    };
+    let one = {
+        let mut mesh = Mesh::default();
+        mesh.rect(Rect::new(0.0, 0.0, 1.0, 1.0), [1.0; 4]);
+        mesh.flat_vertices().len()
+    };
+    assert_eq!(quads(&r), one * 4, "two veils and two lines");
+    assert!(r.set("part", &serde_json::json!([0.0, 300.0])));
+    assert_eq!(quads(&r), one * 3, "nothing before it to veil");
+    assert!(r.set("part", &serde_json::json!("[]")));
+    assert_eq!((r.part, quads(&r)), (None, 0));
+}
+
 /// **A page's marks are read as the owner draws them**: the
 /// articulations over each box, the breath at its end and the tint each
 /// note is drawn with, set again by a `/gui_set`; without `tints` a note
@@ -1883,6 +1917,14 @@ fn a_roll_that_tells_its_marks_says_each_change_once() {
     );
     assert!(r.set("selected", &serde_json::json!([9])));
     assert!(r.take_marks().is_empty(), "the owner's own marks");
+    // a note the owner says is no longer taken is not held either
+    assert!(r.names_marks("dimmed") && r.set("dimmed", &serde_json::json!([0, 1])));
+    assert_eq!(
+        r.take_marks(),
+        vec![vec![OscType::String("marked".into())]],
+        "let go, and the owner told"
+    );
+    assert!(r.selected.is_empty() && r.set("dimmed", &serde_json::json!([])));
     // one the hand drew has no id until its owner names it, and is told then
     r.notes[1].id = 0;
     r.selected = vec![1];

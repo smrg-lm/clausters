@@ -478,6 +478,23 @@ class NotesEditor(Marking, SequenceHandler, Counting):
         self._set(monophonic=bool(on))
 
     @property
+    def keep_to_box(self) -> "bool | None":
+        """**Whether the roll keeps to the box it was opened from**, on until
+        it is turned off, and ``None`` for a roll opened from no box of a
+        multitrack. On, the roll edits the notes that begin in what the box
+        plays of its sequence -- one pass of a recording under a loop, one half
+        of a box split -- marks where that part starts and ends, and draws the
+        rest faint: no gesture takes them, and a verb with nothing selected
+        leaves them. Off, it edits the whole sequence. The window's own, like
+        its grid: the Edit menu flips it, and setting it is no edit:
+        ``roll.keep_to_box = False``. Raises for a roll of no box."""
+        return self._call("editing").get("keep_to_box")
+
+    @keep_to_box.setter
+    def keep_to_box(self, on: bool) -> None:
+        self._set(keep_to_box=bool(on))
+
+    @property
     def ruler(self) -> str:
         """**What the window's time ruler counts in**: ``"beats"`` (bars and
         beats, through the tempo map), ``"time"`` (minutes and seconds),

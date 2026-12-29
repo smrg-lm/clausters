@@ -138,6 +138,29 @@ impl Notes {
         }
     }
 
+    /// **The part edited** (`part`): the grid before it and after it veiled,
+    /// and a line at each of its ends in view.
+    pub(super) fn draw_part(&self, d: &mut Draw, grid: Rect, nav: &View) {
+        let Some([from, to]) = self.part else {
+            return;
+        };
+        let (mesh, m, theme) = d.parts();
+        let end = grid.x + grid.w;
+        let x_of = |at: f64| pianoroll::to_x(at, nav, grid) as f32;
+        let (x0, x1) = (x_of(from), x_of(to));
+        let (left, right) = (x0.clamp(grid.x, end), x1.clamp(grid.x, end));
+        for (x, w) in [(grid.x, left - grid.x), (right, end - right)] {
+            if w > 0.0 {
+                mesh.rect(Rect::new(x, grid.y, w, grid.h), theme.shadow);
+            }
+        }
+        for x in [x0, x1 - m.divider_w] {
+            if x >= grid.x && x + m.divider_w <= end {
+                mesh.rect(Rect::new(x, grid.y, m.divider_w, grid.h), theme.note_edge);
+            }
+        }
+    }
+
     /// **The section's slurs** (`slurs`), drawn as `slur_style` says: a band
     /// behind the boxes (`behind`), any other drawing over them. Cut at the
     /// grid; a slur whose ends are both off it is not drawn.

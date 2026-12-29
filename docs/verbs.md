@@ -370,6 +370,7 @@ The verdict is one of three:
 | `notes` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
 | `notes` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
 | `notes` | `monophonic` | `NotesEditor.monophonic` | `NotesEditor.monophonic` | **api** — a switch: `monophonic = True`; on the web `setMonophonic(true)` |
+| `notes` | `keep_to_box` | `NotesEditor.keep_to_box` | `NotesEditor.keepToBox` | **api** — a switch: `keep_to_box = False`; on the web `setKeepToBox(false)`; refused by a roll opened from no box |
 | `notes` | `toggle_panel:events` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("events")`, the inspector of the selected notes and the list of the events |
 | `notes` | `toggle_panel:display` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("display")`, the display settings; the settings themselves are `NotesEditor.display` and `set_display` (`display()`, `setDisplay`) |
 | `notes` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `Sequence.markers` |

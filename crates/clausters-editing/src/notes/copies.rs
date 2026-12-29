@@ -136,7 +136,7 @@ pub(super) fn paste(
     let mut after = sequence.events.clone();
     after.extend(events);
     if editing.monophonic {
-        monophonic(sequence, &mut after, false);
+        monophonic(sequence, &mut after, false, editing);
     }
     let intent = written(sequence, after);
     Intake {

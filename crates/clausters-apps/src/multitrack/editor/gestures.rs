@@ -373,7 +373,12 @@ impl MultitrackEditor {
         // a history.
         if tag == "open" {
             let named = values.first().map(crate::turn::text).unwrap_or_default();
-            out.open = self.roll_source(&named);
+            out.open = self.roll_source(&named).map(|source| {
+                Box::new(super::RollAsked {
+                    source,
+                    region: Some(named),
+                })
+            });
             return (None, Vec::new());
         }
         // **A track's menu's Freeze or Unfreeze**: the tracks named (or what

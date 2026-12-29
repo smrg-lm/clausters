@@ -283,6 +283,7 @@ roll.tool = "draw"              # "select", "draw", "erase", "split" or "stretch
 roll.grid = 0.5                 # an eighth
 roll.snap_to_grid = True
 roll.monophonic = True          # one note at a time in a line
+roll.keep_to_box = False        # of a box of a multitrack: the whole sequence
 roll.channel = 0                # the channel a drawn note lands on
 roll.show_panel("events")      # the inspector and the list of events
 ```
@@ -292,6 +293,7 @@ await roll.setTool("draw");     // "select", "draw", "erase", "split" or "stretc
 await roll.setGrid(0.5);        // an eighth
 await roll.setSnapToGrid(true);
 await roll.setMonophonic(true); // one note at a time in a line
+await roll.setKeepToBox(false); // of a box of a multitrack: the whole sequence
 await roll.setChannel(0);       // the channel a drawn note lands on
 await roll.showPanel("events");   // the inspector and the list of events
 ```
@@ -345,7 +347,7 @@ Beside the members every application shares
 | `sequence`, `mode` | what the roll edits, and whether it is `"midi"` or `"notation"` |
 | `play(beat)`, `pause()`, `resume()`, `stop()`, `locate(beat)`, `playing`, `end`, `transport` | the transport, in beats |
 | `selected`, `select(events)`, `unselect()` | the notes marked |
-| `tool`, `grid`, `snap_to_grid`, `grid_lines`, `monophonic`, `channel`, `ruler`, `follow`, `overview` | how a hand edits, how the roll follows the cursor, and the strip with everything |
+| `tool`, `grid`, `snap_to_grid`, `grid_lines`, `monophonic`, `keep_to_box`, `channel`, `ruler`, `follow`, `overview` | how a hand edits, how the roll follows the cursor, and the strip with everything |
 | `set_tempo(...)`, `remove_tempo(beat)`, `set_meter(...)`, `remove_meter(beat)` | View → Tempo and Meter |
 | `split()`, `join()`, `unjoin()`, `quantize()`, `stop_at_end()`, `metronome()` | the Edit and Transport menus |
 | `record()`, `recording`, `arm(on)`, `armed` | recording what is played |

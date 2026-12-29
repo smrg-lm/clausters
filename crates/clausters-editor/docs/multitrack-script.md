@@ -403,6 +403,8 @@ notes.
 
 A box of notes opens in the notes editor with `open_roll(region)`
 (`openRoll(region)`), as a double click opens it, in the multitrack's history.
+It keeps to what that box plays of its sequence; `keep_to_box = False`
+(`setKeepToBox(false)`) edits it whole.
 
 ## Playing
 

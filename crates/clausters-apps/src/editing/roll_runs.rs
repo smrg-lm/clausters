@@ -284,6 +284,30 @@ impl Editing {
                 );
                 true
             }
+            // **the box it is of**, by its region, or the whole sequence with
+            // none: the roll goes there, its cursor at the box's start
+            "box" => {
+                let region = action["region"].as_str().map(str::to_string);
+                let of = region.and_then(|region| {
+                    let secs = self.box_plays(member, &region)?;
+                    Some((region, secs))
+                });
+                let version = self.version;
+                let Some(Member::Notes(editor)) = self.member_mut(member) else {
+                    return true;
+                };
+                let (beat, answer) = editor.open_box(of, version);
+                ran.effects.push(effect("echo", json!({"answer": answer})));
+                if let Some(beat) = beat {
+                    // as a locate goes: it ends a recording and moves the music
+                    self.roll_recorded(member, roll, ids, ran);
+                    self.roll_placed(member, roll, beat, ran);
+                    let rate = roll.rate;
+                    self.roll_with(member, |sequence| roll.playback.place(sequence, beat, rate));
+                }
+                ran.end = Some(Ok(Value::Null));
+                true
+            }
             // the transport its play cursor reads, taken now
             "open" => {
                 match roll.playback.alloc_transport(ids) {

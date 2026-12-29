@@ -133,6 +133,10 @@ pub struct Notes {
     velocities: curves::Velocities,
     /// **What a plain press on the grid does** (`tool`).
     tool: Tool,
+    /// **The part of the axis its owner is editing** (`part`), from and to: the
+    /// grid out of it is drawn veiled, as the notes out of it are said to be
+    /// (`dimmed`).
+    part: Option<[f64; 2]>,
     /// The notes' own curves, each over the note it names.
     layers: Vec<curves::Layer>,
     /// The points the owner last sent, by curve.
@@ -472,6 +476,7 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
                 .and_then(Value::as_str)
                 .unwrap_or_default(),
         ),
+        part: props.get("part").and_then(parse_part),
         layers: curves::parse_layers(props),
         curve_points: curves::parse_points(props),
         bodies: std::collections::HashMap::new(),
@@ -1090,6 +1095,10 @@ impl Element for Notes {
                 self.tool = Tool::named(v.as_str().unwrap_or_default());
                 true
             }
+            "part" => {
+                self.part = parse_part(v);
+                true
+            }
             "tell_marks" => {
                 self.tell_marks = truthy(v).unwrap_or(false);
                 true
@@ -1172,6 +1181,7 @@ impl Element for Notes {
         }
         let rate = self.rate(ctx.world.sample_rate);
         crate::host::grid::draw(d, r.grid, &nav, rate, &self.editor);
+        self.draw_part(d, r.grid, &nav);
         self.draw_slurs(d, r.grid, &nav, axis, true);
         // **what is not in hand first, veiled**: a note taken is over one that
         // is not, wherever the two meet
@@ -2076,6 +2086,9 @@ impl Element for Notes {
     }
 
     fn take_marks(&mut self) -> Vec<Vec<OscType>> {
+        // a note that is no longer taken (another voice, channel or part is
+        // edited) is not held either, or a verb would act on it unseen
+        self.selected.retain(|i| !self.written.dimmed(*i));
         if !self.tell_marks || !self.ids {
             return Vec::new();
         }
@@ -2090,7 +2103,7 @@ impl Element for Notes {
     }
 
     fn names_marks(&self, key: &str) -> bool {
-        matches!(key, "notes" | "note_ids")
+        matches!(key, "notes" | "note_ids" | "dimmed")
     }
 
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {

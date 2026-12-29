@@ -241,17 +241,139 @@ fn a_region_over_a_bound_sequence_follows_the_roll() {
     let Outcome::Multitrack(outcome) = &opened.outcome else {
         panic!("the multitrack's outcome");
     };
-    assert_eq!(outcome.open, Some(1));
+    assert_eq!(outcome.open.as_ref().map(|asked| asked.source), Some(1));
     assert!(!opened.outcome.changed(), "and nothing is edited");
 
     // A member that is not a multitrack binds nothing.
     assert_eq!(editing.bind_sequence(notes, SourceId(1), sequence), "{}");
 }
 
+/// **A roll opened from a box keeps to the part the box plays**: two boxes
+/// over one sequence, as two passes of a loop are, each its half. The roll of
+/// the second edits that half alone, the first's box moves the same roll to
+/// the other, a trim of the box is followed, the switch edits everything, and
+/// a box gone leaves the whole sequence until it is back.
+#[test]
+fn a_roll_keeps_to_the_part_its_box_plays() {
+    use clausters_document::EventSequence;
+    use clausters_document::events::Event as SeqEvent;
+    use std::sync::{Arc, Mutex};
+
+    let note = |at: f64| SeqEvent::new(at, json!({"midinote": 60, "sustain": 0.5}));
+    // at a beat a second, so a box's two seconds are two beats
+    let sequence = Arc::new(Mutex::new(EventSequence::new(
+        (0..4).map(|at| note(f64::from(at))).collect(),
+    )));
+    let mut second = region(13, 2.0);
+    if let Content::Window { window, .. } = &mut second.content {
+        window.start = 2.0;
+    }
+    let mut editing = Editing::new();
+    let multitrack = editing.join("multitrack", a_multitrack_of(vec![region(12, 0.0), second]));
+    editing.bind_sequence(multitrack, SourceId(1), sequence.clone());
+    let opened: Value =
+        serde_json::from_str(&editing.open_notes("seq", sequence, r#"{"rate": 100.0}"#)).unwrap();
+    let roll = opened["member"].as_u64().unwrap() as MemberId;
+    call_json(
+        &mut editing,
+        &json!({"verb": "member", "member": roll, "call": {"verb": "window", "widget": 60}})
+            .to_string(),
+    );
+
+    // the double click names the box as well as the source
+    let asked = editing
+        .event(multitrack, &event(40, 2, "open", vec![json!("13")]))
+        .unwrap();
+    let Outcome::Multitrack(outcome) = &asked.outcome else {
+        panic!("the multitrack's outcome");
+    };
+    let asked = outcome.open.as_deref().expect("a roll is asked for");
+    assert_eq!((asked.source, asked.region.as_deref()), (1, Some("13")));
+
+    let part = |editing: &Editing| {
+        let Some(Member::Notes(roll)) = editing.member(roll) else {
+            panic!("the roll");
+        };
+        roll.editing().part
+    };
+    fn notes(editing: &mut Editing, roll: MemberId) -> &mut crate::notes::editor::NotesEditor {
+        match editing.member_mut(roll) {
+            Some(Member::Notes(roll)) => roll,
+            _ => panic!("the roll"),
+        }
+    }
+    let version = editing.version();
+    let plays = |editing: &Editing, region: &str| {
+        editing
+            .box_plays(roll, region)
+            .map(|secs| (region.to_string(), secs))
+    };
+
+    // whole at first, and there is no box to keep to
+    assert_eq!(part(&editing), None);
+    assert!(notes(&mut editing, roll).keep_to_box(false).is_err());
+
+    // opened at the second box: its half edited, its start the cursor's place
+    let of = plays(&editing, "13");
+    let (beat, answer) = notes(&mut editing, roll).open_box(of, version);
+    assert_eq!(beat, Some(2.0));
+    assert_eq!(part(&editing), Some([2.0, 4.0]));
+    let told = serde_json::to_string(&answer).unwrap();
+    assert!(told.contains("\"part\":[200.0,400.0]"), "{told}");
+    assert!(told.contains("\"dimmed\":[1,1,0,0]"), "{told}");
+    assert!(told.contains("\"view_start\":180.0"), "{told}");
+
+    // the first box moves the same roll to its half
+    let of = plays(&editing, "12");
+    assert_eq!(notes(&mut editing, roll).open_box(of, version).0, Some(0.0));
+    assert_eq!(part(&editing), Some([0.0, 2.0]));
+
+    // nothing moved is nothing said; a box trimmed is followed
+    assert_eq!(editing.follow_box(roll), Answer::Silent);
+    let trimmed = |length: Option<f64>| {
+        let mut held = vec![region(12, 0.0)];
+        match length {
+            Some(length) => held[0].length = Second(length),
+            None => held.clear(),
+        }
+        held
+    };
+    let hold = |editing: &mut Editing, length: Option<f64>| {
+        let Some(Member::Multitrack(editor)) = editing.member_mut(multitrack) else {
+            panic!("the multitrack");
+        };
+        let mut doc = editor.multitrack().clone();
+        doc.tracks[0].take_lanes[0].regions = trimmed(length);
+        editor.set_multitrack(doc);
+    };
+    hold(&mut editing, Some(1.0));
+    assert_ne!(editing.follow_box(roll), Answer::Silent);
+    assert_eq!(part(&editing), Some([0.0, 1.0]));
+
+    // the switch, and the whole sequence with it off
+    notes(&mut editing, roll).keep_to_box(false).unwrap();
+    assert_eq!(part(&editing), None);
+    notes(&mut editing, roll).keep_to_box(true).unwrap();
+
+    // the box gone, and back as an undo gives it back
+    hold(&mut editing, None);
+    assert_ne!(editing.follow_box(roll), Answer::Silent);
+    assert_eq!(part(&editing), None);
+    assert!(notes(&mut editing, roll).keep_to_box(true).is_err());
+    hold(&mut editing, Some(2.0));
+    editing.follow_box(roll);
+    assert_eq!(part(&editing), Some([0.0, 2.0]));
+}
+
 /// A multitrack of one track holding box 12, drawn by widget 40 in window 39.
 fn a_multitrack() -> Member {
+    a_multitrack_of(vec![region(12, 0.0)])
+}
+
+/// [`a_multitrack`] holding `regions`.
+fn a_multitrack_of(regions: Vec<Region>) -> Member {
     let mut track = Track::new(NodeId(10), NodeId(11));
-    track.take_lanes[0].regions = vec![region(12, 0.0)];
+    track.take_lanes[0].regions = regions;
     let multitrack = Multitrack {
         tracks: vec![track],
         ..Multitrack::default()

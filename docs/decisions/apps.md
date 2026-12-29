@@ -3489,3 +3489,28 @@ others are read at 0.707 on both, the centre of that law.
 - **Into a master of one channel the track stays mono**, since the sum of its
   two sides would be 3 dB over what it was and no pan is heard there.
 - A mono box beside a stereo one keeps the balance it had.
+
+## A roll opened from a box keeps to the part the box plays (2026-12-29)
+
+**Context.** A recording of notes under a loop is one sequence, with the passes
+one after the other and a box to each, as a recording of sound is one file. The
+roll of any of the boxes showed and edited every pass, with nothing that said
+which one had been opened, and Quantize with nothing selected moved notes that
+the box in hand does not play.
+
+**Decision.** The roll knows the box it was opened from. It opens at the part of
+the sequence that box plays, marks its ends, draws the notes out of it faint and
+takes none of them, and a verb with nothing selected keeps to the part. A switch
+of the window's edits the whole sequence.
+
+- **A sequence for each pass** would have answered the loop alone. The halves of
+  a box split are two windows onto one sequence too, and the recording would no
+  longer be kept as it was played.
+- **A note is of the part it begins in**, which is the rule a box plays by, so
+  what the roll takes is what the box is heard to play.
+- **One roll for a sequence.** A second box moves the open roll to its part. A
+  window for each box would show one sequence twice, each with the other's notes
+  faint.
+- **The part is read from the multitrack each time**, and the roll keeps only
+  the box's name, so a trim or an undo cannot leave it on a part the box no
+  longer plays.

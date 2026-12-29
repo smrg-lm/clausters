@@ -144,6 +144,15 @@ too, and changes how it plays and not the marks written on the page.
 one line overlapping. A note lengthened or moved over the next shortens it, or
 removes it if it covers it whole, in the same step of the history.
 
+**Keep to the box** (Edit menu): a roll opened from a box of a multitrack edits
+the part of the sequence that box plays, such as one pass of a recording under a
+loop or one half of a box that was split. It opens there, with a line where the
+part starts and another where it ends. The notes that begin outside it are drawn
+faint and are not taken, and an entry that acts on every note with nothing
+selected, such as Quantize, leaves them as they are. A double click on another
+box of the same sequence moves the roll to that box's part. Turn the entry off
+to edit the whole sequence.
+
 ## Edit menu
 
 | Entry | Key | What it does |

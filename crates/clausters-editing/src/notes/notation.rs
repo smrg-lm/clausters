@@ -328,7 +328,7 @@ mod gated {
             events.push(event);
         }
         if editing.monophonic {
-            monophonic(sequence, &mut events, true);
+            monophonic(sequence, &mut events, true, editing);
         }
         refuse_overlaps(sequence, &events)?;
         let mut after = sequence.clone();
@@ -366,7 +366,7 @@ mod gated {
         let mut all = sequence.events.clone();
         all.extend(events);
         if editing.monophonic {
-            monophonic(sequence, &mut all, true);
+            monophonic(sequence, &mut all, true, editing);
         }
         let mut after = sequence.clone();
         let realized = refuse_overlaps(sequence, &all)

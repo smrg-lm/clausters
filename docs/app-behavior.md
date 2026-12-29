@@ -2524,6 +2524,20 @@ code that keeps it lives.
   in the gesture's one entry, so one undo gives every note back. A length
   that reaches the next note does not join them. Off, notes overlap as the
   hand leaves them, exactly as before the switch existed.
+- **A roll opened from a box keeps to the part the box plays.** Boxes may share
+  a sequence: the passes of a recording under a loop, the halves of a box split.
+  The roll edits the notes that **begin** in the box's window, which are the ones
+  the box plays; the rest are drawn faint and taken by no gesture, and a verb
+  with nothing selected keeps to the part. A note may be drawn or moved out of
+  it, and is then one of the others. There is one roll for a sequence, so a
+  double click on another of its boxes moves the open roll to that box's part.
+  A note selected that stops being taken, by the part, the channel or the voice
+  edited, is let go, so no verb acts on a note drawn faint.
+  The part follows the box as it is trimmed, slipped, stretched or walked by the
+  history. The switch (Edit > Keep to the box) is the window's, on as it opens,
+  recorded nowhere and refused by a roll of no box. Checked by
+  `a_roll_keeps_to_the_part_its_box_plays` and
+  `a_roll_of_a_part_edits_the_notes_that_begin_in_it`.
 - **A join on a roll is a link, and `J` over notes of one pitch that touch
   still makes them one note.** Over any other selection of a line, `J` joins
   each note into the next without a new attack and Shift+J takes the joins
@@ -2764,6 +2778,7 @@ code that keeps it lives.
 | Show system, part or staff; edit the staff above or below; voices 1 to 4 | refused: switch to notation mode first | what is shown and the voice edited, the window's, recorded nowhere | | past the top or the bottom staff | `the_notation_mode_shows_a_staff_and_edits_a_voice_of_it` |
   | Write polyphony in voices or with ties | refused | every part written so, one entry; nothing heard changes | | | `a_note_in_notation_mode_is_written_and_its_sound_derived` |
   | The panel: the inspector and the list of events (View menu) | the selected notes' time, length, pitch, velocity and channel; every event, its time as bar and beat | the same, a row with its written value, staff and voice; a value typed lands as the mode writes it | as Draw, for a value typed | no note selected, for a value typed | `the_panel_follows_the_roll_and_edits_through_it`, `the_inspector_shows_what_the_selection_shares_and_a_change_of_what_it_does_not`, `a_change_moves_every_note_by_the_same`, `a_value_typed_is_reported_on_every_selected_note`, `a_roll_that_tells_its_marks_says_each_change_once` |
+  | Keep to the box (the Edit menu) | the notes that begin in what the box plays, or the whole sequence; the window's, recorded nowhere | the same | the notes out of the part are left as they are | a roll opened from no box | `the_box_switch_is_the_window_s_and_a_roll_of_no_box_refuses_it` |
   | Notation mode (the Notation menu's first entry) | asks what the page needs and the sequence does not say, and shows the page; no note changes | back to events mode | | a sequence written for MIDI; while it records; a meter that is not one | `the_notation_mode_shows_a_take_as_its_page_and_leaves_it`, `an_edit_in_notation_mode_leaves_the_rest_of_the_take_as_played`, `midi_has_no_notation_mode`, `the_notation_mode_asks_once_for_what_is_not_said`, `a_script_turns_the_notation_mode_on_with_what_it_says`, `a_meter_that_is_not_one_is_refused_in_the_dialog`, `a_roll_asks_what_its_page_needs_before_the_notation_mode` |
   | Convert to sequence, to MIDI 1.0, to MPE, to MIDI 2.0 (the File menu) | a copy, in a roll of its own; the sequence unchanged | the same | | what the roll edits already; a curve the spec cannot say | `midi_converts_to_a_sequence_and_a_sequence_is_one`, `converting_a_page_to_midi_opens_a_copy_and_leaves_the_page` |
 - **A freed list leaves no pending picture request.** Closing or rebinding

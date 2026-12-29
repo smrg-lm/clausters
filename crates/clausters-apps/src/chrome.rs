@@ -939,7 +939,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         edit.push(sep());
         edit.push(sub("Curves", roll_curves(app)));
         // how a gesture edits a line: the window's, like the snap switch
-        edit.extend([sep(), entry(app, "monophonic")]);
+        edit.extend([sep(), entry(app, "monophonic"), entry(app, "keep_to_box")]);
     }
     if app == App::Multitrack {
         // the verbs over the area a sweep left, and the policies every verb

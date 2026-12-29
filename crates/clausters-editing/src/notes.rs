@@ -52,7 +52,8 @@
 //!   a page writes on each by name (its articulations, then its breath);
 //!   and `tints`, each note's voice, staff or part as the editing says
 //!   ([`ColorBy`]). Only the notes of the staves shown are drawn.
-//! - In events mode with one channel edited ([`Editing::channel`]), `dimmed`
+//! - In events mode with one channel or one part edited ([`Editing::channel`],
+//!   [`Editing::part`]), `dimmed`
 //!   rides beside `notes` too: `1` for a note of another channel, drawn
 //!   veiled and not taken.
 //! - `joins`: which note goes on into which, flat `from into` pairs of
@@ -421,6 +422,12 @@ pub struct Editing {
     /// velocity lane take ([`Editing::takes`]). Under MPE a member channel
     /// is one note's, so the roll edits the zone whole and chooses none.
     pub channel: Option<u8>,
+    /// **The part of the sequence edited**, `[from, to]` in beats, or all of it
+    /// (`None`, the default): the window a multitrack's box has over the
+    /// sequence, for a roll opened from the box. A note is of the part it
+    /// begins in, as it is played by the box it begins in
+    /// ([`Editing::reaches`]).
+    pub part: Option<[f64; 2]>,
     /// **What a note's tint tells apart in notation mode**: its voice, its
     /// staff or its part.
     pub color_by: ColorBy,
@@ -495,19 +502,31 @@ pub enum Scope {
 }
 
 impl Editing {
-    /// **Whether the roll takes a note it draws with these keys**: in
-    /// notation mode one of the voice edited, in events mode one of the channel
-    /// edited, or of any with none chosen. A note it does not take is drawn
-    /// veiled and no gesture reaches it.
+    /// **Whether the roll takes `event`, a note it draws**: one of the part
+    /// edited ([`Self::reaches`]), and in notation mode of the voice edited, in
+    /// events mode of the channel edited, or of any with none chosen. A note it
+    /// does not take is drawn veiled and no gesture reaches it.
     #[must_use]
-    pub fn takes(&self, keys: &Map<String, Value>) -> bool {
-        match self.mode {
+    pub fn takes(&self, event: &Event) -> bool {
+        let keys = event.keys();
+        let chosen = match self.mode {
             Mode::Notation => staff_voice(keys) == self.voice,
             Mode::Events => self
                 .channel
                 // a channel past MIDI's sixteen is read as the last
                 .is_none_or(|channel| channel_of(keys).clamp(0, 15) as u8 == channel),
-        }
+        };
+        chosen && self.reaches(event.at.0)
+    }
+
+    /// Whether a note that begins at beat `at` is of the part edited: its
+    /// first beat is in it and its last is not.
+    #[must_use]
+    pub fn reaches(&self, at: f64) -> bool {
+        // a window is counted in seconds, and comes back a hair off its beat
+        const SAME: f64 = 1e-6;
+        self.part
+            .is_none_or(|[from, to]| at >= from - SAME && at < to - SAME)
     }
 
     /// **Whether the roll draws and takes a note with these keys**: every
@@ -804,8 +823,8 @@ pub fn project(
                     .unwrap_or(0),
             });
         }
-        if notation || editing.channel.is_some() {
-            out.dimmed.push(u8::from(!editing.takes(keys)));
+        if notation || editing.channel.is_some() || editing.part.is_some() {
+            out.dimmed.push(u8::from(!editing.takes(event)));
         }
         if let Some(from) = keys.get("joins").and_then(Value::as_u64) {
             goes_on.push((out.note_ids.len(), from));
@@ -1155,7 +1174,7 @@ pub fn select_like(
         domain.value(keys).is_some()
             && label_of(&event.data.0).is_none()
             && editing.shows(sequence, keys)
-            && editing.takes(keys)
+            && editing.takes(event)
     };
     let wanted: Vec<Vec<i64>> = ids
         .iter()
@@ -1209,7 +1228,7 @@ fn transpose(
                 domain.value(&keys).is_some()
                     && label_of(&event.data.0).is_none()
                     && editing.shows(sequence, &keys)
-                    && editing.takes(&keys)
+                    && editing.takes(event)
             } else {
                 ids.contains(&event.id) && Type::of(&keys) == Type::Note
             };
@@ -1456,7 +1475,7 @@ fn notes(
         .map(|event| changed.remove(&event.id).unwrap_or_else(|| event.clone()))
         .chain(made)
         .collect();
-    monophonic(sequence, &mut after, false);
+    monophonic(sequence, &mut after, false, editing);
     written(sequence, after)
 }
 
@@ -1533,7 +1552,14 @@ fn pitch_lines(
 /// `written` measures and shortens a note by its written length (`dur`, with
 /// its `value`), as the roll in notation mode draws it; else by how long it
 /// sounds (`sustain`).
-pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bool) {
+///
+/// A note out of the part `editing` is of is left as it is.
+pub fn monophonic(
+    sequence: &EventSequence,
+    events: &mut Vec<Event>,
+    written: bool,
+    editing: &Editing,
+) {
     use clausters_document::events::articulation::line_of;
 
     let length = |event: &Event| {
@@ -1574,6 +1600,9 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
         let (s, end) = (events[e].at.0, events[e].at.0 + length(&events[e]));
         for o in 0..events.len() {
             if o == e || edited[o] || gone[o] || !notes[o] || lines[o] != lines[e] {
+                continue;
+            }
+            if !editing.reaches(events[o].at.0) {
                 continue;
             }
             let (os, oe) = (events[o].at.0, events[o].at.0 + length(&events[o]));

@@ -1281,6 +1281,61 @@ fn a_roll_in_midi_mode_edits_the_channel_chosen() {
     assert_eq!(new.data.0["channel"], json!(1.0));
 }
 
+/// **A roll of a part edits the notes that begin in it**: the others are
+/// veiled, a selection by data, a transposition of the whole and a monophonic
+/// gesture leave them as they are; a note on the part's first beat is of it, a
+/// note on its last is not, and a hair of rounding moves neither.
+#[test]
+fn a_roll_of_a_part_edits_the_notes_that_begin_in_it() {
+    let note = |at: f64| Event::new(at, json!({"midinote": 60, "sustain": 1.0}));
+    let s = EventSequence::new(vec![note(0.0), note(1.0), note(2.0), note(3.0)]);
+    let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
+    let axis = Axis::constant(1.0);
+    for hair in [0.0, 1e-9, -1e-9] {
+        let part = Editing {
+            part: Some([1.0 + hair, 3.0 + hair]),
+            ..Editing::default()
+        };
+        let p = project(&s, &YDomain::midi(), &axis, &part);
+        assert_eq!(p.dimmed, vec![1, 0, 0, 1]);
+    }
+    let part = Editing {
+        part: Some([1.0, 3.0]),
+        monophonic: true,
+        ..Editing::default()
+    };
+    let like = select_like(&s, "select_pitch", &[ids[1]], &YDomain::midi(), &part);
+    assert_eq!(like, ids[1..3].to_vec());
+    let up = applied(
+        &s,
+        &intake(&s, "step_up", &[], &axis, &YDomain::midi(), &part),
+    );
+    let pitches: Vec<f64> = up
+        .events
+        .iter()
+        .map(|e| e.data.0["midinote"].as_f64().unwrap())
+        .collect();
+    assert_eq!(pitches, vec![60.0, 61.0, 61.0, 60.0]);
+    // the third note lengthened over the fourth, which is of another part
+    let values: Vec<Value> = ids
+        .iter()
+        .enumerate()
+        .flat_map(|(i, id)| {
+            let len = if i == 2 { 1.5 } else { 1.0 };
+            [
+                json!(id),
+                json!(i as f64),
+                json!(len),
+                json!(60.0),
+                json!(100.0),
+                json!(0.0),
+            ]
+        })
+        .collect();
+    let after = reported(&s, &values, &part);
+    assert_eq!(after.get(ids[3]).unwrap().at, Beat(3.0), "not of the part");
+}
+
 /// **A slur taken away leaves the section as the document writes one**:
 /// no empty list of spanners, and no section left with nothing in it.
 #[cfg(feature = "notation")]

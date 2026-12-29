@@ -59,6 +59,16 @@ use crate::turn::{self, Converse, number};
 
 pub use crate::turn::{Event, Kind, Leg, Record};
 
+/// A roll a turn asked for.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RollAsked {
+    /// The source, a sequence the multitrack holds.
+    pub source: u64,
+    /// The region of the box it was asked over, which the roll keeps to;
+    /// none for a source opened from the list.
+    pub region: Option<String>,
+}
+
 /// **What one turn came to.**
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,7 +149,7 @@ pub struct Outcome {
     /// sequence, which the caller opens a notes editor over, in this editor's
     /// context. The one box the multitrack opens: it edits no take.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub open: Option<u64>,
+    pub open: Option<Box<RollAsked>>,
     /// **Save before closing**: the close form's Save. The holder writes
     /// the multitrack where it saves it, and closes the window once it is
     /// written -- a save that fails keeps the window.

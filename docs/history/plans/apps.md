@@ -10623,3 +10623,22 @@ configured apart from a server a client boots for its own work.
   `a_control_with_no_curve_is_edited_while_a_mode_writes`). The test found that
   a script's play, pause and stop left a latched pass open and unwritten, which
   only the window's transport ended: one function ends it for both now.
+
+- ✅ **A pass of a loop of notes opens every pass** *(found 2026-12-28, by an
+  exploration with a MIDI keyboard; a decision)*. A recording of notes under a
+  loop is one file with the passes one after the other, a box to each, as a
+  recording of sound is. The roll of any of the boxes shows the whole
+  sequence, with nothing that says which stretch the box plays, and Quantize
+  and Delete with nothing selected act on the passes that no box in hand
+  plays. Two ways: **(a)** the roll opened from a box knows it: it opens at
+  the box's part, marks its ends, and a verb with nothing selected keeps to
+  what lies between them, which would also serve a box split from another; or
+  **(b)** each pass is recorded as a sequence of its own, which leaves the
+  boxes of a split as they are. (a) is the wider answer and keeps the file as
+  it was played.
+
+  *Closed 2026-12-29 with (a).* It was a design error: the double click gave
+  the roll the source and not the box, so nothing in the roll could tell the
+  part from the rest. The region travels with the source now, the multitrack
+  says what it plays, and the roll edits that part ([the
+  decision](../../decisions/apps.md#a-roll-opened-from-a-box-keeps-to-the-part-the-box-plays-2026-12-29)).

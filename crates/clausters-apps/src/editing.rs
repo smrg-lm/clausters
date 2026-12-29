@@ -2176,6 +2176,34 @@ impl Editing {
         }
     }
 
+    /// What the box of `region` plays of the sequence roll `member` is over,
+    /// asked of the multitrack that holds it.
+    fn box_plays(&self, member: MemberId, region: &str) -> Option<(f64, f64)> {
+        let sequence = self.shown_sequence(member)?;
+        self.seats.iter().find_map(|seat| match &seat.member {
+            Member::Multitrack(editor) => editor.plays_of(region, &sequence),
+            _ => None,
+        })
+    }
+
+    /// **The roll `member` keeps to its box** where a turn of the multitrack's
+    /// may have moved it (a trim, a stretch, a step of the history): what its
+    /// window is told, [`Answer::Silent`] where the box plays what it did.
+    pub fn follow_box(&mut self, member: MemberId) -> Answer {
+        let Some(Member::Notes(editor)) = self.member(member) else {
+            return Answer::Silent;
+        };
+        let Some(region) = editor.region().map(str::to_string) else {
+            return Answer::Silent;
+        };
+        let plays = self.box_plays(member, &region);
+        let version = self.version;
+        match self.member_mut(member) {
+            Some(Member::Notes(editor)) => editor.box_moved(plays, version),
+            _ => Answer::Silent,
+        }
+    }
+
     /// **What an edit of the sequence `shared` tells every window** but
     /// `except`'s: those that show it, a roll or a page, what it says now; a
     /// multitrack with boxes over it, their notes; and any other where the
