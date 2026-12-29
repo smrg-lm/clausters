@@ -1371,6 +1371,26 @@ holds what is open.
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
 
+- ⬜ **A long plot read from a file, as the audio editor reads a take**
+  *(the user, 2026-12-29)*. A plot of more than 2048 values is written to a
+  temporary file natively (`guidef.spill`) and handed over as one blob in a
+  page (`plot.ts`), and the host then reads it whole and builds its peaks in
+  memory. At several megabytes a plot, with several open, that is what a page
+  has least of. **What exists already**: the `signal` element a plot is drawn
+  by is the audio editor's own view, and it takes a list of segments over
+  files, whose summaries are kept beside the files, whose samples are read
+  only for the span on screen and whose spectrogram comes in tiles
+  (`host::disk`, `web/disk.rs` over OPFS, `host::fetch`, `host::columns`).
+  **Recommended**: past a size, a plot is that element over a list of one
+  segment, its file in a temporary folder (in a page, of OPFS), with no
+  application, document or engine behind it. Layers of annotations are then
+  layers of the shared view, which the audio editor gets as well. To settle:
+  the size it starts at; who removes the file, and when (the plot closed, the
+  session ended, what a tab that crashed left); what a `Source` rewritten in
+  place does to the summary; and plain values, whose range is not full scale.
+  Related: `S24` in `crates/clausters-server/PLAN.md`, which asks whether
+  `plot` names a server buffer.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -1421,3 +1441,79 @@ finished work, where a pending item reads as done.
   both, a network one on macOS, and on Windows a folder kept in step with a
   server, which may refuse the second name, and then nothing there can be
   deleted.
+
+The four that follow were seen by the user in the editor as a page, in Chrome,
+on 2026-12-29. Their causes were read in the code; nothing was reproduced or
+measured, and nothing is fixed.
+
+- ⬜ **A tab's name is drawn over the menu opened on it** *(2026-12-29)*. The
+  context menu of a plot's tab shows the tab's title across its first row.
+  `Dock::picture` (`dock/edges.rs`) draws the bars and the dock's own menu into
+  one mesh, and a batch draws all of its glyphs after all of its shapes
+  (`Painter::draw_range`), so the menu's ground covers the tab's ground and not
+  its letters. The panes' popups are right because each layer is a batch of its
+  own (`Overlay::floats`). The chrome is shared, so the native dock has it too,
+  and the tip of a tab and the name of a drop zone go the same way. The fix
+  belongs in `picture`: what `draw_hand` draws goes in a layer over what
+  `draw_panels` draws. A test: the menu's ground is in a later batch than the
+  tabs' glyphs.
+
+- ⬜ **Dragging a panel's edge in a page uses up the card's memory**
+  *(2026-12-29)*. The page went black after
+  `vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY`, with several
+  plots behind tabs. Two causes that multiply:
+  - **A texture let go is not freed.** `Gpu::resize` makes the pane's texture
+    and its 4x multisampled attachment again for every size, and drops the old
+    ones. In a page, wgpu's drop does nothing (`Drop for WebTexture` and
+    `WebBuffer` are empty in wgpu 29) and the memory waits for the browser's
+    garbage collector, which does not see how large it is. Nothing in the host
+    calls `destroy()`. A pane of 1000 by 900 is about 18 MB a step of the drag.
+    The same holds for the underlay's and the dialog layer's textures and for
+    every buffer made again.
+  - **A hidden pane is resized as a shown one is.** `settle_dock` calls
+    `pane_fit` for every pane that has a rectangle, and `Dock::rect` answers
+    for the tabs behind too. They are not drawn, but each makes its textures at
+    every step, so each plot open adds its own share. Natively the memory comes
+    back, and the work is wasted all the same.
+
+  The fix: `destroy()` on what is replaced, once no frame under way reads it; a
+  hidden pane fitted only when it is shown; and to decide, whether a hidden
+  pane keeps its textures at all, and whether a pane is fitted at most once a
+  frame. The peaks of CPU during the drag are to be measured after it, slow and
+  fast, since the shown panes are also drawn whole at each step.
+
+- ⬜ **A page that runs out of memory or of storage has no way back**
+  *(2026-12-29)*. What each part does today:
+  - **The card.** Neither `set_device_lost_callback` nor
+    `on_uncaptured_error` is used, so after the failure above every frame
+    draws black. The host itself was still alive (it went on sending
+    `/gui_event`), so **the documents were still in memory and the reload is
+    what lost them**. A device asked for again, and each pane's resources built
+    on it, would lose nothing; if it fails again, hidden panes let go of theirs
+    and the reader is told.
+  - **The module's memory.** A failed allocation in wasm ends the module, and
+    the applications' build stops at 4 GiB. Only the server's buffers ask first
+    (`try_reserve_exact`, `dsp/buffer.rs`); a blob, a take's samples and its
+    peaks do not.
+  - **The storage.** The browser's estimate is read only to be shown in the
+    file dialog (`web/files.rs`). An audio operation reports a full quota as
+    its failure; which other writes do is to be gone through one by one.
+  - **What was not saved.** The page asks before it is left
+    (`beforeunload`) and keeps no copy, so a reload that has to happen loses
+    the code and the documents. Keeping one is "Application crash recovery and
+    persistent undo" in `crates/clausters-apps/PLAN.md`, which has to cover the
+    code editor's files too.
+
+  To settle: one rule for all of them (refuse the thing asked for, say why,
+  keep what is open), and what is let go first when memory is short.
+
+- ⬜ **The page flickers while the browser's window is resized**
+  *(2026-12-29)*. It can be fixed. `dock` and `fit` in
+  `clients/web/src/gui/page.ts` write the canvas' `width` and `height` in the
+  `ResizeObserver`, which clears it. That runs after the turn's animation
+  frames and before the browser paints, and the host draws at the next
+  animation frame, so each step shows an empty canvas for a frame. Either the
+  host draws within that same callback, or the canvas keeps its size, stretched
+  by its CSS, until the frame that draws the new one configures the surface
+  (`Gpu::next_frame` already waits so on the host's side). The second makes
+  one resize a frame at most. To check in Chrome and in Firefox.

@@ -104,6 +104,19 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
+## Fixes
+
+All in `crates/clausters-gui/PLAN.md`, "Found by use", seen in the editor as a
+page; the causes are written there. The memory first, since it loses work.
+
+- ⬜ **Dragging a panel's edge in a page uses up the card's memory**.
+- ⬜ **A page that runs out of memory or of storage has no way back**. The
+  device made again after it is lost needs no decision; the rule for the rest
+  does. **Related:** "Application crash recovery and persistent undo"
+  (`crates/clausters-apps/PLAN.md`, Future directions).
+- ⬜ **A tab's name is drawn over the menu opened on it**.
+- ⬜ **The page flickers while the browser's window is resized**.
+
 ## Tests and reviews pending
 
 - ⬜ **What an exploration without a screen cannot reach**: what is heard (the
@@ -282,7 +295,8 @@ Named, not enumerated: each is written where it belongs and is read there.
     editor that carries the node's own verbs; a buffer position wider than a
     signal, which `Phasor` into `BufRd` and `BufWr` still needs; a group
     processed in blocks larger than the engine's, ahead of the playhead;
-  - **the GUI's**: one style of what is selected across the looks; the
+  - **the GUI's**: a long plot read from a file, as the audio editor reads a
+    take; one style of what is selected across the looks; the
     platforms' own file dialogs as a second presenter; subpixel antialiasing
     of text where the desktop asks for it; a Tauri wrapper, only a
     possibility; a selected staff edited by its line count; a paste that could
