@@ -2443,6 +2443,7 @@
                         }
                       },
                       "fade_out": {
+                        "cut": true,
                         "length": 0.0
                       },
                       "id": 110,
@@ -2463,6 +2464,7 @@
                         }
                       },
                       "fade_in": {
+                        "cut": true,
                         "length": 0.0
                       },
                       "id": 111,
@@ -3013,6 +3015,7 @@
                         }
                       },
                       "fade_out": {
+                        "cut": true,
                         "length": 0.0
                       },
                       "id": 110,
@@ -3034,6 +3037,7 @@
                         }
                       },
                       "fade_in": {
+                        "cut": true,
                         "length": 0.0
                       },
                       "id": 111,
