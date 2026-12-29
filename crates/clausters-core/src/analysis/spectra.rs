@@ -343,18 +343,39 @@ impl Accumulator {
     }
 }
 
+/// **The stored mean power of two stored bytes**, by the first and then the
+/// second, read once: what [`PowerMean`] makes of the two. A summary's levels
+/// hold as many bytes as its finest, and a logarithm for each took twice as
+/// long as the analysis did.
+fn pair_means() -> &'static [[u8; 256]; 256] {
+    static MEANS: std::sync::OnceLock<Box<[[u8; 256]; 256]>> = std::sync::OnceLock::new();
+    MEANS.get_or_init(|| {
+        let mut means = Box::new([[0; 256]; 256]);
+        let every: [u8; 256] = std::array::from_fn(|b| b as u8);
+        let mut mean = PowerMean::new(256);
+        for (first, row) in means.iter_mut().enumerate() {
+            mean.clear();
+            mean.add_bytes(&[first as u8; 256], 1.0, 1.0);
+            mean.add_bytes(&every, 1.0, 1.0);
+            mean.bytes_into(row);
+        }
+        means
+    })
+}
+
 /// **A level from the one below it**: each column the mean power of the
 /// two it stands for, or the one where the level below ends.
 pub fn halve(below: &[u8], level: &mut [u8], bins: usize) {
-    let mut mean = PowerMean::new(bins);
-    for (k, out) in level.chunks_exact_mut(bins).enumerate() {
-        mean.clear();
-        for j in [2 * k, 2 * k + 1] {
-            if let Some(col) = below.get(j * bins..(j + 1) * bins) {
-                mean.add_bytes(col, 1.0, 1.0);
+    let means = pair_means();
+    for (pair, out) in below.chunks(2 * bins).zip(level.chunks_exact_mut(bins)) {
+        let (first, second) = pair.split_at(bins.min(pair.len()));
+        if second.len() == bins {
+            for ((o, a), b) in out.iter_mut().zip(first).zip(second) {
+                *o = means[usize::from(*a)][usize::from(*b)];
             }
+        } else if first.len() == bins {
+            out.copy_from_slice(first);
         }
-        mean.bytes_into(out);
     }
 }
 
@@ -748,5 +769,28 @@ mod tests {
         let mut acc = Accumulator::new(2);
         acc.set_channels(9);
         assert_eq!(acc.channels(), 2);
+    }
+
+    /// A level is the mean power of the one below, as [`PowerMean`] folds
+    /// it, whatever the pair of bytes, and its last column the one there is.
+    #[test]
+    fn a_level_is_the_mean_power_of_every_pair_of_bytes() {
+        let mut mean = PowerMean::new(256);
+        let every: Vec<u8> = (0..=255).collect();
+        for first in 0..=255u8 {
+            let below = [vec![first; 256], every.clone(), every.clone()].concat();
+            let mut level = vec![0; 512];
+            halve(&below, &mut level, 256);
+            let mut folded = vec![0; 256];
+            mean.clear();
+            mean.add_bytes(&below[..256], 1.0, 1.0);
+            mean.add_bytes(&every, 1.0, 1.0);
+            mean.bytes_into(&mut folded);
+            assert_eq!(level[..256], folded, "{first}");
+            mean.clear();
+            mean.add_bytes(&every, 1.0, 1.0);
+            mean.bytes_into(&mut folded);
+            assert_eq!(level[256..], folded, "the last alone");
+        }
     }
 }
