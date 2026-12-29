@@ -99,6 +99,16 @@ pub(crate) struct Stood {
     share: f32,
 }
 
+/// **The panels standing one after another on a side of the work**, those
+/// hidden among them, in the order they stand: where a panel shown again goes
+/// among the ones there now, whichever were hidden first.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Column {
+    panels: Vec<i32>,
+    /// Whether they stand one below another, or else side by side.
+    down: bool,
+}
+
 /// Where `key` stands among `tabs`: one of the others, and those after it.
 fn among(tabs: &[i32], key: i32) -> (Option<i32>, Vec<i32>) {
     let with = tabs.iter().copied().find(|&p| p != key);
@@ -128,6 +138,8 @@ pub(crate) struct Within {
     pub hidden: HashSet<i32>,
     /// Where each hidden panel stood.
     pub stood: HashMap<i32, Stood>,
+    /// The columns a panel was hidden from.
+    pub columns: Vec<Column>,
     /// The panels that are bands ([`Kind::Band`]).
     pub bands_of: HashSet<i32>,
     /// The bands, one per edge that has one.
@@ -164,6 +176,49 @@ fn exchange(shares: &mut [f32], own: usize, with: Option<usize>, share: f32) {
         shares[i] *= scale;
     }
     shares[own] = share;
+}
+
+impl Within {
+    /// Panel `key` was put elsewhere by a hand: it is of no column until one
+    /// is seen again.
+    pub(crate) fn leave_column(&mut self, key: i32) {
+        for column in &mut self.columns {
+            column.panels.retain(|&p| p != key);
+        }
+        self.columns.retain(|c| !c.panels.is_empty());
+    }
+
+    /// **`seen`, the panels standing together now, taken into the column any
+    /// of them is of**: in the order they stand, each hidden one where it was
+    /// among them, and with none that is shown somewhere else.
+    fn see_column(&mut self, seen: Column) {
+        let of =
+            (self.columns.iter()).position(|c| c.panels.iter().any(|p| seen.panels.contains(p)));
+        let known = of.map(|at| self.columns.remove(at));
+        for &p in &seen.panels {
+            self.leave_column(p);
+        }
+        let down = match &known {
+            Some(known) if seen.panels.len() == 1 => known.down,
+            _ => seen.down,
+        };
+        let mut panels = Vec::new();
+        let mut now = seen.panels.iter().copied();
+        for p in known.map(|c| c.panels).unwrap_or_default() {
+            if seen.panels.contains(&p) {
+                panels.extend(now.next());
+            } else if self.hidden.contains(&p) {
+                panels.push(p);
+            }
+        }
+        panels.extend(now);
+        self.columns.push(Column { panels, down });
+    }
+
+    /// The column panel `key` is of, and its place there.
+    fn column_of(&self, key: i32) -> Option<(&Column, usize)> {
+        (self.columns.iter()).find_map(|c| Some((c, c.panels.iter().position(|&p| p == key)?)))
+    }
 }
 
 impl Dock {
@@ -297,26 +352,31 @@ impl Dock {
             None => (work, side),
         };
         if self.tree.split(key, side, of).is_ok() && last.is_some() {
-            self.share_alike(key);
+            self.share_alike(key, side);
         }
     }
 
-    /// **The part holding `key`, put last among the panels of a side, has the
-    /// mean of what they have**, each giving in proportion: every panel of a
+    /// **The part holding `key`, just put on side `at` of another among the
+    /// panels of a side, has the mean of what they have**, each giving in proportion: every panel of a
     /// column made one after another is as long as the others, where halving
     /// the last one's room each time leaves the later ones with none. Not in
     /// a split the work is in, whose panels have their own lengths.
-    fn share_alike(&mut self, key: i32) {
+    fn share_alike(&mut self, key: i32, at: Side) {
         let Some((parent, own, None)) = self.part_of(key) else {
             return;
         };
         let Some(mut shares) = self.tree.shares(&parent) else {
             return;
         };
-        let Some(beside) = own.checked_sub(1) else {
+        let of = if at.after() {
+            own.checked_sub(1)
+        } else {
+            Some(own + 1).filter(|&i| i < shares.len())
+        };
+        let Some(of) = of else {
             return;
         };
-        shares[beside] += std::mem::take(&mut shares[own]);
+        shares[of] += std::mem::take(&mut shares[own]);
         let mean = shares.iter().sum::<f32>() / shares.len() as f32;
         exchange(&mut shares, own, None, mean);
         self.tree.set_shares(&parent, &shares);
@@ -348,6 +408,9 @@ impl Dock {
         }
         if let Some(stood) = self.stood_of(key) {
             self.within.stood.insert(key, stood);
+        }
+        if let Some(column) = self.standing_with(key) {
+            self.within.see_column(column);
         }
         self.give_share(key);
         let folded = self.folded_panels();
@@ -439,9 +502,44 @@ impl Dock {
         })
     }
 
+    /// **The panels standing one after another where `key` is**: every part of
+    /// its split, or its own group's where the work is in that split.
+    fn standing_with(&self, key: i32) -> Option<Column> {
+        let path = self.tree.group_of(key)?;
+        let work = self.work();
+        let split = path.split_last().and_then(|(_, up)| self.tree.at(up));
+        if let Some(Node::Split { row, parts }) = split {
+            let panels: Vec<i32> = parts.iter().flat_map(|(_, p)| p.panes()).collect();
+            if !panels.iter().any(|&p| Some(p) == work) {
+                return Some(Column { panels, down: !row });
+            }
+        }
+        let side = self.within.sides.get(&key).copied().unwrap_or(Side::Right);
+        Some(Column {
+            panels: self.tree.group(&path)?.panes.clone(),
+            down: side.row(),
+        })
+    }
+
+    /// **The panel shown nearest to `key` in its column**, and the side of it
+    /// `key` stands on: the one after it, else the one before it.
+    fn next_in_column(&self, key: i32) -> Option<(i32, Side)> {
+        let (column, at) = self.within.column_of(key)?;
+        let here = |p: &&i32| !self.within.hidden.contains(p) && self.tree.group_of(**p).is_some();
+        let (before, after) = if column.down {
+            (Side::Top, Side::Bottom)
+        } else {
+            (Side::Left, Side::Right)
+        };
+        let next = column.panels[at + 1..].iter().find(here);
+        let last = column.panels[..at].iter().rev().find(here);
+        next.map(|&p| (p, before)).or(last.map(|&p| (p, after)))
+    }
+
     /// **Shows panel `key` again where it stood**: among the tabs it was
-    /// among, or beside what it stood beside with the share it had, or, when
-    /// neither is there, on its side of the work. Answers whether it was
+    /// among, or in its column in the order the panels stood there, or beside
+    /// what it stood beside, with the share it had; or, when none is there, on
+    /// its side of the work. Answers whether it was
     /// hidden.
     pub fn show_leaf(&mut self, key: i32) -> bool {
         if !self.within.hidden.remove(&key) {
@@ -484,6 +582,15 @@ impl Dock {
         let accompanied = here
             .iter()
             .any(|p| Some(*p) != self.work() && self.within.sides.get(p).copied() == side);
+        let next = self.next_in_column(key);
+        let stood = match next {
+            // the last hidden of the column is the one that stood beside what
+            // is there still: the first shown again takes its place
+            None => stood
+                .filter(|s| s.with.is_some_and(|w| here.contains(&w)) || self.finds(s))
+                .or_else(|| self.last_of_column(key)),
+            Some(_) => stood,
+        };
         let stood = stood.filter(|s| {
             !matches!(s.beside, Some((of, at)) if Some(of) == self.work()
                 && s.with.is_none_or(|w| !here.contains(&w))
@@ -502,18 +609,27 @@ impl Dock {
                 self.tree.join(key, with, at).is_ok()
             }
             Some(Stood {
-                beside: Some((_, side)),
+                beside: Some((of, side)),
                 across,
                 share,
                 ..
-            }) => {
+            }) if next.is_none_or(|(p, at)| at == side && self.together(p, of)) => {
                 let ok = self.tree.split_across(key, side, &across).is_ok();
                 if ok {
                     self.take_share(key, &across, share);
                 }
                 ok
             }
-            _ => false,
+            _ => match next {
+                Some((p, side)) => {
+                    let ok = self.tree.split(key, side, p).is_ok();
+                    if ok {
+                        self.share_alike(key, side);
+                    }
+                    ok
+                }
+                None => false,
+            },
         };
         if !placed {
             self.put_by_side(key);
@@ -535,6 +651,24 @@ impl Dock {
         self.fold_again();
         self.arrange();
         true
+    }
+
+    /// Whether what `stood` stood beside is in the layout.
+    fn finds(&self, stood: &Stood) -> bool {
+        (stood.beside.iter()).any(|(p, _)| self.tree.group_of(*p).is_some())
+    }
+
+    /// Whether panels `a` and `b` are tabs of one group.
+    fn together(&self, a: i32, b: i32) -> bool {
+        self.tree.group_of(a) == self.tree.group_of(b)
+    }
+
+    /// Where the last panel hidden of `key`'s column stood, all of them
+    /// hidden: beside what is there still.
+    fn last_of_column(&self, key: i32) -> Option<Stood> {
+        let (column, _) = self.within.column_of(key)?;
+        let mut stood = (column.panels.iter()).filter_map(|p| self.within.stood.get(p));
+        stood.find(|s| self.finds(s)).cloned()
     }
 
     /// The split holding `key` alone in a part of it: its path, the part's
@@ -678,6 +812,21 @@ impl Dock {
             }
         }
         self.within.stood = stood;
+        let fresh = std::mem::take(&mut self.within.columns);
+        let named = |c: &Column| Column {
+            panels: c.panels.iter().filter_map(|&p| to(p)).collect(),
+            down: c.down,
+        };
+        self.within.columns = was.within.columns.iter().map(named).collect();
+        for column in fresh {
+            if !column
+                .panels
+                .iter()
+                .any(|&p| self.within.column_of(p).is_some())
+            {
+                self.within.columns.push(column);
+            }
+        }
         self.within.to_size = was.within.to_size.iter().filter_map(|&p| to(p)).collect();
         self.within.to_fold = was.within.to_fold.iter().filter_map(|&p| to(p)).collect();
         // the bands as a hand left them: their tabs, their fold, their length

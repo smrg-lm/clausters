@@ -1588,6 +1588,7 @@ impl Dock {
         {
             return Err("an application is alone on its page".into());
         }
+        self.within.leave_column(pane);
         match landing {
             Landing::Join { of, at } => self.join_leaf(pane, of, at)?,
             Landing::Split { of, side } => self.tree.split(pane, side, of)?,

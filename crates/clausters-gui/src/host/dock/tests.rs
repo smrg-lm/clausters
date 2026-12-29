@@ -1568,6 +1568,62 @@ fn two_panels_shown_in_turn_leave_a_third_as_it_was() {
     }
 }
 
+/// **The panels of a column stand in one order**, whichever are hidden, in
+/// whatever order they are hidden and shown again, and the column is as wide
+/// as it was.
+#[test]
+fn a_column_keeps_its_order_whatever_is_hidden_and_shown() {
+    let column = [2, 3, 4];
+    let orders = [
+        [2, 3, 4],
+        [2, 4, 3],
+        [3, 2, 4],
+        [3, 4, 2],
+        [4, 2, 3],
+        [4, 3, 2],
+    ];
+    let fit = |d: &mut Dock| {
+        let area = PaneRect {
+            x: 0,
+            y: 0,
+            w: 1200,
+            h: 800,
+        };
+        d.fit(area, metrics(1.0));
+    };
+    let placed = |d: &Dock| -> Vec<i32> {
+        let panes = d.tree.panes().into_iter();
+        panes.filter(|p| *p != 1).collect()
+    };
+    for hidden in orders {
+        for shown in orders {
+            for count in 1..=3 {
+                let mut d = beside_work(column.map(|k| beside(k, Side::Right, true)).to_vec());
+                let wide = stands(&d, 2).0;
+                let away = &hidden[..count];
+                for &key in away {
+                    assert!(d.hide_leaf(key));
+                    fit(&mut d);
+                }
+                for key in shown.into_iter().filter(|k| away.contains(k)) {
+                    assert!(d.show_leaf(key));
+                    fit(&mut d);
+                    let here = column.into_iter().filter(|&k| !d.is_hidden(k));
+                    assert_eq!(
+                        placed(&d),
+                        here.collect::<Vec<_>>(),
+                        "{away:?} hidden, {shown:?} shown"
+                    );
+                    assert!(
+                        stands(&d, key).0.abs_diff(wide) <= 2,
+                        "{away:?} hidden, {shown:?} shown"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **A panel shown the first time takes its length from the work**, and the
 /// one across it stays as long as it was; and one folded while a third is
 /// first shown takes its old room when it is opened.

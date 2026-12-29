@@ -52,7 +52,7 @@ impl Side {
     }
 
     /// Whether the new part goes after the group it splits.
-    fn after(self) -> bool {
+    pub(super) fn after(self) -> bool {
         matches!(self, Self::Right | Self::Bottom)
     }
 }

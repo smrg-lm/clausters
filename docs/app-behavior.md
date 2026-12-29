@@ -276,7 +276,9 @@ code that keeps it lives.
   wanted width as the least it could be.)*
   Hiding another panel changes no panel's width: the room it leaves is the
   work's, and it is taken back from the work when the panel is shown again,
-  which stands where it stood, beside the whole column it was beside. *(Found
+  which stands where it stood, beside the whole column it was beside. The
+  panels of a column keep one order whichever are hidden, in whatever order
+  they are hidden and shown again. *(Found
   2026-12-23: the room was shared among every panel and taken back from one,
   so the audio editor's file list grew at each turn.)*
 - **A column of panels shares its height among its open ones**, so an
